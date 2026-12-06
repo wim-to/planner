@@ -1,0 +1,187 @@
+package to.wim.planner.wear.ui
+
+import android.content.Context
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.wear.compose.material3.AlertDialog
+import androidx.wear.compose.material3.AlertDialogDefaults
+import androidx.wear.compose.material3.AppScaffold
+import androidx.wear.compose.material3.ConfirmationDialogDefaults
+import androidx.wear.compose.material3.FailureConfirmationDialog
+import androidx.wear.compose.material3.SuccessConfirmationDialog
+import androidx.wear.compose.material3.Text
+import androidx.wear.compose.material3.confirmationDialogCurvedText
+import androidx.wear.compose.navigation.SwipeDismissableNavHost
+import androidx.wear.compose.navigation.composable
+import androidx.wear.compose.navigation.rememberSwipeDismissableNavController
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+import to.wim.planner.watch.WatchAction
+import to.wim.planner.watch.WatchResult
+import to.wim.planner.watch.WatchSnapshot
+import to.wim.planner.wear.MainActivity
+import to.wim.planner.wear.R
+import to.wim.planner.wear.WatchStore
+
+/** What the phone answered, shown as a short confirmation. */
+data class Outcome(val ok: Boolean, val text: Int)
+
+/** A timer to start; [title] for the "Timer wisselen?" question. */
+data class StartRequest(val kind: String, val id: String, val title: String)
+
+/** Sends taps to the phone and keeps what the screens show while it answers. */
+class Phone(private val scope: CoroutineScope, private val context: Context) {
+    var busy by mutableStateOf(false)
+        private set
+    var outcome by mutableStateOf<Outcome?>(null)
+    /** Waiting for "Timer wisselen?" (a timer already runs). */
+    var switching by mutableStateOf<StartRequest?>(null)
+    /** Waiting for "Taak voltooien?". */
+    var completing by mutableStateOf<Pair<String, String>?>(null)
+
+    private fun send(action: WatchAction, done: Int) {
+        if (busy) return
+        scope.launch {
+            busy = true
+            val result = WatchStore.send(context, action)
+            busy = false
+            outcome = Outcome(result.ok, if (result.ok) done else problem(result.problem))
+        }
+    }
+
+    fun stop(entryId: String) = send(WatchAction(WatchStore.newId(), WatchAction.STOP, target = entryId), R.string.done_stopped)
+
+    /** Starts at once, or asks "Timer wisselen?" first when a timer runs. */
+    fun start(snapshot: WatchSnapshot?, request: StartRequest) {
+        if (snapshot?.running != null) switching = request
+        else send(WatchAction(WatchStore.newId(), WatchAction.START, target = request.id, kind = request.kind), R.string.done_started)
+    }
+
+    fun confirmSwitch() {
+        val r = switching ?: return
+        switching = null
+        send(WatchAction(WatchStore.newId(), WatchAction.START, target = r.id, kind = r.kind, switch = true), R.string.done_started)
+    }
+
+    fun confirmComplete() {
+        val (id, _) = completing ?: return
+        completing = null
+        send(WatchAction(WatchStore.newId(), WatchAction.COMPLETE, target = id), R.string.done_completed)
+    }
+
+    companion object {
+        fun problem(code: String?): Int = when (code) {
+            WatchResult.ON_PHONE -> R.string.problem_on_phone
+            WatchResult.GONE -> R.string.problem_gone
+            WatchStore.UNREACHABLE -> R.string.problem_unreachable
+            else -> R.string.problem_failed
+        }
+    }
+}
+
+object Routes {
+    const val HOME = "home"
+    const val TASK = "task/{id}"
+    const val ITEM = "item/{key}"
+    const val TIMER = "timer"
+    const val START = "start"
+    fun task(id: String) = "task/${android.net.Uri.encode(id)}"
+    fun item(key: String) = "item/${android.net.Uri.encode(key)}"
+}
+
+@Composable
+fun PlannerWearApp(request: MutableState<MainActivity.Opened?>) {
+    PlannerWearTheme {
+        val context = LocalContext.current
+        val scope = rememberCoroutineScope()
+        val phone = remember { Phone(scope, context) }
+        val snapshot by WatchStore.snapshot.collectAsState()
+        val nav = rememberSwipeDismissableNavController()
+        val page = remember { mutableIntStateOf(0) }
+
+        LaunchedEffect(request.value) {
+            val opened = request.value ?: return@LaunchedEffect
+            request.value = null
+            nav.popBackStack(Routes.HOME, inclusive = false)
+            when {
+                opened.screen == MainActivity.SCREEN_CALENDAR -> page.intValue = 0
+                opened.screen == MainActivity.SCREEN_TASKS -> page.intValue = 1
+                opened.screen == MainActivity.SCREEN_TIME -> page.intValue = 2
+                opened.screen == MainActivity.SCREEN_TIMER -> nav.navigate(Routes.TIMER)
+                opened.screen == MainActivity.SCREEN_START -> nav.navigate(Routes.START)
+                opened.screen.startsWith("task/") -> nav.navigate(Routes.task(opened.screen.removePrefix("task/")))
+            }
+            val action = opened.action
+            val snap = WatchStore.snapshot.value
+            when {
+                action == MainActivity.ACTION_STOP -> snap?.running?.let { phone.stop(it.entryId) }
+                action != null && action.startsWith("start:") -> {
+                    val parts = action.split(":", limit = 3)
+                    if (parts.size == 3) {
+                        val title = snap?.starts?.firstOrNull { it.kind == parts[1] && it.id == parts[2] }?.title.orEmpty()
+                        phone.start(snap, StartRequest(parts[1], parts[2], title))
+                    }
+                }
+            }
+        }
+
+        AppScaffold {
+            SwipeDismissableNavHost(navController = nav, startDestination = Routes.HOME) {
+                composable(Routes.HOME) {
+                    HomePager(snapshot, page, open = { nav.navigate(it) })
+                }
+                composable(Routes.TASK) { entry ->
+                    TaskScreen(snapshot, entry.arguments?.getString("id").orEmpty(), phone)
+                }
+                composable(Routes.ITEM) { entry ->
+                    ItemScreen(snapshot, entry.arguments?.getString("key").orEmpty(), open = { nav.navigate(it) })
+                }
+                composable(Routes.TIMER) { TimerScreen(snapshot, phone, open = { nav.navigate(it) }) }
+                composable(Routes.START) { StartScreen(snapshot, phone) }
+            }
+        }
+
+        AlertDialog(
+            visible = phone.switching != null,
+            onDismissRequest = { phone.switching = null },
+            title = { Text(stringResource(R.string.timer_switch_title)) },
+            text = {
+                Text(stringResource(R.string.timer_switch_body, snapshot?.running?.title.orEmpty(), phone.switching?.title.orEmpty()))
+            },
+            confirmButton = { AlertDialogDefaults.ConfirmButton(onClick = { phone.confirmSwitch() }) },
+            dismissButton = { AlertDialogDefaults.DismissButton(onClick = { phone.switching = null }) },
+        )
+        AlertDialog(
+            visible = phone.completing != null,
+            onDismissRequest = { phone.completing = null },
+            title = { Text(stringResource(R.string.complete_title)) },
+            text = { Text(phone.completing?.second.orEmpty()) },
+            confirmButton = { AlertDialogDefaults.ConfirmButton(onClick = { phone.confirmComplete() }) },
+            dismissButton = { AlertDialogDefaults.DismissButton(onClick = { phone.completing = null }) },
+        )
+        val outcome = phone.outcome
+        val message = outcome?.let { stringResource(it.text) }.orEmpty()
+        val curved = ConfirmationDialogDefaults.curvedTextStyle
+        SuccessConfirmationDialog(
+            visible = outcome?.ok == true,
+            onDismissRequest = { phone.outcome = null },
+            curvedText = { confirmationDialogCurvedText(message, curved) },
+        )
+        FailureConfirmationDialog(
+            visible = outcome?.ok == false,
+            onDismissRequest = { phone.outcome = null },
+            curvedText = { confirmationDialogCurvedText(message, curved) },
+        )
+    }
+}
+

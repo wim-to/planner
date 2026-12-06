@@ -257,5 +257,6 @@ The Dev build uses `%APPDATA%\Planner Dev`.
 ## Android app
 
 The Android app is described in [android.md](android.md): its components, how it loads and plans,
-notifications and the background refresh, the widgets and where it stores what. It follows the same
+notifications and the background refresh, the widgets, the Wear OS watch app and where it stores
+what. It follows the same
 rules as above and reads and writes the same two synced documents.

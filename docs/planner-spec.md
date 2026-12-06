@@ -992,6 +992,14 @@ running entries as stopped (Toggl stops them itself).
   waiting for a background job Android may postpone for hours (Wim, 2026-12-03: the widget still
   lost its data); the running
   timer ticks via Chronometer-style text, not by refreshing every second.
+- **Wear OS watch app** (Wim, 2026-12-06: mockups approved, "Ziet er goed uit"): Kalender, Taken
+  and Tijd as three swiped pages; a task's detail with Voltooien and Starten; an appointment's or
+  slot's detail; the timer with a ring for the planned time and Stoppen; Timer starten (today's and
+  late tasks, then recent entries). Tiles Timer, Volgende afspraak and Taken vandaag;
+  complications timer, next appointment and today's task count; the running timer on the watch
+  face. Ticking off asks for confirmation, as everywhere (Wim, 2026-12-06). The watch only shows
+  what Planner on the phone sends and asks the phone to make changes; it has no sign-in and no
+  network of its own. Dark only, Planner's blue, Material 3 Expressive for Wear OS (round screens).
 - **Calendars on this phone** (Android only; Wim, 2026-11-29: "lokale agendaopslag, zonder risico
   op conflicten met de Google cloud"): a switch in Settings, Agenda's. Planner then reads the
   phone's calendars (Calendar Provider, `READ_CALENDAR`) and shows those Google doesn't already give

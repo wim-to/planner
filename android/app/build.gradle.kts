@@ -14,51 +14,9 @@ plugins {
 // once Planner is released (see docs/decisions.md).
 val appId = "to.wim.planner"
 
-// Versioning
-//  - Release builds: the release workflow passes -PappVersionName=X.Y.Z and
-//    -PappVersionCode=N (N = major*10000 + minor*100 + patch).
-//  - Every other build: version comes from `git describe --tags --long`, e.g.
-//    1.2.0-3-gabc1234, so a dev build never looks like a release.
-//    Falls back to 0.0.0-dev when there are no tags or no git.
-val releaseVersionName: String? = providers.gradleProperty("appVersionName").orNull
-val releaseVersionCode: String? = providers.gradleProperty("appVersionCode").orNull
-
-fun gitDescribeVersion(): String {
-    val fallback = "0.0.0-dev"
-    return try {
-        val result =
-            providers.exec {
-                commandLine("git", "describe", "--tags", "--long", "--dirty", "--match", "v[0-9]*")
-                isIgnoreExitValue = true
-            }
-        if (result.result.get().exitValue != 0) {
-            fallback
-        } else {
-            result.standardOutput.asText.get().trim().removePrefix("v").ifEmpty { fallback }
-        }
-    } catch (e: Exception) {
-        // git is not installed or this is not a git checkout (e.g. a downloaded source zip).
-        fallback
-    }
-}
-
-data class AppVersion(val name: String, val code: Int)
-
-val appVersion: AppVersion =
-    if (releaseVersionName != null || releaseVersionCode != null) {
-        require(releaseVersionName != null && releaseVersionCode != null) {
-            "Pass both -PappVersionName and -PappVersionCode, or neither."
-        }
-        require(Regex("""\d+\.\d+\.\d+""").matches(releaseVersionName)) {
-            "appVersionName must look like X.Y.Z, got '$releaseVersionName'."
-        }
-        val code =
-            releaseVersionCode.toIntOrNull()?.takeIf { it > 0 }
-                ?: error("appVersionCode must be a positive number, got '$releaseVersionCode'.")
-        AppVersion(releaseVersionName, code)
-    } else {
-        AppVersion(gitDescribeVersion(), 1)
-    }
+// Version: worked out once in the root build.gradle.kts, the same for the phone and the watch app.
+val appVersionName = rootProject.extra["plannerVersionName"] as String
+val appVersionCode = rootProject.extra["plannerVersionCode"] as Int
 
 // Release signing: only when keystore.properties exists. The release workflow
 // writes it at build time and deletes it afterwards. Never commit it.
@@ -80,8 +38,8 @@ android {
         // Android 8.0. Lower than the template's Android 12: see docs/decisions.md.
         minSdk = 26
         targetSdk = 37
-        versionCode = appVersion.code
-        versionName = appVersion.name
+        versionCode = appVersionCode
+        versionName = appVersionName
         // The app link every sign-in (Google, Notion, ClickUp) comes back on
         // (AndroidManifest.xml, worker/src/oauth.js APP_LINKS).
         manifestPlaceholders["authScheme"] = "planner"
@@ -127,6 +85,9 @@ android {
         // BuildConfig.DEBUG keeps the emulator tests' demo mode out of release builds (PlannerApp).
         buildConfig = true
     }
+
+    // What the phone and the watch say to each other (android/shared), compiled into both apps.
+    sourceSets["main"].kotlin.directories += "../shared/kotlin"
 
     androidResources {
         localeFilters += listOf("en", "nl", "fr", "de", "es", "it")
@@ -176,11 +137,14 @@ dependencies {
         implementation(libs.androidx.fragment)
     }
 
+    // The watch app (wear/): the Data Layer between phone and watch, see docs/decisions.md.
+    implementation(libs.play.services.wearable)
+
     testImplementation(libs.junit)
 }
 
 // Used by the workflows to name the APK <app>-<version>.apk: ./gradlew -q :app:printApkBaseName
 tasks.register("printApkBaseName") {
-    val baseName = "${rootProject.name}-${appVersion.name}"
+    val baseName = "${rootProject.name}-$appVersionName"
     doLast { println(baseName) }
 }

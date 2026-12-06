@@ -7,6 +7,7 @@
 | Planner (Windows and web) | A Google account. Notion and/or ClickUp for tasks. |
 | Windows app | Windows 10 or 11. Development: Node.js 24 LTS (as in CI) and npm. |
 | Website | A current browser. Hosting: the worker at planner.wim.to ([sign-in-setup.md](sign-in-setup.md)). |
+| Watch app (optional) | A Wear OS 3+ watch (Android 11+) paired with the phone that has Planner. |
 | Android app | Phone with Android 8.0+ (API 26). Development: Android Studio with JDK 17 or newer (CI uses Temurin 21) and SDK Platform 37. |
 
 No environment variables or database are needed for development; sign-in goes through the server at planner.wim.to.
@@ -16,7 +17,32 @@ No environment variables or database are needed for development; sign-in goes th
 1. **Web:** open https://planner.wim.to. Otherwise open the [latest release](https://github.com/wimvdon/planner/releases/latest).
 2. **Windows:** download the `.exe` and run it. It's a one-click per-user NSIS installer. SmartScreen warns because the installer isn't code-signed; choose **More info › Run anyway**. After that the app updates itself: when a new release is downloaded it shows **Versie x is klaar** with **Herstarten**, and otherwise installs it the next time Planner quits.
 3. **Android:** download the `.apk` on the phone and open it from the **Files** app. Allow installing from that source when asked.
-4. Continue with [usage.md](usage.md).
+4. **Wear OS watch (optional):** see *Watch app* below.
+5. Continue with [usage.md](usage.md).
+
+### Watch app (Wear OS)
+
+The watch app is `Planner-Watch-x.y.z.apk` in the same release. It needs Planner on the phone
+(the same release or newer) and works only with the phone it is paired with. It isn't on the Play
+Store, so it is installed once from a computer; later versions are installed the same way.
+
+1. On the watch: **Settings › System › About › Versions**, tap **Build number** seven times. Then
+   **Settings › Developer options**: turn on **ADB debugging** and **Wireless debugging**.
+2. In **Wireless debugging**, tap **Pair new device**. It shows an address with a port and a code.
+3. On a computer on the same Wi-Fi, with Android's [platform tools](https://developer.android.com/tools/releases/platform-tools):
+   ```
+   adb pair <address:port from Pair new device> <code>
+   adb connect <address:port shown under Wireless debugging>
+   adb install Planner-Watch-x.y.z.apk
+   ```
+4. Turn **Wireless debugging** off again. Open Planner on the watch; it shows what the phone has.
+   Add the tiles (swipe left on the watch face, **+**) and the complications (long-press the watch
+   face, **Edit**).
+
+A phone installer app that sends APKs to a watch over the same wireless debugging (for example
+Wear Installer 2) works too. For a pull request's CI run: install the phone's and the watch's debug
+APKs from **the same run**; they are signed with that run's own debug key and only talk to each
+other then.
 
 An APK built locally is signed with a debug key. Android refuses to install a release over it until the old copy is uninstalled.
 

@@ -1,0 +1,181 @@
+package to.wim.planner.watch
+
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+/*
+ * What the phone and the watch say to each other over the Wear OS Data Layer (docs/architecture.md,
+ * "Watch"). The phone does every network call; the watch only shows [WatchSnapshot] and sends
+ * [WatchAction]s. Compiled into both apps (android/shared), so both always speak the same version.
+ * Plain Kotlin: no Android types, unit tested on the JVM.
+ */
+
+/** Everything the watch shows, built by the phone (app: data/model/WatchData.kt). Times are epoch ms. */
+@Serializable
+data class WatchSnapshot(
+    val v: Int = WatchCodec.VERSION,
+    /** When the phone built it. */
+    val at: Long = 0,
+    /** Today and the next days with something on them (what has ended today left out). */
+    val days: List<WatchDay> = emptyList(),
+    /** Every task the watch can show: those in [groups] and those planned on [days]. */
+    val tasks: List<WatchTask> = emptyList(),
+    /** Taken: open tasks still to plan, by deadline group, as Taken on the phone shows them. */
+    val groups: List<WatchGroup> = emptyList(),
+    val running: WatchTimer? = null,
+    /** Time logged today without the running timer, in minutes. */
+    val workedMinutes: Long = 0,
+    /** Today's stopped entries, newest first. */
+    val entries: List<WatchEntry> = emptyList(),
+    /** What "Timer starten" offers: today's and late tasks that can be timed, then the last things timed. */
+    val starts: List<WatchStart> = emptyList(),
+    /** False when Planner on the phone is not signed in: the watch then asks to open the phone. */
+    val signedIn: Boolean = true,
+)
+
+@Serializable
+data class WatchDay(
+    /** YYYY-MM-DD. */
+    val date: String,
+    val items: List<WatchItem>,
+)
+
+@Serializable
+data class WatchItem(
+    val key: String,
+    val title: String,
+    val start: Long,
+    val end: Long,
+    val allDay: Boolean = false,
+    /** #rrggbb: the calendar's or the project's colour. */
+    val color: String? = null,
+    val place: String? = null,
+    /** A time slot of a project. */
+    val slot: Boolean = false,
+    /** A planned task: its id in [WatchSnapshot.tasks]. */
+    val taskId: String? = null,
+    /** The tasks in a time slot or meeting, ids in [WatchSnapshot.tasks]. */
+    val taskIds: List<String> = emptyList(),
+)
+
+@Serializable
+data class WatchTask(
+    val id: String,
+    val title: String,
+    val project: String? = null,
+    val color: String? = null,
+    /** YYYY-MM-DD. */
+    val deadline: String? = null,
+    val late: Boolean = false,
+    val planStart: Long? = null,
+    val planEnd: Long? = null,
+    val planAllDay: Boolean = false,
+    val status: String? = null,
+    /** Its project keeps time: ▶ starts a timer on it. */
+    val canTime: Boolean = false,
+    /** Its service can hold a done state: it can be ticked off (after a confirmation on the watch). */
+    val canComplete: Boolean = false,
+)
+
+/** [group] is the phone's DeadlineGroup name (Late, Today, Tomorrow, …). */
+@Serializable
+data class WatchGroup(val group: String, val ids: List<String>)
+
+@Serializable
+data class WatchTimer(
+    val entryId: String,
+    val title: String,
+    val project: String? = null,
+    val color: String? = null,
+    val start: Long,
+    /** The linked task's planned length, for the ring; null: no ring. */
+    val plannedMs: Long? = null,
+    /** Stopping needs Planner on the phone (a required field is still empty). */
+    val stopOnPhone: Boolean = false,
+)
+
+@Serializable
+data class WatchEntry(
+    val title: String,
+    val project: String? = null,
+    val color: String? = null,
+    val start: Long,
+    val end: Long,
+)
+
+/** One line in "Timer starten". [kind]: [TASK] (a task's id) or [ENTRY] (an entry to start again). */
+@Serializable
+data class WatchStart(
+    val kind: String,
+    val id: String,
+    val title: String,
+    val project: String? = null,
+    val color: String? = null,
+) {
+    companion object {
+        const val TASK = "task"
+        const val ENTRY = "entry"
+    }
+}
+
+/** A tap on the watch, done by the phone. [id] comes back in [WatchResult]. */
+@Serializable
+data class WatchAction(
+    val id: String,
+    val type: String,
+    /** The task id ([COMPLETE], [START] with a task), the entry id ([STOP], [START] with an entry). */
+    val target: String? = null,
+    /** [START] of a task or an entry: [WatchStart.TASK] or [WatchStart.ENTRY]. */
+    val kind: String? = null,
+    /** [START] while a timer runs: stop that one first (confirmed on the watch). */
+    val switch: Boolean = false,
+) {
+    companion object {
+        const val STOP = "stop"
+        const val START = "start"
+        const val COMPLETE = "complete"
+        /** Send a fresh snapshot (the watch app opened). */
+        const val REFRESH = "refresh"
+    }
+}
+
+/** The phone's answer to a [WatchAction]. [problem]: one of the constants below, null when [ok]. */
+@Serializable
+data class WatchResult(val id: String, val ok: Boolean, val problem: String? = null) {
+    companion object {
+        /** Something still has to be filled in: only Planner on the phone can do it. */
+        const val ON_PHONE = "on_phone"
+        /** The service refused or could not be reached. */
+        const val FAILED = "failed"
+        /** The task or the entry is no longer there. */
+        const val GONE = "gone"
+    }
+}
+
+/** The Data Layer paths and capabilities, and the JSON both sides write. */
+object WatchCodec {
+    const val VERSION = 1
+    /** A DataItem: the phone's latest [WatchSnapshot]. */
+    const val SNAPSHOT_PATH = "/planner/snapshot"
+    /** A message from the watch: a [WatchAction]. */
+    const val ACTION_PATH = "/planner/action"
+    /** A message from the phone: a [WatchResult]. */
+    const val RESULT_PATH = "/planner/result"
+    /** What the phone app declares (res/values/wear.xml), so the watch can find it. */
+    const val PHONE_CAPABILITY = "planner_phone"
+
+    private val json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = false
+        explicitNulls = false
+    }
+
+    fun encode(s: WatchSnapshot): ByteArray = json.encodeToString(WatchSnapshot.serializer(), s).toByteArray()
+    fun encode(a: WatchAction): ByteArray = json.encodeToString(WatchAction.serializer(), a).toByteArray()
+    fun encode(r: WatchResult): ByteArray = json.encodeToString(WatchResult.serializer(), r).toByteArray()
+
+    /** Null for bytes that are not a snapshot (an older or newer app writes the same path). */
+    fun snapshot(bytes: ByteArray): WatchSnapshot? = runCatching { json.decodeFromString(WatchSnapshot.serializer(), bytes.decodeToString()) }.getOrNull()
+    fun action(bytes: ByteArray): WatchAction? = runCatching { json.decodeFromString(WatchAction.serializer(), bytes.decodeToString()) }.getOrNull()
+    fun result(bytes: ByteArray): WatchResult? = runCatching { json.decodeFromString(WatchResult.serializer(), bytes.decodeToString()) }.getOrNull()
+}

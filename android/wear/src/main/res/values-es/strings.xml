@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tab_calendar">Calendario</string>
+    <string name="tab_tasks">Tareas</string>
+    <string name="tab_time">Tiempo</string>
+    <string name="timer">Temporizador</string>
+    <string name="timer_start">Iniciar temporizador</string>
+    <string name="timer_stop">Detener</string>
+    <string name="timer_switch_title">¿Cambiar de temporizador?</string>
+    <string name="timer_switch_body">«%1$s» está en marcha. ¿Detenerlo e iniciar «%2$s»?</string>
+    <string name="start">Iniciar</string>
+    <string name="complete">Completar</string>
+    <string name="complete_title">¿Completar tarea?</string>
+    <string name="done_completed">Tarea completada</string>
+    <string name="done_started">Temporizador iniciado</string>
+    <string name="done_stopped">Temporizador detenido</string>
+    <string name="problem_on_phone">Termina en tu teléfono</string>
+    <string name="problem_failed">No ha funcionado</string>
+    <string name="problem_gone">Ya no se encuentra</string>
+    <string name="problem_unreachable">Teléfono no disponible</string>
+    <string name="open_phone">Abre Planner en tu teléfono</string>
+    <string name="nothing_planned">Nada planificado</string>
+    <string name="no_tasks">Sin tareas</string>
+    <string name="nothing_to_start">Nada que iniciar</string>
+    <string name="no_timer">Sin temporizador</string>
+    <string name="today">Hoy</string>
+    <string name="tomorrow">Mañana</string>
+    <string name="all_day">Todo el día</string>
+    <string name="now_until">Ahora, hasta las %1$s</string>
+    <string name="since">Desde las %1$s</string>
+    <string name="worked_today">Hoy %1$s</string>
+    <string name="more">Más</string>
+    <string name="deadline">Vence %1$s</string>
+    <string name="tile_next">Próxima cita</string>
+    <string name="tile_tasks">Tareas de hoy</string>
+    <string name="channel_timer">Temporizador</string>
+    <string name="group_late">Atrasadas</string>
+    <string name="group_today">Hoy</string>
+    <string name="group_tomorrow">Mañana</string>
+    <string name="group_rest_of_week">Resto de esta semana</string>
+    <string name="group_next_week">La semana que viene</string>
+    <string name="group_week_after">Dentro de dos semanas</string>
+    <string name="group_rest_of_month">Resto de este mes</string>
+    <string name="group_next_month">El mes que viene</string>
+    <string name="group_later">Más adelante</string>
+    <string name="group_none">Sin fecha límite</string>
+    <string name="group_done">Completadas</string>
+    <plurals name="tasks_today">
+        <item quantity="one">%d tarea hoy</item>
+        <item quantity="many">%d tareas hoy</item>
+        <item quantity="other">%d tareas hoy</item>
+    </plurals>
+    <plurals name="tasks_count">
+        <item quantity="one">%d tarea</item>
+        <item quantity="many">%d tareas</item>
+        <item quantity="other">%d tareas</item>
+    </plurals>
+</resources>

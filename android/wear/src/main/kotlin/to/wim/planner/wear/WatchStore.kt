@@ -1,0 +1,112 @@
+package to.wim.planner.wear
+
+import android.content.Context
+import android.net.Uri
+import com.google.android.gms.tasks.Task
+import com.google.android.gms.wearable.CapabilityClient
+import com.google.android.gms.wearable.PutDataRequest
+import com.google.android.gms.wearable.Wearable
+import java.io.File
+import java.util.UUID
+import kotlin.coroutines.resume
+import kotlinx.coroutines.CancellableContinuation
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
+import to.wim.planner.watch.WatchAction
+import to.wim.planner.watch.WatchCodec
+import to.wim.planner.watch.WatchResult
+import to.wim.planner.watch.WatchSnapshot
+
+/**
+ * The watch's copy of what the phone sent (docs/architecture.md, "Watch"). Kept in a file so
+ * tiles, complications and the app show the last known state at once, even without the phone.
+ * Nothing goes online from the watch: every action is a message to Planner on the phone.
+ */
+object WatchStore {
+    /** The result the watch shows when the phone can't be reached. */
+    const val UNREACHABLE = "unreachable"
+
+    private const val FILE = "snapshot.json"
+    private val state = MutableStateFlow<WatchSnapshot?>(null)
+    private val results = MutableSharedFlow<WatchResult>(extraBufferCapacity = 8)
+    @Volatile private var loaded = false
+
+    val snapshot: StateFlow<WatchSnapshot?> = state.asStateFlow()
+    val answers: SharedFlow<WatchResult> = results
+
+    /** The last snapshot, read from the file the first time. */
+    fun current(context: Context): WatchSnapshot? {
+        if (!loaded) {
+            synchronized(this) {
+                if (!loaded) {
+                    val file = File(context.filesDir, FILE)
+                    if (file.exists()) state.value = WatchCodec.snapshot(file.readBytes())
+                    loaded = true
+                }
+            }
+        }
+        return state.value
+    }
+
+    /** A snapshot from the phone: keep it and redraw every surface. */
+    fun receive(context: Context, bytes: ByteArray) {
+        val snap = WatchCodec.snapshot(bytes) ?: return
+        current(context)
+        state.value = snap
+        runCatching { File(context.filesDir, FILE).writeBytes(bytes) }
+        Surfaces.update(context)
+    }
+
+    fun answer(bytes: ByteArray) {
+        WatchCodec.result(bytes)?.let { results.tryEmit(it) }
+    }
+
+    /** Fetch the phone's latest snapshot from the Data Layer (it may have come while the watch slept). */
+    suspend fun load(context: Context) {
+        current(context)
+        val uri = Uri.Builder().scheme(PutDataRequest.WEAR_URI_SCHEME).path(WatchCodec.SNAPSHOT_PATH).build()
+        val items = runCatching { Wearable.getDataClient(context).getDataItems(uri).await() }.getOrNull() ?: return
+        try {
+            items.forEach { item -> item.data?.let { receive(context, it) } }
+        } finally {
+            items.release()
+        }
+    }
+
+    /**
+     * Send [action] to Planner on the phone and wait for its answer. When no phone with Planner
+     * is reachable, or it doesn't answer in time, the answer is [UNREACHABLE].
+     */
+    suspend fun send(context: Context, action: WatchAction, waitMs: Long = 20_000): WatchResult {
+        val node = runCatching {
+            Wearable.getCapabilityClient(context)
+                .getCapability(WatchCodec.PHONE_CAPABILITY, CapabilityClient.FILTER_REACHABLE).await()
+                .nodes.let { nodes -> nodes.firstOrNull { it.isNearby } ?: nodes.firstOrNull() }
+        }.getOrNull() ?: return WatchResult(action.id, false, UNREACHABLE)
+        val sent = runCatching {
+            Wearable.getMessageClient(context).sendMessage(node.id, WatchCodec.ACTION_PATH, WatchCodec.encode(action)).await()
+        }.isSuccess
+        if (!sent) return WatchResult(action.id, false, UNREACHABLE)
+        if (action.type == WatchAction.REFRESH) return WatchResult(action.id, true)
+        return withTimeoutOrNull(waitMs) { answers.filter { it.id == action.id }.first() }
+            ?: WatchResult(action.id, false, UNREACHABLE)
+    }
+
+    fun newId(): String = UUID.randomUUID().toString()
+
+}
+
+/** Waits for a Play services task without the extra coroutines library. */
+suspend fun <T> Task<T>.await(): T = suspendCancellableCoroutine { cont: CancellableContinuation<T> ->
+    addOnCompleteListener { task ->
+        val error = task.exception
+        if (error != null) cont.resumeWith(Result.failure(error)) else if (task.isCanceled) cont.cancel() else cont.resume(task.result)
+    }
+}

@@ -110,6 +110,13 @@ planner/
     │   ├── emulator-flows.sh         Emulator tests: walks through the app in demo mode (testing.md)
     │   ├── emulator_ui.py            Reads the emulator's screen and the app's DataStore for those tests
     │   └── tests/                    unittest suites for the Python scripts
+    ├── shared/kotlin/…/watch/        WatchModel.kt: what phone and watch send each other (compiled into both apps)
+    ├── wear/                         The Wear OS watch app (same app ID and key as the phone app)
+    │   ├── build.gradle.kts          Version from the root project, release signing, printApkBaseName (Planner-Watch-x.y.z)
+    │   ├── src/main/kotlin/…/wear/   MainActivity, WatchStore (the copy of the phone's snapshot), PhoneListener (Data Layer),
+    │   │                             Surfaces (tiles, complications, the timer chip), WatchView (plain logic), ui/, tiles/, complications/
+    │   ├── src/main/res/             Strings in the six languages, icons, backup rules (nothing backed up)
+    │   └── src/test/kotlin/…/        WatchViewTest
     └── app/
         ├── build.gradle.kts          App ID to.wim.planner, versioning, signing, lint, dependencies, printApkBaseName
         ├── proguard-rules.pro        Notes on R8 and the keep rules it needs (Firebase brings its own)
@@ -127,10 +134,11 @@ planner/
             │   ├── data/
             │   │   ├── api/          GoogleCalendarClient, GoogleTasksClient, GoogleScope, NotionClient, ClickUpClient, SyncClient, PushClient, Http (retries)
             │   │   ├── auth/         Accounts and Auth: PKCE sign-in through the server, token renewal
-            │   │   ├── model/        Plain logic: Settings, DisplayFormat, Slots, Membership, Planning, PlanForm (the task's Wanneer card), TimeTracking, NewKinds, RemoteTimer, Reminders, Recurrence, Guests, Agenda, LoadedSpan (weeks kept loaded), TaskProps, SyncMerge, Outbox (offline writes), EventCopy (an event copied to a calendar of another Google account), CalendarImport (.ics files and calendar links)
+            │   │   ├── model/        Plain logic: Settings, DisplayFormat, Slots, Membership, Planning, PlanForm (the task's Wanneer card), TimeTracking, NewKinds, RemoteTimer, Reminders, Recurrence, Guests, Agenda, LoadedSpan (weeks kept loaded), WatchData (what the watch shows), TaskProps, SyncMerge, Outbox (offline writes), EventCopy (an event copied to a calendar of another Google account), CalendarImport (.ics files and calendar links)
             │   │   └── repo/         PlannerRepository, DocSyncer (synced documents), PushRegistrar (push token), AndroidStores (DataStore, tokens, offline copy, outbox file), Notices
             │   ├── notify/           Notifications, Alarms, Background (reschedule, timer notification), Receivers (reminder, Stop, boot, refresh job), TimerPushService (timer pushes)
             │   ├── widget/           Widgets.kt: the eight Glance widgets and their receivers
+            │   ├── watch/            WatchSync (snapshot to the watch), WatchListener and WatchActions (the watch's taps)
             │   ├── ui/
             │   │   ├── calendar/     TimeGrid (day, 3 days, week; sideways swipe, marking a range), MonthView, MiniMonth, ScheduleView, DayDots, TimeMark
             │   │   ├── tasks/        TasksPanel (the Tasks sheet or pane), PanelFilterSheet (Taken's and Tijd's own filter)
@@ -170,7 +178,8 @@ planner/
 | Data | `data/api`, `data/auth`, `data/repo` | HTTP, sign-in, persistence, caching, sync. No Compose. |
 | Plain logic | `data/model` | No Android types, so it runs on the JVM and is unit tested |
 | Logic | `viewmodel/` | Screen state as `StateFlow`; calls the repository |
-| Background | `notify/`, `widget/` | Alarms, the timer notification and its Stop, the periodic refresh, the widgets |
+| Background | `notify/`, `widget/`, `watch/` | Alarms, the timer notification and its Stop, the periodic refresh, the widgets, the watch |
+| Watch app | `android/wear` | Only shows the phone's snapshot and sends taps to the phone; no network, no sign-in |
 | UI | `ui/` | Compose functions driven by ViewModel state |
 
 ## What should NOT go where

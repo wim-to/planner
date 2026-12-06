@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug builds pair with the phone's "Planner Dev"; this name tells them apart on the watch. -->
+<resources>
+    <string name="app_name" translatable="false">Planner Dev</string>
+</resources>

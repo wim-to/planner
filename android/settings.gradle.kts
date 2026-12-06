@@ -23,3 +23,5 @@ dependencyResolutionManagement {
 // Also used as the APK file name prefix: <rootProject.name>-<version>.apk
 rootProject.name = "Planner"
 include(":app")
+// The Wear OS watch app: same application ID and signing key as the phone app.
+include(":wear")

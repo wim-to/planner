@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tab_calendar">Kalender</string>
+    <string name="tab_tasks">Taken</string>
+    <string name="tab_time">Tijd</string>
+    <string name="timer">Timer</string>
+    <string name="timer_start">Timer starten</string>
+    <string name="timer_stop">Stoppen</string>
+    <string name="timer_switch_title">Timer wisselen?</string>
+    <string name="timer_switch_body">\"%1$s\" loopt. Stoppen en \"%2$s\" starten?</string>
+    <string name="start">Starten</string>
+    <string name="complete">Voltooien</string>
+    <string name="complete_title">Taak voltooien?</string>
+    <string name="done_completed">Taak voltooid</string>
+    <string name="done_started">Timer gestart</string>
+    <string name="done_stopped">Timer gestopt</string>
+    <string name="problem_on_phone">Rond af op je telefoon</string>
+    <string name="problem_failed">Lukte niet</string>
+    <string name="problem_gone">Niet meer gevonden</string>
+    <string name="problem_unreachable">Telefoon niet bereikbaar</string>
+    <string name="open_phone">Open Planner op je telefoon</string>
+    <string name="nothing_planned">Niets gepland</string>
+    <string name="no_tasks">Geen taken</string>
+    <string name="nothing_to_start">Niets om te starten</string>
+    <string name="no_timer">Geen timer</string>
+    <string name="today">Vandaag</string>
+    <string name="tomorrow">Morgen</string>
+    <string name="all_day">Hele dag</string>
+    <string name="now_until">Nu, tot %1$s</string>
+    <string name="since">Sinds %1$s</string>
+    <string name="worked_today">Vandaag %1$s</string>
+    <string name="more">Meer</string>
+    <string name="deadline">Deadline %1$s</string>
+    <string name="tile_next">Volgende afspraak</string>
+    <string name="tile_tasks">Taken vandaag</string>
+    <string name="channel_timer">Timer</string>
+    <string name="group_late">Te laat</string>
+    <string name="group_today">Vandaag</string>
+    <string name="group_tomorrow">Morgen</string>
+    <string name="group_rest_of_week">Rest van deze week</string>
+    <string name="group_next_week">Volgende week</string>
+    <string name="group_week_after">Over twee weken</string>
+    <string name="group_rest_of_month">Rest van deze maand</string>
+    <string name="group_next_month">Volgende maand</string>
+    <string name="group_later">Later</string>
+    <string name="group_none">Zonder deadline</string>
+    <string name="group_done">Voltooid</string>
+    <plurals name="tasks_today">
+        <item quantity="one">%d taak vandaag</item>
+        <item quantity="other">%d taken vandaag</item>
+    </plurals>
+    <plurals name="tasks_count">
+        <item quantity="one">%d taak</item>
+        <item quantity="other">%d taken</item>
+    </plurals>
+</resources>
