@@ -10,25 +10,27 @@ export const EMBEDDED_SETUP = 'https://accounts.google.com/EmbeddedSetup';
 
 /** The server calls, through the platform door (`request('gtasktimes', …)`). */
 export function createGtaskTimesClient(request) {
-  const call = async (method, path, body) => {
-    const r = await request('gtasktimes', { method, path, ...(body ? { body } : {}) });
+  const call = async (method, path, body, query) => {
+    const r = await request('gtasktimes', { method, path, ...(body ? { body } : {}), ...(query ? { query } : {}) });
     if (r.status >= 200 && r.status < 300) return r.data || {};
     const e = new Error((r.data && r.data.error) || `HTTP ${r.status}`);
     e.status = r.status;
     e.code = (r.data && r.data.error) || null;
     e.google = (r.data && r.data.google) || null;
+    e.expired = (r.data && Array.isArray(r.data.expired) && r.data.expired) || null;
     throw e;
   };
   return {
     // `lists`: the Tasks API ids of Planner's Google Tasks sources, so the server can check the
     // pasted sign-in belongs to one of them (any of the user's Google accounts).
     connect: (email, token, lists = []) => call('POST', 'connect', { email: String(email).trim(), token: cleanToken(token), lists }),
-    disconnect: () => call('DELETE', 'connect'),
+    /** Forgets one Google account's connection (by its e-mail). */
+    disconnect: (email) => call('DELETE', 'connect', null, { email }),
     tasks: () => call('GET', 'tasks'),
     /** Sets a task's day and time in Google (`time` null: a whole day). */
-    setTime: (id, date, time, tz) => call('PUT', 'time', { id, date, time: time || null, tz }),
+    setTime: (id, date, time, tz, email) => call('PUT', 'time', { id, date, time: time || null, tz, ...(email ? { email } : {}) }),
     /** Sets (or, `date` null, clears) a task's deadline in Google: a day, Google keeps no time. */
-    setDeadline: (id, date, tz) => call('PUT', 'deadline', { id, date: date || null, tz }),
+    setDeadline: (id, date, tz, email) => call('PUT', 'deadline', { id, date: date || null, tz, ...(email ? { email } : {}) }),
   };
 }
 
@@ -186,34 +188,50 @@ export function googleOnlyTasks(list, times) {
     .map(([, { id, t }]) => ({ id, title: t.title || '', due: `${t.date}T00:00:00.000Z`, status: 'needsAction', gOnly: true }));
 }
 
+const sameEmail = (a, b) => !!a && !!b && String(a).toLowerCase() === String(b).toLowerCase();
+
 /**
- * For the connect panel: the list ids of Planner's Google Tasks sources and the Google account to
- * suggest, the one those sources use most (an extra account's name is its e-mail address).
+ * The Google accounts the server holds a Google Tasks times connection for, from its last answer
+ * (`accounts`; an answer from before 2026-12-06 named one `email`).
  */
-export function connectHints(sources, googleAccounts) {
-  const gt = (sources || []).filter((s) => s && s.type === 'gtasks' && s.id);
-  const count = new Map();
-  for (const s of gt) {
-    const acct = s.acct || 'main';
-    count.set(acct, (count.get(acct) || 0) + 1);
-  }
-  const top = [...count.entries()].sort((a, b) => b[1] - a[1])[0];
-  const accounts = googleAccounts || [];
-  const account = top ? accounts.find((a) => (top[0] === 'main' ? a.main : a.acct === top[0])) : accounts.find((a) => a.main);
-  return { lists: [...new Set(gt.map((s) => s.id))], email: (account && account.name) || '' };
+export function timesAccounts(state) {
+  if (!state || !state.connected) return [];
+  if (Array.isArray(state.accounts)) return state.accounts.filter((a) => a && a.email && !a.expired);
+  return state.email ? [{ email: state.email }] : [];
 }
 
 /**
- * Under which Google account Settings shows Google Tasks times: the connected one (by its e-mail),
- * else the account Planner's Google Tasks lists use most, else the main one. `'main'` or an
- * extra account's `acct`.
+ * The state after an answer of the server (`answer`, or the error `failed`) on top of `prev`:
+ * Google accounts whose sign-in Google stopped accepting stay in `expiredEmails` until they are
+ * connected again, so their Settings page can say so.
  */
-export function gttHost(googleAccounts, sources, state) {
-  const accounts = googleAccounts || [];
-  const same = (a, email) => !!email && !!a.name && a.name.toLowerCase() === String(email).toLowerCase();
-  const email = state && state.connected ? state.email : connectHints(sources, accounts).email;
-  const host = accounts.find((a) => same(a, email));
-  return host && !host.main ? host.acct : 'main';
+export function nextTimesState(prev, answer, failed) {
+  const before = (prev && prev.expiredEmails) || [];
+  if (failed) {
+    if (failed.status !== 410) return { ...(prev || { connected: false }), error: failed };
+    const gone = failed.expired || timesAccounts(prev).map((a) => a.email);
+    return { connected: false, expired: true, expiredEmails: [...new Set([...before, ...gone])] };
+  }
+  const live = timesAccounts(answer).map((a) => a.email);
+  const gone = ((answer && answer.accounts) || []).filter((a) => a && a.expired).map((a) => a.email);
+  const expiredEmails = [...new Set([...before, ...gone])].filter((e) => !live.some((x) => sameEmail(x, e)));
+  return { ...answer, expiredEmails };
+}
+
+/**
+ * What one Google account's Settings page shows of Google Tasks times: connected, its sign-in no
+ * longer accepted, the last error, and the counts of its tasks. `email`: the account's address;
+ * `others`: the addresses of every Google account, given for the main account, whose page also
+ * shows a connection that matches none of them (one made before connections were per account).
+ */
+export function accountTimes(state, email, others = null) {
+  const accounts = timesAccounts(state);
+  const mine = (a) => sameEmail(a.email, email) || (!!others && !others.some((o) => sameEmail(o, a.email)));
+  const hit = accounts.find(mine);
+  const tasks = hit ? Object.fromEntries(Object.entries((state && state.tasks) || {}).filter(([, x]) => !x.email || sameEmail(x.email, hit.email))) : {};
+  const expired = !hit && ((state && state.expiredEmails) || []).some((e) => sameEmail(e, email));
+  const failed = hit && hit.error ? { code: hit.error, google: hit.google || null } : !hit && state && state.error ? state.error : null;
+  return { connected: !!hit, email: hit ? hit.email : email, expired, error: failed, counts: testCounts(tasks) };
 }
 
 /** Counts for the summary line. */

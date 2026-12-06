@@ -606,12 +606,12 @@
     <string name="source_dates_deadline_only">Planner keeps the planning itself. The tasks show in Tasks by their deadline.</string>
     <string name="source_dates_planning_only">The date is the planning: these tasks show in the calendar only, not in Tasks or the sidebar.</string>
     <!-- Google Tasks times (data/model/GtaskTimes.kt) -->
-    <string name="gtt_title">Real times from Google Tasks (advanced)</string>
+    <string name="gtt_title">Google Tasks (advanced)</string>
+    <string name="gtt_on">Real times connected</string>
+    <string name="gtt_row_on">Real times from Google Tasks</string>
     <string name="gtt_intro">Google Tasks gives Planner only a task’s day. With this, Planner also reads and writes the time, through the Planner server and unofficial Google access. Repeating tasks get their time from Google; change it in Google Tasks.</string>
-    <string name="gtt_connect">Connect…</string>
-    <string name="gtt_connect_title">Connect real times from Google Tasks</string>
     <string name="gtt_warning">This uses an unofficial access of the Google Tasks app. Google can stop it at any time. For it, the Planner server keeps an encrypted key that gives access to your whole Google account. Disconnecting erases that key.</string>
-    <string name="gtt_step1">Open this page in your browser, sign in with the Google account of your task lists and click “I agree”. The page sometimes keeps loading afterwards; that is normal.</string>
+    <string name="gtt_step1">Open this page in your browser, sign in with this Google account and click “I agree”. The page sometimes keeps loading afterwards; that is normal.</string>
     <string name="gtt_step2">Press F12, open Application › Cookies › https://accounts.google.com and copy the value of oauth_token. It starts with oauth2_4/.</string>
     <string name="gtt_step3">Paste it below. It only works for a few minutes and is not kept.</string>
     <string name="gtt_email">Google account</string>
@@ -622,7 +622,7 @@
     <string name="gtt_disconnect_title">Disconnect real times from Google Tasks?</string>
     <string name="gtt_disconnect_body">The Planner server deletes the key. Tasks then have only their day.</string>
     <string name="gtt_err_refused">Google refuses this sign-in. Get a new oauth_token and try again.</string>
-    <string name="gtt_err_other_account">Planner uses no task lists of this Google account. Add one of its lists as a source first.</string>
+    <string name="gtt_err_other_account">This oauth_token belongs to another Google account. Sign in with this account in step 1.</string>
     <string name="gtt_err_expired">Google no longer accepts the sign-in. Connect again.</string>
     <string name="gtt_err_unreachable">Google’s sign-in can’t be reached. Try again later.</string>
     <string name="gtt_err_invalid">Fill in an email address and the oauth_token.</string>

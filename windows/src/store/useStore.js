@@ -23,7 +23,7 @@ import { currentRunning, deleteConfirmKeys, editProperties, entryFromPage, isPag
 import { formatTime } from '../lib/format.js';
 import { extraFieldDefs, extraProperties, initialExtraValues, missingRequired, autoFillRelations, withProperties } from '../lib/extraFields.js';
 import { createCalsyncClient, normalizeCalsync, tokenAction } from '../lib/calsync.js';
-import { createGtaskTimesClient, deadlineAccess, errorKey as gttErrorKey, googleOnlyTasks, googleTimeWritable, planAccess, timesIndex, withGoogleTime } from '../lib/gtasktimes.js';
+import { createGtaskTimesClient, deadlineAccess, errorKey as gttErrorKey, googleOnlyTasks, googleTimeWritable, nextTimesState, planAccess, timesIndex, withGoogleTime } from '../lib/gtasktimes.js';
 import { signInReason } from '../lib/pkce.js';
 import { createUndo, rsvpAttendees } from '../lib/commands.js';
 import { guestsChanged, guestsOf, mergeAttendees } from '../lib/guests.js';
@@ -234,7 +234,7 @@ export const useStore = create((set, get) => {
         // The zone the all-day events were placed in: a start in another zone moves them back to their dates.
         zone: eventsZone,
         // Google's times as read last, so the next start shows Google tasks with their time at once.
-        gtaskTimes: s.gtaskTimes && s.gtaskTimes.connected ? { connected: true, email: s.gtaskTimes.email || null, tasks: s.gtaskTimes.tasks || {} } : null,
+        gtaskTimes: s.gtaskTimes && s.gtaskTimes.connected ? { connected: true, email: s.gtaskTimes.email || null, ...(s.gtaskTimes.accounts ? { accounts: s.gtaskTimes.accounts } : {}), tasks: s.gtaskTimes.tasks || {} } : null,
       }),
     );
   };
@@ -1455,9 +1455,9 @@ export const useStore = create((set, get) => {
             if (get().deadlineAccess(task) === 'day') {
               // Google's deadline is a day, written through Google Tasks times (the Tasks API ignores it).
               const day = changes.deadline ? (isDateOnly(changes.deadline) ? changes.deadline : ymd(parseAny(changes.deadline))) : null;
-              await api.gtasktimes.setDeadline(task.id, day, Intl.DateTimeFormat().resolvedOptions().timeZone);
-              // What Google holds now, so the next match doesn't put the old deadline back.
               const entry = gttIndex && gttIndex.byId.get(task.id);
+              await api.gtasktimes.setDeadline(task.id, day, Intl.DateTimeFormat().resolvedOptions().timeZone, entry && entry.email);
+              // What Google holds now, so the next match doesn't put the old deadline back.
               if (entry) entry.deadline = day;
               changes.deadline = day;
               changes.gDeadline = day;
@@ -2539,16 +2539,14 @@ export const useStore = create((set, get) => {
         const answer = await api.gtasktimes.tasks();
         gttIndex = answer.connected ? timesIndex(answer.tasks) : null;
         gttTimes = answer.connected ? answer.tasks || {} : null;
-        set({ gtaskTimes: answer });
+        set((s) => ({ gtaskTimes: nextTimesState(s.gtaskTimes, answer) }));
       } catch (e) {
-        // 410: Google no longer accepts the sign-in and the server forgot it.
+        // 410: Google no longer accepts any of the sign-ins and the server forgot them.
         if (e.status === 410) {
           gttIndex = null;
           gttTimes = null;
-          set({ gtaskTimes: { connected: false, expired: true } });
-        } else {
-          set((s) => ({ gtaskTimes: { ...(s.gtaskTimes || { connected: false }), error: e } }));
         }
+        set((s) => ({ gtaskTimes: nextTimesState(s.gtaskTimes, null, e) }));
       }
       get().applyGoogleOnly();
       get().applyPlans();
@@ -2569,9 +2567,9 @@ export const useStore = create((set, get) => {
       const day = isDateOnly(ps) ? ps : ymd(parseAny(ps));
       const time = isDateOnly(ps) ? null : hm(parseAny(ps));
       try {
-        await api.gtasktimes.setTime(task.id, day, time, Intl.DateTimeFormat().resolvedOptions().timeZone);
-        // What Google holds now, so the next match doesn't put the old time back.
         const entry = gttIndex.byId.get(task.id);
+        await api.gtasktimes.setTime(task.id, day, time, Intl.DateTimeFormat().resolvedOptions().timeZone, entry && entry.email);
+        // What Google holds now, so the next match doesn't put the old time back.
         if (entry) {
           Object.assign(entry, { date: day, time, at: time ? Math.round(parseAny(ps).getTime() / 1000) : null });
           gttIndex = timesIndex(answer.tasks);

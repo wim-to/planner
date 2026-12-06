@@ -743,9 +743,9 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { runSuspendCatching { repo.loadGtaskTimes(force) } }
     }
 
-    /** Connects Google Tasks times; the error when it failed, null when connected. */
-    suspend fun connectGtaskTimes(email: String, token: String, lists: List<String>): GtaskTimesException? = try {
-        val r = repo.connectGtaskTimes(email, token, lists)
+    /** Connects Google Tasks times of one Google account ([acct]); the error when it failed, null when connected. */
+    suspend fun connectGtaskTimes(email: String, token: String, acct: String): GtaskTimesException? = try {
+        val r = repo.connectGtaskTimes(email, token, acct)
         emit(Notice.GtaskTimesConnected(r.tasks, r.timed))
         gtaskTimesChanged()
         null
@@ -753,9 +753,9 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         e
     }
 
-    /** Disconnects Google Tasks times; the error when it failed. */
-    suspend fun disconnectGtaskTimes(): GtaskTimesException? = try {
-        repo.disconnectGtaskTimes()
+    /** Disconnects one Google account's Google Tasks times; the error when it failed. */
+    suspend fun disconnectGtaskTimes(email: String): GtaskTimesException? = try {
+        repo.disconnectGtaskTimes(email)
         gtaskTimesChanged()
         null
     } catch (e: GtaskTimesException) {

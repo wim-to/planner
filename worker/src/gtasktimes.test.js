@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { handleRequest } from './index.js';
-import { accessForm, deadlineMutation, decodeSchedule, decodeSync, dechunk, epochOf, exchangeForm, findDeadline, findTask, handleGtaskTimes, parseAuthText, parseHttp, publicId, scheduleMutation, storeKey, SYNC_READ_BODY } from './gtasktimes.js';
-import { unseal } from './tokens.js';
+import { accessForm, deadlineMutation, decodeSchedule, decodeSync, dechunk, epochOf, exchangeForm, findDeadline, findTask, handleGtaskTimes, storedAccounts, parseAuthText, parseHttp, publicId, scheduleMutation, storeKey, SYNC_READ_BODY } from './gtasktimes.js';
+import { seal, unseal } from './tokens.js';
 
 const SECRET = 's'.repeat(40);
 
@@ -141,15 +141,16 @@ test('connect exchanges the cookie, checks the account and stores the sign-in se
   const g = google();
   const res = await handleGtaskTimes(req('POST', 'connect', { email: 'a@b.c', token: 'oauth2_4/tmp' }), e, g.fetchImpl, { socketImpl: g.socketImpl });
   assert.equal(res.status, 200);
-  assert.deepEqual(await res.json(), { lists: 1, tasks: 3, timed: 1 });
+  assert.deepEqual(await res.json(), { email: 'a@b.c', lists: 1, tasks: 3, timed: 1 });
   assert.equal(g.forms[0].Token, 'oauth2_4/tmp');
   assert.equal(g.forms[1].EncryptedPasswd, 'aas_et/master');
   assert.equal(g.forms[0].androidId, g.forms[1].androidId);
   const sealed = e.SYNC.map.get(storeKey('u1'));
   assert.ok(!sealed.includes('aas_et'));
-  const saved = JSON.parse(await unseal(sealed, SECRET));
-  assert.deepEqual(Object.keys(saved), ['email', 'master', 'device']);
-  assert.equal(saved.master, 'aas_et/master');
+  const saved = JSON.parse(await unseal(sealed, SECRET)).accounts;
+  assert.equal(saved.length, 1);
+  assert.deepEqual(Object.keys(saved[0]), ['email', 'master', 'device']);
+  assert.equal(saved[0].master, 'aas_et/master');
   const sync = g.calls.find((c) => c.url.startsWith('https://tasks-pa'));
   assert.equal(sync.init.headers.Authorization, 'Bearer ya29.access');
 });
@@ -372,4 +373,93 @@ test('PUT deadline writes the day and reads it back; repeating tasks and no chan
   const e2 = await connected(stuck);
   const lost = await handleGtaskTimes(req('PUT', 'deadline', { id: 'private-noon', date: '2026-12-24' }), e2, stuck.fetchImpl, { socketImpl: stuck.socketImpl });
   assert.equal(lost.status, 502);
+});
+
+// Two Google accounts, each with its own Sync answer: the sign-in's Auth token names the account.
+function twoAccounts() {
+  const second = SYNC_ANSWER.replaceAll('private-', 'second-');
+  const g = google({ auth: (form) => (form.Token ? { status: 200, text: `Token=aas_et/${form.Email}\n` } : { status: 200, text: `Auth=ya29.${form.Email}\nExpiry=9999999999\n` }) });
+  const base = g.fetchImpl;
+  g.fetchImpl = async (url, init = {}) => {
+    if (String(url).startsWith('https://tasks-pa.clients6.google.com/') && String(init.headers.Authorization).includes('x@gmail.com')) {
+      g.calls.push({ url: String(url), init });
+      return new Response(`)]}'\n${second}`);
+    }
+    return base(url, init);
+  };
+  return g;
+}
+
+test('every Google account has its own connection: both read, the same one again replaces it', async () => {
+  const e = env();
+  const g = twoAccounts();
+  const opts = { socketImpl: g.socketImpl };
+  assert.equal((await handleGtaskTimes(req('POST', 'connect', { email: 'a@b.c', token: 't', lists: ['private-list'] }), e, g.fetchImpl, opts)).status, 200);
+  const second = await handleGtaskTimes(req('POST', 'connect', { email: 'x@gmail.com', token: 't', lists: ['second-list'] }), e, g.fetchImpl, opts);
+  assert.equal(second.status, 200);
+  assert.equal((await second.json()).email, 'x@gmail.com');
+  const before = storedAccounts(await unseal(e.SYNC.map.get(storeKey('u1')), SECRET))[1].device;
+  assert.equal((await handleGtaskTimes(req('POST', 'connect', { email: 'x@gmail.com', token: 't2', lists: ['second-list'] }), e, g.fetchImpl, opts)).status, 200);
+  const stored = storedAccounts(await unseal(e.SYNC.map.get(storeKey('u1')), SECRET));
+  assert.deepEqual(stored.map((a) => a.email), ['a@b.c', 'x@gmail.com']);
+  assert.notEqual(stored[1].device, before);
+  const body = await (await handleGtaskTimes(req('GET', 'tasks'), e, g.fetchImpl, opts)).json();
+  assert.equal(body.connected, true);
+  assert.deepEqual(body.accounts, [{ email: 'a@b.c' }, { email: 'x@gmail.com' }]);
+  assert.equal(body.tasks[publicId('private-noon')].email, 'a@b.c');
+  assert.equal(body.tasks[publicId('second-noon')].email, 'x@gmail.com');
+  // Disconnecting one account leaves the other.
+  assert.equal((await handleGtaskTimes(req('DELETE', 'connect?email=a%40b.c'), e, g.fetchImpl, opts)).status, 200);
+  const after = await (await handleGtaskTimes(req('GET', 'tasks'), e, g.fetchImpl, opts)).json();
+  assert.deepEqual(after.accounts, [{ email: 'x@gmail.com' }]);
+  assert.equal(after.tasks[publicId('private-noon')], undefined);
+  // Without an address (an older app): all of them.
+  await handleGtaskTimes(req('DELETE', 'connect'), e, g.fetchImpl, opts);
+  assert.equal(e.SYNC.map.size, 0);
+});
+
+test('the first stored form (one account by itself) still reads, and gains a second account', async () => {
+  const e = env();
+  const g = twoAccounts();
+  const opts = { socketImpl: g.socketImpl };
+  await e.SYNC.put(storeKey('u1'), await seal(JSON.stringify({ email: 'a@b.c', master: 'aas_et/a@b.c', device: '0123456789abcdef' }), SECRET));
+  const body = await (await handleGtaskTimes(req('GET', 'tasks'), e, g.fetchImpl, opts)).json();
+  assert.equal(body.email, 'a@b.c');
+  assert.equal(body.tasks[publicId('private-noon')].time, '12:00');
+  await handleGtaskTimes(req('POST', 'connect', { email: 'x@gmail.com', token: 't', lists: ['second-list'] }), e, g.fetchImpl, opts);
+  const stored = storedAccounts(await unseal(e.SYNC.map.get(storeKey('u1')), SECRET));
+  assert.deepEqual(stored.map((a) => a.email), ['a@b.c', 'x@gmail.com']);
+});
+
+test('one expired account is dropped and named; the other keeps working', async () => {
+  const e = env();
+  const g = twoAccounts();
+  const opts = { socketImpl: g.socketImpl };
+  await handleGtaskTimes(req('POST', 'connect', { email: 'a@b.c', token: 't', lists: ['private-list'] }), e, g.fetchImpl, opts);
+  await handleGtaskTimes(req('POST', 'connect', { email: 'x@gmail.com', token: 't', lists: ['second-list'] }), e, g.fetchImpl, opts);
+  const refusing = { socketImpl: async (form) => (form.Email === 'a@b.c' ? { status: 403, text: 'Error=BadAuthentication\n' } : g.socketImpl(form)) };
+  // A fresh worker instance: no cached access tokens.
+  const res = await handleGtaskTimes(req('GET', 'tasks', null, 'good-u1'), e, g.fetchImpl, { ...refusing, now: Date.now() + 3600 * 1000 });
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.deepEqual(body.accounts, [{ email: 'a@b.c', expired: true }, { email: 'x@gmail.com' }]);
+  assert.equal(body.email, 'x@gmail.com');
+  assert.deepEqual(storedAccounts(await unseal(e.SYNC.map.get(storeKey('u1')), SECRET)).map((a) => a.email), ['x@gmail.com']);
+});
+
+test('PUT time finds the task in the account that has it', async () => {
+  const e = env();
+  const g = twoAccounts();
+  const opts = { socketImpl: g.socketImpl };
+  await handleGtaskTimes(req('POST', 'connect', { email: 'a@b.c', token: 't', lists: ['private-list'] }), e, g.fetchImpl, opts);
+  await handleGtaskTimes(req('POST', 'connect', { email: 'x@gmail.com', token: 't', lists: ['second-list'] }), e, g.fetchImpl, opts);
+  g.calls.length = 0;
+  const res = await handleGtaskTimes(req('PUT', 'time', { id: publicId('second-weekly'), date: '2026-12-06', time: '20:00' }), e, g.fetchImpl, opts);
+  assert.equal(res.status, 409);
+  assert.equal((await res.json()).error, 'recurring');
+  const syncs = g.calls.filter((c) => c.url.startsWith('https://tasks-pa'));
+  assert.deepEqual(syncs.map((c) => c.init.headers.Authorization), ['Bearer ya29.a@b.c', 'Bearer ya29.x@gmail.com']);
+  g.calls.length = 0;
+  await handleGtaskTimes(req('PUT', 'time', { id: publicId('second-weekly'), date: '2026-12-06', email: 'x@gmail.com' }), e, g.fetchImpl, opts);
+  assert.equal(g.calls.filter((c) => c.url.startsWith('https://tasks-pa')).length, 1);
 });

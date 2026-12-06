@@ -10,6 +10,10 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import to.wim.planner.ui.components.tile
+import to.wim.planner.ui.components.LocalTileColor
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material3.Surface
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -165,9 +169,12 @@ fun SettingsScreen(
     }
 
     var page by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
+    // A Google account's own page inside Accounts (Google Tasks, advanced): its acct.
+    var googleAcct by rememberSaveable { mutableStateOf<String?>(null) }
+    val openAccount = accountLists[Service.GOOGLE].orEmpty().firstOrNull { it.acct == googleAcct }.takeIf { page == SettingsPage.ACCOUNTS }
     val reduced = rememberReducedMotion()
     FullScreenDialog(
-        title = stringResource(
+        title = openAccount?.let { it.label ?: accounts[Service.GOOGLE]?.label ?: Format.service(LocalResources.current, Service.GOOGLE) } ?: stringResource(
             when (page) {
                 SettingsPage.ACCOUNTS -> R.string.settings_accounts
                 SettingsPage.CALENDARS -> R.string.settings_calendars
@@ -178,34 +185,45 @@ fun SettingsScreen(
             },
         ),
         confirm = null,
-        // Back on a page returns to the list of pages; on the list it closes Settings.
-        onDismiss = { if (page != null) page = null else onDismiss() },
+        // Back on an account's page returns to Accounts, on a page to the list of pages; on the list it closes Settings.
+        onDismiss = {
+            when {
+                openAccount != null -> googleAcct = null
+                page != null -> page = null
+                else -> onDismiss()
+            }
+        },
         onConfirm = {},
         large = true,
         back = true,
-        pageKey = page,
+        pageKey = page to openAccount?.acct,
     ) {
         val slidePx = with(LocalDensity.current) { Motion.SharedAxisSlide.roundToPx() }
+        val depth = { k: Pair<SettingsPage?, String?> -> if (k.first == null) 0 else if (k.second == null) 1 else 2 }
         AnimatedContent(
-            targetState = page,
+            targetState = page to openAccount?.acct,
             transitionSpec = {
                 // Forward into a page, back to the list (Material 3 "forward and backward").
-                if (reduced) Motion.fadeOnly() else Motion.sharedAxisX(forward = targetState != null, slidePx = slidePx)
+                if (reduced) Motion.fadeOnly() else Motion.sharedAxisX(forward = depth(targetState) > depth(initialState), slidePx = slidePx)
             },
             label = "settingsPage",
-        ) { shown ->
+        ) { (shown, acct) ->
             Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                if (acct != null) {
+                    GoogleAccountPage(vm, acct, accountLists[Service.GOOGLE].orEmpty(), accounts[Service.GOOGLE]?.label)
+                    return@Column
+                }
                 when (shown) {
                     null -> SettingsHub(
                         settings = settings,
                         calendars = calendars,
                         accounts = accounts,
                         accountLists = accountLists,
-                        onOpen = { page = it },
+                        onOpen = { googleAcct = null; page = it },
                         onExport = { export.launch("planner-settings.json") },
                         onImport = { import.launch(arrayOf("application/json", "text/plain")) },
                     )
-                    SettingsPage.ACCOUNTS -> AccountsSection(vm, accounts, accountLists, onSignIn)
+                    SettingsPage.ACCOUNTS -> AccountsSection(vm, accounts, accountLists, onSignIn, onOpenGoogle = { googleAcct = it })
                     SettingsPage.CALENDARS -> CalendarsPage(vm, settings, calendars, accountLists[Service.GOOGLE].orEmpty(), onColor = { colorFor = it })
                     SettingsPage.PROJECTS -> ProjectsPage(vm, settings, onEdit = { editing = it })
                     SettingsPage.NOTIFICATIONS -> NotifySection(settings.notify, vm, birthdaysShown = calendars.any { it.birthdays && settings.cal[it.id]?.on != false })
@@ -721,6 +739,7 @@ private fun AccountsSection(
     states: Map<Service, AccountState>,
     lists: Map<Service, List<AccountInfo>>,
     onSignIn: (Service) -> Unit,
+    onOpenGoogle: (String) -> Unit,
 ) {
     val context = LocalContext.current
     val res = LocalResources.current
@@ -732,18 +751,21 @@ private fun AccountsSection(
     val extraGoogle = { context.openWeb(vm.signInUrl(Service.GOOGLE, extra = true)) }
     val problem by vm.accountsProblem.collectAsState()
     val gtt by vm.gtaskTimes.collectAsState()
-    val settings by vm.settings.collectAsState()
     val googleAccounts = lists[Service.GOOGLE].orEmpty()
-    // Google Tasks times sits under the Google account it reads (often an extra one).
-    val gttAt = if (signedIn) GtaskTimes.gttHost(googleAccounts, settings.projects.flatMap { it.sources }.filterIsInstance<GoogleTasksSource>(), gtt) else null
-    val gttUnder: @Composable () -> Unit = { GtaskTimesSetting(vm, googleAccounts) }
+    LaunchedEffect(signedIn) { if (signedIn) vm.loadGtaskTimes() }
+    // Every Google account opens a page of its own (Google Tasks, advanced); its row says when its
+    // Google Tasks times are on.
+    val gttOn = { a: AccountInfo?, email: String? ->
+        !email.isNullOrEmpty() && GtaskTimes.accountView(gtt, email, if (a == null || a.acct == Accounts.MAIN) googleAccounts.mapNotNull { it.label } else null).connected
+    }
 
     TileGroup {
         AccountTile(
             place = Place.GOOGLE,
             name = main.label ?: Format.service(res, Service.GOOGLE),
+            onClick = if (signedIn) ({ onOpenGoogle(Accounts.MAIN) }) else null,
             status = when (main.status) {
-                AccountStatus.CONNECTED -> stringResource(R.string.account_main)
+                AccountStatus.CONNECTED -> stringResource(R.string.account_main) + if (gttOn(null, main.label)) " · " + stringResource(R.string.gtt_row_on) else ""
                 AccountStatus.EXPIRED -> stringResource(R.string.account_expired)
                 AccountStatus.DISCONNECTED -> stringResource(R.string.account_disconnected)
             },
@@ -759,7 +781,6 @@ private fun AccountsSection(
     if (!signedIn) {
         Text(stringResource(R.string.account_needs_google), Modifier.padding(start = 32.dp, end = 32.dp, top = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
-    if (gttAt == Accounts.MAIN) gttUnder()
     // The other accounts come from the Planner server: say so when fetching them failed, rather than
     // showing them as gone without a reason.
     if (signedIn) {
@@ -784,8 +805,13 @@ private fun AccountsSection(
             AccountTile(
                 place = servicePlace(service),
                 name = a.label ?: Format.service(res, service),
-                status = stringResource(if (a.status == AccountStatus.EXPIRED) R.string.account_expired else R.string.account_connected),
+                status = when {
+                    a.status == AccountStatus.EXPIRED -> stringResource(R.string.account_expired)
+                    service == Service.GOOGLE && gttOn(a, a.label) -> stringResource(R.string.gtt_row_on)
+                    else -> stringResource(R.string.account_connected)
+                },
                 error = a.status == AccountStatus.EXPIRED,
+                onClick = if (service == Service.GOOGLE) ({ onOpenGoogle(a.acct) }) else null,
             ) {
                 when {
                     a.status == AccountStatus.EXPIRED -> TextButton(onClick = again) { Text(stringResource(R.string.action_sign_in_again)) }
@@ -809,15 +835,8 @@ private fun AccountsSection(
                 },
             )
         }
-        // Google Tasks times sits right under its account, so that account closes a group of its own.
-        val cut = if (service == Service.GOOGLE) list.indexOfFirst { it.acct == gttAt } else -1
-        if (cut >= 0) {
-            TileGroup { list.take(cut + 1).forEach { accountTile(it) } }
-            gttUnder()
-            Spacer(Modifier.height(12.dp))
-        }
         TileGroup {
-            list.drop(cut + 1).forEach { accountTile(it) }
+            list.forEach { accountTile(it) }
             addRow()
         }
     }
@@ -889,64 +908,118 @@ internal fun TogglKeySheet(vm: PlannerViewModel, onDismiss: () -> Unit) {
 }
 
 /**
- * Google Tasks times, an advanced option under the Google account it reads (data/model/GtaskTimes.kt):
- * Planner reads and writes the real time of Google Tasks tasks through the Planner server. Folded
- * away until opened, also while connected, as on Windows.
+ * A Google account's own page (Settings › Accounts › the account): Google Tasks (advanced), the real
+ * times of its Google Tasks tasks (data/model/GtaskTimes.kt), with an information block (Wim,
+ * 2026-12-06: allowed here), then the connection, or the steps and the field to make it. Every
+ * Google account connects its own. The same page as Windows' GoogleAccountPage.
  */
 @Composable
-private fun GtaskTimesSetting(vm: PlannerViewModel, googleAccounts: List<AccountInfo>) {
+private fun GoogleAccountPage(vm: PlannerViewModel, acct: String, googleAccounts: List<AccountInfo>, mainLabel: String?) {
+    val context = LocalContext.current
     val state by vm.gtaskTimes.collectAsState()
-    val connected = state?.connected == true
-    var expanded by rememberSaveable { mutableStateOf(false) }
-    var connect by rememberSaveable { mutableStateOf(false) }
+    val account = googleAccounts.firstOrNull { it.acct == acct } ?: return
+    val email = account.label ?: mainLabel.takeIf { acct == Accounts.MAIN }.orEmpty()
+    val view = GtaskTimes.accountView(state, email, if (acct == Accounts.MAIN) googleAccounts.mapNotNull { it.label } else null)
+    var typed by rememberSaveable { mutableStateOf("") }
+    // Kept in memory only: a sign-in token does not belong in the saved state.
+    var token by rememberKept { mutableStateOf("") }
     var confirm by rememberSaveable { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
-    var failed by remember { mutableStateOf<GttError?>(null) }
+    var failed by remember { mutableStateOf<GtaskTimesException?>(null) }
+    var unlinkFailed by remember { mutableStateOf<GttError?>(null) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) { vm.loadGtaskTimes(force = true) }
+    val address = email.ifEmpty { typed.trim() }
 
+    SectionTitle(stringResource(R.string.gtt_title), padding = PaddingValues(start = 32.dp, end = 32.dp, top = 8.dp, bottom = 8.dp))
+    Surface(
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        shape = MaterialTheme.shapes.large,
+        modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(Icons.Outlined.Info, null)
+            Text(stringResource(R.string.gtt_intro), style = MaterialTheme.typography.bodyMedium)
+            Text(stringResource(R.string.gtt_warning), style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+    val problem = unlinkFailed ?: view.error ?: GttError.EXPIRED.takeIf { view.expired }
+    if (problem != null && failed == null) {
+        Text(
+            stringResource(Format.gttError(problem)) + (view.errorDetail?.takeIf { unlinkFailed == null }?.let { " ($it)" } ?: ""),
+            Modifier.padding(start = 32.dp, end = 32.dp, top = 12.dp),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.error,
+        )
+    }
     Spacer(Modifier.height(12.dp))
-    TileGroup {
-        SettingRow(title = stringResource(R.string.gtt_title), onClick = { expanded = !expanded }) {
-            Icon(if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null)
-        }
-    }
-    if (!expanded) return
-    Column(Modifier.padding(start = 32.dp, end = 32.dp, top = 8.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(stringResource(R.string.gtt_intro), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        val st = state
-        val problem = failed ?: st?.error ?: GttError.EXPIRED.takeIf { st?.expired == true }
-        if (problem != null) {
-            val detail = st?.errorDetail?.takeIf { failed == null && st.error != null }
-            Text(
-                stringResource(Format.gttError(problem)) + (detail?.let { " ($it)" } ?: ""),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.error,
-            )
-        }
-    }
-    val st = state
-    if (connected && st != null) {
-        val counts = GtaskTimes.counts(st.tasks)
+    if (view.connected) {
         TileGroup {
             SettingRow(
-                title = st.email.orEmpty(),
+                title = stringResource(R.string.gtt_on),
                 subtitle = stringResource(
                     R.string.gtt_summary,
-                    pluralStringResource(R.plurals.gtt_open_tasks, counts.tasks, counts.tasks),
-                    pluralStringResource(R.plurals.gtt_with_time, counts.timed, counts.timed),
-                    pluralStringResource(R.plurals.gtt_repeating, counts.recurring, counts.recurring),
+                    pluralStringResource(R.plurals.gtt_open_tasks, view.counts.tasks, view.counts.tasks),
+                    pluralStringResource(R.plurals.gtt_with_time, view.counts.timed, view.counts.timed),
+                    pluralStringResource(R.plurals.gtt_repeating, view.counts.recurring, view.counts.recurring),
                 ),
             ) {
                 TextButton(onClick = { confirm = true }, enabled = !busy) { Text(stringResource(R.string.action_disconnect)) }
             }
         }
     } else {
-        TextButton(
-            onClick = { connect = true },
-            enabled = st != null && !busy,
-            modifier = Modifier.padding(horizontal = 24.dp),
-        ) { Text(stringResource(R.string.gtt_connect)) }
+        Column(Modifier.padding(horizontal = 32.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("1. " + stringResource(R.string.gtt_step1), style = MaterialTheme.typography.bodyMedium)
+            OutlinedButton(
+                onClick = { context.openWeb(GtaskTimes.EMBEDDED_SETUP) },
+                contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
+            ) {
+                Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, Modifier.size(ButtonDefaults.IconSize))
+                Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+                Text(GtaskTimes.EMBEDDED_SETUP.removePrefix("https://"))
+            }
+            Text("2. " + stringResource(R.string.gtt_step2), style = MaterialTheme.typography.bodyMedium)
+            Text("3. " + stringResource(R.string.gtt_step3), style = MaterialTheme.typography.bodyMedium)
+            if (email.isEmpty()) {
+                OutlinedTextField(
+                    typed,
+                    { typed = it; failed = null },
+                    label = { Text(stringResource(R.string.gtt_email)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, autoCorrectEnabled = false),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            OutlinedTextField(
+                token,
+                { token = it; failed = null },
+                label = { Text(stringResource(R.string.gtt_token)) },
+                supportingText = {
+                    val e = failed
+                    Text(if (e != null) stringResource(Format.gttError(e.kind)) + (e.google?.let { " ($it)" } ?: "") else stringResource(R.string.gtt_token_hint))
+                },
+                isError = failed != null,
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            Button(
+                onClick = {
+                    busy = true
+                    failed = null
+                    unlinkFailed = null
+                    scope.launch {
+                        failed = vm.connectGtaskTimes(address, token, acct)
+                        if (failed == null) token = ""
+                        busy = false
+                    }
+                },
+                enabled = address.isNotEmpty() && token.isNotBlank() && !busy,
+            ) { Text(stringResource(R.string.action_connect)) }
+        }
     }
     if (confirm) {
         ConfirmDialog(
@@ -956,81 +1029,15 @@ private fun GtaskTimesSetting(vm: PlannerViewModel, googleAccounts: List<Account
             onConfirm = {
                 confirm = false
                 busy = true
-                failed = null
+                unlinkFailed = null
                 scope.launch {
-                    failed = vm.disconnectGtaskTimes()?.kind
+                    unlinkFailed = vm.disconnectGtaskTimes(view.email)?.kind
                     busy = false
                 }
             },
             onDismiss = { confirm = false },
             destructive = true,
         )
-    }
-    if (connect) GtaskTimesSheet(vm, googleAccounts, onDismiss = { connect = false })
-}
-
-/** Pasting the temporary sign-in for Google Tasks times, in a bottom sheet (as a Toggl key). */
-@Composable
-private fun GtaskTimesSheet(vm: PlannerViewModel, googleAccounts: List<AccountInfo>, onDismiss: () -> Unit) {
-    val context = LocalContext.current
-    val settings by vm.settings.collectAsState()
-    // The Google account of Planner's Google Tasks lists, which may be an extra one.
-    val hints = remember { GtaskTimes.connectHints(settings.projects.flatMap { it.sources }.filterIsInstance<GoogleTasksSource>(), googleAccounts) }
-    var email by rememberSaveable { mutableStateOf(hints.email) }
-    // Kept in memory only: a sign-in token does not belong in the saved state.
-    var token by rememberKept { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<GtaskTimesException?>(null) }
-    val scope = rememberCoroutineScope()
-    InputSheet(
-        title = stringResource(R.string.gtt_connect_title),
-        onDismiss = onDismiss,
-        dirty = token.isNotBlank(),
-        primary = PanelAction(stringResource(R.string.action_connect), enabled = email.isNotBlank() && token.isNotBlank(), busy = busy) {
-            busy = true
-            error = null
-            scope.launch {
-                error = vm.connectGtaskTimes(email, token, hints.lists)
-                busy = false
-                if (error == null) onDismiss()
-            }
-        },
-    ) {
-        Text(stringResource(R.string.gtt_warning), style = MaterialTheme.typography.bodyMedium)
-        Text("1. " + stringResource(R.string.gtt_step1), style = MaterialTheme.typography.bodyMedium)
-        OutlinedButton(
-            onClick = { context.openWeb(GtaskTimes.EMBEDDED_SETUP) },
-            contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
-        ) {
-            Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, Modifier.size(ButtonDefaults.IconSize))
-            Spacer(Modifier.width(ButtonDefaults.IconSpacing))
-            Text(GtaskTimes.EMBEDDED_SETUP.removePrefix("https://"))
-        }
-        Text("2. " + stringResource(R.string.gtt_step2), style = MaterialTheme.typography.bodyMedium)
-        Text("3. " + stringResource(R.string.gtt_step3), style = MaterialTheme.typography.bodyMedium)
-        OutlinedTextField(
-            email,
-            { email = it; error = null },
-            label = { Text(stringResource(R.string.gtt_email)) },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, autoCorrectEnabled = false),
-            modifier = Modifier.fillMaxWidth(),
-        )
-        OutlinedTextField(
-            token,
-            { token = it; error = null },
-            label = { Text(stringResource(R.string.gtt_token)) },
-            supportingText = {
-                val e = error
-                Text(if (e != null) stringResource(Format.gttError(e.kind)) + (e.google?.let { " ($it)" } ?: "") else stringResource(R.string.gtt_token_hint))
-            },
-            isError = error != null,
-            singleLine = true,
-            visualTransformation = PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
-            modifier = Modifier.fillMaxWidth(),
-        )
-        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
     }
 }
 
@@ -1057,8 +1064,15 @@ private fun servicePlace(service: Service): Place = when (service) {
  * the [actions] under them on the right.
  */
 @Composable
-private fun AccountTile(place: Place, name: String, status: String, error: Boolean, actions: @Composable RowScope.() -> Unit) {
-    Tile(padding = PaddingValues(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp)) {
+private fun AccountTile(place: Place, name: String, status: String, error: Boolean, onClick: (() -> Unit)? = null, actions: @Composable RowScope.() -> Unit) {
+    // [onClick]: the account opens a page of its own (a Google account's).
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .tile(LocalTileColor.current)
+            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+            .padding(PaddingValues(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp)),
+    ) {
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             // Full size here: it leads the tile as the icons of the other settings tiles do.
             PlaceIcon(place, glyph = 24.dp)

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanToken, connectHints, createGtaskTimesClient, deadlineAccess, errorKey, googleEntry, googleOnlyTasks, googleTimeWritable, gttHost, planAccess, startOnly, testCounts, timesIndex, withGoogleTime } from './gtasktimes.js';
+import { accountTimes, cleanToken, createGtaskTimesClient, deadlineAccess, errorKey, googleEntry, googleOnlyTasks, googleTimeWritable, nextTimesState, planAccess, startOnly, testCounts, timesAccounts, timesIndex, withGoogleTime } from './gtasktimes.js';
 
 test('cleanToken accepts the cookie as copied from the browser', () => {
   assert.equal(cleanToken('  oauth2_4/abc  '), 'oauth2_4/abc');
@@ -16,7 +16,7 @@ test('the client calls the server routes and keeps the error code', async () => 
   assert.deepEqual(await client.connect(' a@b.c ', 'oauth_token=x'), { lists: 1 });
   await assert.rejects(client.connect('a@b.c', 'y'), (e) => e.code === 'refused' && e.google === 'BadAuthentication' && e.status === 422);
   assert.deepEqual(await client.tasks(), { connected: false });
-  await client.disconnect();
+  await client.disconnect('x@gmail.com');
   assert.deepEqual(await client.setTime('id1', '2026-12-06', '20:00', 'Europe/Brussels'), { time: '20:00' });
   assert.deepEqual(await client.setDeadline('id1', '2026-12-24', 'Europe/Brussels'), { deadline: '2026-12-24' });
   assert.deepEqual(seen.map(([s, r]) => [s, r.method, r.path]), [
@@ -30,6 +30,7 @@ test('the client calls the server routes and keeps the error code', async () => 
   assert.deepEqual(seen[5][1].body, { id: 'id1', date: '2026-12-24', tz: 'Europe/Brussels' });
   assert.deepEqual(seen[4][1].body, { id: 'id1', date: '2026-12-06', time: '20:00', tz: 'Europe/Brussels' });
   assert.deepEqual(seen[0][1].body, { email: 'a@b.c', token: 'x', lists: [] });
+  assert.deepEqual(seen[3][1].query, { email: 'x@gmail.com' });
 });
 
 test('errorKey names every server answer', () => {
@@ -42,12 +43,38 @@ test('errorKey names every server answer', () => {
   assert.equal(errorKey(new Error('x')), 'gtt.errOther');
 });
 
-test('connectHints: the lists of Planner\'s Google Tasks sources and the account they use most', () => {
-  const accounts = [{ acct: 'main', name: 'work@x.be', main: true }, { acct: 'aextra00001', name: 'me@gmail.com' }];
-  const sources = [{ type: 'gtasks', id: 'L1', acct: 'aextra00001' }, { type: 'gtasks', id: 'L2', acct: 'aextra00001' }, { type: 'gtasks', id: 'L3' }, { type: 'notion', id: 'n' }];
-  assert.deepEqual(connectHints(sources, accounts), { lists: ['L1', 'L2', 'L3'], email: 'me@gmail.com' });
-  assert.deepEqual(connectHints([], accounts), { lists: [], email: 'work@x.be' });
-  assert.deepEqual(connectHints(null, null), { lists: [], email: '' });
+test('accountTimes: each Google account sees its own connection, tasks and expiry', () => {
+  const state = {
+    connected: true,
+    accounts: [{ email: 'wim@gmail.com' }, { email: 'old@x.be', error: 'refused', google: 'Sync HTTP 500' }],
+    tasks: { a: { email: 'wim@gmail.com', time: '10:00' }, b: { email: 'WIM@gmail.com' }, c: { email: 'old@x.be', recurring: true } },
+    expiredEmails: ['gone@x.be'],
+  };
+  assert.deepEqual(accountTimes(state, 'Wim@gmail.com'), { connected: true, email: 'wim@gmail.com', expired: false, error: null, counts: { tasks: 2, timed: 1, recurring: 0 } });
+  assert.deepEqual(accountTimes(state, 'old@x.be').error, { code: 'refused', google: 'Sync HTTP 500' });
+  assert.equal(accountTimes(state, 'gone@x.be').expired, true);
+  assert.equal(accountTimes(state, 'work@x.be').connected, false);
+  // The main account's page also shows a connection that matches no Google account.
+  assert.equal(accountTimes(state, 'work@x.be', ['work@x.be', 'wim@gmail.com']).email, 'old@x.be');
+  // An answer from before connections were per account: one `email`, tasks without one.
+  const legacy = { connected: true, email: 'wim@gmail.com', tasks: { a: { time: '09:00' } } };
+  assert.deepEqual(accountTimes(legacy, 'wim@gmail.com').counts, { tasks: 1, timed: 1, recurring: 0 });
+  assert.equal(accountTimes(null, 'wim@gmail.com').connected, false);
+});
+
+test('nextTimesState: expired accounts are remembered until connected again', () => {
+  const one = nextTimesState(null, { connected: true, accounts: [{ email: 'a@x.be', expired: true }, { email: 'b@x.be' }], tasks: {} });
+  assert.deepEqual(one.expiredEmails, ['a@x.be']);
+  assert.deepEqual(timesAccounts(one), [{ email: 'b@x.be' }]);
+  const two = nextTimesState(one, { connected: true, accounts: [{ email: 'b@x.be' }], tasks: {} });
+  assert.deepEqual(two.expiredEmails, ['a@x.be']);
+  const three = nextTimesState(two, { connected: true, accounts: [{ email: 'A@x.be' }, { email: 'b@x.be' }], tasks: {} });
+  assert.deepEqual(three.expiredEmails, []);
+  const gone = nextTimesState(three, null, { status: 410, expired: null });
+  assert.deepEqual(gone, { connected: false, expired: true, expiredEmails: ['A@x.be', 'b@x.be'] });
+  const err = { status: 502 };
+  assert.equal(nextTimesState(three, null, err).error, err);
+  assert.equal(nextTimesState(three, null, err).connected, true);
 });
 
 const AT = (y, m, d, h, mi) => Math.round(new Date(y, m - 1, d, h, mi).getTime() / 1000);
@@ -163,16 +190,6 @@ test('googleOnlyTasks: per repeating series its first open occurrence the Tasks 
   assert.equal(googleOnlyTasks([], { a: { title: 'A', list: 'L', date: '2026-12-06' } }).length, 0);
   assert.equal(googleOnlyTasks([], times).length, 0);
   assert.deepEqual(googleOnlyTasks(list, null), []);
-});
-
-test('gttHost: under the connected account, else the account the lists use, else the main one', () => {
-  const accounts = [{ main: true, name: 'wim@work.be' }, { acct: '0', name: 'wim@gmail.com' }];
-  const sources = [{ type: 'gtasks', id: 'L', acct: '0' }];
-  assert.equal(gttHost(accounts, sources, { connected: true, email: 'WIM@gmail.com' }), '0');
-  assert.equal(gttHost(accounts, sources, { connected: false }), '0');
-  assert.equal(gttHost(accounts, [], null), 'main');
-  assert.equal(gttHost(accounts, sources, { connected: true, email: 'wim@work.be' }), 'main');
-  assert.equal(gttHost(null, sources, null), 'main');
 });
 
 test('startOnly: a task planned in its service\'s one date shows no end time', () => {

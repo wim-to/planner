@@ -615,12 +615,12 @@
     <string name="source_dates_deadline_only">Planner garde la planification lui-même. Les tâches apparaissent dans Tâches selon leur échéance.</string>
     <string name="source_dates_planning_only">La date est la planification : ces tâches n’apparaissent que dans le calendrier, pas dans Tâches ni dans la barre latérale.</string>
     <!-- Google Tasks times (data/model/GtaskTimes.kt) -->
-    <string name="gtt_title">Heures réelles de Google Tasks (avancé)</string>
+    <string name="gtt_title">Google Tasks (avancé)</string>
+    <string name="gtt_on">Heures réelles connectées</string>
+    <string name="gtt_row_on">Heures réelles de Google Tasks</string>
     <string name="gtt_intro">Google Tasks ne donne à Planner que le jour d’une tâche. Avec ceci, Planner lit et écrit aussi l’heure, via le serveur Planner et un accès Google non officiel. Les tâches récurrentes reçoivent leur heure de Google ; modifiez-la dans Google Tasks.</string>
-    <string name="gtt_connect">Connecter…</string>
-    <string name="gtt_connect_title">Connecter les heures réelles de Google Tasks</string>
     <string name="gtt_warning">Ceci utilise un accès non officiel de l’app Google Tasks. Google peut l’arrêter à tout moment. Pour cela, le serveur Planner garde, chiffrée, une clé qui donne accès à tout votre compte Google. Déconnecter efface cette clé.</string>
-    <string name="gtt_step1">Ouvrez cette page dans votre navigateur, connectez-vous avec le compte Google de vos listes de tâches et cliquez sur « J’accepte ». La page continue parfois à charger ensuite, c’est normal.</string>
+    <string name="gtt_step1">Ouvrez cette page dans votre navigateur, connectez-vous avec ce compte Google et cliquez sur « J’accepte ». La page continue parfois à charger ensuite, c’est normal.</string>
     <string name="gtt_step2">Appuyez sur F12, ouvrez Application › Cookies › https://accounts.google.com et copiez la valeur de oauth_token. Elle commence par oauth2_4/.</string>
     <string name="gtt_step3">Collez-la ci-dessous. Elle ne vaut que quelques minutes et n’est pas conservée.</string>
     <string name="gtt_email">Compte Google</string>
@@ -630,7 +630,7 @@
     <string name="gtt_disconnect_title">Déconnecter les heures réelles de Google Tasks ?</string>
     <string name="gtt_disconnect_body">Le serveur Planner efface la clé. Les tâches n’ont alors que leur jour.</string>
     <string name="gtt_err_refused">Google refuse cette connexion. Récupérez un nouvel oauth_token et réessayez.</string>
-    <string name="gtt_err_other_account">Planner n’utilise aucune liste de tâches de ce compte Google. Ajoutez d’abord une de ses listes comme source.</string>
+    <string name="gtt_err_other_account">Cet oauth_token appartient à un autre compte Google. Connectez-vous avec ce compte à l’étape 1.</string>
     <string name="gtt_err_expired">Google n’accepte plus la connexion. Connectez à nouveau.</string>
     <string name="gtt_err_unreachable">La connexion Google est injoignable. Réessayez plus tard.</string>
     <string name="gtt_err_invalid">Indiquez une adresse e-mail et l’oauth_token.</string>

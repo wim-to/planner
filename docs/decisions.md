@@ -1594,3 +1594,16 @@ colours Google Calendar shows) were complete on both apps. Calendar colours were
   Google Calendar shows it under its name instead of as a custom colour. Any other colour is still
   written as a custom colour (`colorRgbFormat=true`).
 No new data, host or dependency.
+
+## 2026-12-06: Google Tasks times per Google account
+
+Wim's Google Tasks lists live on more than one Google account, and Google Tasks times had one
+connection under the main account. Wim asked for a page per Google account (the main one too)
+with an information block about "Google Tasks (geavanceerd)" (an exception to his no-help-text
+rule he made himself) and a connection on each page. The worker now keeps a list of sealed
+sign-ins (`gtt:<sub>` → `{accounts: [...]}`, at most 10), reads every one and tags each task with
+its account's e-mail; a write looks the task up in the account named first, then the others. The
+first version's single sign-in reads as a list of one, and an older app's disconnect (no e-mail)
+still forgets everything, so nothing breaks before every device is updated. The connect check is
+now against the account's own task lists (read with that account's sign-in), not Planner's
+sources of any account.

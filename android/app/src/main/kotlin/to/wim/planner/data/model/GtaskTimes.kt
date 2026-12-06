@@ -3,8 +3,6 @@ package to.wim.planner.data.model
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import to.wim.planner.data.auth.AccountInfo
-import to.wim.planner.data.auth.Accounts
 import java.time.ZoneId
 
 /** One task of Google's internal sync service, as the Planner server gives it (`GET /gtasktimes/tasks`). */
@@ -26,7 +24,12 @@ data class GttEntry(
     val series: String? = null,
     /** Google's deadline (`YYYY-MM-DD`; Google keeps no time for it), or null. */
     val deadline: String? = null,
+    /** The Google account the task is in (answers from before 2026-12-06 have none). */
+    val email: String? = null,
 )
+
+/** A Google account the server holds a Google Tasks times connection for; [error]: its last read failed. */
+data class GttAccount(val email: String, val error: GttError? = null, val errorDetail: String? = null)
 
 /** Why a call to the Planner server's Google Tasks times failed: each has its own message. */
 enum class GttError { REFUSED, OTHER_ACCOUNT, EXPIRED, UNREACHABLE, INVALID, UNKNOWN, OTHER }
@@ -43,23 +46,27 @@ data class GttState(
     val expired: Boolean = false,
     val error: GttError? = null,
     val errorDetail: String? = null,
+    /** Every connected Google account (one connection per account since 2026-12-06). */
+    val accounts: List<GttAccount> = emptyList(),
+    /** Google accounts whose sign-in Google stopped accepting, until they are connected again. */
+    val expiredEmails: List<String> = emptyList(),
 )
+
+/** What one Google account's Settings page shows of Google Tasks times. */
+data class GttAccountView(val connected: Boolean, val email: String, val expired: Boolean, val error: GttError?, val errorDetail: String?, val counts: GttCounts)
 
 /**
  * The last connected answer, kept in the device's data cache (never backed up) so the next start
  * shows Google tasks with their time at once.
  */
 @Serializable
-data class GttCache(val email: String? = null, val tasks: Map<String, GttEntry> = emptyMap())
+data class GttCache(val email: String? = null, val tasks: Map<String, GttEntry> = emptyMap(), val accounts: List<String> = emptyList())
 
 /** Google's tasks indexed for matching: by id in both forms, and by title and day. */
 class GttIndex(val byId: Map<String, GttEntry>, val byTitleDay: Map<String, GttEntry>)
 
 /** The open tasks, those with a time and the repeating ones (the summary line). */
 data class GttCounts(val tasks: Int, val timed: Int, val recurring: Int)
-
-/** For the connect form: the list ids of Planner's Google Tasks sources and the e-mail to suggest. */
-data class GttHints(val lists: List<String>, val email: String)
 
 /**
  * Google Tasks times, an advanced option that is off until the user connects it (spec section 4,
@@ -153,12 +160,55 @@ object GtaskTimes {
             recurring = t.b("recurring") == true,
             series = t.s("series"),
             deadline = t.s("deadline"),
+            email = t.s("email"),
         )
     }?.toMap().orEmpty()
 
     /** The state for the server's answer to `GET tasks`. */
-    fun stateOf(o: JsonObject): GttState =
-        if (o.b("connected") == true) GttState(connected = true, email = o.s("email"), tasks = parseTasks(o.o("tasks"))) else GttState()
+    fun stateOf(o: JsonObject): GttState {
+        if (o.b("connected") != true) return GttState()
+        val listed = (o["accounts"] as? kotlinx.serialization.json.JsonArray)?.mapNotNull { it as? JsonObject }
+        // An answer from before 2026-12-06 names one account, `email`.
+        val all = listed ?: listOfNotNull(o.s("email")?.let { kotlinx.serialization.json.buildJsonObject { put("email", JsonPrimitive(it)) } })
+        val live = all.filter { it.b("expired") != true }.mapNotNull { a ->
+            a.s("email")?.let { GttAccount(it, a.s("error")?.let { code -> errorKey(code, 0) }, a.s("google")) }
+        }
+        val gone = all.filter { it.b("expired") == true }.mapNotNull { it.s("email") }
+        return GttState(connected = true, email = o.s("email"), tasks = parseTasks(o.o("tasks")), accounts = live, expiredEmails = gone)
+    }
+
+    private fun same(a: String?, b: String?) = !a.isNullOrEmpty() && !b.isNullOrEmpty() && a.equals(b, ignoreCase = true)
+
+    /**
+     * The state after an answer on top of [prev]: accounts whose sign-in Google stopped accepting
+     * stay in `expiredEmails` until they are connected again. The same rules as Windows' nextTimesState.
+     */
+    fun next(prev: GttState?, answer: GttState): GttState {
+        val live = answer.accounts.map { it.email }
+        val expired = (prev?.expiredEmails.orEmpty() + answer.expiredEmails).distinct().filter { e -> live.none { same(it, e) } }
+        return answer.copy(expiredEmails = expired)
+    }
+
+    /** The state after a 410: Google accepts none of the sign-ins any more ([gone]: the ones the server named). */
+    fun allExpired(prev: GttState?, gone: List<String>?): GttState {
+        val names = gone ?: prev?.accounts?.map { it.email }.orEmpty()
+        return GttState(expired = true, expiredEmails = (prev?.expiredEmails.orEmpty() + names).distinct())
+    }
+
+    /**
+     * What one Google account's page shows: connected, its sign-in no longer accepted, the last error,
+     * and the counts of its tasks. [others]: every Google account's address, given for the main
+     * account, whose page also shows a connection that matches none of them (one made before
+     * connections were per account). The same rules as Windows' accountTimes.
+     */
+    fun accountView(state: GttState?, email: String, others: List<String>? = null): GttAccountView {
+        val hit = state?.takeIf { it.connected }?.accounts?.firstOrNull { a -> same(a.email, email) || (others != null && others.none { same(it, a.email) }) }
+        val tasks = if (hit == null) emptyMap() else state.tasks.filterValues { it.email == null || same(it.email, hit.email) }
+        val expired = hit == null && state?.expiredEmails.orEmpty().any { same(it, email) }
+        val error = hit?.error ?: state?.error.takeIf { hit == null }
+        val detail = if (hit != null) hit.errorDetail else state?.errorDetail
+        return GttAccountView(hit != null, hit?.email ?: email, expired, error, detail.takeIf { error != null }, counts(tasks))
+    }
 
     private fun titleDay(title: String, day: String) = "$title\u0000$day"
 
@@ -235,21 +285,6 @@ object GtaskTimes {
     }
 
     /**
-     * The list ids of Planner's Google Tasks sources and the Google account to suggest: the one
-     * those sources use most (an extra account's label is its e-mail address), else the main one.
-     */
-    fun connectHints(sources: List<GoogleTasksSource>, googleAccounts: List<AccountInfo>): GttHints {
-        val count = LinkedHashMap<String, Int>()
-        for (s in sources) {
-            val acct = s.acct ?: Accounts.MAIN
-            count[acct] = (count[acct] ?: 0) + 1
-        }
-        val top = count.entries.maxByOrNull { it.value }?.key ?: Accounts.MAIN
-        val account = googleAccounts.firstOrNull { it.acct == top } ?: googleAccounts.firstOrNull { it.acct == Accounts.MAIN }
-        return GttHints(sources.map { it.id }.filter { it.isNotEmpty() }.distinct(), account?.label.orEmpty())
-    }
-
-    /**
      * The tasks of one Google Tasks list that only Google's sync service shows: the Tasks API leaves
      * most repeating tasks out. [list] is what the Tasks API gave for the list. Google's list for it
      * is the one holding those tasks; with none of them to go by, the only list Google's answer has.
@@ -303,18 +338,6 @@ object GtaskTimes {
                     ),
                 )
             }
-    }
-
-    /**
-     * Under which Google account Settings shows Google Tasks times: the connected one (by its
-     * e-mail), else the account Planner's Google Tasks lists use most, else the main one.
-     * [Accounts.MAIN] or an extra account's id.
-     */
-    fun gttHost(googleAccounts: List<AccountInfo>, sources: List<GoogleTasksSource>, state: GttState?): String {
-        val email = if (state?.connected == true) state.email else connectHints(sources, googleAccounts).email
-        if (email.isNullOrEmpty()) return Accounts.MAIN
-        val host = googleAccounts.firstOrNull { !it.label.isNullOrEmpty() && it.label.equals(email, ignoreCase = true) }
-        return host?.acct ?: Accounts.MAIN
     }
 
     fun counts(tasks: Map<String, GttEntry>): GttCounts {

@@ -7,9 +7,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import to.wim.planner.data.auth.AccountInfo
-import to.wim.planner.data.auth.AccountStatus
-import to.wim.planner.data.auth.Accounts
 import java.time.LocalDateTime
 import java.time.ZoneId
 
@@ -48,23 +45,6 @@ class GtaskTimesTest {
         assertEquals(GttError.INVALID, GtaskTimes.errorKey("invalid_request", 400))
         assertEquals(GttError.UNKNOWN, GtaskTimes.errorKey("unknown_outcome", 502))
         assertEquals(GttError.OTHER, GtaskTimes.errorKey(null, 0))
-    }
-
-    @Test
-    fun `connectHints - the lists of Planner's Google Tasks sources and the account they use most`() {
-        val accounts = listOf(
-            AccountInfo(Accounts.MAIN, AccountStatus.CONNECTED, "work@x.be"),
-            AccountInfo("aextra00001", AccountStatus.CONNECTED, "me@gmail.com"),
-        )
-        val sources = listOf(
-            GoogleTasksSource("L1", "a", acct = "aextra00001"),
-            GoogleTasksSource("L2", "b", acct = "aextra00001"),
-            GoogleTasksSource("L3", "c"),
-            GoogleTasksSource("L3", "c again"),
-        )
-        assertEquals(GttHints(listOf("L1", "L2", "L3"), "me@gmail.com"), GtaskTimes.connectHints(sources, accounts))
-        assertEquals(GttHints(emptyList(), "work@x.be"), GtaskTimes.connectHints(emptyList(), accounts))
-        assertEquals(GttHints(emptyList(), ""), GtaskTimes.connectHints(emptyList(), emptyList()))
     }
 
     @Test
@@ -273,16 +253,58 @@ class GtaskTimesTest {
     }
 
     @Test
-    fun `gttHost - under the connected account, else the account the lists use, else the main one`() {
-        val accounts = listOf(
-            AccountInfo(Accounts.MAIN, AccountStatus.CONNECTED, "wim@work.be"),
-            AccountInfo("0", AccountStatus.CONNECTED, "wim@gmail.com"),
+    fun `accountView - each Google account sees its own connection, tasks and expiry`() {
+        val state = GttState(
+            connected = true,
+            accounts = listOf(GttAccount("wim@gmail.com"), GttAccount("old@x.be", GttError.REFUSED, "Sync HTTP 500")),
+            tasks = mapOf(
+                "a" to GttEntry("a", time = "10:00", email = "wim@gmail.com"),
+                "b" to GttEntry("b", email = "WIM@gmail.com"),
+                "c" to GttEntry("c", recurring = true, email = "old@x.be"),
+            ),
+            expiredEmails = listOf("gone@x.be"),
         )
-        val sources = listOf(GoogleTasksSource("L", "Lijst", acct = "0"))
-        assertEquals("0", GtaskTimes.gttHost(accounts, sources, GttState(connected = true, email = "WIM@gmail.com")))
-        assertEquals("0", GtaskTimes.gttHost(accounts, sources, GttState(connected = false)))
-        assertEquals(Accounts.MAIN, GtaskTimes.gttHost(accounts, emptyList(), null))
-        assertEquals(Accounts.MAIN, GtaskTimes.gttHost(accounts, sources, GttState(connected = true, email = "wim@work.be")))
-        assertEquals(Accounts.MAIN, GtaskTimes.gttHost(emptyList(), sources, null))
+        val mine = GtaskTimes.accountView(state, "Wim@gmail.com")
+        assertTrue(mine.connected)
+        assertEquals("wim@gmail.com", mine.email)
+        assertEquals(GttCounts(2, 1, 0), mine.counts)
+        assertNull(mine.error)
+        val old = GtaskTimes.accountView(state, "old@x.be")
+        assertEquals(GttError.REFUSED, old.error)
+        assertEquals("Sync HTTP 500", old.errorDetail)
+        assertTrue(GtaskTimes.accountView(state, "gone@x.be").expired)
+        assertFalse(GtaskTimes.accountView(state, "work@x.be").connected)
+        // The main account's page also shows a connection that matches no Google account.
+        assertEquals("old@x.be", GtaskTimes.accountView(state, "work@x.be", listOf("work@x.be", "wim@gmail.com")).email)
+        assertFalse(GtaskTimes.accountView(null, "wim@gmail.com").connected)
+    }
+
+    @Test
+    fun `stateOf reads every account, and an answer from before as one account`() {
+        val o = PlannerJson.parseToJsonElement(
+            """{"connected":true,"email":"b@x.be","accounts":[{"email":"a@x.be","expired":true},{"email":"b@x.be","error":"refused","google":"Sync HTTP 500"}],"tasks":{"t":{"time":"09:00","email":"b@x.be"}}}""",
+        ).jsonObject
+        val st = GtaskTimes.stateOf(o)
+        assertEquals(listOf(GttAccount("b@x.be", GttError.REFUSED, "Sync HTTP 500")), st.accounts)
+        assertEquals(listOf("a@x.be"), st.expiredEmails)
+        assertEquals("b@x.be", st.tasks["t"]?.email)
+        val legacy = GtaskTimes.stateOf(PlannerJson.parseToJsonElement("""{"connected":true,"email":"a@x.be","tasks":{}}""").jsonObject)
+        assertEquals(listOf(GttAccount("a@x.be")), legacy.accounts)
+        assertFalse(GtaskTimes.stateOf(PlannerJson.parseToJsonElement("""{"connected":false}""").jsonObject).connected)
+    }
+
+    @Test
+    fun `expired accounts are remembered until connected again`() {
+        val one = GtaskTimes.next(null, GttState(connected = true, accounts = listOf(GttAccount("b@x.be")), expiredEmails = listOf("a@x.be")))
+        assertEquals(listOf("a@x.be"), one.expiredEmails)
+        val two = GtaskTimes.next(one, GttState(connected = true, accounts = listOf(GttAccount("b@x.be"))))
+        assertEquals(listOf("a@x.be"), two.expiredEmails)
+        val three = GtaskTimes.next(two, GttState(connected = true, accounts = listOf(GttAccount("A@x.be"), GttAccount("b@x.be"))))
+        assertEquals(emptyList<String>(), three.expiredEmails)
+        val gone = GtaskTimes.allExpired(three, null)
+        assertFalse(gone.connected)
+        assertTrue(gone.expired)
+        assertEquals(listOf("A@x.be", "b@x.be"), gone.expiredEmails)
+        assertEquals(listOf("c@x.be"), GtaskTimes.allExpired(null, listOf("c@x.be")).expiredEmails)
     }
 }

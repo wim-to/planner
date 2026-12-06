@@ -3,6 +3,7 @@ package to.wim.planner.data.api
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import to.wim.planner.data.auth.AuthServer
 import to.wim.planner.data.model.GtaskTimes
 import to.wim.planner.data.model.GttError
@@ -12,7 +13,7 @@ import to.wim.planner.data.model.l
 import to.wim.planner.data.model.s
 
 /** A failed call to the Planner server's Google Tasks times: [status] 0 = no answer, [code] the server's error. */
-class GtaskTimesException(val status: Int, val code: String?, val google: String?, message: String) : Exception(message) {
+class GtaskTimesException(val status: Int, val code: String?, val google: String?, message: String, val expired: List<String>? = null) : Exception(message) {
     val kind: GttError get() = GtaskTimes.errorKey(code, status)
 }
 
@@ -31,27 +32,32 @@ class GtaskTimesClient(private val caller: ServiceCaller, private val base: Stri
         return GttConnected((r.l("tasks") ?: 0).toInt(), (r.l("timed") ?: 0).toInt())
     }
 
-    suspend fun disconnect() {
-        call("DELETE", "connect", null)
+    /** Forgets one Google account's connection, by its [email]. */
+    suspend fun disconnect(email: String) {
+        call("DELETE", "connect?email=" + java.net.URLEncoder.encode(email, "UTF-8"), null)
     }
 
     /** `{connected: false}` or `{connected: true, email, tasks}`; 410 when Google no longer accepts the sign-in. */
     suspend fun tasks(): JsonObject = call("GET", "tasks", null)
 
     /** Sets a task's day and time in Google ([time] null: a whole day), [tz] the device's time zone. */
-    suspend fun setTime(id: String, date: String, time: String?, tz: String) {
-        call("PUT", "time", jsonOf("id" to id, "date" to date, "time" to time, "tz" to tz))
+    suspend fun setTime(id: String, date: String, time: String?, tz: String, email: String? = null) {
+        call("PUT", "time", jsonOf("id" to id, "date" to date, "time" to time, "tz" to tz, *withEmail(email)))
     }
 
     /** Sets a task's deadline in Google ([date] `YYYY-MM-DD`, null removes it), [tz] the device's time zone. */
-    suspend fun setDeadline(id: String, date: String?, tz: String) {
-        call("PUT", "deadline", jsonOf("id" to id, "date" to date, "tz" to tz))
+    suspend fun setDeadline(id: String, date: String?, tz: String, email: String? = null) {
+        call("PUT", "deadline", jsonOf("id" to id, "date" to date, "tz" to tz, *withEmail(email)))
     }
+
+    /** The Google account the task is in, so the server reads that one first. */
+    private fun withEmail(email: String?): Array<Pair<String, Any?>> = if (email != null) arrayOf("email" to email) else emptyArray()
 
     private suspend fun call(method: String, path: String, body: JsonObject?): JsonObject = try {
         caller.obj(method, "$base/gtasktimes/$path", body)
     } catch (e: ApiException) {
         val o = runCatching { PlannerJson.parseToJsonElement(e.body) as? JsonObject }.getOrNull()
-        throw GtaskTimesException(e.code, o.s("error"), o.s("google"), e.message ?: "HTTP ${e.code}")
+        val expired = (o?.get("expired") as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+        throw GtaskTimesException(e.code, o.s("error"), o.s("google"), e.message ?: "HTTP ${e.code}", expired)
     }
 }
