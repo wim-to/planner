@@ -432,7 +432,55 @@ async function accessToken(sub, saved, deps, now) {
 /** At most this many Google accounts connected per Planner user. */
 export const MAX_ACCOUNTS = 10;
 
-const sameEmail = (a, b) => !!a && !!b && String(a).toLowerCase() === String(b).toLowerCase();
+/**
+ * One form of a Google address: case doesn't count, and for Gmail neither do dots, a `+tag` or
+ * googlemail.com (Google treats them all as the same account).
+ */
+export function emailKey(email) {
+  const v = String(email || '').trim().toLowerCase();
+  const at = v.lastIndexOf('@');
+  if (at <= 0) return v;
+  let local = v.slice(0, at);
+  let domain = v.slice(at + 1);
+  if (domain === 'gmail.com' || domain === 'googlemail.com') {
+    local = local.split('+')[0].replace(/\./g, '');
+    domain = 'gmail.com';
+  }
+  return `${local}@${domain}`;
+}
+
+const sameEmail = (a, b) => !!a && !!b && emailKey(a) === emailKey(b);
+
+/** The text a Tasks API id encodes (base64 or base64url), or null when it isn't one. */
+function decodedId(id) {
+  if (!/^[A-Za-z0-9_\-+/]+=*$/.test(id)) return null;
+  try {
+    const bytes = Uint8Array.from(atob(id.replace(/-/g, '+').replace(/_/g, '/').replace(/=+$/, '').padEnd(Math.ceil(id.replace(/=+$/, '').length / 4) * 4, '=')), (c) => c.charCodeAt(0));
+    const out = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    return /^[\x20-\x7e]+$/.test(out) ? out : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Every form a list id can take: as sent, as the Tasks API writes it, and the private id it encodes. */
+export function listIdForms(id) {
+  const forms = new Set([id, publicId(id)]);
+  const plain = decodedId(id);
+  if (plain) forms.add(plain).add(publicId(plain));
+  return forms;
+}
+
+/**
+ * Whether the pasted sign-in is the expected Google account: Google names the account when it
+ * hands out the master token (`Email`); else (or when that name differs, as with an address Google
+ * writes otherwise) one of the account's task lists must be in what the sign-in reads.
+ */
+export function sameAccount({ email, googleEmail, expected, read }) {
+  if (googleEmail && sameEmail(googleEmail, email)) return true;
+  if (!expected || !expected.length) return true;
+  return expected.some((id) => [...listIdForms(id)].some((form) => read.lists.has(form)));
+}
 
 /**
  * The connected Google accounts in what is stored: `{accounts: [{email, master, device}]}`. The
@@ -581,11 +629,14 @@ export async function handleGtaskTimes(request, env, fetchImpl = fetch, { socket
     if (!access.token) return json(422, { error: 'refused', google: access.error, via: access.via, step: 'access' });
     const read = await readSync(access.token, fetchImpl).catch(() => ({ status: 0 }));
     if (read.status !== 200) return json(422, { error: 'refused', google: `Sync HTTP ${read.status}`, step: 'sync' });
-    // The pasted sign-in must be the Google account whose task lists the app sends (that account's
-    // own lists, or Planner's Google Tasks sources), else one with the main account's own lists.
+    // The pasted sign-in must be the Google account of the page it was pasted on: the address
+    // Google names for it, or else that account's task lists the app sends (its own lists, or
+    // Planner's Google Tasks sources; without them the main account's own lists). Checking the
+    // lists alone refused the right account (Wim, 2026-12-06): Google's sync service can name a
+    // list otherwise than the Tasks API does.
     const sent = Array.isArray(body.lists) ? body.lists.filter((id) => typeof id === 'string' && id && id.length <= 200).slice(0, 200) : [];
     const mine = sent.length ? sent : await ownLists(request, fetchImpl);
-    if (mine && mine.length && !mine.some((id) => read.data.lists.has(id))) {
+    if (!sameAccount({ email, googleEmail: text(r.fields.Email), expected: mine, read: read.data })) {
       accessCache.delete(cacheKey(sub, email));
       return json(403, { error: 'other_account' });
     }
