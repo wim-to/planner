@@ -37,8 +37,7 @@ class NextTile : Material3TileService() {
                     titleCard(
                         onClick = ctx.open("event", MainActivity.SCREEN_CALENDAR),
                         title = { text(next.title.layoutString, maxLines = 2) },
-                        content = next.place?.let { place -> { text(place.layoutString, typography = Typography.BODY_SMALL) } },
-                        time = { text(time.layoutString) },
+                        content = { text(listOfNotNull(time, next.place).joinToString("\n").layoutString, typography = Typography.BODY_SMALL, maxLines = 2) },
                         height = expand(),
                     )
                 }

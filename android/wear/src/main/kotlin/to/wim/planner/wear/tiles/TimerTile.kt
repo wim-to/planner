@@ -1,6 +1,5 @@
 package to.wim.planner.wear.tiles
 
-import androidx.wear.protolayout.layout.column
 import androidx.wear.protolayout.material3.ButtonDefaults.filledTonalButtonColors
 import androidx.wear.protolayout.material3.MaterialScope
 import androidx.wear.protolayout.material3.Typography
@@ -13,6 +12,7 @@ import androidx.wear.protolayout.layout.androidImageResource
 import androidx.wear.protolayout.layout.imageResource
 import androidx.wear.protolayout.types.layoutString
 import androidx.wear.protolayout.DimensionBuilders.expand
+import androidx.wear.protolayout.layout.column
 import androidx.wear.tiles.Material3TileService
 import androidx.wear.tiles.RequestBuilders.TileRequest
 import androidx.wear.tiles.TileBuilders.Tile
@@ -43,27 +43,28 @@ class TimerTile : Material3TileService() {
                 },
             )
         } else {
-            val starts = snap?.starts.orEmpty().take(2)
+            val starts = snap?.starts.orEmpty().take(rows())
             primaryLayout(
                 titleSlot = { text(getString(R.string.timer_start).layoutString) },
                 mainSlot = {
                     if (starts.isEmpty()) {
                         text(getString(if (snap == null) R.string.open_phone else R.string.nothing_to_start).layoutString, maxLines = 3)
                     } else {
-                        column(
-                            *starts.mapIndexed { i, s ->
+                        val one = starts.size == 1
+                        stack(
+                            starts.mapIndexed { i, s ->
                                 button(
                                     onClick = ctx.open("start$i", MainActivity.SCREEN_TIMER, MainActivity.start(s.kind, s.id)),
-                                    labelContent = { text(s.title.layoutString) },
-                                    secondaryLabelContent = s.project?.let { p -> { text(p.layoutString) } },
+                                    labelContent = { text(s.title.layoutString, maxLines = if (one) 2 else 1) },
+                                    secondaryLabelContent = s.project?.let { p -> { text(p.layoutString, maxLines = 1) } },
                                     iconContent = {
                                         icon(imageResource(androidImageResource(if (s.kind == WatchStart.TASK) R.drawable.ic_notify_task else R.drawable.ic_w_play)))
                                     },
                                     width = expand(),
+                                    height = expand(),
                                     colors = filledTonalButtonColors(),
                                 )
-                            }.toTypedArray(),
-                            width = expand(),
+                            },
                         )
                     }
                 },

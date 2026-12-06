@@ -1,8 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="tab_calendar">Calendario</string>
-    <string name="tab_tasks">Tareas</string>
-    <string name="tab_time">Tiempo</string>
     <string name="timer">Temporizador</string>
     <string name="timer_start">Iniciar temporizador</string>
     <string name="timer_stop">Detener</string>
