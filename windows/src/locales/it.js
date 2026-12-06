@@ -225,17 +225,14 @@ export default {
   'slot.mergeHint': 'Unisci in una fascia oraria',
   'slot.title': 'Fascia oraria',
   'slot.unknownTask': 'Attività sconosciuta',
-  'slot.chooseTask': 'Scegli un’attività',
   'slot.noProject': 'Nessun progetto',
   'slot.tasks': 'Attività in questa fascia oraria',
   'slot.up': 'Sposta su',
   'slot.down': 'Sposta giù',
   'slot.remove': 'Togli dalla fascia oraria',
-  'slot.empty': 'Ancora nessuna attività. Aggiungine una qui sotto o trascina un’attività su questa fascia oraria nel calendario.',
   'slot.add': 'Aggiungi attività',
 
   'meeting.tasks': 'Attività per questo evento',
-  'meeting.empty': 'Ancora nessuna attività collegata.',
   'meeting.add': 'Collega attività',
 
   'timer.noConfig': 'Questo progetto non ha il monitoraggio del tempo. Configuralo in Impostazioni, Progetti.',

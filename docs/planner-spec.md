@@ -903,8 +903,9 @@ running entries as stopped (Toggl stops them itself).
     the rest keeps working; same on Windows and the website); for an invitation Deelnemen, Ja/Nee/Misschien
     and the guests. The slot's tasks are list rows: a drag handle (drag to reorder; move up and
     down for TalkBack), the title over the project's dot and name, and remove; then "Taak
-    toevoegen" (a bottom sheet). Empty, a new slot says only "Nog geen taken." (nothing can be
-    dragged onto it yet); a saved one adds that a task can be dragged onto it in the calendar.
+    toevoegen" (a bottom sheet), the last row of the same block. Empty, the block holds only that
+    row: no "nothing yet" line. An event's tasks ("Taken voor deze afspraak", "Taak koppelen")
+    look the same (`LinkedSection`; `LinkedSection` in Panels.jsx on Windows and the website).
   - Colours: Google Calendar's eleven event colours (Tomaat … Grafiet, in Google's order) plus
     "Andere kleur" (hue or hex), for projects and calendars. New projects take them in the order
     #039BE5, #0B8043, #F4511E, #8E24AA, #D50000, #3F51B5, #F6BF26, #E67C73, #33B679, #7986CB,

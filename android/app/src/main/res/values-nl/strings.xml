@@ -94,7 +94,6 @@
     <string name="slot_add_task">Taak toevoegen</string>
     <string name="remove_from_slot">Uit tijdslot halen</string>
     <string name="meeting_tasks">Taken voor deze afspraak</string>
-    <string name="meeting_no_tasks">Nog geen taken.</string>
     <string name="meeting_link_task">Taak koppelen</string>
     <string name="remove_from_meeting">Uit afspraak halen</string>
     <string name="delete_event_title">Deze afspraak verwijderen?</string>
@@ -414,7 +413,6 @@
     <string name="availability_free">Beschikbaar</string>
     <string name="field_start_date">Begindatum</string>
     <string name="field_end_date">Einddatum</string>
-    <string name="slot_no_tasks_new">Nog geen taken.</string>
     <string name="opdracht">Opdracht</string>
     <string name="opdracht_none">Geen opdracht</string>
     <string name="timer_discard">Timer weggooien</string>
@@ -493,7 +491,6 @@
     <string name="dynamic_color_help">Kleuren van je achtergrond gebruiken (alleen op dit toestel)</string>
     <string name="action_choose_pages">Pagina\'s kiezen</string>
     <string name="opdracht_later">Kiezen bij het stoppen</string>
-    <string name="slot_no_tasks_saved">Nog geen taken. Voeg er hieronder een toe, of sleep een taak naar dit tijdslot in de agenda.</string>
     <string name="drag_to_reorder">Sleep om de volgorde te wijzigen</string>
     <string name="place_toggl">Toggl Track</string>
     <string name="error_toggl_rate_limited">Toggl laat even geen nieuwe aanvragen toe. Probeer het over een paar minuten opnieuw.</string>

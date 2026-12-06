@@ -225,17 +225,14 @@ export default {
   'slot.mergeHint': 'Combine in a time slot',
   'slot.title': 'Time slot',
   'slot.unknownTask': 'Unknown task',
-  'slot.chooseTask': 'Choose a task',
   'slot.noProject': 'No project',
   'slot.tasks': 'Tasks in this time slot',
   'slot.up': 'Move up',
   'slot.down': 'Move down',
   'slot.remove': 'Remove from the time slot',
-  'slot.empty': 'No tasks yet. Add one below, or drag a task onto this time slot in the calendar.',
   'slot.add': 'Add task',
 
   'meeting.tasks': 'Tasks for this event',
-  'meeting.empty': 'No tasks linked yet.',
   'meeting.add': 'Link task',
 
   'timer.noConfig': 'This project has no time tracking. Set it up in Settings, Projects.',

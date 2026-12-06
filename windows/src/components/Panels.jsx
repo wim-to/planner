@@ -3,6 +3,7 @@
 // are only for yes / no / OK. Every drag in the calendar has a keyboard way here too (the Planning fields).
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
+    Add20Regular,
     ArrowDown16Regular,
     ArrowUp16Regular,
     Checkmark16Regular,
@@ -424,8 +425,11 @@ function GuestEditor({ guests, onChange, own }) {
     );
 }
 
+/**
+ * The + row at the end of a slot's or meeting's tasks: a + and the add label over a list of the
+ * tasks that can go there; choosing one adds it.
+ */
 function TaskPicker({ exclude, onPick, label }) {
-    const t = useT();
     const tasks = useStore((s) => s.tasks);
     // A slot or meeting gives the task its time: only tasks whose time Planner can write.
     const list = useMemo(
@@ -440,35 +444,57 @@ function TaskPicker({ exclude, onPick, label }) {
         [tasks, exclude],
     );
     return (
-        <Field label={label} icon={FIELD_ICON.task}>
+        <li className="list-row add-row">
+            <Add20Regular aria-hidden="true" />
             <select
-                className="input"
+                className="add-select"
+                aria-label={label}
                 value=""
                 onChange={(e) =>
                     e.target.value &&
                     onPick(list.find((x) => x.key === e.target.value))
                 }
             >
-                <option value="">{t("slot.chooseTask")}</option>
+                <option value="" disabled hidden>
+                    {label}
+                </option>
                 {list.map((x) => (
                     <option key={x.key} value={x.key}>
                         {x.title}
                     </option>
                 ))}
             </select>
-        </Field>
+        </li>
+    );
+}
+
+/**
+ * Things linked to the item in this panel (a slot's or a meeting's tasks, a task's time entries),
+ * one look for all of them (docs/design.md, "Linked lists"): the heading, then one list with the
+ * rows and, when something can be added, the + row as its last row. Empty, only the + row: no
+ * "nothing yet" line.
+ */
+function LinkedSection({ title, add, children }) {
+    return (
+        <section className="stack" style={{ gap: 8 }}>
+            <h3 className="section-title">{title}</h3>
+            <ul className="list linked-tasks">
+                {children}
+                {add}
+            </ul>
+        </section>
     );
 }
 
 /**
  * The tasks of a time slot or a meeting, in their order: open, up, down (the keyboard way to the
- * drag in the calendar) and remove. Both kinds use the same list.
+ * drag in the calendar) and remove. Both kinds use the same rows, inside a LinkedSection.
  */
 function LinkedTasks({ items, onOpen, onReorder, onRemove }) {
     const t = useT();
     const projects = useStore((s) => s.settings.projects);
     return (
-        <ol className="list linked-tasks">
+        <>
             {items.map((it, i) => {
                 const project = it.task && projects.find((p) => p.id === it.task.projectId);
                 return (
@@ -513,7 +539,7 @@ function LinkedTasks({ items, onOpen, onReorder, onRemove }) {
                 </li>
                 );
             })}
-        </ol>
+        </>
     );
 }
 
@@ -889,60 +915,51 @@ function EventPanel({ calId, id, onClose }) {
                 </Field>
             )}
             {isSlot && (
-                <section className="stack" style={{ gap: 8 }}>
-                    <h3 className="section-title">{t("slot.tasks")}</h3>
-                    {items.length ? (
-                        <LinkedTasks
-                            items={items}
-                            onOpen={(it) =>
-                                it.task &&
-                                openPanel({ type: "task", key: it.key })
-                            }
-                            onReorder={(list) => reorderSlot(ev, list)}
-                            onRemove={(it) => removeFromSlot(it.task || it, ev)}
+                <LinkedSection
+                    title={t("slot.tasks")}
+                    add={
+                        <TaskPicker
+                            exclude={items.map((x) => x.key)}
+                            onPick={(task) => addToSlot(task, ev, items.length)}
+                            label={t("slot.add")}
                         />
-                    ) : (
-                        <p className="muted" style={{ margin: 0 }}>
-                            {t("slot.empty")}
-                        </p>
-                    )}
-                    <TaskPicker
-                        exclude={items.map((x) => x.key)}
-                        onPick={(task) => addToSlot(task, ev, items.length)}
-                        label={t("slot.add")}
+                    }
+                >
+                    <LinkedTasks
+                        items={items}
+                        onOpen={(it) =>
+                            it.task && openPanel({ type: "task", key: it.key })
+                        }
+                        onReorder={(list) => reorderSlot(ev, list)}
+                        onRemove={(it) => removeFromSlot(it.task || it, ev)}
                     />
-                </section>
+                </LinkedSection>
             )}
             {hosts && (
-                <section className="stack" style={{ gap: 8 }}>
-                    <h3 className="section-title">
-                        {t("meeting.tasks")} <PlaceIcon place="planner" />
-                    </h3>
-                    {linked.length ? (
-                        <LinkedTasks
-                            items={linked}
-                            onOpen={(task) =>
-                                openPanel({ type: "task", key: task.key })
-                            }
-                            onReorder={(list) =>
-                                reorderMeeting(
-                                    ev,
-                                    list.map((x) => x.key),
-                                )
-                            }
-                            onRemove={(task) => unlinkMeeting(task.key)}
+                <LinkedSection
+                    title={t("meeting.tasks")}
+                    add={
+                        <TaskPicker
+                            exclude={linked.map((x) => x.key)}
+                            onPick={(task) => linkMeeting(task, ev)}
+                            label={t("meeting.add")}
                         />
-                    ) : (
-                        <p className="muted" style={{ margin: 0 }}>
-                            {t("meeting.empty")}
-                        </p>
-                    )}
-                    <TaskPicker
-                        exclude={linked.map((x) => x.key)}
-                        onPick={(task) => linkMeeting(task, ev)}
-                        label={t("meeting.add")}
+                    }
+                >
+                    <LinkedTasks
+                        items={linked}
+                        onOpen={(task) =>
+                            openPanel({ type: "task", key: task.key })
+                        }
+                        onReorder={(list) =>
+                            reorderMeeting(
+                                ev,
+                                list.map((x) => x.key),
+                            )
+                        }
+                        onRemove={(task) => unlinkMeeting(task.key)}
                     />
-                </section>
+                </LinkedSection>
             )}
         </SidePanel>
     );
@@ -1567,43 +1584,43 @@ function TaskPanel({ taskKey, onClose }) {
                     </div>
                 ))}
                 {project && project.time && (
-                    <section className="stack" style={{ gap: 4 }}>
-                        <h3 className="section-title">{t("time.section")}</h3>
-                        <p style={{ margin: 0 }}>
+                    <LinkedSection title={t("time.section")}>
+                        <li className="list-row">
                             {/* A planning is no target for the time (Wim, 2026-12-05): only what was logged. */}
                             {t("time.logged", { logged: dur(logged) })}
-                        </p>
+                        </li>
                         {/* Its time entries, each opening its own panel (as on the phone). */}
                         {taskEntries.map((e) => (
-                            <button
-                                key={e.id}
-                                type="button"
-                                className="btn subtle"
-                                style={{
-                                    justifyContent: "space-between",
-                                    gap: 8,
-                                    minWidth: 0,
-                                }}
-                                onClick={() =>
-                                    useStore
-                                        .getState()
-                                        .openPanel({ type: "time", id: e.id })
-                                }
-                            >
-                                <span className="ellipsis">
-                                    {e.description || task.title}
-                                </span>
-                                <span
-                                    className="muted small"
-                                    style={{ flex: "none" }}
+                            <li key={e.id} className="list-row">
+                                <button
+                                    type="button"
+                                    className="btn subtle grow"
+                                    style={{
+                                        justifyContent: "space-between",
+                                        gap: 8,
+                                        minWidth: 0,
+                                    }}
+                                    onClick={() =>
+                                        useStore
+                                            .getState()
+                                            .openPanel({ type: "time", id: e.id })
+                                    }
                                 >
-                                    {fmtDate(e.start, locale)},{" "}
-                                    {fmtTime(e.start)} –{" "}
-                                    {fmtTime(e.end || new Date(now))}
-                                </span>
-                            </button>
+                                    <span className="ellipsis">
+                                        {e.description || task.title}
+                                    </span>
+                                    <span
+                                        className="muted small"
+                                        style={{ flex: "none" }}
+                                    >
+                                        {fmtDate(e.start, locale)},{" "}
+                                        {fmtTime(e.start)} –{" "}
+                                        {fmtTime(e.end || new Date(now))}
+                                    </span>
+                                </button>
+                            </li>
                         ))}
-                    </section>
+                    </LinkedSection>
                 )}
             </PanelForm>
         </SidePanel>

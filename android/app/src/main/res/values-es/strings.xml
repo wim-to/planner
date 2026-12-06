@@ -94,7 +94,6 @@
     <string name="slot_add_task">Añadir tarea</string>
     <string name="remove_from_slot">Quitar de la franja</string>
     <string name="meeting_tasks">Tareas de este evento</string>
-    <string name="meeting_no_tasks">Aún no hay tareas.</string>
     <string name="meeting_link_task">Vincular una tarea</string>
     <string name="remove_from_meeting">Quitar del evento</string>
     <string name="delete_event_title">¿Eliminar este evento?</string>
@@ -417,7 +416,6 @@
     <string name="availability_free">Disponible</string>
     <string name="field_start_date">Fecha de inicio</string>
     <string name="field_end_date">Fecha de fin</string>
-    <string name="slot_no_tasks_new">Aún no hay tareas.</string>
     <string name="opdracht">Encargo</string>
     <string name="opdracht_none">Sin encargo</string>
     <string name="timer_discard">Descartar temporizador</string>
@@ -502,7 +500,6 @@
     <string name="dynamic_color_help">Usar los colores del fondo de pantalla (solo este dispositivo)</string>
     <string name="action_choose_pages">Elegir páginas</string>
     <string name="opdracht_later">Elegir al detener</string>
-    <string name="slot_no_tasks_saved">Aún no hay tareas. Añade una abajo o arrastra una tarea a esta franja en el calendario.</string>
     <string name="drag_to_reorder">Arrastra para reordenar</string>
     <string name="place_toggl">Toggl Track</string>
     <string name="error_toggl_rate_limited">Toggl no acepta más solicitudes por ahora. Inténtalo de nuevo en unos minutos.</string>
