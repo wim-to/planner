@@ -15,29 +15,33 @@ import androidx.wear.tiles.Material3TileService
 import androidx.wear.tiles.RequestBuilders.TileRequest
 import androidx.wear.tiles.TileBuilders.Tile
 import to.wim.planner.wear.MainActivity
+import to.wim.planner.wear.PhoneLook
+import to.wim.planner.wear.ui.tileColors
 import to.wim.planner.wear.R
 import to.wim.planner.wear.WatchStore
 import to.wim.planner.wear.WatchView
 
 /** Volgende afspraak: the appointment going on now or coming next, with its time and place. */
-class NextTile : Material3TileService() {
+class NextTile : Material3TileService(defaultColorScheme = tileColors) {
     override suspend fun MaterialScope.tileResponse(requestParams: TileRequest): Tile {
-        val ctx = this@NextTile
-        val snap = WatchStore.current(ctx)
+        val snap = WatchStore.current(this@NextTile)
+        val ctx = PhoneLook.context(this@NextTile, snap)
         val now = System.currentTimeMillis()
         val next = snap?.let { WatchView.next(it, now) }
         val layout = primaryLayout(
-            titleSlot = { text(getString(R.string.tile_next).layoutString) },
+            titleSlot = { text(ctx.getString(R.string.next).layoutString) },
             mainSlot = {
                 if (next == null) {
-                    text(getString(if (snap == null) R.string.open_phone else R.string.nothing_planned).layoutString, maxLines = 3)
+                    text(ctx.getString(if (snap == null) R.string.open_phone else R.string.nothing_planned).layoutString, maxLines = 3)
                 } else {
-                    val time = if (WatchView.ongoing(next, now)) getString(R.string.now_until, ctx.clock(next.end))
-                    else "${ctx.clock(next.start)} – ${ctx.clock(next.end)}"
+                    // As the phone's widgets: the time as a range, "Nu" while it is going on.
+                    val range = PhoneLook.range(next.start, next.end, snap)
+                    val time = if (WatchView.ongoing(next, now)) ctx.getString(R.string.now) + " · " + range else range
+                    val where = next.place ?: if (next.call) ctx.getString(R.string.video_call) else null
                     titleCard(
                         onClick = ctx.open("event", MainActivity.SCREEN_CALENDAR),
-                        title = { text(next.title.layoutString, maxLines = 2) },
-                        content = { text(listOfNotNull(time, next.place).joinToString("\n").layoutString, typography = Typography.BODY_SMALL, maxLines = 2) },
+                        title = { text(next.title.ifBlank { ctx.getString(R.string.no_title) }.layoutString, maxLines = 2) },
+                        content = { text(listOfNotNull(time, where).joinToString("\n").layoutString, typography = Typography.BODY_SMALL, maxLines = 2) },
                         height = expand(),
                     )
                 }

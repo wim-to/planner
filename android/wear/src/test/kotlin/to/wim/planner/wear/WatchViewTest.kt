@@ -24,11 +24,41 @@ class WatchViewTest {
         WatchItem(key, key, at(from), at(to), allDay = allDay, slot = slot, taskId = taskId, taskIds = taskIds)
 
     @Test
-    fun `time so far as hours and minutes`() {
-        assertEquals("0:00", WatchView.hm(-5_000))
-        assertEquals("0:05", WatchView.hm(5 * 60_000 + 59_000))
-        assertEquals("1:23", WatchView.hm(83 * 60_000L))
-        assertEquals("12:00", WatchView.hm(12 * 3_600_000L))
+    fun `time so far as h mm ss, as the phone's timer bar`() {
+        assertEquals("0:00:00", WatchView.elapsed(-5_000))
+        assertEquals("0:05:59", WatchView.elapsed(5 * 60_000 + 59_000))
+        assertEquals("1:23:00", WatchView.elapsed(83 * 60_000L))
+        assertEquals("12:00:00", WatchView.elapsed(12 * 3_600_000L))
+    }
+
+    @Test
+    fun `lengths, clock times and days are written as on the phone`() {
+        assertEquals("45 min", WatchView.duration(45, "u"))
+        assertEquals("3 u 52", WatchView.duration(232, "u"))
+        assertEquals("14:05", WatchView.clock(at("14:05"), zone, "24h"))
+        assertEquals("02:05 PM", WatchView.clock(at("14:05"), zone, "12h"))
+        assertEquals("12:00 AM", WatchView.clock(at("00:00"), zone, "12h"))
+        assertEquals("09:00", WatchView.clock(at("09:00"), zone, null))
+        assertEquals("10:00–11:00", WatchView.range(at("10:00"), at("11:00"), noEnd = false, zone, "24h"))
+        assertEquals("10:00", WatchView.range(at("10:00"), at("10:30"), noEnd = true, zone, "24h"))
+        val nl = WatchView.locale("nl-BE")!!
+        assertEquals("ma 7 dec", WatchView.dayMedium(day, nl))
+        assertEquals("Ma 7 dec", WatchView.dayHeading(day, nl))
+        assertNull(WatchView.locale(null))
+        assertNull(WatchView.locale(""))
+    }
+
+    @Test
+    fun `the status circle follows the status group, the timer title the phone's notification`() {
+        assertEquals(WatchView.Mark.OPEN, WatchView.mark(null))
+        assertEquals(WatchView.Mark.OPEN, WatchView.mark("to_do"))
+        assertEquals(WatchView.Mark.BUSY, WatchView.mark("in_progress"))
+        assertEquals(WatchView.Mark.BUSY, WatchView.mark("custom"))
+        assertEquals(WatchView.Mark.DONE, WatchView.mark("closed"))
+        assertEquals("Klant – Mails", WatchView.timerTitle("Klant", "Mails", "Timer"))
+        assertEquals("Klant", WatchView.timerTitle("Klant", "Klant", "Timer"))
+        assertEquals("Mails", WatchView.timerTitle(null, "Mails", "Timer"))
+        assertEquals("Timer", WatchView.timerTitle(" ", "", "Timer"))
     }
 
     @Test
@@ -76,10 +106,10 @@ class WatchViewTest {
     }
 
     @Test
-    fun `colours are read from #rrggbb only`() {
-        assertEquals(0xFF039BE5.toInt(), WatchView.color("#039BE5"))
-        assertNull(WatchView.color(null))
-        assertNull(WatchView.color("#FFF"))
-        assertNull(WatchView.color("blue"))
+    fun `colours are read from #rrggbb only, else the phone's fallback blue`() {
+        assertEquals(0xFF00897B.toInt(), WatchView.color("#00897B"))
+        assertEquals(WatchView.FALLBACK, WatchView.color(null))
+        assertEquals(WatchView.FALLBACK, WatchView.color("#FFF"))
+        assertEquals(WatchView.FALLBACK, WatchView.color("blue"))
     }
 }

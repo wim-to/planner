@@ -212,7 +212,8 @@ switch on Android 12+ (device-only, off by default).
   on a hand-built panel button. Yes / no questions (AlertDialog) and the date, time and Wanneer
   pickers keep Material's text buttons. On Windows and the web the same rule holds inside
   `PanelActions` (one `btn primary` first, `btn` secondaries, delete as the red icon at the end;
-  `panelActions.rule.test.js`); filters end with Klaar and Wissen there too. The system's date and
+  `panelActions.rule.test.js`); filters end with Klaar and Wissen there too. A filter applies the
+  moment it changes; its Klaar only closes the panel (docs/ui-rules.md, "Filters apply at once"). The system's date and
   time pickers stay as they are. The running timer is a primaryContainer
   bar with 24dp corners and the time in tabular figures.
 - Grouped tiles (Wim, 2026-12-04, the look approved on the Planner canvas): rows that belong
@@ -265,18 +266,27 @@ switch on Android 12+ (device-only, off by default).
 ### Planner on a Wear OS watch
 
 - Material 3 Expressive for Wear OS (Wear Compose Material 3, ProtoLayout Material 3 for tiles),
-  dark only: black background, Planner's blue from seed #2b5bb5 (primary #B0C6FF, container
-  #2F4A7E), as on the mockups canvas (slug bd008190).
+  dark only, with the phone's own dark palette (`PlannerColors` in `wear/…/ui/Theme.kt`, copied from
+  the phone's `DarkColors`) on a black background. Tiles follow the watch's dynamic colours when the
+  watch has them, with the same palette as fallback.
+- The watch looks and reads like the phone and its widgets (Wim, 2026-12-06): the same status circle
+  for a task (open, busy, done; `WatchView.mark`), events as cards with the colour bar's colour as
+  tint and border, tasks as buttons, the project as a dot with its name, the same icons (Flag for a
+  deadline, EventAvailable for the planning, ListAlt for a time slot, Schedule, Place, Videocam),
+  the same words, the phone's language setting and its 12/24-hour clock, "10:00–11:00" without
+  spaces, days as "za 5 dec", time so far as h:mm:ss and worked time as "3 u 52". A task that keeps
+  only a start in the calendar shows only its start time, as on the phone.
 - Round screens first: lists scale at the edges (TransformingLazyColumn), the main action of a
   screen is the edge button at the bottom (Starten, Stoppen), headers are short list headers.
 - Kalender, Taken and Tijd are three pages with a page indicator, the watch's version of tabs.
   No page titles (Wim, 2026-12-06): as in Google's watch apps, the time sits on top and the first
   list header says where you are: "Vandaag zo 6" on Kalender, the first group on Taken,
-  "Vandaag 3:52" (worked today) on Tijd.
+  "Vandaag 3 u 52" (worked today) on Tijd.
 - Appointments and time entries are cards tinted with their calendar's or project's colour, the
   time on top, the title under it (Google's watch calendar). Every card and button in a list morphs
   at the round edge (`SurfaceTransformation`), and plain text keeps 12% of the screen width free on
-  each side, so nothing is cut off by the round screen. Tasks are buttons with the colour as a dot.
+  each side, so nothing is cut off by the round screen. Tasks are buttons with their status circle in
+  the project's colour.
 - No question-word labels and no help text.
 - Tiles fit any round size: the Timer starten and Taken vandaag tiles show one button below 225dp
   and two from 225dp, sharing the space between title and edge button. Each tile has a picture in

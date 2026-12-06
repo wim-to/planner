@@ -8,9 +8,11 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.suspendCancellableCoroutine
 import to.wim.planner.PlannerApp
 import to.wim.planner.data.auth.Service
+import to.wim.planner.data.model.AppLanguage
 import to.wim.planner.data.model.WatchData
 import to.wim.planner.viewmodel.PanelFilter
 import java.time.ZoneId
+import java.util.Locale
 import kotlin.coroutines.resume
 
 /**
@@ -33,6 +35,7 @@ object WatchSync {
             zone = ZoneId.systemDefault(),
             signedIn = app.accounts.isConnected(Service.GOOGLE),
             canComplete = repo::canComplete,
+            lang = AppLanguage.locale(repo.settings.value.lang, Locale.getDefault()).toLanguageTag(),
         )
         if (!force && WatchData.same(last, snapshot)) return
         val request = PutDataRequest.create(WatchCodec.SNAPSHOT_PATH).setData(WatchCodec.encode(snapshot)).setUrgent()

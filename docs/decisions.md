@@ -1806,3 +1806,15 @@ event's own colour and Windows/web ignored the event's colour; both now follow G
   rekening met verschillende venstergroottes." One month sat alone in a wide empty panel.
 - **Rejected:** a fixed three months (too wide for a narrow window), and the chosen month in the
   middle (the months ahead are what people plan in).
+
+## 2026-12-06: The watch follows the phone's look and words
+
+- **What:** the Wear OS app, tiles, complications and timer notification use the phone's dark
+  palette, its task status circle, event cards in the calendar colour, the same icons and strings,
+  the phone's language setting and 12/24-hour clock, and show only a start for a task that keeps
+  only a start (`Planning.noEnd`). The phone sends the language, clock format, status group and
+  "no end" in the snapshot; older watches ignore the new fields.
+- **Why:** Wim (2026-12-06): "Wear OS is niet consistent met de UI/UX van de telefoon-app en
+  widgets", and end times showed on the watch for tasks that had none in the calendar.
+- **Rejected:** a separate watch palette from seed #2b5bb5 (looked like another app), and the
+  watch's own language (Planner on the phone may be set to another language than the watch).

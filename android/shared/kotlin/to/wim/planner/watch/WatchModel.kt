@@ -31,6 +31,10 @@ data class WatchSnapshot(
     val starts: List<WatchStart> = emptyList(),
     /** False when Planner on the phone is not signed in: the watch then asks to open the phone. */
     val signedIn: Boolean = true,
+    /** The language Planner on the phone shows (a BCP 47 tag such as "nl-BE"); null: the watch's own. */
+    val lang: String? = null,
+    /** The phone's clock format: "24h" or "12h"; null: 24h. */
+    val timeFormat: String? = null,
 )
 
 @Serializable
@@ -56,6 +60,10 @@ data class WatchItem(
     val taskId: String? = null,
     /** The tasks in a time slot or meeting, ids in [WatchSnapshot.tasks]. */
     val taskIds: List<String> = emptyList(),
+    /** A planned task that keeps only a start (Google Tasks): only [start] is shown, [end] is for the order. */
+    val noEnd: Boolean = false,
+    /** An event with a video call link. */
+    val call: Boolean = false,
 )
 
 @Serializable
@@ -70,7 +78,11 @@ data class WatchTask(
     val planStart: Long? = null,
     val planEnd: Long? = null,
     val planAllDay: Boolean = false,
+    /** The planning keeps only a start (Google Tasks): no end is shown. */
+    val planNoEnd: Boolean = false,
     val status: String? = null,
+    /** The phone's status group ("to_do", "in_progress", "custom", "complete", …): the status circle. */
+    val statusGroup: String? = null,
     /** Its project keeps time: ▶ starts a timer on it. */
     val canTime: Boolean = false,
     /** Its service can hold a done state: it can be ticked off (after a confirmation on the watch). */

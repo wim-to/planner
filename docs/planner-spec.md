@@ -518,7 +518,8 @@ running entries as stopped (Toggl stops them itself).
   its count. Every filter panel (Kalender, Taken, Tijd; Android sheets and the side panels on
   Windows and the website) has one **Wissen** button that puts all its filters back at their start
   (every project, calendar and property shown, any date), only enabled while a filter is on; the
-  grouping of Taken stays (Wim, 2026-12-05). A section's heading sits nearer its own rows than the
+  grouping of Taken stays (Wim, 2026-12-05). Every change in a filter panel applies at once: the
+  calendar and the lists follow while it is open, and its Klaar only closes it (Wim, 2026-12-06). A section's heading sits nearer its own rows than the
   section above. Taken can be grouped by deadline (the periods above)
   or by project (a block per project in the order of Settings, inside it by deadline). Tijd's
   filter also offers the select, multi-select, status, people and checkbox properties of the Notion

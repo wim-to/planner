@@ -17,6 +17,12 @@ that a test can see (end of this page). `docs/design.md` has the rest of the loo
   secondary, main, right-aligned at the bottom. Windows/web: main action first. Yes / no
   questions use two text buttons. Never a hand-built panel button.
 - **Header:** the panel's kind ("Taak", "Afspraak") with one close button; nothing else.
+- **Filters apply at once** (Wim, 2026-12-06: "filters automatisch updaten wanneer je
+  parameters selecteert"). In every filter panel (Agenda, Taken, Tijd, and so the Kalender
+  sidebar and the Taken widget, which follow Taken's filter) each checkbox, chip, toggle, choice
+  and day is written the moment it changes, and the calendar and the lists follow while the panel
+  is open. A filter panel keeps no draft: **Klaar** only closes it (the panel's one main action,
+  as on every panel), Wissen puts everything back at once.
 
 ## Fields
 
@@ -109,7 +115,8 @@ that a test can see (end of this page). `docs/design.md` has the rest of the loo
   "Ingepland op"; no string that is only a question word. `PanelActionsRuleTest` guards the buttons, `DependentFieldsRuleTest` the
   indented fields of the project panel, `RequiredFieldsRuleTest` the required marks, `WidgetTaskRowRuleTest` that every widget task row
   starts with the same circle (`TaskMark`), never a colour bar, and that no widget button is smaller
-  than 48dp, `ThemeRuleTest` that every window follows Dynamic color like the app.
+  than 48dp, `ThemeRuleTest` that every window follows Dynamic color like the app, `FiltersApplyRuleTest`
+  that the filter sheets keep no draft and Klaar only closes them.
 - Windows/web `select.rule.test.js`: no `<select>` outside `Select.jsx`, and the long-list
   search stays in `Select` and the multi-select. `uiRules.test.js`: every `Field` and hand-made field label on an item panel has its
   icon, no title in a labelled field, the shared Dutch words, `ProjectLine` on every item panel and
@@ -117,4 +124,6 @@ that a test can see (end of this page). `docs/design.md` has the rest of the loo
   `panelActions.rule.test.js` guards
   the buttons, `nested.rule.test.js` the indented fields of the project panel,
   `required.rule.test.js` the required marks, `sourceCard.rule.test.js` that task sources and
-  time tracking are the same card. Android `UiRulesTest` checks the same cards in the project editor.
+  time tracking are the same card, `filters.rule.test.js` that the filter panels keep no draft,
+  every control writes on change and Klaar only closes the panel. Android `UiRulesTest` checks the
+  same cards in the project editor.

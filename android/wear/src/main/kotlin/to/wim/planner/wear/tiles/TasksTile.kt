@@ -16,29 +16,33 @@ import androidx.wear.tiles.RequestBuilders.TileRequest
 import androidx.wear.tiles.TileBuilders.Tile
 import java.time.ZoneId
 import to.wim.planner.wear.MainActivity
+import to.wim.planner.wear.PhoneLook
+import to.wim.planner.wear.ui.tileColors
 import to.wim.planner.wear.R
 import to.wim.planner.wear.WatchStore
 import to.wim.planner.wear.WatchView
 
-/** Taken vandaag: how many, and the first two; a tap opens the task (ticking off asks first). */
-class TasksTile : Material3TileService() {
+/** Taken voor vandaag: how many, and the first two; a tap opens the task (ticking off asks first). */
+class TasksTile : Material3TileService(defaultColorScheme = tileColors) {
     override suspend fun MaterialScope.tileResponse(requestParams: TileRequest): Tile {
-        val ctx = this@TasksTile
-        val snap = WatchStore.current(ctx)
+        val snap = WatchStore.current(this@TasksTile)
+        val ctx = PhoneLook.context(this@TasksTile, snap)
         val tasks = snap?.let { WatchView.todayTasks(it, ZoneId.systemDefault(), System.currentTimeMillis()) }.orEmpty()
         val layout = primaryLayout(
-            titleSlot = { text(resources.getQuantityString(R.plurals.tasks_today, tasks.size, tasks.size).layoutString) },
+            titleSlot = { text(ctx.resources.getQuantityString(R.plurals.tasks_today, tasks.size, tasks.size).layoutString) },
             mainSlot = {
                 if (tasks.isEmpty()) {
-                    text(getString(if (snap == null) R.string.open_phone else R.string.no_tasks).layoutString, maxLines = 3)
+                    text(ctx.getString(if (snap == null) R.string.open_phone else R.string.no_tasks).layoutString, maxLines = 3)
                 } else {
                     val shown = tasks.take(rows())
                     stack(
                         shown.mapIndexed { i, t ->
                             button(
                                 onClick = ctx.open("task$i", MainActivity.task(t.id)),
-                                labelContent = { text(t.title.layoutString, maxLines = if (shown.size == 1) 2 else 1) },
+                                labelContent = { text(t.title.ifBlank { ctx.getString(R.string.no_title) }.layoutString, maxLines = if (shown.size == 1) 2 else 1) },
                                 secondaryLabelContent = t.project?.let { p -> { text(p.layoutString, maxLines = 1) } },
+                                // The status circle in the project's colour, as every task row on the phone and its widgets.
+                                iconContent = { mark(markOf(t.statusGroup), t.color) },
                                 width = expand(),
                                 height = expand(),
                                 colors = filledTonalButtonColors(),
