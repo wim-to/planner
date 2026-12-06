@@ -141,36 +141,26 @@ fun TaskDatesChoice(dates: TaskDateFilter, onChange: (TaskDateFilter) -> Unit) {
 }
 
 /**
- * Tijd's period (Wim, 2026-12-05: in its filter, as Taken's dates): Deze week, Deze maand, Altijd
- * or Aangepast between two days. Aangepast starts from the days shown, so they only need a small change.
+ * Tijd's own days (Aangepast): Deze week, Deze maand and Altijd are toggles on Tijd's tab (Wim,
+ * 2026-12-06), the two days live here. They show the days of the period on screen, so changing one
+ * only needs a small change; a change makes the period Aangepast.
  */
 @Composable
 fun TimePeriodChoice(period: TimePeriod, weekStart: Int, today: java.time.LocalDate, onChange: (TimePeriod) -> Unit) {
-    FilterSection(stringResource(R.string.period_label)) {
-        ChipRow {
-            TimePeriod.Kind.entries.forEach { k ->
-                val selected = period.kind == k
-                FilterChip(
-                    selected = selected,
-                    onClick = {
-                        if (k != TimePeriod.Kind.CUSTOM) {
-                            onChange(TimePeriod(k))
-                        } else if (!selected) {
-                            val shown = if (period.kind == TimePeriod.Kind.ALL) TimePeriod() else period
-                            val (first, end) = TimePeriods.range(shown, today, weekStart)
-                            onChange(TimePeriod(k, first, end.minusDays(1)))
-                        }
-                    },
-                    label = { Text(stringResource(periodLabel(k))) },
-                    leadingIcon = if (selected) ({ Icon(Icons.Rounded.Check, null, Modifier.size(FilterChipDefaults.IconSize)) }) else null,
-                )
-            }
+    FilterSection(stringResource(R.string.period_custom)) {
+        val (from, to) = when (period.kind) {
+            TimePeriod.Kind.CUSTOM -> period.from to period.to
+            TimePeriod.Kind.ALL -> null to null
+            else -> TimePeriods.range(period, today, weekStart).let { (first, end) -> first to end.minusDays(1) }
         }
-        if (period.kind == TimePeriod.Kind.CUSTOM && period.from != null && period.to != null) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                DatePickerButton(stringResource(R.string.period_from), period.from, Format.dayMedium(period.from), { d -> onChange(period.copy(from = d)) })
-                DatePickerButton(stringResource(R.string.period_to), period.to, Format.dayMedium(period.to), { d -> onChange(period.copy(to = d)) })
-            }
+        val none = stringResource(R.string.none)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            DatePickerButton(stringResource(R.string.period_from), from, from?.let { Format.dayMedium(it) } ?: none, { d ->
+                onChange(TimePeriod(TimePeriod.Kind.CUSTOM, d, to ?: d))
+            })
+            DatePickerButton(stringResource(R.string.period_to), to, to?.let { Format.dayMedium(it) } ?: none, { d ->
+                onChange(TimePeriod(TimePeriod.Kind.CUSTOM, from ?: d, d))
+            })
         }
     }
 }

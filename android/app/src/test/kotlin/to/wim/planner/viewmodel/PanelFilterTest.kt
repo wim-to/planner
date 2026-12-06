@@ -48,7 +48,9 @@ class PanelFilterTest {
         assertEquals(true, PanelFilter.tasksChanged(emptySet(), emptyMap(), TaskDateFilter(range = TaskDateRange.TODAY)))
         assertEquals(true, PanelFilter.timeChanged(emptySet(), mapOf("status" to listOf("Bezig"))))
         assertEquals(false, PanelFilter.timeChanged(emptySet(), emptyMap()))
-        assertEquals(true, PanelFilter.timeChanged(emptySet(), emptyMap(), TimePeriod(TimePeriod.Kind.ALL)))
+        assertEquals(false, PanelFilter.timeChanged(emptySet(), emptyMap(), TimePeriod(TimePeriod.Kind.ALL)))
+        val custom = TimePeriod(TimePeriod.Kind.CUSTOM, java.time.LocalDate.of(2026, 12, 1), java.time.LocalDate.of(2026, 12, 3))
+        assertEquals(true, PanelFilter.timeChanged(emptySet(), emptyMap(), custom))
     }
 
     @Test

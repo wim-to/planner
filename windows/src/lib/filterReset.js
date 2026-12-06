@@ -19,7 +19,7 @@ export function tasksChanged(device) {
     );
 }
 
-/** Whether Tijd's filters (projects, period, properties) differ from their start (this week). */
+/** Whether Tijd's filters (projects, an Aangepast period, properties) differ from their start. */
 export function timeChanged(device) {
     return (
         (device.timeHidden || []).length > 0 ||
@@ -28,10 +28,18 @@ export function timeChanged(device) {
     );
 }
 
-/** The device values that put Taken's (`tab` 'tasks') or Tijd's ('time') filters back at their start. */
-export function resetPatch(tab) {
+/**
+ * The device values that put Taken's (`tab` 'tasks') or Tijd's ('time') filters back at their start.
+ * Tijd's `period` stays when it is a toggle on the bar (Deze week, Deze maand, Altijd); Aangepast,
+ * set in the filter, goes back to this week.
+ */
+export function resetPatch(tab, period = null) {
     return tab === "time"
-        ? { timeHidden: [], timeFilter: {}, timePeriod: { kind: "week" } }
+        ? {
+              timeHidden: [],
+              timeFilter: {},
+              timePeriod: period && !periodChanged(period) ? period : { kind: "week" },
+          }
         : {
               tasksHidden: [],
               tasksFilter: {},

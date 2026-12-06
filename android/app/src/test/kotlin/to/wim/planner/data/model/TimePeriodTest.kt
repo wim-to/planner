@@ -90,13 +90,16 @@ class TimePeriodTest {
     }
 
     @Test
-    fun `Altijd covers every entry, only this week is no filter`() {
+    fun `Altijd covers every entry, only Aangepast counts as a filter`() {
         assertEquals(TimePeriod(TimePeriod.Kind.ALL), TimePeriods.decode("all"))
         assertEquals("all", TimePeriods.encode(TimePeriod(TimePeriod.Kind.ALL)))
         val (from, to) = TimePeriods.range(TimePeriod(TimePeriod.Kind.ALL), LocalDate.of(2026, 12, 5), 1)
         assertEquals(true, from <= LocalDate.of(2001, 1, 1) && to >= LocalDate.of(2099, 1, 1))
         assertEquals(false, TimePeriods.changed(TimePeriod()))
-        assertEquals(true, TimePeriods.changed(TimePeriod(TimePeriod.Kind.ALL)))
+        assertEquals(false, TimePeriods.changed(TimePeriod(TimePeriod.Kind.ALL)))
+        assertEquals(false, TimePeriods.changed(TimePeriod(TimePeriod.Kind.MONTH)))
+        assertEquals(true, TimePeriods.changed(TimePeriod(TimePeriod.Kind.CUSTOM, LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 3))))
+        assertEquals(listOf(TimePeriod.Kind.WEEK, TimePeriod.Kind.MONTH, TimePeriod.Kind.ALL), TimePeriods.QUICK)
     }
 
     @Test

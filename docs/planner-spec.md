@@ -502,7 +502,9 @@ running entries as stopped (Toggl stops them itself).
   a planned task has a small calendar mark before its planned day and time. A deadline with a
   time counts on the day it falls on in the device's time zone (a date-only deadline is that
   date). Inside a group tasks sort by deadline, then by the project's place in Settings, then by
-  title (the same on every platform). Card = title,
+  title (the same on every platform). Zonder deadline sorts by planning instead (Wim, 2026-12-06):
+  planned tasks first by their planned day and time (a whole day counts from its start), then the
+  unplanned ones, each in the usual order. Card = title,
   project colour bar + name, deadline, and a drag handle (shown on hover or focus on a PC, always
   on touch screens). Filter "Agenda" (calendars + projects; named "Tonen" until 2026-12-03, no help text) sits in the calendar's toolbar
   next to the view switch with a dot while something is hidden (also on an Android phone, next to the view button; Wim, 2026-12-03); it filters the calendar only (Wim,
@@ -525,9 +527,10 @@ running entries as stopped (Toggl stops them itself).
   and, the same as Taken, the status (there called **Taakstatus**) and properties
   of the Notion task each entry is logged on (Wim, 2026-12-04): from the tasks Taken loaded, else
   read from the task page itself (at most 60 pages a time, kept until a refresh). Notion
-  **relation** properties are no filters (Wim, 2026-12-05). Tijd's filter starts with the period:
-  Deze week, Deze maand, Altijd or Aangepast (from and to day), as Taken's date filter; Wissen
-  sets it back to Deze week. Taken's filter has a **date filter** (Wim,
+  **relation** properties are no filters (Wim, 2026-12-05). Tijd's filter starts with Aangepast:
+  a from and a to day, showing the days of the period on screen; changing one makes the period
+  Aangepast. Only Aangepast lights the filter mark, and Wissen sets it back to Deze week (a toggle
+  on the bar stays). Taken's filter has a **date filter** (Wim,
   2026-12-03, device-only): Deadline or Planning, and Alle, Voorbij, Vandaag, Deze week, Volgende
   week, Deze maand, Zonder datum or Aangepast (from and to day). Complete tasks, from sources
   with "Alleen onvoltooide taken" switched off, show only when Taken's status filter picks their
@@ -758,9 +761,10 @@ running entries as stopped (Toggl stops them itself).
   entry, also without an end (it then takes no time). The same on every platform (2026-12-03).
 - **Tijd** (Wim, 2026-12-03, every platform): a board with a column (Android: a block) per project
   that tracks time, in the order of Settings, entries without a project last. Above it the period:
-  **Deze week**, **Deze maand**, **Altijd** or **Aangepast** (from and to day), chosen in Tijd's
-  filter (Wim, 2026-12-05) and kept on the device; the bar above the board shows the period and its
-  total. Toggl gives at most about three months back, so Altijd shows Toggl entries of the last 89
+  **Deze week**, **Deze maand**, **Altijd** or **Aangepast** (from and to day), kept on the device.
+  The first three are toggles on Tijd's bar (Wim, 2026-12-06; on 2026-12-05 they had moved into the
+  filter); Aangepast is set in Tijd's filter, and then no toggle is on and the bar shows the two
+  days. Both set the same period. The bar also shows the total. Toggl gives at most about three months back, so Altijd shows Toggl entries of the last 89
   days. Each column shows the project colour, name and
   total, and its entries (running first, then newest first) with description, a Notion or Toggl
   mark, date, start–end ("nu" while running), duration and the actions: stop when running, else ▶

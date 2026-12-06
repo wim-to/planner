@@ -1,5 +1,5 @@
 // The Tijd tab (spec section 6, "Tijd"): the period it shows (this week, this month, always or two
-// chosen days, a device-only choice in Tijd's filter), the Notion query for that period and the project columns with their
+// chosen days, a device-only choice: toggles on Tijd's bar, the two days in Tijd's filter), the Notion query for that period and the project columns with their
 // totals. The calendar's loaded entries are not used: a month is often wider than the calendar's view.
 
 import { addDays, dayStart, parseYMD, weekday, ymd } from './dates.js';
@@ -50,8 +50,11 @@ export function togglFrom(from, now = new Date()) {
   return from < earliest ? earliest : from;
 }
 
-/** The period shown as changed in Tijd's filter: anything but this week. */
-export const periodChanged = (p) => normalizePeriod(p).kind !== 'week';
+/** The periods Tijd's bar offers as toggles (Wim, 2026-12-06); Aangepast stays in Tijd's filter. */
+export const QUICK_PERIODS = ['week', 'month', 'all'];
+
+/** The period shown as changed in Tijd's filter: only Aangepast, which the filter sets; the bar's toggles show themselves. */
+export const periodChanged = (p) => normalizePeriod(p).kind === 'custom';
 
 const inside = (e, from, to) => e.start && e.start >= from && e.start < to;
 

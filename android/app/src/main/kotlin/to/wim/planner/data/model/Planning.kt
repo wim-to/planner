@@ -156,7 +156,7 @@ object TaskGrouping {
      * Rest van deze week, Volgende week, Over twee weken, Rest van deze maand, Volgende maand, Later,
      * Zonder deadline. Each period starts where the one before ends, so a deadline lands in exactly
      * one. Complete tasks go in a last group of their own, Voltooid. Empty groups are left out.
-     * Within a group: deadline, project order, title. A deadline with a time counts on its day in
+     * Within a group: deadline, project order, title; Zonder deadline by planning first. A deadline with a time counts on its day in
      * [zone]; a date-only deadline is that date.
      */
     fun group(
@@ -187,8 +187,14 @@ object TaskGrouping {
                 DeadlineGroup.entries[if (i < 0) ends.size else i]
             }
         }
+        // Zonder deadline goes by planning instead (Wim, 2026-12-06): planned tasks first, by their day
+        // and time (a whole day at its start), the unplanned ones after them; the order above breaks ties.
+        val byPlanning = compareBy<Task, Long?>(nullsLast()) { Dates.parse(it.ps, zone) }
         return DeadlineGroup.entries.mapNotNull { g ->
-            keyed[g]?.let { list -> TaskGroup(g, list.filterNot(isPlanned), list.filter(isPlanned)) }
+            keyed[g]?.let { found ->
+                val list = if (g == DeadlineGroup.NoDeadline) found.sortedWith(byPlanning) else found
+                TaskGroup(g, list.filterNot(isPlanned), list.filter(isPlanned))
+            }
         }
     }
 

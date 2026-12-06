@@ -5,14 +5,14 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowClockwise20Regular, Delete16Regular, Delete20Regular, ErrorCircle16Regular, Filter20Filled, Filter20Regular, Filter24Regular, FullScreenMaximize20Regular, Open16Regular, Play16Filled, Play20Regular, Stop16Filled, Timer24Regular } from '@fluentui/react-icons';
 import { LAST_TIME_PROJECT_KEY, useStore } from '../store/useStore.js';
 import { clock, parseYMD, sameDay, ymd } from '../lib/dates.js';
-import { Field, IconButton, PanelActions, PanelForm, PlaceIcon, SidePanel, fmtDate, fmtTime, useBusy, useDuration, useLocale, useT } from './ui.jsx';
+import { Field, IconButton, PanelActions, PanelForm, PlaceIcon, Segmented, SidePanel, fmtDate, fmtTime, useBusy, useDuration, useLocale, useT } from './ui.jsx';
 import { currentRunning, recentList, runningTimers, taskMissing } from '../lib/timeTracking.js';
 import { Select } from './Select.jsx';
 import { groupByProject } from '../lib/timeGroups.js';
 import { canTrackTime, timerLinkable } from '../lib/newKinds.js';
 import { filterActive } from '../lib/projectFilter.js';
 import { entryFacets, filterOn, passes } from '../lib/facets.js';
-import { periodChanged, periodRange, timeColumns } from '../lib/timePeriod.js';
+import { QUICK_PERIODS, periodChanged, periodRange, timeColumns } from '../lib/timePeriod.js';
 import { TOGGL_EDIT_URL, scopeProjects, startProjectId } from '../lib/toggl.js';
 import { initialExtraValues, missingRequired } from '../lib/extraFields.js';
 import { ExtraFields, useExtraDefs } from './ExtraFields.jsx';
@@ -275,16 +275,24 @@ function TimeBar({ total }) {
   const canTrack = useStore((s) => canTrackTime(s.settings.projects, s.accounts));
   const facetFilter = useStore((s) => s.device.timeFilter);
   const active = filterActive(hidden, projects) || filterOn(facetFilter) || periodChanged(period);
+  const setTimePeriod = useStore((s) => s.setTimePeriod);
   const title = t('filter.time');
-  // The period is chosen in Tijd's filter (Wim, 2026-12-05); the bar names it.
-  const label =
-    period.kind === 'custom'
-      ? `${fmtDate(parseYMD(period.from), locale)} – ${fmtDate(parseYMD(period.to), locale)}`
-      : t(`period.${period.kind}`);
+  // Deze week, Deze maand and Altijd are toggles on the bar (Wim, 2026-12-06); Aangepast, between two
+  // days, is chosen in Tijd's filter. Both set the same period, so they never disagree.
   return (
     <div className="board-bar time-head">
       <h2>{t('main.time')}</h2>
-      <span className="muted period-label">{label}</span>
+      <Segmented
+        label={t('period.label')}
+        value={period.kind}
+        options={QUICK_PERIODS.map((k) => [k, t(`period.${k}`)])}
+        onChange={(kind) => setTimePeriod({ kind })}
+      />
+      {period.kind === 'custom' && (
+        <span className="muted period-label">
+          {fmtDate(parseYMD(period.from), locale)} – {fmtDate(parseYMD(period.to), locale)}
+        </span>
+      )}
       <span className="grow bar-gap" />
       <span className="grand-total">
         <span className="muted">{t('period.total')}</span> <strong>{dur(total)}</strong>

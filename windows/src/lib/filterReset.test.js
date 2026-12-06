@@ -32,7 +32,20 @@ test("Wissen works only while a filter is on", () => {
     );
     assert.equal(
         timeChanged({ timeHidden: [], timeFilter: {}, timePeriod: { kind: "all" } }),
+        false,
+    );
+    assert.equal(
+        timeChanged({
+            timeHidden: [],
+            timeFilter: {},
+            timePeriod: { kind: "custom", from: "2026-12-01", to: "2026-12-03" },
+        }),
         true,
+    );
+    assert.deepEqual(resetPatch("time", { kind: "month" }).timePeriod, { kind: "month" });
+    assert.deepEqual(
+        resetPatch("time", { kind: "custom", from: "2026-12-01", to: "2026-12-03" }).timePeriod,
+        { kind: "week" },
     );
     assert.deepEqual(resetPatch("time"), {
         timeHidden: [],

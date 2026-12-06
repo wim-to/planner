@@ -33,7 +33,7 @@ import { extraProperties, initialExtraValues } from "../lib/extraFields.js";
 import { acctOf, sourceAccount, sourceFields } from "../lib/settings.js";
 import { dateProps } from "../lib/notion.js";
 import { addDays, parseAny, isDateOnly, ymd } from "../lib/dates.js";
-import { PERIOD_KINDS, periodRange } from "../lib/timePeriod.js";
+import { periodRange } from "../lib/timePeriod.js";
 import { startDrag, useDropTarget } from "../dnd.js";
 import {
     calendarChanged,
@@ -632,7 +632,7 @@ export function TabFilterPanel({ tab, onClose, className = "" }) {
                             ? timeChanged(device)
                             : tasksChanged(device))
                     }
-                    onClick={() => setDevice(resetPatch(tab))}
+                    onClick={() => setDevice(resetPatch(tab, device.timePeriod))}
                 >
                     {t("filter.reset")}
                 </button>
@@ -653,57 +653,52 @@ const RANGE_LABEL = {
 };
 
 /**
- * Tijd's period (Wim, 2026-12-05: in its filter, as Taken's dates): Deze week, Deze maand, Altijd
- * or Aangepast between two days. Aangepast starts from the days shown, so they only need a small change.
+ * Tijd's own days (Aangepast): Deze week, Deze maand and Altijd are toggles on Tijd's bar (Wim,
+ * 2026-12-06), the two days live here. They show the days of the period on screen, so changing one
+ * only needs a small change; a change makes the period Aangepast.
  */
 function PeriodFilter() {
     const t = useT();
     const period = useStore((s) => s.device.timePeriod);
     const weekStart = useStore((s) => s.settings.weekStart);
     const setTimePeriod = useStore((s) => s.setTimePeriod);
-    const pick = (kind) => {
-        if (kind !== "custom") return setTimePeriod({ kind });
-        const shown = period.kind === "all" ? { kind: "week" } : period;
-        const r = periodRange(shown, new Date(), weekStart);
-        return setTimePeriod({
-            kind: "custom",
-            from: ymd(r.from),
-            to: ymd(addDays(r.to, -1)),
-        });
+    const shown =
+        period.kind === "custom"
+            ? period
+            : period.kind === "all"
+              ? { from: "", to: "" }
+              : (() => {
+                    const r = periodRange(period, new Date(), weekStart);
+                    return { from: ymd(r.from), to: ymd(addDays(r.to, -1)) };
+                })();
+    const setDay = (key, value) => {
+        if (!value) return;
+        const next = { from: shown.from || value, to: shown.to || value, [key]: value };
+        setTimePeriod({ kind: "custom", ...next });
     };
-    const setDay = (key, value) =>
-        value && setTimePeriod({ ...period, [key]: value });
     return (
         <fieldset
             className="stack"
             style={{ border: 0, padding: 0, margin: 0 }}
         >
-            <legend className="section-title">{t("period.label")}</legend>
-            <Select
-                label={t("period.label")}
-                value={period.kind}
-                onChange={pick}
-                options={PERIOD_KINDS.map((k) => [k, t(`period.${k}`)])}
-            />
-            {period.kind === "custom" && (
-                <span className="row" style={{ gap: 4 }}>
-                    <DateInput
-                        aria-label={t("period.from")}
-                        value={period.from}
-                        max={period.to}
-                        onChange={(v) => setDay("from", v)}
-                        style={{ width: "auto" }}
-                    />
-                    <span aria-hidden="true">–</span>
-                    <DateInput
-                        aria-label={t("period.to")}
-                        value={period.to}
-                        min={period.from}
-                        onChange={(v) => setDay("to", v)}
-                        style={{ width: "auto" }}
-                    />
-                </span>
-            )}
+            <legend className="section-title">{t("period.custom")}</legend>
+            <span className="row" style={{ gap: 4 }}>
+                <DateInput
+                    aria-label={t("period.from")}
+                    value={shown.from}
+                    max={shown.to || undefined}
+                    onChange={(v) => setDay("from", v)}
+                    style={{ width: "auto" }}
+                />
+                <span aria-hidden="true">–</span>
+                <DateInput
+                    aria-label={t("period.to")}
+                    value={shown.to}
+                    min={shown.from || undefined}
+                    onChange={(v) => setDay("to", v)}
+                    style={{ width: "auto" }}
+                />
+            </span>
         </fieldset>
     );
 }

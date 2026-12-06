@@ -66,6 +66,8 @@ import to.wim.planner.ui.Format
 import to.wim.planner.ui.calendar.CalendarModel
 import to.wim.planner.ui.components.ColorDot
 import to.wim.planner.ui.components.ConfirmDialog
+import to.wim.planner.ui.components.ConnectedChoice
+import to.wim.planner.ui.tasks.periodLabel
 import to.wim.planner.ui.components.tile
 import to.wim.planner.ui.theme.AppShapes
 import androidx.compose.ui.draw.clip
@@ -116,7 +118,7 @@ fun TimeBoard(model: CalendarModel, vm: PlannerViewModel, view: ViewState, onOpe
     }
     LazyColumn(modifier, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 88.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item(key = "period") {
-            PeriodBar(view.timePeriod, firstDay, endDay.minusDays(1), Format.duration(result.total, hour))
+            PeriodBar(view.timePeriod, firstDay, endDay.minusDays(1), Format.duration(result.total, hour), vm::setTimePeriod)
         }
         val errors = board.errors.values.toList()
         if (errors.isNotEmpty()) {
@@ -149,21 +151,34 @@ fun TimeBoard(model: CalendarModel, vm: PlannerViewModel, view: ViewState, onOpe
     }
 }
 
-/** The grand total and the days it covers; the period is chosen in Tijd's filter (Wim, 2026-12-05). */
+/**
+ * The grand total, the days it covers and the toggles Deze week, Deze maand, Altijd (Wim, 2026-12-06).
+ * Aangepast, two chosen days, is set in Tijd's filter; then no toggle is on.
+ */
 @Composable
-private fun PeriodBar(period: TimePeriod, first: java.time.LocalDate, last: java.time.LocalDate, total: String) {
-    // The total leads: it is what this screen is opened for. The days it covers sit under it.
-    val totalLabel = stringResource(R.string.period_total)
-    Column(Modifier.padding(start = 16.dp, top = 8.dp)) {
-        Text(
-            total,
-            style = MaterialTheme.typography.displaySmall.copy(fontFeatureSettings = "tnum"),
-            modifier = Modifier.semantics { contentDescription = "$totalLabel: $total" },
-        )
-        Text(
-            if (period.kind == TimePeriod.Kind.ALL) stringResource(R.string.period_all) else Format.dayMedium(first) + " – " + Format.dayMedium(last),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+private fun PeriodBar(period: TimePeriod, first: java.time.LocalDate, last: java.time.LocalDate, total: String, onChange: (TimePeriod) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // The total leads: it is what this screen is opened for. The days it covers sit under it.
+        val totalLabel = stringResource(R.string.period_total)
+        Column(Modifier.padding(start = 16.dp, top = 8.dp)) {
+            Text(
+                total,
+                style = MaterialTheme.typography.displaySmall.copy(fontFeatureSettings = "tnum"),
+                modifier = Modifier.semantics { contentDescription = "$totalLabel: $total" },
+            )
+            if (period.kind != TimePeriod.Kind.ALL) {
+                Text(
+                    Format.dayMedium(first) + " – " + Format.dayMedium(last),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        ConnectedChoice(
+            options = TimePeriods.QUICK,
+            selected = period.kind,
+            optionLabel = { stringResource(periodLabel(it)) },
+            onChoose = { onChange(TimePeriod(it)) },
         )
     }
 }
