@@ -783,6 +783,12 @@ fun FormRow(
 /** The content start of a [FormRow] (16dp padding, 24dp icon, 16dp gap), for text lined up with it. */
 val FormIndent = 56.dp
 
+/**
+ * A required field's name: an asterisk after it, the same on every form (Wim, 2026-12-06;
+ * Material 3 text fields). RequiredFieldsRuleTest keeps forms from marking it any other way.
+ */
+fun requiredLabel(label: String, required: Boolean = true): String = if (required) "$label *" else label
+
 /** A text field without a box or underline, with [placeholder] while empty (the title and notes of a form). */
 @Composable
 fun PlainField(
@@ -839,27 +845,6 @@ fun TimeText(label: String, minute: Int, onPick: (Int) -> Unit, modifier: Modifi
         contentAlignment = Alignment.CenterEnd,
     ) { Text(text, style = MaterialTheme.typography.bodyLarge) }
     if (open) TimePickerDialogFor(label, minute, onPick, onDismiss = { open = false })
-}
-
-/**
- * An optional time in a form row: [label], then the time, or [empty] (what an empty time means,
- * "Nu") in the placeholder colour, which opens the time picker at [suggest]. A set time has a
- * clear button to empty it again. No help line under the label (docs/ui-rules.md).
- */
-@Composable
-fun RowScope.OptionalTime(label: String, empty: String, minute: Int?, suggest: Int, onPick: (Int?) -> Unit) {
-    Text(label, Modifier.weight(1f).padding(vertical = 8.dp), style = MaterialTheme.typography.bodyLarge)
-    if (minute == null) {
-        var open by remember { mutableStateOf(false) }
-        Box(
-            Modifier.heightIn(min = 48.dp).clickable(onClickLabel = label) { open = true }.padding(horizontal = 8.dp).semantics { contentDescription = "$label: $empty" },
-            contentAlignment = Alignment.CenterEnd,
-        ) { Text(empty, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        if (open) TimePickerDialogFor(label, suggest, { onPick(it) }, onDismiss = { open = false })
-    } else {
-        TimeText(label, minute, { onPick(it) })
-        IconButton(onClick = { onPick(null) }) { Icon(Icons.Rounded.Close, stringResource(R.string.action_clear)) }
-    }
 }
 
 /** A list row of a label and a trailing control in settings (ListItem paddings). */

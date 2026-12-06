@@ -1,5 +1,25 @@
 # Technical decisions
 
+## 2026-12-06: Timers pick their day and times as tasks do; an end saves the time; one required mark
+
+Wim: "Zouden we voor timers niet dezelfde manier van datum, begin en eindtijd gebruiken? En bij het
+starten van een timer: als je een eindtijd invult, dan verandert het van timer starten naar
+opslaan." The new-timer form, the running timer and a logged entry use the shared day-and-times
+input (Windows/web `TimeFields`, Android a Wanneer row with the task planning's picker). The
+separate "pick a range in the calendar" timer form is gone: that range opens the same new-timer
+form, with the linked task, opdracht and extra fields it lacked. With an end the time is saved as
+a stopped entry (also in Toggl Track); a required linked task is checked there too, since this
+form can link one.
+
+Wim: "Als je geen beschrijving invult, dan mag je de naam van de gekoppelde taak nemen als
+paginatitel en als er geen is mag het leeg." A new entry's title is its description, else the
+linked task's title, else empty. Time Tracker's date title is no longer written (an old one still
+reads as empty), so an emptied description is an empty title everywhere.
+
+Wim: required fields marked consistently, as Material 3 does: an asterisk after the field's name,
+"Vul dit veld in." under an empty one when it is needed, from one shared piece per platform and
+guarded by a rule test (`docs/ui-rules.md`).
+
 ## 2026-12-06: Indented dependent fields, "Titel verplicht", required linked task
 
 Wim's request, both apps. A field that belongs to the one above it (the running and stopped values

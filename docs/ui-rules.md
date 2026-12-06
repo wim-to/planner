@@ -48,6 +48,15 @@ that a test can see (end of this page). `docs/design.md` has the rest of the loo
   Toggl's client or project under its scope.
 - **Empty optional values** show "Geen" or the value they fall back to ("Nu") in the placeholder
   colour, not a hint.
+- **A required field** has an asterisk after its name ("Beschrijving *", "Taak *", an extra field
+  set to Verplicht), as Material 3 marks required text fields, and nothing else: no "… is
+  verplicht" placeholder or "(verplicht)" label. Screen readers hear "verplicht". Left empty when it
+  is needed, the name turns red with "Vul dit veld in." under it. Only the shared pieces mark it:
+  Windows/web `<Field required>`, `RequiredMark` and `<TitleInput required>` (`ui.jsx`), Android
+  `requiredLabel` (`Common.kt`).
+- **A day with its times** (an appointment, a time slot, a task's planning, every timer form) is
+  given the same way: Windows/web the shared `TimeFields` (Datum, Begin, Einde) or a task's
+  `PlanInputs`, Android one `WhenRow` with the Wanneer picker (`TimerWhenRow` for timers).
 
 ## Lists and rows
 
@@ -76,8 +85,9 @@ that a test can see (end of this page). `docs/design.md` has the rest of the loo
   `fontSize` / `fontWeight` / `.sp` or `Color(0x…)` outside the theme and shared components; no
   "Bewaren", "Starttijd" or "Eindtijd" in Dutch; every item screen uses `ProjectLine`; no
   "Ingepland op". `PanelActionsRuleTest` guards the buttons, `DependentFieldsRuleTest` the
-  indented fields of the project panel.
+  indented fields of the project panel, `RequiredFieldsRuleTest` the required marks.
 - Windows/web `uiRules.test.js`: every `Field` and hand-made field label on an item panel has its
   icon, no title in a labelled field, the shared Dutch words, `ProjectLine` on every item panel and
   a time entry's description as its title. `panelActions.rule.test.js` guards
-  the buttons, `nested.rule.test.js` the indented fields of the project panel.
+  the buttons, `nested.rule.test.js` the indented fields of the project panel,
+  `required.rule.test.js` the required marks.

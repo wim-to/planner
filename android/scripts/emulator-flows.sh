@@ -728,6 +728,11 @@ check_steady time-filter-still Klaar
 back
 check_tap new-timer "Timer starten"
 check_steady new-timer-still Annuleren
+# The day and times of a timer in one "Wanneer" row and the task planning's picker (2026-12-06).
+check_tap new-timer-when "Wanneer" --contains
+check_text new-timer-when-picker OK
+back
+check_text new-timer-when-closed Annuleren
 check_tap new-timer-cancel Annuleren
 
 # Pull the Taken sheet up on Kalender ("+" hides while it is up), visit Tijd, come back: down again.

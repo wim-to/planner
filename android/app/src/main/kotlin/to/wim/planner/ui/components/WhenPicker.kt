@@ -19,6 +19,7 @@ import androidx.compose.material3.BasicAlertDialog
 import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.DatePickerState
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -68,6 +69,28 @@ fun whenText(f: PlanFields, empty: String, noEnd: Boolean = false): String {
 }
 
 /**
+ * What a timer asks of [WhenPickerDialog] (Wim, 2026-12-06: timers pick their day and times the
+ * same way as tasks): [dayRequired]/[startRequired]/[endRequired] hide the button that takes
+ * that part away; [noEnd] names the button that does take the end away ("Geen einde" by
+ * default); [defaultStart]/[defaultEnd] are the times a new start or end begins at (minutes);
+ * [maxDay] is the last day that can be picked; [endNextDay]: an end before the start means the
+ * next day (a running timer's stop time), so it is not refused.
+ */
+data class WhenRules(
+    val dayRequired: Boolean = false,
+    val startRequired: Boolean = false,
+    val endRequired: Boolean = false,
+    val noEnd: String? = null,
+    val defaultStart: Int = 9 * 60,
+    val defaultEnd: Int? = null,
+    val maxDay: LocalDate? = null,
+    val endNextDay: Boolean = false,
+) {
+    /** The fields may be picked: an end after the start, unless it may be on the next day. */
+    fun valid(f: PlanFields): Boolean = endNextDay || PlanForm.valid(f)
+}
+
+/**
  * One compact row for a day with an optional time (Wim, 2026-12-05: the Wanneer card took too much
  * room): the label and a button with the day and times that opens [WhenPickerDialog]; that
  * dialog's [clearLabel] button clears it (Wim, 2026-12-05: no cross next to the button). [withStart]/[withEnd]: whether the picker offers a start and an end.
@@ -86,6 +109,7 @@ fun WhenRow(
     modifier: Modifier = Modifier,
     noEnd: Boolean = false,
     today: LocalDate = LocalDate.now(),
+    rules: WhenRules = WhenRules(),
 ) {
     var open by remember { mutableStateOf(false) }
     val text = whenText(f, empty, noEnd)
@@ -119,7 +143,7 @@ fun WhenRow(
         }
     }
     if (open) {
-        WhenPickerDialog(f, withStart, withEnd && !noEnd, noStart, today, onPick = onPick, onDismiss = { open = false }, clear = if (f.day != null) clearLabel to onClear else null)
+        WhenPickerDialog(f, withStart, withEnd && !noEnd, noStart, today, onPick = onPick, onDismiss = { open = false }, clear = if (f.day != null && !rules.dayRequired) clearLabel to onClear else null, rules = rules)
     }
 }
 
@@ -141,6 +165,7 @@ fun WhenPickerDialog(
     onPick: (PlanFields) -> Unit,
     onDismiss: () -> Unit,
     clear: Pair<String, () -> Unit>? = null,
+    rules: WhenRules = WhenRules(),
 ) {
     var f by remember { mutableStateOf(initial.copy(day = initial.day ?: today)) }
     var part by remember { mutableStateOf(WhenPart.DAY) }
@@ -151,28 +176,37 @@ fun WhenPickerDialog(
         Locale.Builder().setLocale(base).setUnicodeLocaleKeyword("fw", FIRST_WEEKDAY[(weekStart - 1).coerceIn(0, 6)]).build()
     }
     val dateState = remember(locale) {
-        DatePickerState(locale = locale, initialSelectedDateMillis = f.day!!.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
+        DatePickerState(
+            locale = locale,
+            initialSelectedDateMillis = f.day!!.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
+            selectableDates = rules.maxDay?.let { last ->
+                object : SelectableDates {
+                    override fun isSelectableDate(utcTimeMillis: Long) = !Instant.ofEpochMilli(utcTimeMillis).atZone(ZoneOffset.UTC).toLocalDate().isAfter(last)
+                    override fun isSelectableYear(year: Int) = year <= last.year
+                }
+            } ?: DatePickerDefaults.AllDates,
+        )
     }
     LaunchedEffect(dateState.selectedDateMillis) {
         dateState.selectedDateMillis?.let { ms -> f = f.copy(day = Instant.ofEpochMilli(ms).atZone(ZoneOffset.UTC).toLocalDate()) }
     }
     val parts = listOfNotNull(WhenPart.DAY, WhenPart.START.takeIf { withStart }, WhenPart.END.takeIf { withStart && withEnd && f.start != null })
     val select = { p: WhenPart ->
-        if (p == WhenPart.START && f.start == null) f = PlanForm.withStart(f, 9 * 60)
-        if (p == WhenPart.END && f.end == null) f.start?.let { s -> f = f.copy(end = (s + PlanForm.DEFAULT_MINUTES).coerceAtMost(DAY_END)) }
+        if (p == WhenPart.START && f.start == null) f = PlanForm.withStart(f, rules.defaultStart)
+        if (p == WhenPart.END && f.end == null) f.start?.let { s -> f = f.copy(end = rules.defaultEnd ?: (s + PlanForm.DEFAULT_MINUTES).coerceAtMost(DAY_END)) }
         part = p
     }
-    val valid = PlanForm.valid(f)
+    val valid = rules.valid(f)
     // On a time tab the button that takes the time away again sits left in the action row, as
     // Material's dialogs place a third action, instead of under the dial where it got cut off.
     // On the day tab: take the whole date away ("Verwijderen"), for a date that is set.
     val clearAction: Pair<String, () -> Unit>? = when (part) {
         WhenPart.DAY -> clear?.let { (label, action) -> label to { action(); onDismiss() } }
-        WhenPart.START -> noStart to {
+        WhenPart.START -> if (rules.startRequired) null else noStart to {
             f = PlanForm.withStart(f, null)
             part = WhenPart.DAY
         }
-        WhenPart.END -> stringResource(R.string.no_end) to {
+        WhenPart.END -> if (rules.endRequired) null else (rules.noEnd ?: stringResource(R.string.no_end)) to {
             f = f.copy(end = null)
             part = WhenPart.START
         }
@@ -191,7 +225,7 @@ fun WhenPickerDialog(
                     Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    WhenPickerContent(f, part, parts, valid, noStart, dateState, select = select, onChange = { f = it })
+                    WhenPickerContent(f, part, parts, valid, noStart, rules.noEnd ?: stringResource(R.string.no_end), dateState, select = select, onChange = { f = it })
                 }
                 WhenActions(
                     clear = clearAction,
@@ -239,6 +273,7 @@ private fun WhenPickerContent(
     parts: List<WhenPart>,
     valid: Boolean,
     noStart: String,
+    noEnd: String,
     dateState: DatePickerState,
     select: (WhenPart) -> Unit,
     onChange: (PlanFields) -> Unit,
@@ -251,7 +286,7 @@ private fun WhenPickerContent(
                 when (p) {
                     WhenPart.DAY -> Format.dayMedium(f.day!!)
                     WhenPart.START -> f.start?.let(Format::minuteLabel) ?: noStart
-                    WhenPart.END -> f.end?.let { Format.minuteLabel(it % DAY_END) } ?: stringResource(R.string.no_end)
+                    WhenPart.END -> f.end?.let { Format.minuteLabel(it % DAY_END) } ?: noEnd
                 }
             },
             onChoose = select,
@@ -281,4 +316,43 @@ private fun WhenPickerContent(
             TimePicker(ts, Modifier.padding(top = 16.dp))
         }
     }
+}
+
+/**
+ * The day and times of a timer or time entry: one "Wanneer" row and the same picker as a task's
+ * planning and an appointment (Wim, 2026-12-06). The day and start are always there; [end] is
+ * required for a logged entry ([endRequired]), optional for a new timer (none = it runs) and the
+ * stop time of a running timer ([noEnd] names the button that clears it, [endNextDay]: an end
+ * before the start is the next day). [maxDay]: the last day that can be picked. Without [withEnd]
+ * (a running Toggl timer) only the day and start are picked.
+ */
+@Composable
+fun TimerWhenRow(
+    day: LocalDate,
+    start: Int,
+    end: Int?,
+    today: LocalDate,
+    onPick: (day: LocalDate, start: Int, end: Int?) -> Unit,
+    modifier: Modifier = Modifier,
+    endRequired: Boolean = false,
+    noEnd: String? = null,
+    defaultEnd: Int? = null,
+    endNextDay: Boolean = false,
+    maxDay: LocalDate? = today,
+    withEnd: Boolean = true,
+) {
+    WhenRow(
+        stringResource(R.string.section_when),
+        PlanFields(day, start, end),
+        empty = "",
+        clearLabel = "",
+        withStart = true,
+        withEnd = withEnd,
+        noStart = "",
+        onPick = { p -> onPick(p.day ?: day, p.start ?: start, p.end) },
+        onClear = {},
+        modifier = modifier,
+        today = today,
+        rules = WhenRules(dayRequired = true, startRequired = true, endRequired = endRequired, noEnd = noEnd, defaultStart = start, defaultEnd = defaultEnd, maxDay = maxDay, endNextDay = endNextDay),
+    )
 }

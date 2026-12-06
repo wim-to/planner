@@ -682,13 +682,23 @@ running entries as stopped (Toggl stops them itself).
   planning, after them, and the link only for a link shared to Planner, Wim 2026-12-04; each row
   led by an icon as in the event editor);
   adding closes the form and confirms it in a snackbar (Windows/web: a toast), as making an
-  appointment, a time slot or a timer does (Wim, 2026-12-05); a failure shows and keeps the form. Timer: without a
-  chosen time it starts now (omschrijving, project (also Toggl projects), the linked task (a Notion
-  task of the project, picked by title; its title fills an empty omschrijving; Wim, 2026-12-05),
-  "Datum" and "Starttijd" (show today and the current time until changed; a past day starts the
-  timer then, never later than now), opdracht, extra
-  fields (not for Toggl), filled with their default values; the same on every platform); with a
-  chosen time it records that range as a stopped entry (omschrijving, project, date, start, end).
+  appointment, a time slot or a timer does (Wim, 2026-12-05); a failure shows and keeps the form. Timer:
+  omschrijving, project (also Toggl projects), the linked task (a Notion task of the project,
+  picked by title; its title fills an empty omschrijving; Wim, 2026-12-05), the day and its times,
+  opdracht and extra fields (not for Toggl), filled with their default values; the same on every
+  platform. The day and times are given the way an appointment's and a task's are (Wim,
+  2026-12-06): Windows/web the appointment's Datum / Start / Einde fields, Android one "Wanneer"
+  row with the task planning's picker. Start shows today and the current time until changed (a
+  past day starts the timer then, never later than now); Einde stays empty. Without an end the
+  button is "Timer starten" and the timer runs; once an end is filled in it becomes "Opslaan" and
+  the time is saved as a stopped entry (Notion: with the linked task, opdracht and extra fields,
+  not rounded; Toggl: a stopped entry), confirmed in a snackbar or toast. A time range picked in
+  the calendar opens the same form with its start and end filled in. A required linked task is
+  checked for both. A running timer and a logged entry edit their day and times the same way
+  (Android: one Wanneer row; a running timer's end is "Stoppen om", empty = now).
+  A new entry without an omschrijving gets the linked task's title as its Notion page title, and
+  stays empty without a task (Wim, 2026-12-06; Time Tracker's date title is no longer written, an
+  old one still reads as empty).
   The only other ones are Taken's "Nieuwe taak" and Tijd's "Timer starten" buttons (Wim,
   2026-12-02), which open the same forms; there are none in the top bar; the play button on a task card or in its panel still starts a timer for that task
   (the panel's opens Timer in "+" with the task filled in). The mini-timer (no "+") keeps a "Nieuwe
@@ -839,9 +849,9 @@ running entries as stopped (Toggl stops them itself).
     Windows and the website, "Herinnering na" on Android: Uit / 4 / 8 / 10 uur).
     When the project requires a linked task ("Verplicht" next to Relatie naar taak), a timer
     only starts with one: Starten on the new-timer form waits for a task, and a start without one
-    (▶ on an entry without a task) says "Dit project vraagt een gekoppelde taak." A timer already
-    running, an entry made from a picked time and a logged entry are not checked: those forms
-    have no task field.
+    (▶ on an entry without a task) says "Dit project vraagt een gekoppelde taak." Saving time with an end on
+    the new-timer form needs the task as well. A timer already running and a logged entry are not
+    checked: those forms have no task field.
     When the project requires a description and the timer has none, Stop opens the timer in the
     app instead (a notification can't ask for text). The notification has the project's colour,
     and follows a timer started, changed or stopped on Windows or the website within seconds

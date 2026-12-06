@@ -246,8 +246,15 @@ object TimeTracking {
     fun titleValue(text: String): JsonElement =
         JsonObject(mapOf("title" to JsonArray(if (text.isEmpty()) emptyList() else listOf(jsonOf("text" to mapOf("content" to text))))))
 
-    /** The title of an entry: its description, or its start date when the description is empty. */
-    private fun entryTitle(description: String, start: Long, zone: ZoneId, dateFormat: String): JsonElement = titleValue(description.trim().ifEmpty { fallbackTitle(start, zone, dateFormat) })
+    /** The title of an entry: its description; empty stays empty (Wim, 2026-12-06), no longer Time Tracker's date title. */
+    @Suppress("UNUSED_PARAMETER")
+    private fun entryTitle(description: String, start: Long, zone: ZoneId, dateFormat: String): JsonElement = titleValue(description.trim())
+
+    /**
+     * The title of a new entry (a timer started or time saved): its description, else the title of
+     * the task it is linked to, else empty (Wim, 2026-12-06). Web `newEntryTitle`.
+     */
+    fun newEntryTitle(description: String, taskTitle: String?): String = description.trim().ifEmpty { taskTitle?.trim().orEmpty() }
 
     /** Properties of a new running timer. [statusType] is "status" or "select" (from the database schema). */
     fun startProperties(
@@ -292,9 +299,9 @@ object TimeTracking {
     }
 
     /**
-     * Properties of an entry recorded afterwards for a chosen range ("+" → Timer with a time range
-     * picked in the calendar): title, start and end as chosen (no rounding) and the done status, as
-     * the web app's `createEntry`.
+     * Properties of time saved afterwards (the new-timer form with an end): title, start and end as
+     * chosen (no rounding), the linked task, opdracht, extra fields and the done status, as the
+     * web app's `createEntry`.
      */
     fun entryProperties(
         cfg: TimeConfig,
@@ -304,9 +311,12 @@ object TimeTracking {
         end: Long,
         zone: ZoneId,
         dateFormat: String = DisplayFormat.DATE_FORMATS[0],
+        taskId: String? = null,
+        opdrachtId: String? = null,
+        extra: Map<String, JsonElement> = emptyMap(),
     ): JsonObject = JsonObject(
-        startProperties(cfg, statusType, description, start, null, null, zone, dateFormat = dateFormat) +
-            stopProperties(cfg, statusType, start, end, description, null, zone, dateFormat = dateFormat),
+        startProperties(cfg, statusType, description, start, taskId, opdrachtId, zone, extra, dateFormat = dateFormat) +
+            stopProperties(cfg, statusType, start, end, description, opdrachtId, zone, dateFormat = dateFormat),
     )
 
     /**
