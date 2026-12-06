@@ -2,8 +2,8 @@
 // on top of the project filter of the Taken and Tijd tabs. Each item gives facets, pairs of
 // [facet id, value]; a filter is {facetId: [values]} and lets an item through when, for every
 // facet in it, the item has one of the chosen values. Kept on this device only (like the project
-// filter). Facet ids: 'src' (the service), 'status', 'priority', 'tags', 'assignee', 'billable',
-// 'client' and 'prop:<Notion property>'. Relation properties are no filter (Wim, 2026-12-05).
+// filter). Facet ids: 'src' (the service), 'status', 'entryStatus' (a time entry's own status,
+// Wim 2026-12-06), 'priority', 'tags', 'assignee', 'billable', 'client' and 'prop:<Notion property>'. Relation properties are no filter (Wim, 2026-12-05).
 
 import { PERSON_PREFIX } from './people.js';
 import { COMPLETE_RE } from './notion.js';
@@ -26,6 +26,9 @@ export function notionFacets(properties = {}, skip = []) {
   }
   return out;
 }
+
+/** A time entry's own status (Lopende, Voltooide, Gefactureerde tijdsregistratie); on Tijd 'status' is its task's status. */
+export const ENTRY_STATUS = 'entryStatus';
 
 /** The status value of a complete task that has no status of its own (Google Tasks); shown as "Voltooid". */
 export const DONE_VALUE = '__done';
@@ -79,8 +82,10 @@ export function entryFacets(entry, linked = null) {
     if (entry.togglProject) out.push(['prop:Toggl', entry.togglProject]);
     return out;
   }
-  // The Notion page's own select, multi-select, status, people and checkbox properties (Wim, 2026-12-03).
-  const out = [['src', 'notion'], ...(entry.facets || []), ...linkedFacets(entry, linked)];
+  // The Notion page's own status (Wim, 2026-12-06), select, multi-select, people and checkbox properties (Wim, 2026-12-03).
+  const out = [['src', 'notion']];
+  if (entry.status) out.push([ENTRY_STATUS, entry.status]);
+  out.push(...(entry.facets || []), ...linkedFacets(entry, linked));
   // Extra fields: their text values; ids (people, related pages) and long text are no filter.
   for (const [name, v] of Object.entries(entry.extraValues || {})) {
     const values = Array.isArray(v) ? v : typeof v === 'boolean' ? [v ? 'yes' : 'no'] : [v];
@@ -104,6 +109,23 @@ export function notionStatuses(projects, schemas) {
     if (!status) continue;
     const done = new Set((status.groups || []).filter((g) => COMPLETE_RE.test(g.name)).flatMap((g) => g.optionIds || []));
     for (const o of status.options || []) if (o && o.name && !out.includes(o.name) && (src.openOnly === false || !done.has(o.id))) out.push(o.name);
+  }
+  return out;
+}
+
+/**
+ * Every status of the time databases of `projects` (the ones that record time in Notion), in
+ * Notion's order (Wim, 2026-12-06: "Lopende tijdsregistratie", not only the task statuses).
+ * `schemas`: database id -> schema as lib/notion.js reads it.
+ */
+export function timeStatuses(projects, schemas) {
+  const out = [];
+  for (const p of projects || []) {
+    const cfg = p.time;
+    if (!cfg || !cfg.db || !cfg.status) continue;
+    const schema = schemas && schemas[cfg.db];
+    const prop = schema && (schema.props || []).find((x) => x.name === cfg.status);
+    for (const o of (prop && prop.options) || []) if (o && o.name && !out.includes(o.name)) out.push(o.name);
   }
   return out;
 }
@@ -141,7 +163,7 @@ export function facetChoices(items, facetsOf, filter = {}, known = {}) {
   }
   return out.sort((a, b) => order(a.id) - order(b.id) || a.id.localeCompare(b.id));
 }
-const ORDER = ['src', 'status', 'priority', 'assignee', 'tags', 'billable'];
+const ORDER = ['src', ENTRY_STATUS, 'status', 'priority', 'assignee', 'tags', 'billable'];
 const order = (id) => (ORDER.includes(id) ? ORDER.indexOf(id) : ORDER.length);
 
 /** True when an item passes the filter. */

@@ -361,8 +361,9 @@ object TimeTracking {
             opdrachtIds = cfg.opdracht?.let { NotionProps.relationIds(props.o(it)) }.orEmpty(),
             url = page.s("url"),
             extraValues = ExtraFields.valuesFromPage(props, cfg.extraProps, zone),
-            // Filter values of the page's other properties (Tijd's filter); the timer's own status is no filter.
+            // Filter values of the page's other properties (Tijd's filter); its own status is [TimeEntry.status].
             facets = Facets.notionFacets(props, listOf(cfg.status, cfg.running, cfg.done)),
+            status = status?.takeIf { it.isNotEmpty() },
         )
     }
 }

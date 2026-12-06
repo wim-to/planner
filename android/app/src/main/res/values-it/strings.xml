@@ -598,6 +598,7 @@
     <string name="filter_range_custom">Personalizzato</string>
     <string name="facet_src">Origine</string>
     <string name="facet_status">Stato</string>
+    <string name="facet_task_status">Stato attività</string>
     <string name="facet_priority">Priorità</string>
     <string name="facet_tags">Tag</string>
     <string name="facet_assignee">Assegnato a</string>

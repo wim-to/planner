@@ -589,6 +589,7 @@
     <string name="filter_range_custom">Custom</string>
     <string name="facet_src">Source</string>
     <string name="facet_status">Status</string>
+    <string name="facet_task_status">Task status</string>
     <string name="facet_priority">Priority</string>
     <string name="facet_tags">Tags</string>
     <string name="facet_assignee">Assigned to</string>

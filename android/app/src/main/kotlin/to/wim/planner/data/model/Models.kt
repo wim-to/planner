@@ -186,4 +186,6 @@ data class TimeEntry(
     val billable: Boolean? = null,
     /** Notion: the page's select, multi-select, status, people and checkbox values (Tijd's filter), not the timer's own status. */
     val facets: List<Facet> = emptyList(),
+    /** Notion: the entry's own status ("Lopende tijdsregistratie"), Tijd's "Status" filter (Wim, 2026-12-06). */
+    val status: String? = null,
 )

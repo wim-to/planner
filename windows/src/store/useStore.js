@@ -2402,7 +2402,7 @@ export const useStore = create((set, get) => {
           get().platform.storage.set(OPDRACHT_KEY, mem);
         }
         const r = roundEntry(entry.start, stopEnd, cfg.roundingMinutes);
-        const stopped = { ...entry, description: desc, start: r.start, end: r.end, running: false, opdrachtIds: opdracht ? [opdracht] : entry.opdrachtIds, extraValues: { ...entry.extraValues, ...(extraValues || {}) } };
+        const stopped = { ...entry, description: desc, start: r.start, end: r.end, running: false, status: cfg.done || entry.status, opdrachtIds: opdracht ? [opdracht] : entry.opdrachtIds, extraValues: { ...entry.extraValues, ...(extraValues || {}) } };
         recentlyStarted.delete(entry.id);
         recentlyStopped.set(entry.id, { at: Date.now(), entry: stopped });
         set((s) => ({ entries: s.entries.map((e) => (e.id === entry.id ? stopped : e)) }));

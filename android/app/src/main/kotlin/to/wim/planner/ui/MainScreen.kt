@@ -1,5 +1,6 @@
 package to.wim.planner.ui
 
+import to.wim.planner.data.api.NotionClient
 import to.wim.planner.ui.components.PanelAction
 import to.wim.planner.ui.theme.RefreshBox
 import to.wim.planner.ui.components.ConnectedChoice
@@ -860,7 +861,16 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 extra = { TimePeriodChoice(view.timePeriod, settings.weekStart, Dates.dayOf(model.now, model.zone), vm::setTimePeriod) },
                 after = {
                     val facetsOf = { e: to.wim.planner.data.model.TimeEntry -> Facets.entryFacets(e, settings::extraType, linked) }
-                    FacetFilters(Facets.choices(board.entries, facetsOf, view.timeFilter, mapOf(Facets.STATUS to statuses)), view.timeFilter, vm::setTimeFilter)
+                    // Every status of the time databases too (Wim, 2026-12-06).
+                    val entryStatuses = remember(settings.projects, state.data.schemas) {
+                        Facets.timeStatuses(
+                            settings.projects.mapNotNull { it.time }.map { cfg ->
+                                val sc = state.data.schemas[cfg.db] ?: state.data.schemas.values.firstOrNull { NotionClient.dashless(it.id) == NotionClient.dashless(cfg.db) }
+                                sc?.prop(cfg.status)?.options.orEmpty().map { it.name }
+                            },
+                        )
+                    }
+                    FacetFilters(Facets.choices(board.entries, facetsOf, view.timeFilter, mapOf(Facets.STATUS to statuses, Facets.ENTRY_STATUS to entryStatuses)), view.timeFilter, vm::setTimeFilter, time = true)
                 },
             )
         } else {

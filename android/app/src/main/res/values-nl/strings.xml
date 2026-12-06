@@ -589,6 +589,7 @@
     <string name="filter_range_custom">Aangepast</string>
     <string name="facet_src">Bron</string>
     <string name="facet_status">Status</string>
+    <string name="facet_task_status">Taakstatus</string>
     <string name="facet_priority">Prioriteit</string>
     <string name="facet_tags">Tags</string>
     <string name="facet_assignee">Toegewezen aan</string>

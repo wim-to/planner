@@ -21,12 +21,15 @@ data class ProjectTasks(val projectId: String?, val project: Project?, val tasks
  * on top of the project filter of Taken and Tijd; the same rules as Windows' lib/facets.js. Each
  * item gives facets; a filter is {facet id: [values]} and lets an item through when, for every
  * facet in it, the item has one of the chosen values. Kept on this device only. Facet ids: "src"
- * (the service), "status", "priority", "tags", "assignee", "billable" and "prop:<property>".
+ * (the service), "status", "entryStatus" (a time entry's own status, Wim 2026-12-06), "priority", "tags", "assignee", "billable" and "prop:<property>".
  * Relation properties are no filter (Wim, 2026-12-05).
  */
 object Facets {
     const val SRC = "src"
     const val STATUS = "status"
+
+    /** A time entry's own status (Lopende, Voltooide, Gefactureerde tijdsregistratie); on Tijd [STATUS] is its task's status. */
+    const val ENTRY_STATUS = "entryStatus"
     const val PRIORITY = "priority"
     const val TAGS = "tags"
     const val ASSIGNEE = "assignee"
@@ -98,6 +101,7 @@ object Facets {
             return out
         }
         val out = mutableListOf(Facet(SRC, "notion"))
+        entry.status?.takeIf { it.isNotEmpty() }?.let { out += Facet(ENTRY_STATUS, it) }
         out += entry.facets
         out += linkedFacets(entry, linked)
         for ((name, v) in entry.extraValues) {
@@ -152,6 +156,16 @@ object Facets {
     }
 
     /**
+     * Every status of the time databases, in Notion's order (Wim, 2026-12-06: "Lopende
+     * tijdsregistratie", not only the task statuses). [lists]: each time database's status options. Same rule as Windows' timeStatuses.
+     */
+    fun timeStatuses(lists: List<List<String>>): List<String> {
+        val out = mutableListOf<String>()
+        for (l in lists) for (o in l) if (o.isNotEmpty() && o !in out) out += o
+        return out
+    }
+
+    /**
      * The choices of a list: facets with at least two values (or one chosen), values sorted, facets
      * in a fixed order. [known]: values offered also when no item has them, first and in that order
      * (the Notion statuses).
@@ -174,7 +188,7 @@ object Facets {
             .sortedWith(compareBy<FacetChoice> { order(it.id) }.thenBy { it.id })
     }
 
-    private val ORDER = listOf(SRC, STATUS, PRIORITY, ASSIGNEE, TAGS, BILLABLE)
+    private val ORDER = listOf(SRC, ENTRY_STATUS, STATUS, PRIORITY, ASSIGNEE, TAGS, BILLABLE)
 
     private fun order(id: String) = ORDER.indexOf(id).let { if (it < 0) ORDER.size else it }
 
