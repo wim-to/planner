@@ -74,7 +74,6 @@
     <string name="field_start">Start</string>
     <string name="field_end">End</string>
     <string name="field_calendar">Calendar</string>
-    <string name="field_description">Description</string>
     <string name="field_project">Project</string>
     <string name="field_name">Name</string>
     <string name="field_link">Link</string>
@@ -161,7 +160,7 @@
     <string name="delete_entry_title">Delete this time entry?</string>
 
     <!-- Notices -->
-    <string name="notice_description_required">This project needs a description.</string>
+    <string name="notice_description_required">This project needs a title.</string>
     <string name="notice_task_required">This project needs a linked task.</string>
     <string name="notice_event_deleted">Event deleted</string>
     <string name="notice_event_saved">Event saved</string>
@@ -417,8 +416,8 @@
     <string name="timer_discard">Discard timer</string>
     <string name="timer_discard_title">Discard timer?</string>
     <string name="timer_discard_body">This time is not recorded: the page goes to the trash in Notion.</string>
-    <string name="timer_description_title">Description needed</string>
-    <string name="timer_needs_description">Add a description in the app to stop this timer.</string>
+    <string name="timer_description_title">Title needed</string>
+    <string name="timer_needs_description">Add a title in the app to stop this timer.</string>
     <string name="event_add">Add event</string>
     <string name="time_db_change">Other database</string>
     <string name="time_not_time_db">%1$s has no date and status field, so it cannot hold time entries.</string>
@@ -504,7 +503,6 @@
     <string name="toggl_project">Project</string>
     <string name="toggl_read_only">You can also start and stop Toggl timers in Planner, and change or delete entries here.</string>
     <string name="toggl_remove">Turn off Toggl for this project</string>
-    <string name="toggl_no_description">(no description)</string>
     <string name="toggl_no_project">(no project)</string>
     <string name="toggl_edit">Open in Toggl</string>
     <string name="toggl_entry_running">Running</string>

@@ -2185,7 +2185,7 @@ export const useStore = create((set, get) => {
     },
     /** Deletes a Toggl entry after a yes/no question. */
     async deleteTogglEntry(entry) {
-      const ok = await get().ask({ title: t('toggl.deleteTitle'), body: t('toggl.deleteBody', { title: entry.description || t('timer.noDescription') }), options: [{ value: true, label: t('common.delete'), danger: true }], cancel: true });
+      const ok = await get().ask({ title: t('toggl.deleteTitle'), body: t('toggl.deleteBody', { title: entry.description || t('event.untitled') }), options: [{ value: true, label: t('common.delete'), danger: true }], cancel: true });
       if (!ok) return false;
       try {
         await TG(entry.acct).deleteEntry(entry.workspaceId, entry.togglId);
@@ -2404,7 +2404,7 @@ export const useStore = create((set, get) => {
       }
       const current = get().running();
       if (current) {
-        const ok = await get().ask({ title: t('timer.switchTitle'), body: t('timer.switchBody', { title: current.description || t('timer.noDescription') }), options: [{ value: true, label: t('timer.switch'), primary: true }], cancel: true });
+        const ok = await get().ask({ title: t('timer.switchTitle'), body: t('timer.switchBody', { title: current.description || t('event.untitled') }), options: [{ value: true, label: t('timer.switch'), primary: true }], cancel: true });
         if (!ok) return false;
         const stopped = await get().stopTimer(current, {});
         if (!stopped) return false;

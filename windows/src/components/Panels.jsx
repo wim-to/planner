@@ -1655,8 +1655,8 @@ function TogglPanel({ id, onClose }) {
                 )}
             </PanelActions>
             <TitleInput
-                label={t("time.description")}
-                placeholder={t("time.descriptionHint")}
+                label={t("event.name")}
+                placeholder={t("event.titleHint")}
                 value={form.description}
                 onChange={(description) => setForm({ ...form, description })}
                 onKeyDown={(e) => e.key === "Enter" && save()}
@@ -1964,8 +1964,8 @@ function TimePanel({ id, onClose }) {
                 </button>
             </PanelActions>
             <TitleInput
-                label={t("time.description")}
-                placeholder={t("time.descriptionHint")}
+                label={t("event.name")}
+                placeholder={t("event.titleHint")}
                 required={needDesc}
                 value={form.description}
                 onChange={(description) => change({ description })}

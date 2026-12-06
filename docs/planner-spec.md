@@ -413,7 +413,7 @@ running entries as stopped (Toggl stops them itself).
   that matches several Planner projects shows once, for the first. Entries show in the day columns'
   time lane (project colour muted like a past event, Wim 2026-12-03; full colour on hover, striped while running), in the day totals and the day's list in Tijd.
   Clicking one opens the time entry side panel (on Android full screen, as a Notion time entry):
-  **Beschrijving**, **Toggl-project** (the projects of that workspace, or none), date, start and end
+  the title (the entry's description) as the heading, **Toggl-project** (the projects of that workspace, or none), date, start and end
   (end not shown while running) and the duration, with **Opslaan**, **Stoppen** while it runs and **Verwijderen** (yes/no
   confirmation) and **Openen in Toggl** (`https://track.toggl.com/timer`; Toggl has no link to a
   single entry; on Android the open icon in the top bar, as an event's "Openen in Google"). Dragging a Toggl entry in the calendar is not offered.

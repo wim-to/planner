@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowClockwise20Regular, Delete16Regular, Delete20Regular, ErrorCircle16Regular, Filter20Filled, Filter20Regular, Filter24Regular, FullScreenMaximize20Regular, Open16Regular, Play16Filled, Play20Regular, Stop16Filled, Timer24Regular } from '@fluentui/react-icons';
 import { LAST_TIME_PROJECT_KEY, useStore } from '../store/useStore.js';
 import { clock, parseYMD, sameDay, ymd } from '../lib/dates.js';
-import { Field, IconButton, PanelActions, PanelForm, PlaceIcon, Segmented, SidePanel, fmtDate, fmtTime, useBusy, useDuration, useLocale, useT } from './ui.jsx';
+import { Field, IconButton, PanelActions, PanelForm, PlaceIcon, Segmented, SidePanel, TitleInput, fmtDate, fmtTime, useBusy, useDuration, useLocale, useT } from './ui.jsx';
 import { currentRunning, recentList, runningTimers, taskMissing } from '../lib/timeTracking.js';
 import { Select } from './Select.jsx';
 import { groupByProject } from '../lib/timeGroups.js';
@@ -43,7 +43,7 @@ export function TimerChip() {
     <div className="timer-chip" role="timer" aria-label={t('timer.running')} style={{ '--c': color }}>
       <span className="pulse" aria-hidden="true" />
       <button type="button" className="btn subtle small ellipsis" style={{ padding: 0, minHeight: 24 }} onClick={() => openPanel({ type: 'time', id: running.id })}>
-        <span className="ellipsis hide-phone chip-desc" style={{ maxWidth: 140 }}>{running.description || t('timer.noDescription')}</span>
+        <span className="ellipsis hide-phone chip-desc" style={{ maxWidth: 140 }}>{running.description || t('event.untitled')}</span>
         <span>{clock(Date.now() - running.start.getTime())}</span>
       </button>
       <IconButton label={t('timer.stop')} onClick={() => (running.source === 'toggl' ? stopTogglTimer(running) : stopTimer(running))}>
@@ -152,7 +152,7 @@ function RunningTimers() {
       <div className="list">
         {list.map((e) => {
           const p = projects.find((x) => x.id === e.projectId);
-          const title = e.description || t('timer.noDescription');
+          const title = e.description || t('event.untitled');
           const here = current && current.id === e.id;
           return (
             <div key={e.id} className="list-row">
@@ -228,7 +228,7 @@ function RecentEntries() {
                 <button type="button" className="result grow" style={{ padding: '4px 0', minWidth: 0 }} onClick={() => openPanel({ type: 'time', id: e.id })}>
                   <span className="stack grow" style={{ gap: 0, minWidth: 0 }}>
                     <span className="row" style={{ gap: 4, minWidth: 0 }}>
-                      <span className="ellipsis">{e.description || t('timer.noDescription')}</span>
+                      <span className="ellipsis">{e.description || t('event.untitled')}</span>
                       {isToggl && <PlaceIcon place="toggl" />}
                     </span>
                     <span className="muted small ellipsis">
@@ -320,7 +320,7 @@ function TimeCard({ e, color }) {
   const showArchiveAction = useStore((s) => s.settings.showArchiveAction);
   const { restartEntry, deleteEntry, deleteTogglEntry, stopTimer, stopTogglTimer, startTogglTimer, openPanel, platform } = useStore.getState();
   const isToggl = e.source === 'toggl';
-  const title = e.description || t('timer.noDescription');
+  const title = e.description || t('event.untitled');
   const end = e.end || (e.running ? new Date(now) : null);
   const minutes = end ? (end - e.start) / 60000 : 0;
   return (
@@ -486,7 +486,7 @@ export function MiniTimer() {
                   <span className="sq" style={{ '--c': project ? project.color : undefined }} aria-hidden="true" />
                   <span className="ellipsis">{project ? project.name : ''}</span>
                 </span>
-                <span className="ellipsis">{running.description || t('timer.noDescription')}</span>
+                <span className="ellipsis">{running.description || t('event.untitled')}</span>
                 <span className="mini-time">{clock(Date.now() - running.start.getTime())}</span>
               </span>
             </button>
@@ -692,9 +692,7 @@ export function TimerForm({ onDone, task = null, description, onDescription: set
   };
   return (
     <PanelForm id="timer-form" onSubmit={submit}>
-        <Field icon={FIELD_ICON.description} label={t('time.description')} required={needDesc}>
-          <input className="input" value={description} required={needDesc} onChange={(e) => setDescription(e.target.value)} />
-        </Field>
+        <TitleInput label={t('event.name')} placeholder={t('event.titleHint')} value={description} required={needDesc} onChange={setDescription} />
         <Field icon={FIELD_ICON.project} label={t('task.project')}>
           <Select value={projectId} onChange={setProjectId} options={projects.map((p) => [p.id, p.name])} />
         </Field>
@@ -763,10 +761,8 @@ export function StopPanel({ entry, end = null, onClose }) {
   return (
     <SidePanel title={t('timer.stopTitle')} onClose={onClose} autoFocus>
       <PanelForm id="stop-form" onSubmit={submit}>
+        <TitleInput label={t('event.name')} placeholder={t('event.titleHint')} value={description} required={needDesc} onChange={setDescription} />
         <p className="muted" style={{ margin: 0 }}>{t('timer.stopNeeds')}</p>
-        <Field icon={FIELD_ICON.description} label={t('time.description')} required={needDesc}>
-          <input className="input" value={description} onChange={(e) => setDescription(e.target.value)} required={needDesc} />
-        </Field>
         {project && project.time.opdracht && (
           <Field icon={FIELD_ICON.opdracht} label={t('time.opdracht')} required>
             <Select value={opdracht} onChange={setOpdracht} required options={[['', options ? t('time.chooseOpdracht') : t('common.loading')], ...(options || []).map((o) => [o.id, o.title])]} />

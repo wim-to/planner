@@ -230,7 +230,7 @@ private fun ProjectBlock(
 @Composable
 private fun EntryCard(e: TimeEntry, model: CalendarModel, vm: PlannerViewModel, hour: String, onOpenEntry: (TimeEntry) -> Unit, onDelete: (TimeEntry) -> Unit) {
     val context = LocalContext.current
-    val title = e.description.ifBlank { stringResource(R.string.toggl_no_description) }
+    val title = e.description.ifBlank { stringResource(R.string.no_title) }
     val end = e.end ?: if (e.running) model.now else null
     val minutes = end?.let { ((it - e.start).coerceAtLeast(0)) / Dates.MINUTE } ?: 0
     val times = Format.time(e.start) + "–" + (if (e.running) stringResource(R.string.time_now) else e.end?.let(Format::time).orEmpty())

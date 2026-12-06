@@ -1,5 +1,17 @@
 # Technical decisions
 
+## 2026-12-06: A timer's description is its title, everywhere
+
+Wim: "Op desktop mag Beschrijving van een timer een titelveld worden zoals bij events en taken
+[...] En je mag dat titel noemen hoor, ook in instellingen." The description of a time entry is
+already the Notion page's title (and Toggl's description), so every timer form shows it as the
+heading edited in place, as events and tasks do: the new-timer form and the stop form on
+Windows/web (`TitleInput`), the new-timer sheet and the "Titel nodig" stop sheet on Android
+(`PlainField` in headline style), next to the logged entry and Toggl entry that already did. The
+word "Beschrijving" is gone for timers in every language: "Titel", "Titel toevoegen", "(geen
+titel)", "Dit project vraagt een titel." The project setting was already "Titel verplicht".
+Event descriptions keep their name. The stored settings key (`descriptionRequired`) is unchanged.
+
 ## 2026-12-06: Timers pick their day and times as tasks do; an end saves the time; one required mark
 
 Wim: "Zouden we voor timers niet dezelfde manier van datum, begin en eindtijd gebruiken? En bij het

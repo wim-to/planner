@@ -74,7 +74,6 @@
     <string name="field_start">Inizio</string>
     <string name="field_end">Fine</string>
     <string name="field_calendar">Calendario</string>
-    <string name="field_description">Descrizione</string>
     <string name="field_project">Progetto</string>
     <string name="field_name">Nome</string>
     <string name="field_link">Link</string>
@@ -161,7 +160,7 @@
     <string name="delete_entry_title">Eliminare questa voce di tempo?</string>
 
     <!-- Notices -->
-    <string name="notice_description_required">Questo progetto richiede una descrizione.</string>
+    <string name="notice_description_required">Questo progetto richiede un titolo.</string>
     <string name="notice_task_required">Questo progetto richiede un’attività collegata.</string>
     <string name="notice_event_deleted">Evento eliminato</string>
     <string name="notice_event_saved">Evento salvato</string>
@@ -420,8 +419,8 @@
     <string name="timer_discard">Scarta timer</string>
     <string name="timer_discard_title">Scartare il timer?</string>
     <string name="timer_discard_body">Questo tempo non viene registrato: la pagina finisce nel cestino di Notion.</string>
-    <string name="timer_description_title">Serve una descrizione</string>
-    <string name="timer_needs_description">Aggiungi una descrizione nell’app per fermare questo timer.</string>
+    <string name="timer_description_title">Serve un titolo</string>
+    <string name="timer_needs_description">Aggiungi un titolo nell’app per fermare questo timer.</string>
     <string name="event_add">Aggiungi evento</string>
     <string name="time_db_change">Altro database</string>
     <string name="time_not_time_db">%1$s non ha un campo data e uno stato, quindi non può contenere voci di tempo.</string>
@@ -513,7 +512,6 @@
     <string name="toggl_project">Progetto</string>
     <string name="toggl_read_only">Puoi anche avviare e fermare i timer di Toggl in Planner, e modificare o eliminare le voci qui.</string>
     <string name="toggl_remove">Disattiva Toggl per questo progetto</string>
-    <string name="toggl_no_description">(nessuna descrizione)</string>
     <string name="toggl_no_project">(nessun progetto)</string>
     <string name="toggl_edit">Apri in Toggl</string>
     <string name="toggl_entry_running">In corso</string>

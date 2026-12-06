@@ -74,7 +74,6 @@
     <string name="field_start">Begin</string>
     <string name="field_end">Einde</string>
     <string name="field_calendar">Agenda</string>
-    <string name="field_description">Beschrijving</string>
     <string name="field_project">Project</string>
     <string name="field_name">Naam</string>
     <string name="field_link">Link</string>
@@ -161,7 +160,7 @@
     <string name="delete_entry_title">Deze tijdregistratie verwijderen?</string>
 
     <!-- Notices -->
-    <string name="notice_description_required">Dit project vraagt een beschrijving.</string>
+    <string name="notice_description_required">Dit project vraagt een titel.</string>
     <string name="notice_task_required">Dit project vraagt een gekoppelde taak.</string>
     <string name="notice_event_deleted">Afspraak verwijderd</string>
     <string name="notice_event_saved">Afspraak bewaard</string>
@@ -417,8 +416,8 @@
     <string name="timer_discard">Timer weggooien</string>
     <string name="timer_discard_title">Timer weggooien?</string>
     <string name="timer_discard_body">Deze tijd wordt niet geregistreerd: de pagina gaat in Notion naar de prullenbak.</string>
-    <string name="timer_description_title">Beschrijving nodig</string>
-    <string name="timer_needs_description">Vul in de app een beschrijving in om deze timer te stoppen.</string>
+    <string name="timer_description_title">Titel nodig</string>
+    <string name="timer_needs_description">Vul in de app een titel in om deze timer te stoppen.</string>
     <string name="event_add">Afspraak toevoegen</string>
     <string name="time_db_change">Andere database</string>
     <string name="time_not_time_db">%1$s heeft geen datum- en statusveld en kan dus geen tijden bevatten.</string>
@@ -504,7 +503,6 @@
     <string name="toggl_project">Project</string>
     <string name="toggl_read_only">Toggl-timers kan je ook in Planner starten en stoppen. Registraties kan je hier aanpassen of verwijderen.</string>
     <string name="toggl_remove">Toggl uitzetten voor dit project</string>
-    <string name="toggl_no_description">(geen beschrijving)</string>
     <string name="toggl_no_project">(geen project)</string>
     <string name="toggl_edit">Openen in Toggl</string>
     <string name="toggl_entry_running">Loopt</string>
