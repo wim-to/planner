@@ -396,12 +396,13 @@ object TimeFields {
         val relation: List<String>,
     )
 
-    private val RUNNING = Regex("lopend|loopt|running|bezig|actief|active|in progress|gestart|started", RegexOption.IGNORE_CASE)
-    private val DONE = Regex("klaar|done|gestopt|afgerond|stopped|complete|voltooid|finished|beëindigd", RegexOption.IGNORE_CASE)
-    private val DATE = Regex("^(datum|date|tijd|time|wanneer|when|periode|period)$", RegexOption.IGNORE_CASE)
-    private val STATUS = Regex("status|staat|state", RegexOption.IGNORE_CASE)
-    private val TASK = Regex("taak|taken|task", RegexOption.IGNORE_CASE)
-    private val OPDRACHT = Regex("opdracht|assignment|job|klant|client", RegexOption.IGNORE_CASE)
+    // Words in the six app languages (nl, en, de, fr, es, it) that name each field or status value.
+    private val RUNNING = Regex("lopend|loopt|running|bezig|actief|active|in progress|gestart|started|läuft|laufend|aktiv|gestartet|en cours|actif|commencé|en curso|activo|iniciado|in corso|attivo|avviato", RegexOption.IGNORE_CASE)
+    private val DONE = Regex("klaar|done|gestopt|afgerond|stopped|complete|voltooid|finished|beëindigd|fertig|erledigt|gestoppt|beendet|abgeschlossen|terminé|arrêté|fini|achevé|terminado|detenido|completado|finalizado|terminato|fermato|completato|concluso", RegexOption.IGNORE_CASE)
+    private val DATE = Regex("^(datum|date|tijd|time|wanneer|when|periode|period|zeit|zeitraum|période|temps|fecha|tiempo|periodo|data|tempo)$", RegexOption.IGNORE_CASE)
+    private val STATUS = Regex("status|staat|state|zustand|état|etat|estado|stato", RegexOption.IGNORE_CASE)
+    private val TASK = Regex("taak|taken|task|aufgabe|tâche|tache|tarea|attività|compito", RegexOption.IGNORE_CASE)
+    private val OPDRACHT = Regex("opdracht|assignment|job|klant|client|auftrag|kunde|mission|encargo|incarico|commessa", RegexOption.IGNORE_CASE)
 
     private fun isStatus(p: Prop) = p.type == "status" || p.type == "select"
 

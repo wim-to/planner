@@ -46,12 +46,13 @@ export function roundEntry(start, end, step) {
   return { start: new Date(rs), end: new Date(re) };
 }
 
-const RUNNING_RE = /lopend|loopt|running|bezig|actief|active|in progress|gestart|started/i;
-const DONE_RE = /klaar|done|gestopt|afgerond|stopped|complete|voltooid|finished|beëindigd/i;
-const DATE_RE = /^(datum|date|tijd|time|wanneer|when|periode|period)$/i;
-const STATUS_RE = /status|staat|state/i;
-const TASK_RE = /taak|taken|task/i;
-const OPDRACHT_RE = /opdracht|assignment|job|klant|client/i;
+// Words in the six app languages (nl, en, de, fr, es, it) that name each field or status value.
+const RUNNING_RE = /lopend|loopt|running|bezig|actief|active|in progress|gestart|started|läuft|laufend|aktiv|gestartet|en cours|actif|commencé|en curso|activo|iniciado|in corso|attivo|avviato/i;
+const DONE_RE = /klaar|done|gestopt|afgerond|stopped|complete|voltooid|finished|beëindigd|fertig|erledigt|gestoppt|beendet|abgeschlossen|terminé|arrêté|fini|achevé|terminado|detenido|completado|finalizado|terminato|fermato|completato|concluso/i;
+const DATE_RE = /^(datum|date|tijd|time|wanneer|when|periode|period|zeit|zeitraum|période|temps|fecha|tiempo|periodo|data|tempo)$/i;
+const STATUS_RE = /status|staat|state|zustand|état|etat|estado|stato/i;
+const TASK_RE = /taak|taken|task|aufgabe|tâche|tache|tarea|attività|compito/i;
+const OPDRACHT_RE = /opdracht|assignment|job|klant|client|auftrag|kunde|mission|encargo|incarico|commessa/i;
 
 /**
  * Guesses the time-tracking fields from a database schema

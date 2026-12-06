@@ -32,6 +32,28 @@ test('the time-tracking fields are detected from the schema', () => {
   assert.equal(detectTimeConfig({ title: 'x', props: [{ name: 'x', type: 'title' }] }), null);
 });
 
+test('the time-tracking fields are detected in every app language', () => {
+  // title, date, status, running, done, task, opdracht
+  const cases = [
+    ['Name', 'Zeit', 'Zustand', 'Läuft', 'Erledigt', 'Aufgabe', 'Kunde'],
+    ['Nom', 'Date', 'État', 'En cours', 'Terminé', 'Tâche', 'Client'],
+    ['Nombre', 'Fecha', 'Estado', 'En curso', 'Terminado', 'Tarea', 'Encargo'],
+    ['Nome', 'Data', 'Stato', 'In corso', 'Completato', 'Attività', 'Incarico'],
+  ];
+  for (const [title, date, status, running, done, task, job] of cases) {
+    const props = [
+      { name: title, type: 'title' },
+      { name: 'Created', type: 'date' },
+      { name: date, type: 'date' },
+      { name: status, type: 'status', options: [{ name: 'x' }, { name: running }, { name: done }] },
+      { name: 'Link', type: 'relation' },
+      { name: task, type: 'relation' },
+      { name: job, type: 'relation' },
+    ];
+    assert.deepEqual(detectTimeConfig({ props }), { title, date, status, running, done, taskRelation: task, opdracht: job });
+  }
+});
+
 const cfg = { ...detectTimeConfig(schema), roundingMinutes: 15, descriptionRequired: true };
 
 test('start and stop write the same properties as Time Tracker', () => {
