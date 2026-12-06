@@ -77,6 +77,9 @@ that a test can see (end of this page). `docs/design.md` has the rest of the loo
 - **Linked tasks** in a slot or meeting are the same rows everywhere (see `docs/design.md`).
 - **Row details are an icon and a value**, never a sentence: a planned task shows the
   calendar-check icon and "za 5 dec 10:00–11:00", not "Ingepland op …".
+- **A task row starts with its status circle** in its project's colour, in every list and every
+  widget, whether or not the task can be ticked off. A colour bar marks an event, never a task. In
+  a widget the circle is only a mark: no widget control smaller than 48dp reacts to a tap.
 - **Day labels** in lists are written out the same way ("za 5 dec").
 
 ## Text and colour
@@ -97,7 +100,9 @@ that a test can see (end of this page). `docs/design.md` has the rest of the loo
   `fontSize` / `fontWeight` / `.sp` or `Color(0x…)` outside the theme and shared components; no
   "Bewaren", "Starttijd" or "Eindtijd" in Dutch; every item screen uses `ProjectLine`; no
   "Ingepland op"; no string that is only a question word. `PanelActionsRuleTest` guards the buttons, `DependentFieldsRuleTest` the
-  indented fields of the project panel, `RequiredFieldsRuleTest` the required marks.
+  indented fields of the project panel, `RequiredFieldsRuleTest` the required marks, `WidgetTaskRowRuleTest` that every widget task row
+  starts with the same circle (`TaskMark`), never a colour bar, and that no widget button is smaller
+  than 48dp, `ThemeRuleTest` that every window follows Dynamic color like the app.
 - Windows/web `select.rule.test.js`: no `<select>` outside `Select.jsx`, and the long-list
   search stays in `Select` and the multi-select. `uiRules.test.js`: every `Field` and hand-made field label on an item panel has its
   icon, no title in a labelled field, the shared Dutch words, `ProjectLine` on every item panel and

@@ -222,7 +222,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
             val anchor = StartView.anchor(device.get(KEY_OPEN_ON), LocalDate.now())
             device.set(KEY_ANCHOR, anchor.toString())
             _view.value = ViewState(
-                v, anchor, device.get(KEY_ONBOARDED) == "1", ready = true, dynamicColor = device.get(KEY_DYNAMIC_COLOR) == "1",
+                v, anchor, device.get(KEY_ONBOARDED) == "1", ready = true, dynamicColor = device.get(DeviceKeys.DYNAMIC_COLOR) == "1",
                 tasksHidden = PanelFilter.decode(device.get(KEY_TASKS_HIDDEN)),
                 timeHidden = PanelFilter.decode(device.get(KEY_TIME_HIDDEN)),
                 main = MainTab.CALENDAR,
@@ -674,7 +674,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setDynamicColor(on: Boolean) {
         _view.value = _view.value.copy(dynamicColor = on)
-        viewModelScope.launch { device.set(KEY_DYNAMIC_COLOR, if (on) "1" else null) }
+        viewModelScope.launch { device.set(DeviceKeys.DYNAMIC_COLOR, if (on) "1" else null) }
     }
 
     fun markNotificationsAsked() {
@@ -1180,7 +1180,6 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
 
         /** Weeks loaded beyond what is shown when a swipe comes close to the edge of what is loaded. */
         private const val AHEAD_WEEKS = 2L
-        private const val KEY_DYNAMIC_COLOR = "dynamic_color"
     }
 }
 
