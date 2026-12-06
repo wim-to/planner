@@ -1,7 +1,7 @@
 // Instellingen: accounts, calendars, projects (task sources and time tracking), display,
 // notifications, the Google Tasks times test and calendar sync (desktop and web), Windows start-up and the JSON backup.
 // Everything except accounts and "Start bij aanmelden" is in the synced settings document.
-import { Fragment, createContext, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import {
   Alert20Regular,
   ArrowDown16Regular,
@@ -35,13 +35,15 @@ import { ExtraInput } from './ExtraFields.jsx';
 import { dateProps } from '../lib/notion.js';
 import { TOGGL_SCOPES } from '../lib/toggl.js';
 import { isScopeError } from '../lib/google.js';
-import { EMBEDDED_SETUP, connectHints, errorKey, gttHost, testCounts } from '../lib/gtasktimes.js';
+import { EMBEDDED_SETUP, accountTimes, errorKey } from '../lib/gtasktimes.js';
 import { ColorPicker, TimeInput, Field, IconButton, Nested, PanelActions, PanelForm, PlaceIcon, Segmented, SidePanel, fmtDate, fmtTime, useLocale, useMedia, useT } from './ui.jsx';
 
 const GOOGLE_REMINDERS = 'https://calendar.google.com/calendar/r/settings';
 
 /** Inside a settings page the page's name is in the panel's header, so its section has no heading or card of its own. */
 const InPage = createContext(false);
+// Opens a page inside a settings page (a Google account's own page): `{acct, title}`.
+const OpenSub = createContext(null);
 
 /**
  * Instellingen in the same side panel as everything else (panel type "settings"): a list of its
@@ -56,7 +58,10 @@ export function Settings({ onClose }) {
   const calendars = useStore((s) => s.calendars);
   const s = useStore((x) => x.settings);
   const [page, setPage] = useState(null);
+  // A page inside the page (a Google account's own page on Accounts): {acct, title, from}.
+  const [sub, setSub] = useState(null);
   const last = useRef(null);
+  const lastSub = useRef(null);
   useEffect(() => {
     if (!page && last.current) document.getElementById(`set-${last.current}`)?.focus();
   }, [page]);
@@ -77,10 +82,33 @@ export function Settings({ onClose }) {
     { id: 'backup', title: t('backup.title'), icon: <Save20Regular />, summary: '', body: <Backup /> },
   ].filter(Boolean);
   const current = pages.find((x) => x.id === page);
+  const inner = current && sub;
+  useEffect(() => {
+    if (!sub && current && lastSub.current) {
+      document.getElementById(lastSub.current)?.focus();
+      lastSub.current = null;
+    }
+  }, [sub, current]);
   return (
-    <SidePanel title={current ? current.title : t('settings.title')} onClose={onClose} onBack={current ? () => setPage(null) : null} backLabel={t('settings.title')}>
-      {current ? (
-        <InPage.Provider value={true}>{current.body}</InPage.Provider>
+    <SidePanel
+      title={inner ? sub.title : current ? current.title : t('settings.title')}
+      onClose={onClose}
+      onBack={inner ? () => setSub(null) : current ? () => setPage(null) : null}
+      backLabel={inner ? current.title : t('settings.title')}
+    >
+      {inner ? (
+        <InPage.Provider value={true}>
+          <GoogleAccountPage acct={sub.acct} />
+        </InPage.Provider>
+      ) : current ? (
+        <OpenSub.Provider
+          value={(next, from) => {
+            lastSub.current = from;
+            setSub(next);
+          }}
+        >
+          <InPage.Provider value={true}>{current.body}</InPage.Provider>
+        </OpenSub.Provider>
       ) : (
         <nav className="setting-cards" aria-label={t('settings.title')}>
           {pages.map((x) => (
@@ -91,6 +119,7 @@ export function Settings({ onClose }) {
               className="setting-card"
               onClick={() => {
                 last.current = x.id;
+                setSub(null);
                 setPage(x.id);
               }}
             >
@@ -208,8 +237,21 @@ function Accounts() {
   const [togglKey, setTogglKey] = useState(false);
   const google = !!accounts.google?.connected;
   const gtt = useStore((s) => s.gtaskTimes);
-  // Google Tasks times sits under the Google account it reads (often an extra one).
-  const gttAt = google ? gttHost(accounts.list?.google, useStore.getState().gtasksSources(), gtt) : null;
+  const openSub = useContext(OpenSub);
+  const { loadGtaskTimes } = useStore.getState();
+  useEffect(() => {
+    if (google) loadGtaskTimes();
+  }, [google, loadGtaskTimes]);
+  // Every Google account opens a page of its own (Google Tasks, advanced); the row says when its
+  // Google Tasks times are on.
+  const googleEmails = (accounts.list?.google || []).map((a) => a.name).filter(Boolean);
+  const gttOn = (a, email) => accountTimes(gtt, email, a.main ? googleEmails : null).connected;
+  const openRow = (a, title, children) => (
+    <button type="button" id={`gacct-${a.acct}`} className="list-row-open" onClick={() => openSub && openSub({ acct: a.acct, title }, `gacct-${a.acct}`)}>
+      <span className="grow ellipsis">{children}</span>
+      <ChevronRight16Regular aria-hidden="true" />
+    </button>
+  );
   const signOutMain = async () => {
     const ok = await ask({ title: t('account.signOutTitle'), body: t('account.disconnectBody'), options: [{ value: true, label: t('account.signOut'), danger: true }], cancel: true });
     if (ok) signOut('google');
@@ -234,10 +276,19 @@ function Accounts() {
             <div className="list">
               {svc === 'google' && (
                 <div className="list-row">
-                  <span className="grow">
-                    <strong className="ellipsis" style={{ display: 'block' }}>{google ? (main && main.name) || primary || t('account.connected') : t(accounts.google?.expired ? 'account.expired' : 'account.notConnected')}</strong>
-                    <span className={`small ${!google && accounts.google?.expired ? 'text-danger' : 'muted'}`}>{google ? t('account.main') : signingIn === 'google' ? t('settings.signingIn') : t('account.mainHint')}</span>
-                  </span>
+                  {google && main ? (
+                    openRow(main, main.name || primary || t('account.connected'), (
+                      <>
+                        <strong className="ellipsis" style={{ display: 'block' }}>{main.name || primary || t('account.connected')}</strong>
+                        <span className="small muted">{gttOn(main, main.name || primary) ? `${t('account.main')} · ${t('gtt.rowOn')}` : t('account.main')}</span>
+                      </>
+                    ))
+                  ) : (
+                    <span className="grow">
+                      <strong className="ellipsis" style={{ display: 'block' }}>{google ? primary || t('account.connected') : t(accounts.google?.expired ? 'account.expired' : 'account.notConnected')}</strong>
+                      <span className={`small ${!google && accounts.google?.expired ? 'text-danger' : 'muted'}`}>{google ? t('account.main') : signingIn === 'google' ? t('settings.signingIn') : t('account.mainHint')}</span>
+                    </span>
+                  )}
                   {google ? (
                     <button type="button" className="btn small" onClick={signOutMain}>
                       {t('account.signOut')}
@@ -251,26 +302,35 @@ function Accounts() {
                   )}
                 </div>
               )}
-              {svc === 'google' && gttAt === 'main' && <GtaskTimes />}
-              {list.map((a) => (
-                <Fragment key={a.acct}>
-                <div className="list-row">
-                  <span className="grow ellipsis">
+              {list.map((a) => {
+                const label = (
+                  <>
                     <strong>{accountLabel(t, svc, a)}</strong>
-                    {a.expired && (
+                    {a.expired ? (
                       <>
                         <br />
                         <span className="small text-danger">{t('account.expired')}</span>
                       </>
+                    ) : (
+                      svc === 'google' &&
+                      gttOn(a, a.name) && (
+                        <>
+                          <br />
+                          <span className="small muted">{t('gtt.rowOn')}</span>
+                        </>
+                      )
                     )}
-                  </span>
-                  <button type="button" className="btn small" onClick={() => disconnect(svc, a)}>
-                    {t('account.disconnect')}
-                  </button>
-                </div>
-                {svc === 'google' && gttAt === a.acct && <GtaskTimes />}
-                </Fragment>
-              ))}
+                  </>
+                );
+                return (
+                  <div key={a.acct} className="list-row">
+                    {svc === 'google' ? openRow(a, accountLabel(t, svc, a), label) : <span className="grow ellipsis">{label}</span>}
+                    <button type="button" className="btn small" onClick={() => disconnect(svc, a)}>
+                      {t('account.disconnect')}
+                    </button>
+                  </div>
+                );
+              })}
             </div>
             <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
               {signingIn === svc && platform.kind === 'windows' ? (
@@ -1452,25 +1512,36 @@ function Notifications() {
 }
 
 /**
- * Google Tasks times, an advanced option under the Google accounts (lib/gtasktimes.js): Planner
- * reads and writes the real time of Google Tasks tasks through the Planner server.
+ * A Google account's own page (Settings › Accounts › the account): Google Tasks (advanced), the
+ * real times of its Google Tasks tasks (lib/gtasktimes.js), with an information block (Wim,
+ * 2026-12-06: allowed here), then the connection, or the steps and the form to make it. Every
+ * Google account connects its own.
  */
-function GtaskTimes() {
+function GoogleAccountPage({ acct }) {
   const t = useT();
+  const googleAccounts = useStore((s) => s.accounts.list.google) || [];
+  const primary = useStore((s) => (s.calendars.find((c) => c.primary && (c.acct || 'main') === 'main') || {}).id);
   const state = useStore((s) => s.gtaskTimes);
-  const { loadGtaskTimes, gtaskTimesChanged, gtaskTimesApi, ask, toast } = useStore.getState();
+  const platform = useStore((s) => s.platform);
+  const { loadGtaskTimes, gtaskTimesChanged, gtaskTimesApi, gtasksLists, gtasksSources, ask, toast } = useStore.getState();
+  const account = googleAccounts.find((a) => a.acct === acct);
+  const email = (account && (account.name || (account.main ? primary : ''))) || '';
+  const mine = accountTimes(state, email, account && account.main ? googleAccounts.map((a) => a.name).filter(Boolean) : null);
+  const [token, setToken] = useState('');
+  const [typed, setTyped] = useState('');
   const [busy, setBusy] = useState(false);
-  const [panel, setPanel] = useState(false);
-  const connected = !!(state && state.connected);
+  const [error, setError] = useState(null);
   useEffect(() => {
     loadGtaskTimes(true);
   }, [loadGtaskTimes]);
+  if (!account) return null;
+  const address = email || typed.trim();
   const disconnect = async () => {
     const ok = await ask({ title: t('gtt.disconnectTitle'), body: t('gtt.disconnectBody'), options: [{ value: true, label: t('account.disconnect'), danger: true }], cancel: true });
     if (!ok) return;
     setBusy(true);
     try {
-      await gtaskTimesApi().disconnect();
+      await gtaskTimesApi().disconnect(mine.email);
       await gtaskTimesChanged();
     } catch (e) {
       toast(t(errorKey(e)), 'error');
@@ -1478,109 +1549,83 @@ function GtaskTimes() {
       setBusy(false);
     }
   };
-  const counts = connected ? testCounts(state.tasks) : null;
-  return (
-    <details className="small gtt-sub">
-      <summary>{t('gtt.title')}</summary>
-      <div className="stack" style={{ gap: 6, marginTop: 6 }}>
-        <p className="muted small" style={{ margin: 0 }}>{t('gtt.intro')}</p>
-        {state && state.expired && <p className="error-line" style={{ margin: 0 }}>{t('gtt.errExpired')}</p>}
-        {state && state.error && (
-          <p className="error-line" style={{ margin: 0 }}>
-            {t(errorKey(state.error))}
-            {state.error.google ? ` (${state.error.google})` : ''}
-          </p>
-        )}
-        {connected ? (
-          <div className="list-row">
-            <span className="grow ellipsis">
-              <strong>{state.email || ''}</strong>
-              <br />
-              <span className="muted small">{t('gtt.summary', { tasks: counts.tasks, timed: counts.timed, recurring: counts.recurring })}</span>
-            </span>
-            <button type="button" className="btn small" disabled={busy} onClick={disconnect}>
-              {t('account.disconnect')}
-            </button>
-          </div>
-        ) : (
-          <div>
-            <button type="button" className="btn small" disabled={!state || busy} onClick={() => setPanel(true)}>
-              {t('gtt.connect')}
-            </button>
-          </div>
-        )}
-      </div>
-      {panel && (
-        <GtaskTimesPanel
-          onClose={() => setPanel(false)}
-          onConnected={async (r) => {
-            setPanel(false);
-            toast(t('gtt.connected', { tasks: r.tasks, timed: r.timed }));
-            await gtaskTimesChanged();
-          }}
-        />
-      )}
-    </details>
-  );
-}
-
-/** Pasting the temporary sign-in, in the side panel (never a popup). */
-function GtaskTimesPanel({ onClose, onConnected }) {
-  const t = useT();
-  const googleAccounts = useStore((s) => s.accounts.list.google);
-  const platform = useStore((s) => s.platform);
-  const { gtaskTimesApi, gtasksSources } = useStore.getState();
-  // The Google account of Planner's Google Tasks lists, which may be an extra one.
-  const [hints] = useState(() => connectHints(gtasksSources(), googleAccounts));
-  const [email, setEmail] = useState(hints.email);
-  const [token, setToken] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(null);
   const submit = async (e) => {
     e.preventDefault();
     setBusy(true);
     setError(null);
     try {
-      onConnected(await gtaskTimesApi().connect(email, token, hints.lists));
+      // The server checks the sign-in against this account's own task lists.
+      const own = await gtasksLists(account.main ? 'main' : acct)
+        .then((lists) => lists.map((l) => l.id))
+        .catch(() => null);
+      const lists = own || gtasksSources().filter((x) => googleAcctOf(x) === (account.main ? 'main' : acct)).map((x) => x.id);
+      const r = await gtaskTimesApi().connect(address, token, lists);
+      setToken('');
+      toast(t('gtt.connected', { tasks: r.tasks, timed: r.timed }));
+      await gtaskTimesChanged();
     } catch (err) {
       setError(err);
     } finally {
       setBusy(false);
     }
   };
+  const problem = error || mine.error || (mine.expired ? { status: 410 } : null);
   return (
-    <SidePanel title={t('gtt.connectTitle')} onClose={onClose} className="over" autoFocus>
-      <p className="small" style={{ margin: 0 }}>{t('gtt.warning')}</p>
-      <ol className="small" style={{ margin: 0, paddingLeft: 20 }}>
-        <li>
-          {t('gtt.step1')}{' '}
-          <button type="button" className="btn small subtle" onClick={() => platform.openExternal(EMBEDDED_SETUP)}>
-            <Open16Regular /> accounts.google.com/EmbeddedSetup
-          </button>
-        </li>
-        <li>{t('gtt.step2')}</li>
-        <li>{t('gtt.step3')}</li>
-      </ol>
-      <PanelForm id="gtt-form" onSubmit={submit}>
-        <Field label={t('gtt.email')}>
-          <input className="input" type="email" autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} />
-        </Field>
-        <Field label={t('gtt.token')} hint={t('gtt.tokenHint')}>
-          <input className="input" type="password" autoComplete="off" spellCheck={false} value={token} onChange={(e) => setToken(e.target.value)} />
-        </Field>
-        {error && (
-          <p className="error-line" role="alert" style={{ margin: 0 }}>
-            {t(errorKey(error))}
-            {error.google ? ` (${error.google})` : ''}
-          </p>
-        )}
-      </PanelForm>
-      <PanelActions>
-        <button type="submit" form="gtt-form" className="btn primary" disabled={!email.trim() || !token.trim() || busy} aria-busy={busy}>
-          {busy ? t('settings.signingIn') : t('account.connect')}
-        </button>
-      </PanelActions>
-    </SidePanel>
+    <Section id="s-gacct" title={t('gtt.title')}>
+      <h3 className="section-title">{t('gtt.title')}</h3>
+      <div className="info-block small stack" style={{ gap: 6 }}>
+        <p style={{ margin: 0 }}>{t('gtt.intro')}</p>
+        <p style={{ margin: 0 }}>{t('gtt.warning')}</p>
+      </div>
+      {problem && (
+        <p className="error-line" role="alert" style={{ margin: 0 }}>
+          {t(errorKey(problem))}
+          {problem.google ? ` (${problem.google})` : ''}
+        </p>
+      )}
+      {mine.connected ? (
+        <div className="list">
+          <div className="list-row">
+            <span className="grow ellipsis">
+              <strong>{t('gtt.on')}</strong>
+              <br />
+              <span className="muted small">{t('gtt.summary', mine.counts)}</span>
+            </span>
+            <button type="button" className="btn small" disabled={busy} onClick={disconnect}>
+              {t('account.disconnect')}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <>
+          <ol className="small" style={{ margin: 0, paddingLeft: 20 }}>
+            <li>
+              {t('gtt.step1')}{' '}
+              <button type="button" className="btn small subtle" onClick={() => platform.openExternal(EMBEDDED_SETUP)}>
+                <Open16Regular /> accounts.google.com/EmbeddedSetup
+              </button>
+            </li>
+            <li>{t('gtt.step2')}</li>
+            <li>{t('gtt.step3')}</li>
+          </ol>
+          <PanelForm id="gtt-form" onSubmit={submit}>
+            {!email && (
+              <Field label={t('gtt.email')}>
+                <input className="input" type="email" autoComplete="off" value={typed} onChange={(e) => setTyped(e.target.value)} />
+              </Field>
+            )}
+            <Field label={t('gtt.token')} hint={t('gtt.tokenHint')}>
+              <input className="input" type="password" autoComplete="off" spellCheck={false} value={token} onChange={(e) => setToken(e.target.value)} />
+            </Field>
+          </PanelForm>
+          <div>
+            <button type="submit" form="gtt-form" className="btn primary" disabled={!address || !token.trim() || busy} aria-busy={busy}>
+              {busy ? t('settings.signingIn') : t('account.connect')}
+            </button>
+          </div>
+        </>
+      )}
+    </Section>
   );
 }
 

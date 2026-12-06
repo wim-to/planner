@@ -1813,9 +1813,35 @@ body.dragging-task .block.takes-tasks.drop-target {
     padding: 4px 4px 4px 10px;
     min-height: 40px;
 }
-/* Google Tasks times, under the Google account it reads. */
-.gtt-sub {
-    padding: 2px 4px 8px 26px;
+/* A row whose name opens a page of its own (a Google account): the name is the button. */
+.list-row-open {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    flex: 1 1 auto;
+    align-self: stretch;
+    margin: -4px 0 -4px -10px;
+    padding: 4px 6px 4px 10px;
+    text-align: left;
+    color: inherit;
+    background: none;
+    border: 0;
+    border-radius: var(--r-m) 0 0 var(--r-m);
+}
+.list-row-open:hover {
+    background: var(--surface-2);
+}
+.list-row-open > svg {
+    flex: none;
+    color: var(--text-2);
+}
+/* An information block on a settings page (Google Tasks, advanced). */
+.info-block {
+    margin: 0;
+    padding: 10px 12px;
+    background: var(--surface-2);
+    border-radius: var(--r-m);
 }
 .cal-role {
     display: inline-flex;

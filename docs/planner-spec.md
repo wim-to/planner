@@ -158,13 +158,17 @@ every source:
   day, with no start, end or time slot (Wim, 2026-12-04, see "Read-only where the service can't
   hold it" below; before, a time was kept in `plans`, which is now ignored and removed when the
   task is planned again). **Google Tasks times (advanced option, Wim 2026-12-04, every platform,
-  off until connected):** Settings › Accounts › Google › "Echte uren van Google Tasks
-  (geavanceerd)" connects an unofficial Google access on the server (`/gtasktimes/`,
-  `worker/src/gtasktimes.js`, docs/decisions.md) with a temporary `oauth_token` pasted once, for
-  the Google account whose lists are Planner sources (also an extra one). Then Google's real time
+  off until connected):** every Google account (the main one too) opens a page of its own from
+  Settings › Accounts, "Google Tasks (geavanceerd)", with an information block (Wim 2026-12-06:
+  the one allowed explanation) and that account's own connection: an unofficial Google access on
+  the server (`/gtasktimes/`, `worker/src/gtasktimes.js`, docs/decisions.md) with a temporary
+  `oauth_token` pasted once, checked against that account's own task lists. Each Google account
+  connects (and disconnects) its own; the account's row says when it is on. A connection made
+  before 2026-12-06 keeps working and shows on the page of the account with its address (else
+  the main account's). Then Google's real time
   goes onto the task (the planning, or the deadline), matched by id or, for an occurrence of a
   repeating task, by title and day; a time changed in Planner is written to Google (day and time
-  together). The option sits under the Google account it reads. Google tasks appear only once
+  together). Google tasks appear only once
   Google's times are read (the last ones are cached), never first without their time (Wim,
   2026-12-04). Repeating tasks the Tasks API leaves out come from this access: per series its first
   open occurrence, which Planner shows read-only (completed, edited and planned in Google Tasks);

@@ -38,13 +38,13 @@ class GtaskTimesClientTest {
         assertEquals(GttConnected(12, 3), c.connect(" a@b.c ", "oauth_token=x", listOf("L1")))
         assertEquals(false, c.tasks().b("connected"))
         c.setTime("id1", "2026-12-06", "20:00", "Europe/Brussels")
-        c.disconnect()
+        c.disconnect("x+1@gmail.com")
         assertEquals(
             listOf(
                 "POST https://planner.wim.to/gtasktimes/connect Bearer g",
                 "GET https://planner.wim.to/gtasktimes/tasks Bearer g",
                 "PUT https://planner.wim.to/gtasktimes/time Bearer g",
-                "DELETE https://planner.wim.to/gtasktimes/connect Bearer g",
+                "DELETE https://planner.wim.to/gtasktimes/connect?email=x%2B1%40gmail.com Bearer g",
             ),
             http.requests,
         )

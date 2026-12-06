@@ -4,28 +4,36 @@
 // real time. It is undocumented and against Google's terms, and Wim chose to try it knowing that
 // (docs/decisions.md). It reads, and writes only a task's day and time (PUT time).
 //
+// One connection per Google account (Wim, 2026-12-06): each account's Settings page connects its own.
+//
 //   POST   /gtasktimes/connect  {email, token, lists?}  token: the temporary `oauth_token` cookie from
 //                               accounts.google.com/EmbeddedSetup. Exchanged once for an Android
-//                               master token, checked against `lists` (the Tasks API ids of the
-//                               app's Google Tasks sources, any of its Google accounts; without
-//                               them the main account's own lists) and stored
-//                               sealed. -> 200 {lists, tasks, timed}
-//                               | 400 invalid_request | 403 other_account
+//                               master token, checked against `lists` (the Tasks API ids of that
+//                               Google account's lists; without them the main account's own lists)
+//                               and stored sealed, replacing an earlier sign-in of the same account.
+//                               -> 200 {email, lists, tasks, timed}
+//                               | 400 invalid_request | 403 other_account | 409 too_many
 //                               | 422 {error: 'refused', google, via} | 502 unreachable
-//   GET    /gtasktimes/tasks    -> 200 {connected: false} | {connected: true, tasks: {<task id as the
-//                               Tasks API names it>: {list, date, time, tz, at, done, recurring,
+//   GET    /gtasktimes/tasks    -> 200 {connected: false} | {connected: true, email: the first account,
+//                               accounts: [{email, expired?, error?, google?}], tasks: {<task id as
+//                               the Tasks API names it>: {list, date, time, tz, at, done, recurring,
 //                               raw: the private id, which the Tasks API may use instead,
-//                               title, series: the repeat series, shared by its occurrences}}}
-//                               | 410 when Google no longer accepts the sign-in (it is removed)
-//   PUT    /gtasktimes/time     {id, date, time, tz}  sets a task's day and time in Google Tasks
-//                               (time null: a whole day; date null: none), then reads it back.
+//                               title, series: the repeat series, shared by its occurrences,
+//                               email: the Google account}}}
+//                               | 410 when Google accepts none of the sign-ins any more. A sign-in
+//                               Google no longer accepts is removed (`expired` once in `accounts`).
+//   PUT    /gtasktimes/time     {id, date, time, tz, email?}  sets a task's day and time in Google
+//                               Tasks (time null: a whole day; date null: none), then reads it back.
+//                               The task is looked up in every connected account, `email` first.
 //                               -> 200 {id, date, time, tz} | 404 not_found | 409 recurring (a
 //                               repeating task's schedule is left alone) | 409 not_connected
 //                               | 502 unknown_outcome (Google's answer didn't show the change)
-//   DELETE /gtasktimes/connect  -> 200 {}: forget it
+//   PUT    /gtasktimes/deadline {id, date, tz, email?}  the same for the deadline (a day).
+//   DELETE /gtasktimes/connect?email=…  -> 200 {}: forget that account (without `email`: all of them)
 //
 // Auth is the caller's main Google access token, as /sync. Stored in KV (binding SYNC) under
-// `gtt:<googleSub>`, sealed like the other sign-ins (tokens.js). The master token never leaves the
+// `gtt:<googleSub>` as `{accounts: [{email, master, device}]}` (the first version: one account
+// itself), sealed like the other sign-ins (tokens.js). The master tokens never leave the
 // server. The protocol follows github.com/CU-Jon/HA-GTasks (Apache-2.0): the master token gives an
 // access token as the app com.google.android.apps.tasks, which reads TasksApiService/Sync.
 
@@ -404,19 +412,81 @@ export function deadlineMutation({ cursor, rawId, version, date, tz, at, nowMs, 
 
 const randomHex = (bytes) => Array.from(crypto.getRandomValues(new Uint8Array(bytes)), (b) => b.toString(16).padStart(2, '0')).join('');
 
-/** In this worker instance: access tokens per Google account, so not every read signs in again. */
+/** In this worker instance: access tokens per Tasks account, so not every read signs in again. */
 const accessCache = new Map();
+const cacheKey = (sub, email) => `${sub}\u0000${String(email).toLowerCase()}`;
 
 async function accessToken(sub, saved, deps, now) {
-  const hit = accessCache.get(sub);
+  const key = cacheKey(sub, saved.email);
+  const hit = accessCache.get(key);
   if (hit && hit.until > now) return { token: hit.token };
   const r = await androidAuth(accessForm(saved.email, saved.master, saved.device), deps);
   if (r.status !== 200 || !r.fields.Auth) return { error: r.fields.Error || `HTTP ${r.status}`, status: r.status, via: r.via };
   const expiry = Number(r.fields.Expiry) * 1000;
   const until = Math.min(now + 30 * 60 * 1000, Number.isFinite(expiry) ? expiry - 60 * 1000 : now + 30 * 60 * 1000);
   if (accessCache.size > 100) accessCache.clear();
-  accessCache.set(sub, { token: r.fields.Auth, until });
+  accessCache.set(key, { token: r.fields.Auth, until });
   return { token: r.fields.Auth };
+}
+
+/** At most this many Google accounts connected per Planner user. */
+export const MAX_ACCOUNTS = 10;
+
+const sameEmail = (a, b) => !!a && !!b && String(a).toLowerCase() === String(b).toLowerCase();
+
+/**
+ * The connected Google accounts in what is stored: `{accounts: [{email, master, device}]}`. The
+ * first version stored one account by itself (`{email, master, device}`); it reads as a list of one.
+ */
+export function storedAccounts(plain) {
+  let v;
+  try {
+    v = JSON.parse(plain);
+  } catch {
+    return [];
+  }
+  const list = v && Array.isArray(v.accounts) ? v.accounts : v && v.master ? [v] : [];
+  return list.filter((a) => a && typeof a.email === 'string' && typeof a.master === 'string');
+}
+
+async function loadAccounts(env, key) {
+  const sealed = await env.SYNC.get(key);
+  const plain = sealed ? await unseal(sealed, env.STATE_SECRET) : null;
+  return plain ? storedAccounts(plain) : [];
+}
+
+async function saveAccounts(env, key, list) {
+  if (!list.length) await env.SYNC.delete(key);
+  else await env.SYNC.put(key, await seal(JSON.stringify({ accounts: list.map(({ email, master, device }) => ({ email, master, device })) }), env.STATE_SECRET));
+}
+
+/**
+ * A fresh read of one account's tasks: `{token, data}`, or `{expired: true}` when Google no longer
+ * accepts its sign-in, or `{error, google, via}`.
+ */
+async function readAccount(sub, saved, deps, now, fetchImpl) {
+  let access;
+  try {
+    access = await accessToken(sub, saved, deps, now);
+  } catch {
+    return { error: 'unreachable' };
+  }
+  if (!access.token) {
+    if (access.error === 'BadAuthentication') return { expired: true };
+    return { error: 'refused', google: access.error, via: access.via };
+  }
+  let token = access.token;
+  let read = await readSync(token, fetchImpl).catch(() => ({ status: 0 }));
+  if (read.status === 401) {
+    accessCache.delete(cacheKey(sub, saved.email));
+    const again = await accessToken(sub, saved, deps, now).catch(() => ({}));
+    if (again.token) {
+      token = again.token;
+      read = await readSync(token, fetchImpl).catch(() => ({ status: 0 }));
+    }
+  }
+  if (read.status !== 200) return { error: 'refused', google: `Sync HTTP ${read.status}` };
+  return { token, data: read.data };
 }
 
 async function readSync(token, fetchImpl) {
@@ -477,8 +547,12 @@ export async function handleGtaskTimes(request, env, fetchImpl = fetch, { socket
   const key = storeKey(sub);
 
   if (route === 'DELETE connect') {
-    await env.SYNC.delete(key);
-    accessCache.delete(sub);
+    // ?email=…: that Google account only. Without it (apps before 2026-12-06): every one.
+    const email = text(url.searchParams.get('email') || '');
+    const list = await loadAccounts(env, key);
+    const keep = email ? list.filter((a) => !sameEmail(a.email, email)) : [];
+    for (const a of list) if (!keep.includes(a)) accessCache.delete(cacheKey(sub, a.email));
+    await saveAccounts(env, key, keep);
     return json(200, {});
   }
 
@@ -497,7 +571,7 @@ export async function handleGtaskTimes(request, env, fetchImpl = fetch, { socket
     const master = r.fields.Token;
     if (r.status !== 200 || !master) return json(422, { error: 'refused', google: r.fields.Error || `HTTP ${r.status}`, via: r.via });
     const saved = { email, master, device };
-    accessCache.delete(sub);
+    accessCache.delete(cacheKey(sub, email));
     let access;
     try {
       access = await accessToken(sub, saved, deps, now);
@@ -507,72 +581,88 @@ export async function handleGtaskTimes(request, env, fetchImpl = fetch, { socket
     if (!access.token) return json(422, { error: 'refused', google: access.error, via: access.via, step: 'access' });
     const read = await readSync(access.token, fetchImpl).catch(() => ({ status: 0 }));
     if (read.status !== 200) return json(422, { error: 'refused', google: `Sync HTTP ${read.status}`, step: 'sync' });
-    // The pasted sign-in must be a Google account whose task lists Planner uses: the lists the app
-    // sends (its Google Tasks sources, of any Google account), else the main account's own lists.
+    // The pasted sign-in must be the Google account whose task lists the app sends (that account's
+    // own lists, or Planner's Google Tasks sources), else one with the main account's own lists.
     const sent = Array.isArray(body.lists) ? body.lists.filter((id) => typeof id === 'string' && id && id.length <= 200).slice(0, 200) : [];
     const mine = sent.length ? sent : await ownLists(request, fetchImpl);
     if (mine && mine.length && !mine.some((id) => read.data.lists.has(id))) {
-      accessCache.delete(sub);
+      accessCache.delete(cacheKey(sub, email));
       return json(403, { error: 'other_account' });
     }
-    await env.SYNC.put(key, await seal(JSON.stringify(saved), env.STATE_SECRET));
+    // One connection per Google account: the same account again replaces its sign-in.
+    const list = (await loadAccounts(env, key)).filter((a) => !sameEmail(a.email, email));
+    if (list.length >= MAX_ACCOUNTS) return json(409, { error: 'too_many' });
+    await saveAccounts(env, key, [...list, saved]);
     const all = Object.values(read.data.tasks);
-    return json(200, { lists: read.data.listCount, tasks: all.length, timed: all.filter((x) => x.time).length });
+    return json(200, { email, lists: read.data.listCount, tasks: all.length, timed: all.filter((x) => x.time).length });
   }
 
-  // GET tasks, PUT time, PUT deadline: all start from a fresh read.
-  const sealed = await env.SYNC.get(key);
-  const plain = sealed ? await unseal(sealed, env.STATE_SECRET) : null;
-  if (!plain) return route === 'GET tasks' ? json(200, { connected: false }) : json(409, { error: 'not_connected' });
-  const saved = JSON.parse(plain);
-  let access;
-  try {
-    access = await accessToken(sub, saved, deps, now);
-  } catch {
-    return json(502, { error: 'unreachable' });
-  }
-  if (!access.token) {
+  const list = await loadAccounts(env, key);
+  if (!list.length) return route === 'GET tasks' ? json(200, { connected: false }) : json(409, { error: 'not_connected' });
+
+  if (route === 'GET tasks') {
+    const reads = await Promise.all(list.map((a) => readAccount(sub, a, deps, now, fetchImpl)));
     // A master token Google no longer accepts stays useless: forget it so the app asks again.
-    if (access.error === 'BadAuthentication') {
-      await env.SYNC.delete(key);
-      return json(410, { error: 'expired' });
+    const expired = list.filter((a, i) => reads[i].expired);
+    if (expired.length) await saveAccounts(env, key, list.filter((a, i) => !reads[i].expired));
+    const ok = list.map((a, i) => [a, reads[i]]).filter(([, r]) => r.data);
+    if (!ok.length) {
+      if (expired.length === list.length) return json(410, { error: 'expired', expired: expired.map((a) => a.email) });
+      const r = reads.find((x) => x.error);
+      return json(502, { error: r.error, google: r.google, via: r.via });
     }
-    return json(502, { error: 'refused', google: access.error, via: access.via });
+    const tasks = {};
+    for (const [a, r] of ok) for (const [id, task] of Object.entries(r.data.tasks)) if (!tasks[id]) tasks[id] = { ...task, email: a.email };
+    const accounts = list.map((a, i) => ({
+      email: a.email,
+      ...(reads[i].expired ? { expired: true } : {}),
+      ...(reads[i].error ? { error: reads[i].error, ...(reads[i].google ? { google: reads[i].google } : {}) } : {}),
+    }));
+    return json(200, { connected: true, email: ok[0][0].email, accounts, tasks });
   }
-  let token = access.token;
-  let read = await readSync(token, fetchImpl).catch(() => ({ status: 0 }));
-  if (read.status === 401) {
-    accessCache.delete(sub);
-    const again = await accessToken(sub, saved, deps, now).catch(() => ({}));
-    if (again.token) {
-      token = again.token;
-      read = await readSync(token, fetchImpl).catch(() => ({ status: 0 }));
-    }
-  }
-  if (read.status !== 200) return json(502, { error: 'refused', google: `Sync HTTP ${read.status}` });
-  if (route === 'GET tasks') return json(200, { connected: true, email: saved.email, tasks: read.data.tasks });
 
-  // PUT time {id, date, time, tz}: a day without `time` is a whole day; no `date` clears it.
+  // PUT time, PUT deadline: find the task in a fresh read of the account that has it (the one the
+  // app names first, `email`).
   const body = await readJson(request);
-  const found = findTask(read.data, text(body.id));
-  if (!found) return json(404, { error: 'not_found' });
+  const id = text(body.id);
+  const order = [...list].sort((a, b) => Number(sameEmail(b.email, body.email)) - Number(sameEmail(a.email, body.email)));
+  let hit = null;
+  let failed = null;
+  for (const a of order) {
+    const r = await readAccount(sub, a, deps, now, fetchImpl);
+    if (!r.data) {
+      failed = failed || r;
+      continue;
+    }
+    const found = findTask(r.data, id);
+    if (found) {
+      hit = { ...r, found };
+      break;
+    }
+  }
+  if (!hit) {
+    if (failed && failed.expired) return json(410, { error: 'expired' });
+    if (failed) return json(502, { error: failed.error, google: failed.google, via: failed.via });
+    return json(404, { error: 'not_found' });
+  }
+  const { token, data, found } = hit;
   const [publicKey, task] = found;
   // Like HA-GTasks: a repeating task's schedule is left alone (the app keeps its own time).
   if (task.recurring) return json(409, { error: 'recurring' });
-  const version = read.data.versions[task.raw];
+  const version = data.versions[task.raw];
   if (version === undefined) return json(409, { error: 'no_version' });
   if (route === 'PUT deadline') {
     // PUT deadline {id, date, tz}: a day (Google keeps no time for a deadline); no `date` clears it.
     // Google refuses a deadline on a repeating task (above).
     let date = null;
-    let tz = text(body.tz) || task.tz || 'UTC';
+    const tz = text(body.tz) || task.tz || 'UTC';
     let at = null;
     if (body.date != null) {
       date = text(body.date);
       at = epochOf(date, null, tz);
       if (at === null) return json(400, { error: 'invalid_request' });
     }
-    const wrote = await syncWrite(token, fetchImpl, deadlineMutation({ cursor: read.data.cursor, rawId: task.raw, version, date, tz, at, nowMs: now }));
+    const wrote = await syncWrite(token, fetchImpl, deadlineMutation({ cursor: data.cursor, rawId: task.raw, version, date, tz, at, nowMs: now }));
     if (wrote) return wrote;
     const after = await readSync(token, fetchImpl).catch(() => ({ status: 0 }));
     const back = after.status === 200 ? after.data.tasks[publicKey] : null;
@@ -588,7 +678,7 @@ export async function handleGtaskTimes(request, env, fetchImpl = fetch, { socket
     if (at === null) return json(400, { error: 'invalid_request' });
     schedule = { date, time, tz, at };
   }
-  const mutation = scheduleMutation({ cursor: read.data.cursor, rawId: task.raw, version, schedule, nowMs: now });
+  const mutation = scheduleMutation({ cursor: data.cursor, rawId: task.raw, version, schedule, nowMs: now });
   const wrote = await syncWrite(token, fetchImpl, mutation);
   if (wrote) return wrote;
   // Read again: only what Google now holds counts.
