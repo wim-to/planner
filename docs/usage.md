@@ -4,7 +4,7 @@ Planner on Windows and at https://planner.wim.to. The screens are in Dutch by de
 
 ## 1. First start
 
-1. Open https://planner.wim.to, or install Planner from the [latest release](https://github.com/wimvdon/planner/releases/latest) and start it.
+1. Open https://planner.wim.to, or install Planner from the [latest release](https://github.com/wim-to/planner/releases/latest) and start it.
 2. The setup walks through five steps; **Overslaan** skips a step, and everything can be changed later in **Instellingen**:
    - **Google**: sign in. Planner needs your calendars.
    - **Welke agenda's wil je zien?**: tick the calendars to show.
