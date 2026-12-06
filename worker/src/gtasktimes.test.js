@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { handleRequest } from './index.js';
-import { accessForm, deadlineMutation, decodeSchedule, decodeSync, dechunk, epochOf, exchangeForm, findDeadline, findTask, handleGtaskTimes, storedAccounts, parseAuthText, parseHttp, publicId, scheduleMutation, storeKey, SYNC_READ_BODY } from './gtasktimes.js';
+import { accessForm, deadlineMutation, decodeSchedule, decodeSync, dechunk, emailKey, epochOf, exchangeForm, findDeadline, findTask, handleGtaskTimes, listIdForms, sameAccount, storedAccounts, parseAuthText, parseHttp, publicId, scheduleMutation, storeKey, SYNC_READ_BODY } from './gtasktimes.js';
 import { seal, unseal } from './tokens.js';
 
 const SECRET = 's'.repeat(40);
@@ -157,7 +157,8 @@ test('connect exchanges the cookie, checks the account and stores the sign-in se
 
 test('connect refuses another Google account than the signed-in one', async () => {
   const e = env();
-  const g = google({ lists: ['someone-else'] });
+  const other = (form) => (form.Token ? { status: 200, text: 'Token=aas_et/master\nEmail=someone@else.com\n' } : { status: 200, text: 'Auth=ya29.access\nExpiry=9999999999\n' });
+  const g = google({ lists: ['someone-else'], auth: other });
   const res = await handleGtaskTimes(req('POST', 'connect', { email: 'a@b.c', token: 't' }), e, g.fetchImpl, { socketImpl: g.socketImpl });
   assert.equal(res.status, 403);
   assert.equal((await res.json()).error, 'other_account');
@@ -172,6 +173,43 @@ test('connect checks the lists the app sends, also by private id (an extra Googl
   assert.ok(!g.calls.some((c) => c.url.startsWith('https://www.googleapis.com/tasks')));
   const other = await handleGtaskTimes(req('POST', 'connect', { email: 'x@gmail.com', token: 't', lists: ['not-mine'] }), env(), g.fetchImpl, { socketImpl: g.socketImpl });
   assert.equal(other.status, 403);
+});
+
+test('connect takes the account Google names, even when the lists show other ids (2026-12-06)', async () => {
+  // Wim: "Deze oauth_token hoort bij een ander Google-account" for the right account, because the
+  // Tasks API and Google's sync service named the lists differently.
+  const e = env();
+  const named = (email) => (form) => (form.Token ? { status: 200, text: `Token=aas_et/master\nEmail=${email}\n` } : { status: 200, text: 'Auth=ya29.access\nExpiry=9999999999\n' });
+  const g = google({ auth: named('Wim.Example@googlemail.com') });
+  const res = await handleGtaskTimes(req('POST', 'connect', { email: 'wimexample@gmail.com', token: 't', lists: ['an-id-sync-does-not-use'] }), e, g.fetchImpl, { socketImpl: g.socketImpl });
+  assert.equal(res.status, 200);
+  assert.equal(JSON.parse(await unseal(e.SYNC.map.get(storeKey('u1')), SECRET)).accounts[0].email, 'wimexample@gmail.com');
+  // Google names another account and no list matches: refused, nothing stored.
+  const e2 = env();
+  const g2 = google({ auth: named('someone@else.com') });
+  const no = await handleGtaskTimes(req('POST', 'connect', { email: 'wimexample@gmail.com', token: 't', lists: ['an-id-sync-does-not-use'] }), e2, g2.fetchImpl, { socketImpl: g2.socketImpl });
+  assert.equal(no.status, 403);
+  assert.equal(e2.SYNC.map.size, 0);
+});
+
+test('emailKey: case, and for Gmail dots, +tags and googlemail.com, do not count', () => {
+  assert.equal(emailKey(' Wim.V.D@GoogleMail.com '), 'wimvd@gmail.com');
+  assert.equal(emailKey('w.i.m+planner@gmail.com'), 'wim@gmail.com');
+  assert.equal(emailKey('First.Last@Company.be'), 'first.last@company.be');
+});
+
+test('sameAccount: a list matches in any form, as sent, base64url or the private id it encodes', () => {
+  const read = decodeSync(SYNC_ANSWER);
+  // The Tasks API's form of the private id, with padding or in plain base64.
+  const legacy = btoa('private-list');
+  assert.ok(listIdForms(legacy).has('private-list'));
+  assert.ok(sameAccount({ email: 'a@b.c', expected: [legacy], read }));
+  assert.ok(sameAccount({ email: 'a@b.c', expected: ['private-list'], read }));
+  assert.ok(sameAccount({ email: 'a@b.c', googleEmail: 'A@B.C', expected: ['nothing'], read }));
+  assert.ok(!sameAccount({ email: 'a@b.c', googleEmail: 'x@b.c', expected: ['nothing'], read }));
+  assert.ok(!sameAccount({ email: 'a@b.c', expected: [btoa('other-list')], read }));
+  // Nothing to compare with: accepted, as before.
+  assert.ok(sameAccount({ email: 'a@b.c', expected: [], read }));
 });
 
 test('connect reports what Google refused and stores nothing', async () => {

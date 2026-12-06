@@ -162,7 +162,9 @@ every source:
   Settings › Accounts, "Google Tasks (geavanceerd)", with an information block (Wim 2026-12-06:
   the one allowed explanation) and that account's own connection: an unofficial Google access on
   the server (`/gtasktimes/`, `worker/src/gtasktimes.js`, docs/decisions.md) with a temporary
-  `oauth_token` pasted once, checked against that account's own task lists. Each Google account
+  `oauth_token` pasted once, checked against the address Google names for it (case, and for
+  Gmail dots, `+tags` and googlemail.com, don't count), else against that account's own task
+  lists in any id form (2026-12-06: the lists alone refused the right account). Each Google account
   connects (and disconnects) its own; the account's row says when it is on. A connection made
   before 2026-12-06 keeps working and shows on the page of the account with its address (else
   the main account's). Then Google's real time
