@@ -81,3 +81,24 @@ test("every item names its project with the one project line", () => {
     // A logged entry's description is its title, as on the phone.
     assert.ok((src.match(/placeholder=\{t\("time\.descriptionHint"\)\}/g) || []).length >= 2, "a time entry's description is its TitleInput");
 });
+
+test("no question words as labels", () => {
+    // Wim, 2026-12-06: "Wanneer", "Waar" and the like are no labels. A row names its field
+    // ("Planning", "Deadline", "Locatie") or shows only its value, as an appointment's date.
+    const words = new Set([
+        "when", "where", "who", "what", "how", "why",
+        "wanneer", "waar", "wie", "wat", "hoe", "waarom",
+        "wann", "wo", "wer", "was", "warum",
+        "quand", "où", "qui", "quoi", "comment", "pourquoi",
+        "cuándo", "dónde", "quién", "qué", "cómo", "por qué",
+        "quando", "dove", "chi", "cosa", "come", "perché",
+    ]);
+    const found = [];
+    for (const lang of ["en-GB", "nl-BE", "de", "fr", "es", "it"]) {
+        const src = read(`../locales/${lang}.js`);
+        for (const m of src.matchAll(/'([\w.]+)':\s*'((?:[^'\\]|\\.)*)'/g)) {
+            if (words.has(m[2].trim().replace(/[?:]+$/, "").toLowerCase())) found.push(`${lang}: ${m[1]} = ${m[2]}`);
+        }
+    }
+    assert.deepEqual(found, [], "a string is only a question word (docs/ui-rules.md)");
+});

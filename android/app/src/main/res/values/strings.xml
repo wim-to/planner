@@ -134,7 +134,6 @@
     <string name="group_none">No deadline</string>
     <string name="group_done">Completed</string>
     <string name="not_planned">Not planned</string>
-    <string name="section_when">When</string>
     <string name="field_meeting">Meeting</string>
     <string name="leave_meeting">Unlink from the meeting</string>
     <string name="planning">Planning</string>

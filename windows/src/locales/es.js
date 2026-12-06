@@ -202,7 +202,6 @@ export default {
   'task.deleteBody': '«{title}» se quitará de {service}.',
   'task.deleteBodyNotion': '«{title}» irá a la papelera de Notion.',
   'task.planning': 'Planificación',
-  'task.when': 'Cuándo',
   'task.start': 'Inicio',
   'task.end': 'Fin',
   'task.slot': 'Franja',

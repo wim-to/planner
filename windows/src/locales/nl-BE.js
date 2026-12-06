@@ -202,7 +202,6 @@ export default {
   'task.deleteBody': '“{title}” verdwijnt uit {service}.',
   'task.deleteBodyNotion': '“{title}” gaat naar de prullenbak in Notion.',
   'task.planning': 'Planning',
-  'task.when': 'Wanneer',
   'task.start': 'Begin',
   'task.end': 'Einde',
   'task.slot': 'Tijdslot',

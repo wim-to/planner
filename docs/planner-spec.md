@@ -687,15 +687,15 @@ running entries as stopped (Toggl stops them itself).
   picked by title; its title fills an empty omschrijving; Wim, 2026-12-05), the day and its times,
   opdracht and extra fields (not for Toggl), filled with their default values; the same on every
   platform. The day and times are given the way an appointment's and a task's are (Wim,
-  2026-12-06): Windows/web the appointment's Datum / Start / Einde fields, Android one "Wanneer"
-  row with the task planning's picker. Start shows today and the current time until changed (a
+  2026-12-06): Windows/web the appointment's Datum / Start / Einde fields, Android one row without a
+  label ("zo 6 dec, 12:17–13:00", no "Wanneer") with the task planning's picker. Start shows today and the current time until changed (a
   past day starts the timer then, never later than now); Einde stays empty. Without an end the
   button is "Timer starten" and the timer runs; once an end is filled in it becomes "Opslaan" and
   the time is saved as a stopped entry (Notion: with the linked task, opdracht and extra fields,
   not rounded; Toggl: a stopped entry), confirmed in a snackbar or toast. A time range picked in
   the calendar opens the same form with its start and end filled in. A required linked task is
   checked for both. A running timer and a logged entry edit their day and times the same way
-  (Android: one Wanneer row; a running timer's end is "Stoppen om", empty = now).
+  (Android: that one row; a running timer's end is "Stoppen om", empty = now).
   A new entry without an omschrijving gets the linked task's title as its Notion page title, and
   stays empty without a task (Wim, 2026-12-06; Time Tracker's date title is no longer written, an
   old one still reads as empty).

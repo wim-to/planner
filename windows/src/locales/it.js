@@ -202,7 +202,6 @@ export default {
   'task.deleteBody': '«{title}» verrà rimosso da {service}.',
   'task.deleteBodyNotion': '«{title}» finirà nel cestino di Notion.',
   'task.planning': 'Pianificazione',
-  'task.when': 'Quando',
   'task.start': 'Inizio',
   'task.end': 'Fine',
   'task.slot': 'Fascia oraria',

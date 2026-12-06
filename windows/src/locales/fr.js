@@ -202,7 +202,6 @@ export default {
   'task.deleteBody': '« {title} » sera retiré de {service}.',
   'task.deleteBodyNotion': '« {title} » ira dans la corbeille de Notion.',
   'task.planning': 'Planification',
-  'task.when': 'Quand',
   'task.start': 'Début',
   'task.end': 'Fin',
   'task.slot': 'Créneau',

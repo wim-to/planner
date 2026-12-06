@@ -134,7 +134,6 @@
     <string name="group_none">Ohne Fälligkeit</string>
     <string name="group_done">Erledigt</string>
     <string name="not_planned">Nicht eingeplant</string>
-    <string name="section_when">Wann</string>
     <string name="field_meeting">Termin</string>
     <string name="leave_meeting">Vom Termin lösen</string>
     <string name="planning">Planung</string>

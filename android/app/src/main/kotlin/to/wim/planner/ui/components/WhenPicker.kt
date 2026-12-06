@@ -97,7 +97,7 @@ data class WhenRules(
  */
 @Composable
 fun WhenRow(
-    label: String,
+    label: String?,
     f: PlanFields,
     empty: String,
     clearLabel: String,
@@ -116,8 +116,8 @@ fun WhenRow(
     // The value as text at the end of the row, as every date and time in a form (docs/ui-rules.md).
     val button: @Composable () -> Unit = {
         Box(
-            Modifier.heightIn(min = 48.dp).clickable(onClickLabel = label) { open = true }.padding(start = 8.dp).semantics { contentDescription = "$label: $text" },
-            contentAlignment = Alignment.CenterEnd,
+            Modifier.heightIn(min = 48.dp).clickable(onClickLabel = label) { open = true }.padding(start = if (label == null) 0.dp else 8.dp).semantics { contentDescription = if (label == null) text else "$label: $text" },
+            contentAlignment = if (label == null) Alignment.CenterStart else Alignment.CenterEnd,
         ) {
             Text(
                 text,
@@ -128,7 +128,11 @@ fun WhenRow(
             )
         }
     }
-    if (LocalDensity.current.fontScale > LARGE_TEXT) {
+    if (label == null) {
+        // No label: the value itself at the start of the row, as an appointment's date and times
+        // (Wim, 2026-12-06: no question-word labels such as "Wanneer").
+        Row(modifier, verticalAlignment = Alignment.CenterVertically) { button() }
+    } else if (LocalDensity.current.fontScale > LARGE_TEXT) {
         // With large text the label gets a line of its own above the button, instead of being cut to "Deadli…".
         Column(modifier) {
             Text(label, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyLarge)
@@ -319,7 +323,8 @@ private fun WhenPickerContent(
 }
 
 /**
- * The day and times of a timer or time entry: one "Wanneer" row and the same picker as a task's
+ * The day and times of a timer or time entry: one row without a label (the value says what it is,
+ * as an appointment's date and times) and the same picker as a task's
  * planning and an appointment (Wim, 2026-12-06). The day and start are always there; [end] is
  * required for a logged entry ([endRequired]), optional for a new timer (none = it runs) and the
  * stop time of a running timer ([noEnd] names the button that clears it, [endNextDay]: an end
@@ -342,7 +347,7 @@ fun TimerWhenRow(
     withEnd: Boolean = true,
 ) {
     WhenRow(
-        stringResource(R.string.section_when),
+        null,
         PlanFields(day, start, end),
         empty = "",
         clearLabel = "",

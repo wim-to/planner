@@ -56,7 +56,11 @@ that a test can see (end of this page). `docs/design.md` has the rest of the loo
   `requiredLabel` (`Common.kt`).
 - **A day with its times** (an appointment, a time slot, a task's planning, every timer form) is
   given the same way: Windows/web the shared `TimeFields` (Datum, Begin, Einde) or a task's
-  `PlanInputs`, Android one `WhenRow` with the Wanneer picker (`TimerWhenRow` for timers).
+  `PlanInputs`, Android one `WhenRow` with its day-and-times picker (`TimerWhenRow` for timers,
+  without a label: the value at the start of the row, as an appointment's date).
+- **No question words as labels or headings** ("Wanneer", "Waar", "Wie", "Wat", in any language;
+  Wim, 2026-12-06, said many times). A row names its field ("Planning", "Deadline", "Locatie") or
+  shows only its value.
 
 ## Lists and rows
 
@@ -84,10 +88,11 @@ that a test can see (end of this page). `docs/design.md` has the rest of the loo
   in forms; no filled or tonal icon buttons in Taken and Tijd rows; no dividers in forms; no
   `fontSize` / `fontWeight` / `.sp` or `Color(0x…)` outside the theme and shared components; no
   "Bewaren", "Starttijd" or "Eindtijd" in Dutch; every item screen uses `ProjectLine`; no
-  "Ingepland op". `PanelActionsRuleTest` guards the buttons, `DependentFieldsRuleTest` the
+  "Ingepland op"; no string that is only a question word. `PanelActionsRuleTest` guards the buttons, `DependentFieldsRuleTest` the
   indented fields of the project panel, `RequiredFieldsRuleTest` the required marks.
 - Windows/web `uiRules.test.js`: every `Field` and hand-made field label on an item panel has its
   icon, no title in a labelled field, the shared Dutch words, `ProjectLine` on every item panel and
-  a time entry's description as its title. `panelActions.rule.test.js` guards
+  a time entry's description as its title, no string that is only a question word.
+  `panelActions.rule.test.js` guards
   the buttons, `nested.rule.test.js` the indented fields of the project panel,
   `required.rule.test.js` the required marks.

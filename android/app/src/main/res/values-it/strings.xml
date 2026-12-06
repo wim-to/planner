@@ -134,7 +134,6 @@
     <string name="group_none">Senza scadenza</string>
     <string name="group_done">Completate</string>
     <string name="not_planned">Non pianificata</string>
-    <string name="section_when">Quando</string>
     <string name="field_meeting">Appuntamento</string>
     <string name="leave_meeting">Scollega dall\'appuntamento</string>
     <string name="planning">Pianificazione</string>

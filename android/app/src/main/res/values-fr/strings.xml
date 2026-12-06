@@ -134,7 +134,6 @@
     <string name="group_none">Sans échéance</string>
     <string name="group_done">Terminées</string>
     <string name="not_planned">Non planifiée</string>
-    <string name="section_when">Quand</string>
     <string name="field_meeting">Rendez-vous</string>
     <string name="leave_meeting">Détacher du rendez-vous</string>
     <string name="planning">Planification</string>
