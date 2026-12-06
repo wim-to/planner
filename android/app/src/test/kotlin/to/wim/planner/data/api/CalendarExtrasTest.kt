@@ -148,6 +148,11 @@ class CalendarExtrasTest {
         val cocoa = GoogleCalendarClient.colorBody("#795548")
         assertEquals("1", cocoa["colorId"]!!.jsonPrimitive.content)
         assertEquals("#ac725e", cocoa["backgroundColor"]!!.jsonPrimitive.content)
+        // Google refuses any text colour but black or white ("Invalid foreground color"), even the
+        // #1d1d1d its own colour list names: every colour Planner offers must go out with one of them.
+        all.forEach { c ->
+            assertEquals(c.key, "#000000", GoogleCalendarClient.colorBody(c.color)["foregroundColor"]!!.jsonPrimitive.content)
+        }
     }
 
     @Test

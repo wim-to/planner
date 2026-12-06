@@ -76,10 +76,14 @@ test("Google: Google's own calendar colours are read and written as Google Calen
   assert.equal(calendarColorFromGoogle('#AC725E'), '#795548');
   assert.equal(calendarColorFromGoogle('#123456'), '#123456');
   // Picking Cocoa writes Google's own Cocoa (colorId 1), so Google shows it by name.
-  assert.deepEqual(calendarColorBody('#795548'), { colorId: '1', backgroundColor: '#ac725e', foregroundColor: '#1d1d1d' });
+  assert.deepEqual(calendarColorBody('#795548'), { colorId: '1', backgroundColor: '#ac725e', foregroundColor: '#000000' });
+  // Google refuses any text colour but black or white ("Invalid foreground color"), even the
+  // #1d1d1d its own colour list names.
+  for (const [name, c] of CALENDAR_COLORS) assert.ok(['#000000', '#ffffff'].includes(calendarColorBody(c).foregroundColor), name);
+  for (const c of ['#123456', '#FAD165', '#ffffff']) assert.ok(['#000000', '#ffffff'].includes(calendarColorBody(c).foregroundColor), c);
   const { request, calls } = fake([{ status: 200, data: { id: 'wim@x.be', summary: 'Wim', colorId: '3', backgroundColor: '#f83a22', accessRole: 'owner' } }]);
   const cal = await createGoogle(request).setCalendarColor('wim@x.be', '#D50000');
-  assert.deepEqual(calls[0].body, { colorId: '3', backgroundColor: '#f83a22', foregroundColor: '#1d1d1d' });
+  assert.deepEqual(calls[0].body, { colorId: '3', backgroundColor: '#f83a22', foregroundColor: '#000000' });
   assert.equal(cal.color, '#D50000');
 });
 

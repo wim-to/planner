@@ -1725,3 +1725,14 @@ the rest of the row. A widget control now reacts to a tap only within Material's
 the "+", play and stop keep their look inside a 48dp touch area, and the 8dp "worked today" strip
 no longer reacts on its own. `WidgetTaskRowRuleTest` guards both. Ticking off in the app, on the PC
 and on the watch is unchanged.
+
+## 2026-12-06: Calendar colours go to Google with black text
+
+- **Why:** Wim found that picking a calendar colour failed on every calendar ("Opslaan in Google
+  Agenda lukte niet."). Google's calendar list only accepts `#000000` or `#ffffff` as
+  `foregroundColor` and answers "Invalid foreground color" to anything else, even the `#1d1d1d` its
+  own `colors.get` lists for every calendar colour, which Planner sent for its 24 named colours
+  since 2026-12-06 (PR #137). Tried against the live API: `#1d1d1d` → 400, `#000000` → 200.
+- **How:** the named colours are written with `#000000` text (Android and Windows/web); a colour of
+  your own keeps black or white by contrast. A test on each platform checks that every colour goes
+  out with black or white text.
