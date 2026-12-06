@@ -961,8 +961,10 @@ running entries as stopped (Toggl stops them itself).
   taken starts with a tick circle in its project's colour (Wim, 2026-12-06, reversing the earlier
   "beter niet": allowed because it asks first): it opens "Taak voltooien?" over the home screen
   (`CompleteTaskActivity`), Voltooien ticks the task off as in the app ("Taak voltooid" as a short
-  message), Annuleren leaves it. A task its service can't mark done keeps the colour bar; tapping
-  the rest of the row opens the task.
+  message), Annuleren leaves it. Every task row has that same circle at the same place, also a task
+  its service can't mark done (then the circle does nothing of its own and tapping it opens the
+  task, like the status circle in the app's lists; Wim, 2026-12-06: "waarom zien deze taken er niet
+  hetzelfde uit?"). A colour bar is only ever an event's. Tapping the rest of the row opens the task.
   The old Vandaag, Volgende and Timer receivers carry Dag, Nu and Tijd, so placed widgets keep
   working; Planning in twee kolommen and Agenda naast taken were folded into Planning and Agenda
   en taken (placed copies of those two have to be added again).

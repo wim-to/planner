@@ -342,7 +342,7 @@ private fun PlayButton(action: androidx.glance.action.Action, label: String, siz
 /**
  * Timing a task: play (starts it, or opens the app to switch when another timer runs), stop
  * when this task's timer is the one running, nothing when its project has no time tracking.
- * Ticking a task off is the circle at the row's start ([TickOrBar]).
+ * Ticking a task off is the circle at the row's start ([TaskMark]).
  */
 @Composable
 private fun TaskTimer(t: Task, settings: PlannerSettings, run: TimeEntry?) {
@@ -357,28 +357,31 @@ private fun TaskTimer(t: Task, settings: PlannerSettings, run: TimeEntry?) {
 }
 
 /**
- * A task's tick circle in its project's colour (Wim, 2026-12-06: ticking off from a widget, as
- * long as it asks first): opens "Taak voltooien?" over the home screen ([CompleteTaskActivity]).
- * A task its service can't mark done keeps the plain colour bar ([bar]).
+ * A task's mark: the circle in its project's colour, at the row's start, on every task row of
+ * every widget, like the status circle in the app's lists (Wim, 2026-12-06: "waarom zien deze
+ * taken er niet hetzelfde uit?"). A colour bar is an event's, never a task's. When the task's
+ * service can mark it done, the circle opens "Taak voltooien?" over the home screen
+ * ([CompleteTaskActivity]); otherwise the whole row opens the task, as everywhere else.
  */
 @Composable
-private fun TickOrBar(t: Task, color: String?, bar: androidx.compose.ui.unit.Dp, box: androidx.compose.ui.unit.Dp = 32.dp) {
+private fun TaskMark(t: Task, color: String?) {
     val ctx = LocalContext.current
     val app = ctx.applicationContext as PlannerApp
-    if (app.repository.canComplete(t)) {
-        Box(GlanceModifier.size(box).clickable(actionStartActivity(CompleteTaskActivity.intent(ctx, t.id))), contentAlignment = Alignment.Center) {
-            Image(
-                ImageProvider(R.drawable.ic_w_circle),
-                ctx.getString(R.string.task_complete_for, t.title),
-                GlanceModifier.size(box * 5 / 8),
-                colorFilter = ColorFilter.tint(tint(color)),
-            )
-        }
-    } else {
-        Box(GlanceModifier.width(4.dp).height(bar).cornerRadius(2.dp).background(tint(color))) {}
-        Spacer(GlanceModifier.width(8.dp))
+    val tick = app.repository.canComplete(t)
+    val slot = GlanceModifier.width(TASK_MARK_SLOT).height(24.dp)
+    Box(if (tick) slot.clickable(actionStartActivity(CompleteTaskActivity.intent(ctx, t.id))) else slot, contentAlignment = Alignment.CenterStart) {
+        Image(
+            ImageProvider(R.drawable.ic_w_circle),
+            if (tick) ctx.getString(R.string.task_complete_for, t.title) else null,
+            GlanceModifier.size(TASK_MARK),
+            colorFilter = ColorFilter.tint(tint(color)),
+        )
     }
 }
+
+/** The circle of [TaskMark] and the room it takes before the text, the same on every task row. */
+private val TASK_MARK = 14.dp
+private val TASK_MARK_SLOT = 22.dp
 
 /** A task row: project colour, title, project and deadline under it, and its timer button. */
 @Composable
@@ -386,7 +389,7 @@ private fun TaskRow(t: Task, settings: PlannerSettings, run: TimeEntry?) {
     val ctx = LocalContext.current
     val project = settings.project(t.projectId)
     Row(GlanceModifier.fillMaxWidth().padding(vertical = 2.dp).clickable(Widgets.open(ctx, "task:${t.id}")), verticalAlignment = Alignment.CenterVertically) {
-        TickOrBar(t, project?.color, bar = 32.dp)
+        TaskMark(t, project?.color)
         Column(GlanceModifier.defaultWeight()) {
             Text(t.title.ifBlank { ctx.getString(R.string.no_title) }, style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 14.sp), maxLines = 1)
             val sub = listOfNotNull(project?.name?.takeIf { it.isNotBlank() }, Format.value(t.deadlineFull ?: t.deadline).takeIf { it.isNotBlank() }).joinToString(" · ")
@@ -437,14 +440,8 @@ private fun AgendaLine(a: AgendaItem, now: Long, settings: PlannerSettings) {
     val muted = GlanceTheme.colors.onSurfaceVariant
     when (WidgetLine.of(a)) {
         // A task (Wim, 2026-12-04): one small line, its start time first, no "Hele dag".
-        WidgetLine.Kind.TASK -> Row(GlanceModifier.fillMaxWidth().padding(vertical = if (a.task != null) 0.dp else 2.dp).clickable(Widgets.open(ctx, target)), verticalAlignment = Alignment.CenterVertically) {
-            val task = a.task
-            if (task != null) {
-                TickOrBar(task, a.color, bar = 14.dp, box = 24.dp)
-            } else {
-                Box(GlanceModifier.width(4.dp).height(14.dp).cornerRadius(2.dp).background(tint(a.color))) {}
-                Spacer(GlanceModifier.width(8.dp))
-            }
+        WidgetLine.Kind.TASK -> Row(GlanceModifier.fillMaxWidth().clickable(Widgets.open(ctx, target)), verticalAlignment = Alignment.CenterVertically) {
+            a.task?.let { TaskMark(it, a.color) }
             if (!a.allDay) {
                 Text(Format.range(a), style = TextStyle(color = muted, fontSize = 13.sp), maxLines = 1)
                 Spacer(GlanceModifier.width(6.dp))
