@@ -35,6 +35,7 @@ test('projects: bad sources dropped, duplicates dropped, time config cleaned', (
   assert.equal(p.sources.length, 3, 'a Google Tasks source without a list id is dropped');
   assert.equal(p.time.roundingMinutes, 15);
   assert.equal(p.time.descriptionRequired, false);
+  assert.equal('taskRequired' in p.time, false, 'an older document stays as it was');
 });
 
 test('planning and deadline properties are guessed from their names', () => {

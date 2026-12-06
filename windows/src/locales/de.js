@@ -239,6 +239,8 @@ export default {
   'meeting.add': 'Aufgabe verknüpfen',
 
   'timer.noConfig': 'Für dieses Projekt ist keine Zeiterfassung eingerichtet. Richte sie in Einstellungen, Projekte ein.',
+  'timer.taskRequired': 'Dieses Projekt braucht eine verknüpfte Aufgabe.',
+  'timer.taskRequiredField': 'Eine Aufgabe ist erforderlich',
   'timer.switchTitle': 'Timer wechseln?',
   'timer.switchBody': '„{title}“ läuft noch. Dieser Timer wird zuerst gestoppt.',
   'timer.switch': 'Wechseln',
@@ -517,7 +519,7 @@ export default {
   'settings.rounding': 'Runden',
   'settings.noRounding': 'Nicht runden',
   'settings.minutes': '{n} Min.',
-  'settings.descriptionRequired': 'Beschreibung beim Stoppen erforderlich',
+  'settings.descriptionRequired': 'Titel erforderlich',
   'settings.deleteProject': 'Projekt löschen',
   'settings.deleteProjectTitle': '{name} löschen?',
   'settings.deleteProjectBody': 'Das Projekt wird aus Planner entfernt. Deine Aufgaben und Zeiten in Notion, ClickUp, Google Tasks und Toggl bleiben erhalten.',

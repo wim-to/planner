@@ -6,7 +6,7 @@ import { ArrowClockwise20Regular, Delete16Regular, Delete20Regular, ErrorCircle1
 import { LAST_TIME_PROJECT_KEY, useStore } from '../store/useStore.js';
 import { clock, hhmm, parseYMD, sameDay, ymd } from '../lib/dates.js';
 import { DateInput, TimeInput, Field, IconButton, PanelActions, PanelForm, PlaceIcon, SidePanel, fmtDate, fmtTime, useBusy, useDuration, useLocale, useT } from './ui.jsx';
-import { currentRunning, recentList, runningTimers, startAt } from '../lib/timeTracking.js';
+import { currentRunning, recentList, runningTimers, startAt, taskMissing } from '../lib/timeTracking.js';
 import { groupByProject } from '../lib/timeGroups.js';
 import { canTrackTime, timerLinkable } from '../lib/newKinds.js';
 import { filterActive } from '../lib/projectFilter.js';
@@ -663,6 +663,8 @@ export function TimerForm({ onDone, task = null, description, onDescription: set
       const proj = list.find((x) => x.id === pid);
       return { ...v, loaded: true, togglProjectId: pid ? String(pid) : '', billable: !!(proj && proj.billable) };
     });
+  // "Verplicht" next to Relatie naar taak: Starten waits for a linked task of this project.
+  const needTask = !toggl && taskMissing(project && project.time, linked && linked.src === 'notion' ? linked.id : null);
   const submit = (e) => {
     e.preventDefault();
     run(async () => {
@@ -688,10 +690,10 @@ export function TimerForm({ onDone, task = null, description, onDescription: set
             ))}
           </select>
         </Field>
-        {!toggl && (linkable.length > 0 || linked) && (
+        {!toggl && (linkable.length > 0 || linked || needTask) && (
           <Field icon={FIELD_ICON.task} label={t('kind.task')}>
             <select className="input" value={linked ? linked.key : ''} onChange={(e) => pickTask(e.target.value)}>
-              <option value="">{t('toggl.noTask')}</option>
+              <option value="">{t(needTask ? 'timer.taskRequiredField' : 'toggl.noTask')}</option>
               {linked && !linkable.includes(linked) && <option value={linked.key}>{linked.title}</option>}
               {linkable.map((x) => (
                 <option key={x.key} value={x.key}>
@@ -724,7 +726,7 @@ export function TimerForm({ onDone, task = null, description, onDescription: set
         </div>
         {!toggl && <ExtraFields info={info} values={extra} onChange={(name, v) => setExtra((x) => ({ ...x, [name]: v }))} />}
         <PanelActions>
-          <button type="submit" form="timer-form" className="btn primary" disabled={busy || !projectId || (!toggl && !info)} aria-busy={busy || undefined}>
+          <button type="submit" form="timer-form" className="btn primary" disabled={busy || !projectId || (!toggl && (!info || needTask))} aria-busy={busy || undefined}>
             <Play16Filled /> {t('timer.start')}
           </button>
         </PanelActions>

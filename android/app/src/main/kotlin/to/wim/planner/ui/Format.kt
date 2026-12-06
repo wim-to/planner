@@ -203,6 +203,7 @@ object Format {
         Notice.NoSlotCalendar -> res.getString(R.string.notice_no_slot_calendar)
         Notice.TimeNotSetUp -> res.getString(R.string.notice_time_not_set_up)
         Notice.DescriptionRequired -> res.getString(R.string.notice_description_required)
+        Notice.TaskRequired -> res.getString(R.string.notice_task_required)
         Notice.SettingsImported -> res.getString(R.string.notice_imported)
         Notice.ImportFailed -> res.getString(R.string.notice_import_failed)
         is Notice.OfflineSent -> res.getQuantityString(R.plurals.notice_offline_sent, n.count, n.count)

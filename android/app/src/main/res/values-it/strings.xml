@@ -83,6 +83,7 @@
     <string name="field_status">Stato</string>
     <string name="field_people">Persone</string>
     <string name="field_description_required">Serve una descrizione</string>
+    <string name="field_task_required">Un’attività è obbligatoria</string>
     <string name="error_end_before_start">La fine è prima dell’inizio.</string>
     <string name="invitation">Invito</string>
     <string name="rsvp_yes">Sì</string>
@@ -165,6 +166,7 @@
 
     <!-- Notices -->
     <string name="notice_description_required">Questo progetto richiede una descrizione.</string>
+    <string name="notice_task_required">Questo progetto richiede un’attività collegata.</string>
     <string name="notice_event_deleted">Evento eliminato</string>
     <string name="notice_event_saved">Evento salvato</string>
     <string name="notice_event_created">Evento creato</string>
@@ -275,7 +277,7 @@
     <string name="time_running_option">Stato mentre il timer è in corso</string>
     <string name="time_done_option">Stato dopo l’arresto</string>
     <string name="time_task_relation">Relazione con l’attività</string>
-    <string name="time_description_required">Descrizione obbligatoria</string>
+    <string name="time_description_required">Titolo obbligatorio</string>
     <string name="time_rounding">Arrotonda a</string>
     <string name="time_incomplete">Scegli il database, il campo data e il campo stato.</string>
     <string name="theme">Tema</string>

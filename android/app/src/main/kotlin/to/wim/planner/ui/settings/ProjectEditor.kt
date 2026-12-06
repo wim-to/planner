@@ -87,6 +87,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import to.wim.planner.ui.components.ChoiceField
+import to.wim.planner.ui.components.Nested
 import to.wim.planner.ui.components.ColorDot
 import to.wim.planner.ui.components.ConfirmDialog
 import to.wim.planner.ui.components.FullScreenDialog
@@ -349,6 +350,7 @@ private fun TogglConfigEditor(g: TogglConfig, vm: PlannerViewModel, accounts: Li
         )
         val chosen = if (g.scope == scope) g.name ?: g.id?.toString() else null
         val none = stringResource(R.string.none)
+        Nested {
         when (scope) {
             TogglConfig.CLIENT -> ChoiceField(
                 label = stringResource(R.string.toggl_client),
@@ -368,6 +370,7 @@ private fun TogglConfigEditor(g: TogglConfig, vm: PlannerViewModel, accounts: Li
                 enabled = projects != null,
                 contentPadding = CardField,
             )
+        }
         }
         if (failed) {
             Text(stringResource(R.string.load_failed), Modifier.padding(horizontal = 12.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
@@ -469,7 +472,7 @@ private fun NotionSourceRow(src: NotionSource, vm: PlannerViewModel, account: St
             hint?.let { SourceHint(it) }
             val people = sc.people
             if (people.isNotEmpty()) SwitchRow(title = stringResource(R.string.source_mine), checked = src.mine, onChange = { onChange(src.copy(mine = it)) })
-            if (src.mine && people.size > 1) {
+            if (src.mine && people.size > 1) Nested {
                 ChoiceField(
                     label = stringResource(R.string.source_assignee_prop),
                     value = src.assignee?.takeIf { it in people } ?: people.first(),
@@ -593,6 +596,8 @@ private fun TimeConfigEditor(t: TimeConfig, vm: PlannerViewModel, notionConnecte
             IconButton(onClick = onRemove) { Icon(Icons.Outlined.Delete, stringResource(R.string.time_tracking_remove)) }
         },
     ) {
+        // "Titel verplicht" first (Wim, 2026-12-06).
+        SwitchRow(title = stringResource(R.string.time_description_required), checked = t.descriptionRequired, onChange = { onChange(t.copy(descriptionRequired = it)) })
         val sc = schema
         when {
             failed -> LoadFailed(stringResource(R.string.schema_failed), onRetry = { attempt++ }, modifier = Modifier.padding(start = 12.dp, end = 4.dp))
@@ -602,20 +607,29 @@ private fun TimeConfigEditor(t: TimeConfig, vm: PlannerViewModel, notionConnecte
                 val o = TimeFields.options(props)
                 val none = stringResource(R.string.none)
                 @Composable
-                fun field(label: Int, value: String?, list: List<String>, optional: Boolean = false, set: (String) -> Unit) = ChoiceField(
+                fun field(label: Int, value: String?, list: List<String>, optional: Boolean = false, modifier: Modifier = Modifier, set: (String) -> Unit) = ChoiceField(
                     label = stringResource(label),
                     value = value?.ifEmpty { null } ?: none,
                     options = TimeFields.choices(list, value, optional),
                     optionLabel = { it.ifEmpty { none } },
                     onChoose = set,
+                    modifier = modifier,
                     contentPadding = CardField,
                 )
                 field(R.string.time_date_prop, t.date, o.date) { onChange(t.copy(date = it)) }
                 field(R.string.time_status_prop, t.status, o.status) { onChange(TimeFields.withStatus(t, props, it)) }
                 val values = o.statusOptions[t.status].orEmpty()
-                field(R.string.time_running_option, t.running, values) { onChange(t.copy(running = it)) }
-                field(R.string.time_done_option, t.done, values) { onChange(t.copy(done = it)) }
-                field(R.string.time_task_relation, t.taskRelation, o.relation, optional = true) { onChange(t.copy(taskRelation = it.ifEmpty { null })) }
+                Nested {
+                    field(R.string.time_running_option, t.running, values) { onChange(t.copy(running = it)) }
+                    field(R.string.time_done_option, t.done, values) { onChange(t.copy(done = it)) }
+                }
+                // "Verplicht" as on an extra field: a timer only starts with a linked task.
+                Row(Modifier.fillMaxWidth().padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    field(R.string.time_task_relation, t.taskRelation, o.relation, optional = true, modifier = Modifier.weight(1f)) {
+                        onChange(t.copy(taskRelation = it.ifEmpty { null }, taskRequired = t.taskRequired && it.isNotEmpty()))
+                    }
+                    if (t.taskRelation != null) RequiredSwitch(t.taskRequired) { onChange(t.copy(taskRequired = it)) }
+                }
                 ExtraPropsEditor(t, props, vm, onChange)
             }
         }
@@ -627,7 +641,6 @@ private fun TimeConfigEditor(t: TimeConfig, vm: PlannerViewModel, notionConnecte
             { onChange(t.copy(roundingMinutes = it)) },
             contentPadding = CardField,
         )
-        SwitchRow(title = stringResource(R.string.time_description_required), checked = t.descriptionRequired, onChange = { onChange(t.copy(descriptionRequired = it)) })
         if (!t.ready && sc != null) Text(stringResource(R.string.time_incomplete), Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
     }
 }
@@ -662,14 +675,11 @@ private fun ExtraPropsEditor(t: TimeConfig, props: List<TimeFields.Prop>, vm: Pl
                 modifier = Modifier.weight(1f),
                 contentPadding = CardField,
             )
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(stringResource(R.string.extra_required), style = MaterialTheme.typography.labelSmall)
-                Switch(ep.required, onCheckedChange = { v -> update(list.mapIndexed { j, x -> if (j == i) x.copy(required = v) else x }) })
-            }
+            RequiredSwitch(ep.required) { v -> update(list.mapIndexed { j, x -> if (j == i) x.copy(required = v) else x }) }
             IconButton(onClick = { update(list.filterIndexed { j, _ -> j != i }) }) { Icon(Icons.Outlined.Delete, stringResource(R.string.extra_remove, ep.propName)) }
         }
         defs.firstOrNull { it.name == ep.propName }?.let { d ->
-            ExtraDefault(d, ep.defaultValue) { v -> update(list.mapIndexed { j, x -> if (j == i) x.copy(defaultValue = v) else x }) }
+            Nested { ExtraDefault(d, ep.defaultValue) { v -> update(list.mapIndexed { j, x -> if (j == i) x.copy(defaultValue = v) else x }) } }
         }
     }
     val free = choices.filter { c -> list.none { it.propName == c.name } }
@@ -679,6 +689,15 @@ private fun ExtraPropsEditor(t: TimeConfig, props: List<TimeFields.Prop>, vm: Pl
         }
     }
     if (list.isEmpty() && free.isEmpty()) Text(stringResource(R.string.extra_none_available), Modifier.padding(horizontal = 12.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+/** "Verplicht" beside a field of the time database: the linked task or an extra field. */
+@Composable
+private fun RequiredSwitch(checked: Boolean, onChange: (Boolean) -> Unit) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(stringResource(R.string.extra_required), style = MaterialTheme.typography.labelSmall)
+        Switch(checked, onCheckedChange = onChange)
+    }
 }
 
 /** The value a new time entry gets for an extra field (stored as text, as on Windows). */

@@ -239,6 +239,8 @@ export default {
   'meeting.add': 'Vincular tarea',
 
   'timer.noConfig': 'Este proyecto no tiene registro de tiempo. Configúralo en Ajustes, Proyectos.',
+  'timer.taskRequired': 'Este proyecto necesita una tarea vinculada.',
+  'timer.taskRequiredField': 'Una tarea es obligatoria',
   'timer.switchTitle': '¿Cambiar de temporizador?',
   'timer.switchBody': '«{title}» sigue en marcha. Ese temporizador se detiene primero.',
   'timer.switch': 'Cambiar',
@@ -517,7 +519,7 @@ export default {
   'settings.rounding': 'Redondeo',
   'settings.noRounding': 'Sin redondeo',
   'settings.minutes': '{n} min',
-  'settings.descriptionRequired': 'Descripción obligatoria al detener',
+  'settings.descriptionRequired': 'Título obligatorio',
   'settings.deleteProject': 'Eliminar proyecto',
   'settings.deleteProjectTitle': '¿Eliminar {name}?',
   'settings.deleteProjectBody': 'El proyecto se quita de Planner. Tus tareas y tu tiempo en Notion, ClickUp, Google Tasks y Toggl se mantienen.',

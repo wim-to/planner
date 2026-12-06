@@ -86,6 +86,8 @@ sealed interface Notice {
 
     data object DescriptionRequired : Notice
 
+    data object TaskRequired : Notice
+
     data object SettingsImported : Notice
 
     data object ImportFailed : Notice

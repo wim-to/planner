@@ -83,6 +83,7 @@
     <string name="field_status">Status</string>
     <string name="field_people">Personen</string>
     <string name="field_description_required">Eine Beschreibung ist erforderlich</string>
+    <string name="field_task_required">Eine Aufgabe ist erforderlich</string>
     <string name="error_end_before_start">Das Ende liegt vor dem Beginn.</string>
     <string name="invitation">Einladung</string>
     <string name="rsvp_yes">Ja</string>
@@ -165,6 +166,7 @@
 
     <!-- Notices -->
     <string name="notice_description_required">Dieses Projekt braucht eine Beschreibung.</string>
+    <string name="notice_task_required">Dieses Projekt braucht eine verknüpfte Aufgabe.</string>
     <string name="notice_event_deleted">Termin gelöscht</string>
     <string name="notice_event_saved">Termin gespeichert</string>
     <string name="notice_event_created">Termin erstellt</string>
@@ -272,7 +274,7 @@
     <string name="time_running_option">Status während der Timer läuft</string>
     <string name="time_done_option">Status nach dem Stoppen</string>
     <string name="time_task_relation">Verknüpfung zur Aufgabe</string>
-    <string name="time_description_required">Beschreibung erforderlich</string>
+    <string name="time_description_required">Titel erforderlich</string>
     <string name="time_rounding">Runden auf</string>
     <string name="time_incomplete">Wähle die Datenbank, das Datumsfeld und das Statusfeld.</string>
     <string name="theme">Design</string>

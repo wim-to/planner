@@ -896,6 +896,19 @@ fun SettingRow(
     }
 }
 
+/**
+ * Fields that belong to the field above them (a status field's values, an extra field's default):
+ * indented so they read as part of it. Every panel uses this for such fields; the rule test in
+ * DependentFieldsRuleTest checks the project panel.
+ */
+@Composable
+fun Nested(content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(start = NestedIndent), content = content)
+}
+
+/** How far [Nested] fields sit in, the same on Windows and the website (`.nested` in index.css). */
+val NestedIndent = 16.dp
+
 /** A row that is one switch: tapping anywhere on it toggles, and the change applies at once. */
 @Composable
 fun SwitchRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit, subtitle: String? = null, enabled: Boolean = true, leading: (@Composable () -> Unit)? = null) {

@@ -83,6 +83,7 @@
     <string name="field_status">Statut</string>
     <string name="field_people">Personnes</string>
     <string name="field_description_required">Une description est obligatoire</string>
+    <string name="field_task_required">Une tâche est obligatoire</string>
     <string name="error_end_before_start">La fin est avant le début.</string>
     <string name="invitation">Invitation</string>
     <string name="rsvp_yes">Oui</string>
@@ -165,6 +166,7 @@
 
     <!-- Notices -->
     <string name="notice_description_required">Ce projet exige une description.</string>
+    <string name="notice_task_required">Ce projet exige une tâche liée.</string>
     <string name="notice_event_deleted">Événement supprimé</string>
     <string name="notice_event_saved">Événement enregistré</string>
     <string name="notice_event_created">Événement créé</string>
@@ -275,7 +277,7 @@
     <string name="time_running_option">Statut pendant que le minuteur tourne</string>
     <string name="time_done_option">Statut après l’arrêt</string>
     <string name="time_task_relation">Relation avec la tâche</string>
-    <string name="time_description_required">Description obligatoire</string>
+    <string name="time_description_required">Titre obligatoire</string>
     <string name="time_rounding">Arrondir à</string>
     <string name="time_incomplete">Choisissez la base de données, le champ de date et le champ de statut.</string>
     <string name="theme">Thème</string>

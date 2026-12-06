@@ -83,6 +83,7 @@
     <string name="field_status">Status</string>
     <string name="field_people">People</string>
     <string name="field_description_required">A description is required</string>
+    <string name="field_task_required">A task is required</string>
     <string name="error_end_before_start">The end is before the start.</string>
     <string name="invitation">Invitation</string>
     <string name="rsvp_yes">Yes</string>
@@ -165,6 +166,7 @@
 
     <!-- Notices -->
     <string name="notice_description_required">This project needs a description.</string>
+    <string name="notice_task_required">This project needs a linked task.</string>
     <string name="notice_event_deleted">Event deleted</string>
     <string name="notice_event_saved">Event saved</string>
     <string name="notice_event_created">Event created</string>
@@ -272,7 +274,7 @@
     <string name="time_running_option">Status while the timer runs</string>
     <string name="time_done_option">Status after stopping</string>
     <string name="time_task_relation">Task relation</string>
-    <string name="time_description_required">Description required</string>
+    <string name="time_description_required">Title required</string>
     <string name="time_rounding">Round to</string>
     <string name="time_incomplete">Choose the database, the date field and the status field.</string>
     <string name="theme">Theme</string>

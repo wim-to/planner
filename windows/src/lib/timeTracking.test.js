@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { deleteConfirmKeys, startAt, stopAt, detectTimeConfig, editProperties, timeFieldOptions, withStatus, entryFromPage, pickOpdracht, roundEntry, startProperties, stopBlocker, stopProperties, totalsByDay, linkedTasks, entriesOfTask } from './timeTracking.js';
+import { deleteConfirmKeys, startAt, stopAt, detectTimeConfig, editProperties, timeFieldOptions, withStatus, entryFromPage, pickOpdracht, roundEntry, startProperties, stopBlocker, stopProperties, taskMissing, totalsByDay, linkedTasks, entriesOfTask } from './timeTracking.js';
 
 process.env.TZ = 'Europe/Brussels';
 const at = (h, m) => new Date(2026, 10, 28, h, m);
@@ -167,6 +167,16 @@ test('start and edit write the extra values; an edit writes only what is given',
   assert.deepEqual(Object.keys(editProperties(cfg, { extra })), ['Notitie']);
   assert.deepEqual(Object.keys(editProperties(cfg, { description: '', titleStart: at(9, 0) })), ['Naam']);
   assert.equal(editProperties(cfg, { description: '', titleStart: at(9, 0) }).Naam.title[0].text.content, '28/11/2026');
+});
+
+test('a required linked task blocks a start without one', () => {
+  const cfg = { taskRelation: 'Taak', taskRequired: true };
+  assert.equal(taskMissing(cfg, null), true);
+  assert.equal(taskMissing(cfg, ' '), true);
+  assert.equal(taskMissing(cfg, 'page1'), false);
+  assert.equal(taskMissing({ ...cfg, taskRequired: false }, null), false);
+  assert.equal(taskMissing({ ...cfg, taskRelation: null }, null), false);
+  assert.equal(taskMissing(null, null), false);
 });
 
 test('a required extra field blocks the stop after description and opdracht', () => {

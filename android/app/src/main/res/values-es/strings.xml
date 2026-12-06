@@ -83,6 +83,7 @@
     <string name="field_status">Estado</string>
     <string name="field_people">Personas</string>
     <string name="field_description_required">Se necesita una descripción</string>
+    <string name="field_task_required">Una tarea es obligatoria</string>
     <string name="error_end_before_start">El fin es anterior al inicio.</string>
     <string name="invitation">Invitación</string>
     <string name="rsvp_yes">Sí</string>
@@ -165,6 +166,7 @@
 
     <!-- Notices -->
     <string name="notice_description_required">Este proyecto necesita una descripción.</string>
+    <string name="notice_task_required">Este proyecto necesita una tarea vinculada.</string>
     <string name="notice_event_deleted">Evento eliminado</string>
     <string name="notice_event_saved">Evento guardado</string>
     <string name="notice_event_created">Evento creado</string>
@@ -275,7 +277,7 @@
     <string name="time_running_option">Estado mientras el temporizador está en marcha</string>
     <string name="time_done_option">Estado al detener el temporizador</string>
     <string name="time_task_relation">Relación con la tarea</string>
-    <string name="time_description_required">Descripción obligatoria</string>
+    <string name="time_description_required">Título obligatorio</string>
     <string name="time_rounding">Redondear a</string>
     <string name="time_incomplete">Elige la base de datos, el campo de fecha y el campo de estado.</string>
     <string name="theme">Tema</string>

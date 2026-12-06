@@ -42,6 +42,10 @@ that a test can see (end of this page). `docs/design.md` has the rest of the loo
   Klaar, Uitloggen.
 - **No help text** under a field. A line under a field only states a consequence the screen
   can't show (a repeating Google task's planning stays in Google).
+- **A field that belongs to the field above it** is indented under it with the shared `Nested`
+  (Android `Common.kt`, 16 dp; Windows/web `ui.jsx`, `.nested`): the running and stopped values
+  under Statusveld, an extra field's Standaardwaarde, the assignee under "Alleen mijn taken" and
+  Toggl's client or project under its scope.
 - **Empty optional values** show "Geen" or the value they fall back to ("Nu") in the placeholder
   colour, not a hint.
 
@@ -71,8 +75,9 @@ that a test can see (end of this page). `docs/design.md` has the rest of the loo
   in forms; no filled or tonal icon buttons in Taken and Tijd rows; no dividers in forms; no
   `fontSize` / `fontWeight` / `.sp` or `Color(0x…)` outside the theme and shared components; no
   "Bewaren", "Starttijd" or "Eindtijd" in Dutch; every item screen uses `ProjectLine`; no
-  "Ingepland op". `PanelActionsRuleTest` guards the buttons.
+  "Ingepland op". `PanelActionsRuleTest` guards the buttons, `DependentFieldsRuleTest` the
+  indented fields of the project panel.
 - Windows/web `uiRules.test.js`: every `Field` and hand-made field label on an item panel has its
   icon, no title in a labelled field, the shared Dutch words, `ProjectLine` on every item panel and
   a time entry's description as its title. `panelActions.rule.test.js` guards
-  the buttons.
+  the buttons, `nested.rule.test.js` the indented fields of the project panel.
