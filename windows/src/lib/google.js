@@ -3,6 +3,7 @@
 
 import { offsetISO, parseYMD, ymd } from './dates.js';
 import { joinLink } from './commands.js';
+import { CALENDAR_COLORS } from './settings.js';
 
 export const EVENT_TYPES = ['default', 'outOfOffice', 'focusTime', 'fromGmail'];
 
@@ -134,8 +135,25 @@ export function toGoogleRaw(ev) {
   };
 }
 
-/** The calendarList body for a colour: the colour and black or white text on it, whichever reads better. */
+/**
+ * The colour Google Calendar shows for a calendar-list colour. For its 24 own colours the API
+ * still reports the old, paler ones (`backgroundColor`), so those become the colour Google shows;
+ * a colour of your own stays as it is.
+ */
+export function calendarColorFromGoogle(color) {
+  if (typeof color !== 'string') return color;
+  const own = CALENDAR_COLORS.find(([, , , old]) => old.toLowerCase() === color.toLowerCase());
+  return own ? own[1] : color;
+}
+
+/**
+ * The calendarList body for a colour. One of Google's 24 calendar colours is written as that
+ * colour (its `colorId` and the old colour the API knows it by), so Google Calendar shows it under
+ * its own name; any other colour as it is, with black or white text on it, whichever reads better.
+ */
 export function calendarColorBody(color) {
+  const own = CALENDAR_COLORS.find(([, c]) => c.toLowerCase() === String(color).toLowerCase());
+  if (own) return { colorId: own[2], backgroundColor: own[3].toLowerCase(), foregroundColor: '#1d1d1d' };
   const hex = String(color).replace('#', '');
   const [r, g, b] = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
   const light = 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179;
@@ -148,7 +166,7 @@ export function calendarFromGoogle(c) {
   return {
     id: c.id,
     name: c.summaryOverride || c.summary || c.id,
-    color: c.backgroundColor || '#2D7FF9',
+    color: calendarColorFromGoogle(c.backgroundColor) || '#2D7FF9',
     primary: !!c.primary,
     defaultReminders: c.defaultReminders || [],
     accessRole,

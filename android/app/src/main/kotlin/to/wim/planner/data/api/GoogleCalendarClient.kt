@@ -10,6 +10,7 @@ import to.wim.planner.data.model.CalendarInfo
 import to.wim.planner.data.model.Dates
 import to.wim.planner.data.model.Guest
 import to.wim.planner.data.model.Guests
+import to.wim.planner.data.model.SettingsCodec
 import to.wim.planner.data.model.a
 import to.wim.planner.data.model.b
 import to.wim.planner.data.model.i
@@ -244,8 +245,20 @@ class GoogleCalendarClient(private val caller: ServiceCaller, private val base: 
             return JsonObject(m)
         }
 
-        /** Body for a calendar-list colour change; the text colour is black or white, whichever reads better. */
+        /**
+         * Body for a calendar-list colour change. One of Google's 24 calendar colours is written as
+         * that colour (its colorId and the old colour the API knows it by), so Google Calendar shows
+         * it under its own name; any other colour as it is, with black or white text, whichever
+         * reads better (calendarColorBody on Windows).
+         */
         fun colorBody(color: String): JsonObject {
+            SettingsCodec.CALENDAR_COLORS.firstOrNull { it.color.equals(color, true) }?.let { own ->
+                return JsonObject(mapOf(
+                    "colorId" to JsonPrimitive(own.id),
+                    "backgroundColor" to JsonPrimitive(own.old.lowercase()),
+                    "foregroundColor" to JsonPrimitive("#1d1d1d"),
+                ))
+            }
             val hex = color.removePrefix("#").take(6).padEnd(6, '0')
             fun ch(i: Int): Double {
                 val c = (hex.substring(i, i + 2).toIntOrNull(16) ?: 0) / 255.0
@@ -258,12 +271,20 @@ class GoogleCalendarClient(private val caller: ServiceCaller, private val base: 
             ))
         }
 
+        /**
+         * The colour Google Calendar shows for a calendar-list colour: for its 24 own colours the
+         * API still reports the old, paler ones, so those become the colour Google shows; a colour
+         * of your own stays as it is (calendarColorFromGoogle on Windows).
+         */
+        fun calendarColor(color: String?): String? =
+            color?.let { c -> SettingsCodec.CALENDAR_COLORS.firstOrNull { it.old.equals(c, true) }?.color ?: c }
+
         fun parseCalendar(o: JsonObject): CalendarInfo? {
             val id = o.s("id") ?: return null
             return CalendarInfo(
                 id = id,
                 name = o.s("summaryOverride") ?: o.s("summary") ?: id,
-                color = o.s("backgroundColor"),
+                color = calendarColor(o.s("backgroundColor")),
                 accessRole = o.s("accessRole") ?: "reader",
                 primary = o.b("primary") ?: false,
                 defaultReminders = popupMinutes(o.a("defaultReminders")),

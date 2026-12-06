@@ -23,6 +23,37 @@ export const GOOGLE_COLORS = [
   ['grape', '#8E24AA'],
   ['graphite', '#616161'],
 ];
+/**
+ * Google Calendar's 24 calendar colours, in the order of Google's own picker: the name, the colour
+ * Google shows, its `colorId` in the calendar list and the old colour the API still reports for it
+ * (`backgroundColor`). The eleven event colours are among them, with the same colour.
+ */
+export const CALENDAR_COLORS = [
+  ['radicchio', '#AD1457', '21', '#CCA6AC'],
+  ['cherryBlossom', '#D81B60', '22', '#F691B2'],
+  ['tomato', '#D50000', '3', '#F83A22'],
+  ['flamingo', '#E67C73', '2', '#D06B64'],
+  ['tangerine', '#F4511E', '4', '#FA573C'],
+  ['pumpkin', '#EF6C00', '5', '#FF7537'],
+  ['mango', '#F09300', '6', '#FFAD46'],
+  ['banana', '#F6BF26', '12', '#FAD165'],
+  ['citron', '#E4C441', '11', '#FBE983'],
+  ['avocado', '#C0CA33', '10', '#B3DC6C'],
+  ['pistachio', '#7CB342', '9', '#7BD148'],
+  ['sage', '#33B679', '13', '#92E1C0'],
+  ['basil', '#0B8043', '8', '#16A765'],
+  ['eucalyptus', '#009688', '7', '#42D692'],
+  ['peacock', '#039BE5', '14', '#9FE1E7'],
+  ['cobalt', '#4285F4', '15', '#9FC6E7'],
+  ['blueberry', '#3F51B5', '16', '#4986E7'],
+  ['lavender', '#7986CB', '17', '#9A9CFF'],
+  ['wisteria', '#B39DDB', '18', '#B99AFF'],
+  ['amethyst', '#9E69AF', '24', '#A47AE2'],
+  ['grape', '#8E24AA', '23', '#CD74E6'],
+  ['graphite', '#616161', '19', '#C2C2C2'],
+  ['birch', '#A79B8E', '20', '#CABDBF'],
+  ['cocoa', '#795548', '1', '#AC725E'],
+];
 /** The colours new projects get in turn: neighbours differ clearly. */
 export const PROJECT_COLORS = ['#039BE5', '#0B8043', '#F4511E', '#8E24AA', '#D50000', '#3F51B5', '#F6BF26', '#E67C73', '#33B679', '#7986CB', '#616161'];
 

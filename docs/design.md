@@ -237,7 +237,8 @@ switch on Android 12+ (device-only, off by default).
   one in use outlined.
 - A warning that needs an action (notifications or exact alarms not allowed) is a tile in
   errorContainer at the top of its page, with its button.
-- The colour picker's chosen colour carries a check.
+- The colour picker's chosen colour carries a check. A calendar's picker offers Google's 24 calendar
+  colours, a project's Google's 11 event colours; both also take any other colour.
 - Search: a rounded search field; results start with a 40dp tile in the item's colour with a task
   or event icon.
 - Closing a form with changes asks first ("Wijzigingen weggooien?": Weggooien or Verder

@@ -507,6 +507,37 @@ object SettingsCodec {
         "graphite" to "#616161",
     )
 
+    /**
+     * Google Calendar's 24 calendar colours, in the order of Google's own picker (the web app's
+     * CALENDAR_COLORS). The eleven event colours are among them, with the same colour.
+     */
+    val CALENDAR_COLORS = listOf(
+        CalendarColor("radicchio", "#AD1457", "21", "#CCA6AC"),
+        CalendarColor("cherryBlossom", "#D81B60", "22", "#F691B2"),
+        CalendarColor("tomato", "#D50000", "3", "#F83A22"),
+        CalendarColor("flamingo", "#E67C73", "2", "#D06B64"),
+        CalendarColor("tangerine", "#F4511E", "4", "#FA573C"),
+        CalendarColor("pumpkin", "#EF6C00", "5", "#FF7537"),
+        CalendarColor("mango", "#F09300", "6", "#FFAD46"),
+        CalendarColor("banana", "#F6BF26", "12", "#FAD165"),
+        CalendarColor("citron", "#E4C441", "11", "#FBE983"),
+        CalendarColor("avocado", "#C0CA33", "10", "#B3DC6C"),
+        CalendarColor("pistachio", "#7CB342", "9", "#7BD148"),
+        CalendarColor("sage", "#33B679", "13", "#92E1C0"),
+        CalendarColor("basil", "#0B8043", "8", "#16A765"),
+        CalendarColor("eucalyptus", "#009688", "7", "#42D692"),
+        CalendarColor("peacock", "#039BE5", "14", "#9FE1E7"),
+        CalendarColor("cobalt", "#4285F4", "15", "#9FC6E7"),
+        CalendarColor("blueberry", "#3F51B5", "16", "#4986E7"),
+        CalendarColor("lavender", "#7986CB", "17", "#9A9CFF"),
+        CalendarColor("wisteria", "#B39DDB", "18", "#B99AFF"),
+        CalendarColor("amethyst", "#9E69AF", "24", "#A47AE2"),
+        CalendarColor("grape", "#8E24AA", "23", "#CD74E6"),
+        CalendarColor("graphite", "#616161", "19", "#C2C2C2"),
+        CalendarColor("birch", "#A79B8E", "20", "#CABDBF"),
+        CalendarColor("cocoa", "#795548", "1", "#AC725E"),
+    )
+
     /** The colours new projects get in turn, so neighbours differ clearly (web PROJECT_COLORS). */
     val PROJECT_COLORS = listOf("#039BE5", "#0B8043", "#F4511E", "#8E24AA", "#D50000", "#3F51B5", "#F6BF26", "#E67C73", "#33B679", "#7986CB", "#616161")
 
@@ -516,3 +547,9 @@ object SettingsCodec {
     /** The colour the next new project gets, after [count] existing ones. */
     fun nextProjectColor(count: Int): String = PROJECT_COLORS[Math.floorMod(count, PROJECT_COLORS.size)]
 }
+
+/**
+ * One of Google Calendar's calendar colours: its [key] (for the name), the [color] Google shows,
+ * its [id] in the calendar list (`colorId`) and the [old] colour the API still reports for it.
+ */
+data class CalendarColor(val key: String, val color: String, val id: String, val old: String)

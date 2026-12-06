@@ -235,7 +235,7 @@ fun SettingsScreen(
     colorFor?.let { id ->
         val info = calendars.firstOrNull { it.id == id }
         val local = info == null || info.birthdays || DeviceCalendars.isDevice(id)
-        ColorPicker(current = settings.cal[id]?.color ?: info?.color, allowDefault = local, onPick = { color ->
+        ColorPicker(current = settings.cal[id]?.color ?: info?.color, allowDefault = local, calendar = true, onPick = { color ->
             if (color != null && !local) {
                 vm.setCalendarColor(id, color)
             } else {
