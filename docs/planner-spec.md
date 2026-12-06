@@ -516,7 +516,9 @@ running entries as stopped (Toggl stops them itself).
   section above. Taken can be grouped by deadline (the periods above)
   or by project (a block per project in the order of Settings, inside it by deadline). Tijd's
   filter also offers the select, multi-select, status, people and checkbox properties of the Notion
-  time entry pages (not the timer's own status) and, the same as Taken, the status and properties
+  time entry pages; its **Status** is the time entry's own status, with every option of the time
+  database in Notion's order (Lopende, Voltooide, Gefactureerde tijdsregistratie; Wim, 2026-12-06),
+  and, the same as Taken, the status (there called **Taakstatus**) and properties
   of the Notion task each entry is logged on (Wim, 2026-12-04): from the tasks Taken loaded, else
   read from the task page itself (at most 60 pages a time, kept until a refresh). Notion
   **relation** properties are no filters (Wim, 2026-12-05). Tijd's filter starts with the period:

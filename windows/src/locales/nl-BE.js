@@ -399,6 +399,7 @@ export default {
   'filter.reset': 'Wissen',
   'facet.src': 'Bron',
   'facet.status': 'Status',
+  'facet.taskStatus': 'Taakstatus',
   'facet.priority': 'Prioriteit',
   'facet.tags': 'Tags',
   'facet.assignee': 'Toegewezen aan',

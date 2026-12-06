@@ -195,14 +195,14 @@ private fun rangeLabel(r: TaskDateRange): Int = when (r) {
 }
 
 /**
- * The property filters of Taken or Tijd ([Facets]): per facet with two or more values a row of
+ * The property filters of Taken or Tijd ([time]) ([Facets]): per facet with two or more values a row of
  * chips with how many items have each value (the sheet's Wissen clears them).
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun FacetFilters(choices: List<FacetChoice>, filter: Map<String, List<String>>, onChange: (Map<String, List<String>>) -> Unit) {
+fun FacetFilters(choices: List<FacetChoice>, filter: Map<String, List<String>>, onChange: (Map<String, List<String>>) -> Unit, time: Boolean = false) {
     choices.forEach { c ->
-        FilterSection(facetName(c.id)) {
+        FilterSection(facetName(c.id, time)) {
             ChipRow {
                 c.values.forEach { (value, count) ->
                     val selected = value in filter[c.id].orEmpty()
@@ -219,9 +219,11 @@ fun FacetFilters(choices: List<FacetChoice>, filter: Map<String, List<String>>, 
 }
 
 @Composable
-private fun facetName(id: String): String = when (id) {
+private fun facetName(id: String, time: Boolean): String = when (id) {
     Facets.SRC -> stringResource(R.string.facet_src)
-    Facets.STATUS -> stringResource(R.string.facet_status)
+    // On Tijd "Status" is the time entry's own status and the linked task's status is "Taakstatus".
+    Facets.ENTRY_STATUS -> stringResource(R.string.facet_status)
+    Facets.STATUS -> stringResource(if (time) R.string.facet_task_status else R.string.facet_status)
     Facets.PRIORITY -> stringResource(R.string.facet_priority)
     Facets.TAGS -> stringResource(R.string.facet_tags)
     Facets.ASSIGNEE -> stringResource(R.string.facet_assignee)

@@ -151,6 +151,21 @@ class FacetsTest {
     }
 
     @Test
+    fun `Tijd filters on the time entry's own status, every option of the time database`() {
+        val all = listOf("Lopende tijdsregistratie", "Voltooide tijdsregistratie", "Gefactureerde tijdsregistratie")
+        assertEquals(all, Facets.timeStatuses(listOf(all, listOf("Voltooide tijdsregistratie"), emptyList())))
+        val entry = TimeEntry(id = "e", projectId = "p", description = "", start = 0L, end = 1L, taskIds = listOf("T1"), status = "Voltooide tijdsregistratie")
+        val linked = mapOf("t1" to f("src" to "notion", "status" to "In uitvoering"))
+        // The entry's own status is its own facet; the linked task's status stays "status".
+        assertEquals(f("src" to "notion", Facets.ENTRY_STATUS to "Voltooide tijdsregistratie", "status" to "In uitvoering"), Facets.entryFacets(entry, linked = linked))
+        val choices = Facets.choices(listOf(entry), { e: TimeEntry -> Facets.entryFacets(e) }, known = mapOf(Facets.ENTRY_STATUS to all))
+        assertEquals(Facets.ENTRY_STATUS, choices.first().id)
+        assertEquals(all, choices.first().values.map { it.first })
+        assertTrue(Facets.passes(entry, mapOf(Facets.ENTRY_STATUS to listOf("Voltooide tijdsregistratie"))) { e: TimeEntry -> Facets.entryFacets(e) })
+        assertFalse(Facets.passes(entry, mapOf(Facets.ENTRY_STATUS to listOf("Lopende tijdsregistratie"))) { e: TimeEntry -> Facets.entryFacets(e) })
+    }
+
+    @Test
     fun `only the titles not known or asked yet are read, at most 60`() {
         val keys = (1..70).associate { "k$it" to "1" as String? }
         assertEquals(60, Facets.missingTitles(keys, emptySet(), emptySet()).size)

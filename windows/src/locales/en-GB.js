@@ -399,6 +399,7 @@ export default {
   'filter.reset': 'Clear',
   'facet.src': 'Source',
   'facet.status': 'Status',
+  'facet.taskStatus': 'Task status',
   'facet.priority': 'Priority',
   'facet.tags': 'Tags',
   'facet.assignee': 'Assigned to',

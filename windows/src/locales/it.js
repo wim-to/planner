@@ -399,6 +399,7 @@ export default {
   'filter.reset': 'Cancella',
   'facet.src': 'Origine',
   'facet.status': 'Stato',
+  'facet.taskStatus': 'Stato attività',
   'facet.priority': 'Priorità',
   'facet.tags': 'Tag',
   'facet.assignee': 'Assegnato a',

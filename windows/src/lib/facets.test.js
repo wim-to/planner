@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DONE_VALUE, doneChosen, entryFacets, facetChoices, filterOn, linkedMap, missingLinked, normalizeFilter, notionFacets, pageKey, passes, notionStatuses, taskFacets, tasksByProject, toggleValue } from './facets.js';
+import { DONE_VALUE, doneChosen, entryFacets, facetChoices, filterOn, linkedMap, missingLinked, normalizeFilter, notionFacets, pageKey, passes, notionStatuses, taskFacets, timeStatuses, ENTRY_STATUS, tasksByProject, toggleValue } from './facets.js';
 
 const notionTask = {
   src: 'notion',
@@ -116,4 +116,21 @@ test('the status filter offers every Notion status in Notion\'s order, complete 
   const items = [{ src: 'notion', properties: { Status: { type: 'status', status: { name: 'In uitvoering' } } } }];
   const status = facetChoices(items, taskFacets, {}, { status: ['Niet gestart', 'In uitvoering'] }).find((c) => c.id === 'status');
   assert.deepEqual(status.values, [{ value: 'Niet gestart', count: 0 }, { value: 'In uitvoering', count: 1 }]);
+});
+
+test('Tijd filters on the time entry\'s own status, every option of the time database (Wim, 2026-12-06)', () => {
+  const schema = { props: [{ name: 'Status', type: 'status', options: [{ id: 'a', name: 'Lopende tijdsregistratie' }, { id: 'b', name: 'Voltooide tijdsregistratie' }, { id: 'c', name: 'Gefactureerde tijdsregistratie' }], groups: [] }] };
+  const projects = [{ id: 'p', time: { db: 't1', status: 'Status' } }, { id: 'q', time: null }];
+  const all = ['Lopende tijdsregistratie', 'Voltooide tijdsregistratie', 'Gefactureerde tijdsregistratie'];
+  assert.deepEqual(timeStatuses(projects, { t1: schema }), all);
+  assert.deepEqual(timeStatuses(projects, {}), []);
+  // The entry's own status is its own facet; the linked task's status stays 'status'.
+  const entry = { source: 'notion', status: 'Voltooide tijdsregistratie', taskIds: ['T1'] };
+  const facets = entryFacets(entry, { t1: [['src', 'notion'], ['status', 'In uitvoering']] });
+  assert.deepEqual(facets, [['src', 'notion'], [ENTRY_STATUS, 'Voltooide tijdsregistratie'], ['status', 'In uitvoering']]);
+  const choices = facetChoices([entry], (e) => entryFacets(e), {}, { [ENTRY_STATUS]: all });
+  assert.equal(choices[0].id, ENTRY_STATUS);
+  assert.deepEqual(choices.find((c) => c.id === ENTRY_STATUS).values.map((v) => v.value), all);
+  assert.ok(passes(entry, { [ENTRY_STATUS]: ['Voltooide tijdsregistratie'] }, (e) => entryFacets(e)));
+  assert.ok(!passes(entry, { [ENTRY_STATUS]: ['Lopende tijdsregistratie'] }, (e) => entryFacets(e)));
 });

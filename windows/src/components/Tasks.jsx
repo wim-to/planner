@@ -84,6 +84,8 @@ import {
     passes,
     notionStatuses,
     taskFacets,
+    timeStatuses,
+    ENTRY_STATUS,
     tasksByProject,
     toggleValue,
 } from "../lib/facets.js";
@@ -795,10 +797,15 @@ function FacetFilters({ tab }) {
                 .loadPeople(acct)
                 .catch(() => {});
     }, [unnamedAccts]);
+    // On Tijd "Status" is the time entry's own status and the linked task's status is "Taakstatus".
     const name = (id) =>
         id.startsWith("prop:")
             ? id.slice(id.indexOf(":") + 1)
-            : t(`facet.${id}`);
+            : id === ENTRY_STATUS
+              ? t("facet.status")
+              : time && id === "status"
+                ? t("facet.taskStatus")
+                : t(`facet.${id}`);
     const show = (id, v) =>
         id === "src"
               ? t(`service.${v}`)
@@ -814,8 +821,14 @@ function FacetFilters({ tab }) {
         () => notionStatuses(projects, schemas),
         [projects, schemas],
     );
+    // Tijd: every status of the time databases too (Wim, 2026-12-06).
+    const entryStatuses = useMemo(
+        () => (time ? timeStatuses(projects, schemas) : []),
+        [time, projects, schemas],
+    );
     const choices = facetChoices(items, facetsOf, filter, {
         status: statuses,
+        [ENTRY_STATUS]: entryStatuses,
     });
     if (!choices.length) return null;
     const key = time ? "timeFilter" : "tasksFilter";

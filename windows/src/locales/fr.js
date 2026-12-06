@@ -399,6 +399,7 @@ export default {
   'filter.reset': 'Effacer',
   'facet.src': 'Source',
   'facet.status': 'Statut',
+  'facet.taskStatus': 'Statut de la tâche',
   'facet.priority': 'Priorité',
   'facet.tags': 'Étiquettes',
   'facet.assignee': 'Attribué à',

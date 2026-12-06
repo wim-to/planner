@@ -58,8 +58,9 @@ test('a running page made by any app is read as running', () => {
   assert.equal(e.running, true);
   assert.equal(e.description, 'Mail');
   assert.deepEqual(e.taskIds, ['t']);
-  // The timer's own status is no filter value.
+  // Its own status is kept apart (Tijd's "Status" filter), not among the property facets.
   assert.equal(e.facets.some(([id]) => id === 'status'), false);
+  assert.equal(e.status, 'Lopend');
 });
 
 test('a time entry carries its page properties as filter values', () => {

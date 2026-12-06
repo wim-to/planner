@@ -83,6 +83,8 @@ class TimeTrackingTest {
         ).jsonObject
         val e = TimeTracking.parseEntry(page, cfg, "p1", zone)!!
         assertEquals(listOf(Facet("prop:Soort", "Overleg"), Facet("prop:Tags", "A"), Facet("prop:Tags", "B")), e.facets)
+        // Its own status is kept apart: Tijd's "Status" filter.
+        assertEquals("Klaar", e.status)
     }
 
     @Test

@@ -172,12 +172,14 @@ export function entryFromPage(page, cfg, projectId) {
     start,
     end: date?.end ? notionMoment(date.end) : null,
     running: statusName === cfg.running && !!date?.start,
+    // Its own status: a filter on Tijd (Wim, 2026-12-06).
+    status: statusName,
     taskIds: ids(cfg.taskRelation),
     opdrachtIds: ids(cfg.opdracht),
     extraValues: extraValuesFromPage(page, cfg.extraProps),
     // The names the page carries for its people (an extra field of type people shows them).
     people: pagePeople(p),
-    // Filter values of the page's other properties (Tijd's filter); the timer's own status is no filter.
+    // Filter values of the page's other properties (Tijd's filter); its own status is `status` above.
     facets: notionFacets(p, [cfg.status, cfg.running, cfg.done].filter(Boolean)),
   };
 }

@@ -399,6 +399,7 @@ export default {
   'filter.reset': 'Borrar',
   'facet.src': 'Origen',
   'facet.status': 'Estado',
+  'facet.taskStatus': 'Estado de la tarea',
   'facet.priority': 'Prioridad',
   'facet.tags': 'Etiquetas',
   'facet.assignee': 'Asignado a',
