@@ -257,7 +257,13 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         viewModelScope.launch {
+            var zoneId = zone.id
             while (isActive) {
+                // Travelling: all-day events follow the new time zone at once (ClockReceiver does the rest).
+                if (zone.id != zoneId) {
+                    zoneId = zone.id
+                    repo.followZone()
+                }
                 _now.value = System.currentTimeMillis()
                 _minute.value = minuteOf(_now.value)
                 delay(if (repo.runningEntry() != null) 1000 else 30_000)

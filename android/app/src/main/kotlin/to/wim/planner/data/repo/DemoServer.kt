@@ -10,6 +10,7 @@ import to.wim.planner.data.model.Person
 import to.wim.planner.data.model.Task
 import to.wim.planner.data.model.TaskProps
 import to.wim.planner.data.model.TimeEntry
+import java.time.ZoneId
 
 /**
  * Demo mode for the emulator tests (docs/testing.md, "Emulator tests"). Only a debug build can
@@ -39,13 +40,16 @@ class DemoServer(
 ) {
     /** The events, tasks and time entries a load of [from, to) gets. */
     fun load(from: Long, to: Long): Triple<List<CalEvent>, List<Task>, List<TimeEntry>> = Triple(
-        data.events.filter { it.end > from && it.start < to },
+        events().filter { it.end > from && it.start < to },
         data.tasks,
         data.entries.filter { it.running || it.start in from until to },
     )
 
     /** The events of the coming days ([from, to)), for the widgets. */
-    fun ahead(from: Long, to: Long): List<CalEvent> = data.events.filter { it.end > from && it.start < to }
+    fun ahead(from: Long, to: Long): List<CalEvent> = events().filter { it.end > from && it.start < to }
+
+    /** The events as Google gives them: all-day events at midnight in the phone's zone of now ([PlannerData.zone]: the seed's zone). */
+    private fun events(): List<CalEvent> = PlannerRepository.placedIn(data, ZoneId.systemDefault()).events
 
     /** The people tasks can be assigned to (Notion users, ClickUp list members). */
     fun people(): List<Person> = data.tasks.flatMap { it.people }.distinct()

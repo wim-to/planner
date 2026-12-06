@@ -99,6 +99,7 @@ import to.wim.planner.data.model.ExtraDef
 import to.wim.planner.data.model.NewKinds
 import to.wim.planner.data.model.NotionProps
 import to.wim.planner.data.model.ExtraFields
+import to.wim.planner.data.model.AllDayZone
 import to.wim.planner.data.model.TimeConfig
 import to.wim.planner.data.model.TimeEntry
 import to.wim.planner.data.model.TimeFields
@@ -158,6 +159,8 @@ data class PlannerData(
     val onlineAt: Long? = null,
     /** Google Tasks times as read last while connected, so the next start has Google's times at once. */
     val gtt: GttCache? = null,
+    /** The time zone the all-day events were placed in ([AllDayZone]); null in a copy from before. */
+    val zone: String? = null,
 ) {
     /** The app's events plus the coming days outside its range (widgets, reminders). */
     val eventsAhead: List<CalEvent> get() = Agenda.withAhead(events, rangeFrom, rangeTo, ahead)
@@ -440,7 +443,8 @@ class PlannerRepository(
         _planning.value = PlanningDoc.decode(planningSync.current())
         cache?.read()?.let { text ->
             runCatching { PlannerJson.decodeFromString(PlannerData.serializer(), text) }.getOrNull()?.let { d ->
-                setData(d, initial = false)
+                // A copy saved in another time zone: all-day events back on their own dates.
+                setData(placedIn(d, zone()), initial = false)
                 // Google's times as read last: the first frames show Google tasks with their time;
                 // gttAt stays 0, so the first refresh reads them again.
                 d.gtt?.let { setGtaskTimes(GttState(connected = true, email = it.email, tasks = it.tasks)) }
@@ -537,8 +541,9 @@ class PlannerRepository(
         // Changes made offline first, so what is loaded has them.
         flushOutbox()
         val errors = HashMap<String, LoadError>()
-        val old = _state.value.data
         val z = zone()
+        // What stays from before (outside this range) placed in the same zone as what is loaded.
+        val old = placedIn(_state.value.data, z)
         val (calendars, phone) = loadCalendars(old, errors)
         val email = calendars.firstOrNull { it.primary && it.acct == Accounts.MAIN }?.id ?: old.email
         // Not after a sign-out: the address is the old account's, the sign-in may be the next one's.
@@ -589,6 +594,7 @@ class PlannerRepository(
                 togglProjects = togglLoad.projects,
                 onlineAt = if (errors.values.none { it.offline }) clock() else old.onlineAt,
                 gtt = _state.value.data.gtt,
+                zone = z.id,
             )
             if (session == sessions) {
                 if (writes == 0) setData(withEdits(data, editSeq), initial = false)
@@ -670,6 +676,7 @@ class PlannerRepository(
         if (!accounts.isConnected(Service.GOOGLE)) return@withLock
         val session = sessions
         flushOutbox()
+        followZone()
         val old = _state.value.data
         if (maxAgeMs > 0 && clock() - old.aheadAt < maxAgeMs) return@withLock
         val editSeq = eventEdits.seq
@@ -1094,7 +1101,20 @@ class PlannerRepository(
         _state.update { st -> st.copy(data = st.data.copy(activeTimerId = entry.id)) }
     }
 
+    /**
+     * The phone's time zone changed (travelling): all-day events move to midnight of their own
+     * dates in the new zone. Timed events need nothing: they are moments, shown in the phone's zone.
+     */
+    fun followZone() {
+        _state.update { st ->
+            val data = placedIn(st.data, zone())
+            if (data === st.data) st else st.copy(data = data, membership = membershipOf(data))
+        }
+    }
+
     private fun setData(data: PlannerData, initial: Boolean) {
+        // Loads are placed in the phone's zone of now; a copy from the cache was placed before (start).
+        if (data.zone == null) return setData(data.copy(zone = zone().id), initial)
         _state.update { it.copy(data = data, initial = initial && it.initial, membership = membershipOf(data), toggl = togglOf(data)) }
     }
 
@@ -2764,6 +2784,16 @@ class PlannerRepository(
     }
 
     companion object {
+        /**
+         * [d] with its all-day events placed in [to] (from the zone they were placed in), stamped
+         * with [to]. A copy without a zone (from before) is taken as placed in [to].
+         */
+        fun placedIn(d: PlannerData, to: ZoneId): PlannerData {
+            if (d.zone == to.id) return d
+            val from = AllDayZone.zoneOf(d.zone) ?: return d.copy(zone = to.id)
+            return d.copy(events = AllDayZone.events(d.events, from, to), ahead = AllDayZone.events(d.ahead, from, to), zone = to.id)
+        }
+
         const val DEBOUNCE_MS = 1000L
 
         /** [LoadError.detail] of an account that has to sign in again. */
