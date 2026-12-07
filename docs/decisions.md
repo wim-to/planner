@@ -1841,3 +1841,13 @@ published there, and the Windows app now looks for updates there (`build.publish
 `windows/package.json`). Apps installed before this change still ask `wimvdon/planner`; GitHub
 redirects the old name to the new one, so they keep updating and pick up the new address with
 their next update. The older entries above keep the old name as it was then.
+
+## 2026-12-07: Wear OS day and date complications as Google's
+
+Wim asked for the watch's day and date complications to look and behave like the ones Google bundles
+with Wear OS (Calendar's Date, Day of week and Day and date). Planner now offers the same three, short
+text only and without an icon, so they fit the same slots: Date shows the short month in capitals over
+the day of the month, Day of week the short weekday in capitals, Day and date the weekday with the day
+("Mon 7"). The watch face draws them from its own clock (no updates). Date keeps its long form from
+#169 so faces already set up with it keep working. Google's patterns are not published; they were
+matched from how the watch shows them. Google Calendar's calendar icon complication is not copied.
