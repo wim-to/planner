@@ -27,8 +27,10 @@
     <string name="more">Meer</string>
     <string name="tile_next">Volgende afspraak</string>
     <string name="complication_date">Datum</string>
-    <string name="complication_day_of_week">Weekdag</string>
+    <string name="complication_day_of_week">Dag van de week</string>
     <string name="complication_day_and_date">Dag en datum</string>
+    <string name="complication_day_and_month">Dag en maand</string>
+    <string name="complication_time_and_date">Tijd en datum</string>
     <string name="tile_tasks">Taken voor vandaag</string>
     <string name="channel_timer">Timer</string>
     <string name="group_late">Te laat</string>

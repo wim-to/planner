@@ -1874,3 +1874,12 @@ every second with the screen off (now it pauses until the screen comes on); and 
 all widgets, rescheduled all reminders and rebuilt the watch's snapshot two or three times, once for
 each loading or error flag (now only when the loaded data or the settings change). The 15-minute
 refresh, the one-minute refresh in front and the push messages stay as they were.
+
+## 2026-12-07: Wear OS day and date complications: Google's full set and icons
+
+After trying the first version, Wim sent screenshots of Wear OS's own date complications. Planner now
+offers the same five under the same names (Date, Day of week, Day and date, Day and month, Time and
+date), each with Wear OS's icon in the picker and above the text on the face: Material's empty
+calendar page ("calendar_today"), and a clock ("access_time_filled") for Time and date. The text is in
+capitals as on Google's faces ("MA" over "7 DEC"). Time and date reads the watch's 12/24 hour setting when the
+face asks for the data.
