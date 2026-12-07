@@ -2,6 +2,7 @@ package to.wim.planner.wear.complications
 
 import android.content.Context
 import android.graphics.drawable.Icon
+import android.text.format.DateFormat
 import androidx.wear.watchface.complications.data.ComplicationData
 import androidx.wear.watchface.complications.data.ComplicationText
 import androidx.wear.watchface.complications.data.ComplicationType
@@ -111,45 +112,65 @@ class TasksComplication : SuspendingComplicationDataSourceService() {
 }
 
 /**
- * Today's date, built like the day and date complications Google puts on every Wear OS watch (its
- * Calendar app's Date, Day of week and Day and date; Wim, 2026-12-07): short text only, no icon, so
- * they fit the same slots as Google's. The watch face draws the text from its own clock, so they turn
- * over at midnight without an update. A tap opens Planner's calendar. [short] and [title] are
- * SimpleDateFormat patterns from [WatchView]; [upper] writes them in capitals as Google does.
+ * Today's date, built like the day and date complications Wear OS puts on every watch (Date, Day and
+ * date, Day and month, Day of week, Time and date; Wim, 2026-12-07): short text with Wear OS's own
+ * calendar icon (a clock for Time and date) above it, in capitals as Google writes them. The watch face
+ * draws the text from its own clock, so they turn over at midnight without an update. A tap opens
+ * Planner's calendar. [text] and [title] are SimpleDateFormat patterns from [WatchView].
  */
-abstract class DayComplication(
-    private val short: String,
-    private val title: String?,
-    private val upper: Boolean,
-    private val code: Int,
-) : SuspendingComplicationDataSourceService() {
+abstract class DayComplication(private val code: Int, private val icon: Int = R.drawable.ic_w_calendar) :
+    SuspendingComplicationDataSourceService() {
+    /** The big line, and the small one under it (none: null). */
+    abstract fun text(): String
+    open fun title(): String? = null
+
     override suspend fun onComplicationRequest(request: ComplicationRequest): ComplicationData? = data(request.complicationType)
 
     override fun getPreviewData(type: ComplicationType): ComplicationData? = data(type)
 
-    private fun clock(pattern: String, caps: Boolean = false): ComplicationText = TimeFormatComplicationText.Builder(pattern)
+    private fun clock(pattern: String, caps: Boolean = true): ComplicationText = TimeFormatComplicationText.Builder(pattern)
         .apply { if (caps) setStyle(TimeFormatStyle.UPPER_CASE) }.build()
 
     private fun data(type: ComplicationType): ComplicationData {
         val tap = Surfaces.open(this, MainActivity.SCREEN_CALENDAR, code = code)
         // What a screen reader says: the whole date, whatever the slot shows.
-        val description = clock(WatchView.DATE_LONG)
+        val description = clock(WatchView.DATE_LONG, caps = false)
         return when (type) {
-            ComplicationType.SHORT_TEXT -> ShortTextComplicationData.Builder(clock(short, upper), description)
-                .apply { title?.let { setTitle(clock(it, upper)) } }.setTapAction(tap).build()
+            ComplicationType.SHORT_TEXT -> ShortTextComplicationData.Builder(clock(text()), description)
+                .apply { title()?.let { setTitle(clock(it)) } }
+                .setMonochromaticImage(image(icon)).setTapAction(tap).build()
             // Only Date had a long form before (#169); it stays so faces set up with it keep working.
             ComplicationType.LONG_TEXT -> LongTextComplicationData.Builder(description, description)
-                .setMonochromaticImage(image(R.drawable.ic_notify_event)).setTapAction(tap).build()
+                .setMonochromaticImage(image(icon)).setTapAction(tap).build()
             else -> NoDataComplicationData()
         }
     }
 }
 
-/** Date: the day of the month under the short month ("DEC" over "7"); long, the date written out. */
-class DateComplication : DayComplication(WatchView.DATE_DAY, WatchView.DATE_MONTH, upper = true, code = 13)
+/** Date: the day of the month over the short month ("7" / "DEC"). */
+class DateComplication : DayComplication(code = 13) {
+    override fun text() = WatchView.DATE_DAY
+    override fun title() = WatchView.DATE_MONTH
+}
 
-/** Day of week: the short weekday ("MON"). */
-class DayOfWeekComplication : DayComplication(WatchView.DATE_WEEKDAY, null, upper = true, code = 14)
+/** Day of week: the short weekday ("MA"). */
+class DayOfWeekComplication : DayComplication(code = 14) {
+    override fun text() = WatchView.DATE_WEEKDAY
+}
 
-/** Day and date: the short weekday and the day of the month ("Mon 7"). */
-class DayAndDateComplication : DayComplication(WatchView.DATE_DAY_AND_DATE, null, upper = false, code = 15)
+/** Day and date: the short weekday and the day of the month ("MA 7"). */
+class DayAndDateComplication : DayComplication(code = 15) {
+    override fun text() = WatchView.DATE_DAY_AND_DATE
+}
+
+/** Day and month: the short weekday over the day and short month ("MA" / "7 DEC"), as on Google's faces. */
+class DayAndMonthComplication : DayComplication(code = 16) {
+    override fun text() = WatchView.DATE_WEEKDAY
+    override fun title() = WatchView.DATE_DAY_MONTH
+}
+
+/** Time and date: the time in the watch's 12 or 24 hour clock over the weekday and day ("10:09" / "MA 7"). */
+class TimeAndDateComplication : DayComplication(code = 17, icon = R.drawable.ic_w_clock) {
+    override fun text() = WatchView.timePattern(DateFormat.is24HourFormat(this))
+    override fun title() = WatchView.DATE_DAY_AND_DATE
+}

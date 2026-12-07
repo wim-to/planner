@@ -31,6 +31,8 @@
     <string name="complication_date">Date</string>
     <string name="complication_day_of_week">Day of week</string>
     <string name="complication_day_and_date">Day and date</string>
+    <string name="complication_day_and_month">Day and month</string>
+    <string name="complication_time_and_date">Time and date</string>
     <string name="tile_tasks">Due today</string>
     <string name="channel_timer">Timer</string>
     <string name="group_late">Overdue</string>

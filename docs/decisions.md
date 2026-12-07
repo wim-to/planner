@@ -1864,3 +1864,12 @@ the day of the month, Day of week the short weekday in capitals, Day and date th
 ("Mon 7"). The watch face draws them from its own clock (no updates). Date keeps its long form from
 #169 so faces already set up with it keep working. Google's patterns are not published; they were
 matched from how the watch shows them. Google Calendar's calendar icon complication is not copied.
+
+## 2026-12-07: Wear OS day and date complications: Google's full set and icons
+
+After trying the first version, Wim sent screenshots of Wear OS's own date complications. Planner now
+offers the same five under the same names (Date, Day of week, Day and date, Day and month, Time and
+date), each with Wear OS's icon in the picker and above the text on the face: Material's empty
+calendar page ("calendar_today"), and a clock ("access_time_filled") for Time and date. The text is in
+capitals as on Google's faces ("MA" over "7 DEC"). Time and date reads the watch's 12/24 hour setting when the
+face asks for the data.
