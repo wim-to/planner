@@ -464,7 +464,7 @@ private fun AgendaLine(a: AgendaItem, now: Long, settings: PlannerSettings) {
     val muted = GlanceTheme.colors.onSurfaceVariant
     when (WidgetLine.of(a)) {
         // A task (Wim, 2026-12-04): one small line, its start time first, no "Hele dag".
-        WidgetLine.Kind.TASK -> Row(GlanceModifier.fillMaxWidth().clickable(Widgets.open(ctx, target)), verticalAlignment = Alignment.CenterVertically) {
+        WidgetLine.Kind.TASK -> Row(GlanceModifier.fillMaxWidth().clickable(Widgets.open(ctx, target)).padding(start = LINE_INSET), verticalAlignment = Alignment.CenterVertically) {
             if (a.task != null) TaskMark(a.color)
             if (!a.allDay) {
                 Text(Format.range(a), style = TextStyle(color = muted, fontSize = 13.sp), maxLines = 1)
@@ -472,7 +472,7 @@ private fun AgendaLine(a: AgendaItem, now: Long, settings: PlannerSettings) {
             }
             Text(title, GlanceModifier.defaultWeight(), style = TextStyle(color = faded, fontSize = 13.sp), maxLines = 1)
         }
-        WidgetLine.Kind.ALL_DAY -> Row(GlanceModifier.fillMaxWidth().padding(vertical = 3.dp).clickable(Widgets.open(ctx, target)), verticalAlignment = Alignment.Top) {
+        WidgetLine.Kind.ALL_DAY -> Row(GlanceModifier.fillMaxWidth().padding(vertical = 3.dp).clickable(Widgets.open(ctx, target)).padding(start = LINE_INSET), verticalAlignment = Alignment.Top) {
             Box(GlanceModifier.width(4.dp).height(18.dp).cornerRadius(2.dp).background(tint(a.color))) {}
             Spacer(GlanceModifier.width(8.dp))
             Column(GlanceModifier.defaultWeight()) {
@@ -487,7 +487,7 @@ private fun AgendaLine(a: AgendaItem, now: Long, settings: PlannerSettings) {
             val base = GlanceModifier.fillMaxWidth().clickable(Widgets.open(ctx, target))
             val outer = if (ongoing) base.padding(vertical = 2.dp) else base.padding(vertical = 3.dp)
             Column(outer) {
-                val inner = if (ongoing) GlanceModifier.fillMaxWidth().cornerRadius(14.dp).background(GlanceTheme.colors.secondaryContainer).padding(horizontal = 8.dp, vertical = 4.dp) else GlanceModifier.fillMaxWidth()
+                val inner = if (ongoing) GlanceModifier.fillMaxWidth().cornerRadius(14.dp).background(GlanceTheme.colors.secondaryContainer).padding(horizontal = LINE_INSET, vertical = 4.dp) else GlanceModifier.fillMaxWidth().padding(start = LINE_INSET)
                 Row(inner, verticalAlignment = Alignment.Top) {
                     Box(GlanceModifier.width(4.dp).height(32.dp).cornerRadius(2.dp).background(tint(a.color))) {}
                     Spacer(GlanceModifier.width(8.dp))
@@ -523,6 +523,12 @@ private fun AgendaLine(a: AgendaItem, now: Long, settings: PlannerSettings) {
         }
     }
 }
+
+/**
+ * Every agenda line starts this far in, the inside padding of the "Nu" card, so the colour bar of
+ * the event going on now lines up with the bars above and under it (Wim, 2026-12-07).
+ */
+private val LINE_INSET = 8.dp
 
 /** The tasks in a time slot or meeting, a small line each with their project's dot. */
 @Composable
