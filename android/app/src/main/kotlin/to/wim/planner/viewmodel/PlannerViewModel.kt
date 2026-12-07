@@ -61,6 +61,7 @@ import to.wim.planner.data.model.TimePeriods
 import to.wim.planner.data.repo.DeviceKeys
 import to.wim.planner.data.repo.LoadError
 import to.wim.planner.data.repo.Notice
+import to.wim.planner.data.repo.PeriodLoad
 import to.wim.planner.data.repo.PlannerState
 import java.time.LocalDate
 import java.time.ZoneId
@@ -215,6 +216,22 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     private var pollJob: Job? = null
     private var pausedAt: Long? = null
     private var refreshJob: Job? = null
+    private val refreshCount = RefreshShown()
+    private val _refreshShown = MutableStateFlow(false)
+
+    /** The pull-to-refresh indicator: only for a pull and the load when the app opens (#174). */
+    val refreshShown: StateFlow<Boolean> = _refreshShown.asStateFlow()
+
+    /** Runs [block] with the refresh indicator shown. */
+    private suspend fun <T> shown(block: suspend () -> T): T {
+        refreshCount.start()
+        _refreshShown.value = true
+        try {
+            return block()
+        } finally {
+            _refreshShown.value = refreshCount.end()
+        }
+    }
 
     init {
         viewModelScope.launch {
@@ -239,7 +256,9 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
             if (accounts.isConnected(Service.GOOGLE)) {
                 repo.syncDocs()
                 if (repo.settings.value.projects.isNotEmpty()) markOnboarded()
-                reload(fresh = true)
+                // The first load when the app opens shows the refresh indicator (#174).
+                refreshJob?.cancel()
+                refreshJob = viewModelScope.launch { shown { reloadNow(fresh = true) } }
             }
         }
         viewModelScope.launch { repo.notices.collect { _notices.emit(it) } }
@@ -367,9 +386,11 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun pullToRefresh() {
         viewModelScope.launch {
-            repo.syncDocs()
-            // Vernieuwen also asks Toggl at once (not twice within a minute).
-            reloadNow(manual = true)
+            shown {
+                repo.syncDocs()
+                // Vernieuwen also asks Toggl at once (not twice within a minute).
+                reloadNow(manual = true)
+            }
         }
     }
 
@@ -486,7 +507,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
      * Loads the Tijd tab's entries: every Notion time database and Toggl Track account, for the
      * chosen period. A failed project keeps what it showed; Toggl's limits are respected.
      */
-    fun loadTimeBoard(force: Boolean = false) {
+    fun loadTimeBoard(force: Boolean = false, pulled: Boolean = false) {
         val (from, to) = timeRange()
         val old = _timeBoard.value
         val same = old.from == from && old.to == to
@@ -494,7 +515,8 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         _timeBoard.value = if (same) old.copy(loading = true, linked = fetched) else TimeBoard(from, to, loading = true, linked = fetched)
         timeBoardJob?.cancel()
         timeBoardJob = viewModelScope.launch {
-            val r = repo.loadPeriod(from, to, if (same) old.entries else emptyList(), force)
+            val load: suspend () -> PeriodLoad = { repo.loadPeriod(from, to, if (same) old.entries else emptyList(), force) }
+            val r = if (pulled) shown(load) else load()
             _timeBoard.value = TimeBoard(from, to, r.entries, false, r.errors, fetched)
             // The tasks these entries are logged on that Taken has not loaded, for Tijd's filter.
             val more = repo.linkedTaskFacets(r.entries + state.value.data.entries, Facets.linkedMap(state.value.data.tasks, fetched))

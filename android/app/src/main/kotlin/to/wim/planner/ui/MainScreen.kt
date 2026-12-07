@@ -277,6 +277,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     val res = LocalResources.current
     val settings by vm.settings.collectAsState()
     val state by vm.state.collectAsState()
+    val refreshShown by vm.refreshShown.collectAsState()
     val view by vm.view.collectAsState()
     // The minute, not the running timer's seconds: only the timer's own clock redraws every second.
     val now by vm.minute.collectAsState()
@@ -570,7 +571,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                         )
                     }
                     Errors(model, onSignIn, onRetry = vm::pullToRefresh)
-                    RefreshBox(isRefreshing = state.loading && !state.initial, onRefresh = vm::pullToRefresh, modifier = Modifier.weight(1f)) {
+                    RefreshBox(isRefreshing = refreshShown && !state.initial, onRefresh = vm::pullToRefresh, modifier = Modifier.weight(1f)) {
                         when (view.view) {
                             CalView.MONTH -> PeriodSwipe(enabled = !drag.dragging, onStep = vm::step, modifier = Modifier.fillMaxSize()) {
                                 MonthView(days, view.anchor, model, drag, onOpenDay = vm::openDay, modifier = Modifier.fillMaxSize())
@@ -618,7 +619,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             // The Taken tab: the task list over the whole screen, with its own filter (top bar) and new task ("+").
             val tasksTab: @Composable (Modifier) -> Unit = { mod ->
                 Column(mod) {
-                    RefreshBox(isRefreshing = state.loading && !state.initial, onRefresh = vm::pullToRefresh, modifier = Modifier.weight(1f)) {
+                    RefreshBox(isRefreshing = refreshShown && !state.initial, onRefresh = vm::pullToRefresh, modifier = Modifier.weight(1f)) {
                         TasksPanel(
                             model, drag, openTask, play, onSetup = { showSettings = true }, onRetry = vm::reload,
                             filter = view.tasksPanelFilter, group = view.tasksGroup,
@@ -641,8 +642,8 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 Column(mod) {
                     val board by vm.timeBoard.collectAsState()
                     RefreshBox(
-                        isRefreshing = board.loading && board.entries.isNotEmpty(),
-                        onRefresh = { vm.pullToRefresh(); vm.loadTimeBoard(force = true) },
+                        isRefreshing = refreshShown,
+                        onRefresh = { vm.pullToRefresh(); vm.loadTimeBoard(force = true, pulled = true) },
                         modifier = Modifier.weight(1f),
                     ) {
                         TimeBoard(model, vm, view, onOpenEntry = openEntry, onSetup = { showSettings = true }, modifier = Modifier.fillMaxHeight().readableWidth())
