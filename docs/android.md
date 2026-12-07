@@ -122,6 +122,11 @@ month days, week numbers) is in `data/model/WidgetData.kt`, unit tested.
 
 A tap on a widget's title opens the app.
 
+Each widget has its own calendars and projects (`widget/WidgetConfigActivity.kt`, the
+`android:configure` page of every widget, reconfigurable with a long press): stored per widget id
+as `WidgetScope` (`data/model/WidgetScope.kt`, unit tested) in `planner_device`, applied to the
+loaded data before a widget draws it, and removed with the widget (`PlannerWidgetReceiver`).
+
 The scrolling lists (Planning, Agenda en taken and Taken when narrow) give every row a fixed id
 (`WidgetData.ListIds`: a day heading by its date, an item by day and key, a task by its id,
 never negative). Android brings a widget list back to where it was scrolled after a redraw only

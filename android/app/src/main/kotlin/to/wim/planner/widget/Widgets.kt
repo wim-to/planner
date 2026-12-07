@@ -57,7 +57,10 @@ import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import to.wim.planner.MainActivity
 import to.wim.planner.PlannerApp
@@ -81,6 +84,7 @@ import to.wim.planner.data.model.ScheduleInput
 import to.wim.planner.data.model.Task
 import to.wim.planner.data.model.TaskGrouping
 import to.wim.planner.data.model.TimeEntry
+import to.wim.planner.data.model.WidgetScope
 import to.wim.planner.data.model.TimeTracking
 import to.wim.planner.data.model.WidgetData
 import to.wim.planner.data.model.WidgetLine
@@ -154,6 +158,20 @@ object Widgets {
 }
 
 private val zone: ZoneId get() = ZoneId.systemDefault()
+
+/** [st] with only what the widget's own choice shows ([WidgetScope], #173); all of it when it has none. */
+private fun scoped(st: PlannerState, scope: WidgetScope?): PlannerState {
+    if (scope == null) return st
+    val d = st.data
+    val data = d.copy(
+        events = scope.events(d.events),
+        ahead = scope.events(d.ahead),
+        tasks = scope.tasks(d.tasks),
+        entries = scope.entries(d.entries),
+        recent = scope.entries(d.recent),
+    )
+    return st.copy(data = data, toggl = scope.entries(st.toggl))
+}
 
 private fun input(s: PlannerState) = ScheduleInput(s.data.calendars, s.data.events, s.data.tasks, s.data.entries)
 
@@ -600,10 +618,13 @@ class PlanningWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val app = started(context)
+        val widgetId = GlanceAppWidgetManager(context).getAppWidgetId(id)
         provideContent {
             val st by app.repository.state.collectAsState()
             val settings by app.repository.settings.collectAsState()
-            InAppLanguage(settings.lang) { PlanningContent(app.repository.withAhead(st), settings, System.currentTimeMillis()) }
+            val device by app.device.values.collectAsState(emptyMap())
+            val scope = WidgetScope.decode(device[WidgetScope.key(widgetId)])
+            InAppLanguage(settings.lang) { PlanningContent(app.repository.withAhead(scoped(st, scope)), settings, System.currentTimeMillis()) }
         }
     }
 }
@@ -651,10 +672,13 @@ class OverviewWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val app = started(context)
+        val widgetId = GlanceAppWidgetManager(context).getAppWidgetId(id)
         provideContent {
             val st by app.repository.state.collectAsState()
             val settings by app.repository.settings.collectAsState()
-            InAppLanguage(settings.lang) { OverviewContent(app.repository.withAhead(st), settings, System.currentTimeMillis()) }
+            val device by app.device.values.collectAsState(emptyMap())
+            val scope = WidgetScope.decode(device[WidgetScope.key(widgetId)])
+            InAppLanguage(settings.lang) { OverviewContent(app.repository.withAhead(scoped(st, scope)), settings, System.currentTimeMillis()) }
         }
     }
 }
@@ -721,12 +745,14 @@ class TasksWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val app = started(context)
+        val widgetId = GlanceAppWidgetManager(context).getAppWidgetId(id)
         provideContent {
             val st by app.repository.state.collectAsState()
             val settings by app.repository.settings.collectAsState()
-            // Taken's own filters on this phone (Wim, 2026-12-05: no filter of its own in the widget).
+            // Taken's own filters on this phone; the projects are the widget's own once it has a choice (#173).
             val device by app.device.values.collectAsState(emptyMap())
-            InAppLanguage(settings.lang) { TasksContent(st, settings, System.currentTimeMillis(), PanelFilter.tasks(device::get)) }
+            val scope = WidgetScope.decode(device[WidgetScope.key(widgetId)])
+            InAppLanguage(settings.lang) { TasksContent(scoped(st, scope), settings, System.currentTimeMillis(), PanelFilter.tasks(device::get).let { f -> if (scope != null) f.copy(hidden = emptySet()) else f }) }
         }
     }
 }
@@ -793,10 +819,13 @@ class NowWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val app = started(context)
+        val widgetId = GlanceAppWidgetManager(context).getAppWidgetId(id)
         provideContent {
             val st by app.repository.state.collectAsState()
             val settings by app.repository.settings.collectAsState()
-            InAppLanguage(settings.lang) { NowContent(app.repository.withAhead(st), settings, System.currentTimeMillis()) }
+            val device by app.device.values.collectAsState(emptyMap())
+            val scope = WidgetScope.decode(device[WidgetScope.key(widgetId)])
+            InAppLanguage(settings.lang) { NowContent(app.repository.withAhead(scoped(st, scope)), settings, System.currentTimeMillis()) }
         }
     }
 }
@@ -904,10 +933,13 @@ class DayWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val app = started(context)
+        val widgetId = GlanceAppWidgetManager(context).getAppWidgetId(id)
         provideContent {
             val st by app.repository.state.collectAsState()
             val settings by app.repository.settings.collectAsState()
-            InAppLanguage(settings.lang) { DayContent(app.repository.withAhead(st), settings, System.currentTimeMillis()) }
+            val device by app.device.values.collectAsState(emptyMap())
+            val scope = WidgetScope.decode(device[WidgetScope.key(widgetId)])
+            InAppLanguage(settings.lang) { DayContent(app.repository.withAhead(scoped(st, scope)), settings, System.currentTimeMillis()) }
         }
     }
 }
@@ -1020,10 +1052,13 @@ class WeekWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val app = started(context)
+        val widgetId = GlanceAppWidgetManager(context).getAppWidgetId(id)
         provideContent {
             val st by app.repository.state.collectAsState()
             val settings by app.repository.settings.collectAsState()
-            InAppLanguage(settings.lang) { WeekContent(app.repository.withAhead(st), settings, System.currentTimeMillis()) }
+            val device by app.device.values.collectAsState(emptyMap())
+            val scope = WidgetScope.decode(device[WidgetScope.key(widgetId)])
+            InAppLanguage(settings.lang) { WeekContent(app.repository.withAhead(scoped(st, scope)), settings, System.currentTimeMillis()) }
         }
     }
 }
@@ -1133,10 +1168,13 @@ class TimeWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val app = started(context)
+        val widgetId = GlanceAppWidgetManager(context).getAppWidgetId(id)
         provideContent {
             val st by app.repository.state.collectAsState()
             val settings by app.repository.settings.collectAsState()
-            InAppLanguage(settings.lang) { TimeContent(st, settings, System.currentTimeMillis()) }
+            val device by app.device.values.collectAsState(emptyMap())
+            val scope = WidgetScope.decode(device[WidgetScope.key(widgetId)])
+            InAppLanguage(settings.lang) { TimeContent(scoped(st, scope), settings, System.currentTimeMillis()) }
         }
     }
 }
@@ -1240,10 +1278,13 @@ class MonthWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val app = started(context)
+        val widgetId = GlanceAppWidgetManager(context).getAppWidgetId(id)
         provideContent {
             val st by app.repository.state.collectAsState()
             val settings by app.repository.settings.collectAsState()
-            InAppLanguage(settings.lang) { MonthContent(app.repository.withAhead(st), settings, System.currentTimeMillis()) }
+            val device by app.device.values.collectAsState(emptyMap())
+            val scope = WidgetScope.decode(device[WidgetScope.key(widgetId)])
+            InAppLanguage(settings.lang) { MonthContent(app.repository.withAhead(scoped(st, scope)), settings, System.currentTimeMillis()) }
         }
     }
 }
@@ -1324,37 +1365,53 @@ private fun MonthDay(d: LocalDate, today: LocalDate, deadline: Boolean, inMonth:
 // The class names stay those of the first widgets, so widgets already placed keep working
 // (Wim, 2026-12-06): Vandaag became Dag, Volgende became Nu, Timer became Tijd.
 
-class PlanningWidgetReceiver : GlanceAppWidgetReceiver() {
+/** Every Planner widget: a widget that is removed takes its own choice of calendars and projects with it. */
+abstract class PlannerWidgetReceiver : GlanceAppWidgetReceiver() {
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        super.onDeleted(context, appWidgetIds)
+        val app = context.applicationContext as PlannerApp
+        val done = goAsync()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                appWidgetIds.forEach { app.device.set(WidgetScope.key(it), null) }
+            } finally {
+                done.finish()
+            }
+        }
+    }
+}
+
+class PlanningWidgetReceiver : PlannerWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = PlanningWidget()
 }
 
-class OverviewWidgetReceiver : GlanceAppWidgetReceiver() {
+class OverviewWidgetReceiver : PlannerWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = OverviewWidget()
 }
 
-class TasksWidgetReceiver : GlanceAppWidgetReceiver() {
+class TasksWidgetReceiver : PlannerWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = TasksWidget()
 }
 
 /** Nu. */
-class NextWidgetReceiver : GlanceAppWidgetReceiver() {
+class NextWidgetReceiver : PlannerWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = NowWidget()
 }
 
 /** Dag. */
-class TodayWidgetReceiver : GlanceAppWidgetReceiver() {
+class TodayWidgetReceiver : PlannerWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = DayWidget()
 }
 
-class WeekWidgetReceiver : GlanceAppWidgetReceiver() {
+class WeekWidgetReceiver : PlannerWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = WeekWidget()
 }
 
 /** Tijd. */
-class TimerWidgetReceiver : GlanceAppWidgetReceiver() {
+class TimerWidgetReceiver : PlannerWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = TimeWidget()
 }
 
-class MonthWidgetReceiver : GlanceAppWidgetReceiver() {
+class MonthWidgetReceiver : PlannerWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = MonthWidget()
 }

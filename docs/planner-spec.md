@@ -1017,6 +1017,15 @@ running entries as stopped (Toggl stops them itself).
   The old Vandaag, Volgende and Timer receivers carry Dag, Nu and Tijd, so placed widgets keep
   working; Planning in twee kolommen and Agenda naast taken were folded into Planning and Agenda
   en taken (placed copies of those two have to be added again).
+  **Each widget its own calendars and projects** (Wim, 2026-12-07, #173): placing a widget opens
+  a page with a switch per calendar (the ones on in Settings, and the slot calendar) and per
+  project, all on; Klaar saves, leaving without it keeps the widget showing everything. A long
+  press on the widget opens it again (Android 12+). Taken and Tijd show only the projects. The
+  choice is apart from the app's filters and stays on this phone (`widget_<id>` in
+  `planner_device`, gone with the account and when the widget is removed). Taken's widget follows
+  Taken's other filters (dates, Niet ingepland, properties); once it has its own choice, its
+  projects come from that choice instead of Taken's project filter. A widget never set up shows
+  what it showed before.
   1. **Planning** (Wim, 2026-11-28, like Google Agenda's Planning widget): everything in the next
      14 days, per day (only days with something on them); title the date with the week number, "+"
      opens the app with the same choice as "+" there (Afspraak, Tijdslot, Taak, Timer) in a bottom
