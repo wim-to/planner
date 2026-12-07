@@ -1954,3 +1954,10 @@ date was "MA 7" without the month, Day and month and Time and date had their lin
 Wim's screenshots of Wear OS's own on a Pixel face (big line / small line): Date "DO" / "24", Day of
 week "DO", Day and date "DO" / "24 MEI", Day and month "MEI" / "24", Time and date "24 MEI" / "10:09".
 Planner's now match, still in the watch's language and in capitals.
+
+## 2026-12-07: Wear OS date complications: the title goes on top
+
+After v1.45.2 Day and date read "24 MEI" over "DO" on Wim's Pixel face: the face draws a complication's
+title above its text. Wear OS's own put the upper line in the title, so Planner's now do too (Date title
+"DO" / text "24", Day and date "DO" / "24 MEI", Day and month "MEI" / "24", Time and date "24 MEI" / the
+time).
