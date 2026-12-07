@@ -235,6 +235,17 @@ textarea.input {
     min-height: 72px;
     resize: vertical;
 }
+/* A long text showing its links (LinkTextArea): looks like the textarea it turns into. */
+.link-text {
+    min-height: 72px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    cursor: text;
+}
+.link-text[aria-readonly="true"] {
+    cursor: auto;
+    background: transparent;
+}
 .input:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: -1px;

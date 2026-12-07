@@ -44,6 +44,7 @@ import {
     DateInput,
     TimeInput,
     Field,
+    LinkTextArea,
     IconButton,
     PanelActions,
     PanelForm,
@@ -949,11 +950,15 @@ function EventPanel({ calId, id, onClose }) {
             )}
             {!isSlot && canEdit && (
                 <Field icon={FIELD_ICON.description} label={t("event.description")}>
-                    <textarea
-                        className="input"
+                    <LinkTextArea
                         value={form.description}
-                        onChange={(e) => edit({ description: e.target.value })}
+                        onChange={(description) => edit({ description })}
                     />
+                </Field>
+            )}
+            {!isSlot && !canEdit && ev.description && (
+                <Field icon={FIELD_ICON.description} label={t("event.description")}>
+                    <LinkTextArea value={ev.description} label={t("event.description")} readOnly />
                 </Field>
             )}
             {isSlot && (
@@ -1569,11 +1574,10 @@ function TaskPanel({ taskKey, onClose }) {
                 )}
                 {gtasks && !gOnly && (
                     <Field icon={FIELD_ICON.description} label={t("gtasks.notes")}>
-                        <textarea
-                            className="input"
+                        <LinkTextArea
                             rows={4}
                             value={draft.notes}
-                            onChange={(e) => edit({ notes: e.target.value })}
+                            onChange={(notes) => edit({ notes })}
                         />
                     </Field>
                 )}
@@ -2530,11 +2534,10 @@ function TimeForm({
             {kind === "event" && prefill && (
                 <>
                     <Field icon={FIELD_ICON.description} label={t("event.description")}>
-                        <textarea
-                            className="input"
+                        <LinkTextArea
                             rows={4}
                             value={description}
-                            onChange={(e) => setDescription(e.target.value)}
+                            onChange={setDescription}
                         />
                     </Field>
                 </>

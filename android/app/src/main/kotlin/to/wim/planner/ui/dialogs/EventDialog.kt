@@ -145,6 +145,7 @@ import to.wim.planner.ui.components.DateText
 import to.wim.planner.ui.components.FormIndent
 import to.wim.planner.ui.components.FormRow
 import to.wim.planner.ui.components.FullScreenDialog
+import to.wim.planner.ui.components.LinkField
 import to.wim.planner.ui.components.PlainField
 import androidx.compose.material.icons.rounded.Search
 import to.wim.planner.ui.components.SheetRow
@@ -517,7 +518,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
             TileGroup {
             if (statusType == null) LocationField(location, { location = it }, vm.repo.places, enabled = canEdit)
             FormRow(Icons.AutoMirrored.Outlined.Notes, top = true) {
-                PlainField(description, { description = it }, stringResource(R.string.description_hint), Modifier.weight(1f), enabled = canEdit, singleLine = false)
+                LinkField(description, { description = it }, stringResource(R.string.description_hint), Modifier.weight(1f), enabled = canEdit)
             }
             if (existing != null) Invitation(existing, vm, context, showGuests = !editGuests)
             }
