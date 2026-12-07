@@ -65,6 +65,16 @@ export function describe(service, req) {
 }
 
 /** A new Google event id (base32hex, as Google allows ids chosen by the app): an offline insert sent twice stays one event. */
+/**
+ * The queued create `req` of the Google event `id` as a patch of that event: every field the
+ * create holds (the changes merged into it too), with its own query (sendUpdates).
+ */
+export function existingEventPatch(req, id) {
+  const { id: bodyId, ...body } = req.body || {};
+  const eventId = id || bodyId || '';
+  return { ...req, method: 'PATCH', path: `${req.path.replace(/\/+$/, '')}/${encodeURIComponent(eventId)}`, body };
+}
+
 export function newEventId(random = Math.random) {
   const chars = '0123456789abcdefghijklmnopqrstuv';
   let id = '';
@@ -306,12 +316,24 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
         }
       }
     }
-    const res = await send(op.service, op.req);
+    let res = await send(op.service, op.req);
+    // A Google event already made (409): the first try reached Google but its answer was lost.
+    // Changes made since then were merged into this create, so they still have to be written:
+    // they go to the event as a patch (Wim, 2026-12-07: an event moved to 19:40 stayed at 20:00).
+    const made = op.service === 'google' && d.action === 'create' && res.status === 409;
+    if (made) res = await send(op.service, existingEventPatch(op.req, d.target));
     if (isTransient(res.status, op.service, res.data)) {
       blocked.add(queue);
       return;
     }
-    const ok = (res.status >= 200 && res.status < 300) || (d.action === 'delete' && (res.status === 404 || res.status === 410)) || (op.service === 'google' && d.action === 'create' && res.status === 409);
+    if (made && (res.status === 404 || res.status === 410)) {
+      // Deleted in Google meanwhile.
+      drop(op, true);
+      save();
+      report.gone.push({ service: op.service, label: op.label });
+      return;
+    }
+    const ok = (res.status >= 200 && res.status < 300) || (d.action === 'delete' && (res.status === 404 || res.status === 410));
     drop(op, !ok);
     if (!ok) {
       save();

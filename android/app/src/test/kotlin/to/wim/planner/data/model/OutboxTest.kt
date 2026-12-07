@@ -364,13 +364,70 @@ class OutboxTest {
     @Test
     fun `flush - a Google insert already made (409) counts as done`() = runBlocking {
         var online = false
-        val f = FakeSend { _, _, _ -> if (online) OutboxResponse(409, json("{}")) else offline }
+        val f = FakeSend { _, r, _ -> if (!online) offline else if (r.method == "POST") OutboxResponse(409, json("{}")) else ok("{}") }
         val ob = Outbox(MemStorage(), f.send)
         ob.request("google", req("POST", "calendars/c/events", """{"summary":"x"}"""))
         online = true
         val r = ob.flush()
         assertEquals(1, r.sent)
         assertEquals(0, r.failed.size)
+    }
+
+    @Test
+    fun `flush - a Google insert already made (409) still gets the change made while it waited`() = runBlocking {
+        // The event reached Google at 20:00 but its answer was lost; then it was moved to 19:40.
+        var online = false
+        val f = FakeSend { _, r, _ ->
+            when {
+                !online -> offline
+                r.method == "POST" -> OutboxResponse(409, json("""{"error":{"code":409,"message":"The requested identifier already exists."}}"""))
+                else -> ok("""{"id":"x","updated":"2026-12-07T18:28:00Z"}""")
+            }
+        }
+        val ob = Outbox(MemStorage(), f.send)
+        val made = ob.request("google", req("POST", "calendars/c/events", """{"summary":"Test","start":{"dateTime":"2026-12-07T20:00:00+01:00"}}""", mapOf("sendUpdates" to "none")))
+        val id = (made.data as JsonObject).s("id")!!
+        ob.request("google", req("PATCH", "calendars/c/events/$id", """{"start":{"dateTime":"2026-12-07T19:40:00+01:00"}}"""))
+        assertEquals("the move waits in the create", 1, ob.count())
+        online = true
+        val r = ob.flush()
+        assertEquals(1, r.sent)
+        assertEquals(0, r.failed.size)
+        assertEquals(0, r.remaining)
+        val patch = f.calls.last().req
+        assertEquals("PATCH", patch.method)
+        assertEquals("calendars/c/events/$id", patch.path)
+        assertEquals(mapOf("sendUpdates" to "none"), patch.query)
+        val body = patch.body as JsonObject
+        assertEquals("2026-12-07T19:40:00+01:00", body.o("start").s("dateTime"))
+        assertEquals("Test", body.s("summary"))
+        assertNull(body["id"])
+    }
+
+    @Test
+    fun `flush - a Google insert already made (409) and since deleted in Google is reported gone`() = runBlocking {
+        var online = false
+        val f = FakeSend { _, r, _ -> if (!online) offline else if (r.method == "POST") OutboxResponse(409, json("{}")) else OutboxResponse(404, json("{}")) }
+        val ob = Outbox(MemStorage(), f.send, label = { _, _, _ -> "Test" })
+        ob.request("google", req("POST", "calendars/c/events", """{"summary":"Test"}"""))
+        online = true
+        val r = ob.flush()
+        assertEquals(listOf(OutboxItem("google", "Test")), r.gone)
+        assertEquals(0, r.remaining)
+    }
+
+    @Test
+    fun `flush - no answer to the patch after a 409 keeps the write for the next try`() = runBlocking {
+        var answer: (OutboxRequest) -> OutboxResponse = { offline }
+        val f = FakeSend { _, r, _ -> answer(r) }
+        val ob = Outbox(MemStorage(), f.send)
+        ob.request("google", req("POST", "calendars/c/events", """{"summary":"Test"}"""))
+        answer = { r -> if (r.method == "POST") OutboxResponse(409, json("{}")) else offline }
+        assertEquals(1, ob.flush().remaining)
+        answer = { r -> if (r.method == "POST") OutboxResponse(409, json("{}")) else ok("""{"id":"x"}""") }
+        val r = ob.flush()
+        assertEquals(1, r.sent)
+        assertEquals(0, r.remaining)
     }
 
     @Test
