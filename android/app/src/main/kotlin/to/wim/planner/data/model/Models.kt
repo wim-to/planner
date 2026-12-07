@@ -13,7 +13,7 @@ data class CalendarInfo(
     val primary: Boolean = false,
     /** Minutes of the calendar's default popup reminders. */
     val defaultReminders: List<Int> = emptyList(),
-    /** The Google account that lists it first (main first): its events are read and written with that account. */
+    /** The Google account that owns it, else the first that lists it (main first): its events are read and written with that account. */
     val acct: String = "main",
     /** Google's birthdays of this account, shown as a calendar of their own (read only). */
     val birthdays: Boolean = false,

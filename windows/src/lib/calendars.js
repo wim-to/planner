@@ -17,18 +17,20 @@ export function groupCalendars(calendars) {
  * gets its `acct`.
  */
 export function mergeAccountCalendars(lists) {
+  // A calendar in several accounts belongs to the account that owns it (Wim, 2026-12-07, #172):
+  // it shows under that account in Settings and is read and written with it, in the place it first
+  // showed up. Owned by none of them, the first account that lists it (main first).
   const seen = new Map();
   const out = [];
   for (const { acct, calendars } of lists) {
     for (const c of calendars || []) {
       const first = seen.get(c.id);
       if (!first) {
-        const entry = { ...c, acct };
-        seen.set(c.id, { entry, rank: colorRank(c) });
-        out.push(entry);
+        seen.set(c.id, { index: out.length, rank: colorRank(c) });
+        out.push({ ...c, acct });
       } else if (colorRank(c) < first.rank) {
-        // A calendar in several accounts: Google keeps its colour per account; the owner's is the one people change.
-        first.entry.color = c.color;
+        const color = c.color || out[first.index].color;
+        out[first.index] = { ...c, acct, color };
         first.rank = colorRank(c);
       }
     }
@@ -36,7 +38,7 @@ export function mergeAccountCalendars(lists) {
   return out;
 }
 
-/** Which listing of a calendar gives its colour: its own account's (primary), then an owner's, then the first. */
+/** Which listing of a calendar counts (account, access, colour): its own account's (primary), then an owner's, then the first. */
 const colorRank = (c) => (c.primary ? 0 : c.accessRole === 'owner' ? 1 : 2);
 
 /** The Google account a calendar is read and written with: its `acct`, or the main account. */

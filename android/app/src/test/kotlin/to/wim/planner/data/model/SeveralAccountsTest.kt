@@ -60,7 +60,18 @@ class AccountGroupsTest {
         val extra = listOf(CalendarInfo("home@x.nl", "Thuis", color = "#333333", accessRole = "owner", primary = true), CalendarInfo("me@x.nl", "Ik", color = "#444444"))
         val out = AccountGroups.mergeCalendars(listOf("main" to main, "a0123456789" to extra))
         assertEquals(listOf("#111111", "#333333"), out.map { it.color })
-        assertEquals(listOf("main", "main"), out.map { it.acct })
+        assertEquals(listOf("main", "a0123456789"), out.map { it.acct })
+    }
+
+    @Test
+    fun `a calendar shared with several accounts goes with its owner, in its first place`() {
+        val main = listOf(CalendarInfo("me@x.nl", "Ik", accessRole = "owner", primary = true), CalendarInfo("team@x.nl", "Team", accessRole = "reader"))
+        val extra = listOf(CalendarInfo("work@y.nl", "Werk", accessRole = "owner", primary = true), CalendarInfo("team@x.nl", "Team", accessRole = "owner"))
+        val out = AccountGroups.mergeCalendars(listOf("main" to main, "a0123456789" to extra))
+        assertEquals(listOf("me@x.nl", "team@x.nl", "work@y.nl"), out.map { it.id })
+        val team = out.single { it.id == "team@x.nl" }
+        assertEquals("a0123456789", team.acct)
+        assertEquals("owner", team.accessRole)
     }
 
     @Test
