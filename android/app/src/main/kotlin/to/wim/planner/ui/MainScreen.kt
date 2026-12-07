@@ -655,6 +655,9 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             BackHandler(main != MainTab.CALENDAR) { vm.setMain(MainTab.CALENDAR) }
             // A day opened from the week or month: Back returns there (as Google Calendar).
             BackHandler(main == MainTab.CALENDAR && view.backTo != null) { vm.back() }
+            // Back with the Taken sheet pulled up folds it down to its peek first.
+            val sheetExpanded = sheet.bottomSheetState.targetValue == SheetValue.Expanded
+            BackHandler(!wide && main == MainTab.CALENDAR && sheetExpanded) { scope.launch { sheet.bottomSheetState.partialExpand() } }
             var sheetAreaHeight by remember { mutableIntStateOf(0) }
 
             if (wide) {

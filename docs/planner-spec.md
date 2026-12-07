@@ -771,6 +771,7 @@ running entries as stopped (Toggl stops them itself).
   An Android bottom sheet stops under the status bar and never moves on its own once open
   (2026-12-04). The Taken sheet on Kalender is down at its peek again whenever Kalender comes back
   after another tab, Settings or Search, and when the Kalender tab is tapped on Kalender (Wim, 2026-12-04).
+  Back with the Taken sheet pulled up folds it down to its peek, before any other step back (Wim, 2026-12-07).
   Windows/web (2026-12-03): a question opens in front of the side panels, never behind them.
   **Escape closes the top layer only** (`lib/layers.js`): a menu before its panel, a question
   before the panel under it, a picker before Settings; a drag in progress keeps Escape for
