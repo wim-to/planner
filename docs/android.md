@@ -34,7 +34,9 @@ Google account, and the two synced documents.
   Weeks loaded before stay next to it (up to 120 days) and the weeks beyond load before a swipe
   reaches them (`LoadedSpan`, spec section 6).
   A source that fails keeps its last good data and shows its own error above the calendar. The
-  screen refreshes every 60 seconds while it is open, and on pull to refresh. The last loaded data
+  screen refreshes every 60 seconds while it is open, and on pull to refresh. The refresh
+  indicator only shows for a pull and for the load when the app opens, not for the refreshes in
+  between (Wim, 2026-12-07, `RefreshShown`). The last loaded data
   is kept on the phone, so the app opens offline with what it last saw. Changes made without a
   connection wait on the phone and are sent before the next refresh (spec section 6, "Offline");
   meanwhile a cloud icon with the number of waiting changes sits in the top bar.
