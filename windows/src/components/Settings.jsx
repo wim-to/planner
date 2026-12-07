@@ -26,7 +26,7 @@ import { useStore } from '../store/useStore.js';
 import { ROUNDING, VIEWS, acctOf, exportSettings, googleAcctOf, importSettings, sourceFields } from '../lib/settings.js';
 import { DATE_FORMATS } from '../lib/format.js';
 import { LANGUAGE_CHOICES, LANGUAGE_NAMES } from '../lib/language.js';
-import { BIRTHDAY_DAYS, BIRTHDAY_MAX, LEADS, LONG_RUNNING, nextBirthdayAlert, normalizeNotify } from '../lib/notify.js';
+import { BIRTHDAY_DAYS, BIRTHDAY_MAX, calNotifyOn, LEADS, LONG_RUNNING, nextBirthdayAlert, normalizeNotify, withNotify } from '../lib/notify.js';
 import { calendarsShown, connectedServices, notifyParts, projectNames } from '../lib/settingsOverview.js';
 import { EVENT_COLORS, FREQUENCIES, needsReauth, newJob, newSource, normalizeCalsync, tagForDestination } from '../lib/calsync.js';
 import { detectTimeConfig, timeFieldOptions, withStatus } from '../lib/timeTracking.js';
@@ -1420,7 +1420,13 @@ function Notifications() {
   const raw = useStore((s) => s.settings.notify);
   const platform = useStore((s) => s.platform);
   // The birthday settings only while a birthdays calendar is shown (Wim, 2026-12-05).
-  const birthdaysShown = useStore((s) => s.calendars.some((c) => c.birthdays && s.calOn(c.id)));
+  const settings = useStore((s) => s.settings);
+  const allCalendars = useStore((s) => s.calendars);
+  // Calendars on in Settings (and the slot calendar), each with its own switch (#176, synced).
+  const shownCals = allCalendars.filter((c) => settings.cal?.[c.id]?.on !== false || c.id === settings.slotCal);
+  const eventCals = shownCals.filter((c) => !c.birthdays);
+  const birthdayCals = shownCals.filter((c) => c.birthdays);
+  const birthdaysShown = birthdayCals.length > 0;
   const { updateSettings, scheduleNotifications } = useStore.getState();
   const n = normalizeNotify(raw);
   const [perm, setPerm] = useState(null);
@@ -1431,6 +1437,15 @@ function Notifications() {
     updateSettings((s) => ({ ...s, notify: { ...normalizeNotify(s.notify), ...patch } }));
     scheduleNotifications();
   };
+  const setCal = (id, on) => {
+    updateSettings((s) => ({ ...s, cal: { ...s.cal, [id]: withNotify(s.cal?.[id] || { on: true, color: null }, on) } }));
+    scheduleNotifications();
+  };
+  const setProject = (id, on) => {
+    updateSettings((s) => ({ ...s, projects: s.projects.map((p) => (p.id === id ? withNotify(p, on) : p)) }));
+    scheduleNotifications();
+  };
+  const calToggles = (list) => list.map((c) => <Toggle key={c.id} label={c.name} checked={calNotifyOn(settings, c.id)} onChange={(v) => setCal(c.id, v)} />);
   const daysLabel = (d) => (d === 0 ? t('notifySet.onTheDay') : d === 7 ? t('notifySet.weekBefore') : t(d === 1 ? 'notifySet.dayBefore' : 'notifySet.daysBefore', { n: d }));
   const leadLabel = (m) => (m === 0 ? t('notifySet.atTime') : m === 60 ? t('notifySet.hour') : m === 1440 ? t('notifySet.day') : t('settings.minutes', { n: m }));
   return (
@@ -1449,6 +1464,7 @@ function Notifications() {
       )}
       <h3>{t('notifySet.events')}</h3>
       <Toggle label={t('notifySet.eventsSwitch')} checked={n.events} onChange={(v) => set({ events: v })} />
+      {n.events && eventCals.length > 1 && <div className="sub">{calToggles(eventCals)}</div>}
       <div>
         <button type="button" className="btn small subtle" onClick={() => platform.openExternal(GOOGLE_REMINDERS)}>
           <Open16Regular /> {t('notifySet.googleLink')}
@@ -1482,6 +1498,7 @@ function Notifications() {
               )}
             </div>
           )}
+          {n.birthdays && birthdayCals.length > 1 && <div className="sub">{calToggles(birthdayCals)}</div>}
         </>
       )}
       <h3>{t('notifySet.tasks')}</h3>
@@ -1495,6 +1512,13 @@ function Notifications() {
           <TimeInput value={n.allDayTime} onChange={(v) => v && set({ allDayTime: v })} />
         </Field>
       </div>
+      {settings.projects.length > 1 && (
+        <div className="sub">
+          {settings.projects.map((p) => (
+            <Toggle key={p.id} label={p.name} checked={p.notify !== false} onChange={(v) => setProject(p.id, v)} />
+          ))}
+        </div>
+      )}
       <h3>{t('kind.timer')}</h3>
       <div className="grid2">
         <Field label={t('notifySet.longRunning')}>

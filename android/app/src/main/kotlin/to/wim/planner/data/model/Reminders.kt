@@ -74,7 +74,7 @@ object Reminders {
         if (n.events) {
             for (e in data.events) {
                 val visible = settings.cal[e.calendarId]?.on != false || e.calendarId == settings.slotCal
-                if (!visible || e.declined || e.eventType == BIRTHDAY) continue
+                if (!visible || e.declined || e.eventType == BIRTHDAY || !calNotify(settings, e.calendarId)) continue
                 for (m in eventMinutes(e, data.calendars)) {
                     add(Reminder("ev:${e.key}:$m", e.start - m * Dates.MINUTE, ReminderKind.EVENT, e.title, e.start, e.allDay, "event:${e.key}"))
                 }
@@ -82,14 +82,14 @@ object Reminders {
         }
         if (n.birthdays) {
             for (e in data.events) {
-                if (e.eventType != BIRTHDAY || settings.cal[e.calendarId]?.on == false) continue
+                if (e.eventType != BIRTHDAY || settings.cal[e.calendarId]?.on == false || !calNotify(settings, e.calendarId)) continue
                 for ((part, at) in birthdayMoments(e, n, zone)) {
                     add(Reminder("ev:${e.key}:$part", at, ReminderKind.BIRTHDAY, e.title, e.start, true, "event:${e.key}"))
                 }
             }
         }
         for (t in data.tasks) {
-            if (t.done) continue
+            if (t.done || !projectNotify(settings, t.projectId)) continue
             if (n.taskPlanning && t.ps != null) {
                 val plan = Planning.planOf(t, zone)
                 if (plan != null) {
@@ -109,7 +109,7 @@ object Reminders {
         }
         if (n.longRunningHours > 0) {
             for (e in data.entries) {
-                if (!e.running) continue
+                if (!e.running || !projectNotify(settings, e.projectId)) continue
                 add(Reminder("long:${e.id}", e.start + n.longRunningHours * Dates.HOUR, ReminderKind.LONG_RUNNING, e.description, e.start, false, "time:${e.id}", n.longRunningHours))
             }
         }
@@ -118,6 +118,13 @@ object Reminders {
         late.values.filter { it.target !in coming }.forEach { out.add(it.copy(at = now + LATE_DELAY_MS)) }
         return out.sortedBy { it.at }
     }
+
+    /** Off for a calendar switched off under Settings › Notifications (spec section 3, `cal.<id>.notify`). */
+    fun calNotify(settings: PlannerSettings, calendarId: String): Boolean = settings.cal[calendarId]?.notify != false
+
+    /** Off for a project switched off under Settings › Notifications (spec section 3, project `notify`). */
+    fun projectNotify(settings: PlannerSettings, projectId: String): Boolean =
+        settings.projects.firstOrNull { it.id == projectId }?.notify != false
 
     private const val BIRTHDAY = "birthday"
 

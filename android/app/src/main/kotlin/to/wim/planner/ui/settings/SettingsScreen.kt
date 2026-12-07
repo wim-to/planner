@@ -226,7 +226,7 @@ fun SettingsScreen(
                     SettingsPage.ACCOUNTS -> AccountsSection(vm, accounts, accountLists, onSignIn, onOpenGoogle = { googleAcct = it })
                     SettingsPage.CALENDARS -> CalendarsPage(vm, settings, calendars, accountLists[Service.GOOGLE].orEmpty(), onColor = { colorFor = it })
                     SettingsPage.PROJECTS -> ProjectsPage(vm, settings, onEdit = { editing = it })
-                    SettingsPage.NOTIFICATIONS -> NotifySection(settings.notify, vm, birthdaysShown = calendars.any { it.birthdays && settings.cal[it.id]?.on != false })
+                    SettingsPage.NOTIFICATIONS -> NotifySection(settings, calendars, vm)
                     SettingsPage.DISPLAY -> DisplayPage(vm, settings, view.dynamicColor)
                 }
             }
@@ -576,7 +576,13 @@ private fun themeLabel(t: String) = when (t) {
 
 /** Meldingen: events follow Google's reminders; tasks at planning and deadline; long timers. */
 @Composable
-private fun NotifySection(n: NotifySettings, vm: PlannerViewModel, birthdaysShown: Boolean) {
+private fun NotifySection(settings: PlannerSettings, calendars: List<CalendarInfo>, vm: PlannerViewModel) {
+    val n = settings.notify
+    // Calendars on in Settings (and the slot calendar), each with its own switch (#176, synced).
+    val shown = calendars.filter { settings.cal[it.id]?.on != false || it.id == settings.slotCal }
+    val birthdayCals = shown.filter { it.birthdays }
+    val eventCals = shown.filter { !it.birthdays }
+    val birthdaysShown = birthdayCals.isNotEmpty()
     val context = LocalContext.current
     fun set(t: (NotifySettings) -> NotifySettings) = vm.updateSettings { it.copy(notify = t(it.notify)) }
     val notificationsOff = !NotificationManagerCompat.from(context).areNotificationsEnabled()
@@ -595,6 +601,10 @@ private fun NotifySection(n: NotifySettings, vm: PlannerViewModel, birthdaysShow
     SectionTitle(stringResource(R.string.events))
     MainSwitchRow(title = stringResource(R.string.notify_events), checked = n.events, onChange = { v -> set { it.copy(events = v) } }, subtitle = stringResource(R.string.notify_events_help))
     Spacer(Modifier.size(8.dp))
+    if (n.events && eventCals.size > 1) {
+        TileGroup { eventCals.forEach { CalendarNotifyRow(it, settings, vm) } }
+        Spacer(Modifier.size(8.dp))
+    }
     TileGroup {
         SettingRow(title = stringResource(R.string.notify_google_link), icon = Icons.AutoMirrored.Outlined.OpenInNew, onClick = {
             context.openWeb("https://calendar.google.com/calendar/r/settings")
@@ -621,6 +631,10 @@ private fun NotifySection(n: NotifySettings, vm: PlannerViewModel, birthdaysShow
                 }
             }
         }
+        if (n.birthdays && birthdayCals.size > 1) {
+            Spacer(Modifier.size(8.dp))
+            TileGroup { birthdayCals.forEach { CalendarNotifyRow(it, settings, vm) } }
+        }
         Spacer(Modifier.size(8.dp))
     }
     SectionTitle(stringResource(R.string.tasks))
@@ -641,6 +655,20 @@ private fun NotifySection(n: NotifySettings, vm: PlannerViewModel, birthdaysShow
             TimePickerDialogFor(stringResource(R.string.notify_all_day_at), n.allDayMinute, { m -> set { it.copy(allDayTime = Format.minuteText(m)) } }, onDismiss = { pickAllDay = false })
         }
     }
+    // One switch per project: its tasks and its running timers (#176, synced).
+    if (settings.projects.size > 1) {
+        Spacer(Modifier.size(8.dp))
+        TileGroup {
+            settings.projects.forEach { p ->
+                SwitchRow(
+                    title = p.name,
+                    checked = p.notify,
+                    onChange = { on -> vm.updateSettings { s -> s.copy(projects = s.projects.map { if (it.id == p.id) it.copy(notify = on) else it }) } },
+                    leading = { Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { ColorDot(hexColor(p.color), size = 20) } },
+                )
+            }
+        }
+    }
     SectionTitle(stringResource(R.string.kind_timer))
     TileGroup {
         ChoiceRow(
@@ -652,6 +680,18 @@ private fun NotifySection(n: NotifySettings, vm: PlannerViewModel, birthdaysShow
             selected = n.longRunningHours,
         )
     }
+}
+
+/** A calendar's own notification switch under Settings › Notifications (spec section 3, `cal.<id>.notify`). */
+@Composable
+private fun CalendarNotifyRow(c: CalendarInfo, settings: PlannerSettings, vm: PlannerViewModel) {
+    val pref = settings.cal[c.id] ?: CalendarPref()
+    SwitchRow(
+        title = c.name,
+        checked = pref.notify,
+        onChange = { on -> vm.updateSettings { s -> s.copy(cal = s.cal + (c.id to (s.cal[c.id] ?: CalendarPref()).copy(notify = on))) } },
+        leading = { Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { ColorDot(hexColor(pref.color ?: c.color), size = 20) } },
+    )
 }
 
 /**

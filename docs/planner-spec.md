@@ -91,9 +91,9 @@ height, panel widths, the Google sign-in) is NOT in the synced document. Setting
   theme: "system"|"light"|"dark", lang: "system"|"nl"|"en"|"fr"|"de"|"es"|"it", weekStart: 0..6, hours: {from: 7, to: 20},
   dateFormat: "DD/MM/YYYY"|"MM/DD/YYYY"|"YYYY-MM-DD", timeFormat: "24h"|"12h",
   showNotionLink: true, showArchiveAction: true,
-  view: "day"|"3day"|"week"|"month", cal: { <calendarId>: {on: bool, color: "#hex"|null} },
+  view: "day"|"3day"|"week"|"month", cal: { <calendarId>: {on: bool, color: "#hex"|null, notify?: false} },
   slotCal: <calendarId>|null,            // the "Planner" calendar for time slots
-  projects: [ { id, name, color: "#hex", hidden: bool,
+  projects: [ { id, name, color: "#hex", hidden: bool, notify?: false,
      sources: [ {type: "notion", db: <databaseId>, title, planning: <date prop>|null, deadline: <date prop>|null,
                  manual: bool, mine: bool, assignee: <people prop>|null, openOnly: bool, acct?},
                 {type: "clickup", level: "workspace"|"space"|"folder"|"list", id, title, mine: bool,
@@ -904,6 +904,12 @@ running entries as stopped (Toggl stops them itself).
     app instead (a notification can't ask for text). The notification has the project's colour,
     and follows a timer started, changed or stopped on Windows or the website within seconds
     (push, section 5).
+  - **Per calendar and per project** (Wim, 2026-12-07, #176, synced): with more than one, a
+    switch per calendar that is on in Settings under Afspraken (and per birthdays calendar under
+    Verjaardagen), and a switch per project under Taken. A calendar switched off gives no event or
+    birthday notifications; a project switched off gives none for its tasks (planning, deadline) or
+    its long-running timer. Stored as `notify: false` on `cal.<id>` and on the project, written only
+    when off (a missing key means on, so older apps and documents are unaffected).
   - Android keeps each kind in its own bundle (Wim, 2026-12-07, #175): events, birthdays, tasks
     (planning and deadline) and the long-running timer each have their own group and summary, so
     the shade never stacks events and tasks together (`notify/NotifyGroups.kt`).

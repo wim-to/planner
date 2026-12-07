@@ -93,13 +93,21 @@ data class NotifySettings(
     }
 }
 
-data class CalendarPref(val on: Boolean = true, val color: String? = null, val raw: JsonObject = JsonObject(emptyMap()))
+/** [notify]: notifications for this calendar's events and birthdays (spec section 3, `notify`). */
+data class CalendarPref(
+    val on: Boolean = true,
+    val color: String? = null,
+    val notify: Boolean = true,
+    val raw: JsonObject = JsonObject(emptyMap()),
+)
 
 data class Project(
     val id: String,
     val name: String,
     val color: String,
     val hidden: Boolean = false,
+    /** Notifications for this project's tasks and running timers (spec section 3, `notify`). */
+    val notify: Boolean = true,
     val sources: List<TaskSource> = emptyList(),
     val time: TimeConfig? = null,
     /** Time tracking in Toggl Track (read only); never together with [time]. */
@@ -251,7 +259,7 @@ object SettingsCodec {
         val hours = d.o("hours")
         val cal = d.o("cal")?.mapNotNull { (id, v) ->
             val o = v as? JsonObject ?: return@mapNotNull null
-            id to CalendarPref(on = o.b("on") ?: true, color = o.s("color")?.takeIf(::isHex), raw = o)
+            id to CalendarPref(on = o.b("on") ?: true, color = o.s("color")?.takeIf(::isHex), notify = o.b("notify") ?: true, raw = o)
         }?.toMap().orEmpty()
         val from = (hours.i("from") ?: 7).coerceIn(0, 23)
         val to = (hours.i("to") ?: 20).coerceIn(from + 1, 24)
@@ -319,6 +327,7 @@ object SettingsCodec {
             name = o.s("name").orEmpty(),
             color = o.s("color")?.takeIf(::isHex) ?: DEFAULT_COLOR,
             hidden = o.b("hidden") ?: false,
+            notify = o.b("notify") ?: true,
             sources = o.a("sources").mapNotNull { decodeSource(it as? JsonObject) },
             time = decodeTime(o.o("time")),
             toggl = decodeToggl(o.o("toggl")),
@@ -407,7 +416,7 @@ object SettingsCodec {
             "weekStart" to JsonPrimitive(if (s.weekStart == 7) 0 else s.weekStart),
             "hours" to overlay(s.raw.o("hours") ?: JsonObject(emptyMap()), mapOf("from" to JsonPrimitive(s.hoursFrom), "to" to JsonPrimitive(s.hoursTo))),
             "view" to JsonPrimitive(s.view),
-            "cal" to JsonObject(s.cal.mapValues { (_, c) -> overlay(c.raw, mapOf("on" to JsonPrimitive(c.on), "color" to (c.color?.let(::JsonPrimitive) ?: JsonNull))) }),
+            "cal" to JsonObject(s.cal.mapValues { (_, c) -> overlay(c.raw, mapOf("on" to JsonPrimitive(c.on), "color" to (c.color?.let(::JsonPrimitive) ?: JsonNull), "notify" to notifyKey(c.notify))) }),
             "slotCal" to (s.slotCal?.let(::JsonPrimitive) ?: JsonNull),
             "projects" to JsonArray(s.projects.map(::encodeProject)),
             "groupByProject" to JsonPrimitive(s.groupByProject),
@@ -419,6 +428,9 @@ object SettingsCodec {
         ),
     )
 
+    /** Only written when off: a missing key means on, so documents without it stay as they are. */
+    private fun notifyKey(on: Boolean): JsonElement? = if (on) null else JsonPrimitive(false)
+
     private fun encodeProject(p: Project): JsonObject = overlay(
         p.raw,
         mapOf(
@@ -426,6 +438,7 @@ object SettingsCodec {
             "name" to JsonPrimitive(p.name),
             "color" to JsonPrimitive(p.color),
             "hidden" to JsonPrimitive(p.hidden),
+            "notify" to notifyKey(p.notify),
             "sources" to JsonArray(p.sources.map(::encodeSource)),
             "time" to (p.time?.let(::encodeTime) ?: JsonNull),
             // An older document without the key stays as it was; an invalid one is written as null.

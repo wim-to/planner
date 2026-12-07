@@ -182,4 +182,24 @@ class RemindersTest {
         assertEquals(BirthdayAlert(1, "09:00"), NotifySettings.nextAlert(listOf(BirthdayAlert())))
         assertEquals(BirthdayAlert(0, "20:00"), NotifySettings.nextAlert(listOf(BirthdayAlert(0, "09:00"), BirthdayAlert(1, "20:00"))))
     }
+
+    @Test
+    fun `a calendar or project switched off for notifications gives nothing, the rest still reminds`() {
+        val s = settings.copy(
+            cal = mapOf("work" to CalendarPref(notify = false), "me#birthdays" to CalendarPref(notify = false)),
+            projects = listOf(Project("p1", "Algemeen", "#3949AB", notify = false), Project("p2", "Ander", "#000000")),
+        )
+        val other = task("t2", ps = "2026-11-28T14:00:00+01:00").copy(projectId = "p2")
+        val entry = TimeEntry("e1", "p1", "Werk", start = at("07:00"), running = true)
+        val r = Reminders.build(
+            ScheduleInput(
+                calendars,
+                listOf(event("a", "10:00"), event("s", "11:00", reminders = listOf(0), cal = "slots"), birthday("b")),
+                listOf(task("t1", ps = "2026-11-28T14:00:00+01:00", deadline = "2026-11-28"), other),
+                listOf(entry),
+            ),
+            s, now, zone,
+        )
+        assertEquals(listOf("ev:slots|s:0", "plan:t2:2026-11-28T14:00:00+01:00"), r.map { it.id })
+    }
 }
