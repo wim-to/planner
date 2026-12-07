@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { eventColor, newStyleFields, ownColor, styleFields, styleOf } from './eventStyle.js';
+import { canStyle, eventColor, newStyleFields, onlyStyle, ownColor, styleFields, styleOf } from './eventStyle.js';
 import { nearestEventColor } from './planning.js';
 
 const colors = { p1: '#039BE5', p2: '#D50000' };
@@ -65,4 +65,21 @@ test('a new event only gets the fields it has', () => {
   assert.deepEqual(newStyleFields({ projectId: null, color: '2' }, colorOf), { colorId: '2' });
   const near = nearestEventColor('#D50000');
   assert.deepEqual(newStyleFields({ projectId: 'p2', color: null }, colorOf), { colorId: near, extendedProperties: { private: { plannerProject: 'p2', plannerAutoColor: near } } });
+});
+
+test('the project and colour can be set on any event in a writable calendar, invitations too, never on a slot', () => {
+  assert.equal(canStyle({ writable: true, isSlot: false }), true);
+  assert.equal(canStyle({ writable: false, isSlot: false }), false);
+  assert.equal(canStyle({ writable: true, isSlot: true }), false);
+});
+
+test('onlyStyle: a change of the project or colour alone, the unchanged calendar not counting', () => {
+  const ev = { calId: 'c' };
+  const style = { projectId: 'p1', color: null };
+  assert.equal(onlyStyle(ev, { calId: 'c', style }), true);
+  assert.equal(onlyStyle(ev, { style, noUndo: true }), true);
+  assert.equal(onlyStyle(ev, { calId: 'other', style }), false);
+  assert.equal(onlyStyle(ev, { calId: 'c', style, title: 'New' }), false);
+  assert.equal(onlyStyle(ev, { calId: 'c', start: new Date(), end: new Date(), allDay: false }), false);
+  assert.equal(onlyStyle(ev, { calId: 'c' }), false);
 });

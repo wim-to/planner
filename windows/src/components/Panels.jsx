@@ -38,7 +38,7 @@ import {
 } from "../lib/planning.js";
 import { propText } from "../lib/notion.js";
 import { pageKey } from "../lib/facets.js";
-import { ownColor } from "../lib/eventStyle.js";
+import { canStyle, ownColor } from "../lib/eventStyle.js";
 import {
     ColorPicker,
     DateInput,
@@ -510,6 +510,8 @@ function EventPanel({ calId, id, onClose }) {
     const isSlot = ev.calId === settings.slotCal && !ev.hasGuests && !ev.allDay;
     const canEdit =
         (cal ? cal.writable : true) && (ev.organizerSelf || !ev.hasGuests);
+    // The project and colour also on an invitation: they stay on your own copy (lib/eventStyle.js).
+    const styleable = canStyle({ writable: cal ? cal.writable : true, isSlot });
     // An event moves only between calendars of its own Google account.
     const writable = calendars.filter(
         (c) =>
@@ -677,7 +679,7 @@ function EventPanel({ calId, id, onClose }) {
                     )
                 }
             >
-                {canEdit && (
+                {(canEdit || styleable) && (
                     <button
                         type="button"
                         className="btn primary"
@@ -767,7 +769,7 @@ function EventPanel({ calId, id, onClose }) {
                 <EventStyleFields
                     value={form}
                     onChange={edit}
-                    disabled={!canEdit}
+                    disabled={!styleable}
                     calendarColor={calColor(form.calId)}
                 />
             )}

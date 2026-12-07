@@ -4,7 +4,9 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import to.wim.planner.data.api.EventDraft
 import to.wim.planner.data.api.GoogleCalendarClient
+import java.time.ZoneId
 
 /**
  * An event's Planner project and colour, kept on the Google event itself (Windows/web:
@@ -64,4 +66,20 @@ object EventStyle {
         if (priv.isNullOrEmpty()) out.remove("extendedProperties") else out["extendedProperties"] = JsonObject(mapOf("private" to JsonObject(priv)))
         return out
     }
+
+    /**
+     * Whether the project and colour of an event can be set: in a calendar you can write, also on
+     * an invitation (Windows/web: canStyle). Both live on your own copy of the event (a private
+     * extended property and `colorId`), so the organizer and the other guests never see the change.
+     * A slot takes its project from its name instead; a phone calendar holds neither.
+     */
+    fun canSet(writable: Boolean, isSlot: Boolean, onDevice: Boolean = false): Boolean = writable && !isSlot && !onDevice
+
+    /**
+     * Whether saving [draft] into [calendarId] only sets the project or colour of [e] (Windows/web:
+     * onlyStyle): nothing the guests see, so they are not told and an invitation can take it.
+     */
+    fun onlyStyle(e: CalEvent, calendarId: String, draft: EventDraft, zone: ZoneId): Boolean =
+        draft.style != null && draft.guests == null && calendarId == e.calendarId &&
+            GoogleCalendarClient.changedFields(e, draft, zone).isEmpty()
 }

@@ -1770,6 +1770,19 @@ and on the watch is unchanged.
   your own keeps black or white by contrast. A test on each platform checks that every colour goes
   out with black or white text.
 
+## 2026-12-07: A project and colour on meetings you were invited to
+
+Wim: "I can't select a project on a meeting with invitees?" The Project and Kleur rows were
+disabled with every other field on an invitation (an event with guests that you don't organise).
+Both are kept on your own copy of the event: `extendedProperties.private` is private to the copy
+in that calendar and `colorId` is per calendar too, so Google lets a guest set them and nobody
+else sees them. They are now editable on every event in a writable calendar (Windows/web
+`canStyle`, Android `EventStyle.canSet`). A change of only these two never asks whether to notify
+the guests, on your own meetings too, since there is nothing for them to see; on a repeating
+invitation the scope question leaves out "Deze en volgende afspraken", which would create a new series of
+your own.
+
+
 ## 2026-12-06: An event's project and colour live on the Google event
 
 Wim: "Is het een idee dat we aan events een optie toevoegen om het toe te wijzen aan een project en
