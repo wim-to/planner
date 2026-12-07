@@ -8,13 +8,26 @@ import android.content.Intent
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import to.wim.planner.PlannerApp
+import to.wim.planner.data.model.WatchData
+import to.wim.planner.watch.WatchSync
 
 /** An alarm went off: show its notification (only when the thing it is about still exists). */
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val r = Alarms.decode(intent.getStringExtra(EXTRA_REMINDER)) ?: return
         Alarms.markFired(context, r.id)
-        Notifications.showReminder(context, r)
+        if (!Notifications.showReminder(context, r)) return
+        // The watch app shows it too, so a tap there opens it on the watch (Wim, 2026-12-07).
+        val app = context.applicationContext as PlannerApp
+        val notice = WatchData.notice(r, Notifications.reminderText(context, r))
+        val done = goAsync()
+        app.appScope.launch {
+            try {
+                WatchSync.notice(app, notice)
+            } finally {
+                done.finish()
+            }
+        }
     }
 
     companion object {

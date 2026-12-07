@@ -33,6 +33,9 @@
     <string name="complication_time_and_date">Hora y fecha</string>
     <string name="tile_tasks">Vencen hoy</string>
     <string name="channel_timer">Temporizador</string>
+    <string name="channel_events">Eventos</string>
+    <string name="channel_tasks">Tareas</string>
+    <string name="channel_timer_alert">Temporizador de larga duración</string>
     <string name="group_late">Atrasadas</string>
     <string name="group_today">Hoy</string>
     <string name="group_tomorrow">Mañana</string>

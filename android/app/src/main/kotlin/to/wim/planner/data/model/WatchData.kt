@@ -5,6 +5,7 @@ import to.wim.planner.watch.WatchDay
 import to.wim.planner.watch.WatchEntry
 import to.wim.planner.watch.WatchGroup
 import to.wim.planner.watch.WatchItem
+import to.wim.planner.watch.WatchNotice
 import to.wim.planner.watch.WatchSnapshot
 import to.wim.planner.watch.WatchStart
 import to.wim.planner.watch.WatchTask
@@ -152,4 +153,20 @@ object WatchData {
 
     /** The same snapshot apart from when it was built: nothing to send again. */
     fun same(a: WatchSnapshot?, b: WatchSnapshot): Boolean = a != null && a.copy(at = 0) == b.copy(at = 0)
+
+    /** [r] for the watch to show as its own notification, with the [text] the phone's notification shows. */
+    fun notice(r: Reminder, text: String): WatchNotice = WatchNotice(
+        id = r.id,
+        kind = when (r.kind) {
+            ReminderKind.EVENT -> WatchNotice.EVENT
+            ReminderKind.BIRTHDAY -> WatchNotice.BIRTHDAY
+            ReminderKind.PLANNING, ReminderKind.DEADLINE -> WatchNotice.TASK
+            ReminderKind.LONG_RUNNING -> WatchNotice.TIMER
+        },
+        title = r.title,
+        text = text,
+        whenMs = r.whenMs,
+        showWhen = r.kind != ReminderKind.LONG_RUNNING && r.kind != ReminderKind.BIRTHDAY,
+        target = r.target,
+    )
 }

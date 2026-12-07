@@ -190,5 +190,12 @@ does every call and the watch only shows what the phone sent and asks the phone 
   afspraak, Taken vandaag. Complications: Date, Day of week, Day and date, Day and month and Time and date (as Wear OS's own), the timer (counting up; as a ring for the planned time),
   the next appointment, the number of tasks for today.
 - While a timer runs, an ongoing notification shows it on the watch face (Wear OS's ongoing
-  activity). The phone's own timer notification stays on the phone; reminders reach the watch as
-  every phone notification does.
+  activity). The phone's own timer notification stays on the phone.
+- Reminders: the phone sends each reminder it shows (`ReminderReceiver` → `WatchSync.notice`) as a
+  `WatchNotice` message at `/planner/notice` to the watches nearby with the capability
+  `planner_watch` (`wear/res/values/wear.xml`). `PhoneListener` hands it to `Notices`, which posts
+  it as the watch's own notification; a tap opens the appointment or task in the watch app
+  (`WatchView.noticeScreen`: its page when the watch doesn't have it, the timer for a long-running
+  timer). The watch manifest turns Android's copy of the phone's notifications off
+  (`NO_BRIDGING`), so a reminder shows once; both carry the same dismissal id
+  (`WatchCodec.dismissalId`), so swiping one away clears the other.

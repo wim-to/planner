@@ -35,6 +35,9 @@
     <string name="complication_time_and_date">Time and date</string>
     <string name="tile_tasks">Due today</string>
     <string name="channel_timer">Timer</string>
+    <string name="channel_events">Events</string>
+    <string name="channel_tasks">Tasks</string>
+    <string name="channel_timer_alert">Long-running timer</string>
     <string name="group_late">Overdue</string>
     <string name="group_today">Today</string>
     <string name="group_tomorrow">Tomorrow</string>

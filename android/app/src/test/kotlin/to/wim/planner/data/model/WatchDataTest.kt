@@ -11,6 +11,7 @@ import to.wim.planner.data.repo.PlannerData
 import to.wim.planner.data.repo.PlannerState
 import to.wim.planner.watch.WatchAction
 import to.wim.planner.watch.WatchCodec
+import to.wim.planner.watch.WatchNotice
 import to.wim.planner.watch.WatchResult
 import to.wim.planner.watch.WatchStart
 
@@ -135,5 +136,24 @@ class WatchDataTest {
         assertNull(WatchCodec.snapshot("nonsense".toByteArray()))
         // A newer phone may add fields: the watch keeps reading what it knows.
         assertEquals("x", WatchCodec.result("""{"id":"x","ok":true,"extra":1}""".toByteArray())?.id)
+    }
+
+    @Test
+    fun `a reminder goes to the watch with the phone's words, its kind and what a tap opens`() {
+        fun r(kind: ReminderKind, target: String) = Reminder("r1", at("09:50"), kind, "Overleg", at("10:00"), false, target)
+        val event = WatchData.notice(r(ReminderKind.EVENT, "event:cal|e1"), "10:00")
+        assertEquals(WatchNotice("r1", WatchNotice.EVENT, "Overleg", "10:00", at("10:00"), true, "event:cal|e1"), event)
+        assertEquals(WatchNotice.TASK, WatchData.notice(r(ReminderKind.DEADLINE, "task:t"), "x").kind)
+        assertEquals(WatchNotice.TASK, WatchData.notice(r(ReminderKind.PLANNING, "task:t"), "x").kind)
+        val birthday = WatchData.notice(r(ReminderKind.BIRTHDAY, "event:b|1"), "Vandaag")
+        assertEquals(WatchNotice.BIRTHDAY, birthday.kind)
+        assertFalse(birthday.showWhen)
+        val timer = WatchData.notice(r(ReminderKind.LONG_RUNNING, "time:e"), "3 uur")
+        assertEquals(WatchNotice.TIMER, timer.kind)
+        assertFalse(timer.showWhen)
+        assertEquals(event, WatchCodec.notice(WatchCodec.encode(event)))
+        assertNull(WatchCodec.notice("nonsense".toByteArray()))
+        // Phone and watch name the same dismissal id, so swiping one away clears the other.
+        assertEquals("planner.reminder.r1", WatchCodec.dismissalId("r1"))
     }
 }

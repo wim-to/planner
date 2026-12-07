@@ -33,6 +33,9 @@
     <string name="complication_time_and_date">Ora e data</string>
     <string name="tile_tasks">In scadenza oggi</string>
     <string name="channel_timer">Timer</string>
+    <string name="channel_events">Eventi</string>
+    <string name="channel_tasks">Attività</string>
+    <string name="channel_timer_alert">Timer in corso da molto</string>
     <string name="group_late">In ritardo</string>
     <string name="group_today">Oggi</string>
     <string name="group_tomorrow">Domani</string>

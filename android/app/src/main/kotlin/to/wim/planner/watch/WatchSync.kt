@@ -2,10 +2,12 @@ package to.wim.planner.watch
 
 import android.content.Context
 import com.google.android.gms.tasks.Task
+import com.google.android.gms.wearable.CapabilityClient
 import com.google.android.gms.wearable.PutDataRequest
 import com.google.android.gms.wearable.Wearable
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 import to.wim.planner.PlannerApp
 import to.wim.planner.data.auth.Service
 import to.wim.planner.data.model.AppLanguage
@@ -42,6 +44,24 @@ object WatchSync {
         // A phone without Google Play services, or no watch at all: the watch app simply has nothing new.
         if (runCatching { Wearable.getDataClient(app).putDataItem(request).await() }.isSuccess) last = snapshot
     }
+
+    /**
+     * Hands a reminder the phone just showed to every watch nearby that runs Planner's watch app,
+     * which shows it as its own notification (a tap opens it there). Only a message: nothing waits
+     * or repeats when no watch is in reach. At most a few seconds, as a reminder's alarm allows.
+     */
+    suspend fun notice(context: Context, notice: WatchNotice) {
+        withTimeoutOrNull(NOTICE_TIMEOUT_MS) {
+            runCatching {
+                val nodes = Wearable.getCapabilityClient(context)
+                    .getCapability(WatchCodec.WATCH_CAPABILITY, CapabilityClient.FILTER_REACHABLE).await().nodes
+                val bytes = WatchCodec.encode(notice)
+                nodes.forEach { node -> runCatching { Wearable.getMessageClient(context).sendMessage(node.id, WatchCodec.NOTICE_PATH, bytes).await() } }
+            }
+        }
+    }
+
+    private const val NOTICE_TIMEOUT_MS = 8_000L
 
     /** Sends [result] to the watch ([node]) that asked. */
     suspend fun answer(context: Context, node: String, result: WatchResult) {
