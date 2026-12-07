@@ -26,6 +26,7 @@
     <string name="worked_today">Heute %1$s</string>
     <string name="more">Mehr</string>
     <string name="tile_next">Nächster Termin</string>
+    <string name="complication_date">Datum</string>
     <string name="tile_tasks">Heute fällig</string>
     <string name="channel_timer">Timer</string>
     <string name="group_late">Überfällig</string>

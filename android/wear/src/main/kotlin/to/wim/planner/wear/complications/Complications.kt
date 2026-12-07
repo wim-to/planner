@@ -14,6 +14,7 @@ import androidx.wear.watchface.complications.data.RangedValueComplicationData
 import androidx.wear.watchface.complications.data.ShortTextComplicationData
 import androidx.wear.watchface.complications.data.TimeDifferenceComplicationText
 import androidx.wear.watchface.complications.data.TimeDifferenceStyle
+import androidx.wear.watchface.complications.data.TimeFormatComplicationText
 import androidx.wear.watchface.complications.datasource.ComplicationRequest
 import androidx.wear.watchface.complications.datasource.SuspendingComplicationDataSourceService
 import java.time.Instant
@@ -106,4 +107,29 @@ class TasksComplication : SuspendingComplicationDataSourceService() {
             .setMonochromaticImage(image(R.drawable.ic_notify_task))
             .setTapAction(Surfaces.open(this, MainActivity.SCREEN_TASKS, code = 12))
             .build()
+}
+
+/**
+ * Today's date, as Google Calendar's complication (Wim, 2026-12-07, #169): short, the day of the
+ * month with the weekday as its title; long, the weekday and the date written out. The watch face
+ * draws the text from the clock itself, so it turns over at midnight without an update.
+ */
+class DateComplication : SuspendingComplicationDataSourceService() {
+    override suspend fun onComplicationRequest(request: ComplicationRequest): ComplicationData? = data(request.complicationType)
+
+    override fun getPreviewData(type: ComplicationType): ComplicationData? = data(type)
+
+    private fun clock(pattern: String): ComplicationText = TimeFormatComplicationText.Builder(pattern).build()
+
+    private fun data(type: ComplicationType): ComplicationData {
+        val tap = Surfaces.open(this, MainActivity.SCREEN_CALENDAR, code = 13)
+        val description = clock(WatchView.DATE_LONG)
+        return when (type) {
+            ComplicationType.LONG_TEXT -> LongTextComplicationData.Builder(description, description)
+                .setMonochromaticImage(image(R.drawable.ic_notify_event)).setTapAction(tap).build()
+            ComplicationType.SHORT_TEXT -> ShortTextComplicationData.Builder(clock(WatchView.DATE_DAY), description)
+                .setTitle(clock(WatchView.DATE_WEEKDAY)).setTapAction(tap).build()
+            else -> NoDataComplicationData()
+        }
+    }
 }

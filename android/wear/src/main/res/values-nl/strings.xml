@@ -26,6 +26,7 @@
     <string name="worked_today">Vandaag %1$s</string>
     <string name="more">Meer</string>
     <string name="tile_next">Volgende afspraak</string>
+    <string name="complication_date">Datum</string>
     <string name="tile_tasks">Taken voor vandaag</string>
     <string name="channel_timer">Timer</string>
     <string name="group_late">Te laat</string>

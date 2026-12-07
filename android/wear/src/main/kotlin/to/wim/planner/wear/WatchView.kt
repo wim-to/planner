@@ -106,6 +106,11 @@ object WatchView {
     /** The colour the phone gives what has none of its own (Common.kt hexColor). */
     const val FALLBACK = 0xFF039BE5.toInt()
 
+    /** The date complication's patterns (SimpleDateFormat, drawn by the watch face in the watch's language): the day of the month, the short weekday, and both written out. */
+    const val DATE_DAY = "d"
+    const val DATE_WEEKDAY = "EEE"
+    const val DATE_LONG = "EEEE d MMMM"
+
     /** "#rrggbb" to an ARGB int; [FALLBACK] when it isn't a colour, as on the phone. */
     fun color(hex: String?): Int {
         val h = hex?.removePrefix("#") ?: return FALLBACK
