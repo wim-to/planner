@@ -1,9 +1,15 @@
 // The calendar: Day / 3 days / Week (time grid) and Month. Events, slots with their tasks,
 // every other event with its linked tasks, loose planned tasks, the now line and the time lane.
 import { eventColor } from "../lib/eventStyle.js";
+import { placeName, statusKind } from "../lib/statusEvents.js";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
+    Airplane16Regular,
+    Building16Regular,
     CalendarLtr16Regular,
+    Headphones16Regular,
+    Home16Regular,
+    Location16Regular,
     ChevronLeft20Regular,
     ChevronRight20Regular,
     ErrorCircle16Regular,
@@ -190,6 +196,31 @@ function LoadBanner() {
     );
 }
 
+/**
+ * An event's name in the calendar: a working location shows its place, out of office and focus
+ * time without a title their kind (as Google Calendar does).
+ */
+export function eventTitle(ev, t) {
+    const kind = statusKind(ev);
+    if (kind === "location")
+        return placeName(ev, {
+            home: t("place.home"),
+            office: t("place.office"),
+            custom: t("place.custom"),
+        });
+    return ev.title || (kind ? t(`kind.${kind}`) : t("event.untitled"));
+}
+
+/** The icon of a working location's place. */
+function placeIcon(ev) {
+    const style = { fontSize: 14, flex: "none" };
+    if (ev.place === "office")
+        return <Building16Regular style={style} aria-hidden="true" />;
+    if (ev.place === "custom")
+        return <Location16Regular style={style} aria-hidden="true" />;
+    return <Home16Regular style={style} aria-hidden="true" />;
+}
+
 function kindIcon(kind) {
     if (kind === "slot")
         return (
@@ -197,6 +228,12 @@ function kindIcon(kind) {
         );
     if (kind === "meeting")
         return <People16Regular style={{ fontSize: 14 }} aria-hidden="true" />;
+    if (kind === "away")
+        return <Airplane16Regular style={{ fontSize: 14 }} aria-hidden="true" />;
+    if (kind === "focus")
+        return (
+            <Headphones16Regular style={{ fontSize: 14 }} aria-hidden="true" />
+        );
     return <CalendarLtr16Regular style={{ fontSize: 14 }} aria-hidden="true" />;
 }
 
@@ -403,7 +440,8 @@ function BlockChip({ block }) {
     const title =
         block.type === "task"
             ? block.task.title
-            : block.event.title || t("event.untitled");
+            : eventTitle(block.event, t);
+    const location = block.type === "event" && block.kind === "location";
     const open = () =>
         openPanel(
             block.type === "task"
@@ -417,7 +455,7 @@ function BlockChip({ block }) {
     return (
         <button
             type="button"
-            className="chip-ev"
+            className={`chip-ev${location ? " loc" : ""}${block.kind === "away" ? " away" : ""}`}
             style={{
                 "--c": colors.blockColor(block),
                 borderStyle: block.type === "task" ? "dashed" : "solid",
@@ -440,6 +478,7 @@ function BlockChip({ block }) {
                 (block.type !== "task" || isKeyboardClick(e)) && open()
             }
         >
+            {location && placeIcon(block.event)}
             {title}
         </button>
     );
@@ -692,7 +731,7 @@ function Block({ block, hourH, now, snap }) {
     const listRef = useRef(null);
     const isEvent = block.type === "event";
     const ev = block.event;
-    const title = isEvent ? ev.title || t("event.untitled") : block.task.title;
+    const title = isEvent ? eventTitle(ev, t) : block.task.title;
     const start = isEvent ? ev.start : new Date(block.task.ps);
     // The end while its bottom edge is dragged (minutes of the day), shown before it is saved.
     const [resizeTo, setResizeTo] = useState(null);
@@ -732,7 +771,11 @@ function Block({ block, hourH, now, snap }) {
         : null;
     // A slot's task list is in its description: only a writable slot takes tasks in or lets them go.
     // Other events' links live in the planning document, so even a read-only event can.
-    const listOk = !!host && (block.kind !== "slot" || writable);
+    // Out of office takes no tasks (hostsTasks).
+    const listOk =
+        !!host &&
+        block.kind !== "away" &&
+        (block.kind !== "slot" || writable);
     // A slot only takes tasks of its own project (or any, when it has none): a task of another project
     // drops through to the day under it and is planned there as a block of its own.
     const projectOf = colors.project;
@@ -932,12 +975,14 @@ function Block({ block, hourH, now, snap }) {
             ? t("kind.slot")
             : block.kind === "meeting"
               ? t("kind.meeting")
-              : "";
+              : block.kind === "away" || block.kind === "focus"
+                ? t(`kind.${block.kind}`)
+                : "";
     // The block is a group: one button that opens it, then a button per task. The whole block drags.
     return (
         <div
             ref={setRefs}
-            className={`block ${block.type === "task" ? "task" : ""} ${isEvent ? "takes-tasks" : ""} ${past ? "past" : ""} ${short ? "short" : ""} ${snap ? "snap-target" : ""}`}
+            className={`block ${block.type === "task" ? "task" : ""} ${isEvent && block.kind !== "away" ? "takes-tasks" : ""} ${block.kind === "away" ? "away" : ""} ${past ? "past" : ""} ${short ? "short" : ""} ${snap ? "snap-target" : ""}`}
             style={style}
             role="group"
             aria-label={title}
@@ -1350,7 +1395,7 @@ function ScheduleItem({ block, day, t }) {
     const isTask = block.type === "task";
     const title = isTask
         ? block.task.title
-        : block.event.title || t("event.untitled");
+        : eventTitle(block.event, t);
     const open = () =>
         openPanel(
             isTask

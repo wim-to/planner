@@ -6,6 +6,7 @@ import { backToToday } from '../lib/startView.js';
 import { canComplete, clickUpDone, notionDone } from '../lib/taskCompletion.js';
 import { create } from 'zustand';
 import { createGoogle, isBirthdays, isNetworkError, isScopeError, toGoogleRaw, toGoogleTimes, withAccount } from '../lib/google.js';
+import { isStatus, statusFixed, statusProps, statusTimes } from '../lib/statusEvents.js';
 import { accountKnown, createOutbox, isTempId, overlay, packDates, replaceId, unpackDates } from '../lib/outbox.js';
 import { createGoogleTasks, dueToGoogle, taskFromGoogleTasks } from '../lib/gtasks.js';
 import { createNotion, dateProps, dateValue, pageTitle, statusInfo, taskFromPage } from '../lib/notion.js';
@@ -1030,12 +1031,18 @@ export const useStore = create((set, get) => {
       }
     },
 
-    /** A new event; with `guests`, Google emails them an invitation only when `sendUpdates` is 'all'. */
-    async createEvent({ calId, title, start, end, allDay = false, transparency, description, location, recurrence, guests, colorId, style, sendUpdates = 'none' }) {
+    /**
+     * A new event; with `guests`, Google emails them an invitation only when `sendUpdates` is 'all'.
+     * `status`: {type, autoDecline, declineMessage, place, placeLabel} for out of office, focus time
+     * or a working location (lib/statusEvents.js), with the times and fields Google asks of it.
+     */
+    async createEvent({ calId, title, start, end, allDay = false, transparency, description, location, recurrence, guests, colorId, style, status, sendUpdates = 'none' }) {
       return get().eventWrite(async () => {
-        const attendees = guests && guests.length ? { attendees: mergeAttendees([], guests) } : {};
-        const extra = { ...(location ? { location } : {}), ...(recurrence && recurrence.length ? { recurrence } : {}) };
-        const ev = await api.google.insert(calId, { summary: title, ...toGoogleTimes(start, end, allDay), ...(transparency ? { transparency } : {}), ...(description ? { description } : {}), ...(colorId ? { colorId } : {}), ...(style ? newStyleFields(style, get().projectColorOf) : {}), ...attendees, ...extra }, sendUpdates);
+        const attendees = guests && guests.length && !status ? { attendees: mergeAttendees([], guests) } : {};
+        const extra = { ...(location && !status ? { location } : {}), ...(recurrence && recurrence.length ? { recurrence } : {}) };
+        const times = status ? statusTimes(status.type, { start, end, allDay }) : { start, end, allDay };
+        const statusFields = status ? { ...statusFixed(status.type), ...statusProps(status.type, status) } : {};
+        const ev = await api.google.insert(calId, { summary: title, ...toGoogleTimes(times.start, times.end, times.allDay), ...(transparency ? { transparency } : {}), ...(description ? { description } : {}), ...(colorId ? { colorId } : {}), ...(style ? newStyleFields(style, get().projectColorOf) : {}), ...attendees, ...extra, ...statusFields }, sendUpdates);
         set((s) => ({ events: [...s.events, ev] }));
         return ev;
       });
@@ -1138,9 +1145,16 @@ export const useStore = create((set, get) => {
         if (changes.description !== undefined) body.description = changes.description;
         if (changes.location !== undefined) body.location = changes.location;
         if (changes.transparency !== undefined) body.transparency = changes.transparency;
+        // Out of office, focus time, working location: their own settings (lib/statusEvents.js).
+        if (changes.status) Object.assign(body, statusProps(ev.eventType, changes.status));
         // The event's project and own colour live on the Google event (lib/eventStyle.js).
         if (changes.style) Object.assign(body, styleFields(ev, changes.style, get().projectColorOf));
-        const allDay = changes.allDay ?? ev.allDay;
+        let allDay = changes.allDay ?? ev.allDay;
+        if (changes.start && isStatus(ev)) {
+          const times = statusTimes(ev.eventType, { start: changes.start, end: changes.end, allDay });
+          changes = { ...changes, start: times.start, end: times.end };
+          allDay = times.allDay;
+        }
         if (changes.start) Object.assign(body, toGoogleTimes(changes.start, changes.end, allDay));
         // The guest list as Google has it now: an answer or guest added since loading is kept.
         if (newGuests && scope === 'this') body.attendees = mergeAttendees((await freshAttendees(ev.calId, ev.id)) ?? ev.rawAttendees, newGuests);
@@ -1213,7 +1227,7 @@ export const useStore = create((set, get) => {
         }
         set((s) => ({ events: s.events.filter((x) => !(x.calId === ev.calId && x.id === ev.id)), panel: null }));
         if (scope !== 'this') await get().loadEvents({ quiet: true });
-        else if (!ev.recurringEventId && !ev.hasGuests) get().pushUndo(t('undo.deleted'), () => get().createEvent({ calId: ev.calId, title: ev.title, start: ev.start, end: ev.end, allDay: ev.allDay, transparency: ev.transparency, description: ev.description }));
+        else if (!ev.recurringEventId && !ev.hasGuests) get().pushUndo(t('undo.deleted'), () => get().createEvent({ calId: ev.calId, title: ev.title, start: ev.start, end: ev.end, allDay: ev.allDay, transparency: isStatus(ev) ? undefined : ev.transparency, description: ev.description, status: isStatus(ev) ? { ...ev, type: ev.eventType } : undefined }));
       });
     },
 

@@ -3,6 +3,7 @@
 //   task  = {key, src: 'notion'|'clickup'|'gtasks', id, title, url, projectId, deadline, ps, pe, done}
 //   event = {id, calId, title, start: Date, end: Date, allDay, hasGuests, description, status, selfDeclined}
 
+import { isStatus, statusKind } from './statusEvents.js';
 import { addDays, addMinutes, dayStart, offsetISO, parseAny, isDateOnly, ymd, minutesOfDay, sameDay } from './dates.js';
 
 export const SLOT_HEADER = 'Tijdslot van de Planner';
@@ -86,15 +87,16 @@ export function slotDescription(projectName, tasks) {
   return lines.join('\n');
 }
 
-/** A slot is an event in the slot calendar without guests. */
-export const isSlot = (ev, slotCal) => !!slotCal && ev.calId === slotCal && !ev.hasGuests && !ev.allDay;
+/** A slot is an event in the slot calendar without guests (never a status event: lib/statusEvents.js). */
+export const isSlot = (ev, slotCal) => !!slotCal && ev.calId === slotCal && !ev.hasGuests && !ev.allDay && !isStatus(ev);
 export const isMeeting = (ev) => !!ev.hasGuests;
 /**
  * Whether tasks can be linked to an event (links in planning.meetings): every timed event that is
  * not a slot, and a meeting even when it lasts all day. A plain event hosts tasks like a meeting;
- * only the look ("meeting" icon and label) stays for events with guests.
+ * only the look ("meeting" icon and label) stays for events with guests. Focus time takes tasks;
+ * out of office and a working location don't.
  */
-export const hostsTasks = (ev, slotCal) => !!ev && !isSlot(ev, slotCal) && (isMeeting(ev) || !ev.allDay);
+export const hostsTasks = (ev, slotCal) => !!ev && !isSlot(ev, slotCal) && statusKind(ev) !== 'away' && statusKind(ev) !== 'location' && (isMeeting(ev) || !ev.allDay);
 
 /**
  * The planning value for a timed range or for whole days. Whole days: `ps` is the first day and
@@ -349,7 +351,7 @@ export function eventsLoadedOn(day, loaded) {
  * The blocks of one day: events (slots with their tasks, other events with their linked tasks) and
  * loose planned tasks, these only once the day's events are loaded (`loadedRange`, see
  * eventsLoadedOn). With `projects` (the settings' projects) a slot block gets its `projectId`, by
- * the project name in its description. Returns {allDay: [...], timed: [...with col/cols]} in minutes of the day.
+ * the project name in its description. A status event's kind is 'away', 'focus' or 'location'. Returns {allDay: [...], timed: [...with col/cols]} in minutes of the day.
  */
 export function dayBlocks({ day, events, tasks, meetings, slotCal, loadedRange, projects }) {
   const d0 = dayStart(day);
@@ -371,7 +373,7 @@ export function dayBlocks({ day, events, tasks, meetings, slotCal, loadedRange, 
 
   for (const ev of events) {
     if (!(ev.start < d1 && ev.end > d0)) continue;
-    const block = { type: 'event', id: `ev:${ev.calId}:${ev.id}`, event: ev, kind: isSlot(ev, slotCal) ? 'slot' : isMeeting(ev) ? 'meeting' : 'event', tasks: [] };
+    const block = { type: 'event', id: `ev:${ev.calId}:${ev.id}`, event: ev, kind: statusKind(ev) || (isSlot(ev, slotCal) ? 'slot' : isMeeting(ev) ? 'meeting' : 'event'), tasks: [] };
     if (block.kind === 'slot') {
       const parsed = parseSlot(ev.description, ev.title);
       block.project = parsed.project;
@@ -381,7 +383,8 @@ export function dayBlocks({ day, events, tasks, meetings, slotCal, loadedRange, 
     } else if (hostsTasks(ev, slotCal)) {
       block.tasks = meetingTasks(meetings, ev, byKey);
     }
-    if (ev.allDay) allDay.push(block);
+    // A working location sits above the day, as in Google Calendar, also when it is for some hours.
+    if (ev.allDay || block.kind === 'location') allDay.push(block);
     else timed.push({ ...block, ...clip(ev.start, ev.end) });
   }
   for (const task of eventsLoadedOn(day, loadedRange) ? tasks : []) {

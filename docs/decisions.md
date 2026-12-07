@@ -1,5 +1,17 @@
 # Technical decisions
 
+## 2026-12-07: Out of office, focus time and working location from Google Calendar
+
+Wim: "Can you also include support for absence events and if possible locations? Google
+calendar", "Only for supported calendars of course (work?)". Planner already read out of office
+and focus time but showed them as plain events; working locations were not read. All three are now
+read, shown as Google Calendar shows them and can be made and edited (spec, "Afwezig, Focustijd,
+Werklocatie"). Google takes them only on the primary calendar of some accounts (Google Workspace).
+Planner can't ask Google whether an account is a work account, so it offers them on your own
+primary calendar whose address is not a gmail.com or googlemail.com address; if Google still
+refuses, the error shows as any other save error. Decline new invitations uses Google's
+`declineOnlyNewConflictingInvitations`, never declining meetings already accepted.
+
 ## 2026-12-06: A timer's description is its title, everywhere
 
 Wim: "Op desktop mag Beschrijving van een timer een titelveld worden zoals bij events en taken

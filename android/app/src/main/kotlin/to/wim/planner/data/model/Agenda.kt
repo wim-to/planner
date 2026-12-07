@@ -44,7 +44,7 @@ object Agenda {
         val to = Dates.startOfDay(day.plusDays(1), zone)
         val calColor = { e: CalEvent -> settings.cal[e.calendarId]?.color ?: input.calendars.firstOrNull { it.id == e.calendarId }?.color }
         val events = input.events.filter { visible(it, settings) && it.start < to && it.end > from }.map { e ->
-            val slot = e.calendarId == settings.slotCal
+            val slot = e.calendarId == settings.slotCal && !StatusEvents.isStatus(e)
             val project = if (slot) settings.project(Slots.parse(e.description, e.title, settings).projectId) else null
             val color = project?.color ?: EventStyle.color(e, settings.project(e.projectId)?.color, calColor(e))
             AgendaItem(e.key, e.title, e.start, e.end, e.allDay, color, event = e, tasks = membership.members[e.key].orEmpty(), slot = slot)

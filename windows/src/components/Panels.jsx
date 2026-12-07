@@ -62,6 +62,15 @@ import {
 } from "./ui.jsx";
 import { Select } from "./Select.jsx";
 import { BlockMenu } from "./BlockMenu.jsx";
+import {
+    AWAY,
+    FOCUS,
+    PLACES,
+    WORK_LOCATION,
+    canHoldStatus,
+    placeName,
+    statusKind,
+} from "../lib/statusEvents.js";
 import { TimeFields } from "./TimeFields.jsx";
 import { FIELD_ICON, propIcon } from "./fieldIcons.jsx";
 import {
@@ -437,6 +446,75 @@ function EventStyleFields({ value, onChange, disabled = false, calendarColor }) 
     );
 }
 
+/**
+ * The settings of a status event (lib/statusEvents.js): out of office and focus time decline new
+ * invitations or not, with a message; a working location is at home, at the office or elsewhere.
+ */
+function StatusFields({ type, value, onChange }) {
+    const t = useT();
+    if (type === WORK_LOCATION)
+        return (
+            <>
+                <div className="field">
+                    <span className="field-label row">
+                        <span className="field-icon" aria-hidden="true">
+                            {FIELD_ICON.location}
+                        </span>
+                        {t("kind.location")}
+                    </span>
+                    <Segmented
+                        label={t("kind.location")}
+                        value={value.place}
+                        options={PLACES.map((p) => [p, t(`place.${p}`)])}
+                        onChange={(place) => onChange({ place })}
+                    />
+                </div>
+                {value.place !== "home" && (
+                    <Field icon={FIELD_ICON.location} label={t("status.placeLabel")}>
+                        <input
+                            className="input"
+                            value={value.placeLabel}
+                            onChange={(e) =>
+                                onChange({ placeLabel: e.target.value })
+                            }
+                        />
+                    </Field>
+                )}
+            </>
+        );
+    return (
+        <>
+            <label className="check">
+                <input
+                    type="checkbox"
+                    checked={value.autoDecline}
+                    onChange={(e) =>
+                        onChange({ autoDecline: e.target.checked })
+                    }
+                />
+                {t("status.decline")}
+            </label>
+            {value.autoDecline && (
+                <Field icon={FIELD_ICON.description} label={t("status.message")}>
+                    <input
+                        className="input"
+                        value={value.declineMessage}
+                        onChange={(e) =>
+                            onChange({ declineMessage: e.target.value })
+                        }
+                    />
+                </Field>
+            )}
+        </>
+    );
+}
+
+const placeWords = (t) => ({
+    home: t("place.home"),
+    office: t("place.office"),
+    custom: t("place.custom"),
+});
+
 function EventPanel({ calId, id, onClose }) {
     const t = useT();
     const locale = useLocale();
@@ -490,6 +568,10 @@ function EventPanel({ calId, id, onClose }) {
                             parseSlot(ev.description, ev.title).project || "",
                         projectId: ev.projectId || "",
                         color: ownColor(ev) || "",
+                        autoDecline: !!ev.autoDecline,
+                        declineMessage: ev.declineMessage || "",
+                        place: ev.place || "home",
+                        placeLabel: ev.placeLabel || "",
                     },
                     dirty.current,
                 ),
@@ -507,7 +589,10 @@ function EventPanel({ calId, id, onClose }) {
             </SidePanel>
         );
     const cal = calendars.find((c) => c.id === ev.calId);
-    const isSlot = ev.calId === settings.slotCal && !ev.hasGuests && !ev.allDay;
+    // Out of office, focus time, working location (lib/statusEvents.js): no guests, place or calendar change.
+    const status = statusKind(ev);
+    const isSlot =
+        !status && ev.calId === settings.slotCal && !ev.hasGuests && !ev.allDay;
     const canEdit =
         (cal ? cal.writable : true) && (ev.organizerSelf || !ev.hasGuests);
     // The project and colour also on an invitation: they stay on your own copy (lib/eventStyle.js).
@@ -536,6 +621,7 @@ function EventPanel({ calId, id, onClose }) {
     // Guests are edited only on your own events (an invitation keeps its list and RSVP), never in the slot calendar.
     const editGuests =
         canEdit &&
+        !status &&
         ev.calId !== settings.slotCal &&
         canEditGuests({
             organizerSelf: ev.organizerSelf,
@@ -556,6 +642,26 @@ function EventPanel({ calId, id, onClose }) {
                 changes.transparency = form.transparency;
             if (editGuests) changes.guests = form.guests;
             if (
+                status &&
+                (form.autoDecline !== !!ev.autoDecline ||
+                    form.declineMessage !== (ev.declineMessage || "") ||
+                    form.place !== (ev.place || "home") ||
+                    form.placeLabel !== (ev.placeLabel || ""))
+            ) {
+                changes.status = {
+                    autoDecline: form.autoDecline,
+                    declineMessage: form.declineMessage,
+                    place: form.place,
+                    placeLabel: form.placeLabel,
+                };
+                // A working location is named after its place, as Google Calendar names it.
+                if (status === "location")
+                    changes.title = placeName(
+                        { place: form.place, placeLabel: form.placeLabel.trim() },
+                        placeWords(t),
+                    );
+            }
+            if (
                 form.start.getTime() !== ev.start.getTime() ||
                 form.end.getTime() !== ev.end.getTime() ||
                 form.allDay !== ev.allDay
@@ -567,7 +673,7 @@ function EventPanel({ calId, id, onClose }) {
                 });
             if (!isSlot && form.description !== ev.description)
                 changes.description = form.description;
-            if (!isSlot && form.location !== (ev.location || ""))
+            if (!isSlot && !status && form.location !== (ev.location || ""))
                 changes.location = form.location.trim();
             if (
                 !isSlot &&
@@ -593,7 +699,9 @@ function EventPanel({ calId, id, onClose }) {
                 return;
             dirty.current.clear();
         });
-    const kind = isSlot
+    const kind = status
+        ? t(`kind.${status}`)
+        : isSlot
         ? t("kind.slot")
         : ev.hasGuests
           ? t("kind.meeting")
@@ -618,7 +726,7 @@ function EventPanel({ calId, id, onClose }) {
         fit: () => fitSlot(ev),
     };
     const menuItems = blockMenu({
-        kind: isSlot ? "slot" : ev.hasGuests ? "meeting" : "event",
+        kind: status || (isSlot ? "slot" : ev.hasGuests ? "meeting" : "event"),
         allDay: ev.allDay,
         recurring: !!ev.recurringEventId,
         writable: canEdit,
@@ -691,8 +799,8 @@ function EventPanel({ calId, id, onClose }) {
                     </button>
                 )}
             </PanelActions>
-            {/* A slot's name is its project's: the project is chosen instead. */}
-            {!isSlot && (
+            {/* A slot's name is its project's: the project is chosen instead; a working location's its place. */}
+            {!isSlot && status !== "location" && (
                 <TitleInput
                     label={t("event.name")}
                     placeholder={t("event.titleHint")}
@@ -736,7 +844,14 @@ function EventPanel({ calId, id, onClose }) {
                         : `${ev.start.toLocaleDateString(locale, { weekday: "long", day: "numeric", month: "long" })}, ${fmtTime(ev.start)} – ${fmtTime(ev.end)}`}
                 </p>
             )}
-            {canEdit && (
+            {canEdit && status && (
+                <StatusFields
+                    type={ev.eventType}
+                    value={form}
+                    onChange={edit}
+                />
+            )}
+            {canEdit && !status && (
                 <div className="grid2">
                     <Field icon={FIELD_ICON.calendar} label={t("event.calendar")}>
                         <Select
@@ -765,7 +880,7 @@ function EventPanel({ calId, id, onClose }) {
                     </div>
                 </div>
             )}
-            {!isSlot && (
+            {!isSlot && status !== "location" && (
                 <EventStyleFields
                     value={form}
                     onChange={edit}
@@ -818,7 +933,7 @@ function EventPanel({ calId, id, onClose }) {
                     </p>
                 )
             )}
-            {!isSlot && canEdit && (
+            {!isSlot && !status && canEdit && (
                 <LocationInput
                     value={form.location}
                     onChange={(location) => edit({ location })}
@@ -2247,6 +2362,19 @@ function TimeForm({
     );
     const [guests, setGuests] = useState([]);
     const [style, setStyle] = useState({ projectId: "", color: "" });
+    // Out of office, focus time or a working location: only where Google takes them (lib/statusEvents.js).
+    const [type, setType] = useState("default");
+    const [statusValue, setStatusValue] = useState({
+        autoDecline: true,
+        declineMessage: "",
+        place: "home",
+        placeLabel: "",
+    });
+    const statusOk =
+        kind === "event" &&
+        !prefill &&
+        canHoldStatus(calendars.find((c) => c.id === calId));
+    const status = statusOk && type !== "default" ? type : null;
     const [when, setWhen] = useState(() => {
         if (prefill)
             return {
@@ -2273,15 +2401,26 @@ function TimeForm({
         let made = null;
         if (kind === "event") {
             // With guests, ask first whether Google should email them an invitation.
-            const sendUpdates = guests.length ? await askInvite(true) : "none";
+            const sendUpdates =
+                guests.length && !status ? await askInvite(true) : "none";
             if (!sendUpdates) return;
             made = await createEvent({
                 calId,
-                title: title || t("event.untitled"),
+                title:
+                    status === WORK_LOCATION
+                        ? placeName(
+                              { ...statusValue, placeLabel: statusValue.placeLabel.trim() },
+                              placeWords(t),
+                          )
+                        : title ||
+                          (status
+                              ? t(`kind.${statusKind({ eventType: status })}`)
+                              : t("event.untitled")),
                 ...when,
-                guests,
+                guests: status ? [] : guests,
                 sendUpdates,
-                location: location.trim() || undefined,
+                status: status ? { type: status, ...statusValue } : undefined,
+                location: (!status && location.trim()) || undefined,
                 description: description.trim() || undefined,
                 recurrence,
                 style: {
@@ -2303,7 +2442,27 @@ function TimeForm({
     };
     return (
         <PanelForm id="time-form" onSubmit={submit}>
-            {kind !== "slot" && (
+            {statusOk && (
+                <Field icon={FIELD_ICON.status} label={t("event.type")}>
+                    <Select
+                        value={type}
+                        onChange={(v) => {
+                            setType(v);
+                            setStatusValue((x) => ({
+                                ...x,
+                                autoDecline: v === AWAY,
+                            }));
+                        }}
+                        options={[
+                            ["default", t("kind.event")],
+                            [AWAY, t("kind.away")],
+                            [FOCUS, t("kind.focus")],
+                            [WORK_LOCATION, t("kind.location")],
+                        ]}
+                    />
+                </Field>
+            )}
+            {kind !== "slot" && status !== WORK_LOCATION && (
                 <TitleInput
                     label={t("event.name")}
                     placeholder={t("event.titleHint")}
@@ -2342,21 +2501,30 @@ function TimeForm({
                     />
                 </Field>
             )}
-            {kind === "event" && (
+            {status && (
+                <StatusFields
+                    type={status}
+                    value={statusValue}
+                    onChange={(patch) =>
+                        setStatusValue((x) => ({ ...x, ...patch }))
+                    }
+                />
+            )}
+            {kind === "event" && status !== WORK_LOCATION && (
                 <EventStyleFields
                     value={style}
                     onChange={(patch) => setStyle((x) => ({ ...x, ...patch }))}
                     calendarColor={useStore.getState().calColor(calId)}
                 />
             )}
-            {kind === "event" && (
+            {kind === "event" && !status && (
                 <GuestEditor
                     guests={guests}
                     onChange={setGuests}
                     own={ownAddresses(calId)}
                 />
             )}
-            {kind === "event" && (
+            {kind === "event" && !status && (
                 <LocationInput value={location} onChange={setLocation} />
             )}
             {kind === "event" && prefill && (

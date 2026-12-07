@@ -61,6 +61,9 @@ Windows app and website (one React UI, `windows/src/`) follow Fluent 2:
   `#1A66D9` (white on it is 5.3:1). Light and dark follow the system unless chosen in Settings.
   Every text pair in `src/index.css` is checked for 4.5:1.
 - The icon is d-kalender-taart: a calendar page with a pie-chart slice.
+- Google's status events look as in Google Calendar (Wim, 2026-12-07): out of office striped
+  with a plane, focus time with headphones, a working location an outlined label above the day
+  with a house, building or pin. The phone draws the same (`ui/calendar/StatusLook.kt`).
 - Layout: a top bar (brand, main tabs, the running timer, search, new, refresh, settings), the
   calendar with its own toolbar inside its frame (Vandaag, arrows, the period as the page title,
   views, the Agenda filter; Wim, 2026-12-03), and a Taken / Tijd sidebar from 900 px (the

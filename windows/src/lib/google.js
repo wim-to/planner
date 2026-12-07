@@ -5,8 +5,9 @@ import { AUTO_COLOR_PROP, PROJECT_PROP, styleOf } from './eventStyle.js';
 import { offsetISO, parseYMD, ymd } from './dates.js';
 import { joinLink } from './commands.js';
 import { CALENDAR_COLORS } from './settings.js';
+import { statusFromGoogle, statusProps } from './statusEvents.js';
 
-export const EVENT_TYPES = ['default', 'outOfOffice', 'focusTime', 'fromGmail'];
+export const EVENT_TYPES = ['default', 'outOfOffice', 'focusTime', 'workingLocation', 'fromGmail'];
 
 /**
  * Google's birthdays (eventType 'birthday') live in each account's primary calendar. Planner shows
@@ -96,6 +97,8 @@ export function fromGoogle(item, calId) {
     ...styleOf(item),
     htmlLink: item.htmlLink || '',
     eventType: item.eventType || 'default',
+    // Out of office, focus time, working location: their own settings (lib/statusEvents.js).
+    ...statusFromGoogle(item),
     recurring: !!item.recurringEventId,
     recurringEventId: item.recurringEventId || null,
     recurrence: item.recurrence || null,
@@ -129,6 +132,7 @@ export function toGoogleRaw(ev) {
     extendedProperties: ev.projectId || ev.autoColor ? { private: { ...(ev.projectId ? { [PROJECT_PROP]: ev.projectId } : {}), ...(ev.autoColor ? { [AUTO_COLOR_PROP]: ev.autoColor } : {}) } } : undefined,
     htmlLink: ev.htmlLink,
     eventType: ev.eventType,
+    ...statusProps(ev.eventType, ev),
     recurringEventId: ev.recurringEventId || undefined,
     recurrence: ev.recurrence || undefined,
     visibility: ev.visibility && ev.visibility !== 'default' ? ev.visibility : undefined,

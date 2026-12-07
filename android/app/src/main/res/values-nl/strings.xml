@@ -57,6 +57,16 @@
     <string name="loading">Laden…</string>
     <string name="events">Afspraken</string>
     <string name="kind_event">Afspraak</string>
+    <string name="kind_away">Afwezig</string>
+    <string name="kind_focus">Focustijd</string>
+    <string name="kind_location">Werklocatie</string>
+    <string name="place_home">Thuis</string>
+    <string name="place_office">Kantoor</string>
+    <string name="place_custom">Elders</string>
+    <string name="event_type">Soort</string>
+    <string name="status_decline">Nieuwe uitnodigingen weigeren</string>
+    <string name="status_message">Bericht bij weigeren</string>
+    <string name="status_place_label">Naam van de plek</string>
     <string name="kind_slot">Tijdslot</string>
     <string name="kind_meeting">Afspraak met gasten</string>
     <string name="kind_task">Taak</string>

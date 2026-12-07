@@ -57,6 +57,16 @@
     <string name="loading">Wird geladen…</string>
     <string name="events">Termine</string>
     <string name="kind_event">Termin</string>
+    <string name="kind_away">Nicht im Büro</string>
+    <string name="kind_focus">Fokuszeit</string>
+    <string name="kind_location">Arbeitsort</string>
+    <string name="place_home">Zuhause</string>
+    <string name="place_office">Büro</string>
+    <string name="place_custom">Anderswo</string>
+    <string name="event_type">Art</string>
+    <string name="status_decline">Neue Einladungen ablehnen</string>
+    <string name="status_message">Nachricht beim Ablehnen</string>
+    <string name="status_place_label">Name des Orts</string>
     <string name="kind_slot">Zeitfenster</string>
     <string name="kind_meeting">Termin mit Gästen</string>
     <string name="kind_task">Aufgabe</string>

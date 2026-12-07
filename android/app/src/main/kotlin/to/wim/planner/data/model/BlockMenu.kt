@@ -8,7 +8,8 @@ package to.wim.planner.data.model
 object BlockMenu {
     enum class Action { CONVERT, CLONE, SPLIT, FIT }
 
-    enum class Kind { EVENT, MEETING, SLOT }
+    /** [STATUS]: out of office, focus time, a working location ([StatusEvents]): no menu. */
+    enum class Kind { EVENT, MEETING, SLOT, STATUS }
 
     /**
      * An event without guests can be converted into a time slot or cloned as one (only cloned when
@@ -16,7 +17,7 @@ object BlockMenu {
      * tasks or fitted to them (when it is writable and holds tasks). All-day events have no menu.
      */
     fun actions(kind: Kind, allDay: Boolean, recurring: Boolean, writable: Boolean, tasks: Int): List<Action> = when {
-        allDay -> emptyList()
+        allDay || kind == Kind.STATUS -> emptyList()
         kind == Kind.SLOT -> if (writable && tasks > 0) listOf(Action.SPLIT, Action.FIT) else emptyList()
         kind == Kind.MEETING -> listOf(Action.CLONE)
         writable && !recurring -> listOf(Action.CONVERT, Action.CLONE)

@@ -1101,6 +1101,22 @@ body.dragging-task .allday .cell {
     border-style: dashed;
     border-left-style: solid;
 }
+/* Out of office: striped, as Google Calendar shows it (docs/design.md). */
+.block.away,
+.chip-ev.away {
+    background: repeating-linear-gradient(
+        -45deg,
+        color-mix(in srgb, var(--c) 22%, var(--surface)) 0 6px,
+        color-mix(in srgb, var(--c) 10%, var(--surface)) 6px 12px
+    );
+}
+.block.away.past {
+    background: repeating-linear-gradient(
+        -45deg,
+        color-mix(in srgb, var(--c) 6%, var(--surface)) 0 6px,
+        var(--surface) 6px 12px
+    );
+}
 .block.drop-target {
     outline: 2px solid var(--accent);
 }
@@ -1207,6 +1223,13 @@ select.view-sel {
     text-overflow: ellipsis;
     width: 100%;
     color: var(--text);
+}
+/* A working location: an outlined label with its place's icon above the day. */
+.chip-ev.loc {
+    background: transparent;
+    display: flex;
+    align-items: center;
+    gap: 4px;
 }
 .time-lane {
     position: absolute;
