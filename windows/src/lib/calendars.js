@@ -1,7 +1,7 @@
 // Calendars of other people: grouping and the busy-only role; and which Google account a calendar belongs to.
 // The same rules are in android/.../data/model/SharedCalendars.kt.
 
-import { toGoogleTimes } from './google.js';
+import { asDates, toGoogleTimes } from './google.js';
 
 /** Your own calendars first (owner), then the ones shared with you or subscribed to, each in Google's order. */
 export function groupCalendars(calendars) {
@@ -104,7 +104,7 @@ export const transferMode = (calendars, from, to) => (sameGoogleAccount(calendar
 export function eventCopyBody(ev) {
   return {
     summary: ev.title || '',
-    ...toGoogleTimes(ev.start, ev.end, !!ev.allDay),
+    ...toGoogleTimes(ev.start, ev.end, asDates(ev)),
     ...(ev.description ? { description: ev.description } : {}),
     ...(ev.location ? { location: ev.location } : {}),
     ...(ev.rawAttendees && ev.rawAttendees.length ? { attendees: ev.rawAttendees } : {}),

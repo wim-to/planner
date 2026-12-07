@@ -46,6 +46,11 @@ data class CalEvent(
     val start: Long,
     val end: Long,
     val allDay: Boolean = false,
+    /**
+     * Shown as all-day but kept with times in Google: it runs from 0:00 to 0:00 ([Dates.isWholeDays]).
+     * Times written for it stay times ([GoogleCalendarClient.asDates]).
+     */
+    val timedAllDay: Boolean = false,
     /** Exact Google values, so an all-day event keeps its dates. */
     val startDate: String? = null,
     val endDate: String? = null,

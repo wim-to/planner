@@ -79,6 +79,9 @@ object DeviceCalendars {
                 location = row.location,
                 start = row.begin,
                 end = maxOf(row.end, row.begin),
+                // A timed event from 0:00 to 0:00 is shown as all-day, as from Google.
+                allDay = Dates.isWholeDays(row.begin, row.end, zone),
+                timedAllDay = Dates.isWholeDays(row.begin, row.end, zone),
                 free = row.free,
                 attendees = if (row.declined) listOf(Attendee("", self = true, response = "declined")) else emptyList(),
                 recurring = row.recurring,

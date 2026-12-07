@@ -2,7 +2,7 @@
 // door (Electron main process or the web session); it adds the token of the account `acct`.
 
 import { AUTO_COLOR_PROP, PROJECT_PROP, styleOf } from './eventStyle.js';
-import { offsetISO, parseYMD, ymd } from './dates.js';
+import { isWholeDays, offsetISO, parseYMD, ymd } from './dates.js';
 import { joinLink } from './commands.js';
 import { CALENDAR_COLORS } from './settings.js';
 import { statusFromGoogle, statusProps } from './statusEvents.js';
@@ -72,10 +72,18 @@ export async function call(request, service, req) {
   throw new ApiError(service, res.status, res.data);
 }
 
+/**
+ * Whether times for `ev` are written as dates: `allDay` as shown, unless Google keeps `ev` with
+ * times from 0:00 to 0:00 (timedAllDay); that stays so, also when it is moved.
+ */
+export const asDates = (ev, allDay = ev && ev.allDay) => !!allDay && !(ev && ev.timedAllDay);
+
 export function fromGoogle(item, calId) {
-  const allDay = !!item.start?.date;
-  const start = allDay ? parseYMD(item.start.date) : new Date(item.start?.dateTime);
-  const end = allDay ? parseYMD(item.end?.date || item.start.date) : new Date(item.end?.dateTime || item.start?.dateTime);
+  const dateOnly = !!item.start?.date;
+  const start = dateOnly ? parseYMD(item.start.date) : new Date(item.start?.dateTime);
+  const end = dateOnly ? parseYMD(item.end?.date || item.start.date) : new Date(item.end?.dateTime || item.start?.dateTime);
+  // 0:00 to 0:00 is shown as all-day too; its times in Google change only when you move it.
+  const allDay = dateOnly || isWholeDays(start, end);
   const attendees = (item.attendees || []).filter((a) => !a.resource);
   return {
     id: item.id,
@@ -86,6 +94,8 @@ export function fromGoogle(item, calId) {
     start,
     end,
     allDay,
+    // Shown as all-day, kept with times in Google (asDates).
+    timedAllDay: allDay && !dateOnly,
     attendees,
     rawAttendees: item.attendees || [],
     hasGuests: attendees.some((a) => !a.self),
@@ -124,7 +134,7 @@ export function toGoogleRaw(ev) {
     summary: ev.title,
     description: ev.description,
     location: ev.location,
-    ...toGoogleTimes(ev.start, ev.end, ev.allDay),
+    ...toGoogleTimes(ev.start, ev.end, asDates(ev)),
     attendees: ev.rawAttendees,
     status: ev.status,
     transparency: ev.transparency,

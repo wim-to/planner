@@ -65,6 +65,13 @@ object Dates {
 
     fun startOfDay(day: LocalDate, zone: ZoneId): Long = day.atStartOfDay(zone).toInstant().toEpochMilli()
 
+    /**
+     * A timed event from 0:00 to 0:00 in [zone] (one day or several): shown as an all-day event
+     * (spec section 6, "Events from midnight to midnight"). Only how it is shown; Google keeps its times.
+     */
+    fun isWholeDays(start: Long, end: Long, zone: ZoneId): Boolean =
+        end > start && start == startOfDay(dayOf(start, zone), zone) && end == startOfDay(dayOf(end, zone), zone)
+
     /** Minutes since midnight of [ms] in [zone]. */
     fun minuteOfDay(ms: Long, zone: ZoneId): Int {
         val t = Instant.ofEpochMilli(ms).atZone(zone)

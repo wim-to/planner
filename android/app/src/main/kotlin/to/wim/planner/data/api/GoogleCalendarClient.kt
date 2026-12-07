@@ -218,7 +218,7 @@ class GoogleCalendarClient(private val caller: ServiceCaller, private val base: 
             if (d.start != e.start || d.end != e.end || d.allDay != e.allDay) {
                 // A status event keeps the times Google takes for it ([StatusEvents.times]).
                 val t = if (status) StatusEvents.times(e.eventType, d.start, d.end, d.allDay, zone) else StatusEvents.Times(d.start, d.end, d.allDay)
-                out.putAll(times(t.start, t.end, t.allDay, zone))
+                out.putAll(times(t.start, t.end, asDates(e, t.allDay), zone))
             }
             if (!status) d.location?.takeIf { it != e.location }?.let { out["location"] = JsonPrimitive(it) }
             d.description?.takeIf { it != e.description }?.let { out["description"] = JsonPrimitive(it) }
@@ -228,6 +228,12 @@ class GoogleCalendarClient(private val caller: ServiceCaller, private val base: 
             }
             return out
         }
+
+        /**
+         * Whether times for [e] are written as dates: [allDay] shown, unless Google keeps [e] with
+         * times from 0:00 to 0:00 ([CalEvent.timedAllDay]); that stays so, also when it is moved.
+         */
+        fun asDates(e: CalEvent, allDay: Boolean = e.allDay): Boolean = allDay && !e.timedAllDay
 
         fun times(start: Long, end: Long, allDay: Boolean, zone: ZoneId): Map<String, JsonElement> =
             if (allDay) {
@@ -320,14 +326,16 @@ class GoogleCalendarClient(private val caller: ServiceCaller, private val base: 
             if (o.s("status") == "cancelled") return null
             val sd = o.o("start").s("date")
             val ed = o.o("end").s("date")
-            val allDay = sd != null
-            val start = if (allDay) Dates.parse(sd, zone) else Dates.parse(o.o("start").s("dateTime"), zone)
+            val dateOnly = sd != null
+            val start = if (dateOnly) Dates.parse(sd, zone) else Dates.parse(o.o("start").s("dateTime"), zone)
             start ?: return null
-            val end = if (allDay) {
+            val end = if (dateOnly) {
                 (ed?.let { Dates.parse(it, zone) } ?: Dates.startOfDay(LocalDate.parse(sd).plusDays(1), zone))
             } else {
                 Dates.parse(o.o("end").s("dateTime"), zone) ?: (start + Dates.HOUR)
             }
+            // 0:00 to 0:00 is shown as all-day too; its times in Google change only when you move it.
+            val allDay = dateOnly || Dates.isWholeDays(start, end, zone)
             val attendees = o.a("attendees").mapNotNull { a ->
                 val x = a as? JsonObject ?: return@mapNotNull null
                 Attendee(
@@ -350,6 +358,7 @@ class GoogleCalendarClient(private val caller: ServiceCaller, private val base: 
                 start = start,
                 end = maxOf(end, start),
                 allDay = allDay,
+                timedAllDay = allDay && !dateOnly,
                 startDate = sd,
                 endDate = ed,
                 free = o.s("transparency") == "transparent",
@@ -385,7 +394,7 @@ class GoogleCalendarClient(private val caller: ServiceCaller, private val base: 
             m["summary"] = JsonPrimitive(e.title)
             if (e.description.isNotEmpty()) m["description"] = JsonPrimitive(e.description)
             if (e.location.isNotEmpty()) m["location"] = JsonPrimitive(e.location)
-            if (e.allDay) {
+            if (asDates(e)) {
                 val sd = e.startDate ?: Dates.dayOf(e.start, zone).toString()
                 m["start"] = jsonOf("date" to sd)
                 m["end"] = jsonOf("date" to (e.endDate ?: Dates.dayOf(e.end, zone).toString()))
