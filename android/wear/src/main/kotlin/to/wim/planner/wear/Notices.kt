@@ -9,23 +9,45 @@ import android.content.pm.PackageManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import com.google.android.gms.wearable.Wearable
 import to.wim.planner.watch.WatchCodec
 import to.wim.planner.watch.WatchNotice
 
 /**
  * The phone's reminders as the watch's own notifications (Wim, 2026-12-07): a tap opens the
- * appointment or task in the watch app instead of "Open on phone". The manifest turns Android's
- * copy of the phone's notifications off, so each reminder shows once; swiping it away here also
- * clears it on the phone (the same dismissal id).
+ * appointment or task in the watch app instead of "Open on phone". The phone sends them only while
+ * this watch declares [WatchCodec.WATCH_CAPABILITY] ([advertise]: notifications allowed here) and
+ * then keeps its own copy off the watch, so each reminder shows once; without it Android copies the
+ * phone's notification as before. Swiping it away here also clears it on the phone (the same
+ * dismissal id).
  */
 object Notices {
     private const val CH_EVENTS = "events"
     private const val CH_TASKS = "tasks"
     private const val CH_TIMER_ALERT = "timer_alert"
 
-    fun show(context: Context, n: WatchNotice) {
+    /** Notifications are allowed for Planner on this watch. */
+    fun canShow(context: Context): Boolean =
+        ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED &&
+            NotificationManagerCompat.from(context).areNotificationsEnabled()
+
+    /**
+     * Tells the phone whether to send reminders here: declares [WatchCodec.WATCH_CAPABILITY] while
+     * [canShow], takes it away when not. Called when the app opens and when a reminder comes in.
+     */
+    suspend fun advertise(context: Context) {
+        val client = Wearable.getCapabilityClient(context.applicationContext)
+        // Adding one that is there, or removing one that isn't, only fails: nothing to do then.
+        runCatching {
+            if (canShow(context)) client.addLocalCapability(WatchCodec.WATCH_CAPABILITY).await()
+            else client.removeLocalCapability(WatchCodec.WATCH_CAPABILITY).await()
+        }
+    }
+
+    /** Shows [n]; false when notifications are not allowed here (the phone's own copy is then needed). */
+    fun show(context: Context, n: WatchNotice): Boolean {
         val app = context.applicationContext
-        if (ContextCompat.checkSelfPermission(app, android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+        if (!canShow(app)) return false
         val manager = NotificationManagerCompat.from(app)
         // Channel names in the phone app's language, as the rest of the watch.
         val words = PhoneLook.context(app, WatchStore.current(app))
@@ -56,6 +78,11 @@ object Notices {
             .setAutoCancel(true)
             .extend(NotificationCompat.WearableExtender().setDismissalId(WatchCodec.dismissalId(n.id)))
             .build()
-        runCatching { manager.notify(code, notification) }
+        return try {
+            manager.notify(code, notification)
+            true
+        } catch (_: SecurityException) {
+            false
+        }
     }
 }

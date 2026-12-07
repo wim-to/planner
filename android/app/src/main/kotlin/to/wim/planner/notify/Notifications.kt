@@ -62,8 +62,14 @@ object Notifications {
         }
     }
 
-    /** Shows [r]; false when Android doesn't let Planner show notifications. */
-    fun showReminder(ctx: Context, r: Reminder): Boolean {
+    /** Android lets Planner show notifications here (switched on and, from Android 13, allowed). */
+    fun canShow(ctx: Context): Boolean = canPost(ctx) && hasPermission(ctx)
+
+    /**
+     * Shows [r]; false when Android doesn't let Planner show notifications. [onWatch]: Planner's watch
+     * app shows it itself (WatchSync.notice), so Android doesn't copy this one to the watch too.
+     */
+    fun showReminder(ctx: Context, r: Reminder, onWatch: Boolean = false): Boolean {
         if (!canPost(ctx)) return false
         val text = reminderText(ctx, r)
         val channel = when (r.kind) {
@@ -88,7 +94,9 @@ object Notifications {
             .setCategory(if (r.kind == ReminderKind.EVENT) NotificationCompat.CATEGORY_EVENT else NotificationCompat.CATEGORY_REMINDER)
             .setContentIntent(openIntent(ctx, r.target, r.id.hashCode()))
             .setAutoCancel(true)
-            // The watch app shows its own copy (WatchSync.notice): swiping one away clears both.
+            // Without the watch app's own copy, Android copies this one to the watch ("Open on phone").
+            .setLocalOnly(onWatch)
+            // With it, swiping one away clears both.
             .extend(NotificationCompat.WearableExtender().setDismissalId(WatchCodec.dismissalId(r.id)))
             .build()
         if (!post(ctx, r.id.hashCode(), n)) return false
@@ -107,6 +115,7 @@ object Notifications {
             .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
             .setSilent(true)
             .setAutoCancel(true)
+            .setLocalOnly(onWatch)
             .build()
         post(ctx, group.summaryId, summary)
         return true
@@ -187,12 +196,12 @@ object Notifications {
         NotificationManagerCompat.from(ctx).cancel(TIMER_ID)
     }
 
+    private fun hasPermission(ctx: Context): Boolean =
+        android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU ||
+            androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED
+
     fun post(ctx: Context, id: Int, n: android.app.Notification): Boolean {
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU &&
-            androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
-        ) {
-            return false
-        }
+        if (!hasPermission(ctx)) return false
         return try {
             NotificationManagerCompat.from(ctx).notify(id, n)
             true

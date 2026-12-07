@@ -21,12 +21,6 @@
             android:name="com.google.android.wearable.standalone"
             android:value="false" />
 
-        <!-- The watch app shows Planner's reminders itself (Notices.kt), so a tap opens them here:
-             Android's copy of the phone's notifications would show each one twice. -->
-        <meta-data
-            android:name="com.google.android.wearable.notificationBridgeMode"
-            android:value="NO_BRIDGING" />
-
         <activity
             android:name=".MainActivity"
             android:exported="true"

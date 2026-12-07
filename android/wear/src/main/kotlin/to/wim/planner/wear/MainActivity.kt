@@ -20,7 +20,10 @@ class MainActivity : ComponentActivity() {
     /** Where a tile, complication or the timer chip asked to open, and what to do there. */
     private val request = mutableStateOf<Opened?>(null)
 
-    private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { Surfaces.update(this) }
+    private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+        Surfaces.update(this)
+        lifecycleScope.launch { Notices.advertise(this@MainActivity) }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -43,6 +46,8 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         // The last snapshot the Data Layer holds, then ask the phone for a fresh one.
         lifecycleScope.launch {
+            // Whether the phone should send reminders here (notifications may have been switched on or off).
+            Notices.advertise(this@MainActivity)
             WatchStore.load(this@MainActivity)
             WatchStore.send(this@MainActivity, WatchAction(WatchStore.newId(), WatchAction.REFRESH))
         }

@@ -46,22 +46,25 @@ object WatchSync {
     }
 
     /**
-     * Hands a reminder the phone just showed to every watch nearby that runs Planner's watch app,
-     * which shows it as its own notification (a tap opens it there). Only a message: nothing waits
-     * or repeats when no watch is in reach. At most a few seconds, as a reminder's alarm allows.
+     * Hands a reminder to every watch nearby whose Planner app can show notifications (it says so with
+     * [WatchCodec.WATCH_CAPABILITY]); that watch shows it as its own notification. True when one got
+     * it: the phone's own notification then stays off the watch. False (no such watch in reach, no
+     * Play services, too slow): Android copies the phone's notification to the watch as before.
      */
-    suspend fun notice(context: Context, notice: WatchNotice) {
+    suspend fun notice(context: Context, notice: WatchNotice): Boolean =
         withTimeoutOrNull(NOTICE_TIMEOUT_MS) {
             runCatching {
                 val nodes = Wearable.getCapabilityClient(context)
                     .getCapability(WatchCodec.WATCH_CAPABILITY, CapabilityClient.FILTER_REACHABLE).await().nodes
                 val bytes = WatchCodec.encode(notice)
-                nodes.forEach { node -> runCatching { Wearable.getMessageClient(context).sendMessage(node.id, WatchCodec.NOTICE_PATH, bytes).await() } }
-            }
-        }
-    }
+                nodes.count { node ->
+                    runCatching { Wearable.getMessageClient(context).sendMessage(node.id, WatchCodec.NOTICE_PATH, bytes).await() }.isSuccess
+                } > 0
+            }.getOrDefault(false)
+        } ?: false
 
-    private const val NOTICE_TIMEOUT_MS = 8_000L
+    /** A reminder's alarm may run about ten seconds; the phone's notification must still come in time. */
+    private const val NOTICE_TIMEOUT_MS = 4_000L
 
     /** Sends [result] to the watch ([node]) that asked. */
     suspend fun answer(context: Context, node: String, result: WatchResult) {

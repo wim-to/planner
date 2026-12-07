@@ -191,11 +191,14 @@ does every call and the watch only shows what the phone sent and asks the phone 
   the next appointment, the number of tasks for today.
 - While a timer runs, an ongoing notification shows it on the watch face (Wear OS's ongoing
   activity). The phone's own timer notification stays on the phone.
-- Reminders: the phone sends each reminder it shows (`ReminderReceiver` → `WatchSync.notice`) as a
-  `WatchNotice` message at `/planner/notice` to the watches nearby with the capability
-  `planner_watch` (`wear/res/values/wear.xml`). `PhoneListener` hands it to `Notices`, which posts
-  it as the watch's own notification; a tap opens the appointment or task in the watch app
-  (`WatchView.noticeScreen`: its page when the watch doesn't have it, the timer for a long-running
-  timer). The watch manifest turns Android's copy of the phone's notifications off
-  (`NO_BRIDGING`), so a reminder shows once; both carry the same dismissal id
-  (`WatchCodec.dismissalId`), so swiping one away clears the other.
+- Reminders: when a reminder goes off, `ReminderReceiver` first sends it (`WatchSync.notice`) as a
+  `WatchNotice` message at `/planner/notice` to the watches nearby that declare the capability
+  `planner_watch_notices`. The watch app declares it only while notifications are allowed there
+  (`Notices.advertise`, when the app opens and when a reminder comes in). `PhoneListener` hands it
+  to `Notices`, which posts it as the watch's own notification; a tap opens the appointment or task
+  in the watch app (`WatchView.noticeScreen`: its page when the watch doesn't have it, the timer for
+  a long-running timer). When a watch got it, the phone's own notification is local only, so it
+  shows once on the watch; when none did (no watch in reach, notifications off on the watch, no
+  Play services, more than 4 seconds), Android copies the phone's notification to the watch as
+  before. Both carry the same dismissal id (`WatchCodec.dismissalId`), so swiping one away clears
+  the other.

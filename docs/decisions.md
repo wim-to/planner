@@ -1920,3 +1920,15 @@ and the Electron main process is removed or runs once, as it should. Three small
 grew: what this device just started or stopped (kept for Notion's one-minute lag, now forgotten after
 it), the reminders already shown (now forgotten once they have left the schedule) and what a click on
 a shown reminder opens (now the newest 50). The website shares this code and gets the same fix.
+
+## 2026-12-07: Watch reminders fall back to the phone's own notification
+
+After v1.45.0 Wim got no Planner notifications on the watch at all: the watch app had turned
+Android's copy of the phone's notifications off for good (`NO_BRIDGING`), so whenever the watch app
+could not show a reminder itself (notifications not allowed on the watch, the watch app not found,
+the message lost) nothing reached the watch. Now the phone decides per reminder: the watch app
+declares the capability `planner_watch_notices` only while notifications are allowed there, the
+phone sends the reminder to those watches first and makes its own notification local only when
+one of them got it. Otherwise the phone's notification goes to the watch as before ("Open on
+phone"). The manifest setting is gone. Still no new dependency and no background work beyond one
+message per reminder; the phone's notification waits at most 4 seconds for the watch.

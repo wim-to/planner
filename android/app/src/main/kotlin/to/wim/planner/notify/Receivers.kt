@@ -16,14 +16,16 @@ class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val r = Alarms.decode(intent.getStringExtra(EXTRA_REMINDER)) ?: return
         Alarms.markFired(context, r.id)
-        if (!Notifications.showReminder(context, r)) return
-        // The watch app shows it too, so a tap there opens it on the watch (Wim, 2026-12-07).
+        if (!Notifications.canShow(context)) return
+        // Planner's watch app shows it itself when it can, so a tap opens it there (Wim, 2026-12-07);
+        // otherwise Android copies the phone's notification to the watch, as before.
         val app = context.applicationContext as PlannerApp
         val notice = WatchData.notice(r, Notifications.reminderText(context, r))
         val done = goAsync()
         app.appScope.launch {
             try {
-                WatchSync.notice(app, notice)
+                val onWatch = WatchSync.notice(app, notice)
+                Notifications.showReminder(context, r, onWatch)
             } finally {
                 done.finish()
             }
