@@ -120,7 +120,7 @@ class TasksComplication : SuspendingComplicationDataSourceService() {
  */
 abstract class DayComplication(private val code: Int, private val icon: Int = R.drawable.ic_w_calendar) :
     SuspendingComplicationDataSourceService() {
-    /** The big line, and the small one under it (none: null). */
+    /** The text, and the title the face draws above it (none: null). */
     abstract fun text(): String
     open fun title(): String? = null
 
@@ -147,10 +147,13 @@ abstract class DayComplication(private val code: Int, private val icon: Int = R.
     }
 }
 
+// Wear OS's faces draw the title above the text ("DO" over "24 MEI" is title "DO", text "24 MEI"),
+// as Wear OS's own date complications show on a Pixel face (Wim's screenshots, 2026-12-07).
+
 /** Date: the short weekday over the day of the month ("DO" / "24"). */
 class DateComplication : DayComplication(code = 13) {
-    override fun text() = WatchView.DATE_WEEKDAY
-    override fun title() = WatchView.DATE_DAY
+    override fun title() = WatchView.DATE_WEEKDAY
+    override fun text() = WatchView.DATE_DAY
 }
 
 /** Day of week: the short weekday ("DO"). */
@@ -160,18 +163,18 @@ class DayOfWeekComplication : DayComplication(code = 14) {
 
 /** Day and date: the short weekday over the day and short month ("DO" / "24 MEI"). */
 class DayAndDateComplication : DayComplication(code = 15) {
-    override fun text() = WatchView.DATE_WEEKDAY
-    override fun title() = WatchView.DATE_DAY_MONTH
+    override fun title() = WatchView.DATE_WEEKDAY
+    override fun text() = WatchView.DATE_DAY_MONTH
 }
 
 /** Day and month: the short month over the day of the month ("MEI" / "24"). */
 class DayAndMonthComplication : DayComplication(code = 16) {
-    override fun text() = WatchView.DATE_MONTH
-    override fun title() = WatchView.DATE_DAY
+    override fun title() = WatchView.DATE_MONTH
+    override fun text() = WatchView.DATE_DAY
 }
 
 /** Time and date: the day and short month over the time in the watch's 12 or 24 hour clock ("24 MEI" / "10:09"). */
 class TimeAndDateComplication : DayComplication(code = 17, icon = R.drawable.ic_w_clock) {
-    override fun text() = WatchView.DATE_DAY_MONTH
-    override fun title() = WatchView.timePattern(DateFormat.is24HourFormat(this))
+    override fun title() = WatchView.DATE_DAY_MONTH
+    override fun text() = WatchView.timePattern(DateFormat.is24HourFormat(this))
 }
