@@ -1883,6 +1883,7 @@ date), each with Wear OS's icon in the picker and above the text on the face: Ma
 calendar page ("calendar_today"), and a clock ("access_time_filled") for Time and date. The text is in
 capitals as on Google's faces ("MA" over "7 DEC"). Time and date reads the watch's 12/24 hour setting when the
 face asks for the data.
+
 ## 2026-12-07: Windows app memory that grew for as long as it ran
 
 Wim asked to check the Windows app for memory leaks. Every listener, interval and observer in the UI
