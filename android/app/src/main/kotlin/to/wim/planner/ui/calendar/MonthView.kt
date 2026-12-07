@@ -96,7 +96,7 @@ fun MonthView(
     val shown = remember(days, month) { MonthGrid.shownDays(days, month) }
     // Worked out once per change, not on every recomposition (a month step recomposes all days).
     val agendas = remember(shown, model.data.calendars, model.data.events, model.data.tasks, model.state.membership, model.settings, model.zone) {
-        Agenda.days(shown, input, model.state.membership, model.settings, model.zone)
+        Agenda.days(shown, input, model.state.membership, model.viewSettings, model.zone)
     }
     // Drop target: a task dropped on a day is planned on it for the whole day; an event dragged
     // from a day moves to the same time on that day.

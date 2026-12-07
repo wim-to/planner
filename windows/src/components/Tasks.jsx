@@ -38,6 +38,7 @@ import { startDrag, useDropTarget } from "../dnd.js";
 import {
     calendarChanged,
     calendarReset,
+    filterCalendars,
     resetPatch,
     tasksChanged,
     timeChanged,
@@ -946,15 +947,20 @@ function FacetFilters({ tab }) {
     );
 }
 
-/** "Tonen": which calendars and projects the calendar shows (synced settings), in the side panel. */
+/**
+ * "Agenda": which calendars and projects the calendar shows, in the side panel. Only the calendars
+ * switched on in Settings, each hidden on this device only (`device.calHidden`, Wim 2026-12-07,
+ * #171); the projects as before (synced).
+ */
 export function FilterPanel({ onClose }) {
     const t = useT();
-    const calendars = useStore((s) => s.calendars);
     const settings = useStore((s) => s.settings);
-    const calOn = useStore((s) => s.calOn);
+    const all = useStore((s) => s.calendars);
+    const calendars = filterCalendars(all, settings);
+    const hidden = useStore((s) => s.device.calHidden) || [];
+    const setDevice = useStore((s) => s.setDevice);
     const calColor = useStore((s) => s.calColor);
     const updateSettings = useStore((s) => s.updateSettings);
-    const loadEvents = useStore((s) => s.loadEvents);
     const googleAccounts = useStore((s) => s.accounts.list?.google);
     const groups = calendarsByAccount(calendars, googleAccounts || []);
     return (
@@ -977,20 +983,14 @@ export function FilterPanel({ onClose }) {
                         <label key={c.id} className="check">
                             <input
                                 type="checkbox"
-                                checked={calOn(c.id)}
-                                onChange={(e) => {
-                                    updateSettings((s) => ({
-                                        ...s,
-                                        cal: {
-                                            ...s.cal,
-                                            [c.id]: {
-                                                ...(s.cal[c.id] || {}),
-                                                on: e.target.checked,
-                                            },
-                                        },
-                                    }));
-                                    loadEvents({ quiet: true });
-                                }}
+                                checked={!hidden.includes(c.id)}
+                                onChange={(e) =>
+                                    setDevice({
+                                        calHidden: e.target.checked
+                                            ? hidden.filter((x) => x !== c.id)
+                                            : [...hidden, c.id],
+                                    })
+                                }
                             />
                             <span
                                 className="sq"
@@ -1051,16 +1051,12 @@ export function FilterPanel({ onClose }) {
                         !calendarChanged(
                             settings,
                             calendars.map((c) => c.id),
+                            hidden,
                         )
                     }
                     onClick={() => {
-                        updateSettings((s) =>
-                            calendarReset(
-                                s,
-                                calendars.map((c) => c.id),
-                            ),
-                        );
-                        loadEvents({ quiet: true });
+                        setDevice({ calHidden: [] });
+                        updateSettings((s) => calendarReset(s));
                     }}
                 >
                     {t("filter.reset")}

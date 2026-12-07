@@ -89,7 +89,7 @@ fun ScheduleView(
     LaunchedEffect(nearEnd, days.size, model.state.loading) { if (nearEnd && !model.state.loading) onEndReached() }
     val input = ScheduleInput(model.data.calendars, model.data.events, model.data.tasks, model.data.entries)
     val today = Dates.dayOf(model.now, model.zone)
-    val list = Agenda.schedule(days, today, input, model.state.membership, model.settings, model.zone) { model.eventsLoaded(it) }
+    val list = Agenda.schedule(days, today, input, model.state.membership, model.viewSettings, model.zone) { model.eventsLoaded(it) }
     // Vandaag tapped: back to today's row once it is in the list (its days may still be loading).
     // A tap seen before the list was shown is not repeated, so turning the phone keeps its place.
     var todayDone by rememberSaveable { mutableIntStateOf(toToday) }
