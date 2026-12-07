@@ -1921,6 +1921,17 @@ grew: what this device just started or stopped (kept for Notion's one-minute lag
 it), the reminders already shown (now forgotten once they have left the schedule) and what a click on
 a shown reminder opens (now the newest 50). The website shares this code and gets the same fix.
 
+## 2026-12-07: A new event's change no longer gets lost when its first answer did
+
+Wim made an event at 20:00, moved it to 19:40 and it came back at 20:00. Google had the event at
+20:00 and never got 19:40. A new Google event gets its id from the app, so sending it twice can't
+make two events. When the first try reaches Google but its answer is lost, the event waits in the
+outbox, and a change made meanwhile is merged into that waiting create. Sent again, Google answers
+409 (that id already exists), which counted as done: the change in it was thrown away. Now a 409 is
+followed by a patch of the event with everything the waiting create holds; no answer keeps it for
+the next try, an event deleted in Google meanwhile is told as gone. Same rule on Windows, the
+website and Android (`outbox.js`, `Outbox.kt`).
+
 ## 2026-12-07: Watch reminders fall back to the phone's own notification
 
 After v1.45.0 Wim got no Planner notifications on the watch at all: the watch app had turned

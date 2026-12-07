@@ -321,14 +321,25 @@ class Outbox(
                 }
             }
         }
-        val res = trySend(op.service, op.req)
+        var res = trySend(op.service, op.req)
+        // A Google event already made (409): the first try reached Google but its answer was lost.
+        // Changes made since then were merged into this create, so they still have to be written:
+        // they go to the event as a patch (Wim, 2026-12-07: an event moved to 19:40 stayed at 20:00).
+        val made = op.service == "google" && d.action == "create" && res.status == 409
+        if (made) res = trySend(op.service, existingEventPatch(op.req, d.target))
         if (isTransient(op.service, res)) {
             blocked += blockKey(op)
             return
         }
+        if (made && (res.status == 404 || res.status == 410)) {
+            // Deleted in Google meanwhile.
+            drop(op, true)
+            synchronized(lock) { save() }
+            report.gone += OutboxItem(op.service, op.label)
+            return
+        }
         val ok = res.status in 200..299 ||
-            (d.action == "delete" && (res.status == 404 || res.status == 410)) ||
-            (op.service == "google" && d.action == "create" && res.status == 409)
+            (d.action == "delete" && (res.status == 404 || res.status == 410))
         drop(op, !ok)
         if (!ok) {
             synchronized(lock) { save() }
@@ -464,6 +475,17 @@ class Outbox(
             d.check?.let { Regex("^calendars/([^/]+)/").find(it) }?.groupValues?.get(1)?.let(::dec)
 
         /** A new Google event id (base32hex, as Google allows ids chosen by the app): an offline insert sent twice stays one event. */
+        /**
+         * The queued create [req] of the Google event [id] as a patch of that event: every field the
+         * create holds (the changes merged into it too), with its own query (sendUpdates).
+         */
+        fun existingEventPatch(req: OutboxRequest, id: String?): OutboxRequest {
+            val obj = req.body as? JsonObject
+            val body = obj.orEmpty()
+            val eventId = id ?: obj.s("id") ?: ""
+            return req.copy(method = "PATCH", path = req.path.trimEnd('/') + "/" + enc(eventId), body = JsonObject(body - "id"))
+        }
+
         fun newEventId(random: Random = Random.Default): String {
             val chars = "0123456789abcdefghijklmnopqrstuv"
             return buildString { repeat(26) { append(chars[random.nextInt(32)]) } }

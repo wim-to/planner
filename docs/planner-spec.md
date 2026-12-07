@@ -1240,6 +1240,10 @@ running entries as stopped (Toggl stops them itself).
     no longer on this device (it was disconnected) can never be sent: it is dropped and reported
     ("Het account van deze bron is niet meer verbonden."); an expired account keeps its writes,
     because it can be connected again. Signing out of the main Google account empties the queue.
+    A new Google event whose first try reached Google without an answer comes back as "already
+    made" (409) when it is sent again; the event is then patched with everything the waiting
+    write holds, so a change made meanwhile (a new time, a title) is never lost (2026-12-07). Gone
+    in Google by then, it is told as gone.
     A new item's real id replaces the temporary one in the waiting writes and in the app (tasks,
     timers, the timer chosen with "Hier verdergaan", plans and meeting links in the planning
     document). A timer started offline reaches the phones once it has its real id. A load never
