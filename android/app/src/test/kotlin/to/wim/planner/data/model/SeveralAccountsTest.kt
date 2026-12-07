@@ -75,6 +75,31 @@ class AccountGroupsTest {
     }
 
     @Test
+    fun `a calendar both accounts may manage goes with the account Google names as its owner`() {
+        val main = listOf(
+            CalendarInfo("me@work.be", "Ik", accessRole = "owner", primary = true),
+            CalendarInfo("savoie@group", "Savoie", color = "#111111", accessRole = "owner"),
+            CalendarInfo("team@group", "Team", accessRole = "owner"),
+        )
+        val extra = listOf(
+            CalendarInfo("Me@Gmail.com", "Ik", accessRole = "owner", primary = true),
+            CalendarInfo("savoie@group", "Savoie", color = "#222222", accessRole = "owner"),
+            CalendarInfo("team@group", "Team", accessRole = "reader"),
+        )
+        val lists = listOf("main" to main, "a1" to extra)
+        // Only the calendar with two owner listings needs asking.
+        assertEquals(listOf("savoie@group" to "main"), AccountGroups.ownerChecks(lists))
+        // Without an answer the main account keeps it, as before.
+        assertEquals("main", AccountGroups.mergeCalendars(lists).single { it.id == "savoie@group" }.acct)
+        val out = AccountGroups.mergeCalendars(lists, mapOf("savoie@group" to "me@gmail.com"))
+        val savoie = out.single { it.id == "savoie@group" }
+        assertEquals("a1", savoie.acct)
+        assertEquals("#222222", savoie.color)
+        assertEquals(listOf("me@work.be", "savoie@group", "team@group"), out.take(3).map { it.id })
+        assertEquals("main", out.single { it.id == "team@group" }.acct)
+    }
+
+    @Test
     fun `items are grouped in the order of the accounts, unknown ones last`() {
         val items = listOf("x" to "b", "y" to "gone", "z" to "a", "w" to "b")
         val out = AccountGroups.group(items, listOf("a", "b", "c")) { it.second }
