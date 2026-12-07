@@ -1025,7 +1025,8 @@ running entries as stopped (Toggl stops them itself).
   `planner_device`, gone with the account and when the widget is removed). Taken's widget follows
   Taken's other filters (dates, Niet ingepland, properties); once it has its own choice, its
   projects come from that choice instead of Taken's project filter. A widget never set up shows
-  what it showed before.
+  what it showed before. Klaar redraws the widget with the new choice at once; the app need not
+  be opened (Wim, 2026-12-07).
   1. **Planning** (Wim, 2026-11-28, like Google Agenda's Planning widget): everything in the next
      14 days, per day (only days with something on them); title the date with the week number, "+"
      opens the app with the same choice as "+" there (Afspraak, Tijdslot, Taak, Timer) in a bottom

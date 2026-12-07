@@ -31,6 +31,39 @@ class FiltersApplyRuleTest {
         assertTrue("A filter sheet keeps a draft until Klaar; write each change at once (docs/ui-rules.md): $drafts", drafts.isEmpty())
     }
 
+    /**
+     * The calendar filter's calendars live on this device ([to.wim.planner.ui.calendar.CalendarModel.calHidden]),
+     * not in the settings: a `remember` that uses what the filter changes but is keyed only on the
+     * settings kept the old picture until a refresh (Wim, 2026-12-07). Key it on `viewSettings`.
+     */
+    @Test
+    fun `what the calendar remembers follows the calendar filter`() {
+        val files = File(ui, "calendar").listFiles { f -> f.extension == "kt" }!!.toList() + File(ui, "MainScreen.kt")
+        val stale = mutableListOf<String>()
+        files.forEach { f ->
+            val code = f.readText()
+            Regex("""remember\(([^{]*)\)\s*\{""").findAll(code).forEach { m ->
+                val keys = m.groupValues[1]
+                val body = block(code, m.range.last)
+                val usesFilter = Regex("""viewSettings|::visible\b|\.visible\(""").containsMatchIn(body)
+                if (usesFilter && !Regex("""viewSettings|calHidden""").containsMatchIn(keys)) stale += "${f.name}: remember($keys)"
+            }
+        }
+        assertTrue("Keyed without the calendar filter, so a filter change shows only after a refresh: $stale", stale.isEmpty())
+    }
+
+    /** The `{ ... }` block opening at [open], braces matched. */
+    private fun block(code: String, open: Int): String {
+        var depth = 0
+        for (i in open until code.length) {
+            when (code[i]) {
+                '{' -> depth++
+                '}' -> if (--depth == 0) return code.substring(open, i + 1)
+            }
+        }
+        return code.substring(open)
+    }
+
     @Test
     fun `Klaar in a filter sheet only closes it`() {
         sources().forEach { (name, code) ->

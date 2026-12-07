@@ -311,6 +311,16 @@ private fun dayTitle(today: LocalDate): String = Format.dayHeading(today)
 
 private suspend fun started(ctx: Context): PlannerApp = (ctx.applicationContext as PlannerApp).also { it.ensureStarted() }
 
+/**
+ * This phone's own values (the widget's calendars and projects, Taken's filters) as they are now,
+ * read before the widget draws: [Widgets.draw] keeps the first picture, and with an empty start
+ * that picture ignored the widget's own choice until the app opened (Wim, 2026-12-07).
+ */
+private suspend fun deviceNow(app: PlannerApp): Map<String, String> =
+    withTimeoutOrNull(DEVICE_READ_MS) { app.device.values.first() } ?: emptyMap()
+
+private const val DEVICE_READ_MS = 5_000L
+
 // ------------------------------------------------------------------ shared rows
 
 /** How far Planning and Agenda en taken look ahead. */
@@ -620,10 +630,11 @@ class PlanningWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val app = started(context)
         val widgetId = GlanceAppWidgetManager(context).getAppWidgetId(id)
+        val start = deviceNow(app)
         provideContent {
             val st by app.repository.state.collectAsState()
             val settings by app.repository.settings.collectAsState()
-            val device by app.device.values.collectAsState(emptyMap())
+            val device by app.device.values.collectAsState(start)
             val scope = WidgetScope.decode(device[WidgetScope.key(widgetId)])
             InAppLanguage(settings.lang) { PlanningContent(app.repository.withAhead(scoped(st, scope)), settings, System.currentTimeMillis()) }
         }
@@ -674,10 +685,11 @@ class OverviewWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val app = started(context)
         val widgetId = GlanceAppWidgetManager(context).getAppWidgetId(id)
+        val start = deviceNow(app)
         provideContent {
             val st by app.repository.state.collectAsState()
             val settings by app.repository.settings.collectAsState()
-            val device by app.device.values.collectAsState(emptyMap())
+            val device by app.device.values.collectAsState(start)
             val scope = WidgetScope.decode(device[WidgetScope.key(widgetId)])
             InAppLanguage(settings.lang) { OverviewContent(app.repository.withAhead(scoped(st, scope)), settings, System.currentTimeMillis()) }
         }
@@ -747,11 +759,12 @@ class TasksWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val app = started(context)
         val widgetId = GlanceAppWidgetManager(context).getAppWidgetId(id)
+        val start = deviceNow(app)
         provideContent {
             val st by app.repository.state.collectAsState()
             val settings by app.repository.settings.collectAsState()
             // Taken's own filters on this phone; the projects are the widget's own once it has a choice (#173).
-            val device by app.device.values.collectAsState(emptyMap())
+            val device by app.device.values.collectAsState(start)
             val scope = WidgetScope.decode(device[WidgetScope.key(widgetId)])
             InAppLanguage(settings.lang) { TasksContent(scoped(st, scope), settings, System.currentTimeMillis(), PanelFilter.tasks(device::get).let { f -> if (scope != null) f.copy(hidden = emptySet()) else f }) }
         }
@@ -821,10 +834,11 @@ class NowWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val app = started(context)
         val widgetId = GlanceAppWidgetManager(context).getAppWidgetId(id)
+        val start = deviceNow(app)
         provideContent {
             val st by app.repository.state.collectAsState()
             val settings by app.repository.settings.collectAsState()
-            val device by app.device.values.collectAsState(emptyMap())
+            val device by app.device.values.collectAsState(start)
             val scope = WidgetScope.decode(device[WidgetScope.key(widgetId)])
             InAppLanguage(settings.lang) { NowContent(app.repository.withAhead(scoped(st, scope)), settings, System.currentTimeMillis()) }
         }
@@ -935,10 +949,11 @@ class DayWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val app = started(context)
         val widgetId = GlanceAppWidgetManager(context).getAppWidgetId(id)
+        val start = deviceNow(app)
         provideContent {
             val st by app.repository.state.collectAsState()
             val settings by app.repository.settings.collectAsState()
-            val device by app.device.values.collectAsState(emptyMap())
+            val device by app.device.values.collectAsState(start)
             val scope = WidgetScope.decode(device[WidgetScope.key(widgetId)])
             InAppLanguage(settings.lang) { DayContent(app.repository.withAhead(scoped(st, scope)), settings, System.currentTimeMillis()) }
         }
@@ -1054,10 +1069,11 @@ class WeekWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val app = started(context)
         val widgetId = GlanceAppWidgetManager(context).getAppWidgetId(id)
+        val start = deviceNow(app)
         provideContent {
             val st by app.repository.state.collectAsState()
             val settings by app.repository.settings.collectAsState()
-            val device by app.device.values.collectAsState(emptyMap())
+            val device by app.device.values.collectAsState(start)
             val scope = WidgetScope.decode(device[WidgetScope.key(widgetId)])
             InAppLanguage(settings.lang) { WeekContent(app.repository.withAhead(scoped(st, scope)), settings, System.currentTimeMillis()) }
         }
@@ -1170,10 +1186,11 @@ class TimeWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val app = started(context)
         val widgetId = GlanceAppWidgetManager(context).getAppWidgetId(id)
+        val start = deviceNow(app)
         provideContent {
             val st by app.repository.state.collectAsState()
             val settings by app.repository.settings.collectAsState()
-            val device by app.device.values.collectAsState(emptyMap())
+            val device by app.device.values.collectAsState(start)
             val scope = WidgetScope.decode(device[WidgetScope.key(widgetId)])
             InAppLanguage(settings.lang) { TimeContent(scoped(st, scope), settings, System.currentTimeMillis()) }
         }
@@ -1280,10 +1297,11 @@ class MonthWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val app = started(context)
         val widgetId = GlanceAppWidgetManager(context).getAppWidgetId(id)
+        val start = deviceNow(app)
         provideContent {
             val st by app.repository.state.collectAsState()
             val settings by app.repository.settings.collectAsState()
-            val device by app.device.values.collectAsState(emptyMap())
+            val device by app.device.values.collectAsState(start)
             val scope = WidgetScope.decode(device[WidgetScope.key(widgetId)])
             InAppLanguage(settings.lang) { MonthContent(app.repository.withAhead(scoped(st, scope)), settings, System.currentTimeMillis()) }
         }

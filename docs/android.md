@@ -126,6 +126,9 @@ Each widget has its own calendars and projects (`widget/WidgetConfigActivity.kt`
 `android:configure` page of every widget, reconfigurable with a long press): stored per widget id
 as `WidgetScope` (`data/model/WidgetScope.kt`, unit tested) in `planner_device`, applied to the
 loaded data before a widget draws it, and removed with the widget (`PlannerWidgetReceiver`).
+Each widget reads those values before it draws (`deviceNow`): `Widgets.draw` keeps the first
+picture a widget makes, so one drawn before the values arrived ignored a new choice until the app
+was opened (Wim, 2026-12-07).
 
 The scrolling lists (Planning, Agenda en taken and Taken when narrow) give every row a fixed id
 (`WidgetData.ListIds`: a day heading by its date, an item by day and key, a task by its id,
