@@ -1931,4 +1931,7 @@ declares the capability `planner_watch_notices` only while notifications are all
 phone sends the reminder to those watches first and makes its own notification local only when
 one of them got it. Otherwise the phone's notification goes to the watch as before ("Open on
 phone"). The manifest setting is gone. Still no new dependency and no background work beyond one
-message per reminder; the phone's notification waits at most 4 seconds for the watch.
+message per reminder; the phone's notification waits at most 4 seconds for the watch. The watch
+app asks for the notification permission when it opens and, while it is refused, shows "Notifications
+are off" on Kalender (Wim: "It should ask for that permission"), which asks again or opens the
+watch's settings for Planner once Android no longer asks.

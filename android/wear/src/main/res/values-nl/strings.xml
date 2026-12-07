@@ -36,6 +36,7 @@
     <string name="channel_events">Afspraken</string>
     <string name="channel_tasks">Taken</string>
     <string name="channel_timer_alert">Lang lopende timer</string>
+    <string name="notifications_off">Meldingen staan uit</string>
     <string name="group_late">Te laat</string>
     <string name="group_today">Vandaag</string>
     <string name="group_tomorrow">Morgen</string>

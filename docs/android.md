@@ -194,7 +194,9 @@ does every call and the watch only shows what the phone sent and asks the phone 
 - Reminders: when a reminder goes off, `ReminderReceiver` first sends it (`WatchSync.notice`) as a
   `WatchNotice` message at `/planner/notice` to the watches nearby that declare the capability
   `planner_watch_notices`. The watch app declares it only while notifications are allowed there
-  (`Notices.advertise`, when the app opens and when a reminder comes in). `PhoneListener` hands it
+  (`Notices.advertise`, when the app opens and when a reminder comes in). The app asks for the
+  notification permission when it opens; while notifications are off, Kalender shows "Notifications
+  are off" at the top, which asks again or opens the watch's notification settings. `PhoneListener` hands it
   to `Notices`, which posts it as the watch's own notification; a tap opens the appointment or task
   in the watch app (`WatchView.noticeScreen`: its page when the watch doesn't have it, the timer for
   a long-running timer). When a watch got it, the phone's own notification is local only, so it

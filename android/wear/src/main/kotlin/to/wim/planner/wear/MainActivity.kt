@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -13,6 +14,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import to.wim.planner.watch.WatchAction
+import to.wim.planner.wear.ui.NotificationsPrompt
 import to.wim.planner.wear.ui.PlannerWearApp
 
 /** The watch app: Kalender, Taken and Tijd as three pages, as the phone's tabs. */
@@ -20,16 +22,23 @@ class MainActivity : ComponentActivity() {
     /** Where a tile, complication or the timer chip asked to open, and what to do there. */
     private val request = mutableStateOf<Opened?>(null)
 
-    private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+    /** Notifications are not allowed here: Kalender offers to allow them. */
+    private val notificationsOff = mutableStateOf(false)
+    /** The ask came from that button: when Android no longer asks, its settings open instead. */
+    private var fromButton = false
+
+    private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         Surfaces.update(this)
-        lifecycleScope.launch { Notices.advertise(this@MainActivity) }
+        refreshNotifications()
+        if (!granted && fromButton && !shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)) openNotificationSettings()
+        fromButton = false
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         WatchStore.current(this)
         request.value = opened(intent)
-        setContent { PlannerWearApp(request) }
+        setContent { PlannerWearApp(request, NotificationsPrompt(notificationsOff) { allowNotifications() }) }
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
@@ -42,12 +51,39 @@ class MainActivity : ComponentActivity() {
         request.value = opened(intent)
     }
 
+    override fun onResume() {
+        super.onResume()
+        // Also after coming back from the settings.
+        refreshNotifications()
+    }
+
+    private fun refreshNotifications() {
+        notificationsOff.value = !Notices.canShow(this)
+        lifecycleScope.launch { Notices.advertise(this@MainActivity) }
+    }
+
+    private fun allowNotifications() {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            fromButton = true
+            askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            openNotificationSettings()
+        }
+    }
+
+    private fun openNotificationSettings() {
+        val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+        runCatching { startActivity(intent) }.onFailure {
+            runCatching { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", packageName, null))) }
+        }
+    }
+
     override fun onStart() {
         super.onStart()
         // The last snapshot the Data Layer holds, then ask the phone for a fresh one.
         lifecycleScope.launch {
-            // Whether the phone should send reminders here (notifications may have been switched on or off).
-            Notices.advertise(this@MainActivity)
             WatchStore.load(this@MainActivity)
             WatchStore.send(this@MainActivity, WatchAction(WatchStore.newId(), WatchAction.REFRESH))
         }

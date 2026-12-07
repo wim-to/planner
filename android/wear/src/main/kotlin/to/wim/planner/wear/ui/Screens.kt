@@ -19,6 +19,7 @@ import androidx.compose.material.icons.automirrored.outlined.ListAlt
 import androidx.compose.material.icons.outlined.Contrast
 import androidx.compose.material.icons.outlined.EventAvailable
 import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.NotificationsOff
 import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material.icons.outlined.Schedule
@@ -311,14 +312,14 @@ private fun TransformingLazyColumnItemScope.TaskButton(task: WatchTask, secondar
 
 /** Kalender, Taken and Tijd as three pages, swiped as the phone's tabs. */
 @Composable
-fun HomePager(snapshot: WatchSnapshot?, page: MutableIntState, open: (String) -> Unit) {
+fun HomePager(snapshot: WatchSnapshot?, page: MutableIntState, notifications: NotificationsPrompt, open: (String) -> Unit) {
     val pager = rememberPagerState(initialPage = page.intValue) { 3 }
     LaunchedEffect(page.intValue) { pager.scrollToPage(page.intValue) }
     LaunchedEffect(pager.currentPage) { page.intValue = pager.currentPage }
     HorizontalPagerScaffold(pagerState = pager) {
         HorizontalPager(state = pager) { index ->
             when (index) {
-                0 -> CalendarPage(snapshot, open)
+                0 -> CalendarPage(snapshot, notifications, open)
                 1 -> TasksPage(snapshot, open)
                 else -> TimePage(snapshot, open)
             }
@@ -331,9 +332,23 @@ fun HomePager(snapshot: WatchSnapshot?, page: MutableIntState, open: (String) ->
 private fun where(item: WatchItem): String? = item.place ?: if (item.call) stringResource(R.string.video_call) else null
 
 @Composable
-private fun CalendarPage(snapshot: WatchSnapshot?, open: (String) -> Unit) {
+private fun CalendarPage(snapshot: WatchSnapshot?, notifications: NotificationsPrompt, open: (String) -> Unit) {
     val tasks = snapshot?.tasks.orEmpty().associateBy { it.id }
+    val off = notifications.off.value
     ListScreen {
+        // Without notifications the phone's reminders can't open here: a tap allows them.
+        if (off) {
+            item {
+                Button(
+                    onClick = notifications.allow,
+                    modifier = fit(),
+                    transformation = morph(),
+                    colors = ButtonDefaults.filledTonalButtonColors(),
+                    icon = { Icon(Icons.Outlined.NotificationsOff, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize)) },
+                    label = { Text(stringResource(R.string.notifications_off), maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                )
+            }
+        }
         when {
             snapshot == null || !snapshot.signedIn -> note(R.string.open_phone)
             snapshot.days.all { it.items.isEmpty() } -> note(R.string.nothing_planned)

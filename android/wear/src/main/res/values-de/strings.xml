@@ -36,6 +36,7 @@
     <string name="channel_events">Termine</string>
     <string name="channel_tasks">Aufgaben</string>
     <string name="channel_timer_alert">Lange laufender Timer</string>
+    <string name="notifications_off">Benachrichtigungen sind aus</string>
     <string name="group_late">Überfällig</string>
     <string name="group_today">Heute</string>
     <string name="group_tomorrow">Morgen</string>
