@@ -108,4 +108,59 @@ class TimePeriodTest {
         assertEquals(now - 89 * Dates.DAY, TimePeriods.togglFrom(0L, now))
         assertEquals(at(1, 0), TimePeriods.togglFrom(at(1, 0), now))
     }
+
+    @Test
+    fun daysFallInTheirStretchSeenFromToday() {
+        // Wednesday 16 December 2026, the week starting on Monday the 14th.
+        val today = LocalDate.of(2026, 12, 16)
+        fun b(d: LocalDate) = TimePeriods.bucket(d, today, 1)
+        assertEquals(TimeBucket.TODAY, b(today))
+        assertEquals(TimeBucket.TODAY, b(today.plusDays(1)))
+        assertEquals(TimeBucket.YESTERDAY, b(LocalDate.of(2026, 12, 15)))
+        assertEquals(TimeBucket.EARLIER_THIS_WEEK, b(LocalDate.of(2026, 12, 14)))
+        assertEquals(TimeBucket.LAST_WEEK, b(LocalDate.of(2026, 12, 7)))
+        assertEquals(TimeBucket.LAST_WEEK, b(LocalDate.of(2026, 12, 13)))
+        assertEquals(TimeBucket.EARLIER_THIS_MONTH, b(LocalDate.of(2026, 12, 1)))
+        assertEquals(TimeBucket.LAST_MONTH, b(LocalDate.of(2026, 11, 1)))
+        assertEquals(TimeBucket.EARLIER, b(LocalDate.of(2026, 10, 31)))
+        // On a Monday yesterday is last week's Sunday: Gisteren wins.
+        assertEquals(TimeBucket.YESTERDAY, TimePeriods.bucket(LocalDate.of(2026, 12, 13), LocalDate.of(2026, 12, 14), 1))
+    }
+
+    @Test
+    fun byDateHasTheSameEntriesAndTotalAsByProject() {
+        val now = at(16, 12)
+        val entries = listOf(
+            e("1", "a", at(16, 9), at(16, 10)),
+            e("2", "b", at(15, 9), at(15, 9, 30)),
+            e("3", "zz", at(16, 11), null, running = true),
+            e("4", "a", at(2, 9), at(2, 11)),
+        )
+        val from = at(1, 0)
+        val to = at(1, 0, month = 12) + 31 * Dates.DAY
+        val byProject = TimePeriods.columns(entries, projects, emptySet(), from, to, now)
+        val byDate = TimePeriods.dateColumns(entries, projects, emptySet(), from, to, now, zone, 1)
+        assertEquals(byProject.total, byDate.total)
+        assertEquals(listOf(TimeBucket.TODAY, TimeBucket.YESTERDAY, TimeBucket.EARLIER_THIS_MONTH), byDate.columns.map { it.bucket })
+        // Running first, then newest first.
+        assertEquals(listOf("3", "1"), byDate.columns[0].entries.map { it.id })
+        assertEquals(60L + 60L, byDate.columns[0].minutes)
+        assertEquals(listOf("d:today", "d:yesterday", "d:earlierThisMonth"), byDate.columns.map { it.key })
+        assertEquals("p:a", byProject.columns[0].key)
+    }
+
+    @Test
+    fun byDateLeavesOutWhatTijdsFilterHides() {
+        val now = at(16, 12)
+        val entries = listOf(e("1", "a", at(16, 9), at(16, 10)), e("2", "b", at(16, 10), at(16, 11)))
+        val byDate = TimePeriods.dateColumns(entries, projects, setOf("b"), at(1, 0), at(31, 0), now, zone, 1)
+        assertEquals(listOf("1"), byDate.columns.single().entries.map { it.id })
+    }
+
+    @Test
+    fun theGroupingFallsBackToPerProject() {
+        assertEquals(TimeGrouping.PROJECT, TimeGrouping.of(null))
+        assertEquals(TimeGrouping.PROJECT, TimeGrouping.of("x"))
+        assertEquals(TimeGrouping.DATE, TimeGrouping.of("date"))
+    }
 }

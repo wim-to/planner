@@ -573,6 +573,16 @@
     <string name="filter_group">Gruppieren</string>
     <string name="filter_group_deadline">Nach Frist</string>
     <string name="filter_group_project">Nach Projekt</string>
+    <string name="filter_group_date">Nach Datum</string>
+    <string name="time_bucket_today">Heute</string>
+    <string name="time_bucket_yesterday">Gestern</string>
+    <string name="time_bucket_earlier_this_week">Früher diese Woche</string>
+    <string name="time_bucket_last_week">Letzte Woche</string>
+    <string name="time_bucket_earlier_this_month">Früher diesen Monat</string>
+    <string name="time_bucket_last_month">Letzter Monat</string>
+    <string name="time_bucket_earlier">Früher</string>
+    <string name="action_collapse">Einklappen</string>
+    <string name="action_expand">Ausklappen</string>
     <string name="filter_clear">Filter löschen</string>
     <string name="filter_dates">Datum</string>
     <string name="filter_date_deadline">Fälligkeit</string>

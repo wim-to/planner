@@ -2,7 +2,7 @@
 // mini timer's list (running timers and recent entries), the new-timer form (shown by "+" and the
 // Tijd tab) and the stop panel when Notion needs an opdracht or a description first.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowClockwise20Regular, Delete16Regular, Delete20Regular, ErrorCircle16Regular, Filter20Filled, Filter20Regular, Filter24Regular, FullScreenMaximize20Regular, Open16Regular, Play16Filled, Play20Regular, Stop16Filled, Timer24Regular } from '@fluentui/react-icons';
+import { ArrowClockwise20Regular, ChevronDown16Regular, ChevronUp16Regular, Delete16Regular, Delete20Regular, ErrorCircle16Regular, Filter20Filled, Filter20Regular, Filter24Regular, FullScreenMaximize20Regular, Open16Regular, Play16Filled, Play20Regular, Stop16Filled, Timer24Regular } from '@fluentui/react-icons';
 import { LAST_TIME_PROJECT_KEY, useStore } from '../store/useStore.js';
 import { clock, parseYMD, sameDay, ymd } from '../lib/dates.js';
 import { Field, IconButton, PanelActions, PanelForm, PlaceIcon, Segmented, SidePanel, TitleInput, fmtDate, fmtTime, useBusy, useDuration, useLocale, useT } from './ui.jsx';
@@ -12,7 +12,7 @@ import { groupByProject } from '../lib/timeGroups.js';
 import { canTrackTime, timerLinkable } from '../lib/newKinds.js';
 import { filterActive } from '../lib/projectFilter.js';
 import { entryFacets, filterOn, passes } from '../lib/facets.js';
-import { QUICK_PERIODS, periodChanged, periodRange, timeColumns } from '../lib/timePeriod.js';
+import { QUICK_PERIODS, columnKey, periodChanged, periodRange, timeColumns, timeDateColumns } from '../lib/timePeriod.js';
 import { TOGGL_EDIT_URL, scopeProjects, startProjectId } from '../lib/toggl.js';
 import { initialExtraValues, missingRequired } from '../lib/extraFields.js';
 import { ExtraFields, useExtraDefs } from './ExtraFields.jsx';
@@ -402,7 +402,13 @@ export function TimeBoard() {
     for (const e of [...live, ...togglLive]) if (byId.has(e.id) || e.running || (e.start >= from && e.start < to)) byId.set(e.id, e);
     return [...byId.values()].filter((e) => passes(e, facetFilter, (x) => entryFacets(x, linked)));
   }, [board.entries, live, togglLive, from, to, facetFilter, linked]);
-  const { columns, total } = timeColumns({ entries: merged, projects, hidden, from, to, now: new Date(now) });
+  const group = useStore((s) => s.device.timeGroup);
+  const collapsed = useStore((s) => s.device.timeCollapsed) || [];
+  const setDevice = useStore((s) => s.setDevice);
+  // Per project or by date (this device, Wim 2026-12-07, #170).
+  const args = { entries: merged, projects, hidden, from, to, now: new Date(now), weekStart };
+  const { columns, total } = group === 'date' ? timeDateColumns(args) : timeColumns(args);
+  const fold = (key, shut) => setDevice({ timeCollapsed: shut ? [...collapsed.filter((k) => k !== key), key] : collapsed.filter((k) => k !== key) });
   const errors = { ...notionErrors, ...board.errors };
   const tracked = projects.filter((p) => p.time || p.toggl);
   const filtersOn = filterActive(hidden, projects) || filterOn(facetFilter);
@@ -428,18 +434,26 @@ export function TimeBoard() {
         ) : (
           <div className="cols">
             {columns.map((c) => {
-              const name = c.project ? c.project.name : t('slot.noProject');
+              const name = c.bucket ? t(`timeBucket.${c.bucket}`) : c.project ? c.project.name : t('slot.noProject');
+              const key = columnKey(c);
+              const shut = collapsed.includes(key);
+              // By date a block mixes projects: each entry keeps its own project's colour.
+              const colorOf = (e) => (c.bucket ? projects.find((p) => p.id === e.projectId)?.color : c.project ? c.project.color : undefined);
               return (
-                <section key={c.projectId || 'none'} className="bucket" aria-label={`${name}, ${dur(c.minutes)}`}>
+                <section key={key} className={`bucket${shut ? ' collapsed' : ''}`} aria-label={`${name}, ${dur(c.minutes)}`}>
+                  {/* A tap on the heading folds the block shut or open (this device, #170). */}
                   <h3>
-                    <span className="sq" style={{ '--c': c.project ? c.project.color : undefined }} aria-hidden="true" />
-                    <span className="grow ellipsis">{name}</span>
-                    <span className="col-total">{dur(c.minutes)}</span>
+                    <button type="button" className="fold" aria-expanded={!shut} title={t(shut ? 'common.expand' : 'common.collapse')} onClick={() => fold(key, !shut)}>
+                      {!c.bucket && <span className="sq" style={{ '--c': c.project ? c.project.color : undefined }} aria-hidden="true" />}
+                      <span className="grow ellipsis">{name}</span>
+                      <span className="col-total">{dur(c.minutes)}</span>
+                      {shut ? <ChevronDown16Regular aria-hidden="true" /> : <ChevronUp16Regular aria-hidden="true" />}
+                    </button>
                   </h3>
-                  {c.entries.map((e) => (
-                    <TimeCard key={e.id} e={e} color={c.project ? c.project.color : undefined} />
+                  {!shut && c.entries.map((e) => (
+                    <TimeCard key={e.id} e={e} color={colorOf(e)} />
                   ))}
-                  {!c.entries.length && <p className="muted small" style={{ margin: '4px 2px' }}>{board.loading ? t('common.loading') : t('period.none')}</p>}
+                  {!shut && !c.entries.length && <p className="muted small" style={{ margin: '4px 2px' }}>{board.loading ? t('common.loading') : t('period.none')}</p>}
                 </section>
               );
             })}

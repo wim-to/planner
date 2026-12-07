@@ -573,6 +573,16 @@
     <string name="filter_group">Group</string>
     <string name="filter_group_deadline">By deadline</string>
     <string name="filter_group_project">By project</string>
+    <string name="filter_group_date">By date</string>
+    <string name="time_bucket_today">Today</string>
+    <string name="time_bucket_yesterday">Yesterday</string>
+    <string name="time_bucket_earlier_this_week">Earlier this week</string>
+    <string name="time_bucket_last_week">Last week</string>
+    <string name="time_bucket_earlier_this_month">Earlier this month</string>
+    <string name="time_bucket_last_month">Last month</string>
+    <string name="time_bucket_earlier">Earlier</string>
+    <string name="action_collapse">Collapse</string>
+    <string name="action_expand">Expand</string>
     <string name="filter_clear">Clear filters</string>
     <string name="filter_dates">Date</string>
     <string name="filter_date_deadline">Deadline</string>

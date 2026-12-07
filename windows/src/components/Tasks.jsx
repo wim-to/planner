@@ -640,6 +640,22 @@ export function TabFilterPanel({ tab, onClose, className = "" }) {
                     </div>
                 </div>
             )}
+            {tab === "time" && (
+                <div className="field">
+                    <span>{t("filter.group")}</span>
+                    <div>
+                        <Segmented
+                            label={t("filter.group")}
+                            value={device.timeGroup || "project"}
+                            onChange={(v) => setDevice({ timeGroup: v })}
+                            options={[
+                                ["project", t("filter.groupProject")],
+                                ["date", t("filter.groupDate")],
+                            ]}
+                        />
+                    </div>
+                </div>
+            )}
             {tab !== "time" && <DateFilter />}
             {tab === "time" && <PeriodFilter />}
             {list.length > 0 && (

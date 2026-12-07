@@ -867,7 +867,10 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             PanelFilterSheet(
                 stringResource(R.string.filter_time), settings.projects.filter(TimePeriods::tracks), view.timeHidden, vm::setTimeHidden, onDismiss = { panelFilter = null },
                 changed = PanelFilter.timeChanged(view.timeHidden, view.timeFilter, view.timePeriod), onReset = vm::resetTimeFilters,
-                extra = { TimePeriodChoice(view.timePeriod, settings.weekStart, Dates.dayOf(model.now, model.zone), vm::setTimePeriod) },
+                extra = {
+                    to.wim.planner.ui.tasks.TimeGroupChoice(view.timeGroup, vm::setTimeGroup)
+                    TimePeriodChoice(view.timePeriod, settings.weekStart, Dates.dayOf(model.now, model.zone), vm::setTimePeriod)
+                },
                 after = {
                     val facetsOf = { e: to.wim.planner.data.model.TimeEntry -> Facets.entryFacets(e, settings::extraType, linked) }
                     // Every status of the time databases too (Wim, 2026-12-06).

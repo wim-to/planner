@@ -26,6 +26,8 @@ import to.wim.planner.ui.components.openWeb
 import to.wim.planner.ui.components.rememberKept
 import to.wim.planner.ui.theme.EmptyState
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.FilterChip
@@ -56,7 +58,9 @@ import androidx.compose.ui.unit.dp
 import to.wim.planner.R
 import to.wim.planner.data.model.Dates
 import to.wim.planner.data.model.Facets
+import to.wim.planner.data.model.TimeBucket
 import to.wim.planner.data.model.TimeColumn
+import to.wim.planner.data.model.TimeGrouping
 import to.wim.planner.data.model.TimeEntry
 import to.wim.planner.data.model.TimePeriod
 import to.wim.planner.data.model.TimePeriods
@@ -104,7 +108,11 @@ fun TimeBoard(model: CalendarModel, vm: PlannerViewModel, view: ViewState, onOpe
         // Tijd's property filter (this device).
         byId.values.filter { e -> Facets.passes(e, view.timeFilter) { Facets.entryFacets(it, settings::extraType, linked) } }
     }
-    val result = TimePeriods.columns(merged, settings.projects, view.timeHidden, from, to, model.now)
+    val result = if (view.timeGroup == TimeGrouping.DATE) {
+        TimePeriods.dateColumns(merged, settings.projects, view.timeHidden, from, to, model.now, model.zone, settings.weekStart)
+    } else {
+        TimePeriods.columns(merged, settings.projects, view.timeHidden, from, to, model.now)
+    }
     val hour = stringResource(R.string.hour_short)
     var confirmDelete by rememberKept { mutableStateOf<TimeEntry?>(null) }
     // No project keeps time yet: say what to do and where, instead of an empty period.
@@ -131,8 +139,8 @@ fun TimeBoard(model: CalendarModel, vm: PlannerViewModel, view: ViewState, onOpe
             item(key = "running") { RunningTimers(model, vm, running, onDelete = { confirmDelete = it }) }
         }
 
-        items(result.columns, key = { "p:" + (it.project?.id ?: "") }) { c ->
-            ProjectBlock(c, model, vm, board.loading, hour, onOpenEntry, onDelete = { confirmDelete = it })
+        items(result.columns, key = { it.key }) { c ->
+            ProjectBlock(c, model, vm, board.loading, hour, collapsed = c.key in view.timeCollapsed, onOpenEntry, onDelete = { confirmDelete = it })
         }
     }
     confirmDelete?.let { e ->
@@ -189,7 +197,10 @@ private fun Tiles(content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxWidth().clip(AppShapes.Tiles), verticalArrangement = Arrangement.spacedBy(2.dp), content = content)
 }
 
-/** A project's block: colour dot, name and total, then its entries of the period. */
+/**
+ * A block of Tijd: a project (colour dot, name) or a stretch of days (by date), its total, then
+ * its entries of the period. A tap on the heading folds it shut or open (this device, #170).
+ */
 @Composable
 private fun ProjectBlock(
     c: TimeColumn,
@@ -197,22 +208,31 @@ private fun ProjectBlock(
     vm: PlannerViewModel,
     loading: Boolean,
     hour: String,
+    collapsed: Boolean,
     onOpenEntry: (TimeEntry) -> Unit,
     onDelete: (TimeEntry) -> Unit,
 ) {
     Column(Modifier.fillMaxWidth()) {
-        val name = c.project?.name ?: stringResource(R.string.time_no_project)
+        val name = c.bucket?.let { stringResource(bucketLabel(it)) } ?: c.project?.name ?: stringResource(R.string.time_no_project)
         val total = Format.duration(c.minutes, hour)
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp).semantics(mergeDescendants = true) { heading() },
+            Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                .clip(MaterialTheme.shapes.medium)
+                .clickable(onClickLabel = stringResource(if (collapsed) R.string.action_expand else R.string.action_collapse)) { vm.setTimeCollapsed(c.key, !collapsed) }
+                .padding(start = 16.dp, end = 8.dp)
+                .semantics(mergeDescendants = true) { heading() },
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ColorDot(hexColor(c.project?.color), size = 12)
-            Spacer(Modifier.width(12.dp))
+            if (c.bucket == null) {
+                ColorDot(hexColor(c.project?.color), size = 12)
+                Spacer(Modifier.width(12.dp))
+            }
             Text(name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(total, style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"))
+            Spacer(Modifier.width(8.dp))
+            Icon(if (collapsed) Icons.Rounded.ExpandMore else Icons.Rounded.ExpandLess, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Tiles {
+        if (!collapsed) Tiles {
             if (c.entries.isEmpty()) {
                 Text(
                     stringResource(if (loading) R.string.loading else R.string.period_none),
@@ -221,14 +241,14 @@ private fun ProjectBlock(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            c.entries.forEach { e -> EntryCard(e, model, vm, hour, onOpenEntry, onDelete) }
+            c.entries.forEach { e -> EntryCard(e, model, vm, hour, onOpenEntry, onDelete, showProject = c.bucket != null) }
         }
     }
 }
 
 /** One entry: title, where it is kept, date and times ("nu" while running), duration and its actions. */
 @Composable
-private fun EntryCard(e: TimeEntry, model: CalendarModel, vm: PlannerViewModel, hour: String, onOpenEntry: (TimeEntry) -> Unit, onDelete: (TimeEntry) -> Unit) {
+private fun EntryCard(e: TimeEntry, model: CalendarModel, vm: PlannerViewModel, hour: String, onOpenEntry: (TimeEntry) -> Unit, onDelete: (TimeEntry) -> Unit, showProject: Boolean = false) {
     val context = LocalContext.current
     val title = e.description.ifBlank { stringResource(R.string.no_title) }
     val end = e.end ?: if (e.running) model.now else null
@@ -243,6 +263,11 @@ private fun EntryCard(e: TimeEntry, model: CalendarModel, vm: PlannerViewModel, 
             // With large text the three buttons leave the title too little room: the length joins the line under it.
             val large = LocalDensity.current.fontScale > LARGE_TEXT
             val length = Format.duration(minutes, hour)
+            // By date a block mixes projects: each entry shows its project's colour (#170).
+            if (showProject) {
+                ColorDot(hexColor(project?.color), size = 12)
+                Spacer(Modifier.width(12.dp))
+            }
             Column(Modifier.weight(1f)) {
                 Text(title, style = MaterialTheme.typography.titleMedium, maxLines = if (large) 2 else 1, overflow = TextOverflow.Ellipsis)
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -284,6 +309,17 @@ private fun EntryCard(e: TimeEntry, model: CalendarModel, vm: PlannerViewModel, 
             IconButton(onClick = { vm.startTogglTimer(e.projectId, e.description, from = e) }) { Icon(Icons.Rounded.PlayArrow, stringResource(R.string.timer_restart)) }
         }
     }
+}
+
+/** The heading of a block of Tijd by date. */
+private fun bucketLabel(b: TimeBucket): Int = when (b) {
+    TimeBucket.TODAY -> R.string.time_bucket_today
+    TimeBucket.YESTERDAY -> R.string.time_bucket_yesterday
+    TimeBucket.EARLIER_THIS_WEEK -> R.string.time_bucket_earlier_this_week
+    TimeBucket.LAST_WEEK -> R.string.time_bucket_last_week
+    TimeBucket.EARLIER_THIS_MONTH -> R.string.time_bucket_earlier_this_month
+    TimeBucket.LAST_MONTH -> R.string.time_bucket_last_month
+    TimeBucket.EARLIER -> R.string.time_bucket_earlier
 }
 
 /** Text scaled up more than this (Android's font size setting) counts as large: rows give the title more room. */
