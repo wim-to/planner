@@ -1864,3 +1864,20 @@ the day of the month, Day of week the short weekday in capitals, Day and date th
 ("Mon 7"). The watch face draws them from its own clock (no updates). Date keeps its long form from
 #169 so faces already set up with it keep working. Google's patterns are not published; they were
 matched from how the watch shows them. Google Calendar's calendar icon complication is not copied.
+
+## 2026-12-07: The watch shows Planner's reminders itself, so a tap opens them on the watch
+
+Wim: "En de meldingen op wear os: mogelijk maken te openen met wear os app?" Android copies a
+phone's notifications to the watch ("bridging"), and a tap on such a copy can only open the phone
+app ("Open on phone"). So the phone now also sends each reminder it shows to the watch app as a
+Data Layer message (`/planner/notice`, a `WatchNotice` with the phone's own title and text, to the
+watches nearby that declare `planner_watch`), and the watch app posts it as its own notification
+(`wear/…/Notices.kt`): a tap opens the appointment or task in the watch app, or its page when the
+watch doesn't have it, and a long-running timer opens the timer. The watch app turns bridging off
+in its manifest (`notificationBridgeMode` `NO_BRIDGING`, Google's documented way; the only Planner
+notifications that were bridged are these reminders, the timer is ongoing and never was), so each
+reminder shows once. Both copies carry the same dismissal id, so swiping one away clears the other.
+No new dependency (the selective `BridgingManager` would need `wear-phone-interactions`) and no
+extra background work: one message per reminder the phone already shows. A watch out of reach at
+that moment doesn't get it later. The phone and watch apps from the same release go together:
+an older phone app with this watch app shows no reminders on the watch.

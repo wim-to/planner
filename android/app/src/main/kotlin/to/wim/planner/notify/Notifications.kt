@@ -14,6 +14,7 @@ import to.wim.planner.data.model.Reminder
 import to.wim.planner.data.model.ReminderKind
 import to.wim.planner.data.model.TimeEntry
 import to.wim.planner.ui.Format
+import to.wim.planner.watch.WatchCodec
 
 /** Channels and the notifications Planner shows (spec section 6, "Meldingen"). */
 object Notifications {
@@ -45,22 +46,26 @@ object Notifications {
 
     private fun canPost(ctx: Context) = NotificationManagerCompat.from(ctx).areNotificationsEnabled()
 
-    fun showReminder(ctx: Context, r: Reminder) {
-        if (!canPost(ctx)) return
-        val text = when (r.kind) {
-            ReminderKind.EVENT, ReminderKind.PLANNING -> if (r.allDay) ctx.getString(R.string.all_day) else Format.time(r.whenMs)
-            ReminderKind.DEADLINE -> ctx.getString(R.string.notify_deadline_text, if (r.allDay) Format.dayMedium(java.time.Instant.ofEpochMilli(r.whenMs).atZone(java.time.ZoneId.systemDefault()).toLocalDate()) else Format.time(r.whenMs))
-            ReminderKind.LONG_RUNNING -> ctx.resources.getQuantityString(R.plurals.notify_long_running_text, r.hours, r.hours)
-            ReminderKind.BIRTHDAY -> {
-                val zone = java.time.ZoneId.systemDefault()
-                val days = java.time.temporal.ChronoUnit.DAYS.between(java.time.LocalDate.now(zone), Dates.dayOf(r.whenMs, zone)).toInt()
-                when {
-                    days <= 0 -> ctx.getString(R.string.today)
-                    days == 1 -> ctx.getString(R.string.group_tomorrow)
-                    else -> ctx.resources.getQuantityString(R.plurals.notify_birthday_in, days, days)
-                }
+    /** What [r]'s notification says under its title (also sent to the watch). */
+    fun reminderText(ctx: Context, r: Reminder): String = when (r.kind) {
+        ReminderKind.EVENT, ReminderKind.PLANNING -> if (r.allDay) ctx.getString(R.string.all_day) else Format.time(r.whenMs)
+        ReminderKind.DEADLINE -> ctx.getString(R.string.notify_deadline_text, if (r.allDay) Format.dayMedium(java.time.Instant.ofEpochMilli(r.whenMs).atZone(java.time.ZoneId.systemDefault()).toLocalDate()) else Format.time(r.whenMs))
+        ReminderKind.LONG_RUNNING -> ctx.resources.getQuantityString(R.plurals.notify_long_running_text, r.hours, r.hours)
+        ReminderKind.BIRTHDAY -> {
+            val zone = java.time.ZoneId.systemDefault()
+            val days = java.time.temporal.ChronoUnit.DAYS.between(java.time.LocalDate.now(zone), Dates.dayOf(r.whenMs, zone)).toInt()
+            when {
+                days <= 0 -> ctx.getString(R.string.today)
+                days == 1 -> ctx.getString(R.string.group_tomorrow)
+                else -> ctx.resources.getQuantityString(R.plurals.notify_birthday_in, days, days)
             }
         }
+    }
+
+    /** Shows [r]; false when Android doesn't let Planner show notifications. */
+    fun showReminder(ctx: Context, r: Reminder): Boolean {
+        if (!canPost(ctx)) return false
+        val text = reminderText(ctx, r)
         val channel = when (r.kind) {
             ReminderKind.EVENT, ReminderKind.BIRTHDAY -> CH_EVENTS
             ReminderKind.LONG_RUNNING -> CH_TIMER_ALERT
@@ -83,8 +88,10 @@ object Notifications {
             .setCategory(if (r.kind == ReminderKind.EVENT) NotificationCompat.CATEGORY_EVENT else NotificationCompat.CATEGORY_REMINDER)
             .setContentIntent(openIntent(ctx, r.target, r.id.hashCode()))
             .setAutoCancel(true)
+            // The watch app shows its own copy (WatchSync.notice): swiping one away clears both.
+            .extend(NotificationCompat.WearableExtender().setDismissalId(WatchCodec.dismissalId(r.id)))
             .build()
-        post(ctx, r.id.hashCode(), n)
+        if (!post(ctx, r.id.hashCode(), n)) return false
         // The kind's own bundle (#175): without a summary Android stacks every kind together.
         val label = when (group) {
             NotifyGroups.Group.EVENTS -> R.string.channel_events
@@ -102,6 +109,7 @@ object Notifications {
             .setAutoCancel(true)
             .build()
         post(ctx, group.summaryId, summary)
+        return true
     }
 
     /** What the running-timer notification shows. */
@@ -179,16 +187,18 @@ object Notifications {
         NotificationManagerCompat.from(ctx).cancel(TIMER_ID)
     }
 
-    fun post(ctx: Context, id: Int, n: android.app.Notification) {
+    fun post(ctx: Context, id: Int, n: android.app.Notification): Boolean {
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU &&
             androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
         ) {
-            return
+            return false
         }
-        try {
+        return try {
             NotificationManagerCompat.from(ctx).notify(id, n)
+            true
         } catch (_: SecurityException) {
             // The user took the permission away; nothing to show.
+            false
         }
     }
 }

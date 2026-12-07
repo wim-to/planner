@@ -92,13 +92,14 @@ sign-in.
 
 - **Between phone and watch:** the phone sends the watch what it shows (the coming three days of
   your calendar, the tasks in Taken, the running timer and today's time entries) over Wear OS's own
-  connection between paired devices (Google Play services' Data Layer). A tap on the watch
+  connection between paired devices (Google Play services' Data Layer). Each reminder the phone
+  shows goes to the watch the same way (its title and time), so the watch shows it itself. A tap on the watch
   (start or stop a timer, tick off a task) goes back to the phone the same way, and the phone does
   the change at the service. Nothing goes through Planner's server or any other server for this.
 - **Stored on the watch:** a copy of what the phone last sent, so the watch shows it at once. It is
   never backed up or transferred, and uninstalling the watch app deletes it.
-- **Permission on the watch:** **Notifications**, to show the running timer on the watch face. You
-  can refuse it; the app, tiles and complications work without.
+- **Permission on the watch:** **Notifications**, to show the running timer on the watch face and
+  Planner's reminders. You can refuse it; the app, tiles and complications work without.
 
 If this changes, this file will be updated **before** the change is released.
 

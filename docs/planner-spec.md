@@ -1093,7 +1093,8 @@ running entries as stopped (Toggl stops them itself).
   slot's detail; the timer with a ring for the planned time and Stoppen; Timer starten (today's and
   late tasks, then recent entries). Tiles Timer, Volgende afspraak and Taken vandaag;
   complications timer, next appointment, today's task count and three day and date complications built like the ones Google puts on every Wear OS watch (Wim, 2026-12-07): Date (short, the day of the month under the short month in capitals, "DEC" over "7"; long, the weekday and date written out, kept from #169), Day of week (short, the weekday in capitals, "MON") and Day and date (short, "Mon 7"); no icon, a tap opens the calendar, drawn by the watch face from its own clock so they turn at midnight; the running timer on the watch
-  face. Ticking off asks for confirmation, as everywhere (Wim, 2026-12-06). The watch only shows
+  face. The phone's reminders show on the watch as the watch app's own notifications: a tap opens
+  the appointment or task in the watch app (Wim, 2026-12-07); swiping one away clears it on both. Ticking off asks for confirmation, as everywhere (Wim, 2026-12-06). The watch only shows
   what Planner on the phone sends and asks the phone to make changes; it has no sign-in and no
   network of its own. Dark only, Planner's blue, Material 3 Expressive for Wear OS (round screens).
 - **Calendars on this phone** (Android only; Wim, 2026-11-29: "lokale agendaopslag, zonder risico
