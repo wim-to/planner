@@ -383,13 +383,61 @@ test('flush: a refused write is dropped and reported, with the writes for an uns
 
 test('flush: a Google insert already made (409) counts as done', async () => {
   let online = false;
-  const f = fakeSend(() => (online ? { status: 409, data: {} } : offline()));
+  const f = fakeSend((s, req) => (!online ? offline() : req.method === 'POST' ? { status: 409, data: {} } : { status: 200, data: {} }));
   const ob = createOutbox({ storage: memStorage(), send: f.send });
   await ob.request('google', { method: 'POST', path: 'calendars/c/events', body: { summary: 'x' } });
   online = true;
   const r = await ob.flush();
   assert.equal(r.sent, 1);
   assert.equal(r.failed.length, 0);
+});
+
+test('flush: a Google insert already made (409) still gets the change made while it waited', async () => {
+  // The event reached Google at 20:00 but its answer was lost; then it was moved to 19:40.
+  let online = false;
+  const f = fakeSend((s, req) => {
+    if (!online) return offline();
+    if (req.method === 'POST') return { status: 409, data: { error: { code: 409, message: 'The requested identifier already exists.' } } };
+    return { status: 200, data: { id: 'x', updated: '2026-12-07T18:28:00Z' } };
+  });
+  const ob = createOutbox({ storage: memStorage(), send: f.send });
+  const made = await ob.request('google', { method: 'POST', path: 'calendars/c/events', query: { sendUpdates: 'none' }, body: { summary: 'Test', start: { dateTime: '2026-12-07T20:00:00+01:00' } } });
+  const id = made.data.id;
+  await ob.request('google', { method: 'PATCH', path: `calendars/c/events/${id}`, body: { start: { dateTime: '2026-12-07T19:40:00+01:00' } } });
+  assert.equal(ob.count(), 1, 'the move waits in the create');
+  online = true;
+  const r = await ob.flush();
+  assert.deepEqual([r.sent, r.failed.length, r.remaining], [1, 0, 0]);
+  const patch = f.calls.at(-1);
+  assert.equal(patch.method, 'PATCH');
+  assert.equal(patch.path, `calendars/c/events/${id}`);
+  assert.deepEqual(patch.query, { sendUpdates: 'none' });
+  assert.equal(patch.body.start.dateTime, '2026-12-07T19:40:00+01:00');
+  assert.equal(patch.body.summary, 'Test');
+  assert.equal(patch.body.id, undefined);
+});
+
+test('flush: a Google insert already made (409) and since deleted in Google is reported gone', async () => {
+  let online = false;
+  const f = fakeSend((s, req) => (!online ? offline() : req.method === 'POST' ? { status: 409, data: {} } : { status: 404, data: {} }));
+  const ob = createOutbox({ storage: memStorage(), send: f.send, label: () => 'Test' });
+  await ob.request('google', { method: 'POST', path: 'calendars/c/events', body: { summary: 'Test' } });
+  online = true;
+  const r = await ob.flush();
+  assert.deepEqual(r.gone, [{ service: 'google', label: 'Test' }]);
+  assert.equal(r.remaining, 0);
+});
+
+test('flush: no answer to the patch after a 409 keeps the write for the next try', async () => {
+  let answer = offline;
+  const f = fakeSend((s, req) => answer(req));
+  const ob = createOutbox({ storage: memStorage(), send: f.send });
+  await ob.request('google', { method: 'POST', path: 'calendars/c/events', body: { summary: 'Test' } });
+  answer = (req) => (req.method === 'POST' ? { status: 409, data: {} } : offline());
+  assert.equal((await ob.flush()).remaining, 1);
+  answer = (req) => (req.method === 'POST' ? { status: 409, data: {} } : { status: 200, data: { id: 'x' } });
+  const r = await ob.flush();
+  assert.deepEqual([r.sent, r.remaining], [1, 0]);
 });
 
 test('targets: which items have a queued write', async () => {
