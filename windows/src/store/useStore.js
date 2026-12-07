@@ -22,7 +22,7 @@ import { currentZone, followZone } from '../lib/allDayZone.js';
 import { AHEAD_WEEKS, createLoadGuard, loadedSpan, mergeLoaded, nearEdge } from '../lib/loadedSpan.js';
 import { createTaskEdits, timesWithDone } from '../lib/taskEdits.js';
 import { checkMeetingLink, dropIntoList, linkToMeeting, meetingLinkStep, meetingTasks, slotSequence, orderMeeting, parseSlot, placeInMeeting, planRange, nearestEventColor, taskKey, slotAfterLeave, slotDescription, taskMinutes, taskTimes, unlinkFromMeeting } from '../lib/planning.js';
-import { currentRunning, deleteConfirmKeys, editProperties, entryFromPage, isPageGone, mergeRecent, newEntryTitle, pickOpdracht, recentQuery, reconcileEntries, restartDetails, roundEntry, startProperties, stopBlocker, stopProperties, taskMissing } from '../lib/timeTracking.js';
+import { currentRunning, deleteConfirmKeys, dropStale, editProperties, entryFromPage, isPageGone, mergeRecent, newEntryTitle, pickOpdracht, recentQuery, reconcileEntries, restartDetails, roundEntry, startProperties, stopBlocker, stopProperties, taskMissing } from '../lib/timeTracking.js';
 import { formatTime } from '../lib/format.js';
 import { extraFieldDefs, extraProperties, initialExtraValues, missingRequired, autoFillRelations, withProperties } from '../lib/extraFields.js';
 import { createCalsyncClient, normalizeCalsync, tokenAction } from '../lib/calsync.js';
@@ -34,7 +34,7 @@ import { guestsChanged, guestsOf, mergeAttendees } from '../lib/guests.js';
 import { CONTACTS_TTL_MS, createContacts, mergeGuestLists } from '../lib/contacts.js';
 import { calendarAcct, eventCopyBody, mergeAccountCalendars, transferMode, withBusyTitles } from '../lib/calendars.js';
 import { endSeriesBefore, followingSeriesBody, hasCount, shiftSeriesTimes, splitRecurrence } from '../lib/recurring.js';
-import { buildSchedule, calNotifyOn, createNotifier, daysUntil, normalizeNotify, projectNotifyOn } from '../lib/notify.js';
+import { buildSchedule, calNotifyOn, createNotifier, daysUntil, rememberTarget, normalizeNotify, projectNotifyOn } from '../lib/notify.js';
 import { createTimerPush } from '../lib/timerPush.js';
 import { launchPanel, waitsForData } from '../lib/launchAction.js';
 import { createToggl, isTogglLimit, mapTogglEntries, replaceTogglEntry, shouldLoad, startBillable, startProjectId, togglEntryBody, togglStartBody, TOGGL_PROJECTS_MS } from '../lib/toggl.js';
@@ -1257,7 +1257,7 @@ export const useStore = create((set, get) => {
             const when = new Date(item.when || item.at);
             const time = item.allDay ? t('notifyMsg.today') : formatTime(when, get().settings.timeFormat);
             const body = item.kind === 'longRunning' ? t('notifyMsg.longRunning', { n: item.hours }) : item.kind === 'birthday' ? birthdayText(when) : t(`notifyMsg.${item.kind}`, { time });
-            notifyTargets.set(item.id, item.target);
+            rememberTarget(notifyTargets, item.id, item.target);
             platform.notify({ id: item.id, title: item.title || t('event.untitled'), body });
           },
         });
@@ -2086,6 +2086,8 @@ export const useStore = create((set, get) => {
       // A failed query never clears entries (or the running timer); Notion's lag after a start or
       // stop on this device is covered for a minute.
       const previous = get().entries;
+      dropStale(recentlyStarted);
+      dropStale(recentlyStopped);
       const { entries, stoppedElsewhere } = reconcileEntries({ loaded: withQueued('notion', loaded, previous), previous, failed: Object.keys(timeErrors), recentlyStarted, recentlyStopped, now: Date.now(), preferredId: get().activeTimerId });
       // The entries of the weeks loaded before stay (never an old running timer).
       const from = dayStart(addDays(r.start, -1));

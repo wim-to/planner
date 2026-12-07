@@ -253,6 +253,19 @@ export function restartDetails(entry) {
 export const RECENT_MS = 60000;
 
 /**
+ * Forgets what this device started or stopped more than [RECENT_MS] ago: past that, Notion's query
+ * has caught up and the note is never read again. Without this every start and stop stayed in
+ * memory for as long as Planner ran. Values are a time (`recentlyStarted`) or `{at}` (`recentlyStopped`).
+ */
+export function dropStale(recent, now = Date.now()) {
+  for (const [id, v] of recent) {
+    const at = typeof v === 'number' ? v : v && v.at;
+    if (!(typeof at === 'number' && now - at < RECENT_MS)) recent.delete(id);
+  }
+  return recent;
+}
+
+/**
  * Merges a fresh load of entries with what this device just did, because Notion's query can lag:
  * an entry stopped here less than a minute ago that still reads as running keeps its stopped
  * version (`recentlyStopped`: id -> {at, entry}); an entry started here less than a minute ago that

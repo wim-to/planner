@@ -159,6 +159,17 @@ export function buildSchedule({ events = [], tasks = [], entries = [], calendars
   return out.sort((a, b) => a.at - b.at);
 }
 
+/** How many shown notifications keep what a click on them opens. */
+export const CLICK_TARGETS_KEPT = 50;
+
+/** Notes what a click on notification `id` opens; only the newest [CLICK_TARGETS_KEPT] are kept. */
+export function rememberTarget(targets, id, target, keep = CLICK_TARGETS_KEPT) {
+  targets.delete(id);
+  targets.set(id, target);
+  while (targets.size > keep) targets.delete(targets.keys().next().value);
+  return targets;
+}
+
 /**
  * Keeps one timer per scheduled notification; call with each new schedule. `show(item)` fires.
  * Items already shown (by id) are not shown again.
@@ -175,6 +186,9 @@ export function createNotifier({ show, setTimer = setTimeout, clearTimer = clear
           timers.delete(id);
         }
       }
+      // The schedule only holds what is still to come: once a shown item has left it, it can't
+      // come back, so it needn't be remembered (else every notification stayed in memory).
+      for (const id of shown) if (!ids.has(id)) shown.delete(id);
       for (const item of schedule) {
         if (timers.has(item.id) || shown.has(item.id)) continue;
         timers.set(

@@ -1912,3 +1912,11 @@ No new dependency (the selective `BridgingManager` would need `wear-phone-intera
 extra background work: one message per reminder the phone already shows. A watch out of reach at
 that moment doesn't get it later. The phone and watch apps from the same release go together:
 an older phone app with this watch app shows no reminders on the watch.
+
+## 2026-12-07: Windows app memory that grew for as long as it ran
+
+Wim asked to check the Windows app for memory leaks. Every listener, interval and observer in the UI
+and the Electron main process is removed or runs once, as it should. Three small lists only ever
+grew: what this device just started or stopped (kept for Notion's one-minute lag, now forgotten after
+it), the reminders already shown (now forgotten once they have left the schedule) and what a click on
+a shown reminder opens (now the newest 50). The website shares this code and gets the same fix.
