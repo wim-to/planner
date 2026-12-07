@@ -295,10 +295,11 @@ working with it) or `a` + 10 lowercase letters/digits given by the server (KV ke
 Which account a thing uses: sources, time databases and Toggl settings carry an optional `acct`
 (section 3 above); without one they use account `"0"` (or, when that is gone, nothing: the source
 shows its load error). Google calendars need no setting: each account's `calendarList` is loaded
-and a calendar uses the first account that lists it (the main account first, then the extra
-accounts in their order). Its colour comes from the account that owns it (its primary calendar,
-else an `owner` listing, else that first account), since Google keeps a colour per account and the
-owner's is the one people change (2026-12-05). Windows/web load the calendar list on every refresh,
+and a calendar belongs to the account that owns it (its primary calendar, else an `owner`
+listing; Wim, 2026-12-07, #172), else to the first account that lists it (the main account first,
+then the extra accounts in their order). It shows under that account in Settings and the calendar
+lists, and is read and written with it; its colour, access and name are that listing's, since
+Google keeps a colour per account and the owner's is the one people change (2026-12-05). Windows/web load the calendar list on every refresh,
 as Android, so a colour or name changed in Google shows without a restart. A colour changed in
 Planner (Settings, Agenda's) is written to Google (Wim, 2026-12-05): `PATCH
 users/me/calendarList/<id>?colorRgbFormat=true` with `backgroundColor` and a black or white
