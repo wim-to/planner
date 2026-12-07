@@ -1946,3 +1946,11 @@ message per reminder; the phone's notification waits at most 4 seconds for the w
 app asks for the notification permission when it opens and, while it is refused, shows "Notifications
 are off" on Kalender (Wim: "It should ask for that permission"), which asks again or opens the
 watch's settings for Planner once Android no longer asks.
+
+## 2026-12-07: Wear OS date complications: the lines Wear OS's own show
+
+The day and date complications didn't show what Wear OS's own ones under the same name show (Day and
+date was "MA 7" without the month, Day and month and Time and date had their lines mixed up). From
+Wim's screenshots of Wear OS's own on a Pixel face (big line / small line): Date "DO" / "24", Day of
+week "DO", Day and date "DO" / "24 MEI", Day and month "MEI" / "24", Time and date "24 MEI" / "10:09".
+Planner's now match, still in the watch's language and in capitals.

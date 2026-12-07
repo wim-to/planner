@@ -124,13 +124,13 @@ object WatchView {
 
     /**
      * The day and date complications' patterns (SimpleDateFormat, drawn by the watch face in the
-     * watch's language): the day of the month, the short month, the short weekday, the weekday with
-     * the day, the day with the short month, and the date written out.
+     * watch's language): the day of the month, the short month, the short weekday, and the day with
+     * the short month. What each complication puts on its big line and the small one under it is in
+     * Complications.kt, as Wear OS's own do (Wim's screenshots, 2026-12-07).
      */
     const val DATE_DAY = "d"
     const val DATE_MONTH = "MMM"
     const val DATE_WEEKDAY = "EEE"
-    const val DATE_DAY_AND_DATE = "EEE d"
     const val DATE_DAY_MONTH = "d MMM"
 
     /** Time and date's time: the hour as the watch's clock shows it, 24 hour ("HH:mm") or 12 hour ("h:mm"). */

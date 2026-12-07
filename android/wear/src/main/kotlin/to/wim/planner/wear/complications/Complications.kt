@@ -147,30 +147,31 @@ abstract class DayComplication(private val code: Int, private val icon: Int = R.
     }
 }
 
-/** Date: the day of the month over the short month ("7" / "DEC"). */
+/** Date: the short weekday over the day of the month ("DO" / "24"). */
 class DateComplication : DayComplication(code = 13) {
-    override fun text() = WatchView.DATE_DAY
-    override fun title() = WatchView.DATE_MONTH
+    override fun text() = WatchView.DATE_WEEKDAY
+    override fun title() = WatchView.DATE_DAY
 }
 
-/** Day of week: the short weekday ("MA"). */
+/** Day of week: the short weekday ("DO"). */
 class DayOfWeekComplication : DayComplication(code = 14) {
     override fun text() = WatchView.DATE_WEEKDAY
 }
 
-/** Day and date: the short weekday and the day of the month ("MA 7"). */
+/** Day and date: the short weekday over the day and short month ("DO" / "24 MEI"). */
 class DayAndDateComplication : DayComplication(code = 15) {
-    override fun text() = WatchView.DATE_DAY_AND_DATE
-}
-
-/** Day and month: the short weekday over the day and short month ("MA" / "7 DEC"), as on Google's faces. */
-class DayAndMonthComplication : DayComplication(code = 16) {
     override fun text() = WatchView.DATE_WEEKDAY
     override fun title() = WatchView.DATE_DAY_MONTH
 }
 
-/** Time and date: the time in the watch's 12 or 24 hour clock over the weekday and day ("10:09" / "MA 7"). */
+/** Day and month: the short month over the day of the month ("MEI" / "24"). */
+class DayAndMonthComplication : DayComplication(code = 16) {
+    override fun text() = WatchView.DATE_MONTH
+    override fun title() = WatchView.DATE_DAY
+}
+
+/** Time and date: the day and short month over the time in the watch's 12 or 24 hour clock ("24 MEI" / "10:09"). */
 class TimeAndDateComplication : DayComplication(code = 17, icon = R.drawable.ic_w_clock) {
-    override fun text() = WatchView.timePattern(DateFormat.is24HourFormat(this))
-    override fun title() = WatchView.DATE_DAY_AND_DATE
+    override fun text() = WatchView.DATE_DAY_MONTH
+    override fun title() = WatchView.timePattern(DateFormat.is24HourFormat(this))
 }

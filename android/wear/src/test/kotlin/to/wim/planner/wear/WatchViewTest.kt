@@ -118,17 +118,19 @@ class WatchViewTest {
     fun theDayAndDateComplicationsShowWhatGooglesDo() {
         val day = java.util.GregorianCalendar(2026, java.util.Calendar.DECEMBER, 7).time
         fun f(p: String, lang: String = "nl") = java.text.SimpleDateFormat(p, java.util.Locale.forLanguageTag(lang)).format(day)
-        // Date: the month over the day of the month; long, written out.
-        org.junit.Assert.assertEquals("7", f(WatchView.DATE_DAY))
-        org.junit.Assert.assertEquals("Dec", f(WatchView.DATE_MONTH, "en"))
-        org.junit.Assert.assertEquals("maandag 7 december", f(WatchView.DATE_LONG))
-        // Day of week, and Day and date.
+        // As Wear OS's own, on Thursday 24 May (Wim's screenshots, 2026-12-07).
+        val may = java.util.GregorianCalendar(2018, java.util.Calendar.MAY, 24).time
+        fun g(p: String) = java.text.SimpleDateFormat(p, java.util.Locale.forLanguageTag("nl")).format(may).uppercase()
+        org.junit.Assert.assertEquals("DO", g(WatchView.DATE_WEEKDAY))
+        org.junit.Assert.assertEquals("24", g(WatchView.DATE_DAY))
+        org.junit.Assert.assertEquals("MEI", g(WatchView.DATE_MONTH))
+        org.junit.Assert.assertEquals("24 MEI", g(WatchView.DATE_DAY_MONTH))
+        // Today: Day and date reads "ma" over "7 dec".
         org.junit.Assert.assertEquals("ma", f(WatchView.DATE_WEEKDAY))
+        org.junit.Assert.assertEquals("7 dec", f(WatchView.DATE_DAY_MONTH))
         org.junit.Assert.assertEquals("Mon", f(WatchView.DATE_WEEKDAY, "en"))
-        org.junit.Assert.assertEquals("Mon 7", f(WatchView.DATE_DAY_AND_DATE, "en"))
-        org.junit.Assert.assertEquals("ma 7", f(WatchView.DATE_DAY_AND_DATE))
-        // Day and month's small line.
         org.junit.Assert.assertEquals("7 Dec", f(WatchView.DATE_DAY_MONTH, "en"))
+        org.junit.Assert.assertEquals("maandag 7 december", f(WatchView.DATE_LONG))
     }
 
     @Test
