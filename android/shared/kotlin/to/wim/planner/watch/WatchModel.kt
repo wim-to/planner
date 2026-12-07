@@ -166,8 +166,8 @@ data class WatchResult(val id: String, val ok: Boolean, val problem: String? = n
 
 /**
  * A reminder the phone just showed, for the watch to show as its own notification: a tap opens it in
- * the watch app instead of "Open on phone" (Wim, 2026-12-07). The watch app turns Android's copy of
- * the phone's notification off, so it isn't there twice. [title] and [text] are as the phone wrote
+ * the watch app instead of "Open on phone" (Wim, 2026-12-07). The phone's own notification then
+ * stays off the watch (local only), so it isn't there twice. [title] and [text] are as the phone wrote
  * them, in the phone's language.
  */
 @Serializable
@@ -204,8 +204,11 @@ object WatchCodec {
     const val NOTICE_PATH = "/planner/notice"
     /** What the phone app declares (res/values/wear.xml), so the watch can find it. */
     const val PHONE_CAPABILITY = "planner_phone"
-    /** What the watch app declares (wear: res/values/wear.xml), so the phone sends reminders only where it runs. */
-    const val WATCH_CAPABILITY = "planner_watch"
+    /**
+     * What the watch app declares while it can show notifications (wear: Notices.advertise), so the
+     * phone sends reminders only where they will show; elsewhere Android copies the phone's own.
+     */
+    const val WATCH_CAPABILITY = "planner_watch_notices"
 
     private val json = Json {
         ignoreUnknownKeys = true

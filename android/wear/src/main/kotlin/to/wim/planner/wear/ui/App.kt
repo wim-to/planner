@@ -94,6 +94,9 @@ class Phone(private val scope: CoroutineScope, private val context: Context) {
     }
 }
 
+/** [off]: notifications are not allowed on the watch, so its reminders can't show here; [allow] asks. */
+class NotificationsPrompt(val off: androidx.compose.runtime.State<Boolean>, val allow: () -> Unit)
+
 object Routes {
     const val HOME = "home"
     const val TASK = "task/{id}"
@@ -105,7 +108,7 @@ object Routes {
 }
 
 @Composable
-fun PlannerWearApp(request: MutableState<MainActivity.Opened?>) {
+fun PlannerWearApp(request: MutableState<MainActivity.Opened?>, notifications: NotificationsPrompt) {
     PlannerWearTheme {
         val context = LocalContext.current
         val scope = rememberCoroutineScope()
@@ -157,7 +160,7 @@ fun PlannerWearApp(request: MutableState<MainActivity.Opened?>) {
         AppScaffold {
             SwipeDismissableNavHost(navController = nav, startDestination = Routes.HOME) {
                 composable(Routes.HOME) {
-                    HomePager(snapshot, page, open = { nav.navigate(it) })
+                    HomePager(snapshot, page, notifications, open = { nav.navigate(it) })
                 }
                 composable(Routes.TASK) { entry ->
                     TaskScreen(snapshot, entry.arguments?.getString("id").orEmpty(), phone)
