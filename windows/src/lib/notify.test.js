@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { allDayMoment, buildSchedule, calNotifyOn, nextBirthdayAlert, createNotifier, daysUntil, eventReminderMinutes, normalizeNotify, projectNotifyOn, withNotify } from './notify.js';
+import { allDayMoment, buildSchedule, calNotifyOn, nextBirthdayAlert, createNotifier, daysUntil, rememberTarget, CLICK_TARGETS_KEPT, eventReminderMinutes, normalizeNotify, projectNotifyOn, withNotify } from './notify.js';
 
 process.env.TZ = 'Europe/Brussels';
 const at = (d, h, m = 0) => new Date(2026, 10, d, h, m);
@@ -123,4 +123,31 @@ test('notify is only written when off', () => {
   assert.deepEqual(withNotify({ on: true, color: null, notify: false }, true), { on: true, color: null });
   assert.equal(calNotifyOn({ cal: {} }, 'x'), true);
   assert.equal(projectNotifyOn({ projects: [] }, 'x'), true);
+});
+
+test('the notifier forgets shown items once they leave the schedule, and click targets stay bounded', () => {
+  const timers = new Map();
+  let n = 0;
+  const shown = [];
+  const notifier = createNotifier({ show: (i) => shown.push(i.id), setTimer: (fn, ms) => (timers.set(++n, { fn, ms }), n), clearTimer: (h) => timers.delete(h), now: () => 0 });
+  notifier.update([{ id: 'a', at: 100 }]);
+  [...timers.values()][0].fn();
+  // Still in the schedule: not shown twice.
+  notifier.update([{ id: 'a', at: 100 }]);
+  assert.deepEqual(notifier.pending(), []);
+  // Gone from the schedule, then back (a new reminder with the same id): it is shown again.
+  notifier.update([]);
+  notifier.update([{ id: 'a', at: 300 }]);
+  assert.deepEqual(notifier.pending(), ['a']);
+
+  const targets = new Map();
+  for (let i = 0; i < CLICK_TARGETS_KEPT + 10; i++) rememberTarget(targets, `n${i}`, { kind: 'event', id: i });
+  assert.equal(targets.size, CLICK_TARGETS_KEPT);
+  assert.equal(targets.has('n0'), false);
+  assert.deepEqual(targets.get(`n${CLICK_TARGETS_KEPT + 9}`), { kind: 'event', id: CLICK_TARGETS_KEPT + 9 });
+  // Shown again: it becomes the newest, so it outlives older ones.
+  rememberTarget(targets, 'n10', { kind: 'task' });
+  rememberTarget(targets, 'x', {});
+  assert.equal(targets.has('n10'), true);
+  assert.equal(targets.has('n11'), false);
 });

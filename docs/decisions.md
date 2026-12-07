@@ -1874,3 +1874,11 @@ every second with the screen off (now it pauses until the screen comes on); and 
 all widgets, rescheduled all reminders and rebuilt the watch's snapshot two or three times, once for
 each loading or error flag (now only when the loaded data or the settings change). The 15-minute
 refresh, the one-minute refresh in front and the push messages stay as they were.
+
+## 2026-12-07: Windows app memory that grew for as long as it ran
+
+Wim asked to check the Windows app for memory leaks. Every listener, interval and observer in the UI
+and the Electron main process is removed or runs once, as it should. Three small lists only ever
+grew: what this device just started or stopped (kept for Notion's one-minute lag, now forgotten after
+it), the reminders already shown (now forgotten once they have left the schedule) and what a click on
+a shown reminder opens (now the newest 50). The website shares this code and gets the same fix.

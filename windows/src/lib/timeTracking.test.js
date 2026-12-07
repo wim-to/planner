@@ -327,3 +327,12 @@ test('entriesOfTask: linked by relation or started for the task, newest first', 
   const e3 = { id: '3', taskIds: ['other'], start: at(12, 0) };
   assert.deepEqual(entriesOfTask([e1, e2, e3], task).map((e) => e.id), ['2', '1']);
 });
+
+test('what this device started or stopped is forgotten after the lag window', async () => {
+  const { dropStale, RECENT_MS } = await import('./timeTracking.js');
+  const now = at(12, 0).getTime();
+  const started = dropStale(new Map([['old', now - RECENT_MS], ['new', now - 5000]]), now);
+  assert.deepEqual([...started.keys()], ['new']);
+  const stopped = dropStale(new Map([['old', { at: now - RECENT_MS - 1, entry: {} }], ['new', { at: now - 1, entry: {} }], ['bad', null]]), now);
+  assert.deepEqual([...stopped.keys()], ['new']);
+});
