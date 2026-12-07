@@ -164,6 +164,33 @@ data class WatchResult(val id: String, val ok: Boolean, val problem: String? = n
     }
 }
 
+/**
+ * A reminder the phone just showed, for the watch to show as its own notification: a tap opens it in
+ * the watch app instead of "Open on phone" (Wim, 2026-12-07). The watch app turns Android's copy of
+ * the phone's notification off, so it isn't there twice. [title] and [text] are as the phone wrote
+ * them, in the phone's language.
+ */
+@Serializable
+data class WatchNotice(
+    /** The reminder's id: dismissing it on one device dismisses it on the other. */
+    val id: String,
+    /** [EVENT], [BIRTHDAY], [TASK] or [TIMER]: the channel and icon. */
+    val kind: String,
+    val title: String,
+    val text: String,
+    val whenMs: Long,
+    val showWhen: Boolean = true,
+    /** What it is about, as the phone's notification opens it: "event:<key>", "task:<id>" or "time:<entry id>". */
+    val target: String,
+) {
+    companion object {
+        const val EVENT = "event"
+        const val BIRTHDAY = "birthday"
+        const val TASK = "task"
+        const val TIMER = "timer"
+    }
+}
+
 /** The Data Layer paths and capabilities, and the JSON both sides write. */
 object WatchCodec {
     const val VERSION = 1
@@ -173,8 +200,12 @@ object WatchCodec {
     const val ACTION_PATH = "/planner/action"
     /** A message from the phone: a [WatchResult]. */
     const val RESULT_PATH = "/planner/result"
+    /** A message from the phone: a [WatchNotice]. */
+    const val NOTICE_PATH = "/planner/notice"
     /** What the phone app declares (res/values/wear.xml), so the watch can find it. */
     const val PHONE_CAPABILITY = "planner_phone"
+    /** What the watch app declares (wear: res/values/wear.xml), so the phone sends reminders only where it runs. */
+    const val WATCH_CAPABILITY = "planner_watch"
 
     private val json = Json {
         ignoreUnknownKeys = true
@@ -185,9 +216,14 @@ object WatchCodec {
     fun encode(s: WatchSnapshot): ByteArray = json.encodeToString(WatchSnapshot.serializer(), s).toByteArray()
     fun encode(a: WatchAction): ByteArray = json.encodeToString(WatchAction.serializer(), a).toByteArray()
     fun encode(r: WatchResult): ByteArray = json.encodeToString(WatchResult.serializer(), r).toByteArray()
+    fun encode(n: WatchNotice): ByteArray = json.encodeToString(WatchNotice.serializer(), n).toByteArray()
 
     /** Null for bytes that are not a snapshot (an older or newer app writes the same path). */
     fun snapshot(bytes: ByteArray): WatchSnapshot? = runCatching { json.decodeFromString(WatchSnapshot.serializer(), bytes.decodeToString()) }.getOrNull()
     fun action(bytes: ByteArray): WatchAction? = runCatching { json.decodeFromString(WatchAction.serializer(), bytes.decodeToString()) }.getOrNull()
     fun result(bytes: ByteArray): WatchResult? = runCatching { json.decodeFromString(WatchResult.serializer(), bytes.decodeToString()) }.getOrNull()
+    /** The dismissal id of a reminder's notification on the phone and on the watch: the same on both. */
+    fun dismissalId(reminderId: String) = "planner.reminder.$reminderId"
+
+    fun notice(bytes: ByteArray): WatchNotice? = runCatching { json.decodeFromString(WatchNotice.serializer(), bytes.decodeToString()) }.getOrNull()
 }

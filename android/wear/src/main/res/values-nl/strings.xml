@@ -33,6 +33,9 @@
     <string name="complication_time_and_date">Tijd en datum</string>
     <string name="tile_tasks">Taken voor vandaag</string>
     <string name="channel_timer">Timer</string>
+    <string name="channel_events">Afspraken</string>
+    <string name="channel_tasks">Taken</string>
+    <string name="channel_timer_alert">Lang lopende timer</string>
     <string name="group_late">Te laat</string>
     <string name="group_today">Vandaag</string>
     <string name="group_tomorrow">Morgen</string>

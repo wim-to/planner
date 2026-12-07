@@ -14,6 +14,22 @@ import to.wim.planner.watch.WatchTask
  * Plain Kotlin, unit tested on the JVM (WatchViewTest).
  */
 object WatchView {
+    /**
+     * Where a tap on a reminder ([to.wim.planner.watch.WatchNotice.target]) opens the watch app: the
+     * appointment or the task when the watch has it, else its page; a long-running timer opens the
+     * timer while it still runs. A MainActivity screen.
+     */
+    fun noticeScreen(target: String, s: WatchSnapshot?): String {
+        val kind = target.substringBefore(':')
+        val id = target.substringAfter(':', "")
+        return when (kind) {
+            "event" -> if (s?.days.orEmpty().any { d -> d.items.any { it.key == id } }) "item/$id" else MainActivity.SCREEN_CALENDAR
+            "task" -> if (s?.tasks.orEmpty().any { it.id == id }) "task/$id" else MainActivity.SCREEN_TASKS
+            "time" -> if (s?.running?.entryId == id) MainActivity.SCREEN_TIMER else MainActivity.SCREEN_TIME
+            else -> MainActivity.SCREEN_CALENDAR
+        }
+    }
+
     /** A running timer's time so far as h:mm:ss ("0:05:09"), as the phone's timer bar (TimeTracking.clock). */
     fun elapsed(ms: Long): String {
         val total = ms.coerceAtLeast(0) / 1000

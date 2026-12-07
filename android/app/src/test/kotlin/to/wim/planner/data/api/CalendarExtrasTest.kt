@@ -142,6 +142,8 @@ class CalendarExtrasTest {
         to.wim.planner.data.model.SettingsCodec.GOOGLE_COLORS.forEach { (key, c) -> assertEquals(key, c, all.first { it.key == key }.color) }
         // The API reports Peacock as the old #9fe1e7: Planner shows Google's #039BE5.
         assertEquals("#039BE5", GoogleCalendarClient.parseCalendar(json("""{"id":"a","backgroundColor":"#9fe1e7"}"""))!!.color)
+        // The owner of a shared secondary calendar comes with the calendar list.
+        assertEquals("ik@x.be", GoogleCalendarClient.parseCalendar(json("""{"id":"a","dataOwner":"ik@x.be"}"""))!!.dataOwner)
         assertEquals("#795548", GoogleCalendarClient.calendarColor("#AC725E"))
         assertEquals("#123456", GoogleCalendarClient.calendarColor("#123456"))
         // Picking Cocoa writes Google's own Cocoa (colorId 1), so Google shows it by name.

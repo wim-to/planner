@@ -33,6 +33,9 @@
     <string name="complication_time_and_date">Heure et date</string>
     <string name="tile_tasks">Échéance aujourd’hui</string>
     <string name="channel_timer">Minuteur</string>
+    <string name="channel_events">Événements</string>
+    <string name="channel_tasks">Tâches</string>
+    <string name="channel_timer_alert">Minuteur qui tourne longtemps</string>
     <string name="group_late">En retard</string>
     <string name="group_today">Aujourd’hui</string>
     <string name="group_tomorrow">Demain</string>

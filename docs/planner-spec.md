@@ -295,10 +295,9 @@ working with it) or `a` + 10 lowercase letters/digits given by the server (KV ke
 Which account a thing uses: sources, time databases and Toggl settings carry an optional `acct`
 (section 3 above); without one they use account `"0"` (or, when that is gone, nothing: the source
 shows its load error). Google calendars need no setting: each account's `calendarList` is loaded
-and a calendar belongs to the account that owns it (its primary calendar; else, when more than
-one account has `owner` access, which someone who may "make changes and manage sharing" also gets,
-the account whose e-mail Google gives as the calendar's `dataOwner` (`GET calendars/{id}?fields=dataOwner`,
-asked once per run of the app); else an `owner` listing; Wim, 2026-12-07, #172), else to the first account that lists it (the main account first,
+and a calendar belongs to the account that owns it (its primary calendar, or the account whose
+e-mail the `calendarList` entry gives as `dataOwner`; else an `owner` listing, which someone who may
+"make changes and manage sharing" also has; Wim, 2026-12-07, #172), else to the first account that lists it (the main account first,
 then the extra accounts in their order). It shows under that account in Settings and the calendar
 lists, and is read and written with it; its colour, access and name are that listing's, since
 Google keeps a colour per account and the owner's is the one people change (2026-12-05). Windows/web load the calendar list on every refresh,
@@ -1094,7 +1093,8 @@ running entries as stopped (Toggl stops them itself).
   slot's detail; the timer with a ring for the planned time and Stoppen; Timer starten (today's and
   late tasks, then recent entries). Tiles Timer, Volgende afspraak and Taken vandaag;
   complications timer, next appointment, today's task count and the five day and date complications Wear OS itself offers, under the same names (Wim, 2026-12-07): Date ("7" over "DEC"; long, the weekday and date written out, kept from #169), Day of week ("MA"), Day and date ("MA 7"), Day and month ("MA" over "7 DEC") and Time and date (the time in the watch's 12 or 24 hour clock over "MA 7"); in capitals, each with Wear OS's own icon above it (an empty calendar page, a clock for Time and date) in the slot and in the picker; a tap opens the calendar; drawn by the watch face from its own clock so they turn at midnight; the running timer on the watch
-  face. Ticking off asks for confirmation, as everywhere (Wim, 2026-12-06). The watch only shows
+  face. The phone's reminders show on the watch as the watch app's own notifications: a tap opens
+  the appointment or task in the watch app (Wim, 2026-12-07); swiping one away clears it on both. Ticking off asks for confirmation, as everywhere (Wim, 2026-12-06). The watch only shows
   what Planner on the phone sends and asks the phone to make changes; it has no sign-in and no
   network of its own. Dark only, Planner's blue, Material 3 Expressive for Wear OS (round screens).
 - **Calendars on this phone** (Android only; Wim, 2026-11-29: "lokale agendaopslag, zonder risico

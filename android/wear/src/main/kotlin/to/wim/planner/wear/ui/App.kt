@@ -36,6 +36,7 @@ import to.wim.planner.wear.MainActivity
 import to.wim.planner.wear.PhoneLook
 import to.wim.planner.wear.R
 import to.wim.planner.wear.WatchStore
+import to.wim.planner.wear.WatchView
 
 /** What the phone answered, shown as a short confirmation. */
 data class Outcome(val ok: Boolean, val text: Int)
@@ -117,13 +118,19 @@ fun PlannerWearApp(request: MutableState<MainActivity.Opened?>) {
             val opened = request.value ?: return@LaunchedEffect
             request.value = null
             nav.popBackStack(Routes.HOME, inclusive = false)
+            val screen = if (opened.screen.startsWith(MainActivity.NOTICE)) {
+                WatchView.noticeScreen(opened.screen.removePrefix(MainActivity.NOTICE), WatchStore.snapshot.value)
+            } else {
+                opened.screen
+            }
             when {
-                opened.screen == MainActivity.SCREEN_CALENDAR -> page.intValue = 0
-                opened.screen == MainActivity.SCREEN_TASKS -> page.intValue = 1
-                opened.screen == MainActivity.SCREEN_TIME -> page.intValue = 2
-                opened.screen == MainActivity.SCREEN_TIMER -> nav.navigate(Routes.TIMER)
-                opened.screen == MainActivity.SCREEN_START -> nav.navigate(Routes.START)
-                opened.screen.startsWith("task/") -> nav.navigate(Routes.task(opened.screen.removePrefix("task/")))
+                screen == MainActivity.SCREEN_CALENDAR -> page.intValue = 0
+                screen == MainActivity.SCREEN_TASKS -> page.intValue = 1
+                screen == MainActivity.SCREEN_TIME -> page.intValue = 2
+                screen == MainActivity.SCREEN_TIMER -> nav.navigate(Routes.TIMER)
+                screen == MainActivity.SCREEN_START -> nav.navigate(Routes.START)
+                screen.startsWith("task/") -> { page.intValue = 1; nav.navigate(Routes.task(screen.removePrefix("task/"))) }
+                screen.startsWith("item/") -> { page.intValue = 0; nav.navigate(Routes.item(screen.removePrefix("item/"))) }
             }
             val action = opened.action
             val snap = WatchStore.snapshot.value

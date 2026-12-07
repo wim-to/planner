@@ -73,6 +73,8 @@ test("Google: Google's own calendar colours are read and written as Google Calen
   for (const [name, c] of GOOGLE_COLORS) assert.equal(CALENDAR_COLORS.find(([n]) => n === name)[1], c, name);
   // The API reports Peacock as the old #9fe1e7: Planner shows Google's #039BE5.
   assert.equal(calendarFromGoogle({ id: 'a', backgroundColor: '#9fe1e7' }).color, '#039BE5');
+  assert.equal(calendarFromGoogle({ id: 'a', dataOwner: 'ik@x.be' }).dataOwner, 'ik@x.be');
+  assert.equal('dataOwner' in calendarFromGoogle({ id: 'a' }), false);
   assert.equal(calendarColorFromGoogle('#AC725E'), '#795548');
   assert.equal(calendarColorFromGoogle('#123456'), '#123456');
   // Picking Cocoa writes Google's own Cocoa (colorId 1), so Google shows it by name.

@@ -33,6 +33,9 @@
     <string name="complication_time_and_date">Uhrzeit und Datum</string>
     <string name="tile_tasks">Heute fällig</string>
     <string name="channel_timer">Timer</string>
+    <string name="channel_events">Termine</string>
+    <string name="channel_tasks">Aufgaben</string>
+    <string name="channel_timer_alert">Lange laufender Timer</string>
     <string name="group_late">Überfällig</string>
     <string name="group_today">Heute</string>
     <string name="group_tomorrow">Morgen</string>

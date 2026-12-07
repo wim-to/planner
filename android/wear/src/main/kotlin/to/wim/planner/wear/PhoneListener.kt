@@ -6,7 +6,7 @@ import com.google.android.gms.wearable.MessageEvent
 import com.google.android.gms.wearable.WearableListenerService
 import to.wim.planner.watch.WatchCodec
 
-/** Receives the phone's snapshots and answers, also while the watch app is closed. */
+/** Receives the phone's snapshots, answers and reminders, also while the watch app is closed. */
 class PhoneListener : WearableListenerService() {
     override fun onDataChanged(events: DataEventBuffer) {
         events.forEach { event ->
@@ -17,6 +17,9 @@ class PhoneListener : WearableListenerService() {
     }
 
     override fun onMessageReceived(event: MessageEvent) {
-        if (event.path == WatchCodec.RESULT_PATH) WatchStore.answer(event.data)
+        when (event.path) {
+            WatchCodec.RESULT_PATH -> WatchStore.answer(event.data)
+            WatchCodec.NOTICE_PATH -> WatchCodec.notice(event.data)?.let { Notices.show(this, it) }
+        }
     }
 }

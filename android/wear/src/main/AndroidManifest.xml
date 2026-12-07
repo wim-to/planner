@@ -3,7 +3,7 @@
 
     <uses-feature android:name="android.hardware.type.watch" />
 
-    <!-- The running timer as an ongoing notification on the watch face (asked once, can be refused). -->
+    <!-- The running timer on the watch face and the phone's reminders (asked once, can be refused). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
@@ -21,6 +21,12 @@
             android:name="com.google.android.wearable.standalone"
             android:value="false" />
 
+        <!-- The watch app shows Planner's reminders itself (Notices.kt), so a tap opens them here:
+             Android's copy of the phone's notifications would show each one twice. -->
+        <meta-data
+            android:name="com.google.android.wearable.notificationBridgeMode"
+            android:value="NO_BRIDGING" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -32,7 +38,7 @@
             </intent-filter>
         </activity>
 
-        <!-- The phone's snapshots and its answers to taps on the watch. -->
+        <!-- The phone's snapshots, its answers to taps on the watch and its reminders. -->
         <service
             android:name=".PhoneListener"
             android:exported="true">
@@ -43,6 +49,7 @@
             <intent-filter>
                 <action android:name="com.google.android.gms.wearable.MESSAGE_RECEIVED" />
                 <data android:scheme="wear" android:host="*" android:path="/planner/result" />
+                <data android:scheme="wear" android:host="*" android:path="/planner/notice" />
             </intent-filter>
         </service>
 

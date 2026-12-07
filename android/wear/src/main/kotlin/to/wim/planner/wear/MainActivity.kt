@@ -53,7 +53,7 @@ class MainActivity : ComponentActivity() {
         return Opened(screen, intent.getStringExtra(EXTRA_ACTION))
     }
 
-    /** [screen]: one of the SCREEN_* values or [task]; [action]: [ACTION_STOP] or [start]. */
+    /** [screen]: one of the SCREEN_* values, [task], "item/<key>" or [NOTICE] and a target; [action]: [ACTION_STOP] or [start]. */
     data class Opened(val screen: String, val action: String?, val at: Long = System.nanoTime())
 
     companion object {
@@ -65,6 +65,8 @@ class MainActivity : ComponentActivity() {
         const val SCREEN_TIMER = "timer"
         const val SCREEN_START = "start"
         const val ACTION_STOP = "stop"
+        /** A reminder's target ([WatchView.noticeScreen]), worked out when it opens. */
+        const val NOTICE = "notice:"
 
         fun task(id: String) = "task/$id"
         fun start(kind: String, id: String) = "start:$kind:$id"

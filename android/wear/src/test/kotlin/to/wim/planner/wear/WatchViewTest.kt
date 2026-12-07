@@ -12,6 +12,7 @@ import to.wim.planner.watch.WatchGroup
 import to.wim.planner.watch.WatchItem
 import to.wim.planner.watch.WatchSnapshot
 import to.wim.planner.watch.WatchTask
+import to.wim.planner.watch.WatchTimer
 
 class WatchViewTest {
     private val zone = ZoneId.of("Europe/Brussels")
@@ -136,5 +137,22 @@ class WatchViewTest {
         fun f(p: String) = java.text.SimpleDateFormat(p, java.util.Locale.forLanguageTag("nl")).format(at)
         org.junit.Assert.assertEquals("22:09", f(WatchView.timePattern(true)))
         org.junit.Assert.assertEquals("10:09", f(WatchView.timePattern(false)))
+    }
+
+    @Test
+    fun `a reminder opens what it is about, or its page when the watch doesn't have it`() {
+        val s = WatchSnapshot(
+            days = listOf(WatchDay(day.toString(), listOf(item("cal|e1", "10:00", "11:00")))),
+            tasks = listOf(WatchTask("t1", "Taak")),
+            running = WatchTimer("e1", "Werk", start = at("08:00")),
+        )
+        assertEquals("item/cal|e1", WatchView.noticeScreen("event:cal|e1", s))
+        assertEquals(MainActivity.SCREEN_CALENDAR, WatchView.noticeScreen("event:cal|old", s))
+        assertEquals("task/t1", WatchView.noticeScreen("task:t1", s))
+        assertEquals(MainActivity.SCREEN_TASKS, WatchView.noticeScreen("task:t2", s))
+        assertEquals(MainActivity.SCREEN_TIMER, WatchView.noticeScreen("time:e1", s))
+        assertEquals(MainActivity.SCREEN_TIME, WatchView.noticeScreen("time:e0", s))
+        assertEquals(MainActivity.SCREEN_CALENDAR, WatchView.noticeScreen("event:cal|e1", null))
+        assertEquals(MainActivity.SCREEN_CALENDAR, WatchView.noticeScreen("other", s))
     }
 }
