@@ -10,8 +10,35 @@ data class TimePeriod(val kind: Kind = Kind.WEEK, val from: LocalDate? = null, v
     enum class Kind(val id: String) { WEEK("week"), MONTH("month"), ALL("all"), CUSTOM("custom") }
 }
 
-/** One block of the Tijd tab: a time project (null: entries of an unknown project), its entries and their total. */
-data class TimeColumn(val project: Project?, val entries: List<TimeEntry>, val minutes: Long)
+/**
+ * One block of the Tijd tab: a time project (null: entries of an unknown project), or with
+ * [bucket] a stretch of days (Tijd grouped by date), its entries and their total.
+ */
+data class TimeColumn(val project: Project?, val entries: List<TimeEntry>, val minutes: Long, val bucket: TimeBucket? = null) {
+    /** What this device keeps to remember the block collapsed (Wim, 2026-12-07, #170). */
+    val key: String get() = bucket?.let { "d:" + it.id } ?: ("p:" + (project?.id ?: ""))
+}
+
+/** Tijd's grouping (this device, as Taken's): per project (the default) or by date (Wim, 2026-12-07, #170). */
+enum class TimeGrouping(val id: String) {
+    PROJECT("project"),
+    DATE("date");
+
+    companion object {
+        fun of(id: String?): TimeGrouping = if (id == DATE.id) DATE else PROJECT
+    }
+}
+
+/** Tijd's blocks by date, in time order from today back (Wim, 2026-12-07, #170). */
+enum class TimeBucket(val id: String) {
+    TODAY("today"),
+    YESTERDAY("yesterday"),
+    EARLIER_THIS_WEEK("earlierThisWeek"),
+    LAST_WEEK("lastWeek"),
+    EARLIER_THIS_MONTH("earlierThisMonth"),
+    LAST_MONTH("lastMonth"),
+    EARLIER("earlier"),
+}
 
 data class TimeColumns(val columns: List<TimeColumn>, val total: Long)
 
@@ -118,5 +145,43 @@ object TimePeriods {
         val orphans = list.filter { it.projectId !in known }.sortedWith(order)
         val all = if (orphans.isEmpty()) columns else columns + TimeColumn(null, orphans, minutes(orphans))
         return TimeColumns(all, all.sumOf { it.minutes })
+    }
+
+    /**
+     * Which stretch of days [day] falls in, seen from [today] ([weekStart] 1 = Monday … 7 =
+     * Sunday): Vandaag (a day ahead counts as today), Gisteren, Eerder deze week, Vorige week,
+     * Eerder deze maand, Vorige maand, Eerder. The first that fits wins.
+     */
+    fun bucket(day: LocalDate, today: LocalDate, weekStart: Int): TimeBucket {
+        val week = Dates.weekStartOf(today, weekStart)
+        val month = today.withDayOfMonth(1)
+        return when {
+            !day.isBefore(today) -> TimeBucket.TODAY
+            day == today.minusDays(1) -> TimeBucket.YESTERDAY
+            !day.isBefore(week) -> TimeBucket.EARLIER_THIS_WEEK
+            !day.isBefore(week.minusDays(7)) -> TimeBucket.LAST_WEEK
+            !day.isBefore(month) -> TimeBucket.EARLIER_THIS_MONTH
+            !day.isBefore(month.minusMonths(1)) -> TimeBucket.LAST_MONTH
+            else -> TimeBucket.EARLIER
+        }
+    }
+
+    /**
+     * Tijd grouped by date (Wim, 2026-12-07, #170): the same entries and totals as [columns], in a
+     * block per [TimeBucket] that has any (running first, then newest first). An entry counts on
+     * the day it starts in [zone].
+     */
+    fun dateColumns(entries: List<TimeEntry>, projects: List<Project>, hidden: Set<String>, from: Long, to: Long, now: Long, zone: java.time.ZoneId, weekStart: Int): TimeColumns {
+        val byProject = columns(entries, projects, hidden, from, to, now)
+        val today = Dates.dayOf(now, zone)
+        val cap = minOf(now, to)
+        val order = compareByDescending<TimeEntry> { it.running }.thenByDescending { it.start }
+        val byBucket = byProject.columns.flatMap { it.entries }.groupBy { bucket(Dates.dayOf(it.start, zone), today, weekStart) }
+        val blocks = TimeBucket.entries.mapNotNull { b ->
+            byBucket[b]?.sortedWith(order)?.let { es ->
+                TimeColumn(null, es, es.sumOf { e -> ((e.end ?: cap) - maxOf(e.start, from)).coerceAtLeast(0) } / Dates.MINUTE, b)
+            }
+        }
+        return TimeColumns(blocks, byProject.total)
     }
 }

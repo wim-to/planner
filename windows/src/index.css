@@ -696,6 +696,26 @@ textarea.input {
     color: var(--text);
     padding: 2px 4px 4px;
 }
+/* Tijd's block heading folds the block shut or open (#170). */
+.bucket h3 .fold {
+    display: flex;
+    flex: 1;
+    gap: 6px;
+    align-items: center;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    border-radius: var(--r-s, 4px);
+}
+.bucket h3 .fold:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
 .col-total {
     font-variant-numeric: tabular-nums;
     color: var(--text-2);

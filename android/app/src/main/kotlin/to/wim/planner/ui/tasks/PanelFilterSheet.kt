@@ -124,6 +124,20 @@ fun TasksGroupChoice(group: TasksGroup, onChoose: (TasksGroup) -> Unit) {
     }
 }
 
+/** Tijd's grouping (this device, #170): per project or by date. */
+@Composable
+fun TimeGroupChoice(group: to.wim.planner.data.model.TimeGrouping, onChoose: (to.wim.planner.data.model.TimeGrouping) -> Unit) {
+    val options = listOf(to.wim.planner.data.model.TimeGrouping.PROJECT to R.string.filter_group_project, to.wim.planner.data.model.TimeGrouping.DATE to R.string.filter_group_date)
+    FilterSection(stringResource(R.string.filter_group)) {
+        ConnectedChoice(
+            options = options,
+            selected = options.first { it.first == group },
+            optionLabel = { stringResource(it.second) },
+            onChoose = { onChoose(it.first) },
+        )
+    }
+}
+
 /**
  * Taken's date filter (this device): deadline or planning, then a period relative to today, no
  * date, or (Aangepast) between two chosen days, either of which may stay open.

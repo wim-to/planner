@@ -66,6 +66,55 @@ const inside = (e, from, to) => e.start && e.start >= from && e.start < to;
  * Entries of an unknown project go in a last column with project null, when there are any.
  */
 export function timeColumns({ entries, projects, hidden = [], from, to, now = new Date() }) {
+  const { columns, total } = projectColumns({ entries, projects, hidden, from, to, now });
+  return { columns, total };
+}
+
+/** Tijd's blocks by date, in time order from today back (Wim, 2026-12-07, #170). */
+export const TIME_BUCKETS = ['today', 'yesterday', 'earlierThisWeek', 'lastWeek', 'earlierThisMonth', 'lastMonth', 'earlier'];
+
+/** Tijd's grouping as stored on this device: 'project' (the default) or 'date'. */
+export const normalizeTimeGroup = (g) => (g === 'date' ? 'date' : 'project');
+
+/**
+ * Which stretch of days `day` falls in, seen from `today` (`weekStart` 0 = Sunday … 6): today (a
+ * day ahead counts as today), yesterday, earlier this week, last week, earlier this month, last
+ * month, earlier. The first that fits wins.
+ */
+export function timeBucket(day, today, weekStart = 1) {
+  const d = dayStart(day);
+  const t = dayStart(today);
+  const week = addDays(t, -weekday(t, weekStart));
+  const month = new Date(t.getFullYear(), t.getMonth(), 1);
+  if (d >= t) return 'today';
+  if (d >= addDays(t, -1)) return 'yesterday';
+  if (d >= week) return 'earlierThisWeek';
+  if (d >= addDays(week, -7)) return 'lastWeek';
+  if (d >= month) return 'earlierThisMonth';
+  if (d >= new Date(t.getFullYear(), t.getMonth() - 1, 1)) return 'lastMonth';
+  return 'earlier';
+}
+
+/**
+ * Tijd grouped by date (Wim, 2026-12-07, #170): the same entries and total as `timeColumns`, in a
+ * block per stretch of days that has any (running first, then newest first). An entry counts on the
+ * day it starts. Each block: { bucket, key, entries, minutes }.
+ */
+export function timeDateColumns({ entries, projects, hidden = [], from, to, now = new Date(), weekStart = 1 }) {
+  const { columns, total, minutes } = projectColumns({ entries, projects, hidden, from, to, now });
+  const all = columns.flatMap((c) => c.entries);
+  const sort = (a, b) => (b.running ? 1 : 0) - (a.running ? 1 : 0) || b.start - a.start;
+  const blocks = TIME_BUCKETS.map((bucket) => {
+    const mine = all.filter((e) => timeBucket(e.start, now, weekStart) === bucket).sort(sort);
+    return { bucket, key: `d:${bucket}`, projectId: null, project: null, entries: mine, minutes: mine.reduce((m, e) => m + minutes(e), 0) };
+  }).filter((b) => b.entries.length);
+  return { columns: blocks, total };
+}
+
+/** The key this device keeps to remember a block of Tijd folded shut (#170). */
+export const columnKey = (c) => c.key || `p:${c.projectId || ''}`;
+
+function projectColumns({ entries, projects, hidden = [], from, to, now = new Date() }) {
   const off = new Set(hidden);
   const shown = projects.filter((p) => (p.time || p.toggl) && !off.has(p.id));
   const known = new Set(projects.map((p) => p.id));
@@ -82,5 +131,5 @@ export function timeColumns({ entries, projects, hidden = [], from, to, now = ne
   });
   const orphans = list.filter((e) => !known.has(e.projectId)).sort(sort);
   if (orphans.length) columns.push({ projectId: null, project: null, entries: orphans, minutes: orphans.reduce((m, e) => m + minutes(e), 0) });
-  return { columns, total: columns.reduce((m, c) => m + c.minutes, 0) };
+  return { columns, total: columns.reduce((m, c) => m + c.minutes, 0), minutes };
 }

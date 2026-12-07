@@ -582,6 +582,16 @@
     <string name="filter_group">Raggruppa</string>
     <string name="filter_group_deadline">Per scadenza</string>
     <string name="filter_group_project">Per progetto</string>
+    <string name="filter_group_date">Per data</string>
+    <string name="time_bucket_today">Oggi</string>
+    <string name="time_bucket_yesterday">Ieri</string>
+    <string name="time_bucket_earlier_this_week">Prima questa settimana</string>
+    <string name="time_bucket_last_week">La settimana scorsa</string>
+    <string name="time_bucket_earlier_this_month">Prima questo mese</string>
+    <string name="time_bucket_last_month">Il mese scorso</string>
+    <string name="time_bucket_earlier">Prima</string>
+    <string name="action_collapse">Comprimi</string>
+    <string name="action_expand">Espandi</string>
     <string name="filter_clear">Cancella filtri</string>
     <string name="filter_dates">Data</string>
     <string name="filter_date_deadline">Scadenza</string>

@@ -573,6 +573,16 @@
     <string name="filter_group">Groeperen</string>
     <string name="filter_group_deadline">Op deadline</string>
     <string name="filter_group_project">Per project</string>
+    <string name="filter_group_date">Op datum</string>
+    <string name="time_bucket_today">Vandaag</string>
+    <string name="time_bucket_yesterday">Gisteren</string>
+    <string name="time_bucket_earlier_this_week">Eerder deze week</string>
+    <string name="time_bucket_last_week">Vorige week</string>
+    <string name="time_bucket_earlier_this_month">Eerder deze maand</string>
+    <string name="time_bucket_last_month">Vorige maand</string>
+    <string name="time_bucket_earlier">Eerder</string>
+    <string name="action_collapse">Inklappen</string>
+    <string name="action_expand">Uitklappen</string>
     <string name="filter_clear">Filters wissen</string>
     <string name="filter_dates">Datum</string>
     <string name="filter_date_deadline">Deadline</string>

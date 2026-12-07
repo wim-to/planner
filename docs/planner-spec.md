@@ -798,7 +798,14 @@ running entries as stopped (Toggl stops them itself).
   on each side because Notion compares days in its own time zone, and only the entries inside the
   period are shown; Toggl: one call per
   account, within the 5-minute limit), and what this device just changed wins over the period's
-  copy. The synced `groupByProject` is no longer used (older apps keep it). Windows' mini timer
+  copy. The synced `groupByProject` is no longer used (older apps keep it).
+  Tijd's filter has **Groeperen** like Taken (Wim, 2026-12-07, #170; this device only, Windows/web
+  `device.timeGroup`, Android `time_group`): **Per project** (the columns above, the default) or
+  **Op datum**: the same entries and total in a block per stretch of days, from today back:
+  Vandaag (a day ahead counts as today), Gisteren, Eerder deze week, Vorige week, Eerder deze
+  maand, Vorige maand, Eerder (the first that fits; an entry counts on the day it starts), each
+  entry with its project's colour. A tap on a block's heading folds it shut or open (a chevron;
+  kept on the device, `timeCollapsed` / `time_collapsed`). Wissen keeps the grouping. Windows' mini timer
   keeps Lopende timers and Recent; on Android a "Lopende timers" card shows on top of Tijd when
   more than one timer runs.
 - **Vernieuwen** (Windows and web, top bar, as Time Tracker's refresh): takes the sign-ins from the

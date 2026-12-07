@@ -93,6 +93,10 @@ data class ViewState(
     val timeFilter: Map<String, List<String>> = emptyMap(),
     /** How Taken groups its tasks: by deadline or per project (this device only). */
     val tasksGroup: TasksGroup = TasksGroup.DEADLINE,
+    /** Tijd's grouping: per project or by date (this device, #170). */
+    val timeGroup: to.wim.planner.data.model.TimeGrouping = to.wim.planner.data.model.TimeGrouping.PROJECT,
+    /** Tijd's blocks folded shut on this device ([to.wim.planner.data.model.TimeColumn.key], #170). */
+    val timeCollapsed: Set<String> = emptySet(),
     /** Taken's date filter ([to.wim.planner.data.model.TaskRange], this device only). */
     val tasksDates: TaskDateFilter = TaskDateFilter(),
     /** Taken's Niet ingepland / Alle toggle (this device only; [PanelTaskFilter.unplanned]). */
@@ -232,6 +236,8 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
                 tasksFilter = Facets.decode(device.get(KEY_TASKS_FILTER)),
                 timeFilter = Facets.decode(device.get(KEY_TIME_FILTER)),
                 tasksGroup = TasksGroup.of(device.get(KEY_TASKS_GROUP)),
+                timeGroup = to.wim.planner.data.model.TimeGrouping.of(device.get(KEY_TIME_GROUP)),
+                timeCollapsed = PanelFilter.decode(device.get(KEY_TIME_COLLAPSED)),
                 tasksDates = TaskRange.decode(device.get(KEY_TASKS_DATES)),
                 tasksUnplanned = PanelFilter.scopeUnplanned(device.get(DeviceKeys.TASKS_SCOPE)),
                 dayView = CalView.of(device.get(KEY_DAY_VIEW)).takeIf(DayOpen::isDetail) ?: CalView.DAY,
@@ -427,6 +433,19 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     fun setTasksGroup(group: TasksGroup) {
         _view.value = _view.value.copy(tasksGroup = group)
         viewModelScope.launch { device.set(KEY_TASKS_GROUP, group.id) }
+    }
+
+    /** Tijd per project or by date (this device, #170). */
+    fun setTimeGroup(group: to.wim.planner.data.model.TimeGrouping) {
+        _view.value = _view.value.copy(timeGroup = group)
+        viewModelScope.launch { device.set(KEY_TIME_GROUP, group.id) }
+    }
+
+    /** Folds a block of Tijd shut ([collapsed]) or open again (this device, #170). */
+    fun setTimeCollapsed(key: String, collapsed: Boolean) {
+        val ids = PanelFilter.toggle(_view.value.timeCollapsed, key, !collapsed)
+        _view.value = _view.value.copy(timeCollapsed = ids)
+        viewModelScope.launch { device.set(KEY_TIME_COLLAPSED, PanelFilter.encode(ids)) }
     }
 
     /** Taken's date filter (this device). */
@@ -1176,6 +1195,8 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         private const val KEY_TASKS_FILTER = DeviceKeys.TASKS_FILTER
         private const val KEY_TIME_FILTER = DeviceKeys.TIME_FILTER
         private const val KEY_TASKS_GROUP = "tasks_group"
+        private const val KEY_TIME_GROUP = "time_group"
+        private const val KEY_TIME_COLLAPSED = "time_collapsed"
         private const val KEY_TASKS_DATES = DeviceKeys.TASKS_DATES
         const val KEY_ANCHOR = "anchor"
 

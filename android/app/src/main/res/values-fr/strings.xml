@@ -582,6 +582,16 @@
     <string name="filter_group">Grouper</string>
     <string name="filter_group_deadline">Par échéance</string>
     <string name="filter_group_project">Par projet</string>
+    <string name="filter_group_date">Par date</string>
+    <string name="time_bucket_today">Aujourd’hui</string>
+    <string name="time_bucket_yesterday">Hier</string>
+    <string name="time_bucket_earlier_this_week">Plus tôt cette semaine</string>
+    <string name="time_bucket_last_week">La semaine dernière</string>
+    <string name="time_bucket_earlier_this_month">Plus tôt ce mois-ci</string>
+    <string name="time_bucket_last_month">Le mois dernier</string>
+    <string name="time_bucket_earlier">Plus tôt</string>
+    <string name="action_collapse">Réduire</string>
+    <string name="action_expand">Développer</string>
     <string name="filter_clear">Effacer les filtres</string>
     <string name="filter_dates">Date</string>
     <string name="filter_date_deadline">Échéance</string>

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PERIOD_KINDS, QUICK_PERIODS, normalizePeriod, periodChanged, periodQuery, periodRange, timeColumns, togglFrom } from './timePeriod.js';
+import { PERIOD_KINDS, QUICK_PERIODS, normalizePeriod, periodChanged, periodQuery, periodRange, timeColumns, timeBucket, timeDateColumns, normalizeTimeGroup, columnKey, togglFrom } from './timePeriod.js';
 import { ymd } from './dates.js';
 
 process.env.TZ = 'Europe/Brussels';
@@ -107,4 +107,49 @@ test('Toggl Track is asked for at most three months back', () => {
   const now = new Date(2026, 11, 5, 15);
   assert.equal(ymd(togglFrom(new Date(2000, 0, 1), now)), '2026-09-07');
   assert.equal(ymd(togglFrom(new Date(2026, 11, 1), now)), '2026-12-01');
+});
+
+test('days fall in their stretch seen from today (as Android)', () => {
+  // Wednesday 16 December 2026, the week starting on Monday the 14th.
+  const today = new Date(2026, 11, 16, 12);
+  const b = (m, d) => timeBucket(new Date(2026, m, d, 9), today, 1);
+  assert.equal(b(11, 16), 'today');
+  assert.equal(b(11, 17), 'today');
+  assert.equal(b(11, 15), 'yesterday');
+  assert.equal(b(11, 14), 'earlierThisWeek');
+  assert.equal(b(11, 7), 'lastWeek');
+  assert.equal(b(11, 13), 'lastWeek');
+  assert.equal(b(11, 1), 'earlierThisMonth');
+  assert.equal(b(10, 1), 'lastMonth');
+  assert.equal(b(9, 31), 'earlier');
+  // On a Monday yesterday is last week's Sunday: yesterday wins.
+  assert.equal(timeBucket(new Date(2026, 11, 13, 9), new Date(2026, 11, 14, 9), 1), 'yesterday');
+});
+
+test('by date: the same entries and total as per project, running first, then newest', () => {
+  const at = (d, h, m = 0) => new Date(2026, 11, d, h, m);
+  const projects = [{ id: 'a', time: { db: 'd' } }, { id: 'b', toggl: { workspaceId: 1 } }];
+  const entries = [
+    { id: '1', projectId: 'a', start: at(16, 9), end: at(16, 10) },
+    { id: '2', projectId: 'b', start: at(15, 9), end: at(15, 9, 30) },
+    { id: '3', projectId: 'zz', start: at(16, 11), running: true },
+    { id: '4', projectId: 'a', start: at(2, 9), end: at(2, 11) },
+  ];
+  const args = { entries, projects, from: new Date(2026, 11, 1), to: new Date(2027, 0, 1), now: at(16, 12) };
+  const byProject = timeColumns(args);
+  const byDate = timeDateColumns({ ...args, weekStart: 1 });
+  assert.equal(byDate.total, byProject.total);
+  assert.deepEqual(byDate.columns.map((c) => c.bucket), ['today', 'yesterday', 'earlierThisMonth']);
+  assert.deepEqual(byDate.columns[0].entries.map((e) => e.id), ['3', '1']);
+  assert.equal(byDate.columns[0].minutes, 120);
+  assert.deepEqual(byDate.columns.map(columnKey), ['d:today', 'd:yesterday', 'd:earlierThisMonth']);
+  assert.equal(columnKey(byProject.columns[0]), 'p:a');
+  // Tijd's filter leaves a project out here too.
+  assert.deepEqual(timeDateColumns({ ...args, hidden: ['a'] }).columns.flatMap((c) => c.entries.map((e) => e.id)), ['3', '2']);
+});
+
+test('the grouping falls back to per project', () => {
+  assert.equal(normalizeTimeGroup(undefined), 'project');
+  assert.equal(normalizeTimeGroup('x'), 'project');
+  assert.equal(normalizeTimeGroup('date'), 'date');
 });
