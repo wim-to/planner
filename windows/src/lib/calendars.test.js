@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { busyOnly, calendarAcct, calendarsByAccount, eventCopyBody, sameGoogleAccount, transferMode, groupCalendars, mergeAccountCalendars, withBusyTitles } from './calendars.js';
+import { busyOnly, calendarAcct, calendarsByAccount, eventCopyBody, sameGoogleAccount, transferMode, groupCalendars, mergeAccountCalendars, ownerChecks, withBusyTitles } from './calendars.js';
 
 const cals = [
   { id: 'ik@x.be', accessRole: 'owner' },
@@ -132,4 +132,22 @@ test('a copied event keeps every field Planner can write', () => {
   // A bare event: only what it has.
   const bare = eventCopyBody({ title: '', start: new Date(2026, 11, 3), end: new Date(2026, 11, 4), allDay: true, rawAttendees: [], colorId: null, visibility: 'default', conferenceData: null });
   assert.deepEqual(bare, { summary: '', start: { date: '2026-12-03' }, end: { date: '2026-12-04' } });
+});
+
+test('a calendar both accounts may manage goes with the account Google names as its owner (#172)', () => {
+  const lists = [
+    { acct: 'main', calendars: [{ id: 'ik@werk.be', primary: true, accessRole: 'owner' }, { id: 'savoie@group', accessRole: 'owner', color: '#111111' }, { id: 'team@group', accessRole: 'owner' }] },
+    { acct: 'a1', calendars: [{ id: 'Ik@Gmail.com', primary: true, accessRole: 'owner' }, { id: 'savoie@group', accessRole: 'owner', color: '#222222' }, { id: 'team@group', accessRole: 'reader' }] },
+  ];
+  // Only the calendar with two owner listings needs asking; birthdays and primaries never do.
+  assert.deepEqual(ownerChecks(lists), [{ id: 'savoie@group', acct: 'main' }]);
+  // Without an answer the main account keeps it, as before.
+  assert.equal(mergeAccountCalendars(lists).find((c) => c.id === 'savoie@group').acct, 'main');
+  const merged = mergeAccountCalendars(lists, { 'savoie@group': 'ik@gmail.com' });
+  const savoie = merged.find((c) => c.id === 'savoie@group');
+  assert.equal(savoie.acct, 'a1');
+  assert.equal(savoie.color, '#222222');
+  // It keeps its place in the list.
+  assert.deepEqual(merged.map((c) => c.id).slice(0, 3), ['ik@werk.be', 'savoie@group', 'team@group']);
+  assert.equal(merged.find((c) => c.id === 'team@group').acct, 'main');
 });

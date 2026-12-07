@@ -210,6 +210,8 @@ export function createGoogle(request, { acctOf = () => undefined } = {}) {
       } while (pageToken);
       return withBirthdays(out.map((c) => ({ ...calendarFromGoogle(c), acct: acct || 'main' })));
     },
+    /** The e-mail of the account that owns a calendar (Google's `dataOwner`), read with `acct`; null when Google doesn't say. */
+    calendarOwner: async (calId, acct) => (await call(request, 'google', withAcct({ path: `calendars/${enc(calId)}`, query: { fields: 'dataOwner' } }, acct))).dataOwner || null,
     async events(calId, timeMin, timeMax) {
       const out = [];
       let pageToken;

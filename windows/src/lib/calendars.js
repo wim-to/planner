@@ -13,33 +13,65 @@ export function groupCalendars(calendars) {
 /**
  * Every Google account's calendar list in one (spec section 3, "Several accounts per connection"):
  * `lists` is [{acct, calendars}] with the main account ("main") first, then the extra accounts in
- * their order. A calendar that several accounts list is used with the first one. Each calendar
- * gets its `acct`.
+ * their order. Each calendar gets its `acct`. `owners` maps a calendar id to its owner's e-mail
+ * (Google's `dataOwner`, see ownerChecks).
  */
-export function mergeAccountCalendars(lists) {
+export function mergeAccountCalendars(lists, owners = {}) {
   // A calendar in several accounts belongs to the account that owns it (Wim, 2026-12-07, #172):
   // it shows under that account in Settings and is read and written with it, in the place it first
   // showed up. Owned by none of them, the first account that lists it (main first).
+  const emails = accountEmails(lists);
+  const rank = (c, acct) => (c.primary || (owners[c.id] && emails[acct] === owners[c.id].toLowerCase()) ? 0 : c.accessRole === 'owner' ? 1 : 2);
   const seen = new Map();
   const out = [];
   for (const { acct, calendars } of lists) {
     for (const c of calendars || []) {
       const first = seen.get(c.id);
       if (!first) {
-        seen.set(c.id, { index: out.length, rank: colorRank(c) });
+        seen.set(c.id, { index: out.length, rank: rank(c, acct) });
         out.push({ ...c, acct });
-      } else if (colorRank(c) < first.rank) {
+      } else if (rank(c, acct) < first.rank) {
         const color = c.color || out[first.index].color;
         out[first.index] = { ...c, acct, color };
-        first.rank = colorRank(c);
+        first.rank = rank(c, acct);
       }
     }
   }
   return out;
 }
 
-/** Which listing of a calendar counts (account, access, colour): its own account's (primary), then an owner's, then the first. */
-const colorRank = (c) => (c.primary ? 0 : c.accessRole === 'owner' ? 1 : 2);
+/** Each account's e-mail: the id of its primary calendar (lower case). */
+function accountEmails(lists) {
+  const out = {};
+  for (const { acct, calendars } of lists) {
+    const primary = (calendars || []).find((c) => c.primary);
+    if (primary) out[acct] = String(primary.id).toLowerCase();
+  }
+  return out;
+}
+
+/**
+ * The calendars whose owner the calendar lists can't tell: listed by several accounts, none of them
+ * as its primary calendar, with `owner` access in more than one (someone who may "make changes and
+ * manage sharing" gets `owner` too). Their owner is asked from Google (`dataOwner`): [{id, acct}],
+ * `acct` an account that can read it.
+ */
+export function ownerChecks(lists) {
+  const listings = new Map();
+  for (const { acct, calendars } of lists) {
+    for (const c of calendars || []) {
+      if (c.birthdays) continue;
+      if (!listings.has(c.id)) listings.set(c.id, []);
+      listings.get(c.id).push({ c, acct });
+    }
+  }
+  const out = [];
+  for (const [id, ls] of listings) {
+    const owners = ls.filter((l) => l.c.accessRole === 'owner');
+    if (owners.length > 1 && !ls.some((l) => l.c.primary)) out.push({ id, acct: owners[0].acct });
+  }
+  return out;
+}
 
 /** The Google account a calendar is read and written with: its `acct`, or the main account. */
 export function calendarAcct(calendars, calId) {

@@ -717,9 +717,12 @@ class PlannerRepository(
         cache?.write(PlannerJson.encodeToString(PlannerData.serializer(), _state.value.data))
     }
 
+    /** Who owns a calendar that several accounts may manage (Google's `dataOwner`, empty: unknown). */
+    private val calendarOwners = java.util.concurrent.ConcurrentHashMap<String, String>()
+
     /**
-     * The calendars of every Google account (the main one first; a calendar belongs to the first
-     * account that lists it) plus the phone calendars that Google does not already have (read only).
+     * The calendars of every Google account (the main one first; a calendar belongs to the account
+     * that owns it, else the first account that lists it) plus the phone calendars that Google does not already have (read only).
      */
     private suspend fun loadCalendars(old: PlannerData, errors: MutableMap<String, LoadError>): Pair<List<CalendarInfo>, List<DeviceCalendar>> = coroutineScope {
         val phone = device?.let { d -> runCatching { d.calendars() }.getOrNull() }.orEmpty()
@@ -736,7 +739,12 @@ class PlannerRepository(
                 }
             }
         }.awaitAll()
-        val google = AccountGroups.mergeCalendars(lists).map { c -> if (c.birthdays) c.copy(name = birthdaysName().ifEmpty { c.name }) else c }
+        // A calendar several accounts may manage: who owns it is asked once per run of the app (#172).
+        AccountGroups.ownerChecks(lists).filter { (id, _) -> !calendarOwners.containsKey(id) }.map { (id, acct) ->
+            async { id to runCatching { google.account(acct).dataOwner(id) }.getOrNull() }
+        }.awaitAll().forEach { (id, owner) -> calendarOwners[id] = owner.orEmpty() }
+        val owners = calendarOwners.filterValues { it.isNotEmpty() }
+        val google = AccountGroups.mergeCalendars(lists, owners).map { c -> if (c.birthdays) c.copy(name = birthdaysName().ifEmpty { c.name }) else c }
         (google + DeviceCalendars.extra(phone, google).map(DeviceCalendars::info)) to phone
     }
 
