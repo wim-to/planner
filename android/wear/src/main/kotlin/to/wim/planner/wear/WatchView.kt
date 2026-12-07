@@ -125,12 +125,16 @@ object WatchView {
     /**
      * The day and date complications' patterns (SimpleDateFormat, drawn by the watch face in the
      * watch's language): the day of the month, the short month, the short weekday, the weekday with
-     * the day, and the date written out.
+     * the day, the day with the short month, and the date written out.
      */
     const val DATE_DAY = "d"
     const val DATE_MONTH = "MMM"
     const val DATE_WEEKDAY = "EEE"
     const val DATE_DAY_AND_DATE = "EEE d"
+    const val DATE_DAY_MONTH = "d MMM"
+
+    /** Time and date's time: the hour as the watch's clock shows it, 24 hour ("HH:mm") or 12 hour ("h:mm"). */
+    fun timePattern(is24: Boolean) = if (is24) "HH:mm" else "h:mm"
     const val DATE_LONG = "EEEE d MMMM"
 
     /** "#rrggbb" to an ARGB int; [FALLBACK] when it isn't a colour, as on the phone. */

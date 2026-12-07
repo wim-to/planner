@@ -29,6 +29,8 @@
     <string name="complication_date">Data</string>
     <string name="complication_day_of_week">Giorno della settimana</string>
     <string name="complication_day_and_date">Giorno e data</string>
+    <string name="complication_day_and_month">Giorno e mese</string>
+    <string name="complication_time_and_date">Ora e data</string>
     <string name="tile_tasks">In scadenza oggi</string>
     <string name="channel_timer">Timer</string>
     <string name="channel_events">Eventi</string>

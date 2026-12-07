@@ -127,6 +127,16 @@ class WatchViewTest {
         org.junit.Assert.assertEquals("Mon", f(WatchView.DATE_WEEKDAY, "en"))
         org.junit.Assert.assertEquals("Mon 7", f(WatchView.DATE_DAY_AND_DATE, "en"))
         org.junit.Assert.assertEquals("ma 7", f(WatchView.DATE_DAY_AND_DATE))
+        // Day and month's small line.
+        org.junit.Assert.assertEquals("7 Dec", f(WatchView.DATE_DAY_MONTH, "en"))
+    }
+
+    @Test
+    fun timeAndDateFollowsTheWatchsTwelveOrTwentyFourHourClock() {
+        val at = java.util.GregorianCalendar(2026, java.util.Calendar.DECEMBER, 7, 22, 9).time
+        fun f(p: String) = java.text.SimpleDateFormat(p, java.util.Locale.forLanguageTag("nl")).format(at)
+        org.junit.Assert.assertEquals("22:09", f(WatchView.timePattern(true)))
+        org.junit.Assert.assertEquals("10:09", f(WatchView.timePattern(false)))
     }
 
     @Test
