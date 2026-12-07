@@ -33,7 +33,7 @@ import { guestsChanged, guestsOf, mergeAttendees } from '../lib/guests.js';
 import { CONTACTS_TTL_MS, createContacts, mergeGuestLists } from '../lib/contacts.js';
 import { calendarAcct, eventCopyBody, mergeAccountCalendars, transferMode, withBusyTitles } from '../lib/calendars.js';
 import { endSeriesBefore, followingSeriesBody, hasCount, shiftSeriesTimes, splitRecurrence } from '../lib/recurring.js';
-import { buildSchedule, createNotifier, daysUntil, normalizeNotify } from '../lib/notify.js';
+import { buildSchedule, calNotifyOn, createNotifier, daysUntil, normalizeNotify, projectNotifyOn } from '../lib/notify.js';
 import { createTimerPush } from '../lib/timerPush.js';
 import { launchPanel, waitsForData } from '../lib/launchAction.js';
 import { createToggl, isTogglLimit, mapTogglEntries, replaceTogglEntry, shouldLoad, startBillable, startProjectId, togglEntryBody, togglStartBody, TOGGL_PROJECTS_MS } from '../lib/toggl.js';
@@ -1248,7 +1248,7 @@ export const useStore = create((set, get) => {
         });
       }
       const s = get();
-      notifier.update(buildSchedule({ events: s.events, tasks: allTasks(), entries: s.entries, calendars: s.calendars, isVisible: (id) => s.calOn(id), notify: s.settings.notify, now: Date.now() }));
+      notifier.update(buildSchedule({ events: s.events, tasks: allTasks(), entries: s.entries, calendars: s.calendars, isVisible: (id) => s.calOn(id), calNotify: (id) => calNotifyOn(s.settings, id), projectNotify: (id) => projectNotifyOn(s.settings, id), notify: s.settings.notify, now: Date.now() }));
     },
 
     // Tasks.

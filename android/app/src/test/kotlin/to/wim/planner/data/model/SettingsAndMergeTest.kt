@@ -284,4 +284,23 @@ class SettingsAndMergeTest {
         assertEquals(7, SettingsCodec.decode(json("""{"weekStart":7}""")).weekStart)
         assertEquals(7, SettingsCodec.decode(SettingsCodec.encode(PlannerSettings(weekStart = 7))).weekStart)
     }
+
+    @Test
+    fun `notify per calendar and project is only written when off`() {
+        val doc = SettingsCodec.encode(
+            PlannerSettings(
+                cal = mapOf("a" to CalendarPref(), "b" to CalendarPref(notify = false)),
+                projects = listOf(Project("p1", "Een", "#000000"), Project("p2", "Twee", "#000000", notify = false)),
+            ),
+        )
+        val cal = doc["cal"]!!.jsonObject
+        assertNull(cal["a"]!!.jsonObject["notify"])
+        assertEquals(JsonPrimitive(false), cal["b"]!!.jsonObject["notify"])
+        val back = SettingsCodec.decode(doc)
+        assertEquals(listOf(true, false), listOf(back.cal["a"]!!.notify, back.cal["b"]!!.notify))
+        assertEquals(listOf(true, false), back.projects.map { it.notify })
+        // Switched back on, the key goes away again.
+        val on = SettingsCodec.encode(back.copy(cal = back.cal.mapValues { it.value.copy(notify = true) }))
+        assertNull(on["cal"]!!.jsonObject["b"]!!.jsonObject["notify"])
+    }
 }

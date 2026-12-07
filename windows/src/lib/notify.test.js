@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { allDayMoment, buildSchedule, nextBirthdayAlert, createNotifier, daysUntil, eventReminderMinutes, normalizeNotify } from './notify.js';
+import { allDayMoment, buildSchedule, calNotifyOn, nextBirthdayAlert, createNotifier, daysUntil, eventReminderMinutes, normalizeNotify, projectNotifyOn, withNotify } from './notify.js';
 
 process.env.TZ = 'Europe/Brussels';
 const at = (d, h, m = 0) => new Date(2026, 10, d, h, m);
@@ -94,4 +94,33 @@ test('a new birthday notification takes the first lead not used yet', () => {
   assert.deepEqual(nextBirthdayAlert([{ days: 0, time: '09:00' }]), { days: 1, time: '09:00' });
   assert.deepEqual(nextBirthdayAlert([{ days: 0, time: '09:00' }, { days: 1, time: '20:00' }]), { days: 0, time: '20:00' });
   assert.deepEqual(nextBirthdayAlert([]), { days: 0, time: '09:00' });
+});
+
+test('a calendar or project switched off for notifications gives nothing, the rest still notifies', () => {
+  const settings = {
+    cal: { c: { on: true, notify: false }, d: { on: true } },
+    projects: [{ id: 'p1', notify: false }, { id: 'p2' }],
+  };
+  const events = [
+    { id: 'a', calId: 'c', title: 'Stil', start: at(28, 10), reminders: { useDefault: false, overrides: [{ method: 'popup', minutes: 10 }] } },
+    { id: 'b', calId: 'd', title: 'Luid', start: at(28, 10), reminders: { useDefault: false, overrides: [{ method: 'popup', minutes: 10 }] } },
+  ];
+  const tasks = [
+    { key: 'n:1', projectId: 'p1', title: 'Stil', deadline: '2026-11-28' },
+    { key: 'n:2', projectId: 'p2', title: 'Luid', ps: '2026-11-28T11:00:00+01:00', pe: '2026-11-28T12:00:00+01:00' },
+  ];
+  const entries = [{ id: 'e', projectId: 'p1', running: true, start: at(28, 1), description: 'Stil' }];
+  const s = buildSchedule({
+    events, tasks, entries, calendars: [], notify: {}, now: NOW,
+    calNotify: (id) => calNotifyOn(settings, id),
+    projectNotify: (id) => projectNotifyOn(settings, id),
+  });
+  assert.deepEqual(s.map((x) => [x.kind, x.title]), [['event', 'Luid'], ['planning', 'Luid']]);
+});
+
+test('notify is only written when off', () => {
+  assert.deepEqual(withNotify({ on: true, color: null }, false), { on: true, color: null, notify: false });
+  assert.deepEqual(withNotify({ on: true, color: null, notify: false }, true), { on: true, color: null });
+  assert.equal(calNotifyOn({ cal: {} }, 'x'), true);
+  assert.equal(projectNotifyOn({ projects: [] }, 'x'), true);
 });

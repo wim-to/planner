@@ -92,11 +92,27 @@ export function daysUntil(day, now) {
   return Math.round((dayStart(day).getTime() - dayStart(now).getTime()) / 86400000);
 }
 
+/** Notifications for calendar `id`: off only when `cal.<id>.notify` is false (spec section 3). */
+export function calNotifyOn(settings, id) {
+  return settings?.cal?.[id]?.notify !== false;
+}
+
+/** Notifications for project `id`: off only when the project's `notify` is false (spec section 3). */
+export function projectNotifyOn(settings, id) {
+  return (settings?.projects || []).find((p) => p.id === id)?.notify !== false;
+}
+
+/** `entry` with `notify` set: only written when off, so a document without the key stays as it is. */
+export function withNotify(entry, on) {
+  const { notify: _, ...rest } = entry || {};
+  return on ? rest : { ...rest, notify: false };
+}
+
 /**
  * Every notification due in [now, now + horizonMs): [{id, at, kind, title, when, target}].
  * kind: 'event' | 'birthday' | 'planning' | 'deadline' | 'longRunning'. target: {type, ...} for the panel.
  */
-export function buildSchedule({ events = [], tasks = [], entries = [], calendars = [], isVisible = () => true, notify, now, horizonMs = 24 * 3600000 }) {
+export function buildSchedule({ events = [], tasks = [], entries = [], calendars = [], isVisible = () => true, calNotify = () => true, projectNotify = () => true, notify, now, horizonMs = 24 * 3600000 }) {
   const n = normalizeNotify(notify);
   const end = now + horizonMs;
   const out = [];
@@ -107,7 +123,7 @@ export function buildSchedule({ events = [], tasks = [], entries = [], calendars
   if (n.events) {
     const defaults = Object.fromEntries(calendars.map((c) => [c.id, c.defaultReminders || []]));
     for (const ev of events) {
-      if (ev.eventType === 'birthday' || !isVisible(ev.calId) || ev.status === 'cancelled' || ev.selfDeclined) continue;
+      if (ev.eventType === 'birthday' || !isVisible(ev.calId) || !calNotify(ev.calId) || ev.status === 'cancelled' || ev.selfDeclined) continue;
       for (const minutes of eventReminderMinutes(ev, defaults[ev.calId])) {
         add({ id: `ev:${ev.calId}:${ev.id}:${minutes}`, at: new Date(ev.start.getTime() - minutes * MIN), kind: 'event', title: ev.title, when: ev.start.getTime(), allDay: ev.allDay, target: { type: 'event', calId: ev.calId, id: ev.id } });
       }
@@ -115,14 +131,14 @@ export function buildSchedule({ events = [], tasks = [], entries = [], calendars
   }
   if (n.birthdays) {
     for (const ev of events) {
-      if (ev.eventType !== 'birthday' || !isVisible(ev.calId) || ev.status === 'cancelled') continue;
+      if (ev.eventType !== 'birthday' || !isVisible(ev.calId) || !calNotify(ev.calId) || ev.status === 'cancelled') continue;
       for (const { minutes, at } of birthdayMoments(ev, n)) {
         add({ id: `ev:${ev.calId}:${ev.id}:${minutes}`, at, kind: 'birthday', title: ev.title, when: ev.start.getTime(), allDay: true, target: { type: 'event', calId: ev.calId, id: ev.id } });
       }
     }
   }
   for (const task of tasks) {
-    if (task.done) continue;
+    if (task.done || !projectNotify(task.projectId)) continue;
     if (n.taskPlanning && task.ps) {
       const tt = taskTimes(task);
       if (tt) add({ id: `plan:${task.key}:${task.ps}`, at: tt.allDay ? allDayMoment(tt.start, n.allDayTime, n.lead) : new Date(tt.start.getTime() - n.lead * MIN), kind: 'planning', title: task.title, when: tt.start.getTime(), allDay: tt.allDay, target: { type: 'task', key: task.key } });
@@ -137,7 +153,7 @@ export function buildSchedule({ events = [], tasks = [], entries = [], calendars
   }
   if (n.longRunningHours) {
     for (const e of entries) {
-      if (e.running && e.start) add({ id: `long:${e.id}`, at: new Date(e.start.getTime() + n.longRunningHours * 3600000), kind: 'longRunning', title: e.description, hours: n.longRunningHours, target: { type: 'time', id: e.id } });
+      if (e.running && e.start && projectNotify(e.projectId)) add({ id: `long:${e.id}`, at: new Date(e.start.getTime() + n.longRunningHours * 3600000), kind: 'longRunning', title: e.description, hours: n.longRunningHours, target: { type: 'time', id: e.id } });
     }
   }
   return out.sort((a, b) => a.at - b.at);
