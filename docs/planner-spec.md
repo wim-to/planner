@@ -899,6 +899,9 @@ running entries as stopped (Toggl stops them itself).
     app instead (a notification can't ask for text). The notification has the project's colour,
     and follows a timer started, changed or stopped on Windows or the website within seconds
     (push, section 5).
+  - Android keeps each kind in its own bundle (Wim, 2026-12-07, #175): events, birthdays, tasks
+    (planning and deadline) and the long-running timer each have their own group and summary, so
+    the shade never stacks events and tasks together (`notify/NotifyGroups.kt`).
   - Tapping a notification opens the event/task panel. Notifications are scheduled from the
     cached data and rescheduled after every refresh (Android: a periodic background refresh,
     ~30 min, plus on boot; exact alarms where allowed, else inexact). Settings are in the synced
