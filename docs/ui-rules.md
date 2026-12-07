@@ -23,6 +23,9 @@ that a test can see (end of this page). `docs/design.md` has the rest of the loo
   and day is written the moment it changes, and the calendar and the lists follow while the panel
   is open. A filter panel keeps no draft: **Klaar** only closes it (the panel's one main action,
   as on every panel), Wissen puts everything back at once.
+  Anything the calendar works out once and remembers (the month view's days, the folded-out
+  month's dots) is keyed on what the filter changes (`CalendarModel.viewSettings`, which holds
+  this device's own calendar filter), so it redraws at once too (Wim, 2026-12-07).
 
 ## Fields
 
@@ -116,7 +119,8 @@ that a test can see (end of this page). `docs/design.md` has the rest of the loo
   indented fields of the project panel, `RequiredFieldsRuleTest` the required marks, `WidgetTaskRowRuleTest` that every widget task row
   starts with the same circle (`TaskMark`), never a colour bar, and that no widget button is smaller
   than 48dp, `ThemeRuleTest` that every window follows Dynamic color like the app, `FiltersApplyRuleTest`
-  that the filter sheets keep no draft and Klaar only closes them.
+  that the filter sheets keep no draft, Klaar only closes them and what the calendar remembers is
+  keyed on the filter, `WidgetFirstFrameRuleTest` that a widget draws with this phone's values already read.
 - Windows/web `select.rule.test.js`: no `<select>` outside `Select.jsx`, and the long-list
   search stays in `Select` and the multi-select. `uiRules.test.js`: every `Field` and hand-made field label on an item panel has its
   icon, no title in a labelled field, the shared Dutch words, `ProjectLine` on every item panel and

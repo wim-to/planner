@@ -95,7 +95,9 @@ fun MonthView(
     // Only the weeks that hold a day of the month: five most months, so each day gets more room.
     val shown = remember(days, month) { MonthGrid.shownDays(days, month) }
     // Worked out once per change, not on every recomposition (a month step recomposes all days).
-    val agendas = remember(shown, model.data.calendars, model.data.events, model.data.tasks, model.state.membership, model.settings, model.zone) {
+    // Keyed on viewSettings, not settings: the calendar filter's calendars (this device, #171) are in
+    // it, so switching one off redraws the month at once (Wim, 2026-12-07).
+    val agendas = remember(shown, model.data.calendars, model.data.events, model.data.tasks, model.state.membership, model.viewSettings, model.zone) {
         Agenda.days(shown, input, model.state.membership, model.viewSettings, model.zone)
     }
     // Drop target: a task dropped on a day is planned on it for the whole day; an event dragged

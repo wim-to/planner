@@ -559,7 +559,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 Column(mod) {
                     AnimatedVisibility(monthOpen, enter = expandVertically(), exit = shrinkVertically()) {
                         // A dot per colour of what is on a day: the shown events and planned tasks.
-                        val dotItems = remember(model.data.events, model.data.tasks, settings) {
+                        val dotItems = remember(model.data.events, model.data.tasks, model.viewSettings) {
                             model.data.events.filter(model::visible).map { Triple(it.start, it.end, model.eventColor(it)) } +
                                 model.data.tasks.filter(model::taskVisible).mapNotNull { t -> Planning.planOf(t, zone)?.let { p -> Triple(p.start, p.end, model.taskColor(t)) } }
                         }
