@@ -1,0 +1,156 @@
+package to.wim.planner.widget
+
+import android.appwidget.AppWidgetManager
+import android.content.Context
+import android.content.Intent
+import android.content.res.Configuration
+import android.os.Bundle
+import android.os.LocaleList
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import to.wim.planner.PlannerApp
+import to.wim.planner.R
+import to.wim.planner.data.model.AppLanguage
+import to.wim.planner.data.model.CalendarInfo
+import to.wim.planner.data.model.CalendarPref
+import to.wim.planner.data.model.PlannerSettings
+import to.wim.planner.data.model.SettingsCodec
+import to.wim.planner.data.model.WidgetScope
+import to.wim.planner.data.repo.DataStoreSyncState
+import to.wim.planner.data.repo.DeviceKeys
+import to.wim.planner.ui.components.ColorDot
+import to.wim.planner.ui.components.FullScreenDialog
+import to.wim.planner.ui.components.SectionTitle
+import to.wim.planner.ui.components.SwitchRow
+import to.wim.planner.ui.components.TileGroup
+import to.wim.planner.ui.components.hexColor
+import to.wim.planner.ui.theme.PlannerTheme
+import java.util.Locale
+
+/**
+ * A widget's own calendars and projects (Wim, 2026-12-07, #173): opens when the widget is placed
+ * and again with a long press on it (Android 12+, "reconfigurable"). Leaving without Klaar keeps
+ * the widget with what it had. The choice stays on this phone ([WidgetScope]).
+ */
+class WidgetConfigActivity : ComponentActivity() {
+    private var language: String = "nl"
+
+    override fun attachBaseContext(newBase: Context) {
+        language = runCatching { runBlocking { SettingsCodec.decode(DataStoreSyncState.settings(newBase).load().local).lang } }.getOrDefault("nl")
+        val locale = AppLanguage.locale(language, newBase.resources.configuration.locales[0])
+        Locale.setDefault(locale)
+        val config = Configuration(newBase.resources.configuration)
+        config.setLocales(LocaleList(locale))
+        super.attachBaseContext(newBase.createConfigurationContext(config))
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val widgetId = intent?.extras?.getInt(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
+            ?: AppWidgetManager.INVALID_APPWIDGET_ID
+        // Only a widget of this app: another app could hand any id.
+        val info = runCatching { AppWidgetManager.getInstance(this).getAppWidgetInfo(widgetId) }.getOrNull()
+        if (widgetId == AppWidgetManager.INVALID_APPWIDGET_ID || info?.provider?.packageName != packageName) {
+            finish()
+            return
+        }
+        // Placed either way: backing out keeps the widget, showing everything.
+        setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId))
+        val projectsOnly = info.provider.className in PROJECTS_ONLY
+        val title = info.loadLabel(packageManager)
+        val app = application as PlannerApp
+        enableEdgeToEdge()
+        setContent {
+            val settings by app.repository.settings.collectAsState()
+            val state by app.repository.state.collectAsState()
+            val device by app.device.values.collectAsState(null)
+            LaunchedEffect(Unit) { app.ensureStarted() }
+            val scope = rememberCoroutineScope()
+            val dynamicColor = device?.get(DeviceKeys.DYNAMIC_COLOR) == "1"
+            PlannerTheme(settings.theme, dynamicColor) {
+                val loaded = device ?: return@PlannerTheme
+                var choice by remember { mutableStateOf(WidgetScope.decode(loaded[WidgetScope.key(widgetId)]) ?: WidgetScope()) }
+                FullScreenDialog(
+                    title = title,
+                    confirm = stringResource(R.string.action_done),
+                    onDismiss = { finish() },
+                    onConfirm = {
+                        scope.launch {
+                            app.device.set(WidgetScope.key(widgetId), choice.encode())
+                            Widgets.updateAll(this@WidgetConfigActivity)
+                            finish()
+                        }
+                    },
+                ) {
+                    WidgetChoice(
+                        calendars = if (projectsOnly) emptyList() else shownCalendars(state.data.calendars, settings),
+                        settings = settings,
+                        choice = choice,
+                        onChange = { choice = it },
+                    )
+                }
+            }
+        }
+    }
+
+    private companion object {
+        /** Widgets without calendars: Taken and Tijd. */
+        val PROJECTS_ONLY = setOf(TasksWidgetReceiver::class.java.name, TimerWidgetReceiver::class.java.name)
+    }
+}
+
+/** The calendars on in Settings, and the slot calendar: the ones a widget can show. */
+internal fun shownCalendars(calendars: List<CalendarInfo>, settings: PlannerSettings): List<CalendarInfo> =
+    calendars.filter { settings.cal[it.id]?.on != false || it.id == settings.slotCal }
+
+@Composable
+private fun WidgetChoice(calendars: List<CalendarInfo>, settings: PlannerSettings, choice: WidgetScope, onChange: (WidgetScope) -> Unit) {
+    if (calendars.isNotEmpty()) {
+        SectionTitle(stringResource(R.string.settings_calendars))
+        TileGroup {
+            calendars.forEach { c ->
+                SwitchRow(
+                    title = c.name,
+                    checked = choice.calShown(c.id),
+                    onChange = { onChange(choice.withCal(c.id, it)) },
+                    leading = { Dot((settings.cal[c.id] ?: CalendarPref()).color ?: c.color) },
+                )
+            }
+        }
+    }
+    if (settings.projects.isNotEmpty()) {
+        SectionTitle(stringResource(R.string.settings_projects))
+        TileGroup {
+            settings.projects.forEach { p ->
+                SwitchRow(
+                    title = p.name,
+                    checked = choice.projectShown(p.id),
+                    onChange = { onChange(choice.withProject(p.id, it)) },
+                    leading = { Dot(p.color) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun Dot(color: String?) {
+    Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { ColorDot(hexColor(color), size = 20) }
+}

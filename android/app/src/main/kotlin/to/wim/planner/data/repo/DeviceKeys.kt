@@ -30,5 +30,6 @@ object DeviceKeys {
 
     private val exact = setOf(TASKS_HIDDEN, TIME_HIDDEN, CAL_HIDDEN, TASKS_FILTER, TIME_FILTER, LAST_PROJECT, CALENDAR_WATCH, SERVICE_HOOKS)
 
-    fun accountBound(key: String): Boolean = key in exact || key.startsWith(OPDRACHT)
+    /** Each widget's own calendars and projects ([to.wim.planner.data.model.WidgetScope]): they point into the account too. */
+    fun accountBound(key: String): Boolean = key in exact || key.startsWith(OPDRACHT) || key.startsWith(to.wim.planner.data.model.WidgetScope.PREFIX)
 }
