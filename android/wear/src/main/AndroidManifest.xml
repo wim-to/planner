@@ -108,7 +108,7 @@
         <service
             android:name=".complications.DateComplication"
             android:exported="true"
-            android:icon="@drawable/ic_notify_event"
+            android:icon="@drawable/ic_w_calendar"
             android:label="@string/complication_date"
             android:permission="com.google.android.wearable.permission.BIND_COMPLICATION_PROVIDER">
             <intent-filter>
@@ -121,7 +121,7 @@
         <service
             android:name=".complications.DayOfWeekComplication"
             android:exported="true"
-            android:icon="@drawable/ic_notify_event"
+            android:icon="@drawable/ic_w_calendar"
             android:label="@string/complication_day_of_week"
             android:permission="com.google.android.wearable.permission.BIND_COMPLICATION_PROVIDER">
             <intent-filter>
@@ -133,8 +133,32 @@
         <service
             android:name=".complications.DayAndDateComplication"
             android:exported="true"
-            android:icon="@drawable/ic_notify_event"
+            android:icon="@drawable/ic_w_calendar"
             android:label="@string/complication_day_and_date"
+            android:permission="com.google.android.wearable.permission.BIND_COMPLICATION_PROVIDER">
+            <intent-filter>
+                <action android:name="android.support.wearable.complications.ACTION_COMPLICATION_UPDATE_REQUEST" />
+            </intent-filter>
+            <meta-data android:name="android.support.wearable.complications.SUPPORTED_TYPES" android:value="SHORT_TEXT" />
+            <meta-data android:name="android.support.wearable.complications.UPDATE_PERIOD_SECONDS" android:value="0" />
+        </service>
+        <service
+            android:name=".complications.DayAndMonthComplication"
+            android:exported="true"
+            android:icon="@drawable/ic_w_calendar"
+            android:label="@string/complication_day_and_month"
+            android:permission="com.google.android.wearable.permission.BIND_COMPLICATION_PROVIDER">
+            <intent-filter>
+                <action android:name="android.support.wearable.complications.ACTION_COMPLICATION_UPDATE_REQUEST" />
+            </intent-filter>
+            <meta-data android:name="android.support.wearable.complications.SUPPORTED_TYPES" android:value="SHORT_TEXT" />
+            <meta-data android:name="android.support.wearable.complications.UPDATE_PERIOD_SECONDS" android:value="0" />
+        </service>
+        <service
+            android:name=".complications.TimeAndDateComplication"
+            android:exported="true"
+            android:icon="@drawable/ic_w_clock"
+            android:label="@string/complication_time_and_date"
             android:permission="com.google.android.wearable.permission.BIND_COMPLICATION_PROVIDER">
             <intent-filter>
                 <action android:name="android.support.wearable.complications.ACTION_COMPLICATION_UPDATE_REQUEST" />
