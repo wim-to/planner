@@ -17,6 +17,8 @@ data class CalendarInfo(
     val acct: String = "main",
     /** Google's birthdays of this account, shown as a calendar of their own (read only). */
     val birthdays: Boolean = false,
+    /** The e-mail of the account that owns a secondary calendar (Google's `dataOwner`); decides [acct]. */
+    val dataOwner: String? = null,
 ) {
     val writable: Boolean get() = accessRole == "owner" || accessRole == "writer"
 }

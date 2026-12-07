@@ -31,7 +31,7 @@ import { signInReason } from '../lib/pkce.js';
 import { createUndo, rsvpAttendees } from '../lib/commands.js';
 import { guestsChanged, guestsOf, mergeAttendees } from '../lib/guests.js';
 import { CONTACTS_TTL_MS, createContacts, mergeGuestLists } from '../lib/contacts.js';
-import { calendarAcct, eventCopyBody, mergeAccountCalendars, ownerChecks, transferMode, withBusyTitles } from '../lib/calendars.js';
+import { calendarAcct, eventCopyBody, mergeAccountCalendars, transferMode, withBusyTitles } from '../lib/calendars.js';
 import { endSeriesBefore, followingSeriesBody, hasCount, shiftSeriesTimes, splitRecurrence } from '../lib/recurring.js';
 import { buildSchedule, calNotifyOn, createNotifier, daysUntil, normalizeNotify, projectNotifyOn } from '../lib/notify.js';
 import { createTimerPush } from '../lib/timerPush.js';
@@ -68,8 +68,6 @@ const titlesAsked = new Set();
 // accounts per connection"): every request of a client carries its account.
 const clientCache = new Map();
 const FACTORIES = { notion: createNotion, clickup: createClickUp, gtasks: createGoogleTasks, toggl: createToggl };
-/** Who owns a calendar that several accounts may manage (Google's `dataOwner`, null: unknown), asked once per session. */
-const calendarOwners = new Map();
 const client = (kind, acct) => {
   const key = `${kind}:${acct}`;
   if (!clientCache.has(key)) clientCache.set(key, FACTORIES[kind](withAccount(api.request, acct)));
@@ -939,10 +937,8 @@ export const useStore = create((set, get) => {
         return;
       }
       const lists = [{ acct: 'main', calendars: mainResult.calendars }, ...extra.map((a, i) => ({ acct: a.acct, calendars: extraResults[i].error ? before.filter((c) => c.acct === a.acct) : extraResults[i].calendars }))];
-      // A calendar several accounts may manage: who owns it is asked once per session (#172).
-      await Promise.all(ownerChecks(lists).filter((x) => !calendarOwners.has(x.id)).map((x) => api.google.calendarOwner(x.id, x.acct === 'main' ? undefined : x.acct).then((owner) => calendarOwners.set(x.id, owner), () => {})));
       // The birthdays calendar is named in the app's language (Google names it after nothing).
-      set({ calendars: mergeAccountCalendars(lists, Object.fromEntries([...calendarOwners].filter(([, o]) => o))).map((c) => (c.birthdays ? { ...c, name: t('calendar.birthdays') } : c)), calError: null });
+      set({ calendars: mergeAccountCalendars(lists).map((c) => (c.birthdays ? { ...c, name: t('calendar.birthdays') } : c)), calError: null });
       saveCache();
     },
     calOn(id) {
