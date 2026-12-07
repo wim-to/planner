@@ -1061,6 +1061,8 @@ running entries as stopped (Toggl stops them itself).
   Colours (Wim, 2026-12-03): on Android 12 and later the phone's Material You colours, from the
   wallpaper; before that the app's palette. Light or dark follows the app's theme setting
   (Systeem follows the phone and switches with it at once, the running timer's text too).
+  In the "Nu" card the colour bar is centred vertically, the same space above and under it (Wim,
+  2026-12-07).
   Lists in the widgets (Planning, Agenda en taken; Wim, 2026-12-04): a task is one small
   line, its start time and then its title; an all-day item has no "Hele dag", just its title; other
   events keep their title over their times.

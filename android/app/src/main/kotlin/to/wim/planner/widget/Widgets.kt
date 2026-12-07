@@ -488,7 +488,8 @@ private fun AgendaLine(a: AgendaItem, now: Long, settings: PlannerSettings) {
             val outer = if (ongoing) base.padding(vertical = 2.dp) else base.padding(vertical = 3.dp)
             Column(outer) {
                 val inner = if (ongoing) GlanceModifier.fillMaxWidth().cornerRadius(14.dp).background(GlanceTheme.colors.secondaryContainer).padding(horizontal = 8.dp, vertical = 4.dp) else GlanceModifier.fillMaxWidth()
-                Row(inner, verticalAlignment = Alignment.Top) {
+                // In the "Nu" card the bar sits in the middle, the same space above and under it (Wim, 2026-12-07).
+                Row(inner, verticalAlignment = if (ongoing) Alignment.CenterVertically else Alignment.Top) {
                     Box(GlanceModifier.width(4.dp).height(32.dp).cornerRadius(2.dp).background(tint(a.color))) {}
                     Spacer(GlanceModifier.width(8.dp))
                     Column(GlanceModifier.defaultWeight()) {
