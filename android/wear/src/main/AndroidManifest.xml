@@ -50,7 +50,7 @@
         <service
             android:name=".tiles.TimerTile"
             android:exported="true"
-            android:icon="@drawable/ic_w_timer"
+            android:icon="@drawable/ic_notify_timer"
             android:label="@string/timer"
             android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">
             <intent-filter>
@@ -84,7 +84,7 @@
         <service
             android:name=".complications.TimerComplication"
             android:exported="true"
-            android:icon="@drawable/ic_w_timer"
+            android:icon="@drawable/ic_notify_timer"
             android:label="@string/timer"
             android:permission="com.google.android.wearable.permission.BIND_COMPLICATION_PROVIDER">
             <intent-filter>
@@ -104,6 +104,19 @@
             </intent-filter>
             <meta-data android:name="android.support.wearable.complications.SUPPORTED_TYPES" android:value="SHORT_TEXT,LONG_TEXT" />
             <meta-data android:name="android.support.wearable.complications.UPDATE_PERIOD_SECONDS" android:value="900" />
+        </service>
+        <service
+            android:name=".complications.DateComplication"
+            android:exported="true"
+            android:icon="@drawable/ic_notify_event"
+            android:label="@string/complication_date"
+            android:permission="com.google.android.wearable.permission.BIND_COMPLICATION_PROVIDER">
+            <intent-filter>
+                <action android:name="android.support.wearable.complications.ACTION_COMPLICATION_UPDATE_REQUEST" />
+            </intent-filter>
+            <meta-data android:name="android.support.wearable.complications.SUPPORTED_TYPES" android:value="SHORT_TEXT,LONG_TEXT" />
+            <!-- The watch face draws the date from its own clock: no updates needed. -->
+            <meta-data android:name="android.support.wearable.complications.UPDATE_PERIOD_SECONDS" android:value="0" />
         </service>
         <service
             android:name=".complications.TasksComplication"

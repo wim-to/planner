@@ -112,4 +112,13 @@ class WatchViewTest {
         assertEquals(WatchView.FALLBACK, WatchView.color("#FFF"))
         assertEquals(WatchView.FALLBACK, WatchView.color("blue"))
     }
+
+    @Test
+    fun theDateComplicationShowsDayWeekdayAndTheDateWrittenOut() {
+        val day = java.util.GregorianCalendar(2026, java.util.Calendar.DECEMBER, 7).time
+        fun f(p: String) = java.text.SimpleDateFormat(p, java.util.Locale.forLanguageTag("nl")).format(day)
+        org.junit.Assert.assertEquals("7", f(WatchView.DATE_DAY))
+        org.junit.Assert.assertEquals("ma", f(WatchView.DATE_WEEKDAY))
+        org.junit.Assert.assertEquals("maandag 7 december", f(WatchView.DATE_LONG))
+    }
 }

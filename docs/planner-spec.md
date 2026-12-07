@@ -1053,7 +1053,7 @@ running entries as stopped (Toggl stops them itself).
   and Tijd as three swiped pages; a task's detail with Voltooien and Starten; an appointment's or
   slot's detail; the timer with a ring for the planned time and Stoppen; Timer starten (today's and
   late tasks, then recent entries). Tiles Timer, Volgende afspraak and Taken vandaag;
-  complications timer, next appointment and today's task count; the running timer on the watch
+  complications timer, next appointment, today's task count and the date (Wim, 2026-12-07, #169: as Google Calendar's, short the day of the month under the short weekday, long the weekday and date written out, drawn by the watch face from its own clock so it turns at midnight); the running timer on the watch
   face. Ticking off asks for confirmation, as everywhere (Wim, 2026-12-06). The watch only shows
   what Planner on the phone sends and asks the phone to make changes; it has no sign-in and no
   network of its own. Dark only, Planner's blue, Material 3 Expressive for Wear OS (round screens).
