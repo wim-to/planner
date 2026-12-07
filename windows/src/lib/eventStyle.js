@@ -66,3 +66,20 @@ export function styleOf(item) {
   const priv = (item && item.extendedProperties && item.extendedProperties.private) || {};
   return { projectId: priv[PROJECT_PROP] || null, autoColor: priv[AUTO_COLOR_PROP] || null };
 }
+
+/**
+ * Whether the project and colour of an event can be set: in a calendar you can write, also on an
+ * invitation (Android: EventStyle.canSet). Both live on your own copy of the event (a private
+ * extended property and `colorId`), so the organizer and the other guests never see the change.
+ * A slot takes its project from its name instead.
+ */
+export const canStyle = ({ writable, isSlot }) => !!writable && !isSlot;
+
+/**
+ * Whether `changes` (saveEvent's) only set the project or colour of `ev` (Android:
+ * EventStyle.onlyStyle): nothing the guests see, so they are not told and an invitation can take it.
+ */
+export function onlyStyle(ev, changes) {
+  const keys = Object.keys(changes).filter((k) => k !== 'noUndo' && !(k === 'calId' && changes.calId === ev.calId));
+  return keys.length === 1 && keys[0] === 'style';
+}

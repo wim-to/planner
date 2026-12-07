@@ -8,6 +8,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import to.wim.planner.data.api.EventDraft
 import to.wim.planner.data.api.GoogleCalendarClient
 import java.time.ZoneId
 
@@ -99,5 +100,24 @@ class EventStyleTest {
             JsonObject(mapOf("extendedProperties" to priv("plannerProject" to "p1", "plannerAutoColor" to ""), "colorId" to JsonPrimitive("4"))),
             Outbox.mergeBodies(a, b),
         )
+    }
+
+    @Test fun setOnAnyWritableEventInvitationsTooNeverOnASlotOrPhoneCalendar() {
+        assertTrue(EventStyle.canSet(writable = true, isSlot = false))
+        assertEquals(false, EventStyle.canSet(writable = false, isSlot = false))
+        assertEquals(false, EventStyle.canSet(writable = true, isSlot = true))
+        assertEquals(false, EventStyle.canSet(writable = true, isSlot = false, onDevice = true))
+    }
+
+    @Test fun onlyStyleWhenNothingElseChanges() {
+        val z = ZoneId.of("Europe/Brussels")
+        val e = CalEvent("c", "e", "T", start = 0, end = 3_600_000, description = "d", location = "l")
+        val same = EventDraft(title = "T", start = 0, end = 3_600_000, allDay = false, description = "d", location = "l", style = EventStyle.Choice("p1", null))
+        assertTrue(EventStyle.onlyStyle(e, "c", same, z))
+        assertEquals(false, EventStyle.onlyStyle(e, "other", same, z))
+        assertEquals(false, EventStyle.onlyStyle(e, "c", same.copy(title = "New"), z))
+        assertEquals(false, EventStyle.onlyStyle(e, "c", same.copy(end = 7_200_000), z))
+        assertEquals(false, EventStyle.onlyStyle(e, "c", same.copy(guests = emptyList()), z))
+        assertEquals(false, EventStyle.onlyStyle(e, "c", same.copy(style = null), z))
     }
 }

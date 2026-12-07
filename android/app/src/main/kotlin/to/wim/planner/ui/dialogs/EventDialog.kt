@@ -186,6 +186,9 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
     val slotInfo = existing?.let { Slots.parse(it.description, it.title, model.settings) }
     val writable = model.data.calendars.filter { it.writable }
     val canEdit = existing == null || (model.data.calendars.firstOrNull { it.id == existing.calendarId }?.writable == true && existing.organizerSelf)
+    // The project and colour also on an invitation: they stay on your own copy (EventStyle.canSet).
+    val canStyle = existing == null || EventStyle.canSet(model.data.calendars.firstOrNull { it.id == existing.calendarId }?.writable == true, isSlot, existing.onDevice)
+    val canSave = canEdit || canStyle
     // Guests are edited only on your own events (an invitation keeps its list and RSVP), never on a slot.
     val editGuests = canEdit && !isSlot && Guests.canEdit(existing == null, existing?.organizerSelf ?: true, existing?.guests?.isNotEmpty() == true)
     val context = LocalContext.current
@@ -224,6 +227,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
     var askNotify by remember { mutableStateOf<((Boolean) -> Unit)?>(null) }
     var askInvite by remember { mutableStateOf<((Boolean) -> Unit)?>(null) }
     var askScope by remember { mutableStateOf<((SeriesScope) -> Unit)?>(null) }
+    var scopeFollowing by remember { mutableStateOf(true) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     // What the form held when it opened: closing it with something else in it asks first.
@@ -246,17 +250,22 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
     }
 
     // A changed guest list asks whether Google should email the guests; another change to an event
-    // with guests asks whether to tell them; a repeating one asks which part.
-    fun withChoices(guestsChanged: Boolean, action: (notify: Boolean, scope: SeriesScope) -> Unit) {
+    // with guests asks whether to tell them; a repeating one asks which part. The project or colour
+    // alone stays on your own copy: the guests aren't told, and an invitation's series can't be
+    // split into a new event of your own.
+    fun withChoices(guestsChanged: Boolean, styleOnly: Boolean, action: (notify: Boolean, scope: SeriesScope) -> Unit) {
         val hasGuests = existing?.guests?.isNotEmpty() == true
         val run = { scope: SeriesScope ->
             when {
                 guestsChanged -> askInvite = { n -> action(n, scope) }
-                hasGuests -> askNotify = { n -> action(n, scope) }
+                hasGuests && !styleOnly -> askNotify = { n -> action(n, scope) }
                 else -> action(false, scope)
             }
         }
-        if (existing?.recurringEventId != null) askScope = run else run(SeriesScope.THIS)
+        if (existing?.recurringEventId != null) {
+            scopeFollowing = !(styleOnly && !canEdit)
+            askScope = run
+        } else run(SeriesScope.THIS)
     }
 
     fun save() {
@@ -277,7 +286,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
                 !isSlot && (existing == null || eventProject != existing.projectId || eventColor != EventStyle.ownColor(existing))
             },
         )
-        withChoices(changedGuests) { notify, scope ->
+        withChoices(changedGuests, existing != null && EventStyle.onlyStyle(existing, cal, draft, zone)) { notify, scope ->
             saving = true
             vm.saveEvent(existing, cal, draft, notify, if (isSlot) project else null, if (isSlot) slotTasks.toList() else null, scope) { ok ->
                 saving = false
@@ -288,9 +297,9 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
 
     FullScreenDialog(
         title = "",
-        confirm = if (!canEdit) null else stringResource(if (existing == null) R.string.action_create else R.string.action_save),
+        confirm = if (!canSave) null else stringResource(if (existing == null) R.string.action_create else R.string.action_save),
         confirmEnabled = valid,
-        dirty = canEdit && filled != opened,
+        dirty = canSave && filled != opened,
         saving = saving,
         onDismiss = onDismiss,
         onConfirm = ::save,
@@ -427,7 +436,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
                 projectId = eventProject,
                 color = eventColor,
                 calendarColor = model.data.calendars.firstOrNull { it.id == cal }?.let { model.settings.cal[it.id]?.color ?: it.color },
-                enabled = canEdit,
+                enabled = canStyle,
                 onProject = { eventProject = it },
                 onPickColor = { pickColor = true },
             )
@@ -551,7 +560,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
             dismissButton = { TextButton(onClick = { askInvite = null; go(false) }) { Text(stringResource(R.string.notify_guests_no)) } },
         )
     }
-    askScope?.let { go -> ScopeDialog(onPick = { askScope = null; go(it) }, onDismiss = { askScope = null }) }
+    askScope?.let { go -> ScopeDialog(onPick = { askScope = null; go(it) }, onDismiss = { askScope = null }, following = scopeFollowing) }
     if (confirmDelete && existing != null) {
         ConfirmDialog(
             title = stringResource(R.string.delete_event_title),
@@ -559,7 +568,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
             confirm = stringResource(R.string.action_delete),
             onConfirm = {
                 confirmDelete = false
-                withChoices(false) { notify, scope -> vm.deleteEvent(existing, notify, scope) { ok -> if (ok) onDismiss() } }
+                withChoices(false, false) { notify, scope -> vm.deleteEvent(existing, notify, scope) { ok -> if (ok) onDismiss() } }
             },
             onDismiss = { confirmDelete = false },
         )
@@ -999,13 +1008,13 @@ private fun LocationField(value: String, onChange: (String) -> Unit, search: Pla
  * answer button each (as the question on Windows and the web), no fields.
  */
 @Composable
-fun ScopeDialog(onPick: (SeriesScope) -> Unit, onDismiss: () -> Unit) {
+fun ScopeDialog(onPick: (SeriesScope) -> Unit, onDismiss: () -> Unit, following: Boolean = true) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.scope_title)) },
         confirmButton = {
             Column(horizontalAlignment = Alignment.End) {
-                listOf(SeriesScope.THIS to R.string.scope_this, SeriesScope.FOLLOWING to R.string.scope_following, SeriesScope.ALL to R.string.scope_all).forEach { (s, label) ->
+                listOfNotNull(SeriesScope.THIS to R.string.scope_this, (SeriesScope.FOLLOWING to R.string.scope_following).takeIf { following }, SeriesScope.ALL to R.string.scope_all).forEach { (s, label) ->
                     TextButton(onClick = { onPick(s) }) { Text(stringResource(label)) }
                 }
                 TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }

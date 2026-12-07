@@ -635,6 +635,13 @@ running entries as stopped (Toggl stops them itself).
   completed task is never offered, but one that is already linked stays in the linked list
   (Wim, 2026-12-06; `linkPickable`/`timerLinkable`, Android `NewKinds`). Only the changed fields are written (a patch merges extended
   properties key by key).
+  **Project and colour on invitations** (Wim, 2026-12-07, both apps): the Project and Kleur rows can
+  be set on every event in a calendar you can write, also on a meeting someone else organised
+  (the other fields stay read-only there). Both live on your own copy of the event (a private
+  extended property and `colorId`), so the organizer and the other guests never see the change.
+  A change of only the project or colour never asks whether to tell the guests, and on an
+  invitation that repeats the scope question offers only "Deze afspraak" and "Alle afspraken" (splitting the series
+  would make a new event of your own).
   **Slot description** (synced, every app reads it): `Tijdslot van de Planner`, `Project: <name>`,
   an empty line, `Taken:`, then per task `N. <title>` with its own length as ` (45 min)` when known
   (2026-12-03; older apps read the line without it) and the task's link on the next line. A task

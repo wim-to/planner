@@ -39,7 +39,7 @@ import { launchPanel, waitsForData } from '../lib/launchAction.js';
 import { createToggl, isTogglLimit, mapTogglEntries, replaceTogglEntry, shouldLoad, startBillable, startProjectId, togglEntryBody, togglStartBody, TOGGL_PROJECTS_MS } from '../lib/toggl.js';
 import { resolveLang, translate } from '../i18n.js';
 import { parseIcs, parseLink } from '../lib/calendarImport.js';
-import { newStyleFields, styleFields } from '../lib/eventStyle.js';
+import { newStyleFields, onlyStyle, styleFields } from '../lib/eventStyle.js';
 import { POLL_MS, pollTick } from '../lib/poll.js';
 import { normalizePeriod, normalizeTimeGroup, periodQuery, periodRange, togglFrom } from '../lib/timePeriod.js';
 import { dayOpenTarget, isDetail } from '../lib/dayOpen.js';
@@ -1099,9 +1099,9 @@ export const useStore = create((set, get) => {
     },
 
     /** For a repeating event: 'this' | 'following' | 'all', or null when cancelled. */
-    askScope(ev, verb) {
+    askScope(ev, verb, { following = true } = {}) {
       if (!ev.recurringEventId) return Promise.resolve('this');
-      return get().ask({ title: t(`recurring.${verb}Title`), options: [{ value: 'this', label: t('recurring.this'), primary: true }, { value: 'following', label: t('recurring.following') }, { value: 'all', label: t('recurring.all') }], cancel: true });
+      return get().ask({ title: t(`recurring.${verb}Title`), options: [{ value: 'this', label: t('recurring.this'), primary: true }, ...(following ? [{ value: 'following', label: t('recurring.following') }] : []), { value: 'all', label: t('recurring.all') }], cancel: true });
     },
 
     /** Asks whether Google should email the guests about a new or changed guest list: 'all', 'none' or null (cancel). */
@@ -1119,7 +1119,11 @@ export const useStore = create((set, get) => {
 
     /** Saves an event change; for an event with guests, asks whether to notify them first. */
     async saveEvent(ev, changes) {
-      const scope = changes.noUndo ? 'this' : await get().askScope(ev, 'edit');
+      // The project or colour alone stays on your own copy: the guests aren't told, and on an
+      // invitation the series can't be split into a new event of your own (lib/eventStyle.js).
+      const styleOnly = onlyStyle(ev, changes);
+      const invitation = ev.hasGuests && !ev.organizerSelf;
+      const scope = changes.noUndo ? 'this' : await get().askScope(ev, 'edit', { following: !(styleOnly && invitation) });
       if (!scope) return null;
       let sendUpdates = 'none';
       const newGuests = changes.guests && guestsChanged(guestsOf(ev.rawAttendees), changes.guests) ? changes.guests : null;
@@ -1127,7 +1131,7 @@ export const useStore = create((set, get) => {
         const choice = await get().askInvite(false);
         if (!choice) return null;
         sendUpdates = choice;
-      } else if (ev.hasGuests) {
+      } else if (ev.hasGuests && !styleOnly) {
         const choice = await get().ask({ title: t('notify.title'), body: t('notify.body'), options: [{ value: 'none', label: t('notify.no'), primary: true }, { value: 'all', label: t('notify.yes') }], cancel: true });
         if (!choice) return null;
         sendUpdates = choice;
