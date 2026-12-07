@@ -24,6 +24,7 @@ import {
 import { pushLayer } from "../lib/layers.js";
 import { radioStep, readableOn, tabWrap } from "../lib/uiHelpers.js";
 import { isDay } from "../lib/planFields.js";
+import { splitLinks } from "../lib/links.js";
 
 export function useT() {
     const lang = useStore((s) => s.settings.lang);
@@ -93,6 +94,83 @@ export function Field({ label, children, place, hint, icon = null, labelId = nul
             {children}
             {hint && <small className="field-hint">{hint}</small>}
         </Box>
+    );
+}
+
+/**
+ * A long text (an event's description, a task's notes) whose web addresses can be clicked. With an
+ * address in it, the text shows as it is with the addresses as links; a click on the text outside a
+ * link (or Enter) edits it, and leaving the field shows it again. Without one it is a plain textarea.
+ * `readOnly` only shows it.
+ */
+export function LinkTextArea({ value, onChange, rows, label, readOnly = false }) {
+    const [editing, setEditing] = useState(false);
+    const [focusNext, setFocusNext] = useState(false);
+    const parts = splitLinks(value);
+    const showing = readOnly || (!editing && parts.some((p) => p.url));
+    if (showing) {
+        const edit = () => {
+            if (readOnly) return;
+            setEditing(true);
+            setFocusNext(true);
+        };
+        return (
+            <div
+                className="input link-text"
+                role={readOnly ? undefined : "textbox"}
+                aria-label={label}
+                aria-multiline={readOnly ? undefined : true}
+                aria-readonly={readOnly || undefined}
+                tabIndex={readOnly ? undefined : 0}
+                onClick={(e) => {
+                    // A click on a link opens it; anywhere else on the text edits it.
+                    if (e.target.closest("a")) return;
+                    e.preventDefault();
+                    edit();
+                }}
+                onKeyDown={(e) => {
+                    if (e.key === "Enter" && e.target === e.currentTarget) {
+                        e.preventDefault();
+                        edit();
+                    }
+                }}
+            >
+                {parts.map((p, i) =>
+                    p.url ? (
+                        <a
+                            key={i}
+                            href={p.url}
+                            onClick={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                useStore.getState().platform?.openExternal(p.url);
+                            }}
+                        >
+                            {p.text}
+                        </a>
+                    ) : (
+                        <span key={i}>{p.text}</span>
+                    ),
+                )}
+            </div>
+        );
+    }
+    return (
+        <textarea
+            className="input"
+            rows={rows}
+            aria-label={label}
+            value={value}
+            autoFocus={focusNext}
+            onFocus={(e) => {
+                if (!focusNext) return;
+                setFocusNext(false);
+                const end = e.target.value.length;
+                e.target.setSelectionRange(end, end);
+            }}
+            onBlur={() => setEditing(false)}
+            onChange={(e) => onChange(e.target.value)}
+        />
     );
 }
 

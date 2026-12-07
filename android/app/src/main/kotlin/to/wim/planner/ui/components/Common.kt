@@ -939,6 +939,34 @@ fun PlainField(
     )
 }
 
+/** [PlainField] for a text whose cursor the caller sets (multi-line, as a long text). */
+@Composable
+fun PlainTextField(
+    value: androidx.compose.ui.text.input.TextFieldValue,
+    onValueChange: (androidx.compose.ui.text.input.TextFieldValue) -> Unit,
+    placeholder: String,
+    modifier: Modifier = Modifier,
+    minLines: Int = 1,
+) {
+    val style = MaterialTheme.typography.bodyLarge
+    androidx.compose.foundation.text.BasicTextField(
+        value = value,
+        onValueChange = onValueChange,
+        singleLine = false,
+        minLines = minLines,
+        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences),
+        textStyle = style.copy(color = MaterialTheme.colorScheme.onSurface),
+        cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
+        modifier = modifier.semantics { contentDescription = placeholder },
+        decorationBox = { inner ->
+            Box(Modifier.padding(vertical = 16.dp)) {
+                if (value.text.isEmpty()) Text(placeholder, style = style, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                inner()
+            }
+        },
+    )
+}
+
 /** A date as text that opens the date picker (a form row's date; [end]: at the end of the row after its label). Every date in a form looks like this, never a button. */
 @Composable
 fun DateText(label: String, day: LocalDate?, text: String, onPick: (LocalDate) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, end: Boolean = false) {

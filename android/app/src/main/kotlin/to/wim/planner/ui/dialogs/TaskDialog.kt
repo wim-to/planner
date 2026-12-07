@@ -109,6 +109,7 @@ import to.wim.planner.ui.components.FormIndent
 import to.wim.planner.ui.components.FormRow
 import to.wim.planner.ui.components.PlaceIcon
 import to.wim.planner.ui.components.ProjectLine
+import to.wim.planner.ui.components.LinkField
 import to.wim.planner.ui.components.PlainField
 
 /** What the task screen holds while it is open: the loaded choices and what was changed. Kept over a rotation. */
@@ -502,7 +503,7 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                 val gOnly = task.gOnly
                 if (!gOnly) TileGroup {
                     FormRow(Icons.AutoMirrored.Outlined.Notes, top = true) {
-                        PlainField(gtNotes, { gtNotes = it }, stringResource(R.string.field_notes), Modifier.weight(1f), singleLine = false, minLines = 3)
+                        LinkField(gtNotes, { gtNotes = it }, stringResource(R.string.field_notes), Modifier.weight(1f), minLines = 3)
                     }
                 }
                 if (!gOnly) FormDivider()

@@ -433,6 +433,13 @@ running entries as stopped (Toggl stops them itself).
   come within a week of the edge of what is loaded, the window two weeks further either way is
   loaded meanwhile, so the next swipe or step never lands on days that still have to load. Start,
   sign-in, Vernieuwen and a change of calendars or projects keep only the new window.
+- **Links in long texts** (Wim, 2026-12-07, every platform): an event's description and a Google
+  task's notes show their web addresses (`https://…` and `www.…`, the latter opened as https) as
+  links while the text is not being edited, so a click or tap opens them in the browser. A click or
+  tap on the text outside a link edits it (the cursor at the end); leaving the field shows the
+  links again. A text without an address is an ordinary text field. An event you can't edit shows
+  its description this way, read-only (`splitLinks` in `windows/src/lib/links.js`, `Links.split`
+  on Android).
 - **Planning view** (Wim, 2026-11-29, every platform; settings `view` value `schedule`, "Planning"
   in Dutch): four weeks from the chosen day as one list, as Google Calendar's schedule. Each day
   with something on it shows its date (weekday and number, today in a filled circle) and its items
