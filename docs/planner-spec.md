@@ -906,7 +906,8 @@ running entries as stopped (Toggl stops them itself).
     notification in the project's colour and one Stop button (a tap opens the timer). On Android it is a
     foreground service (`notify/TimerService.kt`, type `specialUse`) while the timer runs; when
     Android doesn't allow starting one (Android 12+ from the background), the same notification is
-    posted plainly and Android's clock counts in the header instead. Stop
+    posted plainly and Android's clock counts in the header instead. With the screen off the
+    notification is not redrawn; it shows the right time again as soon as the screen comes on. Stop
     writes the end to Notion itself, so it works with the
     app closed; failed stop → failed state with retry. Improvement over Time Tracker: a reminder
     "Timer loopt al <n> uur" after 8 hours (setting "Melding als een timer langer loopt dan" on
@@ -1009,7 +1010,7 @@ running entries as stopped (Toggl stops them itself).
   - Also (2026-12-03): on a tablet lists and forms keep a readable column width; the handle on a
     selected block's end and the items of the Planning list have 48dp touch targets; the calendar
     and the lists follow a clock that changes once a minute, only a running timer's own time
-    redraws every second.
+    redraws every second, and only while the app is in front.
   - Project editor: task sources and the time database are cards; every time field (description,
     date, status, running and done value, task and opdracht relation) is a drop-down, guessed when
     the database is chosen (another status field guesses its values again) and changeable later.

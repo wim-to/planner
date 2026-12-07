@@ -1865,6 +1865,16 @@ the day of the month, Day of week the short weekday in capitals, Day and date th
 #169 so faces already set up with it keep working. Google's patterns are not published; they were
 matched from how the watch shows them. Google Calendar's calendar icon complication is not copied.
 
+## 2026-12-07: Less background work on Android (battery)
+
+Wim asked to look for battery drain without making sync less frequent. Three things ran more often
+than anything needed them and now don't: the app's own clock kept ticking every second in the
+background while a timer ran (now only while the app is in front); the timer notification was redrawn
+every second with the screen off (now it pauses until the screen comes on); and every refresh redrew
+all widgets, rescheduled all reminders and rebuilt the watch's snapshot two or three times, once for
+each loading or error flag (now only when the loaded data or the settings change). The 15-minute
+refresh, the one-minute refresh in front and the push messages stay as they were.
+
 ## 2026-12-07: The watch shows Planner's reminders itself, so a tap opens them on the watch
 
 Wim: "En de meldingen op wear os: mogelijk maken te openen met wear os app?" Android copies a
