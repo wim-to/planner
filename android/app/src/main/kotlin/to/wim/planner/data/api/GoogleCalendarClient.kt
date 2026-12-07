@@ -59,10 +59,6 @@ class GoogleCalendarClient(private val caller: ServiceCaller, private val base: 
         return withBirthdays(out)
     }
 
-    /** The e-mail of the account that owns a calendar (Google's `dataOwner`); null when Google doesn't say. */
-    suspend fun dataOwner(calendarId: String): String? =
-        caller.obj("GET", "$base/calendars/${enc(calendarId)}?fields=dataOwner").s("dataOwner")
-
     /** Writes a calendar's colour to the account's calendar list (what Google Calendar shows). */
     suspend fun setCalendarColor(calendarId: String, color: String): CalendarInfo? =
         parseCalendar(caller.obj("PATCH", "$base/users/me/calendarList/${enc(calendarId)}?colorRgbFormat=true", colorBody(color)))
@@ -296,6 +292,7 @@ class GoogleCalendarClient(private val caller: ServiceCaller, private val base: 
                 accessRole = o.s("accessRole") ?: "reader",
                 primary = o.b("primary") ?: false,
                 defaultReminders = popupMinutes(o.a("defaultReminders")),
+                dataOwner = o.s("dataOwner"),
             )
         }
 

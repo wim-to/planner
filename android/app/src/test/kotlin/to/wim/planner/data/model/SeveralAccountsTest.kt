@@ -76,22 +76,19 @@ class AccountGroupsTest {
 
     @Test
     fun `a calendar both accounts may manage goes with the account Google names as its owner`() {
+        // Shared with "make changes and manage sharing": both listings have owner access; the
+        // calendar list gives the real owner as dataOwner.
         val main = listOf(
             CalendarInfo("me@work.be", "Ik", accessRole = "owner", primary = true),
-            CalendarInfo("savoie@group", "Savoie", color = "#111111", accessRole = "owner"),
-            CalendarInfo("team@group", "Team", accessRole = "owner"),
+            CalendarInfo("savoie@group", "Savoie", color = "#111111", accessRole = "owner", dataOwner = "Me@Gmail.com"),
+            CalendarInfo("team@group", "Team", accessRole = "owner", dataOwner = "me@work.be"),
         )
         val extra = listOf(
-            CalendarInfo("Me@Gmail.com", "Ik", accessRole = "owner", primary = true),
-            CalendarInfo("savoie@group", "Savoie", color = "#222222", accessRole = "owner"),
-            CalendarInfo("team@group", "Team", accessRole = "reader"),
+            CalendarInfo("me@gmail.com", "Ik", accessRole = "owner", primary = true),
+            CalendarInfo("savoie@group", "Savoie", color = "#222222", accessRole = "owner", dataOwner = "me@gmail.com"),
+            CalendarInfo("team@group", "Team", accessRole = "owner", dataOwner = "me@work.be"),
         )
-        val lists = listOf("main" to main, "a1" to extra)
-        // Only the calendar with two owner listings needs asking.
-        assertEquals(listOf("savoie@group" to "main"), AccountGroups.ownerChecks(lists))
-        // Without an answer the main account keeps it, as before.
-        assertEquals("main", AccountGroups.mergeCalendars(lists).single { it.id == "savoie@group" }.acct)
-        val out = AccountGroups.mergeCalendars(lists, mapOf("savoie@group" to "me@gmail.com"))
+        val out = AccountGroups.mergeCalendars(listOf("main" to main, "a1" to extra))
         val savoie = out.single { it.id == "savoie@group" }
         assertEquals("a1", savoie.acct)
         assertEquals("#222222", savoie.color)

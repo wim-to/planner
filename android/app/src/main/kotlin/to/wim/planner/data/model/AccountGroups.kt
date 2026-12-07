@@ -12,16 +12,16 @@ object AccountGroups {
     /**
      * Each Google account's calendarList, the main account first, in the order a calendar first
      * shows up. A calendar in several accounts belongs to the account that owns it (its primary
-     * calendar, else the account Google names as its owner in [owners], else an `owner` listing;
-     * Wim, 2026-12-07, #172): it shows under that account in Settings and is read and written with
-     * it. Owned by none of them, it belongs to the first account that lists it. [owners] maps a
-     * calendar id to its owner's e-mail (Google's `dataOwner`, see [ownerChecks]).
+     * calendar, or the account Google names as its `dataOwner`, else an `owner` listing, which
+     * someone who may "make changes and manage sharing" also has; Wim, 2026-12-07, #172): it shows
+     * under that account in Settings and is read and written with it. Owned by none of them, it
+     * belongs to the first account that lists it.
      */
-    fun mergeCalendars(lists: List<Pair<String, List<CalendarInfo>>>, owners: Map<String, String> = emptyMap()): List<CalendarInfo> {
+    fun mergeCalendars(lists: List<Pair<String, List<CalendarInfo>>>): List<CalendarInfo> {
         val emails = lists.mapNotNull { (acct, calendars) -> calendars.firstOrNull { it.primary }?.let { acct to it.id.lowercase() } }.toMap()
         fun rank(c: CalendarInfo) = when {
             c.primary -> 0
-            owners[c.id]?.lowercase()?.let { it == emails[c.acct] } == true -> 0
+            c.dataOwner != null && c.dataOwner.lowercase() == emails[c.acct] -> 0
             c.accessRole == "owner" -> 1
             else -> 2
         }
@@ -32,20 +32,6 @@ object AccountGroups {
             val listings = all.filter { it.id == id }
             val best = listings.minBy(::rank)
             if (best.color != null) best else best.copy(color = listings.firstNotNullOfOrNull { it.color })
-        }
-    }
-
-    /**
-     * The calendars whose owner the calendar lists can't tell: listed by several accounts, none of
-     * them as its primary calendar, with `owner` access in more than one (someone who may "make
-     * changes and manage sharing" gets `owner` too). Their owner is asked from Google
-     * (`dataOwner`): calendar id to an account that can read it.
-     */
-    fun ownerChecks(lists: List<Pair<String, List<CalendarInfo>>>): List<Pair<String, String>> {
-        val all = lists.flatMap { (acct, calendars) -> calendars.filter { !it.birthdays }.map { acct to it } }
-        return all.groupBy { it.second.id }.mapNotNull { (id, ls) ->
-            val owners = ls.filter { it.second.accessRole == "owner" }
-            if (owners.size > 1 && ls.none { it.second.primary }) id to owners.first().first else null
         }
     }
 

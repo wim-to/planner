@@ -295,10 +295,9 @@ working with it) or `a` + 10 lowercase letters/digits given by the server (KV ke
 Which account a thing uses: sources, time databases and Toggl settings carry an optional `acct`
 (section 3 above); without one they use account `"0"` (or, when that is gone, nothing: the source
 shows its load error). Google calendars need no setting: each account's `calendarList` is loaded
-and a calendar belongs to the account that owns it (its primary calendar; else, when more than
-one account has `owner` access, which someone who may "make changes and manage sharing" also gets,
-the account whose e-mail Google gives as the calendar's `dataOwner` (`GET calendars/{id}?fields=dataOwner`,
-asked once per run of the app); else an `owner` listing; Wim, 2026-12-07, #172), else to the first account that lists it (the main account first,
+and a calendar belongs to the account that owns it (its primary calendar, or the account whose
+e-mail the `calendarList` entry gives as `dataOwner`; else an `owner` listing, which someone who may
+"make changes and manage sharing" also has; Wim, 2026-12-07, #172), else to the first account that lists it (the main account first,
 then the extra accounts in their order). It shows under that account in Settings and the calendar
 lists, and is read and written with it; its colour, access and name are that listing's, since
 Google keeps a colour per account and the owner's is the one people change (2026-12-05). Windows/web load the calendar list on every refresh,
