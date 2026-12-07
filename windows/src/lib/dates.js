@@ -8,6 +8,13 @@ export const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDa
 export const addMinutes = (d, m) => new Date(d.getTime() + m * 60000);
 export const minutesOfDay = (d) => d.getHours() * 60 + d.getMinutes();
 export const sameDay = (a, b) => ymd(a) === ymd(b);
+/** True when local midnight: 0:00:00.000 on the computer's clock. */
+const atMidnight = (d) => d.getHours() === 0 && d.getMinutes() === 0 && d.getSeconds() === 0 && d.getMilliseconds() === 0;
+/**
+ * A timed event from 0:00 to 0:00 (one day or several): shown as an all-day event (spec section
+ * 6, "Events from midnight to midnight"). Only how it is shown; Google keeps its times.
+ */
+export const isWholeDays = (start, end) => start instanceof Date && end instanceof Date && end > start && atMidnight(start) && atMidnight(end);
 
 export function parseYMD(s) {
   const [y, m, d] = String(s).slice(0, 10).split('-').map(Number);

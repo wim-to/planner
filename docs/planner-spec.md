@@ -490,7 +490,12 @@ running entries as stopped (Toggl stops them itself).
   (afspraak / with guests / tijdslot), slot events in project colour with their task list. Planned
   tasks of a day only show once that day's events are loaded, so a task in a slot or linked to a
   meeting never shows as a loose block first. A timed event that runs past midnight is drawn on
-  each of its days, on the last one from 00:00 to its end (at least a quarter high). The logged
+  each of its days, on the last one from 00:00 to its end (at least a quarter high). **Events from midnight to midnight** (Wim, 2026-12-07, every platform): a timed event that
+  starts and ends at 0:00 in the device's zone (one day or several) is shown as an all-day event,
+  everywhere all-day events show. Only how it is shown: Google keeps its times, also when it is
+  moved or copied (it is written from 0:00 to 0:00 again, `timedAllDay`). Windows/web:
+  `isWholeDays` in `lib/dates.js`, `asDates` in `lib/google.js`; Android: `Dates.isWholeDays`,
+  `GoogleCalendarClient.asDates`, also for the phone's own calendars. The logged
   time in a day header counts an entry that runs past midnight on each day for the part that falls
   on it. A task planned for whole days with a date-only end (`pe`) spans up to and including that
   day, on Windows and the website as on Android. Windows/web (2026-12-03): while events load, a

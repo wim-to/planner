@@ -5,7 +5,7 @@
 import { backToToday } from '../lib/startView.js';
 import { canComplete, clickUpDone, notionDone } from '../lib/taskCompletion.js';
 import { create } from 'zustand';
-import { createGoogle, isBirthdays, isNetworkError, isScopeError, toGoogleRaw, toGoogleTimes, withAccount } from '../lib/google.js';
+import { asDates, createGoogle, isBirthdays, isNetworkError, isScopeError, toGoogleRaw, toGoogleTimes, withAccount } from '../lib/google.js';
 import { isStatus, statusFixed, statusProps, statusTimes } from '../lib/statusEvents.js';
 import { accountKnown, createOutbox, isTempId, overlay, packDates, replaceId, unpackDates } from '../lib/outbox.js';
 import { createGoogleTasks, dueToGoogle, taskFromGoogleTasks } from '../lib/gtasks.js';
@@ -1155,6 +1155,8 @@ export const useStore = create((set, get) => {
           changes = { ...changes, start: times.start, end: times.end };
           allDay = times.allDay;
         }
+        // An event Google keeps from 0:00 to 0:00 with times keeps times (shown as all-day).
+        allDay = asDates(ev, allDay);
         if (changes.start) Object.assign(body, toGoogleTimes(changes.start, changes.end, allDay));
         // The guest list as Google has it now: an answer or guest added since loading is kept.
         if (newGuests && scope === 'this') body.attendees = mergeAttendees((await freshAttendees(ev.calId, ev.id)) ?? ev.rawAttendees, newGuests);
@@ -1177,7 +1179,7 @@ export const useStore = create((set, get) => {
             // The new series first: when that fails, the old one still holds every occurrence.
             const made = await api.google.insert(changes.calId || ev.calId, followingSeriesBody(series, { changes: { ...body, attendees }, start: changes.start || ev.start, end: changes.end || ev.end, allDay, recurrence }), sendUpdates);
             try {
-              await api.google.patch(ev.calId, series.id, { recurrence: endSeriesBefore(series.recurrence, splitAt, series.allDay) }, sendUpdates);
+              await api.google.patch(ev.calId, series.id, { recurrence: endSeriesBefore(series.recurrence, splitAt, asDates(series)) }, sendUpdates);
             } catch (e) {
               // The old series still runs on: take the new one away again, so nothing shows twice.
               await api.google.remove(made.calId, made.id, sendUpdates).catch(() => {});
@@ -1223,11 +1225,11 @@ export const useStore = create((set, get) => {
           const series = await api.google.event(ev.calId, ev.recurringEventId);
           if (!series) throw new Error(t('recurring.seriesGone'));
           if (scope === 'all') await api.google.remove(ev.calId, series.id, 'none');
-          else await api.google.patch(ev.calId, series.id, { recurrence: endSeriesBefore(series.recurrence, ev.start, series.allDay) }, 'none');
+          else await api.google.patch(ev.calId, series.id, { recurrence: endSeriesBefore(series.recurrence, ev.start, asDates(series)) }, 'none');
         }
         set((s) => ({ events: s.events.filter((x) => !(x.calId === ev.calId && x.id === ev.id)), panel: null }));
         if (scope !== 'this') await get().loadEvents({ quiet: true });
-        else if (!ev.recurringEventId && !ev.hasGuests) get().pushUndo(t('undo.deleted'), () => get().createEvent({ calId: ev.calId, title: ev.title, start: ev.start, end: ev.end, allDay: ev.allDay, transparency: isStatus(ev) ? undefined : ev.transparency, description: ev.description, status: isStatus(ev) ? { ...ev, type: ev.eventType } : undefined }));
+        else if (!ev.recurringEventId && !ev.hasGuests) get().pushUndo(t('undo.deleted'), () => get().createEvent({ calId: ev.calId, title: ev.title, start: ev.start, end: ev.end, allDay: asDates(ev), transparency: isStatus(ev) ? undefined : ev.transparency, description: ev.description, status: isStatus(ev) ? { ...ev, type: ev.eventType } : undefined }));
       });
     },
 

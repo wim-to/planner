@@ -3,7 +3,7 @@
 // recurringEventId (the series); "this and following" starts a new series from the instance and
 // then ends the old series before it with an RRULE UNTIL.
 
-import { toGoogleTimes } from './google.js';
+import { asDates, toGoogleTimes } from './google.js';
 
 const pad = (n) => String(n).padStart(2, '0');
 
@@ -103,7 +103,7 @@ export const hasCount = (recurrence) => (recurrence || []).some((l) => /^RRULE:/
 export function splitRecurrence(series, splitAt, instances = null) {
   const recurrence = series.recurrence || [];
   if (!hasCount(recurrence)) return followingRecurrence(recurrence);
-  const allDay = !!series.allDay;
+  const allDay = asDates(series);
   if (instances && instances.complete && instances.list.length) {
     const rules = recurrence.filter((l) => /^RRULE:/i.test(l));
     if (rules.length === 1 && countOf(rules[0]) === instances.list.length) return followingRecurrence(recurrence, { before: occurrencesBefore(instances.list, splitAt) });
