@@ -84,6 +84,8 @@ data class ViewState(
     /** Projects left out of Taken and of Tijd by their own filters (this device only; the menu filters the calendar). */
     val tasksHidden: Set<String> = emptySet(),
     val timeHidden: Set<String> = emptySet(),
+    /** Calendars the calendar's own filter leaves out (this device only, #171); Settings › Agenda's decides what is in Planner at all. */
+    val calHidden: Set<String> = emptySet(),
     /** The main tab: Kalender, Taken or Tijd (this device only, remembered across restarts). */
     val main: MainTab = MainTab.CALENDAR,
     /** The period the Tijd tab shows (this device only). */
@@ -227,6 +229,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
                 v, anchor, device.get(KEY_ONBOARDED) == "1", ready = true, dynamicColor = device.get(DeviceKeys.DYNAMIC_COLOR) == "1",
                 tasksHidden = PanelFilter.decode(device.get(KEY_TASKS_HIDDEN)),
                 timeHidden = PanelFilter.decode(device.get(KEY_TIME_HIDDEN)),
+                calHidden = PanelFilter.decode(device.get(DeviceKeys.CAL_HIDDEN)),
                 main = MainTab.CALENDAR,
                 timePeriod = TimePeriods.decode(device.get(KEY_TIME_PERIOD)),
                 tasksFilter = Facets.decode(device.get(KEY_TASKS_FILTER)),
@@ -456,8 +459,15 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** The calendar filter's Wissen: every calendar of [calendarIds] and every project shown again. */
-    fun resetCalendarFilter(calendarIds: List<String>) {
-        updateSettings { s -> PanelFilter.calendarReset(s, calendarIds) }
+    fun resetCalendarFilter() {
+        setCalHidden(emptySet())
+        updateSettings { s -> PanelFilter.calendarReset(s) }
+    }
+
+    /** The calendar's own filter of calendars (this device, #171). */
+    fun setCalHidden(ids: Set<String>) {
+        _view.value = _view.value.copy(calHidden = ids)
+        viewModelScope.launch { device.set(DeviceKeys.CAL_HIDDEN, PanelFilter.encode(ids)) }
     }
 
     /** A tab of the bottom bar; the Tijd tab loads its period when it shows ([loadTimeBoard]). */
@@ -736,7 +746,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
             if (main) {
                 container.signOutMain()
                 // The filters named projects of the account that left.
-                _view.value = _view.value.copy(tasksHidden = emptySet(), timeHidden = emptySet(), tasksFilter = emptyMap(), timeFilter = emptyMap())
+                _view.value = _view.value.copy(tasksHidden = emptySet(), timeHidden = emptySet(), calHidden = emptySet(), tasksFilter = emptyMap(), timeFilter = emptyMap())
             } else {
                 accounts.disconnect(service, acct ?: Accounts.defaultAcct(service))
                 reload(fresh = true)

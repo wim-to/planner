@@ -66,6 +66,7 @@ export function useVisibleData() {
     const tasksMap = useStore((s) => s.tasks);
     const settings = useStore((s) => s.settings);
     const calOn = useStore((s) => s.calOn);
+    const calHidden = useStore((s) => s.device.calHidden);
     const planning = useStore((s) => s.planning);
     const loadedRange = useStore((s) =>
         s.accounts.google.connected ? s.loadedRange : undefined,
@@ -74,6 +75,7 @@ export function useVisibleData() {
         const hiddenProjects = new Set(
             settings.projects.filter((p) => p.hidden).map((p) => p.id),
         );
+        const out = new Set(calHidden || []);
         const tasks = Object.values(tasksMap)
             .flatMap((v) => v.list)
             .filter((t) => !hiddenProjects.has(t.projectId));
@@ -81,7 +83,10 @@ export function useVisibleData() {
         const unique = tasks.filter((t) => !seen.has(t.key) && seen.add(t.key));
         return {
             events: events.filter(
-                (e) => calOn(e.calId) && e.status !== "cancelled",
+                (e) =>
+                    calOn(e.calId) &&
+                    !out.has(e.calId) &&
+                    e.status !== "cancelled",
             ),
             tasks: unique,
             meetings: planning.meetings,
@@ -89,8 +94,8 @@ export function useVisibleData() {
             loadedRange,
             projects: settings.projects,
         };
-        // calOn reads settings.cal
-    }, [events, tasksMap, settings, calOn, planning, loadedRange]);
+        // calOn reads settings.cal; calHidden is the filter of this device (#171).
+    }, [events, tasksMap, settings, calOn, calHidden, planning, loadedRange]);
 }
 
 export function useColors() {

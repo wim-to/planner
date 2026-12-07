@@ -47,13 +47,32 @@ object PanelFilter {
     fun timeChanged(hidden: Set<String>, filter: Map<String, List<String>>, period: TimePeriod = TimePeriod()): Boolean =
         hidden.isNotEmpty() || Facets.on(filter) || TimePeriods.changed(period)
 
-    /** Whether the calendar filter leaves out a calendar of [calendarIds] or a project. */
-    fun calendarChanged(settings: PlannerSettings, calendarIds: List<String>): Boolean =
-        calendarIds.any { settings.cal[it]?.on == false } || settings.projects.any { it.hidden }
+    /**
+     * The calendars the calendar's filter offers (Wim, 2026-12-07, #171): only the ones switched
+     * on in Settings › Agenda's. What is off there is not part of Planner and has no filter row.
+     */
+    fun <T> filterCalendars(calendars: List<T>, settings: PlannerSettings, id: (T) -> String): List<T> =
+        calendars.filter { settings.cal[id(it)]?.on != false }
 
-    /** The calendar filter back at its start: every calendar of [calendarIds] and every project shown. */
-    fun calendarReset(settings: PlannerSettings, calendarIds: List<String>): PlannerSettings = settings.copy(
-        cal = settings.cal + calendarIds.mapNotNull { id -> settings.cal[id]?.takeIf { !it.on }?.let { id to it.copy(on = true) } },
+    /**
+     * Whether the calendar filter leaves out a calendar of [calendarIds] ([hidden]: this device's
+     * own filter, see [DeviceKeys.CAL_HIDDEN]) or a project.
+     */
+    fun calendarChanged(settings: PlannerSettings, calendarIds: List<String>, hidden: Set<String>): Boolean =
+        calendarIds.any { it in hidden && settings.cal[it]?.on != false } || settings.projects.any { it.hidden }
+
+    /** The calendar filter back at its start: every project shown (the calendars: an empty [DeviceKeys.CAL_HIDDEN]). */
+    fun calendarReset(settings: PlannerSettings): PlannerSettings = settings.copy(
         projects = settings.projects.map { if (it.hidden) it.copy(hidden = false) else it },
     )
+
+    /** Whether the calendar shows an event of [calendarId]: on in Settings and not left out by the filter; the slot calendar always. */
+    fun calendarShown(settings: PlannerSettings, hidden: Set<String>, calendarId: String): Boolean =
+        calendarId == settings.slotCal || (settings.cal[calendarId]?.on != false && calendarId !in hidden)
+
+    /** [settings] as the calendar views see them: the calendars left out by the filter count as off. */
+    fun calendarView(settings: PlannerSettings, hidden: Set<String>): PlannerSettings =
+        if (hidden.isEmpty()) settings else settings.copy(
+            cal = settings.cal + hidden.filter { it != settings.slotCal }.map { id -> id to (settings.cal[id] ?: to.wim.planner.data.model.CalendarPref()).copy(on = false) },
+        )
 }

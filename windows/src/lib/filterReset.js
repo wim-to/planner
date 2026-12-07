@@ -47,24 +47,38 @@ export function resetPatch(tab, period = null) {
           };
 }
 
-/** Whether the calendar filter leaves out one of `calendarIds` or a project. */
-export function calendarChanged(settings, calendarIds) {
+/**
+ * The calendars the calendar's filter offers (Wim, 2026-12-07, #171): only the ones switched on
+ * in Settings › Agenda's. What is off there is not part of Planner and has no filter row.
+ */
+export function filterCalendars(calendars, settings) {
+    return calendars.filter((c) => settings.cal?.[c.id]?.on !== false);
+}
+
+/**
+ * Whether the calendar filter leaves out one of `calendarIds` (`hidden`: this device's own
+ * filter, `device.calHidden`) or a project.
+ */
+export function calendarChanged(settings, calendarIds, hidden = []) {
+    const out = new Set(hidden);
     return (
-        calendarIds.some((id) => settings.cal?.[id]?.on === false) ||
-        (settings.projects || []).some((p) => p.hidden)
+        calendarIds.some(
+            (id) => out.has(id) && settings.cal?.[id]?.on !== false,
+        ) || (settings.projects || []).some((p) => p.hidden)
     );
 }
 
-/** The settings with every calendar of `calendarIds` and every project shown again (colours kept). */
-export function calendarReset(settings, calendarIds) {
-    const cal = { ...settings.cal };
-    for (const id of calendarIds)
-        if (cal[id]?.on === false) cal[id] = { ...cal[id], on: true };
+/** The settings with every project shown again; the calendars: an empty `device.calHidden`. */
+export function calendarReset(settings) {
     return {
         ...settings,
-        cal,
         projects: (settings.projects || []).map((p) =>
             p.hidden ? { ...p, hidden: false } : p,
         ),
     };
+}
+
+/** Whether the calendar shows a calendar: on in Settings and not left out by this device's filter. */
+export function calendarShown(settings, hidden, id) {
+    return settings.cal?.[id]?.on !== false && !(hidden || []).includes(id);
 }
