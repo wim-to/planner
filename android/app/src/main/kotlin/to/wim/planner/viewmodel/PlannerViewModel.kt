@@ -220,6 +220,8 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     val calendarOpen: StateFlow<CalendarOpen?> = _calendarOpen.asStateFlow()
 
     private var pollJob: Job? = null
+    /** The app is in front ([setForeground]); the clock above only ticks then. */
+    private val inFront = MutableStateFlow(false)
     private var pausedAt: Long? = null
     private var refreshJob: Job? = null
     private val refreshCount = RefreshShown()
@@ -290,6 +292,9 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             var zoneId = zone.id
             while (isActive) {
+                // Only while the app is in front: in the background nothing shows this clock, and
+                // ticking every second there with a running timer kept the phone busy all day.
+                inFront.first { it }
                 // Travelling: all-day events follow the new time zone at once (ClockReceiver does the rest).
                 if (zone.id != zoneId) {
                     zoneId = zone.id
@@ -306,6 +311,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     /** Poll every 60 s while the app is in front (spec section 3 and 5). */
     fun setForeground(foreground: Boolean) {
         container.foreground = foreground
+        inFront.value = foreground
         pollJob?.cancel()
         if (!foreground) {
             pausedAt = System.currentTimeMillis()

@@ -4,6 +4,7 @@ import androidx.compose.ui.graphics.toArgb
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import to.wim.planner.PlannerApp
 import to.wim.planner.R
@@ -35,10 +36,15 @@ object Background {
             // Never on the empty state of a process that has not read its saved copy yet: that
             // would clear the reminders and draw the widgets from nothing.
             app.ensureStarted()
-            combine(app.repository.state, app.repository.settings) { s, set -> s.data to set }.collectLatest {
-                delay(1000)
-                update(app)
-            }
+            combine(app.repository.state, app.repository.settings) { s, set -> s.data to set }
+                // The loading and error flags change the state too, twice or more per refresh,
+                // with nothing new to show: only a change of the data or the settings redraws
+                // every widget, reschedules the reminders and builds the watch's snapshot.
+                .distinctUntilChanged()
+                .collectLatest {
+                    delay(1000)
+                    update(app)
+                }
         }
     }
 

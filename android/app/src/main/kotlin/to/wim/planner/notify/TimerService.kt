@@ -1,13 +1,16 @@
 package to.wim.planner.notify
 
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.launch
@@ -18,12 +21,16 @@ import to.wim.planner.widget.Widgets
 /**
  * Keeps the running-timer notification as a foreground service, as Time Tracker does: the whole
  * notification in the project's colour and the elapsed time redrawn every second. It shows what
- * [Notifications.timer] holds and stops when that is cleared.
+ * [Notifications.timer] holds and stops when that is cleared. With the screen off nobody sees the
+ * notification, so it is not redrawn then: the ticking stops and starts again when the screen
+ * comes on, so a timer that runs all day doesn't keep the phone busy every second.
  */
 class TimerService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     /** The elapsed time at the last tick, to see the timer pass its first hour. */
     private var lastElapsed: Long? = null
+    /** Stops and restarts the ticking as the screen goes off and on; registered while the service runs. */
+    private var screen: BroadcastReceiver? = null
     private val ticker = object : Runnable {
         override fun run() {
             val spec = Notifications.timer
@@ -31,6 +38,8 @@ class TimerService : Service() {
                 stopSelf()
                 return
             }
+            // Screen off: wait for it to come on ([screen] starts the ticking again).
+            if (getSystemService(PowerManager::class.java)?.isInteractive == false) return
             Notifications.post(this@TimerService, Notifications.TIMER_ID, Notifications.timerNotification(this@TimerService, spec, ticking = true))
             // The timer widget writes the hour itself only once it is reached: redraw it then.
             val elapsed = System.currentTimeMillis() - spec.start
@@ -73,13 +82,33 @@ class TimerService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        listenToScreen()
         handler.removeCallbacks(ticker)
         handler.postDelayed(ticker, 1000L)
         return START_NOT_STICKY
     }
 
+    private fun listenToScreen() {
+        if (screen != null) return
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                handler.removeCallbacks(ticker)
+                // Screen on: the right time at once, then every second again.
+                if (intent.action == Intent.ACTION_SCREEN_ON) handler.post(ticker)
+            }
+        }
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_SCREEN_OFF)
+        }
+        ContextCompat.registerReceiver(this, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        screen = receiver
+    }
+
     override fun onDestroy() {
         handler.removeCallbacks(ticker)
+        screen?.let { runCatching { unregisterReceiver(it) } }
+        screen = null
         super.onDestroy()
     }
 
