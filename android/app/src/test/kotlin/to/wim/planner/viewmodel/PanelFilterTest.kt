@@ -59,16 +59,48 @@ class PanelFilterTest {
         assertEquals(true, PanelFilter.timeChanged(emptySet(), emptyMap(), custom))
     }
 
+    private val cs = to.wim.planner.data.model.PlannerSettings(
+        cal = mapOf("off" to to.wim.planner.data.model.CalendarPref(on = false, color = "#fff"), "b" to to.wim.planner.data.model.CalendarPref()),
+        slotCal = "slot",
+        projects = listOf(to.wim.planner.data.model.Project("p", "P", "#000", hidden = true)),
+    )
+
     @Test
-    fun `the calendar filter's Wissen shows every calendar and project again`() {
-        val s = to.wim.planner.data.model.PlannerSettings(
-            cal = mapOf("a" to to.wim.planner.data.model.CalendarPref(on = false, color = "#fff"), "b" to to.wim.planner.data.model.CalendarPref()),
-            projects = listOf(to.wim.planner.data.model.Project("p", "P", "#000", hidden = true)),
-        )
-        assertEquals(true, PanelFilter.calendarChanged(s, listOf("a", "b")))
-        val r = PanelFilter.calendarReset(s, listOf("a", "b"))
-        assertEquals(false, PanelFilter.calendarChanged(r, listOf("a", "b")))
-        assertEquals("#fff", r.cal["a"]?.color)
+    fun `the calendar filter's Wissen shows every project again and keeps Settings`() {
+        assertEquals(true, PanelFilter.calendarChanged(cs, listOf("off", "b"), emptySet()))
+        val r = PanelFilter.calendarReset(cs)
+        assertEquals(false, PanelFilter.calendarChanged(r, listOf("off", "b"), emptySet()))
+        // A calendar off in Settings stays off: Wissen only clears the filter.
+        assertEquals(false, r.cal["off"]?.on)
+        assertEquals("#fff", r.cal["off"]?.color)
         assertEquals(false, r.projects.single().hidden)
+    }
+
+    @Test
+    fun `a calendar off in Settings is no filter row and lights no filter mark`() {
+        val noProjects = cs.copy(projects = emptyList())
+        assertEquals(listOf("b", "new"), PanelFilter.filterCalendars(listOf("off", "b", "new"), noProjects) { it })
+        assertEquals(false, PanelFilter.calendarChanged(noProjects, listOf("off", "b"), emptySet()))
+        // Left out by the filter of an earlier time it was on: still no mark.
+        assertEquals(false, PanelFilter.calendarChanged(noProjects, listOf("off", "b"), setOf("off")))
+        assertEquals(true, PanelFilter.calendarChanged(noProjects, listOf("off", "b"), setOf("b")))
+    }
+
+    @Test
+    fun `the filter hides a calendar on this device without touching Settings`() {
+        assertEquals(true, PanelFilter.calendarShown(cs, emptySet(), "b"))
+        assertEquals(false, PanelFilter.calendarShown(cs, setOf("b"), "b"))
+        assertEquals(false, PanelFilter.calendarShown(cs, emptySet(), "off"))
+        // The slot calendar always shows, as before.
+        assertEquals(true, PanelFilter.calendarShown(cs, setOf("slot"), "slot"))
+        val view = PanelFilter.calendarView(cs, setOf("b", "slot"))
+        assertEquals(false, view.cal["b"]?.on)
+        assertEquals(null, view.cal["slot"])
+        assertEquals(cs, PanelFilter.calendarView(cs, emptySet()))
+    }
+
+    @Test
+    fun `the calendar filter is tied to the account`() {
+        assertEquals(true, DeviceKeys.accountBound(DeviceKeys.CAL_HIDDEN))
     }
 }

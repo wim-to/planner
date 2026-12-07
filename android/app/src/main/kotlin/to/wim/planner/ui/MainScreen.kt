@@ -277,6 +277,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     val res = LocalResources.current
     val settings by vm.settings.collectAsState()
     val state by vm.state.collectAsState()
+    val refreshShown by vm.refreshShown.collectAsState()
     val view by vm.view.collectAsState()
     // The minute, not the running timer's seconds: only the timer's own clock redraws every second.
     val now by vm.minute.collectAsState()
@@ -289,7 +290,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     val calendarOpen by vm.calendarOpen.collectAsState()
     val context = LocalContext.current
     val zone = ZoneId.systemDefault()
-    val model = remember(state, settings, now, zone) { CalendarModel(state, settings, now, zone) }
+    val model = remember(state, settings, now, zone, view.calHidden) { CalendarModel(state, settings, now, zone, view.calHidden) }
     val days = CalendarRange.days(view.view, view.anchor, settings.weekStart, view.scheduleWeeks)
     val today = Dates.dayOf(now, zone)
     val scope = rememberCoroutineScope()
@@ -538,7 +539,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                     actions = {
                         // A phone has a menu button for the view; the filter keeps its own icon (Wim, 2026-12-03).
                         if (wide) ViewSwitch(view.view, vm::setView, Modifier.padding(end = 8.dp)) else ViewButton(view.view, vm::setView)
-                        CalendarFilterButton(state.data.calendars, settings) { panelFilter = 2 }
+                        CalendarFilterButton(state.data.calendars, settings, view.calHidden) { panelFilter = 2 }
                         if (offline || waiting > 0) OfflineIndicator(offline, waiting, state.data.onlineAt ?: state.data.updatedAt, vm::pullToRefresh)
                         IconButton(onClick = vm::today) { Icon(Icons.Rounded.Today, stringResource(R.string.today)) }
                         // On a phone a sideways swipe on the calendar goes to the previous or next period.
@@ -570,7 +571,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                         )
                     }
                     Errors(model, onSignIn, onRetry = vm::pullToRefresh)
-                    RefreshBox(isRefreshing = state.loading && !state.initial, onRefresh = vm::pullToRefresh, modifier = Modifier.weight(1f)) {
+                    RefreshBox(isRefreshing = refreshShown && !state.initial, onRefresh = vm::pullToRefresh, modifier = Modifier.weight(1f)) {
                         when (view.view) {
                             CalView.MONTH -> PeriodSwipe(enabled = !drag.dragging, onStep = vm::step, modifier = Modifier.fillMaxSize()) {
                                 MonthView(days, view.anchor, model, drag, onOpenDay = vm::openDay, modifier = Modifier.fillMaxSize())
@@ -618,7 +619,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             // The Taken tab: the task list over the whole screen, with its own filter (top bar) and new task ("+").
             val tasksTab: @Composable (Modifier) -> Unit = { mod ->
                 Column(mod) {
-                    RefreshBox(isRefreshing = state.loading && !state.initial, onRefresh = vm::pullToRefresh, modifier = Modifier.weight(1f)) {
+                    RefreshBox(isRefreshing = refreshShown && !state.initial, onRefresh = vm::pullToRefresh, modifier = Modifier.weight(1f)) {
                         TasksPanel(
                             model, drag, openTask, play, onSetup = { showSettings = true }, onRetry = vm::reload,
                             filter = view.tasksPanelFilter, group = view.tasksGroup,
@@ -641,8 +642,8 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 Column(mod) {
                     val board by vm.timeBoard.collectAsState()
                     RefreshBox(
-                        isRefreshing = board.loading && board.entries.isNotEmpty(),
-                        onRefresh = { vm.pullToRefresh(); vm.loadTimeBoard(force = true) },
+                        isRefreshing = refreshShown,
+                        onRefresh = { vm.pullToRefresh(); vm.loadTimeBoard(force = true, pulled = true) },
                         modifier = Modifier.weight(1f),
                     ) {
                         TimeBoard(model, vm, view, onOpenEntry = openEntry, onSetup = { showSettings = true }, modifier = Modifier.fillMaxHeight().readableWidth())
@@ -858,7 +859,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             )
         }
         if (tab == 2) {
-            CalendarFilterSheet(state.data.calendars, settings, vm, onDismiss = { panelFilter = null })
+            CalendarFilterSheet(state.data.calendars, settings, view.calHidden, vm, onDismiss = { panelFilter = null })
         } else if (tab == 1) {
             // Tijd lists the projects that record time (a Notion time database or Toggl Track).
             val board by vm.timeBoard.collectAsState()
@@ -1006,14 +1007,11 @@ private fun ViewButton(current: CalView, onChoose: (CalView) -> Unit) {
     }
 }
 
-/** True while the calendar leaves calendars or projects out. */
-private fun calendarFilterActive(calendars: List<to.wim.planner.data.model.CalendarInfo>, settings: to.wim.planner.data.model.PlannerSettings): Boolean =
-    calendars.any { c -> settings.cal[c.id]?.on == false } || settings.projects.any { it.hidden }
 
 /** Which calendars and projects the calendar shows, with a dot while some are hidden (as Taken's and Tijd's filter). */
 @Composable
-private fun CalendarFilterButton(calendars: List<to.wim.planner.data.model.CalendarInfo>, settings: to.wim.planner.data.model.PlannerSettings, onClick: () -> Unit) {
-    val active = calendarFilterActive(calendars, settings)
+private fun CalendarFilterButton(calendars: List<to.wim.planner.data.model.CalendarInfo>, settings: to.wim.planner.data.model.PlannerSettings, hidden: Set<String>, onClick: () -> Unit) {
+    val active = PanelFilter.calendarChanged(settings, calendars.map { it.id }, hidden)
     val label = stringResource(R.string.filter_calendar)
     val activeLabel = stringResource(R.string.filter_active)
     IconButton(onClick = onClick) {
@@ -1023,23 +1021,27 @@ private fun CalendarFilterButton(calendars: List<to.wim.planner.data.model.Calen
     }
 }
 
-/** The calendar's filter: its calendars and projects, each on or off (synced, as before in the menu). */
+/**
+ * The calendar's filter: the calendars switched on in Settings (this device's own choice, #171)
+ * and the projects (synced, as before in the menu).
+ */
 @Composable
-private fun CalendarFilterSheet(calendars: List<to.wim.planner.data.model.CalendarInfo>, settings: to.wim.planner.data.model.PlannerSettings, vm: PlannerViewModel, onDismiss: () -> Unit) {
+private fun CalendarFilterSheet(all: List<to.wim.planner.data.model.CalendarInfo>, settings: to.wim.planner.data.model.PlannerSettings, hidden: Set<String>, vm: PlannerViewModel, onDismiss: () -> Unit) {
+    val calendars = PanelFilter.filterCalendars(all, settings) { it.id }
     InputSheet(
         title = stringResource(R.string.filter_calendar),
         onDismiss = onDismiss,
         primary = PanelAction(stringResource(R.string.action_done), onClick = onDismiss),
         // Every calendar and project shown again, only while one is left out (Wim, 2026-12-05).
-        secondary = calendars.map { it.id }.let { ids -> PanelAction(stringResource(R.string.action_clear), enabled = PanelFilter.calendarChanged(settings, ids)) { vm.resetCalendarFilter(ids) } },
+        secondary = PanelAction(stringResource(R.string.action_clear), enabled = PanelFilter.calendarChanged(settings, calendars.map { it.id }, hidden)) { vm.resetCalendarFilter() },
     ) {
-        FilterSection(stringResource(R.string.settings_calendars), list = true) {
+        if (calendars.isNotEmpty()) FilterSection(stringResource(R.string.settings_calendars), list = true) {
             calendars.forEach { c ->
                 val pref = settings.cal[c.id] ?: CalendarPref()
                 CheckRow(
                     title = c.name,
-                    checked = pref.on,
-                    onChange = { on -> vm.updateSettings { s -> s.copy(cal = s.cal + (c.id to pref.copy(on = on))) } },
+                    checked = c.id !in hidden,
+                    onChange = { on -> vm.setCalHidden(PanelFilter.toggle(hidden, c.id, on)) },
                     color = hexColor(pref.color ?: c.color),
                     padding = PaddingValues(),
                 )

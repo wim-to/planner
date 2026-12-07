@@ -295,10 +295,11 @@ working with it) or `a` + 10 lowercase letters/digits given by the server (KV ke
 Which account a thing uses: sources, time databases and Toggl settings carry an optional `acct`
 (section 3 above); without one they use account `"0"` (or, when that is gone, nothing: the source
 shows its load error). Google calendars need no setting: each account's `calendarList` is loaded
-and a calendar uses the first account that lists it (the main account first, then the extra
-accounts in their order). Its colour comes from the account that owns it (its primary calendar,
-else an `owner` listing, else that first account), since Google keeps a colour per account and the
-owner's is the one people change (2026-12-05). Windows/web load the calendar list on every refresh,
+and a calendar belongs to the account that owns it (its primary calendar, else an `owner`
+listing; Wim, 2026-12-07, #172), else to the first account that lists it (the main account first,
+then the extra accounts in their order). It shows under that account in Settings and the calendar
+lists, and is read and written with it; its colour, access and name are that listing's, since
+Google keeps a colour per account and the owner's is the one people change (2026-12-05). Windows/web load the calendar list on every refresh,
 as Android, so a colour or name changed in Google shows without a restart. A colour changed in
 Planner (Settings, Agenda's) is written to Google (Wim, 2026-12-05): `PATCH
 users/me/calendarList/<id>?colorRgbFormat=true` with `backgroundColor` and a black or white
@@ -510,7 +511,11 @@ running entries as stopped (Toggl stops them itself).
   project colour bar + name, deadline, and a drag handle (shown on hover or focus on a PC, always
   on touch screens). Filter "Agenda" (calendars + projects; named "Tonen" until 2026-12-03, no help text) sits in the calendar's toolbar
   next to the view switch with a dot while something is hidden (also on an Android phone, next to the view button; Wim, 2026-12-03); it filters the calendar only (Wim,
-  2026-12-02). Taken and Tijd each have their own filter button at the end of their tab row: a
+  2026-12-02). Its calendars are only the ones switched on in Settings › Agenda's, and hiding one
+  there is this device's own choice (Windows/web `device.calHidden`, Android `cal_hidden`; Wim,
+  2026-12-07, #171): the switch in Settings decides which calendars are in Planner at all (synced,
+  `cal.<id>.on`), the filter only hides one for a while on this device. Its Wissen clears the
+  filter and never switches a calendar on in Settings. The projects in it stay the synced `hidden`. Taken and Tijd each have their own filter button at the end of their tab row: a
   checkbox per project, kept on this device only (not synced), with a dot while a project is left
   out. Next to it Taken has a "Nieuwe taak" button and Tijd a "Timer starten" button.
   The filter panels of Taken and Tijd also filter on what the service tells (Wim, 2026-12-03, kept
@@ -906,6 +911,9 @@ running entries as stopped (Toggl stops them itself).
     app instead (a notification can't ask for text). The notification has the project's colour,
     and follows a timer started, changed or stopped on Windows or the website within seconds
     (push, section 5).
+  - Android keeps each kind in its own bundle (Wim, 2026-12-07, #175): events, birthdays, tasks
+    (planning and deadline) and the long-running timer each have their own group and summary, so
+    the shade never stacks events and tasks together (`notify/NotifyGroups.kt`).
   - Tapping a notification opens the event/task panel. Notifications are scheduled from the
     cached data and rescheduled after every refresh (Android: a periodic background refresh,
     ~30 min, plus on boot; exact alarms where allowed, else inexact). Settings are in the synced

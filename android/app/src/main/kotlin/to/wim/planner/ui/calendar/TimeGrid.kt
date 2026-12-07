@@ -23,6 +23,7 @@ import kotlinx.coroutines.launch
 import to.wim.planner.ui.theme.rememberReducedMotion
 import to.wim.planner.data.model.BlockMenu
 import to.wim.planner.viewmodel.CalendarRange
+import to.wim.planner.viewmodel.PanelFilter
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -119,10 +120,20 @@ import java.time.ZoneId
 import kotlin.math.roundToInt
 
 /** Everything the calendar draws. */
-data class CalendarModel(val state: PlannerState, val settings: PlannerSettings, val now: Long, val zone: ZoneId) {
+data class CalendarModel(
+    val state: PlannerState,
+    val settings: PlannerSettings,
+    val now: Long,
+    val zone: ZoneId,
+    /** Calendars the calendar's own filter leaves out on this device (#171). */
+    val calHidden: Set<String> = emptySet(),
+) {
     val data get() = state.data
 
-    fun visible(e: CalEvent) = (settings.cal[e.calendarId]?.on != false || e.calendarId == settings.slotCal) && !e.declined
+    /** [settings] as the calendar views see them, with the filter's calendars off. */
+    val viewSettings: PlannerSettings by lazy { PanelFilter.calendarView(settings, calHidden) }
+
+    fun visible(e: CalEvent) = PanelFilter.calendarShown(settings, calHidden, e.calendarId) && !e.declined
 
     fun isSlot(e: CalEvent) = e.calendarId == settings.slotCal
 

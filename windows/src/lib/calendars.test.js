@@ -44,9 +44,25 @@ test('a calendar in several accounts takes its colour from the account that owns
     merged.map((c) => [c.id, c.acct, c.color]),
     [
       ['ik@x.be', 'main', '#111111'],
-      ['thuis@x.be', 'main', '#333333'],
+      ['thuis@x.be', 'a0123456789', '#333333'],
     ],
   );
+});
+
+test('a calendar shared with several accounts goes with its owner, in its first place', () => {
+  const merged = mergeAccountCalendars([
+    { acct: 'main', calendars: [{ id: 'ik@x.be', primary: true, accessRole: 'owner' }, { id: 'team@x.be', accessRole: 'reader', color: '#555555' }] },
+    { acct: 'a0123456789', calendars: [{ id: 'werk@y.be', primary: true, accessRole: 'owner' }, { id: 'team@x.be', accessRole: 'owner' }] },
+  ]);
+  assert.deepEqual(merged.map((c) => c.id), ['ik@x.be', 'team@x.be', 'werk@y.be']);
+  const team = merged.find((c) => c.id === 'team@x.be');
+  assert.equal(team.acct, 'a0123456789');
+  assert.equal(team.accessRole, 'owner');
+  assert.equal(team.color, '#555555');
+  assert.deepEqual(calendarsByAccount(merged, [{ acct: 'main', main: true }, { acct: 'a0123456789' }]).map((g) => [g.acct, g.calendars.map((c) => c.id)]), [
+    ['main', ['ik@x.be']],
+    ['a0123456789', ['team@x.be', 'werk@y.be']],
+  ]);
 });
 
 test('several Google accounts: a calendar goes with the first account that lists it, main first', () => {

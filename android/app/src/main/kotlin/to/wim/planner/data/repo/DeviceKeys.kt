@@ -9,6 +9,8 @@ package to.wim.planner.data.repo
 object DeviceKeys {
     const val TASKS_HIDDEN = "tasks_hidden"
     const val TIME_HIDDEN = "time_hidden"
+    /** Calendars the calendar's filter leaves out on this device (Wim, 2026-12-07, #171). */
+    const val CAL_HIDDEN = "cal_hidden"
     const val TASKS_FILTER = "tasks_filter"
     const val TASKS_DATES = "tasks_dates"
     /** Taken's Niet ingepland / Alle toggle: "unplanned" or "all" (a view choice, not tied to an account). */
@@ -26,7 +28,7 @@ object DeviceKeys {
     /** Set while a sign-out of the main account runs, so a start after an interruption finishes it. */
     const val SIGNING_OUT = "signing_out"
 
-    private val exact = setOf(TASKS_HIDDEN, TIME_HIDDEN, TASKS_FILTER, TIME_FILTER, LAST_PROJECT, CALENDAR_WATCH, SERVICE_HOOKS)
+    private val exact = setOf(TASKS_HIDDEN, TIME_HIDDEN, CAL_HIDDEN, TASKS_FILTER, TIME_FILTER, LAST_PROJECT, CALENDAR_WATCH, SERVICE_HOOKS)
 
     fun accountBound(key: String): Boolean = key in exact || key.startsWith(OPDRACHT)
 }

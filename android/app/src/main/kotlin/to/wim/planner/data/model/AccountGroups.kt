@@ -10,20 +10,24 @@ object AccountGroups {
     const val MAIN = "main"
 
     /**
-     * Each Google account's calendarList, the main account first: a calendar belongs to the first
-     * account that lists it (and is read and written with that account), in that order.
+     * Each Google account's calendarList, the main account first, in the order a calendar first
+     * shows up. A calendar in several accounts belongs to the account that owns it (its primary
+     * calendar, else an `owner` listing; Wim, 2026-12-07, #172): it shows under that account in
+     * Settings and is read and written with it. Owned by none of them, it belongs to the first
+     * account that lists it.
      */
     fun mergeCalendars(lists: List<Pair<String, List<CalendarInfo>>>): List<CalendarInfo> {
-        val seen = HashSet<String>()
-        val all = lists.flatMap { (_, calendars) -> calendars }
-        return lists.flatMap { (acct, calendars) -> calendars.filter { seen.add(it.id) }.map { it.copy(acct = acct) } }.map { c ->
-            // A calendar in several accounts: Google keeps its colour per account; the owner's is the one people change.
-            val colorFrom = all.filter { it.id == c.id }.minByOrNull(::colorRank)
-            if (colorFrom != null && colorFrom.color != null) c.copy(color = colorFrom.color) else c
+        val all = lists.flatMap { (acct, calendars) -> calendars.map { it.copy(acct = acct) } }
+        val order = all.map { it.id }.distinct()
+        return order.map { id ->
+            // minBy keeps the first of equal ranks: the main account first.
+            val listings = all.filter { it.id == id }
+            val best = listings.minBy(::colorRank)
+            if (best.color != null) best else best.copy(color = listings.firstNotNullOfOrNull { it.color })
         }
     }
 
-    /** Which listing of a calendar gives its colour: its own account's (primary), then an owner's, then the first. */
+    /** Which listing of a calendar counts (account, access, colour): its own account's (primary), then an owner's, then the first. */
     private fun colorRank(c: CalendarInfo) = when {
         c.primary -> 0
         c.accessRole == "owner" -> 1

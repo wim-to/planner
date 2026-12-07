@@ -51,6 +51,7 @@ import { closeTopLayer } from "./lib/layers.js";
 import { arrowsMoveCalendar } from "./lib/uiHelpers.js";
 import { isDragging } from "./dnd.js";
 import { MAX_BYTES, findLink, isIcsName } from "./lib/calendarImport.js";
+import { calendarChanged } from "./lib/filterReset.js";
 
 function useTheme() {
     const theme = useStore((s) => s.settings.theme);
@@ -460,8 +461,11 @@ function CalendarHead() {
     // A dot on "Agenda" when a calendar or project is hidden.
     const filtered = useStore(
         (s) =>
-            s.calendars.some((c) => !s.calOn(c.id)) ||
-            s.settings.projects.some((p) => p.hidden),
+            calendarChanged(
+                s.settings,
+                s.calendars.map((c) => c.id),
+                s.device.calHidden,
+            ),
     );
     const loading = useStore((s) => s.loadingEvents);
     return (

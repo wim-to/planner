@@ -72,8 +72,10 @@ object Notifications {
             ReminderKind.LONG_RUNNING -> R.drawable.ic_notify_timer
             else -> R.drawable.ic_notify_task
         }
+        val group = NotifyGroups.of(r.kind)
         val n = NotificationCompat.Builder(ctx, channel)
             .setSmallIcon(icon)
+            .setGroup(group.key)
             .setContentTitle(r.title.ifBlank { ctx.getString(R.string.no_title) })
             .setContentText(text)
             .setWhen(r.whenMs)
@@ -83,6 +85,23 @@ object Notifications {
             .setAutoCancel(true)
             .build()
         post(ctx, r.id.hashCode(), n)
+        // The kind's own bundle (#175): without a summary Android stacks every kind together.
+        val label = when (group) {
+            NotifyGroups.Group.EVENTS -> R.string.channel_events
+            NotifyGroups.Group.BIRTHDAYS -> R.string.calendar_birthdays
+            NotifyGroups.Group.TASKS -> R.string.channel_tasks
+            NotifyGroups.Group.TIMER -> R.string.channel_timer_alert
+        }
+        val summary = NotificationCompat.Builder(ctx, channel)
+            .setSmallIcon(icon)
+            .setContentTitle(ctx.getString(label))
+            .setGroup(group.key)
+            .setGroupSummary(true)
+            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+            .setSilent(true)
+            .setAutoCancel(true)
+            .build()
+        post(ctx, group.summaryId, summary)
     }
 
     /** What the running-timer notification shows. */
