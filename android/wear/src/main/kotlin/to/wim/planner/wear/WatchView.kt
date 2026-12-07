@@ -106,9 +106,15 @@ object WatchView {
     /** The colour the phone gives what has none of its own (Common.kt hexColor). */
     const val FALLBACK = 0xFF039BE5.toInt()
 
-    /** The date complication's patterns (SimpleDateFormat, drawn by the watch face in the watch's language): the day of the month, the short weekday, and both written out. */
+    /**
+     * The day and date complications' patterns (SimpleDateFormat, drawn by the watch face in the
+     * watch's language): the day of the month, the short month, the short weekday, the weekday with
+     * the day, and the date written out.
+     */
     const val DATE_DAY = "d"
+    const val DATE_MONTH = "MMM"
     const val DATE_WEEKDAY = "EEE"
+    const val DATE_DAY_AND_DATE = "EEE d"
     const val DATE_LONG = "EEEE d MMMM"
 
     /** "#rrggbb" to an ARGB int; [FALLBACK] when it isn't a colour, as on the phone. */

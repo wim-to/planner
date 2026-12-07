@@ -27,6 +27,8 @@
     <string name="more">Plus</string>
     <string name="tile_next">Prochain rendez-vous</string>
     <string name="complication_date">Date</string>
+    <string name="complication_day_of_week">Jour de la semaine</string>
+    <string name="complication_day_and_date">Jour et date</string>
     <string name="tile_tasks">Échéance aujourd’hui</string>
     <string name="channel_timer">Minuteur</string>
     <string name="group_late">En retard</string>

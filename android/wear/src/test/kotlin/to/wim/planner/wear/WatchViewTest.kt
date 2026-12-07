@@ -114,11 +114,17 @@ class WatchViewTest {
     }
 
     @Test
-    fun theDateComplicationShowsDayWeekdayAndTheDateWrittenOut() {
+    fun theDayAndDateComplicationsShowWhatGooglesDo() {
         val day = java.util.GregorianCalendar(2026, java.util.Calendar.DECEMBER, 7).time
-        fun f(p: String) = java.text.SimpleDateFormat(p, java.util.Locale.forLanguageTag("nl")).format(day)
+        fun f(p: String, lang: String = "nl") = java.text.SimpleDateFormat(p, java.util.Locale.forLanguageTag(lang)).format(day)
+        // Date: the month over the day of the month; long, written out.
         org.junit.Assert.assertEquals("7", f(WatchView.DATE_DAY))
-        org.junit.Assert.assertEquals("ma", f(WatchView.DATE_WEEKDAY))
+        org.junit.Assert.assertEquals("Dec", f(WatchView.DATE_MONTH, "en"))
         org.junit.Assert.assertEquals("maandag 7 december", f(WatchView.DATE_LONG))
+        // Day of week, and Day and date.
+        org.junit.Assert.assertEquals("ma", f(WatchView.DATE_WEEKDAY))
+        org.junit.Assert.assertEquals("Mon", f(WatchView.DATE_WEEKDAY, "en"))
+        org.junit.Assert.assertEquals("Mon 7", f(WatchView.DATE_DAY_AND_DATE, "en"))
+        org.junit.Assert.assertEquals("ma 7", f(WatchView.DATE_DAY_AND_DATE))
     }
 }

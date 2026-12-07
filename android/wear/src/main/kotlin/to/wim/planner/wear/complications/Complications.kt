@@ -15,6 +15,7 @@ import androidx.wear.watchface.complications.data.ShortTextComplicationData
 import androidx.wear.watchface.complications.data.TimeDifferenceComplicationText
 import androidx.wear.watchface.complications.data.TimeDifferenceStyle
 import androidx.wear.watchface.complications.data.TimeFormatComplicationText
+import androidx.wear.watchface.complications.data.TimeFormatStyle
 import androidx.wear.watchface.complications.datasource.ComplicationRequest
 import androidx.wear.watchface.complications.datasource.SuspendingComplicationDataSourceService
 import java.time.Instant
@@ -110,26 +111,45 @@ class TasksComplication : SuspendingComplicationDataSourceService() {
 }
 
 /**
- * Today's date, as Google Calendar's complication (Wim, 2026-12-07, #169): short, the day of the
- * month with the weekday as its title; long, the weekday and the date written out. The watch face
- * draws the text from the clock itself, so it turns over at midnight without an update.
+ * Today's date, built like the day and date complications Google puts on every Wear OS watch (its
+ * Calendar app's Date, Day of week and Day and date; Wim, 2026-12-07): short text only, no icon, so
+ * they fit the same slots as Google's. The watch face draws the text from its own clock, so they turn
+ * over at midnight without an update. A tap opens Planner's calendar. [short] and [title] are
+ * SimpleDateFormat patterns from [WatchView]; [upper] writes them in capitals as Google does.
  */
-class DateComplication : SuspendingComplicationDataSourceService() {
+abstract class DayComplication(
+    private val short: String,
+    private val title: String?,
+    private val upper: Boolean,
+    private val code: Int,
+) : SuspendingComplicationDataSourceService() {
     override suspend fun onComplicationRequest(request: ComplicationRequest): ComplicationData? = data(request.complicationType)
 
     override fun getPreviewData(type: ComplicationType): ComplicationData? = data(type)
 
-    private fun clock(pattern: String): ComplicationText = TimeFormatComplicationText.Builder(pattern).build()
+    private fun clock(pattern: String, caps: Boolean = false): ComplicationText = TimeFormatComplicationText.Builder(pattern)
+        .apply { if (caps) setStyle(TimeFormatStyle.UPPER_CASE) }.build()
 
     private fun data(type: ComplicationType): ComplicationData {
-        val tap = Surfaces.open(this, MainActivity.SCREEN_CALENDAR, code = 13)
+        val tap = Surfaces.open(this, MainActivity.SCREEN_CALENDAR, code = code)
+        // What a screen reader says: the whole date, whatever the slot shows.
         val description = clock(WatchView.DATE_LONG)
         return when (type) {
+            ComplicationType.SHORT_TEXT -> ShortTextComplicationData.Builder(clock(short, upper), description)
+                .apply { title?.let { setTitle(clock(it, upper)) } }.setTapAction(tap).build()
+            // Only Date had a long form before (#169); it stays so faces set up with it keep working.
             ComplicationType.LONG_TEXT -> LongTextComplicationData.Builder(description, description)
                 .setMonochromaticImage(image(R.drawable.ic_notify_event)).setTapAction(tap).build()
-            ComplicationType.SHORT_TEXT -> ShortTextComplicationData.Builder(clock(WatchView.DATE_DAY), description)
-                .setTitle(clock(WatchView.DATE_WEEKDAY)).setTapAction(tap).build()
             else -> NoDataComplicationData()
         }
     }
 }
+
+/** Date: the day of the month under the short month ("DEC" over "7"); long, the date written out. */
+class DateComplication : DayComplication(WatchView.DATE_DAY, WatchView.DATE_MONTH, upper = true, code = 13)
+
+/** Day of week: the short weekday ("MON"). */
+class DayOfWeekComplication : DayComplication(WatchView.DATE_WEEKDAY, null, upper = true, code = 14)
+
+/** Day and date: the short weekday and the day of the month ("Mon 7"). */
+class DayAndDateComplication : DayComplication(WatchView.DATE_DAY_AND_DATE, null, upper = false, code = 15)
