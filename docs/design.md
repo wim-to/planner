@@ -290,6 +290,9 @@ switch on Android 12+ (device-only, off by default).
   at the round edge (`SurfaceTransformation`), and plain text keeps 12% of the screen width free on
   each side, so nothing is cut off by the round screen. Tasks are buttons with their status circle in
   the project's colour.
+- A detail page (an appointment, a task) and an empty list (only a note such as "Niets gepland")
+  sit in the middle of the round screen when they fit, not right under the time; longer content
+  starts at the top and scrolls (Wim, 2026-12-07).
 - No question-word labels and no help text.
 - Tiles fit any round size: the Timer starten and Taken vandaag tiles show one button below 225dp
   and two from 225dp, sharing the space between title and edge button. Each tile has a picture in

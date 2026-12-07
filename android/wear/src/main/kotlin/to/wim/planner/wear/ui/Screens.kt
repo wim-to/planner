@@ -261,18 +261,23 @@ private fun TransformingLazyColumnItemScope.EventCard(item: WatchItem, extra: St
     }
 }
 
-/** A list screen with the time on top, the scroll indicator and, when given, an edge button. */
+/**
+ * A list screen with the time on top, the scroll indicator and, when given, an edge button.
+ * [centered]: content shorter than the round screen sits in its middle instead of right under the
+ * time (detail pages and empty lists); longer content still starts at the top and scrolls.
+ */
 @Composable
-private fun ListScreen(edge: (@Composable () -> Unit)? = null, content: TransformingLazyColumnScope.() -> Unit) {
+private fun ListScreen(edge: (@Composable () -> Unit)? = null, centered: Boolean = false, content: TransformingLazyColumnScope.() -> Unit) {
     val state = rememberTransformingLazyColumnState()
+    val arrangement = Arrangement.spacedBy(4.dp, if (centered) Alignment.CenterVertically else Alignment.Top)
     CompositionLocalProvider(LocalSpec provides rememberTransformationSpec()) {
         if (edge != null) {
             ScreenScaffold(scrollState = state, edgeButton = { edge() }) { padding ->
-                TransformingLazyColumn(state = state, contentPadding = padding, modifier = Modifier.fillMaxSize(), content = content)
+                TransformingLazyColumn(state = state, contentPadding = padding, verticalArrangement = arrangement, modifier = Modifier.fillMaxSize(), content = content)
             }
         } else {
             ScreenScaffold(scrollState = state) { padding ->
-                TransformingLazyColumn(state = state, contentPadding = padding, modifier = Modifier.fillMaxSize(), content = content)
+                TransformingLazyColumn(state = state, contentPadding = padding, verticalArrangement = arrangement, modifier = Modifier.fillMaxSize(), content = content)
             }
         }
     }
@@ -335,7 +340,7 @@ private fun where(item: WatchItem): String? = item.place ?: if (item.call) strin
 private fun CalendarPage(snapshot: WatchSnapshot?, notifications: NotificationsPrompt, open: (String) -> Unit) {
     val tasks = snapshot?.tasks.orEmpty().associateBy { it.id }
     val off = notifications.off.value
-    ListScreen {
+    ListScreen(centered = snapshot?.days.orEmpty().all { it.items.isEmpty() }) {
         // Without notifications the phone's reminders can't open here: a tap allows them.
         if (off) {
             item {
@@ -380,7 +385,7 @@ private fun pluralTasks(n: Int): String = LocalResources.current.getQuantityStri
 @Composable
 private fun TasksPage(snapshot: WatchSnapshot?, open: (String) -> Unit) {
     val tasks = snapshot?.tasks.orEmpty().associateBy { it.id }
-    ListScreen {
+    ListScreen(centered = snapshot?.groups.orEmpty().all { it.ids.isEmpty() }) {
         when {
             snapshot == null || !snapshot.signedIn -> note(R.string.open_phone)
             snapshot.groups.all { it.ids.isEmpty() } -> note(R.string.no_tasks)
@@ -509,6 +514,7 @@ fun TaskScreen(snapshot: WatchSnapshot?, id: String, phone: Phone) {
                 }
             }
         },
+        centered = true,
     ) {
         if (task == null) {
             note(R.string.problem_gone)
@@ -552,7 +558,7 @@ fun TaskScreen(snapshot: WatchSnapshot?, id: String, phone: Phone) {
 fun ItemScreen(snapshot: WatchSnapshot?, key: String, open: (String) -> Unit) {
     val item = snapshot?.days?.flatMap { it.items }?.firstOrNull { it.key == key }
     val tasks = snapshot?.tasks.orEmpty().associateBy { it.id }
-    ListScreen {
+    ListScreen(centered = true) {
         if (item == null) {
             note(R.string.problem_gone)
             return@ListScreen
