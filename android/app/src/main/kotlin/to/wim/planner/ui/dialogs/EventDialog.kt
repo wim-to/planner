@@ -35,6 +35,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Notes
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.Category
+import androidx.compose.material.icons.outlined.EventBusy
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.HowToReg
 import androidx.compose.material.icons.outlined.Place
@@ -127,6 +129,7 @@ import to.wim.planner.data.model.Plan
 import to.wim.planner.data.model.Planning
 import to.wim.planner.data.model.SeriesScope
 import to.wim.planner.data.model.Slots
+import to.wim.planner.data.model.StatusEvents
 import to.wim.planner.data.model.Task
 import to.wim.planner.ui.Format
 import to.wim.planner.ui.calendar.CalendarModel
@@ -190,7 +193,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
     val canStyle = existing == null || EventStyle.canSet(model.data.calendars.firstOrNull { it.id == existing.calendarId }?.writable == true, isSlot, existing.onDevice)
     val canSave = canEdit || canStyle
     // Guests are edited only on your own events (an invitation keeps its list and RSVP), never on a slot.
-    val editGuests = canEdit && !isSlot && Guests.canEdit(existing == null, existing?.organizerSelf ?: true, existing?.guests?.isNotEmpty() == true)
+    val editGuests = canEdit && !isSlot && existing?.let(StatusEvents::isStatus) != true && Guests.canEdit(existing == null, existing?.organizerSelf ?: true, existing?.guests?.isNotEmpty() == true)
     val context = LocalContext.current
 
     var title by rememberSaveable { mutableStateOf(existing?.title ?: imported?.title.orEmpty()) }
@@ -206,6 +209,17 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
     var free by rememberSaveable { mutableStateOf(existing?.free ?: false) }
     var location by rememberSaveable { mutableStateOf(existing?.location ?: imported?.location.orEmpty()) }
     var description by rememberSaveable { mutableStateOf(existing?.description ?: imported?.description.orEmpty()) }
+    // Out of office, focus time or a working location (StatusEvents): an existing one keeps its type;
+    // a new one can be one only on a work account's own primary calendar.
+    var chosenType by rememberSaveable { mutableStateOf("default") }
+    val statusOk = existing == null && !isSlot && imported == null && StatusEvents.canHold(model.data.calendars.firstOrNull { it.id == cal })
+    val statusType = existing?.eventType?.takeIf { existing.let(StatusEvents::isStatus) } ?: chosenType.takeIf { statusOk && it != "default" }
+    var autoDecline by rememberSaveable { mutableStateOf(existing?.autoDecline ?: false) }
+    var declineMessage by rememberSaveable { mutableStateOf(existing?.declineMessage.orEmpty()) }
+    var place by rememberSaveable { mutableStateOf(existing?.place ?: StatusEvents.HOME) }
+    var placeLabel by rememberSaveable { mutableStateOf(existing?.placeLabel.orEmpty()) }
+    val words = to.wim.planner.ui.calendar.placeWords()
+    val statusName = to.wim.planner.ui.calendar.statusKindName(existing ?: statusType?.let { CalEvent("", "", "", start = 0, end = 0, eventType = it) })
     // The calendars can arrive after the form opened (Planner started with a calendar file).
     LaunchedEffect(writable.isEmpty()) {
         if (cal.isEmpty() && !isSlot) (writable.firstOrNull { it.primary } ?: writable.firstOrNull())?.let { cal = it.id }
@@ -231,7 +245,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     // What the form held when it opened: closing it with something else in it asks first.
-    val filled = listOf(title, day, endDay, startMin, endMin, allDay, cal, free, location, description, project, eventProject, eventColor, guests.joinToString { it.email }, guestText, slotTasks.joinToString { it.id }).joinToString("\u0001")
+    val filled = listOf(title, day, endDay, startMin, endMin, allDay, cal, free, location, description, project, eventProject, eventColor, guests.joinToString { it.email }, guestText, slotTasks.joinToString { it.id }, chosenType, autoDecline, declineMessage, place, placeLabel).joinToString("\u0001")
     val opened = rememberSaveable { filled }
 
     val d = LocalDate.parse(day)
@@ -272,8 +286,14 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
         // An address still in the field counts too.
         val finalGuests = if (editGuests) Guests.add(guests, guestText, ownAddresses, knownGuests).list else guests
         val changedGuests = editGuests && Guests.changed(existing?.let { Guests.of(it.attendees) }.orEmpty(), finalGuests)
+        val status = StatusEvents.Settings(autoDecline, declineMessage, place, placeLabel)
         val draft = EventDraft(
-            title = title.ifBlank { if (isSlot) model.settings.project(project)?.name.orEmpty() else "" },
+            title = when {
+                // A working location is named after its place, as Google Calendar names it.
+                statusType == StatusEvents.WORK_LOCATION -> StatusEvents.placeName(place, placeLabel.trim(), "", words)
+                isSlot -> title.ifBlank { model.settings.project(project)?.name.orEmpty() }
+                else -> title.ifBlank { statusName.orEmpty() }
+            },
             start = startMs,
             end = endMs,
             allDay = allDay,
@@ -282,6 +302,8 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
             free = free,
             guests = if (changedGuests) finalGuests else null,
             recurrence = if (existing == null) recurrence else emptyList(),
+            statusType = statusType,
+            status = status,
             style = EventStyle.Choice(eventProject, eventColor).takeIf {
                 !isSlot && (existing == null || eventProject != existing.projectId || eventColor != EventStyle.ownColor(existing))
             },
@@ -324,6 +346,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
             // The same actions as the block's long-press menu in the calendar.
             if (existing != null) {
                 val kind = when {
+                    StatusEvents.isStatus(existing) -> BlockMenu.Kind.STATUS
                     isSlot -> BlockMenu.Kind.SLOT
                     existing.guests.isNotEmpty() -> BlockMenu.Kind.MEETING
                     else -> BlockMenu.Kind.EVENT
@@ -367,8 +390,48 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
             ) {
                 Text(p?.name ?: stringResource(R.string.field_project), style = heading, color = if (p == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
+        } else if (statusType == StatusEvents.WORK_LOCATION) {
+            // A working location is named after its place.
+            Text(StatusEvents.placeName(place, placeLabel.trim(), "", words), Modifier.fillMaxWidth().padding(horizontal = 32.dp), style = heading)
         } else {
-            PlainField(title, { title = it }, stringResource(R.string.event_title_hint), Modifier.fillMaxWidth().padding(horizontal = 32.dp), style = heading, enabled = canEdit, singleLine = false)
+            PlainField(title, { title = it }, statusName ?: stringResource(R.string.event_title_hint), Modifier.fillMaxWidth().padding(horizontal = 32.dp), style = heading, enabled = canEdit, singleLine = false)
+        }
+        if (statusOk || (statusType != null && canEdit)) {
+            FormDivider()
+            TileGroup {
+                if (statusOk) {
+                    val types = listOf("default", StatusEvents.AWAY, StatusEvents.FOCUS, StatusEvents.WORK_LOCATION)
+                    val typeNames = listOf(
+                        stringResource(R.string.kind_event),
+                        stringResource(R.string.kind_away),
+                        stringResource(R.string.kind_focus),
+                        stringResource(R.string.kind_location),
+                    )
+                    MenuRow(
+                        icon = Icons.Outlined.Category,
+                        label = stringResource(R.string.event_type),
+                        options = types,
+                        optionLabel = { typeNames[types.indexOf(it)] },
+                        onChoose = {
+                            chosenType = it
+                            autoDecline = it == StatusEvents.AWAY
+                        },
+                        enabled = true,
+                    ) { Text(typeNames[types.indexOf(statusType ?: "default")], style = MaterialTheme.typography.bodyLarge) }
+                }
+                StatusRows(
+                    type = statusType,
+                    autoDecline = autoDecline,
+                    onAutoDecline = { autoDecline = it },
+                    declineMessage = declineMessage,
+                    onDeclineMessage = { declineMessage = it },
+                    place = place,
+                    onPlace = { place = it },
+                    placeLabel = placeLabel,
+                    onPlaceLabel = { placeLabel = it },
+                    words = words,
+                )
+            }
         }
         FormDivider()
         TileGroup {
@@ -418,7 +481,8 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
                 ) { Text(c?.name ?: stringResource(R.string.none), style = MaterialTheme.typography.bodyLarge) }
             }
             // Busy or free: a choice of two, so the connected buttons, as Tonen als on the PC.
-            FormRow(Icons.Outlined.WorkOutline) {
+            // Google sets it for a status event itself.
+            if (statusType == null) FormRow(Icons.Outlined.WorkOutline) {
                 if (canEdit) {
                     ConnectedChoice(
                         listOf(false, true),
@@ -431,7 +495,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
                     Text(stringResource(if (free) R.string.availability_free else R.string.availability_busy), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
                 }
             }
-            EventStyleRows(
+            if (statusType != StatusEvents.WORK_LOCATION) EventStyleRows(
                 model = model,
                 projectId = eventProject,
                 color = eventColor,
@@ -442,7 +506,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
             )
             }
             FormDivider()
-            if (editGuests) {
+            if (editGuests && statusType == null) {
                 TileGroup {
                     GuestEditor(guests, { guests = it }, guestText, { guestText = it }, ownAddresses, knownGuests, contacts.reauth) {
                         context.openWeb(vm.signInUrl(Service.GOOGLE))
@@ -451,13 +515,13 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
                 FormDivider()
             }
             TileGroup {
-            LocationField(location, { location = it }, vm.repo.places, enabled = canEdit)
+            if (statusType == null) LocationField(location, { location = it }, vm.repo.places, enabled = canEdit)
             FormRow(Icons.AutoMirrored.Outlined.Notes, top = true) {
                 PlainField(description, { description = it }, stringResource(R.string.description_hint), Modifier.weight(1f), enabled = canEdit, singleLine = false)
             }
             if (existing != null) Invitation(existing, vm, context, showGuests = !editGuests)
             }
-            if (existing != null && !existing.allDay && !model.isSlot(existing)) {
+            if (existing != null && !existing.allDay && !model.isSlot(existing) && !StatusEvents.takesNoTasks(existing)) {
                 // The tasks linked to this event live in Planner's own synced storage (any timed event, as a meeting).
                 val kids = model.state.membership.members[existing.key].orEmpty()
                 val up = stringResource(R.string.move_up)
@@ -572,6 +636,53 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
             },
             onDismiss = { confirmDelete = false },
         )
+    }
+}
+
+/**
+ * The settings of a status event ([StatusEvents]): out of office and focus time decline new
+ * invitations or not, with a message; a working location is at home, at the office or elsewhere.
+ */
+@Composable
+private fun StatusRows(
+    type: String?,
+    autoDecline: Boolean,
+    onAutoDecline: (Boolean) -> Unit,
+    declineMessage: String,
+    onDeclineMessage: (String) -> Unit,
+    place: String,
+    onPlace: (String) -> Unit,
+    placeLabel: String,
+    onPlaceLabel: (String) -> Unit,
+    words: Map<String, String>,
+) {
+    when (type) {
+        StatusEvents.AWAY, StatusEvents.FOCUS -> {
+            FormRow(Icons.Outlined.EventBusy, Modifier.toggleable(autoDecline, role = Role.Switch, onValueChange = onAutoDecline)) {
+                Text(stringResource(R.string.status_decline), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                CheckSwitch(autoDecline)
+            }
+            if (autoDecline) {
+                FormRow(null) {
+                    PlainField(declineMessage, onDeclineMessage, stringResource(R.string.status_message), Modifier.weight(1f), singleLine = false)
+                }
+            }
+        }
+        StatusEvents.WORK_LOCATION -> {
+            MenuRow(
+                icon = Icons.Outlined.Place,
+                label = stringResource(R.string.kind_location),
+                options = StatusEvents.PLACES,
+                optionLabel = { words[it].orEmpty() },
+                onChoose = onPlace,
+                enabled = true,
+            ) { Text(words[place].orEmpty(), style = MaterialTheme.typography.bodyLarge) }
+            if (place != StatusEvents.HOME) {
+                FormRow(null) {
+                    PlainField(placeLabel, onPlaceLabel, stringResource(R.string.status_place_label), Modifier.weight(1f))
+                }
+            }
+        }
     }
 }
 

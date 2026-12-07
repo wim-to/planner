@@ -66,6 +66,12 @@ data class CalEvent(
     val projectId: String? = null,
     /** The colour Planner wrote for that project ([EventStyle]): not a colour of the event's own. */
     val autoColor: String? = null,
+    /** Out of office, focus time: declines new invitations, with this message ([StatusEvents]). */
+    val autoDecline: Boolean = false,
+    val declineMessage: String = "",
+    /** A working location's place (home, office, custom) and its label; null for other events. */
+    val place: String? = null,
+    val placeLabel: String = "",
 ) {
     val key: String get() = "$calendarId|$id"
 

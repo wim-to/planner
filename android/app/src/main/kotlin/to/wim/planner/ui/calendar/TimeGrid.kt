@@ -104,6 +104,7 @@ import to.wim.planner.data.model.Planning
 import to.wim.planner.data.model.PlannerSettings
 import to.wim.planner.data.model.SlotSnap
 import to.wim.planner.data.model.Slots
+import to.wim.planner.data.model.StatusEvents
 import to.wim.planner.data.model.Task
 import to.wim.planner.data.model.TimeEntry
 import to.wim.planner.data.model.TimeTracking
@@ -135,14 +136,15 @@ data class CalendarModel(
 
     fun visible(e: CalEvent) = PanelFilter.calendarShown(settings, calHidden, e.calendarId) && !e.declined
 
-    fun isSlot(e: CalEvent) = e.calendarId == settings.slotCal
+    /** A slot is an event in the slot calendar, never a status event ([StatusEvents]). */
+    fun isSlot(e: CalEvent) = e.calendarId == settings.slotCal && !StatusEvents.isStatus(e)
 
     /**
      * Whether tasks can be dragged into or out of [e]: a slot's list is in its description, so its
      * calendar must be writable; any other timed event links its tasks in the planning document (as
      * a meeting), so always.
      */
-    fun takesTasks(e: CalEvent) = !e.allDay && (!isSlot(e) || data.calendars.firstOrNull { it.id == e.calendarId }?.writable == true)
+    fun takesTasks(e: CalEvent) = !e.allDay && !StatusEvents.takesNoTasks(e) && (!isSlot(e) || data.calendars.firstOrNull { it.id == e.calendarId }?.writable == true)
 
     fun eventColor(e: CalEvent): Color {
         if (isSlot(e)) settings.project(Slots.parse(e.description, e.title, settings).projectId)?.let { return hexColor(it.color) }
@@ -656,19 +658,29 @@ private fun AllDayChip(
     val zone = model.zone
     val past = (e?.end ?: Dates.startOfDay(day.plusDays(1), zone)) <= model.now
     val color = pastColor(e?.let(model::eventColor) ?: t?.let(model::taskColor) ?: MaterialTheme.colorScheme.outline, past)
-    val fill = if (e != null) blockFill(color) else MaterialTheme.colorScheme.surfaceContainerLowest
-    Text(
-        e?.title ?: t?.title.orEmpty(),
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onSurface,
-        modifier = modifier.height(ALL_DAY_LINE - 2.dp).clip(RoundedCornerShape(4.dp))
-            .background(fill).border(if (e != null) 1.dp else 1.5.dp, color, RoundedCornerShape(4.dp))
+    // A working location is an outlined label with its place's icon (StatusLook).
+    val location = e?.eventType == StatusEvents.WORK_LOCATION
+    val fill = if (e != null && !location) blockFill(color) else MaterialTheme.colorScheme.surfaceContainerLowest
+    Row(
+        modifier.height(ALL_DAY_LINE - 2.dp).clip(RoundedCornerShape(4.dp))
+            .background(fill).awayStripes(e, color).border(if (e != null) 1.dp else 1.5.dp, color, RoundedCornerShape(4.dp))
             .clickable { if (e != null) onOpenEvent(e) else t?.let(onOpenTask) }
             .then(if (t != null) Modifier.dragSource(drag) { DragItem.TaskItem(t, null) } else Modifier)
             .padding(horizontal = 4.dp, vertical = 2.dp),
-    )
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (location) {
+            statusIcon(e)?.let { Icon(it, null, tint = blockAccent(color), modifier = Modifier.size(11.dp)) }
+            Spacer(Modifier.width(3.dp))
+        }
+        Text(
+            if (e != null) shownTitle(e, e.title) else t?.title.orEmpty(),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+    }
 }
 
 private fun yOf(ms: Long, day: LocalDate, from: Int, to: Int, zone: ZoneId, hourPx: Float): Float {
@@ -682,7 +694,8 @@ private fun blocks(day: LocalDate, model: CalendarModel): List<Block> {
     val from = Dates.startOfDay(day, zone)
     val to = Dates.startOfDay(day.plusDays(1), zone)
     val m = model.state.membership
-    val events = model.data.events.filter { !it.allDay && model.visible(it) && it.start < to && it.end > from }
+    // A working location sits above the day, as in Google Calendar, also when it is for some hours.
+    val events = model.data.events.filter { !it.allDay && it.eventType != StatusEvents.WORK_LOCATION && model.visible(it) && it.start < to && it.end > from }
         .map { Block(it.key, maxOf(it.start, from), minOf(it.end, to), event = it) }
     val loaded = model.eventsLoaded(day)
     val tasks = model.data.tasks.filter { loaded && model.taskVisible(it) && m.hostOf[it.id] == null }.mapNotNull { t ->
@@ -697,7 +710,7 @@ private fun allDayItems(day: LocalDate, model: CalendarModel): List<Pair<CalEven
     val zone = model.zone
     val from = Dates.startOfDay(day, zone)
     val to = Dates.startOfDay(day.plusDays(1), zone)
-    val events = model.data.events.filter { it.allDay && model.visible(it) && it.start < to && it.end > from }.map { it to null }
+    val events = model.data.events.filter { (it.allDay || it.eventType == StatusEvents.WORK_LOCATION) && model.visible(it) && it.start < to && it.end > from }.map { it to null }
     val loaded = model.eventsLoaded(day)
     val tasks = model.data.tasks.filter { loaded && model.taskVisible(it) }.mapNotNull { t ->
         val p = Planning.planOf(t, zone) ?: return@mapNotNull null
@@ -991,21 +1004,23 @@ private fun EventBlock(
         else -> Modifier.border(1.dp, color.copy(alpha = 0.6f), shape)
     }
     val kids = model.state.membership.members[e.key].orEmpty()
-    val icon = when {
+    val icon = statusIcon(e) ?: when {
         slot -> Icons.AutoMirrored.Outlined.ListAlt
         e.guests.isNotEmpty() -> Icons.Outlined.Groups
         else -> Icons.Outlined.Event
     }
-    val kind = stringResource(
+    val kind = statusKindName(e) ?: stringResource(
         when {
             slot -> R.string.kind_slot
             e.guests.isNotEmpty() -> R.string.kind_meeting
             else -> R.string.kind_event
         },
     )
+    val title = shownTitle(e, e.title)
     // The block's menu: long-press and let go without moving (long-press and move still drags).
     val writable = !e.onDevice && model.data.calendars.firstOrNull { it.id == e.calendarId }?.writable == true && (e.organizerSelf || e.guests.isEmpty())
     val menuKind = when {
+        StatusEvents.isStatus(e) -> BlockMenu.Kind.STATUS
         slot -> BlockMenu.Kind.SLOT
         e.guests.isNotEmpty() -> BlockMenu.Kind.MEETING
         else -> BlockMenu.Kind.EVENT
@@ -1015,10 +1030,10 @@ private fun EventBlock(
     // A long press let go selects the block: its menu opens and its end gets a handle.
     val resizable = canResize(e, model)
     Column(
-        modifier.clip(shape).background(fill).then(outline)
+        modifier.clip(shape).background(fill).awayStripes(e, color).then(outline)
             .clickable(onClick = onOpen)
             .dragSource(drag, grab, onHold = if (actions.isEmpty() && !resizable) null else ({ onSelect(); menuOpen = actions.isNotEmpty() })) { DragItem.EventItem(e) }
-            .semantics { contentDescription = "$kind: ${e.title}, ${Format.range(e.start, e.end)}" }
+            .semantics { contentDescription = "$kind: $title, ${Format.range(e.start, e.end)}" }
             .padding(horizontal = 4.dp, vertical = if (compact) 0.dp else 2.dp),
         // A short event is one line, centred, so its title is never cut in half.
         verticalArrangement = if (compact) Arrangement.Center else Arrangement.Top,
@@ -1027,7 +1042,7 @@ private fun EventBlock(
             Icon(icon, null, tint = accent, modifier = Modifier.size(12.dp))
             Spacer(Modifier.width(4.dp))
             Text(
-                e.title.ifBlank { stringResource(R.string.no_title) },
+                title,
                 color = fg,
                 style = MaterialTheme.typography.labelMedium,
                 maxLines = 1,

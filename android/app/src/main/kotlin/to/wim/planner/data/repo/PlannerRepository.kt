@@ -97,6 +97,7 @@ import to.wim.planner.data.model.SettingsCodec
 import to.wim.planner.data.model.SharedCalendars
 import to.wim.planner.data.model.SlotSnap
 import to.wim.planner.data.model.Slots
+import to.wim.planner.data.model.StatusEvents
 import to.wim.planner.data.model.SourceKind
 import to.wim.planner.data.model.SyncMerge
 import to.wim.planner.data.model.Task
@@ -1224,7 +1225,7 @@ class PlannerRepository(
 
     private fun event(key: String?): CalEvent? = key?.let { k -> _state.value.data.events.firstOrNull { it.key == k } }
 
-    private fun isSlot(e: CalEvent?): Boolean = e != null && e.calendarId == _settings.value.slotCal
+    private fun isSlot(e: CalEvent?): Boolean = e != null && e.calendarId == _settings.value.slotCal && !StatusEvents.isStatus(e)
 
     /**
      * Plans [task] at [plan] (null = back to Taken). [hostKey]: the slot or meeting it was dropped
@@ -1792,7 +1793,14 @@ class PlannerRepository(
         }
         // Undo only puts back a single event without guests (a new copy with the same fields).
         val undo: (suspend () -> Unit)? = if (series == null && e.guests.isEmpty()) {
-            { createEvent(e.calendarId, EventDraft(e.title, e.start, e.end, e.allDay, e.description.ifEmpty { null }, e.location.ifEmpty { null }, e.free), created = Notice.EventSaved) }
+            {
+                val draft = EventDraft(
+                    e.title, e.start, e.end, e.allDay, e.description.ifEmpty { null }, e.location.ifEmpty { null }, e.free,
+                    statusType = e.eventType.takeIf { StatusEvents.isStatus(e) },
+                    status = StatusEvents.Settings(e.autoDecline, e.declineMessage, e.place ?: StatusEvents.HOME, e.placeLabel),
+                )
+                createEvent(e.calendarId, draft, created = Notice.EventSaved)
+            }
         } else {
             null
         }

@@ -57,6 +57,16 @@
     <string name="loading">Caricamento…</string>
     <string name="events">Eventi</string>
     <string name="kind_event">Evento</string>
+    <string name="kind_away">Fuori sede</string>
+    <string name="kind_focus">Tempo di concentrazione</string>
+    <string name="kind_location">Luogo di lavoro</string>
+    <string name="place_home">Casa</string>
+    <string name="place_office">Ufficio</string>
+    <string name="place_custom">Altrove</string>
+    <string name="event_type">Tipo</string>
+    <string name="status_decline">Rifiuta i nuovi inviti</string>
+    <string name="status_message">Messaggio di rifiuto</string>
+    <string name="status_place_label">Nome del luogo</string>
     <string name="kind_slot">Fascia oraria</string>
     <string name="kind_meeting">Evento con invitati</string>
     <string name="kind_task">Attività</string>

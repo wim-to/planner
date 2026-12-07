@@ -251,7 +251,7 @@ private fun MonthChip(a: AgendaItem, model: CalendarModel, drag: DragController,
             Spacer(Modifier.width(2.dp))
         }
         Text(
-            a.title.ifBlank { stringResource(R.string.no_title) },
+            shownTitle(a.event, a.title),
             style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, lineHeight = 14.sp),
             fontWeight = FontWeight.Medium,
             color = text,

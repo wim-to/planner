@@ -80,6 +80,7 @@ planner/
 │       │   ├── places.js             Google Maps place suggestions for an event's location (POST /places/)
 │       │   ├── timerPush.js          Tells the phones about timer actions (POST /push/timer)
 │       │   ├── notify.js             Which reminders to show when
+│       │   ├── statusEvents.js       Out of office, focus time, working location: where Google takes them, their fields
 │       │   ├── commands.js           Search, keyboard shortcuts, undo
 │       │   ├── newKinds.js           What "+" offers (Afspraak, Tijdslot, Taak, Timer), timer now or for a chosen range, where a task can go
 │       │   ├── calendarImport.js     Calendar files (.ics) and links (Google Calendar, Outlook, webcal) opened, dropped or pasted

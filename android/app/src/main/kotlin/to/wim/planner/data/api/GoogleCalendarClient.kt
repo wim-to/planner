@@ -12,6 +12,7 @@ import to.wim.planner.data.model.EventStyle
 import to.wim.planner.data.model.Guest
 import to.wim.planner.data.model.Guests
 import to.wim.planner.data.model.SettingsCodec
+import to.wim.planner.data.model.StatusEvents
 import to.wim.planner.data.model.a
 import to.wim.planner.data.model.b
 import to.wim.planner.data.model.i
@@ -39,6 +40,9 @@ data class EventDraft(
     /** RRULE/EXDATE/RDATE lines of a new repeating event (from a calendar file or link). */
     val recurrence: List<String> = emptyList(),    /** The event's Planner project and own colour ([EventStyle]); null leaves them as they are. */
     val style: EventStyle.Choice? = null,
+    /** Out of office, focus time or a working location ([StatusEvents]): its type; null for an event. */
+    val statusType: String? = null,
+    val status: StatusEvents.Settings = StatusEvents.Settings(),
 )
 
 /** Google Calendar v3 (spec section 2). */
@@ -180,7 +184,7 @@ class GoogleCalendarClient(private val caller: ServiceCaller, private val base: 
 
     companion object {
         const val BASE = "https://www.googleapis.com/calendar/v3"
-        val EVENT_TYPES = listOf("default", "outOfOffice", "focusTime", "fromGmail")
+        val EVENT_TYPES = listOf("default", "outOfOffice", "focusTime", "workingLocation", "fromGmail")
 
         /**
          * Google's birthdays (eventType "birthday") live in each account's primary calendar. Planner
@@ -214,10 +218,18 @@ class GoogleCalendarClient(private val caller: ServiceCaller, private val base: 
         fun changedFields(e: CalEvent, d: EventDraft, zone: ZoneId): LinkedHashMap<String, JsonElement> {
             val out = LinkedHashMap<String, JsonElement>()
             if (d.title != e.title) out["summary"] = JsonPrimitive(d.title)
-            if (d.start != e.start || d.end != e.end || d.allDay != e.allDay) out.putAll(times(d.start, d.end, d.allDay, zone))
-            d.location?.takeIf { it != e.location }?.let { out["location"] = JsonPrimitive(it) }
+            val status = StatusEvents.isStatus(e)
+            if (d.start != e.start || d.end != e.end || d.allDay != e.allDay) {
+                // A status event keeps the times Google takes for it ([StatusEvents.times]).
+                val t = if (status) StatusEvents.times(e.eventType, d.start, d.end, d.allDay, zone) else StatusEvents.Times(d.start, d.end, d.allDay)
+                out.putAll(times(t.start, t.end, t.allDay, zone))
+            }
+            if (!status) d.location?.takeIf { it != e.location }?.let { out["location"] = JsonPrimitive(it) }
             d.description?.takeIf { it != e.description }?.let { out["description"] = JsonPrimitive(it) }
-            if (d.free != e.free) out["transparency"] = JsonPrimitive(if (d.free) "transparent" else "opaque")
+            if (!status && d.free != e.free) out["transparency"] = JsonPrimitive(if (d.free) "transparent" else "opaque")
+            if (status && d.statusType != null && d.status != StatusEvents.Settings(e.autoDecline, e.declineMessage, e.place ?: StatusEvents.HOME, e.placeLabel)) {
+                out.putAll(StatusEvents.props(e.eventType, d.status))
+            }
             return out
         }
 
@@ -242,13 +254,20 @@ class GoogleCalendarClient(private val caller: ServiceCaller, private val base: 
         fun body(d: EventDraft, zone: ZoneId): JsonObject {
             val m = LinkedHashMap<String, JsonElement>()
             m["summary"] = JsonPrimitive(d.title)
-            m.putAll(times(d.start, d.end, d.allDay, zone))
+            val type = d.statusType
+            // A status event takes the times and fields Google asks of it, and no guests or place.
+            val t = if (type != null) StatusEvents.times(type, d.start, d.end, d.allDay, zone) else StatusEvents.Times(d.start, d.end, d.allDay)
+            m.putAll(times(t.start, t.end, t.allDay, zone))
             d.description?.let { m["description"] = JsonPrimitive(it) }
-            d.location?.let { m["location"] = JsonPrimitive(it) }
+            if (type == null) d.location?.let { m["location"] = JsonPrimitive(it) }
             m["transparency"] = JsonPrimitive(if (d.free) "transparent" else "opaque")
-            d.guests?.takeIf { it.isNotEmpty() }?.let { m["attendees"] = Guests.merge(emptyList(), it) }
+            if (type == null) d.guests?.takeIf { it.isNotEmpty() }?.let { m["attendees"] = Guests.merge(emptyList(), it) }
             d.colorId?.let { m["colorId"] = JsonPrimitive(it) }
             if (d.recurrence.isNotEmpty()) m["recurrence"] = JsonArray(d.recurrence.map(::JsonPrimitive))
+            if (type != null) {
+                m.putAll(StatusEvents.fixed(type))
+                m.putAll(StatusEvents.props(type, d.status))
+            }
             return JsonObject(m)
         }
 
@@ -324,6 +343,7 @@ class GoogleCalendarClient(private val caller: ServiceCaller, private val base: 
                 )
             }
             val organizer = o.o("organizer")
+            val status = StatusEvents.fromGoogle(o)
             return CalEvent(
                 calendarId = calendarId,
                 id = id,
@@ -350,6 +370,10 @@ class GoogleCalendarClient(private val caller: ServiceCaller, private val base: 
                 uid = o.s("iCalUID"),
                 projectId = o.o("extendedProperties").o("private").s(EventStyle.PROJECT)?.takeIf { it.isNotEmpty() },
                 autoColor = o.o("extendedProperties").o("private").s(EventStyle.AUTO_COLOR)?.takeIf { it.isNotEmpty() },
+                autoDecline = status?.autoDecline ?: false,
+                declineMessage = status?.declineMessage.orEmpty(),
+                place = status?.place?.takeIf { o.s("eventType") == StatusEvents.WORK_LOCATION },
+                placeLabel = status?.placeLabel.orEmpty(),
             )
         }
 
@@ -381,6 +405,7 @@ class GoogleCalendarClient(private val caller: ServiceCaller, private val base: 
                 m["extendedProperties"] = JsonObject(mapOf("private" to JsonObject(priv)))
             }
             m["eventType"] = JsonPrimitive(e.eventType)
+            m.putAll(StatusEvents.props(e.eventType, StatusEvents.Settings(e.autoDecline, e.declineMessage, e.place ?: StatusEvents.HOME, e.placeLabel)))
             if (e.attendees.isNotEmpty()) {
                 m["attendees"] = JsonArray(
                     e.attendees.map { a ->

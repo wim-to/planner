@@ -29,7 +29,7 @@ test('Google: events are paged and read; writes never notify guests by default',
   const evs = await g.events('wim@x.be', new Date(2026, 10, 23), new Date(2026, 10, 30));
   assert.deepEqual(evs.map((e) => e.id), ['a', 'c']);
   assert.equal(calls[0].path, 'calendars/wim%40x.be/events');
-  assert.deepEqual(calls[0].query.eventTypes, ['default', 'outOfOffice', 'focusTime', 'fromGmail']);
+  assert.deepEqual(calls[0].query.eventTypes, ['default', 'outOfOffice', 'focusTime', 'workingLocation', 'fromGmail']);
   assert.equal(calls[1].query.pageToken, 'p2');
   assert.equal(evs[1].allDay, true);
   assert.equal(evs[1].hasGuests, true);

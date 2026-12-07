@@ -50,9 +50,10 @@ object MembershipRules {
         val hostOf = HashMap<String, String>()
         val corrections = mutableListOf<Pair<Task, Plan>>()
         val slotCal = settings.slotCal
-        val timed = events.filter { !it.allDay && it.eventType != "workingLocation" }
+        // Out of office and a working location take no tasks and are never a slot ([StatusEvents]).
+        val timed = events.filter { !it.allDay && !StatusEvents.takesNoTasks(it) }
 
-        for (slot in timed.filter { slotCal != null && it.calendarId == slotCal }) {
+        for (slot in timed.filter { slotCal != null && it.calendarId == slotCal && !StatusEvents.isStatus(it) }) {
             val info = Slots.parse(slot.description, slot.title, settings)
             val list = mutableListOf<Task>()
             for (id in info.taskIds) {
@@ -92,7 +93,7 @@ object MembershipRules {
         // Order: slots by their description, meetings by order number, then planning start, then title.
         val sorted = members.mapValues { (k, list) ->
             val ev = eventByKey[k]
-            if (ev != null && ev.calendarId == slotCal) list.toList()
+            if (ev != null && ev.calendarId == slotCal && !StatusEvents.isStatus(ev)) list.toList()
             else MeetingOrder.sort(list, meetings) { Planning.planOf(it, zone)?.start }
         }
         return Membership(sorted, hostOf, corrections, missing, drop)

@@ -191,7 +191,7 @@ private fun ScheduleItem(a: AgendaItem, model: CalendarModel, onOpenEvent: (CalE
     val past = a.end <= model.now
     val color = pastColor(hexColor(a.color), past)
     val shape = RoundedCornerShape(BLOCK_RADIUS)
-    val icon = when {
+    val icon = statusIcon(a.event) ?: when {
         a.task != null -> Icons.Outlined.CheckCircleOutline
         a.slot -> Icons.AutoMirrored.Outlined.ListAlt
         a.event?.guests?.isNotEmpty() == true -> Icons.Outlined.Groups
@@ -207,7 +207,7 @@ private fun ScheduleItem(a: AgendaItem, model: CalendarModel, onOpenEvent: (CalE
             Icon(icon, null, tint = blockAccent(color), modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(8.dp))
             Text(
-                a.title.ifBlank { stringResource(R.string.no_title) },
+                shownTitle(a.event, a.title),
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,

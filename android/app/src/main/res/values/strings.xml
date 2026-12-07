@@ -57,6 +57,16 @@
     <string name="loading">Loading…</string>
     <string name="events">Events</string>
     <string name="kind_event">Event</string>
+    <string name="kind_away">Out of office</string>
+    <string name="kind_focus">Focus time</string>
+    <string name="kind_location">Working location</string>
+    <string name="place_home">Home</string>
+    <string name="place_office">Office</string>
+    <string name="place_custom">Elsewhere</string>
+    <string name="event_type">Type</string>
+    <string name="status_decline">Decline new invitations</string>
+    <string name="status_message">Decline message</string>
+    <string name="status_place_label">Place name</string>
     <string name="kind_slot">Time slot</string>
     <string name="kind_meeting">Event with guests</string>
     <string name="kind_task">Task</string>

@@ -38,7 +38,7 @@ use the app; Notion and ClickUp are optional and each can be connected/disconnec
 
 - Google Calendar v3 (`https://www.googleapis.com/calendar/v3`, bearer token): `users/me/calendarList`
   (list), `calendars/{id}/events` (singleEvents=true, orderBy=startTime, timeMin/timeMax, eventTypes
-  default/outOfOffice/focusTime/fromGmail), insert/patch/delete events. Allows CORS, so the web
+  default/outOfOffice/focusTime/workingLocation/fromGmail), insert/patch/delete events. Allows CORS, so the web
   calls it directly.
 - Notion (`https://api.notion.com/v1`, `Notion-Version: 2022-06-28`): `search` (filter object
   database) to pick databases, `databases/{id}` (schema), `databases/{id}/query` (filter + sorts,
@@ -856,6 +856,25 @@ running entries as stopped (Toggl stops them itself).
   calendar). Its events are read from the primary calendar with `eventTypes=birthday`. It is never
   a calendar sync source, slot calendar or push-channel target. Logic: `windows/src/lib/google.js`
   (`withBirthdays`), `android/.../data/api/GoogleCalendarClient.kt` (`withBirthdays`).
+- **Afwezig, Focustijd, Werklocatie** (Google's status events, eventType `outOfOffice`, `focusTime`,
+  `workingLocation`; Wim, 2026-12-07; Windows, web and Android alike). Read from every calendar.
+  Shown as Google Calendar shows them: out of office as a striped block with a plane, focus time
+  with headphones (it takes linked tasks like any timed event), a working location as an outlined
+  label above the day (also when it is for some hours) with a house, building or pin and the place
+  as its name ("Thuis", "Kantoor" or its own label, else "Elders"). Out of office and a working
+  location take no tasks, are never a time slot and have no block menu; a working location gives no
+  reminder. Google allows them only on the primary calendar of a work or school account, so the
+  new-event form shows "Soort" (Afspraak, Afwezig, Focustijd, Werklocatie) only when the chosen
+  calendar is your own primary calendar and its address does not end in gmail.com or
+  googlemail.com (not for an event from a calendar file). A status event has no guests, place or
+  Tonen als; its type and calendar can't change. Out of office and focus time: "Nieuwe
+  uitnodigingen weigeren" (on by default for out of office; Google's
+  `declineOnlyNewConflictingInvitations`, else `declineNone`) with "Bericht bij weigeren"; focus
+  time sets Chat to do not disturb. They are never all-day events in Google: whole days are written
+  from midnight to midnight. A working location: Thuis / Kantoor / Elders with a name for the last
+  two (`homeOffice`, `officeLocation.label`, `customLocation.label`), always free and public; an
+  all-day one is one day. Logic: `windows/src/lib/statusEvents.js`,
+  `android/.../data/model/StatusEvents.kt`.
 - **Agendasynchronisatie** (calendar sync; Wim, 2026-11-28: advanced, desktop and web only, NOT on
   Android or the phone layout ≤599 px; it must really copy events). A port of Wim's Apps Script
   "Calendar Sync", same settings key `calsync` in the synced settings document, same field names:

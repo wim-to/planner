@@ -123,7 +123,7 @@ export function buildSchedule({ events = [], tasks = [], entries = [], calendars
   if (n.events) {
     const defaults = Object.fromEntries(calendars.map((c) => [c.id, c.defaultReminders || []]));
     for (const ev of events) {
-      if (ev.eventType === 'birthday' || !isVisible(ev.calId) || !calNotify(ev.calId) || ev.status === 'cancelled' || ev.selfDeclined) continue;
+      if (ev.eventType === 'birthday' || ev.eventType === 'workingLocation' || !isVisible(ev.calId) || !calNotify(ev.calId) || ev.status === 'cancelled' || ev.selfDeclined) continue;
       for (const minutes of eventReminderMinutes(ev, defaults[ev.calId])) {
         add({ id: `ev:${ev.calId}:${ev.id}:${minutes}`, at: new Date(ev.start.getTime() - minutes * MIN), kind: 'event', title: ev.title, when: ev.start.getTime(), allDay: ev.allDay, target: { type: 'event', calId: ev.calId, id: ev.id } });
       }
