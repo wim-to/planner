@@ -671,11 +671,11 @@
         <item quantity="one">%1$d event added</item>
         <item quantity="other">%1$d events added</item>
     </plurals>
-    <string name="claude_title">Claude</string>
-    <string name="claude_body">Once added, Claude can read and change your events, tasks and timers in Planner.</string>
+    <string name="claude_title">AI assistants</string>
+    <string name="claude_body">Lets an AI assistant that supports MCP, such as Claude or ChatGPT, read and change your events, tasks and timers in Planner.</string>
     <string name="claude_address">Address</string>
     <string name="claude_copy">Copy</string>
-    <string name="claude_step1">In Claude, open Settings › Connectors and choose Add custom connector.</string>
+    <string name="claude_step1">In your assistant, add a custom connector. In Claude: Settings › Connectors › Add custom connector.</string>
     <string name="claude_step2">Paste the address and leave the other fields empty.</string>
     <string name="claude_step3">Choose Connect and sign in with the Google account you use in Planner.</string>
     <string name="claude_open">Open Claude</string>

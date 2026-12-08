@@ -9,7 +9,7 @@ Address: `https://planner.wim.to/mcp`
 
 ## Connect it
 
-Planner shows these steps too, with a copy button for the address: Settings → Claude (PC,
+Planner shows these steps too, with a copy button for the address: Settings → AI assistants (PC,
 website and phone).
 
 **claude.ai, Claude desktop and mobile:** Settings → Connectors → Add custom connector. Name
@@ -24,6 +24,8 @@ claude mcp add --transport http planner https://planner.wim.to/mcp
 ```
 
 Then run `/mcp` in Claude Code and choose Authenticate.
+
+**ChatGPT (and other assistants with MCP connectors):** add a custom connector (in ChatGPT: Settings → Apps & Connectors, developer mode) with the same address and OAuth sign-in. The server accepts ChatGPT's return addresses (`https://chatgpt.com/connector_platform_oauth_redirect` and `https://chatgpt.com/connector/oauth/<id>`); other web assistants need their return address added to `HOSTED_REDIRECTS` in `worker/src/mcpauth.js`.
 
 To disconnect, remove the connector in Claude. To end every Claude sign-in at once, remove
 Planner's access in your Google Account (https://myaccount.google.com/permissions); the apps then

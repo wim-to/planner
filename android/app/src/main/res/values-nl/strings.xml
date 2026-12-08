@@ -670,11 +670,11 @@
         <item quantity="one">%1$d afspraak toegevoegd</item>
         <item quantity="other">%1$d afspraken toegevoegd</item>
     </plurals>
-    <string name="claude_title">Claude</string>
-    <string name="claude_body">Na het toevoegen kan Claude je afspraken, taken en timers in Planner lezen en wijzigen.</string>
+    <string name="claude_title">AI-assistenten</string>
+    <string name="claude_body">Hiermee kan een AI-assistent die MCP ondersteunt, zoals Claude of ChatGPT, je afspraken, taken en timers in Planner lezen en wijzigen.</string>
     <string name="claude_address">Adres</string>
     <string name="claude_copy">Kopiëren</string>
-    <string name="claude_step1">Open in Claude Instellingen › Connectoren en kies Aangepaste connector toevoegen.</string>
+    <string name="claude_step1">Voeg in je assistent een aangepaste connector toe. In Claude: Instellingen › Connectoren › Aangepaste connector toevoegen.</string>
     <string name="claude_step2">Plak het adres en laat de andere velden leeg.</string>
     <string name="claude_step3">Kies Verbinden en meld je aan met het Google-account dat je in Planner gebruikt.</string>
     <string name="claude_open">Claude openen</string>

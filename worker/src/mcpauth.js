@@ -35,11 +35,17 @@ export const CLIENT_TTL_MS = 365 * 24 * 60 * 60 * 1000;
 const ACCESS_MARGIN_S = 60;
 
 /**
- * Where a sign-in may return: Claude's apps (claude.ai on the web, Desktop, mobile) and Claude
- * Code's loopback address on any port (RFC 8252). Any other address is refused, so the sign-in
- * can't be used to hand someone's Planner to another website.
+ * Where a sign-in may return: Claude's apps (claude.ai on the web, Desktop, mobile), ChatGPT's
+ * connectors and a local client's loopback address on any port (RFC 8252, Claude Code). Any other
+ * address is refused, so the sign-in can't be used to hand someone's Planner to another website.
  */
-export const HOSTED_REDIRECTS = ['https://claude.ai/api/mcp/auth_callback', 'https://claude.com/api/mcp/auth_callback'];
+export const HOSTED_REDIRECTS = [
+  'https://claude.ai/api/mcp/auth_callback',
+  'https://claude.com/api/mcp/auth_callback',
+  'https://chatgpt.com/connector_platform_oauth_redirect',
+];
+// ChatGPT's per-connector return address: https://chatgpt.com/connector/oauth/<callback id>.
+const CHATGPT_CALLBACK = /^https:\/\/chatgpt\.com\/connector\/oauth\/[A-Za-z0-9_-]{1,128}$/;
 
 const encoder = new TextEncoder();
 const MAX_FIELD = 2048;
@@ -103,7 +109,7 @@ function loopback(uri) {
 }
 
 /** Whether Planner lets a sign-in return to `uri` at all. */
-export const allowedRedirect = (uri) => typeof uri === 'string' && uri.length <= MAX_FIELD && (HOSTED_REDIRECTS.includes(uri) || loopback(uri));
+export const allowedRedirect = (uri) => typeof uri === 'string' && uri.length <= MAX_FIELD && (HOSTED_REDIRECTS.includes(uri) || CHATGPT_CALLBACK.test(uri) || loopback(uri));
 
 /**
  * Whether `uri` matches one of the registered `uris`: exactly, or for a loopback address the same

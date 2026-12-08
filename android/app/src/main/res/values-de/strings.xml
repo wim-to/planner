@@ -670,11 +670,11 @@
         <item quantity="one">%1$d Termin hinzugefügt</item>
         <item quantity="other">%1$d Termine hinzugefügt</item>
     </plurals>
-    <string name="claude_title">Claude</string>
-    <string name="claude_body">Danach kann Claude deine Termine, Aufgaben und Timer in Planner lesen und ändern.</string>
+    <string name="claude_title">KI-Assistenten</string>
+    <string name="claude_body">Damit kann ein KI-Assistent mit MCP-Unterstützung, etwa Claude oder ChatGPT, deine Termine, Aufgaben und Timer in Planner lesen und ändern.</string>
     <string name="claude_address">Adresse</string>
     <string name="claude_copy">Kopieren</string>
-    <string name="claude_step1">Öffne in Claude Einstellungen › Konnektoren und wähle Benutzerdefinierten Konnektor hinzufügen.</string>
+    <string name="claude_step1">Füge in deinem Assistenten einen benutzerdefinierten Konnektor hinzu. In Claude: Einstellungen › Konnektoren › Benutzerdefinierten Konnektor hinzufügen.</string>
     <string name="claude_step2">Füge die Adresse ein und lass die anderen Felder leer.</string>
     <string name="claude_step3">Wähle Verbinden und melde dich mit dem Google-Konto an, das du in Planner verwendest.</string>
     <string name="claude_open">Claude öffnen</string>

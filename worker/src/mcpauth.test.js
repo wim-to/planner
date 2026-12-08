@@ -92,6 +92,14 @@ test('a loopback address matches on any port; others match exactly', () => {
   assert.ok(!allowedRedirect('http://user:pw@localhost/callback'));
 });
 
+test('ChatGPT\'s return addresses are allowed, look-alikes are not', () => {
+  assert.ok(allowedRedirect('https://chatgpt.com/connector_platform_oauth_redirect'));
+  assert.ok(allowedRedirect('https://chatgpt.com/connector/oauth/abc_DEF-123'));
+  assert.ok(!allowedRedirect('https://chatgpt.com/connector/oauth/abc/../../evil'));
+  assert.ok(!allowedRedirect('https://chatgpt.com.evil.example/connector_platform_oauth_redirect'));
+  assert.ok(!allowedRedirect('https://chatgpt.com/other'));
+});
+
 test('authorize opens Google\'s main sign-in with the Claude request in the signed state', async () => {
   const { googleUrl } = await signIn();
   assert.equal(googleUrl.origin + googleUrl.pathname, 'https://accounts.google.com/o/oauth2/v2/auth');
