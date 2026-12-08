@@ -472,7 +472,6 @@ export default {
   'settings.calBusyOnly': 'Free/busy only',
   'settings.slotCal': 'Calendar for time slots',
   'settings.slotCalNone': 'None',
-  'settings.slotCalHelp': 'Time slots of this project are saved in this Google calendar. Projects can share one.',
   'settings.slots': 'Time slots',
   'settings.slotShowAs': 'Show as',
   'settings.reloadCalendars': 'Reload calendars',

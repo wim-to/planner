@@ -256,7 +256,6 @@
     <string name="device_calendars">Calendarios de este teléfono</string>
     <string name="device_calendar_label">En este teléfono</string>
     <string name="slot_calendar">Calendario para franjas horarias</string>
-    <string name="slot_calendar_help">Las franjas horarias de este proyecto se guardan en este calendario de Google. Varios proyectos pueden compartirlo.</string>
     <string name="slots_section">Franjas horarias</string>
     <string name="slot_show_as">Mostrar como</string>
     <string name="project_add">Añadir proyecto</string>

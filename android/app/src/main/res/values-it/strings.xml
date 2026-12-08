@@ -256,7 +256,6 @@
     <string name="device_calendars">Calendari su questo telefono</string>
     <string name="device_calendar_label">Su questo telefono</string>
     <string name="slot_calendar">Calendario per le fasce orarie</string>
-    <string name="slot_calendar_help">Le fasce orarie di questo progetto vengono salvate in questo calendario Google. Più progetti possono condividerlo.</string>
     <string name="slots_section">Fasce orarie</string>
     <string name="slot_show_as">Mostra come</string>
     <string name="project_add">Aggiungi progetto</string>

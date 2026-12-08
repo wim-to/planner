@@ -472,7 +472,6 @@ export default {
   'settings.calBusyOnly': 'Disponibilité seulement',
   'settings.slotCal': 'Agenda pour les créneaux',
   'settings.slotCalNone': 'Aucun',
-  'settings.slotCalHelp': 'Les créneaux de ce projet sont enregistrés dans cet agenda Google. Plusieurs projets peuvent le partager.',
   'settings.slots': 'Créneaux',
   'settings.slotShowAs': 'Afficher comme',
   'settings.reloadCalendars': 'Recharger les agendas',

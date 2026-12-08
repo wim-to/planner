@@ -472,7 +472,6 @@ export default {
   'settings.calBusyOnly': 'Solo libre/ocupado',
   'settings.slotCal': 'Calendario para franjas horarias',
   'settings.slotCalNone': 'Ninguno',
-  'settings.slotCalHelp': 'Las franjas horarias de este proyecto se guardan en este calendario de Google. Varios proyectos pueden compartirlo.',
   'settings.slots': 'Franjas horarias',
   'settings.slotShowAs': 'Mostrar como',
   'settings.reloadCalendars': 'Volver a cargar calendarios',

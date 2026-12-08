@@ -253,7 +253,6 @@
     <string name="device_calendars">Kalender auf diesem Telefon</string>
     <string name="device_calendar_label">Auf diesem Telefon</string>
     <string name="slot_calendar">Kalender für Zeitfenster</string>
-    <string name="slot_calendar_help">Die Zeitfenster dieses Projekts werden in diesem Google-Kalender gespeichert. Projekte können einen teilen.</string>
     <string name="slots_section">Zeitfenster</string>
     <string name="slot_show_as">Anzeigen als</string>
     <string name="project_add">Projekt hinzufügen</string>

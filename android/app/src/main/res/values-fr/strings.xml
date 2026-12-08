@@ -256,7 +256,6 @@
     <string name="device_calendars">Agendas de ce téléphone</string>
     <string name="device_calendar_label">Sur ce téléphone</string>
     <string name="slot_calendar">Agenda pour les créneaux</string>
-    <string name="slot_calendar_help">Les créneaux de ce projet sont enregistrés dans cet agenda Google. Plusieurs projets peuvent le partager.</string>
     <string name="slots_section">Créneaux</string>
     <string name="slot_show_as">Afficher comme</string>
     <string name="project_add">Ajouter un projet</string>

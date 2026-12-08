@@ -472,7 +472,6 @@ export default {
   'settings.calBusyOnly': 'Nur frei/beschäftigt',
   'settings.slotCal': 'Kalender für Zeitfenster',
   'settings.slotCalNone': 'Keiner',
-  'settings.slotCalHelp': 'Die Zeitfenster dieses Projekts werden in diesem Google-Kalender gespeichert. Projekte können einen teilen.',
   'settings.slots': 'Zeitfenster',
   'settings.slotShowAs': 'Anzeigen als',
   'settings.reloadCalendars': 'Kalender neu laden',
