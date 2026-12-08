@@ -472,7 +472,6 @@ export default {
   'settings.calBusyOnly': 'Alleen vrij/bezet',
   'settings.slotCal': 'Agenda voor tijdsloten',
   'settings.slotCalNone': 'Geen',
-  'settings.slotCalHelp': 'De tijdsloten van dit project komen in deze Google-agenda. Projecten kunnen er een delen.',
   'settings.slots': 'Tijdsloten',
   'settings.slotShowAs': 'Tonen als',
   'settings.reloadCalendars': 'Agenda’s vernieuwen',

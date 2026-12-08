@@ -472,7 +472,6 @@ export default {
   'settings.calBusyOnly': 'Solo libero/occupato',
   'settings.slotCal': 'Calendario per le fasce orarie',
   'settings.slotCalNone': 'Nessuno',
-  'settings.slotCalHelp': 'Le fasce orarie di questo progetto vengono salvate in questo calendario Google. Più progetti possono condividerlo.',
   'settings.slots': 'Fasce orarie',
   'settings.slotShowAs': 'Mostra come',
   'settings.reloadCalendars': 'Ricarica calendari',

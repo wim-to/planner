@@ -485,7 +485,6 @@ function SlotFields({ project: p }) {
           />
         </Field>
       </div>
-      <p className="muted small" style={{ margin: 0 }}>{t('settings.slotCalHelp')}</p>
     </>
   );
 }

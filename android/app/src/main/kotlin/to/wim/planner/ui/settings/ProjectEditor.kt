@@ -185,7 +185,6 @@ fun ProjectEditor(
                 selected = slotFree,
             )
         }
-        Text(stringResource(R.string.slot_calendar_help), Modifier.padding(horizontal = 32.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
         SectionTitle(stringResource(R.string.sources))
         if (sources.isEmpty()) Text(stringResource(R.string.sources_none), Modifier.padding(horizontal = 32.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -253,7 +253,6 @@
     <string name="device_calendars">Agenda\'s op dit toestel</string>
     <string name="device_calendar_label">Op dit toestel</string>
     <string name="slot_calendar">Agenda voor tijdsloten</string>
-    <string name="slot_calendar_help">De tijdsloten van dit project komen in deze Google-agenda. Projecten kunnen er een delen.</string>
     <string name="slots_section">Tijdsloten</string>
     <string name="slot_show_as">Tonen als</string>
     <string name="project_add">Project toevoegen</string>
