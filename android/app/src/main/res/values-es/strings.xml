@@ -97,6 +97,9 @@
     <string name="rsvp_yes">Sí</string>
     <string name="rsvp_no">No</string>
     <string name="rsvp_maybe">Quizás</string>
+    <string name="rsvp_send_title">¿Enviar tu respuesta?</string>
+    <string name="rsvp_send_body">Google envía un correo al organizador indicando que respondiste «%1$s».</string>
+    <string name="rsvp_send">Enviar</string>
     <string name="join_call">Unirse a la llamada</string>
     <string name="slot_tasks">Tareas de esta franja</string>
     <string name="slot_add_task">Añadir tarea</string>

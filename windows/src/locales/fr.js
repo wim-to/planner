@@ -164,6 +164,9 @@ export default {
   'rsvp.yes': 'Oui',
   'rsvp.no': 'Non',
   'rsvp.maybe': 'Peut-être',
+  'rsvp.sendTitle': 'Envoyer votre réponse ?',
+  'rsvp.sendBody': 'Google envoie un e-mail à l’organisateur indiquant que vous avez répondu « {answer} ».',
+  'rsvp.send': 'Envoyer',
 
   'undo.moved': 'Déplacé',
   'undo.deleted': 'Supprimé',

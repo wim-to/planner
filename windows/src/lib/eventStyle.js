@@ -1,3 +1,4 @@
+import { guestsChanged, guestsOf } from './guests.js';
 import { GOOGLE_EVENT_COLORS, nearestEventColor } from './planning.js';
 
 /**
@@ -82,4 +83,18 @@ export const canStyle = ({ writable, isSlot }) => !!writable && !isSlot;
 export function onlyStyle(ev, changes) {
   const keys = Object.keys(changes).filter((k) => k !== 'noUndo' && !(k === 'calId' && changes.calId === ev.calId));
   return keys.length === 1 && keys[0] === 'style';
+}
+
+/**
+ * Whether `changes` (saveEvent's) change anything on `ev`: Opslaan is greyed out when not
+ * (Android: the event screen compares the form with how it opened). The unchanged calendar and
+ * the same guests don't count.
+ */
+export function hasChanges(ev, changes) {
+  return Object.keys(changes).some((k) => {
+    if (k === 'noUndo') return false;
+    if (k === 'calId') return changes.calId !== ev.calId;
+    if (k === 'guests') return guestsChanged(guestsOf(ev.rawAttendees), changes.guests);
+    return true;
+  });
 }

@@ -187,6 +187,7 @@ All tests are unit tests. Windows and website: 385 tests across 47 files (`src/`
 | `src/lib/commands.test.js` | Search, shortcuts (never while typing), undo window, RSVP and join links, "this event / this and following / all" edits of recurring events (`recurring.js`) |
 | `src/lib/recurring.test.js` | "This and following": the new series gets what is left of a COUNT (occurrences before the split counted from Google's instances), else an UNTIL at the last occurrence (`splitRecurrence`, `lastOccurrence`); the new series keeps colour, reminders, visibility, place and guests |
 | `src/lib/layers.test.js` | The open layers (panels, pop-ups, menus): Escape closes the top one only |
+| `src/lib/eventStyle.test.js` (`hasChanges`) | The event panel's Opslaan: greyed out while only the same calendar and guests (in any letter case) are passed; a new calendar, guest list, title or project/colour enables it |
 | `src/lib/formState.test.js` | Forms: a reload overwrites only untouched fields (`mergeClean`); an end that is not after the start, also for whole days (`rangeProblem`); when a range needs its own end date |
 | `src/lib/emptyStates.test.js` | Why Taken or Tijd is empty (loading, not set up, filtered, every task planned, really empty); one message when every source failed, a source that needs a new sign-in keeps its own line |
 | `src/lib/uiHelpers.test.js` | Keyboard clicks (Enter, Space) against pointer clicks, arrow keys in a choice group, when arrows may turn the calendar's page, Tab inside a modal layer, black or white on a colour |
@@ -239,6 +240,7 @@ Android: JVM tests in `android/app/src/test/` (532 tests; the table names the ma
 | `FabPlacementTest` | + rides up with the Taken sheet, never below its place |
 | `DisplayFormatTest` | Date formats, clock times in 24h and 12h and the hour labels, the same output as Windows' `format.js` |
 | `ExtraFieldsTest` | Extra fields as on Windows: the stored list, the Notion value per type written, cleared and read back, default values, required fields |
+| `EventFormTest` | The event screen as on Windows: Opslaan only once something changed (Maken once valid); after a sent Ja / Nee / Misschien the other changes are saved, else the screen closes |
 | `GuestsTest` | Guests as on Windows: plausible addresses, adding and removing chips, your own address and duplicates skipped, when the list is editable, suggestions, the attendees written (kept entries unchanged) |
 | `ApiClientsTest`, `CalendarExtrasTest` | Google, Notion and ClickUp parsing; reminders, series, video links and RSVP; a new event's guests |
 | `AccountsTest`, `ServerAccountsTest`, `TokensClientTest`, `DocSyncerTest` | Sign-in and renewal (only a 400 is a refusal); Notion and ClickUp from the server (`/tokens`) as on the web and Windows; the synced documents: offline copy, save, 409 merge, a change made during a sync kept and pushed, two syncs at once run one after the other, clearing for the next account |

@@ -39,7 +39,7 @@ import {
 } from "../lib/planning.js";
 import { propText } from "../lib/notion.js";
 import { pageKey } from "../lib/facets.js";
-import { canStyle, ownColor } from "../lib/eventStyle.js";
+import { canStyle, hasChanges, ownColor } from "../lib/eventStyle.js";
 import {
     ColorPicker,
     DateInput,
@@ -540,6 +540,7 @@ function EventPanel({ calId, id, onClose }) {
         saveEvent,
         deleteEvent,
         respond,
+        ask,
         slotItems,
         reorderSlot,
         removeFromSlot,
@@ -642,72 +643,95 @@ function EventPanel({ calId, id, onClose }) {
         ...ev.attendees.filter((a) => a.self).map((a) => a.email),
     ];
     const problem = canEdit ? rangeProblem(form) : null;
-    const save = () =>
+    // Only what was changed here: a change made elsewhere since loading stays.
+    const collectChanges = () => {
+        const changes = { calId: form.calId };
+        if (form.title !== ev.title) changes.title = form.title;
+        if (form.transparency !== ev.transparency)
+            changes.transparency = form.transparency;
+        if (editGuests) changes.guests = form.guests;
+        if (
+            status &&
+            (form.autoDecline !== !!ev.autoDecline ||
+                form.declineMessage !== (ev.declineMessage || "") ||
+                form.place !== (ev.place || "home") ||
+                form.placeLabel !== (ev.placeLabel || ""))
+        ) {
+            changes.status = {
+                autoDecline: form.autoDecline,
+                declineMessage: form.declineMessage,
+                place: form.place,
+                placeLabel: form.placeLabel,
+            };
+            // A working location is named after its place, as Google Calendar names it.
+            if (status === "location")
+                changes.title = placeName(
+                    { place: form.place, placeLabel: form.placeLabel.trim() },
+                    placeWords(t),
+                );
+        }
+        if (
+            form.start.getTime() !== ev.start.getTime() ||
+            form.end.getTime() !== ev.end.getTime() ||
+            form.allDay !== ev.allDay
+        )
+            Object.assign(changes, {
+                start: form.start,
+                end: form.end,
+                allDay: form.allDay,
+            });
+        if (!isSlot && form.description !== ev.description)
+            changes.description = form.description;
+        if (!isSlot && !status && form.location !== (ev.location || ""))
+            changes.location = form.location.trim();
+        if (
+            !isSlot &&
+            (form.projectId !== (ev.projectId || "") ||
+                form.color !== (ownColor(ev) || ""))
+        )
+            changes.style = {
+                projectId: form.projectId || null,
+                color: form.color || null,
+            };
+        return changes;
+    };
+    const slotRenamed = isSlot && form.project !== (projectName || "");
+    // Opslaan is greyed out until something here differs from the event.
+    const changed = hasChanges(ev, collectChanges()) || slotRenamed;
+    const saveNow = async () => {
+        if (problem) return;
+        const saved = await saveEvent(ev, collectChanges());
+        if (!saved) return;
+        // A slot's project is its name: written with Opslaan like every other field of the panel.
+        if (
+            slotRenamed &&
+            !(await writeSlot(
+                saved === true ? ev : saved,
+                items,
+                form.project,
+            ))
+        )
+            return;
+        dirty.current.clear();
+    };
+    const save = () => run(saveNow);
+    // Ja / Nee / Misschien: asked once, then the answer is sent and the other changes here saved
+    // with it, so nothing is left for Opslaan (that would ask about telling the guests again).
+    const rsvpOptions = [
+        ["accepted", t("rsvp.yes")],
+        ["declined", t("rsvp.no")],
+        ["tentative", t("rsvp.maybe")],
+    ];
+    const answer = (response, label) =>
         run(async () => {
-            if (problem) return;
-            // Only what was changed here: a change made elsewhere since loading stays.
-            const changes = { calId: form.calId };
-            if (form.title !== ev.title) changes.title = form.title;
-            if (form.transparency !== ev.transparency)
-                changes.transparency = form.transparency;
-            if (editGuests) changes.guests = form.guests;
-            if (
-                status &&
-                (form.autoDecline !== !!ev.autoDecline ||
-                    form.declineMessage !== (ev.declineMessage || "") ||
-                    form.place !== (ev.place || "home") ||
-                    form.placeLabel !== (ev.placeLabel || ""))
-            ) {
-                changes.status = {
-                    autoDecline: form.autoDecline,
-                    declineMessage: form.declineMessage,
-                    place: form.place,
-                    placeLabel: form.placeLabel,
-                };
-                // A working location is named after its place, as Google Calendar names it.
-                if (status === "location")
-                    changes.title = placeName(
-                        { place: form.place, placeLabel: form.placeLabel.trim() },
-                        placeWords(t),
-                    );
-            }
-            if (
-                form.start.getTime() !== ev.start.getTime() ||
-                form.end.getTime() !== ev.end.getTime() ||
-                form.allDay !== ev.allDay
-            )
-                Object.assign(changes, {
-                    start: form.start,
-                    end: form.end,
-                    allDay: form.allDay,
-                });
-            if (!isSlot && form.description !== ev.description)
-                changes.description = form.description;
-            if (!isSlot && !status && form.location !== (ev.location || ""))
-                changes.location = form.location.trim();
-            if (
-                !isSlot &&
-                (form.projectId !== (ev.projectId || "") ||
-                    form.color !== (ownColor(ev) || ""))
-            )
-                changes.style = {
-                    projectId: form.projectId || null,
-                    color: form.color || null,
-                };
-            const saved = await saveEvent(ev, changes);
-            if (!saved) return;
-            // A slot's project is its name: written with Opslaan like every other field of the panel.
-            if (
-                isSlot &&
-                form.project !== (projectName || "") &&
-                !(await writeSlot(
-                    saved === true ? ev : saved,
-                    items,
-                    form.project,
-                ))
-            )
-                return;
-            dirty.current.clear();
+            const ok = await ask({
+                title: t("rsvp.sendTitle"),
+                body: t("rsvp.sendBody", { answer: label }),
+                options: [{ value: true, label: t("rsvp.send"), primary: true }],
+                cancel: true,
+            });
+            if (!ok || !(await respond(ev, response))) return;
+            if (changed) await saveNow();
         });
     const kind = status
         ? t(`kind.${status}`)
@@ -801,7 +825,7 @@ function EventPanel({ calId, id, onClose }) {
                     <button
                         type="button"
                         className="btn primary"
-                        disabled={busy || !!problem}
+                        disabled={busy || !!problem || !changed}
                         aria-busy={busy || undefined}
                         onClick={save}
                     >
@@ -919,12 +943,14 @@ function EventPanel({ calId, id, onClose }) {
                     <Segmented
                         label={t("event.going")}
                         value={ev.selfResponse}
-                        options={[
-                            ["accepted", t("rsvp.yes")],
-                            ["declined", t("rsvp.no")],
-                            ["tentative", t("rsvp.maybe")],
-                        ]}
-                        onChange={(v) => respond(ev, v)}
+                        options={rsvpOptions}
+                        onChange={(v) =>
+                            v !== ev.selfResponse &&
+                            answer(
+                                v,
+                                rsvpOptions.find(([k]) => k === v)[1],
+                            )
+                        }
                     />
                 </div>
             )}

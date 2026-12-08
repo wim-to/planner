@@ -1082,7 +1082,12 @@ running entries as stopped (Toggl stops them itself).
     Workspace directory of every Google account, kept in memory only and loaded again after half an
     hour; a sign-in without the contacts scopes shows "Sign in to Google again" under the field and
     the rest keeps working; same on Windows and the website); for an invitation Deelnemen, Ja/Nee/Misschien
-    and the guests. The slot's tasks are list rows: a drag handle (drag to reorder; move up and
+    and the guests. Tapping Ja, Nee or Misschien asks "Antwoord versturen?" first (Versturen /
+    Annuleren); Versturen sends the answer (Google mails the organizer) and saves the other changes
+    on the screen with it, the same as Opslaan, so nothing is left to save (Wim, 2026-12-08; the
+    phone closes the screen as after Opslaan). Opslaan is greyed out on an existing event until
+    something on the screen differs from the event (`EventForm.canSave`, `hasChanges` in
+    `windows/src/lib/eventStyle.js`); Maken on a new event only waits for a valid form. The slot's tasks are list rows: a drag handle (drag to reorder; move up and
     down for TalkBack), the title over the project's dot and name, and remove; then "Taak
     toevoegen" (a bottom sheet), the last row of the same block. Empty, the block holds only that
     row: no "nothing yet" line. An event's tasks ("Taken voor deze afspraak", "Taak koppelen")

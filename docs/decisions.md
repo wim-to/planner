@@ -2030,3 +2030,15 @@ Wim: the settings page is named for any AI assistant (Claude and ChatGPT as exam
 Claude alone. So that this is true, the MCP sign-in also accepts ChatGPT's two return addresses
 (`chatgpt.com/connector_platform_oauth_redirect` and `chatgpt.com/connector/oauth/<id>`). Other web
 assistants still need their address added on purpose; every other address stays refused.
+
+
+## 2026-12-08: an invitation's answer is confirmed, then sent and saved in one step
+
+Wim: tapping Ja / Nee / Misschien sent the answer at once, but left the screen with Opslaan
+enabled; Opslaan then asked whether to notify the guests, which looked like a second email, so he
+cancelled instead. Now the answer is asked once ("Antwoord versturen?" / Versturen), then sent
+(Google mails the organizer, `sendUpdates=all` on your own attendee entry, as before) and any other
+change on the screen (on an invitation only the project or colour, which never asks about the
+guests) is saved with it. The phone closes the screen as after Opslaan; Windows and the website
+keep the panel open, as after Opslaan there. Opslaan is greyed out on an existing event while
+nothing differs from the event, in both apps, so an unchanged invitation never offers a save.

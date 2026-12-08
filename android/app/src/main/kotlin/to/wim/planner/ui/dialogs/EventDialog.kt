@@ -1,6 +1,7 @@
 package to.wim.planner.ui.dialogs
 
 import to.wim.planner.data.api.GoogleCalendarClient
+import to.wim.planner.data.model.EventForm
 import to.wim.planner.data.model.EventStyle
 import to.wim.planner.data.model.Project
 import to.wim.planner.data.model.SettingsCodec
@@ -256,6 +257,9 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
     // What the form held when it opened: closing it with something else in it asks first.
     val filled = listOf(title, day, endDay, startMin, endMin, allDay, cal, free, location, description, project, eventProject, eventColor, guests.joinToString { it.email }, guestText, slotTasks.joinToString { it.id }, chosenType, autoDecline, declineMessage, place, placeLabel).joinToString("\u0001")
     val opened = rememberSaveable { filled }
+    val changed = filled != opened
+    // Ja / Nee / Misschien waiting for "Versturen": the answer, then the rest of the form is saved with it.
+    var answering by remember { mutableStateOf<Pair<String, Int>?>(null) }
 
     val d = LocalDate.parse(day)
     val ed = LocalDate.parse(endDay)
@@ -329,8 +333,8 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
     FullScreenDialog(
         title = "",
         confirm = if (!canSave) null else stringResource(if (existing == null) R.string.action_create else R.string.action_save),
-        confirmEnabled = valid,
-        dirty = canSave && filled != opened,
+        confirmEnabled = EventForm.canSave(existing == null, valid, changed),
+        dirty = canSave && changed,
         saving = saving,
         onDismiss = onDismiss,
         onConfirm = ::save,
@@ -528,7 +532,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
             FormRow(Icons.AutoMirrored.Outlined.Notes, top = true) {
                 LinkField(description, { description = it }, stringResource(R.string.description_hint), Modifier.weight(1f), enabled = canEdit)
             }
-            if (existing != null) Invitation(existing, vm, context, showGuests = !editGuests)
+            if (existing != null) Invitation(existing, context, showGuests = !editGuests, onAnswer = { value, label -> answering = value to label })
             }
             if (existing != null && !existing.allDay && !model.isSlot(existing) && !StatusEvents.takesNoTasks(existing)) {
                 // The tasks linked to this event live in Planner's own synced storage (any timed event, as a meeting).
@@ -634,6 +638,27 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
         )
     }
     askScope?.let { go -> ScopeDialog(onPick = { askScope = null; go(it) }, onDismiss = { askScope = null }, following = scopeFollowing) }
+    answering?.let { (value, label) ->
+        if (existing == null) return@let
+        ConfirmDialog(
+            title = stringResource(R.string.rsvp_send_title),
+            text = stringResource(R.string.rsvp_send_body, stringResource(label)),
+            confirm = stringResource(R.string.rsvp_send),
+            onConfirm = {
+                answering = null
+                saving = true
+                vm.respond(existing, value) { sent ->
+                    saving = false
+                    when (EventForm.afterAnswer(sent, changed && canSave)) {
+                        EventForm.AfterAnswer.SAVE -> save()
+                        EventForm.AfterAnswer.CLOSE -> onDismiss()
+                        null -> {}
+                    }
+                }
+            },
+            onDismiss = { answering = null },
+        )
+    }
     if (confirmDelete && existing != null) {
         ConfirmDialog(
             title = stringResource(R.string.delete_event_title),
@@ -950,9 +975,9 @@ private fun TaskOrderRow(
     )
 }
 
-/** Ja / Nee / Misschien for an invitation, Deelnemen for a video call, and the guests: rows led by an icon. */
+/** Ja / Nee / Misschien for an invitation (asked once, then sent and saved with the form), Deelnemen for a video call, and the guests: rows led by an icon. */
 @Composable
-private fun Invitation(e: CalEvent, vm: PlannerViewModel, context: android.content.Context, showGuests: Boolean) {
+private fun Invitation(e: CalEvent, context: android.content.Context, showGuests: Boolean, onAnswer: (value: String, label: Int) -> Unit) {
     val me = e.selfAttendee
     if (me == null && e.joinUrl == null && (e.guests.isEmpty() || !showGuests)) return
     e.joinUrl?.let { url ->
@@ -969,7 +994,7 @@ private fun Invitation(e: CalEvent, vm: PlannerViewModel, context: android.conte
                 listOf("accepted" to R.string.rsvp_yes, "declined" to R.string.rsvp_no, "tentative" to R.string.rsvp_maybe).forEach { (value, l) ->
                     FilterChip(
                         selected = me.response == value,
-                        onClick = { vm.respond(e, value) },
+                        onClick = { if (me.response != value) onAnswer(value, l) },
                         label = { Text(stringResource(l)) },
                         leadingIcon = if (me.response == value) ({ Icon(Icons.Rounded.Check, null, Modifier.size(FilterChipDefaults.IconSize)) }) else null,
                     )
