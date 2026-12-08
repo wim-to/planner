@@ -92,6 +92,31 @@ object Alarms {
         prefs.edit { putStringSet(KEY_IDS, now) }
     }
 
+    /**
+     * Redraws the widgets when a timer that started at [start] reaches its first hour (the widget's
+     * Chronometer writes mm:ss until then, [to.wim.planner.widget.WidgetClock]); null or a timer
+     * past its hour cancels it. Replaces the timer service's tick (issue #217).
+     */
+    fun widgetHour(ctx: Context, start: Long?, now: Long = System.currentTimeMillis()) {
+        val am = ctx.getSystemService(AlarmManager::class.java) ?: return
+        val pi = PendingIntent.getBroadcast(
+            ctx,
+            WIDGET_HOUR_REQUEST,
+            Intent(ctx, ClockReceiver::class.java).setAction(ClockReceiver.ACTION_WIDGET_HOUR),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val at = start?.plus(60 * 60_000L)
+        if (at == null || at <= now) {
+            am.cancel(pi)
+            return
+        }
+        val exact = (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || am.canScheduleExactAlarms()) &&
+            runCatching { am.setExactAndAllowWhileIdle(AlarmManager.RTC, at, pi) }.isSuccess
+        if (!exact) am.setAndAllowWhileIdle(AlarmManager.RTC, at, pi)
+    }
+
+    private const val WIDGET_HOUR_REQUEST = 0x504C4E48
+
     /** Every ~15 minutes with a network: sync, load, reschedule, refresh the widgets. */
     fun scheduleRefresh(ctx: Context) {
         val js = ctx.getSystemService(JobScheduler::class.java) ?: return

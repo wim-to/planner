@@ -2042,3 +2042,15 @@ change on the screen (on an invitation only the project or colour, which never a
 guests) is saved with it. The phone closes the screen as after Opslaan; Windows and the website
 keep the panel open, as after Opslaan there. Opslaan is greyed out on an existing event while
 nothing differs from the event, in both apps, so an unchanged invitation never offers a save.
+
+
+## 2026-12-08: the timer notification no longer redraws itself (Android, issue #217)
+
+Wim saw 3+ hours of background battery use while a timer ran. Most of that is how Android counts a
+foreground service (as background use for as long as it runs, also when it does nothing), but with
+the screen on the service also rebuilt the notification every second. The service stays, because
+Android only colours a whole notification for a foreground service, but it no longer ticks:
+Android's own clock counts the elapsed time in the notification's header (`setUsesChronometer`),
+instead of the 00:12:34 line. Dropping the service (and the colour) was considered and left out:
+the idle service costs next to nothing. The Nu widget's clock is redrawn once when the timer
+reaches its first hour by one alarm (`Alarms.widgetHour`) instead of by the tick.

@@ -81,7 +81,7 @@ Permissions:
   **wake lock**: added by Firebase Cloud Messaging, to receive timer notifications from the PC and
   the website. Network state and wake lock are also used by the widgets' background updates.
 - **Notifications:** reminders and the running timer. You can refuse it; the app works without.
-- **Foreground service** (`FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE`): only while a timer runs, so its notification can show the elapsed time every second in the project's colour, as in Time Tracker. It does no other work and sends nothing.
+- **Foreground service** (`FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE`): only while a timer runs, so its notification can show in the project's colour, as in Time Tracker (Android only colours a whole notification for a foreground service). Android's own clock counts the time; the service does no work and sends nothing.
 - **Alarms and reminders** (`SCHEDULE_EXACT_ALARM`): so reminders come on the minute. Without it they can be a few minutes late.
 - **Run at startup** (`RECEIVE_BOOT_COMPLETED`): to schedule the reminders and the background refresh again after the phone restarts.
 - **Calendar** (`READ_CALENDAR`, read only): asked only when you turn on "Calendars on this phone". You can refuse it; Planner then shows only your Google calendars.
