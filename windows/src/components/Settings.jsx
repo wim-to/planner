@@ -461,8 +461,9 @@ function SlotFields({ project: p }) {
   const groups = calendarsByAccount(writable, googleAccounts || []);
   const options = (list) => list.map((c) => [c.id, c.name]);
   const choices = groups.length < 2 ? options(writable) : groups.map((g) => ({ group: g.name || g.acct, options: options(g.calendars) }));
+  // In a card, like the task sources and time tracking below it (Wim, 2026-12-08).
   return (
-    <>
+    <SourceCard>
       <div className="grid2">
         <Field label={t('settings.slotCal')}>
           <Select
@@ -485,7 +486,7 @@ function SlotFields({ project: p }) {
           />
         </Field>
       </div>
-    </>
+    </SourceCard>
   );
 }
 
@@ -972,16 +973,19 @@ function ClickUpPicker({ onClose, onPick }) {
  * One card of a project's settings: a task source or the time tracking. Where it is kept (its icon
  * and name), what it reads with, its actions, then its settings. Task sources and time tracking use
  * the same card (Wim, 2026-12-06: "De taken staan in een kader maar de tijdsregistraties niet").
+ * Without a title it is just the card, as for the time slot settings (Wim, 2026-12-08).
  */
 function SourceCard({ place, title, details, actions, children }) {
   return (
     <div className="card-s" style={{ padding: 10, gap: 8 }}>
-      <div className="row">
-        <PlaceIcon place={place} />
-        <strong className="grow ellipsis">{title}</strong>
-        {details}
-        {actions}
-      </div>
+      {title && (
+        <div className="row">
+          <PlaceIcon place={place} />
+          <strong className="grow ellipsis">{title}</strong>
+          {details}
+          {actions}
+        </div>
+      )}
       {children}
     </div>
   );

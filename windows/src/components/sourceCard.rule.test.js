@@ -1,6 +1,7 @@
 // A project's task sources and its time tracking (a Notion database or Toggl Track) sit in the same
 // card, <SourceCard> in Settings.jsx (Wim, 2026-12-06: "De taken staan in een kader maar de
-// tijdsregistraties niet"), under their own heading, as on Android.
+// tijdsregistraties niet"), under their own heading, as on Android. The time slot settings too
+// (Wim, 2026-12-08: "Hoort hier geen wit kader").
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -16,8 +17,8 @@ export function body(src, name) {
   return src.slice(start, next < 0 ? src.length : next);
 }
 
-test('task sources and time tracking use SourceCard', () => {
-  const loose = ['SourceRow', 'TimeTracking', 'TogglTime'].filter((name) => !body(settings, name).includes('<SourceCard'));
+test('time slots, task sources and time tracking use SourceCard', () => {
+  const loose = ['SlotFields', 'SourceRow', 'TimeTracking', 'TogglTime'].filter((name) => !body(settings, name).includes('<SourceCard'));
   assert.deepEqual(loose, [], 'put these in <SourceCard>');
 });
 
