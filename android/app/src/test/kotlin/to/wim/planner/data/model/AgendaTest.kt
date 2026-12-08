@@ -235,9 +235,6 @@ class AgendaTest {
         )
         val up = Agenda.upcoming(at("13:00"), 1, i, membership(i), settings, zone)
         assertEquals(listOf("slots|s2", "task:noon"), up[0].second.map { it.key })
-        val noon = up[0].second[1]
-        assertTrue(WidgetData.taskTimePassed(noon, at("12:00")))
-        assertFalse(WidgetData.taskTimePassed(noon, at("11:59")))
-        assertFalse(WidgetData.taskTimePassed(up[0].second[0], at("13:00")))
+        assertFalse(up[0].second[1].overdue)
     }
 }

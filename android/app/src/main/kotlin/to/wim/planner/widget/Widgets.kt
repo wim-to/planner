@@ -486,9 +486,7 @@ private fun AgendaLine(a: AgendaItem, now: Long, settings: PlannerSettings) {
                     Spacer(GlanceModifier.width(4.dp))
                 }
             } else if (!a.allDay) {
-                // Its time passed today and it is not done (Wim, 2026-12-08): the time in the error colour.
-                val late = a.task != null && WidgetData.taskTimePassed(a, now)
-                Text(Format.range(a), style = TextStyle(color = if (late) GlanceTheme.colors.error else muted, fontSize = 13.sp, fontWeight = if (late) FontWeight.Medium else FontWeight.Normal), maxLines = 1)
+                Text(Format.range(a), style = TextStyle(color = muted, fontSize = 13.sp), maxLines = 1)
                 Spacer(GlanceModifier.width(6.dp))
             }
             // An open task stays solid: only what is over and done with fades.

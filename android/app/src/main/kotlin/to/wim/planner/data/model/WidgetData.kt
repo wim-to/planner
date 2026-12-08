@@ -175,16 +175,6 @@ object WidgetData {
             .take(limit)
 
     /** True when [item] is going on at [now] (timed, started, not ended): drawn in its own tonal block. */
-    /**
-     * Whether an open task's planned time has passed at [now]: its start for a task that keeps no
-     * end (a Google task "vervalt" at its time), else its end. Only timed tasks, never a done one.
-     */
-    fun taskTimePassed(item: AgendaItem, now: Long): Boolean {
-        val t = item.task ?: return false
-        if (t.done || item.allDay) return false
-        return if (Planning.noEnd(t)) item.start <= now else item.end <= now
-    }
-
     fun ongoing(item: AgendaItem, now: Long): Boolean = !item.allDay && item.start <= now && item.end > now
 
     /** The first titles of a day for a Week row, and how many more there are. */
