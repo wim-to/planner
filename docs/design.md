@@ -183,6 +183,9 @@ switch on Android 12+ (device-only, off by default).
   keeps the briefcase. A form sheet's dismiss button is Annuleren; Sluiten only where the sheet has
   nothing to fill in. The Accounts tiles show the service's icon at full size (24dp), as the other
   settings tiles do. Every widget's title is the same 40dp line (16sp bold), the Week widget too.
+- In the widgets a time slot and an appointment are told apart as in the app (Wim, 2026-12-08):
+  the same icon before the title (list for a slot, people for a meeting, calendar for any other
+  appointment) and a slot's bar or block in a lighter tint (`WidgetLine.mark`, `WidgetLine.alpha`).
 - The new-task sheet leads each row with an icon, as the event editor (title, where, deadline,
   the database's other properties with an icon per type, link, planning).
 - A time slot's tasks and an event's tasks are the same two-line list rows (72dp) in the look of
