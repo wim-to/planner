@@ -1961,3 +1961,36 @@ After v1.45.2 Day and date read "24 MEI" over "DO" on Wim's Pixel face: the face
 title above its text. Wear OS's own put the upper line in the title, so Planner's now do too (Date title
 "DO" / text "24", Day and date "DO" / "24 MEI", Day and month "MEI" / "24", Time and date "24 MEI" / the
 time).
+
+## 2026-12-08: An MCP server on the worker, so Claude can use Planner
+
+Wim asked for an MCP server hosted on the worker ("Hosted on the worker, no?"), so Claude in
+claude.ai, the Claude apps and Claude Code can read and plan his agenda, tasks and timers. It is
+`/mcp` on planner.wim.to (`mcp.js`, `mcptools.js`, `mcpauth.js`, `docs/mcp.md`). Choices:
+- **No new dependency.** Cloudflare's Agents SDK (`McpAgent`, `workers-oauth-provider`) would add
+  packages, a Durable Object per session and a KV store of OAuth grants. The worker has none and the
+  protocol is small: JSON-RPC over one POST, answered with JSON, without sessions (the 2025
+  versions and 2026-07-28, which drops sessions anyway).
+- **Nothing stored.** Like the apps' sign-in, the OAuth server keeps no grants: the client id is the
+  signed list of redirect addresses, the code and the tokens are sealed with `STATE_SECRET`
+  (label `planner-mcp:`). The access token carries the Google access token, the refresh token
+  Google's refresh token. So no change to what the worker may store (CLAUDE.md). The price: a
+  code or refresh token can't be revoked one by one; codes live 2 minutes and need the PKCE
+  verifier, and removing Planner's access in the Google Account ends every sign-in.
+- **Only Claude's redirect addresses.** Dynamic Client Registration accepts only
+  `https://claude.ai/api/mcp/auth_callback`, `https://claude.com/api/mcp/auth_callback` and
+  loopback addresses on any port (Claude Code), so a link to the sign-in can't send someone's
+  Planner to another website. No Client ID Metadata Documents: that would make the worker fetch
+  documents from addresses Claude names, a new kind of network access; Claude falls back to DCR.
+- **The main Google sign-in, through the existing callback.** The sign-in asks Google for the apps'
+  own scopes and comes back on `/auth/google/callback`, so nothing changes in Google Cloud. The
+  tools then use the same data as the apps: the synced settings and planning, and the Notion,
+  ClickUp and extra Google sign-ins the server keeps (`tokens.js` now lends them to the tools with
+  `serviceToken`, renewed as `GET /tokens` does).
+- **First tools:** calendars and events (list, create, update, delete), projects, tasks (Notion,
+  ClickUp, Google Tasks; read only) and Notion timers (running, start, stop with the project's
+  rounding and required fields, and the phones' timer notification). Not yet: Toggl, changing
+  tasks, planning a task into a slot, Google Tasks times.
+- No new network access: the tools call Google Calendar, Google Tasks, Notion and ClickUp, which
+  the worker already reaches.
+

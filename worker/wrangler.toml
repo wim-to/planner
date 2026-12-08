@@ -27,7 +27,7 @@ cwd = "../windows"
 [assets]
 directory = "../web/dist"
 binding = "ASSETS"
-run_worker_first = ["/auth/*", "/api/*", "/sync/*", "/calsync/*", "/tokens", "/tokens/*", "/push/*", "/gtasktimes/*", "/places/*"]
+run_worker_first = ["/auth/*", "/api/*", "/sync/*", "/calsync/*", "/tokens", "/tokens/*", "/push/*", "/gtasktimes/*", "/places/*", "/mcp", "/mcp/*", "/.well-known/oauth-*"]
 not_found_handling = "single-page-application"
 
 [vars]

@@ -14,6 +14,9 @@
 //                                       account and the Notion workspace list in KV)
 //  - /places/...                        place suggestions for an event's location (Google Places API,
 //                                       places.js; nothing stored)
+//  - /mcp, /mcp/..., /.well-known/oauth-...  Planner's MCP server, so Claude can use Planner as a
+//                                       connector (mcp.js, mcptools.js; sign-in with the main Google
+//                                       account in mcpauth.js; nothing stored), see docs/mcp.md
 //  - everything else                    the web version itself (../web/dist, built from windows/)
 // Client IDs are in wrangler.toml (public). Secrets, set in the Cloudflare dashboard and never in this
 // repository: GOOGLE_CLIENT_SECRET, NOTION_CLIENT_SECRET, CLICKUP_CLIENT_SECRET, STATE_SECRET and (optional)
@@ -29,6 +32,8 @@ import { handleTokens } from './tokens.js';
 import { handlePush } from './push.js';
 import { handleGtaskTimes } from './gtasktimes.js';
 import { handlePlaces } from './places.js';
+import { handleMcpAuth, mcpCallback } from './mcpauth.js';
+import { handleMcp } from './mcp.js';
 import { isTimeout, withTimeout } from './timeout.js';
 
 const json = (status, body) =>
@@ -61,6 +66,8 @@ async function handleAuth(request, env, service, action, fetchImpl) {
   if (request.method === 'GET' && action === 'callback') {
     const data = await verifyState(url.searchParams.get('state'), env.STATE_SECRET);
     if (!data || data.s !== service) return messagePage(400, 'expired', language);
+    // A sign-in for Claude (mcpauth.js): the worker itself redeems Google's code.
+    if (data.p === 'mcp') return service === 'google' ? mcpCallback(request, env, data, fetchImpl) : messagePage(400, 'badRequest', language);
     const target = appRedirect(data, url.searchParams, url.origin);
     // The web page and Windows (a local address) take a plain redirect. A browser may block an
     // automatic jump to an app link, so Android gets a page with a button as well.
@@ -71,7 +78,7 @@ async function handleAuth(request, env, service, action, fetchImpl) {
   if (request.method === 'POST' && action === 'token') {
     const { code, state, verifier } = await readJson(request);
     const data = await verifyState(state, env.STATE_SECRET);
-    if (!data || data.s !== service || typeof code !== 'string' || typeof verifier !== 'string') {
+    if (!data || data.s !== service || data.p === 'mcp' || typeof code !== 'string' || typeof verifier !== 'string') {
       return json(400, { error: 'invalid_request' });
     }
     if ((await challengeFor(verifier)) !== data.c) return json(400, { error: 'invalid_grant' });
@@ -110,6 +117,11 @@ async function route(request, env, fetchImpl, { wait, now } = {}) {
   if (url.pathname.startsWith('/push/')) return handlePush(request, env, fetchImpl);
   if (url.pathname.startsWith('/gtasktimes/')) return handleGtaskTimes(request, env, fetchImpl);
   if (url.pathname.startsWith('/places/')) return handlePlaces(request, env, fetchImpl);
+  if (url.pathname === '/mcp') return handleMcp(request, env, fetchImpl, { now, wait });
+  if (url.pathname.startsWith('/mcp/') || url.pathname.startsWith('/.well-known/oauth-')) {
+    const response = await handleMcpAuth(request, env, fetchImpl, now);
+    if (response) return response;
+  }
   if (env.ASSETS) return env.ASSETS.fetch(request);
   return json(404, { error: 'not_found' });
 }

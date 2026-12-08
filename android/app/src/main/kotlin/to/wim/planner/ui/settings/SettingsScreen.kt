@@ -1,6 +1,11 @@
 package to.wim.planner.ui.settings
 
 import android.Manifest
+import android.content.ClipData
+import android.content.ClipboardManager
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.SmartToy
+import to.wim.planner.data.model.ClaudeConnector
 import android.app.Activity
 import android.content.Intent
 import android.os.Build
@@ -181,6 +186,7 @@ fun SettingsScreen(
                 SettingsPage.PROJECTS -> R.string.settings_projects
                 SettingsPage.NOTIFICATIONS -> R.string.settings_notifications
                 SettingsPage.DISPLAY -> R.string.settings_display
+                SettingsPage.CLAUDE -> R.string.claude_title
                 null -> R.string.settings
             },
         ),
@@ -228,6 +234,7 @@ fun SettingsScreen(
                     SettingsPage.PROJECTS -> ProjectsPage(vm, settings, onEdit = { editing = it })
                     SettingsPage.NOTIFICATIONS -> NotifySection(settings, calendars, vm)
                     SettingsPage.DISPLAY -> DisplayPage(vm, settings, view.dynamicColor)
+                    SettingsPage.CLAUDE -> ClaudePage()
                 }
             }
         }
@@ -325,6 +332,11 @@ private fun SettingsHub(
             icon = Icons.Outlined.Palette,
             onClick = { onOpen(SettingsPage.DISPLAY) },
         )
+        SettingRow(
+            title = stringResource(R.string.claude_title),
+            icon = Icons.Outlined.SmartToy,
+            onClick = { onOpen(SettingsPage.CLAUDE) },
+        )
     }
     SectionTitle(stringResource(R.string.settings_backup))
     TileGroup {
@@ -334,6 +346,42 @@ private fun SettingsHub(
     Column(Modifier.fillMaxWidth().padding(top = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleSmall)
         Text(BuildConfig.VERSION_NAME, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** Planner in Claude: the MCP server's address and how to add it to Claude (docs/mcp.md). */
+@Composable
+private fun ClaudePage() {
+    val context = LocalContext.current
+    val label = stringResource(R.string.claude_address)
+    Column(Modifier.padding(horizontal = 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(stringResource(R.string.claude_body), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        OutlinedTextField(
+            value = ClaudeConnector.MCP_URL,
+            onValueChange = {},
+            readOnly = true,
+            singleLine = true,
+            label = { Text(label) },
+            trailingIcon = {
+                IconButton(onClick = {
+                    context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText(label, ClaudeConnector.MCP_URL))
+                }) {
+                    Icon(Icons.Outlined.ContentCopy, stringResource(R.string.claude_copy))
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Text("1. " + stringResource(R.string.claude_step1), style = MaterialTheme.typography.bodyMedium)
+        Text("2. " + stringResource(R.string.claude_step2), style = MaterialTheme.typography.bodyMedium)
+        Text("3. " + stringResource(R.string.claude_step3), style = MaterialTheme.typography.bodyMedium)
+        OutlinedButton(
+            onClick = { context.openWeb(ClaudeConnector.CONNECTORS_URL) },
+            contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
+        ) {
+            Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, Modifier.size(ButtonDefaults.IconSize))
+            Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+            Text(stringResource(R.string.claude_open))
+        }
     }
 }
 

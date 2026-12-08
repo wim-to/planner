@@ -246,18 +246,20 @@ export function tokenRequest(service, env, body) {
 }
 
 /**
- * Calls the service's token endpoint. Returns { status, body } for the app:
+ * Calls the service's token endpoint. Returns { status, body } for the app (with `raw`, body is the
+ * service's own answer):
  * 200 the token, 400 `invalid_grant` only when the service refused the code or refresh token (the
  * app has to sign in again), 429 `rate_limited`, 502 for anything else (try again later).
  */
-export async function exchangeToken(service, env, body, fetchImpl = fetch) {
+export async function exchangeToken(service, env, body, fetchImpl = fetch, { raw = false } = {}) {
   if (!SERVICES[service].clientSecret(env) || !SERVICES[service].clientId(env)) {
     return { status: 503, body: { error: 'not_configured' } };
   }
   const { url, init } = tokenRequest(service, env, body);
   const response = await fetchImpl(url, init);
   const data = await response.json().catch(() => ({}));
-  if (response.ok && data.access_token) return { status: 200, body: tokenResult(service, data) };
+  // `raw`: the service's whole answer, for the worker's own use (mcpauth.js reads the ID token).
+  if (response.ok && data.access_token) return { status: 200, body: raw ? data : tokenResult(service, data) };
   if (response.status === 429) return { status: 429, body: { error: 'rate_limited' } };
   // Google and Notion name the refusal; ClickUp answers 400 {err, ECODE} for a code it won't take.
   const refused = data.error === 'invalid_grant' || (service === 'clickup' && response.status === 400 && typeof data.err === 'string');

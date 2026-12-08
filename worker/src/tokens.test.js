@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { handleRequest } from './index.js';
-import { indexKey, MAX_ACCOUNTS, notionAccounts, notionIndexKey, RACE_WAIT_MS, REFUSAL_RETRY_MS, refusalKey, seal, tokenKey, unseal } from './tokens.js';
+import { indexKey, MAX_ACCOUNTS, notionAccounts, notionIndexKey, RACE_WAIT_MS, REFUSAL_RETRY_MS, refusalKey, seal, serviceAccounts, serviceToken, tokenKey, unseal } from './tokens.js';
 import { seal as calsyncSeal } from './calsync.js';
 
 const ORIGIN = 'https://planner.example.dev';
@@ -473,4 +473,17 @@ test('a Notion sign-in from before the index is filed when an app lists its sign
   e.SYNC.map.delete(notionIndexKey(ws));
   await call(e, s, '/tokens');
   assert.deepEqual(await notionAccounts(e, ws), ['a1']);
+});
+
+test('serviceToken renews a token that expires soon, and serviceAccounts lists accounts without tokens', async () => {
+  const e = env();
+  await e.SYNC.put(tokenKey('a1', 'notion'), await seal(JSON.stringify({ access_token: 'old', refresh_token: 'r1', expires_at: NOW + 60000, workspace_name: 'WS' }), SECRET));
+  const s = services([[200, { access_token: 'fresh', refresh_token: 'r2', expires_in: 3600 }]]);
+  assert.equal(await serviceToken(e, 'a1', 'notion', '0', s.fetchImpl, NOW, async () => {}), 'fresh');
+  const stored = JSON.parse(await unseal(await e.SYNC.get(tokenKey('a1', 'notion')), SECRET));
+  assert.equal(stored.refresh_token, 'r2', 'the renewed sign-in is kept for the apps too');
+  assert.equal(await serviceToken(e, 'a1', 'notion', '0', s.fetchImpl, NOW, async () => {}), 'fresh', 'no second renewal');
+  assert.equal(await serviceToken(e, 'a1', 'clickup', '0', s.fetchImpl, NOW), null);
+  assert.equal(await serviceToken(e, 'a1', 'notion', '../x', s.fetchImpl, NOW), null);
+  assert.deepEqual(await serviceAccounts(e, 'a1', 'notion'), [{ acct: '0', workspace_name: 'WS', workspace_id: null }]);
 });

@@ -4,6 +4,7 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import {
   Alert20Regular,
+  Bot20Regular,
   ArrowDown16Regular,
   ArrowSwap16Regular,
   ArrowSync20Regular,
@@ -35,6 +36,7 @@ import { ExtraInput } from './ExtraFields.jsx';
 import { dateProps } from '../lib/notion.js';
 import { TOGGL_SCOPES } from '../lib/toggl.js';
 import { isScopeError } from '../lib/google.js';
+import { CLAUDE_CONNECTORS_URL, MCP_URL, copyText } from '../lib/claude.js';
 import { EMBEDDED_SETUP, accountTimes, errorKey } from '../lib/gtasktimes.js';
 import { Select } from './Select.jsx';
 import { ColorPicker, TimeInput, Field, IconButton, Nested, PanelActions, PanelForm, PlaceIcon, Segmented, SidePanel, fmtDate, fmtTime, useLocale, useMedia, useT } from './ui.jsx';
@@ -80,6 +82,7 @@ export function Settings({ onClose }) {
     { id: 'display', title: t('settings.display'), icon: <PaintBrush20Regular />, summary: s.lang && s.lang !== 'system' && LANGUAGE_NAMES[s.lang] ? `${theme} · ${LANGUAGE_NAMES[s.lang]}` : theme, body: <Display /> },
     !phone && { id: 'calsync', title: t('calsync.title'), icon: <ArrowSync20Regular />, summary: '', body: <CalendarSync /> },
     platform.kind === 'windows' && { id: 'windows', title: t('settings.windows'), icon: <Desktop20Regular />, summary: '', body: <WindowsStart /> },
+    { id: 'claude', title: t('claude.title'), icon: <Bot20Regular />, summary: '', body: <ClaudeConnector /> },
     { id: 'backup', title: t('backup.title'), icon: <Save20Regular />, summary: '', body: <Backup /> },
   ].filter(Boolean);
   const current = pages.find((x) => x.id === page);
@@ -1925,6 +1928,45 @@ function WindowsStart() {
         />
       )}
       <p className="muted small" style={{ margin: 0 }}>{t('settings.trayHelp')}</p>
+    </Section>
+  );
+}
+
+/** Planner in Claude: the MCP server's address and how to add it to Claude (docs/mcp.md). */
+function ClaudeConnector() {
+  const t = useT();
+  const platform = useStore((s) => s.platform);
+  const copy = async () => {
+    let ok;
+    try {
+      await navigator.clipboard.writeText(MCP_URL);
+      ok = true;
+    } catch {
+      ok = copyText(MCP_URL);
+    }
+    useStore.getState().toast(t(ok ? 'claude.copied' : 'claude.copyFailed'), ok ? undefined : 'error');
+  };
+  return (
+    <Section id="s-claude" title={t('claude.title')}>
+      <p className="muted small" style={{ margin: 0 }}>{t('claude.body')}</p>
+      <Field label={t('claude.address')}>
+        <div className="row">
+          <input className="input grow" readOnly spellCheck={false} value={MCP_URL} onFocus={(e) => e.target.select()} />
+          <button type="button" className="btn small" onClick={copy}>
+            {t('claude.copy')}
+          </button>
+        </div>
+      </Field>
+      <ol className="small" style={{ margin: 0, paddingLeft: 20 }}>
+        <li>{t('claude.step1')}</li>
+        <li>{t('claude.step2')}</li>
+        <li>{t('claude.step3')}</li>
+      </ol>
+      <div>
+        <button type="button" className="btn small" onClick={() => platform.openExternal(CLAUDE_CONNECTORS_URL)}>
+          <Open16Regular /> {t('claude.open')}
+        </button>
+      </div>
     </Section>
   );
 }

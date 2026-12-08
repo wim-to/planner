@@ -84,7 +84,9 @@ document is `{ updatedAt, plans: {…}, meetings: { "<notion|clickup>:<taskId>":
 (section 4); `o` (Wim, 2026-11-29) is an optional order number inside the meeting: apps that
 don't know it ignore it, and a link without it sorts after the numbered ones. Device-only state (window size, current view and date, dock
 height, panel widths, the Google sign-in) is NOT in the synced document. Settings also offers
-"Exporteren"/"Importeren" (JSON) as a backup.
+"Exporteren"/"Importeren" (JSON) as a backup, and a "Claude" page with the MCP server's address
+(copy button), the three steps to add it in Claude and a button to Claude's connector settings
+(docs/mcp.md; Windows/web `lib/claude.js`, Android `ClaudeConnector`).
 
 ```
 { v: 1,

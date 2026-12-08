@@ -28,7 +28,9 @@ planner/
 │                                     sign-ins per Google account), push.js + fcm.js (timer notifications to the
 │                                     phones through Firebase Cloud Messaging), gtasktimes.js (Google Tasks times
 │                                     test: unofficial Android sign-in and Tasks sync), places.js (Google Maps place
-│                                     suggestions for an event's location), page.js (browser pages), tests
+│                                     suggestions for an event's location), mcp.js + mcptools.js + mcpauth.js
+│                                     (MCP server for Claude, its tools and its sign-in, docs/mcp.md), page.js
+│                                     (browser pages), tests
 ├── windows/                          The Electron app, and the React UI shared with the website
 │   ├── .nvmrc                        Node.js version (24), used by CI and for development
 │   ├── package.json                  Scripts (dev, build, build:web, check, dist, dist:dev), electron-builder config
