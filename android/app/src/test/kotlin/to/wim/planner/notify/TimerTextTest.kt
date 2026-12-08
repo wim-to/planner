@@ -6,10 +6,10 @@ import org.junit.Test
 class TimerTextTest {
     @Test
     fun titleLikeTimeTracker() {
-        assertEquals("⏱ Werk – Offerte", TimerText.title("Werk", "Offerte", "Tijd"))
-        assertEquals("⏱ Werk", TimerText.title("Werk", " ", "Tijd"))
-        assertEquals("⏱ Offerte", TimerText.title(null, "Offerte", "Tijd"))
-        assertEquals("⏱ Tijd", TimerText.title("", "", "Tijd"))
+        assertEquals("Werk – Offerte", TimerText.title("Werk", "Offerte", "Tijd"))
+        assertEquals("Werk", TimerText.title("Werk", " ", "Tijd"))
+        assertEquals("Offerte", TimerText.title(null, "Offerte", "Tijd"))
+        assertEquals("Tijd", TimerText.title("", "", "Tijd"))
     }
 
     @Test

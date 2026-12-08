@@ -68,6 +68,8 @@ object Surfaces {
         val title = WatchView.timerTitle(running.project, running.title, context.getString(R.string.timer))
         val builder = NotificationCompat.Builder(app, CHANNEL)
             .setSmallIcon(R.drawable.ic_notify_timer)
+            // Android 17 shows the app icon on a notification; this one keeps its own (as the phone).
+            .apply { if (android.os.Build.VERSION.SDK_INT >= 37) addExtras(android.os.Bundle().apply { putBoolean(android.app.Notification.EXTRA_PREFER_SMALL_ICON, true) }) }
             .setContentTitle(title)
             .setCategory(NotificationCompat.CATEGORY_STOPWATCH)
             .setOngoing(true)

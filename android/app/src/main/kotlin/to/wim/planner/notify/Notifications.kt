@@ -86,6 +86,7 @@ object Notifications {
         val group = NotifyGroups.of(r.kind)
         val n = NotificationCompat.Builder(ctx, channel)
             .setSmallIcon(icon)
+            .ownIcon()
             .setGroup(group.key)
             .setContentTitle(r.title.ifBlank { ctx.getString(R.string.no_title) })
             .setContentText(text)
@@ -109,6 +110,7 @@ object Notifications {
         }
         val summary = NotificationCompat.Builder(ctx, channel)
             .setSmallIcon(icon)
+            .ownIcon()
             .setContentTitle(ctx.getString(label))
             .setGroup(group.key)
             .setGroupSummary(true)
@@ -136,8 +138,8 @@ object Notifications {
         private set
 
     /**
-     * The ongoing notification while a timer runs, laid out as in Time Tracker: "⏱ Project –
-     * description", the elapsed time ticking as 00:12:34, the project's colour and one Stop button;
+     * The ongoing notification while a timer runs, laid out as in Time Tracker: "Project –
+     * description" with the timer as its icon, the elapsed time ticking as 00:12:34, the project's colour and one Stop button;
      * a tap opens the timer. With [stopOpensApp] (a required description or field is empty) Stop
      * opens the timer in the app instead. Without a foreground service Android shows the colour
      * only as an accent and counts the time in the header ([timerNotification] with ticking = false).
@@ -169,6 +171,7 @@ object Notifications {
         val seconds = (System.currentTimeMillis() - spec.start) / 1000
         return NotificationCompat.Builder(ctx, CH_TIMER)
             .setSmallIcon(R.drawable.ic_notify_timer)
+            .ownIcon()
             .setContentTitle(spec.title)
             .apply {
                 if (ticking) {

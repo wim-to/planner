@@ -60,6 +60,7 @@ class TimerService : Service() {
             runCatching {
                 val n = androidx.core.app.NotificationCompat.Builder(this, Notifications.CH_TIMER)
                     .setSmallIcon(to.wim.planner.R.drawable.ic_notify_timer)
+                    .ownIcon()
                     .setSilent(true)
                     .build()
                 ServiceCompat.startForeground(this, Notifications.TIMER_ID, n, foregroundType())

@@ -1,6 +1,6 @@
 package to.wim.planner.ui
 
-/** Where "+" sits on a phone, above the Taken sheet (plain, so it is unit tested). */
+/** Where "+" sits: beside the timer bar, above the Taken sheet (plain, so it is unit tested). */
 object FabPlacement {
     /**
      * How far "+" moves up (negative pixels) when the Taken sheet's top edge is at [sheetTop] in a
@@ -8,4 +8,27 @@ object FabPlacement {
      * sheet never slides under "+". Never down, below its own place.
      */
     fun rise(height: Int, peek: Int, sheetTop: Float): Int = minOf(0, (sheetTop - (height - peek)).toInt())
+
+    /**
+     * "+" sits on the timer bar's line, at its right end (Wim, 2026-12-08), wherever the two share the
+     * screen's bottom edge: every tab on a phone, Taken and Tijd on a tablet. Kalender on a tablet keeps
+     * the bar under the calendar and "+" over the tasks panel beside it.
+     */
+    fun besideTimerBar(wide: Boolean, onCalendar: Boolean): Boolean = !(wide && onCalendar)
+
+    /**
+     * "+"'s distance in dp above [base], the bottom of the area it shares with the timer bar: 16dp,
+     * centred on the timer bar's line while that shows beside it, else 16dp above the bar.
+     */
+    fun bottom(base: Int, timerShown: Boolean, besideBar: Boolean): Int = when {
+        !timerShown -> base + MARGIN
+        besideBar -> base + BAR_MARGIN + (BAR_HEIGHT - FAB) / 2
+        else -> base + BAR_MARGIN * 2 + BAR_HEIGHT + MARGIN
+    }
+
+    /** "+"'s size and margin, and the timer bar's height and its margin above and below. */
+    const val FAB = 56
+    const val MARGIN = 16
+    const val BAR_HEIGHT = 64
+    const val BAR_MARGIN = 8
 }
