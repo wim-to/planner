@@ -354,6 +354,7 @@
     <string name="channel_timer">Running timer</string>
     <string name="channel_timer_alert">Long-running timer</string>
     <string name="notify_deadline_text">Due %1$s</string>
+    <string name="notify_overdue_text">Planned for %1$s</string>
 
     <!-- Onboarding -->
     <string name="onboarding_welcome">Welcome to Planner</string>

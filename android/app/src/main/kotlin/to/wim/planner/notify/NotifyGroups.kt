@@ -18,7 +18,7 @@ object NotifyGroups {
     fun of(kind: ReminderKind): Group = when (kind) {
         ReminderKind.EVENT -> Group.EVENTS
         ReminderKind.BIRTHDAY -> Group.BIRTHDAYS
-        ReminderKind.PLANNING, ReminderKind.DEADLINE -> Group.TASKS
+        ReminderKind.PLANNING, ReminderKind.OVERDUE, ReminderKind.DEADLINE -> Group.TASKS
         ReminderKind.LONG_RUNNING -> Group.TIMER
     }
 }

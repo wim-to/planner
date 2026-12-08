@@ -49,6 +49,25 @@ test('the schedule: visible events, tasks with lead, no done tasks, long-running
   assert.equal(buildSchedule({ events, tasks, entries: [], calendars: [], notify: { events: false, taskPlanning: false, taskDeadline: false }, now: NOW }).length, 0);
 });
 
+test('an open task planned before a day is notified again that day at the all-day time (#216)', () => {
+  const tasks = [
+    { key: 'notion:1', title: 'Offerte', ps: '2026-11-26T11:00:00+01:00', pe: '2026-11-26T12:00:00+01:00' },
+    { key: 'notion:2', title: 'Klaar', ps: '2026-11-26', done: true },
+    { key: 'notion:3', title: 'Vandaag', ps: '2026-11-28T10:00:00+01:00', pe: '2026-11-28T11:00:00+01:00' },
+  ];
+  const s = buildSchedule({ tasks, notify: { lead: 1440 }, now: NOW, horizonMs: 48 * 3600000 });
+  const late = s.filter((x) => x.kind === 'overdue').map((x) => [x.title, new Date(x.at).getDate(), new Date(x.at).getHours(), x.id]);
+  assert.deepEqual(late, [
+    ['Offerte', 28, 9, 'late:notion:1:2026-11-26T11:00:00+01:00:2026-11-28'],
+    ['Offerte', 29, 9, 'late:notion:1:2026-11-26T11:00:00+01:00:2026-11-29'],
+    ['Vandaag', 29, 9, 'late:notion:3:2026-11-28T10:00:00+01:00:2026-11-29'],
+  ]);
+  assert.equal(s.find((x) => x.kind === 'overdue').when, new Date('2026-11-26T11:00:00+01:00').getTime());
+  assert.equal(buildSchedule({ tasks, notify: { taskPlanning: false }, now: NOW }).filter((x) => x.kind === 'overdue').length, 0);
+  // Past today's time: the next one comes tomorrow.
+  assert.deepEqual(buildSchedule({ tasks, notify: {}, now: at(28, 10).getTime() }).filter((x) => x.kind === 'overdue').map((x) => new Date(x.at).getDate()), [29, 29]);
+});
+
 test('the notifier keeps one timer per item and drops removed ones', () => {
   const timers = new Map();
   let n = 0;
