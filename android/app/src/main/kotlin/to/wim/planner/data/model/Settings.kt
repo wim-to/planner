@@ -370,8 +370,6 @@ object SettingsCodec {
             name = o.s("name"),
             raw = o,
             acct = acctOf(o),
-            invoiced = o.s("invoiced").orEmpty(),
-            invoiceOnStop = o.b("invoiceOnStop") ?: false,
         )
     }
 
@@ -425,6 +423,8 @@ object SettingsCodec {
             extraProps = extraProps,
             raw = o,
             acct = acctOf(o),
+            invoiced = o.s("invoiced").orEmpty(),
+            invoiceOnStop = o.b("invoiceOnStop") ?: false,
         )
     }
 
