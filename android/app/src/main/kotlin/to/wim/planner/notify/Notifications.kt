@@ -140,10 +140,10 @@ object Notifications {
 
     /**
      * The ongoing notification while a timer runs, laid out as in Time Tracker: "Project –
-     * description" with the timer as its icon, the elapsed time ticking as 00:12:34, the project's colour and one Stop button;
-     * a tap opens the timer. With [stopOpensApp] (a required description or field is empty) Stop
-     * opens the timer in the app instead. Without a foreground service Android shows the colour
-     * only as an accent and counts the time in the header ([timerNotification] with ticking = false).
+     * description" with the timer as its icon, Android's clock counting the elapsed time in the
+     * header, the project's colour and one Stop button; a tap opens the timer. With [stopOpensApp]
+     * (a required description or field is empty) Stop opens the timer in the app instead. Without
+     * a foreground service Android shows the colour only as an accent.
      */
     fun showTimer(ctx: Context, e: TimeEntry, projectName: String?, problem: String? = null, stopOpensApp: Boolean = false, color: Int? = null) {
         if (!canPost(ctx)) return
@@ -158,30 +158,28 @@ object Notifications {
         )
         timer = spec
         // Time Tracker shows the timer from a foreground service: colourised, ticking every second.
-        if (!TimerService.start(ctx)) post(ctx, TIMER_ID, timerNotification(ctx, spec, ticking = false))
+        if (!TimerService.start(ctx)) post(ctx, TIMER_ID, timerNotification(ctx, spec))
     }
 
-    /** The notification for [spec]: [ticking] when the service rewrites the elapsed time every second. */
-    fun timerNotification(ctx: Context, spec: TimerSpec, ticking: Boolean): android.app.Notification {
+    /**
+     * The notification for [spec]. Android's own clock counts the elapsed time in its header, so
+     * nothing in Planner runs while a timer does (issue #217).
+     */
+    fun timerNotification(ctx: Context, spec: TimerSpec): android.app.Notification {
         val stop = if (spec.stopOpensApp) openIntent(ctx, "time:${spec.entryId}", TIMER_ID + 2) else PendingIntent.getBroadcast(
             ctx,
             0,
             Intent(ctx, TimerReceiver::class.java).setAction(TimerReceiver.ACTION_STOP).putExtra(TimerReceiver.EXTRA_ENTRY, spec.entryId),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val seconds = (System.currentTimeMillis() - spec.start) / 1000
         return NotificationCompat.Builder(ctx, CH_TIMER)
             .setSmallIcon(R.drawable.ic_notify_timer)
             .ownIcon()
             .setContentTitle(spec.title)
-            .apply {
-                if (ticking) {
-                    setContentText(TimerText.text(seconds, spec.problem)).setShowWhen(false)
-                } else {
-                    // No service to redraw it: Android's own clock counts in the header.
-                    setContentText(spec.problem.orEmpty()).setWhen(spec.start).setShowWhen(true).setUsesChronometer(!spec.failed)
-                }
-            }
+            .setContentText(spec.problem.orEmpty())
+            .setWhen(spec.start)
+            .setShowWhen(true)
+            .setUsesChronometer(!spec.failed)
             .setOngoing(true)
             // As Time Tracker: the running timer (project and description) also shows on the lock screen.
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)

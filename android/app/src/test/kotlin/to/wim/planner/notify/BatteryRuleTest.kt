@@ -1,5 +1,6 @@
 package to.wim.planner.notify
 
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -24,12 +25,13 @@ class BatteryRuleTest {
     }
 
     @Test
-    fun `timer notification does not tick with the screen off`() {
+    fun `nothing in Planner runs while a timer does`() {
+        // Issue #217: the service redrew the notification every second while the screen was on.
+        // Android's own clock counts in the notification instead.
         val service = source("notify/TimerService.kt")
-        assertTrue("TimerService redraws with the screen off", service.contains("isInteractive == false) return"))
-        assertTrue("TimerService does not restart the ticking when the screen comes on", service.contains("Intent.ACTION_SCREEN_ON"))
-        assertTrue("TimerService registers its screen receiver", service.contains("ContextCompat.registerReceiver(this, receiver"))
-        assertTrue("TimerService does not unregister its screen receiver in onDestroy", Regex("""onDestroy\(\)[\s\S]*unregisterReceiver""").containsMatchIn(service))
+        assertFalse("TimerService ticks again", Regex("""postDelayed|Handler|scheduleAtFixedRate""").containsMatchIn(service))
+        val notifications = source("notify/Notifications.kt")
+        assertTrue("The timer notification no longer lets Android count the time", notifications.contains(".setUsesChronometer("))
     }
 
     @Test

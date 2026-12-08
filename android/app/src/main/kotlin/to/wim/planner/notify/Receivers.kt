@@ -10,6 +10,7 @@ import kotlinx.coroutines.launch
 import to.wim.planner.PlannerApp
 import to.wim.planner.data.model.WatchData
 import to.wim.planner.watch.WatchSync
+import to.wim.planner.widget.Widgets
 
 /** An alarm went off: show its notification (only when the thing it is about still exists). */
 class ReminderReceiver : BroadcastReceiver() {
@@ -88,8 +89,20 @@ class BootReceiver : BroadcastReceiver() {
  */
 class ClockReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != Intent.ACTION_TIMEZONE_CHANGED && intent.action != Intent.ACTION_TIME_CHANGED) return
         val app = context.applicationContext as PlannerApp
+        if (intent.action == ACTION_WIDGET_HOUR) {
+            val done = goAsync()
+            app.appScope.launch {
+                try {
+                    app.ensureStarted()
+                    Widgets.updateAll(app)
+                } finally {
+                    done.finish()
+                }
+            }
+            return
+        }
+        if (intent.action != Intent.ACTION_TIMEZONE_CHANGED && intent.action != Intent.ACTION_TIME_CHANGED) return
         val done = goAsync()
         app.appScope.launch {
             try {
@@ -101,6 +114,11 @@ class ClockReceiver : BroadcastReceiver() {
                 done.finish()
             }
         }
+    }
+
+    companion object {
+        /** A running timer reached its first hour: the widgets redraw ([Alarms.widgetHour]). */
+        const val ACTION_WIDGET_HOUR = "to.wim.planner.WIDGET_HOUR"
     }
 }
 

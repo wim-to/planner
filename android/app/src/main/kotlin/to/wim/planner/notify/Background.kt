@@ -63,6 +63,7 @@ object Background {
         }
         Alarms.schedule(app, reminders)
         val run = d.running
+        Alarms.widgetHour(app, run?.start)
         if (run != null) {
             Notifications.showTimer(
                 app,

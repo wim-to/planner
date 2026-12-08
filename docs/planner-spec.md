@@ -996,12 +996,13 @@ running entries as stopped (Toggl stops them itself).
     "Melding bij planning"; `notify.js` kind `overdue`, Android `ReminderKind.OVERDUE`).
   - **Tijdregistratie**: as Time Tracker: an ongoing notification while a timer runs, titled
     "Project – description" with the timer as its icon (also on Android 17 and later, which otherwise
-    shows the app icon), the elapsed time as 00:12:34 ticking every second, the whole
+    shows the app icon), the elapsed time counted by Android's own clock in the header, the whole
     notification in the project's colour and one Stop button (a tap opens the timer). On Android it is a
-    foreground service (`notify/TimerService.kt`, type `specialUse`) while the timer runs; when
-    Android doesn't allow starting one (Android 12+ from the background), the same notification is
-    posted plainly and Android's clock counts in the header instead. With the screen off the
-    notification is not redrawn; it shows the right time again as soon as the screen comes on. Stop
+    foreground service (`notify/TimerService.kt`, type `specialUse`) while the timer runs, only for
+    the colour: it does nothing itself and never redraws the notification (issue #217, 2026-12-08:
+    redrawing it every second cost battery with the screen on). When Android doesn't allow starting
+    one (Android 12+ from the background), the same notification is posted plainly with the colour as
+    an accent. Stop
     writes the end to Notion itself, so it works with the
     app closed; failed stop → failed state with retry. Improvement over Time Tracker: a reminder
     "Timer loopt al <n> uur" after 8 hours (setting "Melding als een timer langer loopt dan" on
