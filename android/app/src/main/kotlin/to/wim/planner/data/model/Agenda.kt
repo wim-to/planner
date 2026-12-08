@@ -136,6 +136,14 @@ object Agenda {
             .filter { !it.allDay && it.end > now }.minByOrNull { it.start }
     }
 
+    /**
+     * Whether an item of today still shows in the widgets' lists at [now]: all day, not ended yet, or
+     * holding a task that is not done (Wim, 2026-12-08: a Google task planned at 12:00 and not ticked
+     * off vanished from the widget at 12:00). An ended time slot or meeting stays with its open tasks.
+     */
+    fun stillShown(a: AgendaItem, now: Long): Boolean =
+        a.allDay || a.end > now || a.task?.done == false || a.tasks.any { !it.done }
+
     /** What is coming up, day by day, for the "Planning" widget: the next [days] days from [now],
      *  only days with something on them, and today without what has already ended. */
     fun upcoming(now: Long, days: Int, input: ScheduleInput, membership: Membership, settings: PlannerSettings, zone: ZoneId): List<Pair<LocalDate, List<AgendaItem>>> {
@@ -143,7 +151,7 @@ object Agenda {
         return (0 until days).mapNotNull { i ->
             val d = today.plusDays(i.toLong())
             // A multi-day item shows once, on the first day it is still on.
-            val items = day(d, input, membership, settings, zone, today).filter { (it.allDay || it.end > now) && (i == 0 || it.start >= Dates.startOfDay(d, zone) || it.allDay) }
+            val items = day(d, input, membership, settings, zone, today).filter { stillShown(it, now) && (i == 0 || it.start >= Dates.startOfDay(d, zone) || it.allDay) }
             if (items.isEmpty()) null else d to items
         }
     }

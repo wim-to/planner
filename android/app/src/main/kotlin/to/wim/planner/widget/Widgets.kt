@@ -486,10 +486,13 @@ private fun AgendaLine(a: AgendaItem, now: Long, settings: PlannerSettings) {
                     Spacer(GlanceModifier.width(4.dp))
                 }
             } else if (!a.allDay) {
-                Text(Format.range(a), style = TextStyle(color = muted, fontSize = 13.sp), maxLines = 1)
+                // Its time passed today and it is not done (Wim, 2026-12-08): the time in the error colour.
+                val late = a.task != null && WidgetData.taskTimePassed(a, now)
+                Text(Format.range(a), style = TextStyle(color = if (late) GlanceTheme.colors.error else muted, fontSize = 13.sp, fontWeight = if (late) FontWeight.Medium else FontWeight.Normal), maxLines = 1)
                 Spacer(GlanceModifier.width(6.dp))
             }
-            Text(title, GlanceModifier.defaultWeight(), style = TextStyle(color = faded, fontSize = 13.sp), maxLines = 1)
+            // An open task stays solid: only what is over and done with fades.
+            Text(title, GlanceModifier.defaultWeight(), style = TextStyle(color = if (a.task != null) GlanceTheme.colors.onSurface else faded, fontSize = 13.sp), maxLines = 1)
         }
         WidgetLine.Kind.ALL_DAY -> Row(GlanceModifier.fillMaxWidth().padding(vertical = 3.dp).clickable(Widgets.open(ctx, target)), verticalAlignment = Alignment.Top) {
             Box(GlanceModifier.width(4.dp).height(18.dp).cornerRadius(2.dp).background(tint(a.color, WidgetLine.alpha(a, 1f)))) {}
@@ -679,7 +682,7 @@ internal fun PlanningContent(st: PlannerState, settings: PlannerSettings, now: L
     val ctx = LocalContext.current
     val today = Dates.dayOf(now, zone)
     val days = Agenda.upcoming(now, PLANNING_DAYS, input(st), st.membership, settings, zone)
-        .map { (d, items) -> d to if (d == today) items.filter { it.allDay || it.end > now - Dates.HOUR } else items }
+        .map { (d, items) -> d to if (d == today) items.filter { Agenda.stillShown(it, now - Dates.HOUR) } else items }
     val size = LocalSize.current
     val two = PlanningColumns.twoColumns(size.width.value)
     Frame {
@@ -734,7 +737,7 @@ internal fun OverviewContent(st: PlannerState, settings: PlannerSettings, now: L
     val ctx = LocalContext.current
     val today = Dates.dayOf(now, zone)
     val days = Agenda.upcoming(now, PLANNING_DAYS, input(st), st.membership, settings, zone)
-        .map { (d, items) -> d to if (d == today) items.filter { it.allDay || it.end > now } else items }
+        .map { (d, items) -> d to if (d == today) items.filter { Agenda.stillShown(it, now) } else items }
     val due = dueTasks(st, settings, today)
     val run = st.data.running
     val count = due.sumOf { it.open.size }
