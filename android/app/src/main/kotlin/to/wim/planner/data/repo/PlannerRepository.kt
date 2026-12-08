@@ -2413,8 +2413,9 @@ class PlannerRepository(
             start = start,
             end = end,
             running = end == null,
-            // A stopped timer gets the database's "done" status, as written below.
-            status = if (entry.running && end != null) cfg.done.ifEmpty { null } ?: entry.status else entry.status,
+            // A stopped timer gets the database's "done" status (or "Gefactureerd"), as written below.
+            status = if (stopping && end != null) cfg.stoppedStatus.ifEmpty { null } ?: entry.status else entry.status,
+            invoiced = if (stopping && end != null) cfg.invoiced.isNotEmpty() && cfg.stoppedStatus == cfg.invoiced else entry.invoiced,
             description = description?.trim() ?: entry.description,
             opdrachtIds = when (opdrachtId) {
                 null -> entry.opdrachtIds

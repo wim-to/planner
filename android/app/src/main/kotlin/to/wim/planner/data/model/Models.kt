@@ -205,4 +205,6 @@ data class TimeEntry(
     val facets: List<Facet> = emptyList(),
     /** Notion: the entry's own status ("Lopende tijdsregistratie"), Tijd's "Status" filter (Wim, 2026-12-06). */
     val status: String? = null,
+    /** Notion: the entry has its project's invoiced status (Wim, 2026-12-08); Tijd's filter can leave it out. */
+    val invoiced: Boolean = false,
 )

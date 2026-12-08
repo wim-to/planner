@@ -34,6 +34,7 @@ import { acctOf, sourceAccount, sourceFields } from "../lib/settings.js";
 import { dateProps } from "../lib/notion.js";
 import { addDays, parseAny, isDateOnly, ymd } from "../lib/dates.js";
 import { QUICK_PERIODS, periodRange } from "../lib/timePeriod.js";
+import { invoicingUsed } from "../lib/timeTracking.js";
 import { startDrag, useDropTarget } from "../dnd.js";
 import {
     calendarChanged,
@@ -657,6 +658,19 @@ export function TabFilterPanel({ tab, onClose, className = "" }) {
             )}
             {tab !== "time" && <DateFilter />}
             {tab === "time" && <PeriodFilter />}
+            {/* Only when a project has an invoiced status (Wim, 2026-12-08); off lights the filter mark. */}
+            {tab === "time" && invoicingUsed(projects) && (
+                <label className="check">
+                    <input
+                        type="checkbox"
+                        checked={device.timeInvoiced !== false}
+                        onChange={(e) =>
+                            setDevice({ timeInvoiced: e.target.checked })
+                        }
+                    />
+                    {t("filter.invoiced")}
+                </label>
+            )}
             {list.length > 0 && (
                 <fieldset
                     className="stack"

@@ -1279,6 +1279,11 @@ function TimeFieldsEditor({ cfg, set }) {
         <Field label={t('settings.timeDone')}>
           <Select value={cfg.done || ''} onChange={(v) => set({ done: v })} options={opts(values, cfg.done)} />
         </Field>
+        {/* "Gefactureerd" (Wim, 2026-12-08): Tijd's filter can leave these out; optional. */}
+        <Field label={t('settings.timeInvoiced')}>
+          <Select value={cfg.invoiced || ''} onChange={(v) => set({ invoiced: v, invoiceOnStop: !!(v && cfg.invoiceOnStop) })} options={opts(values, cfg.invoiced, true)} />
+        </Field>
+        {cfg.invoiced ? <Toggle label={t('settings.timeInvoiceOnStop')} checked={cfg.invoiceOnStop === true} onChange={(v) => set({ invoiceOnStop: v })} /> : null}
       </Nested>
       {/* "Verplicht" as on an extra field: a timer only starts with a linked task. */}
       <div className="row wrap extra-row" style={{ alignItems: 'flex-end' }}>

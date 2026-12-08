@@ -94,6 +94,8 @@ data class ViewState(
     /** Taken's and Tijd's property filters ([to.wim.planner.data.model.Facets], this device only). */
     val tasksFilter: Map<String, List<String>> = emptyMap(),
     val timeFilter: Map<String, List<String>> = emptyMap(),
+    /** Tijd shows invoiced entries (this device; off leaves them out, Wim 2026-12-08). */
+    val timeInvoiced: Boolean = true,
     /** How Taken groups its tasks: by deadline or per project (this device only). */
     val tasksGroup: TasksGroup = TasksGroup.DEADLINE,
     /** Tijd's grouping: per project or by date (this device, #170). */
@@ -257,6 +259,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
                 timePeriod = TimePeriods.decode(device.get(KEY_TIME_PERIOD)),
                 tasksFilter = Facets.decode(device.get(KEY_TASKS_FILTER)),
                 timeFilter = Facets.decode(device.get(KEY_TIME_FILTER)),
+                timeInvoiced = device.get(DeviceKeys.TIME_INVOICED) != "0",
                 tasksGroup = TasksGroup.of(device.get(KEY_TASKS_GROUP)),
                 timeGroup = to.wim.planner.data.model.TimeGrouping.of(device.get(KEY_TIME_GROUP)),
                 timeCollapsed = PanelFilter.decode(device.get(KEY_TIME_COLLAPSED)),
@@ -459,6 +462,12 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { device.set(KEY_TIME_FILTER, Facets.encode(filter)) }
     }
 
+    /** Tijd's "show invoiced entries" (this device). */
+    fun setTimeInvoiced(show: Boolean) {
+        _view.value = _view.value.copy(timeInvoiced = show)
+        viewModelScope.launch { device.set(DeviceKeys.TIME_INVOICED, if (show) null else "0") }
+    }
+
     /** Taken by deadline or per project (this device). */
     fun setTasksGroup(group: TasksGroup) {
         _view.value = _view.value.copy(tasksGroup = group)
@@ -497,10 +506,11 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         setTasksDates(TaskDateFilter())
     }
 
-    /** Tijd's Wissen: projects, properties and an Aangepast period back at their start; the bar's toggle stays. */
+    /** Tijd's Wissen: projects, properties, invoiced entries and an Aangepast period back at their start; the bar's toggle stays. */
     fun resetTimeFilters() {
         setTimeHidden(emptySet())
         setTimeFilter(emptyMap())
+        setTimeInvoiced(true)
         if (TimePeriods.changed(_view.value.timePeriod)) setTimePeriod(TimePeriod())
     }
 

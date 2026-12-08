@@ -145,9 +145,17 @@ object TimeTracking {
     /** How many entries "Recent" shows, as Time Tracker. */
     const val RECENT_LIMIT = 15
 
-    /** The Notion filter of a project's recent entries: the done ones. */
-    fun recentFilter(cfg: TimeConfig, statusType: String): JsonObject =
-        jsonOf("property" to cfg.status, (if (statusType == "select") "select" else "status") to mapOf("equals" to cfg.done))
+    /** The Notion filter of a project's recent entries: the done and the invoiced ones. */
+    fun recentFilter(cfg: TimeConfig, statusType: String): JsonObject {
+        fun isValue(name: String) = jsonOf("property" to cfg.status, (if (statusType == "select") "select" else "status") to mapOf("equals" to name))
+        return if (cfg.invoiced.isNotEmpty() && cfg.invoiced != cfg.done) jsonOf("or" to listOf(isValue(cfg.done), isValue(cfg.invoiced))) else isValue(cfg.done)
+    }
+
+    /** Tijd without the invoiced entries when "Gefactureerd" is switched off in its filter (this device; Wim, 2026-12-08). */
+    fun withoutInvoiced(entries: List<TimeEntry>, show: Boolean): List<TimeEntry> = if (show) entries else entries.filter { !it.invoiced }
+
+    /** Whether any project has an invoiced status: only then does Tijd's filter offer "Gefactureerd". */
+    fun invoicingUsed(projects: List<Project>): Boolean = projects.any { it.time?.invoiced?.isNotEmpty() == true }
 
     /** Their order: the newest first. */
     fun recentSorts(cfg: TimeConfig): JsonArray = JsonArray(listOf(jsonOf("property" to cfg.date, "direction" to "descending")))
@@ -292,7 +300,7 @@ object TimeTracking {
     ): JsonObject {
         val props = LinkedHashMap<String, JsonElement>(extra)
         props[cfg.date] = jsonOf("date" to mapOf("start" to Dates.offsetIso(start, zone), "end" to Dates.offsetIso(end, zone)))
-        props[cfg.status] = statusValue(statusType, cfg.done)
+        props[cfg.status] = statusValue(statusType, cfg.stoppedStatus)
         if (description != null) props[cfg.title] = entryTitle(description, start, zone, dateFormat)
         if (cfg.opdracht != null && opdrachtId != null) props[cfg.opdracht] = relation(listOf(opdrachtId))
         return JsonObject(props)
@@ -374,6 +382,7 @@ object TimeTracking {
             // Filter values of the page's other properties (Tijd's filter); its own status is [TimeEntry.status].
             facets = Facets.notionFacets(props, listOf(cfg.status, cfg.running, cfg.done)),
             status = status?.takeIf { it.isNotEmpty() },
+            invoiced = !running && cfg.invoiced.isNotEmpty() && status == cfg.invoiced,
         )
     }
 }
@@ -402,6 +411,8 @@ object TimeFields {
     private val DATE = Regex("^(datum|date|tijd|time|wanneer|when|periode|period|zeit|zeitraum|période|temps|fecha|tiempo|periodo|data|tempo)$", RegexOption.IGNORE_CASE)
     private val STATUS = Regex("status|staat|state|zustand|état|etat|estado|stato", RegexOption.IGNORE_CASE)
     private val TASK = Regex("taak|taken|task|aufgabe|tâche|tache|tarea|attività|compito", RegexOption.IGNORE_CASE)
+    private val INVOICED = Regex("gefactureerd|invoiced|billed|abgerechnet|fakturiert|in rechnung gestellt|facturé|facture envoyée|facturado|fatturato", RegexOption.IGNORE_CASE)
+    private val NOT_INVOICED = Regex("\\b(niet|not|un|nicht|non|no|sin|senza|pas)\\b|unbilled|uninvoiced|nog te", RegexOption.IGNORE_CASE)
     private val OPDRACHT = Regex("opdracht|assignment|job|klant|client|auftrag|kunde|mission|encargo|incarico|commessa", RegexOption.IGNORE_CASE)
 
     private fun isStatus(p: Prop) = p.type == "status" || p.type == "select"
@@ -415,7 +426,7 @@ object TimeFields {
         val statuses = props.filter { it.type == "status" } + props.filter { it.type == "select" }
         val date = dates.firstOrNull { DATE.matches(it.name.trim()) } ?: dates.firstOrNull() ?: return null
         val status = statuses.firstOrNull { STATUS.containsMatchIn(it.name) } ?: statuses.firstOrNull() ?: return null
-        val (running, done) = guessValues(status.options)
+        val (running, done, invoiced) = guessValues(status.options)
         val relations = props.filter { it.type == "relation" }
         val task = relations.firstOrNull { TASK.containsMatchIn(it.name) }
         val opdracht = relations.firstOrNull { it != task && OPDRACHT.containsMatchIn(it.name) }
@@ -426,18 +437,26 @@ object TimeFields {
             status = status.name,
             running = running,
             done = done,
+            invoiced = invoiced,
             taskRelation = task?.name,
             opdracht = opdracht?.name,
             dbTitle = dbTitle,
         )
     }
 
-    /** The running and done values guessed from a status property's options. */
-    fun guessValues(options: List<String>): Pair<String, String> {
+    /** The running, done and invoiced values guessed from a status property's options (web `guessValues`). */
+    fun guessValues(options: List<String>): Values {
         val running = options.firstOrNull { RUNNING.containsMatchIn(it) } ?: options.firstOrNull().orEmpty()
-        val done = options.firstOrNull { it != running && DONE.containsMatchIn(it) } ?: options.lastOrNull { it != running }.orEmpty()
-        return running to done
+        val invoiced = options.firstOrNull { it != running && isInvoicedName(it) }.orEmpty()
+        val rest = options.filter { it != running && it != invoiced }
+        val done = rest.firstOrNull { DONE.containsMatchIn(it) } ?: rest.lastOrNull().orEmpty()
+        return Values(running, done, invoiced)
     }
+
+    data class Values(val running: String, val done: String, val invoiced: String = "")
+
+    /** Whether a status value names an invoiced entry ("Gefactureerde tijdsregistratie"), never "factureerbaar" or "niet gefactureerd". */
+    fun isInvoicedName(name: String): Boolean = INVOICED.containsMatchIn(name) && !NOT_INVOICED.containsMatchIn(name)
 
     /** What each field can be set to, from the database's properties (the drop-downs). */
     fun options(props: List<Prop>): Options {
@@ -446,10 +465,10 @@ object TimeFields {
         return Options(names("title"), names("date"), statusOptions.keys.toList(), statusOptions, names("relation"))
     }
 
-    /** The config after choosing another status property: its running and done values are guessed again. */
+    /** The config after choosing another status property: its running, done and invoiced values are guessed again. */
     fun withStatus(cfg: TimeConfig, props: List<Prop>, status: String): TimeConfig {
-        val (running, done) = props.firstOrNull { it.name == status && isStatus(it) }?.let { guessValues(it.options) } ?: ("" to "")
-        return cfg.copy(status = status, running = running, done = done)
+        val (running, done, invoiced) = props.firstOrNull { it.name == status && isStatus(it) }?.let { guessValues(it.options) } ?: Values("", "")
+        return cfg.copy(status = status, running = running, done = done, invoiced = invoiced, invoiceOnStop = cfg.invoiceOnStop && invoiced.isNotEmpty())
     }
 
     /**

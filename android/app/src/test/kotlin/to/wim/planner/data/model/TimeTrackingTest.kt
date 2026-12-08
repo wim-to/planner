@@ -54,6 +54,54 @@ class TimeTrackingTest {
     }
 
     @Test
+    fun `a stopped entry is invoiced at once only when the project says so`() {
+        val inv = cfg.copy(invoiced = "Gefactureerd")
+        assertEquals("Klaar", inv.stoppedStatus)
+        assertEquals("Klaar", cfg.copy(invoiceOnStop = true).stoppedStatus)
+        val props = TimeTracking.stopProperties(inv.copy(invoiceOnStop = true), "status", at("09:00"), at("09:15"), null, null, zone)
+        assertEquals("""{"status":{"name":"Gefactureerd"}}""", props["Status"].toString())
+        assertEquals(
+            """{"or":[{"property":"Status","status":{"equals":"Klaar"}},{"property":"Status","status":{"equals":"Gefactureerd"}}]}""",
+            TimeTracking.recentFilter(inv, "status").toString(),
+        )
+    }
+
+    @Test
+    fun `an entry knows it is invoiced and Tijd can leave those out`() {
+        fun page(status: String) = PlannerJson.parseToJsonElement(
+            """{"id":"12345678-1234-1234-1234-12345678900${status.length % 10}","properties":{
+              "Naam":{"type":"title","title":[]},
+              "Datum":{"type":"date","date":{"start":"2026-11-28T09:00:00+01:00","end":"2026-11-28T10:00:00+01:00"}},
+              "Status":{"type":"status","status":{"name":"$status"}}}}""",
+        ).jsonObject
+        val inv = cfg.copy(invoiced = "Gefactureerd")
+        val a = TimeTracking.parseEntry(page("Gefactureerd"), inv, "p", zone)!!
+        val b = TimeTracking.parseEntry(page("Klaar"), inv, "p", zone)!!
+        assertEquals(true to false, a.invoiced to b.invoiced)
+        assertEquals(false, TimeTracking.parseEntry(page("Gefactureerd"), cfg, "p", zone)!!.invoiced)
+        assertEquals(listOf(b), TimeTracking.withoutInvoiced(listOf(a, b), show = false))
+        assertEquals(listOf(a, b), TimeTracking.withoutInvoiced(listOf(a, b), show = true))
+        assertEquals(true, TimeTracking.invoicingUsed(listOf(Project("p", "P", "#000", time = inv))))
+        assertEquals(false, TimeTracking.invoicingUsed(listOf(Project("p", "P", "#000", time = cfg))))
+    }
+
+    @Test
+    fun `invoiced is guessed from the status options, never a billable or not-invoiced value`() {
+        var v = TimeFields.guessValues(listOf("Lopende tijdsregistratie", "Voltooide tijdsregistratie", "Gefactureerde tijdsregistratie"))
+        assertEquals(TimeFields.Values("Lopende tijdsregistratie", "Voltooide tijdsregistratie", "Gefactureerde tijdsregistratie"), v)
+        v = TimeFields.guessValues(listOf("Running", "Invoiced", "Stopped"))
+        assertEquals("Stopped" to "Invoiced", v.done to v.invoiced)
+        v = TimeFields.guessValues(listOf("Running", "Logged", "Invoiced"))
+        assertEquals("Logged" to "Invoiced", v.done to v.invoiced)
+        for (name in listOf("Abgerechnet", "Facturé", "Facturado", "Fatturato", "Billed")) assertEquals(name, TimeFields.guessValues(listOf("Running", "Done", name)).invoiced)
+        for (name in listOf("Factureerbaar", "Niet gefactureerd", "Not invoiced", "Unbilled")) assertEquals("", TimeFields.guessValues(listOf("Running", "Done", name)).invoiced)
+        val withInvoiced = props + TimeFields.Prop("Fase", "select", listOf("Bezig", "Klaar", "Gefactureerd"))
+        val c = TimeFields.withStatus(cfg.copy(invoiced = "Oud", invoiceOnStop = true), withInvoiced, "Fase")
+        assertEquals(Triple("Klaar", "Gefactureerd", true), Triple(c.done, c.invoiced, c.invoiceOnStop))
+        assertEquals(false, TimeFields.withStatus(cfg.copy(invoiceOnStop = true), props, "Status").invoiceOnStop)
+    }
+
+    @Test
     fun `a running page made by another app is adopted`() {
         val page = PlannerJson.parseToJsonElement(
             """{"id":"12345678-1234-1234-1234-123456789abc","url":"u","properties":{

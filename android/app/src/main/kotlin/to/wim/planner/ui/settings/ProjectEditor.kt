@@ -604,14 +604,14 @@ private fun TimeConfigEditor(t: TimeConfig, vm: PlannerViewModel, notionConnecte
             val c = current
             val guess = TimeFields.detect(c.db, sc.name, sc.titleProp, sc.timeProps())
             val status = c.status.ifBlank { guess?.status.orEmpty() }
-            val values = sc.timeProps().firstOrNull { it.name == status }?.let { TimeFields.guessValues(it.options) } ?: ("" to "")
+            val values = sc.timeProps().firstOrNull { it.name == status }?.let { TimeFields.guessValues(it.options) } ?: TimeFields.Values("", "")
             val filled = c.copy(
                 // The description is always the database's title property.
                 title = sc.titleProp,
                 date = c.date.ifBlank { guess?.date.orEmpty() },
                 status = status,
-                running = c.running.ifBlank { values.first },
-                done = c.done.ifBlank { values.second },
+                running = c.running.ifBlank { values.running },
+                done = c.done.ifBlank { values.done },
                 dbTitle = sc.name,
             )
             if (filled != c) change(filled)
@@ -652,6 +652,9 @@ private fun TimeConfigEditor(t: TimeConfig, vm: PlannerViewModel, notionConnecte
                 Nested {
                     field(R.string.time_running_option, t.running, values) { onChange(t.copy(running = it)) }
                     field(R.string.time_done_option, t.done, values) { onChange(t.copy(done = it)) }
+                    // "Gefactureerd" (Wim, 2026-12-08): optional; Tijd's filter can leave these out.
+                    field(R.string.time_invoiced_option, t.invoiced, values, optional = true) { onChange(t.copy(invoiced = it, invoiceOnStop = t.invoiceOnStop && it.isNotEmpty())) }
+                    if (t.invoiced.isNotEmpty()) SwitchRow(title = stringResource(R.string.time_invoice_on_stop), checked = t.invoiceOnStop, onChange = { onChange(t.copy(invoiceOnStop = it)) })
                 }
                 // "Verplicht" as on an extra field: a timer only starts with a linked task.
                 Row(Modifier.fillMaxWidth().padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {

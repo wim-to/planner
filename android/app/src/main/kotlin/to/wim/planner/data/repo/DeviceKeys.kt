@@ -16,6 +16,8 @@ object DeviceKeys {
     /** Taken's Niet ingepland / Alle toggle: "unplanned" or "all" (a view choice, not tied to an account). */
     const val TASKS_SCOPE = "tasks_scope"
     const val TIME_FILTER = "time_filter"
+    /** "0" when Tijd's filter leaves invoiced entries out (Windows' device.timeInvoiced; a view choice, not tied to an account). */
+    const val TIME_INVOICED = "time_invoiced"
     const val LAST_PROJECT = "last_time_project"
     const val OPDRACHT = "opdracht_"
     /** The Google Calendar push channels this phone made ([CalendarWatcher]). */

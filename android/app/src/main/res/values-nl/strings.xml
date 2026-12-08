@@ -285,6 +285,8 @@
     <string name="time_status_prop">Statusveld</string>
     <string name="time_running_option">Status terwijl de timer loopt</string>
     <string name="time_done_option">Status na het stoppen</string>
+    <string name="time_invoiced_option">Status na facturatie</string>
+    <string name="time_invoice_on_stop">Voltooide registraties meteen als gefactureerd markeren</string>
     <string name="time_task_relation">Relatie naar taak</string>
     <string name="time_description_required">Titel verplicht</string>
     <string name="time_rounding">Afronden op</string>
@@ -545,6 +547,7 @@
     <string name="task_add">Nieuwe taak</string>
     <string name="filter_tasks">Taken filteren</string>
     <string name="filter_time">Tijd filteren</string>
+    <string name="filter_invoiced">Gefactureerde registraties tonen</string>
     <string name="task_planned">Ingepland</string>
     <string name="resize_handle">Sleep om het einde te wijzigen</string>
     <string name="more_actions">Meer acties</string>

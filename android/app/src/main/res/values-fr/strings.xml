@@ -288,6 +288,8 @@
     <string name="time_status_prop">Champ de statut</string>
     <string name="time_running_option">Statut pendant que le minuteur tourne</string>
     <string name="time_done_option">Statut après l’arrêt</string>
+    <string name="time_invoiced_option">Statut une fois facturé</string>
+    <string name="time_invoice_on_stop">Marquer tout de suite les entrées terminées comme facturées</string>
     <string name="time_task_relation">Relation avec la tâche</string>
     <string name="time_description_required">Titre obligatoire</string>
     <string name="time_rounding">Arrondir à</string>
@@ -554,6 +556,7 @@
     <string name="task_add">Nouvelle tâche</string>
     <string name="filter_tasks">Filtrer les tâches</string>
     <string name="filter_time">Filtrer le temps</string>
+    <string name="filter_invoiced">Afficher les entrées facturées</string>
     <string name="task_planned">Planifiée</string>
     <string name="resize_handle">Faites glisser pour changer la fin</string>
     <string name="more_actions">Plus d\'actions</string>

@@ -6,7 +6,7 @@ import { ArrowClockwise20Regular, ChevronDown16Regular, ChevronUp16Regular, Dele
 import { LAST_TIME_PROJECT_KEY, useStore } from '../store/useStore.js';
 import { clock, parseYMD, sameDay, ymd } from '../lib/dates.js';
 import { Field, IconButton, PanelActions, PanelForm, PlaceIcon, Segmented, SidePanel, TitleInput, fmtDate, fmtTime, useBusy, useDuration, useLocale, useT } from './ui.jsx';
-import { currentRunning, recentList, runningTimers, taskMissing } from '../lib/timeTracking.js';
+import { currentRunning, recentList, runningTimers, taskMissing, withoutInvoiced } from '../lib/timeTracking.js';
 import { Select } from './Select.jsx';
 import { groupByProject } from '../lib/timeGroups.js';
 import { canTrackTime, timerLinkable } from '../lib/newKinds.js';
@@ -274,7 +274,8 @@ function TimeBar({ total }) {
   const hidden = useStore((s) => s.device.timeHidden);
   const canTrack = useStore((s) => canTrackTime(s.settings.projects, s.accounts));
   const facetFilter = useStore((s) => s.device.timeFilter);
-  const active = filterActive(hidden, projects) || filterOn(facetFilter) || periodChanged(period);
+  const noInvoiced = useStore((s) => s.device.timeInvoiced === false);
+  const active = filterActive(hidden, projects) || filterOn(facetFilter) || noInvoiced || periodChanged(period);
   const setTimePeriod = useStore((s) => s.setTimePeriod);
   const title = t('filter.time');
   // Deze week, Deze maand and Altijd are toggles on the bar (Wim, 2026-12-06); Aangepast, between two
@@ -385,6 +386,7 @@ export function TimeBoard() {
   const projects = useStore((s) => s.settings.projects);
   const hidden = useStore((s) => s.device.timeHidden);
   const facetFilter = useStore((s) => s.device.timeFilter);
+  const showInvoiced = useStore((s) => s.device.timeInvoiced !== false);
   const period = useStore((s) => s.device.timePeriod);
   const weekStart = useStore((s) => s.settings.weekStart);
   const notionErrors = useStore((s) => s.timeErrors);
@@ -400,8 +402,8 @@ export function TimeBoard() {
   const merged = useMemo(() => {
     const byId = new Map(board.entries.map((e) => [e.id, e]));
     for (const e of [...live, ...togglLive]) if (byId.has(e.id) || e.running || (e.start >= from && e.start < to)) byId.set(e.id, e);
-    return [...byId.values()].filter((e) => passes(e, facetFilter, (x) => entryFacets(x, linked)));
-  }, [board.entries, live, togglLive, from, to, facetFilter, linked]);
+    return withoutInvoiced([...byId.values()], showInvoiced).filter((e) => passes(e, facetFilter, (x) => entryFacets(x, linked)));
+  }, [board.entries, live, togglLive, from, to, facetFilter, linked, showInvoiced]);
   const group = useStore((s) => s.device.timeGroup);
   const collapsed = useStore((s) => s.device.timeCollapsed) || [];
   const setDevice = useStore((s) => s.setDevice);
@@ -411,7 +413,7 @@ export function TimeBoard() {
   const fold = (key, shut) => setDevice({ timeCollapsed: shut ? [...collapsed.filter((k) => k !== key), key] : collapsed.filter((k) => k !== key) });
   const errors = { ...notionErrors, ...board.errors };
   const tracked = projects.filter((p) => p.time || p.toggl);
-  const filtersOn = filterActive(hidden, projects) || filterOn(facetFilter);
+  const filtersOn = filterActive(hidden, projects) || filterOn(facetFilter) || !showInvoiced;
   // Only when no column has an entry: why there is nothing to see.
   const state = columns.some((c) => c.entries.length) ? null : timeBoardState({ tracking: tracked.length > 0, loading: board.loading, filtersOn });
   return (
@@ -427,7 +429,7 @@ export function TimeBoard() {
               <Filter24Regular />
             </span>
             <p>{t('time.filtered')}</p>
-            <button type="button" className="btn" onClick={() => useStore.getState().setDevice({ timeHidden: [], timeFilter: {} })}>
+            <button type="button" className="btn" onClick={() => useStore.getState().setDevice({ timeHidden: [], timeFilter: {}, timeInvoiced: true })}>
               {t('filter.clear')}
             </button>
           </div>

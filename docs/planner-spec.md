@@ -109,6 +109,10 @@ height, panel widths, the Google sign-in) is NOT in the synced document. Setting
                     roundingMinutes: 0|5|10|15|30, descriptionRequired: bool,
                     taskRequired?: bool,   // only written once set; true: a timer only starts
                                            // with a linked task (needs taskRelation)
+                    invoiced?: <option>|"",   // only written once set (2026-12-08): the invoiced
+                                              // value ("Gefactureerde tijdsregistratie"), "" none
+                    invoiceOnStop?: bool,     // only written once set: a stopped timer gets
+                                              // `invoiced` at once instead of `done`
                     extraProps: [ {propName: <property>, type: <Notion type>|null,
                                    required: bool, defaultValue: <text>|null} ], acct? },
      toggl: null | { workspaceId: <number>, workspaceName: <text>,
@@ -568,7 +572,16 @@ running entries as stopped (Toggl stops them itself).
   toggles Deze week, Deze maand and Altijd (Wim, 2026-12-06: in the filter too, the same value), then
   Aangepast: a from and a to day, showing the days of the period on screen; changing one makes the
   period Aangepast. Only Aangepast lights the filter mark, and Wissen sets it back to Deze week (a
-  toggle stays). **Niet ingepland / Alle** (Wim, 2026-12-06) is a toggle on Taken's bar and at the
+  toggle stays). **Gefactureerd** (Wim, 2026-12-08): a project's time database can name the
+  status value of an invoiced entry (Settings, under the done value; guessed from the options,
+  "Gefactureerde tijdsregistratie", Invoiced, Abgerechnet, Facturé, Facturado, Fatturato, never
+  "Factureerbaar" or "Niet gefactureerd"). Only then does Tijd's filter show the checkbox
+  "Gefactureerde registraties tonen" (on by default, this device only: Windows/web
+  `device.timeInvoiced`, Android `time_invoiced`); off leaves the invoiced entries out of Tijd and
+  its totals, lights the filter mark, and Wissen turns it on again. With "Voltooide registraties
+  meteen als gefactureerd markeren" on, a stopped timer and time saved afterwards get the invoiced
+  value instead of the done value (also the MCP server's stop_timer). Recent lists done and
+  invoiced entries. **Niet ingepland / Alle** (Wim, 2026-12-06) is a toggle on Taken's bar and at the
   top of Taken's filter, one value on the device (`tasksScope`, "unplanned" or "all", default Alle).
   Niet ingepland keeps the tasks with no planning and those whose planning ended before today (they
   have to be planned again, as the Taken widget's rule); it applies wherever Taken's filter does (the
@@ -1072,7 +1085,7 @@ running entries as stopped (Toggl stops them itself).
     and the lists follow a clock that changes once a minute, only a running timer's own time
     redraws every second, and only while the app is in front.
   - Project editor: task sources and the time database are cards; every time field (description,
-    date, status, running and done value, task and opdracht relation) is a drop-down, guessed when
+    date, status, running, done and invoiced value, task and opdracht relation) is a drop-down, guessed when
     the database is chosen (another status field guesses its values again) and changeable later.
 - **Android widgets** (Wim, 2026-11-28: as many as useful; Jetpack Glance, M3, dynamic colour,
   resizable, light/dark, all text translated, tap opens the right screen):

@@ -55,6 +55,18 @@ class SettingsAndMergeTest {
     }
 
     @Test
+    fun `the invoiced status is read, and only written once set`() {
+        val plain = SettingsCodec.encode(SettingsCodec.decode(doc)).toString()
+        assertEquals(false, "invoiced" in plain)
+        assertEquals(false, "invoiceOnStop" in plain)
+        val on = SettingsCodec.decode(doc).let { s -> s.copy(projects = s.projects.map { p -> p.copy(time = p.time!!.copy(invoiced = "Gefactureerd", invoiceOnStop = true)) }) }
+        val back = SettingsCodec.decode(SettingsCodec.encode(on)).projects.single().time!!
+        assertEquals("Gefactureerd", back.invoiced)
+        assertEquals(true, back.invoiceOnStop)
+        assertEquals("Gefactureerd", back.stoppedStatus)
+    }
+
+    @Test
     fun `the old opdracht becomes a required relation field placed first`() {
         val s = SettingsCodec.decode(
             json(

@@ -51,8 +51,12 @@ test("Wissen works only while a filter is on", () => {
     assert.deepEqual(resetPatch("time"), {
         timeHidden: [],
         timeFilter: {},
+        timeInvoiced: true,
         timePeriod: { kind: "week" },
     });
+    // Invoiced entries left out of Tijd light the filter mark.
+    assert.equal(timeChanged({ timeHidden: [], timeFilter: {}, timeInvoiced: false }), true);
+    assert.equal(timeChanged({ timeHidden: [], timeFilter: {}, timeInvoiced: true }), false);
     assert.equal(tasksChanged(resetPatch("tasks")), false);
 });
 

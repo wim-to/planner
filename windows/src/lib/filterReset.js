@@ -20,11 +20,12 @@ export function tasksChanged(device) {
     );
 }
 
-/** Whether Tijd's filters (projects, an Aangepast period, properties) differ from their start. */
+/** Whether Tijd's filters (projects, an Aangepast period, properties, invoiced entries left out) differ from their start. */
 export function timeChanged(device) {
     return (
         (device.timeHidden || []).length > 0 ||
         facetsOn(device.timeFilter) ||
+        device.timeInvoiced === false ||
         periodChanged(device.timePeriod)
     );
 }
@@ -39,6 +40,7 @@ export function resetPatch(tab, period = null) {
         ? {
               timeHidden: [],
               timeFilter: {},
+              timeInvoiced: true,
               timePeriod: period && !periodChanged(period) ? period : { kind: "week" },
           }
         : {

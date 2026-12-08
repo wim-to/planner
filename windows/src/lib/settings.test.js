@@ -36,6 +36,14 @@ test('projects: bad sources dropped, duplicates dropped, time config cleaned', (
   assert.equal(p.time.roundingMinutes, 15);
   assert.equal(p.time.descriptionRequired, false);
   assert.equal('taskRequired' in p.time, false, 'an older document stays as it was');
+  assert.equal('invoiced' in p.time, false, 'an older document stays as it was');
+  assert.equal('invoiceOnStop' in p.time, false, 'an older document stays as it was');
+});
+
+test('the invoiced status of a time database is kept once set', () => {
+  const s = normalizeSettings({ projects: [{ id: 'p', name: 'P', time: { db: 'd', invoiced: 'Gefactureerd', invoiceOnStop: 'yes' } }] });
+  assert.equal(s.projects[0].time.invoiced, 'Gefactureerd');
+  assert.equal(s.projects[0].time.invoiceOnStop, false);
 });
 
 test('planning and deadline properties are guessed from their names', () => {
