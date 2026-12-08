@@ -69,6 +69,8 @@ object Notices {
             .setAction("notice:${n.id}")
         val notification = NotificationCompat.Builder(app, channel)
             .setSmallIcon(icon)
+            // Android 17 shows the app icon on a notification; this one keeps its own (as the phone).
+            .apply { if (android.os.Build.VERSION.SDK_INT >= 37) addExtras(android.os.Bundle().apply { putBoolean(android.app.Notification.EXTRA_PREFER_SMALL_ICON, true) }) }
             .setContentTitle(n.title.ifBlank { words.getString(R.string.no_title) })
             .setContentText(n.text)
             .setWhen(n.whenMs)

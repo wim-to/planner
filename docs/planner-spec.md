@@ -942,7 +942,8 @@ running entries as stopped (Toggl stops them itself).
     09:00) for date-only planning/deadlines (on that day; 1 dag vooraf = the day before at that
     time). Done tasks never notify.
   - **Tijdregistratie**: as Time Tracker: an ongoing notification while a timer runs, titled
-    "⏱ Project – description", the elapsed time as 00:12:34 ticking every second, the whole
+    "Project – description" with the timer as its icon (also on Android 17 and later, which otherwise
+    shows the app icon), the elapsed time as 00:12:34 ticking every second, the whole
     notification in the project's colour and one Stop button (a tap opens the timer). On Android it is a
     foreground service (`notify/TimerService.kt`, type `specialUse`) while the timer runs; when
     Android doesn't allow starting one (Android 12+ from the background), the same notification is

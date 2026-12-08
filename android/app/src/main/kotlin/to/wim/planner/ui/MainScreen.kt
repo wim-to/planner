@@ -264,9 +264,6 @@ private val NAV_BAR = 80.dp
 /** Room under a list's last row for "+" (56dp and its 16dp margins). */
 private val FAB_SPACE = 88.dp
 
-/** The timer bar's height with its margins (64 + 8 + 8). */
-private val TIMER_BAR = 80.dp
-
 /** How much of the Taken sheet shows on a phone while it is folded down. */
 private val SHEET_PEEK = 128.dp
 
@@ -496,6 +493,8 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
         BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { root[0] = it }) {
             val wide = maxWidth >= 840.dp
             val narrow = maxWidth < 400.dp
+            // The timer bar leaves room at its right end for "+" on the same line (Wim, 2026-12-08).
+            val fabBesideBar = FabPlacement.besideTimerBar(wide, main == MainTab.CALENDAR) && (main != MainTab.TIME || canTime)
             // Taken and Tijd: their title, their own filter, offline and search (date and view only on Kalender).
             val tabBar: @Composable () -> Unit = {
                 TopAppBar(
@@ -595,7 +594,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                             )
                         }
                     }
-                    TimerBar(model, vm, onOpen = openEntry)
+                    TimerBar(model, vm, onOpen = openEntry, besideFab = fabBesideBar)
                 }
             }
             // Kalender's sheet (phone) or side panel (wide): only the tasks, to drag into the calendar.
@@ -634,7 +633,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                             onComplete = { vm.completeTask(it) }, canComplete = vm::canComplete,
                         )
                     }
-                    TimerBar(model, vm, onOpen = openEntry)
+                    TimerBar(model, vm, onOpen = openEntry, besideFab = fabBesideBar)
                 }
             }
             // The Tijd tab: the chosen period per project, with its own filter (top bar) and a new timer ("+").
@@ -648,7 +647,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                     ) {
                         TimeBoard(model, vm, view, onOpenEntry = openEntry, onSetup = { showSettings = true }, modifier = Modifier.fillMaxHeight().readableWidth())
                     }
-                    TimerBar(model, vm, onOpen = openEntry)
+                    TimerBar(model, vm, onOpen = openEntry, besideFab = fabBesideBar)
                 }
             }
             // Back on Taken or Tijd goes to Kalender, the first tab.
@@ -756,11 +755,12 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             val panelOpen = eventTarget != null || taskOpen != null || entryOpen != null || newTimer || newAt != null || chooseNew || timerAt != null || quickAdd != null || showSettings || search
             val fabVisible = !drag.dragging && !sheetUp && !panelOpen && (main != MainTab.TIME || canTime)
             LaunchedEffect(fabVisible, main) { if (!fabVisible || !onCalendar) fabOpen = false }
-            // Above the bottom bar and the Taken sheet's peek on a phone, and above the timer bar while a timer runs.
-            // The same timer the bar shows, a running Toggl timer too; the bar is 64dp plus 8dp above and below.
+            // Above the bottom bar and the Taken sheet's peek on a phone; while a timer runs on the timer
+            // bar's line beside it (or above it on Kalender on a tablet). The same timer the bar shows, a running Toggl timer too.
             val timerBoard by vm.timeBoard.collectAsState()
             val timerShown = Toggl.barTimer(running, timerBoard.entries) != null
-            val fabBottom = (if (wide) 16.dp else NAV_BAR + 16.dp + (if (onCalendar) SHEET_PEEK else 0.dp)) + (if (timerShown) TIMER_BAR else 0.dp)
+            val fabBase = if (wide) 0.dp else NAV_BAR + (if (onCalendar) SHEET_PEEK else 0.dp)
+            val fabBottom = FabPlacement.bottom(fabBase.value.toInt(), timerShown, fabBesideBar).dp
             FabScrim(fabOpen && fabVisible) { fabOpen = false }
             // On a phone "+" rides on the Taken sheet's top edge while the sheet is pulled up, so the
             // sheet never slides under it (its shadow drawn over the sheet looked broken).
@@ -1163,7 +1163,7 @@ private fun FabMenu(open: Boolean, setOpen: (Boolean) -> Unit, kinds: List<NewKi
 
 /** The running timer: project colour, description, live counter and stop; tapping the bar edits it. */
 @Composable
-private fun TimerBar(model: CalendarModel, vm: PlannerViewModel, onOpen: (TimeEntry) -> Unit) {
+private fun TimerBar(model: CalendarModel, vm: PlannerViewModel, onOpen: (TimeEntry) -> Unit, besideFab: Boolean) {
     // Planner's own running timer, else a running Toggl timer (from the Tijd tab's entries).
     val board by vm.timeBoard.collectAsState()
     val run = Toggl.barTimer(model.data.running, board.entries) ?: return
@@ -1174,7 +1174,8 @@ private fun TimerBar(model: CalendarModel, vm: PlannerViewModel, onOpen: (TimeEn
         color = MaterialTheme.colorScheme.primaryContainer,
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
         shape = AppShapes.Group,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        // Room at the right end for "+" (56dp and 16dp on either side) on the same line.
+        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = if (besideFab) FAB_SPACE else 16.dp, top = 8.dp, bottom = 8.dp),
     ) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable(onClickLabel = stringResource(R.string.action_edit)) { onOpen(run) }.padding(start = 20.dp, end = 12.dp),

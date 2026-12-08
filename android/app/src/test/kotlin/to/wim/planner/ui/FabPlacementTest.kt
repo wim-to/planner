@@ -10,4 +10,15 @@ class FabPlacementTest {
         assertEquals(-400, FabPlacement.rise(2000, 300, 1300f))
         assertEquals(0, FabPlacement.rise(2000, 300, 1900f))
     }
+
+    @Test
+    fun `plus sits on the timer bar's line where they share the bottom edge`() {
+        assertEquals(true, FabPlacement.besideTimerBar(wide = false, onCalendar = true))
+        assertEquals(true, FabPlacement.besideTimerBar(wide = true, onCalendar = false))
+        assertEquals(false, FabPlacement.besideTimerBar(wide = true, onCalendar = true))
+        // No timer: 16dp above the bottom; beside the bar: centred on its 64dp line (8dp margin); else above it.
+        assertEquals(96, FabPlacement.bottom(80, timerShown = false, besideBar = true))
+        assertEquals(92, FabPlacement.bottom(80, timerShown = true, besideBar = true))
+        assertEquals(16 + 80, FabPlacement.bottom(0, timerShown = true, besideBar = false))
+    }
 }
