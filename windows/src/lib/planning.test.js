@@ -281,19 +281,22 @@ test('slot description keeps each task\'s own length', () => {
   assert.equal(parseSlot('1. Plan (fase 2)\nhttps://app.clickup.com/t/x').items[0].title, 'Plan (fase 2)');
 });
 
-test('slotAfterLeave: shrinks by the task\'s length; one task left dissolves the slot', () => {
+test('slotAfterLeave: the slot keeps its length; one task left dissolves the slot', () => {
   const slot = { start: new Date('2026-12-04T09:00:00'), end: new Date('2026-12-04T11:30:00') };
   const items = [{ key: 'a', minutes: 60 }, { key: 'b', minutes: 45 }, { key: 'c', minutes: 45 }];
   const r = slotAfterLeave(slot, items, 'b');
-  assert.equal(r.end.getHours() * 60 + r.end.getMinutes(), 10 * 60 + 45);
+  assert.equal(r.end.getTime(), slot.end.getTime());
   assert.equal(r.dissolve, null);
   assert.deepEqual(r.items.map((x) => x.key), ['a', 'c']);
-  const two = slotAfterLeave({ start: slot.start, end: new Date('2026-12-04T10:45:00') }, r.items, 'a');
+  const two = slotAfterLeave(slot, r.items, 'a');
+  assert.equal(two.end.getTime(), slot.end.getTime());
   assert.equal(two.dissolve.key, 'c');
   assert.equal(two.dissolve.minutes, 45);
-  // Unknown lengths: an equal share.
-  const old = slotAfterLeave(slot, [{ key: 'a' }, { key: 'b' }, { key: 'c' }], 'a');
-  assert.equal((old.end - slot.start) / 60000, 100);
+  // Unknown length: the remaining task takes the slot's length.
+  const old = slotAfterLeave(slot, [{ key: 'a' }, { key: 'b' }], 'a');
+  assert.equal(old.dissolve.minutes, 150);
+  // A task that is not in the slot changes nothing.
+  assert.equal(slotAfterLeave(slot, items, 'x').items, items);
 });
 
 test('nearestEventColor', () => {

@@ -625,9 +625,11 @@ running entries as stopped (Toggl stops them itself).
   **Snapping into a time slot** (Wim, 2026-12-03): a task dropped onto, or right against, a planned
   task of the same project on the same day becomes a time slot of that project with it, in the
   slot calendar; dropped on or against a slot of its project it joins that slot. The preview shows
-  this in the project colour ("Samen in een tijdslot"). The slot starts at the earliest task and
-  lasts as long as its tasks together; a task leaving it shrinks it by that task's length; with one
-  task left the slot turns back into that planned task. Tasks of different projects never merge: a
+  this in the project colour ("Samen in een tijdslot"). A new slot starts at the earliest task and
+  lasts as long as its tasks together. After that only you change its length (Wim, 2026-12-08): a
+  task joining or leaving a slot never makes it longer or shorter ("Lengte aanpassen aan de taken"
+  in the block menu fits it to its tasks). With one task left the slot turns back into that planned
+  task, for its own length (unknown: the slot's). Tasks of different projects never merge: a
   task dropped on a slot of another project is planned there as a block of its own. The slot's
   Google event gets the nearest of Google's 11 event colours to the project colour. Undo puts
   everything back, merges included.

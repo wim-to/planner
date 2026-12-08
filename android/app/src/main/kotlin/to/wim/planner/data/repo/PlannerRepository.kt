@@ -1297,7 +1297,7 @@ class PlannerRepository(
                     dropLink(task.meetingKey)
                 }
                 if (oldHost != null && isSlot(oldHost) && oldHost.key != newHost?.key) {
-                    // Out of its slot: the slot shrinks, or turns back into a task with one left.
+                    // Out of its slot: the slot keeps its length, or turns back into a task with one left.
                     leaveSlot(oldHost, task, oldMembers)
                 }
                 if (newHost != null && isSlot(newHost)) {
@@ -1305,12 +1305,11 @@ class PlannerRepository(
                     val joining = oldHost?.key != newHost.key
                     val current = if (!joining) oldMembers else _state.value.membership.members[newHost.key].orEmpty()
                     val slotNow = event(newHost.key) ?: newHost
-                    // Into a slot: it grows by the task's own length, which its line keeps.
+                    // Into a slot: the slot keeps its length (Wim, 2026-12-08); the task's own length stays on its line.
                     writeSlotTasks(
                         slotNow,
                         Slots.dropInto(current.distinctBy { it.id }, updated, index) { it.id },
                         extra = if (joining) mapOf(task.id to bring) else emptyMap(),
-                        end = if (joining) slotNow.end + bring * Dates.MINUTE else null,
                     )
                 }
             }
@@ -1535,7 +1534,7 @@ class PlannerRepository(
         }
         val slot = event(targetKey)
         if (slot != null) {
-            // Joins the slot at the end; planTask grows it by the task's own length.
+            // Joins the slot at the end; the slot keeps its length.
             val snap = capture(listOf(task), listOf(slot))
             if (!planTask(task, Plan(slot.start, slot.end, false), slot.key, null, quiet = true)) return
             _notices.emit(Notice.Merged { restore(snap) })

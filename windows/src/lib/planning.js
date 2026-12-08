@@ -534,20 +534,16 @@ export function snapTarget(blocks, { projectId, projectName, start, end, selfKey
 
 /**
  * A slot after the task `key` leaves it. `slot` = {start, end} (Dates), `items` its tasks as parsed
- * (with `minutes` when known). The slot shrinks by the task's own length (unknown: an equal share
- * of the slot), never below 15 minutes. One task left: `dissolve` holds it with its length, as the
- * slot turns back into that planned task. Returns {items, end, dissolve}.
+ * (with `minutes` when known). The slot keeps its length: only you change it (Wim, 2026-12-08). One
+ * task left: `dissolve` holds it with its own length (unknown: the slot's), as the slot turns back
+ * into that planned task. Returns {items, end, dissolve}.
  */
 export function slotAfterLeave(slot, items, key) {
-  const leaving = items.find((x) => x.key === key);
   const rest = items.filter((x) => x.key !== key);
+  if (rest.length === items.length) return { items, end: slot.end, dissolve: null };
   const total = Math.round((slot.end - slot.start) / 60000);
-  if (!leaving) return { items, end: slot.end, dissolve: null };
-  const share = (it) => it.minutes || Math.max(15, Math.round(total / Math.max(1, items.length)));
-  // A slot shorter than 15 minutes keeps its length (never a negative step, which would make it longer).
-  const end = new Date(slot.end.getTime() - Math.max(0, Math.min(share(leaving), total - 15)) * 60000);
-  if (rest.length === 1) return { items: rest, end, dissolve: { ...rest[0], minutes: rest[0].minutes || Math.round((end - slot.start) / 60000) } };
-  return { items: rest, end, dissolve: null };
+  if (rest.length === 1) return { items: rest, end: slot.end, dissolve: { ...rest[0], minutes: rest[0].minutes || total } };
+  return { items: rest, end: slot.end, dissolve: null };
 }
 
 /** Google Calendar's 11 event colours (colorId to hex). */
