@@ -459,10 +459,37 @@ export function dropIntoList(items, item, index) {
 }
 
 /** The insertion index for a pointer at y among rows [{top, height}]. */
-export function insertIndex(y, rows) {
-  for (let i = 0; i < rows.length; i += 1) if (y < rows[i].top + rows[i].height / 2) return i;
+export function insertIndex(y, rows, x) {
+  for (let i = 0; i < rows.length; i += 1) {
+    const r = rows[i];
+    // Chips side by side on one line (chipLayout): the side of the chip's middle counts.
+    const side = x != null && r.left != null && rows.some((o, j) => j !== i && o.top === r.top);
+    if (side ? y < r.top || (y < r.top + r.height && x < r.left + r.width / 2) : y < r.top + r.height / 2) return i;
+  }
   return rows.length;
 }
+
+/**
+ * How `count` tasks fit in an event block `height` high (Wim, 2026-12-08: a slot keeps its
+ * length, so a short one must still show its tasks). The title takes `title`, every line under
+ * it `line`. Room for all tasks and the time: one task per line under the time. Room for the tasks
+ * only: the time goes. More tasks than lines: they share the lines side by side, equally wide, the
+ * first lines taking one more. No line under the title: the tasks share the title's line.
+ * Returns {time, header (tasks on the title's line), rows (tasks per line under the title)}.
+ * Same rule as ChipLayout on Android.
+ */
+export function chipLayout(height, count, title = CHIP_TITLE, line = CHIP_LINE) {
+  const free = Math.max(0, Math.floor((height - title) / line));
+  if (!count) return { time: free >= 1, header: 0, rows: [] };
+  if (!free) return { time: false, header: count, rows: [] };
+  if (count < free) return { time: true, header: 0, rows: Array(count).fill(1) };
+  if (count === free) return { time: false, header: 0, rows: Array(count).fill(1) };
+  const rows = Array.from({ length: free }, (_, i) => Math.floor(count / free) + (i < count % free ? 1 : 0));
+  return { time: false, header: 0, rows };
+}
+/** The title line of an event block and every line of tasks under it, in px (index.css). */
+export const CHIP_TITLE = 20;
+export const CHIP_LINE = 18;
 
 /**
  * The height of an item in the Planning list: it grows with the item's length,
@@ -534,20 +561,16 @@ export function snapTarget(blocks, { projectId, projectName, start, end, selfKey
 
 /**
  * A slot after the task `key` leaves it. `slot` = {start, end} (Dates), `items` its tasks as parsed
- * (with `minutes` when known). The slot shrinks by the task's own length (unknown: an equal share
- * of the slot), never below 15 minutes. One task left: `dissolve` holds it with its length, as the
- * slot turns back into that planned task. Returns {items, end, dissolve}.
+ * (with `minutes` when known). The slot keeps its length: only you change it (Wim, 2026-12-08). One
+ * task left: `dissolve` holds it with its own length (unknown: the slot's), as the slot turns back
+ * into that planned task. Returns {items, end, dissolve}.
  */
 export function slotAfterLeave(slot, items, key) {
-  const leaving = items.find((x) => x.key === key);
   const rest = items.filter((x) => x.key !== key);
+  if (rest.length === items.length) return { items, end: slot.end, dissolve: null };
   const total = Math.round((slot.end - slot.start) / 60000);
-  if (!leaving) return { items, end: slot.end, dissolve: null };
-  const share = (it) => it.minutes || Math.max(15, Math.round(total / Math.max(1, items.length)));
-  // A slot shorter than 15 minutes keeps its length (never a negative step, which would make it longer).
-  const end = new Date(slot.end.getTime() - Math.max(0, Math.min(share(leaving), total - 15)) * 60000);
-  if (rest.length === 1) return { items: rest, end, dissolve: { ...rest[0], minutes: rest[0].minutes || Math.round((end - slot.start) / 60000) } };
-  return { items: rest, end, dissolve: null };
+  if (rest.length === 1) return { items: rest, end: slot.end, dissolve: { ...rest[0], minutes: rest[0].minutes || total } };
+  return { items: rest, end: slot.end, dissolve: null };
 }
 
 /** Google Calendar's 11 event colours (colorId to hex). */

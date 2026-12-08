@@ -1751,7 +1751,8 @@ export const useStore = create((set, get) => {
     /**
      * Puts a task into a slot at insertion index `index` (rows as drawn; null = at the end). Already
      * in this slot: it moves there (reorder). Otherwise it leaves any other slot and its meeting
-     * link, and the slot grows by the task's own length (kept on its line in the description).
+     * link. The slot keeps its length (Wim, 2026-12-08); the task's own length stays on its line in
+     * the description.
      */
     async addToSlot(task, ev, index) {
       const already = parseSlot(ev.description).keys.includes(task.key);
@@ -1764,15 +1765,15 @@ export const useStore = create((set, get) => {
       }
       const cur = get().currentEvent(ev) || ev;
       const items = dropIntoList(get().slotItems(cur), { key: task.key, title: task.title, url: task.url, minutes }, index);
-      const saved = await get().writeSlot(cur, items, undefined, already ? null : { start: cur.start, end: addMinutes(cur.end, minutes) });
+      const saved = await get().writeSlot(cur, items);
       if (saved && already) await get().setPlanning(task, offsetISO(saved.start), offsetISO(saved.end));
     },
     async reorderSlot(ev, items) {
       await get().writeSlot(ev, items);
     },
     /**
-     * A task leaves a slot (dragged out, planned elsewhere, removed in the panel): the slot shrinks by
-     * the task's own length. With one task left the slot turns back into that planned task: the event
+     * A task leaves a slot (dragged out, planned elsewhere, removed in the panel): the slot keeps its
+     * length. With one task left the slot turns back into that planned task: the event
      * is deleted and the task planned at its start for its own length.
      */
     async leaveSlot(task, ev) {
@@ -1893,7 +1894,7 @@ export const useStore = create((set, get) => {
     },
     /**
      * A task dropped onto or right against a slot of its project: it joins it at `index` (null: at
-     * the end) and the slot grows; a task already in it moves there. Undo puts it all back.
+     * the end) and the slot keeps its length; a task already in it moves there. Undo puts it all back.
      */
     async snapIntoSlot(task, ev, index = null) {
       const before = get().captureUndo([task.key]);

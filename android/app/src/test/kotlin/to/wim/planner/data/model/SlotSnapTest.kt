@@ -57,15 +57,16 @@ class SlotLengthsTest {
     }
 
     @Test
-    fun leavingShrinksAndOneLeftDissolves() {
+    fun leavingKeepsTheLengthAndOneLeftDissolves() {
         val start = 540 * m
         val r = Slots.afterLeave(start, 690 * m, listOf("a", "b", "c"), mapOf("a" to 60, "b" to 45, "c" to 45), "b")
-        assertEquals(645 * m, r.end)
+        assertEquals(690 * m, r.end)
         assertNull(r.dissolve)
         val two = Slots.afterLeave(start, r.end, r.ids, mapOf("a" to 60, "c" to 45), "a")
+        assertEquals(690 * m, two.end)
         assertEquals("c" to 45, two.dissolve)
-        // Unknown lengths: an equal share.
-        assertEquals(640 * m, Slots.afterLeave(start, 690 * m, listOf("a", "b", "c"), emptyMap(), "a").end)
+        // Unknown length: the remaining task takes the slot's length.
+        assertEquals("b" to 150, Slots.afterLeave(start, 690 * m, listOf("a", "b"), emptyMap(), "a").dissolve)
     }
 
     @Test

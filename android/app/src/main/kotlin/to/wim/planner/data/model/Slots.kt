@@ -82,9 +82,9 @@ object Slots {
 
     /**
      * A slot after the task [id] leaves it: [start]..[end] in ms, [ids] its tasks in order and
-     * [minutes] their own lengths. It shrinks by the task's length (unknown: an equal share), never
-     * below 15 minutes. One task left: [Leave.dissolve] is that task with its length, as the slot
-     * turns back into that planned task. Same rule as slotAfterLeave on Windows and the web.
+     * [minutes] their own lengths. The slot keeps its length: only you change it (Wim, 2026-12-08).
+     * One task left: [Leave.dissolve] is that task with its own length (unknown: the slot's), as the
+     * slot turns back into that planned task. Same rule as slotAfterLeave on Windows and the web.
      */
     data class Leave(val ids: List<String>, val end: Long, val dissolve: Pair<String, Int>?)
 
@@ -92,10 +92,8 @@ object Slots {
         if (id !in ids) return Leave(ids, end, null)
         val rest = ids - id
         val total = ((end - start) / Dates.MINUTE).toInt()
-        val share = { k: String -> minutes[k] ?: maxOf(15, Math.round(total / maxOf(1, ids.size).toDouble()).toInt()) }
-        val newEnd = end - minOf(share(id), total - 15).coerceAtLeast(0) * Dates.MINUTE
-        val dissolve = if (rest.size == 1) rest[0] to (minutes[rest[0]] ?: ((newEnd - start) / Dates.MINUTE).toInt()) else null
-        return Leave(rest, newEnd, dissolve)
+        val dissolve = if (rest.size == 1) rest[0] to (minutes[rest[0]] ?: total) else null
+        return Leave(rest, end, dissolve)
     }
 
     /**

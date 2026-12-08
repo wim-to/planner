@@ -7,6 +7,7 @@ import {
     Airplane16Regular,
     Building16Regular,
     CalendarLtr16Regular,
+    CheckmarkCircle16Regular,
     Headphones16Regular,
     Home16Regular,
     Location16Regular,
@@ -35,6 +36,7 @@ import {
     resizeEnd,
     dayBlocks,
     dropStart,
+    chipLayout,
     insertIndex,
     minutesAt,
     moveItem,
@@ -794,10 +796,15 @@ function Block({ block, hourH, now, snap }) {
             const rows = [...listRef.current.querySelectorAll("li")].map(
                 (li) => {
                     const r = li.getBoundingClientRect();
-                    return { top: r.top, height: r.height };
+                    return {
+                        top: r.top,
+                        height: r.height,
+                        left: r.left,
+                        width: r.width,
+                    };
                 },
             );
-            setIns(insertIndex(pt.y, rows));
+            setIns(insertIndex(pt.y, rows, pt.x));
         },
         onLeave: () => setIns(null),
         onDrop: (_pt, p) => {
@@ -911,6 +918,17 @@ function Block({ block, hourH, now, snap }) {
     };
     const past = end < now;
     const tasks = block.tasks || [];
+    // A slot keeps its length, so its tasks fit in it: side by side when lines run short (chipLayout).
+    const lay = tasks.length ? chipLayout(style.height, tasks.length) : null;
+    const inline = !!lay && lay.header > 0;
+    const oneLine = lay ? inline : short;
+    const showTime = lay ? lay.time : !short && !noEnd;
+    const perRow = lay
+        ? inline
+            ? tasks.map(() => lay.header)
+            : lay.rows.flatMap((n) => Array(n).fill(n))
+        : [];
+    const side = perRow.some((n) => n > 1);
     // The block's menu: only actions found nowhere else (see blockMenu).
     const [menu, setMenu] = useState(null);
     const blockRef = useRef(null);
@@ -982,7 +1000,7 @@ function Block({ block, hourH, now, snap }) {
     return (
         <div
             ref={setRefs}
-            className={`block ${block.type === "task" ? "task" : ""} ${isEvent && block.kind !== "away" ? "takes-tasks" : ""} ${block.kind === "away" ? "away" : ""} ${past ? "past" : ""} ${short ? "short" : ""} ${snap ? "snap-target" : ""}`}
+            className={`block ${block.type === "task" ? "task" : ""} ${isEvent && block.kind !== "away" ? "takes-tasks" : ""} ${block.kind === "away" ? "away" : ""} ${past ? "past" : ""} ${oneLine ? "short" : ""} ${inline ? "inline-tasks" : ""} ${snap ? "snap-target" : ""}`}
             style={style}
             role="group"
             aria-label={title}
@@ -1015,30 +1033,51 @@ function Block({ block, hourH, now, snap }) {
                     {isEvent && kindIcon(block.kind)}
                     <span className="ellipsis">{title}</span>
                 </span>
-                <span className="bm">
-                    {fmtTime(start)}
-                    {!short && !noEnd && (
-                        <>
-                            {" "}
-                            <span className="bm-end">– {fmtTime(end)}</span>
-                        </>
-                    )}
-                </span>
+                {(!lay || showTime) && (
+                    <span className="bm">
+                        {fmtTime(start)}
+                        {showTime && (
+                            <>
+                                {" "}
+                                <span className="bm-end">
+                                    – {fmtTime(end)}
+                                </span>
+                            </>
+                        )}
+                    </span>
+                )}
             </button>
             {tasks.length > 0 && (
-                <ol ref={listRef}>
+                <ol
+                    ref={listRef}
+                    className={side && !inline ? "side" : undefined}
+                    style={inline ? { "--n": tasks.length } : undefined}
+                >
                     {tasks.map((task, i) => (
                         <li
                             key={task.key}
                             className={
                                 !task.missing && listOk ? "movable" : undefined
                             }
+                            style={
+                                perRow[i] > 1 && !inline
+                                    ? {
+                                          width: `calc((100% - ${(perRow[i] - 1) * 2}px) / ${perRow[i]})`,
+                                      }
+                                    : undefined
+                            }
                             onPointerDown={(e) => taskDown(e, task)}
                         >
                             {ins === i && <div className="ins" />}
                             {task.missing ? (
                                 <span className="block-task">
-                                    {task.title || t("slot.unknownTask")}
+                                    <CheckmarkCircle16Regular
+                                        className="task-icon"
+                                        aria-hidden="true"
+                                    />
+                                    <span className="ellipsis">
+                                        {task.title || t("slot.unknownTask")}
+                                    </span>
                                 </span>
                             ) : (
                                 <button
@@ -1060,7 +1099,13 @@ function Block({ block, hourH, now, snap }) {
                                             <ReOrderDotsVertical16Regular />
                                         </span>
                                     )}
-                                    {task.title}
+                                    <CheckmarkCircle16Regular
+                                        className="task-icon"
+                                        aria-hidden="true"
+                                    />
+                                    <span className="ellipsis">
+                                        {task.title}
+                                    </span>
                                 </button>
                             )}
                         </li>

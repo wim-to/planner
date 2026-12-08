@@ -1086,10 +1086,24 @@ body.dragging-task .allday .cell {
     outline-offset: 1px;
     z-index: 3;
 }
+/* A task in an event is a chip, as on the phone: grip, task icon and title on a light surface. */
 .block-task {
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    /* 16px high: CHIP_LINE in lib/planning.js counts it with the 2px gap. */
+    height: 16px;
+    padding: 0 6px;
+    line-height: 16px;
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--surface) 75%, transparent);
+    color: var(--text);
+}
+.block-task .task-icon {
+    flex: none;
+    width: 14px;
+    height: 14px;
+    color: color-mix(in srgb, var(--c) 70%, var(--text));
 }
 .block-task:focus-visible {
     outline-offset: -2px;
@@ -1132,27 +1146,78 @@ body.dragging-task .allday .cell {
     outline: 2px solid var(--accent);
 }
 .block ol {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
     margin: 2px 0 0;
-    padding-left: 16px;
+    padding: 0;
+    list-style: none;
 }
 .block li {
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    position: relative;
+    min-width: 0;
+    container-type: inline-size;
+}
+/* A narrow chip keeps its title: the handle goes first, then the task icon. */
+@container (max-width: 90px) {
+    .block-task .grip {
+        display: none !important;
+    }
+}
+@container (max-width: 56px) {
+    .block-task .task-icon {
+        display: none;
+    }
+}
+/* More tasks than lines (chipLayout): they share a line, side by side; each li gets its width. */
+.block ol.side {
+    flex-direction: row;
+    flex-wrap: wrap;
+}
+.block ol.side .ins {
+    position: absolute;
+    left: -2px;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    height: auto;
+    margin: 0;
+}
+.block ol.side > .ins {
+    position: static;
+    height: 16px;
+}
+/* A slot too short for a line under its title: the tasks share the title's line. */
+.block.inline-tasks {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+.block.inline-tasks .block-open {
+    flex: 0 1 auto;
+    max-width: 35%;
+    min-width: 0;
+}
+.block.inline-tasks ol {
+    flex-direction: row;
+    flex: var(--n, 1) 1 0;
+    min-width: 0;
+    margin: 0;
+}
+.block.inline-tasks li {
+    flex: 1 1 0;
 }
 .block li.movable {
     cursor: grab;
-    border-radius: 3px;
 }
-.block li.movable:hover {
-    background: color-mix(in srgb, var(--c) 18%, transparent);
+.block li.movable:hover .block-task {
+    background: var(--surface);
 }
 .block li .grip {
     display: inline-flex;
-    vertical-align: middle;
-    margin-right: 2px;
-    color: inherit;
-    opacity: 0;
+    flex: none;
+    color: var(--text-2);
+    opacity: 0.6;
     transition: opacity 0.1s;
 }
 .block li .grip svg {

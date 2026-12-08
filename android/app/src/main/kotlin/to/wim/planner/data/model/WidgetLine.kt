@@ -13,4 +13,20 @@ object WidgetLine {
         a.allDay -> Kind.ALL_DAY
         else -> Kind.EVENT
     }
+
+    /**
+     * Which icon an event shows before its title, as in the app's calendar (Wim, 2026-12-08: a
+     * time slot and an appointment must be told apart in the widgets too).
+     */
+    enum class Mark { SLOT, MEETING, EVENT }
+
+    fun mark(a: AgendaItem): Mark? = when {
+        a.task != null || a.event == null -> null
+        a.slot -> Mark.SLOT
+        a.event.guests.isNotEmpty() -> Mark.MEETING
+        else -> Mark.EVENT
+    }
+
+    /** A slot's colour is lighter than an appointment's, as in the app (blockFill at 0.45). */
+    fun alpha(a: AgendaItem, base: Float): Float = if (a.slot) base * 0.45f else base
 }

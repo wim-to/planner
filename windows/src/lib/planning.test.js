@@ -281,19 +281,22 @@ test('slot description keeps each task\'s own length', () => {
   assert.equal(parseSlot('1. Plan (fase 2)\nhttps://app.clickup.com/t/x').items[0].title, 'Plan (fase 2)');
 });
 
-test('slotAfterLeave: shrinks by the task\'s length; one task left dissolves the slot', () => {
+test('slotAfterLeave: the slot keeps its length; one task left dissolves the slot', () => {
   const slot = { start: new Date('2026-12-04T09:00:00'), end: new Date('2026-12-04T11:30:00') };
   const items = [{ key: 'a', minutes: 60 }, { key: 'b', minutes: 45 }, { key: 'c', minutes: 45 }];
   const r = slotAfterLeave(slot, items, 'b');
-  assert.equal(r.end.getHours() * 60 + r.end.getMinutes(), 10 * 60 + 45);
+  assert.equal(r.end.getTime(), slot.end.getTime());
   assert.equal(r.dissolve, null);
   assert.deepEqual(r.items.map((x) => x.key), ['a', 'c']);
-  const two = slotAfterLeave({ start: slot.start, end: new Date('2026-12-04T10:45:00') }, r.items, 'a');
+  const two = slotAfterLeave(slot, r.items, 'a');
+  assert.equal(two.end.getTime(), slot.end.getTime());
   assert.equal(two.dissolve.key, 'c');
   assert.equal(two.dissolve.minutes, 45);
-  // Unknown lengths: an equal share.
-  const old = slotAfterLeave(slot, [{ key: 'a' }, { key: 'b' }, { key: 'c' }], 'a');
-  assert.equal((old.end - slot.start) / 60000, 100);
+  // Unknown length: the remaining task takes the slot's length.
+  const old = slotAfterLeave(slot, [{ key: 'a' }, { key: 'b' }], 'a');
+  assert.equal(old.dissolve.minutes, 150);
+  // A task that is not in the slot changes nothing.
+  assert.equal(slotAfterLeave(slot, items, 'x').items, items);
 });
 
 test('nearestEventColor', () => {
@@ -545,4 +548,30 @@ test('plannedLabel: day with start and end, only a start without an end, only th
   assert.equal(plannedLabel({ ps: s, pe: e, planWhere: 'service' }, date, time), '5/12 10:00');
   assert.equal(plannedLabel({ ps: '2026-12-05' }, date, time), '5/12');
   assert.equal(plannedLabel({ ps: null }, date, time), '');
+});
+
+test('chipLayout: a short slot still shows all its tasks', async () => {
+  const { chipLayout } = await import('./planning.js');
+  // 2 hours at 48 px an hour: title, time and both tasks one per line.
+  assert.deepEqual(chipLayout(96, 2), { time: true, header: 0, rows: [1, 1] });
+  // 1 hour: one line under the title, so both tasks share it and the time goes.
+  assert.deepEqual(chipLayout(48, 2), { time: false, header: 0, rows: [2] });
+  // As many lines as tasks: one per line, without the time.
+  assert.deepEqual(chipLayout(56, 2), { time: false, header: 0, rows: [1, 1] });
+  // More tasks than lines: the first lines take one more.
+  assert.deepEqual(chipLayout(56, 5), { time: false, header: 0, rows: [3, 2] });
+  // Half an hour: the tasks share the title's line.
+  assert.deepEqual(chipLayout(24, 3), { time: false, header: 3, rows: [] });
+  // No tasks: the time shows when there is a line for it.
+  assert.deepEqual(chipLayout(24, 0), { time: false, header: 0, rows: [] });
+  assert.deepEqual(chipLayout(48, 0), { time: true, header: 0, rows: [] });
+});
+
+test('insertIndex: chips side by side count by their middle', () => {
+  const rows = [{ top: 10, height: 16, left: 0, width: 50 }, { top: 10, height: 16, left: 50, width: 50 }, { top: 30, height: 16, left: 0, width: 100 }];
+  assert.equal(insertIndex(15, rows, 10), 0);
+  assert.equal(insertIndex(15, rows, 40), 1);
+  assert.equal(insertIndex(15, rows, 90), 2);
+  assert.equal(insertIndex(5, rows, 90), 0);
+  assert.equal(insertIndex(50, rows, 10), 3);
 });

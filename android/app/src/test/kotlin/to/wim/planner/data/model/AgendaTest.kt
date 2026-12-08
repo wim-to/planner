@@ -170,4 +170,19 @@ class AgendaTest {
         assertEquals(WidgetLine.Kind.TASK, kinds["task:t"])
         assertEquals(WidgetLine.Kind.TASK, kinds["task:d"])
     }
+
+    @Test
+    fun `widget marks - a slot, a meeting and an appointment each have their own icon`() {
+        val plain = AgendaItem("e", "Afspraak", at("09:00"), at("10:00"), false, "#336699", event = event("e", "09:00", "10:00"))
+        val meeting = plain.copy(event = event("m", "09:00", "10:00").copy(attendees = listOf(Attendee("a@example.com"))))
+        val slot = plain.copy(slot = true)
+        val task = plain.copy(event = null, task = task("t", iso("11:30")))
+        assertEquals(WidgetLine.Mark.EVENT, WidgetLine.mark(plain))
+        assertEquals(WidgetLine.Mark.MEETING, WidgetLine.mark(meeting))
+        assertEquals(WidgetLine.Mark.SLOT, WidgetLine.mark(slot))
+        assertEquals(null, WidgetLine.mark(task))
+        // A slot is lighter than an appointment.
+        assertEquals(0.3f, WidgetLine.alpha(plain, 0.3f), 0.001f)
+        assertEquals(0.135f, WidgetLine.alpha(slot, 0.3f), 0.001f)
+    }
 }

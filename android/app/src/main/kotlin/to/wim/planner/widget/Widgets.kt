@@ -483,10 +483,13 @@ private fun AgendaLine(a: AgendaItem, now: Long, settings: PlannerSettings) {
             Text(title, GlanceModifier.defaultWeight(), style = TextStyle(color = faded, fontSize = 13.sp), maxLines = 1)
         }
         WidgetLine.Kind.ALL_DAY -> Row(GlanceModifier.fillMaxWidth().padding(vertical = 3.dp).clickable(Widgets.open(ctx, target)), verticalAlignment = Alignment.Top) {
-            Box(GlanceModifier.width(4.dp).height(18.dp).cornerRadius(2.dp).background(tint(a.color))) {}
+            Box(GlanceModifier.width(4.dp).height(18.dp).cornerRadius(2.dp).background(tint(a.color, WidgetLine.alpha(a, 1f)))) {}
             Spacer(GlanceModifier.width(8.dp))
             Column(GlanceModifier.defaultWeight()) {
-                Text(title, style = TextStyle(color = faded, fontSize = 14.sp, fontWeight = FontWeight.Medium), maxLines = 1)
+                Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    KindMark(a)
+                    Text(title, GlanceModifier.defaultWeight(), style = TextStyle(color = faded, fontSize = 14.sp, fontWeight = FontWeight.Medium), maxLines = 1)
+                }
                 InnerTasks(a, settings)
             }
         }
@@ -500,10 +503,12 @@ private fun AgendaLine(a: AgendaItem, now: Long, settings: PlannerSettings) {
                 val inner = if (ongoing) GlanceModifier.fillMaxWidth().cornerRadius(14.dp).background(GlanceTheme.colors.secondaryContainer).padding(horizontal = 8.dp, vertical = 4.dp) else GlanceModifier.fillMaxWidth()
                 // In the "Nu" card the bar sits in the middle, the same space above and under it (Wim, 2026-12-07).
                 Row(inner, verticalAlignment = if (ongoing) Alignment.CenterVertically else Alignment.Top) {
-                    Box(GlanceModifier.width(4.dp).height(32.dp).cornerRadius(2.dp).background(tint(a.color))) {}
+                    // A time slot's bar is lighter, as its block in the app.
+                    Box(GlanceModifier.width(4.dp).height(32.dp).cornerRadius(2.dp).background(tint(a.color, WidgetLine.alpha(a, 1f)))) {}
                     Spacer(GlanceModifier.width(8.dp))
                     Column(GlanceModifier.defaultWeight()) {
                         Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            KindMark(a)
                             Text(title, GlanceModifier.defaultWeight(), style = TextStyle(color = text, fontSize = 14.sp, fontWeight = FontWeight.Medium), maxLines = 1)
                             if (ongoing) {
                                 Spacer(GlanceModifier.width(6.dp))
@@ -533,6 +538,25 @@ private fun AgendaLine(a: AgendaItem, now: Long, settings: PlannerSettings) {
             }
         }
     }
+}
+
+/** The icon before an event's title (slot, meeting or appointment, as in the app), with a small gap after it. */
+@Composable
+private fun KindMark(a: AgendaItem, size: androidx.compose.ui.unit.Dp = 13.dp) {
+    val mark = WidgetLine.mark(a) ?: return
+    Image(
+        ImageProvider(
+            when (mark) {
+                WidgetLine.Mark.SLOT -> R.drawable.ic_w_slot
+                WidgetLine.Mark.MEETING -> R.drawable.ic_w_meeting
+                WidgetLine.Mark.EVENT -> R.drawable.ic_w_event
+            },
+        ),
+        null,
+        GlanceModifier.size(size),
+        colorFilter = ColorFilter.tint(tint(a.color)),
+    )
+    Spacer(GlanceModifier.width(4.dp))
 }
 
 /** The tasks in a time slot or meeting, a small line each with their project's dot. */
@@ -1021,11 +1045,14 @@ internal fun DayContent(st: PlannerState, settings: PlannerSettings, now: Long) 
                         At(LABEL_DP + lane * b.lane, top) {
                             Box(
                                 GlanceModifier.width((lane - 2f).coerceAtLeast(4f).dp).height((h - 1f).dp).cornerRadius(6.dp)
-                                    .background(tint(b.item.color, if (ongoing) 0.55f else 0.3f)).padding(horizontal = 4.dp)
+                                    .background(tint(b.item.color, WidgetLine.alpha(b.item, if (ongoing) 0.55f else 0.3f))).padding(horizontal = 4.dp)
                                     .clickable(Widgets.open(ctx, targetOf(b.item))),
                             ) {
                                 if (h >= 14f) {
-                                    Text(b.item.title.ifBlank { ctx.getString(R.string.no_title) }, style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 11.sp, fontWeight = FontWeight.Medium), maxLines = if (h >= 30f) 2 else 1)
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        KindMark(b.item, 11.dp)
+                                        Text(b.item.title.ifBlank { ctx.getString(R.string.no_title) }, style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 11.sp, fontWeight = FontWeight.Medium), maxLines = if (h >= 30f) 2 else 1)
+                                    }
                                 }
                             }
                         }
@@ -1165,7 +1192,7 @@ private fun WeekColumns(days: List<LocalDate>, agenda: Map<LocalDate, List<Agend
                         val top = ((b.from - from * 60) * perMin).coerceIn(0f, line)
                         val h = (((b.to - from * 60) * perMin).coerceIn(0f, line) - top).coerceAtLeast(3f)
                         At(lane * b.lane, top) {
-                            Box(GlanceModifier.width((lane - 1f).coerceAtLeast(2f).dp).height(h.dp).cornerRadius(3.dp).background(tint(b.item.color, if (d < today) 0.45f else 0.85f))) {}
+                            Box(GlanceModifier.width((lane - 1f).coerceAtLeast(2f).dp).height(h.dp).cornerRadius(3.dp).background(tint(b.item.color, WidgetLine.alpha(b.item, if (d < today) 0.45f else 0.85f)))) {}
                         }
                     }
                 }

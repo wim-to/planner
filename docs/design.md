@@ -78,8 +78,9 @@ Windows app and website (one React UI, `windows/src/`) follow Fluent 2:
   in the calendar toolbar, in a place that is always kept free so the toolbar does not jump.
 - A task card has a drag handle (`ReOrderDotsVertical16Regular`) after its colour bar, shown on
   hover or keyboard focus (always on touch screens); the whole card drags.
-  Task rows inside a time slot or meeting in the calendar show the same handle, small, before
-  the title.
+  Tasks inside a time slot or meeting in the calendar are chips, as on the phone: a light
+  surface with the handle (small, dimmed until hover), the task icon (`CheckmarkCircle16Regular`)
+  and the title, one per row.
 - Side panels open on the right and close with Esc. Esc closes only what is on top (a menu, a
   colour palette, a question, then the panel under it; `lib/layers.js`), and a question always
   shows in front of the panel it came from. The focus moves into a panel or pop-up when it opens
@@ -182,6 +183,9 @@ switch on Android 12+ (device-only, off by default).
   keeps the briefcase. A form sheet's dismiss button is Annuleren; Sluiten only where the sheet has
   nothing to fill in. The Accounts tiles show the service's icon at full size (24dp), as the other
   settings tiles do. Every widget's title is the same 40dp line (16sp bold), the Week widget too.
+- In the widgets a time slot and an appointment are told apart as in the app (Wim, 2026-12-08):
+  the same icon before the title (list for a slot, people for a meeting, calendar for any other
+  appointment) and a slot's bar or block in a lighter tint (`WidgetLine.mark`, `WidgetLine.alpha`).
 - The new-task sheet leads each row with an icon, as the event editor (title, where, deadline,
   the database's other properties with an icon per type, link, planning).
 - A time slot's tasks and an event's tasks are the same two-line list rows (72dp) in the look of
