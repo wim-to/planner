@@ -384,3 +384,27 @@ export async function handleTokens(request, env, fetchImpl = fetch, now = Date.n
   if (result.entry) return json(200, publicEntry(result.entry, id));
   return json(result.error === 'rate_limited' ? 429 : 502, { error: result.error });
 }
+
+/**
+ * For the worker's own calls (the MCP tools, mcp.js): the accounts of a service, account 0 first,
+ * as [{acct, workspace_name, workspace_id}] (no tokens).
+ */
+export async function serviceAccounts(env, sub, service) {
+  return (await loadAll(env, sub, service)).map(({ acct, entry }) => ({ acct, workspace_name: entry.workspace_name ?? null, workspace_id: entry.workspace_id ?? null }));
+}
+
+/**
+ * For the worker's own calls: a usable access token of one account, renewed first when it expires
+ * within RENEW_EARLY_MS (as GET /tokens does). Null when the account isn't connected or can't be
+ * renewed any more. The refresh token stays on the server.
+ */
+export async function serviceToken(env, sub, service, acct = '0', fetchImpl = fetch, now = Date.now(), wait = sleep) {
+  if (!isAcct(acct)) return null;
+  const entry = await load(env, sub, service, acct);
+  if (!entry) return null;
+  if (!RENEWS.includes(service) || !expiresSoon(entry, now)) return entry.access_token;
+  const result = await renew(env, sub, service, acct, entry, fetchImpl, now, wait);
+  if (result.gone) return null;
+  // On a service error the current token is used; it may still work for a while.
+  return (result.entry || entry).access_token;
+}

@@ -11,6 +11,7 @@
 | [Specification](docs/planner-spec.md) | What Planner does on every platform, and where its data lives |
 | [API](docs/api.md) | Synced settings format, IPC bridge, server endpoints |
 | [Testing](docs/testing.md) | How to run tests and what they cover |
+| [Planner in Claude](docs/mcp.md) | Connecting Planner to Claude (MCP server) and what Claude can do |
 
 ---
 

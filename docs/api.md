@@ -190,3 +190,10 @@ Rules both apps follow:
 Push message (FCM data, all values text): `type: "timer"`, `event: "active"` with `pageId`, `previousPageId` (the timer Windows switched away from, or empty), `workspaceId`, `rawStart`, `roundedStart` (ISO), `description` (at most 500 characters), `projectId`; or `event: "stopped"` with `pageId`. Both are sent at high priority: Android only lets an app show a foreground notification from the background right after one, and a dozing phone holds back normal-priority messages, so a stop would arrive after the next start. When a timer starts after a stop, Windows fills in `previousPageId` with the stopped one, so a phone that hasn't heard of the stop yet still follows the new timer. Android reads it in `service/TimerPushService.kt` (`data/repository/RemoteTimer.kt`).
 
 For `/settings`, `/devices` and `/timer` the server asks Notion `GET /v1/users/me` who the token belongs to (cached for 5 minutes per token hash) and uses `<workspace_id>:<owner user id>` as the key. 401 means the token is expired (the app renews it and retries); 403 means it is not a user's sign-in.
+
+## 6. MCP server for Claude (planner.wim.to)
+
+`POST /mcp` (JSON-RPC, Streamable HTTP without sessions) with `Authorization: Bearer <token from /mcp/token>`;
+401 with `WWW-Authenticate: Bearer resource_metadata=…` without one. Sign-in: `GET /.well-known/oauth-protected-resource`,
+`GET /.well-known/oauth-authorization-server`, `POST /mcp/register`, `GET /mcp/authorize`, `POST /mcp/token`.
+Tools and the sign-in: `docs/mcp.md`.

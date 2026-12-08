@@ -684,4 +684,12 @@
         <item quantity="many">%1$d événements ajoutés</item>
         <item quantity="other">%1$d événements ajoutés</item>
     </plurals>
+    <string name="claude_title">Claude</string>
+    <string name="claude_body">Une fois ajouté, Claude peut lire et modifier vos événements, tâches et minuteurs dans Planner.</string>
+    <string name="claude_address">Adresse</string>
+    <string name="claude_copy">Copier</string>
+    <string name="claude_step1">Dans Claude, ouvrez Paramètres › Connecteurs et choisissez Ajouter un connecteur personnalisé.</string>
+    <string name="claude_step2">Collez l’adresse et laissez les autres champs vides.</string>
+    <string name="claude_step3">Choisissez Connecter et connectez-vous avec le compte Google que vous utilisez dans Planner.</string>
+    <string name="claude_open">Ouvrir Claude</string>
 </resources>
