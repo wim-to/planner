@@ -62,6 +62,16 @@ object Format {
      * A task's planning in a list row: "za 5 dec 10:00–11:00" (Wim: end times, not durations), the
      * day alone when it is all day, only the start when the task keeps no end ([Planning.noEnd]).
      */
+    /**
+     * The old planned day of a task shown on today because it is not done (Wim, 2026-12-08): "Ma 7 dec",
+     * with [withTime] its start time too ("Ma 7 dec 10:00") when it was planned at a time.
+     */
+    fun overdueSince(task: Task, withTime: Boolean = false): String {
+        val plan = Planning.planOf(task, zone) ?: return ""
+        val day = dayHeading(Dates.dayOf(plan.start, zone))
+        return if (withTime && !plan.allDay) day + " " + time(plan.start) else day
+    }
+
     fun planned(task: Task, plan: Plan): String {
         val day = dayMedium(Dates.dayOf(plan.start, zone))
         return when {

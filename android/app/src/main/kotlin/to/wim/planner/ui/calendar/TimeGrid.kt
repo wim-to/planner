@@ -91,6 +91,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -102,6 +103,7 @@ import to.wim.planner.data.model.Dates
 import to.wim.planner.data.model.Overlap
 import to.wim.planner.data.model.Planning
 import to.wim.planner.data.model.PlannerSettings
+import to.wim.planner.data.model.ScheduleInput
 import to.wim.planner.data.model.SlotSnap
 import to.wim.planner.data.model.Slots
 import to.wim.planner.data.model.StatusEvents
@@ -679,6 +681,16 @@ private fun AllDayChip(
             statusIcon(e)?.let { Icon(it, null, tint = blockAccent(color), modifier = Modifier.size(11.dp)) }
             Spacer(Modifier.width(3.dp))
         }
+        if (t != null && day == Dates.dayOf(model.now, zone) && Planning.plannedPast(t, day, zone)) {
+            // Its old day in the error colour where the time would be (Wim, 2026-12-08).
+            Text(
+                Format.overdueSince(t),
+                maxLines = 1,
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.error,
+            )
+            Spacer(Modifier.width(4.dp))
+        }
         Text(
             if (e != null) shownTitle(e, e.title) else t?.title.orEmpty(),
             maxLines = 1,
@@ -704,7 +716,9 @@ private fun blocks(day: LocalDate, model: CalendarModel): List<Block> {
     val events = model.data.events.filter { !it.allDay && it.eventType != StatusEvents.WORK_LOCATION && model.visible(it) && it.start < to && it.end > from }
         .map { Block(it.key, maxOf(it.start, from), minOf(it.end, to), event = it) }
     val loaded = model.eventsLoaded(day)
-    val tasks = model.data.tasks.filter { loaded && model.taskVisible(it) && m.hostOf[it.id] == null }.mapNotNull { t ->
+    val today = Dates.dayOf(model.now, zone)
+    // A task planned before today and not done shows on today's all-day row instead (allDayItems).
+    val tasks = model.data.tasks.filter { loaded && model.taskVisible(it) && m.hostOf[it.id] == null && !Planning.plannedPast(it, today, zone) }.mapNotNull { t ->
         val p = Planning.planOf(t, zone) ?: return@mapNotNull null
         val end = Planning.shownEnd(t, p)
         if (p.allDay || p.start >= to || end <= from) null else Block("task:${t.id}", maxOf(p.start, from), minOf(end, to), task = t, noEnd = Planning.noEnd(t))
@@ -718,11 +732,20 @@ private fun allDayItems(day: LocalDate, model: CalendarModel): List<Pair<CalEven
     val to = Dates.startOfDay(day.plusDays(1), zone)
     val events = model.data.events.filter { (it.allDay || it.eventType == StatusEvents.WORK_LOCATION) && model.visible(it) && it.start < to && it.end > from }.map { it to null }
     val loaded = model.eventsLoaded(day)
-    val tasks = model.data.tasks.filter { loaded && model.taskVisible(it) }.mapNotNull { t ->
+    val today = Dates.dayOf(model.now, zone)
+    val tasks = model.data.tasks.filter { loaded && model.taskVisible(it) && !Planning.plannedPast(it, today, zone) }.mapNotNull { t ->
         val p = Planning.planOf(t, zone) ?: return@mapNotNull null
         if (p.allDay && p.start < to && p.end > from) null to t else null
     }
-    return events + tasks
+    // Open tasks planned before today come first on today (Wim, 2026-12-08), also from a slot or
+    // meeting, unless that slot or meeting is on today itself.
+    val here = model.data.events.filter { it.start < to && it.end > from }.mapTo(HashSet()) { it.key }
+    val overdue = if (day != today || !loaded) emptyList() else {
+        val input = ScheduleInput(model.data.calendars, model.data.events, model.data.tasks, model.data.entries)
+        Agenda.overdue(today, input, model.state.membership, model.viewSettings, zone)
+            .filter { (t, _) -> model.taskVisible(t) && model.state.membership.hostOf[t.id] !in here }.map { (t, _) -> null to t }
+    }
+    return overdue + events + tasks
 }
 
 @Composable

@@ -46,11 +46,19 @@ import {
     scheduleItemHeight,
     snapTarget,
     taskMinutes,
+    taskTimes,
 } from "../lib/planning.js";
 import { totalsByDay } from "../lib/timeTracking.js";
 import { dotColorsByDay } from "../lib/dayDots.js";
 import { startDrag, useDropTarget } from "../dnd.js";
-import { IconButton, fmtTime, useDuration, useLocale, useT } from "./ui.jsx";
+import {
+    IconButton,
+    fmtDate,
+    fmtTime,
+    useDuration,
+    useLocale,
+    useT,
+} from "./ui.jsx";
 import { isKeyboardClick } from "../lib/uiHelpers.js";
 import { BlockMenu } from "./BlockMenu.jsx";
 import { hourLabel } from "../lib/format.js";
@@ -80,6 +88,8 @@ export function useVisibleData() {
     const loadedRange = useStore((s) =>
         s.accounts.google.connected ? s.loadedRange : undefined,
     );
+    // Today's date only, so the data changes once a day and not with every minute of the clock.
+    const todayKey = useStore((s) => ymd(new Date(s.now)));
     return useMemo(() => {
         const out = new Set(calHidden || []);
         const tasks = Object.values(tasksMap).flatMap((v) => v.list);
@@ -97,9 +107,11 @@ export function useVisibleData() {
             meetings: planning.meetings,
             loadedRange,
             projects: settings.projects,
+            // Open tasks planned before today show on today (lib/planning.js dayBlocks).
+            today: parseYMD(todayKey),
         };
         // calOn reads settings.cal; calHidden is the filter of this device (#171).
-    }, [events, tasksMap, settings, calOn, calHidden, planning, loadedRange]);
+    }, [events, tasksMap, settings, calOn, calHidden, planning, loadedRange, todayKey]);
 }
 
 export function useColors() {
@@ -431,10 +443,30 @@ function AllDayCell({ day, column }) {
     return <div className="cell" ref={ref} style={{ gridColumn: column }} />;
 }
 
+/**
+ * The old planned day of a task brought to today because it is not done (Wim, 2026-12-08), in the
+ * error colour where an item's time would be: "ma 7 dec", with `time` its start time too.
+ */
+function OverdueMark({ task, locale, time = false }) {
+    const tt = taskTimes(task);
+    if (!tt) return null;
+    const day = fmtDate(tt.start, locale, {
+        weekday: "short",
+        day: "numeric",
+        month: "short",
+    });
+    return (
+        <span className="overdue">
+            {time && !tt.allDay ? `${day} ${fmtTime(tt.start)}` : day}
+        </span>
+    );
+}
+
 function BlockChip({ block }) {
     const colors = useColors();
     const openPanel = useStore((s) => s.openPanel);
     const t = useT();
+    const locale = useLocale();
     const title =
         block.type === "task"
             ? block.task.title
@@ -477,6 +509,9 @@ function BlockChip({ block }) {
             }
         >
             {location && placeIcon(block.event)}
+            {block.overdue && (
+                <OverdueMark task={block.task} locale={locale} />
+            )}
             {title}
         </button>
     );
@@ -1433,6 +1468,7 @@ function ScheduleDay({ day, items, today, onOpenDay, t, locale }) {
 
 function ScheduleItem({ block, day, t }) {
     const colors = useColors();
+    const locale = useLocale();
     const openPanel = useStore((s) => s.openPanel);
     const isTask = block.type === "task";
     const title = isTask
@@ -1482,7 +1518,23 @@ function ScheduleItem({ block, day, t }) {
             onClick={(e) => (!isTask || isKeyboardClick(e)) && open()}
         >
             <span className="sched-title">{title}</span>
-            <span className="sched-when">{when}</span>
+            {block.overdue ? (
+                <span className="sched-when">
+                    <OverdueMark task={block.task} locale={locale} time />
+                    {block.slot && (
+                        <span className="with-icon">
+                            {" · "}
+                            <TaskListLtr20Regular
+                                style={{ fontSize: 14 }}
+                                aria-hidden="true"
+                            />
+                            {block.slot}
+                        </span>
+                    )}
+                </span>
+            ) : (
+                <span className="sched-when">{when}</span>
+            )}
             {block.tasks && block.tasks.length > 0 && (
                 <ul className="sched-tasks">
                     {block.tasks.map((task) => (

@@ -601,3 +601,39 @@ test('insertIndex: chips side by side count by their middle', () => {
   assert.equal(insertIndex(5, rows, 90), 0);
   assert.equal(insertIndex(50, rows, 10), 3);
 });
+
+test('open tasks planned before today come to today, first in the all-day row (Wim, 2026-12-08)', async () => {
+  const { plannedPast, overdueTasks } = await import('./planning.js');
+  const today = new Date(2026, 11, 8, 14, 5);
+  const loose = { ...notionTask, key: 'notion:a', title: 'Offerte', ps: '2026-12-07T10:00:00+01:00', pe: '2026-12-07T11:00:00+01:00' };
+  const older = { ...notionTask, key: 'notion:b', title: 'Factuur', ps: '2026-12-04' };
+  const inSlot = { ...notionTask, key: notionTask.key, title: 'Logo', ps: '2026-12-07T14:00:00+01:00', pe: '2026-12-07T16:00:00+01:00' };
+  const done = { ...loose, key: 'notion:c', done: true };
+  const thisMorning = { ...notionTask, key: 'notion:d', title: 'Vanochtend', ps: '2026-12-08T09:00:00+01:00', pe: '2026-12-08T10:00:00+01:00' };
+  const tasks = [loose, older, inSlot, done, thisMorning];
+  const slot = { id: 's1', calId: 'planner', title: 'Werk', start: new Date(2026, 11, 7, 14), end: new Date(2026, 11, 7, 16), allDay: false, hasGuests: false, description: slotDescription('Werk', [notionTask]) };
+
+  assert.equal(plannedPast(loose, today), true);
+  assert.equal(plannedPast(thisMorning, today), false, 'planned earlier today: stays at its time');
+  assert.equal(plannedPast(done, today), false);
+  assert.equal(plannedPast({ ...notionTask, ps: null }, today), false);
+  // A whole-day plan over several days counts until its last day is over.
+  assert.equal(plannedPast({ ...older, ps: '2026-12-07', pe: '2026-12-08' }, today), false);
+
+  assert.deepEqual(overdueTasks(tasks, today, [slot], SLOT_PROJECTS).map((x) => [x.task.title, x.slot]), [['Factuur', null], ['Offerte', null], ['Logo', 'Werk']]);
+
+  const data = { events: [slot], tasks, meetings: {}, projects: SLOT_PROJECTS, today };
+  const now = dayBlocks({ day: new Date(2026, 11, 8), ...data });
+  assert.deepEqual(now.allDay.map((b) => [b.task.title, b.overdue, b.slot]), [['Factuur', true, null], ['Offerte', true, null], ['Logo', true, 'Werk']]);
+  assert.deepEqual(now.timed.map((b) => b.task.title), ['Vanochtend']);
+  // The loose task leaves its old day; the one in the slot stays in that slot there.
+  const old = dayBlocks({ day: new Date(2026, 11, 7), ...data });
+  assert.equal(old.timed.length, 1);
+  assert.equal(old.timed[0].kind, 'slot');
+  assert.equal(old.timed[0].tasks[0].title, 'Logo');
+  // Without `today` (older callers) nothing moves.
+  assert.equal(dayBlocks({ day: new Date(2026, 11, 7), ...data, today: undefined }).timed.length, 2);
+  // Planning shows them on today too.
+  const list = scheduleDays({ days: [new Date(2026, 11, 7), new Date(2026, 11, 8)], ...data });
+  assert.equal(list[1].items[0].overdue, true);
+});

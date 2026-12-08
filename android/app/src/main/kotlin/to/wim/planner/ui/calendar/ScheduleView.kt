@@ -214,12 +214,32 @@ private fun ScheduleItem(a: AgendaItem, model: CalendarModel, onOpenEvent: (CalE
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        Text(
-            if (a.allDay) stringResource(R.string.all_day) else Format.range(a),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 24.dp),
-        )
+        if (a.overdue && a.task != null) {
+            // Planned before today and not done (Wim, 2026-12-08): its old day and time in the error
+            // colour, and the time slot it was in.
+            Row(Modifier.padding(start = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    Format.overdueSince(a.task, withTime = true),
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.error,
+                    maxLines = 1,
+                )
+                a.slotName?.let { name ->
+                    Text(" · ", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Icon(Icons.AutoMirrored.Outlined.ListAlt, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(14.dp))
+                    Spacer(Modifier.width(2.dp))
+                    Text(name, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        } else {
+            Text(
+                if (a.allDay) stringResource(R.string.all_day) else Format.range(a),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 24.dp),
+            )
+        }
         a.tasks.forEach { t ->
             // A whole row of 48dp opens the task, not only its small text.
             Box(
