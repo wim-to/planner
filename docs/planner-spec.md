@@ -508,7 +508,10 @@ running entries as stopped (Toggl stops them itself).
   a time slot or linked to a meeting also stays in that slot or meeting on its old day (option B:
   slot tasks come to today too). A task planned earlier today stays at its time. The cue is its old
   day in the error colour where the time would be ("Ma 7 dec"; in Planning with its start time and
-  the time slot's name with the slot icon). The widgets have no heading or "Achterstallig" text:
+  the time slot's name with the slot icon). In the widgets' lists (Planning, Agenda en taken) an
+  open task of today whose time has passed stays too, at its time and not in red (red only from
+  the next day on), and an ended time slot or meeting stays while it holds an open task (Wim,
+  2026-12-08). The widgets have no heading or "Achterstallig" text:
   the red day replaces the time on the task's one line, with only the slot icon when it was in a
   slot. On the Android month view, whose chips are filled with their colour, a red dot stands where
   the check icon is. Taken's calendar mark turns red too. Windows/web: `plannedPast`,

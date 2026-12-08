@@ -224,4 +224,17 @@ class AgendaTest {
         assertEquals(3, Agenda.days(listOf(today), i, m, settings, zone, today).getValue(today).count { it.overdue })
         assertEquals(3, Agenda.upcoming(Dates.startOfDay(today, zone) + 12 * Dates.HOUR, 1, i, m, settings, zone)[0].second.count { it.overdue })
     }
+
+    @Test
+    fun `an open task whose time passed today stays in the widgets' list, a done one or an ended event does not (Wim, 2026-12-08)`() {
+        val slotTask = "d".repeat(32)
+        val slot = CalEvent("slots", "s2", "Algemeen", start = at("08:00"), end = at("09:00"), description = Slots.format("Algemeen", listOf("Mail" to "https://www.notion.so/$slotTask")))
+        val i = input(
+            listOf(event("gone", "08:00", "09:00"), slot),
+            listOf(task("noon", iso("12:00"), title = "Google-taak"), task("done", iso("10:00"), iso("11:00"), status = "complete"), task(slotTask, iso("08:00"), iso("09:00"), title = "Mail")),
+        )
+        val up = Agenda.upcoming(at("13:00"), 1, i, membership(i), settings, zone)
+        assertEquals(listOf("slots|s2", "task:noon"), up[0].second.map { it.key })
+        assertFalse(up[0].second[1].overdue)
+    }
 }
