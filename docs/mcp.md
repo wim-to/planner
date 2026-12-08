@@ -9,6 +9,9 @@ Address: `https://planner.wim.to/mcp`
 
 ## Connect it
 
+Planner shows these steps too, with a copy button for the address: Settings → Claude (PC,
+website and phone).
+
 **claude.ai, Claude desktop and mobile:** Settings → Connectors → Add custom connector. Name
 `Planner`, URL `https://planner.wim.to/mcp`, leave the OAuth client ID and secret empty, then
 Connect. Google's sign-in opens: choose your **main** Google account (the one you sign in to
