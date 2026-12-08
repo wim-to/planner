@@ -158,6 +158,16 @@ async function sendToAccount(env, sub, message, { priority, collapseKey }, fetch
   return results.filter((r) => r === 'sent').length;
 }
 
+/**
+ * For the worker's own timer changes (the MCP tools, mcptools.js): tells the account's phones, as
+ * POST /push/timer does for the apps. Returns the number of phones reached (null: Firebase failed).
+ */
+export async function notifyTimer(env, sub, body, fetchImpl = fetch, now = Date.now()) {
+  const message = timerMessage(body);
+  if (!message || !env.SYNC) return 0;
+  return sendToAccount(env, sub, message, { priority: 'HIGH' }, fetchImpl, now);
+}
+
 /** /push/timer: tells the account's phones about the timer. */
 async function handleTimer(request, env, fetchImpl, now) {
   if (request.method !== 'POST') return json(405, { error: 'method_not_allowed' });
