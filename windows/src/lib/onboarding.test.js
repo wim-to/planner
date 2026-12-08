@@ -34,6 +34,6 @@ test('signing in with an account that already has projects skips the setup', () 
   assert.equal(currentStep({}, signedIn, settings), null);
   // Not before the sign-in, and not halfway a new setup.
   assert.equal(currentStep({}, signedOut, settings), 0);
-  assert.equal(currentStep({ step: 4 }, signedIn, settings), 4);
+  assert.equal(currentStep({ step: 3 }, signedIn, settings), 3);
   assert.equal(currentStep({}, signedIn, { projects: [] }), 0);
 });

@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { useStore } from '../store/useStore.js';
 import { STEPS, advance, skip } from '../lib/onboarding.js';
 import { BrandMark, Confirm, PlaceIcon, Toasts, useT } from './ui.jsx';
-import { CalendarList, ProjectEditor, SlotCalendarField } from './Settings.jsx';
+import { CalendarList, ProjectEditor } from './Settings.jsx';
 
 export function Onboarding({ step, onChange }) {
   const t = useT();
@@ -20,7 +20,6 @@ export function Onboarding({ step, onChange }) {
         <p className="muted small" style={{ margin: 0 }}>{t('onboarding.progress', { n: step + 1, total: STEPS.length })}</p>
         {name === 'google' && <GoogleStep />}
         {name === 'calendars' && <CalendarsStep />}
-        {name === 'slot' && <SlotStep />}
         {name === 'tasks' && <TasksStep />}
         {name === 'project' && <ProjectStep />}
         <div className="row">
@@ -85,17 +84,6 @@ function CalendarsStep() {
       <div style={{ maxHeight: 320, overflow: 'auto' }}>
         <CalendarList />
       </div>
-    </>
-  );
-}
-
-function SlotStep() {
-  const t = useT();
-  return (
-    <>
-      <h1 id="ob-title">{t('onboarding.slotTitle')}</h1>
-      <p className="muted" style={{ margin: 0 }}>{t('onboarding.slotBody')}</p>
-      <SlotCalendarField />
     </>
   );
 }

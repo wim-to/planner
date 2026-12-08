@@ -30,6 +30,7 @@ import {
     blockMenu,
     defaultSlotProject,
     hostsTasks,
+    isSlot as isSlotEvent,
     meetingTasks,
     noEnd,
     parseSlot,
@@ -147,6 +148,17 @@ import { startOnly } from "../lib/gtasktimes.js";
 
 // One empty list for selectors: a new [] on every call would make React render again and again.
 const NO_ACCOUNTS = [];
+/** The time slot calendar of the project named `name`, or null. */
+const slotCalOfName = (projects, name) => {
+    const want = String(name || "").trim().toLowerCase();
+    return (
+        (want &&
+            projects.find(
+                (p) => String(p.name || "").trim().toLowerCase() === want,
+            )?.slotCal) ||
+        null
+    );
+};
 
 /** The options of a calendar select, grouped under each Google account's e-mail when there is more than one. */
 function calendarOptions(calendars, accounts) {
@@ -408,9 +420,7 @@ function EventStyleFields({ value, onChange, disabled = false, calendarColor }) 
                         ...(value.projectId && !project
                             ? [[value.projectId, t("event.noProject")]]
                             : []),
-                        ...projects
-                            .filter((p) => !p.hidden || p.id === value.projectId)
-                            .map((p) => [p.id, p.name]),
+                        ...projects.map((p) => [p.id, p.name]),
                     ]}
                 />
             </Field>
@@ -592,8 +602,7 @@ function EventPanel({ calId, id, onClose }) {
     const cal = calendars.find((c) => c.id === ev.calId);
     // Out of office, focus time, working location (lib/statusEvents.js): no guests, place or calendar change.
     const status = statusKind(ev);
-    const isSlot =
-        !status && ev.calId === settings.slotCal && !ev.hasGuests && !ev.allDay;
+    const isSlot = isSlotEvent(ev, settings.projects);
     const canEdit =
         (cal ? cal.writable : true) && (ev.organizerSelf || !ev.hasGuests);
     // The project and colour also on an invitation: they stay on your own copy (lib/eventStyle.js).
@@ -611,7 +620,7 @@ function EventPanel({ calId, id, onClose }) {
             .map((x) => [x.key, x]),
     );
     // Every event but a slot can hold linked tasks (planning.meetings), with or without guests.
-    const hosts = hostsTasks(ev, settings.slotCal);
+    const hosts = hostsTasks(ev, settings.projects);
     const linked = hosts ? meetingTasks(meetings, ev, byKey) : [];
     const items = isSlot ? slotItems(ev) : [];
     const projectName = isSlot
@@ -623,7 +632,7 @@ function EventPanel({ calId, id, onClose }) {
     const editGuests =
         canEdit &&
         !status &&
-        ev.calId !== settings.slotCal &&
+        !isSlot &&
         canEditGuests({
             organizerSelf: ev.organizerSelf,
             hasGuests: ev.hasGuests,
@@ -1031,7 +1040,7 @@ function TaskPanel({ taskKey, onClose }) {
     const [busy, run] = useBusy();
     const now = useStore((s) => s.now);
     const events = useStore((s) => s.events);
-    const slotCal = useStore((s) => s.settings.slotCal);
+    const projects = useStore((s) => s.settings.projects);
     const meetingLink = useStore((s) =>
         task ? s.planning.meetings[task.key] || null : null,
     );
@@ -1238,7 +1247,7 @@ function TaskPanel({ taskKey, onClose }) {
         : null;
     const slots = project
         ? slotChoices(events, {
-              slotCal,
+              projects,
               projectName: project.name,
               now: new Date(now),
               currentId: saved.slotId || null,
@@ -1246,7 +1255,7 @@ function TaskPanel({ taskKey, onClose }) {
         : [];
     const slotEv = (id) =>
         id
-            ? events.find((x) => x.calId === slotCal && x.id === id) || null
+            ? events.find((x) => x.id === id && isSlotEvent(x, projects)) || null
             : null;
     const whenPlan = planOf(when);
     const planned = canPlan
@@ -2476,7 +2485,7 @@ function TimeForm({
             )}
             {kind === "slot" && (
                 <>
-                    {!settings.slotCal && (
+                    {!slotCalOfName(settings.projects, projectName) && (
                         <p className="error-line">{t("slot.noCalendar")}</p>
                     )}
                     <Field icon={FIELD_ICON.project} label={t("task.project")}>
@@ -2551,7 +2560,8 @@ function TimeForm({
                         busy ||
                         !!problem ||
                         (kind === "event" && !calId) ||
-                        (kind === "slot" && !settings.slotCal)
+                        (kind === "slot" &&
+                            !slotCalOfName(settings.projects, projectName))
                     }
                     aria-busy={busy || undefined}
                 >
@@ -2674,7 +2684,6 @@ function AsSlotPanel({ calId, id, mode, onClose }) {
         s.events.find((x) => x.calId === calId && x.id === id),
     );
     const projects = useStore((s) => s.settings.projects);
-    const slotCal = useStore((s) => s.settings.slotCal);
     const convertToSlot = useStore((s) => s.convertToSlot);
     const cloneAsSlot = useStore((s) => s.cloneAsSlot);
     const [projectName, setProjectName] = useState(
@@ -2715,7 +2724,7 @@ function AsSlotPanel({ calId, id, mode, onClose }) {
                             : "menu.cloneHint",
                     )}
                 </p>
-                {!slotCal && (
+                {projectName && !slotCalOfName(projects, projectName) && (
                     <p className="error-line">{t("slot.noCalendar")}</p>
                 )}
                 <Field icon={FIELD_ICON.project} label={t("task.project")}>
@@ -2730,7 +2739,9 @@ function AsSlotPanel({ calId, id, mode, onClose }) {
                         type="submit"
                         form="as-slot-form"
                         className="btn primary"
-                        disabled={busy || !slotCal || !projectName}
+                        disabled={
+                            busy || !slotCalOfName(projects, projectName)
+                        }
                         aria-busy={busy || undefined}
                     >
                         {t(
@@ -2753,7 +2764,7 @@ function SearchPanel({ onClose }) {
     const [sel, setSel] = useState(0);
     const tasksMap = useStore((s) => s.tasks);
     const events = useStore((s) => s.events);
-    const slotCal = useStore((s) => s.settings.slotCal);
+    const projects = useStore((s) => s.settings.projects);
     const results = useMemo(() => {
         const seen = new Set();
         const tasks = Object.values(tasksMap)
@@ -2846,7 +2857,7 @@ function SearchPanel({ onClose }) {
                             {t(
                                 r.type === "task"
                                     ? "search.task"
-                                    : r.item.calId === slotCal
+                                    : isSlotEvent(r.item, projects)
                                       ? "kind.slot"
                                       : "search.event",
                             )}

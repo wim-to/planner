@@ -37,7 +37,6 @@ import { QUICK_PERIODS, periodRange } from "../lib/timePeriod.js";
 import { startDrag, useDropTarget } from "../dnd.js";
 import {
     calendarChanged,
-    calendarReset,
     filterCalendars,
     resetPatch,
     tasksChanged,
@@ -964,9 +963,10 @@ function FacetFilters({ tab }) {
 }
 
 /**
- * "Agenda": which calendars and projects the calendar shows, in the side panel. Only the calendars
- * switched on in Settings, each hidden on this device only (`device.calHidden`, Wim 2026-12-07,
- * #171); the projects as before (synced).
+ * "Agenda": which calendars the calendar shows, in the side panel. Only the calendars switched on
+ * in Settings and the projects' time slot calendars, each hidden on this device only
+ * (`device.calHidden`, Wim 2026-12-07, #171). No projects since 2026-12-08 (Wim): time slots are
+ * filtered by their calendar.
  */
 export function FilterPanel({ onClose }) {
     const t = useT();
@@ -976,7 +976,6 @@ export function FilterPanel({ onClose }) {
     const hidden = useStore((s) => s.device.calHidden) || [];
     const setDevice = useStore((s) => s.setDevice);
     const calColor = useStore((s) => s.calColor);
-    const updateSettings = useStore((s) => s.updateSettings);
     const googleAccounts = useStore((s) => s.accounts.list?.google);
     const groups = calendarsByAccount(calendars, googleAccounts || []);
     return (
@@ -1018,44 +1017,7 @@ export function FilterPanel({ onClose }) {
                     ))}
                 </fieldset>
             ))}
-            {settings.projects.length > 0 && (
-                <fieldset
-                    className="stack"
-                    style={{ border: 0, padding: 0, margin: 0, gap: 0 }}
-                >
-                    <legend className="section-title">
-                        {t("filter.projects")}
-                    </legend>
-                    {settings.projects.map((p) => (
-                        <label key={p.id} className="check">
-                            <input
-                                type="checkbox"
-                                checked={!p.hidden}
-                                onChange={(e) =>
-                                    updateSettings((s) => ({
-                                        ...s,
-                                        projects: s.projects.map((x) =>
-                                            x.id === p.id
-                                                ? {
-                                                      ...x,
-                                                      hidden: !e.target.checked,
-                                                  }
-                                                : x,
-                                        ),
-                                    }))
-                                }
-                            />
-                            <span
-                                className="sq"
-                                style={{ "--c": p.color }}
-                                aria-hidden="true"
-                            />
-                            {p.name}
-                        </label>
-                    ))}
-                </fieldset>
-            )}
-            {/* Every calendar and project shown again, only while one is left out (Wim, 2026-12-05). */}
+            {/* Every calendar shown again, only while one is left out (Wim, 2026-12-05). */}
             <PanelActions>
                 <button type="button" className="btn primary" onClick={onClose}>
                     {t("common.done")}
@@ -1070,10 +1032,7 @@ export function FilterPanel({ onClose }) {
                             hidden,
                         )
                     }
-                    onClick={() => {
-                        setDevice({ calHidden: [] });
-                        updateSettings((s) => calendarReset(s));
-                    }}
+                    onClick={() => setDevice({ calHidden: [] })}
                 >
                     {t("filter.reset")}
                 </button>
@@ -1117,7 +1076,7 @@ export function TaskForm({
     );
     const [slotId, setSlotId] = useState("");
     const events = useStore((s) => s.events);
-    const slotCal = useStore((s) => s.settings.slotCal);
+    const slotProjects = useStore((s) => s.settings.projects);
     const now = useStore((s) => s.now);
     const [busy, setBusy] = useState(false);
     const [fields, setFields] = useState({ defs: [], missing: 0 });
@@ -1151,7 +1110,7 @@ export function TaskForm({
     const db = target && target.src.type === "notion" ? target.src.db : null;
     const slots = target
         ? slotChoices(events, {
-              slotCal,
+              projects: slotProjects,
               projectName: target.project.name,
               now: new Date(now),
           })

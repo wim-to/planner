@@ -458,7 +458,7 @@ function CalendarHead() {
     const t = useT();
     const google = useStore((s) => s.accounts.google.connected);
     const { openPanel } = useStore.getState();
-    // A dot on "Agenda" when a calendar or project is hidden.
+    // A dot on "Agenda" when a calendar is hidden.
     const filtered = useStore(
         (s) =>
             calendarChanged(

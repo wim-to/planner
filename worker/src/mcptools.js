@@ -255,7 +255,7 @@ async function listCalendars(args, ctx) {
       primary: !!entry.primary && account.acct === 'main',
       can_edit: ['owner', 'writer'].includes(entry.accessRole),
       shown_in_planner: calendarShown(entry, settings),
-      ...(settings.slotCal === entry.id ? { planner_calendar: true } : {}),
+      ...(slotUsers(settings, entry.id).length ? { time_slots_of: slotUsers(settings, entry.id) } : {}),
     })),
   };
 }
@@ -346,6 +346,18 @@ export function projectsOf(settings) {
   return Array.isArray(settings.projects) ? settings.projects.filter((p) => p && typeof p.id === 'string') : [];
 }
 
+/**
+ * The calendar a project keeps its time slots in (each project picks one since 2026-12-08); a
+ * project from before without its own `slotCal` key uses the one top-level calendar of then.
+ */
+export function slotCalOf(settings, p) {
+  const v = p && Object.prototype.hasOwnProperty.call(p, 'slotCal') ? p.slotCal : settings.slotCal;
+  return typeof v === 'string' && v ? v : null;
+}
+
+/** The names of the projects whose time slots are in calendar `id`. */
+const slotUsers = (settings, id) => projectsOf(settings).filter((p) => slotCalOf(settings, p) === id).map((p) => p.name || '');
+
 /** A project by id or (case-insensitive) name; a ToolError when there is none. */
 export function findProject(settings, key) {
   const projects = projectsOf(settings);
@@ -361,7 +373,8 @@ async function listProjects(args, ctx) {
     projects: projectsOf(settings).map((p) => ({
       project_id: p.id,
       name: p.name || '',
-      ...(p.hidden ? { hidden: true } : {}),
+      time_slot_calendar_id: slotCalOf(settings, p),
+      time_slots: p.slotFree === true ? 'free' : 'busy',
       sources: (Array.isArray(p.sources) ? p.sources : []).map((s) => ({ type: s.type, name: s.title || '' })),
       time_tracking: p.time && p.time.db ? 'notion' : p.toggl ? 'toggl' : null,
     })),
@@ -530,7 +543,7 @@ export function sortTasks(tasks) {
 async function listTasks(args, ctx) {
   const settings = await ctx.settings();
   const plans = (await ctx.planning()).plans || {};
-  const projects = args.project ? [findProject(settings, args.project)] : projectsOf(settings).filter((p) => !p.hidden);
+  const projects = args.project ? [findProject(settings, args.project)] : projectsOf(settings);
   const tasks = [];
   const problems = [];
   for (const project of projects) {
@@ -881,7 +894,7 @@ export const TOOLS = [
   {
     name: 'list_projects',
     title: 'List projects',
-    description: "Planner's projects: where their tasks come from (Notion, ClickUp, Google Tasks) and how they track time.",
+    description: "Planner's projects: where their tasks come from (Notion, ClickUp, Google Tasks), the calendar their time slots are saved in (busy or free) and how they track time.",
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
     annotations: { readOnlyHint: true },
     run: listProjects,
@@ -889,7 +902,7 @@ export const TOOLS = [
   {
     name: 'list_tasks',
     title: 'List tasks',
-    description: "Tasks of Planner's projects (all shown projects, or one), from Notion, ClickUp and Google Tasks, with their status, planning and deadline. Open tasks only unless include_done.",
+    description: "Tasks of Planner's projects (all projects, or one), from Notion, ClickUp and Google Tasks, with their status, planning and deadline. Open tasks only unless include_done.",
     inputSchema: {
       type: 'object',
       properties: {

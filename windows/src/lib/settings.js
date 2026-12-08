@@ -146,7 +146,11 @@ function normalizeTime(t) {
   });
 }
 
-function normalizeProject(p, i) {
+/**
+ * `legacySlotCal` is the one time slot calendar of before 2026-12-08 (top-level `slotCal`): a
+ * project that has no `slotCal` key of its own yet keeps its slots there.
+ */
+function normalizeProject(p, i, legacySlotCal = null) {
   if (!p || typeof p !== 'object' || typeof p.id !== 'string' || !p.id) return null;
   const out = {
     ...p,
@@ -156,6 +160,8 @@ function normalizeProject(p, i) {
     hidden: p.hidden === true,
     sources: (Array.isArray(p.sources) ? p.sources : []).map(normalizeSource).filter(Boolean),
     time: normalizeTime(p.time),
+    slotCal: 'slotCal' in p ? strOrNull(p.slotCal) : legacySlotCal,
+    slotFree: p.slotFree === true,
   };
   // Either a Notion time database or Toggl Track (read only), never both: Notion wins.
   out.toggl = out.time ? null : normalizeToggl(p.toggl);
@@ -190,10 +196,11 @@ export function normalizeSettings(input) {
       out.cal[id] = { ...c, on: c.on !== false, color: isHex(c.color) ? c.color : null };
     }
   }
+  // Kept as it was for older apps; this app reads each project's own `slotCal`.
   out.slotCal = strOrNull(x.slotCal);
   const seen = new Set();
   out.projects = (Array.isArray(x.projects) ? x.projects : [])
-    .map(normalizeProject)
+    .map((p, i) => normalizeProject(p, i, out.slotCal))
     .filter((p) => p && !seen.has(p.id) && seen.add(p.id));
   out.groupByProject = x.groupByProject === true;
   // Time Tracker's display settings: date and time format, and whether time
@@ -263,6 +270,8 @@ export function newProject(settings, name) {
     sources: [],
     time: null,
     toggl: null,
+    slotCal: null,
+    slotFree: false,
   };
 }
 

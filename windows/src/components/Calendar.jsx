@@ -38,6 +38,7 @@ import {
     dropStart,
     chipLayout,
     insertIndex,
+    isSlot,
     minutesAt,
     moveItem,
     noEnd as startOnlyTask,
@@ -80,25 +81,20 @@ export function useVisibleData() {
         s.accounts.google.connected ? s.loadedRange : undefined,
     );
     return useMemo(() => {
-        const hiddenProjects = new Set(
-            settings.projects.filter((p) => p.hidden).map((p) => p.id),
-        );
         const out = new Set(calHidden || []);
-        const tasks = Object.values(tasksMap)
-            .flatMap((v) => v.list)
-            .filter((t) => !hiddenProjects.has(t.projectId));
+        const tasks = Object.values(tasksMap).flatMap((v) => v.list);
         const seen = new Set();
         const unique = tasks.filter((t) => !seen.has(t.key) && seen.add(t.key));
         return {
             events: events.filter(
                 (e) =>
-                    calOn(e.calId) &&
+                    // A calendar off in Settings still shows its time slots when a project keeps them there.
+                    (calOn(e.calId) || isSlot(e, settings.projects)) &&
                     !out.has(e.calId) &&
                     e.status !== "cancelled",
             ),
             tasks: unique,
             meetings: planning.meetings,
-            slotCal: settings.slotCal,
             loadedRange,
             projects: settings.projects,
         };
@@ -531,6 +527,7 @@ function DayColumn({ day, blocks, hourH, today, now, entries }) {
             start,
             end: start + duration,
             selfKey: p.task.key,
+            newSlot: !!(proj && proj.slotCal),
         });
         return { start, duration, target };
     };

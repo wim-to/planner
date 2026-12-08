@@ -17,7 +17,7 @@ export function dotColors(blocks, colorOf, max = MAX_DOTS) {
   return out;
 }
 
-/** {ymd: [colours]} for `days`; `data` is what dayBlocks takes (events, tasks, meetings, slotCal, loadedRange). */
+/** {ymd: [colours]} for `days`; `data` is what dayBlocks takes (events, tasks, meetings, loadedRange, projects). */
 export function dotColorsByDay(days, data, colorOf, max = MAX_DOTS) {
   const out = {};
   for (const day of days) {

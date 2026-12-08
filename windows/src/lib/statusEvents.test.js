@@ -81,7 +81,7 @@ test('calendar blocks: status kinds, a working location above the day, out of of
     { ...base, id: 'f', eventType: 'focusTime', start: at(9), end: at(11) },
     { ...base, id: 'w', eventType: 'workingLocation', start: at(9), end: at(12) },
   ];
-  const { allDay, timed } = dayBlocks({ day, events, tasks: [], meetings: {}, slotCal: 'wim@firma.be', loadedRange: undefined, projects: [] });
+  const { allDay, timed } = dayBlocks({ day, events, tasks: [], meetings: {}, loadedRange: undefined, projects: [{ id: 'p', name: 'Werk', slotCal: 'wim@firma.be' }] });
   assert.deepEqual(allDay.map((b) => b.kind), ['location']);
   assert.deepEqual(timed.map((b) => b.kind).sort(), ['away', 'focus']);
   // Never a time slot, also in the slot calendar.
