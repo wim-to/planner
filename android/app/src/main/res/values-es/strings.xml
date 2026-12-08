@@ -357,6 +357,7 @@
     <string name="channel_timer">Temporizador en marcha</string>
     <string name="channel_timer_alert">Temporizador de larga duración</string>
     <string name="notify_deadline_text">Vence %1$s</string>
+    <string name="notify_overdue_text">Planificado para el %1$s</string>
 
     <!-- Onboarding -->
     <string name="onboarding_welcome">Te damos la bienvenida a Planner</string>

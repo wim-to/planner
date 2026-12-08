@@ -357,6 +357,7 @@
     <string name="channel_timer">Minuteur en cours</string>
     <string name="channel_timer_alert">Minuteur qui tourne longtemps</string>
     <string name="notify_deadline_text">Échéance %1$s</string>
+    <string name="notify_overdue_text">Planifié le %1$s</string>
 
     <!-- Onboarding -->
     <string name="onboarding_welcome">Bienvenue dans Planner</string>

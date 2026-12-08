@@ -1,8 +1,8 @@
 // Notifications (spec section 6, "Meldingen"): what to show when, computed from the cached data.
 // Settings key `notify` in the synced settings.
 
-import { addDays, dayStart, isDateOnly, parseAny } from './dates.js';
-import { taskTimes } from './planning.js';
+import { addDays, dayStart, isDateOnly, parseAny, ymd } from './dates.js';
+import { plannedPast, taskTimes } from './planning.js';
 
 export const LEADS = [0, 5, 10, 15, 30, 60, 1440];
 export const LONG_RUNNING = [0, 4, 8, 10];
@@ -110,7 +110,9 @@ export function withNotify(entry, on) {
 
 /**
  * Every notification due in [now, now + horizonMs): [{id, at, kind, title, when, target}].
- * kind: 'event' | 'birthday' | 'planning' | 'deadline' | 'longRunning'. target: {type, ...} for the panel.
+ * kind: 'event' | 'birthday' | 'planning' | 'overdue' | 'deadline' | 'longRunning'. target: {type, ...} for the panel.
+ * An open task whose planning ended before a day is notified again on that day, at the all-day
+ * time, as 'overdue' (issue #216): every day until it is ticked off or planned again.
  */
 export function buildSchedule({ events = [], tasks = [], entries = [], calendars = [], isVisible = () => true, calNotify = () => true, projectNotify = () => true, notify, now, horizonMs = 24 * 3600000 }) {
   const n = normalizeNotify(notify);
@@ -142,6 +144,11 @@ export function buildSchedule({ events = [], tasks = [], entries = [], calendars
     if (n.taskPlanning && task.ps) {
       const tt = taskTimes(task);
       if (tt) add({ id: `plan:${task.key}:${task.ps}`, at: tt.allDay ? allDayMoment(tt.start, n.allDayTime, n.lead) : new Date(tt.start.getTime() - n.lead * MIN), kind: 'planning', title: task.title, when: tt.start.getTime(), allDay: tt.allDay, target: { type: 'task', key: task.key } });
+      if (tt) {
+        for (let day = dayStart(new Date(now)); day.getTime() < end; day = addDays(day, 1)) {
+          if (plannedPast(task, day)) add({ id: `late:${task.key}:${task.ps}:${ymd(day)}`, at: allDayMoment(day, n.allDayTime, 0), kind: 'overdue', title: task.title, when: tt.start.getTime(), allDay: tt.allDay, target: { type: 'task', key: task.key } });
+        }
+      }
     }
     if (n.taskDeadline && task.deadline) {
       const d = parseAny(task.deadline);

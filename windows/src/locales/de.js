@@ -201,6 +201,7 @@ export default {
   'notifyMsg.event': 'Um {time}',
   'notifyMsg.planning': 'Geplant um {time}',
   'notifyMsg.deadline': 'Fällig {time}',
+  'notifyMsg.overdue': 'Geplant für {date}',
 
   'task.noPlanningProp': 'Diese Notion-Datenbank hat keine Datumseigenschaft für die Planung.',
   'task.deadline': 'Fälligkeit',

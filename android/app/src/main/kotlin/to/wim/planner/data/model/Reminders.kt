@@ -4,7 +4,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 /** What a notification is about; [target] opens the right panel when it is tapped. */
-enum class ReminderKind { EVENT, BIRTHDAY, PLANNING, DEADLINE, LONG_RUNNING }
+enum class ReminderKind { EVENT, BIRTHDAY, PLANNING, OVERDUE, DEADLINE, LONG_RUNNING }
 
 data class Reminder(
     /** Stable id: the same reminder keeps its id across reschedules. */
@@ -95,6 +95,15 @@ object Reminders {
                 if (plan != null) {
                     val at = if (plan.allDay) allDayMoment(Dates.dayOf(plan.start, zone), n.allDayMinute, n.lead, zone) else plan.start - n.lead * Dates.MINUTE
                     add(Reminder("plan:${t.id}:${t.ps}", at, ReminderKind.PLANNING, t.title, plan.start, plan.allDay, "task:${t.id}"))
+                    // Every day after its planning ended, again at the all-day time until it is ticked off
+                    // or planned again (issue #216); the same rule as notify.js.
+                    var day = Dates.dayOf(now, zone)
+                    while (Dates.startOfDay(day, zone) < end) {
+                        if (Planning.plannedPast(t, day, zone)) {
+                            add(Reminder("late:${t.id}:${t.ps}:$day", allDayMoment(day, n.allDayMinute, 0, zone), ReminderKind.OVERDUE, t.title, plan.start, plan.allDay, "task:${t.id}"))
+                        }
+                        day = day.plusDays(1)
+                    }
                 }
             }
             val due = t.deadlineFull ?: t.deadline

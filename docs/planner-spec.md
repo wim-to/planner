@@ -990,7 +990,10 @@ running entries as stopped (Toggl stops them itself).
     switch "Melding bij deadline"; "Vooraf": Op het moment zelf / 5 / 10 / 15 / 30 min / 1 uur /
     1 dag (default 15 min, applies to timed items); "Om … bij een hele dag" time picker (default
     09:00) for date-only planning/deadlines (on that day; 1 dag vooraf = the day before at that
-    time). Done tasks never notify.
+    time). Done tasks never notify. An open task whose planning ended before today (the same rule as
+    "stays in sight on today", `plannedPast`) notifies again every following day at the "bij een hele
+    dag" time, with "Gepland op <old day>", until it is ticked off or planned again (#216; part of
+    "Melding bij planning"; `notify.js` kind `overdue`, Android `ReminderKind.OVERDUE`).
   - **Tijdregistratie**: as Time Tracker: an ongoing notification while a timer runs, titled
     "Project – description" with the timer as its icon (also on Android 17 and later, which otherwise
     shows the app icon), the elapsed time as 00:12:34 ticking every second, the whole

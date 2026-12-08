@@ -74,7 +74,8 @@ class RemindersTest {
 
     @Test
     fun `a planned task reminds the lead time before its start`() {
-        val r = build(tasks = listOf(task("t1", ps = "2026-11-28T14:00:00+01:00")))
+        // Tomorrow it is overdue if still open: that one is tested below.
+        val r = build(tasks = listOf(task("t1", ps = "2026-11-28T14:00:00+01:00"))).filter { it.kind != ReminderKind.OVERDUE }
         assertEquals(1, r.size)
         assertEquals(ReminderKind.PLANNING, r[0].kind)
         assertEquals(at("13:45"), r[0].at)
@@ -123,7 +124,7 @@ class RemindersTest {
     fun `reminders come sorted by time`() {
         val r = build(events = listOf(event("b", "15:00"), event("a", "10:00")), tasks = listOf(task("t1", ps = "2026-11-28T12:00:00+01:00")))
         assertEquals(r.sortedBy { it.at }, r)
-        assertEquals(3, r.size)
+        assertEquals(3, r.count { it.kind != ReminderKind.OVERDUE })
     }
 
     private fun late(events: List<CalEvent>, fired: Set<String>?) =
@@ -202,6 +203,23 @@ class RemindersTest {
             ),
             s, now, zone,
         )
-        assertEquals(listOf("ev:slots|s:0", "plan:t2:2026-11-28T14:00:00+01:00"), r.map { it.id })
+        assertEquals(listOf("ev:slots|s:0", "plan:t2:2026-11-28T14:00:00+01:00", "late:t2:2026-11-28T14:00:00+01:00:2026-11-29"), r.map { it.id })
+    }
+
+    @Test
+    fun `an open task planned before a day is notified again that day at the all-day time`() {
+        val old = task("old", ps = "2026-11-26T11:00:00+01:00").copy(pe = "2026-11-26T12:00:00+01:00")
+        val today = task("today", ps = "2026-11-28T10:00:00+01:00").copy(pe = "2026-11-28T11:00:00+01:00")
+        val done = task("done", ps = "2026-11-26", status = "complete")
+        val late = build(tasks = listOf(old, today, done)).filter { it.kind == ReminderKind.OVERDUE }
+        assertEquals(
+            listOf("late:old:2026-11-26T11:00:00+01:00:2026-11-28", "late:old:2026-11-26T11:00:00+01:00:2026-11-29", "late:today:2026-11-28T10:00:00+01:00:2026-11-29"),
+            late.map { it.id },
+        )
+        assertEquals(listOf(at("09:00"), at("09:00", day.plusDays(1)), at("09:00", day.plusDays(1))), late.map { it.at })
+        assertEquals(Dates.parse("2026-11-26T11:00:00+01:00", zone), late[0].whenMs)
+        assertEquals("task:old", late[0].target)
+        val off = settings.copy(notify = NotifySettings(taskPlanning = false))
+        assertTrue(build(tasks = listOf(old), s = off).isEmpty())
     }
 }
