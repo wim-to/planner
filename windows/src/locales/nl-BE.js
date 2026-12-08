@@ -164,6 +164,9 @@ export default {
   'rsvp.yes': 'Ja',
   'rsvp.no': 'Nee',
   'rsvp.maybe': 'Misschien',
+  'rsvp.sendTitle': 'Antwoord versturen?',
+  'rsvp.sendBody': 'Google mailt de organisator dat je “{answer}” antwoordde.',
+  'rsvp.send': 'Versturen',
 
   'undo.moved': 'Verplaatst',
   'undo.deleted': 'Verwijderd',

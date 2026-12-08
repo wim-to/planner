@@ -97,6 +97,9 @@
     <string name="rsvp_yes">Yes</string>
     <string name="rsvp_no">No</string>
     <string name="rsvp_maybe">Maybe</string>
+    <string name="rsvp_send_title">Send your answer?</string>
+    <string name="rsvp_send_body">Google emails the organizer that you answered “%1$s”.</string>
+    <string name="rsvp_send">Send</string>
     <string name="join_call">Join call</string>
     <string name="slot_tasks">Tasks in this slot</string>
     <string name="slot_add_task">Add task</string>

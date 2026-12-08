@@ -942,8 +942,8 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { onDone(repo.deleteEvent(e, notify, scope)) }
     }
 
-    fun respond(e: CalEvent, response: String) {
-        viewModelScope.launch { repo.respond(e, response) }
+    fun respond(e: CalEvent, response: String, onDone: (Boolean) -> Unit = {}) {
+        viewModelScope.launch { onDone(repo.respond(e, response)) }
     }
 
     /** Makes a task; with [slotKey] it then goes into that time slot (at [plan], the slot's times). */

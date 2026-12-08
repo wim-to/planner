@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canStyle, eventColor, newStyleFields, onlyStyle, ownColor, styleFields, styleOf } from './eventStyle.js';
+import { canStyle, eventColor, hasChanges, newStyleFields, onlyStyle, ownColor, styleFields, styleOf } from './eventStyle.js';
 import { nearestEventColor } from './planning.js';
 
 const colors = { p1: '#039BE5', p2: '#D50000' };
@@ -82,4 +82,15 @@ test('onlyStyle: a change of the project or colour alone, the unchanged calendar
   assert.equal(onlyStyle(ev, { calId: 'c', style, title: 'New' }), false);
   assert.equal(onlyStyle(ev, { calId: 'c', start: new Date(), end: new Date(), allDay: false }), false);
   assert.equal(onlyStyle(ev, { calId: 'c' }), false);
+});
+
+test('hasChanges: nothing to save when only the same calendar and guests are passed', () => {
+  const ev = { calId: 'c', rawAttendees: [{ email: 'a@x.be' }, { email: 'me@x.be', self: true }] };
+  assert.equal(hasChanges(ev, { calId: 'c' }), false);
+  assert.equal(hasChanges(ev, { calId: 'c', guests: [{ email: 'A@x.be' }] }), false);
+  assert.equal(hasChanges(ev, { calId: 'c', noUndo: true }), false);
+  assert.equal(hasChanges(ev, { calId: 'other' }), true);
+  assert.equal(hasChanges(ev, { calId: 'c', guests: [{ email: 'a@x.be' }, { email: 'b@x.be' }] }), true);
+  assert.equal(hasChanges(ev, { calId: 'c', title: 'New' }), true);
+  assert.equal(hasChanges(ev, { calId: 'c', style: { projectId: null, color: '5' } }), true);
 });

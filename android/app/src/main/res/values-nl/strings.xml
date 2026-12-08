@@ -97,6 +97,9 @@
     <string name="rsvp_yes">Ja</string>
     <string name="rsvp_no">Nee</string>
     <string name="rsvp_maybe">Misschien</string>
+    <string name="rsvp_send_title">Antwoord versturen?</string>
+    <string name="rsvp_send_body">Google mailt de organisator dat je “%1$s” antwoordde.</string>
+    <string name="rsvp_send">Versturen</string>
     <string name="join_call">Deelnemen</string>
     <string name="slot_tasks">Taken in dit tijdslot</string>
     <string name="slot_add_task">Taak toevoegen</string>
