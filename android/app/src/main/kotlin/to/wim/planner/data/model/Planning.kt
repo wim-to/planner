@@ -70,6 +70,17 @@ object Planning {
         return plan.end <= Dates.startOfDay(today, zone)
     }
 
+    /**
+     * An open planned task whose planning ended before [today] (Wim, 2026-12-08): it stays in sight
+     * on today, loose, in a time slot or with a meeting, until it is ticked off or planned again.
+     * The same rule as [stillToPlan]; Windows: lib/planning.js plannedPast.
+     */
+    fun plannedPast(task: Task, today: LocalDate, zone: ZoneId): Boolean {
+        if (task.done) return false
+        val plan = planOf(task, zone) ?: return false
+        return plan.end <= Dates.startOfDay(today, zone)
+    }
+
     /** A task belongs in Taken when it is not planned, or its planning is over before today. */
     fun inTaken(task: Task, now: Long, zone: ZoneId): Boolean {
         val plan = planOf(task, zone) ?: return true

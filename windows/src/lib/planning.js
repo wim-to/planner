@@ -369,12 +369,39 @@ export function eventsLoadedOn(day, loaded) {
 }
 
 /**
+ * A planned task that is not done and whose planning ended before `today` (Wim, 2026-12-08): it
+ * stays in sight on today until it is ticked off or planned again. The same rule as Taken's
+ * "Niet ingepland" (lib/taskRange.js stillToPlan); Android: Planning.plannedPast.
+ */
+export function plannedPast(task, today) {
+  if (!task || task.done || !today) return false;
+  const tt = taskTimes(task);
+  return !!tt && tt.end <= dayStart(today);
+}
+
+/**
+ * The tasks `plannedPast` brings to today, oldest planning first, each with the name of the time
+ * slot it was in (`slot`, from the loaded `events`; null when it was loose or the slot isn't loaded).
+ */
+export function overdueTasks(tasks, today, events = [], projects = []) {
+  const slots = events.filter((ev) => isSlot(ev, projects)).map((ev) => parseSlot(ev.description, ev.title));
+  return tasks
+    .filter((t) => plannedPast(t, today))
+    .sort((a, b) => taskTimes(a).start - taskTimes(b).start || String(a.title).localeCompare(String(b.title)))
+    .map((task) => ({ task, slot: slots.find((x) => x.keys.includes(task.key))?.project || null }));
+}
+
+/**
  * The blocks of one day: events (slots with their tasks, other events with their linked tasks) and
  * loose planned tasks, these only once the day's events are loaded (`loadedRange`, see
  * eventsLoadedOn). With `projects` (the settings' projects) a slot block gets its `projectId`, by
  * the project name in its description. A status event's kind is 'away', 'focus' or 'location'. Returns {allDay: [...], timed: [...with col/cols]} in minutes of the day.
+ * With `today`, a loose task whose planning ended before today leaves its old day and every open
+ * planned task that ended before today (loose, in a time slot or with a meeting) shows on today first
+ * in the all-day row, as a block with `overdue: true` and its slot's name in `slot` (Wim, 2026-12-08).
+ * A task in a slot or meeting also stays in that slot or meeting on its old day.
  */
-export function dayBlocks({ day, events, tasks, meetings, loadedRange, projects }) {
+export function dayBlocks({ day, events, tasks, meetings, loadedRange, projects, today }) {
   const d0 = dayStart(day);
   const d1 = addDays(d0, 1);
   const byKey = Object.fromEntries(tasks.map((t) => [t.key, t]));
@@ -408,8 +435,18 @@ export function dayBlocks({ day, events, tasks, meetings, loadedRange, projects 
     if (ev.allDay || block.kind === 'location') allDay.push(block);
     else timed.push({ ...block, ...clip(ev.start, ev.end) });
   }
-  for (const task of eventsLoadedOn(day, loadedRange) ? tasks : []) {
+  const loaded = eventsLoadedOn(day, loadedRange);
+  const overdue = [];
+  if (today && loaded && sameDay(d0, today)) {
+    for (const { task, slot } of overdueTasks(tasks, today, events, projects)) {
+      if (inSlot.has(task.key) || timed.some((b) => b.tasks.includes(task))) continue;
+      overdue.push({ type: 'task', id: `task:${task.key}`, task, overdue: true, slot });
+    }
+  }
+  allDay.unshift(...overdue);
+  for (const task of loaded ? tasks : []) {
     if (task.done || inSlot.has(task.key)) continue;
+    if (today && plannedPast(task, today)) continue;
     const tt = taskTimes(task);
     if (!tt || !(tt.start < d1 && tt.end > d0)) continue;
     if (linked.has(task.key) && timed.some((b) => b.type === 'event' && b.kind !== 'slot' && b.tasks.includes(task))) continue;
@@ -533,7 +570,7 @@ export function scheduleDays({ days, today, ...data }) {
   const out = [];
   for (const day of days) {
     if (!eventsLoadedOn(day, data.loadedRange)) continue;
-    const { allDay, timed } = dayBlocks({ day, ...data });
+    const { allDay, timed } = dayBlocks({ day, today, ...data });
     const items = [...allDay, ...timed.sort((a, b) => a.start - b.start)];
     if (items.length || sameDay(day, today)) out.push({ day, items });
   }

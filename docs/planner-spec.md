@@ -501,6 +501,20 @@ running entries as stopped (Toggl stops them itself).
 - **Vandaag in Planning** (Wim, 2026-12-05): the list starts at today again and scrolls back to it,
   also when it already started at today and was only scrolled away.
 
+- **Planned tasks that are not done stay in sight** (Wim, 2026-12-08, every platform and widget;
+  mockups approved): an open task whose planning ended before today (the same rule as Taken's
+  Niet ingepland) shows on today, first in the all-day row (Dag, 3 dagen, Week, Maand, Planning and
+  the widgets), until it is ticked off or planned again. A loose task leaves its old day; a task in
+  a time slot or linked to a meeting also stays in that slot or meeting on its old day (option B:
+  slot tasks come to today too). A task planned earlier today stays at its time. The cue is its old
+  day in the error colour where the time would be ("Ma 7 dec"; in Planning with its start time and
+  the time slot's name with the slot icon). The widgets have no heading or "Achterstallig" text:
+  the red day replaces the time on the task's one line, with only the slot icon when it was in a
+  slot. On the Android month view, whose chips are filled with their colour, a red dot stands where
+  the check icon is. Taken's calendar mark turns red too. Windows/web: `plannedPast`,
+  `overdueTasks` and `dayBlocks({today})` in `lib/planning.js`; Android: `Planning.plannedPast`,
+  `Agenda.overdue` and `Agenda.day(…, today)`.
+
 - **Where Planner opens** (Wim, 2026-12-03 and 2026-12-04, every platform): always on the Kalender
   tab, on today, whatever tab or date was shown when it closed; the chosen view (Dag, Week, …)
   stays. It also comes back there after it was out of sight for 10 minutes or more (Android: in the

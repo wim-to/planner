@@ -97,8 +97,8 @@ fun MonthView(
     // Worked out once per change, not on every recomposition (a month step recomposes all days).
     // Keyed on viewSettings, not settings: the calendar filter's calendars (this device, #171) are in
     // it, so switching one off redraws the month at once (Wim, 2026-12-07).
-    val agendas = remember(shown, model.data.calendars, model.data.events, model.data.tasks, model.state.membership, model.viewSettings, model.zone) {
-        Agenda.days(shown, input, model.state.membership, model.viewSettings, model.zone)
+    val agendas = remember(shown, model.data.calendars, model.data.events, model.data.tasks, model.state.membership, model.viewSettings, model.zone, today) {
+        Agenda.days(shown, input, model.state.membership, model.viewSettings, model.zone, today)
     }
     // Drop target: a task dropped on a day is planned on it for the whole day; an event dragged
     // from a day moves to the same time on that day.
@@ -246,7 +246,12 @@ private fun MonthChip(a: AgendaItem, model: CalendarModel, drag: DragController,
             .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (a.task != null) {
+        if (a.overdue) {
+            // Planned before today and not done (Wim, 2026-12-08): on a chip filled with its colour
+            // red text can't be read, so a dot in the error colour stands where the check icon is.
+            Box(Modifier.size(9.dp).border(1.dp, text, CircleShape).padding(1.dp).background(MaterialTheme.colorScheme.error, CircleShape))
+            Spacer(Modifier.width(3.dp))
+        } else if (a.task != null) {
             Icon(Icons.Outlined.CheckCircleOutline, null, tint = text, modifier = Modifier.size(11.dp))
             Spacer(Modifier.width(2.dp))
         }

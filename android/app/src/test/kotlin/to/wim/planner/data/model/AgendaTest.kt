@@ -186,4 +186,42 @@ class AgendaTest {
         assertEquals(0.3f, WidgetLine.alpha(plain, 0.3f), 0.001f)
         assertEquals(0.135f, WidgetLine.alpha(slot, 0.3f), 0.001f)
     }
+
+    @Test
+    fun `open tasks planned before today come to today, first, and leave their old day (Wim, 2026-12-08)`() {
+        val today = day.plusDays(1)
+        val inSlot = "c".repeat(32)
+        val slot = CalEvent("slots", "s1", "Algemeen", start = at("14:00"), end = at("16:00"), description = Slots.format("Algemeen", listOf("Logo" to "https://www.notion.so/$inSlot")))
+        val i = input(
+            listOf(slot),
+            listOf(
+                task("loose", iso("10:00"), iso("11:00"), title = "Offerte"),
+                task("older", "2026-11-27", title = "Factuur"),
+                task(inSlot, iso("14:00"), iso("16:00"), title = "Logo"),
+                task("done", iso("10:00"), status = "complete"),
+                task("now", "${today}T09:00:00+01:00", "${today}T10:00:00+01:00", title = "Vanochtend"),
+            ),
+        )
+        val m = membership(i)
+        assertTrue(Planning.plannedPast(i.tasks[0], today, zone))
+        assertFalse(Planning.plannedPast(i.tasks[4], today, zone))
+        assertFalse(Planning.plannedPast(i.tasks[3], today, zone))
+
+        val items = Agenda.day(today, i, m, settings, zone, today)
+        assertEquals(listOf("task:older", "task:loose", "task:$inSlot", "task:now"), items.map { it.key })
+        assertEquals(listOf(true, true, true, false), items.map { it.overdue })
+        assertEquals("Algemeen", items[2].slotName)
+        assertNull(items[0].slotName)
+        assertTrue(items.take(3).all { it.allDay && it.start == Dates.startOfDay(today, zone) })
+
+        // On its old day the loose task is gone; the one in the slot stays in the slot.
+        val old = Agenda.day(day, i, m, settings, zone, today)
+        assertEquals(listOf("slots|s1"), old.map { it.key })
+        assertEquals(listOf(inSlot), old[0].tasks.map { it.id })
+        // Without today nothing moves (older callers).
+        assertEquals(listOf("task:loose", "slots|s1"), Agenda.day(day, i, m, settings, zone).map { it.key })
+        // The month view and the widgets bring them along too.
+        assertEquals(3, Agenda.days(listOf(today), i, m, settings, zone, today).getValue(today).count { it.overdue })
+        assertEquals(3, Agenda.upcoming(Dates.startOfDay(today, zone) + 12 * Dates.HOUR, 1, i, m, settings, zone)[0].second.count { it.overdue })
+    }
 }

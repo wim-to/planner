@@ -336,10 +336,13 @@ fun TaskRow(
                     if (project != null || t.deadline != null) Text(" · ", style = small, color = variant)
                     // Planned: a small calendar mark before the planned day and its start and end (Wim: end times, not durations),
                     // in the same colour as the deadline's flag (Wim, 2026-12-05), as on the PC.
+                    // A planning that ended before today in the error colour (Wim, 2026-12-08): it still has to be done.
+                    val past = Planning.plannedPast(t, Dates.dayOf(model.now, model.zone), model.zone)
+                    val planTint = if (past) MaterialTheme.colorScheme.error else variant
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Outlined.EventAvailable, stringResource(R.string.task_planned), Modifier.size(14.dp), tint = variant)
+                        Icon(Icons.Outlined.EventAvailable, stringResource(R.string.task_planned), Modifier.size(14.dp), tint = planTint)
                         Spacer(Modifier.width(2.dp))
-                        Text(Format.planned(t, it), style = small, color = variant, maxLines = 1)
+                        Text(Format.planned(t, it), style = small, color = planTint, maxLines = 1)
                     }
                 }
             }

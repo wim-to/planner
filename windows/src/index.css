@@ -3071,3 +3071,11 @@ fieldset > legend.section-title {
     flex: 1;
     min-width: 0;
 }
+/* A task brought to today because its planning ended before today (Wim, 2026-12-08): its old day
+   in the error colour, where an item's time would be. Mixed toward the text colour so it keeps
+   4.5:1 on a coloured chip too. */
+.overdue {
+    color: color-mix(in srgb, var(--danger) 75%, var(--text));
+    font-weight: 600;
+    margin-right: 4px;
+}

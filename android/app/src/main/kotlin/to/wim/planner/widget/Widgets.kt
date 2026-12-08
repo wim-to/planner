@@ -476,7 +476,16 @@ private fun AgendaLine(a: AgendaItem, now: Long, settings: PlannerSettings) {
         // A task (Wim, 2026-12-04): one small line, its start time first, no "Hele dag".
         WidgetLine.Kind.TASK -> Row(GlanceModifier.fillMaxWidth().clickable(Widgets.open(ctx, target)), verticalAlignment = Alignment.CenterVertically) {
             if (a.task != null) TaskMark(a.color)
-            if (!a.allDay) {
+            if (a.overdue && a.task != null) {
+                // Planned before today and not done (Wim, 2026-12-08): its old day in the error
+                // colour where the time would be, no heading of its own; a slot's icon when it was in one.
+                Text(Format.overdueSince(a.task), style = TextStyle(color = GlanceTheme.colors.error, fontSize = 13.sp, fontWeight = FontWeight.Medium), maxLines = 1)
+                Spacer(GlanceModifier.width(6.dp))
+                if (a.slotName != null) {
+                    Image(ImageProvider(R.drawable.ic_w_slot), null, GlanceModifier.size(13.dp), colorFilter = ColorFilter.tint(tint(a.color)))
+                    Spacer(GlanceModifier.width(4.dp))
+                }
+            } else if (!a.allDay) {
                 Text(Format.range(a), style = TextStyle(color = muted, fontSize = 13.sp), maxLines = 1)
                 Spacer(GlanceModifier.width(6.dp))
             }
@@ -994,7 +1003,7 @@ private const val LABEL_DP = 26f
 internal fun DayContent(st: PlannerState, settings: PlannerSettings, now: Long) {
     val ctx = LocalContext.current
     val today = Dates.dayOf(now, zone)
-    val items = Agenda.day(today, input(st), st.membership, settings, zone)
+    val items = Agenda.day(today, input(st), st.membership, settings, zone, today)
     val allDay = items.filter { it.allDay }
     val blocks = WidgetData.blocks(items, today, zone)
     val size = LocalSize.current
@@ -1017,7 +1026,13 @@ internal fun DayContent(st: PlannerState, settings: PlannerSettings, now: Long) 
                     allDay.take(3).forEachIndexed { i, a ->
                         if (i > 0) Spacer(GlanceModifier.width(4.dp))
                         Box(GlanceModifier.defaultWeight().fillMaxHeight().cornerRadius(8.dp).background(tint(a.color, 0.28f)).padding(horizontal = 6.dp).clickable(Widgets.open(ctx, targetOf(a))), contentAlignment = Alignment.CenterStart) {
-                            Text(a.title.ifBlank { ctx.getString(R.string.no_title) }, style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 11.sp, fontWeight = FontWeight.Medium), maxLines = 1)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (a.overdue && a.task != null) {
+                                    Text(Format.overdueSince(a.task), style = TextStyle(color = GlanceTheme.colors.error, fontSize = 11.sp, fontWeight = FontWeight.Bold), maxLines = 1)
+                                    Spacer(GlanceModifier.width(4.dp))
+                                }
+                                Text(a.title.ifBlank { ctx.getString(R.string.no_title) }, style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 11.sp, fontWeight = FontWeight.Medium), maxLines = 1)
+                            }
                         }
                     }
                 }
@@ -1112,7 +1127,7 @@ internal fun WeekContent(st: PlannerState, settings: PlannerSettings, now: Long)
     val ctx = LocalContext.current
     val today = Dates.dayOf(now, zone)
     val days = WidgetData.week(today, settings.weekStart)
-    val agenda = Agenda.days(days, input(st), st.membership, settings, zone)
+    val agenda = Agenda.days(days, input(st), st.membership, settings, zone, today)
     val due = WidgetData.deadlines(st.data.tasks, days)
     val size = LocalSize.current
     val title = ctx.getString(R.string.widget_week_number, WidgetData.weekNumber(today, settings.weekStart)).replaceFirstChar { it.titlecase(ctx.resources.configuration.locales[0]) }
@@ -1341,7 +1356,7 @@ internal fun MonthContent(st: PlannerState, settings: PlannerSettings, now: Long
     val today = Dates.dayOf(now, zone)
     val rows = WidgetData.month(today, settings.weekStart)
     val all = rows.flatten()
-    val agenda = Agenda.days(all, input(st), st.membership, settings, zone)
+    val agenda = Agenda.days(all, input(st), st.membership, settings, zone, today)
     val due = WidgetData.deadlines(st.data.tasks, all)
     val size = LocalSize.current
     val large = size.width >= 360.dp && size.height >= 330.dp

@@ -19,7 +19,12 @@ import {
     TaskListLtr24Regular,
 } from "@fluentui/react-icons";
 import { useStore } from "../store/useStore.js";
-import { deadlineBuckets, isLate, plannedLabel } from "../lib/planning.js";
+import {
+    deadlineBuckets,
+    isLate,
+    plannedLabel,
+    plannedPast,
+} from "../lib/planning.js";
 import { calendarsByAccount } from "../lib/calendars.js";
 import {
     deadlineHasTime,
@@ -249,7 +254,9 @@ export function TaskCard({ task }) {
                         </span>
                     )}
                     {task.ps && (
-                        <span className="with-icon planned-at">
+                        <span
+                            className={`with-icon planned-at${plannedPast(task, new Date()) ? " overdue" : ""}`}
+                        >
                             <CalendarCheckmark16Regular aria-hidden="true" />
                             {plannedLabel(
                                 task,
