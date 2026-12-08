@@ -78,8 +78,9 @@ Windows app and website (one React UI, `windows/src/`) follow Fluent 2:
   in the calendar toolbar, in a place that is always kept free so the toolbar does not jump.
 - A task card has a drag handle (`ReOrderDotsVertical16Regular`) after its colour bar, shown on
   hover or keyboard focus (always on touch screens); the whole card drags.
-  Task rows inside a time slot or meeting in the calendar show the same handle, small, before
-  the title.
+  Tasks inside a time slot or meeting in the calendar are chips, as on the phone: a light
+  surface with the handle (small, dimmed until hover), the task icon (`CheckmarkCircle16Regular`)
+  and the title, one per row.
 - Side panels open on the right and close with Esc. Esc closes only what is on top (a menu, a
   colour palette, a question, then the panel under it; `lib/layers.js`), and a question always
   shows in front of the panel it came from. The focus moves into a panel or pop-up when it opens

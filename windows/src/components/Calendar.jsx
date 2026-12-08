@@ -7,6 +7,7 @@ import {
     Airplane16Regular,
     Building16Regular,
     CalendarLtr16Regular,
+    CheckmarkCircle16Regular,
     Headphones16Regular,
     Home16Regular,
     Location16Regular,
@@ -1038,7 +1039,13 @@ function Block({ block, hourH, now, snap }) {
                             {ins === i && <div className="ins" />}
                             {task.missing ? (
                                 <span className="block-task">
-                                    {task.title || t("slot.unknownTask")}
+                                    <CheckmarkCircle16Regular
+                                        className="task-icon"
+                                        aria-hidden="true"
+                                    />
+                                    <span className="ellipsis">
+                                        {task.title || t("slot.unknownTask")}
+                                    </span>
                                 </span>
                             ) : (
                                 <button
@@ -1060,7 +1067,13 @@ function Block({ block, hourH, now, snap }) {
                                             <ReOrderDotsVertical16Regular />
                                         </span>
                                     )}
-                                    {task.title}
+                                    <CheckmarkCircle16Regular
+                                        className="task-icon"
+                                        aria-hidden="true"
+                                    />
+                                    <span className="ellipsis">
+                                        {task.title}
+                                    </span>
                                 </button>
                             )}
                         </li>
