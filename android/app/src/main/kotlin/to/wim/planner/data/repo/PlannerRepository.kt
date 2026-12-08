@@ -669,11 +669,11 @@ class PlannerRepository(
         cache?.write(PlannerJson.encodeToString(PlannerData.serializer(), shown))
     }
 
-    /** The Google calendars the app shows (and the slot calendar), each with its account: what [CalendarWatcher] keeps a push channel on. */
+    /** The Google calendars the app shows (and the projects' slot calendars), each with its account: what [CalendarWatcher] keeps a push channel on. */
     fun watchTargets(): List<WatchTarget> {
         val s = _settings.value
         return _state.value.data.calendars
-            .filter { !DeviceCalendars.isDevice(it.id) && !it.birthdays && (s.cal[it.id]?.on != false || it.id == s.slotCal) }
+            .filter { !DeviceCalendars.isDevice(it.id) && !it.birthdays && (s.cal[it.id]?.on != false || it.id in s.slotCalendars) }
             .map { WatchTarget(it.id, it.acct.takeIf { a -> a != Accounts.MAIN }) }
     }
 
@@ -790,7 +790,8 @@ class PlannerRepository(
         errors: MutableMap<String, LoadError>,
     ): List<CalEvent> = coroutineScope {
         val z = zone()
-        val on = calendars.map { it.id }.filter { s.cal[it]?.on != false || it == s.slotCal }
+        val slotCals = s.slotCalendars
+        val on = calendars.map { it.id }.filter { s.cal[it]?.on != false || it in slotCals }
         val googleEvents = on.filterNot { DeviceCalendars.isDevice(it) }.map { id ->
             async {
                 try {
@@ -1217,7 +1218,7 @@ class PlannerRepository(
 
     private fun event(key: String?): CalEvent? = key?.let { k -> _state.value.data.events.firstOrNull { it.key == k } }
 
-    private fun isSlot(e: CalEvent?): Boolean = e != null && e.calendarId == _settings.value.slotCal && !StatusEvents.isStatus(e)
+    private fun isSlot(e: CalEvent?): Boolean = Slots.isSlot(e, _settings.value)
 
     /**
      * Plans [task] at [plan] (null = back to Taken). [hostKey]: the slot or meeting it was dropped
@@ -1373,9 +1374,8 @@ class PlannerRepository(
 
     /** The length [task] brings into a slot: its own length in the slot it is in now, else its planned length (an hour when none). */
     fun ownMinutes(task: Task): Int {
-        val slotCal = _settings.value.slotCal
         for (e in _state.value.data.events) {
-            if (e.calendarId != slotCal) continue
+            if (!isSlot(e)) continue
             val info = Slots.parse(e.description, e.title, _settings.value)
             if (task.id in info.taskIds) return info.minutes[task.id] ?: plannedMinutes(task)
         }
@@ -1390,8 +1390,7 @@ class PlannerRepository(
 
     fun capture(tasks: List<Task>, slots: List<CalEvent> = emptyList()): Snapshot {
         val m = _state.value.membership
-        val slotCal = _settings.value.slotCal
-        val hosts = (tasks.mapNotNull { m.hostOf[it.id] }.mapNotNull { event(it) } + slots).filter { it.calendarId == slotCal }.distinctBy { it.key }
+        val hosts = (tasks.mapNotNull { m.hostOf[it.id] }.mapNotNull { event(it) } + slots).filter { isSlot(it) }.distinctBy { it.key }
         val all = (tasks + hosts.flatMap { m.members[it.key].orEmpty() }).distinctBy { it.id }
         val z = zone()
         return Snapshot(hosts, all.map { it to Planning.planOf(it, z) }, all.associate { it.meetingKey to _planning.value.meetings[it.meetingKey] })
@@ -1510,12 +1509,15 @@ class PlannerRepository(
         null
     }
 
-    /** A new time slot in the slot calendar, optionally holding [tasks]. */
-    suspend fun createSlot(projectId: String?, start: Long, end: Long, tasks: List<Task> = emptyList(), quiet: Boolean = false, minutes: List<Int?> = emptyList()): CalEvent? {
-        val cal = _settings.value.slotCal ?: return null.also { _notices.emit(Notice.NoSlotCalendar) }
+    /**
+     * A new time slot of [projectId] in that project's time slot calendar, busy or free as the
+     * project says (unless [free] is given), optionally holding [tasks].
+     */
+    suspend fun createSlot(projectId: String?, start: Long, end: Long, tasks: List<Task> = emptyList(), quiet: Boolean = false, minutes: List<Int?> = emptyList(), free: Boolean? = null): CalEvent? {
         val project = _settings.value.project(projectId)
-        val desc = Slots.format(project?.name, tasks.map { it.title to it.url }, minutes)
-        val ev = createEvent(cal, EventDraft(project?.name ?: "Tijdslot", start, end, false, desc, colorId = GoogleCalendarClient.nearestColor(project?.color)), quiet = quiet, created = Notice.SlotCreated) ?: return null
+        val cal = project?.slotCal ?: return null.also { _notices.emit(Notice.NoSlotCalendar) }
+        val desc = Slots.format(project.name, tasks.map { it.title to it.url }, minutes)
+        val ev = createEvent(cal, EventDraft(project.name, start, end, false, desc, free = free ?: project.slotFree, colorId = GoogleCalendarClient.nearestColor(project.color)), quiet = quiet, created = Notice.SlotCreated) ?: return null
         for (t in tasks) planTask(t, Plan(start, end, false), keepHosts = true, quiet = true)
         return ev
     }
@@ -1542,6 +1544,11 @@ class PlannerRepository(
         }
         val other = _state.value.data.tasks.firstOrNull { "task:${it.id}" == targetKey } ?: return
         val otherPlan = Planning.planOf(other, zone())?.takeIf { !it.allDay } ?: return
+        // A new slot needs the project's time slot calendar; without one nothing moves.
+        if (_settings.value.project(task.projectId)?.slotCal == null) {
+            _notices.emit(Notice.NoSlotCalendar)
+            return
+        }
         val snap = capture(listOf(task, other))
         val mine = (length / Dates.MINUTE).toInt()
         val theirs = ((otherPlan.end - otherPlan.start) / Dates.MINUTE).toInt()
@@ -1598,8 +1605,8 @@ class PlannerRepository(
      * its title becomes the project's name and the tasks linked to it become the slot's tasks.
      */
     suspend fun convertToSlot(e: CalEvent, projectId: String) {
-        val slotCal = _settings.value.slotCal ?: return _notices.emit(Notice.NoSlotCalendar)
         val project = _settings.value.project(projectId) ?: return
+        val slotCal = project.slotCal ?: return _notices.emit(Notice.NoSlotCalendar)
         val kids = _state.value.membership.members[e.key].orEmpty()
         val snap = capture(kids)
         val fields = LinkedHashMap<String, JsonElement>()

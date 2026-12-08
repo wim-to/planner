@@ -118,7 +118,7 @@ class WidgetConfigActivity : ComponentActivity() {
 
 /** The calendars on in Settings, and the slot calendar: the ones a widget can show. */
 internal fun shownCalendars(calendars: List<CalendarInfo>, settings: PlannerSettings): List<CalendarInfo> =
-    calendars.filter { settings.cal[it.id]?.on != false || it.id == settings.slotCal }
+    calendars.filter { settings.cal[it.id]?.on != false || it.id in settings.slotCalendars }
 
 @Composable
 private fun WidgetChoice(calendars: List<CalendarInfo>, settings: PlannerSettings, choice: WidgetScope, onChange: (WidgetScope) -> Unit) {

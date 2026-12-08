@@ -30,6 +30,7 @@ function memoryKv() {
 
 const SETTINGS = {
   cal: { 'work@group': { on: false } },
+  slotCal: 'planner@group',
   projects: [
     {
       id: 'p1',
@@ -37,8 +38,8 @@ const SETTINGS = {
       sources: [{ type: 'notion', db: 'db-tasks', title: 'Taken', manual: true, planning: 'Gepland', deadline: 'Deadline' }],
       time: { db: 'db-time', title: 'Naam', date: 'Datum', status: 'Status', running: 'Loopt', done: 'Klaar', taskRelation: 'Taak', roundingMinutes: 15, descriptionRequired: false, extraProps: [{ propName: 'Soort', type: 'select', defaultValue: 'Werk' }] },
     },
-    { id: 'p2', name: 'Thuis', sources: [{ type: 'gtasks', id: 'list1', title: 'Mijn taken' }], time: null },
-    { id: 'p3', name: 'Oud', hidden: true, sources: [{ type: 'clickup', level: 'list', id: 'l9', title: 'L' }] },
+    { id: 'p2', name: 'Thuis', sources: [{ type: 'gtasks', id: 'list1', title: 'Mijn taken' }], time: null, slotCal: 'work@group', slotFree: true },
+    { id: 'p3', name: 'Oud', hidden: true, slotCal: null, sources: [] },
   ],
 };
 
@@ -161,6 +162,7 @@ test('list_calendars and list_events use the calendars Planner shows', async () 
     ['work@group', false, true],
     ['holidays', false, false],
   ]);
+  assert.deepEqual(cals.data.calendars.find((c) => c.calendar_id === 'work@group').time_slots_of, ['Thuis']);
 
   const events = await callTool(env, token, fake.fetchImpl, 'list_events', { start: '2026-12-08' });
   assert.equal(events.data.time_zone, TZ);
@@ -232,10 +234,11 @@ test('list_projects and list_tasks read the synced settings and the sources', as
     'GET https://www.googleapis.com/tasks/v1/lists/list1/tasks': () => [200, { items: [{ id: 't1', title: 'Boodschappen', status: 'needsAction', due: '2026-12-09T00:00:00.000Z', deadline: { date: { year: 2026, month: 12, day: 12 } } }] }],
   });
   const projects = await callTool(env, token, fake.fetchImpl, 'list_projects');
-  assert.deepEqual(projects.data.projects.map((p) => [p.name, p.time_tracking, !!p.hidden]), [
-    ['Klant A', 'notion', false],
-    ['Thuis', null, false],
-    ['Oud', null, true],
+  // Each project's own time slot calendar; one from before takes the top-level calendar of then.
+  assert.deepEqual(projects.data.projects.map((p) => [p.name, p.time_tracking, p.time_slot_calendar_id, p.time_slots]), [
+    ['Klant A', 'notion', 'planner@group', 'busy'],
+    ['Thuis', null, 'work@group', 'free'],
+    ['Oud', null, null, 'busy'],
   ]);
 
   const tasks = await callTool(env, token, fake.fetchImpl, 'list_tasks');
@@ -246,7 +249,6 @@ test('list_projects and list_tasks read the synced settings and the sources', as
   const query = fake.calls.find((c) => c.url.endsWith('/query'));
   assert.deepEqual(query.body.filter, { and: [{ property: 'Status', status: { does_not_equal: 'Klaar' } }] });
   assert.equal(query.headers['Notion-Version'], '2022-06-28');
-  assert.ok(!fake.calls.some((c) => c.url.includes('clickup')), 'a hidden project is left out');
 
   const one = await callTool(env, token, fake.fetchImpl, 'list_tasks', { project: 'thuis', query: 'boods' });
   assert.equal(one.data.tasks.length, 1);

@@ -19,7 +19,12 @@ data class PlannerSettings(
     val hoursTo: Int = 20,
     val view: String = "week",
     val cal: Map<String, CalendarPref> = emptyMap(),
-    val slotCal: String? = null,
+    /**
+     * The one time slot calendar of before 2026-12-08 (top-level `slotCal`), kept as it was for
+     * older apps. Each project now has its own [Project.slotCal]; a project saved before then
+     * without one takes this value when read.
+     */
+    val legacySlotCal: String? = null,
     val projects: List<Project> = emptyList(),
     val groupByProject: Boolean = false,
     val notify: NotifySettings = NotifySettings(),
@@ -34,6 +39,9 @@ data class PlannerSettings(
     val raw: JsonObject = JsonObject(emptyMap()),
 ) {
     fun project(id: String?): Project? = projects.firstOrNull { it.id == id }
+
+    /** The calendars the projects keep their time slots in (several projects may share one). */
+    val slotCalendars: Set<String> get() = projects.mapNotNull { it.slotCal }.toSet()
 
     /** The type an extra field of a project's time database was chosen with (for the filters), or null. */
     fun extraType(projectId: String, name: String): String? = project(projectId)?.time?.extraProps?.firstOrNull { it.propName == name }?.type
@@ -105,13 +113,16 @@ data class Project(
     val id: String,
     val name: String,
     val color: String,
-    val hidden: Boolean = false,
     /** Notifications for this project's tasks and running timers (spec section 3, `notify`). */
     val notify: Boolean = true,
     val sources: List<TaskSource> = emptyList(),
     val time: TimeConfig? = null,
     /** Time tracking in Toggl Track (read only); never together with [time]. */
     val toggl: TogglConfig? = null,
+    /** The Google Calendar this project's time slots are saved in (2026-12-08); null: none chosen yet. */
+    val slotCal: String? = null,
+    /** New time slots of this project show as free instead of busy. */
+    val slotFree: Boolean = false,
     val raw: JsonObject = JsonObject(emptyMap()),
 ) {
     /** Time tracking in a Notion database: choosing it turns Toggl off. */
@@ -271,8 +282,8 @@ object SettingsCodec {
             hoursTo = to,
             view = d.s("view")?.takeIf { it in VIEWS } ?: "week",
             cal = cal,
-            slotCal = d.s("slotCal")?.takeIf { it.isNotBlank() },
-            projects = d.a("projects").mapNotNull { decodeProject(it as? JsonObject) },
+            legacySlotCal = d.s("slotCal")?.takeIf { it.isNotBlank() },
+            projects = d.a("projects").mapNotNull { decodeProject(it as? JsonObject, d.s("slotCal")?.takeIf { it.isNotBlank() }) },
             groupByProject = d.b("groupByProject") ?: false,
             notify = decodeNotify(d.o("notify")),
             dateFormat = d.s("dateFormat")?.takeIf { it in DisplayFormat.DATE_FORMATS } ?: DisplayFormat.DATE_FORMATS[0],
@@ -319,18 +330,20 @@ object SettingsCodec {
 
     val VIEWS = listOf("day", "3day", "week", "month", "schedule")
 
-    private fun decodeProject(o: JsonObject?): Project? {
+    /** [legacySlotCal]: the one time slot calendar of before, for a project without its own `slotCal` key. */
+    private fun decodeProject(o: JsonObject?, legacySlotCal: String? = null): Project? {
         if (o == null) return null
         val id = o.s("id") ?: return null
         return Project(
             id = id,
             name = o.s("name").orEmpty(),
             color = o.s("color")?.takeIf(::isHex) ?: DEFAULT_COLOR,
-            hidden = o.b("hidden") ?: false,
             notify = o.b("notify") ?: true,
             sources = o.a("sources").mapNotNull { decodeSource(it as? JsonObject) },
             time = decodeTime(o.o("time")),
             toggl = decodeToggl(o.o("toggl")),
+            slotCal = if ("slotCal" in o) o.s("slotCal")?.takeIf { it.isNotBlank() } else legacySlotCal,
+            slotFree = o.b("slotFree") ?: false,
             raw = o,
         )
     }
@@ -417,7 +430,7 @@ object SettingsCodec {
             "hours" to overlay(s.raw.o("hours") ?: JsonObject(emptyMap()), mapOf("from" to JsonPrimitive(s.hoursFrom), "to" to JsonPrimitive(s.hoursTo))),
             "view" to JsonPrimitive(s.view),
             "cal" to JsonObject(s.cal.mapValues { (_, c) -> overlay(c.raw, mapOf("on" to JsonPrimitive(c.on), "color" to (c.color?.let(::JsonPrimitive) ?: JsonNull), "notify" to notifyKey(c.notify))) }),
-            "slotCal" to (s.slotCal?.let(::JsonPrimitive) ?: JsonNull),
+            "slotCal" to (s.legacySlotCal?.let(::JsonPrimitive) ?: JsonNull),
             "projects" to JsonArray(s.projects.map(::encodeProject)),
             "groupByProject" to JsonPrimitive(s.groupByProject),
             "notify" to encodeNotify(s.notify),
@@ -437,12 +450,13 @@ object SettingsCodec {
             "id" to JsonPrimitive(p.id),
             "name" to JsonPrimitive(p.name),
             "color" to JsonPrimitive(p.color),
-            "hidden" to JsonPrimitive(p.hidden),
             "notify" to notifyKey(p.notify),
             "sources" to JsonArray(p.sources.map(::encodeSource)),
             "time" to (p.time?.let(::encodeTime) ?: JsonNull),
             // An older document without the key stays as it was; an invalid one is written as null.
             "toggl" to if (p.toggl == null && "toggl" !in p.raw) null else (p.toggl?.let(::encodeToggl) ?: JsonNull),
+            "slotCal" to (p.slotCal?.let(::JsonPrimitive) ?: JsonNull),
+            "slotFree" to JsonPrimitive(p.slotFree),
         ),
     )
 

@@ -1,8 +1,8 @@
-// First run (spec section 6, "Also in this release" 9): Google, calendars, the time-slot calendar,
-// Notion or ClickUp, the first project. Skippable and shown once per device (device storage, so a
+// First run (spec section 6, "Also in this release" 9): Google, calendars, Notion or ClickUp, the
+// first project (with its time slot calendar, chosen per project since 2026-12-08). Skippable and shown once per device (device storage, so a
 // web sign-in that leaves the page comes back to the same step).
 
-export const STEPS = ['google', 'calendars', 'slot', 'tasks', 'project'];
+export const STEPS = ['google', 'calendars', 'tasks', 'project'];
 export const ONBOARDING_KEY = 'planner.onboarding';
 
 /** True when this account already used Planner: its synced settings hold a project. */

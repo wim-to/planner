@@ -163,9 +163,10 @@ test("slot choices: the project’s coming slots, soonest first, plus the curren
         { ...slot("m", 9, 8), hasGuests: true },
     ];
     const now = new Date(2026, 11, 4, 9);
+    const projects = [{ id: "p1", name: "Van Dam", slotCal: "slots" }];
     assert.deepEqual(
         slotChoices(events, {
-            slotCal: "slots",
+            projects,
             projectName: "van dam",
             now,
         }).map((e) => e.id),
@@ -173,7 +174,7 @@ test("slot choices: the project’s coming slots, soonest first, plus the curren
     );
     assert.deepEqual(
         slotChoices(events, {
-            slotCal: "slots",
+            projects,
             projectName: "Van Dam",
             now,
             currentId: "a",
@@ -181,7 +182,11 @@ test("slot choices: the project’s coming slots, soonest first, plus the curren
         ["a", "b", "c"],
     );
     assert.deepEqual(
-        slotChoices(events, { slotCal: null, projectName: "Van Dam", now }),
+        slotChoices(events, {
+            projects: [{ id: "p1", name: "Van Dam", slotCal: null }],
+            projectName: "Van Dam",
+            now,
+        }),
         [],
     );
 });

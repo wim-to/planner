@@ -87,8 +87,29 @@ export function slotDescription(projectName, tasks) {
   return lines.join('\n');
 }
 
-/** A slot is an event in the slot calendar without guests (never a status event: lib/statusEvents.js). */
-export const isSlot = (ev, slotCal) => !!slotCal && ev.calId === slotCal && !ev.hasGuests && !ev.allDay && !isStatus(ev);
+/** The calendars the projects keep their time slots in (each project picks one; several may share it). */
+export const slotCalendars = (projects) => new Set((projects || []).map((p) => p && p.slotCal).filter(Boolean));
+
+/** Google's busy/free for a new time slot of `project`: busy unless the project says free. */
+export const slotTransparency = (project) => (project && project.slotFree ? 'transparent' : 'opaque');
+
+/** The time slot calendar of a project (by id), or null when it has none. */
+export const projectSlotCal = (projects, projectId) => (projects || []).find((p) => p.id === projectId)?.slotCal || null;
+
+/**
+ * A slot is a timed event without guests (never a status event: lib/statusEvents.js) in a calendar
+ * that is some project's time slot calendar, which Planner wrote as a slot (its description has
+ * the slot header) or that is named after a project using that calendar. Ordinary events in a
+ * shared calendar stay events.
+ */
+export function isSlot(ev, projects) {
+  if (!ev || ev.hasGuests || ev.allDay || isStatus(ev)) return false;
+  const users = (projects || []).filter((p) => p && p.slotCal && p.slotCal === ev.calId);
+  if (!users.length) return false;
+  if (String(ev.description || '').includes(SLOT_HEADER)) return true;
+  const title = String(ev.title || '').trim().toLowerCase();
+  return !!title && users.some((p) => String(p.name || '').trim().toLowerCase() === title);
+}
 export const isMeeting = (ev) => !!ev.hasGuests;
 /**
  * Whether tasks can be linked to an event (links in planning.meetings): every timed event that is
@@ -96,7 +117,7 @@ export const isMeeting = (ev) => !!ev.hasGuests;
  * only the look ("meeting" icon and label) stays for events with guests. Focus time takes tasks;
  * out of office and a working location don't.
  */
-export const hostsTasks = (ev, slotCal) => !!ev && !isSlot(ev, slotCal) && statusKind(ev) !== 'away' && statusKind(ev) !== 'location' && (isMeeting(ev) || !ev.allDay);
+export const hostsTasks = (ev, projects) => !!ev && !isSlot(ev, projects) && statusKind(ev) !== 'away' && statusKind(ev) !== 'location' && (isMeeting(ev) || !ev.allDay);
 
 /**
  * The planning value for a timed range or for whole days. Whole days: `ps` is the first day and
@@ -353,7 +374,7 @@ export function eventsLoadedOn(day, loaded) {
  * eventsLoadedOn). With `projects` (the settings' projects) a slot block gets its `projectId`, by
  * the project name in its description. A status event's kind is 'away', 'focus' or 'location'. Returns {allDay: [...], timed: [...with col/cols]} in minutes of the day.
  */
-export function dayBlocks({ day, events, tasks, meetings, slotCal, loadedRange, projects }) {
+export function dayBlocks({ day, events, tasks, meetings, loadedRange, projects }) {
   const d0 = dayStart(day);
   const d1 = addDays(d0, 1);
   const byKey = Object.fromEntries(tasks.map((t) => [t.key, t]));
@@ -373,14 +394,14 @@ export function dayBlocks({ day, events, tasks, meetings, slotCal, loadedRange, 
 
   for (const ev of events) {
     if (!(ev.start < d1 && ev.end > d0)) continue;
-    const block = { type: 'event', id: `ev:${ev.calId}:${ev.id}`, event: ev, kind: statusKind(ev) || (isSlot(ev, slotCal) ? 'slot' : isMeeting(ev) ? 'meeting' : 'event'), tasks: [] };
+    const block = { type: 'event', id: `ev:${ev.calId}:${ev.id}`, event: ev, kind: statusKind(ev) || (isSlot(ev, projects) ? 'slot' : isMeeting(ev) ? 'meeting' : 'event'), tasks: [] };
     if (block.kind === 'slot') {
       const parsed = parseSlot(ev.description, ev.title);
       block.project = parsed.project;
       block.projectId = projectIdOf(parsed.project);
       block.tasks = parsed.keys.map((k) => byKey[k] || { key: k, missing: true });
       parsed.keys.forEach((k) => inSlot.add(k));
-    } else if (hostsTasks(ev, slotCal)) {
+    } else if (hostsTasks(ev, projects)) {
       block.tasks = meetingTasks(meetings, ev, byKey);
     }
     // A working location sits above the day, as in Google Calendar, also when it is for some hours.
@@ -536,11 +557,12 @@ export function taskMinutes(task) {
  * every other event never take it. The task's own block (`selfKey`) doesn't count.
  * The block with the most overlap wins, then the nearest. Null: no snap, an ordinary drop.
  */
-export function snapTarget(blocks, { projectId, projectName, start, end, selfKey }) {
+export function snapTarget(blocks, { projectId, projectName, start, end, selfKey, newSlot = true }) {
   if (!projectId && !projectName) return null;
   const name = String(projectName || '').trim().toLowerCase();
   const same = (b) => {
-    if (b.type === 'task') return !!projectId && b.task.projectId === projectId && b.task.key !== selfKey;
+    // Two tasks only make a new slot when the project has a time slot calendar (`newSlot`).
+    if (b.type === 'task') return newSlot && !!projectId && b.task.projectId === projectId && b.task.key !== selfKey;
     if (b.kind !== 'slot') return false;
     if (b.projectId) return !!projectId && b.projectId === projectId;
     return !!name && String(b.project || '').trim().toLowerCase() === name;

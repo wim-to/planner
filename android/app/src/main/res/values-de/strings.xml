@@ -185,7 +185,7 @@
     <string name="notice_imported">Einstellungen importiert</string>
     <string name="notice_moved">Termin verschoben</string>
     <string name="notice_no_planning">Für dieses Projekt ist kein Planungsfeld eingerichtet.</string>
-    <string name="notice_no_slot_calendar">Wähle in den Einstellungen einen Kalender für Zeitfenster.</string>
+    <string name="notice_no_slot_calendar">Dieses Projekt hat noch keinen Kalender für Zeitfenster. Wähle einen in Einstellungen › Projekte.</string>
     <string name="notice_organizer_only">Nur der Organisator kann diesen Termin ändern.</string>
     <string name="notice_planned">%1$s eingeplant am %2$s</string>
     <string name="notice_read_only">Dieser Kalender ist schreibgeschützt.</string>
@@ -253,6 +253,9 @@
     <string name="device_calendars">Kalender auf diesem Telefon</string>
     <string name="device_calendar_label">Auf diesem Telefon</string>
     <string name="slot_calendar">Kalender für Zeitfenster</string>
+    <string name="slot_calendar_help">Die Zeitfenster dieses Projekts werden in diesem Google-Kalender gespeichert. Projekte können einen teilen.</string>
+    <string name="slots_section">Zeitfenster</string>
+    <string name="slot_show_as">Anzeigen als</string>
     <string name="project_add">Projekt hinzufügen</string>
     <string name="project_new">Neues Projekt</string>
     <string name="project_edit">Projekt bearbeiten</string>
@@ -357,8 +360,6 @@
     <string name="onboarding_connected">%1$s verbunden</string>
     <string name="onboarding_calendars">Welche Kalender?</string>
     <string name="onboarding_calendars_body">Wähle die Kalender, die angezeigt werden. Du kannst das später ändern.</string>
-    <string name="onboarding_slot">Zeitfenster</string>
-    <string name="onboarding_slot_body">Ein Zeitfenster reserviert Zeit für ein Projekt. Wähle den Kalender, in dem sie stehen.</string>
     <string name="onboarding_sources">Wo sind deine Aufgaben?</string>
     <string name="onboarding_sources_body">Verbinde Notion, ClickUp oder beides. Du kannst das überspringen.</string>
     <string name="onboarding_project">Dein erstes Projekt</string>

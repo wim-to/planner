@@ -439,19 +439,6 @@ private fun CalendarsPage(vm: PlannerViewModel, settings: PlannerSettings, calen
     }
     Spacer(Modifier.size(16.dp))
     TileGroup { DeviceCalendarsSwitch(vm) }
-    SectionTitle(stringResource(R.string.slot_calendar))
-    TileGroup {
-        val slot = calendars.firstOrNull { it.id == settings.slotCal }
-        ChoiceRow(
-            title = stringResource(R.string.field_calendar),
-            value = slot?.name ?: stringResource(R.string.none),
-            options = listOf<CalendarInfo?>(null) + calendars.filter { it.writable },
-            optionLabel = { it?.name ?: stringResource(R.string.none) },
-            onChoose = { c -> vm.updateSettings { it.copy(slotCal = c?.id) } },
-            icon = Icons.Outlined.CalendarMonth,
-            selected = slot,
-        )
-    }
 }
 
 /** Projects: in the order of the task list, each opening its editor, and a row to add one. */
@@ -626,8 +613,8 @@ private fun themeLabel(t: String) = when (t) {
 @Composable
 private fun NotifySection(settings: PlannerSettings, calendars: List<CalendarInfo>, vm: PlannerViewModel) {
     val n = settings.notify
-    // Calendars on in Settings (and the slot calendar), each with its own switch (#176, synced).
-    val shown = calendars.filter { settings.cal[it.id]?.on != false || it.id == settings.slotCal }
+    // Calendars on in Settings (and the projects' time slot calendars), each with its own switch (#176, synced).
+    val shown = calendars.filter { settings.cal[it.id]?.on != false || it.id in settings.slotCalendars }
     val birthdayCals = shown.filter { it.birthdays }
     val eventCals = shown.filter { !it.birthdays }
     val birthdaysShown = birthdayCals.isNotEmpty()

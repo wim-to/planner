@@ -26,6 +26,7 @@ import { busyOnly, calendarsByAccount, groupCalendars } from '../lib/calendars.j
 import { useStore } from '../store/useStore.js';
 import { ROUNDING, VIEWS, acctOf, exportSettings, googleAcctOf, importSettings, sourceFields } from '../lib/settings.js';
 import { DATE_FORMATS } from '../lib/format.js';
+import { slotCalendars } from '../lib/planning.js';
 import { LANGUAGE_CHOICES, LANGUAGE_NAMES } from '../lib/language.js';
 import { BIRTHDAY_DAYS, BIRTHDAY_MAX, calNotifyOn, LEADS, LONG_RUNNING, nextBirthdayAlert, normalizeNotify, withNotify } from '../lib/notify.js';
 import { calendarsShown, connectedServices, notifyParts, projectNames } from '../lib/settingsOverview.js';
@@ -448,24 +449,44 @@ export function CalendarRole({ cal }) {
   );
 }
 
-export function SlotCalendarField() {
+/**
+ * Where a project's time slots are saved and whether they show as busy or free (Wim, 2026-12-08:
+ * one choice per project, several projects may share a calendar, no default).
+ */
+function SlotFields({ project: p }) {
   const t = useT();
   const calendars = useStore((s) => s.calendars);
-  const slotCal = useStore((s) => s.settings.slotCal);
-  const updateSettings = useStore((s) => s.updateSettings);
-  // The Planner calendar is one of the main account's calendars (spec section 3).
-  const writable = calendars.filter((c) => c.writable && (c.acct || 'main') === 'main');
+  const googleAccounts = useStore((s) => s.accounts.list?.google);
+  const writable = calendars.filter((c) => c.writable && !c.birthdays);
+  const groups = calendarsByAccount(writable, googleAccounts || []);
+  const options = (list) => list.map((c) => [c.id, c.name]);
+  const choices = groups.length < 2 ? options(writable) : groups.map((g) => ({ group: g.name || g.acct, options: options(g.calendars) }));
   return (
-    <Field label={t('settings.slotCal')}>
-      <Select
-        value={slotCal || ''}
-        onChange={(v) => {
-          updateSettings((s) => ({ ...s, slotCal: v || null }));
-          useStore.getState().loadEvents({ quiet: true, fresh: true });
-        }}
-        options={[['', t('settings.slotCalNone')], ...writable.map((c) => [c.id, c.name])]}
-      />
-    </Field>
+    <>
+      <div className="grid2">
+        <Field label={t('settings.slotCal')}>
+          <Select
+            value={p.slotCal || ''}
+            onChange={(v) => {
+              updateProject(p.id, (x) => ({ ...x, slotCal: v || null }));
+              useStore.getState().loadEvents({ quiet: true, fresh: true });
+            }}
+            options={[['', t('settings.slotCalNone')], ...choices]}
+          />
+        </Field>
+        <Field label={t('settings.slotShowAs')}>
+          <Select
+            value={p.slotFree ? 'free' : 'busy'}
+            onChange={(v) => updateProject(p.id, (x) => ({ ...x, slotFree: v === 'free' }))}
+            options={[
+              ['busy', t('event.busy')],
+              ['free', t('event.free')],
+            ]}
+          />
+        </Field>
+      </div>
+      <p className="muted small" style={{ margin: 0 }}>{t('settings.slotCalHelp')}</p>
+    </>
   );
 }
 
@@ -477,8 +498,6 @@ function Calendars() {
   return (
     <Section id="s-cals" title={t('settings.calendars')}>
       <CalendarList />
-      <SlotCalendarField />
-      <p className="muted small" style={{ margin: 0 }}>{t('settings.slotCalHelp')}</p>
       <div>
         <button type="button" className="btn small" onClick={loadCalendars}>
           {t('settings.reloadCalendars')}
@@ -585,6 +604,9 @@ export function ProjectEditor({ project: p, onDeleted, compact = false }) {
           <ColorPicker value={p.color} label={t('settings.projectColorOf', { name: p.name })} onChange={(color) => updateProject(p.id, (x) => ({ ...x, color }))} />
         </div>
       </div>
+
+      <h3>{t('settings.slots')}</h3>
+      <SlotFields project={p} />
 
       <h3>{t('settings.sources')}</h3>
       {p.sources.map((src, i) => (
@@ -1425,8 +1447,9 @@ function Notifications() {
   // The birthday settings only while a birthdays calendar is shown (Wim, 2026-12-05).
   const settings = useStore((s) => s.settings);
   const allCalendars = useStore((s) => s.calendars);
-  // Calendars on in Settings (and the slot calendar), each with its own switch (#176, synced).
-  const shownCals = allCalendars.filter((c) => settings.cal?.[c.id]?.on !== false || c.id === settings.slotCal);
+  // Calendars on in Settings (and the projects' time slot calendars), each with its own switch (#176, synced).
+  const slotCals = slotCalendars(settings.projects);
+  const shownCals = allCalendars.filter((c) => settings.cal?.[c.id]?.on !== false || slotCals.has(c.id));
   const eventCals = shownCals.filter((c) => !c.birthdays);
   const birthdayCals = shownCals.filter((c) => c.birthdays);
   const birthdaysShown = birthdayCals.length > 0;

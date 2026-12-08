@@ -4,6 +4,7 @@ import { normalizeDates } from "./taskRange.js";
 
 import { filterOn as facetsOn } from "./facets.js";
 import { periodChanged } from "./timePeriod.js";
+import { slotCalendars } from "./planning.js";
 
 /** Whether Taken's filters (projects, dates, properties) differ from their start. */
 export function tasksChanged(device) {
@@ -47,35 +48,28 @@ export function resetPatch(tab, period = null) {
           };
 }
 
+/** Whether a calendar is part of Planner: on in Settings › Agenda's, or a project's time slot calendar. */
+const inPlanner = (settings, id) =>
+    settings.cal?.[id]?.on !== false ||
+    slotCalendars(settings.projects).has(id);
+
 /**
- * The calendars the calendar's filter offers (Wim, 2026-12-07, #171): only the ones switched on
- * in Settings › Agenda's. What is off there is not part of Planner and has no filter row.
+ * The calendars the calendar's filter offers (Wim, 2026-12-07, #171): the ones switched on in
+ * Settings › Agenda's and the projects' time slot calendars (Wim, 2026-12-08: slots are filtered by
+ * their calendar). What else is off there is not part of Planner and has no filter row.
  */
 export function filterCalendars(calendars, settings) {
-    return calendars.filter((c) => settings.cal?.[c.id]?.on !== false);
+    return calendars.filter((c) => inPlanner(settings, c.id));
 }
 
 /**
  * Whether the calendar filter leaves out one of `calendarIds` (`hidden`: this device's own
- * filter, `device.calHidden`) or a project.
+ * filter, `device.calHidden`). Since 2026-12-08 it has no projects: time slots are filtered by
+ * the calendar they are in.
  */
 export function calendarChanged(settings, calendarIds, hidden = []) {
     const out = new Set(hidden);
-    return (
-        calendarIds.some(
-            (id) => out.has(id) && settings.cal?.[id]?.on !== false,
-        ) || (settings.projects || []).some((p) => p.hidden)
-    );
-}
-
-/** The settings with every project shown again; the calendars: an empty `device.calHidden`. */
-export function calendarReset(settings) {
-    return {
-        ...settings,
-        projects: (settings.projects || []).map((p) =>
-            p.hidden ? { ...p, hidden: false } : p,
-        ),
-    };
+    return calendarIds.some((id) => out.has(id) && inPlanner(settings, id));
 }
 
 /** Whether the calendar shows a calendar: on in Settings and not left out by this device's filter. */

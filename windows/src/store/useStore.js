@@ -21,7 +21,7 @@ import { addDays, addMinutes, dayStart, hm, isDateOnly, loadWindow, offsetISO, p
 import { currentZone, followZone } from '../lib/allDayZone.js';
 import { AHEAD_WEEKS, createLoadGuard, loadedSpan, mergeLoaded, nearEdge } from '../lib/loadedSpan.js';
 import { createTaskEdits, timesWithDone } from '../lib/taskEdits.js';
-import { checkMeetingLink, dropIntoList, linkToMeeting, meetingLinkStep, meetingTasks, slotSequence, orderMeeting, parseSlot, placeInMeeting, planRange, nearestEventColor, taskKey, slotAfterLeave, slotDescription, taskMinutes, taskTimes, unlinkFromMeeting } from '../lib/planning.js';
+import { checkMeetingLink, isSlot, slotCalendars, slotTransparency, dropIntoList, linkToMeeting, meetingLinkStep, meetingTasks, slotSequence, orderMeeting, parseSlot, placeInMeeting, planRange, nearestEventColor, taskKey, slotAfterLeave, slotDescription, taskMinutes, taskTimes, unlinkFromMeeting } from '../lib/planning.js';
 import { currentRunning, deleteConfirmKeys, dropStale, editProperties, entryFromPage, isPageGone, mergeRecent, newEntryTitle, pickOpdracht, recentQuery, reconcileEntries, restartDetails, roundEntry, startProperties, stopBlocker, stopProperties, taskMissing } from '../lib/timeTracking.js';
 import { formatTime } from '../lib/format.js';
 import { extraFieldDefs, extraProperties, initialExtraValues, missingRequired, autoFillRelations, withProperties } from '../lib/extraFields.js';
@@ -1002,7 +1002,8 @@ export const useStore = create((set, get) => {
       const to = addDays(r.end, 1);
       if (!quiet) set({ loadingEvents: true });
       const ticket = eventsGuard.begin();
-      const wanted = calendars.filter((c) => get().calOn(c.id) || c.id === settings.slotCal);
+      const slotCals = slotCalendars(settings.projects);
+      const wanted = calendars.filter((c) => get().calOn(c.id) || slotCals.has(c.id));
       const results = await Promise.all(wanted.map((c) => api.google.events(c.id, from, to).then((list) => ({ id: c.id, list }), (e) => ({ id: c.id, error: errText(e) }))));
       const verdict = eventsGuard.verdict(ticket);
       // A newer load answers instead; after a write here, this answer may miss it: load once more.
@@ -1194,7 +1195,7 @@ export const useStore = create((set, get) => {
         if (changes.calId && changes.calId !== ev.calId) saved = await api.google.move(ev.calId, ev.id, changes.calId);
         set((s) => ({ events: s.events.map((x) => (x.calId === ev.calId && x.id === ev.id ? saved : x)) }));
         if (get().panel && get().panel.type === 'event' && get().panel.id === ev.id) set({ panel: { type: 'event', calId: saved.calId, id: saved.id } });
-        if (changes.start && parseSlot(ev.description).keys.length && saved.calId === get().settings.slotCal) await get().planSlotTasks(saved);
+        if (changes.start && parseSlot(ev.description).keys.length && get().isSlotEvent(saved)) await get().planSlotTasks(saved);
         if (changes.start && !changes.noUndo) get().pushUndo(t('undo.moved'), () => get().saveEvent(saved, { start: ev.start, end: ev.end, allDay: ev.allDay, noUndo: true }));
         await get().reconcileMeetings();
         return saved;
@@ -1473,7 +1474,7 @@ export const useStore = create((set, get) => {
     /** The slots (with the task's place in each) and the meeting link a task is in now. */
     hostsOf(task) {
       const slots = get()
-        .events.filter((x) => x.calId === get().settings.slotCal)
+        .events.filter((x) => get().isSlotEvent(x))
         .map((ev) => ({ ev, index: parseSlot(ev.description).keys.indexOf(task.key) }))
         .filter((x) => x.index !== -1);
       return { slots, link: get().planning.meetings[task.key] || null };
@@ -1737,12 +1738,21 @@ export const useStore = create((set, get) => {
       });
     },
     /** The slot `ev` as it is now (after earlier writes), or null when it is gone. */
+    /** Whether an event is a time slot (lib/planning.js isSlot, with this device's projects). */
+    isSlotEvent(ev) {
+      return isSlot(ev, get().settings.projects);
+    },
+    /** The project named `name` (any case), or null. */
+    projectByName(name) {
+      const want = String(name || '').trim().toLowerCase();
+      return (want && get().settings.projects.find((p) => String(p.name || '').trim().toLowerCase() === want)) || null;
+    },
     currentEvent(ev) {
       return get().events.find((x) => x.calId === ev.calId && x.id === ev.id) || null;
     },
     /** The length a task brings into a slot: its own length in the slot it is in now, else its planned length. */
     ownMinutes(task) {
-      for (const ev of get().events.filter((x) => x.calId === get().settings.slotCal)) {
+      for (const ev of get().events.filter((x) => get().isSlotEvent(x))) {
         const it = parseSlot(ev.description).items.find((x) => x.key === task.key);
         if (it) return it.minutes || taskMinutes(task);
       }
@@ -1758,7 +1768,7 @@ export const useStore = create((set, get) => {
       const already = parseSlot(ev.description).keys.includes(task.key);
       const minutes = get().ownMinutes(task);
       if (!already) {
-        for (const other of get().events.filter((x) => x.calId === get().settings.slotCal && x.id !== ev.id)) {
+        for (const other of get().events.filter((x) => get().isSlotEvent(x) && x.id !== ev.id)) {
           if (parseSlot(other.description).keys.includes(task.key)) await get().leaveSlot(task, other);
         }
         if (get().planning.meetings[task.key]) get().unlinkMeeting(task.key);
@@ -1794,7 +1804,7 @@ export const useStore = create((set, get) => {
       get().pushUndo(t('undo.unplanned'), () => get().restoreUndo(before));
     },
     async removeFromAllSlots(task) {
-      for (const ev of get().events.filter((x) => x.calId === get().settings.slotCal)) {
+      for (const ev of get().events.filter((x) => get().isSlotEvent(x))) {
         if (parseSlot(ev.description).keys.includes(task.key)) await get().leaveSlot(task, ev);
       }
     },
@@ -1805,14 +1815,18 @@ export const useStore = create((set, get) => {
         if (task) await get().setPlanning(task, offsetISO(ev.start), offsetISO(ev.end));
       }
     },
-    async createSlot({ start, end, projectName, tasks = [] }) {
-      const calId = get().settings.slotCal;
+    /**
+     * A time slot of `projectName` in that project's time slot calendar, busy or free as the project
+     * says unless `transparency` is given.
+     */
+    async createSlot({ start, end, projectName, tasks = [], transparency }) {
+      const project = get().projectByName(projectName);
+      const calId = project ? project.slotCal : null;
       if (!calId) {
         toast(t('slot.noCalendar'), 'error');
         return null;
       }
-      const project = projectName ? get().settings.projects.find((p) => p.name.toLowerCase() === projectName.toLowerCase()) : null;
-      const ev = await get().createEvent({ calId, title: projectName || t('slot.title'), start, end, description: slotDescription(projectName || '', tasks), colorId: project ? nearestEventColor(project.color) : undefined });
+      const ev = await get().createEvent({ calId, title: projectName || t('slot.title'), start, end, transparency: transparency || slotTransparency(project), description: slotDescription(projectName || '', tasks), colorId: nearestEventColor(project.color) });
       if (ev) for (const it of tasks) if (findTask(it.key)) await get().setPlanning(findTask(it.key), offsetISO(ev.start), offsetISO(ev.end));
       return ev;
     },
@@ -1823,7 +1837,7 @@ export const useStore = create((set, get) => {
      * are now), every task in them and those tasks' plannings and meeting links.
      */
     captureUndo(keys) {
-      const slots = get().events.filter((x) => x.calId === get().settings.slotCal && parseSlot(x.description).keys.some((k) => keys.includes(k)));
+      const slots = get().events.filter((x) => get().isSlotEvent(x) && parseSlot(x.description).keys.some((k) => keys.includes(k)));
       const all = new Set(keys);
       for (const ev of slots) parseSlot(ev.description).keys.forEach((k) => all.add(k));
       const tasks = [...all].map((k) => findTask(k)).filter(Boolean).map((x) => ({ key: x.key, ps: x.ps, pe: x.pe }));
@@ -1868,7 +1882,7 @@ export const useStore = create((set, get) => {
      * `start`/`minutes`: where the dragged task was dropped and how long it takes.
      */
     async mergeIntoSlot(task, other, start, minutes) {
-      if (!get().settings.slotCal) {
+      if (!get().settings.projects.find((p) => p.id === task.projectId)?.slotCal) {
         toast(t('slot.noCalendar'), 'error');
         return null;
       }
@@ -1918,7 +1932,7 @@ export const useStore = create((set, get) => {
      * its title becomes the project name and the tasks linked to it become the slot's tasks.
      */
     async convertToSlot(ev, projectName) {
-      const slotCal = get().settings.slotCal;
+      const slotCal = get().projectByName(projectName)?.slotCal;
       if (!slotCal) return toast(t('slot.noCalendar'), 'error');
       const byKey = Object.fromEntries(allTasks().map((x) => [x.key, x]));
       const linked = meetingTasks(get().planning.meetings, ev, byKey);

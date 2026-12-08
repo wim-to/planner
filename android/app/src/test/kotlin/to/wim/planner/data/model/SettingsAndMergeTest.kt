@@ -32,8 +32,11 @@ class SettingsAndMergeTest {
         assertEquals(8, s.hoursFrom)
         assertEquals("3day", s.view)
         assertEquals(false, s.cal["other"]!!.on)
-        assertEquals("slots", s.slotCal)
+        assertEquals("slots", s.legacySlotCal)
         val p = s.projects.single()
+        // A project from before the choice per project keeps its slots in the one calendar of then.
+        assertEquals("slots", p.slotCal)
+        assertEquals(false, p.slotFree)
         assertEquals(NotionSource("db1", "Taken", "Gepland", null, p.sources[0].raw), p.sources[0])
         assertEquals("t1", (p.sources[1] as ClickUpSource).team)
         assertEquals(10, p.time!!.roundingMinutes)
@@ -302,5 +305,22 @@ class SettingsAndMergeTest {
         // Switched back on, the key goes away again.
         val on = SettingsCodec.encode(back.copy(cal = back.cal.mapValues { it.value.copy(notify = true) }))
         assertNull(on["cal"]!!.jsonObject["b"]!!.jsonObject["notify"])
+    }
+
+    @Test
+    fun `each project keeps its own time slot calendar and busy or free`() {
+        val d = json(
+            """{"slotCal":"old","projects":[{"id":"a","name":"A","color":"#000000","slotCal":"werk","slotFree":true},
+               {"id":"b","name":"B","color":"#000000","slotCal":null},{"id":"c","name":"C","color":"#000000"}]}""",
+        )
+        val s = SettingsCodec.decode(d)
+        assertEquals(listOf("werk" to true, null to false, "old" to false), s.projects.map { it.slotCal to it.slotFree })
+        assertEquals(setOf("werk", "old"), s.slotCalendars)
+        val out = SettingsCodec.encode(s)
+        // Written per project; the top-level value stays for older apps.
+        assertEquals("old", out.s("slotCal"))
+        assertEquals(listOf("werk", null, "old"), out.a("projects").map { (it as JsonObject).s("slotCal") })
+        assertEquals(true, (out.a("projects")[0] as JsonObject).b("slotFree"))
+        assertNull(SettingsCodec.decode(json("""{"projects":[{"id":"a","name":"A","color":"#000000"}]}""")).projects.single().slotCal)
     }
 }

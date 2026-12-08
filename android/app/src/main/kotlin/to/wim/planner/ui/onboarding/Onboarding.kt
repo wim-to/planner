@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -47,9 +46,6 @@ import to.wim.planner.data.model.CalendarInfo
 import to.wim.planner.data.model.CalendarPref
 import to.wim.planner.data.model.FirstRun
 import to.wim.planner.data.model.PlannerSettings
-import to.wim.planner.ui.components.ChoiceField
-import to.wim.planner.ui.components.Place
-import to.wim.planner.ui.components.SectionTitle
 import to.wim.planner.ui.components.tile
 import to.wim.planner.ui.theme.AppShapes
 import androidx.compose.ui.draw.clip
@@ -78,7 +74,7 @@ fun Onboarding(
     var step by rememberSaveable { mutableIntStateOf(0) }
     var project by rememberSaveable { mutableStateOf(false) }
     val current = if (!google) 0 else step.coerceAtLeast(1)
-    val last = 4
+    val last = 3
     // A returning user: once Google is connected and the synced settings arrive, there is nothing to set up.
     val skip = FirstRun.skipSetup(google, step, settings)
     LaunchedEffect(skip) { if (skip) vm.markOnboarded() }
@@ -126,20 +122,6 @@ fun Onboarding(
                         }
                     }
                     2 -> {
-                        Text(stringResource(R.string.onboarding_slot), style = MaterialTheme.typography.headlineSmall)
-                        Text(stringResource(R.string.onboarding_slot_body))
-                        // The screen has its own 24dp margins: the heading and field line up with the text above.
-                        SectionTitle(stringResource(R.string.slot_calendar), place = Place.GOOGLE, padding = PaddingValues(top = 16.dp))
-                        ChoiceField(
-                            contentPadding = PaddingValues(0.dp),
-                            label = stringResource(R.string.field_calendar),
-                            value = calendars.firstOrNull { it.id == settings.slotCal }?.name ?: stringResource(R.string.none),
-                            options = listOf<CalendarInfo?>(null) + calendars.filter { it.writable },
-                            optionLabel = { it?.name ?: stringResource(R.string.none) },
-                            onChoose = { c -> vm.updateSettings { it.copy(slotCal = c?.id) } },
-                        )
-                    }
-                    3 -> {
                         Text(stringResource(R.string.onboarding_sources), style = MaterialTheme.typography.headlineSmall)
                         Text(stringResource(R.string.onboarding_sources_body))
                         listOf(Service.NOTION to R.string.place_notion, Service.CLICKUP to R.string.place_clickup).forEach { (s, label) ->

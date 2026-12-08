@@ -907,7 +907,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     prompt?.let { TimerPromptDialog(it, vm) }
     asSlot?.let { (e, convert) ->
         AsSlotSheet(
-            e, convert, settings.projects, settings.slotCal != null,
+            e, convert, settings.projects,
             onDone = { id ->
                 asSlot = null
                 if (convert) vm.convertToSlot(e, id) else vm.cloneAsSlot(e, id)
@@ -1025,8 +1025,9 @@ private fun CalendarFilterButton(calendars: List<to.wim.planner.data.model.Calen
 }
 
 /**
- * The calendar's filter: the calendars switched on in Settings (this device's own choice, #171)
- * and the projects (synced, as before in the menu).
+ * The calendar's filter: the calendars switched on in Settings and the projects' time slot
+ * calendars (this device's own choice, #171). No projects since 2026-12-08 (Wim): time slots are
+ * filtered by their calendar.
  */
 @Composable
 private fun CalendarFilterSheet(all: List<to.wim.planner.data.model.CalendarInfo>, settings: to.wim.planner.data.model.PlannerSettings, hidden: Set<String>, vm: PlannerViewModel, onDismiss: () -> Unit) {
@@ -1035,7 +1036,7 @@ private fun CalendarFilterSheet(all: List<to.wim.planner.data.model.CalendarInfo
         title = stringResource(R.string.filter_calendar),
         onDismiss = onDismiss,
         primary = PanelAction(stringResource(R.string.action_done), onClick = onDismiss),
-        // Every calendar and project shown again, only while one is left out (Wim, 2026-12-05).
+        // Every calendar shown again, only while one is left out (Wim, 2026-12-05).
         secondary = PanelAction(stringResource(R.string.action_clear), enabled = PanelFilter.calendarChanged(settings, calendars.map { it.id }, hidden)) { vm.resetCalendarFilter() },
     ) {
         if (calendars.isNotEmpty()) FilterSection(stringResource(R.string.settings_calendars), list = true) {
@@ -1046,17 +1047,6 @@ private fun CalendarFilterSheet(all: List<to.wim.planner.data.model.CalendarInfo
                     checked = c.id !in hidden,
                     onChange = { on -> vm.setCalHidden(PanelFilter.toggle(hidden, c.id, on)) },
                     color = hexColor(pref.color ?: c.color),
-                    padding = PaddingValues(),
-                )
-            }
-        }
-        if (settings.projects.isNotEmpty()) FilterSection(stringResource(R.string.settings_projects), list = true) {
-            settings.projects.forEach { p ->
-                CheckRow(
-                    title = p.name,
-                    checked = !p.hidden,
-                    onChange = { on -> vm.updateSettings { s -> s.copy(projects = s.projects.map { if (it.id == p.id) it.copy(hidden = !on) else it }) } },
-                    color = hexColor(p.color),
                     padding = PaddingValues(),
                 )
             }

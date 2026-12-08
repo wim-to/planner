@@ -33,13 +33,13 @@ ask you to sign in again too.
 
 | Tool | What it does |
 | --- | --- |
-| `list_calendars` | Your calendars (main and extra Google accounts), which Planner shows and which can be changed |
+| `list_calendars` | Your calendars (main and extra Google accounts), which Planner shows, which can be changed and which projects keep their time slots in each |
 | `list_events` | Events in a period (at most two months), from the calendars Planner shows or the ones named |
 | `create_event` | A new event; a day without a time makes an all-day event |
 | `update_event` | Changes the title, times, description or location; a moved event keeps its length |
 | `delete_event` | Deletes an event (Claude is told to ask first) |
-| `list_projects` | Planner's projects, their task sources and how they track time |
-| `list_tasks` | Open tasks (or also recent completed ones) of every shown project or one project, from Notion, ClickUp and Google Tasks, with status, planning and deadline |
+| `list_projects` | Planner's projects, their task sources, their time slot calendar and busy/free, and how they track time |
+| `list_tasks` | Open tasks (or also recent completed ones) of every project or one project, from Notion, ClickUp and Google Tasks, with status, planning and deadline |
 | `get_running_timers` | The timers running in the projects' Notion time databases |
 | `start_timer` | Starts a timer in a project, optionally linked to a Notion task; the running timer stops first, as when you switch timers in Planner (unless `keep_running`) |
 | `stop_timer` | Stops the running timer, rounded as the project rounds, optionally with a description and an end time |

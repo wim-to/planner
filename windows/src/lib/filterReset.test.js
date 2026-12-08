@@ -2,7 +2,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
     calendarChanged,
-    calendarReset,
     calendarShown,
     filterCalendars,
     resetPatch,
@@ -57,18 +56,19 @@ test("Wissen works only while a filter is on", () => {
     assert.equal(tasksChanged(resetPatch("tasks")), false);
 });
 
-test("the calendar filter’s Wissen shows every project again and keeps Settings", () => {
+test("the calendar filter has no projects: a project hidden before lights no filter mark", () => {
     const s = {
         cal: { a: { on: false, color: "#fff" }, b: { on: true } },
         projects: [{ id: "p", hidden: true }],
     };
-    assert.equal(calendarChanged(s, ["a", "b"]), true);
-    const r = calendarReset(s);
-    assert.equal(calendarChanged(r, ["a", "b"]), false);
-    // A calendar off in Settings stays off: Wissen only clears the filter.
-    assert.equal(r.cal.a.on, false);
-    assert.equal(r.cal.a.color, "#fff");
-    assert.equal(r.projects[0].hidden, false);
+    assert.equal(calendarChanged(s, ["a", "b"]), false);
+    assert.equal(calendarChanged(s, ["a", "b"], ["b"]), true);
+});
+
+test("a project's time slot calendar is a filter row even when it is off in Settings", () => {
+    const s = { cal: { off: { on: false } }, projects: [{ id: "p", slotCal: "off" }] };
+    assert.deepEqual(filterCalendars([{ id: "off" }], s).map((c) => c.id), ["off"]);
+    assert.equal(calendarChanged(s, ["off"], ["off"]), true);
 });
 
 test("a calendar off in Settings is no filter row and lights no filter mark", () => {

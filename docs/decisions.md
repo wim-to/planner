@@ -1,5 +1,23 @@
 # Technical decisions
 
+## 2026-12-08: A time slot calendar per project; the calendar filter has no projects
+
+Wim: "Just a setting for each project: where are its timeslots saved in Google calendar. And maybe
+also a default busy/free setting for each." Several projects may share a calendar and there is no
+default. Each project in the synced settings gets `slotCal` (a calendar id or null) and
+`slotFree` (new slots show as free); the one top-level `slotCal` stays in the document for older
+apps, and a project without its own `slotCal` key takes it when read, so nothing has to be set up
+again. Because a calendar may now also hold ordinary events, an event only counts as a slot in a
+project's slot calendar when Planner wrote it as one (the `Tijdslot van de Planner` line) or when
+it is named after a project that keeps its slots there; events without guests in the old Planner
+calendar that match neither stay plain events. A project without a slot calendar makes no slot:
+two of its tasks dropped together stay two tasks, and the slot forms say where to choose one.
+Wim then took the projects out of the calendar's Agenda filter ("It's up to the user to organise
+their timeslot calendars"): the filter lists calendars only, a project's slot calendar is a row
+even when it is off in Settings, and planned tasks show for every project. The old `hidden` flag
+of a project stays in the document but nothing reads it any more (also not the widgets, the watch
+or the MCP server's `list_tasks`).
+
 ## 2026-12-07: Out of office, focus time and working location from Google Calendar
 
 Wim: "Can you also include support for absence events and if possible locations? Google

@@ -133,10 +133,10 @@ data class CalendarModel(
     /** [settings] as the calendar views see them, with the filter's calendars off. */
     val viewSettings: PlannerSettings by lazy { PanelFilter.calendarView(settings, calHidden) }
 
-    fun visible(e: CalEvent) = PanelFilter.calendarShown(settings, calHidden, e.calendarId) && !e.declined
+    fun visible(e: CalEvent) = PanelFilter.calendarShown(settings, calHidden, e) && !e.declined
 
-    /** A slot is an event in the slot calendar, never a status event ([StatusEvents]). */
-    fun isSlot(e: CalEvent) = e.calendarId == settings.slotCal && !StatusEvents.isStatus(e)
+    /** A time slot ([Slots.isSlot]). */
+    fun isSlot(e: CalEvent) = Slots.isSlot(e, settings)
 
     /**
      * Whether tasks can be dragged into or out of [e]: a slot's list is in its description, so its
@@ -154,7 +154,7 @@ data class CalendarModel(
 
     fun taskColor(t: Task): Color = hexColor(settings.project(t.projectId)?.color)
 
-    fun taskVisible(t: Task) = !t.done && settings.project(t.projectId)?.hidden != true
+    fun taskVisible(t: Task) = !t.done
 
     /** Whether [day]'s events are loaded; planned tasks wait for them (no loose block flashing up first). */
     fun eventsLoaded(day: LocalDate) = Agenda.eventsLoaded(data.rangeFrom, data.rangeTo, Dates.startOfDay(day, zone), Dates.startOfDay(day.plusDays(1), zone))

@@ -9,6 +9,21 @@ data class SlotInfo(val projectId: String?, val taskIds: List<String>, val minut
 object Slots {
     const val HEADER = "Tijdslot van de Planner"
 
+    /**
+     * A slot is a timed event without guests (never a status event) in a calendar that is some
+     * project's time slot calendar, which Planner wrote as a slot (its description has [HEADER]) or
+     * that is named after a project using that calendar. Ordinary events in a shared calendar stay
+     * events (Windows/web: planning.js isSlot).
+     */
+    fun isSlot(e: CalEvent?, settings: PlannerSettings): Boolean {
+        if (e == null || e.allDay || e.guests.isNotEmpty() || StatusEvents.isStatus(e)) return false
+        val users = settings.projects.filter { it.slotCal != null && it.slotCal == e.calendarId }
+        if (users.isEmpty()) return false
+        if (HEADER in e.description) return true
+        val title = e.title.trim().lowercase()
+        return title.isNotEmpty() && users.any { it.name.trim().lowercase() == title }
+    }
+
     // Group 1: the rest of a Notion URL (its page id is read with [notionUrlId]); 2: a ClickUp
     // task id, also a custom one such as DEV-123; 3: a Google Tasks id.
     private val TASK_URL = Regex(

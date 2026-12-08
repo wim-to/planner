@@ -185,7 +185,7 @@
     <string name="notice_imported">Instellingen geïmporteerd</string>
     <string name="notice_moved">Afspraak verplaatst</string>
     <string name="notice_no_planning">Dit project heeft geen planningsveld ingesteld.</string>
-    <string name="notice_no_slot_calendar">Kies in Instellingen een agenda voor tijdsloten.</string>
+    <string name="notice_no_slot_calendar">Dit project heeft nog geen agenda voor tijdsloten. Kies er een in Instellingen › Projecten.</string>
     <string name="notice_organizer_only">Alleen de organisator kan deze afspraak wijzigen.</string>
     <string name="notice_planned">%1$s ingepland op %2$s</string>
     <string name="notice_read_only">Deze agenda is alleen-lezen.</string>
@@ -253,6 +253,9 @@
     <string name="device_calendars">Agenda\'s op dit toestel</string>
     <string name="device_calendar_label">Op dit toestel</string>
     <string name="slot_calendar">Agenda voor tijdsloten</string>
+    <string name="slot_calendar_help">De tijdsloten van dit project komen in deze Google-agenda. Projecten kunnen er een delen.</string>
+    <string name="slots_section">Tijdsloten</string>
+    <string name="slot_show_as">Tonen als</string>
     <string name="project_add">Project toevoegen</string>
     <string name="project_new">Nieuw project</string>
     <string name="project_edit">Project bewerken</string>
@@ -357,8 +360,6 @@
     <string name="onboarding_connected">%1$s verbonden</string>
     <string name="onboarding_calendars">Welke agenda\'s?</string>
     <string name="onboarding_calendars_body">Kies de agenda\'s die je wil zien. Dit kan later nog.</string>
-    <string name="onboarding_slot">Tijdsloten</string>
-    <string name="onboarding_slot_body">Een tijdslot reserveert tijd voor een project. Kies de agenda waarin ze staan.</string>
     <string name="onboarding_sources">Waar staan je taken?</string>
     <string name="onboarding_sources_body">Verbind Notion, ClickUp of beide. Je kan dit overslaan.</string>
     <string name="onboarding_project">Je eerste project</string>

@@ -107,6 +107,9 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import to.wim.planner.ui.components.SwitchRow
+import to.wim.planner.ui.components.ChoiceRow
+import to.wim.planner.data.model.CalendarInfo
+import to.wim.planner.data.model.DeviceCalendars
 
 /** A project: name, colour, task sources and time tracking. */
 @Composable
@@ -128,6 +131,10 @@ fun ProjectEditor(
     // The time tracking is a Notion database or Toggl, never both ([Project.withTime], [Project.withToggl]).
     var tracking by rememberKept { mutableStateOf(project) }
     var choosingToggl by rememberSaveable { mutableStateOf(false) }
+    // Where this project's time slots are saved and whether they show as busy or free (Wim, 2026-12-08).
+    var slotCal by rememberSaveable { mutableStateOf(project.slotCal) }
+    var slotFree by rememberSaveable { mutableStateOf(project.slotFree) }
+    val slotCalendars = vm.state.collectAsState().value.data.calendars.filter { it.writable && !it.birthdays && !DeviceCalendars.isDevice(it.id) }
     var pickColor by rememberSaveable { mutableStateOf(false) }
     var addNotion by rememberSaveable { mutableStateOf(false) }
     var addClickUp by rememberSaveable { mutableStateOf(false) }
@@ -148,15 +155,37 @@ fun ProjectEditor(
         title = stringResource(if (isNew) R.string.project_new else R.string.project_edit),
         confirm = stringResource(R.string.action_save),
         confirmEnabled = name.isNotBlank(),
-        dirty = name != project.name || color != project.color || sources.toList() != project.sources || tracking.time != project.time || tracking.toggl != project.toggl,
+        dirty = name != project.name || color != project.color || sources.toList() != project.sources || tracking.time != project.time || tracking.toggl != project.toggl || slotCal != project.slotCal || slotFree != project.slotFree,
         onDismiss = onDismiss,
-        onConfirm = { onSave(project.copy(name = name.trim(), color = color, sources = sources.toList(), time = tracking.time, toggl = tracking.toggl)) },
+        onConfirm = { onSave(project.copy(name = name.trim(), color = color, sources = sources.toList(), time = tracking.time, toggl = tracking.toggl, slotCal = slotCal, slotFree = slotFree)) },
         onDelete = if (!isNew) ({ confirmDelete = true }) else null,
     ) {
         TileGroup {
             Tile { OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.field_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth()) }
             SettingRow(title = stringResource(R.string.color), onClick = { pickColor = true }) { ColorDot(hexColor(color), size = 24) }
         }
+
+        SectionTitle(stringResource(R.string.slots_section))
+        TileGroup {
+            val chosen = slotCalendars.firstOrNull { it.id == slotCal }
+            ChoiceRow(
+                title = stringResource(R.string.slot_calendar),
+                value = chosen?.name ?: slotCal ?: stringResource(R.string.none),
+                options = listOf<CalendarInfo?>(null) + slotCalendars,
+                optionLabel = { it?.name ?: stringResource(R.string.none) },
+                onChoose = { slotCal = it?.id },
+                selected = chosen,
+            )
+            ChoiceRow(
+                title = stringResource(R.string.slot_show_as),
+                value = stringResource(if (slotFree) R.string.availability_free else R.string.availability_busy),
+                options = listOf(false, true),
+                optionLabel = { stringResource(if (it) R.string.availability_free else R.string.availability_busy) },
+                onChoose = { slotFree = it },
+                selected = slotFree,
+            )
+        }
+        Text(stringResource(R.string.slot_calendar_help), Modifier.padding(horizontal = 32.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
         SectionTitle(stringResource(R.string.sources))
         if (sources.isEmpty()) Text(stringResource(R.string.sources_none), Modifier.padding(horizontal = 32.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)

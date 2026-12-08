@@ -181,3 +181,20 @@ test('week start: 0 = Sunday … 6 = Saturday; 7 reads as Sunday, anything else 
   assert.equal(normalizeSettings({ weekStart: 3 }).weekStart, 3);
   assert.equal(normalizeSettings({}).weekStart, 1);
 });
+
+test('each project keeps its own time slot calendar; projects from before take the one calendar of then', () => {
+  const s = normalizeSettings({
+    slotCal: 'planner',
+    projects: [
+      { id: 'a', name: 'Oud' },
+      { id: 'b', name: 'Eigen', slotCal: 'werk', slotFree: true },
+      { id: 'c', name: 'Geen', slotCal: null },
+    ],
+  });
+  assert.deepEqual(s.projects.map((p) => [p.slotCal, p.slotFree]), [['planner', false], ['werk', true], [null, false]]);
+  // The top-level value stays for older apps.
+  assert.equal(s.slotCal, 'planner');
+  // Without the old setting nothing is filled in, and a new project has no calendar.
+  assert.equal(normalizeSettings({ projects: [{ id: 'a', name: 'A' }] }).projects[0].slotCal, null);
+  assert.equal(newProject(defaultSettings(), 'Nieuw').slotCal, null);
+});

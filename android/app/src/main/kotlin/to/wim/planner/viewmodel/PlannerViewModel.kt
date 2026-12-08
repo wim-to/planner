@@ -504,10 +504,9 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         if (TimePeriods.changed(_view.value.timePeriod)) setTimePeriod(TimePeriod())
     }
 
-    /** The calendar filter's Wissen: every calendar of [calendarIds] and every project shown again. */
+    /** The calendar filter's Wissen: every calendar shown again. */
     fun resetCalendarFilter() {
         setCalHidden(emptySet())
-        updateSettings { s -> PanelFilter.calendarReset(s) }
     }
 
     /** The calendar's own filter of calendars (this device, #171). */
@@ -848,7 +847,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         val before = settings.value
         repo.updateSettings(transform)
         val after = settings.value
-        if (before.projects != after.projects || before.cal != after.cal || before.slotCal != after.slotCal) reload(fresh = true)
+        if (before.projects != after.projects || before.cal != after.cal ) reload(fresh = true)
     }
 
     fun planTask(task: Task, plan: Plan?, hostKey: String? = null, index: Int? = null) {
@@ -920,7 +919,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     ) {
         viewModelScope.launch {
             val ok = if (existing == null) {
-                if (slotTasks != null) repo.createSlot(slotProject, draft.start, draft.end, slotTasks) != null
+                if (slotTasks != null) repo.createSlot(slotProject, draft.start, draft.end, slotTasks, free = draft.free) != null
                 else repo.createEvent(calendarId, draft, notify) != null
             } else {
                 repo.updateEvent(existing, draft, notify, slotProject, slotTasks, scope)

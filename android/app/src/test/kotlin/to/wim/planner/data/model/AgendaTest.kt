@@ -12,8 +12,7 @@ class AgendaTest {
     private val zone = ZoneId.of("Europe/Brussels")
     private val day = LocalDate.parse("2026-11-28")
     private val settings = PlannerSettings(
-        slotCal = "slots",
-        projects = listOf(Project("p1", "Algemeen", "#3949AB"), Project("p2", "Privé", "#00897B", hidden = true)),
+        projects = listOf(Project("p1", "Algemeen", "#3949AB", slotCal = "slots"), Project("p2", "Privé", "#00897B")),
     )
     private val calendars = listOf(CalendarInfo("work", "Werk", color = "#039BE5"), CalendarInfo("slots", "Tijdsloten"))
 
@@ -37,12 +36,14 @@ class AgendaTest {
     fun `a day lists all-day items first, then by start, with loose tasks and their project colour`() {
         val i = input(
             listOf(event("b", "13:00", "14:00"), CalEvent("work", "a", "Feestdag", start = at("00:00"), end = at("00:00", day.plusDays(1)), allDay = true)),
-            listOf(task("t1", iso("10:00"), iso("11:00")), task("hidden", iso("09:00"), project = "p2"), task("done", iso("09:00"), status = "complete")),
+            listOf(task("t1", iso("10:00"), iso("11:00")), task("other", iso("09:00"), project = "p2"), task("done", iso("09:00"), status = "complete")),
         )
         val items = Agenda.day(day, i, membership(i), settings, zone)
-        assertEquals(listOf("work|a", "task:t1", "work|b"), items.map { it.key })
-        assertEquals("#3949AB", items[1].color)
-        assertEquals("#039BE5", items[2].color)
+        // Every project's tasks show: the calendar has no project filter since 2026-12-08.
+        assertEquals(listOf("work|a", "task:other", "task:t1", "work|b"), items.map { it.key })
+        assertEquals("#00897B", items[1].color)
+        assertEquals("#3949AB", items[2].color)
+        assertEquals("#039BE5", items[3].color)
     }
 
     @Test
