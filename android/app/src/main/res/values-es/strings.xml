@@ -685,11 +685,11 @@
         <item quantity="many">%1$d eventos añadidos</item>
         <item quantity="other">%1$d eventos añadidos</item>
     </plurals>
-    <string name="claude_title">Claude</string>
-    <string name="claude_body">Una vez añadido, Claude puede leer y cambiar tus eventos, tareas y temporizadores en Planner.</string>
+    <string name="claude_title">Asistentes de IA</string>
+    <string name="claude_body">Permite que un asistente de IA compatible con MCP, como Claude o ChatGPT, lea y cambie tus eventos, tareas y temporizadores en Planner.</string>
     <string name="claude_address">Dirección</string>
     <string name="claude_copy">Copiar</string>
-    <string name="claude_step1">En Claude, abre Ajustes › Conectores y elige Añadir conector personalizado.</string>
+    <string name="claude_step1">En tu asistente, añade un conector personalizado. En Claude: Ajustes › Conectores › Añadir conector personalizado.</string>
     <string name="claude_step2">Pega la dirección y deja vacíos los demás campos.</string>
     <string name="claude_step3">Elige Conectar e inicia sesión con la cuenta de Google que usas en Planner.</string>
     <string name="claude_open">Abrir Claude</string>

@@ -2012,3 +2012,10 @@ claude.ai, the Claude apps and Claude Code can read and plan his agenda, tasks a
 - No new network access: the tools call Google Calendar, Google Tasks, Notion and ClickUp, which
   the worker already reaches.
 
+
+## 2026-12-08: the MCP page is "AI assistants", and ChatGPT may sign in
+
+Wim: the settings page is named for any AI assistant (Claude and ChatGPT as examples), not for
+Claude alone. So that this is true, the MCP sign-in also accepts ChatGPT's two return addresses
+(`chatgpt.com/connector_platform_oauth_redirect` and `chatgpt.com/connector/oauth/<id>`). Other web
+assistants still need their address added on purpose; every other address stays refused.
