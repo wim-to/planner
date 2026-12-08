@@ -459,10 +459,37 @@ export function dropIntoList(items, item, index) {
 }
 
 /** The insertion index for a pointer at y among rows [{top, height}]. */
-export function insertIndex(y, rows) {
-  for (let i = 0; i < rows.length; i += 1) if (y < rows[i].top + rows[i].height / 2) return i;
+export function insertIndex(y, rows, x) {
+  for (let i = 0; i < rows.length; i += 1) {
+    const r = rows[i];
+    // Chips side by side on one line (chipLayout): the side of the chip's middle counts.
+    const side = x != null && r.left != null && rows.some((o, j) => j !== i && o.top === r.top);
+    if (side ? y < r.top || (y < r.top + r.height && x < r.left + r.width / 2) : y < r.top + r.height / 2) return i;
+  }
   return rows.length;
 }
+
+/**
+ * How `count` tasks fit in an event block `height` high (Wim, 2026-12-08: a slot keeps its
+ * length, so a short one must still show its tasks). The title takes `title`, every line under
+ * it `line`. Room for all tasks and the time: one task per line under the time. Room for the tasks
+ * only: the time goes. More tasks than lines: they share the lines side by side, equally wide, the
+ * first lines taking one more. No line under the title: the tasks share the title's line.
+ * Returns {time, header (tasks on the title's line), rows (tasks per line under the title)}.
+ * Same rule as ChipLayout on Android.
+ */
+export function chipLayout(height, count, title = CHIP_TITLE, line = CHIP_LINE) {
+  const free = Math.max(0, Math.floor((height - title) / line));
+  if (!count) return { time: free >= 1, header: 0, rows: [] };
+  if (!free) return { time: false, header: count, rows: [] };
+  if (count < free) return { time: true, header: 0, rows: Array(count).fill(1) };
+  if (count === free) return { time: false, header: 0, rows: Array(count).fill(1) };
+  const rows = Array.from({ length: free }, (_, i) => Math.floor(count / free) + (i < count % free ? 1 : 0));
+  return { time: false, header: 0, rows };
+}
+/** The title line of an event block and every line of tasks under it, in px (index.css). */
+export const CHIP_TITLE = 20;
+export const CHIP_LINE = 18;
 
 /**
  * The height of an item in the Planning list: it grows with the item's length,

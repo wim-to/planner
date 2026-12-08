@@ -118,7 +118,6 @@ import to.wim.planner.ui.drag.DropHit
 import to.wim.planner.ui.drag.dragSource
 import java.time.LocalDate
 import java.time.ZoneId
-import kotlin.math.roundToInt
 
 /** Everything the calendar draws. */
 data class CalendarModel(
@@ -207,8 +206,9 @@ private val LANE = 7.dp
 
 /** A sideways flick at least this fast always moves on (as Compose's own pager). */
 private val FLING = 400.dp
-private val SLOT_HEADER = 34.dp
 private val SLOT_ROW = 22.dp
+/** The title line of an event block (with its top padding): [ChipLayout] counts the lines under it. */
+private val SLOT_TITLE = 20.dp
 // The all-day row when a day has nothing on it: low, but easy to drop a task on.
 private val ALL_DAY_EMPTY = 20.dp
 
@@ -265,7 +265,7 @@ fun TimeGrid(
     val density = LocalDensity.current
     val hourPx = with(density) { HOUR.toPx() }
     val gutterPx = with(density) { GUTTER.toPx() }
-    val headerPx = with(density) { SLOT_HEADER.toPx() }
+    val titlePx = with(density) { SLOT_TITLE.toPx() }
     val rowPx = with(density) { SLOT_ROW.toPx() }
     val lanePx = with(density) { LANE.toPx() }
     val slopPx = with(density) { 12.dp.toPx() }
@@ -315,6 +315,7 @@ fun TimeGrid(
             // The event under the finger (or just next to it) takes the task, as drawn side by
             // side with the events it overlaps.
             val dayBlocks = blocksByDay[day].orEmpty()
+            var areaOf: Map<String, DropTargets.Area> = emptyMap()
             val hostKey = if (dragged == null) null else {
                 val placement = Overlap.place(dayBlocks.map { Overlap.Item(it.key, it.start, it.end) })
                 val w = dayW - lanePx
@@ -330,14 +331,19 @@ fun TimeGrid(
                     val fits = slotProject == null || slotProject == dragged.task.projectId || m.hostOf[dragged.task.id] == b.key
                     DropTargets.Area(b.key, left, left + w / cols, top, maxOf(yOf(b.end, day, from, to, zone, hourPx), top + minBlockPx), model.takesTasks(e) && fits)
                 }
+                areaOf = areas.associateBy { it.key }
                 DropTargets.host(areas, local.x - gutterPx - col * dayW, local.y, slopPx)
             }
             val host = hostKey?.let { k -> dayBlocks.firstOrNull { it.key == k } }
             val index = host?.let { b ->
                 val top = yOf(b.start, day, from, to, zone, hourPx)
+                val bottom = maxOf(yOf(b.end, day, from, to, zone, hourPx), top + minBlockPx)
+                val area = areaOf[b.key]
                 // Counted among the rows as drawn (the dragged one included), as the insertion line shows it.
                 val count = m.members[b.key].orEmpty().size
-                ((local.y - top - headerPx) / rowPx).roundToInt().coerceIn(0, count)
+                val lay = ChipLayout.of(bottom - top, count, titlePx, rowPx)
+                val x = area?.let { (local.x - gutterPx - col * dayW - it.left) / (it.right - it.left).coerceAtLeast(1f) } ?: 0.5f
+                ChipLayout.indexAt(lay, count, (local.y - top - titlePx) / rowPx, x.coerceIn(0f, 1f))
             }
             // Not over a slot or meeting: a task snaps onto a planned task or slot of its own project
             // that it overlaps or touches, so the two become one time slot.
@@ -841,6 +847,7 @@ private fun DayColumn(
                     b.event, model, drag, box, grab,
                     past = past,
                     compact = h < 36.dp,
+                    height = h,
                     insertAt = hitHere?.takeIf { it.hostKey == b.key }?.index,
                     onOpen = { onSelect(null); onOpenEvent(b.event) },
                     onOpenTask = onOpenTask,
@@ -979,6 +986,7 @@ private fun EventBlock(
     grab: (Offset) -> Double,
     past: Boolean,
     compact: Boolean,
+    height: Dp,
     insertAt: Int?,
     onOpen: () -> Unit,
     onOpenTask: (Task) -> Unit,
@@ -1029,42 +1037,53 @@ private fun EventBlock(
     var menuOpen by remember { mutableStateOf(false) }
     // A long press let go selects the block: its menu opens and its end gets a handle.
     val resizable = canResize(e, model)
+    // A slot keeps its length, so its tasks fit in it: side by side when lines run short (ChipLayout).
+    val lay = if (kids.isEmpty()) null else ChipLayout.of(height.value, kids.size, SLOT_TITLE.value, SLOT_ROW.value)
+    val inline = lay != null && lay.header > 0
+    val oneLine = if (lay != null) inline else compact
+    val chip: @Composable (Int, Task, Modifier, Boolean) -> Unit = { i, t, m, alone ->
+        if (!alone && insertAt == i) Box(Modifier.width(3.dp).height(SLOT_ROW).background(MaterialTheme.colorScheme.primary, RoundedCornerShape(2.dp)))
+        TaskChip(t, m, accent, fg, grip = alone && model.takesTasks(e), drags = model.takesTasks(e), drag, e.key, onOpenTask)
+    }
     Column(
         modifier.clip(shape).background(fill).awayStripes(e, color).then(outline)
             .clickable(onClick = onOpen)
             .dragSource(drag, grab, onHold = if (actions.isEmpty() && !resizable) null else ({ onSelect(); menuOpen = actions.isNotEmpty() })) { DragItem.EventItem(e) }
             .semantics { contentDescription = "$kind: $title, ${Format.range(e.start, e.end)}" }
-            .padding(horizontal = 4.dp, vertical = if (compact) 0.dp else 2.dp),
+            .padding(horizontal = 4.dp, vertical = if (oneLine) 0.dp else 2.dp),
         // A short event is one line, centred, so its title is never cut in half.
-        verticalArrangement = if (compact) Arrangement.Center else Arrangement.Top,
+        verticalArrangement = if (oneLine) Arrangement.Center else Arrangement.Top,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             Icon(icon, null, tint = accent, modifier = Modifier.size(12.dp))
-            Spacer(Modifier.width(4.dp))
+            Spacer(Modifier.width(2.dp))
             Text(
                 title,
                 color = fg,
                 style = MaterialTheme.typography.labelMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = if (inline) Modifier.weight(1f, fill = false) else Modifier,
             )
+            // Too short for a line under the title: the tasks share the title's line.
+            if (inline) kids.forEachIndexed { i, t -> chip(i, t, Modifier.weight(1f), false) }
         }
-        if (!compact) Text(Format.range(e.start, previewEnd ?: e.end), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall, maxLines = 1)
-        kids.forEachIndexed { i, t ->
-            if (insertAt == i) InsertionLine(MaterialTheme.colorScheme.primary)
-            Row(
-                Modifier.fillMaxWidth().height(SLOT_ROW).clip(RoundedCornerShape(4.dp)).background(MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.7f))
-                    .clickable { onOpenTask(t) }
-                    .then(if (model.takesTasks(e)) Modifier.dragSource(drag) { DragItem.TaskItem(t, e.key) } else Modifier)
-                    .padding(horizontal = 3.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                // A small handle before the title where the row drags (slots and meetings alike),
-                // as the task rows in Taken and on desktop.
-                if (model.takesTasks(e)) Icon(Icons.Rounded.DragIndicator, null, tint = MaterialTheme.colorScheme.outline, modifier = Modifier.size(11.dp))
-                Icon(Icons.Outlined.TaskAlt, null, tint = accent, modifier = Modifier.size(11.dp))
-                Spacer(Modifier.width(3.dp))
-                Text(t.title, color = fg, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (lay?.time ?: !compact) Text(Format.range(e.start, previewEnd ?: e.end), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+        if (!inline) {
+            var at = 0
+            (lay?.rows ?: emptyList()).forEach { n ->
+                val row = kids.subList(at, (at + n).coerceAtMost(kids.size))
+                val first = at
+                if (n == 1) {
+                    if (insertAt == first) InsertionLine(MaterialTheme.colorScheme.primary)
+                    chip(first, row[0], Modifier.fillMaxWidth(), true)
+                } else {
+                    // More tasks than lines: they share the line, equally wide.
+                    Row(Modifier.fillMaxWidth().padding(vertical = 1.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        row.forEachIndexed { j, t -> chip(first + j, t, Modifier.weight(1f), false) }
+                    }
+                }
+                at += n
             }
         }
         if (insertAt != null && insertAt >= kids.size) InsertionLine(MaterialTheme.colorScheme.primary)
@@ -1101,6 +1120,35 @@ private val HANDLE = 48.dp
 @Composable
 private fun InsertionLine(color: Color) {
     Box(Modifier.fillMaxWidth().padding(vertical = 1.dp).height(3.dp).background(color, RoundedCornerShape(2.dp)))
+}
+
+/** A task inside an event: a chip with (when alone on its line) a handle, the task icon and its title. */
+@Composable
+private fun TaskChip(
+    t: Task,
+    modifier: Modifier,
+    accent: Color,
+    fg: Color,
+    grip: Boolean,
+    drags: Boolean,
+    drag: DragController,
+    hostKey: String,
+    onOpenTask: (Task) -> Unit,
+) {
+    Row(
+        modifier.height(SLOT_ROW).clip(RoundedCornerShape(4.dp)).background(MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.7f))
+            .clickable { onOpenTask(t) }
+            .then(if (drags) Modifier.dragSource(drag) { DragItem.TaskItem(t, hostKey) } else Modifier)
+            .padding(horizontal = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // A small handle before the title where the row drags (slots and meetings alike), as the
+        // task rows in Taken and on desktop; a chip sharing its line leaves it out for its title.
+        if (grip) Icon(Icons.Rounded.DragIndicator, null, tint = MaterialTheme.colorScheme.outline, modifier = Modifier.size(11.dp))
+        Icon(Icons.Outlined.TaskAlt, null, tint = accent, modifier = Modifier.size(11.dp))
+        Spacer(Modifier.width(3.dp))
+        Text(t.title, color = fg, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
 }
 
 @Composable
