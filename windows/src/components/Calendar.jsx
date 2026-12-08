@@ -948,7 +948,8 @@ function Block({ block, hourH, now, snap }) {
         // A cancelled pointer changes nothing.
         window.addEventListener("pointercancel", done);
     };
-    const past = end < now;
+    // An open task never fades once its time is over: it isn't done yet (Wim, 2026-12-08).
+    const past = end < now && block.type !== "task";
     const tasks = block.tasks || [];
     // A slot keeps its length, so its tasks fit in it: side by side when lines run short (chipLayout).
     const lay = tasks.length ? chipLayout(style.height, tasks.length) : null;

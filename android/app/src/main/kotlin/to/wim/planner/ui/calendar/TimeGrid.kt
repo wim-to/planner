@@ -664,7 +664,8 @@ private fun AllDayChip(
     modifier: Modifier = Modifier,
 ) {
     val zone = model.zone
-    val past = (e?.end ?: Dates.startOfDay(day.plusDays(1), zone)) <= model.now
+    // An open task never fades once its day is over: it isn't done yet (Wim, 2026-12-08).
+    val past = e != null && e.end <= model.now
     val color = pastColor(e?.let(model::eventColor) ?: t?.let(model::taskColor) ?: MaterialTheme.colorScheme.outline, past)
     // A working location is an outlined label with its place's icon (StatusLook).
     val location = e?.eventType == StatusEvents.WORK_LOCATION
@@ -858,7 +859,8 @@ private fun DayColumn(
             // A task with no end is one row high, like a task in a time slot.
             val h = if (b.noEnd) SLOT_ROW else dp(bottom - top).coerceAtLeast(18.dp)
             val x = width * col / cols
-            val past = b.end <= model.now
+            // Only events fade once they are over; an open task keeps its colour until it is ticked off (Wim, 2026-12-08).
+            val past = b.end <= model.now && b.task == null
             // The block a dragged task is about to snap into: lit up in the project's colour.
             val snapTint = (drag.item as? DragItem.TaskItem)?.takeIf { hitHere?.snapKey == b.key }?.let { model.taskColor(it.task) }
             val box = Modifier.offset(x = x, y = dp(top)).width(width / cols).height(h).padding(1.dp)

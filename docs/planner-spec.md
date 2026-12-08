@@ -527,7 +527,8 @@ running entries as stopped (Toggl stops them itself).
 - **Calendar**: Day / 3 days / Week / Month, today button, prev/next, 15-min snap, now line,
   overlapping events side by side, an all-day row that is always there (low when empty) and is
   the one place to drop a task for a whole day (Wim, 2026-12-03: the date heading is no drop target), day headers on one line (weekday, date, logged time with a timer icon as "1 u 42"), past items
-  with strongly faded fill and border (their text stays solid, for contrast), kind icon per event
+  with strongly faded fill and border (their text stays solid, for contrast; an open task never
+  fades, it keeps its colour until it is ticked off: Wim, 2026-12-08), kind icon per event
   (afspraak / with guests / tijdslot), slot events in project colour with their task list. Planned
   tasks of a day only show once that day's events are loaded, so a task in a slot or linked to a
   meeting never shows as a loose block first. A timed event that runs past midnight is drawn on

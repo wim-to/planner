@@ -188,7 +188,8 @@ private fun ScheduleDay(
 /** One item as a card in its colour, like a block in the day view: title, time and the slot's or meeting's tasks. */
 @Composable
 private fun ScheduleItem(a: AgendaItem, model: CalendarModel, onOpenEvent: (CalEvent) -> Unit, onOpenTask: (Task) -> Unit) {
-    val past = a.end <= model.now
+    // An open task keeps its colour after its time, until it is ticked off (Wim, 2026-12-08).
+    val past = a.end <= model.now && a.task == null
     val color = pastColor(hexColor(a.color), past)
     val shape = RoundedCornerShape(BLOCK_RADIUS)
     val icon = statusIcon(a.event) ?: when {
