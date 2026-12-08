@@ -869,10 +869,14 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             val linked = remember(state.data.tasks, board.linked) { Facets.linkedMap(state.data.tasks, board.linked) }
             PanelFilterSheet(
                 stringResource(R.string.filter_time), settings.projects.filter(TimePeriods::tracks), view.timeHidden, vm::setTimeHidden, onDismiss = { panelFilter = null },
-                changed = PanelFilter.timeChanged(view.timeHidden, view.timeFilter, view.timePeriod), onReset = vm::resetTimeFilters,
+                changed = PanelFilter.timeChanged(view.timeHidden, view.timeFilter, view.timePeriod, view.timeInvoiced), onReset = vm::resetTimeFilters,
                 extra = {
                     to.wim.planner.ui.tasks.TimeGroupChoice(view.timeGroup, vm::setTimeGroup)
                     TimePeriodChoice(view.timePeriod, settings.weekStart, Dates.dayOf(model.now, model.zone), vm::setTimePeriod)
+                    // Only when a project has an invoiced status (Wim, 2026-12-08); off lights the filter mark.
+                    if (TimeTracking.invoicingUsed(settings.projects)) {
+                        CheckRow(title = stringResource(R.string.filter_invoiced), checked = view.timeInvoiced, onChange = vm::setTimeInvoiced, padding = PaddingValues())
+                    }
                 },
                 after = {
                     val facetsOf = { e: to.wim.planner.data.model.TimeEntry -> Facets.entryFacets(e, settings::extraType, linked) }
@@ -934,7 +938,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
 @Composable
 private fun FilterButton(time: Boolean, view: ViewState, settings: to.wim.planner.data.model.PlannerSettings, onClick: () -> Unit) {
     val ids = settings.projects.map { it.id }
-    val active = if (time) view.timeHidden.any { it in ids } || Facets.on(view.timeFilter) else view.tasksPanelFilter.active(ids)
+    val active = if (time) view.timeHidden.any { it in ids } || Facets.on(view.timeFilter) || !view.timeInvoiced else view.tasksPanelFilter.active(ids)
     val label = stringResource(if (time) R.string.filter_time else R.string.filter_tasks)
     val activeLabel = stringResource(R.string.filter_active)
     IconButton(onClick = onClick) {

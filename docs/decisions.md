@@ -1,5 +1,16 @@
 # Technical decisions
 
+## 2026-12-08: Invoiced time entries
+
+Wim's request, every platform. The invoiced state is a value of the time database's own status
+property ("Gefactureerde tijdsregistratie"), next to the running and done values, not a separate
+checkbox property: most time databases already have it as a status, and Tijd's Status filter
+already lists it. Two new optional keys in the project's `time`, `invoiced` and `invoiceOnStop`,
+written only once set (older documents stay as they were; older app versions ignore them and stop
+timers with the done value). Tijd's "show invoiced entries" is a device-only filter like the
+others: off lights the filter mark and Wissen turns it back on. Recent asks Notion for done or
+invoiced entries, so a timer invoiced at stop still shows there.
+
 ## 2026-12-08: A time slot calendar per project; the calendar filter has no projects
 
 Wim: "Just a setting for each project: where are its timeslots saved in Google calendar. And maybe

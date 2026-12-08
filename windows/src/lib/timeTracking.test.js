@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { deleteConfirmKeys, startAt, stopAt, detectTimeConfig, editProperties, timeFieldOptions, withStatus, entryFromPage, pickOpdracht, roundEntry, startProperties, stopBlocker, stopProperties, taskMissing, totalsByDay, linkedTasks, entriesOfTask } from './timeTracking.js';
+import { deleteConfirmKeys, startAt, stopAt, detectTimeConfig, editProperties, timeFieldOptions, withStatus, entryFromPage, pickOpdracht, roundEntry, startProperties, stopBlocker, stopProperties, stoppedStatus, invoicingUsed, withoutInvoiced, taskMissing, totalsByDay, linkedTasks, entriesOfTask } from './timeTracking.js';
 
 process.env.TZ = 'Europe/Brussels';
 const at = (h, m) => new Date(2026, 10, 28, h, m);
@@ -28,7 +28,7 @@ const schema = {
 };
 
 test('the time-tracking fields are detected from the schema', () => {
-  assert.deepEqual(detectTimeConfig(schema), { title: 'Naam', date: 'Datum', status: 'Status', running: 'Lopend', done: 'Gestopt', taskRelation: 'Taak', opdracht: 'Opdracht' });
+  assert.deepEqual(detectTimeConfig(schema), { title: 'Naam', date: 'Datum', status: 'Status', running: 'Lopend', done: 'Gestopt', invoiced: '', taskRelation: 'Taak', opdracht: 'Opdracht' });
   assert.equal(detectTimeConfig({ title: 'x', props: [{ name: 'x', type: 'title' }] }), null);
 });
 
@@ -50,7 +50,7 @@ test('the time-tracking fields are detected in every app language', () => {
       { name: task, type: 'relation' },
       { name: job, type: 'relation' },
     ];
-    assert.deepEqual(detectTimeConfig({ props }), { title, date, status, running, done, taskRelation: task, opdracht: job });
+    assert.deepEqual(detectTimeConfig({ props }), { title, date, status, running, done, invoiced: '', taskRelation: task, opdracht: job });
   }
 });
 
@@ -137,6 +137,46 @@ test('time-tracking fields can be changed in the settings: the options come from
   const next = withStatus(cfg, two, 'Fase');
   assert.deepEqual([next.status, next.running, next.done], ['Fase', 'Bezig', 'Klaar']);
   assert.equal(next.date, 'Datum');
+});
+
+test('"Gefactureerd": guessed from the status options in every app language, never a billable or not-invoiced value', () => {
+  const opts = (...names) => ({ props: [{ name: 'Naam', type: 'title' }, { name: 'Datum', type: 'date' }, { name: 'Status', type: 'status', options: names.map((name) => ({ name })) }] });
+  let c = detectTimeConfig(opts('Lopende tijdsregistratie', 'Voltooide tijdsregistratie', 'Gefactureerde tijdsregistratie'));
+  assert.deepEqual([c.running, c.done, c.invoiced], ['Lopende tijdsregistratie', 'Voltooide tijdsregistratie', 'Gefactureerde tijdsregistratie']);
+  // Without a done word the last other value is done, never the invoiced one.
+  c = detectTimeConfig(opts('Running', 'Invoiced', 'Stopped'));
+  assert.deepEqual([c.done, c.invoiced], ['Stopped', 'Invoiced']);
+  c = detectTimeConfig(opts('Running', 'Logged', 'Invoiced'));
+  assert.deepEqual([c.done, c.invoiced], ['Logged', 'Invoiced']);
+  for (const name of ['Abgerechnet', 'Facturé', 'Facturado', 'Fatturato', 'Billed']) assert.equal(detectTimeConfig(opts('Running', 'Done', name)).invoiced, name);
+  for (const name of ['Factureerbaar', 'Niet gefactureerd', 'Not invoiced', 'Unbilled']) assert.equal(detectTimeConfig(opts('Running', 'Done', name)).invoiced, '');
+  const three = { ...schema, props: [...schema.props, { name: 'Fase', type: 'select', options: [{ name: 'Bezig' }, { name: 'Klaar' }, { name: 'Gefactureerd' }] }] };
+  const next = withStatus({ ...cfg, invoiced: 'Oud', invoiceOnStop: true }, three, 'Fase');
+  assert.deepEqual([next.done, next.invoiced, next.invoiceOnStop], ['Klaar', 'Gefactureerd', true]);
+  assert.equal(withStatus({ ...cfg, invoiceOnStop: true }, schema, 'Status').invoiceOnStop, false);
+});
+
+test('a stopped entry is invoiced at once only when the project says so', () => {
+  const base = { ...cfg, invoiced: 'Gefactureerd' };
+  assert.equal(stoppedStatus(base), 'Gestopt');
+  assert.equal(stoppedStatus({ ...base, invoiceOnStop: true }), 'Gefactureerd');
+  assert.equal(stoppedStatus({ ...cfg, invoiced: '', invoiceOnStop: true }), 'Gestopt');
+  const props = stopProperties({ ...base, invoiceOnStop: true }, 'status', { start: at(9, 0), end: at(10, 0) });
+  assert.deepEqual(props.Status, { status: { name: 'Gefactureerd' } });
+  assert.deepEqual(stopProperties(base, 'select', { start: at(9, 0), end: at(10, 0) }).Status, { select: { name: 'Gestopt' } });
+});
+
+test('an entry knows it is invoiced; Tijd can leave those out', () => {
+  const page = (status, end = '2026-11-28T10:00:00+01:00') => ({ id: status, properties: { Naam: { title: [] }, Datum: { date: { start: '2026-11-28T09:00:00+01:00', end } }, Status: { status: { name: status } } } });
+  const c = { ...cfg, invoiced: 'Gefactureerd' };
+  const a = entryFromPage(page('Gefactureerd'), c, 'p');
+  const b = entryFromPage(page('Gestopt'), c, 'p');
+  assert.deepEqual([a.invoiced, b.invoiced], [true, false]);
+  assert.equal(entryFromPage(page('Gefactureerd'), cfg, 'p').invoiced, false);
+  assert.deepEqual(withoutInvoiced([a, b], false).map((e) => e.id), ['Gestopt']);
+  assert.deepEqual(withoutInvoiced([a, b], true).map((e) => e.id), ['Gefactureerd', 'Gestopt']);
+  assert.equal(invoicingUsed([{ time: c }]), true);
+  assert.equal(invoicingUsed([{ time: cfg }, { toggl: {} }]), false);
 });
 
 test('deleting a running timer asks to discard it; a past entry to delete it', () => {
@@ -282,6 +322,8 @@ test('recent entries: the done ones of every project, newest first, at most 15; 
   const cfg = { status: 'Status', done: 'Gestopt', date: 'Datum' };
   assert.deepEqual(recentQuery(cfg, 'select'), { filter: { property: 'Status', select: { equals: 'Gestopt' } }, sorts: [{ property: 'Datum', direction: 'descending' }], page_size: 15 });
   assert.deepEqual(recentQuery(cfg).filter, { property: 'Status', status: { equals: 'Gestopt' } });
+  // Invoiced entries are recent too (a timer may be marked invoiced at once).
+  assert.deepEqual(recentQuery({ ...cfg, invoiced: 'Gefactureerd' }).filter, { or: [{ property: 'Status', status: { equals: 'Gestopt' } }, { property: 'Status', status: { equals: 'Gefactureerd' } }] });
   const e = (id, h, running = false) => ({ id, start: at(h, 0), running });
   const merged = mergeRecent([[e('a', 8), e('b', 12)], [e('c', 10), e('a', 8), e('r', 13, true)]]);
   assert.deepEqual(merged.map((x) => x.id), ['b', 'c', 'a']);

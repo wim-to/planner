@@ -45,9 +45,9 @@ object PanelFilter {
     fun tasksChanged(hidden: Set<String>, filter: Map<String, List<String>>, dates: TaskDateFilter): Boolean =
         hidden.isNotEmpty() || Facets.on(filter) || dates != TaskDateFilter()
 
-    /** Whether Tijd's filters differ from their start (projects, properties). */
-    fun timeChanged(hidden: Set<String>, filter: Map<String, List<String>>, period: TimePeriod = TimePeriod()): Boolean =
-        hidden.isNotEmpty() || Facets.on(filter) || TimePeriods.changed(period)
+    /** Whether Tijd's filters differ from their start (projects, properties, an Aangepast period, invoiced entries left out). */
+    fun timeChanged(hidden: Set<String>, filter: Map<String, List<String>>, period: TimePeriod = TimePeriod(), showInvoiced: Boolean = true): Boolean =
+        hidden.isNotEmpty() || Facets.on(filter) || TimePeriods.changed(period) || !showInvoiced
 
     /** Whether a calendar is part of Planner: on in Settings › Agenda's, or a project's time slot calendar. */
     private fun inPlanner(settings: PlannerSettings, id: String) = settings.cal[id]?.on != false || id in settings.slotCalendars

@@ -235,7 +235,14 @@ data class TimeConfig(
     val raw: JsonObject = JsonObject(emptyMap()),
     /** The Notion account of the database (null = account "0"). */
     val acct: String? = null,
+    /** The status value of an invoiced entry ("Gefactureerd", Wim 2026-12-08); "" = none. Tijd's filter can leave these out. */
+    val invoiced: String = "",
+    /** A stopped timer gets [invoiced] at once instead of [done]. */
+    val invoiceOnStop: Boolean = false,
 ) {
+    /** The status a stopped entry gets (web `stoppedStatus`). */
+    val stoppedStatus: String get() = if (invoiceOnStop && invoiced.isNotEmpty()) invoiced else done
+
     val ready: Boolean get() = db.isNotBlank() && date.isNotBlank() && status.isNotBlank() && running.isNotBlank() && done.isNotBlank()
 }
 
@@ -416,6 +423,8 @@ object SettingsCodec {
             extraProps = extraProps,
             raw = o,
             acct = acctOf(o),
+            invoiced = o.s("invoiced").orEmpty(),
+            invoiceOnStop = o.b("invoiceOnStop") ?: false,
         )
     }
 
@@ -511,6 +520,9 @@ object SettingsCodec {
             // Only written once there are fields (or were), so an older document stays as it was.
             "extraProps" to if (t.extraProps.isEmpty() && "extraProps" !in t.raw) null else ExtraFields.encode(t.extraProps),
             "acct" to t.acct?.let(::JsonPrimitive),
+            // Only written once set (or were), so an older document stays as it was.
+            "invoiced" to if (t.invoiced.isEmpty() && "invoiced" !in t.raw) null else JsonPrimitive(t.invoiced),
+            "invoiceOnStop" to if (!t.invoiceOnStop && "invoiceOnStop" !in t.raw) null else JsonPrimitive(t.invoiceOnStop),
         ),
     )
 

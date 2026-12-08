@@ -287,6 +287,8 @@
     <string name="time_status_prop">Campo de estado</string>
     <string name="time_running_option">Estado mientras el temporizador está en marcha</string>
     <string name="time_done_option">Estado al detener el temporizador</string>
+    <string name="time_invoiced_option">Estado al facturar</string>
+    <string name="time_invoice_on_stop">Marcar los registros completados como facturados</string>
     <string name="time_task_relation">Relación con la tarea</string>
     <string name="time_description_required">Título obligatorio</string>
     <string name="time_rounding">Redondear a</string>
@@ -553,6 +555,7 @@
     <string name="task_add">Nueva tarea</string>
     <string name="filter_tasks">Filtrar tareas</string>
     <string name="filter_time">Filtrar tiempo</string>
+    <string name="filter_invoiced">Mostrar registros facturados</string>
     <string name="task_planned">Planificada</string>
     <string name="resize_handle">Arrastra para cambiar el final</string>
     <string name="more_actions">Más acciones</string>

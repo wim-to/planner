@@ -709,6 +709,9 @@ export function stopProblem(cfg, page, description) {
   return null;
 }
 
+/** The status a stopped entry gets: invoiced at once when the project says so (Wim, 2026-12-08), else done (timeTracking.js stoppedStatus). */
+export const stoppedStatus = (cfg) => (cfg.invoiceOnStop === true && cfg.invoiced ? cfg.invoiced : cfg.done);
+
 async function stopOne({ page, setup, project }, ctx, { description, endMs }) {
   const { cfg, token, statusType } = setup;
   const problem = stopProblem(cfg, page, description);
@@ -718,7 +721,7 @@ async function stopOne({ page, setup, project }, ctx, { description, endMs }) {
   const r = roundEntry(start, endMs, cfg.roundingMinutes || 0);
   const props = {
     [cfg.date]: { date: { start: offsetIso(r.start, tz), end: offsetIso(r.end, tz) } },
-    [cfg.status]: statusValue(statusType, cfg.done),
+    [cfg.status]: statusValue(statusType, stoppedStatus(cfg)),
   };
   if (description !== undefined) props[cfg.title] = titleValue(description);
   const updated = await ctx.call('notion', `${NOTION_API}pages/${enc(page.id)}`, { method: 'PATCH', token, body: { properties: props } });

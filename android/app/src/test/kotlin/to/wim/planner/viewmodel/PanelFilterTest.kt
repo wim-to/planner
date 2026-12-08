@@ -57,6 +57,8 @@ class PanelFilterTest {
         assertEquals(false, PanelFilter.timeChanged(emptySet(), emptyMap(), TimePeriod(TimePeriod.Kind.ALL)))
         val custom = TimePeriod(TimePeriod.Kind.CUSTOM, java.time.LocalDate.of(2026, 12, 1), java.time.LocalDate.of(2026, 12, 3))
         assertEquals(true, PanelFilter.timeChanged(emptySet(), emptyMap(), custom))
+        // Invoiced entries left out of Tijd light the filter mark.
+        assertEquals(true, PanelFilter.timeChanged(emptySet(), emptyMap(), showInvoiced = false))
     }
 
     private val cs = to.wim.planner.data.model.PlannerSettings(

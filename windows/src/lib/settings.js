@@ -142,6 +142,9 @@ function normalizeTime(t) {
     descriptionRequired: t.descriptionRequired === true,
     // Only kept once it was set, so an older document stays as it was.
     ...(t.taskRequired !== undefined ? { taskRequired: t.taskRequired === true } : {}),
+    // "Gefactureerd" and "mark completed entries invoiced at once" (Wim, 2026-12-08), only once set.
+    ...(t.invoiced !== undefined ? { invoiced: str(t.invoiced) } : {}),
+    ...(t.invoiceOnStop !== undefined ? { invoiceOnStop: t.invoiceOnStop === true } : {}),
     extraProps,
   });
 }

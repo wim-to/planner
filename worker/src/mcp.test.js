@@ -4,7 +4,7 @@ import { handleRequest } from './index.js';
 import { sealMcp } from './mcpauth.js';
 import { storageKey } from './sync.js';
 import { seal, tokenKey } from './tokens.js';
-import { clickUpDue, eventTimes, notionPageId, offsetIso, roundEntry, sortTasks, stopProblem, toMoment, calendarShown, notionFields } from './mcptools.js';
+import { clickUpDue, eventTimes, notionPageId, offsetIso, roundEntry, sortTasks, stopProblem, stoppedStatus, toMoment, calendarShown, notionFields } from './mcptools.js';
 
 const ORIGIN = 'https://planner.example.dev';
 const SECRET = 's'.repeat(40);
@@ -340,6 +340,9 @@ test('helpers: dates, rounding, ids and rules', () => {
   assert.equal(stopProblem({ title: 'Naam', descriptionRequired: true }, { properties: { Naam: { title: [] } } }), 'This project needs a description before a timer stops. Give one with description.');
   assert.match(stopProblem({ title: 'Naam', extraProps: [{ propName: 'Klant', required: true }] }, { properties: { Naam: { title: [] }, Klant: { type: 'relation', relation: [] } } }), /Fill in Klant/);
   assert.equal(stopProblem({ title: 'Naam', descriptionRequired: true }, { properties: {} }, 'Iets'), null);
+  assert.equal(stoppedStatus({ done: 'Voltooid', invoiced: 'Gefactureerd' }), 'Voltooid');
+  assert.equal(stoppedStatus({ done: 'Voltooid', invoiced: 'Gefactureerd', invoiceOnStop: true }), 'Gefactureerd', 'stop_timer marks it invoiced at once');
+  assert.equal(stoppedStatus({ done: 'Voltooid', invoiceOnStop: true }), 'Voltooid');
   assert.equal(calendarShown({ id: 'x', selected: true }, { cal: { x: { on: false } } }), false);
   assert.equal(calendarShown({ id: 'x' }, {}), false);
   assert.deepEqual(notionFields({ manual: true, planning: 'A', deadline: 'A' }, { properties: { A: { type: 'date' } } }), { planning: 'A', deadline: null });

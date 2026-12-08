@@ -43,7 +43,7 @@ Planner on Windows and at https://planner.wim.to. The screens are in Dutch by de
 - A stop rounds the start and the end to the nearest step of the project's rounding (half up), at least one step long.
 - If the timer was stopped on another device, Planner says **Timer is op een ander apparaat gestopt.** If its Notion page was deleted, **Pagina niet gevonden in Notion** explains what to do. If a stop fails for another reason, the message has **Opnieuw proberen**.
 - **Nieuwe timer** picks the project you used last on this device.
-- The **Tijd** tab shows a column per project with what you tracked in the period you pick with **Deze week**, **Deze maand** or **Altijd** at the top, and the totals; the same three choices and two days of your own (**Aangepast**) are in the filter. Click an entry to edit it; ▶ starts a new timer with the same description, task and extra fields; the other buttons stop it, open it in Notion or Toggl, or delete it. The filter button also filters on Toggl tags, billable and the extra fields.
+- The **Tijd** tab shows a column per project with what you tracked in the period you pick with **Deze week**, **Deze maand** or **Altijd** at the top, and the totals; the same three choices and two days of your own (**Aangepast**) are in the filter. Click an entry to edit it; ▶ starts a new timer with the same description, task and extra fields; the other buttons stop it, open it in Notion or Toggl, or delete it. The filter button also filters on Toggl tags, billable and the extra fields. If the project's time database has an invoiced status (pick it under **Status na facturatie** in the project's settings), the filter has **Gefactureerde registraties tonen**: switch it off to see only what still has to be invoiced. **Voltooide registraties meteen als gefactureerd markeren** gives every stopped timer the invoiced status at once.
 - If more than one timer runs (for example one started on another device), **Lopende timers** (Windows: in the mini timer; Android: on top of Tijd) lists them all with stop, open in Notion and delete. Click one (**Hier verdergaan**) to make it the timer this device shows and stops.
 - The refresh button in the top bar loads everything again straight away (Planner also does this every minute).
 - **Mini-timer** (Windows only): the button in the top bar or **Mini-timer** in the tray menu shrinks Planner to a small window with only the timer, Lopende timers and Recent. The button at the top goes back to the full window. It stays above other windows unless you turn off **Mini-timer altijd bovenop** under **Instellingen › Windows**.
@@ -104,7 +104,8 @@ The Android app works like the website and Windows, with these differences:
 - **Tijd** (the third tab): a block per project with the entries of the chosen period (**Week**,
   **Maand** or **Aangepast**) and the totals, each with ▶ or stop. **Lopende timers** shows on top
   when more than one runs (tap one to continue it on this phone). A new timer is made with the +
-  button.
+  button. The filter's **Gefactureerde registraties tonen** (only when a project has an invoiced
+  status) hides what is already invoiced, as on the PC.
   A stopped entry's dialog has ▶ too.
 - **Dynamische kleuren** (Settings › Weergave, Android 12 and later, this phone only): the app takes
   the colours of your wallpaper. Off by default.

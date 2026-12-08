@@ -284,6 +284,8 @@
     <string name="time_status_prop">Status field</string>
     <string name="time_running_option">Status while the timer runs</string>
     <string name="time_done_option">Status after stopping</string>
+    <string name="time_invoiced_option">Status when invoiced</string>
+    <string name="time_invoice_on_stop">Mark completed entries as invoiced</string>
     <string name="time_task_relation">Task relation</string>
     <string name="time_description_required">Title required</string>
     <string name="time_rounding">Round to</string>
@@ -544,6 +546,7 @@
     <string name="task_add">New task</string>
     <string name="filter_tasks">Filter tasks</string>
     <string name="filter_time">Filter time</string>
+    <string name="filter_invoiced">Show invoiced entries</string>
     <string name="task_planned">Planned</string>
     <string name="resize_handle">Drag to change the end</string>
     <string name="more_actions">More actions</string>

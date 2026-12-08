@@ -53,6 +53,21 @@ const DATE_RE = /^(datum|date|tijd|time|wanneer|when|periode|period|zeit|zeitrau
 const STATUS_RE = /status|staat|state|zustand|état|etat|estado|stato/i;
 const TASK_RE = /taak|taken|task|aufgabe|tâche|tache|tarea|attività|compito/i;
 const OPDRACHT_RE = /opdracht|assignment|job|klant|client|auftrag|kunde|mission|encargo|incarico|commessa/i;
+// "Gefactureerd" (Wim, 2026-12-08): invoiced, never "factureerbaar" (billable) or "niet gefactureerd".
+const INVOICED_RE = /gefactureerd|invoiced|billed|abgerechnet|fakturiert|in rechnung gestellt|facturé|facture envoyée|facturado|fatturato/i;
+const NOT_INVOICED_RE = /\b(niet|not|un|nicht|non|no|sin|senza|pas)\b|unbilled|uninvoiced|nog te/i;
+
+/** Whether a status value names an invoiced entry ("Gefactureerde tijdsregistratie"), in the six app languages. */
+export const isInvoicedName = (name) => INVOICED_RE.test(name || '') && !NOT_INVOICED_RE.test(name || '');
+
+/** The running, done and invoiced values guessed from a status property's options. */
+function guessValues(options) {
+  const running = options.find((n) => RUNNING_RE.test(n)) || options[0] || '';
+  const invoiced = options.find((n) => n !== running && isInvoicedName(n)) || '';
+  const rest = options.filter((n) => n !== running && n !== invoiced);
+  const done = rest.find((n) => DONE_RE.test(n)) || rest[rest.length - 1] || '';
+  return { running, done, invoiced };
+}
 
 /**
  * Guesses the time-tracking fields from a database schema
@@ -67,14 +82,12 @@ export function detectTimeConfig(schema) {
   const date = dates.find((p) => DATE_RE.test(p.name)) || dates[0];
   const status = statuses.find((p) => STATUS_RE.test(p.name)) || statuses[0];
   if (!date || !status) return null;
-  const options = (status.options || []).map((o) => o.name);
-  const running = options.find((n) => RUNNING_RE.test(n)) || options[0] || '';
-  const done = options.find((n) => n !== running && DONE_RE.test(n)) || options.filter((n) => n !== running).pop() || '';
+  const { running, done, invoiced } = guessValues((status.options || []).map((o) => o.name));
   const relations = of('relation');
   const taskRelation = relations.find((p) => TASK_RE.test(p.name)) || null;
   const opdracht = relations.find((p) => p !== taskRelation && OPDRACHT_RE.test(p.name)) || null;
   const titleProp = schema.titleProp || (props.find((p) => p.type === 'title') || {}).name || '';
-  return { title: titleProp, date: date.name, status: status.name, running, done, taskRelation: taskRelation ? taskRelation.name : null, opdracht: opdracht ? opdracht.name : null };
+  return { title: titleProp, date: date.name, status: status.name, running, done, invoiced, taskRelation: taskRelation ? taskRelation.name : null, opdracht: opdracht ? opdracht.name : null };
 }
 
 /** What each time-tracking field can be set to, from a database schema (the settings drop-downs). */
@@ -85,10 +98,32 @@ export function timeFieldOptions(schema) {
   return { title: names('title'), date: names('date'), status: Object.keys(statusOptions), statusOptions, relation: names('relation') };
 }
 
-/** The config after choosing another status property: its running and done values are guessed again. */
+/** The config after choosing another status property: its running, done and invoiced values are guessed again. */
 export function withStatus(cfg, schema, status) {
   const guess = detectTimeConfig({ ...schema, props: (schema.props || []).filter((p) => !(p.type === 'status' || p.type === 'select') || p.name === status) });
-  return { ...cfg, status, running: guess ? guess.running : '', done: guess ? guess.done : '' };
+  const invoiced = guess ? guess.invoiced : '';
+  return { ...cfg, status, running: guess ? guess.running : '', done: guess ? guess.done : '', invoiced, invoiceOnStop: !!(invoiced && cfg.invoiceOnStop) };
+}
+
+/**
+ * The status a stopped entry gets: "Gefactureerd" when the project marks completed entries as
+ * invoiced at once (Wim, 2026-12-08), else the done value. Android `TimeTracking.stoppedStatus`.
+ */
+export function stoppedStatus(cfg) {
+  return cfg.invoiceOnStop && cfg.invoiced ? cfg.invoiced : cfg.done;
+}
+
+/** Whether any project has an invoiced status: only then does Tijd's filter offer "Gefactureerd". */
+export function invoicingUsed(projects) {
+  return (projects || []).some((p) => p && p.time && p.time.invoiced);
+}
+
+/**
+ * Tijd without the invoiced entries when "Gefactureerd" is switched off in its filter (`show`
+ * false, this device only; Wim, 2026-12-08).
+ */
+export function withoutInvoiced(entries, show = true) {
+  return show === false ? entries.filter((e) => !e.invoiced) : entries;
 }
 
 const statusValue = (type, name) => (type === 'select' ? { select: { name } } : { status: { name } });
@@ -113,7 +148,7 @@ export function stopProperties(cfg, statusType, { start, end, description, opdra
   const props = {
     ...extra,
     [cfg.date]: { date: { start: offsetISO(r.start), end: offsetISO(r.end) } },
-    [cfg.status]: statusValue(statusType, cfg.done),
+    [cfg.status]: statusValue(statusType, stoppedStatus(cfg)),
   };
   if (description !== undefined) props[cfg.title] = titleValue(description);
   if (cfg.opdracht && opdrachtId) props[cfg.opdracht] = relation([opdrachtId]);
@@ -183,6 +218,8 @@ export function entryFromPage(page, cfg, projectId) {
     running: statusName === cfg.running && !!date?.start,
     // Its own status: a filter on Tijd (Wim, 2026-12-06).
     status: statusName,
+    // "Gefactureerd" (Wim, 2026-12-08): Tijd's filter can leave these out.
+    invoiced: !!cfg.invoiced && statusName === cfg.invoiced && !(statusName === cfg.running && !!date?.start),
     taskIds: ids(cfg.taskRelation),
     opdrachtIds: ids(cfg.opdracht),
     extraValues: extraValuesFromPage(page, cfg.extraProps),
@@ -215,9 +252,11 @@ export function runningTimers(entries) {
 /** How many entries "Recent" shows, as Time Tracker. */
 export const RECENT_LIMIT = 15;
 
-/** The Notion query of a project's recent entries: done, the newest first. */
+/** The Notion query of a project's recent entries: done or invoiced, the newest first. */
 export function recentQuery(cfg, statusType = 'status') {
-  return { filter: { property: cfg.status, [statusType === 'select' ? 'select' : 'status']: { equals: cfg.done } }, sorts: [{ property: cfg.date, direction: 'descending' }], page_size: RECENT_LIMIT };
+  const is = (name) => ({ property: cfg.status, [statusType === 'select' ? 'select' : 'status']: { equals: name } });
+  const filter = cfg.invoiced && cfg.invoiced !== cfg.done ? { or: [is(cfg.done), is(cfg.invoiced)] } : is(cfg.done);
+  return { filter, sorts: [{ property: cfg.date, direction: 'descending' }], page_size: RECENT_LIMIT };
 }
 
 /** The recent entries over all time projects: stopped ones only, each once, the newest first, at most 15. */
