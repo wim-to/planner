@@ -73,7 +73,7 @@ object Reminders {
         }
         if (n.events) {
             for (e in data.events) {
-                val visible = settings.cal[e.calendarId]?.on != false || e.calendarId == settings.slotCal
+                val visible = settings.cal[e.calendarId]?.on != false || Slots.isSlot(e, settings)
                 if (!visible || e.declined || e.eventType == BIRTHDAY || e.eventType == StatusEvents.WORK_LOCATION || !calNotify(settings, e.calendarId)) continue
                 for (m in eventMinutes(e, data.calendars)) {
                     add(Reminder("ev:${e.key}:$m", e.start - m * Dates.MINUTE, ReminderKind.EVENT, e.title, e.start, e.allDay, "event:${e.key}"))

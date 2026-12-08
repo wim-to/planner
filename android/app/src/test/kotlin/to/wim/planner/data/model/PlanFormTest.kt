@@ -10,7 +10,7 @@ import java.time.ZoneId
 class PlanFormTest {
     private val zone = ZoneId.of("Europe/Brussels")
     private val day = LocalDate.of(2026, 12, 9)
-    private val settings = PlannerSettings(slotCal = "slots", projects = listOf(Project(id = "p1", name = "Van Dam", color = "#8e5cd9")))
+    private val settings = PlannerSettings(projects = listOf(Project(id = "p1", name = "Van Dam", color = "#8e5cd9", slotCal = "slots")))
 
     private fun at(d: LocalDate, minute: Int) = Dates.at(d, minute, zone)
     private fun slot(id: String, d: LocalDate, startMin: Int, project: String = "Van Dam") =
@@ -85,6 +85,6 @@ class PlanFormTest {
         val events = listOf(slot("c", day.plusDays(1), 540), slot("a", LocalDate.of(2026, 12, 3), 540), slot("b", day, 600), slot("x", day, 840, "Ander"))
         assertEquals(listOf("b", "c"), PlanForm.slotChoices(events, settings, "p1", now, null).map { it.id })
         assertEquals(listOf("a", "b", "c"), PlanForm.slotChoices(events, settings, "p1", now, events[1].key).map { it.id })
-        assertEquals(emptyList<CalEvent>(), PlanForm.slotChoices(events, settings.copy(slotCal = null), "p1", now, null))
+        assertEquals(emptyList<CalEvent>(), PlanForm.slotChoices(events, settings.copy(projects = settings.projects.map { it.copy(slotCal = null) }), "p1", now, null))
     }
 }

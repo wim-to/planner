@@ -7,7 +7,7 @@ import java.time.ZoneId
 
 class MembershipTest {
     private val zone = ZoneId.of("Europe/Brussels")
-    private val settings = PlannerSettings(slotCal = "slots", projects = listOf(Project("p1", "Algemeen", "#3949AB")))
+    private val settings = PlannerSettings(projects = listOf(Project("p1", "Algemeen", "#3949AB", slotCal = "slots")))
     private val a = "a".repeat(32)
     private val b = "b".repeat(32)
 

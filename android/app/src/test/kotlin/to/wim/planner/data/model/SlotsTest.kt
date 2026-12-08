@@ -119,4 +119,19 @@ class SlotsTest {
         assertEquals("Tijdslot van de Planner\n", Slots.format(null, emptyList()))
         assertEquals("Tijdslot van de Planner\n", Slots.format(" ", emptyList()))
     }
+
+    @Test
+    fun `a slot is an event in a project's slot calendar that Planner wrote as a slot or that is named after a project there`() {
+        val s = PlannerSettings(projects = listOf(Project("a", "Werk", "#000000", slotCal = "shared"), Project("b", "Thuis", "#000000", slotCal = "shared"), Project("c", "Club", "#000000")))
+        val e = CalEvent("shared", "e", "Overleg", start = 0, end = Dates.HOUR)
+        // An ordinary event in a calendar that also holds slots stays an event.
+        assertEquals(false, Slots.isSlot(e, s))
+        assertEquals(true, Slots.isSlot(e.copy(description = Slots.format("Thuis", emptyList())), s))
+        assertEquals(true, Slots.isSlot(e.copy(title = " thuis "), s))
+        assertEquals(false, Slots.isSlot(e.copy(calendarId = "other", description = Slots.HEADER), s))
+        assertEquals(false, Slots.isSlot(e.copy(calendarId = "other", title = "Club"), s))
+        assertEquals(false, Slots.isSlot(e.copy(title = "Werk", allDay = true), s))
+        assertEquals(false, Slots.isSlot(e.copy(title = "Werk", attendees = listOf(Attendee("x@y"))), s))
+        assertEquals(false, Slots.isSlot(e.copy(title = "Werk"), PlannerSettings()))
+    }
 }

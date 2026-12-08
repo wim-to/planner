@@ -185,7 +185,7 @@
     <string name="notice_imported">Settings imported</string>
     <string name="notice_moved">Event moved</string>
     <string name="notice_no_planning">This project has no planning field set up.</string>
-    <string name="notice_no_slot_calendar">Choose a calendar for time slots in Settings.</string>
+    <string name="notice_no_slot_calendar">This project has no calendar for time slots yet. Choose one in Settings › Projects.</string>
     <string name="notice_organizer_only">Only the organiser can change this event.</string>
     <string name="notice_planned">%1$s planned on %2$s</string>
     <string name="notice_read_only">This calendar is read-only.</string>
@@ -253,6 +253,9 @@
     <string name="device_calendars">Calendars on this phone</string>
     <string name="device_calendar_label">On this phone</string>
     <string name="slot_calendar">Calendar for time slots</string>
+    <string name="slot_calendar_help">Time slots of this project are saved in this Google calendar. Projects can share one.</string>
+    <string name="slots_section">Time slots</string>
+    <string name="slot_show_as">Show as</string>
     <string name="project_add">Add project</string>
     <string name="project_new">New project</string>
     <string name="project_edit">Edit project</string>
@@ -357,8 +360,6 @@
     <string name="onboarding_connected">%1$s connected</string>
     <string name="onboarding_calendars">Which calendars?</string>
     <string name="onboarding_calendars_body">Choose the calendars to show. You can change this later.</string>
-    <string name="onboarding_slot">Time slots</string>
-    <string name="onboarding_slot_body">A time slot reserves time for a project. Choose the calendar that holds them.</string>
     <string name="onboarding_sources">Where are your tasks?</string>
     <string name="onboarding_sources_body">Connect Notion, ClickUp or both. You can skip this.</string>
     <string name="onboarding_project">Your first project</string>

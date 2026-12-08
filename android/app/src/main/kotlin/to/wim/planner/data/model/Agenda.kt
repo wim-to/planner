@@ -28,9 +28,8 @@ object Agenda {
     fun eventsLoaded(rangeFrom: Long, rangeTo: Long, dayStart: Long, dayEnd: Long): Boolean =
         rangeTo > rangeFrom && dayStart >= rangeFrom && dayEnd <= rangeTo
 
-    fun visible(e: CalEvent, s: PlannerSettings) = (s.cal[e.calendarId]?.on != false || e.calendarId == s.slotCal) && !e.declined
-
-    fun projectVisible(t: Task, s: PlannerSettings) = s.project(t.projectId)?.hidden != true
+    /** On in Settings, or a time slot in a project's slot calendar (shown even when that calendar is off). */
+    fun visible(e: CalEvent, s: PlannerSettings) = (s.cal[e.calendarId]?.on != false || Slots.isSlot(e, s)) && !e.declined
 
     /** Events and loose tasks on [day], all-day first, then by start. */
     fun day(
@@ -44,12 +43,12 @@ object Agenda {
         val to = Dates.startOfDay(day.plusDays(1), zone)
         val calColor = { e: CalEvent -> settings.cal[e.calendarId]?.color ?: input.calendars.firstOrNull { it.id == e.calendarId }?.color }
         val events = input.events.filter { visible(it, settings) && it.start < to && it.end > from }.map { e ->
-            val slot = e.calendarId == settings.slotCal && !StatusEvents.isStatus(e)
+            val slot = Slots.isSlot(e, settings)
             val project = if (slot) settings.project(Slots.parse(e.description, e.title, settings).projectId) else null
             val color = project?.color ?: EventStyle.color(e, settings.project(e.projectId)?.color, calColor(e))
             AgendaItem(e.key, e.title, e.start, e.end, e.allDay, color, event = e, tasks = membership.members[e.key].orEmpty(), slot = slot)
         }
-        val tasks = input.tasks.filter { !it.done && projectVisible(it, settings) && membership.hostOf[it.id] == null }.mapNotNull { t ->
+        val tasks = input.tasks.filter { !it.done && membership.hostOf[it.id] == null }.mapNotNull { t ->
             val p = Planning.planOf(t, zone) ?: return@mapNotNull null
             val end = Planning.shownEnd(t, p)
             if (p.start >= to || end <= from) return@mapNotNull null

@@ -94,8 +94,10 @@ height, panel widths, the Google sign-in) is NOT in the synced document. Setting
   dateFormat: "DD/MM/YYYY"|"MM/DD/YYYY"|"YYYY-MM-DD", timeFormat: "24h"|"12h",
   showNotionLink: true, showArchiveAction: true,
   view: "day"|"3day"|"week"|"month", cal: { <calendarId>: {on: bool, color: "#hex"|null, notify?: false} },
-  slotCal: <calendarId>|null,            // the "Planner" calendar for time slots
+  slotCal: <calendarId>|null,            // before 2026-12-08: the one calendar for time slots (kept for older apps)
   projects: [ { id, name, color: "#hex", hidden: bool, notify?: false,
+     slotCal: <calendarId>|null,         // where this project's time slots are saved (2026-12-08)
+     slotFree: bool,                     // new time slots of this project show as free (default busy)
      sources: [ {type: "notion", db: <databaseId>, title, planning: <date prop>|null, deadline: <date prop>|null,
                  manual: bool, mine: bool, assignee: <people prop>|null, openOnly: bool, acct?},
                 {type: "clickup", level: "workspace"|"space"|"folder"|"list", id, title, mine: bool,
@@ -113,6 +115,15 @@ height, panel widths, the Google sign-in) is NOT in the synced document. Setting
                      scope: "workspace"|"client"|"project", id: <number>|null, name: <text>|null, acct? } } ],
   groupByProject: false }
 ```
+**Time slot calendar per project** (Wim, 2026-12-08): each project chooses the Google calendar its
+time slots are saved in (`slotCal`, any writable calendar of any connected Google account; several
+projects may share one; no default, a new project has none) and whether its new slots show as busy
+or free (`slotFree`, default busy). A project without its own `slotCal` key takes the top-level
+`slotCal` when read (the one calendar of before) and the apps write it on the project at the next
+save; the top-level key is kept as it was for older apps. A project without a slot calendar makes
+no time slot: the slot forms say "This project has no calendar for time slots yet" and two of its
+tasks dropped together stay two planned tasks. `hidden` is no longer read (the calendar filter has
+no projects since 2026-12-08); apps keep the key.
 `weekStart` is the first day of the week: 0 = Sunday, 1 = Monday (the default) … 6 = Saturday. Every
 app writes these numbers; a reader takes 7 as Sunday (Android wrote Sunday that way before
 2026-12-03) and anything else as Monday. Settings offers every weekday on Windows, the website and
@@ -231,7 +242,7 @@ default value (`defaultValue`, set in Settings), used when a timer starts.
 **Connections follow the Google account** (Wim, 2026-11-28: "alle koppelingen moeten behouden
 blijven"). The **main Google account** (hoofdaccount) is the identity: it is signed in on each
 device, its access token authorizes `/sync`, `/tokens`, `/calsync` and `/push`, the settings and
-planning documents belong to it and the Planner calendar (`slotCal`) is one of its calendars. Every
+planning documents belong to it. A project's time slot calendar may be a calendar of any connected Google account. Every
 other connection is kept by the server per main account (`worker/src/tokens.js`, sealed with
 AES-GCM, key from `STATE_SECRET` with the label `planner-tokens:`). All calls take
 `Authorization: Bearer <main Google access token>` like `/sync`.
@@ -308,7 +319,7 @@ Planner (Settings, Agenda's) is written to Google (Wim, 2026-12-05): `PATCH
 users/me/calendarList/<id>?colorRgbFormat=true` with `backgroundColor` and a black or white
 `foregroundColor`, through the account the calendar uses; Planner's own `cal.<id>.color` is then
 dropped. Only the Verjaardagen calendar and phone calendars keep their colour in Planner's
-settings (Google holds none for them). A failed write puts the old colour back and says so. `cal`, `slotCal` and the meeting links keep plain calendar ids. Google
+settings (Google holds none for them). A failed write puts the old colour back and says so. `cal`, the projects' `slotCal` and the meeting links keep plain calendar ids. Google
 Tasks sources carry the `acct` of the extra account (`"main"` or no `acct` = the main account).
 A meeting link whose calendar is not in the loaded calendar list (its Google account failed to
 load, or is not connected on this device) is left alone: its event is not looked up and the link
@@ -530,7 +541,10 @@ running entries as stopped (Toggl stops them itself).
   there is this device's own choice (Windows/web `device.calHidden`, Android `cal_hidden`; Wim,
   2026-12-07, #171): the switch in Settings decides which calendars are in Planner at all (synced,
   `cal.<id>.on`), the filter only hides one for a while on this device. Its Wissen clears the
-  filter and never switches a calendar on in Settings. The projects in it stay the synced `hidden`. Taken and Tijd each have their own filter button at the end of their tab row: a
+  filter and never switches a calendar on in Settings. Since 2026-12-08 (Wim) it has no projects:
+  time slots are filtered by the calendar they are in, a project's time slot calendar is a filter
+  row also when it is off in Settings (its slots show, its other events don't), and planned tasks
+  of every project show. Taken and Tijd each have their own filter button at the end of their tab row: a
   checkbox per project, kept on this device only (not synced), with a dot while a project is left
   out. Next to it Taken has a "Nieuwe taak" button and Tijd a "Timer starten" button.
   The filter panels of Taken and Tijd also filter on what the service tells (Wim, 2026-12-03, kept
@@ -626,7 +640,7 @@ running entries as stopped (Toggl stops them itself).
   target; a day's header takes no drop (Wim, 2026-12-03).
   **Snapping into a time slot** (Wim, 2026-12-03): a task dropped onto, or right against, a planned
   task of the same project on the same day becomes a time slot of that project with it, in the
-  slot calendar; dropped on or against a slot of its project it joins that slot. The preview shows
+  project's time slot calendar (only when the project has one); dropped on or against a slot of its project it joins that slot. The preview shows
   this in the project colour ("Samen in een tijdslot"). A new slot starts at the earliest task and
   lasts as long as its tasks together. After that only you change its length (Wim, 2026-12-08): a
   task joining or leaving a slot never makes it longer or shorter ("Lengte aanpassen aan de taken"
@@ -662,6 +676,11 @@ running entries as stopped (Toggl stops them itself).
   A change of only the project or colour never asks whether to tell the guests, and on an
   invitation that repeats the scope question offers only "Deze afspraak" and "Alle afspraken" (splitting the series
   would make a new event of your own).
+  **What is a slot** (2026-12-08): a timed event without guests, not a status event, in a
+  calendar that is some project's time slot calendar, whose description has the
+  `Tijdslot van de Planner` line or whose title is the name of a project keeping its slots in that
+  calendar. Other events in such a calendar stay ordinary events. Windows/web `isSlot`
+  (`lib/planning.js`), Android `Slots.isSlot`.
   **Slot description** (synced, every app reads it): `Tijdslot van de Planner`, `Project: <name>`,
   an empty line, `Taken:`, then per task `N. <title>` with its own length as ` (45 min)` when known
   (2026-12-03; older apps read the line without it) and the task's link on the next line. A task
@@ -672,15 +691,15 @@ running entries as stopped (Toggl stops them itself).
   custom task id such as `DEV-123`; a Google Tasks link is `tasks.google.com/task/<id>`.
   **Block menu** (Wim, 2026-12-03): right-click, the menu key or Shift+F10 on a block (PC); a
   long-press let go without moving (Android; long-press and move still drags). It holds only actions
-  found nowhere else: an event without guests: "Omzetten naar tijdslot" (it moves to the slot
-  calendar at the same time, takes the project's name; its linked tasks become the slot's tasks)
+  found nowhere else: an event without guests: "Omzetten naar tijdslot" (it moves to the chosen project's
+  time slot calendar at the same time, takes the project's name; its linked tasks become the slot's tasks)
   and "Kopiëren als tijdslot" (a new slot at the same time, the event untouched; named "Klonen
   als tijdslot" until 2026-12-03); a read-only or
   repeating event and an event with guests: only "Kopiëren als tijdslot"; a slot: "Opsplitsen in
   taken" (the slot goes, its tasks follow one another from its start, each for its own length)
   and "Lengte aanpassen aan de taken" (its length becomes its tasks' total; "Passend maken op
   taken" until 2026-12-03). "Omzetten naar tijdslot" (2026-12-03): when the event's calendar and
-  the slot calendar belong to the same Google account, Google moves the event (it keeps its id and
+  the project's slot calendar belong to the same Google account, Google moves the event (it keeps its id and
   everything in it), and a move that fails is an error that leaves the event untouched. Only when
   they belong to different Google accounts is the event made again in the slot calendar with every
   field that can be written (title, times, description, place, guests, reminders, colour,
@@ -852,7 +871,7 @@ running entries as stopped (Toggl stops them itself).
   bovenop" (Settings › Windows, device-only, on by default) keeps it above other windows. The mini
   size and position are remembered on this PC. On Windows 11 (build 22621+) the window uses Mica.
 - **Settings**: accounts (Google, Notion, ClickUp: connect / disconnect / status), calendars
-  (on, colour, slot calendar; see "Shared calendars" below), projects (name, colour, order, task sources, time tracking),
+  (on, colour; see "Shared calendars" below), projects (name, colour, order, time slot calendar and busy/free, task sources, time tracking),
   display (theme, hours, week start (any weekday), language, date and time format, and under "Tijdregistratie"
   the switches 'Knop "Openen in Notion" tonen' and "Verwijderknop tonen bij tijdregistraties"; no sync status line; Android 12+ also "Dynamische kleuren", device-only, off by default), Notion
   "Pagina's kiezen" while connected (Notion's page picker again), export/import.
@@ -1005,7 +1024,7 @@ running entries as stopped (Toggl stops them itself).
     menu (Wim, 2026-12-03): the Kalender top bar holds the view button and a gear for
     Instellingen, which every tab's top bar has. On a phone the view button is one menu with the
     views (Dag, 3 dagen, Week, Maand, Planning) and, below a line, Agenda (the calendar filter:
-    calendars and projects, as the PC's Agenda filter), with a dot on the button while something is
+    calendars, as the PC's Agenda filter), with a dot on the button while something is
     hidden (Wim, 2026-12-03: fewer icons); a wide window keeps the segmented switch and a filter
     button. The Taken sheet on Kalender has no new-task button (new tasks go through +), and the
     Taken tab's tasks have no drag handle and can't be dragged: there is no calendar there. On a phone the top bar has no previous/next arrows (a wide window
@@ -1068,7 +1087,7 @@ running entries as stopped (Toggl stops them itself).
   working; Planning in twee kolommen and Agenda naast taken were folded into Planning and Agenda
   en taken (placed copies of those two have to be added again).
   **Each widget its own calendars and projects** (Wim, 2026-12-07, #173): placing a widget opens
-  a page with a switch per calendar (the ones on in Settings, and the slot calendar) and per
+  a page with a switch per calendar (the ones on in Settings, and the projects' slot calendars) and per
   project, all on; Klaar saves, leaving without it keeps the widget showing everything. A long
   press on the widget opens it again (Android 12+). Taken and Tijd show only the projects. The
   choice is apart from the app's filters and stays on this phone (`widget_<id>` in
@@ -1209,8 +1228,9 @@ running entries as stopped (Toggl stops them itself).
      task) and, once the user allows Planner for calendar.google.com in its app info, when tapped.
      Windows and the website take a link dropped on the window or pasted outside a text field.
      Parsing: `windows/src/lib/calendarImport.js` and `android/…/data/model/CalendarImport.kt`.
-  9. First run: a short guided setup (sign in to Google → choose calendars → choose or note the
-     time-slot calendar → connect Notion/ClickUp → first project). Skippable ("Instellen overslaan"
+  9. First run: a short guided setup (sign in to Google → choose calendars → connect
+     Notion/ClickUp → first project, with its time slot calendar; the separate time-slot calendar
+     step went on 2026-12-08). Skippable ("Instellen overslaan"
      on Windows and the website; "Overslaan" on Android, not on its welcome step, because the phone
      app needs the Google sign-in), never shown again.
 - **"Where is this stored" icons** (Wim, 2026-11-28: icon only, no sentences): a small muted
@@ -1219,7 +1239,7 @@ running entries as stopped (Toggl stops them itself).
   ("Google Agenda", "Notion", "ClickUp", "Planner"). Icons: Google Calendar glyph, Notion glyph,
   ClickUp glyph, and a cloud for Planner's own synced storage. Only where it is not obvious:
   - Settings section header: cloud (Planner).
-  - Slot calendar: Google Calendar.
+  - A project's time slot calendar: Google Calendar.
   - Notion planning property (per task source): Notion.
   - ClickUp source, next to "Planning": cloud (Planner); next to "Deadline": ClickUp.
   - Time tracking database: Notion.

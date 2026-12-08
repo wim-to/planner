@@ -185,7 +185,7 @@
     <string name="notice_imported">Paramètres importés</string>
     <string name="notice_moved">Événement déplacé</string>
     <string name="notice_no_planning">Ce projet n’a pas de champ de planification configuré.</string>
-    <string name="notice_no_slot_calendar">Choisissez un agenda pour les créneaux dans les Paramètres.</string>
+    <string name="notice_no_slot_calendar">Ce projet n’a pas encore d’agenda pour les créneaux. Choisissez-en un dans Paramètres › Projets.</string>
     <string name="notice_organizer_only">Seul l’organisateur peut modifier cet événement.</string>
     <string name="notice_planned">%1$s planifiée le %2$s</string>
     <string name="notice_read_only">Cet agenda est en lecture seule.</string>
@@ -256,6 +256,9 @@
     <string name="device_calendars">Agendas de ce téléphone</string>
     <string name="device_calendar_label">Sur ce téléphone</string>
     <string name="slot_calendar">Agenda pour les créneaux</string>
+    <string name="slot_calendar_help">Les créneaux de ce projet sont enregistrés dans cet agenda Google. Plusieurs projets peuvent le partager.</string>
+    <string name="slots_section">Créneaux</string>
+    <string name="slot_show_as">Afficher comme</string>
     <string name="project_add">Ajouter un projet</string>
     <string name="project_new">Nouveau projet</string>
     <string name="project_edit">Modifier le projet</string>
@@ -360,8 +363,6 @@
     <string name="onboarding_connected">%1$s connecté</string>
     <string name="onboarding_calendars">Quels agendas ?</string>
     <string name="onboarding_calendars_body">Choisissez les agendas à afficher. Vous pourrez le modifier plus tard.</string>
-    <string name="onboarding_slot">Créneaux</string>
-    <string name="onboarding_slot_body">Un créneau réserve du temps pour un projet. Choisissez l’agenda qui les contient.</string>
     <string name="onboarding_sources">Où sont vos tâches ?</string>
     <string name="onboarding_sources_body">Connectez Notion, ClickUp ou les deux. Vous pouvez passer cette étape.</string>
     <string name="onboarding_project">Votre premier projet</string>

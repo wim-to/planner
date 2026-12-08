@@ -1,8 +1,10 @@
 package to.wim.planner.viewmodel
 
+import to.wim.planner.data.model.CalEvent
 import to.wim.planner.data.model.Facets
 import to.wim.planner.data.model.PanelTaskFilter
 import to.wim.planner.data.model.PlannerSettings
+import to.wim.planner.data.model.Slots
 import to.wim.planner.data.model.TaskDateFilter
 import to.wim.planner.data.model.TaskRange
 import to.wim.planner.data.model.TimePeriod
@@ -47,32 +49,39 @@ object PanelFilter {
     fun timeChanged(hidden: Set<String>, filter: Map<String, List<String>>, period: TimePeriod = TimePeriod()): Boolean =
         hidden.isNotEmpty() || Facets.on(filter) || TimePeriods.changed(period)
 
+    /** Whether a calendar is part of Planner: on in Settings › Agenda's, or a project's time slot calendar. */
+    private fun inPlanner(settings: PlannerSettings, id: String) = settings.cal[id]?.on != false || id in settings.slotCalendars
+
     /**
-     * The calendars the calendar's filter offers (Wim, 2026-12-07, #171): only the ones switched
-     * on in Settings › Agenda's. What is off there is not part of Planner and has no filter row.
+     * The calendars the calendar's filter offers (Wim, 2026-12-07, #171): the ones switched on in
+     * Settings › Agenda's and the projects' time slot calendars (Wim, 2026-12-08: slots are
+     * filtered by their calendar, the filter has no projects). What else is off there is not part
+     * of Planner and has no filter row.
      */
     fun <T> filterCalendars(calendars: List<T>, settings: PlannerSettings, id: (T) -> String): List<T> =
-        calendars.filter { settings.cal[id(it)]?.on != false }
+        calendars.filter { inPlanner(settings, id(it)) }
 
     /**
      * Whether the calendar filter leaves out a calendar of [calendarIds] ([hidden]: this device's
-     * own filter, see [DeviceKeys.CAL_HIDDEN]) or a project.
+     * own filter, see [DeviceKeys.CAL_HIDDEN]).
      */
     fun calendarChanged(settings: PlannerSettings, calendarIds: List<String>, hidden: Set<String>): Boolean =
-        calendarIds.any { it in hidden && settings.cal[it]?.on != false } || settings.projects.any { it.hidden }
+        calendarIds.any { it in hidden && inPlanner(settings, it) }
 
-    /** The calendar filter back at its start: every project shown (the calendars: an empty [DeviceKeys.CAL_HIDDEN]). */
-    fun calendarReset(settings: PlannerSettings): PlannerSettings = settings.copy(
-        projects = settings.projects.map { if (it.hidden) it.copy(hidden = false) else it },
-    )
+    /**
+     * Whether the calendar shows [e]: not left out by the filter, and on in Settings or a time slot
+     * in a project's slot calendar (shown even when that calendar is off in Settings).
+     */
+    fun calendarShown(settings: PlannerSettings, hidden: Set<String>, e: CalEvent): Boolean =
+        e.calendarId !in hidden && (settings.cal[e.calendarId]?.on != false || Slots.isSlot(e, settings))
 
-    /** Whether the calendar shows an event of [calendarId]: on in Settings and not left out by the filter; the slot calendar always. */
-    fun calendarShown(settings: PlannerSettings, hidden: Set<String>, calendarId: String): Boolean =
-        calendarId == settings.slotCal || (settings.cal[calendarId]?.on != false && calendarId !in hidden)
-
-    /** [settings] as the calendar views see them: the calendars left out by the filter count as off. */
+    /**
+     * [settings] as the calendar views see them: the calendars left out by the filter count as off,
+     * and their time slots as left out too.
+     */
     fun calendarView(settings: PlannerSettings, hidden: Set<String>): PlannerSettings =
         if (hidden.isEmpty()) settings else settings.copy(
-            cal = settings.cal + hidden.filter { it != settings.slotCal }.map { id -> id to (settings.cal[id] ?: to.wim.planner.data.model.CalendarPref()).copy(on = false) },
+            cal = settings.cal + hidden.map { id -> id to (settings.cal[id] ?: to.wim.planner.data.model.CalendarPref()).copy(on = false) },
+            projects = settings.projects.map { if (it.slotCal != null && it.slotCal in hidden) it.copy(slotCal = null) else it },
         )
 }

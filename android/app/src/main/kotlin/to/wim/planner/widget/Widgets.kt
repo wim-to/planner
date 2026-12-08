@@ -628,7 +628,7 @@ private fun At(x: Float, y: Float, content: @Composable () -> Unit) {
 
 /** The open tasks that are overdue or due today, grouped (Agenda en taken). */
 private fun dueTasks(st: PlannerState, settings: PlannerSettings, today: LocalDate) =
-    TaskGrouping.dueToday(st.data.tasks.filter { !it.done && settings.project(it.projectId)?.hidden != true }, today, settings.weekStart, settings.projects.map { it.id })
+    TaskGrouping.dueToday(st.data.tasks.filter { !it.done }, today, settings.weekStart, settings.projects.map { it.id })
 
 @Composable
 private fun DueHeading(top: Boolean, count: Int) {
@@ -801,7 +801,7 @@ internal fun TasksContent(st: PlannerState, settings: PlannerSettings, now: Long
     val ctx = LocalContext.current
     val today = Dates.dayOf(now, zone)
     val run = st.data.running
-    val tasks = st.data.tasks.filter { TaskGrouping.inPanel(it, filter, today, settings.weekStart, zone) && settings.project(it.projectId)?.hidden != true }
+    val tasks = st.data.tasks.filter { TaskGrouping.inPanel(it, filter, today, settings.weekStart, zone) }
     val groups = TaskGrouping.forWidget(TaskGrouping.group(tasks, today, settings.weekStart, settings.projects.map { it.id }) { !Planning.inTaken(it, now, zone) })
     Frame {
         Column(GlanceModifier.fillMaxSize()) {
@@ -1113,7 +1113,7 @@ internal fun WeekContent(st: PlannerState, settings: PlannerSettings, now: Long)
     val today = Dates.dayOf(now, zone)
     val days = WidgetData.week(today, settings.weekStart)
     val agenda = Agenda.days(days, input(st), st.membership, settings, zone)
-    val due = WidgetData.deadlines(st.data.tasks.filter { settings.project(it.projectId)?.hidden != true }, days)
+    val due = WidgetData.deadlines(st.data.tasks, days)
     val size = LocalSize.current
     val title = ctx.getString(R.string.widget_week_number, WidgetData.weekNumber(today, settings.weekStart)).replaceFirstChar { it.titlecase(ctx.resources.configuration.locales[0]) }
     Frame {
@@ -1342,7 +1342,7 @@ internal fun MonthContent(st: PlannerState, settings: PlannerSettings, now: Long
     val rows = WidgetData.month(today, settings.weekStart)
     val all = rows.flatten()
     val agenda = Agenda.days(all, input(st), st.membership, settings, zone)
-    val due = WidgetData.deadlines(st.data.tasks.filter { settings.project(it.projectId)?.hidden != true }, all)
+    val due = WidgetData.deadlines(st.data.tasks, all)
     val size = LocalSize.current
     val large = size.width >= 360.dp && size.height >= 330.dp
     // The frame (24), the header (40) and the weekday row (16).

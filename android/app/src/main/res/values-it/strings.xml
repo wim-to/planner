@@ -185,7 +185,7 @@
     <string name="notice_imported">Impostazioni importate</string>
     <string name="notice_moved">Evento spostato</string>
     <string name="notice_no_planning">Questo progetto non ha un campo di pianificazione configurato.</string>
-    <string name="notice_no_slot_calendar">Scegli un calendario per le fasce orarie in Impostazioni.</string>
+    <string name="notice_no_slot_calendar">Questo progetto non ha ancora un calendario per le fasce orarie. Scegline uno in Impostazioni › Progetti.</string>
     <string name="notice_organizer_only">Solo l’organizzatore può modificare questo evento.</string>
     <string name="notice_planned">%1$s pianificata il %2$s</string>
     <string name="notice_read_only">Questo calendario è di sola lettura.</string>
@@ -256,6 +256,9 @@
     <string name="device_calendars">Calendari su questo telefono</string>
     <string name="device_calendar_label">Su questo telefono</string>
     <string name="slot_calendar">Calendario per le fasce orarie</string>
+    <string name="slot_calendar_help">Le fasce orarie di questo progetto vengono salvate in questo calendario Google. Più progetti possono condividerlo.</string>
+    <string name="slots_section">Fasce orarie</string>
+    <string name="slot_show_as">Mostra come</string>
     <string name="project_add">Aggiungi progetto</string>
     <string name="project_new">Nuovo progetto</string>
     <string name="project_edit">Modifica progetto</string>
@@ -360,8 +363,6 @@
     <string name="onboarding_connected">%1$s collegato</string>
     <string name="onboarding_calendars">Quali calendari?</string>
     <string name="onboarding_calendars_body">Scegli i calendari da mostrare. Puoi cambiarlo più tardi.</string>
-    <string name="onboarding_slot">Fasce orarie</string>
-    <string name="onboarding_slot_body">Una fascia oraria riserva tempo per un progetto. Scegli il calendario che le contiene.</string>
     <string name="onboarding_sources">Dove sono le tue attività?</string>
     <string name="onboarding_sources_body">Collega Notion, ClickUp o entrambi. Puoi saltare questo passo.</string>
     <string name="onboarding_project">Il tuo primo progetto</string>

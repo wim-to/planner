@@ -67,7 +67,7 @@ object WatchData {
             )
         }
 
-        val inPanel = d.tasks.filter { TaskGrouping.inPanel(it, filter, today, settings.weekStart, zone) && settings.project(it.projectId)?.hidden != true }
+        val inPanel = d.tasks.filter { TaskGrouping.inPanel(it, filter, today, settings.weekStart, zone) }
         var left = MAX_TASKS
         val groups = TaskGrouping.forWidget(TaskGrouping.group(inPanel, today, settings.weekStart, settings.projects.map { it.id }, zone) { !Planning.inTaken(it, now, zone) })
             .mapNotNull { g ->

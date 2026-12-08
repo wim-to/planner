@@ -205,7 +205,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
     var endMin by rememberSaveable { mutableIntStateOf(Dates.minuteOfDay(end0, zone)) }
     var allDay by rememberSaveable { mutableStateOf(allDay0) }
     var cal by rememberSaveable {
-        mutableStateOf(existing?.calendarId ?: if (isSlot) model.settings.slotCal.orEmpty() else (writable.firstOrNull { it.primary } ?: writable.firstOrNull())?.id.orEmpty())
+        mutableStateOf(existing?.calendarId ?: if (isSlot) (model.settings.project(slotInfo?.projectId) ?: model.settings.projects.firstOrNull())?.slotCal.orEmpty() else (writable.firstOrNull { it.primary } ?: writable.firstOrNull())?.id.orEmpty())
     }
     var free by rememberSaveable { mutableStateOf(existing?.free ?: false) }
     var location by rememberSaveable { mutableStateOf(existing?.location ?: imported?.location.orEmpty()) }
@@ -225,7 +225,15 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
     LaunchedEffect(writable.isEmpty()) {
         if (cal.isEmpty() && !isSlot) (writable.firstOrNull { it.primary } ?: writable.firstOrNull())?.let { cal = it.id }
     }
-    var project by rememberSaveable { mutableStateOf(slotInfo?.projectId ?: model.settings.projects.firstOrNull { !it.hidden }?.id) }
+    var project by rememberSaveable { mutableStateOf(slotInfo?.projectId ?: model.settings.projects.firstOrNull()?.id) }
+    // A new slot is saved in its project's time slot calendar and starts busy or free as the project says.
+    LaunchedEffect(project) {
+        if (existing == null && isSlot) {
+            val p = model.settings.project(project)
+            cal = p?.slotCal.orEmpty()
+            free = p?.slotFree ?: false
+        }
+    }
     // An event's own project and colour, kept on the Google event (EventStyle).
     var eventProject by rememberSaveable { mutableStateOf(existing?.projectId) }
     var eventColor by rememberSaveable { mutableStateOf(existing?.let(EventStyle::ownColor)) }
@@ -702,7 +710,7 @@ private fun EventStyleRows(
     onPickColor: () -> Unit,
 ) {
     val p = model.settings.project(projectId)
-    val choices = listOf<Project?>(null) + model.settings.projects.filter { !it.hidden || it.id == projectId }
+    val choices = listOf<Project?>(null) + model.settings.projects
     val none = stringResource(R.string.none)
     MenuRow(
         icon = null,

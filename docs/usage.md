@@ -5,12 +5,11 @@ Planner on Windows and at https://planner.wim.to. The screens are in Dutch by de
 ## 1. First start
 
 1. Open https://planner.wim.to, or install Planner from the [latest release](https://github.com/wim-to/planner/releases/latest) and start it.
-2. The setup walks through five steps; **Overslaan** skips a step, and everything can be changed later in **Instellingen**:
+2. The setup walks through four steps; **Overslaan** skips a step, and everything can be changed later in **Instellingen**:
    - **Google**: sign in. Planner needs your calendars.
    - **Welke agenda's wil je zien?**: tick the calendars to show.
-   - **Agenda voor tijdsloten**: a separate calendar (for example "Planner") for time slots, so they stay apart from your appointments.
    - **Waar staan je taken?**: connect Notion, ClickUp or both. In Notion, choose the pages and databases Planner may use.
-   - **Je eerste project**: a name, a colour and a task source (a Notion database or a ClickUp list).
+   - **Je eerste project**: a name, a colour, the calendar for its time slots and a task source (a Notion database or a ClickUp list).
 3. Already use Planner on another device? Sign in with the same Google account: your settings come along and the rest of the setup is skipped.
 
 ## 2. The calendar
@@ -62,7 +61,8 @@ Planner on Windows and at https://planner.wim.to. The screens are in Dutch by de
 Settings open on a list of their pages; each row shows what is set there now. Choose a page to open it; the arrow at the top (or Esc on the PC, back on the phone) returns to the list.
 
 - **Accounts**: connect or disconnect (**Loskoppelen**) Google, Notion and ClickUp. **Pagina's kiezen** (Notion) opens Notion's page picker again, to share more databases with Planner.
-- **Agenda's**: which calendars to show, their colours (Google Calendar's colours, or any other), and the calendar for time slots.
+- **Agenda's**: which calendars to show and their colours (Google Calendar's colours, or any other).
+- **Projects** › a project › **Time slots**: the Google calendar this project's time slots are saved in (projects can share one) and whether they show as busy or free.
 - **Agenda** (the filter button in the calendar's toolbar) hides calendars and projects; it shows a dot while something is hidden.
 - **Projecten**: name, colour, task sources and time tracking per project; order with the arrows.
 - **Weergave**: theme, language, first day of the week, default view, the hours a day shows, **Datumnotatie** (DD/MM/YYYY, MM/DD/YYYY or YYYY-MM-DD) and **Tijdnotatie** (24 uur or 12 uur, for example 02:05 PM), the same choices as Time Tracker for Notion. Every date and time field follows them: type a date in that order (4/12 is enough for this year) or pick it with the calendar button, and type a time as 9, 930, 9:30 or 2 pm (the up and down arrows move it). **Toon "Openen in Notion"** and **Toon verwijderen** hide those buttons on time entries when turned off.

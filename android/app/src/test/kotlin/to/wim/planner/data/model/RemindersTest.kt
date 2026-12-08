@@ -11,7 +11,7 @@ class RemindersTest {
     private val day = LocalDate.parse("2026-11-28")
     private val now = Dates.at(day, 8 * 60, zone)
     private val calendars = listOf(CalendarInfo("work", "Werk", defaultReminders = listOf(10)), CalendarInfo("slots", "Tijdsloten"))
-    private val settings = PlannerSettings(slotCal = "slots", projects = listOf(Project("p1", "Algemeen", "#3949AB")))
+    private val settings = PlannerSettings(projects = listOf(Project("p1", "Algemeen", "#3949AB", slotCal = "slots")))
 
     private fun at(hm: String, d: LocalDate = day) = Dates.parse("${d}T$hm:00", zone)!!
 
@@ -52,8 +52,10 @@ class RemindersTest {
     @Test
     fun `slots on a hidden slot calendar still remind`() {
         val s = settings.copy(cal = mapOf("slots" to CalendarPref(on = false)))
-        val r = build(events = listOf(event("s", "11:00", reminders = listOf(0), cal = "slots")), s = s)
+        val r = build(events = listOf(event("s", "11:00", reminders = listOf(0), cal = "slots").copy(description = Slots.HEADER)), s = s)
         assertEquals(listOf(at("11:00")), r.map { it.at })
+        // An ordinary event in that calendar stays hidden with it.
+        assertTrue(build(events = listOf(event("e", "11:00", reminders = listOf(0), cal = "slots")), s = s).isEmpty())
     }
 
     @Test

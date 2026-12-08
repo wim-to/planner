@@ -53,17 +53,17 @@ class DemoSeed(
         lang = lang,
         view = view,
         cal = mapOf(ME to CalendarPref(true, "#2D7FF9"), TEAM to CalendarPref(true, "#00796B"), HOLIDAYS to CalendarPref(true, "#C2185B")),
-        slotCal = SLOTS,
         projects = listOf(
             Project(
                 "p1", "Klant Delta", "#2D7FF9",
+                slotCal = SLOTS,
                 sources = listOf(NotionSource("db1", "Taken Delta", "Planning", "Deadline")),
                 time = TimeConfig(
                     "tdb", "Omschrijving", "Datum", "Status", "Loopt", "Klaar", dbTitle = "Tijd Delta",
                     extraProps = listOf(ExtraProp("Fase", "select", true), ExtraProp("Factureerbaar", "checkbox"), ExtraProp("Notitie", "rich_text")),
                 ),
             ),
-            Project("p2", "Website herwerken", "#B5531C", sources = listOf(ClickUpSource("list", "l1", "Sprint", team = "t1"))),
+            Project("p2", "Website herwerken", "#B5531C", slotCal = SLOTS, sources = listOf(ClickUpSource("list", "l1", "Sprint", team = "t1"))),
             Project("p3", "Administratie met een heel lange projectnaam", "#7B1FA2", sources = listOf(NotionSource("db3", "Admin", "Planning", "Deadline"))),
         ),
     )
