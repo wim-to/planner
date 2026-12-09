@@ -48,7 +48,9 @@ object Surfaces {
 
     /**
      * While a timer runs, an ongoing notification with its time on the watch face, as Wear OS does
-     * for a workout. The phone's own timer notification stays on the phone (Android doesn't bridge it).
+     * for a workout: a Live Update on Wear OS 7 (status chip with the time), an Ongoing Activity
+     * before that. The phone's own timer notification stays on the phone (local only), so the watch
+     * never shows it twice.
      */
     private fun timer(app: Context) {
         val manager = NotificationManagerCompat.from(app)
@@ -73,6 +75,8 @@ object Surfaces {
             .setContentTitle(title)
             .setCategory(NotificationCompat.CATEGORY_STOPWATCH)
             .setOngoing(true)
+            // Wear OS 7: a Live Update, with the elapsed time in its status chip (counted by Wear OS).
+            .setRequestPromotedOngoing(true)
             .setSilent(true)
             .setUsesChronometer(true)
             .setWhen(running.start)

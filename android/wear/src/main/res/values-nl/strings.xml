@@ -8,6 +8,7 @@
     <string name="start">Starten</string>
     <string name="complete">Voltooien</string>
     <string name="complete_title">Taak voltooien?</string>
+    <string name="timer_stop_title">Timer stoppen?</string>
     <string name="done_completed">Taak voltooid</string>
     <string name="done_started">Timer gestart</string>
     <string name="done_stopped">Timer gestopt</string>
@@ -60,6 +61,15 @@
     <string name="field_status">Status</string>
     <string name="no_title">(geen titel)</string>
     <string name="kind_slot">Tijdslot</string>
+    <string name="field_calendar">Agenda</string>
+    <string name="invitation">Uitnodiging</string>
+    <string name="response_accepted">Geaccepteerd</string>
+    <string name="response_declined">Afgewezen</string>
+    <string name="response_tentative">Misschien</string>
+    <string name="response_none">Niet beantwoord</string>
+    <string name="availability_free">Beschikbaar</string>
+    <string name="field_description">Beschrijving</string>
+    <string name="guests">Gasten</string>
     <plurals name="tasks_today">
         <item quantity="one">%d taak vandaag</item>
         <item quantity="other">%d taken vandaag</item>

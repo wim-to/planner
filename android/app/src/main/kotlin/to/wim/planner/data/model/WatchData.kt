@@ -123,6 +123,11 @@ object WatchData {
             at = now,
             days = days.map { (day, items) ->
                 WatchDay(day.toString(), items.map { a ->
+                    val e = a.event
+                    val cal = e?.let { ev -> d.calendars.firstOrNull { it.id == ev.calendarId } }
+                    val project = e?.takeIf { !a.slot }?.projectId?.let(settings::project)
+                    val me = e?.selfAttendee
+                    val guests = e?.guests.orEmpty()
                     WatchItem(
                         key = a.key,
                         title = a.title,
@@ -136,6 +141,15 @@ object WatchData {
                         taskIds = a.tasks.map { it.id },
                         noEnd = Planning.noEnd(a.task),
                         call = !a.event?.joinUrl.isNullOrBlank(),
+                        calendar = cal?.name?.takeIf { it.isNotBlank() },
+                        calendarColor = e?.let { settings.cal[it.calendarId]?.color ?: cal?.color },
+                        project = project?.name?.takeIf { it.isNotBlank() },
+                        projectColor = project?.color,
+                        notes = if (a.slot) null else e?.let { notes(it.description) },
+                        free = e?.free == true,
+                        response = me?.let { it.response ?: WatchItem.NEEDS_ACTION },
+                        guests = guests.take(WatchItem.GUESTS_MAX).map { g -> g.name?.takeIf { it.isNotBlank() } ?: g.email },
+                        guestCount = guests.size,
                     )
                 })
             },
@@ -149,6 +163,22 @@ object WatchData {
             lang = lang,
             timeFormat = settings.timeFormat,
         )
+    }
+
+    /**
+     * An event's description for the watch: plain text (Google may store HTML), without empty lines,
+     * at most [WatchItem.NOTES_MAX] characters so the snapshot stays small; null when there is none.
+     */
+    fun notes(description: String): String? {
+        val text = Slots.plainText(description)
+            .replace("&quot;", "\"")
+            .replace("&#39;", "'")
+            .lines()
+            .map { it.replace(Regex("\\s+"), " ").trim() }
+            .filter { it.isNotEmpty() }
+            .joinToString("\n")
+        if (text.isEmpty()) return null
+        return if (text.length <= WatchItem.NOTES_MAX) text else text.take(WatchItem.NOTES_MAX - 1).trimEnd() + "…"
     }
 
     /** The same snapshot apart from when it was built: nothing to send again. */
