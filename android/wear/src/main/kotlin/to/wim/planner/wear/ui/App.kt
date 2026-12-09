@@ -64,7 +64,19 @@ class Phone(private val scope: CoroutineScope, private val context: Context) {
         }
     }
 
-    fun stop(entryId: String) = send(WatchAction(WatchStore.newId(), WatchAction.STOP, target = entryId), R.string.done_stopped)
+    /** The timer [stopping] asks "Timer stoppen?" about, so a touch by accident doesn't stop it (Wim, 2026-12-09). */
+    var stopping by mutableStateOf<String?>(null)
+
+    /** Asks first: from the timer screen (also opened from the Live Update) and from the tile's Stop. */
+    fun stop(entryId: String) {
+        if (!busy) stopping = entryId
+    }
+
+    fun confirmStop() {
+        val id = stopping ?: return
+        stopping = null
+        send(WatchAction(WatchStore.newId(), WatchAction.STOP, target = id), R.string.done_stopped)
+    }
 
     /** Starts at once, or asks "Timer wisselen?" first when a timer runs. */
     fun start(snapshot: WatchSnapshot?, request: StartRequest) {
@@ -182,6 +194,14 @@ fun PlannerWearApp(request: MutableState<MainActivity.Opened?>, notifications: N
             },
             confirmButton = { AlertDialogDefaults.ConfirmButton(onClick = { phone.confirmSwitch() }) },
             dismissButton = { AlertDialogDefaults.DismissButton(onClick = { phone.switching = null }) },
+        )
+        AlertDialog(
+            visible = phone.stopping != null,
+            onDismissRequest = { phone.stopping = null },
+            title = { Text(stringResource(R.string.timer_stop_title)) },
+            text = { Text(snapshot?.running?.title.orEmpty()) },
+            confirmButton = { AlertDialogDefaults.ConfirmButton(onClick = { phone.confirmStop() }) },
+            dismissButton = { AlertDialogDefaults.DismissButton(onClick = { phone.stopping = null }) },
         )
         AlertDialog(
             visible = phone.completing != null,

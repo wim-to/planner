@@ -1197,7 +1197,8 @@ running entries as stopped (Toggl stops them itself).
   late tasks, then recent entries). Tiles Timer, Volgende afspraak and Taken vandaag;
   complications timer, next appointment, today's task count and the five day and date complications Wear OS itself offers, under the same names (Wim, 2026-12-07): Date ("DO" over "24"; long, the weekday and date written out, kept from #169), Day of week ("DO"), Day and date ("DO" over "24 MEI"), Day and month ("MEI" over "24") and Time and date ("24 MEI" over the time in the watch's 12 or 24 hour clock), as Wim's screenshots of Wear OS's own show them; in capitals, each with Wear OS's own icon above it (an empty calendar page, a clock for Time and date) in the slot and in the picker; a tap opens the calendar; drawn by the watch face from its own clock so they turn at midnight; the running timer on the watch
   face (a Live Update with the time in its status chip on Wear OS 7, an Ongoing Activity on older
-  Wear OS). The phone's reminders show on the watch as the watch app's own notifications: a tap opens
+  Wear OS); a tap opens the timer screen. Stop asks "Timer stoppen?" first, on the timer screen and
+  from the tile, so a touch by accident doesn't stop it (Wim, 2026-12-09). The phone's reminders show on the watch as the watch app's own notifications: a tap opens
   the appointment or task in the watch app (Wim, 2026-12-07); swiping one away clears it on both. Ticking off asks for confirmation, as everywhere (Wim, 2026-12-06). The watch only shows
   what Planner on the phone sends and asks the phone to make changes; it has no sign-in and no
   network of its own. Dark only, Planner's blue, Material 3 Expressive for Wear OS (round screens).

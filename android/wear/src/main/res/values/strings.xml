@@ -10,6 +10,7 @@
     <string name="start">Start</string>
     <string name="complete">Complete</string>
     <string name="complete_title">Complete task?</string>
+    <string name="timer_stop_title">Stop timer?</string>
     <string name="done_completed">Task completed</string>
     <string name="done_started">Timer started</string>
     <string name="done_stopped">Timer stopped</string>

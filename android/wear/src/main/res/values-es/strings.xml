@@ -8,6 +8,7 @@
     <string name="start">Iniciar</string>
     <string name="complete">Completar</string>
     <string name="complete_title">¿Completar tarea?</string>
+    <string name="timer_stop_title">¿Detener el temporizador?</string>
     <string name="done_completed">Tarea completada</string>
     <string name="done_started">Temporizador iniciado</string>
     <string name="done_stopped">Temporizador detenido</string>

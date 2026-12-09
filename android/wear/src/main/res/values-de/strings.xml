@@ -8,6 +8,7 @@
     <string name="start">Starten</string>
     <string name="complete">Erledigen</string>
     <string name="complete_title">Aufgabe erledigen?</string>
+    <string name="timer_stop_title">Timer stoppen?</string>
     <string name="done_completed">Aufgabe erledigt</string>
     <string name="done_started">Timer gestartet</string>
     <string name="done_stopped">Timer gestoppt</string>

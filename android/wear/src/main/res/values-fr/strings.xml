@@ -8,6 +8,7 @@
     <string name="start">Démarrer</string>
     <string name="complete">Terminer</string>
     <string name="complete_title">Terminer la tâche ?</string>
+    <string name="timer_stop_title">Arrêter le minuteur ?</string>
     <string name="done_completed">Tâche terminée</string>
     <string name="done_started">Minuteur démarré</string>
     <string name="done_stopped">Minuteur arrêté</string>
