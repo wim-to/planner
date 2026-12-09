@@ -6,6 +6,7 @@ import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CalendarToday
@@ -121,7 +122,7 @@ private const val EXTRA_REMOTE_INPUTS = "android.support.wearable.input.extra.RE
 
 /** A form row as the phone's settings rows: what it is, and under it its current value. */
 @Composable
-private fun TransformingLazyColumnItemScope.FieldRow(icon: @Composable () -> Unit, label: String, value: String?, onClick: () -> Unit) {
+private fun TransformingLazyColumnItemScope.FieldRow(icon: @Composable BoxScope.() -> Unit, label: String, value: String?, onClick: () -> Unit) {
     Button(
         onClick = onClick,
         modifier = fit(),
@@ -239,7 +240,7 @@ fun NewTaskScreen(snapshot: WatchSnapshot?, draft: Draft, phone: Phone, open: (S
 
 /** One choice in a picker: the chosen one filled and with a check, the others tonal. */
 @Composable
-private fun TransformingLazyColumnItemScope.Choice(label: String, chosen: Boolean, secondary: String? = null, icon: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
+private fun TransformingLazyColumnItemScope.Choice(label: String, chosen: Boolean, secondary: String? = null, icon: (@Composable BoxScope.() -> Unit)? = null, onClick: () -> Unit) {
     Button(
         onClick = onClick,
         modifier = fit(),
@@ -251,9 +252,9 @@ private fun TransformingLazyColumnItemScope.Choice(label: String, chosen: Boolea
     )
 }
 
-private fun checkIcon(chosen: Boolean): (@Composable () -> Unit)? = if (chosen) CheckIcon else null
+private fun checkIcon(chosen: Boolean): (@Composable BoxScope.() -> Unit)? = if (chosen) CheckIcon else null
 
-private val CheckIcon: @Composable () -> Unit = { RowIcon(Icons.Outlined.Check) }
+private val CheckIcon: @Composable BoxScope.() -> Unit = { RowIcon(Icons.Outlined.Check) }
 
 /** The day: today and the next two weeks; for a task also no date at all. */
 @Composable
