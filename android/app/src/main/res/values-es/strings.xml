@@ -321,6 +321,11 @@
     <string name="notice_read_only_planning">Cambia esta planificación en el servicio de la tarea.</string>
     <string name="field_notes">Notas</string>
     <string name="action_complete">Completar</string>
+    <string name="action_snooze">Posponer 15 min</string>
+    <string name="action_route">Ruta</string>
+    <string name="action_plan">Planificar</string>
+    <string name="notify_action_failed">No se pudo. Inténtalo de nuevo.</string>
+    <string name="notify_start_in_app">Abre la tarea para iniciar su temporizador.</string>
     <string name="notice_task_completed">Tarea completada</string>
     <string name="task_delete_title">¿Eliminar tarea?</string>
     <string name="task_complete_title">¿Completar tarea?</string>

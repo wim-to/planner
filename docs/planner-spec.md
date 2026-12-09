@@ -1057,6 +1057,16 @@ running entries as stopped (Toggl stops them itself).
     app closed; failed stop → failed state with retry. Improvement over Time Tracker: a reminder
     "Timer loopt al <n> uur" after 8 hours (setting "Melding als een timer langer loopt dan" on
     Windows and the website, "Herinnering na" on Android: Uit / 4 / 8 / 10 uur).
+  - **Quick actions** (Android, Wim 2026-12-09; `QuickActions`): a reminder carries at most three
+    buttons. Afspraak: Deelnemen (video link), Route (location), Snooze 15 min; Verjaardag: Snooze
+    15 min; Taak at its planning: Timer starten (project with time tracking), Voltooien, Morgen;
+    deadline or overdue: Voltooien, Morgen, Inplannen (opens the task); Timer loopt al n uur:
+    Stoppen. Voltooien first turns the notification into "Taak voltooien?" (Annuleren /
+    Voltooien). Morgen plans the task tomorrow: a timed planning keeps its time and length, else
+    the whole day. After Voltooien or Morgen the notification says what was done with Ongedaan
+    maken for 10 s; a change that fails brings the reminder back with why. Timer starten stops a
+    running timer first, as ▶ does; one that needs a description or field says to open the task.
+    Windows and the website have no buttons (see `docs/decisions.md`).
     When the project requires a linked task ("Verplicht" next to Relatie naar taak), a timer
     only starts with one: Starten on the new-timer form waits for a task, and a start without one
     (▶ on an entry without a task) says "Dit project vraagt een gekoppelde taak." Saving time with an end on

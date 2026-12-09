@@ -318,6 +318,11 @@
     <string name="notice_read_only_planning">Deze planning wijzig je in de dienst van de taak.</string>
     <string name="field_notes">Notities</string>
     <string name="action_complete">Voltooien</string>
+    <string name="action_snooze">Snooze 15 min</string>
+    <string name="action_route">Route</string>
+    <string name="action_plan">Inplannen</string>
+    <string name="notify_action_failed">Dat lukte niet. Probeer het opnieuw.</string>
+    <string name="notify_start_in_app">Open de taak om de timer te starten.</string>
     <string name="notice_task_completed">Taak voltooid</string>
     <string name="task_delete_title">Taak verwijderen?</string>
     <string name="task_complete_title">Taak voltooien?</string>

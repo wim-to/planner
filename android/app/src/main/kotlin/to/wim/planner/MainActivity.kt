@@ -111,6 +111,8 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+        // Inplannen on a reminder: the reminder goes once the task is open.
+        intent.getIntExtra(Notifications.EXTRA_CANCEL, 0).takeIf { it != 0 }?.let { androidx.core.app.NotificationManagerCompat.from(this).cancel(it) }
         vm.open(intent.getStringExtra(Notifications.EXTRA_OPEN))
     }
 

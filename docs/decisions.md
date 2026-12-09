@@ -2148,3 +2148,25 @@ Which calendars count can't be guessed for a holiday calendar subscribed from an
 birthdays calendars. It is a new optional key `compact` on `cal.<id>` in the synced settings,
 written only where it differs from the default (as `notify: false`); apps that don't know it
 ignore it.
+## 2026-12-09: quick actions on the phone's notifications (Wim: "Breng alle mogelijke snelle acties voor meldingen in kaart en implementeer ze")
+
+Every reminder on Android gets the buttons that fit it (at most three, Android's limit;
+`data/model/QuickActions.kt`, `notify/QuickActionReceiver.kt`):
+
+- Afspraak: Deelnemen (video call link), Route (location, Google Maps directions), Snooze 15 min
+  (Wim: 15 minutes). Verjaardag: Snooze 15 min.
+- Taak at its planning: Timer starten (project with time tracking), Voltooien, Morgen; at its
+  deadline or when overdue: Voltooien, Morgen, Inplannen (opens the task).
+- Timer loopt al n uur: Stoppen. The running timer keeps its own Stop; Planner has no pause.
+
+Voltooien keeps the confirmation of spec 4.4: the notification turns into "Taak voltooien?" with
+Annuleren / Voltooien. A finished Voltooien or Morgen shows what it did with Ongedaan maken for 10
+seconds (a notification needs a little longer than a 6-second snackbar to be read and tapped). The
+undo lives in memory only, which is enough for a button that lasts seconds.
+
+No invitation notification (Wim: "Nee das niet nodig"). Not on Windows and the website: Electron
+shows notification buttons only on macOS (Windows would need a custom toast and an app protocol
+to receive them), and the website's notifications only exist while the page is open. Not in the
+watch app's own reminders either: Wim wants the watch polished above all, and the watch already
+has Voltooien and Timer starten on its task screen; where Android copies the phone's reminder to
+the watch, the buttons come along.
