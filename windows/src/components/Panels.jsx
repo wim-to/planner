@@ -59,6 +59,7 @@ import {
     fmtTime,
     useBusy,
     useDuration,
+    useLeaveGuard,
     useLocale,
     useMedia,
     useT,
@@ -137,6 +138,7 @@ import { mergeGuestLists } from "../lib/contacts.js";
 import { calendarAcct, calendarsByAccount } from "../lib/calendars.js";
 import { togglEditProblem } from "../lib/toggl.js";
 import { mergeClean, rangeProblem } from "../lib/formState.js";
+import { taskRevert } from "../lib/undoEdits.js";
 import {
     fieldsOf as whenFields,
     planChange,
@@ -596,6 +598,10 @@ function EventPanel({ calId, id, onClose }) {
         setForm((f) => ({ ...f, ...patch }));
     };
     const googleAccounts = useStore((s) => s.accounts.list?.google || NO_ACCOUNTS);
+    // Unsaved changes: closing by hand asks "Wijzigingen weggooien?" first.
+    const unsaved = useRef(false);
+    unsaved.current = false;
+    useLeaveGuard(() => unsaved.current);
     if (!ev || !form)
         return (
             <SidePanel title={t("event.title")} onClose={onClose}>
@@ -700,6 +706,7 @@ function EventPanel({ calId, id, onClose }) {
     const slotRenamed = isSlot && form.project !== (projectName || "");
     // Opslaan is greyed out until something here differs from the event.
     const changed = hasChanges(ev, collectChanges()) || slotRenamed;
+    unsaved.current = changed;
     const saveNow = async () => {
         if (problem) return;
         const saved = await saveEvent(ev, collectChanges());
@@ -733,6 +740,7 @@ function EventPanel({ calId, id, onClose }) {
                 cancel: true,
             });
             if (!ok || !(await respond(ev, response))) return;
+            useStore.getState().toast(t("rsvp.sent"));
             if (changed) await saveNow();
         });
     const kind = status
@@ -1194,6 +1202,10 @@ function TaskPanel({ taskKey, onClose }) {
                 keys.set(pageKey(r.id), task.acct || "0");
         useStore.getState().loadPageTitles(keys);
     }, [relProps, task]);
+    // Unsaved changes: closing by hand asks "Wijzigingen weggooien?" first.
+    const unsaved = useRef(false);
+    unsaved.current = false;
+    useLeaveGuard(() => unsaved.current);
     if (!task || !draft)
         return (
             <SidePanel title={t("task.panel")} onClose={onClose}>
@@ -1318,14 +1330,27 @@ function TaskPanel({ taskKey, onClose }) {
         Object.keys(changes).length > 0 ||
         planned.kind !== "none" ||
         (draft.leaveMeeting && !!meetingLink);
+    unsaved.current = changed;
     const save = (e) => {
         if (e) e.preventDefault();
         return run(async () => {
             if (!changed || whenPlan.kind === "invalid") return;
             const st = useStore.getState();
+            // "Ongedaan maken" puts every saved field back as it was (lib/undoEdits.js).
+            const undo = taskRevert(changes, {
+                title: saved.title,
+                notes: saved.notes,
+                status: saved.status,
+                deadline: deadlineTime
+                    ? deadlineValue(saved.dlDay, saved.dlDay ? saved.dlTime : "")
+                    : saved.dlDay || null,
+                props: changes.props
+                    ? changedProperties(propDefs, propValues, savedProps)
+                    : null,
+            });
             if (
                 Object.keys(changes).length &&
-                !(await updateTask(task, changes))
+                !(await updateTask(task, { ...changes, undo }))
             )
                 return;
             if (draft.leaveMeeting && meetingLink) st.unlinkMeeting(task.key);
@@ -2311,6 +2336,13 @@ function NewPanel({
             kind === "task" &&
             taskTargets(s.settings.projects, s.accounts).length === 0,
     );
+    // Something typed or chosen: closing by hand asks "Wijzigingen weggooien?" first.
+    const [firstText] = useState(text);
+    const typed = useRef(false);
+    const formDirty = useRef(false);
+    useLeaveGuard(
+        () => text.trim() !== firstText.trim() || typed.current || formDirty.current,
+    );
     return (
         <SidePanel
             title={t("new.title")}
@@ -2318,6 +2350,13 @@ function NewPanel({
             autoFocus
             closeLabel={noTaskTarget ? null : t("common.cancel")}
         >
+            {/* Only listens for typing: it adds no box of its own (the panel's layout stays). */}
+            <div
+                style={{ display: "contents" }}
+                onInputCapture={() => {
+                    typed.current = true;
+                }}
+            >
             <Segmented
                 label={t("new.kind")}
                 value={kind}
@@ -2357,9 +2396,11 @@ function NewPanel({
                     prefill={prefill}
                     title={text}
                     onTitle={setText}
+                    dirtyRef={formDirty}
                     onClose={onClose}
                 />
             )}
+            </div>
         </SidePanel>
     );
 }
@@ -2377,6 +2418,7 @@ function TimeForm({
     prefill,
     title,
     onTitle: setTitle,
+    dirtyRef = null,
     onClose,
 }) {
     const t = useT();
@@ -2387,6 +2429,8 @@ function TimeForm({
         createSlot,
         askInvite,
         ownAddresses,
+        addToSlot,
+        openPanel,
         toast,
     } = useStore.getState();
     const writable = calendars.filter((c) => c.writable);
@@ -2449,6 +2493,22 @@ function TimeForm({
     // Busy or free: until chosen it follows Hele dag, a whole day free as in Google Calendar (Wim, 2026-12-09).
     const [chosenTransparency, setTransparency] = useState(null);
     const transparency = chosenTransparency || newEventTransparency(when.allDay);
+    // A new time slot's tasks, as the phone's (each picked task joins the slot once it is made).
+    const [slotTasks, setSlotTasks] = useState([]);
+    const [firstWhen] = useState(when);
+    if (dirtyRef)
+        dirtyRef.current =
+            when !== firstWhen ||
+            guests.length > 0 ||
+            location !== ((prefill && prefill.location) || "") ||
+            description !== (prefill ? prefill.description : "") ||
+            !!style.projectId ||
+            !!style.color ||
+            type !== "default" ||
+            chosenTransparency !== null ||
+            (kind === "slot" && slotTasks.length > 0);
+    const slotProjectId =
+        (settings.projects.find((p) => p.name === projectName) || {}).id || null;
     const problem = rangeProblem(when);
     const submit = (e) => {
         e.preventDefault();
@@ -2488,12 +2548,23 @@ function TimeForm({
                 },
             });
         }
-        if (kind === "slot")
+        if (kind === "slot") {
             made = await createSlot({
                 start: when.start,
                 end: when.end,
                 projectName,
             });
+            // The picked tasks join it in their order, as a task dropped into a slot does.
+            if (made)
+                for (const [i, x] of slotTasks.entries()) {
+                    const st = useStore.getState();
+                    await addToSlot(
+                        st.findTask(x.key) || x,
+                        st.currentEvent(made) || made,
+                        i,
+                    );
+                }
+        }
         // Made: the form closes and a toast confirms it (as a new task does). A failure keeps the form open.
         if (!made) return;
         onClose();
@@ -2605,16 +2676,42 @@ function TimeForm({
             {kind === "event" && !status && (
                 <LocationInput value={location} onChange={setLocation} />
             )}
-            {kind === "event" && prefill && (
-                <>
-                    <Field icon={FIELD_ICON.description} label={t("event.description")}>
-                        <LinkTextArea
-                            rows={4}
-                            value={description}
-                            onChange={setDescription}
+            {kind === "event" && (
+                <Field icon={FIELD_ICON.description} label={t("event.description")}>
+                    <LinkTextArea
+                        rows={4}
+                        value={description}
+                        onChange={setDescription}
+                    />
+                </Field>
+            )}
+            {kind === "slot" && (
+                <LinkedSection
+                    title={t("slot.tasks")}
+                    add={
+                        <TaskPicker
+                            exclude={slotTasks.map((x) => x.key)}
+                            projectId={slotProjectId}
+                            onPick={(task) =>
+                                task && setSlotTasks((list) => [...list, task])
+                            }
+                            label={t("slot.add")}
                         />
-                    </Field>
-                </>
+                    }
+                >
+                    <LinkedTasks
+                        items={slotTasks.map((x) => ({
+                            key: x.key,
+                            title: x.title,
+                            task: x,
+                        }))}
+                        onOpen={(it) => openPanel({ type: "task", key: it.key })}
+                        onReorder={(list) => setSlotTasks(list.map((it) => it.task))}
+                        onRemove={(it) =>
+                            setSlotTasks((list) => list.filter((x) => x.key !== it.key))
+                        }
+                    />
+                </LinkedSection>
             )}
             <PanelActions>
                 <button

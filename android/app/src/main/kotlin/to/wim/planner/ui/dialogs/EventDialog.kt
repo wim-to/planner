@@ -343,7 +343,18 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
         saving = saving,
         onDismiss = onDismiss,
         onConfirm = ::save,
-        onDelete = if (existing != null && canEdit) ({ confirmDelete = true }) else null,
+        onDelete = if (existing != null && canEdit) {
+            {
+                // A repeating event: the "this / following / all" question is the confirmation (as on the PC).
+                if (existing.recurringEventId != null) {
+                    withChoices(false, false) { notify, scope -> vm.deleteEvent(existing, notify, scope) { ok -> if (ok) onDismiss() } }
+                } else {
+                    confirmDelete = true
+                }
+            }
+        } else {
+            null
+        },
         actions = {
             existing?.htmlLink?.let { link ->
                 IconButton(onClick = { context.openWeb(link) }) { Icon(Icons.AutoMirrored.Outlined.OpenInNew, stringResource(R.string.open_in_google)) }
@@ -677,6 +688,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
                 withChoices(false, false) { notify, scope -> vm.deleteEvent(existing, notify, scope) { ok -> if (ok) onDismiss() } }
             },
             onDismiss = { confirmDelete = false },
+            destructive = true,
         )
     }
 }

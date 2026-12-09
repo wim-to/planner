@@ -2,6 +2,9 @@
 export default {
   'common.cancel': 'Annuler',
   'common.close': 'Fermer',
+  'discard.title': 'Abandonner les modifications ?',
+  'discard.confirm': 'Abandonner',
+  'discard.keep': 'Continuer la modification',
   'common.done': 'OK',
   'common.delete': 'Supprimer',
   'common.save': 'Enregistrer',
@@ -167,9 +170,13 @@ export default {
   'rsvp.sendTitle': 'Envoyer votre réponse ?',
   'rsvp.sendBody': 'Google envoie un e-mail à l’organisateur indiquant que vous avez répondu « {answer} ».',
   'rsvp.send': 'Envoyer',
+  'rsvp.sent': 'Réponse envoyée',
 
+  'undo.eventSaved': 'Événement enregistré',
+  'undo.taskSaved': 'Tâche enregistrée',
+  'undo.entrySaved': 'Saisie de temps enregistrée',
   'undo.moved': 'Déplacé',
-  'undo.deleted': 'Supprimé',
+  'undo.deleted': 'Événement supprimé',
   'undo.planned': 'Planifié',
   'undo.unplanned': 'Retiré du planning',
   'undo.status': 'Statut modifié',
@@ -657,6 +664,8 @@ export default {
   'onboarding.projectBody': 'Un projet regroupe des sources de tâches et reçoit une couleur dans l’agenda.',
 
   'common.retry': 'Réessayer',
+  'timer.stopped': 'Minuteur arrêté',
+  'timer.entryDeleted': 'Saisie de temps supprimée',
   'timer.stoppedElsewhere': 'Le minuteur a été arrêté sur un autre appareil.',
   'timer.stopFailed': 'Minuteur non arrêté : {error}',
   'timer.pageGoneTitle': 'Page introuvable dans Notion',

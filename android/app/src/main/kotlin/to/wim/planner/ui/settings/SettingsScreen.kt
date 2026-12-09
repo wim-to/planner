@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.CalendarViewWeek
 import androidx.compose.material.icons.outlined.SmartToy
 import to.wim.planner.data.model.ClaudeConnector
 import android.app.Activity
@@ -144,6 +145,7 @@ import to.wim.planner.ui.components.SectionTitle
 import to.wim.planner.ui.components.SettingRow
 import to.wim.planner.ui.components.SwitchRow
 import to.wim.planner.ui.components.hexColor
+import to.wim.planner.viewmodel.CalView
 import to.wim.planner.viewmodel.PlannerViewModel
 import java.util.UUID
 
@@ -167,10 +169,24 @@ fun SettingsScreen(
         runCatching { context.contentResolver.openOutputStream(uri)?.use { it.write(vm.repo.exportSettings().toByteArray()) } }
             .onFailure { vm.emit(Notice.WriteFailed(null, false, it.message)) }
     }
+    var importing by remember { mutableStateOf<String?>(null) }
     val import = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri ?: return@rememberLauncherForActivityResult
         val text = runCatching { context.contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() } }.getOrNull()
-        vm.emit(if (text != null && vm.repo.importSettings(text)) Notice.SettingsImported else Notice.ImportFailed)
+        // Importing replaces every setting on every device: asked first, as on the PC.
+        if (text == null) vm.emit(Notice.ImportFailed) else importing = text
+    }
+    importing?.let { text ->
+        ConfirmDialog(
+            title = stringResource(R.string.import_confirm_title),
+            text = stringResource(R.string.import_confirm_body),
+            confirm = stringResource(R.string.action_import),
+            onConfirm = {
+                importing = null
+                vm.emit(if (vm.repo.importSettings(text)) Notice.SettingsImported else Notice.ImportFailed)
+            },
+            onDismiss = { importing = null },
+        )
     }
 
     var page by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
@@ -516,6 +532,21 @@ private fun DisplayPage(vm: PlannerViewModel, settings: PlannerSettings, dynamic
             icon = Icons.Outlined.DateRange,
             selected = settings.weekStart,
         )
+        // The view a new device or a fresh install opens in (synced, as the PC's "Standaardweergave");
+        // choosing it here also shows it now. The view picked in the calendar stays this device's own.
+        val viewLabel: @Composable (String) -> String = { v -> stringResource(viewName(v)) }
+        ChoiceRow(
+            title = stringResource(R.string.default_view),
+            value = viewLabel(settings.view),
+            options = SettingsCodec.VIEWS,
+            optionLabel = viewLabel,
+            onChoose = { v ->
+                vm.updateSettings { it.copy(view = v) }
+                vm.setView(CalView.of(v))
+            },
+            icon = Icons.Outlined.CalendarViewWeek,
+            selected = settings.view,
+        )
         // The grid always shows the whole day; this is the hour it opens at (an hour before now on
         // today). The end hour stays in the synced settings for the PC, which fits its rows to it.
         ChoiceRow(
@@ -602,6 +633,16 @@ fun newProject(settings: PlannerSettings) = Project(
     name = "",
     color = SettingsCodec.nextProjectColor(settings.projects.size),
 )
+
+
+/** The name of a calendar view, as in the view menu. */
+private fun viewName(v: String): Int = when (v) {
+    "day" -> R.string.view_day
+    "3day" -> R.string.view_3day
+    "month" -> R.string.view_month
+    "schedule" -> R.string.view_schedule
+    else -> R.string.view_week
+}
 
 private fun themeLabel(t: String) = when (t) {
     "light" -> R.string.theme_light
@@ -939,6 +980,7 @@ private fun AccountsSection(
                 vm.disconnect(Service.GOOGLE, Accounts.MAIN)
             },
             onDismiss = { signOut = false },
+            destructive = true,
         )
     }
     if (addToggl) TogglKeySheet(vm, onDismiss = { addToggl = false })

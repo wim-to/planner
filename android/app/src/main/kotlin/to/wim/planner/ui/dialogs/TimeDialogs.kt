@@ -404,7 +404,7 @@ fun DeleteEntryConfirm(entry: TimeEntry, onConfirm: () -> Unit, onDismiss: () ->
             onDismiss = onDismiss,
             destructive = true,
         )
-        TimeTracking.DeleteConfirm.DELETE_ENTRY -> ConfirmDialog(stringResource(R.string.delete_entry_title), entry.description, stringResource(R.string.action_delete), onConfirm = onConfirm, onDismiss = onDismiss)
+        TimeTracking.DeleteConfirm.DELETE_ENTRY -> ConfirmDialog(stringResource(R.string.delete_entry_title), entry.description, stringResource(R.string.action_delete), onConfirm = onConfirm, onDismiss = onDismiss, destructive = true)
     }
 }
 

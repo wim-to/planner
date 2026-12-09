@@ -205,6 +205,9 @@
     <string name="notice_task_saved">Tarea guardada</string>
     <string name="notice_time_not_set_up">El registro de tiempo no está configurado para este proyecto.</string>
     <string name="notice_timer_saved">Registro de tiempo guardado</string>
+    <string name="notice_entry_deleted">Registro de tiempo eliminado</string>
+    <string name="import_confirm_title">¿Sustituir los ajustes?</string>
+    <string name="import_confirm_body">Todos los ajustes actuales se sustituyen por los del archivo, en todos tus dispositivos.</string>
     <string name="notice_timer_stopped">Temporizador detenido</string>
     <string name="notice_unplanned">%1$s vuelve a estar en Tareas</string>
     <string name="notice_write_failed">No se pudo guardar en %1$s.</string>
@@ -303,6 +306,7 @@
     <string name="language">Idioma</string>
     <string name="language_system">Sistema</string>
     <string name="week_start">La semana empieza el</string>
+    <string name="default_view">Vista predeterminada</string>
     <string name="hours_from">El día empieza a las</string>
     <string name="place_google">Google Calendar</string>
     <string name="place_notion">Notion</string>

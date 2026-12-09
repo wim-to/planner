@@ -112,6 +112,7 @@ import to.wim.planner.data.model.ExtraFields
 import to.wim.planner.data.model.AllDayZone
 import to.wim.planner.data.model.TimeConfig
 import to.wim.planner.data.model.TimeEntry
+import to.wim.planner.data.model.UndoEdits
 import to.wim.planner.data.model.TimeFields
 import to.wim.planner.data.model.TimeTracking
 import to.wim.planner.data.model.TimePeriods
@@ -1712,8 +1713,10 @@ class PlannerRepository(
         slotProjectId: String? = null,
         slotTasks: List<Task>? = null,
         scope: SeriesScope = SeriesScope.THIS,
+        quiet: Boolean = false,
     ): Boolean {
         val z = zone()
+        val before = _state.value.membership.members[e.key].orEmpty()
         // Only what the dialog changed: a change made elsewhere since loading stays.
         val fields = GoogleCalendarClient.changedFields(e, draft, z)
         // The event's project and own colour live on the Google event ([EventStyle]).
@@ -1748,7 +1751,21 @@ class PlannerRepository(
                 val p = Planning.planOf(t, z)
                 if (p == null || p.start != draft.start || p.end != draft.end) planTask(t, Plan(draft.start, draft.end, false), keepHosts = true, quiet = true)
             }
-            _notices.emit(Notice.EventSaved)
+            if (!quiet) {
+                // Undo writes the old values back, for one event (not a series) whose guest list stayed.
+                val back = if (series == null || scope == SeriesScope.THIS) UndoEdits.eventDraft(e, draft) else null
+                val undo: (suspend () -> Unit)? = if (back == null) {
+                    null
+                } else {
+                    {
+                        val now = _state.value.data.events.firstOrNull { it.key == e.key } ?: e
+                        val oldProject = if (slotTasks != null) Slots.parse(e.description, e.title, _settings.value).projectId else null
+                        updateEvent(now, back, notify, oldProject, before.takeIf { slotTasks != null }, quiet = true)
+                        Unit
+                    }
+                }
+                _notices.emit(Notice.EventSaved(undo))
+            }
             true
         } catch (ex: Exception) {
             report(ex, Service.GOOGLE)
@@ -1821,7 +1838,7 @@ class PlannerRepository(
                     statusType = e.eventType.takeIf { StatusEvents.isStatus(e) },
                     status = StatusEvents.Settings(e.autoDecline, e.declineMessage, e.place ?: StatusEvents.HOME, e.placeLabel),
                 )
-                createEvent(e.calendarId, draft, created = Notice.EventSaved)
+                createEvent(e.calendarId, draft, created = Notice.EventSaved())
             }
         } else {
             null
@@ -2463,7 +2480,18 @@ class PlannerRepository(
                 // The stopped entry is the newest in Recent at once.
                 _state.update { st -> st.copy(data = st.data.copy(recent = TimeTracking.mergeRecent(listOf(listOf(updated), st.data.recent)))) }
             }
-            if (!quiet) _notices.emit(if (stopping) Notice.TimerStopped else Notice.TimerSaved)
+            if (!quiet) {
+                // A running timer's edit and a stop get no undo (the timer goes on or is stopped).
+                val undo: (suspend () -> Unit)? = if (stopping || entry.running || end == null) {
+                    null
+                } else {
+                    {
+                        saveEntry(entry, entry.start, entry.end, entry.description, if (opdrachtId != null) entry.opdrachtIds.firstOrNull() ?: "" else null, quiet = true, extraValues = extraValues?.keys?.associateWith { entry.extraValues[it] ?: "" })
+                        Unit
+                    }
+                }
+                _notices.emit(if (stopping) Notice.TimerStopped else Notice.TimerSaved(undo))
+            }
             true
         } catch (e: Exception) {
             replaceEntries { list -> list.map { if (it.id == entry.id) entry else it } }
@@ -2513,6 +2541,7 @@ class PlannerRepository(
         notion.account(_settings.value.project(entry.projectId)?.time?.acct).archivePage(entry.id)
         replaceEntries { list -> list.filter { it.id != entry.id } }
         _state.update { st -> st.copy(data = st.data.copy(recent = st.data.recent.filter { it.id != entry.id })) }
+        _notices.emit(Notice.EntryDeleted)
         true
     } catch (e: Exception) {
         report(e, Service.NOTION)
@@ -2623,7 +2652,7 @@ class PlannerRepository(
      * Saves an edit of a Toggl entry (description, Toggl project, start and, when stopped, end).
      * Toggl's answer replaces the entry in the shown list: nothing is loaded again.
      */
-    suspend fun saveTogglEntry(entry: TimeEntry, edit: TogglEdit): Boolean {
+    suspend fun saveTogglEntry(entry: TimeEntry, edit: TogglEdit, quiet: Boolean = false): Boolean {
         val id = Toggl.togglId(entry.id) ?: return false
         val workspace = entry.togglWorkspaceId ?: return false
         val acct = entry.togglAcct ?: Accounts.FIRST
@@ -2634,7 +2663,16 @@ class PlannerRepository(
                 val d = st.data.copy(togglRaw = Toggl.replace(st.data.togglRaw, updated))
                 st.copy(data = d, toggl = togglOf(d))
             }
-            _notices.emit(Notice.TimerSaved)
+            if (!quiet) {
+                val undo: (suspend () -> Unit)? = if (entry.running) null else {
+                    {
+                        val now = _state.value.toggl.firstOrNull { it.id == entry.id } ?: entry
+                        saveTogglEntry(now, UndoEdits.togglEdit(entry), quiet = true)
+                        Unit
+                    }
+                }
+                _notices.emit(Notice.TimerSaved(undo))
+            }
             true
         } catch (e: Exception) {
             report(e, Service.TOGGL)
@@ -2684,6 +2722,7 @@ class PlannerRepository(
                 val d = st.data.copy(togglRaw = list)
                 st.copy(data = d, toggl = togglOf(d))
             }
+            _notices.emit(Notice.TimerStopped)
             entry.copy(running = false, end = maxOf(entry.start, end))
         } catch (e: Exception) {
             report(e, Service.TOGGL)
@@ -2701,6 +2740,7 @@ class PlannerRepository(
                 val d = st.data.copy(togglRaw = Toggl.remove(st.data.togglRaw, id))
                 st.copy(data = d, toggl = togglOf(d))
             }
+            _notices.emit(Notice.EntryDeleted)
             true
         } catch (e: Exception) {
             if ((e as? ApiException)?.notFound == true) {

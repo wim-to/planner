@@ -205,6 +205,9 @@
     <string name="notice_task_saved">Aufgabe gespeichert</string>
     <string name="notice_time_not_set_up">Für dieses Projekt ist keine Zeiterfassung eingerichtet.</string>
     <string name="notice_timer_saved">Zeiteintrag gespeichert</string>
+    <string name="notice_entry_deleted">Zeiteintrag gelöscht</string>
+    <string name="import_confirm_title">Einstellungen ersetzen?</string>
+    <string name="import_confirm_body">Alle aktuellen Einstellungen werden auf allen deinen Geräten durch die aus der Datei ersetzt.</string>
     <string name="notice_timer_stopped">Timer gestoppt</string>
     <string name="notice_unplanned">%1$s ist wieder in den Aufgaben</string>
     <string name="notice_write_failed">Speichern in %1$s hat nicht geklappt.</string>
@@ -300,6 +303,7 @@
     <string name="language">Sprache</string>
     <string name="language_system">System</string>
     <string name="week_start">Woche beginnt am</string>
+    <string name="default_view">Standardansicht</string>
     <string name="hours_from">Tag beginnt um</string>
     <string name="place_google">Google Kalender</string>
     <string name="place_notion">Notion</string>

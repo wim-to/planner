@@ -440,8 +440,10 @@ export function SidePanel({
     const [opener] = useState(() =>
         typeof document === "undefined" ? null : document.activeElement,
     );
+    // Closed by hand (the cross, Escape): a form with unsaved changes asks first (lib/leaveGuard.js).
+    const closeByHand = () => useStore.getState().leavePanel(onClose);
     // Inside a page of the panel (Settings), Escape and the arrow go back to its list first.
-    useLayer(onBack || onClose);
+    useLayer(onBack || closeByHand);
     const paged = !!onBack;
     const wasPaged = useRef(paged);
     useEffect(() => {
@@ -492,7 +494,7 @@ export function SidePanel({
                 <h2 className="ellipsis">{title}</h2>
                 <IconButton
                     label={closeLabel || t("common.close")}
-                    onClick={onClose}
+                    onClick={closeByHand}
                 >
                     <Dismiss20Regular />
                 </IconButton>
@@ -503,6 +505,16 @@ export function SidePanel({
             <div className="panel-foot" ref={setFoot} />
         </aside>
     );
+}
+
+/**
+ * Registers the open panel's "unsaved changes" check (`isDirty`, read when the panel is left): its
+ * cross, Escape or another panel then asks "Wijzigingen weggooien?" first (lib/leaveGuard.js).
+ */
+export function useLeaveGuard(isDirty) {
+    const ref = useRef(isDirty);
+    ref.current = isDirty;
+    useEffect(() => useStore.getState().setLeaveGuard(() => ref.current()), []);
 }
 
 /**
@@ -782,7 +794,9 @@ export function Confirm() {
                         className="btn subtle"
                         onClick={() => answer(null)}
                     >
-                        {t("common.cancel")}
+                        {typeof confirm.cancel === "string"
+                            ? confirm.cancel
+                            : t("common.cancel")}
                     </button>
                 )}
                 {[...confirm.options].reverse().map((o) => (

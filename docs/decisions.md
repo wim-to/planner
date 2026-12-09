@@ -2104,3 +2104,31 @@ wants the watch stable and neat rather than full of features; everything else is
 The phone makes the item with its own code (`watch/WatchActions.kt`), so the services see the same
 requests as from the phone's forms; nothing new goes online.
 
+## 2026-12-09: phone and PC brought to the same features (Wim: "een volledige review van alles wat niet feature parity is")
+
+A review of the phone app against the PC app and the website (calendar sync left out: desktop and
+web only by design). Made the same:
+
+- The PC's new Tijdslot takes its tasks before it is made, and the PC's new Afspraak has a
+  description, as the phone's (and as an existing event's panel on both).
+- "Wijzigingen weggooien?" when a form with changes is closed by hand, now also on the PC and the
+  website (`lib/leaveGuard.js`). Closing after a save, create or delete never asks.
+- "Lopende timers" on top of Tijd when more than one timer runs, now also on the PC and the
+  website (before only in the Windows mini timer, so the website had no list at all).
+- "Standaardweergave" in the phone's settings (synced; the PC had it). The view picked in the
+  calendar stays each device's own.
+
+Kept different on purpose: Windows' mini timer with Recent, tray, start at sign-in, automatic
+updates, keyboard shortcuts and jump list; Android's widgets, launcher shortcuts, sharing to
+Planner, calendars on this phone, Dynamic color and the timer's Live Update; "Dag eindigt om"
+(the PC fits its hour rows to the window, the phone keeps a fixed row height); the PC's
+"Agenda's opnieuw laden" button (the phone's pull to refresh does it).
+
+Then (Wim: "Enkel na taalwijziging? Hoort dat ook niet bij andere objecten dan?" and "Zorg je dat
+alle dialoog bevestiging toast ... juist staan?") confirmations, toasts and undo were made the
+same everywhere (spec 4.4): "Ongedaan maken" after saving an event, time slot, task or stopped
+time entry on both (`lib/undoEdits.js`, `data/model/UndoEdits.kt`), a red button on every
+question before something that can't be put back, no double question before deleting a repeating
+event on the phone, the phone asks before importing settings, and the PC now also confirms a
+stop, a deleted time entry, a deleted event with guests or in a series and a sent answer. The
+watch is left to its own review.
