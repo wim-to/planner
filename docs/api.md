@@ -165,7 +165,7 @@ Rules both apps follow:
 | Intent | Target | Effect |
 |---|---|---|
 | Action `open:<target>` with extra `open` | `MainActivity` | Notifications, widgets and the launcher shortcuts (`notify/Shortcuts.kt`): `new:event`, `new:task`, `new:timer`, `timer:stop`, `tab:tasks`, `tab:time`, `event:<key>`, `task:<id>`, `time:<id>`, `day:<date>` |
-| `ACTION_STOP_TIMER` | `TimerForegroundService` (not exported) | Notification **Stop** button: stops the entry in Notion |
+| `ACTION_STOP_TIMER` | `TimerReceiver` (not exported) | Notification **Stop** button: stops the entry in Notion |
 | Broadcast `to.wim.timetracker.TIMER_STOPPED` (extra: page id) | `MainActivity` receiver | Tells a visible UI the service stopped the timer (also sent when it was stopped on Windows) |
 | Broadcast `to.wim.timetracker.ACTIVE_TIMER_CHANGED` | `MainActivity` receiver | Tells a visible UI the active timer was started or changed on Windows |
 | Firebase `MESSAGING_EVENT` | `TimerPushService` (not exported) | A timer pushed from Windows (section 5) |
