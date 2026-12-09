@@ -1193,8 +1193,8 @@ internal fun WeekContent(st: PlannerState, settings: PlannerSettings, now: Long)
     val ctx = LocalContext.current
     val today = Dates.dayOf(now, zone)
     val days = WidgetData.week(today, settings.weekStart)
-    // Holidays stay as lines; the rest of the day line is left out here (Wim, 2026-12-09).
-    val agenda = Agenda.days(days, input(st), st.membership, settings, zone, today).mapValues { Agenda.cellItems(it.value) }
+    // The day line's items are left out here (Wim, 2026-12-09).
+    val agenda = Agenda.days(days, input(st), st.membership, settings, zone, today).mapValues { Agenda.unlabelled(it.value) }
     val due = WidgetData.deadlines(st.data.tasks, days)
     val size = LocalSize.current
     val title = ctx.getString(R.string.widget_week_number, WidgetData.weekNumber(today, settings.weekStart)).replaceFirstChar { it.titlecase(ctx.resources.configuration.locales[0]) }
@@ -1423,7 +1423,7 @@ internal fun MonthContent(st: PlannerState, settings: PlannerSettings, now: Long
     val today = Dates.dayOf(now, zone)
     val rows = WidgetData.month(today, settings.weekStart)
     val all = rows.flatten()
-    val agenda = Agenda.days(all, input(st), st.membership, settings, zone, today).mapValues { Agenda.cellItems(it.value) }
+    val agenda = Agenda.days(all, input(st), st.membership, settings, zone, today).mapValues { Agenda.unlabelled(it.value) }
     val due = WidgetData.deadlines(st.data.tasks, all)
     val size = LocalSize.current
     val large = size.width >= 360.dp && size.height >= 330.dp

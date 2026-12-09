@@ -41,17 +41,18 @@ object DayLabels {
 
     /**
      * A day's labels in the order the line shows them (holiday, working location, out of office,
-     * birthdays), as groups of one kind. Birthdays share one group (one cake for all names); every
-     * other label is a group of its own. The same holiday from two holiday calendars shows once.
+     * birthdays), as groups of one kind. Birthdays share one group (one cake for all names), and so
+     * do holidays and out of office (one flag, one plane, Wim 2026-12-09); each working location is a
+     * group of its own (its icon is its place). The same holiday or out of office from two calendars shows once.
      */
     fun <T> groups(labels: List<T>, kind: (T) -> Kind, title: (T) -> String): List<Group<T>> {
         val out = ArrayList<Group<T>>()
         val seen = HashSet<String>()
         for (l in labels.sortedBy { kind(it).ordinal }) {
             val k = kind(l)
-            if (k == Kind.HOLIDAY && !seen.add(title(l).trim().lowercase())) continue
+            if ((k == Kind.HOLIDAY || k == Kind.AWAY) && !seen.add("$k:" + title(l).trim().lowercase())) continue
             val last = out.lastOrNull()
-            if (k == Kind.BIRTHDAY && last?.kind == Kind.BIRTHDAY) out[out.size - 1] = last.copy(items = last.items + l)
+            if (k != Kind.LOCATION && last?.kind == k) out[out.size - 1] = last.copy(items = last.items + l)
             else out += Group(k, listOf(l))
         }
         return out

@@ -48,6 +48,13 @@ test('groups: holiday, place, away, then all birthdays under one icon; a holiday
     { kind: 'location', count: 1, place: 'home' },
     { kind: 'birthday', count: 2, place: null },
   ]);
+  // Two different holidays on one day share one flag (Wim, 2026-12-09).
+  assert.deepEqual(labelIcons([l('holiday', 'Kerstvakantie'), l('holiday', 'Kerstmis')]), [{ kind: 'holiday', count: 2, place: null }]);
+  // Out of office shares one plane too, and the same one from two calendars counts once; working locations stay apart.
+  assert.deepEqual(
+    labelGroups([l('away', 'Verlof'), l('away', 'Verlof'), l('away', 'Reis'), l('location', 'Thuis'), l('location', 'Kantoor')]).map((g) => [g.kind, g.items.length]),
+    [['location', 1], ['location', 1], ['away', 2]],
+  );
 });
 
 test('dayBlocks puts labels on the day line, not in the all-day row; Planning shows a day with only labels', () => {

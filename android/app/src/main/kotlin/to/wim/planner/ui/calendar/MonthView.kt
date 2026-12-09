@@ -84,8 +84,7 @@ private val MONTH_GAP = 2.dp
  * in its colour; an item on several days is one bar across them. When not all fit, the last line
  * says "+N more". A tap on a day opens it in the day view; holding an item drags it to another day.
  * The day line ([DayLine], Wim 2026-12-09) shows as icons beside the number, without the working
- * location (it is on almost every day); a holiday's name is a line of small text in its calendar's
- * colour instead of a chip.
+ * location (it is on almost every day); no names, so they take no line (Wim, 2026-12-09).
  */
 @Composable
 fun MonthView(
@@ -106,10 +105,8 @@ fun MonthView(
     val agendas = remember(shown, model.data.calendars, model.data.events, model.data.tasks, model.state.membership, model.viewSettings, model.zone, today) {
         Agenda.days(shown, input, model.state.membership, model.viewSettings, model.zone, today)
     }
-    // What the chips show: the holidays (one per name) and everything not on the day line.
-    val chips = remember(agendas) {
-        agendas.mapValues { (_, items) -> Agenda.cellItems(items) }
-    }
+    // What the chips show: everything not on the day line (its items are icons beside the number).
+    val chips = remember(agendas) { agendas.mapValues { (_, items) -> Agenda.unlabelled(items) } }
     // Drop target: a task dropped on a day is planned on it for the whole day; an event dragged
     // from a day moves to the same time on that day.
     val weeksArea = remember { arrayOfNulls<LayoutCoordinates>(1) }
@@ -255,19 +252,6 @@ private fun DayTile(
 @Composable
 private fun MonthChip(a: AgendaItem, model: CalendarModel, drag: DragController, modifier: Modifier) {
     val color = hexColor(a.color)
-    if (a.label == DayLabels.Kind.HOLIDAY) {
-        // A holiday is a name in its calendar's colour, not a chip (the day line, Wim 2026-12-09).
-        Text(
-            a.title,
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, lineHeight = 14.sp),
-            color = blockAccent(color),
-            maxLines = 1,
-            overflow = TextOverflow.Clip,
-            softWrap = false,
-            modifier = modifier.height(MONTH_CHIP),
-        )
-        return
-    }
     val fill = color
     val text = if (color.luminance() > 0.5f) Color.Black else Color.White
     Row(

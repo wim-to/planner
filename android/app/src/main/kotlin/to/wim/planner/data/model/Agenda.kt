@@ -140,13 +140,6 @@ object Agenda {
 
     fun unlabelled(items: List<AgendaItem>): List<AgendaItem> = items.filter { it.label == null }
 
-    /**
-     * What a month cell shows as lines: the holidays (one per name, shown as text) and everything
-     * not on the day line. Birthdays, out of office and the working location are left to icons.
-     */
-    fun cellItems(items: List<AgendaItem>): List<AgendaItem> =
-        labelGroups(items).filter { it.kind == DayLabels.Kind.HOLIDAY }.flatMap { it.items } + unlabelled(items)
-
     /** The next thing that has not ended yet (timed items only), for the "Volgende" widget. */
     fun next(now: Long, input: ScheduleInput, membership: Membership, settings: PlannerSettings, zone: ZoneId): AgendaItem? {
         val today = Dates.dayOf(now, zone)
