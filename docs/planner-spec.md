@@ -943,7 +943,7 @@ running entries as stopped (Toggl stops them itself).
   order is holiday, working location, out of office, birthdays; the same holiday from two holiday
   calendars shows once. A tap on a name opens the event; on a group of several, the day. Where:
   under the date in the day and week views (narrow columns, under 124 px or dp, show only the icons,
-  with a count for more than one; every icon is the same size, 14 px or dp, and icons that don't fit wrap to a next line rather than shrink); in the month as icons beside the day number (without the working
+  with a count for more than one; every icon is the same size, 14 px or dp, and they stay on one line: as many as fit, then "+1" for the rest when it fits, and always at least the first icon; the day number never moves); in the month as icons beside the day number (without the working
   location, which is on almost every day); on the phone without names, so they take no line in
   the cell (Wim, 2026-12-09: "Why is the name of the holiday still showing?"), on a wide PC cell
   the first name after the icon on the number's own row; at the top of each day in Planning (a day with only these is
