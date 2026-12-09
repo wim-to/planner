@@ -81,7 +81,7 @@ Permissions:
   **wake lock**: added by Firebase Cloud Messaging, to receive timer notifications from the PC and
   the website. Network state and wake lock are also used by the widgets' background updates.
 - **Notifications:** reminders and the running timer. You can refuse it; the app works without.
-- **Foreground service** (`FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE`): only while a timer runs, so its notification can show in the project's colour, as in Time Tracker (Android only colours a whole notification for a foreground service). Android's own clock counts the time; the service does no work and sends nothing.
+- **Live Updates** (`POST_PROMOTED_NOTIFICATIONS`, Android 16 and later, no prompt): the running timer's notification shows at the top of the lock screen and as a chip with the elapsed time in the status bar. You can turn it off for Planner in Android's settings. Nothing runs in the background for it: Android counts the time.
 - **Alarms and reminders** (`SCHEDULE_EXACT_ALARM`): so reminders come on the minute. Without it they can be a few minutes late.
 - **Run at startup** (`RECEIVE_BOOT_COMPLETED`): to schedule the reminders and the background refresh again after the phone restarts.
 - **Calendar** (`READ_CALENDAR`, read only): asked only when you turn on "Calendars on this phone". You can refuse it; Planner then shows only your Google calendars.
@@ -92,7 +92,7 @@ The watch app only works next to Planner on your phone. It never goes online its
 sign-in.
 
 - **Between phone and watch:** the phone sends the watch what it shows (the coming three days of
-  your calendar, the tasks in Taken, the running timer and today's time entries) over Wear OS's own
+  your calendar, with each event's calendar, project, description, guests and your answer, the tasks in Taken, the running timer and today's time entries) over Wear OS's own
   connection between paired devices (Google Play services' Data Layer). Each reminder the phone
   shows goes to the watch the same way (its title and time), so the watch shows it itself. A tap on the watch
   (start or stop a timer, tick off a task) goes back to the phone the same way, and the phone does
@@ -101,6 +101,8 @@ sign-in.
   never backed up or transferred, and uninstalling the watch app deletes it.
 - **Permission on the watch:** **Notifications**, to show the running timer on the watch face and
   Planner's reminders. You can refuse it; the app, tiles and complications work without.
+  **Live Updates** (`POST_PROMOTED_NOTIFICATIONS`, Wear OS 7, no prompt): the running timer with
+  its time in a status chip.
 
 If this changes, this file will be updated **before** the change is released.
 

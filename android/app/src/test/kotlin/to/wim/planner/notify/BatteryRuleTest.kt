@@ -26,12 +26,30 @@ class BatteryRuleTest {
 
     @Test
     fun `nothing in Planner runs while a timer does`() {
-        // Issue #217: the service redrew the notification every second while the screen was on.
-        // Android's own clock counts in the notification instead.
-        val service = source("notify/TimerService.kt")
-        assertFalse("TimerService ticks again", Regex("""postDelayed|Handler|scheduleAtFixedRate""").containsMatchIn(service))
+        // Issue #217: a foreground service redrew the notification every second while the screen was
+        // on, and Android counted the idle service as hours of background use. The timer is now a
+        // plain notification (a Live Update from Android 16) and Android's own clock counts in it.
+        assertFalse("A timer service is back", File("src/main/kotlin/to/wim/planner/notify/TimerService.kt").exists())
+        val manifest = File("src/main/AndroidManifest.xml").readText()
+        assertFalse("A foreground service is back in the manifest", manifest.contains("FOREGROUND_SERVICE"))
         val notifications = source("notify/Notifications.kt")
         assertTrue("The timer notification no longer lets Android count the time", notifications.contains(".setUsesChronometer("))
+    }
+
+    @Test
+    fun `the timer notification qualifies as a Live Update`() {
+        // developer.android.com/develop/ui/views/notifications/live-update: the permission, the
+        // request, ongoing, and never colourised (Android then shows it as a plain notification).
+        val manifest = File("src/main/AndroidManifest.xml").readText()
+        assertTrue("POST_PROMOTED_NOTIFICATIONS is missing", manifest.contains("android.permission.POST_PROMOTED_NOTIFICATIONS"))
+        val notifications = source("notify/Notifications.kt")
+        assertTrue("The timer notification no longer asks to be a Live Update", notifications.contains(".setRequestPromotedOngoing(true)"))
+        assertTrue("The timer notification is no longer ongoing", notifications.contains(".setOngoing(true)"))
+        assertFalse("A colourised notification is never a Live Update", notifications.contains("setColorized(true)"))
+        val watch = File("../wear/src/main/kotlin/to/wim/planner/wear/Surfaces.kt").readText()
+        assertTrue("The watch's timer no longer asks to be a Live Update", watch.contains(".setRequestPromotedOngoing(true)"))
+        val watchManifest = File("../wear/src/main/AndroidManifest.xml").readText()
+        assertTrue("The watch lacks POST_PROMOTED_NOTIFICATIONS", watchManifest.contains("android.permission.POST_PROMOTED_NOTIFICATIONS"))
     }
 
     @Test
