@@ -251,6 +251,7 @@ fun TimeGrid(
     onOpenTask: (Task) -> Unit,
     onOpenEntry: (TimeEntry) -> Unit,
     onCreate: (Long, Long?) -> Unit,
+    onCreateAllDay: (LocalDate) -> Unit,
     onOpenDay: (LocalDate) -> Unit,
     onBlockAction: (CalEvent, BlockMenu.Action) -> Unit,
     onResizeEvent: (CalEvent, Long) -> Unit,
@@ -445,14 +446,17 @@ fun TimeGrid(
             val bars = MonthLayout.splitPages(MonthLayout.week(allDay, Int.MAX_VALUE) { (e, t) -> e?.key ?: "task:${t?.id}" }.bars, n)
             val lines = (bars.maxOfOrNull { it.line } ?: -1) + 1
             val rowH = if (lines == 0) ALL_DAY_EMPTY else ALL_DAY_LINE * lines - 2.dp
+            // A tap on a free part of a day there makes something for that whole day; beside it, in
+            // the hour column, for the first day shown (Wim, 2026-12-09).
             Row(Modifier.fillMaxWidth().padding(bottom = 2.dp).onGloballyPositioned { allDayRow[0] = it }) {
-                Spacer(Modifier.width(GUTTER))
+                Spacer(Modifier.width(GUTTER).height(rowH).pointerInput(swipe) { detectTapGestures { onCreateAllDay(swipe.base) } })
                 SlidingDays(shift, colW * shown.size) {
                     Box(Modifier.width(colW * shown.size).height(rowH)) {
                         Row {
                             shown.forEach { day ->
                                 Box(
                                     Modifier.width(colW).height(rowH).padding(horizontal = 1.dp)
+                                        .pointerInput(day) { detectTapGestures { onCreateAllDay(day) } }
                                         .then(if (draggingTask) Modifier.dashedBorder(MaterialTheme.colorScheme.outline, 6.dp) else Modifier)
                                         .background(if (hitAllDay == day) MaterialTheme.colorScheme.primaryContainer else Color.Transparent, RoundedCornerShape(6.dp)),
                                 )
@@ -494,7 +498,15 @@ fun TimeGrid(
                     // The hours stay put while the days slide.
                     // The hours grow with the text size only so far: past that "08:00" no longer fits the column and broke in two.
                     val hourStyle = MaterialTheme.typography.labelSmall.let { st -> st.copy(fontSize = st.fontSize * (HOUR_MAX_SCALE / LocalDensity.current.fontScale).coerceAtMost(1f)) }
-                    Column(Modifier.width(GUTTER).fillMaxHeight()) {
+                    // A tap on an hour makes something at that hour, on the first day shown (Wim, 2026-12-09).
+                    Column(
+                        Modifier.width(GUTTER).fillMaxHeight().pointerInput(swipe, hourPx) {
+                            detectTapGestures { o ->
+                                if (selectedKey != null) selectedKey = null
+                                else onCreate(Dates.at(swipe.base, TimeMark.hourAt(o.y, hourPx) * 60, zone), null)
+                            }
+                        },
+                    ) {
                         for (h in from until to) {
                             Box(Modifier.height(HOUR).fillMaxWidth().padding(end = 6.dp), contentAlignment = Alignment.TopEnd) {
                                 if (h > from) Text(Format.hourLabel(h), style = hourStyle, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, modifier = Modifier.offset(y = (-7).dp))

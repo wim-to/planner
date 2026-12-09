@@ -47,6 +47,22 @@ import { Onboarding } from "./components/Onboarding.jsx";
 import { defaultView } from "./lib/settings.js";
 import { formatDate, formatTime } from "./lib/format.js";
 import { ymd } from "./lib/dates.js";
+import { plusDay } from "./lib/newKinds.js";
+
+/**
+ * "+": in Kalender on the day it shows rather than today (Wim, 2026-12-09); a day other than
+ * today goes to the panel, which starts its forms on that day.
+ */
+function openNew(s) {
+    let day = null;
+    if (s.device.main === "calendar") {
+        const view = s.device.view || defaultView(s.settings.view, window.innerWidth);
+        const shown = viewRange(view, parseYMD(s.device.anchor), s.settings.weekStart).days.map(ymd);
+        const d = plusDay(shown, s.device.anchor, ymd(new Date()));
+        if (d !== ymd(new Date())) day = d;
+    }
+    s.openPanel(day ? { type: "new", day } : { type: "new" });
+}
 import { closeTopLayer } from "./lib/layers.js";
 import { arrowsMoveCalendar } from "./lib/uiHelpers.js";
 import { isDragging } from "./dnd.js";
@@ -256,7 +272,7 @@ function useShortcuts({ blocked, openHelp }) {
                         action === "next" ? 1 : -1,
                     ),
                 );
-            else if (action === "new") s.openPanel({ type: "new" });
+            else if (action === "new") openNew(s);
             else if (action === "help") helpOpen();
         };
         window.addEventListener("keydown", onKey);
@@ -530,7 +546,7 @@ function TopBar() {
                 <IconButton
                     label={t("new.title")}
                     className="icon-btn"
-                    onClick={() => openPanel({ type: "new" })}
+                    onClick={() => openNew(useStore.getState())}
                 >
                     <Add20Regular />
                 </IconButton>

@@ -7,8 +7,25 @@ import java.time.ZoneId
 enum class NewKind { EVENT, SLOT, TASK, TIMER }
 
 object NewKinds {
-    /** The kinds "+" offers, in this order: Timer only when time tracking is set up. */
-    fun offered(canTime: Boolean): List<NewKind> = NewKind.entries.filter { it != NewKind.TIMER || canTime }
+    /**
+     * The kinds "+" offers, in this order: Timer only when time tracking is set up. For a whole day
+     * (a tap on the all-day row) only Afspraak and Taak: a time slot and a timer need times.
+     */
+    fun offered(canTime: Boolean, allDay: Boolean = false): List<NewKind> =
+        NewKind.entries.filter { (it != NewKind.TIMER || canTime) && (!allDay || it == NewKind.EVENT || it == NewKind.TASK) }
+
+    /** Whether a new event starts free (Google's "transparent"): a whole day does, as in Google Calendar. */
+    fun defaultFree(allDay: Boolean): Boolean = allDay
+
+    /**
+     * The day "+" in Kalender makes something on: today when it is shown, else the day the view was
+     * opened on, else its first day (Wim, 2026-12-09).
+     */
+    fun plusDay(days: List<LocalDate>, anchor: LocalDate, today: LocalDate): LocalDate = when {
+        today in days -> today
+        anchor in days -> anchor
+        else -> days.firstOrNull() ?: today
+    }
 
     /** What "+" on a widget opens: the same choice as "+" in the app, then the chosen form (Wim, 2026-12-05). */
     const val CHOOSE = "choose"

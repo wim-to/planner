@@ -799,7 +799,13 @@ running entries as stopped (Toggl stops them itself).
   place to create: **Afspraak · Tijdslot · Taak · Timer** (Timer only when Notion is connected and
   a project has time tracking; Taak without a Notion database or ClickUp list says to add one in
   Settings). A drag on the empty grid (Windows/web) or a tap on a free time (Android) opens the same
-  choice at that time. Taak: title, database/list, deadline (an optional time next to it for
+  choice at that time. A click or tap on an hour in the hour column opens it at that hour on the
+  first day shown; one on a free part of the all-day row (or its label beside it) opens it for
+  that whole day, with only Afspraak (an all-day event) and Taak (planned for that day). In
+  Kalender, "+" makes the item on the day shown: today when today is in view, else the day the
+  view was opened on (an Afspraak at the next hour on that day, a Taak planned for that day;
+  Wim, 2026-12-09). A new all-day event starts as free (Google's "transparent"), as in Google
+  Calendar, and is shown as usual; a timed one starts busy. Taak: title, database/list, deadline (an optional time next to it for
   Notion and ClickUp, not Google Tasks) and, for a Notion database, its other
   simple properties (status first, then the database's order: select, multi-select, checkbox,
   number, text, URL, e-mail, phone, date, relation (one of the related database's open pages);

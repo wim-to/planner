@@ -7,9 +7,27 @@ import { sourceDateModel } from './taskDates.js';
 /** Every kind, in the order the "+" panel shows them. */
 export const NEW_KINDS = ['event', 'slot', 'task', 'timer'];
 
-/** The kinds "+" offers: Timer only when time tracking is set up (Notion connected, a project with time). */
-export function offeredKinds({ canTrack }) {
-  return NEW_KINDS.filter((k) => k !== 'timer' || canTrack);
+/**
+ * The kinds "+" offers: Timer only when time tracking is set up (Notion connected, a project with time).
+ * For a whole day (a click on the all-day row) only Afspraak and Taak: a time slot and a timer need times.
+ */
+export function offeredKinds({ canTrack, allDay = false }) {
+  return NEW_KINDS.filter((k) => (k !== 'timer' || canTrack) && (!allDay || k === 'event' || k === 'task'));
+}
+
+/** Google's busy/free for a new event: a whole day starts free ("transparent"), as in Google Calendar (Wim, 2026-12-09). */
+export function newEventTransparency(allDay) {
+  return allDay ? 'transparent' : 'opaque';
+}
+
+/**
+ * The day (YYYY-MM-DD) "+" in Kalender makes something on: today when it is shown, else the day
+ * the view was opened on, else its first day (Wim, 2026-12-09). `days`: the shown days as YYYY-MM-DD.
+ */
+export function plusDay(days, anchor, today) {
+  if (days.includes(today)) return today;
+  if (days.includes(anchor)) return anchor;
+  return days[0] || today;
 }
 
 /** The kind the panel opens with: the asked one when it is offered, else Afspraak. */

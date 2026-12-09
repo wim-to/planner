@@ -1073,6 +1073,8 @@ export function TaskForm({
     start = null,
     end = null,
     moment = false,
+    allDay = false,
+    day = null,
     onDone,
 }) {
     const t = useT();
@@ -1087,13 +1089,16 @@ export function TaskForm({
     const [deadlineTime, setDeadlineTime] = useState("");
     // Wanneer as in the task panel: a time picked in the calendar is the planning.
     const emptyWhen = { day: "", start: "", end: "" };
+    // "+" in Kalender on another day than today plans the task for that day (Wim, 2026-12-09).
     const [when, setWhen] = useState(() =>
         start
             ? fieldsOf(
-                  { start: new Date(start), end: new Date(end), allDay: false },
+                  { start: new Date(start), end: new Date(end), allDay },
                   moment,
               )
-            : emptyWhen,
+            : day
+              ? { ...emptyWhen, day }
+              : emptyWhen,
     );
     const [slotId, setSlotId] = useState("");
     const events = useStore((s) => s.events);
