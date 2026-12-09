@@ -221,6 +221,10 @@ class WatchDataTest {
     fun `a new appointment or task from the watch reads back as sent`() {
         val a = WatchAction("1", WatchAction.NEW_TASK, title = "Bellen", project = "p", source = "notion:db", date = "2026-12-09")
         assertEquals(a, WatchCodec.action(WatchCodec.encode(a)))
+        val r = WatchAction("2", WatchAction.RESPOND, target = "werk/e1", response = WatchItem.TENTATIVE)
+        assertEquals(r, WatchCodec.action(WatchCodec.encode(r)))
+        // Only Google's three answers go out; "needsAction" is not one you can send.
+        assertEquals(setOf("accepted", "declined", "tentative"), WatchData.ANSWERS)
     }
 
     @Test

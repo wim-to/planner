@@ -39,6 +39,12 @@
     <string name="create">Créer</string>
     <string name="done_event_created">Événement créé</string>
     <string name="done_task_created">Tâche créée</string>
+    <string name="rsvp_yes">Oui</string>
+    <string name="rsvp_no">Non</string>
+    <string name="rsvp_maybe">Peut-être</string>
+    <string name="rsvp_send_title">Envoyer votre réponse ?</string>
+    <string name="rsvp_send_body">Google envoie un e-mail à l’organisateur indiquant que vous avez répondu « %1$s ».</string>
+    <string name="done_responded">Réponse envoyée</string>
     <string name="field_people">Personnes</string>
     <string name="tile_next">Prochain rendez-vous</string>
     <string name="complication_date">Date</string>
@@ -77,10 +83,6 @@
     <string name="kind_slot">Créneau</string>
     <string name="field_calendar">Agenda</string>
     <string name="invitation">Invitation</string>
-    <string name="response_accepted">Acceptée</string>
-    <string name="response_declined">Refusée</string>
-    <string name="response_tentative">Peut-être</string>
-    <string name="response_none">Sans réponse</string>
     <string name="availability_free">Disponible</string>
     <string name="field_description">Description</string>
     <string name="guests">Invités</string>

@@ -240,7 +240,7 @@ fun NewTaskScreen(snapshot: WatchSnapshot?, draft: Draft, phone: Phone, open: (S
 
 /** One choice in a picker: the chosen one filled and with a check, the others tonal. */
 @Composable
-private fun TransformingLazyColumnItemScope.Choice(label: String, chosen: Boolean, secondary: String? = null, icon: (@Composable BoxScope.() -> Unit)? = null, onClick: () -> Unit) {
+internal fun TransformingLazyColumnItemScope.Choice(label: String, chosen: Boolean, secondary: String? = null, icon: (@Composable BoxScope.() -> Unit)? = null, onClick: () -> Unit) {
     Button(
         onClick = onClick,
         modifier = fit(),

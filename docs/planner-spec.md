@@ -1205,6 +1205,8 @@ running entries as stopped (Toggl stops them itself).
   the appointment or task in the watch app (Wim, 2026-12-07); swiping one away clears it on both. Ticking off asks for confirmation, as everywhere (Wim, 2026-12-06). The watch only shows
   what Planner on the phone sends and asks the phone to make changes; it has no sign-in and no
   network of its own. Dark only, Planner's blue, Material 3 Expressive for Wear OS (round screens).
+  An invitation's page on the watch has Ja / Nee / Misschien (your answer chosen); a tap asks
+  "Antwoord versturen?" as on the phone, then the phone sends it (Google mails the organizer).
   Kalender shows today and the next six days; Tijd also shows this week's logged time, only when the
   phone has the whole week loaded (Wim, 2026-12-09).
   New on the watch (Wim, 2026-12-09: "onnozel dat je wel timers kan starten maar geen events of

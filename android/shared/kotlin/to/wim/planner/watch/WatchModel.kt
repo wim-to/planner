@@ -217,6 +217,8 @@ data class WatchAction(
      * times in its own time zone. A task without one gets no date.
      */
     val date: String? = null,
+    /** [RESPOND]: your answer, [WatchItem.ACCEPTED], [WatchItem.DECLINED] or [WatchItem.TENTATIVE]; [target] is the event's key. */
+    val response: String? = null,
     /** [NEW_TASK]: where it goes ([WatchTarget.project] and [WatchTarget.source]). */
     val project: String? = null,
     val source: String? = null,
@@ -229,6 +231,8 @@ data class WatchAction(
         const val NEW_EVENT = "new_event"
         /** A new task, made on the watch. */
         const val NEW_TASK = "new_task"
+        /** Your answer to an invitation (confirmed on the watch). */
+        const val RESPOND = "respond"
         /** Send a fresh snapshot (the watch app opened). */
         const val REFRESH = "refresh"
     }

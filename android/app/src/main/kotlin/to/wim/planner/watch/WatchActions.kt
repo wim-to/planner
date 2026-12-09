@@ -82,6 +82,14 @@ object WatchActions {
                 answer(repo.createTask(projectId, sourceKey, title, null, deadline, plan, fields, ExtraFields.initialValues(fields)) != null, WatchResult.FAILED)
             }
 
+            WatchAction.RESPOND -> {
+                // As Versturen after Ja / Nee / Misschien on the phone: Google mails the organizer.
+                val response = action.response?.takeIf { it in WatchData.ANSWERS } ?: return answer(false, WatchResult.FAILED)
+                val event = repo.withAhead(repo.state.value).data.events.firstOrNull { it.key == action.target } ?: return answer(false, WatchResult.GONE)
+                if (event.attendees.none { it.self }) return answer(false, WatchResult.GONE)
+                answer(repo.respond(event, response), WatchResult.FAILED)
+            }
+
             else -> answer(false, WatchResult.FAILED)
         }
     }

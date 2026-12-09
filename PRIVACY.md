@@ -95,7 +95,7 @@ sign-in.
   your calendar, with each event's calendar, project, description, guests and your answer, the tasks in Taken, the running timer and today's time entries) over Wear OS's own
   connection between paired devices (Google Play services' Data Layer). Each reminder the phone
   shows goes to the watch the same way (its title and time), so the watch shows it itself. A tap on the watch
-  (start or stop a timer, tick off a task, a new appointment or task with what you said or typed
+  (start or stop a timer, tick off a task, answer an invitation, a new appointment or task with what you said or typed
   for its title) goes back to the phone the same way, and the phone does the change at the service.
   For a new appointment or task the phone also sends the names of the calendars and task lists it
   can go in. Nothing goes through Planner's server or any other server for this.

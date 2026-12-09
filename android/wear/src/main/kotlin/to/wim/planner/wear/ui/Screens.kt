@@ -20,7 +20,6 @@ import androidx.compose.material.icons.automirrored.outlined.Notes
 import androidx.compose.material.icons.outlined.Contrast
 import androidx.compose.material.icons.outlined.EventAvailable
 import androidx.compose.material.icons.outlined.Flag
-import androidx.compose.material.icons.outlined.HowToReg
 import androidx.compose.material.icons.outlined.NotificationsOff
 import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
@@ -254,13 +253,12 @@ private fun TransformingLazyColumnScope.colorDetail(hex: String?, description: @
     }
 }
 
-/** Your answer to an invitation, as a value. */
-private fun responseText(response: String): Int = when (response) {
-    WatchItem.ACCEPTED -> R.string.response_accepted
-    WatchItem.DECLINED -> R.string.response_declined
-    WatchItem.TENTATIVE -> R.string.response_tentative
-    else -> R.string.response_none
-}
+/** The answers the watch offers, in the phone's order, with their button text. */
+private val ANSWERS = listOf(
+    WatchItem.ACCEPTED to R.string.rsvp_yes,
+    WatchItem.DECLINED to R.string.rsvp_no,
+    WatchItem.TENTATIVE to R.string.rsvp_maybe,
+)
 
 /**
  * An appointment as the phone's calendar draws one: tinted with its calendar's colour (38% in the
@@ -647,7 +645,7 @@ fun TaskScreen(snapshot: WatchSnapshot?, id: String, phone: Phone) {
  * tasks in it.
  */
 @Composable
-fun ItemScreen(snapshot: WatchSnapshot?, key: String, open: (String) -> Unit) {
+fun ItemScreen(snapshot: WatchSnapshot?, key: String, phone: Phone, open: (String) -> Unit) {
     val item = snapshot?.days?.flatMap { it.items }?.firstOrNull { it.key == key }
     val tasks = snapshot?.tasks.orEmpty().associateBy { it.id }
     val noTitle = stringResource(R.string.no_title)
@@ -667,7 +665,14 @@ fun ItemScreen(snapshot: WatchSnapshot?, key: String, open: (String) -> Unit) {
         item.place?.let { place -> detail(Icons.Outlined.Place, { null }, { place }) }
         if (item.call) detail(Icons.Outlined.Videocam, { null }, { stringResource(R.string.video_call) })
         item.response?.let { response ->
-            detail(Icons.Outlined.HowToReg, { stringResource(R.string.invitation) }, { stringResource(responseText(response)) })
+            // Ja / Nee / Misschien as on the phone, the current answer chosen; a tap asks "Antwoord versturen?" first.
+            header { stringResource(R.string.invitation) }
+            ANSWERS.forEach { (answer, label) ->
+                item {
+                    val text = stringResource(label)
+                    Choice(text, response == answer) { if (response != answer && !phone.busy) phone.responding = Answer(item.key, answer, text) }
+                }
+            }
         }
         item.notes?.let { notes -> detail(Icons.AutoMirrored.Outlined.Notes, { stringResource(R.string.field_description) }, { notes }, maxLines = 8) }
         if (item.guestCount > 0) {

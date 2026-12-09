@@ -41,6 +41,9 @@ import to.wim.planner.wear.WatchView
 /** What the phone answered, shown as a short confirmation. */
 data class Outcome(val ok: Boolean, val text: Int)
 
+/** An answer to the invitation [key]; [label] for "Antwoord versturen?". */
+data class Answer(val key: String, val response: String, val label: String)
+
 /** A timer to start; [title] for the "Timer wisselen?" question. */
 data class StartRequest(val kind: String, val id: String, val title: String)
 
@@ -63,6 +66,15 @@ class Phone(private val scope: CoroutineScope, private val context: Context) {
             outcome = Outcome(result.ok, if (result.ok) done else problem(result.problem))
             if (result.ok) onOk()
         }
+    }
+
+    /** Waiting for "Antwoord versturen?". */
+    var responding by mutableStateOf<Answer?>(null)
+
+    fun confirmRespond() {
+        val a = responding ?: return
+        responding = null
+        send(WatchAction(WatchStore.newId(), WatchAction.RESPOND, target = a.key, response = a.response), R.string.done_responded)
     }
 
     /** A new appointment or task ([WatchAction.NEW_EVENT], [WatchAction.NEW_TASK]); [onOk] once the phone made it. */
@@ -206,7 +218,7 @@ fun PlannerWearApp(request: MutableState<MainActivity.Opened?>, notifications: N
                     TaskScreen(snapshot, entry.arguments?.getString("id").orEmpty(), phone)
                 }
                 composable(Routes.ITEM) { entry ->
-                    ItemScreen(snapshot, entry.arguments?.getString("key").orEmpty(), open = { nav.navigate(it) })
+                    ItemScreen(snapshot, entry.arguments?.getString("key").orEmpty(), phone, open = { nav.navigate(it) })
                 }
                 composable(Routes.TIMER) { TimerScreen(snapshot, phone, open = { nav.navigate(it) }) }
                 composable(Routes.START) { StartScreen(snapshot, phone) }
@@ -237,6 +249,14 @@ fun PlannerWearApp(request: MutableState<MainActivity.Opened?>, notifications: N
             text = { Text(snapshot?.running?.title.orEmpty()) },
             confirmButton = { AlertDialogDefaults.ConfirmButton(onClick = { phone.confirmStop() }) },
             dismissButton = { AlertDialogDefaults.DismissButton(onClick = { phone.stopping = null }) },
+        )
+        AlertDialog(
+            visible = phone.responding != null,
+            onDismissRequest = { phone.responding = null },
+            title = { Text(stringResource(R.string.rsvp_send_title)) },
+            text = { Text(stringResource(R.string.rsvp_send_body, phone.responding?.label.orEmpty())) },
+            confirmButton = { AlertDialogDefaults.ConfirmButton(onClick = { phone.confirmRespond() }) },
+            dismissButton = { AlertDialogDefaults.DismissButton(onClick = { phone.responding = null }) },
         )
         AlertDialog(
             visible = phone.completing != null,

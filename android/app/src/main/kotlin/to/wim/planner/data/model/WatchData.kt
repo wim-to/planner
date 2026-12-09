@@ -25,6 +25,8 @@ object WatchData {
     const val DAYS = 7
     /** At most this many tasks in Taken, so the snapshot stays small (the Data Layer takes about 100 KB). */
     const val MAX_TASKS = 40
+    /** The answers the watch can send to an invitation, as Google writes them. */
+    val ANSWERS = setOf(WatchItem.ACCEPTED, WatchItem.DECLINED, WatchItem.TENTATIVE)
     /** At most this many lines in "Timer starten". */
     const val MAX_STARTS = 8
 
