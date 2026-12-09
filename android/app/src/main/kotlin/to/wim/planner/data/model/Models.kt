@@ -79,6 +79,8 @@ data class CalEvent(
     /** A working location's place (home, office, custom) and its label; null for other events. */
     val place: String? = null,
     val placeLabel: String = "",
+    /** A birthday's contact ("people/c123"), for its age ([Birthdays]); null for other events. */
+    val birthdayContact: String? = null,
 ) {
     val key: String get() = "$calendarId|$id"
 

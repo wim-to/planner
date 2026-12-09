@@ -927,6 +927,15 @@ running entries as stopped (Toggl stops them itself).
   calendar). Its events are read from the primary calendar with `eventTypes=birthday`. It is never
   a calendar sync source, slot calendar or push-channel target. Logic: `windows/src/lib/google.js`
   (`withBirthdays`), `android/.../data/api/GoogleCalendarClient.kt` (`withBirthdays`).
+  **Age** (Wim, 2026-12-09): a birthday's title gets the age in that year, "Jan (42)", everywhere
+  the title shows (agenda, notifications, widgets, watch). Google's birthday event has no year of
+  birth, only its contact (`birthdayProperties.contact`, "people/c123", type `birthday`; an
+  anniversary or a birthday without a contact gets nothing). Planner reads the year from that
+  contact in Google Contacts with `people:batchGet?personFields=birthdays` (up to 200 per call,
+  the account of the birthdays calendar, the contacts scope the guest suggestions already have).
+  A contact without a year, or a failed read (offline, an old sign-in without contacts), shows the
+  title as Google has it. Years are kept in memory and asked again after 12 hours. Logic:
+  `windows/src/lib/birthdays.js`, `android/.../data/model/Birthdays.kt`.
 - **Afwezig, Focustijd, Werklocatie** (Google's status events, eventType `outOfOffice`, `focusTime`,
   `workingLocation`; Wim, 2026-12-07; Windows, web and Android alike). Read from every calendar.
   Shown as Google Calendar shows them: out of office as a striped block with a plane, focus time
