@@ -10,6 +10,7 @@ import androidx.core.app.NotificationManagerCompat
 import to.wim.planner.MainActivity
 import to.wim.planner.R
 import to.wim.planner.data.model.Dates
+import to.wim.planner.data.model.QuickAction
 import to.wim.planner.data.model.Reminder
 import to.wim.planner.data.model.ReminderKind
 import to.wim.planner.data.model.TimeEntry
@@ -37,10 +38,14 @@ object Notifications {
         )
     }
 
-    /** Opens the app at [target] ("event:<key>", "task:<id>", "time:<id>", "new:…"). */
-    fun openIntent(ctx: Context, target: String?, request: Int): PendingIntent {
+    /** The notification to take away when the app opens (a quick action that opens the app). */
+    const val EXTRA_CANCEL = "cancel"
+
+    /** Opens the app at [target] ("event:<key>", "task:<id>", "time:<id>", "new:…"); [cancel]: a notification it clears. */
+    fun openIntent(ctx: Context, target: String?, request: Int, cancel: Int? = null): PendingIntent {
         val i = Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-        if (target != null) i.putExtra(EXTRA_OPEN, target).setAction("open:$target")
+        if (target != null) i.putExtra(EXTRA_OPEN, target).setAction(if (cancel != null) "plan:$target" else "open:$target")
+        if (cancel != null) i.putExtra(EXTRA_CANCEL, cancel)
         return PendingIntent.getActivity(ctx, request, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
 
@@ -66,13 +71,18 @@ object Notifications {
     /** Android lets Planner show notifications here (switched on and, from Android 13, allowed). */
     fun canShow(ctx: Context): Boolean = canPost(ctx) && hasPermission(ctx)
 
+    /** A reminder's quick actions ([to.wim.planner.data.model.QuickActions]) and what Route and Deelnemen open. */
+    data class Buttons(val actions: List<QuickAction>, val location: String? = null, val joinUrl: String? = null)
+
     /**
      * Shows [r]; false when Android doesn't let Planner show notifications. [onWatch]: Planner's watch
      * app shows it itself (WatchSync.notice), so Android doesn't copy this one to the watch too.
+     * [actions]: its buttons; [problem]: why a button did not go through (instead of the usual text);
+     * [quiet]: shown again after a button, without a sound.
      */
-    fun showReminder(ctx: Context, r: Reminder, onWatch: Boolean = false): Boolean {
+    fun showReminder(ctx: Context, r: Reminder, onWatch: Boolean = false, actions: Buttons = Buttons(emptyList()), problem: String? = null, quiet: Boolean = false): Boolean {
         if (!canPost(ctx)) return false
-        val text = reminderText(ctx, r)
+        val text = problem ?: reminderText(ctx, r)
         val channel = when (r.kind) {
             ReminderKind.EVENT, ReminderKind.BIRTHDAY -> CH_EVENTS
             ReminderKind.LONG_RUNNING -> CH_TIMER_ALERT
@@ -100,6 +110,13 @@ object Notifications {
             .setLocalOnly(onWatch)
             // With it, swiping one away clears both.
             .extend(NotificationCompat.WearableExtender().setDismissalId(WatchCodec.dismissalId(r.id)))
+            .setSilent(quiet)
+            .apply {
+                for (a in actions.actions) {
+                    val pi = QuickActionReceiver.intentFor(ctx, a, r, actions.location, actions.joinUrl) ?: continue
+                    addAction(0, ctx.getString(label(a)), pi)
+                }
+            }
             .build()
         if (!post(ctx, r.id.hashCode(), n)) return false
         // The kind's own bundle (#175): without a summary Android stacks every kind together.
@@ -122,6 +139,17 @@ object Notifications {
             .build()
         post(ctx, group.summaryId, summary)
         return true
+    }
+
+    private fun label(a: QuickAction): Int = when (a) {
+        QuickAction.JOIN -> R.string.join_call
+        QuickAction.ROUTE -> R.string.action_route
+        QuickAction.SNOOZE -> R.string.action_snooze
+        QuickAction.START -> R.string.timer_start
+        QuickAction.COMPLETE -> R.string.action_complete
+        QuickAction.TOMORROW -> R.string.group_tomorrow
+        QuickAction.PLAN -> R.string.action_plan
+        QuickAction.STOP -> R.string.timer_stop
     }
 
     /** What the running-timer notification shows. */

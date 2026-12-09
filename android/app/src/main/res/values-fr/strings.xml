@@ -321,6 +321,11 @@
     <string name="notice_read_only_planning">Modifiez cette planification dans le service de la tâche.</string>
     <string name="field_notes">Notes</string>
     <string name="action_complete">Terminer</string>
+    <string name="action_snooze">Rappel dans 15 min</string>
+    <string name="action_route">Itinéraire</string>
+    <string name="action_plan">Planifier</string>
+    <string name="notify_action_failed">Cela n’a pas abouti. Veuillez réessayer.</string>
+    <string name="notify_start_in_app">Ouvrez la tâche pour lancer son minuteur.</string>
     <string name="notice_task_completed">Tâche terminée</string>
     <string name="task_delete_title">Supprimer la tâche ?</string>
     <string name="task_complete_title">Terminer la tâche ?</string>

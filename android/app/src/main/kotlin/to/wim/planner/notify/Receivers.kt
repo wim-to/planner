@@ -26,7 +26,8 @@ class ReminderReceiver : BroadcastReceiver() {
         app.appScope.launch {
             try {
                 val onWatch = WatchSync.notice(app, notice)
-                Notifications.showReminder(context, r, onWatch)
+                app.ensureStarted()
+                Notifications.showReminder(context, r, onWatch, QuickActionReceiver.actionsFor(app, r))
             } finally {
                 done.finish()
             }

@@ -1,0 +1,57 @@
+package to.wim.planner.data.model
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import java.time.LocalDate
+import java.time.ZoneId
+
+class QuickActionsTest {
+    private val zone = ZoneId.of("Europe/Brussels")
+    private val day = LocalDate.parse("2026-12-09")
+    private val now = Dates.at(day, 19 * 60, zone)
+
+    @Test
+    fun eventGetsJoinRouteAndSnoozeOnlyWhenTheyApply() {
+        assertEquals(listOf(QuickAction.JOIN, QuickAction.ROUTE, QuickAction.SNOOZE), QuickActions.of(ReminderKind.EVENT, hasJoin = true, hasLocation = true))
+        assertEquals(listOf(QuickAction.ROUTE, QuickAction.SNOOZE), QuickActions.of(ReminderKind.EVENT, hasLocation = true))
+        assertEquals(listOf(QuickAction.SNOOZE), QuickActions.of(ReminderKind.EVENT))
+        assertEquals(listOf(QuickAction.SNOOZE), QuickActions.of(ReminderKind.BIRTHDAY, hasJoin = true, hasLocation = true))
+    }
+
+    @Test
+    fun tasksGetAtMostThreeButtons() {
+        assertEquals(
+            listOf(QuickAction.START, QuickAction.COMPLETE, QuickAction.TOMORROW),
+            QuickActions.of(ReminderKind.PLANNING, canComplete = true, canStart = true),
+        )
+        assertEquals(listOf(QuickAction.COMPLETE, QuickAction.TOMORROW, QuickAction.PLAN), QuickActions.of(ReminderKind.PLANNING, canComplete = true))
+        assertEquals(listOf(QuickAction.COMPLETE, QuickAction.TOMORROW, QuickAction.PLAN), QuickActions.of(ReminderKind.OVERDUE, canComplete = true, canStart = true))
+        // A task Planner can't tick off gets no Voltooid.
+        assertEquals(listOf(QuickAction.TOMORROW, QuickAction.PLAN), QuickActions.of(ReminderKind.DEADLINE))
+        assertEquals(listOf(QuickAction.STOP), QuickActions.of(ReminderKind.LONG_RUNNING))
+    }
+
+    @Test
+    fun tomorrowKeepsTheTimeAndLength() {
+        val start = Dates.at(day.minusDays(2), 14 * 60 + 30, zone)
+        val plan = QuickActions.tomorrow(Plan(start, start + 90 * Dates.MINUTE, false), now, zone)
+        assertEquals(Dates.at(day.plusDays(1), 14 * 60 + 30, zone), plan.start)
+        assertEquals(90 * Dates.MINUTE, plan.end - plan.start)
+        assertEquals(false, plan.allDay)
+    }
+
+    @Test
+    fun tomorrowIsAWholeDayForADayOrNoPlanning() {
+        val whole = Plan(Dates.startOfDay(day.plusDays(1), zone), Dates.startOfDay(day.plusDays(2), zone), true)
+        assertEquals(whole, QuickActions.tomorrow(null, now, zone))
+        assertEquals(whole, QuickActions.tomorrow(Plan(Dates.startOfDay(day, zone), Dates.startOfDay(day.plusDays(1), zone), true), now, zone))
+    }
+
+    @Test
+    fun routeUrlEncodesTheLocation() {
+        assertEquals(
+            "https://www.google.com/maps/dir/?api=1&destination=Grote+Markt+1%2C+Brussel",
+            QuickActions.routeUrl(" Grote Markt 1, Brussel "),
+        )
+    }
+}

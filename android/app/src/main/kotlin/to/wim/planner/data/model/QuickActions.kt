@@ -1,0 +1,55 @@
+package to.wim.planner.data.model
+
+import java.net.URLEncoder
+import java.time.Instant
+import java.time.ZoneId
+
+/** A button on a reminder notification (spec section 6, "Meldingen", quick actions). */
+enum class QuickAction { JOIN, ROUTE, SNOOZE, START, COMPLETE, TOMORROW, PLAN, STOP }
+
+/**
+ * Which buttons a reminder gets and what they change. Plain, so it runs on the JVM. Android shows
+ * three buttons at most, so each kind keeps its three most useful ones.
+ */
+object QuickActions {
+    /** Snooze shows the reminder again this much later (Wim, 2026-12-09: 15 minutes). */
+    const val SNOOZE_MS = 15 * Dates.MINUTE
+
+    /** How long "Taak voltooid" / "Gepland voor morgen" with Ongedaan maken stays. */
+    const val UNDO_MS = 10_000L
+
+    /**
+     * The buttons for a reminder of [kind]. [hasJoin]: the event has a video call link,
+     * [hasLocation]: a location, [canComplete]: the task can be ticked off from Planner,
+     * [canStart]: its project tracks time.
+     */
+    fun of(kind: ReminderKind, hasJoin: Boolean = false, hasLocation: Boolean = false, canComplete: Boolean = false, canStart: Boolean = false): List<QuickAction> {
+        val list = when (kind) {
+            ReminderKind.EVENT -> listOfNotNull(QuickAction.JOIN.takeIf { hasJoin }, QuickAction.ROUTE.takeIf { hasLocation }, QuickAction.SNOOZE)
+            ReminderKind.BIRTHDAY -> listOf(QuickAction.SNOOZE)
+            ReminderKind.PLANNING -> listOfNotNull(QuickAction.START.takeIf { canStart }, QuickAction.COMPLETE.takeIf { canComplete }, QuickAction.TOMORROW, QuickAction.PLAN)
+            ReminderKind.DEADLINE, ReminderKind.OVERDUE -> listOfNotNull(QuickAction.COMPLETE.takeIf { canComplete }, QuickAction.TOMORROW, QuickAction.PLAN)
+            ReminderKind.LONG_RUNNING -> listOf(QuickAction.STOP)
+        }
+        return list.take(3)
+    }
+
+    /**
+     * The planning that Morgen gives: a timed [plan] keeps its time of day and length on the day
+     * after [now]; a whole-day one, or a task without planning (a deadline), the whole day tomorrow.
+     */
+    fun tomorrow(plan: Plan?, now: Long, zone: ZoneId): Plan {
+        val day = Dates.dayOf(now, zone).plusDays(1)
+        if (plan == null || plan.allDay) {
+            val start = Dates.startOfDay(day, zone)
+            return Plan(start, Dates.startOfDay(day.plusDays(1), zone), true)
+        }
+        val time = Instant.ofEpochMilli(plan.start).atZone(zone).toLocalTime()
+        val start = day.atTime(time).atZone(zone).toInstant().toEpochMilli()
+        return plan.copy(start = start, end = start + (plan.end - plan.start))
+    }
+
+    /** Directions to [location] in Google Maps (the app when installed, else the browser). */
+    fun routeUrl(location: String): String =
+        "https://www.google.com/maps/dir/?api=1&destination=" + URLEncoder.encode(location.trim(), "UTF-8")
+}

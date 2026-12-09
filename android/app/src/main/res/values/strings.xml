@@ -318,6 +318,11 @@
     <string name="notice_read_only_planning">Change this planning in the task’s own service.</string>
     <string name="field_notes">Notes</string>
     <string name="action_complete">Complete</string>
+    <string name="action_snooze">Snooze 15 min</string>
+    <string name="action_route">Directions</string>
+    <string name="action_plan">Plan</string>
+    <string name="notify_action_failed">That didn\'t go through. Try again.</string>
+    <string name="notify_start_in_app">Open the task to start its timer.</string>
     <string name="notice_task_completed">Task completed</string>
     <string name="task_delete_title">Delete task?</string>
     <string name="task_complete_title">Complete task?</string>
