@@ -225,7 +225,8 @@ private fun DayTile(
             .padding(top = 4.dp),
     ) {
         // The number at the start, the day line's icons beside it.
-        Row(Modifier.padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        // One fixed-height line: the number stays at the top left in every cell (Wim, 2026-12-09).
+        Row(Modifier.padding(horizontal = 2.dp).height(22.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(
             Modifier.size(22.dp).background(if (isToday) MaterialTheme.colorScheme.primary else Color.Transparent, CircleShape),
             contentAlignment = Alignment.Center,

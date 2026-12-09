@@ -53,7 +53,7 @@ import {
 } from "../lib/planning.js";
 import { totalsByDay } from "../lib/timeTracking.js";
 import { dotColorsByDay } from "../lib/dayDots.js";
-import { compactOn, labelGroups } from "../lib/dayLabels.js";
+import { compactOn, iconCount, labelGroups } from "../lib/dayLabels.js";
 import { startDrag, useDropTarget } from "../dnd.js";
 import {
     IconButton,
@@ -514,8 +514,8 @@ export function DayLine({ labels, onOpenDay, className = "" }) {
                             }
                         >
                             {labelIcon(g, calColor)}
-                            {g.items.length > 1 && (
-                                <span className="dl-count">{g.items.length}</span>
+                            {iconCount(g) > 1 && (
+                                <span className="dl-count">{iconCount(g)}</span>
                             )}
                         </button>
                         <span className="dl-names">

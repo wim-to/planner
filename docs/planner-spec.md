@@ -938,7 +938,7 @@ running entries as stopped (Toggl stops them itself).
   widgets and watch alike). Holidays, birthdays, a whole day out of office and the working location
   are not blocks: they show on one quiet line at the date, an icon and a name in the secondary text
   colour (supporting text, not chips: chips are actions in Material). Holiday: a flag; birthdays:
-  one cake for all names ("Jan (42), Lisa (35)"), and likewise one flag for all holidays and one plane for all out of office of a day (the same one from two calendars counts once); out of office: a plane; working location: its
+  one cake for all names ("Jan (42), Lisa (35)"), and likewise one flag for all holidays and one plane for all out of office of a day (where names show, every one is its own name that opens its own event, also the same out of office from two calendars; where only icons show, the count counts the same name once; the same holiday from two holiday calendars always shows once); out of office: a plane; working location: its
   place's house, building or pin. The holiday's and birthdays' icon takes the calendar's colour. The
   order is holiday, working location, out of office, birthdays; the same holiday from two holiday
   calendars shows once. A tap on a name opens the event; on a group of several, the day. Where:

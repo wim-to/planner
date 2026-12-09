@@ -63,12 +63,14 @@ class DayLabelsTest {
         // Two different holidays on one day share one flag (Wim, 2026-12-09).
         val two = DayLabels.groups(listOf(DayLabels.Kind.HOLIDAY to "Kerstvakantie", DayLabels.Kind.HOLIDAY to "Kerstmis"), { it.first }, { it.second })
         assertEquals(listOf(2), two.map { it.items.size })
-        // Out of office shares one plane too, and the same one from two calendars counts once; working locations stay apart.
+        // Out of office shares one plane too; the same one from two calendars stays twice (each opens its own event)
+        // but counts once beside an icon; working locations stay apart.
         val more = DayLabels.groups(
             listOf(DayLabels.Kind.AWAY to "Verlof", DayLabels.Kind.AWAY to "Verlof", DayLabels.Kind.AWAY to "Reis", DayLabels.Kind.LOCATION to "Thuis", DayLabels.Kind.LOCATION to "Kantoor"),
             { it.first }, { it.second },
         )
-        assertEquals(listOf(DayLabels.Kind.LOCATION to 1, DayLabels.Kind.LOCATION to 1, DayLabels.Kind.AWAY to 2), more.map { it.kind to it.items.size })
+        assertEquals(listOf(DayLabels.Kind.LOCATION to 1, DayLabels.Kind.LOCATION to 1, DayLabels.Kind.AWAY to 3), more.map { it.kind to it.items.size })
+        assertEquals(2, DayLabels.iconCount(more.last()) { it.second })
     }
 
     @Test

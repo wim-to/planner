@@ -43,20 +43,27 @@ object DayLabels {
      * A day's labels in the order the line shows them (holiday, working location, out of office,
      * birthdays), as groups of one kind. Birthdays share one group (one cake for all names), and so
      * do holidays and out of office (one flag, one plane, Wim 2026-12-09); each working location is a
-     * group of its own (its icon is its place). The same holiday or out of office from two calendars shows once.
+     * group of its own (its icon is its place). The same holiday from two holiday calendars shows
+     * once; out of office from two calendars stays twice, each opens its own event (Wim, 2026-12-09).
      */
     fun <T> groups(labels: List<T>, kind: (T) -> Kind, title: (T) -> String): List<Group<T>> {
         val out = ArrayList<Group<T>>()
         val seen = HashSet<String>()
         for (l in labels.sortedBy { kind(it).ordinal }) {
             val k = kind(l)
-            if ((k == Kind.HOLIDAY || k == Kind.AWAY) && !seen.add("$k:" + title(l).trim().lowercase())) continue
+            if (k == Kind.HOLIDAY && !seen.add(title(l).trim().lowercase())) continue
             val last = out.lastOrNull()
             if (k != Kind.LOCATION && last?.kind == k) out[out.size - 1] = last.copy(items = last.items + l)
             else out += Group(k, listOf(l))
         }
         return out
     }
+
+    /**
+     * The count beside a group's icon where only icons show: its different names, so the same out
+     * of office from two calendars counts once there (Wim, 2026-12-09).
+     */
+    fun <T> iconCount(g: Group<T>, title: (T) -> String): Int = g.items.map { title(it).trim().lowercase() }.distinct().size
 
     /** The widgets' order of icons: birthday, holiday, out of office (Wim, 2026-12-09). */
     private val WIDGET_ORDER = listOf(Kind.BIRTHDAY, Kind.HOLIDAY, Kind.AWAY)
