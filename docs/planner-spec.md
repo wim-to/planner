@@ -949,7 +949,10 @@ running entries as stopped (Toggl stops them itself).
   the first name after the icon on the number's own row; at the top of each day in Planning (a day with only these is
   one line). Out of office for some hours of a day stays a striped block in the grid; a whole day
   away has no stripes. Widgets: icons only, on the title line before the "+", and beside a day's
-  heading in the lists; a tap opens the app on that day. Watch: one short line under each day's
+  heading in the lists; a tap opens the app on that day. There the working location is left out
+  (daily routine), and at most two icons show, birthday, holiday, out of office in that order, then
+  "+1" for the rest; the title is cut with "…" before the icons are, so a day with something
+  always shows it. Watch: one short line under each day's
   heading in Kalender, the first label and "+1" for more; the next-appointment complication and
   tile skip them. Which all-day events count: **Compact tonen** in Settings › Agenda's, a row with
   the number of calendars that opens a page with a switch per shown calendar. On by default for

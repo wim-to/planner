@@ -72,6 +72,19 @@ class DayLabelsTest {
     }
 
     @Test
+    fun `widget icons - no working location, birthday then holiday then away, at most two and a count`() {
+        val g = DayLabels.groups(
+            listOf(DayLabels.Kind.AWAY to "Verlof", DayLabels.Kind.AWAY to "Reis", DayLabels.Kind.HOLIDAY to "Kerstmis", DayLabels.Kind.LOCATION to "Thuis", DayLabels.Kind.BIRTHDAY to "Jan (42)"),
+            { it.first }, { it.second },
+        )
+        val (shown, more) = DayLabels.widgetIcons(g)
+        assertEquals(listOf(DayLabels.Kind.BIRTHDAY, DayLabels.Kind.HOLIDAY), shown.map { it.kind })
+        assertEquals(1, more)
+        val onlyPlace = DayLabels.groups(listOf(DayLabels.Kind.LOCATION to "Thuis"), { it.first }, { it.second })
+        assertEquals(emptyList<DayLabels.Group<Pair<DayLabels.Kind, String>>>() to 0, DayLabels.widgetIcons(onlyPlace))
+    }
+
+    @Test
     fun `the choice is stored only where it differs from the default, and read back`() {
         assertNull(DayLabels.withCompact(CalendarPref(compact = false), holidays, true).compact)
         assertEquals(false, DayLabels.withCompact(CalendarPref(), holidays, false).compact)

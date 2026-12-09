@@ -237,7 +237,7 @@ private fun Header(
             }
         }
         // The day line as icons, before the + (Wim, 2026-12-09); a tap opens the app on that day.
-        if (labels.isNotEmpty() && labelDay != null) {
+        if (labelDay != null && DayLabels.widgetIcons(labels).first.isNotEmpty()) {
             LabelIcons(labels, GlanceModifier.height(40.dp).padding(horizontal = 4.dp).clickable(Widgets.open(ctx, "day:$labelDay")))
         }
         if (plus != null) {
@@ -340,20 +340,30 @@ private const val DEVICE_READ_MS = 5_000L
 /** How far Planning and Agenda en taken look ahead. */
 private const val PLANNING_DAYS = 14
 
-/** The day line of a widget ([DayLabels]): icons only, one per group, with the count when more than one. */
+/**
+ * The day line of a widget ([DayLabels.widgetIcons]): icons only, one per kind with the count when
+ * more than one, at most two and "+n" for the rest, no working location. Fixed size, so the title
+ * is what gets cut with "…", never the icons (Wim, 2026-12-09).
+ */
 @Composable
 private fun LabelIcons(groups: List<DayLabels.Group<AgendaItem>>, modifier: GlanceModifier = GlanceModifier) {
+    val (shown, more) = DayLabels.widgetIcons(groups)
+    if (shown.isEmpty()) return
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        groups.forEachIndexed { i, g ->
+        shown.forEachIndexed { i, g ->
             if (i > 0) Spacer(GlanceModifier.width(6.dp))
             val first = g.items[0]
-            // Holidays and birthdays in their calendar's colour, the status labels in the text colour.
+            // Holidays and birthdays in their calendar's colour, out of office in the text colour.
             val color = if (g.kind == DayLabels.Kind.HOLIDAY || g.kind == DayLabels.Kind.BIRTHDAY) tint(first.color) else GlanceTheme.colors.onSurfaceVariant
             Image(ImageProvider(labelDrawable(g.kind, first)), g.items.joinToString(", ") { it.title }, GlanceModifier.size(16.dp), colorFilter = ColorFilter.tint(color))
             if (g.items.size > 1) {
                 Spacer(GlanceModifier.width(2.dp))
                 Text(g.items.size.toString(), style = TextStyle(color = color, fontSize = 12.sp, fontWeight = FontWeight.Medium), maxLines = 1)
             }
+        }
+        if (more > 0) {
+            Spacer(GlanceModifier.width(4.dp))
+            Text("+$more", style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 12.sp, fontWeight = FontWeight.Medium), maxLines = 1)
         }
     }
 }
@@ -509,7 +519,7 @@ private fun DayHeading(d: LocalDate, today: LocalDate, top: Boolean, labels: Lis
             style = TextStyle(color = if (d == today) GlanceTheme.colors.primary else GlanceTheme.colors.onSurfaceVariant, fontSize = 12.sp, fontWeight = FontWeight.Medium),
             maxLines = 1,
         )
-        if (labels.isNotEmpty()) {
+        if (DayLabels.widgetIcons(labels).first.isNotEmpty()) {
             Spacer(GlanceModifier.width(6.dp))
             LabelIcons(labels)
         }

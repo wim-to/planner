@@ -58,6 +58,19 @@ object DayLabels {
         return out
     }
 
+    /** The widgets' order of icons: birthday, holiday, out of office (Wim, 2026-12-09). */
+    private val WIDGET_ORDER = listOf(Kind.BIRTHDAY, Kind.HOLIDAY, Kind.AWAY)
+
+    /**
+     * The icons a widget shows of a day's [groups] (Wim, 2026-12-09): no working location (daily
+     * routine), birthday, holiday, out of office in that order, at most [max], and how many more
+     * groups there are ("+1"). Empty with 0 when the day has none of these.
+     */
+    fun <T> widgetIcons(groups: List<Group<T>>, max: Int = 2): Pair<List<Group<T>>, Int> {
+        val shown = groups.filter { it.kind != Kind.LOCATION }.sortedBy { WIDGET_ORDER.indexOf(it.kind) }
+        return shown.take(max) to (shown.size - max).coerceAtLeast(0)
+    }
+
     /**
      * A calendar's settings with "Compact tonen" [on]: the choice is kept only where it differs from
      * the default, so the default can still follow Google's calendars.
