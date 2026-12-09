@@ -60,6 +60,28 @@ class DayLabelsTest {
         val g = DayLabels.groups(labels, { it.first }, { it.second })
         assertEquals(listOf(DayLabels.Kind.HOLIDAY, DayLabels.Kind.LOCATION, DayLabels.Kind.AWAY, DayLabels.Kind.BIRTHDAY), g.map { it.kind })
         assertEquals(listOf("Jan (42)", "Lisa (35)"), g.last().items.map { it.second })
+        // Two different holidays on one day share one flag (Wim, 2026-12-09).
+        val two = DayLabels.groups(listOf(DayLabels.Kind.HOLIDAY to "Kerstvakantie", DayLabels.Kind.HOLIDAY to "Kerstmis"), { it.first }, { it.second })
+        assertEquals(listOf(2), two.map { it.items.size })
+        // Out of office shares one plane too, and the same one from two calendars counts once; working locations stay apart.
+        val more = DayLabels.groups(
+            listOf(DayLabels.Kind.AWAY to "Verlof", DayLabels.Kind.AWAY to "Verlof", DayLabels.Kind.AWAY to "Reis", DayLabels.Kind.LOCATION to "Thuis", DayLabels.Kind.LOCATION to "Kantoor"),
+            { it.first }, { it.second },
+        )
+        assertEquals(listOf(DayLabels.Kind.LOCATION to 1, DayLabels.Kind.LOCATION to 1, DayLabels.Kind.AWAY to 2), more.map { it.kind to it.items.size })
+    }
+
+    @Test
+    fun `widget icons - no working location, birthday then holiday then away, at most two and a count`() {
+        val g = DayLabels.groups(
+            listOf(DayLabels.Kind.AWAY to "Verlof", DayLabels.Kind.AWAY to "Reis", DayLabels.Kind.HOLIDAY to "Kerstmis", DayLabels.Kind.LOCATION to "Thuis", DayLabels.Kind.BIRTHDAY to "Jan (42)"),
+            { it.first }, { it.second },
+        )
+        val (shown, more) = DayLabels.widgetIcons(g)
+        assertEquals(listOf(DayLabels.Kind.BIRTHDAY, DayLabels.Kind.HOLIDAY), shown.map { it.kind })
+        assertEquals(1, more)
+        val onlyPlace = DayLabels.groups(listOf(DayLabels.Kind.LOCATION to "Thuis"), { it.first }, { it.second })
+        assertEquals(emptyList<DayLabels.Group<Pair<DayLabels.Kind, String>>>() to 0, DayLabels.widgetIcons(onlyPlace))
     }
 
     @Test

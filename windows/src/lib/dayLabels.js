@@ -40,19 +40,21 @@ const ORDER = { holiday: 0, location: 1, away: 2, birthday: 3 };
 /**
  * A day's labels in the order the line shows them (holiday, working location, out of office,
  * birthdays), as groups of one kind: [{kind, items}]. Birthdays share one group (one cake for all
- * names, "Jan (42), Lisa (35)"); every other label is a group of its own.
+ * names, "Jan (42), Lisa (35)"), and so do holidays and out of office (one flag, one plane, Wim
+ * 2026-12-09); each working location is a group of its own (its icon is its place).
  */
 export function labelGroups(labels) {
   const sorted = [...labels].sort((a, b) => ORDER[a.kind] - ORDER[b.kind]);
   const out = [];
   const seen = new Set();
   for (const l of sorted) {
-    // The same holiday from two holiday calendars (Belgium and the Netherlands) shows once.
+    // The same holiday from two holiday calendars (Belgium and the Netherlands), or the same out of
+    // office from two calendars, shows once.
     const key = `${l.kind}:${String(l.event?.title || '').trim().toLowerCase()}`;
-    if (l.kind === 'holiday' && seen.has(key)) continue;
+    if ((l.kind === 'holiday' || l.kind === 'away') && seen.has(key)) continue;
     seen.add(key);
     const last = out[out.length - 1];
-    if (l.kind === 'birthday' && last && last.kind === 'birthday') last.items.push(l);
+    if (l.kind !== 'location' && last && last.kind === l.kind) last.items.push(l);
     else out.push({ kind: l.kind, items: [l] });
   }
   return out;

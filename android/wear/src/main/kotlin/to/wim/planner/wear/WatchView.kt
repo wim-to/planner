@@ -100,11 +100,11 @@ object WatchView {
     /**
      * The day line on the watch (Wim, 2026-12-09): one short line under a day's heading, the first
      * label (holiday, working location, out of office, birthday, in that order) and how many more;
-     * null when the day has none. The same holiday from two calendars counts once.
+     * null when the day has none. The same holiday or out of office from two calendars counts once.
      */
     fun labelLine(items: List<WatchItem>): Pair<WatchItem, Int>? {
         val labels = items.filter { it.label != null }
-            .distinctBy { if (it.label == WatchItem.HOLIDAY) "h:" + it.title.trim().lowercase() else it.key }
+            .distinctBy { if (it.label == WatchItem.HOLIDAY || it.label == WatchItem.AWAY) "${it.label}:" + it.title.trim().lowercase() else it.key }
             .sortedBy { LABEL_ORDER.indexOf(it.label) }
         return labels.firstOrNull()?.let { it to labels.size - 1 }
     }

@@ -41,20 +41,34 @@ object DayLabels {
 
     /**
      * A day's labels in the order the line shows them (holiday, working location, out of office,
-     * birthdays), as groups of one kind. Birthdays share one group (one cake for all names); every
-     * other label is a group of its own. The same holiday from two holiday calendars shows once.
+     * birthdays), as groups of one kind. Birthdays share one group (one cake for all names), and so
+     * do holidays and out of office (one flag, one plane, Wim 2026-12-09); each working location is a
+     * group of its own (its icon is its place). The same holiday or out of office from two calendars shows once.
      */
     fun <T> groups(labels: List<T>, kind: (T) -> Kind, title: (T) -> String): List<Group<T>> {
         val out = ArrayList<Group<T>>()
         val seen = HashSet<String>()
         for (l in labels.sortedBy { kind(it).ordinal }) {
             val k = kind(l)
-            if (k == Kind.HOLIDAY && !seen.add(title(l).trim().lowercase())) continue
+            if ((k == Kind.HOLIDAY || k == Kind.AWAY) && !seen.add("$k:" + title(l).trim().lowercase())) continue
             val last = out.lastOrNull()
-            if (k == Kind.BIRTHDAY && last?.kind == Kind.BIRTHDAY) out[out.size - 1] = last.copy(items = last.items + l)
+            if (k != Kind.LOCATION && last?.kind == k) out[out.size - 1] = last.copy(items = last.items + l)
             else out += Group(k, listOf(l))
         }
         return out
+    }
+
+    /** The widgets' order of icons: birthday, holiday, out of office (Wim, 2026-12-09). */
+    private val WIDGET_ORDER = listOf(Kind.BIRTHDAY, Kind.HOLIDAY, Kind.AWAY)
+
+    /**
+     * The icons a widget shows of a day's [groups] (Wim, 2026-12-09): no working location (daily
+     * routine), birthday, holiday, out of office in that order, at most [max], and how many more
+     * groups there are ("+1"). Empty with 0 when the day has none of these.
+     */
+    fun <T> widgetIcons(groups: List<Group<T>>, max: Int = 2): Pair<List<Group<T>>, Int> {
+        val shown = groups.filter { it.kind != Kind.LOCATION }.sortedBy { WIDGET_ORDER.indexOf(it.kind) }
+        return shown.take(max) to (shown.size - max).coerceAtLeast(0)
     }
 
     /**
