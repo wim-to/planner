@@ -109,7 +109,7 @@ class QuickActionReceiver : BroadcastReceiver() {
                 }
                 val undo: (suspend () -> Unit)? = when (notice) {
                     is Notice.TaskCompleted -> notice.undo
-                    is Notice.Planned -> notice.undo ?: { repo.planTask(notice.task, notice.previous, quiet = true) }
+                    is Notice.Planned -> notice.undo ?: { repo.planTask(notice.task, notice.previous, quiet = true); Unit }
                     else -> null
                 }
                 val text = notice?.let { Format.notice(app.resources, it) } ?: app.getString(R.string.notice_task_completed)
