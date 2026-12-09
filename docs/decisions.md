@@ -2054,3 +2054,15 @@ Android's own clock counts the elapsed time in the notification's header (`setUs
 instead of the 00:12:34 line. Dropping the service (and the colour) was considered and left out:
 the idle service costs next to nothing. The Nu widget's clock is redrawn once when the timer
 reaches its first hour by one alarm (`Alarms.widgetHour`) instead of by the tick.
+
+## 2026-12-09: making appointments and tasks on the watch, without a new library
+
+Wim asked for appointments and tasks made from the watch. The title is asked with Wear OS's own
+text input (speech, keyboard, handwriting): the `android.support.wearable.input.action.REMOTE_INPUT`
+intent with a platform `android.app.RemoteInput`, the same intent AndroidX's `wear-input` library
+(`RemoteInputIntentHelper`) builds. Using the intent directly avoids adding that library for two
+constants. The form is kept short (title, day, start, length, calendar; title, list, day) because Wim
+wants the watch stable and neat rather than full of features; everything else is done on the phone.
+The phone makes the item with its own code (`watch/WatchActions.kt`), so the services see the same
+requests as from the phone's forms; nothing new goes online.
+

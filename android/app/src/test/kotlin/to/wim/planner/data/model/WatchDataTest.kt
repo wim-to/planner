@@ -156,4 +156,69 @@ class WatchDataTest {
         // Phone and watch name the same dismissal id, so swiping one away clears the other.
         assertEquals("planner.reminder.r1", WatchCodec.dismissalId("r1"))
     }
+
+    @Test
+    fun `a new appointment from the watch can go in your own calendars, the main primary first`() {
+        val s = settings.copy(
+            projects = listOf(Project("p", "Klant", "#039BE5", slotCal = "slots")),
+            cal = mapOf("hidden" to CalendarPref(on = false), "work" to CalendarPref(color = "#ff0000")),
+        )
+        val cals = listOf(
+            CalendarInfo("work", "Werk", "#00ff00", accessRole = "owner", primary = true, acct = "work"),
+            CalendarInfo("read", "Feestdagen", accessRole = "reader"),
+            CalendarInfo("main", "Wim", accessRole = "owner", primary = true, acct = "main"),
+            CalendarInfo("slots", "Tijdsloten", accessRole = "owner"),
+            CalendarInfo("hidden", "Oud", accessRole = "writer"),
+            CalendarInfo("bday", "Verjaardagen", accessRole = "owner", birthdays = true),
+        )
+        val out = WatchData.calendars(cals, s)
+        assertEquals(listOf("main", "work"), out.map { it.id })
+        assertEquals("#ff0000", out[1].color)
+    }
+
+    @Test
+    fun `a new task from the watch can go in every list of every project`() {
+        val s = settings.copy(
+            projects = listOf(
+                Project("p", "Klant", "#039BE5", sources = listOf(NotionSource("db", "Taken"), ClickUpSource("space", "s", "Ruimte"))),
+                Project("q", "Privé", "#00897B", sources = listOf(GoogleTasksSource("l", "Privé"))),
+            ),
+        )
+        val snap = WatchData.build(PlannerState(data = PlannerData()), s, PanelTaskFilter(), at("10:00"), zone, signedIn = true, canComplete = { true })
+        assertEquals(listOf("p/notion:db", "q/" + GoogleTasksSource("l", "Privé").key), snap.targets.map { it.key })
+        assertEquals("Taken", snap.targets[0].list)
+        // The list's name only where it says more than the project's.
+        assertNull(snap.targets[1].list)
+    }
+
+    @Test
+    fun `a task's day from the watch is its deadline, else its planning for that whole day`() {
+        assertEquals(day to null, WatchData.newTaskDates(day, hasDeadline = true, zone = zone))
+        val (deadline, plan) = WatchData.newTaskDates(day, hasDeadline = false, zone = zone)
+        assertNull(deadline)
+        assertEquals(Plan(at("00:00"), at("00:00", day.plusDays(1)), true), plan)
+        assertEquals(null to null, WatchData.newTaskDates(null, hasDeadline = true, zone = zone))
+        assertEquals(at("00:00") to at("00:00", day.plusDays(1)), WatchData.allDay(day, zone))
+    }
+
+    @Test
+    fun `a task on the watch has its deadline time, notes and people`() {
+        val t = task("a", deadline = "2026-12-07").copy(
+            deadlineFull = "2026-12-07T14:30:00.000+01:00",
+            notes = "Eerst bellen\n\n  dan mailen  ",
+            people = listOf(Person("1", "An"), Person("2", "")),
+        )
+        val w = build(PlannerData(tasks = listOf(t))).tasks.single()
+        assertEquals(14 * 60 + 30, w.deadlineMinute)
+        assertEquals("Eerst bellen\ndan mailen", w.notes)
+        assertEquals(listOf("An"), w.people)
+        assertNull(WatchData.shortNotes("   "))
+        assertEquals(300, WatchData.shortNotes("x".repeat(500))!!.length)
+    }
+
+    @Test
+    fun `a new appointment or task from the watch reads back as sent`() {
+        val a = WatchAction("1", WatchAction.NEW_TASK, title = "Bellen", project = "p", source = "notion:db", date = "2026-12-09")
+        assertEquals(a, WatchCodec.action(WatchCodec.encode(a)))
+    }
 }

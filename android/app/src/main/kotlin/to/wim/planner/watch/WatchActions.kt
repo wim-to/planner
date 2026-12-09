@@ -1,11 +1,16 @@
 package to.wim.planner.watch
 
 import to.wim.planner.PlannerApp
+import to.wim.planner.data.api.EventDraft
 import to.wim.planner.data.model.ExtraFields
+import to.wim.planner.data.model.NotionSource
+import to.wim.planner.data.model.WatchData
 import to.wim.planner.data.model.SourceKind
 import to.wim.planner.data.model.TimeTracking
 import to.wim.planner.data.repo.DeviceKeys
 import to.wim.planner.notify.Background
+import java.time.LocalDate
+import java.time.ZoneId
 
 /** What a [WatchAction] does on the phone, with the same checks as the app's own buttons. */
 object WatchActions {
@@ -48,6 +53,33 @@ object WatchActions {
                 val task = data.tasks.firstOrNull { it.id == action.target } ?: return answer(false, WatchResult.GONE)
                 if (!repo.canComplete(task)) return answer(false, WatchResult.ON_PHONE)
                 answer(repo.completeTask(task), WatchResult.FAILED)
+            }
+
+            WatchAction.NEW_EVENT -> {
+                // As Maken in the phone's new-appointment form, with what the watch asked: no guests, busy.
+                val title = action.title?.trim().orEmpty()
+                val cal = data.calendars.firstOrNull { it.id == action.calendar && it.writable } ?: return answer(false, WatchResult.GONE)
+                val day = action.date?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+                val (start, end) = when {
+                    day != null -> WatchData.allDay(day, ZoneId.systemDefault())
+                    action.start != null && action.end != null && action.end > action.start -> action.start to action.end
+                    else -> return answer(false, WatchResult.FAILED)
+                }
+                if (title.isEmpty()) return answer(false, WatchResult.FAILED)
+                answer(repo.createEvent(cal.id, EventDraft(title, start, end, day != null)) != null, WatchResult.FAILED)
+            }
+
+            WatchAction.NEW_TASK -> {
+                // As Maken in the phone's new-task form: the database's fields at their default values.
+                val title = action.title?.trim().orEmpty()
+                val projectId = action.project ?: return answer(false, WatchResult.GONE)
+                val sourceKey = action.source ?: return answer(false, WatchResult.GONE)
+                val src = repo.settings.value.project(projectId)?.sources?.firstOrNull { it.key == sourceKey } ?: return answer(false, WatchResult.GONE)
+                if (title.isEmpty()) return answer(false, WatchResult.FAILED)
+                val day = action.date?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+                val (deadline, plan) = WatchData.newTaskDates(day, day != null && repo.newTaskHasDeadline(projectId, sourceKey), ZoneId.systemDefault())
+                val fields = if (src is NotionSource) repo.newTaskFields(projectId, sourceKey) else emptyList()
+                answer(repo.createTask(projectId, sourceKey, title, null, deadline, plan, fields, ExtraFields.initialValues(fields)) != null, WatchResult.FAILED)
             }
 
             else -> answer(false, WatchResult.FAILED)

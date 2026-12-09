@@ -9,7 +9,10 @@ import to.wim.planner.watch.WatchNotice
 import to.wim.planner.watch.WatchSnapshot
 import to.wim.planner.watch.WatchStart
 import to.wim.planner.watch.WatchTask
+import to.wim.planner.watch.WatchCalendar
+import to.wim.planner.watch.WatchTarget
 import to.wim.planner.watch.WatchTimer
+import java.time.LocalDate
 import java.time.ZoneId
 
 /**
@@ -64,6 +67,9 @@ object WatchData {
                 statusGroup = t.statusGroup,
                 canTime = canTime(t),
                 canComplete = !t.done && canComplete(t),
+                deadlineMinute = t.deadline?.let { NewKinds.deadlineMinute(t.deadlineFull, zone) },
+                notes = shortNotes(t.notes),
+                people = t.people.map { it.name }.filter { it.isNotBlank() },
             )
         }
 
@@ -148,8 +154,47 @@ object WatchData {
             signedIn = signedIn,
             lang = lang,
             timeFormat = settings.timeFormat,
+            calendars = calendars(d.calendars, settings),
+            targets = NewKinds.taskTargets(settings.projects).map { (p, src) ->
+                WatchTarget(p.id, src.key, p.name, src.title.takeIf { it.isNotBlank() && it != p.name }, p.color)
+            },
         )
     }
+
+    /**
+     * The calendars a new appointment from the watch can go in: those you can write to and show in
+     * Planner, not birthdays nor a project's time slot calendar (a slot is made on the phone). The
+     * phone's new-appointment form starts in the main account's primary calendar: that one first.
+     */
+    fun calendars(all: List<CalendarInfo>, settings: PlannerSettings): List<WatchCalendar> {
+        val slots = settings.slotCalendars
+        val usable = all.filter { it.writable && !it.birthdays && it.id !in slots && settings.cal[it.id]?.on != false }
+        val first = usable.firstOrNull { it.primary && it.acct == "main" } ?: usable.firstOrNull { it.primary }
+        return (listOfNotNull(first) + usable.filter { it !== first }).map { c ->
+            WatchCalendar(c.id, c.name, settings.cal[c.id]?.color ?: c.color)
+        }
+    }
+
+    /**
+     * A new task's day from the watch ([day], null: none) as the source can keep it: its deadline
+     * when the source has one ([hasDeadline]), else planned for that whole day (Google Tasks' and
+     * ClickUp's one date, a Notion database without a deadline property).
+     */
+    fun newTaskDates(day: LocalDate?, hasDeadline: Boolean, zone: ZoneId): Pair<LocalDate?, Plan?> = when {
+        day == null -> null to null
+        hasDeadline -> day to null
+        else -> null to Plan(Dates.startOfDay(day, zone), Dates.startOfDay(day.plusDays(1), zone), true)
+    }
+
+    /** A task's notes for the watch: without empty lines, at most [WatchTask.NOTES_MAX] characters; null when there are none. */
+    fun shortNotes(notes: String?): String? {
+        val text = notes.orEmpty().lines().map { it.trim() }.filter { it.isNotEmpty() }.joinToString("\n")
+        if (text.isEmpty()) return null
+        return if (text.length <= WatchTask.NOTES_MAX) text else text.take(WatchTask.NOTES_MAX - 1).trimEnd() + "…"
+    }
+
+    /** An all-day appointment on [day] from the watch: from that day's start to the next day's, in the phone's time zone. */
+    fun allDay(day: LocalDate, zone: ZoneId): Pair<Long, Long> = Dates.startOfDay(day, zone) to Dates.startOfDay(day.plusDays(1), zone)
 
     /** The same snapshot apart from when it was built: nothing to send again. */
     fun same(a: WatchSnapshot?, b: WatchSnapshot): Boolean = a != null && a.copy(at = 0) == b.copy(at = 0)

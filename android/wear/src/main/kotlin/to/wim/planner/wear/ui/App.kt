@@ -54,15 +54,19 @@ class Phone(private val scope: CoroutineScope, private val context: Context) {
     /** Waiting for "Taak voltooien?". */
     var completing by mutableStateOf<Pair<String, String>?>(null)
 
-    private fun send(action: WatchAction, done: Int) {
+    private fun send(action: WatchAction, done: Int, onOk: () -> Unit = {}) {
         if (busy) return
         scope.launch {
             busy = true
             val result = WatchStore.send(context, action)
             busy = false
             outcome = Outcome(result.ok, if (result.ok) done else problem(result.problem))
+            if (result.ok) onOk()
         }
     }
+
+    /** A new appointment or task ([WatchAction.NEW_EVENT], [WatchAction.NEW_TASK]); [onOk] once the phone made it. */
+    fun create(action: WatchAction, done: Int, onOk: () -> Unit) = send(action, done, onOk)
 
     fun stop(entryId: String) = send(WatchAction(WatchStore.newId(), WatchAction.STOP, target = entryId), R.string.done_stopped)
 
@@ -103,6 +107,13 @@ object Routes {
     const val ITEM = "item/{key}"
     const val TIMER = "timer"
     const val START = "start"
+    const val NEW_EVENT = "new/event"
+    const val NEW_TASK = "new/task"
+    const val PICK_DAY = "pick/day"
+    const val PICK_TIME = "pick/time"
+    const val PICK_LENGTH = "pick/length"
+    const val PICK_CALENDAR = "pick/calendar"
+    const val PICK_TARGET = "pick/target"
     fun task(id: String) = "task/${android.net.Uri.encode(id)}"
     fun item(key: String) = "item/${android.net.Uri.encode(key)}"
 }
@@ -116,6 +127,11 @@ fun PlannerWearApp(request: MutableState<MainActivity.Opened?>, notifications: N
         val snapshot by WatchStore.snapshot.collectAsState()
         val nav = rememberSwipeDismissableNavController()
         val page = remember { mutableIntStateOf(0) }
+        val draft = remember { Draft() }
+        // The form a picker belongs to: a task's day can also be none.
+        var forTask by remember { mutableStateOf(false) }
+        val back: () -> Unit = { nav.popBackStack() }
+        val created: () -> Unit = { nav.popBackStack(Routes.HOME, inclusive = false) }
 
         LaunchedEffect(request.value) {
             val opened = request.value ?: return@LaunchedEffect
@@ -160,7 +176,13 @@ fun PlannerWearApp(request: MutableState<MainActivity.Opened?>, notifications: N
         AppScaffold {
             SwipeDismissableNavHost(navController = nav, startDestination = Routes.HOME) {
                 composable(Routes.HOME) {
-                    HomePager(snapshot, page, notifications, open = { nav.navigate(it) })
+                    HomePager(snapshot, page, notifications, open = { route ->
+                        when (route) {
+                            Routes.NEW_EVENT -> { draft.newEvent(context, snapshot); forTask = false }
+                            Routes.NEW_TASK -> { draft.newTask(context, snapshot); forTask = true }
+                        }
+                        nav.navigate(route)
+                    })
                 }
                 composable(Routes.TASK) { entry ->
                     TaskScreen(snapshot, entry.arguments?.getString("id").orEmpty(), phone)
@@ -170,6 +192,13 @@ fun PlannerWearApp(request: MutableState<MainActivity.Opened?>, notifications: N
                 }
                 composable(Routes.TIMER) { TimerScreen(snapshot, phone, open = { nav.navigate(it) }) }
                 composable(Routes.START) { StartScreen(snapshot, phone) }
+                composable(Routes.NEW_EVENT) { NewEventScreen(snapshot, draft, phone, open = { nav.navigate(it) }, done = created) }
+                composable(Routes.NEW_TASK) { NewTaskScreen(snapshot, draft, phone, open = { nav.navigate(it) }, done = created) }
+                composable(Routes.PICK_DAY) { PickDayScreen(draft, forTask, back) }
+                composable(Routes.PICK_TIME) { PickTimeScreen(draft, back) }
+                composable(Routes.PICK_LENGTH) { PickLengthScreen(draft, back) }
+                composable(Routes.PICK_CALENDAR) { PickCalendarScreen(snapshot, draft, back) }
+                composable(Routes.PICK_TARGET) { PickTargetScreen(snapshot, draft, back) }
             }
         }
 

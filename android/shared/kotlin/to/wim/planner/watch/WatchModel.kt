@@ -35,7 +35,35 @@ data class WatchSnapshot(
     val lang: String? = null,
     /** The phone's clock format: "24h" or "12h"; null: 24h. */
     val timeFormat: String? = null,
+    /** Where a new appointment made on the watch can go: the calendars you can write to, the phone's default first. */
+    val calendars: List<WatchCalendar> = emptyList(),
+    /** Where a new task made on the watch can go, in the order the phone's new-task form lists them. */
+    val targets: List<WatchTarget> = emptyList(),
 )
+
+/** A calendar a new appointment from the watch can go in. */
+@Serializable
+data class WatchCalendar(
+    val id: String,
+    val name: String,
+    /** #rrggbb: the colour set in Planner, else Google's. */
+    val color: String? = null,
+)
+
+/** Where a new task from the watch can go: a project's Notion database, ClickUp list or Google Tasks list. */
+@Serializable
+data class WatchTarget(
+    val project: String,
+    /** The source's key in the project. */
+    val source: String,
+    /** The project's name. */
+    val name: String,
+    /** The database's or list's name, shown under the project's. */
+    val list: String? = null,
+    val color: String? = null,
+) {
+    val key: String get() = "$project/$source"
+}
 
 @Serializable
 data class WatchDay(
@@ -87,7 +115,17 @@ data class WatchTask(
     val canTime: Boolean = false,
     /** Its service can hold a done state: it can be ticked off (after a confirmation on the watch). */
     val canComplete: Boolean = false,
-)
+    /** The deadline's time of day in minutes, when the service keeps one (Notion, ClickUp). */
+    val deadlineMinute: Int? = null,
+    /** Its notes (Google Tasks) as plain text, at most [NOTES_MAX] characters. */
+    val notes: String? = null,
+    /** Who it is assigned to (ClickUp, Notion people), by name. */
+    val people: List<String> = emptyList(),
+) {
+    companion object {
+        const val NOTES_MAX = 300
+    }
+}
 
 /** [group] is the phone's DeadlineGroup name (Late, Today, Tomorrow, …). */
 @Serializable
@@ -141,11 +179,30 @@ data class WatchAction(
     val kind: String? = null,
     /** [START] while a timer runs: stop that one first (confirmed on the watch). */
     val switch: Boolean = false,
+    /** [NEW_EVENT], [NEW_TASK]: the title, as spoken or typed on the watch. */
+    val title: String? = null,
+    /** [NEW_EVENT]: the calendar's id ([WatchCalendar.id]). */
+    val calendar: String? = null,
+    /** [NEW_EVENT] at a time: its start and end (epoch ms). */
+    val start: Long? = null,
+    val end: Long? = null,
+    /**
+     * [NEW_EVENT] for the whole day, [NEW_TASK] for a day (YYYY-MM-DD): the phone turns it into
+     * times in its own time zone. A task without one gets no date.
+     */
+    val date: String? = null,
+    /** [NEW_TASK]: where it goes ([WatchTarget.project] and [WatchTarget.source]). */
+    val project: String? = null,
+    val source: String? = null,
 ) {
     companion object {
         const val STOP = "stop"
         const val START = "start"
         const val COMPLETE = "complete"
+        /** A new appointment, made on the watch. */
+        const val NEW_EVENT = "new_event"
+        /** A new task, made on the watch. */
+        const val NEW_TASK = "new_task"
         /** Send a fresh snapshot (the watch app opened). */
         const val REFRESH = "refresh"
     }
