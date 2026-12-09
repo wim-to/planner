@@ -63,6 +63,15 @@
     <string name="field_status">Status</string>
     <string name="no_title">(no title)</string>
     <string name="kind_slot">Time slot</string>
+    <string name="field_calendar">Calendar</string>
+    <string name="invitation">Invitation</string>
+    <string name="response_accepted">Accepted</string>
+    <string name="response_declined">Declined</string>
+    <string name="response_tentative">Maybe</string>
+    <string name="response_none">Not answered</string>
+    <string name="availability_free">Free</string>
+    <string name="field_description">Description</string>
+    <string name="guests">Guests</string>
     <plurals name="tasks_today">
         <item quantity="one">%d task today</item>
         <item quantity="other">%d tasks today</item>

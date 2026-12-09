@@ -1193,7 +1193,10 @@ running entries as stopped (Toggl stops them itself).
   timer ticks via Chronometer-style text, not by refreshing every second.
 - **Wear OS watch app** (Wim, 2026-12-06: mockups approved, "Ziet er goed uit"): Kalender, Taken
   and Tijd as three swiped pages; a task's detail with Voltooien and Starten; an appointment's or
-  slot's detail; the timer with a ring for the planned time and Stoppen; Timer starten (today's and
+  slot's detail, read only, with what the phone's event screen shows (Wim, 2026-12-09): its project,
+  day and time, calendar (colour dot and name), Beschikbaar when it shows as free, place, video
+  call, your answer to an invitation, the description (at most 300 characters), the guests (the
+  first 8 and "+n") and the tasks in it; the timer with a ring for the planned time and Stoppen; Timer starten (today's and
   late tasks, then recent entries). Tiles Timer, Volgende afspraak and Taken vandaag;
   complications timer, next appointment, today's task count and the five day and date complications Wear OS itself offers, under the same names (Wim, 2026-12-07): Date ("DO" over "24"; long, the weekday and date written out, kept from #169), Day of week ("DO"), Day and date ("DO" over "24 MEI"), Day and month ("MEI" over "24") and Time and date ("24 MEI" over the time in the watch's 12 or 24 hour clock), as Wim's screenshots of Wear OS's own show them; in capitals, each with Wear OS's own icon above it (an empty calendar page, a clock for Time and date) in the slot and in the picker; a tap opens the calendar; drawn by the watch face from its own clock so they turn at midnight; the running timer on the watch
   face (a Live Update with the time in its status chip on Wear OS 7, an Ongoing Activity on older

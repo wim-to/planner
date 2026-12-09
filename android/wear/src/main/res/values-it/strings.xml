@@ -61,6 +61,15 @@
     <string name="field_status">Stato</string>
     <string name="no_title">(senza titolo)</string>
     <string name="kind_slot">Fascia oraria</string>
+    <string name="field_calendar">Calendario</string>
+    <string name="invitation">Invito</string>
+    <string name="response_accepted">Accettato</string>
+    <string name="response_declined">Rifiutato</string>
+    <string name="response_tentative">Forse</string>
+    <string name="response_none">Senza risposta</string>
+    <string name="availability_free">Disponibile</string>
+    <string name="field_description">Descrizione</string>
+    <string name="guests">Invitati</string>
     <plurals name="tasks_today">
         <item quantity="one">%d attività oggi</item>
         <item quantity="many">%d attività oggi</item>
