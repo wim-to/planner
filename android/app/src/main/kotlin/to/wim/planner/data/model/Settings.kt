@@ -106,6 +106,8 @@ data class CalendarPref(
     val on: Boolean = true,
     val color: String? = null,
     val notify: Boolean = true,
+    /** "Compact tonen" (spec section 3, `compact`): null follows [DayLabels.compactByDefault]. */
+    val compact: Boolean? = null,
     val raw: JsonObject = JsonObject(emptyMap()),
 )
 
@@ -277,7 +279,7 @@ object SettingsCodec {
         val hours = d.o("hours")
         val cal = d.o("cal")?.mapNotNull { (id, v) ->
             val o = v as? JsonObject ?: return@mapNotNull null
-            id to CalendarPref(on = o.b("on") ?: true, color = o.s("color")?.takeIf(::isHex), notify = o.b("notify") ?: true, raw = o)
+            id to CalendarPref(on = o.b("on") ?: true, color = o.s("color")?.takeIf(::isHex), notify = o.b("notify") ?: true, compact = o.b("compact"), raw = o)
         }?.toMap().orEmpty()
         val from = (hours.i("from") ?: 7).coerceIn(0, 23)
         val to = (hours.i("to") ?: 20).coerceIn(from + 1, 24)
@@ -438,7 +440,7 @@ object SettingsCodec {
             "weekStart" to JsonPrimitive(if (s.weekStart == 7) 0 else s.weekStart),
             "hours" to overlay(s.raw.o("hours") ?: JsonObject(emptyMap()), mapOf("from" to JsonPrimitive(s.hoursFrom), "to" to JsonPrimitive(s.hoursTo))),
             "view" to JsonPrimitive(s.view),
-            "cal" to JsonObject(s.cal.mapValues { (_, c) -> overlay(c.raw, mapOf("on" to JsonPrimitive(c.on), "color" to (c.color?.let(::JsonPrimitive) ?: JsonNull), "notify" to notifyKey(c.notify))) }),
+            "cal" to JsonObject(s.cal.mapValues { (_, c) -> overlay(c.raw, mapOf("on" to JsonPrimitive(c.on), "color" to (c.color?.let(::JsonPrimitive) ?: JsonNull), "notify" to notifyKey(c.notify), "compact" to c.compact?.let(::JsonPrimitive))) }),
             "slotCal" to (s.legacySlotCal?.let(::JsonPrimitive) ?: JsonNull),
             "projects" to JsonArray(s.projects.map(::encodeProject)),
             "groupByProject" to JsonPrimitive(s.groupByProject),

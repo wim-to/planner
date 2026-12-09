@@ -74,6 +74,8 @@ import androidx.compose.runtime.remember
 import java.util.Locale
 import to.wim.planner.data.model.AgendaItem
 import to.wim.planner.data.model.Dates
+import to.wim.planner.data.model.DayLabels
+import to.wim.planner.data.model.StatusEvents
 import to.wim.planner.data.model.DeadlineGroup
 import to.wim.planner.data.model.NewKinds
 import to.wim.planner.data.model.Planning
@@ -211,7 +213,15 @@ private fun Frame(onClick: androidx.glance.action.Action? = null, content: @Comp
 }
 
 @Composable
-private fun Header(title: String, plus: androidx.glance.action.Action?, plusLabel: String, sub: String? = null, count: Int? = null) {
+private fun Header(
+    title: String,
+    plus: androidx.glance.action.Action?,
+    plusLabel: String,
+    sub: String? = null,
+    count: Int? = null,
+    labels: List<DayLabels.Group<AgendaItem>> = emptyList(),
+    labelDay: LocalDate? = null,
+) {
     val ctx = LocalContext.current
     Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         // A tap on the title opens the app (Wim, 2026-11-29); 40 dp high like the + so it is easy to hit.
@@ -225,6 +235,10 @@ private fun Header(title: String, plus: androidx.glance.action.Action?, plusLabe
                 Spacer(GlanceModifier.width(6.dp))
                 Badge(count)
             }
+        }
+        // The day line as icons, before the + (Wim, 2026-12-09); a tap opens the app on that day.
+        if (labels.isNotEmpty() && labelDay != null) {
+            LabelIcons(labels, GlanceModifier.height(40.dp).padding(horizontal = 4.dp).clickable(Widgets.open(ctx, "day:$labelDay")))
         }
         if (plus != null) {
             // A 40dp button in a [MIN_TAP] touch area.
@@ -326,10 +340,44 @@ private const val DEVICE_READ_MS = 5_000L
 /** How far Planning and Agenda en taken look ahead. */
 private const val PLANNING_DAYS = 14
 
-/** The week number under a title ("week 49"). */
+/** The day line of a widget ([DayLabels]): icons only, one per group, with the count when more than one. */
 @Composable
-private fun weekSub(day: LocalDate, settings: PlannerSettings): String =
-    LocalContext.current.getString(R.string.widget_week_number, WidgetData.weekNumber(day, settings.weekStart))
+private fun LabelIcons(groups: List<DayLabels.Group<AgendaItem>>, modifier: GlanceModifier = GlanceModifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        groups.forEachIndexed { i, g ->
+            if (i > 0) Spacer(GlanceModifier.width(6.dp))
+            val first = g.items[0]
+            // Holidays and birthdays in their calendar's colour, the status labels in the text colour.
+            val color = if (g.kind == DayLabels.Kind.HOLIDAY || g.kind == DayLabels.Kind.BIRTHDAY) tint(first.color) else GlanceTheme.colors.onSurfaceVariant
+            Image(ImageProvider(labelDrawable(g.kind, first)), g.items.joinToString(", ") { it.title }, GlanceModifier.size(16.dp), colorFilter = ColorFilter.tint(color))
+            if (g.items.size > 1) {
+                Spacer(GlanceModifier.width(2.dp))
+                Text(g.items.size.toString(), style = TextStyle(color = color, fontSize = 12.sp, fontWeight = FontWeight.Medium), maxLines = 1)
+            }
+        }
+    }
+}
+
+private fun labelDrawable(kind: DayLabels.Kind, a: AgendaItem): Int = when (kind) {
+    DayLabels.Kind.HOLIDAY -> R.drawable.ic_w_flag
+    DayLabels.Kind.BIRTHDAY -> R.drawable.ic_w_cake
+    DayLabels.Kind.AWAY -> R.drawable.ic_w_flight
+    DayLabels.Kind.LOCATION -> when (a.event?.place) {
+        StatusEvents.OFFICE -> R.drawable.ic_w_business
+        StatusEvents.CUSTOM -> R.drawable.ic_w_place
+        else -> R.drawable.ic_w_home
+    }
+}
+
+/**
+ * The widgets' lists without the day line's items, and those items per day as groups. A day that
+ * holds only labels keeps its heading (with the icons); today's labels are on the title line.
+ */
+private fun splitLabels(days: List<Pair<LocalDate, List<AgendaItem>>>, today: LocalDate): Pair<List<Pair<LocalDate, List<AgendaItem>>>, Map<LocalDate, List<DayLabels.Group<AgendaItem>>>> {
+    val labels = days.associate { (d, items) -> d to Agenda.labelGroups(items) }.filterValues { it.isNotEmpty() }
+    val rest = days.map { (d, items) -> d to Agenda.unlabelled(items) }.filter { (d, items) -> items.isNotEmpty() || (d != today && d in labels) }
+    return rest to labels
+}
 
 private fun targetOf(a: AgendaItem): String = a.event?.let { "event:${it.key}" } ?: a.task?.let { "task:${it.id}" } ?: ""
 
@@ -445,19 +493,27 @@ private fun GroupHead(label: String, count: Int, late: Boolean, top: Boolean) {
 
 /** A day heading in a list: "Vandaag", "Morgen" or the weekday and date. */
 @Composable
-private fun DayHeading(d: LocalDate, today: LocalDate, top: Boolean) {
+private fun DayHeading(d: LocalDate, today: LocalDate, top: Boolean, labels: List<DayLabels.Group<AgendaItem>> = emptyList()) {
     val ctx = LocalContext.current
     val label = when (d) {
         today -> ctx.getString(R.string.group_today)
         today.plusDays(1) -> ctx.getString(R.string.group_tomorrow)
         else -> Format.dayHeading(d)
     }
-    Text(
-        label,
+    Row(
         GlanceModifier.fillMaxWidth().padding(top = if (top) 0.dp else 10.dp, bottom = 2.dp).clickable(Widgets.open(ctx, "day:$d")),
-        style = TextStyle(color = if (d == today) GlanceTheme.colors.primary else GlanceTheme.colors.onSurfaceVariant, fontSize = 12.sp, fontWeight = FontWeight.Medium),
-        maxLines = 1,
-    )
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            label,
+            style = TextStyle(color = if (d == today) GlanceTheme.colors.primary else GlanceTheme.colors.onSurfaceVariant, fontSize = 12.sp, fontWeight = FontWeight.Medium),
+            maxLines = 1,
+        )
+        if (labels.isNotEmpty()) {
+            Spacer(GlanceModifier.width(6.dp))
+            LabelIcons(labels)
+        }
+    }
 }
 
 /**
@@ -586,13 +642,13 @@ private fun InnerTasks(a: AgendaItem, settings: PlannerSettings) {
 
 /** Days with their items under a heading each (today without one), or a line saying nothing is planned. */
 @Composable
-private fun DayList(days: List<Pair<LocalDate, List<AgendaItem>>>, today: LocalDate, now: Long, settings: PlannerSettings, tail: (androidx.glance.appwidget.lazy.LazyListScope.(WidgetData.ListIds) -> Unit)? = null) {
+private fun DayList(days: List<Pair<LocalDate, List<AgendaItem>>>, today: LocalDate, now: Long, settings: PlannerSettings, labels: Map<LocalDate, List<DayLabels.Group<AgendaItem>>> = emptyMap(), tail: (androidx.glance.appwidget.lazy.LazyListScope.(WidgetData.ListIds) -> Unit)? = null) {
     val ctx = LocalContext.current
     val ids = WidgetData.ListIds()
     LazyColumn {
         if (days.isEmpty()) item(ids.id("empty")) { Muted(ctx.getString(R.string.widget_planning_empty)) }
         days.forEachIndexed { i, (d, items) ->
-            if (d != today) item(ids.id("day:$d")) { DayHeading(d, today, i == 0) }
+            if (d != today) item(ids.id("day:$d")) { DayHeading(d, today, i == 0, labels[d].orEmpty()) }
             val rowIds = items.map { ids.id("item:$d:${it.key}") }
             items(items.size, itemId = { rowIds[it] }) { j -> AgendaLine(items[j], now, settings) }
         }
@@ -602,10 +658,10 @@ private fun DayList(days: List<Pair<LocalDate, List<AgendaItem>>>, today: LocalD
 
 /** One column of [PlanningColumns.flow]: day headings and agenda lines, nothing scrolls. */
 @Composable
-private fun FlowLines(lines: List<PlanningColumns.Line>, today: LocalDate, now: Long, settings: PlannerSettings) {
+private fun FlowLines(lines: List<PlanningColumns.Line>, today: LocalDate, now: Long, settings: PlannerSettings, labels: Map<LocalDate, List<DayLabels.Group<AgendaItem>>> = emptyMap()) {
     Chunked(lines.size) { i ->
         when (val line = lines[i]) {
-            is PlanningColumns.Line.Heading -> DayHeading(line.day, today, i == 0)
+            is PlanningColumns.Line.Heading -> DayHeading(line.day, today, i == 0, labels[line.day].orEmpty())
             is PlanningColumns.Line.Item -> AgendaLine(line.item, now, settings)
         }
     }
@@ -679,16 +735,19 @@ class PlanningWidget : GlanceAppWidget() {
 internal fun PlanningContent(st: PlannerState, settings: PlannerSettings, now: Long) {
     val ctx = LocalContext.current
     val today = Dates.dayOf(now, zone)
-    val days = Agenda.upcoming(now, PLANNING_DAYS, input(st), st.membership, settings, zone)
-        .map { (d, items) -> d to if (d == today) items.filter { Agenda.stillShown(it, now - Dates.HOUR) } else items }
+    val (days, labels) = splitLabels(
+        Agenda.upcoming(now, PLANNING_DAYS, input(st), st.membership, settings, zone)
+            .map { (d, items) -> d to if (d == today) items.filter { Agenda.stillShown(it, now - Dates.HOUR) } else items },
+        today,
+    )
     val size = LocalSize.current
     val two = PlanningColumns.twoColumns(size.width.value)
     Frame {
         Column(GlanceModifier.fillMaxSize()) {
-            Header(dayTitle(today), Widgets.open(ctx, "new:${NewKinds.CHOOSE}"), ctx.getString(R.string.action_new), sub = weekSub(today, settings))
+            Header(dayTitle(today), Widgets.open(ctx, "new:${NewKinds.CHOOSE}"), ctx.getString(R.string.action_new), labels = labels[today].orEmpty(), labelDay = today)
             Spacer(GlanceModifier.height(6.dp))
             if (!two) {
-                DayList(days, today, now, settings)
+                DayList(days, today, now, settings, labels)
             } else if (days.isEmpty()) {
                 Muted(ctx.getString(R.string.widget_planning_empty))
             } else {
@@ -698,7 +757,7 @@ internal fun PlanningContent(st: PlannerState, settings: PlannerSettings, now: L
                 Row(GlanceModifier.fillMaxSize()) {
                     flow.forEachIndexed { c, lines ->
                         if (c > 0) Spacer(GlanceModifier.width(16.dp))
-                        Column(GlanceModifier.defaultWeight().fillMaxHeight()) { FlowLines(lines, today, now, settings) }
+                        Column(GlanceModifier.defaultWeight().fillMaxHeight()) { FlowLines(lines, today, now, settings, labels) }
                     }
                 }
             }
@@ -734,18 +793,21 @@ class OverviewWidget : GlanceAppWidget() {
 internal fun OverviewContent(st: PlannerState, settings: PlannerSettings, now: Long) {
     val ctx = LocalContext.current
     val today = Dates.dayOf(now, zone)
-    val days = Agenda.upcoming(now, PLANNING_DAYS, input(st), st.membership, settings, zone)
-        .map { (d, items) -> d to if (d == today) items.filter { Agenda.stillShown(it, now) } else items }
+    val (days, labels) = splitLabels(
+        Agenda.upcoming(now, PLANNING_DAYS, input(st), st.membership, settings, zone)
+            .map { (d, items) -> d to if (d == today) items.filter { Agenda.stillShown(it, now) } else items },
+        today,
+    )
     val due = dueTasks(st, settings, today)
     val run = st.data.running
     val count = due.sumOf { it.open.size }
     val size = LocalSize.current
     Frame {
         Column(GlanceModifier.fillMaxSize()) {
-            Header(dayTitle(today), Widgets.open(ctx, "new:${NewKinds.CHOOSE}"), ctx.getString(R.string.action_new), sub = weekSub(today, settings))
+            Header(dayTitle(today), Widgets.open(ctx, "new:${NewKinds.CHOOSE}"), ctx.getString(R.string.action_new), labels = labels[today].orEmpty(), labelDay = today)
             Spacer(GlanceModifier.height(6.dp))
             if (!PlanningColumns.twoColumns(size.width.value)) {
-                DayList(days, today, now, settings) { ids ->
+                DayList(days, today, now, settings, labels) { ids ->
                     item(ids.id("due")) { DueHeading(top = false, count = count) }
                     if (due.isEmpty()) item(ids.id("due:none")) { Muted(ctx.getString(R.string.widget_no_due)) }
                     due.forEach { g ->
@@ -760,7 +822,7 @@ internal fun OverviewContent(st: PlannerState, settings: PlannerSettings, now: L
                 val agenda = PlanningColumns.flow(days, 1, room, fontScale, noHeading = today, now = now).first()
                 Row(GlanceModifier.fillMaxSize()) {
                     Column(GlanceModifier.defaultWeight().fillMaxHeight()) {
-                        if (days.isEmpty()) Muted(ctx.getString(R.string.widget_planning_empty)) else FlowLines(agenda, today, now, settings)
+                        if (days.isEmpty()) Muted(ctx.getString(R.string.widget_planning_empty)) else FlowLines(agenda, today, now, settings, labels)
                     }
                     Spacer(GlanceModifier.width(16.dp))
                     Column(GlanceModifier.defaultWeight().fillMaxHeight()) {
@@ -1004,7 +1066,10 @@ private const val LABEL_DP = 26f
 internal fun DayContent(st: PlannerState, settings: PlannerSettings, now: Long) {
     val ctx = LocalContext.current
     val today = Dates.dayOf(now, zone)
-    val items = Agenda.day(today, input(st), st.membership, settings, zone, today)
+    val dayItems = Agenda.day(today, input(st), st.membership, settings, zone, today)
+    // Holidays, birthdays and the like are icons on the title line instead (Wim, 2026-12-09).
+    val labels = Agenda.labelGroups(dayItems)
+    val items = Agenda.unlabelled(dayItems)
     val allDay = items.filter { it.allDay }
     val blocks = WidgetData.blocks(items, today, zone)
     val size = LocalSize.current
@@ -1021,7 +1086,7 @@ internal fun DayContent(st: PlannerState, settings: PlannerSettings, now: Long) 
     val nowMinute = ((now - Dates.startOfDay(today, zone)) / Dates.MINUTE).toInt()
     Frame {
         Column(GlanceModifier.fillMaxSize()) {
-            Header(dayTitle(today), Widgets.open(ctx, "new:${NewKinds.CHOOSE}"), ctx.getString(R.string.action_new), sub = weekSub(today, settings))
+            Header(dayTitle(today), Widgets.open(ctx, "new:${NewKinds.CHOOSE}"), ctx.getString(R.string.action_new), labels = labels, labelDay = today)
             if (allDay.isNotEmpty()) {
                 Row(GlanceModifier.fillMaxWidth().height(26.dp).padding(bottom = 4.dp)) {
                     allDay.take(3).forEachIndexed { i, a ->
@@ -1128,7 +1193,8 @@ internal fun WeekContent(st: PlannerState, settings: PlannerSettings, now: Long)
     val ctx = LocalContext.current
     val today = Dates.dayOf(now, zone)
     val days = WidgetData.week(today, settings.weekStart)
-    val agenda = Agenda.days(days, input(st), st.membership, settings, zone, today)
+    // Holidays stay as lines; the rest of the day line is left out here (Wim, 2026-12-09).
+    val agenda = Agenda.days(days, input(st), st.membership, settings, zone, today).mapValues { Agenda.cellItems(it.value) }
     val due = WidgetData.deadlines(st.data.tasks, days)
     val size = LocalSize.current
     val title = ctx.getString(R.string.widget_week_number, WidgetData.weekNumber(today, settings.weekStart)).replaceFirstChar { it.titlecase(ctx.resources.configuration.locales[0]) }
@@ -1357,7 +1423,7 @@ internal fun MonthContent(st: PlannerState, settings: PlannerSettings, now: Long
     val today = Dates.dayOf(now, zone)
     val rows = WidgetData.month(today, settings.weekStart)
     val all = rows.flatten()
-    val agenda = Agenda.days(all, input(st), st.membership, settings, zone, today)
+    val agenda = Agenda.days(all, input(st), st.membership, settings, zone, today).mapValues { Agenda.cellItems(it.value) }
     val due = WidgetData.deadlines(st.data.tasks, all)
     val size = LocalSize.current
     val large = size.width >= 360.dp && size.height >= 330.dp
@@ -1365,7 +1431,7 @@ internal fun MonthContent(st: PlannerState, settings: PlannerSettings, now: Long
     val rowHeight = ((size.height.value - 24f - 40f - 16f) / rows.size).coerceAtLeast(20f)
     Frame {
         Column(GlanceModifier.fillMaxSize()) {
-            Header(Format.monthTitle(today, today), Widgets.open(ctx, "new:${NewKinds.CHOOSE}"), ctx.getString(R.string.action_new), sub = weekSub(today, settings))
+            Header(Format.monthTitle(today, today), Widgets.open(ctx, "new:${NewKinds.CHOOSE}"), ctx.getString(R.string.action_new))
             Row(GlanceModifier.fillMaxWidth().height(16.dp)) {
                 rows.first().forEach { d ->
                     Text(Format.dayShort(d).take(2), GlanceModifier.defaultWeight(), style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 10.sp, textAlign = androidx.glance.text.TextAlign.Center), maxLines = 1)

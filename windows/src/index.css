@@ -943,6 +943,142 @@ body.dragging-task .allday .cell {
     overflow-y: hidden;
     scrollbar-gutter: stable;
 }
+/* The day line (Wim, 2026-12-09): holidays, birthdays, a whole day away and the working location as
+   an icon and a name in the secondary text colour, at the date instead of in the all-day row. */
+.day-head {
+    flex-wrap: wrap;
+}
+.day-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 10px;
+    min-width: 0;
+    font-size: 12px;
+    color: var(--text-2);
+}
+.day-head .day-line {
+    flex-basis: 100%;
+    padding: 0 4px 2px;
+}
+.dl-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    min-width: 0;
+    max-width: 100%;
+}
+.dl-names {
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.day-line button {
+    border: 0;
+    background: transparent;
+    padding: 0;
+    color: inherit;
+    font: inherit;
+    border-radius: var(--r-s);
+    position: relative;
+}
+.day-line .dl-icon {
+    display: inline-flex;
+    align-items: center;
+    gap: 1px;
+    flex: none;
+}
+.day-line .dl-name {
+    display: inline;
+}
+.day-line .dl-name:hover {
+    text-decoration: underline;
+}
+.dl-count {
+    display: none;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+}
+/* Too narrow for names (a week column on a phone, a narrow month cell): the icons only, with a count. */
+@container (max-width: 124px) {
+    .day-line .dl-names {
+        display: none;
+    }
+    .dl-count {
+        display: inline;
+    }
+    .day-head .day-line {
+        justify-content: center;
+        gap: 2px 6px;
+    }
+}
+.mcell {
+    container-type: inline-size;
+}
+.mhead {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    height: 20px;
+    flex: none;
+    min-width: 0;
+}
+/* In a month cell the line runs on after the number and ends in … where it doesn't fit. */
+.mhead .day-line {
+    display: block;
+    flex: 1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 11.5px;
+}
+.mhead .dl-group {
+    display: inline;
+    margin-right: 8px;
+}
+.mhead .dl-names {
+    overflow: visible;
+}
+/* Every kind keeps its icon: the first with its name, the others as icons (and a count). */
+.mhead .dl-group + .dl-group .dl-names {
+    display: none;
+}
+.mhead .dl-group + .dl-group .dl-count {
+    display: inline;
+}
+.mhead .dl-group:last-child {
+    margin-right: 0;
+}
+@container (max-width: 124px) {
+    /* A narrow month cell has room for two or three icons: the working location, there nearly
+       every day, makes way for the others. */
+    .mhead .dl-group.location {
+        display: none;
+    }
+    .mhead .dl-group {
+        margin-right: 3px;
+    }
+    .mhead .day-line .dl-icon {
+        margin-right: 0;
+    }
+}
+.mhead .day-line .dl-icon {
+    vertical-align: -3px;
+    margin-right: 3px;
+}
+.sched-items .day-line {
+    padding: 2px 0;
+}
+/* On a touch screen the small icons and names are easier to hit than they look. */
+@media (pointer: coarse) {
+    .day-line button::after {
+        content: "";
+        position: absolute;
+        inset: -8px -4px;
+    }
+}
+
 .grid-body {
     display: grid;
     position: relative;

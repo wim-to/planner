@@ -20,6 +20,8 @@ import androidx.compose.material.icons.automirrored.outlined.Notes
 import androidx.compose.material.icons.outlined.Contrast
 import androidx.compose.material.icons.outlined.EventAvailable
 import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.FlightTakeoff
+import androidx.compose.material.icons.outlined.Cake
 import androidx.compose.material.icons.outlined.NotificationsOff
 import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
@@ -404,7 +406,9 @@ private fun CalendarPage(snapshot: WatchSnapshot?, notifications: NotificationsP
         }
         snapshot?.days.orEmpty().filter { it.items.isNotEmpty() }.forEach { day ->
             header { dayHeader(day.date) }
-            day.items.forEach { item ->
+            // Holidays, birthdays, out of office and the working location: one short line, not cards.
+            WatchView.labelLine(day.items)?.let { (first, more) -> item { DayLabelLine(first, more) } }
+            WatchView.listed(day.items).forEach { item ->
                 val task = item.taskId?.let { tasks[it] }
                 item {
                     if (task != null) {
@@ -426,6 +430,36 @@ private fun CalendarPage(snapshot: WatchSnapshot?, notifications: NotificationsP
                 }
             }
         }
+    }
+}
+
+/**
+ * The day line under a day's heading (Wim, 2026-12-09): the first label's icon and name, "+1" for
+ * more. Quiet supporting text, centred like the heading; nothing to tap (the phone has the rest).
+ */
+@Composable
+private fun DayLabelLine(first: WatchItem, more: Int) {
+    val icon = when (first.label) {
+        WatchItem.HOLIDAY -> Icons.Outlined.Flag
+        WatchItem.BIRTHDAY -> Icons.Outlined.Cake
+        WatchItem.AWAY -> Icons.Outlined.FlightTakeoff
+        else -> Icons.Outlined.Place
+    }
+    val name = first.title.ifBlank {
+        stringResource(if (first.label == WatchItem.AWAY) R.string.kind_away else if (first.label == WatchItem.LOCATION) R.string.kind_location else R.string.no_title)
+    }
+    // Holidays and birthdays in their calendar's colour, as on the phone.
+    val tint = if (first.label == WatchItem.HOLIDAY || first.label == WatchItem.BIRTHDAY) colorOf(first.color) else MaterialTheme.colorScheme.onSurfaceVariant
+    Row(textPadding(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, contentDescription = null, modifier = Modifier.size(14.dp), tint = tint)
+        Spacer(Modifier.width(4.dp))
+        Text(
+            name + if (more > 0) " +$more" else "",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

@@ -109,8 +109,17 @@ data class WatchItem(
     /** The guests (name, else e-mail), at most [GUESTS_MAX]; [guestCount] is how many there are in all. */
     val guests: List<String> = emptyList(),
     val guestCount: Int = 0,
+    /**
+     * On the day line instead of in the list (Wim, 2026-12-09): [HOLIDAY], [LOCATION], [AWAY] or
+     * [BIRTHDAY]; null for an ordinary item.
+     */
+    val label: String? = null,
 ) {
     companion object {
+        const val HOLIDAY = "holiday"
+        const val LOCATION = "location"
+        const val AWAY = "away"
+        const val BIRTHDAY = "birthday"
         const val ACCEPTED = "accepted"
         const val DECLINED = "declined"
         const val TENTATIVE = "tentative"

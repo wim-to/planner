@@ -1,5 +1,7 @@
 package to.wim.planner.ui.settings
 
+import androidx.compose.material.icons.outlined.Flag
+import to.wim.planner.data.model.DayLabels
 import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -203,6 +205,7 @@ fun SettingsScreen(
                 SettingsPage.NOTIFICATIONS -> R.string.settings_notifications
                 SettingsPage.DISPLAY -> R.string.settings_display
                 SettingsPage.CLAUDE -> R.string.claude_title
+                SettingsPage.COMPACT -> R.string.settings_compact
                 null -> R.string.settings
             },
         ),
@@ -211,6 +214,7 @@ fun SettingsScreen(
         onDismiss = {
             when {
                 openAccount != null -> googleAcct = null
+                page == SettingsPage.COMPACT -> page = SettingsPage.CALENDARS
                 page != null -> page = null
                 else -> onDismiss()
             }
@@ -221,7 +225,7 @@ fun SettingsScreen(
         pageKey = page to openAccount?.acct,
     ) {
         val slidePx = with(LocalDensity.current) { Motion.SharedAxisSlide.roundToPx() }
-        val depth = { k: Pair<SettingsPage?, String?> -> if (k.first == null) 0 else if (k.second == null) 1 else 2 }
+        val depth = { k: Pair<SettingsPage?, String?> -> if (k.first == null) 0 else if (k.second == null && k.first != SettingsPage.COMPACT) 1 else 2 }
         AnimatedContent(
             targetState = page to openAccount?.acct,
             transitionSpec = {
@@ -246,7 +250,8 @@ fun SettingsScreen(
                         onImport = { import.launch(arrayOf("application/json", "text/plain")) },
                     )
                     SettingsPage.ACCOUNTS -> AccountsSection(vm, accounts, accountLists, onSignIn, onOpenGoogle = { googleAcct = it })
-                    SettingsPage.CALENDARS -> CalendarsPage(vm, settings, calendars, accountLists[Service.GOOGLE].orEmpty(), onColor = { colorFor = it })
+                    SettingsPage.CALENDARS -> CalendarsPage(vm, settings, calendars, accountLists[Service.GOOGLE].orEmpty(), onColor = { colorFor = it }, onCompact = { page = SettingsPage.COMPACT })
+                    SettingsPage.COMPACT -> CompactPage(vm, settings, calendars)
                     SettingsPage.PROJECTS -> ProjectsPage(vm, settings, onEdit = { editing = it })
                     SettingsPage.NOTIFICATIONS -> NotifySection(settings, calendars, vm)
                     SettingsPage.DISPLAY -> DisplayPage(vm, settings, view.dynamicColor)
@@ -403,7 +408,14 @@ private fun ClaudePage() {
 
 /** Calendars: which ones show and in what colour, the phone's own calendars, and where time slots go. */
 @Composable
-private fun CalendarsPage(vm: PlannerViewModel, settings: PlannerSettings, calendars: List<CalendarInfo>, googleAccounts: List<AccountInfo>, onColor: (String) -> Unit) {
+private fun CalendarsPage(
+    vm: PlannerViewModel,
+    settings: PlannerSettings,
+    calendars: List<CalendarInfo>,
+    googleAccounts: List<AccountInfo>,
+    onColor: (String) -> Unit,
+    onCompact: () -> Unit,
+) {
     @Composable
     fun calendarRow(c: CalendarInfo) {
         val pref = settings.cal[c.id] ?: CalendarPref()
@@ -454,7 +466,45 @@ private fun CalendarsPage(vm: PlannerViewModel, settings: PlannerSettings, calen
         group(stringResource(R.string.device_calendar_label), phoneCals)
     }
     Spacer(Modifier.size(16.dp))
-    TileGroup { DeviceCalendarsSwitch(vm) }
+    TileGroup {
+        // Which calendars go on the day line; the row shows how many (Android's settings pattern).
+        val n = compactCalendars(settings, calendars).count { DayLabels.compactOn(settings, it.id) }
+        SettingRow(
+            title = stringResource(R.string.settings_compact),
+            subtitle = pluralStringResource(R.plurals.compact_count, n, n),
+            icon = Icons.Outlined.Flag,
+            onClick = onCompact,
+        )
+        DeviceCalendarsSwitch(vm)
+    }
+}
+
+/** The calendars "Compact tonen" offers: the ones that are shown. */
+private fun compactCalendars(settings: PlannerSettings, calendars: List<CalendarInfo>) = calendars.filter { settings.cal[it.id]?.on != false }
+
+/**
+ * "Compact tonen": a switch per shown calendar; its all-day events go on the day line at the date
+ * ([DayLabels]). On by default for Google's holiday calendars and the birthdays calendars.
+ */
+@Composable
+private fun CompactPage(vm: PlannerViewModel, settings: PlannerSettings, calendars: List<CalendarInfo>) {
+    TileGroup {
+        compactCalendars(settings, calendars).forEach { c ->
+            val pref = settings.cal[c.id] ?: CalendarPref()
+            SwitchRow(
+                title = c.name,
+                checked = DayLabels.compactOn(settings, c.id),
+                onChange = { on -> vm.updateSettings { s -> s.copy(cal = s.cal + (c.id to DayLabels.withCompact(s.cal[c.id] ?: CalendarPref(), c.id, on))) } },
+                leading = { Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { ColorDot(hexColor(pref.color ?: c.color), size = 20) } },
+            )
+        }
+    }
+    Text(
+        stringResource(R.string.compact_help) + " " + stringResource(R.string.compact_always),
+        Modifier.padding(start = 32.dp, end = 32.dp, top = 8.dp),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 /** Projects: in the order of the task list, each opening its editor, and a row to add one. */

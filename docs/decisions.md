@@ -2133,6 +2133,21 @@ event on the phone, the phone asks before importing settings, and the PC now als
 stop, a deleted time entry, a deleted event with guests or in a series and a sent answer. The
 watch is left to its own review.
 
+## 2026-12-09: holidays, birthdays, out of office and working location on one line at the date (Wim: "slechts compact tonen")
+
+These took a whole line in the all-day row, or a block, on every day. Wim chose option A of the
+mockups: one quiet line at the date with an icon and a name (spec, "Dagregel"), the same on the
+PC, the website, the phone, the widgets (icons only, on the title line) and the watch (one short
+line). Material's chips are actions, so the labels are supporting text with a leading icon. A whole
+day out of office lost its stripes (Wim agreed they weren't needed); some hours away keep them. The
+widgets dropped the week number under their date title (Wim); the Week widget's title and the Tijd
+widget's week bars keep theirs, because there it names what is shown.
+
+Which calendars count can't be guessed for a holiday calendar subscribed from another service, so
+"Compact tonen" is a switch per calendar, on by default for Google's holiday calendars and the
+birthdays calendars. It is a new optional key `compact` on `cal.<id>` in the synced settings,
+written only where it differs from the default (as `notify: false`); apps that don't know it
+ignore it.
 ## 2026-12-09: quick actions on the phone's notifications (Wim: "Breng alle mogelijke snelle acties voor meldingen in kaart en implementeer ze")
 
 Every reminder on Android gets the buttons that fit it (at most three, Android's limit;

@@ -92,8 +92,25 @@ object WatchView {
     fun next(s: WatchSnapshot, now: Long): WatchItem? =
         s.days.asSequence()
             .flatMap { it.items.asSequence() }
-            .filter { !it.allDay && !it.slot && it.taskId == null && it.end > now }
+            .filter { !it.allDay && !it.slot && it.taskId == null && it.label == null && it.end > now }
             .minByOrNull { it.start }
+
+    private val LABEL_ORDER = listOf(WatchItem.HOLIDAY, WatchItem.LOCATION, WatchItem.AWAY, WatchItem.BIRTHDAY)
+
+    /**
+     * The day line on the watch (Wim, 2026-12-09): one short line under a day's heading, the first
+     * label (holiday, working location, out of office, birthday, in that order) and how many more;
+     * null when the day has none. The same holiday from two calendars counts once.
+     */
+    fun labelLine(items: List<WatchItem>): Pair<WatchItem, Int>? {
+        val labels = items.filter { it.label != null }
+            .distinctBy { if (it.label == WatchItem.HOLIDAY) "h:" + it.title.trim().lowercase() else it.key }
+            .sortedBy { LABEL_ORDER.indexOf(it.label) }
+        return labels.firstOrNull()?.let { it to labels.size - 1 }
+    }
+
+    /** A day's items without the day line's. */
+    fun listed(items: List<WatchItem>): List<WatchItem> = items.filter { it.label == null }
 
     /**
      * A planned task the phone moved to the top of today because its planned day has passed and it
