@@ -94,4 +94,7 @@
         <item quantity="one">%d taak</item>
         <item quantity="other">%d taken</item>
     </plurals>
+    <!-- The day line's words for an out of office or working location without a title. -->
+    <string name="kind_away">Afwezig</string>
+    <string name="kind_location">Werklocatie</string>
 </resources>

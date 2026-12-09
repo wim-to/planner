@@ -15,6 +15,7 @@ import {
   Add16Regular,
   Delete16Regular,
   Desktop20Regular,
+  Flag16Regular,
   Folder20Regular,
   LockClosed16Regular,
   Open16Regular,
@@ -23,6 +24,7 @@ import {
   Save20Regular,
 } from '@fluentui/react-icons';
 import { busyOnly, calendarsByAccount, groupCalendars } from '../lib/calendars.js';
+import { compactOn, withCompact } from '../lib/dayLabels.js';
 import { useStore } from '../store/useStore.js';
 import { ROUNDING, VIEWS, acctOf, exportSettings, googleAcctOf, importSettings, sourceFields } from '../lib/settings.js';
 import { DATE_FORMATS } from '../lib/format.js';
@@ -103,7 +105,7 @@ export function Settings({ onClose }) {
     >
       {inner ? (
         <InPage.Provider value={true}>
-          <GoogleAccountPage acct={sub.acct} />
+          {sub.kind === 'compact' ? <CompactCalendars /> : <GoogleAccountPage acct={sub.acct} />}
         </InPage.Provider>
       ) : current ? (
         <OpenSub.Provider
@@ -498,12 +500,70 @@ function Calendars() {
   return (
     <Section id="s-cals" title={t('settings.calendars')}>
       <CalendarList />
+      <CompactRow />
       <div>
         <button type="button" className="btn small" onClick={loadCalendars}>
           {t('settings.reloadCalendars')}
         </button>
       </div>
     </Section>
+  );
+}
+
+/** The calendars Settings › Agenda's shows (on), birthdays included, for "Compact tonen". */
+function useShownCalendars() {
+  const calendars = useStore((s) => s.calendars);
+  const calOn = useStore((s) => s.calOn);
+  useStore((s) => s.settings.cal);
+  return calendars.filter((c) => calOn(c.id));
+}
+
+/** "Compact tonen" under the calendars: how many are compact, opening the page with a switch per calendar. */
+function CompactRow() {
+  const t = useT();
+  const openSub = useContext(OpenSub);
+  const settings = useStore((s) => s.settings);
+  const shown = useShownCalendars();
+  if (!shown.length) return null;
+  const n = shown.filter((c) => compactOn(settings, c.id)).length;
+  const title = t('settings.compact');
+  return (
+    <div className="list">
+      <div className="list-row">
+      <button type="button" id="cal-compact" className="list-row-open" onClick={() => openSub && openSub({ kind: 'compact', title }, 'cal-compact')}>
+        <Flag16Regular aria-hidden="true" />
+        <span className="grow setting-row-text">
+          <span>{title}</span>
+          <span className="setting-row-hint">{n === 1 ? t('settings.compactOne') : t('settings.compactMany', { n })}</span>
+        </span>
+        <ChevronRight16Regular aria-hidden="true" />
+      </button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * "Compact tonen" (Wim, 2026-12-09): a switch per shown calendar; the all-day events of the ones
+ * switched on go on the day line at the date (lib/dayLabels.js). Google's holiday calendars and
+ * the birthdays are on until switched off.
+ */
+function CompactCalendars() {
+  const t = useT();
+  const settings = useStore((s) => s.settings);
+  const shown = useShownCalendars();
+  const { updateSettings } = useStore.getState();
+  const set = (id, on) => updateSettings((s) => ({ ...s, cal: { ...s.cal, [id]: withCompact(s.cal?.[id], id, on) } }));
+  return (
+    <div className="stack">
+      <div className="stack" style={{ gap: 0 }}>
+        {shown.map((c) => (
+          <Toggle key={c.id} label={c.name} checked={compactOn(settings, c.id)} onChange={(v) => set(c.id, v)} />
+        ))}
+      </div>
+      <p className="small muted" style={{ margin: 0 }}>{t('settings.compactHelp')}</p>
+      <p className="small muted" style={{ margin: 0 }}>{t('settings.compactAlways')}</p>
+    </div>
   );
 }
 

@@ -703,4 +703,13 @@
     <string name="claude_step2">Incolla l’indirizzo e lascia vuoti gli altri campi.</string>
     <string name="claude_step3">Scegli Connetti e accedi con l’account Google che usi in Planner.</string>
     <string name="claude_open">Apri Claude</string>
+    <!-- The day line: "Compact tonen" in Settings › Calendars (Wim, 2026-12-09). -->
+    <string name="settings_compact">Mostra compatto</string>
+    <plurals name="compact_count">
+        <item quantity="one">%1$d calendario</item>
+        <item quantity="many">%1$d calendari</item>
+        <item quantity="other">%1$d calendari</item>
+    </plurals>
+    <string name="compact_help">Gli eventi di tutto il giorno di questi calendari compaiono su una riga accanto alla data, non nella riga Tutto il giorno. Gli eventi con un orario restano nella griglia.</string>
+    <string name="compact_always">Fuori sede e Luogo di lavoro sono sempre compatti.</string>
 </resources>

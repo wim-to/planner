@@ -96,4 +96,7 @@
         <item quantity="many">%d tareas</item>
         <item quantity="other">%d tareas</item>
     </plurals>
+    <!-- The day line's words for an out of office or working location without a title. -->
+    <string name="kind_away">Fuera de la oficina</string>
+    <string name="kind_location">Ubicación de trabajo</string>
 </resources>

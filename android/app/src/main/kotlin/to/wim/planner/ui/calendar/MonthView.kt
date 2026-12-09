@@ -17,6 +17,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -57,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import to.wim.planner.R
 import to.wim.planner.data.model.Agenda
 import to.wim.planner.data.model.AgendaItem
+import to.wim.planner.data.model.DayLabels
 import to.wim.planner.data.model.ScheduleInput
 import to.wim.planner.ui.Format
 import to.wim.planner.ui.drag.DragController
@@ -81,6 +83,9 @@ private val MONTH_GAP = 2.dp
  * whole area, and on each day as many items (events, time slots, planned tasks) as fit, each a chip
  * in its colour; an item on several days is one bar across them. When not all fit, the last line
  * says "+N more". A tap on a day opens it in the day view; holding an item drags it to another day.
+ * The day line ([DayLine], Wim 2026-12-09) shows as icons beside the number, without the working
+ * location (it is on almost every day); a holiday's name is a line of small text in its calendar's
+ * colour instead of a chip.
  */
 @Composable
 fun MonthView(
@@ -100,6 +105,10 @@ fun MonthView(
     // it, so switching one off redraws the month at once (Wim, 2026-12-07).
     val agendas = remember(shown, model.data.calendars, model.data.events, model.data.tasks, model.state.membership, model.viewSettings, model.zone, today) {
         Agenda.days(shown, input, model.state.membership, model.viewSettings, model.zone, today)
+    }
+    // What the chips show: the holidays (one per name) and everything not on the day line.
+    val chips = remember(agendas) {
+        agendas.mapValues { (_, items) -> Agenda.cellItems(items) }
     }
     // Drop target: a task dropped on a day is planned on it for the whole day; an event dragged
     // from a day moves to the same time on that day.
@@ -143,12 +152,15 @@ fun MonthView(
             val colW = maxWidth / 7
             Column(Modifier.fillMaxSize()) {
                 weeks.forEach { week ->
-                    val layout = remember(week, agendas, fit) { MonthLayout.week(week.map { agendas[it].orEmpty() }, fit) { it.key } }
+                    val layout = remember(week, agendas, fit) { MonthLayout.week(week.map { chips[it].orEmpty() }, fit) { it.key } }
                     Box(Modifier.fillMaxWidth().weight(1f)) {
                         Row(Modifier.fillMaxSize()) {
                             week.forEach { d ->
+                                val labels = agendas[d].orEmpty().filter { it.label != null && it.label != DayLabels.Kind.LOCATION && it.event != null }
+                                    .map { LineLabel(it.label!!, it.event!!, shownTitle(it.event, it.title), hexColor(it.color)) }
                                 DayTile(
-                                    d, inMonth = d.month == month.month, isToday = d == today, hovered = d == hovered,
+                                    d, inMonth = d.month == month.month, isToday = d == today, hovered = d == hovered, labels = labels,
+                                    onOpenEvent = { open(d) },
                                     dragging = drag.dragging, primary = primary, onOpen = { open(d) },
                                     modifier = Modifier.weight(1f).fillMaxSize(),
                                 )
@@ -188,6 +200,8 @@ private fun DayTile(
     inMonth: Boolean,
     isToday: Boolean,
     hovered: Boolean,
+    labels: List<LineLabel>,
+    onOpenEvent: (to.wim.planner.data.model.CalEvent) -> Unit,
     dragging: Boolean,
     primary: Color,
     onOpen: () -> Unit,
@@ -212,8 +226,9 @@ private fun DayTile(
                 onClick { onOpen(); true }
             }
             .padding(top = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        // The number at the start, the day line's icons beside it.
+        Row(Modifier.padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(
             Modifier.size(22.dp).background(if (isToday) MaterialTheme.colorScheme.primary else Color.Transparent, CircleShape),
             contentAlignment = Alignment.Center,
@@ -228,6 +243,8 @@ private fun DayTile(
                 },
             )
         }
+        DayLine(labels, iconsOnly = true, center = false, onOpenEvent = onOpenEvent, onOpenDay = onOpen, modifier = Modifier.weight(1f).clipToBounds())
+        }
     }
 }
 
@@ -238,6 +255,19 @@ private fun DayTile(
 @Composable
 private fun MonthChip(a: AgendaItem, model: CalendarModel, drag: DragController, modifier: Modifier) {
     val color = hexColor(a.color)
+    if (a.label == DayLabels.Kind.HOLIDAY) {
+        // A holiday is a name in its calendar's colour, not a chip (the day line, Wim 2026-12-09).
+        Text(
+            a.title,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, lineHeight = 14.sp),
+            color = blockAccent(color),
+            maxLines = 1,
+            overflow = TextOverflow.Clip,
+            softWrap = false,
+            modifier = modifier.height(MONTH_CHIP),
+        )
+        return
+    }
     val fill = color
     val text = if (color.luminance() > 0.5f) Color.Black else Color.White
     Row(

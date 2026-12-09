@@ -22,6 +22,8 @@ data class AgendaItem(
      */
     val overdue: Boolean = false,
     val slotName: String? = null,
+    /** On the day line instead of in the list ([DayLabels]): a holiday, birthday, whole day away or working location. */
+    val label: DayLabels.Kind? = null,
 )
 
 /** Day agendas for the widgets and the month view, and search. Plain, so it is unit tested. */
@@ -70,7 +72,10 @@ object Agenda {
             val slot = Slots.isSlot(e, settings)
             val project = if (slot) settings.project(Slots.parse(e.description, e.title, settings).projectId) else null
             val color = project?.color ?: EventStyle.color(e, settings.project(e.projectId)?.color, calColor(e))
-            AgendaItem(e.key, e.title, e.start, e.end, e.allDay, color, event = e, tasks = membership.members[e.key].orEmpty(), slot = slot)
+            AgendaItem(
+                e.key, e.title, e.start, e.end, e.allDay, color, event = e, tasks = membership.members[e.key].orEmpty(), slot = slot,
+                label = if (slot) null else DayLabels.kind(e, from, to, settings),
+            )
         }
         val tasks = input.tasks.filter { !it.done && membership.hostOf[it.id] == null && (today == null || !Planning.plannedPast(it, today, zone)) }.mapNotNull { t ->
             val p = Planning.planOf(t, zone) ?: return@mapNotNull null
@@ -129,11 +134,24 @@ object Agenda {
         if (items.isEmpty() && d != today) null else d to items
     }
 
+    /** The day line's groups of a day's items ([DayLabels.groups]); the rest is [unlabelled]. */
+    fun labelGroups(items: List<AgendaItem>): List<DayLabels.Group<AgendaItem>> =
+        DayLabels.groups(items.filter { it.label != null }, { it.label!! }, { it.title })
+
+    fun unlabelled(items: List<AgendaItem>): List<AgendaItem> = items.filter { it.label == null }
+
+    /**
+     * What a month cell shows as lines: the holidays (one per name, shown as text) and everything
+     * not on the day line. Birthdays, out of office and the working location are left to icons.
+     */
+    fun cellItems(items: List<AgendaItem>): List<AgendaItem> =
+        labelGroups(items).filter { it.kind == DayLabels.Kind.HOLIDAY }.flatMap { it.items } + unlabelled(items)
+
     /** The next thing that has not ended yet (timed items only), for the "Volgende" widget. */
     fun next(now: Long, input: ScheduleInput, membership: Membership, settings: PlannerSettings, zone: ZoneId): AgendaItem? {
         val today = Dates.dayOf(now, zone)
         return (0L..1L).asSequence().flatMap { day(today.plusDays(it), input, membership, settings, zone, today) }
-            .filter { !it.allDay && it.end > now }.minByOrNull { it.start }
+            .filter { !it.allDay && it.label == null && it.end > now }.minByOrNull { it.start }
     }
 
     /**
@@ -151,7 +169,7 @@ object Agenda {
         return (0 until days).mapNotNull { i ->
             val d = today.plusDays(i.toLong())
             // A multi-day item shows once, on the first day it is still on.
-            val items = day(d, input, membership, settings, zone, today).filter { stillShown(it, now) && (i == 0 || it.start >= Dates.startOfDay(d, zone) || it.allDay) }
+            val items = day(d, input, membership, settings, zone, today).filter { stillShown(it, now) && (i == 0 || it.start >= Dates.startOfDay(d, zone) || it.allDay || it.label != null) }
             if (items.isEmpty()) null else d to items
         }
     }

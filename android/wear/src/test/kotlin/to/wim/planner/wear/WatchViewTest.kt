@@ -167,4 +167,19 @@ class WatchViewTest {
         assertNull(WatchView.overdueSince(item("task:u", "10:00", "11:00", taskId = "u"), todays, zone, day))
         assertNull(WatchView.overdueSince(item("ev", "10:00", "11:00"), late, zone, day))
     }
+
+    @Test
+    fun `the day line shows the first label and how many more, and stays out of the list and the next appointment`() {
+        val away = WatchItem("a", "Vakantie", at("00:00"), at("00:00", day.plusDays(1)), label = WatchItem.AWAY)
+        val holiday = WatchItem("h", "Kerstavond", at("00:00"), at("00:00", day.plusDays(1)), allDay = true, label = WatchItem.HOLIDAY)
+        val again = holiday.copy(key = "h2", title = "kerstavond")
+        val cake = WatchItem("b", "Jan (42)", at("00:00"), at("00:00", day.plusDays(1)), allDay = true, label = WatchItem.BIRTHDAY)
+        val meeting = item("m", "10:00", "11:00")
+        val items = listOf(cake, meeting, away, again, holiday)
+        assertEquals("h" to 2, WatchView.labelLine(items)?.let { it.first.key.take(1) to it.second })
+        assertEquals(listOf("m"), WatchView.listed(items).map { it.key })
+        assertNull(WatchView.labelLine(listOf(meeting)))
+        val s = WatchSnapshot(at = at("08:00"), days = listOf(WatchDay(day.toString(), listOf(away, meeting))))
+        assertEquals("m", WatchView.next(s, at("08:00"))?.key)
+    }
 }

@@ -171,7 +171,12 @@ private fun ScheduleDay(
             }
         }
         Spacer(Modifier.width(8.dp))
+        // The day line on top (Wim, 2026-12-09); a day with only holidays or out of office is one line.
+        val labels = items.filter { it.label != null && it.event != null }
+            .map { LineLabel(it.label!!, it.event!!, shownTitle(it.event, it.title), hexColor(it.color)) }
+        val rest = Agenda.unlabelled(items)
         Column(Modifier.weight(1f).padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            DayLine(labels, iconsOnly = false, onOpenEvent = onOpenEvent, onOpenDay = { onOpenDay(day) }, modifier = Modifier.fillMaxWidth().padding(top = 2.dp))
             if (items.isEmpty()) {
                 Text(
                     stringResource(R.string.schedule_nothing),
@@ -180,7 +185,7 @@ private fun ScheduleDay(
                     modifier = Modifier.padding(vertical = 10.dp),
                 )
             }
-            items.forEach { a -> ScheduleItem(a, model, onOpenEvent, onOpenTask) }
+            rest.forEach { a -> ScheduleItem(a, model, onOpenEvent, onOpenTask) }
         }
     }
 }

@@ -690,4 +690,12 @@
     <string name="claude_step2">Paste the address and leave the other fields empty.</string>
     <string name="claude_step3">Choose Connect and sign in with the Google account you use in Planner.</string>
     <string name="claude_open">Open Claude</string>
+    <!-- The day line: "Compact tonen" in Settings › Calendars (Wim, 2026-12-09). -->
+    <string name="settings_compact">Show compactly</string>
+    <plurals name="compact_count">
+        <item quantity="one">%1$d calendar</item>
+        <item quantity="other">%1$d calendars</item>
+    </plurals>
+    <string name="compact_help">All-day events of these calendars show on one line at the date, not in the all-day row. Events with a time stay in the grid.</string>
+    <string name="compact_always">Out of office and working location always show compactly.</string>
 </resources>

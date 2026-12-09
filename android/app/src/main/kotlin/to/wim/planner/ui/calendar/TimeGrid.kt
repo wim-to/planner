@@ -100,6 +100,7 @@ import to.wim.planner.data.model.EventStyle
 import to.wim.planner.data.model.CalEvent
 import to.wim.planner.data.model.Agenda
 import to.wim.planner.data.model.Dates
+import to.wim.planner.data.model.DayLabels
 import to.wim.planner.data.model.Overlap
 import to.wim.planner.data.model.Planning
 import to.wim.planner.data.model.PlannerSettings
@@ -153,6 +154,10 @@ data class CalendarModel(
         val calendar = settings.cal[e.calendarId]?.color ?: data.calendars.firstOrNull { it.id == e.calendarId }?.color
         return hexColor(EventStyle.color(e, settings.project(e.projectId)?.color, calendar))
     }
+
+    /** The day line's kind of [e] on [day] ([DayLabels.kind]); null when it is an ordinary block. */
+    fun labelKind(e: CalEvent, day: LocalDate): DayLabels.Kind? =
+        if (isSlot(e)) null else DayLabels.kind(e, Dates.startOfDay(day, zone), Dates.startOfDay(day.plusDays(1), zone), viewSettings)
 
     fun taskColor(t: Task): Color = hexColor(settings.project(t.projectId)?.color)
 
@@ -439,7 +444,7 @@ fun TimeGrid(
                 SlidingDays(shift, colW * shown.size) {
                     shown.forEach { day ->
                         val total = TimeTracking.dayTotal(model.data.entries + model.state.toggl, day, model.now, zone)
-                        DayHeader(day, day == today, total, Modifier.width(colW).padding(horizontal = 1.dp)) { onOpenDay(day) }
+                        DayHeader(day, day == today, total, lineLabels(day, model), onOpenEvent, Modifier.width(colW).padding(horizontal = 1.dp)) { onOpenDay(day) }
                     }
                 }
             }
@@ -616,9 +621,31 @@ private fun rememberGridSwipe(first: LocalDate): GridSwipe {
     return s
 }
 
-/** "za 28" on one line, today's date in a filled circle; the logged time beside it, or below on a narrow column. */
+/** The day line's labels of [day] ([DayLine]). */
 @Composable
-private fun DayHeader(day: LocalDate, isToday: Boolean, total: Long, modifier: Modifier, onClick: () -> Unit) {
+private fun lineLabels(day: LocalDate, model: CalendarModel): List<LineLabel> {
+    val zone = model.zone
+    val from = Dates.startOfDay(day, zone)
+    val to = Dates.startOfDay(day.plusDays(1), zone)
+    return model.data.events.filter { model.visible(it) && it.start < to && it.end > from }.mapNotNull { e ->
+        model.labelKind(e, day)?.let { LineLabel(it, e, shownTitle(e, e.title), model.eventColor(e)) }
+    }
+}
+
+/**
+ * "za 28" on one line, today's date in a filled circle; the logged time beside it, or below on a
+ * narrow column. Below that the day line ([DayLine]): names in a wide column, icons in a narrow one.
+ */
+@Composable
+private fun DayHeader(
+    day: LocalDate,
+    isToday: Boolean,
+    total: Long,
+    labels: List<LineLabel>,
+    onOpenEvent: (CalEvent) -> Unit,
+    modifier: Modifier,
+    onClick: () -> Unit,
+) {
     val primary = MaterialTheme.colorScheme.primary
     val hours = Format.duration(total, stringResource(R.string.hour_short))
     val loggedLabel = stringResource(R.string.time_logged, hours)
@@ -630,6 +657,7 @@ private fun DayHeader(day: LocalDate, isToday: Boolean, total: Long, modifier: M
         contentAlignment = Alignment.TopCenter,
     ) {
         val roomy = maxWidth >= 108.dp
+        val narrow = maxWidth < 124.dp
         val weekday = @Composable {
             Text(
                 Format.dayShort(day),
@@ -667,6 +695,7 @@ private fun DayHeader(day: LocalDate, isToday: Boolean, total: Long, modifier: M
                 }
             }
             if (!roomy) logged()
+            DayLine(labels, iconsOnly = narrow, onOpenEvent = onOpenEvent, onOpenDay = onClick, modifier = Modifier.padding(horizontal = 4.dp))
         }
     }
 }
@@ -686,21 +715,15 @@ private fun AllDayChip(
     // An open task never fades once its day is over: it isn't done yet (Wim, 2026-12-08).
     val past = e != null && e.end <= model.now
     val color = pastColor(e?.let(model::eventColor) ?: t?.let(model::taskColor) ?: MaterialTheme.colorScheme.outline, past)
-    // A working location is an outlined label with its place's icon (StatusLook).
-    val location = e?.eventType == StatusEvents.WORK_LOCATION
-    val fill = if (e != null && !location) blockFill(color) else MaterialTheme.colorScheme.surfaceContainerLowest
+    val fill = if (e != null) blockFill(color) else MaterialTheme.colorScheme.surfaceContainerLowest
     Row(
         modifier.height(ALL_DAY_LINE - 2.dp).clip(RoundedCornerShape(4.dp))
-            .background(fill).awayStripes(e, color).border(if (e != null) 1.dp else 1.5.dp, color, RoundedCornerShape(4.dp))
+            .background(fill).border(if (e != null) 1.dp else 1.5.dp, color, RoundedCornerShape(4.dp))
             .clickable { if (e != null) onOpenEvent(e) else t?.let(onOpenTask) }
             .then(if (t != null) Modifier.dragSource(drag) { DragItem.TaskItem(t, null) } else Modifier)
             .padding(horizontal = 4.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (location) {
-            statusIcon(e)?.let { Icon(it, null, tint = blockAccent(color), modifier = Modifier.size(11.dp)) }
-            Spacer(Modifier.width(3.dp))
-        }
         if (t != null && day == Dates.dayOf(model.now, zone) && Planning.plannedPast(t, day, zone)) {
             // Its old day in the error colour where the time would be (Wim, 2026-12-08).
             Text(
@@ -732,8 +755,8 @@ private fun blocks(day: LocalDate, model: CalendarModel): List<Block> {
     val from = Dates.startOfDay(day, zone)
     val to = Dates.startOfDay(day.plusDays(1), zone)
     val m = model.state.membership
-    // A working location sits above the day, as in Google Calendar, also when it is for some hours.
-    val events = model.data.events.filter { !it.allDay && it.eventType != StatusEvents.WORK_LOCATION && model.visible(it) && it.start < to && it.end > from }
+    // A working location and a whole day away sit on the day line, also when they have hours.
+    val events = model.data.events.filter { !it.allDay && model.visible(it) && it.start < to && it.end > from && model.labelKind(it, day) == null }
         .map { Block(it.key, maxOf(it.start, from), minOf(it.end, to), event = it) }
     val loaded = model.eventsLoaded(day)
     val today = Dates.dayOf(model.now, zone)
@@ -750,7 +773,8 @@ private fun allDayItems(day: LocalDate, model: CalendarModel): List<Pair<CalEven
     val zone = model.zone
     val from = Dates.startOfDay(day, zone)
     val to = Dates.startOfDay(day.plusDays(1), zone)
-    val events = model.data.events.filter { (it.allDay || it.eventType == StatusEvents.WORK_LOCATION) && model.visible(it) && it.start < to && it.end > from }.map { it to null }
+    // Holidays, birthdays and the like are on the day line instead ([DayLine]).
+    val events = model.data.events.filter { it.allDay && model.visible(it) && it.start < to && it.end > from && model.labelKind(it, day) == null }.map { it to null }
     val loaded = model.eventsLoaded(day)
     val today = Dates.dayOf(model.now, zone)
     val tasks = model.data.tasks.filter { loaded && model.taskVisible(it) && !Planning.plannedPast(it, today, zone) }.mapNotNull { t ->

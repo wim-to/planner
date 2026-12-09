@@ -689,4 +689,12 @@
     <string name="claude_step2">Plak het adres en laat de andere velden leeg.</string>
     <string name="claude_step3">Kies Verbinden en meld je aan met het Google-account dat je in Planner gebruikt.</string>
     <string name="claude_open">Claude openen</string>
+    <!-- The day line: "Compact tonen" in Settings › Calendars (Wim, 2026-12-09). -->
+    <string name="settings_compact">Compact tonen</string>
+    <plurals name="compact_count">
+        <item quantity="one">%1$d agenda</item>
+        <item quantity="other">%1$d agenda’s</item>
+    </plurals>
+    <string name="compact_help">Hele-dag-items van deze agenda’s staan op één regel bij de datum, niet in de hele-dag-rij. Items met een uur blijven in het rooster.</string>
+    <string name="compact_always">Afwezig en werklocatie staan altijd compact.</string>
 </resources>
