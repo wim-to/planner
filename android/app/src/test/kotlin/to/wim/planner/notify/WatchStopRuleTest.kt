@@ -13,9 +13,10 @@ class WatchStopRuleTest {
     @Test
     fun `stopping the timer on the watch asks first`() {
         val app = File("../wear/src/main/kotlin/to/wim/planner/wear/ui/App.kt").readText()
-        val stop = Regex("""fun stop\(entryId: String\) \{([^}]*)\}""").find(app)?.groupValues?.get(1)
+        val stop = Regex("""fun stop\(entryId: String, onPhone: Boolean = false\) \{([^}]*)\}""").find(app)?.groupValues?.get(1)
         assertTrue("Phone.stop is gone or no longer a block", stop != null)
-        assertTrue("Phone.stop sends at once instead of asking", stop!!.contains("stopping = entryId") && !stop.contains("send("))
+        // Only a timer the phone can't stop anyway (a required field is empty) skips the question.
+        assertTrue("Phone.stop no longer asks first", Regex("""if \(onPhone\) send\([^\n]*\n\s*else stopping = entryId""").containsMatchIn(stop!!))
         assertTrue("The \"Timer stoppen?\" dialog is gone", app.contains("visible = phone.stopping != null") && app.contains("phone.confirmStop()"))
     }
 }

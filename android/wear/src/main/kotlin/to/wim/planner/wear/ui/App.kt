@@ -67,9 +67,15 @@ class Phone(private val scope: CoroutineScope, private val context: Context) {
     /** The timer [stopping] asks "Timer stoppen?" about, so a touch by accident doesn't stop it (Wim, 2026-12-09). */
     var stopping by mutableStateOf<String?>(null)
 
-    /** Asks first: from the timer screen (also opened from the Live Update) and from the tile's Stop. */
-    fun stop(entryId: String) {
-        if (!busy) stopping = entryId
+    /**
+     * Asks first: from the timer screen (also opened from the Live Update) and from the tile's Stop.
+     * [onPhone]: a required description or field is empty, so the phone can't stop it and only
+     * answers "Rond af op je telefoon" (and turns its own Stop into "open the app"): nothing to confirm.
+     */
+    fun stop(entryId: String, onPhone: Boolean = false) {
+        if (busy) return
+        if (onPhone) send(WatchAction(WatchStore.newId(), WatchAction.STOP, target = entryId), R.string.done_stopped)
+        else stopping = entryId
     }
 
     fun confirmStop() {
@@ -150,7 +156,7 @@ fun PlannerWearApp(request: MutableState<MainActivity.Opened?>, notifications: N
             val action = opened.action
             val snap = WatchStore.snapshot.value
             when {
-                action == MainActivity.ACTION_STOP -> snap?.running?.let { phone.stop(it.entryId) }
+                action == MainActivity.ACTION_STOP -> snap?.running?.let { phone.stop(it.entryId, it.stopOnPhone) }
                 action != null && action.startsWith("start:") -> {
                     val parts = action.split(":", limit = 3)
                     if (parts.size == 3) {

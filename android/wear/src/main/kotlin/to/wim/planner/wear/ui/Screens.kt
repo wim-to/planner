@@ -589,7 +589,7 @@ fun TimerScreen(snapshot: WatchSnapshot?, phone: Phone, open: (String) -> Unit) 
         scrollInfoProvider = ScrollInfoProvider(rememberScrollState()),
         edgeButton = {
             if (running != null) {
-                EdgeButton(onClick = { phone.stop(running.entryId) }, enabled = !phone.busy) {
+                EdgeButton(onClick = { phone.stop(running.entryId, running.stopOnPhone) }, enabled = !phone.busy) {
                     Icon(Icons.Rounded.Stop, contentDescription = null)
                     Text(stringResource(R.string.timer_stop))
                 }
