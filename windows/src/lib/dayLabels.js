@@ -61,22 +61,6 @@ export function labelGroups(labels) {
 }
 
 /**
- * The count beside a group's icon where only icons show: its different names, so the same out of
- * office from two calendars counts once there (Wim, 2026-12-09).
- */
-export function iconCount(group) {
-  return new Set(group.items.map((l) => String(l.event?.title || '').trim().toLowerCase())).size;
-}
-
-/**
- * The icons a narrow place shows (a widget's title line, a narrow week column, the phone's month):
- * one per group, with the count when a group holds more than one ("cake 2"). [{kind, count, place}]
- */
-export function labelIcons(labels) {
-  return labelGroups(labels).map((g) => ({ kind: g.kind, count: iconCount(g), place: g.items[0].event?.place || null }));
-}
-
-/**
  * A calendar's settings with "Compact tonen" `on`: the choice is kept only where it differs from
  * the default (`compact` on `cal.<id>`), so the default can still follow Google's calendars.
  */

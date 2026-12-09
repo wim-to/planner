@@ -253,8 +253,10 @@ private fun DayTile(
 @Composable
 private fun MonthChip(a: AgendaItem, model: CalendarModel, drag: DragController, modifier: Modifier) {
     val color = hexColor(a.color)
-    val fill = color
-    val text = if (color.luminance() > 0.5f) Color.Black else Color.White
+    // A past event fades as in the other views (issue #229; Wim, 2026-12-09); an open task never does.
+    val past = a.end <= model.now && a.task == null
+    val fill = pastColor(color, past)
+    val text = if (past) pastText(true) else if (color.luminance() > 0.5f) Color.Black else Color.White
     Row(
         modifier.height(MONTH_CHIP).clip(RoundedCornerShape(4.dp))
             .background(fill)

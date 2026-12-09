@@ -995,18 +995,11 @@ body.dragging-task .allday .cell {
 .day-line .dl-name:hover {
     text-decoration: underline;
 }
-.dl-count {
-    display: none;
-    font-size: 11px;
-    font-variant-numeric: tabular-nums;
-}
+
 /* Too narrow for names (a week column on a phone, a narrow month cell): the icons only, with a count. */
 @container (max-width: 124px) {
     .day-line .dl-names {
         display: none;
-    }
-    .dl-count {
-        display: inline;
     }
     .day-head .day-line {
         justify-content: center;
@@ -1040,12 +1033,9 @@ body.dragging-task .allday .cell {
 .mhead .dl-names {
     overflow: visible;
 }
-/* Every kind keeps its icon: the first with its name, the others as icons (and a count). */
+/* Every kind keeps its icon: the first with its name, the others as icons. */
 .mhead .dl-group + .dl-group .dl-names {
     display: none;
-}
-.mhead .dl-group + .dl-group .dl-count {
-    display: inline;
 }
 .mhead .dl-group:last-child {
     margin-right: 0;
@@ -1544,6 +1534,12 @@ select.view-sel {
     height: 20px;
     display: flex;
     min-width: 0;
+}
+.chip-ev.past {
+    /* A past event in the month fades like a past block (issue #229). */
+    background: color-mix(in srgb, var(--c) 4%, var(--surface));
+    border-color: color-mix(in srgb, var(--c) 12%, var(--surface));
+    color: var(--text-2);
 }
 .mbar .chip-ev {
     height: 20px;

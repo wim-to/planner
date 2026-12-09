@@ -64,17 +64,21 @@ class DayLabelsTest {
         val two = DayLabels.groups(listOf(DayLabels.Kind.HOLIDAY to "Kerstvakantie", DayLabels.Kind.HOLIDAY to "Kerstmis"), { it.first }, { it.second })
         assertEquals(listOf(2), two.map { it.items.size })
         // Out of office shares one plane too; the same one from two calendars stays twice (each opens its own event)
-        // but counts once beside an icon; working locations stay apart.
+        // and working locations stay apart.
         val more = DayLabels.groups(
             listOf(DayLabels.Kind.AWAY to "Verlof", DayLabels.Kind.AWAY to "Verlof", DayLabels.Kind.AWAY to "Reis", DayLabels.Kind.LOCATION to "Thuis", DayLabels.Kind.LOCATION to "Kantoor"),
             { it.first }, { it.second },
         )
         assertEquals(listOf(DayLabels.Kind.LOCATION to 1, DayLabels.Kind.LOCATION to 1, DayLabels.Kind.AWAY to 3), more.map { it.kind to it.items.size })
-        assertEquals(2, DayLabels.iconCount(more.last()) { it.second })
+        // Where only icons show: birthday, holiday, out of office, working location.
+        assertEquals(
+            listOf(DayLabels.Kind.BIRTHDAY, DayLabels.Kind.HOLIDAY, DayLabels.Kind.AWAY, DayLabels.Kind.LOCATION),
+            DayLabels.iconOrder(g).map { it.kind },
+        )
     }
 
     @Test
-    fun `widget icons - no working location, birthday then holiday then away, at most two and a count`() {
+    fun `widget icons - no working location, birthday then holiday then away, at most two and how many more`() {
         val g = DayLabels.groups(
             listOf(DayLabels.Kind.AWAY to "Verlof", DayLabels.Kind.AWAY to "Reis", DayLabels.Kind.HOLIDAY to "Kerstmis", DayLabels.Kind.LOCATION to "Thuis", DayLabels.Kind.BIRTHDAY to "Jan (42)"),
             { it.first }, { it.second },

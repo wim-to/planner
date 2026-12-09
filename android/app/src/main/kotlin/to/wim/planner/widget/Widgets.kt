@@ -341,8 +341,8 @@ private const val DEVICE_READ_MS = 5_000L
 private const val PLANNING_DAYS = 14
 
 /**
- * The day line of a widget ([DayLabels.widgetIcons]): icons only, one per kind with the count when
- * more than one, at most two and "+n" for the rest, no working location. Fixed size, so the title
+ * The day line of a widget ([DayLabels.widgetIcons]): icons only, one per kind without a count,
+ * at most two and "+n" for the rest, no working location. Fixed size, so the title
  * is what gets cut with "…", never the icons (Wim, 2026-12-09).
  */
 @Composable
@@ -356,11 +356,6 @@ private fun LabelIcons(groups: List<DayLabels.Group<AgendaItem>>, modifier: Glan
             // Holidays and birthdays in their calendar's colour, out of office in the text colour.
             val color = if (g.kind == DayLabels.Kind.HOLIDAY || g.kind == DayLabels.Kind.BIRTHDAY) tint(first.color) else GlanceTheme.colors.onSurfaceVariant
             Image(ImageProvider(labelDrawable(g.kind, first)), g.items.joinToString(", ") { it.title }, GlanceModifier.size(16.dp), colorFilter = ColorFilter.tint(color))
-            val n = DayLabels.iconCount(g) { it.title }
-            if (n > 1) {
-                Spacer(GlanceModifier.width(2.dp))
-                Text(n.toString(), style = TextStyle(color = color, fontSize = 12.sp, fontWeight = FontWeight.Medium), maxLines = 1)
-            }
         }
         if (more > 0) {
             Spacer(GlanceModifier.width(4.dp))
