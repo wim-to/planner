@@ -49,6 +49,7 @@ test('web addresses: Google direct, Notion and ClickUp through the same origin',
   }
   assert.equal(buildWebUrl('contacts', ORIGIN, 'people:listDirectoryPeople'), 'https://people.googleapis.com/v1/people:listDirectoryPeople');
   assert.throws(() => buildWebUrl('google', ORIGIN, 'people:listDirectoryPeople'), /Invalid path/);
+  assert.equal(buildWebUrl('contacts', ORIGIN, 'people:batchGet', { resourceNames: ['people/c1'], personFields: 'birthdays' }), 'https://people.googleapis.com/v1/people:batchGet?resourceNames=people%2Fc1&personFields=birthdays');
 });
 
 

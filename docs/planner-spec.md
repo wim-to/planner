@@ -933,6 +933,15 @@ running entries as stopped (Toggl stops them itself).
   calendar). Its events are read from the primary calendar with `eventTypes=birthday`. It is never
   a calendar sync source, slot calendar or push-channel target. Logic: `windows/src/lib/google.js`
   (`withBirthdays`), `android/.../data/api/GoogleCalendarClient.kt` (`withBirthdays`).
+  **Age** (Wim, 2026-12-09): a birthday's title gets the age in that year, "Jan (42)", everywhere
+  the title shows (agenda, notifications, widgets, watch). Google's birthday event has no year of
+  birth, only its contact (`birthdayProperties.contact`, "people/c123", type `birthday`; an
+  anniversary or a birthday without a contact gets nothing). Planner reads the year from that
+  contact in Google Contacts with `people:batchGet?personFields=birthdays` (up to 200 per call,
+  the account of the birthdays calendar, the contacts scope the guest suggestions already have).
+  A contact without a year, or a failed read (offline, an old sign-in without contacts), shows the
+  title as Google has it. Years are kept in memory and asked again after 12 hours. Logic:
+  `windows/src/lib/birthdays.js`, `android/.../data/model/Birthdays.kt`.
 - **Afwezig, Focustijd, Werklocatie** (Google's status events, eventType `outOfOffice`, `focusTime`,
   `workingLocation`; Wim, 2026-12-07; Windows, web and Android alike). Read from every calendar.
   Shown as Google Calendar shows them: out of office as a striped block with a plane, focus time
@@ -1211,6 +1220,23 @@ running entries as stopped (Toggl stops them itself).
   the appointment or task in the watch app (Wim, 2026-12-07); swiping one away clears it on both. Ticking off asks for confirmation, as everywhere (Wim, 2026-12-06). The watch only shows
   what Planner on the phone sends and asks the phone to make changes; it has no sign-in and no
   network of its own. Dark only, Planner's blue, Material 3 Expressive for Wear OS (round screens).
+  An invitation's page on the watch has Ja / Nee / Misschien (your answer chosen); a tap asks
+  "Antwoord versturen?" as on the phone, then the phone sends it (Google mails the organizer).
+  Kalender shows today and the next six days; Tijd also shows this week's logged time, only when the
+  phone has the whole week loaded (Wim, 2026-12-09).
+  New on the watch (Wim, 2026-12-09: "onnozel dat je wel timers kan starten maar geen events of
+  taken kan maken"; stable and neat before more features): "+" at the foot of Kalender makes an
+  appointment, at the foot of Taken a task. The title is asked at once with Wear OS's own input
+  (speech or keyboard). An appointment: Datum (today and the next two weeks), Begin (Wear OS's time
+  picker in the phone's clock format; the next whole hour), Duur (15 min to 3 h, an hour, or Hele dag)
+  and Agenda (the calendars you can write to and show, not birthdays or time slot calendars; the
+  main account's primary first). A task: Project (every database or list "+" → Taak offers) and
+  Datum (none, today or the next two weeks): its deadline where the list keeps one, else planned for
+  that whole day. The calendar and list chosen last are remembered on the watch. Maken sends it to
+  the phone, which makes it as its own forms do (busy, no guests; a Notion database's fields at their
+  defaults) and confirms. Time slots, places, guests and other fields stay on the phone. A task's
+  detail also shows the deadline's time, its people and its notes (Google Tasks, at most 300
+  characters); a planned task whose day has passed shows that day in red on today, as on the phone.
 - **Calendars on this phone** (Android only; Wim, 2026-11-29: "lokale agendaopslag, zonder risico
   op conflicten met de Google cloud"): a switch in Settings, Agenda's. Planner then reads the
   phone's calendars (Calendar Provider, `READ_CALENDAR`) and shows those Google doesn't already give

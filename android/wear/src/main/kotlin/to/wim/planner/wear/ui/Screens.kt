@@ -20,7 +20,6 @@ import androidx.compose.material.icons.automirrored.outlined.Notes
 import androidx.compose.material.icons.outlined.Contrast
 import androidx.compose.material.icons.outlined.EventAvailable
 import androidx.compose.material.icons.outlined.Flag
-import androidx.compose.material.icons.outlined.HowToReg
 import androidx.compose.material.icons.outlined.NotificationsOff
 import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
@@ -28,6 +27,8 @@ import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.Videocam
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.outlined.WorkOutline
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Stop
@@ -106,7 +107,7 @@ val LocalTimeFormat = staticCompositionLocalOf<String?> { null }
 private fun locale(): Locale = LocalConfiguration.current.locales[0]
 
 @Composable
-private fun clock(ms: Long): String = WatchView.clock(ms, ZoneId.systemDefault(), LocalTimeFormat.current)
+internal fun clock(ms: Long): String = WatchView.clock(ms, ZoneId.systemDefault(), LocalTimeFormat.current)
 
 @Composable
 private fun range(start: Long, end: Long, noEnd: Boolean = false): String = WatchView.range(start, end, noEnd, ZoneId.systemDefault(), LocalTimeFormat.current)
@@ -119,11 +120,11 @@ private fun dayOf(ms: Long): LocalDate = Instant.ofEpochMilli(ms).atZone(ZoneId.
 
 /** A day as the phone's lists write it: "za 5 dec". */
 @Composable
-private fun dayMedium(date: LocalDate): String = WatchView.dayMedium(date, locale())
+internal fun dayMedium(date: LocalDate): String = WatchView.dayMedium(date, locale())
 
 /** A day heading as the phone's widgets write it: "Vandaag", "Morgen", "Za 5 dec". */
 @Composable
-private fun dayHeader(date: String): String {
+internal fun dayHeader(date: String): String {
     val day = runCatching { LocalDate.parse(date) }.getOrNull() ?: return date
     val today = LocalDate.now(ZoneId.systemDefault())
     return when (day) {
@@ -154,7 +155,7 @@ private fun colorOf(hex: String?) = Color(WatchView.color(hex))
 
 /** A project's or calendar's colour as a dot, as the phone's ColorDot. */
 @Composable
-private fun Dot(hex: String?, size: Int = 10) {
+internal fun Dot(hex: String?, size: Int = 10) {
     Box(Modifier.size(size.dp).background(colorOf(hex), CircleShape))
 }
 
@@ -175,12 +176,12 @@ private val LocalSpec = staticCompositionLocalOf<TransformationSpec?> { null }
 
 /** Full width, with the height the morph gives this item at its place on screen. */
 @Composable
-private fun TransformingLazyColumnItemScope.fit(): Modifier =
+internal fun TransformingLazyColumnItemScope.fit(): Modifier =
     LocalSpec.current?.let { Modifier.fillMaxWidth().transformedHeight(this, it) } ?: Modifier.fillMaxWidth()
 
 /** The card's or button's shape morphing with the scroll, so nothing is cut off by the round edge. */
 @Composable
-private fun TransformingLazyColumnItemScope.morph(): SurfaceTransformation? = LocalSpec.current?.let { SurfaceTransformation(it) }
+internal fun TransformingLazyColumnItemScope.morph(): SurfaceTransformation? = LocalSpec.current?.let { SurfaceTransformation(it) }
 
 /** [fraction] of the screen's width, for side room that grows with the watch. */
 @Composable
@@ -252,13 +253,12 @@ private fun TransformingLazyColumnScope.colorDetail(hex: String?, description: @
     }
 }
 
-/** Your answer to an invitation, as a value. */
-private fun responseText(response: String): Int = when (response) {
-    WatchItem.ACCEPTED -> R.string.response_accepted
-    WatchItem.DECLINED -> R.string.response_declined
-    WatchItem.TENTATIVE -> R.string.response_tentative
-    else -> R.string.response_none
-}
+/** The answers the watch offers, in the phone's order, with their button text. */
+private val ANSWERS = listOf(
+    WatchItem.ACCEPTED to R.string.rsvp_yes,
+    WatchItem.DECLINED to R.string.rsvp_no,
+    WatchItem.TENTATIVE to R.string.rsvp_maybe,
+)
 
 /**
  * An appointment as the phone's calendar draws one: tinted with its calendar's colour (38% in the
@@ -297,7 +297,7 @@ private fun TransformingLazyColumnItemScope.EventCard(item: WatchItem, extra: St
  * time (detail pages and empty lists); longer content still starts at the top and scrolls.
  */
 @Composable
-private fun ListScreen(edge: (@Composable () -> Unit)? = null, centered: Boolean = false, content: TransformingLazyColumnScope.() -> Unit) {
+internal fun ListScreen(edge: (@Composable () -> Unit)? = null, centered: Boolean = false, content: TransformingLazyColumnScope.() -> Unit) {
     val state = rememberTransformingLazyColumnState()
     val arrangement = Arrangement.spacedBy(4.dp, if (centered) Alignment.CenterVertically else Alignment.Top)
     CompositionLocalProvider(LocalSpec provides rememberTransformationSpec()) {
@@ -313,11 +313,11 @@ private fun ListScreen(edge: (@Composable () -> Unit)? = null, centered: Boolean
     }
 }
 
-private fun TransformingLazyColumnScope.header(maxLines: Int = 1, text: @Composable () -> String) {
+internal fun TransformingLazyColumnScope.header(maxLines: Int = 1, text: @Composable () -> String) {
     item { ListHeader { Text(text(), maxLines = maxLines, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center) } }
 }
 
-private fun TransformingLazyColumnScope.note(res: Int) {
+internal fun TransformingLazyColumnScope.note(res: Int) {
     item {
         Text(
             stringResource(res),
@@ -333,17 +333,27 @@ private fun TransformingLazyColumnScope.note(res: Int) {
  * title, and under it the project ([secondary] replaces it, e.g. its time on Kalender).
  */
 @Composable
-private fun TransformingLazyColumnItemScope.TaskButton(task: WatchTask, secondary: String? = task.project, onClick: () -> Unit) {
+private fun TransformingLazyColumnItemScope.TaskButton(task: WatchTask, secondary: String? = task.project, secondaryColor: Color? = null, onClick: () -> Unit) {
     Button(
         onClick = onClick,
         modifier = fit(),
         transformation = morph(),
         colors = ButtonDefaults.filledTonalButtonColors(),
         icon = { TaskMark(task, task.color) },
-        secondaryLabel = secondary?.let { { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis) } },
+        secondaryLabel = secondary?.let { { Text(it, color = secondaryColor ?: Color.Unspecified, maxLines = 1, overflow = TextOverflow.Ellipsis) } },
         label = { Text(task.title.ifBlank { stringResource(R.string.no_title) }, maxLines = 2, overflow = TextOverflow.Ellipsis) },
     )
 }
+
+/** "+" at the foot of Kalender and Taken: a new appointment or task. Only when the phone sent where it can go. */
+private fun newButton(show: Boolean, description: Int, onClick: () -> Unit): (@Composable () -> Unit)? =
+    if (!show) null else {
+        {
+            EdgeButton(onClick = onClick) {
+                Icon(Icons.Rounded.Add, contentDescription = stringResource(description))
+            }
+        }
+    }
 
 /** Kalender, Taken and Tijd as three pages, swiped as the phone's tabs. */
 @Composable
@@ -370,7 +380,11 @@ private fun where(item: WatchItem): String? = item.place ?: if (item.call) strin
 private fun CalendarPage(snapshot: WatchSnapshot?, notifications: NotificationsPrompt, open: (String) -> Unit) {
     val tasks = snapshot?.tasks.orEmpty().associateBy { it.id }
     val off = notifications.off.value
-    ListScreen(centered = snapshot?.days.orEmpty().all { it.items.isEmpty() }) {
+    val today = LocalDate.now(ZoneId.systemDefault())
+    ListScreen(
+        edge = newButton(snapshot?.calendars.orEmpty().isNotEmpty(), R.string.new_event) { open(Routes.NEW_EVENT) },
+        centered = snapshot?.days.orEmpty().all { it.items.isEmpty() },
+    ) {
         // Without notifications the phone's reminders can't open here: a tap allows them.
         if (off) {
             item {
@@ -395,7 +409,13 @@ private fun CalendarPage(snapshot: WatchSnapshot?, notifications: NotificationsP
                 item {
                     if (task != null) {
                         // A planned task is a task row, never an appointment's card (docs/ui-rules.md).
-                        TaskButton(task.copy(color = task.color ?: item.color), secondary = span(item)) { open(Routes.task(task.id)) }
+                        // Planned on a day that has passed and still open: on today, with that day in red (as on the phone).
+                        val since = WatchView.overdueSince(item, task, ZoneId.systemDefault(), today)
+                        TaskButton(
+                            task.copy(color = task.color ?: item.color),
+                            secondary = since?.let { dayMedium(it) } ?: span(item),
+                            secondaryColor = if (since != null) MaterialTheme.colorScheme.error else null,
+                        ) { open(Routes.task(task.id)) }
                     } else {
                         EventCard(
                             item,
@@ -415,7 +435,10 @@ private fun pluralTasks(n: Int): String = LocalResources.current.getQuantityStri
 @Composable
 private fun TasksPage(snapshot: WatchSnapshot?, open: (String) -> Unit) {
     val tasks = snapshot?.tasks.orEmpty().associateBy { it.id }
-    ListScreen(centered = snapshot?.groups.orEmpty().all { it.ids.isEmpty() }) {
+    ListScreen(
+        edge = newButton(snapshot?.targets.orEmpty().isNotEmpty(), R.string.new_task) { open(Routes.NEW_TASK) },
+        centered = snapshot?.groups.orEmpty().all { it.ids.isEmpty() },
+    ) {
         when {
             snapshot == null || !snapshot.signedIn -> note(R.string.open_phone)
             snapshot.groups.all { it.ids.isEmpty() } -> note(R.string.no_tasks)
@@ -458,8 +481,22 @@ private fun TimePage(snapshot: WatchSnapshot?, open: (String) -> Unit) {
     ) {
         if (snapshot == null || !snapshot.signedIn) note(R.string.open_phone)
         if (snapshot != null) {
-            val worked = snapshot.workedMinutes + (running?.let { (now - it.start).coerceAtLeast(0) / 60_000 } ?: 0)
+            val runningMinutes = running?.let { (now - it.start).coerceAtLeast(0) / 60_000 } ?: 0
+            val worked = snapshot.workedMinutes + runningMinutes
             header { stringResource(R.string.worked_today, WatchView.duration(worked, hourShort())) }
+            snapshot.weekMinutes?.let { week ->
+                item {
+                    Text(
+                        stringResource(R.string.worked_week, WatchView.duration(week + runningMinutes, hourShort())),
+                        modifier = textPadding(),
+                        textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
         }
         if (running != null) {
             item {
@@ -519,6 +556,11 @@ private fun TransformingLazyColumnItemScope.EntryCard(entry: WatchEntry) {
     }
 }
 
+/** A deadline's time of day (minutes) in the phone's clock format. */
+@Composable
+private fun minuteClock(minute: Int): String =
+    clock(LocalDate.now().atStartOfDay(ZoneId.systemDefault()).plusMinutes(minute.toLong()).toInstant().toEpochMilli())
+
 /** A task's planning as the phone's task rows write it: "za 5 dec 10:00–11:00", the start alone when it keeps no end. */
 @Composable
 private fun planText(task: WatchTask): String? {
@@ -560,12 +602,26 @@ fun TaskScreen(snapshot: WatchSnapshot?, id: String, phone: Phone) {
             detail(
                 Icons.Outlined.Flag,
                 { stringResource(R.string.field_deadline) },
-                { day?.let { dayMedium(it) } ?: deadline },
+                { (day?.let { dayMedium(it) } ?: deadline) + (task.deadlineMinute?.let { m -> ", " + minuteClock(m) } ?: "") },
                 color = { if (task.late) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant },
             )
         }
         task.status?.let { status ->
             detail(statusIcon(WatchView.mark(task.statusGroup)), { stringResource(R.string.field_status) }, { status }, iconTint = { colorOf(task.color) })
+        }
+        if (task.people.isNotEmpty()) {
+            detail(Icons.Outlined.Person, { stringResource(R.string.field_people) }, { task.people.joinToString(", ") })
+        }
+        task.notes?.let { notes ->
+            item {
+                Text(
+                    notes,
+                    modifier = textPadding().padding(vertical = 4.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+            }
         }
         if (task.canComplete) {
             item {
@@ -589,7 +645,7 @@ fun TaskScreen(snapshot: WatchSnapshot?, id: String, phone: Phone) {
  * tasks in it.
  */
 @Composable
-fun ItemScreen(snapshot: WatchSnapshot?, key: String, open: (String) -> Unit) {
+fun ItemScreen(snapshot: WatchSnapshot?, key: String, phone: Phone, open: (String) -> Unit) {
     val item = snapshot?.days?.flatMap { it.items }?.firstOrNull { it.key == key }
     val tasks = snapshot?.tasks.orEmpty().associateBy { it.id }
     val noTitle = stringResource(R.string.no_title)
@@ -609,7 +665,14 @@ fun ItemScreen(snapshot: WatchSnapshot?, key: String, open: (String) -> Unit) {
         item.place?.let { place -> detail(Icons.Outlined.Place, { null }, { place }) }
         if (item.call) detail(Icons.Outlined.Videocam, { null }, { stringResource(R.string.video_call) })
         item.response?.let { response ->
-            detail(Icons.Outlined.HowToReg, { stringResource(R.string.invitation) }, { stringResource(responseText(response)) })
+            // Ja / Nee / Misschien as on the phone, the current answer chosen; a tap asks "Antwoord versturen?" first.
+            header { stringResource(R.string.invitation) }
+            ANSWERS.forEach { (answer, label) ->
+                item {
+                    val text = stringResource(label)
+                    Choice(text, response == answer) { if (response != answer && !phone.busy) phone.responding = Answer(item.key, answer, text) }
+                }
+            }
         }
         item.notes?.let { notes -> detail(Icons.AutoMirrored.Outlined.Notes, { stringResource(R.string.field_description) }, { notes }, maxLines = 8) }
         if (item.guestCount > 0) {

@@ -103,8 +103,8 @@ export function webBase(service, origin) {
 
 // An encoded dot, slash or backslash: a server may decode it into "../" and leave the service's base.
 const ENCODED_STEP_RE = /%(2e|2f|5c)/i;
-// Google Contacts' directory read is the one path whose first part holds a colon.
-const COLON_PATHS = ['people:listDirectoryPeople'];
+// Google Contacts' directory read and the birthdays read (people:batchGet) are the paths whose first part holds a colon.
+const COLON_PATHS = ['people:listDirectoryPeople', 'people:batchGet'];
 
 /** The address of a request; throws when it would leave the service's base (same guard as electron/apiRequest.cjs). */
 export function buildWebUrl(service, origin, path, query) {
