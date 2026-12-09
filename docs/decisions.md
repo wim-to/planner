@@ -2066,6 +2066,7 @@ hour or for that whole day, and for "+" to make it on the day the calendar shows
 today. A tap on the hour column uses the first day shown (in the day view: that day). The
 all-day choice offers only Afspraak and Taak, since a time slot and a timer need times. New
 all-day events start free, as Google Calendar does; timed ones stay busy. Both apps behave the same.
+
 ## 2026-12-09: the running timer as a Live Update, without a foreground service (Android, Wear OS)
 
 Wim asked why the timer wasn't an Android 16 Live Update and agreed to the switch. The foreground
