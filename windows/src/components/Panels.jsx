@@ -2446,6 +2446,9 @@ function TimeForm({
         }
         return { start: s, end: addMinutes(s, 60), allDay: false };
     });
+    // Busy or free: until chosen it follows Hele dag, a whole day free as in Google Calendar (Wim, 2026-12-09).
+    const [chosenTransparency, setTransparency] = useState(null);
+    const transparency = chosenTransparency || newEventTransparency(when.allDay);
     const problem = rangeProblem(when);
     const submit = (e) => {
         e.preventDefault();
@@ -2472,7 +2475,7 @@ function TimeForm({
                               : t("event.untitled")),
                 ...when,
                 // A whole day starts free, as in Google Calendar (Wim, 2026-12-09); a status event sets its own.
-                transparency: status ? undefined : newEventTransparency(when.allDay),
+                transparency: status ? undefined : transparency,
                 guests: status ? [] : guests,
                 sendUpdates,
                 status: status ? { type: status, ...statusValue } : undefined,
@@ -2556,6 +2559,25 @@ function TimeForm({
                         options={calendarChoices}
                     />
                 </Field>
+            )}
+            {kind === "event" && !status && (
+                <div className="field">
+                    <span className="field-label row">
+                        <span className="field-icon" aria-hidden="true">
+                            {FIELD_ICON.availability}
+                        </span>
+                        {t("event.showAs")}
+                    </span>
+                    <Segmented
+                        label={t("event.showAs")}
+                        value={transparency}
+                        options={[
+                            ["opaque", t("event.busy")],
+                            ["transparent", t("event.free")],
+                        ]}
+                        onChange={setTransparency}
+                    />
+                </div>
             )}
             {status && (
                 <StatusFields

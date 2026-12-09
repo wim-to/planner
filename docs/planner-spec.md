@@ -805,7 +805,8 @@ running entries as stopped (Toggl stops them itself).
   Kalender, "+" makes the item on the day shown: today when today is in view, else the day the
   view was opened on (an Afspraak at the next hour on that day, a Taak planned for that day;
   Wim, 2026-12-09). A new all-day event starts as free (Google's "transparent"), as in Google
-  Calendar, and is shown as usual; a timed one starts busy. Taak: title, database/list, deadline (an optional time next to it for
+  Calendar, and is shown as usual; a timed one starts busy. The new-event form shows busy/free
+  in both apps; until it is chosen it follows the all-day switch. Taak: title, database/list, deadline (an optional time next to it for
   Notion and ClickUp, not Google Tasks) and, for a Notion database, its other
   simple properties (status first, then the database's order: select, multi-select, checkbox,
   number, text, URL, e-mail, phone, date, relation (one of the related database's open pages);
