@@ -53,7 +53,7 @@ import {
 } from "../lib/planning.js";
 import { totalsByDay } from "../lib/timeTracking.js";
 import { dotColorsByDay } from "../lib/dayDots.js";
-import { compactOn, iconCount, labelGroups } from "../lib/dayLabels.js";
+import { compactOn, labelGroups } from "../lib/dayLabels.js";
 import { startDrag, useDropTarget } from "../dnd.js";
 import {
     IconButton,
@@ -395,7 +395,15 @@ function TimeGrid({ days }) {
                                 top: 2 + bar.line * 22,
                             }}
                         >
-                            <BlockChip block={bar.item} />
+                            {/* A past event fades as in the other views (issue #229); an open task never does. */}
+                    <BlockChip
+                        block={bar.item}
+                        past={
+                            bar.item.type !== "task" &&
+                            !!bar.item.event &&
+                            +bar.item.event.end <= now
+                        }
+                    />
                         </div>
                     ))}
                 </div>
@@ -486,7 +494,7 @@ function labelIcon(group, calColor) {
  * The day line (Wim, 2026-12-09): holidays, birthdays, a whole day away and the working location
  * as an icon and a name on one quiet line at the date, instead of rows in the all-day row. A name
  * opens its event. Where the place is too narrow for names (a narrow week column or month cell)
- * only the icons show, with a count for more than one; the icon then opens the day, or the event
+ * only the icons show, one per group without a count; the icon then opens the day, or the event
  * when it is the only one.
  */
 export function DayLine({ labels, onOpenDay, className = "" }) {
@@ -514,9 +522,6 @@ export function DayLine({ labels, onOpenDay, className = "" }) {
                             }
                         >
                             {labelIcon(g, calColor)}
-                            {iconCount(g) > 1 && (
-                                <span className="dl-count">{iconCount(g)}</span>
-                            )}
                         </button>
                         <span className="dl-names">
                             {g.items.map((l, i) => (
@@ -585,7 +590,7 @@ function OverdueMark({ task, locale, time = false }) {
     );
 }
 
-function BlockChip({ block }) {
+function BlockChip({ block, past = false }) {
     const colors = useColors();
     const openPanel = useStore((s) => s.openPanel);
     const t = useT();
@@ -608,7 +613,7 @@ function BlockChip({ block }) {
     return (
         <button
             type="button"
-            className={`chip-ev${location ? " loc" : ""}${block.kind === "slot" ? " slot" : ""}${block.kind === "away" ? " away" : ""}`}
+            className={`chip-ev${past ? " past" : ""}${location ? " loc" : ""}${block.kind === "slot" ? " slot" : ""}${block.kind === "away" ? " away" : ""}`}
             style={{
                 "--c": colors.blockColor(block),
                 borderStyle: block.type === "task" ? "dashed" : "solid",

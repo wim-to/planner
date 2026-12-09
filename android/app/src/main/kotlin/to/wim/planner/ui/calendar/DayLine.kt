@@ -71,8 +71,8 @@ fun DayLine(
         // Every icon exactly the same size (Wim, 2026-12-09): never squeezed by a narrow column.
         val icon = @Composable { Icon(labelIcon(g.kind, g.items[0].event), null, Modifier.requiredSize(ICON), tint = tint) }
         if (iconsOnly) {
-            // One icon for the group: it opens its event, or the day when it holds several.
-            val n = DayLabels.iconCount(g) { it.title }
+            // One icon for the group, without a count (Wim, 2026-12-09): it opens its event, or the
+            // day when it holds several.
             Row(
                 m.heightIn(min = 20.dp)
                     .clickable(role = Role.Button) { if (g.items.size == 1) onOpenEvent(g.items[0].event) else onOpenDay() }
@@ -80,7 +80,6 @@ fun DayLine(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 icon()
-                if (n > 1) Text(n.toString(), style = MaterialTheme.typography.labelSmall, color = text, maxLines = 1, softWrap = false)
             }
         } else {
             // With names, every item is its own name that opens its own event, also two of the same
@@ -104,12 +103,12 @@ fun DayLine(
         // One line, never wrapped (Wim, 2026-12-09: a wrapped line pushed the month's day numbers
         // down): as many icons as fit, the rest as "+n", and always at least one icon.
         BoxWithConstraints(modifier.clipToBounds()) {
-            val counts = groups.map { DayLabels.iconCount(it) { l -> l.title } }
-            val (fit, more) = iconsThatFit(maxWidth, counts)
+            val icons = DayLabels.iconOrder(groups)
+            val (fit, more) = iconsThatFit(maxWidth, icons.size)
             val h = if (center) Arrangement.spacedBy(GAP, Alignment.CenterHorizontally) else Arrangement.spacedBy(GAP)
             Row(Modifier.fillMaxWidth().heightIn(min = 20.dp), horizontalArrangement = h, verticalAlignment = Alignment.CenterVertically) {
-                groups.take(fit).forEach { g -> group(g, Modifier) }
-                val rest = groups.size - fit
+                icons.take(fit).forEach { g -> group(g, Modifier) }
+                val rest = icons.size - fit
                 if (more && rest > 0) {
                     Text(
                         "+$rest",
@@ -129,26 +128,18 @@ fun DayLine(
 private val ICON = 14.dp
 private val GAP = 4.dp
 
-/** Room for a count beside an icon, and for the "+n" after the icons. */
-private val COUNT = 8.dp
+/** Room for the "+n" after the icons. */
 private val MORE = 14.dp
 
 /**
- * How many of a day's icon groups (with [counts], the number beside each) fit in [width] on one
- * line, and whether "+n" for the rest fits after them. At least one icon, so a day with something
- * always shows it; where not even that and "+n" fit (a narrow month cell), only the first icon.
+ * How many of a day's [n] icons fit in [width] on one line, and whether "+n" for the rest fits
+ * after them. At least one icon, so a day with something always shows it; where not even that and
+ * "+n" fit (a narrow month cell), only the first icon.
  */
-internal fun iconsThatFit(width: Dp, counts: List<Int>): Pair<Int, Boolean> {
-    fun w(c: Int) = ICON + if (c > 1) COUNT else 0.dp
-    val all = counts.fold(0.dp) { acc, c -> acc + w(c) } + GAP * (counts.size - 1).coerceAtLeast(0)
-    if (all <= width) return counts.size to false
-    var used = 0.dp
+internal fun iconsThatFit(width: Dp, n: Int): Pair<Int, Boolean> {
+    if (n == 0) return 0 to false
+    if (ICON * n + GAP * (n - 1) <= width) return n to false
     var k = 0
-    for (c in counts) {
-        val next = used + (if (k > 0) GAP else 0.dp) + w(c)
-        if (next + GAP + MORE > width) break
-        used = next
-        k++
-    }
+    while (k < n - 1 && ICON * (k + 1) + GAP * k + GAP + MORE <= width) k++
     return if (k == 0) 1 to false else k to true
 }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { compactByDefault, compactOn, iconCount, isHolidays, labelGroups, labelIcons, labelKind, withCompact } from './dayLabels.js';
+import { compactByDefault, compactOn, isHolidays, labelGroups, labelKind, withCompact } from './dayLabels.js';
 import { dayBlocks, scheduleDays } from './planning.js';
 
 const HOL = 'nl.be#holiday@group.v.calendar.google.com';
@@ -44,18 +44,12 @@ test('groups: holiday, place, away, then all birthdays under one icon; a holiday
   const l = (kind, title, extra = {}) => ({ kind, event: { title, ...extra } });
   const groups = labelGroups([l('birthday', 'Jan'), l('away', ''), l('holiday', 'Kerstmis'), l('birthday', 'Lisa'), l('holiday', 'Kerstmis'), l('location', '', { place: 'office' })]);
   assert.deepEqual(groups.map((g) => [g.kind, g.items.length]), [['holiday', 1], ['location', 1], ['away', 1], ['birthday', 2]]);
-  assert.deepEqual(labelIcons([l('birthday', 'Jan'), l('birthday', 'Lisa'), l('location', '', { place: 'home' })]), [
-    { kind: 'location', count: 1, place: 'home' },
-    { kind: 'birthday', count: 2, place: null },
-  ]);
   // Two different holidays on one day share one flag (Wim, 2026-12-09).
-  assert.deepEqual(labelIcons([l('holiday', 'Kerstvakantie'), l('holiday', 'Kerstmis')]), [{ kind: 'holiday', count: 2, place: null }]);
+  assert.deepEqual(labelGroups([l('holiday', 'Kerstvakantie'), l('holiday', 'Kerstmis')]).map((g) => g.items.length), [2]);
   // Out of office shares one plane too; the same one from two calendars stays twice (each opens its
-  // own event) but counts once beside an icon; working locations stay apart.
+  // own event); working locations stay apart.
   const more = [l('away', 'Verlof'), l('away', 'Verlof'), l('away', 'Reis'), l('location', 'Thuis'), l('location', 'Kantoor')];
   assert.deepEqual(labelGroups(more).map((g) => [g.kind, g.items.length]), [['location', 1], ['location', 1], ['away', 3]]);
-  assert.equal(iconCount(labelGroups(more)[2]), 2);
-  assert.deepEqual(labelIcons(more).map((i) => i.count), [1, 1, 2]);
 });
 
 test('dayBlocks puts labels on the day line, not in the all-day row; Planning shows a day with only labels', () => {

@@ -59,14 +59,15 @@ object DayLabels {
         return out
     }
 
-    /**
-     * The count beside a group's icon where only icons show: its different names, so the same out
-     * of office from two calendars counts once there (Wim, 2026-12-09).
-     */
-    fun <T> iconCount(g: Group<T>, title: (T) -> String): Int = g.items.map { title(it).trim().lowercase() }.distinct().size
+    /** The order of icons where only icons show: birthday, holiday, out of office, working location (Wim, 2026-12-09). */
+    private val ICON_ORDER = listOf(Kind.BIRTHDAY, Kind.HOLIDAY, Kind.AWAY, Kind.LOCATION)
 
-    /** The widgets' order of icons: birthday, holiday, out of office (Wim, 2026-12-09). */
-    private val WIDGET_ORDER = listOf(Kind.BIRTHDAY, Kind.HOLIDAY, Kind.AWAY)
+    /**
+     * A day's [groups] in the order of icons, where only icons show (narrow week columns, the month):
+     * birthday, holiday, out of office, then working location. One icon per group and no count
+     * beside it, also when a group holds two (Wim, 2026-12-09).
+     */
+    fun <T> iconOrder(groups: List<Group<T>>): List<Group<T>> = groups.sortedBy { ICON_ORDER.indexOf(it.kind) }
 
     /**
      * The icons a widget shows of a day's [groups] (Wim, 2026-12-09): no working location (daily
@@ -74,7 +75,7 @@ object DayLabels {
      * groups there are ("+1"). Empty with 0 when the day has none of these.
      */
     fun <T> widgetIcons(groups: List<Group<T>>, max: Int = 2): Pair<List<Group<T>>, Int> {
-        val shown = groups.filter { it.kind != Kind.LOCATION }.sortedBy { WIDGET_ORDER.indexOf(it.kind) }
+        val shown = iconOrder(groups.filter { it.kind != Kind.LOCATION })
         return shown.take(max) to (shown.size - max).coerceAtLeast(0)
     }
 
