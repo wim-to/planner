@@ -64,7 +64,31 @@ data class WatchItem(
     val noEnd: Boolean = false,
     /** An event with a video call link. */
     val call: Boolean = false,
-)
+    /** An event's calendar: its name and #rrggbb colour (the colour set in Planner, else Google's). */
+    val calendar: String? = null,
+    val calendarColor: String? = null,
+    /** The Planner project an event belongs to (not a time slot's: that is its title). */
+    val project: String? = null,
+    val projectColor: String? = null,
+    /** An event's description as plain text, shortened to [WatchItem.NOTES_MAX] characters. */
+    val notes: String? = null,
+    /** The event shows as free instead of busy. */
+    val free: Boolean = false,
+    /** Your answer to an invitation: [ACCEPTED], [DECLINED], [TENTATIVE] or [NEEDS_ACTION]; null: not invited. */
+    val response: String? = null,
+    /** The guests (name, else e-mail), at most [GUESTS_MAX]; [guestCount] is how many there are in all. */
+    val guests: List<String> = emptyList(),
+    val guestCount: Int = 0,
+) {
+    companion object {
+        const val ACCEPTED = "accepted"
+        const val DECLINED = "declined"
+        const val TENTATIVE = "tentative"
+        const val NEEDS_ACTION = "needsAction"
+        const val NOTES_MAX = 300
+        const val GUESTS_MAX = 8
+    }
+}
 
 @Serializable
 data class WatchTask(

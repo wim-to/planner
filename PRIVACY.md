@@ -92,7 +92,7 @@ The watch app only works next to Planner on your phone. It never goes online its
 sign-in.
 
 - **Between phone and watch:** the phone sends the watch what it shows (the coming three days of
-  your calendar, the tasks in Taken, the running timer and today's time entries) over Wear OS's own
+  your calendar, with each event's calendar, project, description, guests and your answer, the tasks in Taken, the running timer and today's time entries) over Wear OS's own
   connection between paired devices (Google Play services' Data Layer). Each reminder the phone
   shows goes to the watch the same way (its title and time), so the watch shows it itself. A tap on the watch
   (start or stop a timer, tick off a task) goes back to the phone the same way, and the phone does
