@@ -493,8 +493,8 @@ The Android app is rebuilt as Planner (application ID `to.wim.planner`, Dev buil
 - **Background refresh** is a periodic `JobScheduler` job (30 minutes, with a network) and a boot
   receiver, which needs no extra library. Its job id is far above the ids WorkManager hands out
   (WorkManager comes in with Glance and counts up from 0).
-- **The running timer** was first an ongoing notification without a foreground service; since
-  2026-11-29 it is one (see "Timer notification as a foreground service" below).
+- **The running timer** was first an ongoing notification without a foreground service; from
+  2026-11-29 to 2026-12-09 it was one, and since then it is a Live Update without one (see below).
 - **Widgets use Jetpack Glance** (`androidx.glance:glance-appwidget` and `glance-material3` 1.2.0),
   Google's Compose-style library for home-screen widgets, maintained with the rest of AndroidX.
   Without it each of the five widgets would be hand-written RemoteViews layouts with their own list
@@ -802,6 +802,8 @@ Several deliberate choices protect against silently losing time:
 
 ## Android foreground service with `specialUse`
 
+_Replaced on 2026-12-09: the timer is a Live Update without a foreground service._
+
 A visible, live-updating notification with a working **Stop** button is the core Android feature. It has to work while the app is closed, and the service stops the entry in Notion itself. None of the predefined foreground service types fits a user-started work timer, so it uses `specialUse` with subtype `timer`.
 
 ## Data model evolution without schema versions
@@ -1059,8 +1061,8 @@ owner by asking for it; `CLAUDE.md` now allows FCM for timer notifications only.
   order.
 - **The phone never replaces its own timer** with one from elsewhere, a stop only ends the entry
   it names, and nothing is written to Notion for a pushed timer: it only changes the loaded entries
-  until the next refresh reads Notion. When Android doesn't allow the timer's foreground service
-  to start from the background, the plain ongoing notification is shown instead. The notification now has the project's colour.
+  until the next refresh reads Notion. The timer is shown as a plain ongoing notification (a Live
+  Update from Android 16, see 2026-12-09), which Android allows from the background.
 - **R8:** Firebase brings its own keep rules; the release build was checked (the service, Firebase's
   component registrars and its init provider survive minification), so `proguard-rules.pro` needs
   nothing new.
@@ -1132,6 +1134,8 @@ to edit in Toggl.
   because Toggl has no link to a single entry.
 
 ## 2026-11-29: Timer notification as a foreground service (Android)
+
+_Replaced on 2026-12-09 by the Live Update without a foreground service (below)._
 
 - **Why:** Wim asked for the same timer notification as Time Tracker. Android only colours the whole
   notification (`setColorized`) for a foreground service, and a service is what redraws the
@@ -2054,3 +2058,20 @@ Android's own clock counts the elapsed time in the notification's header (`setUs
 instead of the 00:12:34 line. Dropping the service (and the colour) was considered and left out:
 the idle service costs next to nothing. The Nu widget's clock is redrawn once when the timer
 reaches its first hour by one alarm (`Alarms.widgetHour`) instead of by the tick.
+
+## 2026-12-09: the running timer as a Live Update, without a foreground service (Android, Wear OS)
+
+Wim asked why the timer wasn't an Android 16 Live Update and agreed to the switch. The foreground
+service (2026-11-29, kept in #217 only for the full project colour) goes: Android counted it as
+hours of background use even while it did nothing. The timer notification asks to be promoted
+(`setRequestPromotedOngoing`, permission `POST_PROMOTED_NOTIFICATIONS`, no prompt): at the top of
+the shade and the lock screen and a status bar chip whose time Android counts (`setUsesChronometer`
+with `setWhen`). Android only promotes a notification that isn't colourised, so the project's colour
+is now an accent (icon and title) instead of the whole card; that was the trade-off Wim accepted.
+Older Android versions show the same ongoing notification. The permissions `FOREGROUND_SERVICE` and
+`FOREGROUND_SERVICE_SPECIAL_USE` are gone. On Wear OS 7, Live Updates can bridge from the phone, but
+the watch app already shows its own timer, so the phone's stays local (`setLocalOnly`) and the watch
+app's own notification asks to be a Live Update as well (its status chip shows the time), keeping
+its Ongoing Activity for older Wear OS. Sources:
+[Live Updates](https://developer.android.com/develop/ui/views/notifications/live-update),
+[Live Updates on Wear OS](https://developer.android.com/training/wearables/notifications/live-updates).

@@ -5,6 +5,8 @@
 
     <!-- The running timer on the watch face and the phone's reminders (asked once, can be refused). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- The running timer as a Live Update on Wear OS 7 (status chip). No runtime prompt. -->
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
 
     <application
         android:allowBackup="false"

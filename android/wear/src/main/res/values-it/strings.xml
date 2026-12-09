@@ -8,6 +8,7 @@
     <string name="start">Avvia</string>
     <string name="complete">Completa</string>
     <string name="complete_title">Completare l’attività?</string>
+    <string name="timer_stop_title">Fermare il timer?</string>
     <string name="done_completed">Attività completata</string>
     <string name="done_started">Timer avviato</string>
     <string name="done_stopped">Timer fermato</string>
