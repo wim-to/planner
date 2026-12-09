@@ -93,7 +93,7 @@ height, panel widths, the Google sign-in) is NOT in the synced document. Setting
   theme: "system"|"light"|"dark", lang: "system"|"nl"|"en"|"fr"|"de"|"es"|"it", weekStart: 0..6, hours: {from: 7, to: 20},
   dateFormat: "DD/MM/YYYY"|"MM/DD/YYYY"|"YYYY-MM-DD", timeFormat: "24h"|"12h",
   showNotionLink: true, showArchiveAction: true,
-  view: "day"|"3day"|"week"|"month", cal: { <calendarId>: {on: bool, color: "#hex"|null, notify?: false} },
+  view: "day"|"3day"|"week"|"month", cal: { <calendarId>: {on: bool, color: "#hex"|null, notify?: false, compact?: bool} },
   slotCal: <calendarId>|null,            // before 2026-12-08: the one calendar for time slots (kept for older apps)
   projects: [ { id, name, color: "#hex", hidden: bool, notify?: false,
      slotCal: <calendarId>|null,         // where this project's time slots are saved (2026-12-08)
@@ -934,6 +934,29 @@ running entries as stopped (Toggl stops them itself).
   calendar keeps "Op deze telefoon". Adding a shared calendar is done in Google Calendar (the
   "Gedeelde agenda toevoegen" field was removed, Wim, 2026-12-03). Logic:
   `windows/src/lib/calendars.js`, `android/.../data/model/SharedCalendars.kt`.
+- **Dagregel** (the day line; Wim, 2026-12-09, option A of the mockups; Windows, web, Android,
+  widgets and watch alike). Holidays, birthdays, a whole day out of office and the working location
+  are not blocks: they show on one quiet line at the date, an icon and a name in the secondary text
+  colour (supporting text, not chips: chips are actions in Material). Holiday: a flag; birthdays:
+  one cake for all names ("Jan (42), Lisa (35)"); out of office: a plane; working location: its
+  place's house, building or pin. The holiday's and birthdays' icon takes the calendar's colour. The
+  order is holiday, working location, out of office, birthdays; the same holiday from two holiday
+  calendars shows once. A tap on a name opens the event; on a group of several, the day. Where:
+  under the date in the day and week views (narrow columns, under 124 px or dp, show only the icons,
+  with a count for more than one); in the month as icons beside the day number (without the working
+  location, which is on almost every day) and a holiday's name as a line of small text in its
+  calendar's colour instead of a chip; at the top of each day in Planning (a day with only these is
+  one line). Out of office for some hours of a day stays a striped block in the grid; a whole day
+  away has no stripes. Widgets: icons only, on the title line before the "+", and beside a day's
+  heading in the lists; a tap opens the app on that day. Watch: one short line under each day's
+  heading in Kalender, the first label and "+1" for more; the next-appointment complication and
+  tile skip them. Which all-day events count: **Compact tonen** in Settings › Agenda's, a row with
+  the number of calendars that opens a page with a switch per shown calendar. On by default for
+  Google's holiday calendars (id ending `#holiday@group.v.calendar.google.com`) and the Verjaardagen
+  calendars; any other (a subscribed holiday calendar) can be switched on. Stored as `compact` on
+  `cal.<id>` only where it differs from that default. Its timed events stay blocks. Out of office
+  and the working location are always on the day line. Logic: `windows/src/lib/dayLabels.js`,
+  `android/.../data/model/DayLabels.kt`.
 - **Verjaardagen** (Google's birthdays; Wim, 2026-12-05; Windows, web and Android alike). Google
   keeps birthdays as events of type `birthday` in each account's primary calendar; they are not in
   the calendar list and the ordinary event loads leave them out. Planner adds, after every owned
@@ -954,10 +977,10 @@ running entries as stopped (Toggl stops them itself).
   `windows/src/lib/birthdays.js`, `android/.../data/model/Birthdays.kt`.
 - **Afwezig, Focustijd, Werklocatie** (Google's status events, eventType `outOfOffice`, `focusTime`,
   `workingLocation`; Wim, 2026-12-07; Windows, web and Android alike). Read from every calendar.
-  Shown as Google Calendar shows them: out of office as a striped block with a plane, focus time
-  with headphones (it takes linked tasks like any timed event), a working location as an outlined
-  label above the day (also when it is for some hours) with a house, building or pin and the place
-  as its name ("Thuis", "Kantoor" or its own label, else "Elders"). Out of office and a working
+  Out of office for some hours is a striped block with a plane, focus time a block with
+  headphones (it takes linked tasks like any timed event); a whole day out of office and a working
+  location (also when it is for some hours) are on the day line (Dagregel, above) with the place
+  as the working location's name ("Thuis", "Kantoor" or its own label, else "Elders"). Out of office and a working
   location take no tasks, are never a time slot and have no block menu; a working location gives no
   reminder. Google allows them only on the primary calendar of a work or school account, so the
   new-event form shows "Soort" (Afspraak, Afwezig, Focustijd, Werklocatie) only when the chosen
@@ -1165,7 +1188,8 @@ running entries as stopped (Toggl stops them itself).
   what it showed before. Klaar redraws the widget with the new choice at once; the app need not
   be opened (Wim, 2026-12-07).
   1. **Planning** (Wim, 2026-11-28, like Google Agenda's Planning widget): everything in the next
-     14 days, per day (only days with something on them); title the date with the week number, "+"
+     14 days, per day (only days with something on them); title the date (no week number since
+     2026-12-09) with the day line's icons, "+"
      opens the app with the same choice as "+" there (Afspraak, Tijdslot, Taak, Timer) in a bottom
      sheet, then that form (Wim, 2026-12-05; on every widget with a "+"); tap a day heading to open
      that day. An event shows its time with its place or "Videogesprek", and the tasks in a slot or

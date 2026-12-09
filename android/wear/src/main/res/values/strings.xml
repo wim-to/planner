@@ -96,4 +96,7 @@
         <item quantity="one">%d task</item>
         <item quantity="other">%d tasks</item>
     </plurals>
+    <!-- The day line's words for an out of office or working location without a title. -->
+    <string name="kind_away">Out of office</string>
+    <string name="kind_location">Working location</string>
 </resources>

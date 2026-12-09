@@ -94,4 +94,7 @@
         <item quantity="one">%d Aufgabe</item>
         <item quantity="other">%d Aufgaben</item>
     </plurals>
+    <!-- The day line's words for an out of office or working location without a title. -->
+    <string name="kind_away">Nicht im Büro</string>
+    <string name="kind_location">Arbeitsort</string>
 </resources>

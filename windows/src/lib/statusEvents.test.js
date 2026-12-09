@@ -72,7 +72,7 @@ test('fromGoogle and toGoogleRaw keep the status fields', () => {
   assert.deepEqual(fromGoogle(toGoogleRaw(loc), 'wim@firma.be').placeLabel, 'Gent');
 });
 
-test('calendar blocks: status kinds, a working location above the day, out of office takes no tasks', () => {
+test('calendar blocks: status kinds, a working location on the day line, out of office takes no tasks', () => {
   const day = new Date(2026, 11, 7);
   const at = (h) => new Date(2026, 11, 7, h);
   const base = { calId: 'wim@firma.be', title: '', description: '', allDay: false, hasGuests: false };
@@ -81,8 +81,9 @@ test('calendar blocks: status kinds, a working location above the day, out of of
     { ...base, id: 'f', eventType: 'focusTime', start: at(9), end: at(11) },
     { ...base, id: 'w', eventType: 'workingLocation', start: at(9), end: at(12) },
   ];
-  const { allDay, timed } = dayBlocks({ day, events, tasks: [], meetings: {}, loadedRange: undefined, projects: [{ id: 'p', name: 'Werk', slotCal: 'wim@firma.be' }] });
-  assert.deepEqual(allDay.map((b) => b.kind), ['location']);
+  const { allDay, timed, labels } = dayBlocks({ day, events, tasks: [], meetings: {}, loadedRange: undefined, projects: [{ id: 'p', name: 'Werk', slotCal: 'wim@firma.be' }] });
+  assert.deepEqual(allDay, []);
+  assert.deepEqual(labels.map((b) => b.kind), ['location']);
   assert.deepEqual(timed.map((b) => b.kind).sort(), ['away', 'focus']);
   // Never a time slot, also in the slot calendar.
   assert.equal(isSlot(events[1], 'wim@firma.be'), false);

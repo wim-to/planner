@@ -139,7 +139,8 @@ object WatchData {
                     val guests = e?.guests.orEmpty()
                     WatchItem(
                         key = a.key,
-                        title = a.title,
+                        // A working location's own label when it has one (the watch has words for the rest).
+                        title = a.event?.takeIf { a.label == DayLabels.Kind.LOCATION && it.place != StatusEvents.HOME }?.placeLabel?.ifEmpty { null } ?: a.title,
                         start = a.start,
                         end = a.end,
                         allDay = a.allDay,
@@ -159,6 +160,13 @@ object WatchData {
                         response = me?.let { it.response ?: WatchItem.NEEDS_ACTION },
                         guests = guests.take(WatchItem.GUESTS_MAX).map { g -> g.name?.takeIf { it.isNotBlank() } ?: g.email },
                         guestCount = guests.size,
+                        label = when (a.label) {
+                            DayLabels.Kind.HOLIDAY -> WatchItem.HOLIDAY
+                            DayLabels.Kind.LOCATION -> WatchItem.LOCATION
+                            DayLabels.Kind.AWAY -> WatchItem.AWAY
+                            DayLabels.Kind.BIRTHDAY -> WatchItem.BIRTHDAY
+                            null -> null
+                        },
                     )
                 })
             },

@@ -14,6 +14,8 @@ import {
     ChevronLeft20Regular,
     ChevronRight20Regular,
     ErrorCircle16Regular,
+    Flag16Regular,
+    FoodCake16Regular,
     People16Regular,
     ReOrderDotsVertical16Regular,
     TaskListLtr20Regular,
@@ -51,6 +53,7 @@ import {
 } from "../lib/planning.js";
 import { totalsByDay } from "../lib/timeTracking.js";
 import { dotColorsByDay } from "../lib/dayDots.js";
+import { compactOn, labelGroups } from "../lib/dayLabels.js";
 import { startDrag, useDropTarget } from "../dnd.js";
 import {
     IconButton,
@@ -108,6 +111,8 @@ export function useVisibleData() {
             meetings: planning.meetings,
             loadedRange,
             projects: settings.projects,
+            // Holidays and birthdays of calendars with "Compact tonen" go on the day line (lib/dayLabels.js).
+            compact: (id) => compactOn(settings, id),
             // Open tasks planned before today show on today (lib/planning.js dayBlocks).
             today: parseYMD(todayKey),
         };
@@ -350,12 +355,13 @@ function TimeGrid({ days }) {
                 style={{ gridTemplateColumns: cols }}
             >
                 <div />
-                {days.map((d) => (
+                {days.map((d, i) => (
                     <DayHead
                         key={ymd(d)}
                         day={d}
                         today={sameDay(d, today)}
                         total={totals[ymd(d)]}
+                        labels={blocks[i].labels}
                         onOpen={() => openDay(d)}
                     />
                 ))}
@@ -432,7 +438,7 @@ function TimeGrid({ days }) {
 }
 
 /** A day's date above the grid; it opens that day (a whole-day drop goes in the all-day row below). */
-function DayHead({ day, today, total, onOpen }) {
+function DayHead({ day, today, total, labels, onOpen }) {
     const t = useT();
     const locale = useLocale();
     const dur = useDuration();
@@ -457,6 +463,78 @@ function DayHead({ day, today, total, onOpen }) {
                     {dur(total)}
                 </span>
             ) : null}
+            <DayLine labels={labels} onOpenDay={onOpen} />
+        </div>
+    );
+}
+
+/** The icon of a group on the day line: a flag, the place, a plane or a cake. */
+function labelIcon(group, calColor) {
+    const ev = group.items[0].event;
+    const style = { fontSize: 14, flex: "none" };
+    if (group.kind === "location") return placeIcon(ev);
+    if (group.kind === "away")
+        return <Airplane16Regular style={style} aria-hidden="true" />;
+    // Holidays and birthdays take their calendar's colour, as their blocks did.
+    const colored = { ...style, color: calColor(ev.calId) };
+    if (group.kind === "birthday")
+        return <FoodCake16Regular style={colored} aria-hidden="true" />;
+    return <Flag16Regular style={colored} aria-hidden="true" />;
+}
+
+/**
+ * The day line (Wim, 2026-12-09): holidays, birthdays, a whole day away and the working location
+ * as an icon and a name on one quiet line at the date, instead of rows in the all-day row. A name
+ * opens its event. Where the place is too narrow for names (a narrow week column or month cell)
+ * only the icons show, with a count for more than one; the icon then opens the day, or the event
+ * when it is the only one.
+ */
+export function DayLine({ labels, onOpenDay, className = "" }) {
+    const t = useT();
+    const openPanel = useStore((s) => s.openPanel);
+    const calColor = useStore((s) => s.calColor);
+    if (!labels || !labels.length) return null;
+    const open = (ev) =>
+        openPanel({ type: "event", calId: ev.calId, id: ev.id });
+    return (
+        <div className={`day-line ${className}`}>
+            {labelGroups(labels).map((g) => {
+                const names = g.items.map((l) => eventTitle(l.event, t));
+                return (
+                    <span key={g.items[0].id} className={`dl-group ${g.kind}`}>
+                        <button
+                            type="button"
+                            className="dl-icon"
+                            aria-label={names.join(", ")}
+                            title={names.join(", ")}
+                            onClick={() =>
+                                g.items.length === 1
+                                    ? open(g.items[0].event)
+                                    : onOpenDay && onOpenDay()
+                            }
+                        >
+                            {labelIcon(g, calColor)}
+                            {g.items.length > 1 && (
+                                <span className="dl-count">{g.items.length}</span>
+                            )}
+                        </button>
+                        <span className="dl-names">
+                            {g.items.map((l, i) => (
+                                <span key={l.id}>
+                                    {i ? ", " : ""}
+                                    <button
+                                        type="button"
+                                        className="dl-name"
+                                        onClick={() => open(l.event)}
+                                    >
+                                        {names[i]}
+                                    </button>
+                                </span>
+                            ))}
+                        </span>
+                    </span>
+                );
+            })}
         </div>
     );
 }
@@ -1287,13 +1365,17 @@ const barTop = (line) => 28 + line * 22;
  * the Android app), and "+N meer" where not all fit.
  */
 function MonthWeek({ week, fit, anchor, now, data, onOpenDay, t, locale }) {
+    const days = useMemo(
+        () => week.map((day) => dayBlocks({ day, ...data })),
+        [week, data],
+    );
     const items = useMemo(
         () =>
-            week.map((day) => {
-                const { allDay, timed } = dayBlocks({ day, ...data });
-                return [...allDay, ...timed.sort((a, b) => a.start - b.start)];
-            }),
-        [week, data],
+            days.map(({ allDay, timed }) => [
+                ...allDay,
+                ...timed.sort((a, b) => a.start - b.start),
+            ]),
+        [days],
     );
     const layout = useMemo(
         () => weekLayout(items, fit, (b) => b.id),
@@ -1301,10 +1383,11 @@ function MonthWeek({ week, fit, anchor, now, data, onOpenDay, t, locale }) {
     );
     return (
         <div className="mweek">
-            {week.map((d) => (
+            {week.map((d, i) => (
                 <MonthCell
                     key={ymd(d)}
                     day={d}
+                    labels={days[i].labels}
                     other={d.getMonth() !== anchor.getMonth()}
                     today={sameDay(d, new Date(now))}
                     onOpenDay={() => onOpenDay(d)}
@@ -1345,7 +1428,7 @@ function MonthWeek({ week, fit, anchor, now, data, onOpenDay, t, locale }) {
     );
 }
 
-function MonthCell({ day, other, today, onOpenDay, locale }) {
+function MonthCell({ day, labels, other, today, onOpenDay, locale }) {
     const planAt = useStore((s) => s.planAt);
     const ref = useDropTarget({
         accepts: (p) => p.type === "task" && canDay(p.task),
@@ -1356,18 +1439,22 @@ function MonthCell({ day, other, today, onOpenDay, locale }) {
             className={`mcell ${other ? "other" : ""} ${today ? "today" : ""}`}
             ref={ref}
         >
-            <button
-                type="button"
-                className="mnum"
-                onClick={onOpenDay}
-                aria-label={day.toLocaleDateString(locale, {
-                    weekday: "long",
-                    day: "numeric",
-                    month: "long",
-                })}
-            >
-                {day.getDate()}
-            </button>
+            {/* The day line sits beside the number, so the chips below keep their place (barTop). */}
+            <div className="mhead">
+                <button
+                    type="button"
+                    className="mnum"
+                    onClick={onOpenDay}
+                    aria-label={day.toLocaleDateString(locale, {
+                        weekday: "long",
+                        day: "numeric",
+                        month: "long",
+                    })}
+                >
+                    {day.getDate()}
+                </button>
+                <DayLine labels={labels} onOpenDay={onOpenDay} />
+            </div>
         </div>
     );
 }
@@ -1457,7 +1544,7 @@ function ScheduleList({ start }) {
             onTouchMove={onTouchMove}
             onTouchEnd={() => (touchY.current = null)}
         >
-            {list.map(({ day, items }, i) => (
+            {list.map(({ day, items, labels }, i) => (
                 <div key={ymd(day)}>
                     {(i === 0 ||
                         day.getMonth() !== list[i - 1].day.getMonth()) && (
@@ -1471,6 +1558,7 @@ function ScheduleList({ start }) {
                     <ScheduleDay
                         day={day}
                         items={items}
+                        labels={labels}
                         today={ymd(day) === todayKey}
                         onOpenDay={() => openDay(day)}
                         t={t}
@@ -1483,7 +1571,7 @@ function ScheduleList({ start }) {
     );
 }
 
-function ScheduleDay({ day, items, today, onOpenDay, t, locale }) {
+function ScheduleDay({ day, items, labels, today, onOpenDay, t, locale }) {
     const planAt = useStore((s) => s.planAt);
     const ref = useDropTarget({
         accepts: (p) => p.type === "task" && canDay(p.task),
@@ -1507,11 +1595,12 @@ function ScheduleDay({ day, items, today, onOpenDay, t, locale }) {
                 <span className="mnum">{day.getDate()}</span>
             </button>
             <div className="sched-items">
+                <DayLine labels={labels} onOpenDay={onOpenDay} />
                 {items.length ? (
                     items.map((b) => (
                         <ScheduleItem key={b.id} block={b} day={day} t={t} />
                     ))
-                ) : (
+                ) : labels && labels.length ? null : (
                     <div className="sched-none">{t("cal.nothingPlanned")}</div>
                 )}
             </div>

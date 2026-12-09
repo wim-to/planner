@@ -4,6 +4,7 @@
 //   event = {id, calId, title, start: Date, end: Date, allDay, hasGuests, description, status, selfDeclined}
 
 import { isStatus, statusKind } from './statusEvents.js';
+import { labelKind } from './dayLabels.js';
 import { addDays, addMinutes, dayStart, offsetISO, parseAny, isDateOnly, ymd, minutesOfDay, sameDay } from './dates.js';
 
 export const SLOT_HEADER = 'Tijdslot van de Planner';
@@ -403,8 +404,10 @@ export function overdueTasks(tasks, today, events = [], projects = []) {
  * planned task that ended before today (loose, in a time slot or with a meeting) shows on today first
  * in the all-day row, as a block with `overdue: true` and its slot's name in `slot` (Wim, 2026-12-08).
  * A task in a slot or meeting also stays in that slot or meeting on its old day.
+ * `labels`: what goes on the day line instead (a working location, a whole day away, an all-day
+ * event of a calendar for which `compact(calId)` is true), each {type: 'label', id, kind, event}.
  */
-export function dayBlocks({ day, events, tasks, meetings, loadedRange, projects, today }) {
+export function dayBlocks({ day, events, tasks, meetings, loadedRange, projects, today, compact }) {
   const d0 = dayStart(day);
   const d1 = addDays(d0, 1);
   const byKey = Object.fromEntries(tasks.map((t) => [t.key, t]));
@@ -412,6 +415,8 @@ export function dayBlocks({ day, events, tasks, meetings, loadedRange, projects,
   const linked = new Set(Object.keys(meetings || {}));
   const allDay = [];
   const timed = [];
+  // Holidays, birthdays, a whole day away and the working location: the day line (lib/dayLabels.js).
+  const labels = [];
   // At least 15 minutes high, counted from where the block starts on this day.
   const clip = (start, end) => {
     const from = start < d0 ? 0 : minutesOfDay(start);
@@ -424,6 +429,11 @@ export function dayBlocks({ day, events, tasks, meetings, loadedRange, projects,
 
   for (const ev of events) {
     if (!(ev.start < d1 && ev.end > d0)) continue;
+    const label = labelKind(ev, d0, d1, compact);
+    if (label) {
+      labels.push({ type: 'label', id: `ev:${ev.calId}:${ev.id}`, kind: label, event: ev });
+      continue;
+    }
     const block = { type: 'event', id: `ev:${ev.calId}:${ev.id}`, event: ev, kind: statusKind(ev) || (isSlot(ev, projects) ? 'slot' : isMeeting(ev) ? 'meeting' : 'event'), tasks: [] };
     if (block.kind === 'slot') {
       const parsed = parseSlot(ev.description, ev.title);
@@ -434,8 +444,7 @@ export function dayBlocks({ day, events, tasks, meetings, loadedRange, projects,
     } else if (hostsTasks(ev, projects)) {
       block.tasks = meetingTasks(meetings, ev, byKey);
     }
-    // A working location sits above the day, as in Google Calendar, also when it is for some hours.
-    if (ev.allDay || block.kind === 'location') allDay.push(block);
+    if (ev.allDay) allDay.push(block);
     else timed.push({ ...block, ...clip(ev.start, ev.end) });
   }
   const loaded = eventsLoadedOn(day, loadedRange);
@@ -458,7 +467,7 @@ export function dayBlocks({ day, events, tasks, meetings, loadedRange, projects,
     else if (noEnd(task)) timed.push({ ...block, noEnd: true, ...clip(tt.start, addMinutes(tt.start, NO_END_MINUTES)) });
     else timed.push({ ...block, ...clip(tt.start, tt.end) });
   }
-  return { allDay, timed: layoutColumns(timed) };
+  return { allDay, timed: layoutColumns(timed), labels };
 }
 
 // Dragging.
@@ -567,15 +576,16 @@ export function scheduleItemHeight(minutes) {
 /**
  * The "Planning" list (as Google Calendar's schedule): for each of `days`, its items in order
  * (all-day first, then by start). A day without items is left out, except today; a day whose
- * events are not loaded yet is left out too. Returns [{day, items}].
+ * events are not loaded yet is left out too. Returns [{day, items, labels}]; a day with only labels
+ * (a holiday, a day away) shows too, as its line.
  */
 export function scheduleDays({ days, today, ...data }) {
   const out = [];
   for (const day of days) {
     if (!eventsLoadedOn(day, data.loadedRange)) continue;
-    const { allDay, timed } = dayBlocks({ day, today, ...data });
+    const { allDay, timed, labels } = dayBlocks({ day, today, ...data });
     const items = [...allDay, ...timed.sort((a, b) => a.start - b.start)];
-    if (items.length || sameDay(day, today)) out.push({ day, items });
+    if (items.length || labels.length || sameDay(day, today)) out.push({ day, items, labels });
   }
   return out;
 }

@@ -10,7 +10,8 @@ import to.wim.planner.data.model.NotifySettings
 import to.wim.planner.data.model.Project
 
 /** The pages of Settings; none is the list of them. */
-enum class SettingsPage { ACCOUNTS, CALENDARS, PROJECTS, NOTIFICATIONS, DISPLAY, CLAUDE }
+/** [COMPACT] is a page inside Calendars: "Compact tonen" (the day line, Wim 2026-12-09). */
+enum class SettingsPage { ACCOUNTS, CALENDARS, PROJECTS, NOTIFICATIONS, DISPLAY, CLAUDE, COMPACT }
 
 /** What the list of settings pages says under each page's name. */
 object SettingsOverview {
