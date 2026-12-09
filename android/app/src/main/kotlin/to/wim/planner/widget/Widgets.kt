@@ -513,7 +513,7 @@ private fun AgendaLine(a: AgendaItem, now: Long, settings: PlannerSettings) {
                 val inner = if (ongoing) GlanceModifier.fillMaxWidth().cornerRadius(14.dp).background(GlanceTheme.colors.secondaryContainer).padding(horizontal = 8.dp, vertical = 4.dp) else GlanceModifier.fillMaxWidth()
                 // In the "Nu" card the bar sits in the middle, the same space above and under it (Wim, 2026-12-07).
                 Row(inner, verticalAlignment = if (ongoing) Alignment.CenterVertically else Alignment.Top) {
-                    // A time slot's bar is lighter, as its block in the app.
+                    // A time slot's bar has its full colour; the icon before its title tells it apart.
                     Box(GlanceModifier.width(4.dp).height(32.dp).cornerRadius(2.dp).background(tint(a.color, WidgetLine.alpha(a, 1f)))) {}
                     Spacer(GlanceModifier.width(8.dp))
                     Column(GlanceModifier.defaultWeight()) {

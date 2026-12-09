@@ -530,7 +530,7 @@ function BlockChip({ block }) {
     return (
         <button
             type="button"
-            className={`chip-ev${location ? " loc" : ""}${block.kind === "away" ? " away" : ""}`}
+            className={`chip-ev${location ? " loc" : ""}${block.kind === "slot" ? " slot" : ""}${block.kind === "away" ? " away" : ""}`}
             style={{
                 "--c": colors.blockColor(block),
                 borderStyle: block.type === "task" ? "dashed" : "solid",
@@ -557,7 +557,14 @@ function BlockChip({ block }) {
             {block.overdue && (
                 <OverdueMark task={block.task} locale={locale} />
             )}
-            {title}
+            {block.kind === "slot" ? (
+                <>
+                    {kindIcon("slot")}
+                    <span className="ellipsis">{title}</span>
+                </>
+            ) : (
+                title
+            )}
         </button>
     );
 }

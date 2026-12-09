@@ -263,7 +263,7 @@ private val ANSWERS = listOf(
 /**
  * An appointment as the phone's calendar draws one: tinted with its calendar's colour (38% in the
  * dark, as the phone's blocks) with a thin border in it, the time on top and the title under it. A
- * time slot is lighter and shows the time slot's list icon, as on the phone.
+ * time slot has the same colour and shows the time slot's list icon, as on the phone.
  */
 @Composable
 private fun TransformingLazyColumnItemScope.EventCard(item: WatchItem, extra: String?, onClick: () -> Unit) {
@@ -275,7 +275,7 @@ private fun TransformingLazyColumnItemScope.EventCard(item: WatchItem, extra: St
         transformation = morph(),
         border = BorderStroke(1.dp, accent),
         colors = CardDefaults.cardColors(
-            containerColor = lerp(surface, accent, if (item.slot) 0.2f else 0.38f),
+            containerColor = lerp(surface, accent, 0.38f),
             contentColor = MaterialTheme.colorScheme.onSurface,
         ),
     ) {

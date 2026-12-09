@@ -184,7 +184,7 @@ class AgendaTest {
         assertEquals(null, WidgetLine.mark(task))
         // A slot is lighter than an appointment.
         assertEquals(0.3f, WidgetLine.alpha(plain, 0.3f), 0.001f)
-        assertEquals(0.135f, WidgetLine.alpha(slot, 0.3f), 0.001f)
+        assertEquals(0.3f, WidgetLine.alpha(slot, 0.3f), 0.001f)
     }
 
     @Test

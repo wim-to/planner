@@ -47,6 +47,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.material.icons.automirrored.outlined.ListAlt
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -231,14 +232,14 @@ private fun DayTile(
 }
 
 /**
- * One item in the month: its title on a chip filled with its colour (as Google Calendar), a time
- * slot in a lighter tint of it; a task with a check icon in front.
+ * One item in the month: its title on a chip filled with its colour (as Google Calendar); a time
+ * slot with the slot icon in front and a task with a check icon (Wim, 2026-12-09).
  */
 @Composable
 private fun MonthChip(a: AgendaItem, model: CalendarModel, drag: DragController, modifier: Modifier) {
     val color = hexColor(a.color)
-    val fill = if (a.slot) blockFill(color) else color
-    val text = if (a.slot) MaterialTheme.colorScheme.onSurface else if (color.luminance() > 0.5f) Color.Black else Color.White
+    val fill = color
+    val text = if (color.luminance() > 0.5f) Color.Black else Color.White
     Row(
         modifier.height(MONTH_CHIP).clip(RoundedCornerShape(4.dp))
             .background(fill)
@@ -253,6 +254,9 @@ private fun MonthChip(a: AgendaItem, model: CalendarModel, drag: DragController,
             Spacer(Modifier.width(3.dp))
         } else if (a.task != null) {
             Icon(Icons.Outlined.CheckCircleOutline, null, tint = text, modifier = Modifier.size(11.dp))
+            Spacer(Modifier.width(2.dp))
+        } else if (a.slot) {
+            Icon(Icons.AutoMirrored.Outlined.ListAlt, stringResource(R.string.kind_slot), tint = text, modifier = Modifier.size(11.dp))
             Spacer(Modifier.width(2.dp))
         }
         Text(

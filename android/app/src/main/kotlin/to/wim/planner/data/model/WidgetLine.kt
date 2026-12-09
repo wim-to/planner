@@ -27,6 +27,7 @@ object WidgetLine {
         else -> Mark.EVENT
     }
 
-    /** A slot's colour is lighter than an appointment's, as in the app (blockFill at 0.45). */
-    fun alpha(a: AgendaItem, base: Float): Float = if (a.slot) base * 0.45f else base
+    /** A slot's colour is as strong as an appointment's; its icon tells it apart (Wim, 2026-12-09). */
+    @Suppress("UNUSED_PARAMETER")
+    fun alpha(a: AgendaItem, base: Float): Float = base
 }

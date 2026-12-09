@@ -163,7 +163,8 @@ switch on Android 12+ (device-only, off by default).
   in the drawer, where the chosen view has a filled icon.
 - Calendar blocks are tonal: the calendar or project colour mixed into the surface (20% light,
   38% dark) with a thin border in the colour and onSurface text, so text reads on any colour.
-  Time slots use a lighter tint; an event or time slot shown as free (Beschikbaar) has a dashed
+  Time slots have the same colour as events, with the slot icon in front of the title (also on
+  month chips; Wim, 2026-12-09); an event or time slot shown as free (Beschikbaar) has a dashed
   border, a busy one a solid border (Wim, 2026-12-09);
   planned tasks are a plain surface with a 1.5dp border in the project colour. Today is a primary
   circle; the current time is an error-coloured line with a dot.
@@ -187,7 +188,7 @@ switch on Android 12+ (device-only, off by default).
   settings tiles do. Every widget's title is the same 40dp line (16sp bold), the Week widget too.
 - In the widgets a time slot and an appointment are told apart as in the app (Wim, 2026-12-08):
   the same icon before the title (list for a slot, people for a meeting, calendar for any other
-  appointment) and a slot's bar or block in a lighter tint (`WidgetLine.mark`, `WidgetLine.alpha`).
+  appointment) and a slot's bar or block in the same colour as an appointment (`WidgetLine.mark`, `WidgetLine.alpha`).
 - The new-task sheet leads each row with an icon, as the event editor (title, where, deadline,
   the database's other properties with an icon per type, link, planning).
 - A time slot's tasks and an event's tasks are the same two-line list rows (72dp) in the look of

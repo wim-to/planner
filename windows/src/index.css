@@ -1306,6 +1306,7 @@ select.view-sel {
     color: var(--text);
 }
 /* A working location: an outlined label with its place's icon above the day. */
+.chip-ev.slot,
 .chip-ev.loc {
     background: transparent;
     display: flex;
