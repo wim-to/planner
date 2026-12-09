@@ -938,12 +938,12 @@ running entries as stopped (Toggl stops them itself).
   widgets and watch alike). Holidays, birthdays, a whole day out of office and the working location
   are not blocks: they show on one quiet line at the date, an icon and a name in the secondary text
   colour (supporting text, not chips: chips are actions in Material). Holiday: a flag; birthdays:
-  one cake for all names ("Jan (42), Lisa (35)"), and likewise one flag for all holidays and one plane for all out of office of a day (the same one from two calendars counts once); out of office: a plane; working location: its
+  one cake for all names ("Jan (42), Lisa (35)"), and likewise one flag for all holidays and one plane for all out of office of a day (where names show, every one is its own name that opens its own event, also the same out of office from two calendars; where only icons show, the count counts the same name once; the same holiday from two holiday calendars always shows once); out of office: a plane; working location: its
   place's house, building or pin. The holiday's and birthdays' icon takes the calendar's colour. The
   order is holiday, working location, out of office, birthdays; the same holiday from two holiday
   calendars shows once. A tap on a name opens the event; on a group of several, the day. Where:
   under the date in the day and week views (narrow columns, under 124 px or dp, show only the icons,
-  with a count for more than one; every icon is the same size, 14 px or dp, and icons that don't fit wrap to a next line rather than shrink); in the month as icons beside the day number (without the working
+  with a count for more than one; every icon is the same size, 14 px or dp, and they stay on one line: as many as fit, then "+1" for the rest when it fits, and always at least the first icon; the day number never moves); in the month as icons beside the day number (without the working
   location, which is on almost every day); on the phone without names, so they take no line in
   the cell (Wim, 2026-12-09: "Why is the name of the holiday still showing?"), on a wide PC cell
   the first name after the icon on the number's own row; at the top of each day in Planning (a day with only these is

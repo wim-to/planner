@@ -356,9 +356,10 @@ private fun LabelIcons(groups: List<DayLabels.Group<AgendaItem>>, modifier: Glan
             // Holidays and birthdays in their calendar's colour, out of office in the text colour.
             val color = if (g.kind == DayLabels.Kind.HOLIDAY || g.kind == DayLabels.Kind.BIRTHDAY) tint(first.color) else GlanceTheme.colors.onSurfaceVariant
             Image(ImageProvider(labelDrawable(g.kind, first)), g.items.joinToString(", ") { it.title }, GlanceModifier.size(16.dp), colorFilter = ColorFilter.tint(color))
-            if (g.items.size > 1) {
+            val n = DayLabels.iconCount(g) { it.title }
+            if (n > 1) {
                 Spacer(GlanceModifier.width(2.dp))
-                Text(g.items.size.toString(), style = TextStyle(color = color, fontSize = 12.sp, fontWeight = FontWeight.Medium), maxLines = 1)
+                Text(n.toString(), style = TextStyle(color = color, fontSize = 12.sp, fontWeight = FontWeight.Medium), maxLines = 1)
             }
         }
         if (more > 0) {

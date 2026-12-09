@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { compactByDefault, compactOn, isHolidays, labelGroups, labelIcons, labelKind, withCompact } from './dayLabels.js';
+import { compactByDefault, compactOn, iconCount, isHolidays, labelGroups, labelIcons, labelKind, withCompact } from './dayLabels.js';
 import { dayBlocks, scheduleDays } from './planning.js';
 
 const HOL = 'nl.be#holiday@group.v.calendar.google.com';
@@ -50,11 +50,12 @@ test('groups: holiday, place, away, then all birthdays under one icon; a holiday
   ]);
   // Two different holidays on one day share one flag (Wim, 2026-12-09).
   assert.deepEqual(labelIcons([l('holiday', 'Kerstvakantie'), l('holiday', 'Kerstmis')]), [{ kind: 'holiday', count: 2, place: null }]);
-  // Out of office shares one plane too, and the same one from two calendars counts once; working locations stay apart.
-  assert.deepEqual(
-    labelGroups([l('away', 'Verlof'), l('away', 'Verlof'), l('away', 'Reis'), l('location', 'Thuis'), l('location', 'Kantoor')]).map((g) => [g.kind, g.items.length]),
-    [['location', 1], ['location', 1], ['away', 2]],
-  );
+  // Out of office shares one plane too; the same one from two calendars stays twice (each opens its
+  // own event) but counts once beside an icon; working locations stay apart.
+  const more = [l('away', 'Verlof'), l('away', 'Verlof'), l('away', 'Reis'), l('location', 'Thuis'), l('location', 'Kantoor')];
+  assert.deepEqual(labelGroups(more).map((g) => [g.kind, g.items.length]), [['location', 1], ['location', 1], ['away', 3]]);
+  assert.equal(iconCount(labelGroups(more)[2]), 2);
+  assert.deepEqual(labelIcons(more).map((i) => i.count), [1, 1, 2]);
 });
 
 test('dayBlocks puts labels on the day line, not in the all-day row; Planning shows a day with only labels', () => {

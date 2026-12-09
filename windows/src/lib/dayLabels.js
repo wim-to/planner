@@ -48,10 +48,10 @@ export function labelGroups(labels) {
   const out = [];
   const seen = new Set();
   for (const l of sorted) {
-    // The same holiday from two holiday calendars (Belgium and the Netherlands), or the same out of
-    // office from two calendars, shows once.
+    // The same holiday from two holiday calendars (Belgium and the Netherlands) shows once. Out of
+    // office from two calendars stays twice: each name opens its own event (Wim, 2026-12-09).
     const key = `${l.kind}:${String(l.event?.title || '').trim().toLowerCase()}`;
-    if ((l.kind === 'holiday' || l.kind === 'away') && seen.has(key)) continue;
+    if (l.kind === 'holiday' && seen.has(key)) continue;
     seen.add(key);
     const last = out[out.length - 1];
     if (l.kind !== 'location' && last && last.kind === l.kind) last.items.push(l);
@@ -61,11 +61,19 @@ export function labelGroups(labels) {
 }
 
 /**
+ * The count beside a group's icon where only icons show: its different names, so the same out of
+ * office from two calendars counts once there (Wim, 2026-12-09).
+ */
+export function iconCount(group) {
+  return new Set(group.items.map((l) => String(l.event?.title || '').trim().toLowerCase())).size;
+}
+
+/**
  * The icons a narrow place shows (a widget's title line, a narrow week column, the phone's month):
  * one per group, with the count when a group holds more than one ("cake 2"). [{kind, count, place}]
  */
 export function labelIcons(labels) {
-  return labelGroups(labels).map((g) => ({ kind: g.kind, count: g.items.length, place: g.items[0].event?.place || null }));
+  return labelGroups(labels).map((g) => ({ kind: g.kind, count: iconCount(g), place: g.items[0].event?.place || null }));
 }
 
 /**
