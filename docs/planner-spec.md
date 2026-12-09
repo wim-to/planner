@@ -488,7 +488,7 @@ running entries as stopped (Toggl stops them itself).
   is "+N meer". An item on several days of a week is one bar across those days, on the lowest free
   line (the same rule in the all-day row of Dag, 3 dagen and Week). A tap on a day (Android) or its
   number or "+N meer" (Windows/web) opens it in the day view. Android shows a rounded tile per day
-  with chips filled in the item's colour (a task with a check icon, a time slot lighter), leaves out
+  with chips filled in the item's colour (a task with a check icon, a time slot with the slot icon; Wim, 2026-12-09), leaves out
   a sixth week that holds no day of the month, and has no list of the chosen day under the month
   any more.
 - **Month view drag and drop** (Wim, 2026-11-29): a task dropped on a day is planned on it for the

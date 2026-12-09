@@ -1036,7 +1036,8 @@ private fun EventBlock(
     val slot = model.isSlot(e)
     val fg = MaterialTheme.colorScheme.onSurface
     val accent = blockAccent(color)
-    val fill = blockFill(color, if (slot) 0.45f else 1f)
+    // A time slot in its project's full colour, known by its icon (Wim, 2026-12-09).
+    val fill = blockFill(color)
     val shape = RoundedCornerShape(BLOCK_RADIUS)
     // While a task is dragged, every slot or meeting that takes it is marked; the one under the finger stands out.
     val primary = MaterialTheme.colorScheme.primary
