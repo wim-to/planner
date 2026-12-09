@@ -163,7 +163,8 @@ switch on Android 12+ (device-only, off by default).
   in the drawer, where the chosen view has a filled icon.
 - Calendar blocks are tonal: the calendar or project colour mixed into the surface (20% light,
   38% dark) with a thin border in the colour and onSurface text, so text reads on any colour.
-  Time slots use a lighter tint and a dashed border; events shown as free have a dashed border;
+  Time slots use a lighter tint; an event or time slot shown as free (Beschikbaar) has a dashed
+  border, a busy one a solid border (Wim, 2026-12-09);
   planned tasks are a plain surface with a 1.5dp border in the project colour. Today is a primary
   circle; the current time is an error-coloured line with a dot.
 - Month: weeks are separated by a hairline, not a box per day; the chosen day is a

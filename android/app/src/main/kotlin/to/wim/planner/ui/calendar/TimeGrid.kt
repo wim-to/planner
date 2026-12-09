@@ -185,7 +185,7 @@ fun pastColor(color: Color, past: Boolean): Color = if (past) lerp(color, Materi
 @Composable
 fun blockAccent(color: Color): Color = lerp(color, MaterialTheme.colorScheme.onSurface, 0.3f)
 
-/** A dashed rounded outline: time slots and events that leave the time free. */
+/** A dashed rounded outline: events and time slots that leave the time free. */
 fun Modifier.dashedBorder(color: Color, radius: Dp, width: Dp = 1.dp): Modifier = drawBehind {
     val w = width.toPx()
     drawRoundRect(
@@ -1045,7 +1045,8 @@ private fun EventBlock(
         selected -> Modifier.border(2.dp, primary, shape)
         insertAt != null -> Modifier.border(2.dp, primary, shape).background(primary.copy(alpha = 0.16f))
         target -> Modifier.border(1.5.dp, primary.copy(alpha = 0.7f), shape)
-        slot || e.free -> Modifier.dashedBorder(color, BLOCK_RADIUS)
+        // Dashed: shown as free (Beschikbaar), a time slot as much as an event; a busy slot keeps its line (Wim, 2026-12-09).
+        e.free -> Modifier.dashedBorder(color, BLOCK_RADIUS)
         else -> Modifier.border(1.dp, color.copy(alpha = 0.6f), shape)
     }
     val kids = model.state.membership.members[e.key].orEmpty()
