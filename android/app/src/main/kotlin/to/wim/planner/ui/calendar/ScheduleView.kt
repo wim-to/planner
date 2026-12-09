@@ -211,6 +211,7 @@ private fun ScheduleItem(a: AgendaItem, model: CalendarModel, onOpenEvent: (CalE
                 shownTitle(a.event, a.title),
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
+                color = pastText(past),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -237,7 +238,7 @@ private fun ScheduleItem(a: AgendaItem, model: CalendarModel, onOpenEvent: (CalE
             Text(
                 if (a.allDay) stringResource(R.string.all_day) else Format.range(a),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (past) pastText(true) else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = 24.dp),
             )
         }

@@ -175,11 +175,18 @@ fun blockFill(color: Color, amount: Float = 1f): Color {
 }
 
 /**
- * A past item's colour: pulled three quarters of the way toward the surface, so only its fill and border fade. Its
- * text stays solid (fading the text fails contrast).
+ * A past item's colour: pulled three quarters of the way toward the surface, so its fill, border and icon fade.
  */
 @Composable
 fun pastColor(color: Color, past: Boolean): Color = if (past) lerp(color, MaterialTheme.colorScheme.surface, 0.75f) else color
+
+/**
+ * A past item's title and time fade with it (issue #229): onSurface pulled 30% toward the surface, still above 4.5:1
+ * on the faded fill. Like Windows' --text-2 on a past block.
+ */
+@Composable
+fun pastText(past: Boolean): Color =
+    if (past) lerp(MaterialTheme.colorScheme.onSurface, MaterialTheme.colorScheme.surface, 0.3f) else MaterialTheme.colorScheme.onSurface
 
 /** An icon tint in [color] pulled toward onSurface so it stays visible on the tonal fill. */
 @Composable
@@ -709,7 +716,7 @@ private fun AllDayChip(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurface,
+            color = pastText(past),
         )
     }
 }
@@ -1098,7 +1105,7 @@ private fun EventBlock(
             Spacer(Modifier.width(2.dp))
             Text(
                 title,
-                color = fg,
+                color = if (past) pastText(true) else fg,
                 style = MaterialTheme.typography.labelMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -1107,7 +1114,7 @@ private fun EventBlock(
             // Too short for a line under the title: the tasks share the title's line.
             if (inline) kids.forEachIndexed { i, t -> chip(i, t, Modifier.weight(1f), false) }
         }
-        if (lay?.time ?: !compact) Text(Format.range(e.start, previewEnd ?: e.end), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+        if (lay?.time ?: !compact) Text(Format.range(e.start, previewEnd ?: e.end), color = if (past) pastText(true) else MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall, maxLines = 1)
         if (!inline) {
             var at = 0
             (lay?.rows ?: emptyList()).forEach { n ->
