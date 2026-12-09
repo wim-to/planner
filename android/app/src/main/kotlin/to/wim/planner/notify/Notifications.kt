@@ -135,15 +135,11 @@ object Notifications {
         val color: Int?,
     )
 
-    @Volatile var timer: TimerSpec? = null
-        private set
-
     /**
-     * The ongoing notification while a timer runs, laid out as in Time Tracker: "Project –
-     * description" with the timer as its icon, Android's clock counting the elapsed time in the
-     * header, the project's colour and one Stop button; a tap opens the timer. With [stopOpensApp]
-     * (a required description or field is empty) Stop opens the timer in the app instead. Without
-     * a foreground service Android shows the colour only as an accent.
+     * The ongoing notification while a timer runs: "Project – description" with the timer as its
+     * icon, Android's clock counting the elapsed time, the project's colour as accent and one Stop
+     * button; a tap opens the timer. From Android 16 it is a Live Update. With
+     * [stopOpensApp] (a required description or field is empty) Stop opens the timer in the app instead.
      */
     fun showTimer(ctx: Context, e: TimeEntry, projectName: String?, problem: String? = null, stopOpensApp: Boolean = false, color: Int? = null) {
         if (!canPost(ctx)) return
@@ -156,14 +152,13 @@ object Notifications {
             stopOpensApp = stopOpensApp,
             color = color,
         )
-        timer = spec
-        // Time Tracker shows the timer from a foreground service: colourised, ticking every second.
-        if (!TimerService.start(ctx)) post(ctx, TIMER_ID, timerNotification(ctx, spec))
+        // A plain notification, no foreground service: nothing in Planner runs while the timer does.
+        post(ctx, TIMER_ID, timerNotification(ctx, spec))
     }
 
     /**
-     * The notification for [spec]. Android's own clock counts the elapsed time in its header, so
-     * nothing in Planner runs while a timer does (issue #217).
+     * The notification for [spec]. Android's own clock counts the elapsed time, in the header and in
+     * the Live Update's status bar chip, so nothing in Planner runs while a timer does (issue #217).
      */
     fun timerNotification(ctx: Context, spec: TimerSpec): android.app.Notification {
         val stop = if (spec.stopOpensApp) openIntent(ctx, "time:${spec.entryId}", TIMER_ID + 2) else PendingIntent.getBroadcast(
@@ -181,20 +176,24 @@ object Notifications {
             .setShowWhen(true)
             .setUsesChronometer(!spec.failed)
             .setOngoing(true)
+            // Android 16+: a Live Update (top of the lock screen and shade, a chip with the time in the
+            // status bar). Android only promotes it when it is not colourised.
+            .setRequestPromotedOngoing(true)
+            // Planner's watch app shows the timer itself (as a Live Update on Wear OS 7); Android
+            // would otherwise copy this Live Update to the watch too.
+            .setLocalOnly(true)
             // As Time Tracker: the running timer (project and description) also shows on the lock screen.
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOnlyAlertOnce(true)
             .setSilent(true)
             .setCategory(NotificationCompat.CATEGORY_STOPWATCH)
-            .apply { if (spec.color != null) setColor(spec.color).setColorized(true) }
+            .apply { if (spec.color != null) setColor(spec.color) }
             .setContentIntent(openIntent(ctx, "time:${spec.entryId}", TIMER_ID))
             .addAction(R.drawable.ic_w_stop, ctx.getString(if (spec.failed) R.string.action_retry else R.string.timer_stop), stop)
             .build()
     }
 
     fun hideTimer(ctx: Context) {
-        timer = null
-        TimerService.stop(ctx)
         NotificationManagerCompat.from(ctx).cancel(TIMER_ID)
     }
 

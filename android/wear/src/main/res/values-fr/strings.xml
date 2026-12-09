@@ -8,6 +8,7 @@
     <string name="start">Démarrer</string>
     <string name="complete">Terminer</string>
     <string name="complete_title">Terminer la tâche ?</string>
+    <string name="timer_stop_title">Arrêter le minuteur ?</string>
     <string name="done_completed">Tâche terminée</string>
     <string name="done_started">Minuteur démarré</string>
     <string name="done_stopped">Minuteur arrêté</string>
@@ -74,6 +75,15 @@
     <string name="field_status">Statut</string>
     <string name="no_title">(sans titre)</string>
     <string name="kind_slot">Créneau</string>
+    <string name="field_calendar">Agenda</string>
+    <string name="invitation">Invitation</string>
+    <string name="response_accepted">Acceptée</string>
+    <string name="response_declined">Refusée</string>
+    <string name="response_tentative">Peut-être</string>
+    <string name="response_none">Sans réponse</string>
+    <string name="availability_free">Disponible</string>
+    <string name="field_description">Description</string>
+    <string name="guests">Invités</string>
     <plurals name="tasks_today">
         <item quantity="one">%d tâche aujourd’hui</item>
         <item quantity="many">%d tâches aujourd’hui</item>

@@ -16,9 +16,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ListAlt
+import androidx.compose.material.icons.automirrored.outlined.Notes
 import androidx.compose.material.icons.outlined.Contrast
 import androidx.compose.material.icons.outlined.EventAvailable
 import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.HowToReg
 import androidx.compose.material.icons.outlined.NotificationsOff
 import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
@@ -28,6 +30,7 @@ import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.outlined.WorkOutline
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.runtime.Composable
@@ -45,6 +48,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -222,14 +227,39 @@ private fun TransformingLazyColumnScope.detail(
     text: @Composable () -> String,
     color: @Composable () -> Color = { MaterialTheme.colorScheme.onSurfaceVariant },
     iconTint: @Composable () -> Color = color,
+    maxLines: Int = 2,
 ) {
     item {
         Row(textPadding(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, contentDescription = description(), tint = iconTint(), modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
-            Text(text(), style = MaterialTheme.typography.bodyMedium, color = color(), textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(text(), style = MaterialTheme.typography.bodyMedium, color = color(), textAlign = TextAlign.Center, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
         }
     }
+}
+
+/** A detail whose mark is a colour, as the phone's calendar row: the colour dot and the name. */
+private fun TransformingLazyColumnScope.colorDetail(hex: String?, description: @Composable () -> String, text: String) {
+    item {
+        val label = description()
+        Row(
+            textPadding().semantics(mergeDescendants = true) { contentDescription = "$label: $text" },
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Dot(hex, size = 12)
+            Spacer(Modifier.width(8.dp))
+            Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** Your answer to an invitation, as a value. */
+private fun responseText(response: String): Int = when (response) {
+    WatchItem.ACCEPTED -> R.string.response_accepted
+    WatchItem.DECLINED -> R.string.response_declined
+    WatchItem.TENTATIVE -> R.string.response_tentative
+    else -> R.string.response_none
 }
 
 /**
@@ -611,23 +641,48 @@ fun TaskScreen(snapshot: WatchSnapshot?, id: String, phone: Phone) {
     }
 }
 
-/** An appointment or time slot: its day and time, place, and the tasks in it, as on the phone. */
+/**
+ * An appointment or time slot as the phone's event screen shows it: its project, day and time,
+ * calendar, free, place, video call, your answer to the invitation, description, guests and the
+ * tasks in it.
+ */
 @Composable
 fun ItemScreen(snapshot: WatchSnapshot?, key: String, open: (String) -> Unit) {
     val item = snapshot?.days?.flatMap { it.items }?.firstOrNull { it.key == key }
     val tasks = snapshot?.tasks.orEmpty().associateBy { it.id }
+    val noTitle = stringResource(R.string.no_title)
     ListScreen(centered = true) {
         if (item == null) {
             note(R.string.problem_gone)
             return@ListScreen
         }
-        title(item.title)
+        title(item.title.ifBlank { noTitle })
+        item.project?.let { projectLine(it, item.projectColor) }
         if (item.slot) {
             detail(Icons.AutoMirrored.Outlined.ListAlt, { null }, { stringResource(R.string.kind_slot) })
         }
         detail(Icons.Outlined.Schedule, { null }, { dayMedium(dayOf(item.start)) + if (item.allDay) "" else " " + range(item.start, item.end, item.noEnd) })
+        item.calendar?.let { name -> colorDetail(item.calendarColor, { stringResource(R.string.field_calendar) }, name) }
+        if (item.free) detail(Icons.Outlined.WorkOutline, { null }, { stringResource(R.string.availability_free) })
         item.place?.let { place -> detail(Icons.Outlined.Place, { null }, { place }) }
-        if (item.place == null && item.call) detail(Icons.Outlined.Videocam, { null }, { stringResource(R.string.video_call) })
+        if (item.call) detail(Icons.Outlined.Videocam, { null }, { stringResource(R.string.video_call) })
+        item.response?.let { response ->
+            detail(Icons.Outlined.HowToReg, { stringResource(R.string.invitation) }, { stringResource(responseText(response)) })
+        }
+        item.notes?.let { notes -> detail(Icons.AutoMirrored.Outlined.Notes, { stringResource(R.string.field_description) }, { notes }, maxLines = 8) }
+        if (item.guestCount > 0) {
+            header { stringResource(R.string.guests) }
+            item {
+                val more = item.guestCount - item.guests.size
+                Text(
+                    (item.guests + listOfNotNull(if (more > 0) "+$more" else null)).joinToString("\n"),
+                    modifier = textPadding(),
+                    textAlign = TextAlign.Center,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
         val inside = item.taskIds.mapNotNull { tasks[it] }
         if (inside.isNotEmpty()) {
             header(maxLines = 2) { stringResource(if (item.slot) R.string.slot_tasks else R.string.meeting_tasks) }
@@ -647,7 +702,7 @@ fun TimerScreen(snapshot: WatchSnapshot?, phone: Phone, open: (String) -> Unit) 
         scrollInfoProvider = ScrollInfoProvider(rememberScrollState()),
         edgeButton = {
             if (running != null) {
-                EdgeButton(onClick = { phone.stop(running.entryId) }, enabled = !phone.busy) {
+                EdgeButton(onClick = { phone.stop(running.entryId, running.stopOnPhone) }, enabled = !phone.busy) {
                     Icon(Icons.Rounded.Stop, contentDescription = null)
                     Text(stringResource(R.string.timer_stop))
                 }

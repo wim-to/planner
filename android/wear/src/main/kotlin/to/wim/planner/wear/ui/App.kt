@@ -68,7 +68,25 @@ class Phone(private val scope: CoroutineScope, private val context: Context) {
     /** A new appointment or task ([WatchAction.NEW_EVENT], [WatchAction.NEW_TASK]); [onOk] once the phone made it. */
     fun create(action: WatchAction, done: Int, onOk: () -> Unit) = send(action, done, onOk)
 
-    fun stop(entryId: String) = send(WatchAction(WatchStore.newId(), WatchAction.STOP, target = entryId), R.string.done_stopped)
+    /** The timer [stopping] asks "Timer stoppen?" about, so a touch by accident doesn't stop it (Wim, 2026-12-09). */
+    var stopping by mutableStateOf<String?>(null)
+
+    /**
+     * Asks first: from the timer screen (also opened from the Live Update) and from the tile's Stop.
+     * [onPhone]: a required description or field is empty, so the phone can't stop it and only
+     * answers "Rond af op je telefoon" (and turns its own Stop into "open the app"): nothing to confirm.
+     */
+    fun stop(entryId: String, onPhone: Boolean = false) {
+        if (busy) return
+        if (onPhone) send(WatchAction(WatchStore.newId(), WatchAction.STOP, target = entryId), R.string.done_stopped)
+        else stopping = entryId
+    }
+
+    fun confirmStop() {
+        val id = stopping ?: return
+        stopping = null
+        send(WatchAction(WatchStore.newId(), WatchAction.STOP, target = id), R.string.done_stopped)
+    }
 
     /** Starts at once, or asks "Timer wisselen?" first when a timer runs. */
     fun start(snapshot: WatchSnapshot?, request: StartRequest) {
@@ -154,7 +172,7 @@ fun PlannerWearApp(request: MutableState<MainActivity.Opened?>, notifications: N
             val action = opened.action
             val snap = WatchStore.snapshot.value
             when {
-                action == MainActivity.ACTION_STOP -> snap?.running?.let { phone.stop(it.entryId) }
+                action == MainActivity.ACTION_STOP -> snap?.running?.let { phone.stop(it.entryId, it.stopOnPhone) }
                 action != null && action.startsWith("start:") -> {
                     val parts = action.split(":", limit = 3)
                     if (parts.size == 3) {
@@ -211,6 +229,14 @@ fun PlannerWearApp(request: MutableState<MainActivity.Opened?>, notifications: N
             },
             confirmButton = { AlertDialogDefaults.ConfirmButton(onClick = { phone.confirmSwitch() }) },
             dismissButton = { AlertDialogDefaults.DismissButton(onClick = { phone.switching = null }) },
+        )
+        AlertDialog(
+            visible = phone.stopping != null,
+            onDismissRequest = { phone.stopping = null },
+            title = { Text(stringResource(R.string.timer_stop_title)) },
+            text = { Text(snapshot?.running?.title.orEmpty()) },
+            confirmButton = { AlertDialogDefaults.ConfirmButton(onClick = { phone.confirmStop() }) },
+            dismissButton = { AlertDialogDefaults.DismissButton(onClick = { phone.stopping = null }) },
         )
         AlertDialog(
             visible = phone.completing != null,

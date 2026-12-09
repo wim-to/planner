@@ -11,6 +11,7 @@ import to.wim.planner.data.repo.PlannerData
 import to.wim.planner.data.repo.PlannerState
 import to.wim.planner.watch.WatchAction
 import to.wim.planner.watch.WatchCodec
+import to.wim.planner.watch.WatchItem
 import to.wim.planner.watch.WatchNotice
 import to.wim.planner.watch.WatchResult
 import to.wim.planner.watch.WatchStart
@@ -237,5 +238,65 @@ class WatchDataTest {
         assertNull(WatchData.weekMinutes(entries, at("00:00", day.plusDays(1)), at("00:00", day.plusDays(7)), wed, 1, now, zone))
         // A week that starts on Sunday also counts Sunday's two hours.
         assertEquals(210L, WatchData.weekMinutes(entries, at("00:00", day.minusDays(1)), at("00:00", day.plusDays(7)), wed, 7, now, zone))
+    }
+
+    @Test
+    fun `an event goes to the watch with its calendar, project, description, answer and guests`() {
+        val cal = CalendarInfo("werk", "Werk", color = "#7986CB")
+        val event = CalEvent(
+            calendarId = "werk", id = "e1", title = "Overleg", start = at("11:00"), end = at("12:00"),
+            description = "Agenda:<br>1. Budget &amp; planning<br><br><b>2.</b>   Varia",
+            location = "Kantoor", free = true, projectId = "p", joinUrl = "https://meet.google.com/x",
+            attendees = listOf(
+                Attendee("ik@example.com", self = true, response = "tentative"),
+                Attendee("an@example.com", name = "An"),
+                Attendee("bert@example.com"),
+                Attendee("zaal@resource.calendar.google.com", resource = true),
+            ),
+        )
+        val item = build(PlannerData(calendars = listOf(cal), events = listOf(event))).days.single().items.single()
+        assertEquals("Werk", item.calendar)
+        assertEquals("#7986CB", item.calendarColor)
+        assertEquals("Klant", item.project)
+        assertEquals("#039BE5", item.projectColor)
+        assertEquals("Agenda:\n1. Budget & planning\n2. Varia", item.notes)
+        assertTrue(item.free)
+        assertTrue(item.call)
+        assertEquals("Kantoor", item.place)
+        assertEquals(WatchItem.TENTATIVE, item.response)
+        assertEquals(listOf("An", "bert@example.com"), item.guests)
+        assertEquals(2, item.guestCount)
+    }
+
+    @Test
+    fun `the colour set for a calendar in Planner wins, and an organizer's own event has no answer`() {
+        val cal = CalendarInfo("werk", "Werk", color = "#7986CB")
+        val guests = (1..10).map { Attendee("g$it@example.com") }
+        val event = CalEvent("werk", "e1", "Overleg", start = at("11:00"), end = at("12:00"), attendees = guests + Attendee("ik@example.com", self = true, organizer = true))
+        val s = settings.copy(cal = mapOf("werk" to CalendarPref(color = "#E67C73")))
+        val item = WatchData.build(PlannerState(data = PlannerData(calendars = listOf(cal), events = listOf(event))), s, PanelTaskFilter(), at("10:00"), zone, signedIn = true, canComplete = { true })
+            .days.single().items.single()
+        assertEquals("#E67C73", item.calendarColor)
+        assertNull(item.response)
+        assertNull(item.project)
+        assertNull(item.notes)
+        assertFalse(item.free)
+        assertEquals(WatchItem.GUESTS_MAX, item.guests.size)
+        assertEquals(10, item.guestCount)
+    }
+
+    @Test
+    fun `an invitation not answered yet says so`() {
+        val event = CalEvent("werk", "e1", "Overleg", start = at("11:00"), end = at("12:00"), attendees = listOf(Attendee("ik@example.com", self = true)))
+        assertEquals(WatchItem.NEEDS_ACTION, build(PlannerData(events = listOf(event))).days.single().items.single().response)
+    }
+
+    @Test
+    fun `a long description is cut short for the watch`() {
+        val notes = WatchData.notes("x".repeat(1000))!!
+        assertEquals(WatchItem.NOTES_MAX, notes.length)
+        assertTrue(notes.endsWith("…"))
+        assertNull(WatchData.notes("  <br> &nbsp; "))
+        assertEquals("Zeg \"hoi\" en 'dag'", WatchData.notes("Zeg &quot;hoi&quot; en &#39;dag&#39;"))
     }
 }
