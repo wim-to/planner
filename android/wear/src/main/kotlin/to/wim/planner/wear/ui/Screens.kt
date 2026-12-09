@@ -453,8 +453,22 @@ private fun TimePage(snapshot: WatchSnapshot?, open: (String) -> Unit) {
     ) {
         if (snapshot == null || !snapshot.signedIn) note(R.string.open_phone)
         if (snapshot != null) {
-            val worked = snapshot.workedMinutes + (running?.let { (now - it.start).coerceAtLeast(0) / 60_000 } ?: 0)
+            val runningMinutes = running?.let { (now - it.start).coerceAtLeast(0) / 60_000 } ?: 0
+            val worked = snapshot.workedMinutes + runningMinutes
             header { stringResource(R.string.worked_today, WatchView.duration(worked, hourShort())) }
+            snapshot.weekMinutes?.let { week ->
+                item {
+                    Text(
+                        stringResource(R.string.worked_week, WatchView.duration(week + runningMinutes, hourShort())),
+                        modifier = textPadding(),
+                        textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
         }
         if (running != null) {
             item {

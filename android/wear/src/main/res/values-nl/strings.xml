@@ -24,6 +24,7 @@
     <string name="tomorrow">Morgen</string>
     <string name="all_day">Hele dag</string>
     <string name="worked_today">Vandaag %1$s</string>
+    <string name="worked_week">Deze week %1$s</string>
     <string name="more">Meer</string>
     <string name="new_event">Nieuwe afspraak</string>
     <string name="new_task">Nieuwe taak</string>

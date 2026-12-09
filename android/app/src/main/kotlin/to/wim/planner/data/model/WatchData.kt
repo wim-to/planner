@@ -21,8 +21,8 @@ import java.time.ZoneId
  * are redrawn.
  */
 object WatchData {
-    /** Today and the days after it that the Kalender page shows. */
-    const val DAYS = 3
+    /** Today and the days after it that the Kalender page shows: a week (Wim, 2026-12-09). */
+    const val DAYS = 7
     /** At most this many tasks in Taken, so the snapshot stays small (the Data Layer takes about 100 KB). */
     const val MAX_TASKS = 40
     /** At most this many lines in "Timer starten". */
@@ -104,6 +104,7 @@ object WatchData {
 
         val all = (d.entries + st.toggl).distinctBy { it.id }
         val worked = WidgetData.worked(all.filter { !it.running }, today, now, zone).sumOf { (it.to - it.from).toLong() }
+        val week = weekMinutes(all, st.data.rangeFrom, st.data.rangeTo, today, settings.weekStart, now, zone)
         val dayStart = Dates.startOfDay(today, zone)
         val entries = all.filter { !it.running && it.end != null && it.end > dayStart }.sortedByDescending { it.start }.take(10).map { e ->
             val p = settings.project(e.projectId)
@@ -149,6 +150,7 @@ object WatchData {
             groups = groups.map { (g, ts) -> WatchGroup(g.name, ts.map { it.id }) },
             running = timer,
             workedMinutes = worked,
+            weekMinutes = week,
             entries = entries,
             starts = starts,
             signedIn = signedIn,
@@ -184,6 +186,24 @@ object WatchData {
         day == null -> null to null
         hasDeadline -> day to null
         else -> null to Plan(Dates.startOfDay(day, zone), Dates.startOfDay(day.plusDays(1), zone), true)
+    }
+
+    /**
+     * Time logged this week up to now without the running timer, in minutes; null when the loaded
+     * entries ([from], [to]: the range the app loaded) don't reach back to the week's first day,
+     * so the watch never shows a total that is too low.
+     */
+    fun weekMinutes(entries: List<TimeEntry>, from: Long, to: Long, today: LocalDate, weekStart: Int, now: Long, zone: ZoneId): Long? {
+        val first = Dates.weekStartOf(today, weekStart)
+        if (from > Dates.startOfDay(first, zone) || to < now) return null
+        val stopped = entries.filter { !it.running }
+        var day = first
+        var total = 0L
+        while (day <= today) {
+            total += WidgetData.worked(stopped, day, now, zone).sumOf { (it.to - it.from).toLong() }
+            day = day.plusDays(1)
+        }
+        return total
     }
 
     /** A task's notes for the watch: without empty lines, at most [WatchTask.NOTES_MAX] characters; null when there are none. */

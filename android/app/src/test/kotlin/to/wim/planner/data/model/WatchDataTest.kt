@@ -221,4 +221,21 @@ class WatchDataTest {
         val a = WatchAction("1", WatchAction.NEW_TASK, title = "Bellen", project = "p", source = "notion:db", date = "2026-12-09")
         assertEquals(a, WatchCodec.action(WatchCodec.encode(a)))
     }
+
+    @Test
+    fun `this week's logged time only when the phone loaded the whole week`() {
+        val wed = day.plusDays(2)
+        val entries = listOf(
+            TimeEntry("mon", "p", "", at("08:00"), at("09:00")),
+            TimeEntry("wed", "p", "", at("10:00", wed), at("10:30", wed)),
+            TimeEntry("last", "p", "", at("10:00", day.minusDays(1)), at("12:00", day.minusDays(1))),
+            TimeEntry("run", "p", "", at("11:00", wed), running = true),
+        )
+        val now = at("12:00", wed)
+        assertEquals(90L, WatchData.weekMinutes(entries, at("00:00"), at("00:00", day.plusDays(7)), wed, 1, now, zone))
+        // The app loaded only from Tuesday: no total rather than one too low.
+        assertNull(WatchData.weekMinutes(entries, at("00:00", day.plusDays(1)), at("00:00", day.plusDays(7)), wed, 1, now, zone))
+        // A week that starts on Sunday also counts Sunday's two hours.
+        assertEquals(210L, WatchData.weekMinutes(entries, at("00:00", day.minusDays(1)), at("00:00", day.plusDays(7)), wed, 7, now, zone))
+    }
 }

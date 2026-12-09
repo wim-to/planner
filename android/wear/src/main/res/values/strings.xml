@@ -26,6 +26,7 @@
     <string name="tomorrow">Tomorrow</string>
     <string name="all_day">All day</string>
     <string name="worked_today">Today %1$s</string>
+    <string name="worked_week">This week %1$s</string>
     <string name="more">More</string>
     <string name="new_event">New event</string>
     <string name="new_task">New task</string>

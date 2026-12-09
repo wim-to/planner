@@ -1198,6 +1198,8 @@ running entries as stopped (Toggl stops them itself).
   the appointment or task in the watch app (Wim, 2026-12-07); swiping one away clears it on both. Ticking off asks for confirmation, as everywhere (Wim, 2026-12-06). The watch only shows
   what Planner on the phone sends and asks the phone to make changes; it has no sign-in and no
   network of its own. Dark only, Planner's blue, Material 3 Expressive for Wear OS (round screens).
+  Kalender shows today and the next six days; Tijd also shows this week's logged time, only when the
+  phone has the whole week loaded (Wim, 2026-12-09).
   New on the watch (Wim, 2026-12-09: "onnozel dat je wel timers kan starten maar geen events of
   taken kan maken"; stable and neat before more features): "+" at the foot of Kalender makes an
   appointment, at the foot of Taken a task. The title is asked at once with Wear OS's own input
