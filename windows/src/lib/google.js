@@ -6,6 +6,7 @@ import { isWholeDays, offsetISO, parseYMD, ymd } from './dates.js';
 import { joinLink } from './commands.js';
 import { CALENDAR_COLORS } from './settings.js';
 import { statusFromGoogle, statusProps } from './statusEvents.js';
+import { birthdayContact, createBirthYears, withAges } from './birthdays.js';
 
 export const EVENT_TYPES = ['default', 'outOfOffice', 'focusTime', 'workingLocation', 'fromGmail'];
 
@@ -107,6 +108,8 @@ export function fromGoogle(item, calId) {
     ...styleOf(item),
     htmlLink: item.htmlLink || '',
     eventType: item.eventType || 'default',
+    // A birthday's contact, for its age (lib/birthdays.js).
+    birthdayContact: birthdayContact(item),
     // Out of office, focus time, working location: their own settings (lib/statusEvents.js).
     ...statusFromGoogle(item),
     recurring: !!item.recurringEventId,
@@ -214,6 +217,14 @@ export function createGoogle(request, { acctOf = () => undefined } = {}) {
   // A birthdays calendar is read from its primary calendar, with only the birthday events.
   const eventsPath = (calId) => `calendars/${enc(sourceCalendar(calId))}/events`;
   const typesOf = (calId) => (isBirthdays(calId) ? ['birthday'] : EVENT_TYPES);
+  // A birthday shows the age when its contact has a year of birth (lib/birthdays.js).
+  const birthYears = createBirthYears(request);
+  const ages = async (calId, list) => {
+    if (!isBirthdays(calId)) return list;
+    const contacts = list.map((e) => e.birthdayContact).filter(Boolean);
+    if (!contacts.length) return list;
+    return withAges(list, await birthYears.years(acctOf(calId), contacts));
+  };
   return {
     /** One Google account's calendar list ("main" or missing: the main account); each calendar gets `acct`. */
     async calendars(acct) {
@@ -239,7 +250,7 @@ export function createGoogle(request, { acctOf = () => undefined } = {}) {
         pageToken = data.nextPageToken;
         pages += 1;
       } while (pageToken && pages < 10);
-      return out.filter((e) => e.status !== 'cancelled' && e.start).map((e) => fromGoogle(e, calId));
+      return ages(calId, out.filter((e) => e.status !== 'cancelled' && e.start).map((e) => fromGoogle(e, calId)));
     },
     /** A few events matching a text (for the calendar sync label). */
     search: async (calId, q, maxResults = 10) => ((await forCal(calId, { path: `calendars/${enc(calId)}/events`, query: { q, maxResults, singleEvents: true } })).items || []).map((e) => ({ id: e.id, title: e.summary || '', description: e.description || '' })),
@@ -248,7 +259,7 @@ export function createGoogle(request, { acctOf = () => undefined } = {}) {
         const item = await forCal(calId, { path: `${eventsPath(calId)}/${enc(id)}` });
         // An event id of the primary calendar opened as a birthday (or the other way round) is not found.
         if (isBirthdays(calId) !== (item.eventType === 'birthday')) return null;
-        return fromGoogle(item, calId);
+        return (await ages(calId, [fromGoogle(item, calId)]))[0];
       } catch (e) {
         if (e.status === 404 || e.status === 410) return null;
         throw e;

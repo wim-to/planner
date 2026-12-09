@@ -43,6 +43,7 @@ import to.wim.planner.data.auth.Service
 import to.wim.planner.data.model.AccountGroups
 import to.wim.planner.data.model.People
 import to.wim.planner.data.model.Person
+import to.wim.planner.data.model.Birthdays
 import to.wim.planner.data.model.BlockMenu
 import to.wim.planner.data.model.Agenda
 import to.wim.planner.data.model.Contacts
@@ -319,6 +320,29 @@ class PlannerRepository(
         } finally {
             contactsLock.unlock()
         }
+    }
+
+    // The year of birth of each birthday's contact, per Google account ([Birthdays]). Memory only.
+    private val birthYears = java.util.concurrent.ConcurrentHashMap<String, Pair<Int?, Long>>()
+
+    /**
+     * [events] of the birthdays calendar [calendarId] with the age in their title where the
+     * contact's year of birth is known. A failed read leaves the titles as Google has them.
+     */
+    private suspend fun withBirthdayAges(calendarId: String, events: List<CalEvent>, calendars: List<CalendarInfo> = _state.value.data.calendars): List<CalEvent> {
+        val client = contactsClient ?: return events
+        if (!GoogleCalendarClient.isBirthdays(calendarId)) return events
+        val acct = calendars.firstOrNull { it.id == calendarId }?.acct
+        val keyOf = { c: String -> "${acct ?: Accounts.MAIN}|$c" }
+        val contacts = events.mapNotNull { it.birthdayContact }.distinct()
+        if (contacts.isEmpty()) return events
+        val now = clock()
+        val missing = contacts.filter { c -> birthYears[keyOf(c)]?.let { now - it.second > Birthdays.YEARS_TTL_MS } ?: true }
+        if (missing.isNotEmpty()) {
+            runCatching { client.account(acct).birthYears(missing) }.getOrNull()?.forEach { (c, y) -> birthYears[keyOf(c)] = y to now }
+        }
+        val years = contacts.mapNotNull { c -> birthYears[keyOf(c)]?.let { c to it.first } }.toMap()
+        return Birthdays.withAges(events, years, zone())
     }
 
     private val _notices = MutableSharedFlow<Notice>(extraBufferCapacity = 16)
@@ -795,7 +819,7 @@ class PlannerRepository(
         val googleEvents = on.filterNot { DeviceCalendars.isDevice(it) }.map { id ->
             async {
                 try {
-                    cal(id, calendars).events(id, from, to, z)
+                    withBirthdayAges(id, cal(id, calendars).events(id, from, to, z), calendars)
                 } catch (e: Exception) {
                     errors["cal:$id"] = errorOf(e, Service.GOOGLE, calendars.firstOrNull { it.id == id }?.name ?: id)
                     val mirror = DeviceCalendars.mirror(phone, id)
@@ -1486,7 +1510,7 @@ class PlannerRepository(
         val tries = (listOf(calendarId) + data.calendars.filter { it.primary }.map { it.id }).filterNotNull().distinct().filter { id -> data.calendars.any { it.id == id } }
         for (id in tries) {
             val ev = runCatching { cal(id).event(id, eventId, zone()) }.getOrNull()
-            if (ev != null) return ev
+            if (ev != null) return withBirthdayAges(id, listOf(ev)).first()
         }
         return null
     }

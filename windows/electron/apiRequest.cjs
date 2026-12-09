@@ -58,8 +58,9 @@ const CLICKUP_DELETE = /^task\/[A-Za-z0-9_-]+$/;
 const SERVER_SERVICES = ['sync', 'calsync', 'push', 'gtasktimes', 'places'];
 // Services that use the Google sign-in.
 const GOOGLE_ACCOUNT = ['gtasks', 'contacts', ...SERVER_SERVICES];
-// The Google Contacts reads: your contacts, your organisation's directory and "other contacts".
-const CONTACTS_PATHS = ['people/me/connections', 'people:listDirectoryPeople', 'otherContacts'];
+// The Google Contacts reads: your contacts, your organisation's directory, "other contacts" and
+// the birthdays of the contacts behind Google's birthday events (their year, for the age).
+const CONTACTS_PATHS = ['people/me/connections', 'people:listDirectoryPeople', 'otherContacts', 'people:batchGet'];
 // The calendar sync calls: [method, path].
 const CALSYNC = ['PUT token', 'DELETE token', 'GET status', 'POST run', 'POST clear'];
 // Google Tasks times: connect (the pasted sign-in), read the times, write one task's time, forget.

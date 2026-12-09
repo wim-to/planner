@@ -2067,6 +2067,15 @@ today. A tap on the hour column uses the first day shown (in the day view: that 
 all-day choice offers only Afspraak and Taak, since a time slot and a timer need times. New
 all-day events start free, as Google Calendar does; timed ones stay busy. Both apps behave the same.
 
+## 2026-12-09: The age on Google's birthdays
+
+Wim wanted the age on birthdays ("Jan (42)"). Google's birthday events carry no year of birth, but
+they name their contact (`birthdayProperties.contact`). Planner reads that contact's birthday from
+Google Contacts (`people:batchGet`, birthdays only) and works out the age itself, rather than
+building its own birthdays calendar from all contacts. No new scope or host: the read-only contacts
+scope and people.googleapis.com are already used for guest suggestions. The years stay in memory
+on the device; nothing is stored or sent to the Planner server.
+
 ## 2026-12-09: the running timer as a Live Update, without a foreground service (Android, Wear OS)
 
 Wim asked why the timer wasn't an Android 16 Live Update and agreed to the switch. The foreground

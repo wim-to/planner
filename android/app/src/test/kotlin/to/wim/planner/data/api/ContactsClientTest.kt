@@ -69,4 +69,18 @@ class ContactsClientTest {
         assertEquals(GoogleContactsClient.MAX_PAGES, c.load().list.size)
         assertEquals(GoogleContactsClient.MAX_PAGES, n)
     }
+
+    @Test
+    fun `birth years come from one people batchGet with the birthdays only`() = runBlocking {
+        val (c, http) = client {
+            HttpResponse(
+                200,
+                """{"responses":[{"requestedResourceName":"people/c1","person":{"birthdays":[{"date":{"month":12,"day":9}},{"metadata":{"primary":true},"date":{"year":1984,"month":12,"day":9}}]}},{"requestedResourceName":"people/c2","person":{"birthdays":[{"date":{"month":1,"day":2}}]}},{"requestedResourceName":"people/c3","status":{"code":404}}]}""",
+            )
+        }
+        val years = c.birthYears(listOf("people/c1", "people/c2", "people/c3", "people/c1", "../x"))
+        assertEquals(mapOf("people/c1" to 1984, "people/c2" to null), years)
+        assertEquals(1, http.requests.size)
+        assertTrue(http.requests[0].startsWith("GET https://people.googleapis.com/v1/people:batchGet?personFields=birthdays&resourceNames=people%2Fc1&resourceNames=people%2Fc2&resourceNames=people%2Fc3 "))
+    }
 }
