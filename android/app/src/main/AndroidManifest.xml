@@ -5,9 +5,8 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Reminders and the running-timer notification (asked once, can be refused). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- The running-timer notification as a foreground service, as in Time Tracker: coloured and ticking every second. -->
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <!-- The running timer as a Live Update (Android 16+): at the top of the lock screen and as a chip in the status bar. No runtime prompt. -->
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
     <!-- Schedule the reminders and the background refresh again after a restart. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Reminders on the minute; without it they come a few minutes late. -->
@@ -123,14 +122,6 @@
             android:name="firebase_analytics_collection_deactivated"
             android:value="true" />
 
-        <service
-            android:name=".notify.TimerService"
-            android:exported="false"
-            android:foregroundServiceType="specialUse">
-            <property
-                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Shows the running time-tracking timer with its elapsed time and a Stop button." />
-        </service>
         <!-- Taps on the watch app (wear/): only messages from the watch app with this package and signing key reach it. -->
         <service
             android:name=".watch.WatchListener"
