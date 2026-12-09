@@ -41,6 +41,9 @@ import to.wim.planner.wear.WatchView
 /** What the phone answered, shown as a short confirmation. */
 data class Outcome(val ok: Boolean, val text: Int)
 
+/** An answer to the invitation [key]; [label] for "Antwoord versturen?". */
+data class Answer(val key: String, val response: String, val label: String)
+
 /** A timer to start; [title] for the "Timer wisselen?" question. */
 data class StartRequest(val kind: String, val id: String, val title: String)
 
@@ -54,15 +57,28 @@ class Phone(private val scope: CoroutineScope, private val context: Context) {
     /** Waiting for "Taak voltooien?". */
     var completing by mutableStateOf<Pair<String, String>?>(null)
 
-    private fun send(action: WatchAction, done: Int) {
+    private fun send(action: WatchAction, done: Int, onOk: () -> Unit = {}) {
         if (busy) return
         scope.launch {
             busy = true
             val result = WatchStore.send(context, action)
             busy = false
             outcome = Outcome(result.ok, if (result.ok) done else problem(result.problem))
+            if (result.ok) onOk()
         }
     }
+
+    /** Waiting for "Antwoord versturen?". */
+    var responding by mutableStateOf<Answer?>(null)
+
+    fun confirmRespond() {
+        val a = responding ?: return
+        responding = null
+        send(WatchAction(WatchStore.newId(), WatchAction.RESPOND, target = a.key, response = a.response), R.string.done_responded)
+    }
+
+    /** A new appointment or task ([WatchAction.NEW_EVENT], [WatchAction.NEW_TASK]); [onOk] once the phone made it. */
+    fun create(action: WatchAction, done: Int, onOk: () -> Unit) = send(action, done, onOk)
 
     /** The timer [stopping] asks "Timer stoppen?" about, so a touch by accident doesn't stop it (Wim, 2026-12-09). */
     var stopping by mutableStateOf<String?>(null)
@@ -121,6 +137,13 @@ object Routes {
     const val ITEM = "item/{key}"
     const val TIMER = "timer"
     const val START = "start"
+    const val NEW_EVENT = "new/event"
+    const val NEW_TASK = "new/task"
+    const val PICK_DAY = "pick/day"
+    const val PICK_TIME = "pick/time"
+    const val PICK_LENGTH = "pick/length"
+    const val PICK_CALENDAR = "pick/calendar"
+    const val PICK_TARGET = "pick/target"
     fun task(id: String) = "task/${android.net.Uri.encode(id)}"
     fun item(key: String) = "item/${android.net.Uri.encode(key)}"
 }
@@ -134,6 +157,11 @@ fun PlannerWearApp(request: MutableState<MainActivity.Opened?>, notifications: N
         val snapshot by WatchStore.snapshot.collectAsState()
         val nav = rememberSwipeDismissableNavController()
         val page = remember { mutableIntStateOf(0) }
+        val draft = remember { Draft() }
+        // The form a picker belongs to: a task's day can also be none.
+        var forTask by remember { mutableStateOf(false) }
+        val back: () -> Unit = { nav.popBackStack() }
+        val created: () -> Unit = { nav.popBackStack(Routes.HOME, inclusive = false) }
 
         LaunchedEffect(request.value) {
             val opened = request.value ?: return@LaunchedEffect
@@ -178,16 +206,29 @@ fun PlannerWearApp(request: MutableState<MainActivity.Opened?>, notifications: N
         AppScaffold {
             SwipeDismissableNavHost(navController = nav, startDestination = Routes.HOME) {
                 composable(Routes.HOME) {
-                    HomePager(snapshot, page, notifications, open = { nav.navigate(it) })
+                    HomePager(snapshot, page, notifications, open = { route ->
+                        when (route) {
+                            Routes.NEW_EVENT -> { draft.newEvent(context, snapshot); forTask = false }
+                            Routes.NEW_TASK -> { draft.newTask(context, snapshot); forTask = true }
+                        }
+                        nav.navigate(route)
+                    })
                 }
                 composable(Routes.TASK) { entry ->
                     TaskScreen(snapshot, entry.arguments?.getString("id").orEmpty(), phone)
                 }
                 composable(Routes.ITEM) { entry ->
-                    ItemScreen(snapshot, entry.arguments?.getString("key").orEmpty(), open = { nav.navigate(it) })
+                    ItemScreen(snapshot, entry.arguments?.getString("key").orEmpty(), phone, open = { nav.navigate(it) })
                 }
                 composable(Routes.TIMER) { TimerScreen(snapshot, phone, open = { nav.navigate(it) }) }
                 composable(Routes.START) { StartScreen(snapshot, phone) }
+                composable(Routes.NEW_EVENT) { NewEventScreen(snapshot, draft, phone, open = { nav.navigate(it) }, done = created) }
+                composable(Routes.NEW_TASK) { NewTaskScreen(snapshot, draft, phone, open = { nav.navigate(it) }, done = created) }
+                composable(Routes.PICK_DAY) { PickDayScreen(draft, forTask, back) }
+                composable(Routes.PICK_TIME) { PickTimeScreen(draft, back) }
+                composable(Routes.PICK_LENGTH) { PickLengthScreen(draft, back) }
+                composable(Routes.PICK_CALENDAR) { PickCalendarScreen(snapshot, draft, back) }
+                composable(Routes.PICK_TARGET) { PickTargetScreen(snapshot, draft, back) }
             }
         }
 
@@ -208,6 +249,14 @@ fun PlannerWearApp(request: MutableState<MainActivity.Opened?>, notifications: N
             text = { Text(snapshot?.running?.title.orEmpty()) },
             confirmButton = { AlertDialogDefaults.ConfirmButton(onClick = { phone.confirmStop() }) },
             dismissButton = { AlertDialogDefaults.DismissButton(onClick = { phone.stopping = null }) },
+        )
+        AlertDialog(
+            visible = phone.responding != null,
+            onDismissRequest = { phone.responding = null },
+            title = { Text(stringResource(R.string.rsvp_send_title)) },
+            text = { Text(stringResource(R.string.rsvp_send_body, phone.responding?.label.orEmpty())) },
+            confirmButton = { AlertDialogDefaults.ConfirmButton(onClick = { phone.confirmRespond() }) },
+            dismissButton = { AlertDialogDefaults.DismissButton(onClick = { phone.responding = null }) },
         )
         AlertDialog(
             visible = phone.completing != null,

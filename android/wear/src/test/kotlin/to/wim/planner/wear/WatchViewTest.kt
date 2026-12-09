@@ -157,4 +157,14 @@ class WatchViewTest {
         assertEquals(MainActivity.SCREEN_CALENDAR, WatchView.noticeScreen("event:cal|e1", null))
         assertEquals(MainActivity.SCREEN_CALENDAR, WatchView.noticeScreen("other", s))
     }
+
+    @Test
+    fun `a task planned on a day that has passed shows that day, not today's`() {
+        val late = WatchTask("t", "Taak", planStart = at("10:00", day.minusDays(2)), planEnd = at("11:00", day.minusDays(2)))
+        val todays = WatchTask("u", "Taak", planStart = at("10:00"), planEnd = at("11:00"))
+        val moved = item("task:t", "00:00", "23:59", allDay = true, taskId = "t")
+        assertEquals(day.minusDays(2), WatchView.overdueSince(moved, late, zone, day))
+        assertNull(WatchView.overdueSince(item("task:u", "10:00", "11:00", taskId = "u"), todays, zone, day))
+        assertNull(WatchView.overdueSince(item("ev", "10:00", "11:00"), late, zone, day))
+    }
 }

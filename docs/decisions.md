@@ -2084,3 +2084,15 @@ app's own notification asks to be a Live Update as well (its status chip shows t
 its Ongoing Activity for older Wear OS. Sources:
 [Live Updates](https://developer.android.com/develop/ui/views/notifications/live-update),
 [Live Updates on Wear OS](https://developer.android.com/training/wearables/notifications/live-updates).
+
+## 2026-12-09: making appointments and tasks on the watch, without a new library
+
+Wim asked for appointments and tasks made from the watch. The title is asked with Wear OS's own
+text input (speech, keyboard, handwriting): the `android.support.wearable.input.action.REMOTE_INPUT`
+intent with a platform `android.app.RemoteInput`, the same intent AndroidX's `wear-input` library
+(`RemoteInputIntentHelper`) builds. Using the intent directly avoids adding that library for two
+constants. The form is kept short (title, day, start, length, calendar; title, list, day) because Wim
+wants the watch stable and neat rather than full of features; everything else is done on the phone.
+The phone makes the item with its own code (`watch/WatchActions.kt`), so the services see the same
+requests as from the phone's forms; nothing new goes online.
+

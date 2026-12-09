@@ -95,6 +95,17 @@ object WatchView {
             .filter { !it.allDay && !it.slot && it.taskId == null && it.end > now }
             .minByOrNull { it.start }
 
+    /**
+     * A planned task the phone moved to the top of today because its planned day has passed and it
+     * is not done (Agenda's overdue rule, Wim 2026-12-08): that old day, shown in the error colour
+     * where the time would be; null for anything else.
+     */
+    fun overdueSince(item: WatchItem, task: WatchTask?, zone: ZoneId, today: LocalDate): LocalDate? {
+        if (item.taskId == null) return null
+        val start = task?.planStart ?: return null
+        return Instant.ofEpochMilli(start).atZone(zone).toLocalDate().takeIf { it < today }
+    }
+
     /** [item] has started and not ended. */
     fun ongoing(item: WatchItem, now: Long): Boolean = item.start <= now && now < item.end
 

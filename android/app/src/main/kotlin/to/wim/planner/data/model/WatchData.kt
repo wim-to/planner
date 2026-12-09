@@ -9,7 +9,10 @@ import to.wim.planner.watch.WatchNotice
 import to.wim.planner.watch.WatchSnapshot
 import to.wim.planner.watch.WatchStart
 import to.wim.planner.watch.WatchTask
+import to.wim.planner.watch.WatchCalendar
+import to.wim.planner.watch.WatchTarget
 import to.wim.planner.watch.WatchTimer
+import java.time.LocalDate
 import java.time.ZoneId
 
 /**
@@ -18,10 +21,12 @@ import java.time.ZoneId
  * are redrawn.
  */
 object WatchData {
-    /** Today and the days after it that the Kalender page shows. */
-    const val DAYS = 3
+    /** Today and the days after it that the Kalender page shows: a week (Wim, 2026-12-09). */
+    const val DAYS = 7
     /** At most this many tasks in Taken, so the snapshot stays small (the Data Layer takes about 100 KB). */
     const val MAX_TASKS = 40
+    /** The answers the watch can send to an invitation, as Google writes them. */
+    val ANSWERS = setOf(WatchItem.ACCEPTED, WatchItem.DECLINED, WatchItem.TENTATIVE)
     /** At most this many lines in "Timer starten". */
     const val MAX_STARTS = 8
 
@@ -64,6 +69,9 @@ object WatchData {
                 statusGroup = t.statusGroup,
                 canTime = canTime(t),
                 canComplete = !t.done && canComplete(t),
+                deadlineMinute = t.deadline?.let { NewKinds.deadlineMinute(t.deadlineFull, zone) },
+                notes = shortNotes(t.notes),
+                people = t.people.map { it.name }.filter { it.isNotBlank() },
             )
         }
 
@@ -98,6 +106,7 @@ object WatchData {
 
         val all = (d.entries + st.toggl).distinctBy { it.id }
         val worked = WidgetData.worked(all.filter { !it.running }, today, now, zone).sumOf { (it.to - it.from).toLong() }
+        val week = weekMinutes(all, st.data.rangeFrom, st.data.rangeTo, today, settings.weekStart, now, zone)
         val dayStart = Dates.startOfDay(today, zone)
         val entries = all.filter { !it.running && it.end != null && it.end > dayStart }.sortedByDescending { it.start }.take(10).map { e ->
             val p = settings.project(e.projectId)
@@ -157,13 +166,71 @@ object WatchData {
             groups = groups.map { (g, ts) -> WatchGroup(g.name, ts.map { it.id }) },
             running = timer,
             workedMinutes = worked,
+            weekMinutes = week,
             entries = entries,
             starts = starts,
             signedIn = signedIn,
             lang = lang,
             timeFormat = settings.timeFormat,
+            calendars = calendars(d.calendars, settings),
+            targets = NewKinds.taskTargets(settings.projects).map { (p, src) ->
+                WatchTarget(p.id, src.key, p.name, src.title.takeIf { it.isNotBlank() && it != p.name }, p.color)
+            },
         )
     }
+
+    /**
+     * The calendars a new appointment from the watch can go in: those you can write to and show in
+     * Planner, not birthdays nor a project's time slot calendar (a slot is made on the phone). The
+     * phone's new-appointment form starts in the main account's primary calendar: that one first.
+     */
+    fun calendars(all: List<CalendarInfo>, settings: PlannerSettings): List<WatchCalendar> {
+        val slots = settings.slotCalendars
+        val usable = all.filter { it.writable && !it.birthdays && it.id !in slots && settings.cal[it.id]?.on != false }
+        val first = usable.firstOrNull { it.primary && it.acct == "main" } ?: usable.firstOrNull { it.primary }
+        return (listOfNotNull(first) + usable.filter { it !== first }).map { c ->
+            WatchCalendar(c.id, c.name, settings.cal[c.id]?.color ?: c.color)
+        }
+    }
+
+    /**
+     * A new task's day from the watch ([day], null: none) as the source can keep it: its deadline
+     * when the source has one ([hasDeadline]), else planned for that whole day (Google Tasks' and
+     * ClickUp's one date, a Notion database without a deadline property).
+     */
+    fun newTaskDates(day: LocalDate?, hasDeadline: Boolean, zone: ZoneId): Pair<LocalDate?, Plan?> = when {
+        day == null -> null to null
+        hasDeadline -> day to null
+        else -> null to Plan(Dates.startOfDay(day, zone), Dates.startOfDay(day.plusDays(1), zone), true)
+    }
+
+    /**
+     * Time logged this week up to now without the running timer, in minutes; null when the loaded
+     * entries ([from], [to]: the range the app loaded) don't reach back to the week's first day,
+     * so the watch never shows a total that is too low.
+     */
+    fun weekMinutes(entries: List<TimeEntry>, from: Long, to: Long, today: LocalDate, weekStart: Int, now: Long, zone: ZoneId): Long? {
+        val first = Dates.weekStartOf(today, weekStart)
+        if (from > Dates.startOfDay(first, zone) || to < now) return null
+        val stopped = entries.filter { !it.running }
+        var day = first
+        var total = 0L
+        while (day <= today) {
+            total += WidgetData.worked(stopped, day, now, zone).sumOf { (it.to - it.from).toLong() }
+            day = day.plusDays(1)
+        }
+        return total
+    }
+
+    /** A task's notes for the watch: without empty lines, at most [WatchTask.NOTES_MAX] characters; null when there are none. */
+    fun shortNotes(notes: String?): String? {
+        val text = notes.orEmpty().lines().map { it.trim() }.filter { it.isNotEmpty() }.joinToString("\n")
+        if (text.isEmpty()) return null
+        return if (text.length <= WatchTask.NOTES_MAX) text else text.take(WatchTask.NOTES_MAX - 1).trimEnd() + "…"
+    }
+
+    /** An all-day appointment on [day] from the watch: from that day's start to the next day's, in the phone's time zone. */
+    fun allDay(day: LocalDate, zone: ZoneId): Pair<Long, Long> = Dates.startOfDay(day, zone) to Dates.startOfDay(day.plusDays(1), zone)
 
     /**
      * An event's description for the watch: plain text (Google may store HTML), without empty lines,
