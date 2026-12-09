@@ -23,6 +23,7 @@ import {
     hm,
     isDateOnly,
     parseAny,
+    parseYMD,
     ymd,
 } from "../lib/dates.js";
 import {
@@ -96,6 +97,7 @@ import {
     deadlineValue,
     initialKind,
     linkPickable,
+    newEventTransparency,
     offeredKinds,
     taskFieldDefs,
     taskTargets,
@@ -2310,6 +2312,8 @@ function NewPanel({
     start,
     end,
     moment = false,
+    allDay = false,
+    day = null,
     kind: asked,
     task,
     prefill,
@@ -2319,7 +2323,7 @@ function NewPanel({
     const canTrack = useStore((s) =>
         canTrackTime(s.settings.projects, s.accounts),
     );
-    const kinds = offeredKinds({ canTrack });
+    const kinds = offeredKinds({ canTrack, allDay });
     const [kind, setKind] = useState(() => initialKind(asked, kinds));
     // The title (or a timer's description) is typed once: it stays when another kind is chosen.
     const [text, setText] = useState(
@@ -2366,6 +2370,8 @@ function NewPanel({
                     start={start}
                     end={end}
                     moment={moment}
+                    allDay={allDay}
+                    day={day}
                     onDone={onClose}
                 />
             )}
@@ -2385,6 +2391,8 @@ function NewPanel({
                     kind={kind}
                     start={start}
                     end={end}
+                    allDay={allDay}
+                    day={day}
                     prefill={prefill}
                     title={text}
                     onTitle={setText}
@@ -2405,6 +2413,8 @@ function TimeForm({
     kind,
     start,
     end,
+    allDay = false,
+    day = null,
     prefill,
     title,
     onTitle: setTitle,
@@ -2469,12 +2479,20 @@ function TimeForm({
             return {
                 start: new Date(start),
                 end: new Date(end),
-                allDay: false,
+                allDay,
             };
         const s = new Date();
         s.setMinutes(Math.ceil(s.getMinutes() / 15) * 15, 0, 0);
+        // "+" in Kalender on another day than today: the same time, on that day (Wim, 2026-12-09).
+        if (day) {
+            const d = parseYMD(day);
+            s.setFullYear(d.getFullYear(), d.getMonth(), d.getDate());
+        }
         return { start: s, end: addMinutes(s, 60), allDay: false };
     });
+    // Busy or free: until chosen it follows Hele dag, a whole day free as in Google Calendar (Wim, 2026-12-09).
+    const [chosenTransparency, setTransparency] = useState(null);
+    const transparency = chosenTransparency || newEventTransparency(when.allDay);
     // A new time slot's tasks, as the phone's (each picked task joins the slot once it is made).
     const [slotTasks, setSlotTasks] = useState([]);
     const [firstWhen] = useState(when);
@@ -2487,6 +2505,7 @@ function TimeForm({
             !!style.projectId ||
             !!style.color ||
             type !== "default" ||
+            chosenTransparency !== null ||
             (kind === "slot" && slotTasks.length > 0);
     const slotProjectId =
         (settings.projects.find((p) => p.name === projectName) || {}).id || null;
@@ -2515,6 +2534,8 @@ function TimeForm({
                               ? t(`kind.${statusKind({ eventType: status })}`)
                               : t("event.untitled")),
                 ...when,
+                // A whole day starts free, as in Google Calendar (Wim, 2026-12-09); a status event sets its own.
+                transparency: status ? undefined : transparency,
                 guests: status ? [] : guests,
                 sendUpdates,
                 status: status ? { type: status, ...statusValue } : undefined,
@@ -2609,6 +2630,25 @@ function TimeForm({
                         options={calendarChoices}
                     />
                 </Field>
+            )}
+            {kind === "event" && !status && (
+                <div className="field">
+                    <span className="field-label row">
+                        <span className="field-icon" aria-hidden="true">
+                            {FIELD_ICON.availability}
+                        </span>
+                        {t("event.showAs")}
+                    </span>
+                    <Segmented
+                        label={t("event.showAs")}
+                        value={transparency}
+                        options={[
+                            ["opaque", t("event.busy")],
+                            ["transparent", t("event.free")],
+                        ]}
+                        onChange={setTransparency}
+                    />
+                </div>
             )}
             {status && (
                 <StatusFields
@@ -3034,10 +3074,12 @@ export function Panel() {
         const kind = panel.type === "newTimer" ? "timer" : panel.kind;
         return (
             <NewPanel
-                key={`${kind}:${panel.start || ""}:${panel.task ? panel.task.key : ""}:${panel.seq || ""}`}
+                key={`${kind}:${panel.start || panel.day || ""}:${panel.task ? panel.task.key : ""}:${panel.seq || ""}`}
                 start={panel.start}
                 end={panel.end}
                 moment={!!panel.moment}
+                allDay={!!panel.allDay}
+                day={panel.day}
                 kind={kind}
                 task={panel.task}
                 prefill={panel.prefill}

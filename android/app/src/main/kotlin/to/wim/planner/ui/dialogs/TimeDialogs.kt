@@ -725,7 +725,7 @@ fun TimerPromptDialog(prompt: TimerPrompt, vm: PlannerViewModel) {
 }
 
 /** What a new task starts with (from "+" or a shared link). */
-data class QuickAdd(val title: String = "", val link: String? = null, val start: Long? = null, val end: Long? = null)
+data class QuickAdd(val title: String = "", val link: String? = null, val start: Long? = null, val end: Long? = null, val allDay: Boolean = false)
 
 /**
  * "+" → Taak, in the web app's order: title, where (a Notion database, ClickUp list or Google Tasks list), deadline
@@ -746,7 +746,7 @@ fun TaskSheet(start: QuickAdd, model: CalendarModel, vm: PlannerViewModel, onDis
     var deadlineMinute by rememberKept { mutableStateOf<Int?>(null) }
     // Wanneer as on the task screen (PlanForm): a day (none = not planned), a start (none = the whole
     // day), an end, or a time slot of the project.
-    val firstFields = start.start?.let { PlanForm.of(Plan(it, start.end ?: (it + Dates.HOUR), false), zone, noEnd = start.end == null) } ?: PlanFields(null, null, null)
+    val firstFields = start.start?.let { PlanForm.of(Plan(it, start.end ?: (it + Dates.HOUR), start.allDay), zone, noEnd = start.end == null) } ?: PlanFields(null, null, null)
     var planFields by rememberKept { mutableStateOf(firstFields) }
     var slot by rememberKept { mutableStateOf<CalEvent?>(null) }
     var saving by remember { mutableStateOf(false) }

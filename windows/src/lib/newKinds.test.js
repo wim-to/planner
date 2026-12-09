@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { NEW_KINDS, canTrackTime, deadlineHasTime, deadlineValue, initialKind, newTaskStartOnly, offeredKinds, taskFieldDefs, linkPickable, taskTargets, timerLinkable, timerMode } from './newKinds.js';
+import { NEW_KINDS, canTrackTime, newEventTransparency, plusDay, deadlineHasTime, deadlineValue, initialKind, newTaskStartOnly, offeredKinds, taskFieldDefs, linkPickable, taskTargets, timerLinkable, timerMode } from './newKinds.js';
 
 test('"+" offers Afspraak, Tijdslot, Taak and, with time tracking, Timer', () => {
   assert.deepEqual(NEW_KINDS, ['event', 'slot', 'task', 'timer']);
@@ -113,4 +113,23 @@ test('the + row of a slot or event offers only open tasks that are not linked ye
   assert.deepEqual(linkPickable([a, b, done, linked], { exclude: ['d'] }), [a, b]);
   assert.deepEqual(linkPickable([a, b, done, linked], { exclude: ['d'], projectId: 'p1' }), [a]);
   assert.deepEqual(linkPickable([a, done]), [a]);
+});
+
+test('a whole day offers only Afspraak and Taak', () => {
+  assert.deepEqual(offeredKinds({ canTrack: true, allDay: true }), ['event', 'task']);
+  assert.deepEqual(offeredKinds({ canTrack: false, allDay: true }), ['event', 'task']);
+});
+
+test('a new whole-day event starts free, a timed one busy', () => {
+  assert.equal(newEventTransparency(true), 'transparent');
+  assert.equal(newEventTransparency(false), 'opaque');
+});
+
+test('"+" makes it on today when shown, else on the day the view shows', () => {
+  const week = ['2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11', '2026-12-12', '2026-12-13'];
+  assert.equal(plusDay(week, '2026-12-07', '2026-12-09'), '2026-12-09');
+  assert.equal(plusDay(['2026-12-23'], '2026-12-23', '2026-12-09'), '2026-12-23');
+  const later = ['2026-12-21', '2026-12-22', '2026-12-23'];
+  assert.equal(plusDay(later, '2026-12-22', '2026-12-09'), '2026-12-22');
+  assert.equal(plusDay(later, '2026-12-09', '2026-12-09'), '2026-12-21');
 });

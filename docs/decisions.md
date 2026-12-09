@@ -2059,6 +2059,14 @@ instead of the 00:12:34 line. Dropping the service (and the colour) was consider
 the idle service costs next to nothing. The Nu widget's clock is redrawn once when the timer
 reaches its first hour by one alarm (`Alarms.widgetHour`) instead of by the tick.
 
+## 2026-12-09: Tapping the hour column or the all-day row creates; "+" uses the shown day
+
+Wim asked to tap the hour labels and the all-day row of the calendar to make a new item at that
+hour or for that whole day, and for "+" to make it on the day the calendar shows instead of
+today. A tap on the hour column uses the first day shown (in the day view: that day). The
+all-day choice offers only Afspraak and Taak, since a time slot and a timer need times. New
+all-day events start free, as Google Calendar does; timed ones stay busy. Both apps behave the same.
+
 ## 2026-12-09: The age on Google's birthdays
 
 Wim wanted the age on birthdays ("Jan (42)"). Google's birthday events carry no year of birth, but

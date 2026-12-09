@@ -24,4 +24,13 @@ class TimeMarkTest {
         assertEquals(1425..1440, TimeMark.range(1439, 2000))
         assertEquals(0..15, TimeMark.range(0, -50))
     }
+
+    @Test
+    fun `a tap in the hour column picks the hour whose label is nearest`() {
+        assertEquals(9, TimeMark.hourAt(9 * 64f, 64f))
+        assertEquals(9, TimeMark.hourAt(9 * 64f - 20f, 64f))
+        assertEquals(9, TimeMark.hourAt(9 * 64f + 20f, 64f))
+        assertEquals(0, TimeMark.hourAt(-5f, 64f))
+        assertEquals(23, TimeMark.hourAt(24 * 64f, 64f))
+    }
 }

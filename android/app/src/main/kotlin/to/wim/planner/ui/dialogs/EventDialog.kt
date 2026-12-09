@@ -168,8 +168,11 @@ import to.wim.planner.data.model.Places
 sealed interface EventTarget {
     data class Existing(val event: CalEvent) : EventTarget
 
-    /** [imported]: an event from a calendar file or link, filled in (with its place, description and repeat rule). */
-    data class New(val start: Long, val slot: Boolean, val end: Long? = null, val imported: ImportedEvent? = null) : EventTarget
+    /**
+     * [imported]: an event from a calendar file or link, filled in (with its place, description and repeat rule).
+     * [allDay]: a tap on the all-day row: the event starts as a whole day.
+     */
+    data class New(val start: Long, val slot: Boolean, val end: Long? = null, val imported: ImportedEvent? = null, val allDay: Boolean = false) : EventTarget
 }
 
 /**
@@ -186,7 +189,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
     val start0 = existing?.start ?: (target as EventTarget.New).start
     val end0 = existing?.end ?: (target as EventTarget.New).end?.takeIf { it > start0 } ?: (start0 + Dates.HOUR)
     val imported = (target as? EventTarget.New)?.imported
-    val allDay0 = existing?.allDay ?: imported?.allDay ?: false
+    val allDay0 = existing?.allDay ?: imported?.allDay ?: (target as EventTarget.New).allDay
     val recurrence = imported?.recurrence.orEmpty()
     val slotInfo = existing?.let { Slots.parse(it.description, it.title, model.settings) }
     val writable = model.data.calendars.filter { it.writable }
@@ -208,7 +211,9 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
     var cal by rememberSaveable {
         mutableStateOf(existing?.calendarId ?: if (isSlot) (model.settings.project(slotInfo?.projectId) ?: model.settings.projects.firstOrNull())?.slotCal.orEmpty() else (writable.firstOrNull { it.primary } ?: writable.firstOrNull())?.id.orEmpty())
     }
-    var free by rememberSaveable { mutableStateOf(existing?.free ?: false) }
+    // A new whole-day event starts free, as in Google Calendar (Wim, 2026-12-09); until busy/free is chosen it follows Hele dag.
+    var free by rememberSaveable { mutableStateOf(existing?.free ?: (!isSlot && NewKinds.defaultFree(allDay0))) }
+    var freeChosen by rememberSaveable { mutableStateOf(false) }
     var location by rememberSaveable { mutableStateOf(existing?.location ?: imported?.location.orEmpty()) }
     var description by rememberSaveable { mutableStateOf(existing?.description ?: imported?.description.orEmpty()) }
     // Out of office, focus time or a working location (StatusEvents): an existing one keeps its type;
@@ -463,6 +468,9 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
             FormRow(Icons.Outlined.Schedule, Modifier.toggleable(allDay, enabled = canEdit, role = Role.Switch) { on ->
                 allDay = on
                 if (ed < d) endDay = day
+                // A whole day made into a timed one ends after its start (it began 00:00 to 00:00).
+                if (existing == null && !isSlot && !freeChosen) free = NewKinds.defaultFree(on)
+                if (!on && endDay == day && endMin <= startMin) endMin = (startMin + 60).coerceAtMost(24 * 60 - 1)
             }) {
                 Text(stringResource(R.string.all_day), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
                 CheckSwitch(allDay, enabled = canEdit)
@@ -512,7 +520,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
                         listOf(false, true),
                         free,
                         { stringResource(if (it) R.string.availability_free else R.string.availability_busy) },
-                        { free = it },
+                        { free = it; freeChosen = true },
                         Modifier.weight(1f).padding(vertical = 8.dp),
                     )
                 } else {
