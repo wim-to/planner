@@ -30,6 +30,7 @@ import { createPlacesClient, placesLocale } from '../lib/places.js';
 import { createGtaskTimesClient, deadlineAccess, errorKey as gttErrorKey, googleOnlyTasks, googleTimeWritable, nextTimesState, planAccess, timesIndex, withGoogleTime } from '../lib/gtasktimes.js';
 import { signInReason } from '../lib/pkce.js';
 import { createUndo, rsvpAttendees } from '../lib/commands.js';
+import { createLeaveGuard, leaveWith } from '../lib/leaveGuard.js';
 import { guestsChanged, guestsOf, mergeAttendees } from '../lib/guests.js';
 import { CONTACTS_TTL_MS, createContacts, mergeGuestLists } from '../lib/contacts.js';
 import { calendarAcct, eventCopyBody, mergeAccountCalendars, transferMode, withBusyTitles } from '../lib/calendars.js';
@@ -51,6 +52,7 @@ let pollTimer = null;
 // Minimized, closed to the tray or a background tab (platform onAway until onFocus).
 let away = false;
 const undo = createUndo();
+const leaveGuard = createLeaveGuard();
 let notifier = null;
 let timerPush = null;
 const notifyTargets = new Map();
@@ -168,6 +170,8 @@ function readDevice(storage) {
 
 export const useStore = create((set, get) => {
   const t = (key, vars) => translate(get().settings.lang, key, vars);
+  // "Wijzigingen weggooien?" (Weggooien / Verder bewerken), as Android's DiscardDialog.
+  const askDiscard = () => get().ask({ title: t('discard.title'), options: [{ value: true, label: t('discard.confirm'), danger: true }], cancel: t('discard.keep') });
   // A birthday notification says when: today, tomorrow or in n days.
   const birthdayText = (day) => {
     const n = daysUntil(day, new Date());
@@ -914,8 +918,17 @@ export const useStore = create((set, get) => {
       loadShown();
     },
     toggleMonth: () => set((s) => ({ monthOpen: !s.monthOpen })),
-    openPanel: (panel) => set({ panel }),
+    // Another panel replaces the open one; one with unsaved changes asks first (lib/leaveGuard.js).
+    openPanel: (panel) => {
+      leaveWith(leaveGuard, askDiscard, () => set({ panel }));
+    },
     closePanel: () => set({ panel: null }),
+    /** The open panel closed by hand (its cross, Escape): asks first while it holds unsaved changes. */
+    leavePanel: (close = () => set({ panel: null })) => leaveWith(leaveGuard, askDiscard, close),
+    /** The open panel's "unsaved changes" check; returns the function that takes it off. */
+    setLeaveGuard: (isDirty) => leaveGuard.set(isDirty),
+    /** Forgets the open panel's unsaved changes (saved, created or deleted): closing then never asks. */
+    clearLeaveGuard: () => leaveGuard.clear(),
     ask: (confirm) => new Promise((resolve) => set({ confirm: { ...confirm, resolve } })),
     answer(value) {
       const c = get().confirm;

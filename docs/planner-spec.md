@@ -808,7 +808,10 @@ running entries as stopped (Toggl stops them itself).
   planning, after them, and the link only for a link shared to Planner, Wim 2026-12-04; each row
   led by an icon as in the event editor);
   adding closes the form and confirms it in a snackbar (Windows/web: a toast), as making an
-  appointment, a time slot or a timer does (Wim, 2026-12-05); a failure shows and keeps the form. Timer:
+  appointment, a time slot or a timer does (Wim, 2026-12-05); a failure shows and keeps the form.
+  Afspraak and Tijdslot hold the same fields as the event's own panel on every platform (2026-12-09,
+  phone and PC alike): an Afspraak also its description, a Tijdslot also its tasks ("Taken in dit
+  tijdslot", picked and ordered before it is made; they join it once it exists). Timer:
   omschrijving, project (also Toggl projects), the linked task (an open Notion task of the project,
   picked by title; its title fills an empty omschrijving; Wim, 2026-12-05), the day and its times,
   opdracht and extra fields (not for Toggl), filled with their default values; the same on every
@@ -859,9 +862,11 @@ running entries as stopped (Toggl stops them itself).
   is still busy. A required extra field is marked "* verplicht" and shows "Vul dit veld in." once
   it was left empty, or after a try to stop. Removing a task source, removing an extra field and
   switching a project's time tracking off ask first (yes/no). The text typed in "+" stays when
-  another kind is chosen. Android: an open form and what was typed in it survive a rotation
-  (`viewmodel/FormStore.kt`, `ui/components/Kept.kt`); closing a form with changes asks
-  "Wijzigingen weggooien?" (Weggooien / Verder bewerken); messages (an error, "Ongedaan maken")
+  another kind is chosen. Closing a form with changes asks "Wijzigingen weggooien?" (Weggooien /
+  Verder bewerken) on every platform (PC and website since 2026-12-09: the panel's cross, Escape or
+  opening another panel; a save, create or delete closes without asking; `lib/leaveGuard.js`).
+  Android: an open form and what was typed in it survive a rotation
+  (`viewmodel/FormStore.kt`, `ui/components/Kept.kt`); messages (an error, "Ongedaan maken")
   show above the open form or sheet; "Opslaan" on a task also saves a planning, time slot or
   meeting link changed in its Wanneer card (`data/model/PlanForm.kt`); a required extra field says "(verplicht)" in its label; a guest
   is removed only with the cross on its chip; each form has one filled button.
@@ -891,8 +896,8 @@ running entries as stopped (Toggl stops them itself).
   maand, Vorige maand, Eerder (the first that fits; an entry counts on the day it starts), each
   entry with its project's colour. A tap on a block's heading folds it shut or open (a chevron;
   kept on the device, `timeCollapsed` / `time_collapsed`). Wissen keeps the grouping. Windows' mini timer
-  keeps Lopende timers and Recent; on Android a "Lopende timers" card shows on top of Tijd when
-  more than one timer runs.
+  keeps Lopende timers and Recent; on every platform a "Lopende timers" list shows on top of Tijd
+  when more than one timer runs (PC and website since 2026-12-09).
 - **Vernieuwen** (Windows and web, top bar, as Time Tracker's refresh): takes the sign-ins from the
   server again and loads the calendar list, events, tasks, time entries, Toggl and Recent at once
   (the 60 s poll loads events, time entries and Recent only).
@@ -903,7 +908,8 @@ running entries as stopped (Toggl stops them itself).
   size and position are remembered on this PC. On Windows 11 (build 22621+) the window uses Mica.
 - **Settings**: accounts (Google, Notion, ClickUp: connect / disconnect / status), calendars
   (on, colour; see "Shared calendars" below), projects (name, colour, order, time slot calendar and busy/free, task sources, time tracking),
-  display (theme, hours, week start (any weekday), language, date and time format, and under "Tijdregistratie"
+  display (theme, hours, week start (any weekday), default view (synced; the phone too since
+  2026-12-09, it opens there until a view is picked on that device), language, date and time format, and under "Tijdregistratie"
   the switches 'Knop "Openen in Notion" tonen' and "Verwijderknop tonen bij tijdregistraties"; no sync status line; Android 12+ also "Dynamische kleuren", device-only, off by default), Notion
   "Pagina's kiezen" while connected (Notion's page picker again), export/import.
 - **Shared calendars** (Wim, 2026-11-30; Windows, web and Android alike). Every calendar in your

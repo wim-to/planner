@@ -421,6 +421,8 @@ export function TimeBoard() {
       <TimeBar total={total} />
       <div className="board-body">
         <TimeErrors errors={errors} total={tracked.length} onRetry={() => Promise.all([useStore.getState().loadTime({ fresh: true }), loadTimeBoard({ force: true })])} />
+        {/* More than one timer runs: "Lopende timers" on top, as on the phone and in the mini timer. */}
+        <RunningTimers />
         {state === 'setup' ? (
           <TimeSetupHint />
         ) : state === 'filtered' ? (

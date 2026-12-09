@@ -300,6 +300,7 @@
     <string name="language">Language</string>
     <string name="language_system">System</string>
     <string name="week_start">Week starts on</string>
+    <string name="default_view">Default view</string>
     <string name="hours_from">Day starts at</string>
     <string name="place_google">Google Calendar</string>
     <string name="place_notion">Notion</string>

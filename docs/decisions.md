@@ -2054,3 +2054,26 @@ Android's own clock counts the elapsed time in the notification's header (`setUs
 instead of the 00:12:34 line. Dropping the service (and the colour) was considered and left out:
 the idle service costs next to nothing. The Nu widget's clock is redrawn once when the timer
 reaches its first hour by one alarm (`Alarms.widgetHour`) instead of by the tick.
+
+
+## 2026-12-09: phone and PC brought to the same features (Wim: "een volledige review van alles wat niet feature parity is")
+
+A review of the phone app against the PC app and the website (calendar sync left out: desktop and
+web only by design). Made the same:
+
+- The PC's new Tijdslot takes its tasks before it is made, and the PC's new Afspraak has a
+  description, as the phone's (and as an existing event's panel on both).
+- "Wijzigingen weggooien?" when a form with changes is closed by hand, now also on the PC and the
+  website (`lib/leaveGuard.js`). Closing after a save, create or delete never asks.
+- "Lopende timers" on top of Tijd when more than one timer runs, now also on the PC and the
+  website (before only in the Windows mini timer, so the website had no list at all).
+- "Standaardweergave" in the phone's settings (synced; the PC had it). The view picked in the
+  calendar stays each device's own.
+
+Kept different on purpose: Windows' mini timer with Recent, tray, start at sign-in, automatic
+updates, keyboard shortcuts and jump list; Android's widgets, launcher shortcuts, sharing to
+Planner, calendars on this phone, Dynamic color and the timer's Live Update; "Dag eindigt om"
+(the PC fits its hour rows to the window, the phone keeps a fixed row height); the PC's
+"Agenda's opnieuw laden" button (the phone's pull to refresh does it). Undo after a task save:
+the phone offers it for any saved field, the PC only after a status change (what the spec asks);
+left for a later change.

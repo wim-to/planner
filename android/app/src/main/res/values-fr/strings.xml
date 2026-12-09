@@ -303,6 +303,7 @@
     <string name="language">Langue</string>
     <string name="language_system">Système</string>
     <string name="week_start">La semaine commence le</string>
+    <string name="default_view">Affichage par défaut</string>
     <string name="hours_from">La journée commence à</string>
     <string name="place_google">Google Agenda</string>
     <string name="place_notion">Notion</string>

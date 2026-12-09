@@ -2,6 +2,9 @@
 export default {
   'common.cancel': 'Annuleren',
   'common.close': 'Sluiten',
+  'discard.title': 'Wijzigingen weggooien?',
+  'discard.confirm': 'Weggooien',
+  'discard.keep': 'Verder bewerken',
   'common.done': 'Klaar',
   'common.delete': 'Verwijderen',
   'common.save': 'Opslaan',

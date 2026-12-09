@@ -2,6 +2,9 @@
 export default {
   'common.cancel': 'Cancel',
   'common.close': 'Close',
+  'discard.title': 'Discard changes?',
+  'discard.confirm': 'Discard',
+  'discard.keep': 'Keep editing',
   'common.done': 'Done',
   'common.delete': 'Delete',
   'common.save': 'Save',
