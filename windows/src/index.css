@@ -1126,6 +1126,11 @@ body.dragging-task .allday .cell {
     border-style: dashed;
     border-left-style: solid;
 }
+/* Shown as free (Beschikbaar): dashed, an event or a time slot alike (docs/design.md). */
+.block.free {
+    border-style: dashed;
+    border-left-style: solid;
+}
 /* Out of office: striped, as Google Calendar shows it (docs/design.md). */
 .block.away,
 .chip-ev.away {

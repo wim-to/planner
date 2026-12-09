@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { offsetISO } from './dates.js';
 import { isLate, checkMeetingLink, meetingLinkStep, planRange, taskTimes, dayBlocks, deadlineBuckets, hostsTasks, dropIntoList, eventsLoadedOn, scheduleDays, insertIndex, orderMeeting, placeInMeeting, keyFromUrl, layoutColumns, linkToMeeting, meetingTasks, minutesAt, dropStart, moveItem, snapTarget, taskMinutes, slotAfterLeave, nearestEventColor, parseSlot, stepItem, slotDescription, snapStart, taskKey, unlinkFromMeeting } from './planning.js';
-import { noEnd, plannedLabel, resizeEnd, scheduleItemHeight, isSlot, slotCalendars, projectSlotCal, slotTransparency } from './planning.js';
+import { noEnd, plannedLabel, resizeEnd, scheduleItemHeight, isSlot, slotCalendars, projectSlotCal, slotTransparency, showsFree } from './planning.js';
 
 const SLOT_PROJECTS = [{ id: 'pw', name: 'Werk', slotCal: 'planner' }];
 
@@ -636,4 +636,11 @@ test('open tasks planned before today come to today, first in the all-day row (W
   // Planning shows them on today too.
   const list = scheduleDays({ days: [new Date(2026, 11, 7), new Date(2026, 11, 8)], ...data });
   assert.equal(list[1].items[0].overdue, true);
+});
+
+test('only an event or time slot shown as free gets the dashed border', () => {
+  assert.equal(showsFree({ transparency: 'transparent' }), true);
+  assert.equal(showsFree({ transparency: 'opaque' }), false);
+  assert.equal(showsFree({}), false);
+  assert.equal(showsFree(null), false);
 });

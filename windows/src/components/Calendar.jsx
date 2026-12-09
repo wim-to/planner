@@ -47,6 +47,7 @@ import {
     snapTarget,
     taskMinutes,
     taskTimes,
+    showsFree,
 } from "../lib/planning.js";
 import { totalsByDay } from "../lib/timeTracking.js";
 import { dotColorsByDay } from "../lib/dayDots.js";
@@ -1077,7 +1078,7 @@ function Block({ block, hourH, now, snap }) {
     return (
         <div
             ref={setRefs}
-            className={`block ${block.type === "task" ? "task" : ""} ${isEvent && block.kind !== "away" ? "takes-tasks" : ""} ${block.kind === "away" ? "away" : ""} ${past ? "past" : ""} ${oneLine ? "short" : ""} ${inline ? "inline-tasks" : ""} ${snap ? "snap-target" : ""}`}
+            className={`block ${block.type === "task" ? "task" : ""} ${isEvent && block.kind !== "away" ? "takes-tasks" : ""} ${block.kind === "away" ? "away" : ""} ${isEvent && showsFree(ev) ? "free" : ""} ${past ? "past" : ""} ${oneLine ? "short" : ""} ${inline ? "inline-tasks" : ""} ${snap ? "snap-target" : ""}`}
             style={style}
             role="group"
             aria-label={title}
