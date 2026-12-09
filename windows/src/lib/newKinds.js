@@ -21,6 +21,15 @@ export function newEventTransparency(allDay) {
 }
 
 /**
+ * Busy or free a new item starts with until it is chosen: a time slot as its project says (Tijdsloten
+ * in the project's settings), anything else as newEventTransparency (Wim, 2026-12-09).
+ */
+export function newItemTransparency(kind, allDay, slotProject) {
+  if (kind === 'slot') return slotProject && slotProject.slotFree ? 'transparent' : 'opaque';
+  return newEventTransparency(allDay);
+}
+
+/**
  * The day (YYYY-MM-DD) "+" in Kalender makes something on: today when it is shown, else the day
  * the view was opened on, else its first day (Wim, 2026-12-09). `days`: the shown days as YYYY-MM-DD.
  */

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { NEW_KINDS, canTrackTime, newEventTransparency, plusDay, deadlineHasTime, deadlineValue, initialKind, newTaskStartOnly, offeredKinds, taskFieldDefs, linkPickable, taskTargets, timerLinkable, timerMode } from './newKinds.js';
+import { NEW_KINDS, canTrackTime, newEventTransparency, newItemTransparency, plusDay, deadlineHasTime, deadlineValue, initialKind, newTaskStartOnly, offeredKinds, taskFieldDefs, linkPickable, taskTargets, timerLinkable, timerMode } from './newKinds.js';
 
 test('"+" offers Afspraak, Tijdslot, Taak and, with time tracking, Timer', () => {
   assert.deepEqual(NEW_KINDS, ['event', 'slot', 'task', 'timer']);
@@ -123,6 +123,14 @@ test('a whole day offers only Afspraak and Taak', () => {
 test('a new whole-day event starts free, a timed one busy', () => {
   assert.equal(newEventTransparency(true), 'transparent');
   assert.equal(newEventTransparency(false), 'opaque');
+});
+
+test('a new time slot starts busy or free as its project says; an event as Hele dag says', () => {
+  assert.equal(newItemTransparency('slot', false, { slotFree: true }), 'transparent');
+  assert.equal(newItemTransparency('slot', false, { slotFree: false }), 'opaque');
+  assert.equal(newItemTransparency('slot', false, null), 'opaque');
+  assert.equal(newItemTransparency('event', true, { slotFree: false }), 'transparent');
+  assert.equal(newItemTransparency('event', false, { slotFree: true }), 'opaque');
 });
 
 test('"+" makes it on today when shown, else on the day the view shows', () => {
