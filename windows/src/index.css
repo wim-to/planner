@@ -1012,6 +1012,8 @@ body.dragging-task .allday .cell {
 }
 .block.past .bt {
     font-weight: 500;
+    /* Title and icon fade with the block (issue #229); --text-2 keeps 4.5:1 on the faded fill. */
+    color: var(--text-2);
 }
 .block {
     container-type: inline-size;
