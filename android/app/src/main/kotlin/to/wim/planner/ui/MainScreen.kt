@@ -236,6 +236,7 @@ import to.wim.planner.viewmodel.CalView
 import to.wim.planner.viewmodel.CalendarRange
 import to.wim.planner.viewmodel.PanelFilter
 import to.wim.planner.viewmodel.PlannerViewModel
+import java.time.LocalDate
 import java.time.ZoneId
 
 /** The four peer views, in order, with their outlined and selected (Rounded, filled) icons. */
@@ -310,6 +311,8 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     var asSlot by rememberKept { mutableStateOf<Pair<CalEvent, Boolean>?>(null) }
     // The end of a stretch marked in the calendar (long press and drag); null after a tap.
     var newEnd by rememberSaveable { mutableStateOf<Long?>(null) }
+    // A tap on the all-day row: [newAt] is that day's midnight and the new item is for the whole day.
+    var newAllDay by rememberSaveable { mutableStateOf(false) }
     var timerAt by rememberSaveable { mutableStateOf<Long?>(null) }
     var pageGone by rememberSaveable { mutableStateOf(false) }
     var quickAdd by rememberKept { mutableStateOf<QuickAdd?>(null) }
@@ -466,19 +469,28 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     val canTime = NewKinds.canTrackTime(settings.projects, { connectedAcct(Service.NOTION, it) }, { connectedAcct(Service.TOGGL, it) })
     val kinds = NewKinds.offered(canTime)
     // "+" (no time: the next hour, a timer starts now) or the choice at a time picked in the calendar.
-    val onNew = { kind: NewKind, at: Long? ->
+    // [day]: the day "+" in Kalender makes it on, the one shown rather than today (Wim, 2026-12-09).
+    val onNew = { kind: NewKind, at: Long?, day: LocalDate? ->
         fabOpen = false
         chooseNew = false
         val end = newEnd.takeIf { at != null }
+        val allDay = newAllDay && at != null
         newAt = null
         newEnd = null
-        val start = at ?: Dates.at(Dates.dayOf(now, zone), (Dates.minuteOfDay(now, zone) / 60 + 1) * 60 % (24 * 60), zone)
+        newAllDay = false
+        val start = at ?: Dates.at(day ?: Dates.dayOf(now, zone), (Dates.minuteOfDay(now, zone) / 60 + 1) * 60 % (24 * 60), zone)
+        // "+" on another day than today: a new task is planned for that day (the whole day).
+        val otherDay = day?.takeIf { at == null && it != Dates.dayOf(now, zone) }
         when (kind) {
-            NewKind.EVENT -> eventTarget = EventTarget.New(start, false, end)
+            NewKind.EVENT -> eventTarget = EventTarget.New(start, false, end, allDay = allDay)
             NewKind.SLOT -> eventTarget = EventTarget.New(start, true, end)
             // A time picked in the calendar is the new task's planning, as on the PC.
             // A tap (no drag) picks a moment: the task has only a start (Wim, 2026-12-04).
-            NewKind.TASK -> quickAdd = if (at != null) QuickAdd(start = at, end = end) else QuickAdd()
+            NewKind.TASK -> quickAdd = when {
+                at != null -> QuickAdd(start = at, end = end, allDay = allDay)
+                otherDay != null -> QuickAdd(start = Dates.startOfDay(otherDay, zone), end = Dates.startOfDay(otherDay.plusDays(1), zone), allDay = true)
+                else -> QuickAdd()
+            }
             NewKind.TIMER -> if (NewKinds.timerStartsNow(at)) newTimer = true else timerAt = at
         }
     }
@@ -583,7 +595,8 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                             // Day, 3 days and week slide their day columns themselves, the hours stay put.
                             else -> TimeGrid(
                                 days, model, drag, openEvent, openTask, openEntry,
-                                onCreate = { start, end -> newAt = start; newEnd = end },
+                                onCreate = { start, end -> newAt = start; newEnd = end; newAllDay = false },
+                                onCreateAllDay = { day -> newAt = Dates.startOfDay(day, zone); newEnd = Dates.startOfDay(day.plusDays(1), zone); newAllDay = true },
                                 onOpenDay = vm::openDay,
                                 onBlockAction = blockAction,
                                 onResizeEvent = { e, end -> if (e.guests.isNotEmpty()) moveAsk = Triple(e, e.start, end) else vm.resizeEvent(e, end, false) },
@@ -779,7 +792,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                     .padding(end = 16.dp, bottom = fabBottom),
             ) {
                 when (main) {
-                    MainTab.CALENDAR -> FabMenu(fabOpen, { fabOpen = it }, kinds) { onNew(it, null) }
+                    MainTab.CALENDAR -> FabMenu(fabOpen, { fabOpen = it }, kinds) { onNew(it, null, NewKinds.plusDay(days, view.anchor, today)) }
                     MainTab.TASKS -> FloatingActionButton(onClick = { quickAdd = QuickAdd() }) { Icon(Icons.Outlined.AddTask, stringResource(R.string.task_add)) }
                     MainTab.TIME -> FloatingActionButton(onClick = { newTimer = true }) { Icon(Icons.Rounded.PlayArrow, stringResource(R.string.timer_start)) }
                 }
@@ -839,8 +852,10 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
         }
     }
     if (newTimer) NewTimerSheet(model, vm, task = newTimerTask, onDismiss = { newTimer = false; newTimerTask = null })
-    newAt?.let { at -> NewAtSheet(at, newEnd, kinds, zone, onPick = { onNew(it, at) }, onDismiss = { newAt = null; newEnd = null }) }
-    if (chooseNew) NewAtSheet(null, null, kinds, zone, onPick = { onNew(it, null) }, onDismiss = { chooseNew = false })
+    newAt?.let { at ->
+        NewAtSheet(at, newEnd, newAllDay, if (newAllDay) NewKinds.offered(canTime, allDay = true) else kinds, zone, onPick = { onNew(it, at, null) }, onDismiss = { newAt = null; newEnd = null; newAllDay = false })
+    }
+    if (chooseNew) NewAtSheet(null, null, false, kinds, zone, onPick = { onNew(it, null, null) }, onDismiss = { chooseNew = false })
     timerAt?.let { at -> NewTimerSheet(model, vm, onDismiss = { timerAt = null }, range = NewKinds.pickedRange(at)) }
     if (pageGone) {
         // As Time Tracker: the time entry's page was deleted in Notion (or is no longer shared).
@@ -1085,11 +1100,15 @@ private fun kindLook(kind: NewKind): Pair<Int, ImageVector> = when (kind) {
  * is the choice a widget's "+" opens: the forms start as "+" in the app.
  */
 @Composable
-private fun NewAtSheet(at: Long?, end: Long?, kinds: List<NewKind>, zone: ZoneId, onPick: (NewKind) -> Unit, onDismiss: () -> Unit) {
+private fun NewAtSheet(at: Long?, end: Long?, allDay: Boolean, kinds: List<NewKind>, zone: ZoneId, onPick: (NewKind) -> Unit, onDismiss: () -> Unit) {
     InputSheet(title = stringResource(R.string.action_new), onDismiss = onDismiss) {
         if (at != null) {
             Text(
-                Format.dayMedium(Dates.dayOf(at, zone)) + " · " + (if (end != null) Format.range(at, end) else Format.minuteLabel(Dates.minuteOfDay(at, zone))),
+                Format.dayMedium(Dates.dayOf(at, zone)) + " · " + when {
+                    allDay -> stringResource(R.string.all_day)
+                    end != null -> Format.range(at, end)
+                    else -> Format.minuteLabel(Dates.minuteOfDay(at, zone))
+                },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

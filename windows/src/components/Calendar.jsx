@@ -286,8 +286,25 @@ function TimeGrid({ days }) {
     );
     const now = useStore((s) => s.now);
     const openDay = useStore((s) => s.openDay);
+    const openPanel = useStore((s) => s.openPanel);
     const data = useVisibleData();
     const scroller = useRef(null);
+    // A click on the hour column makes something at that hour, on the first day shown; one on the
+    // all-day row (its label or a free part of a day) for that whole day (Wim, 2026-12-09).
+    const newAtHour = (e) => {
+        const min = minutesAt(
+            e.clientY - e.currentTarget.getBoundingClientRect().top,
+            hourH,
+            0,
+            60,
+        );
+        openPanel({
+            type: "new",
+            start: atMinutes(days[0], min).getTime(),
+            end: atMinutes(days[0], min + 60).getTime(),
+            moment: true,
+        });
+    };
     const hourH = useHourHeight(scroller, hours);
     const cols = `56px repeat(${days.length}, minmax(0, 1fr))`;
     const totals = useMemo(
@@ -351,7 +368,12 @@ function TimeGrid({ days }) {
                     "--lines": allDayBars.lines,
                 }}
             >
-                <div className="gutter-label">{t("cal.allDay")}</div>
+                <div
+                    className="gutter-label"
+                    onClick={() => openAllDay(openPanel, days[0])}
+                >
+                    {t("cal.allDay")}
+                </div>
                 {days.map((d, i) => (
                     <AllDayCell key={ymd(d)} day={d} column={i + 2} />
                 ))}
@@ -376,7 +398,11 @@ function TimeGrid({ days }) {
                     className="grid-body"
                     style={{ gridTemplateColumns: cols, height: 24 * hourH }}
                 >
-                    <div className="hours" aria-hidden="true">
+                    <div
+                        className="hours"
+                        aria-hidden="true"
+                        onClick={newAtHour}
+                    >
                         {Array.from({ length: 23 }, (_, i) => (
                             <div
                                 key={i}
@@ -434,13 +460,31 @@ function DayHead({ day, today, total, onOpen }) {
     );
 }
 
+/** "+" for the whole of `day`: Afspraak (all day, free) or Taak (planned for that day). */
+function openAllDay(openPanel, day) {
+    openPanel({
+        type: "new",
+        start: dayStart(day).getTime(),
+        end: addDays(dayStart(day), 1).getTime(),
+        allDay: true,
+    });
+}
+
 function AllDayCell({ day, column }) {
     const planAt = useStore((s) => s.planAt);
+    const openPanel = useStore((s) => s.openPanel);
     const ref = useDropTarget({
         accepts: (p) => p.type === "task" && canDay(p.task),
         onDrop: (_pt, p) => planAt(p.task, day, 0, true),
     });
-    return <div className="cell" ref={ref} style={{ gridColumn: column }} />;
+    return (
+        <div
+            className="cell"
+            ref={ref}
+            style={{ gridColumn: column }}
+            onClick={(e) => e.target === e.currentTarget && openAllDay(openPanel, day)}
+        />
+    );
 }
 
 /**
