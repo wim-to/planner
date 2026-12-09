@@ -495,6 +495,9 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
         }
         FormDivider()
         if (isSlot) {
+            // A slot starts busy or free as its project says, and can be changed here (Wim, 2026-12-09).
+            TileGroup { AvailabilityRow(free, canEdit) { free = it } }
+            FormDivider()
             SlotTasks(slotTasks, model = model, onOpenTask = onOpenTask, onAdd = { picking = true })
         } else {
             TileGroup {
@@ -512,21 +515,8 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
                     enabled = existing == null,
                 ) { Text(c?.name ?: stringResource(R.string.none), style = MaterialTheme.typography.bodyLarge) }
             }
-            // Busy or free: a choice of two, so the connected buttons, as Tonen als on the PC.
-            // Google sets it for a status event itself.
-            if (statusType == null) FormRow(Icons.Outlined.WorkOutline) {
-                if (canEdit) {
-                    ConnectedChoice(
-                        listOf(false, true),
-                        free,
-                        { stringResource(if (it) R.string.availability_free else R.string.availability_busy) },
-                        { free = it; freeChosen = true },
-                        Modifier.weight(1f).padding(vertical = 8.dp),
-                    )
-                } else {
-                    Text(stringResource(if (free) R.string.availability_free else R.string.availability_busy), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                }
-            }
+            // Google sets busy or free for a status event itself.
+            if (statusType == null) AvailabilityRow(free, canEdit) { free = it; freeChosen = true }
             if (statusType != StatusEvents.WORK_LOCATION) EventStyleRows(
                 model = model,
                 projectId = eventProject,
@@ -1211,6 +1201,24 @@ fun TaskPicker(model: CalendarModel, tasks: List<Task>, onPick: (Task) -> Unit, 
                     modifier = Modifier.selectable(false, onClick = { onPick(t) }, role = Role.Button),
                 )
             }
+        }
+    }
+}
+
+/** Busy or free: a choice of two, so the connected buttons, as Tonen als on the PC. */
+@Composable
+private fun AvailabilityRow(free: Boolean, canEdit: Boolean, onChoose: (Boolean) -> Unit) {
+    FormRow(Icons.Outlined.WorkOutline) {
+        if (canEdit) {
+            ConnectedChoice(
+                listOf(false, true),
+                free,
+                { stringResource(if (it) R.string.availability_free else R.string.availability_busy) },
+                onChoose,
+                Modifier.weight(1f).padding(vertical = 8.dp),
+            )
+        } else {
+            Text(stringResource(if (free) R.string.availability_free else R.string.availability_busy), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
         }
     }
 }

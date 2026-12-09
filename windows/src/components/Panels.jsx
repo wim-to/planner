@@ -97,7 +97,7 @@ import {
     deadlineValue,
     initialKind,
     linkPickable,
-    newEventTransparency,
+    newItemTransparency,
     offeredKinds,
     taskFieldDefs,
     taskTargets,
@@ -2490,9 +2490,16 @@ function TimeForm({
         }
         return { start: s, end: addMinutes(s, 60), allDay: false };
     });
-    // Busy or free: until chosen it follows Hele dag, a whole day free as in Google Calendar (Wim, 2026-12-09).
+    // Busy or free: until chosen it follows Hele dag, a whole day free as in Google Calendar, and a
+    // time slot its project's setting (Wim, 2026-12-09).
     const [chosenTransparency, setTransparency] = useState(null);
-    const transparency = chosenTransparency || newEventTransparency(when.allDay);
+    const transparency =
+        chosenTransparency ||
+        newItemTransparency(
+            kind,
+            when.allDay,
+            settings.projects.find((p) => p.name === projectName),
+        );
     // A new time slot's tasks, as the phone's (each picked task joins the slot once it is made).
     const [slotTasks, setSlotTasks] = useState([]);
     const [firstWhen] = useState(when);
@@ -2553,6 +2560,7 @@ function TimeForm({
                 start: when.start,
                 end: when.end,
                 projectName,
+                transparency,
             });
             // The picked tasks join it in their order, as a task dropped into a slot does.
             if (made)
@@ -2608,7 +2616,11 @@ function TimeForm({
                     <Field icon={FIELD_ICON.project} label={t("task.project")}>
                         <Select
                             value={projectName}
-                            onChange={setProjectName}
+                            // Another project: busy or free starts again from its setting, as on the phone.
+                            onChange={(v) => {
+                                setProjectName(v);
+                                setTransparency(null);
+                            }}
                             options={settings.projects.map((p) => [p.name, p.name])}
                         />
                     </Field>
@@ -2631,7 +2643,7 @@ function TimeForm({
                     />
                 </Field>
             )}
-            {kind === "event" && !status && (
+            {(kind === "event" || kind === "slot") && !status && (
                 <div className="field">
                     <span className="field-label row">
                         <span className="field-icon" aria-hidden="true">

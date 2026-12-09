@@ -122,7 +122,9 @@ height, panel widths, the Google sign-in) is NOT in the synced document. Setting
 **Time slot calendar per project** (Wim, 2026-12-08): each project chooses the Google calendar its
 time slots are saved in (`slotCal`, any writable calendar of any connected Google account; several
 projects may share one; no default, a new project has none) and whether its new slots show as busy
-or free (`slotFree`, default busy). A project without its own `slotCal` key takes the top-level
+or free (`slotFree`, default busy). The new-slot form and a slot's own panel show Tonen als
+(busy/free) in every app, also on the phone (Bezet / Beschikbaar under the time); a new slot starts as its project says, and picking another project
+starts it again from that project's setting (Wim, 2026-12-09). A project without its own `slotCal` key takes the top-level
 `slotCal` when read (the one calendar of before) and the apps write it on the project at the next
 save; the top-level key is kept as it was for older apps. A project without a slot calendar makes
 no time slot: the slot forms say "This project has no calendar for time slots yet" and two of its
