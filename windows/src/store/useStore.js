@@ -31,6 +31,7 @@ import { createGtaskTimesClient, deadlineAccess, errorKey as gttErrorKey, google
 import { signInReason } from '../lib/pkce.js';
 import { createUndo, rsvpAttendees } from '../lib/commands.js';
 import { createLeaveGuard, leaveWith } from '../lib/leaveGuard.js';
+import { entryRevert, eventRevert, eventUndoLabel, togglRevert } from '../lib/undoEdits.js';
 import { guestsChanged, guestsOf, mergeAttendees } from '../lib/guests.js';
 import { CONTACTS_TTL_MS, createContacts, mergeGuestLists } from '../lib/contacts.js';
 import { calendarAcct, eventCopyBody, mergeAccountCalendars, transferMode, withBusyTitles } from '../lib/calendars.js';
@@ -1209,7 +1210,9 @@ export const useStore = create((set, get) => {
         set((s) => ({ events: s.events.map((x) => (x.calId === ev.calId && x.id === ev.id ? saved : x)) }));
         if (get().panel && get().panel.type === 'event' && get().panel.id === ev.id) set({ panel: { type: 'event', calId: saved.calId, id: saved.id } });
         if (changes.start && parseSlot(ev.description).keys.length && get().isSlotEvent(saved)) await get().planSlotTasks(saved);
-        if (changes.start && !changes.noUndo) get().pushUndo(t('undo.moved'), () => get().saveEvent(saved, { start: ev.start, end: ev.end, allDay: ev.allDay, noUndo: true }));
+        // "Ongedaan maken" after a drag or Opslaan: the changed fields go back (lib/undoEdits.js).
+        const back = changes.noUndo ? null : eventRevert(ev, changes);
+        if (back) get().pushUndo(t(eventUndoLabel(changes)), () => get().saveEvent(get().currentEvent(saved) || saved, { ...back, noUndo: true }));
         await get().reconcileMeetings();
         return saved;
       });
@@ -1243,7 +1246,9 @@ export const useStore = create((set, get) => {
         }
         set((s) => ({ events: s.events.filter((x) => !(x.calId === ev.calId && x.id === ev.id)), panel: null }));
         if (scope !== 'this') await get().loadEvents({ quiet: true });
-        else if (!ev.recurringEventId && !ev.hasGuests) get().pushUndo(t('undo.deleted'), () => get().createEvent({ calId: ev.calId, title: ev.title, start: ev.start, end: ev.end, allDay: asDates(ev), transparency: isStatus(ev) ? undefined : ev.transparency, description: ev.description, status: isStatus(ev) ? { ...ev, type: ev.eventType } : undefined }));
+        // Undo only puts back a single event without guests (a new copy); otherwise only a toast confirms it.
+        if (scope === 'this' && !ev.recurringEventId && !ev.hasGuests) get().pushUndo(t('undo.deleted'), () => get().createEvent({ calId: ev.calId, title: ev.title, start: ev.start, end: ev.end, allDay: asDates(ev), transparency: isStatus(ev) ? undefined : ev.transparency, description: ev.description, location: isStatus(ev) ? undefined : ev.location || undefined, status: isStatus(ev) ? { ...ev, type: ev.eventType } : undefined }));
+        else toast(t('undo.deleted'));
       });
     },
 
@@ -1544,10 +1549,14 @@ export const useStore = create((set, get) => {
         }
         const patch = { ...changes };
         delete patch.props;
+        delete patch.undo;
         if (changes.props) patch.properties = withProperties(task.properties, changes.props);
         if (changes.status !== undefined) patch.status = { ...(task.status || {}), name: changes.status };
         patchTask(task.key, patch);
-        if (changes.status !== undefined && !changes.noUndo && task.status) get().pushUndo(t('undo.status'), () => get().updateTask(findTask(task.key) || task, { status: task.status.name, noUndo: true }));
+        // "Ongedaan maken": the task panel passes what puts every saved field back (lib/undoEdits.js);
+        // a status changed elsewhere (a board's menu) goes back on its own.
+        const back = changes.noUndo ? null : changes.undo !== undefined ? changes.undo : changes.status !== undefined && task.status ? { status: task.status.name } : null;
+        if (back) get().pushUndo(t(changes.undo !== undefined ? 'undo.taskSaved' : 'undo.status'), () => get().updateTask(findTask(task.key) || task, { ...back, noUndo: true }));
         return true;
       } catch (e) {
         toast(t('toast.saveFailed', { error: errText(e) }), 'error');
@@ -2200,7 +2209,7 @@ export const useStore = create((set, get) => {
      * Saves an edited Toggl entry (description, Toggl project, start and, when stopped, end). The
      * answer replaces the entry in the list; Toggl is not loaded again (its hourly limit).
      */
-    async saveTogglEntry(entry, { description, togglProjectId, taskId = null, billable, start, end }) {
+    async saveTogglEntry(entry, { description, togglProjectId, taskId = null, billable, start, end, noUndo = false }) {
       try {
         const body = togglEntryBody({ description, projectId: togglProjectId, taskId, billable, start, end, running: entry.running });
         const raw = await TG(entry.acct).updateEntry(entry.workspaceId, entry.togglId, body);
@@ -2210,6 +2219,7 @@ export const useStore = create((set, get) => {
         set((s) => ({ togglEntries: replaceTogglEntry(s.togglEntries, entry.id, updated || null), timeBoard: { ...s.timeBoard, entries: replaceTogglEntry(s.timeBoard.entries, entry.id, updated || null) } }));
         // Moved to a Toggl project outside this Planner project's scope: it leaves the list.
         if (!updated) set({ panel: null });
+        if (!noUndo) get().pushUndo(t('undo.entrySaved'), () => get().saveTogglEntry(updated || entry, { ...togglRevert(entry), noUndo: true }));
         return true;
       } catch (e) {
         toast(isTogglLimit(e) ? t('toggl.limit') : t('toast.saveFailed', { error: errText(e) }), 'error');
@@ -2269,6 +2279,7 @@ export const useStore = create((set, get) => {
         const end = raw && raw.stop ? new Date(raw.stop) : new Date();
         const stopped = { ...entry, running: false, end };
         set((s) => ({ togglEntries: replaceTogglEntry(s.togglEntries, entry.id, stopped), timeBoard: { ...s.timeBoard, entries: replaceTogglEntry(s.timeBoard.entries, entry.id, stopped) } }));
+        toast(t('timer.stopped'));
         return true;
       } catch (e) {
         toast(isTogglLimit(e) ? t('toggl.limit') : t('toast.saveFailed', { error: errText(e) }), 'error');
@@ -2289,6 +2300,7 @@ export const useStore = create((set, get) => {
         }
       }
       set((s) => ({ togglEntries: replaceTogglEntry(s.togglEntries, entry.id, null), timeBoard: { ...s.timeBoard, entries: replaceTogglEntry(s.timeBoard.entries, entry.id, null) }, panel: null }));
+      toast(t('timer.entryDeleted'));
       return true;
     },
     /** "Hier verdergaan": with several running timers, this device shows and stops this one. */
@@ -2583,6 +2595,7 @@ export const useStore = create((set, get) => {
         recentlyStopped.set(entry.id, { at: Date.now(), entry: stopped });
         set((s) => ({ entries: s.entries.map((e) => (e.id === entry.id ? stopped : e)) }));
         if (entry.running) timerPush?.stopped(entry.id);
+        toast(t('timer.stopped'));
         await Promise.all([get().loadTime(), get().loadRecent()]);
         return true;
       } catch (e) {
@@ -2595,7 +2608,7 @@ export const useStore = create((set, get) => {
         return false;
       }
     },
-    async saveEntry(entry, { description, start, end, opdrachtId, extraValues }) {
+    async saveEntry(entry, { description, start, end, opdrachtId, extraValues, noUndo = false }) {
       const project = get().settings.projects.find((p) => p.id === entry.projectId);
       if (!project || !project.time) return false;
       try {
@@ -2605,6 +2618,11 @@ export const useStore = create((set, get) => {
         set((s) => ({ entries: s.entries.map(edit), recent: { ...s.recent, list: s.recent.list.map(edit) } }));
         if (entry.running) timerPush?.changed({ ...entry, description: description || '', start: start || entry.start, opdrachtIds: opdrachtId === undefined ? entry.opdrachtIds : opdrachtId ? [opdrachtId] : [] });
         await Promise.all([get().loadTime(), get().loadRecent()]);
+        // "Ongedaan maken": the entry's old fields go back (lib/undoEdits.js).
+        if (!noUndo) {
+          const back = entryRevert(entry, { description, start, end, opdrachtId, extraValues });
+          get().pushUndo(t('undo.entrySaved'), () => get().saveEntry(get().entries.find((e) => e.id === entry.id) || entry, { ...back, noUndo: true }));
+        }
         return true;
       } catch (e) {
         if (isPageGone(e)) await get().pageGone(entry);
@@ -2674,6 +2692,7 @@ export const useStore = create((set, get) => {
         recentlyStarted.delete(entry.id);
         if (entry.running) timerPush?.stopped(entry.id);
         set((s) => ({ entries: s.entries.filter((e) => e.id !== entry.id), recent: { ...s.recent, list: s.recent.list.filter((e) => e.id !== entry.id) }, timeBoard: { ...s.timeBoard, entries: s.timeBoard.entries.filter((e) => e.id !== entry.id) }, panel: null }));
+        toast(t('timer.entryDeleted'));
         return true;
       } catch (e) {
         if (isPageGone(e)) {

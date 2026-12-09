@@ -169,10 +169,24 @@ fun SettingsScreen(
         runCatching { context.contentResolver.openOutputStream(uri)?.use { it.write(vm.repo.exportSettings().toByteArray()) } }
             .onFailure { vm.emit(Notice.WriteFailed(null, false, it.message)) }
     }
+    var importing by remember { mutableStateOf<String?>(null) }
     val import = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri ?: return@rememberLauncherForActivityResult
         val text = runCatching { context.contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() } }.getOrNull()
-        vm.emit(if (text != null && vm.repo.importSettings(text)) Notice.SettingsImported else Notice.ImportFailed)
+        // Importing replaces every setting on every device: asked first, as on the PC.
+        if (text == null) vm.emit(Notice.ImportFailed) else importing = text
+    }
+    importing?.let { text ->
+        ConfirmDialog(
+            title = stringResource(R.string.import_confirm_title),
+            text = stringResource(R.string.import_confirm_body),
+            confirm = stringResource(R.string.action_import),
+            onConfirm = {
+                importing = null
+                vm.emit(if (vm.repo.importSettings(text)) Notice.SettingsImported else Notice.ImportFailed)
+            },
+            onDismiss = { importing = null },
+        )
     }
 
     var page by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
@@ -966,6 +980,7 @@ private fun AccountsSection(
                 vm.disconnect(Service.GOOGLE, Accounts.MAIN)
             },
             onDismiss = { signOut = false },
+            destructive = true,
         )
     }
     if (addToggl) TogglKeySheet(vm, onDismiss = { addToggl = false })

@@ -205,6 +205,9 @@
     <string name="notice_task_saved">Task saved</string>
     <string name="notice_time_not_set_up">Time tracking is not set up for this project.</string>
     <string name="notice_timer_saved">Time entry saved</string>
+    <string name="notice_entry_deleted">Time entry deleted</string>
+    <string name="import_confirm_title">Replace settings?</string>
+    <string name="import_confirm_body">All current settings are replaced by those in the file, on all your devices.</string>
     <string name="notice_timer_stopped">Timer stopped</string>
     <string name="notice_unplanned">%1$s is back in Tasks</string>
     <string name="notice_write_failed">Saving to %1$s did not work.</string>

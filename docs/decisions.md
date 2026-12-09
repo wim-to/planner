@@ -2095,6 +2095,13 @@ Kept different on purpose: Windows' mini timer with Recent, tray, start at sign-
 updates, keyboard shortcuts and jump list; Android's widgets, launcher shortcuts, sharing to
 Planner, calendars on this phone, Dynamic color and the timer's Live Update; "Dag eindigt om"
 (the PC fits its hour rows to the window, the phone keeps a fixed row height); the PC's
-"Agenda's opnieuw laden" button (the phone's pull to refresh does it). Undo after a task save:
-the phone offers it for any saved field, the PC only after a status change (what the spec asks);
-left for a later change.
+"Agenda's opnieuw laden" button (the phone's pull to refresh does it).
+
+Then (Wim: "Enkel na taalwijziging? Hoort dat ook niet bij andere objecten dan?" and "Zorg je dat
+alle dialoog bevestiging toast ... juist staan?") confirmations, toasts and undo were made the
+same everywhere (spec 4.4): "Ongedaan maken" after saving an event, time slot, task or stopped
+time entry on both (`lib/undoEdits.js`, `data/model/UndoEdits.kt`), a red button on every
+question before something that can't be put back, no double question before deleting a repeating
+event on the phone, the phone asks before importing settings, and the PC now also confirms a
+stop, a deleted time entry, a deleted event with guests or in a series and a sent answer. The
+watch is left to its own review.

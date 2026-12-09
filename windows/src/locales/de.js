@@ -170,9 +170,13 @@ export default {
   'rsvp.sendTitle': 'Antwort senden?',
   'rsvp.sendBody': 'Google schickt dem Organisator eine E-Mail, dass du „{answer}“ geantwortet hast.',
   'rsvp.send': 'Senden',
+  'rsvp.sent': 'Antwort gesendet',
 
+  'undo.eventSaved': 'Termin gespeichert',
+  'undo.taskSaved': 'Aufgabe gespeichert',
+  'undo.entrySaved': 'Zeiteintrag gespeichert',
   'undo.moved': 'Verschoben',
-  'undo.deleted': 'Gelöscht',
+  'undo.deleted': 'Termin gelöscht',
   'undo.planned': 'Eingeplant',
   'undo.unplanned': 'Aus der Planung entfernt',
   'undo.status': 'Status geändert',
@@ -660,6 +664,8 @@ export default {
   'onboarding.projectBody': 'Ein Projekt bündelt Aufgabenquellen und bekommt im Kalender eine Farbe.',
 
   'common.retry': 'Erneut versuchen',
+  'timer.stopped': 'Timer gestoppt',
+  'timer.entryDeleted': 'Zeiteintrag gelöscht',
   'timer.stoppedElsewhere': 'Der Timer wurde auf einem anderen Gerät gestoppt.',
   'timer.stopFailed': 'Timer nicht gestoppt: {error}',
   'timer.pageGoneTitle': 'Seite in Notion nicht gefunden',

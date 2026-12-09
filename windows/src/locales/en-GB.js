@@ -170,9 +170,13 @@ export default {
   'rsvp.sendTitle': 'Send your answer?',
   'rsvp.sendBody': 'Google emails the organizer that you answered “{answer}”.',
   'rsvp.send': 'Send',
+  'rsvp.sent': 'Answer sent',
 
+  'undo.eventSaved': 'Event saved',
+  'undo.taskSaved': 'Task saved',
+  'undo.entrySaved': 'Time entry saved',
   'undo.moved': 'Moved',
-  'undo.deleted': 'Deleted',
+  'undo.deleted': 'Event deleted',
   'undo.planned': 'Planned',
   'undo.unplanned': 'Removed from the plan',
   'undo.status': 'Status changed',
@@ -660,6 +664,8 @@ export default {
   'onboarding.projectBody': 'A project groups task sources and gets a color in the calendar.',
 
   'common.retry': 'Try again',
+  'timer.stopped': 'Timer stopped',
+  'timer.entryDeleted': 'Time entry deleted',
   'timer.stoppedElsewhere': 'The timer was stopped on another device.',
   'timer.stopFailed': 'Timer not stopped: {error}',
   'timer.pageGoneTitle': 'Page not found in Notion',

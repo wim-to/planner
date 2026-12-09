@@ -205,6 +205,9 @@
     <string name="notice_task_saved">Taak bewaard</string>
     <string name="notice_time_not_set_up">Tijdregistratie is niet ingesteld voor dit project.</string>
     <string name="notice_timer_saved">Tijdregistratie bewaard</string>
+    <string name="notice_entry_deleted">Tijdregistratie verwijderd</string>
+    <string name="import_confirm_title">Instellingen vervangen?</string>
+    <string name="import_confirm_body">Alle huidige instellingen worden vervangen door die uit het bestand, op al je toestellen.</string>
     <string name="notice_timer_stopped">Timer gestopt</string>
     <string name="notice_unplanned">%1$s staat terug in Taken</string>
     <string name="notice_write_failed">Opslaan in %1$s lukte niet.</string>

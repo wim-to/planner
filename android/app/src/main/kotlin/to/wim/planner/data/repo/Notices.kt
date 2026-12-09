@@ -14,10 +14,11 @@ sealed interface Notice {
 
     data class FollowedHost(val count: Int) : Notice
 
-    /** [undo] puts the event back (spec: "Ongedaan maken" for 6 s after a drag, unplan, delete or status change). */
+    /** [undo] puts the event back (spec: "Ongedaan maken" for 6 s after a drag, unplan, delete, status change or save). */
     data class EventMoved(val tasks: Int, val undo: (suspend () -> Unit)? = null) : Notice
 
-    data object EventSaved : Notice
+    /** [undo] writes the old values back (null: guests were changed or a whole series was saved). */
+    data class EventSaved(val undo: (suspend () -> Unit)? = null) : Notice
 
     /** Made with "+": the form closes and this confirms it (spec: create forms close after Maken). */
     data object EventCreated : Notice
@@ -56,7 +57,11 @@ sealed interface Notice {
 
     data object TimerStopped : Notice
 
-    data object TimerSaved : Notice
+    /** A time entry (Notion or Toggl) was deleted, or a running timer discarded. */
+    data object EntryDeleted : Notice
+
+    /** [undo] puts a stopped entry back as it was (null for a running timer). */
+    data class TimerSaved(val undo: (suspend () -> Unit)? = null) : Notice
 
     /** The running timer was stopped on another device (or in another app). */
     data object TimerStoppedElsewhere : Notice

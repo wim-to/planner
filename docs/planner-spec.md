@@ -1231,7 +1231,26 @@ running entries as stopped (Toggl stops them itself).
      (counted from Google's list of the series' instances, deleted ones included), or, when that
      can't be counted, an UNTIL at the old series' last occurrence. The new series keeps the old
      one's place, guests, colour, reminders, visibility and free/busy.
-  4. Undo: after a drag, unplan, delete or status change a snackbar "Ongedaan maken" (6 s) reverts it.
+  4. Confirmations and undo (Wim, 2026-12-09: "juiste vorm voor de juiste actie, consistent"), the
+     same on the phone and the PC/website:
+     - What can be put back gets no question but a toast/snackbar with "Ongedaan maken" (6 s):
+       planning, unplanning and dragging, slot actions, a status change or completion, and saving
+       an event, time slot, task or stopped time entry (it writes the old values back). Deleting a
+       single event without guests also offers it (a new copy).
+     - No undo where it can't be put back cleanly: a changed guest list or an event with guests
+       (Google already emailed them), a whole series or "deze en volgende", a running timer.
+     - What can't be put back asks first, with a red button: deleting an event, task, time entry or
+       project, discarding a running timer, signing out or disconnecting an account. Replacing the
+       settings with an imported file asks too. For a repeating event the "this / following / all"
+       question is the confirmation (no second question). Sending an answer to an invitation asks,
+       since Google emails the organizer.
+     - Every finished save, create, delete, stop or answer is confirmed with a short toast/snackbar
+       ("Afspraak bewaard", "Afspraak verwijderd", "Timer gestopt", "Tijdregistratie verwijderd",
+       "Antwoord verstuurd", ...). Errors stay in a toast/snackbar with Opnieuw proberen where a
+       retry helps.
+     - Inside a form with Opslaan (the phone's project editor) removing a row asks nothing: Annuleren
+       undoes it. Where a change is saved at once (the PC's settings) removing a source, an extra
+       field or time tracking asks first.
   5. Quick add task: "+" → Taak (choose source Notion DB / ClickUp list of a project, title,
      optional deadline, then Wanneer with the same rules as the task panel (Wim, 2026-12-04):
      Planning with Vandaag/Morgen/next week's first day, Begin (empty = the whole day), Einde and

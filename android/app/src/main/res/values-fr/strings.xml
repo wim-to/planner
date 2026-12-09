@@ -205,6 +205,9 @@
     <string name="notice_task_saved">Tâche enregistrée</string>
     <string name="notice_time_not_set_up">Le suivi du temps n’est pas configuré pour ce projet.</string>
     <string name="notice_timer_saved">Saisie de temps enregistrée</string>
+    <string name="notice_entry_deleted">Saisie de temps supprimée</string>
+    <string name="import_confirm_title">Remplacer les paramètres ?</string>
+    <string name="import_confirm_body">Tous les paramètres actuels sont remplacés par ceux du fichier, sur tous vos appareils.</string>
     <string name="notice_timer_stopped">Minuteur arrêté</string>
     <string name="notice_unplanned">%1$s est de retour dans les tâches</string>
     <string name="notice_write_failed">L’enregistrement dans %1$s a échoué.</string>

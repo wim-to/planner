@@ -170,9 +170,13 @@ export default {
   'rsvp.sendTitle': 'Antwoord versturen?',
   'rsvp.sendBody': 'Google mailt de organisator dat je “{answer}” antwoordde.',
   'rsvp.send': 'Versturen',
+  'rsvp.sent': 'Antwoord verstuurd',
 
+  'undo.eventSaved': 'Afspraak bewaard',
+  'undo.taskSaved': 'Taak bewaard',
+  'undo.entrySaved': 'Tijdregistratie bewaard',
   'undo.moved': 'Verplaatst',
-  'undo.deleted': 'Verwijderd',
+  'undo.deleted': 'Afspraak verwijderd',
   'undo.planned': 'Ingepland',
   'undo.unplanned': 'Uit de planning gehaald',
   'undo.status': 'Status gewijzigd',
@@ -660,6 +664,8 @@ export default {
   'onboarding.projectBody': 'Een project bundelt takenbronnen en krijgt een kleur in de agenda.',
 
   'common.retry': 'Opnieuw proberen',
+  'timer.stopped': 'Timer gestopt',
+  'timer.entryDeleted': 'Tijdregistratie verwijderd',
   'timer.stoppedElsewhere': 'De timer is op een ander toestel gestopt.',
   'timer.stopFailed': 'Timer niet gestopt: {error}',
   'timer.pageGoneTitle': 'Pagina niet gevonden in Notion',

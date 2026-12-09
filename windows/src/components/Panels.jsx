@@ -136,6 +136,7 @@ import { mergeGuestLists } from "../lib/contacts.js";
 import { calendarAcct, calendarsByAccount } from "../lib/calendars.js";
 import { togglEditProblem } from "../lib/toggl.js";
 import { mergeClean, rangeProblem } from "../lib/formState.js";
+import { taskRevert } from "../lib/undoEdits.js";
 import {
     fieldsOf as whenFields,
     planChange,
@@ -737,6 +738,7 @@ function EventPanel({ calId, id, onClose }) {
                 cancel: true,
             });
             if (!ok || !(await respond(ev, response))) return;
+            useStore.getState().toast(t("rsvp.sent"));
             if (changed) await saveNow();
         });
     const kind = status
@@ -1332,9 +1334,21 @@ function TaskPanel({ taskKey, onClose }) {
         return run(async () => {
             if (!changed || whenPlan.kind === "invalid") return;
             const st = useStore.getState();
+            // "Ongedaan maken" puts every saved field back as it was (lib/undoEdits.js).
+            const undo = taskRevert(changes, {
+                title: saved.title,
+                notes: saved.notes,
+                status: saved.status,
+                deadline: deadlineTime
+                    ? deadlineValue(saved.dlDay, saved.dlDay ? saved.dlTime : "")
+                    : saved.dlDay || null,
+                props: changes.props
+                    ? changedProperties(propDefs, propValues, savedProps)
+                    : null,
+            });
             if (
                 Object.keys(changes).length &&
-                !(await updateTask(task, changes))
+                !(await updateTask(task, { ...changes, undo }))
             )
                 return;
             if (draft.leaveMeeting && meetingLink) st.unlinkMeeting(task.key);

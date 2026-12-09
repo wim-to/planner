@@ -170,9 +170,13 @@ export default {
   'rsvp.sendTitle': 'Inviare la risposta?',
   'rsvp.sendBody': 'Google invia un’email all’organizzatore con la tua risposta: «{answer}».',
   'rsvp.send': 'Invia',
+  'rsvp.sent': 'Risposta inviata',
 
+  'undo.eventSaved': 'Evento salvato',
+  'undo.taskSaved': 'Attività salvata',
+  'undo.entrySaved': 'Voce di tempo salvata',
   'undo.moved': 'Spostato',
-  'undo.deleted': 'Eliminato',
+  'undo.deleted': 'Evento eliminato',
   'undo.planned': 'Pianificato',
   'undo.unplanned': 'Tolto dalla pianificazione',
   'undo.status': 'Stato modificato',
@@ -660,6 +664,8 @@ export default {
   'onboarding.projectBody': 'Un progetto raggruppa fonti di attività e riceve un colore nel calendario.',
 
   'common.retry': 'Riprova',
+  'timer.stopped': 'Timer fermato',
+  'timer.entryDeleted': 'Voce di tempo eliminata',
   'timer.stoppedElsewhere': 'Il timer è stato fermato su un altro dispositivo.',
   'timer.stopFailed': 'Timer non fermato: {error}',
   'timer.pageGoneTitle': 'Pagina non trovata in Notion',

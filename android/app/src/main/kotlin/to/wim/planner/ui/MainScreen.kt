@@ -411,6 +411,8 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 is Notice.SlotAction -> n.undo
                 is Notice.EventDeleted -> n.undo
                 is Notice.TaskSaved -> n.undo
+                is Notice.EventSaved -> n.undo
+                is Notice.TimerSaved -> n.undo
                 is Notice.TaskCompleted -> n.undo
                 else -> null
             }
