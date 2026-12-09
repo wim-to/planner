@@ -48,6 +48,7 @@ test('a path can never leave the service base (the sign-in token goes nowhere el
   assert.equal(validate('contacts', { path: 'people:listDirectoryPeople' }).path, 'people:listDirectoryPeople');
   assert.equal(buildUrl('contacts', 'people:listDirectoryPeople', { pageSize: 5 }), 'https://people.googleapis.com/v1/people:listDirectoryPeople?pageSize=5');
   assert.throws(() => validate('google', { path: 'people:listDirectoryPeople' }), /Invalid path/);
+  assert.equal(buildUrl('contacts', 'people:batchGet', { resourceNames: ['people/c1', 'people/c2'], personFields: 'birthdays' }), 'https://people.googleapis.com/v1/people:batchGet?resourceNames=people%2Fc1&resourceNames=people%2Fc2&personFields=birthdays');
 });
 
 test('a refused path never reaches the network', async () => {
@@ -102,7 +103,7 @@ test('adds the token per service (ClickUp without Bearer, Notion with its versio
 });
 
 test('Google Contacts: only the three reads, never a change', () => {
-  for (const path of ['people/me/connections', 'people:listDirectoryPeople', 'otherContacts']) assert.equal(validate('contacts', { path }).path, path);
+  for (const path of ['people/me/connections', 'people:listDirectoryPeople', 'otherContacts', 'people:batchGet']) assert.equal(validate('contacts', { path }).path, path);
   assert.equal(validate('contacts', { path: 'otherContacts', acct: 'a1234567890' }).acct, 'a1234567890');
   assert.equal(validate('contacts', { path: 'otherContacts', acct: 'main' }).acct, 'main');
   assert.throws(() => validate('contacts', { path: 'people/c123' }), /Invalid path/);

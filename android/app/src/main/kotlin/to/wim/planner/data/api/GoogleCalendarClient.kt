@@ -5,6 +5,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import to.wim.planner.data.model.Attendee
+import to.wim.planner.data.model.Birthdays
 import to.wim.planner.data.model.CalEvent
 import to.wim.planner.data.model.CalendarInfo
 import to.wim.planner.data.model.Dates
@@ -380,6 +381,7 @@ class GoogleCalendarClient(private val caller: ServiceCaller, private val base: 
                 declineMessage = status?.declineMessage.orEmpty(),
                 place = status?.place?.takeIf { o.s("eventType") == StatusEvents.WORK_LOCATION },
                 placeLabel = status?.placeLabel.orEmpty(),
+                birthdayContact = Birthdays.contactOf(o),
             )
         }
 
