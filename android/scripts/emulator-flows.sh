@@ -344,15 +344,15 @@ check_text task-delete Verwijderen
 back
 # Taking the planning away from a Notion task sticks (issue #244): Planning, Verwijderen, Opslaan,
 # then the task opens again without a planning.
-check_tap unplan-open "Mail beantwoorden"
-check_text unplan-planned "11:00"
+check_tap unplan-open "Offerte uitwerken"
+check_text unplan-planned "10:00"
 check_tap unplan-picker Planning
 check_tap unplan-clear Verwijderen
 check_text unplan-cleared "Niet ingepland"
 check_tap unplan-save Opslaan
 check_text unplan-toast "staat terug in Taken"
 sleep 3
-check_tap unplan-reopen "Mail beantwoorden"
+check_tap unplan-reopen "Offerte uitwerken"
 check_text unplan-stays "Niet ingepland"
 back
 check_tap time Tijd --last
