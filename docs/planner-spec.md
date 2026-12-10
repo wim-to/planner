@@ -117,7 +117,9 @@ height, panel widths, the Google sign-in) is NOT in the synced document. Setting
                     extraProps: [ {propName: <property>, type: <Notion type>|null,
                                    required: bool, defaultValue: <text>|null} ], acct? },
      toggl: null | { workspaceId: <number>, workspaceName: <text>,
-                     scope: "workspace"|"client"|"project", id: <number>|null, name: <text>|null, acct? } } ],
+                     scope: "workspace"|"client"|"project", id: <number>|null, name: <text>|null, acct? },
+     notes?: null | { db: <meeting notes databaseId>, dbTitle, title: <title prop>,   // only written once set (2026-12-10)
+                      date: <date prop>|null, people: <people prop>|null, acct? } } ],
   groupByProject: false }
 ```
 **Time slot calendar per project** (Wim, 2026-12-08): each project chooses the Google calendar its
@@ -712,6 +714,21 @@ running entries as stopped (Toggl stops them itself).
   A change of only the project or colour never asks whether to tell the guests, and on an
   invitation that repeats the scope question offers only "Deze afspraak" and "Alle afspraken" (splitting the series
   would make a new event of your own).
+  **Meeting notes** (Wim, 2026-12-10, every app): a project can name a Notion database for its
+  meeting notes (`notes`, section 3; Instellingen → project → Vergaderverslagen; the date and
+  attendees fields are guessed and can be changed). An event of that project (not a slot, out of
+  office or working location; in a calendar you can write, also an invitation) shows a **Verslag**
+  section: **Verslag koppelen** lists the database's notes (the event's day first, then the
+  nearest days, with a search field) and **Nieuw verslag** makes a page with the event's title, its
+  date (date only for an all-day event, else start and end) and, in the attendees field, the guests
+  whose address is a person of the Notion workspace; the page's body links the event in Google
+  Calendar and lists the guests. A linked note shows its title (opens it in Notion) and a remove
+  button. The link is kept on your own copy of the Google event as
+  `extendedProperties.private.plannerNote` (the page id, `""` = none) and `plannerNoteTitle` (its
+  title when linked), so guests never see it, no one is told, every device reads the same link and
+  nothing is written into the note. Linking, unlinking and a new note each confirm with
+  "Ongedaan maken" (undo of a new note archives it and puts the old link back). Windows/web
+  `lib/meetingNotes.js`, Android `MeetingNotes`.
   **What is a slot** (2026-12-08): a timed event without guests, not a status event, in a
   calendar that is some project's time slot calendar, whose description has the
   `Tijdslot van de Planner` line or whose title is the name of a project keeping its slots in that

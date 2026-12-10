@@ -2,6 +2,7 @@
 // door (Electron main process or the web session); it adds the token of the account `acct`.
 
 import { AUTO_COLOR_PROP, PROJECT_PROP, styleOf } from './eventStyle.js';
+import { NOTE_PROP, NOTE_TITLE_PROP, noteOf } from './meetingNotes.js';
 import { isWholeDays, offsetISO, parseYMD, ymd } from './dates.js';
 import { joinLink } from './commands.js';
 import { CALENDAR_COLORS } from './settings.js';
@@ -107,6 +108,8 @@ export function fromGoogle(item, calId) {
     colorId: item.colorId || null,
     // Its Planner project and the colour Planner wrote for that project (lib/eventStyle.js).
     ...styleOf(item),
+    // Its linked meeting note (lib/meetingNotes.js).
+    ...noteOf(item),
     htmlLink: item.htmlLink || '',
     eventType: item.eventType || 'default',
     // A birthday's contact, for its age (lib/birthdays.js).
@@ -143,7 +146,10 @@ export function toGoogleRaw(ev) {
     status: ev.status,
     transparency: ev.transparency,
     colorId: ev.colorId || undefined,
-    extendedProperties: ev.projectId || ev.autoColor ? { private: { ...(ev.projectId ? { [PROJECT_PROP]: ev.projectId } : {}), ...(ev.autoColor ? { [AUTO_COLOR_PROP]: ev.autoColor } : {}) } } : undefined,
+    extendedProperties:
+      ev.projectId || ev.autoColor || ev.noteId
+        ? { private: { ...(ev.projectId ? { [PROJECT_PROP]: ev.projectId } : {}), ...(ev.autoColor ? { [AUTO_COLOR_PROP]: ev.autoColor } : {}), ...(ev.noteId ? { [NOTE_PROP]: ev.noteId, [NOTE_TITLE_PROP]: ev.noteTitle || '' } : {}) } }
+        : undefined,
     htmlLink: ev.htmlLink,
     eventType: ev.eventType,
     ...statusProps(ev.eventType, ev),

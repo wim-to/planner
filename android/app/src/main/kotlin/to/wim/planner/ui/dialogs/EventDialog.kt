@@ -139,6 +139,11 @@ import to.wim.planner.ui.components.ColorDot
 import to.wim.planner.ui.components.LocalTileColor
 import to.wim.planner.ui.components.Tile
 import to.wim.planner.ui.components.TileGroup
+import to.wim.planner.ui.components.AddRow
+import to.wim.planner.ui.components.SectionTitle
+import to.wim.planner.ui.theme.AppShapes
+import to.wim.planner.data.model.MeetingNotes
+import to.wim.planner.data.model.NoteChoice
 import to.wim.planner.ui.components.tile
 import to.wim.planner.ui.components.tileListItemColors
 import to.wim.planner.ui.components.ConfirmDialog
@@ -247,6 +252,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
     val slotTasks = rememberKept { mutableStateListOf<Task>().apply { existing?.let { addAll(model.state.membership.members[it.key].orEmpty()) } } }
     var picking by rememberSaveable { mutableStateOf(false) }
     var pickingMeeting by rememberSaveable { mutableStateOf(false) }
+    var pickingNote by rememberSaveable { mutableStateOf(false) }
     var guests by rememberSaveable(stateSaver = GuestListSaver) { mutableStateOf(existing?.let { Guests.of(it.attendees) }.orEmpty()) }
     var guestText by rememberSaveable { mutableStateOf("") }
     val contacts by vm.repo.contacts.collectAsState()
@@ -593,9 +599,26 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
                 }
                 }
             }
+            if (existing != null) {
+                // The meeting note of an event whose project has a notes database (MeetingNotes).
+                val live = model.data.events.firstOrNull { it.key == existing.key } ?: existing
+                val notes = MeetingNotes.ofProject(model.settings.projects, live.projectId)
+                if (MeetingNotes.canLink(canStyle, isSlot, StatusEvents.isStatus(live), notes)) {
+                    MeetingNoteSection(live, vm, onLink = { pickingNote = true })
+                }
+            }
         }
     }
 
+    if (pickingNote && existing != null) {
+        val live = model.data.events.firstOrNull { it.key == existing.key } ?: existing
+        NotePicker(
+            choices = { vm.repo.meetingNoteChoices(live, live.projectId) },
+            zone = zone,
+            onPick = { n -> pickingNote = false; vm.setMeetingNote(live, n.id to n.title) },
+            onDismiss = { pickingNote = false },
+        )
+    }
     if (pickingMeeting && existing != null) {
         val linked = model.state.membership.members[existing.key].orEmpty().map { it.id }.toSet()
         TaskPicker(
@@ -1176,6 +1199,74 @@ fun ScopeDialog(onPick: (SeriesScope) -> Unit, onDismiss: () -> Unit, following:
             }
         },
     )
+}
+
+/**
+ * The meeting note of an event (MeetingNotes; the PC's MeetingNoteSection): linked, its title
+ * (opens it in Notion) and a remove button; else Verslag koppelen and Nieuw verslag. Both write at
+ * once, on your own copy of the event.
+ */
+@Composable
+private fun MeetingNoteSection(e: CalEvent, vm: PlannerViewModel, onLink: () -> Unit) {
+    val context = LocalContext.current
+    var busy by remember { mutableStateOf(false) }
+    val untitled = stringResource(R.string.no_title)
+    val eventLabel = stringResource(R.string.note_event_link)
+    val guestsLabel = stringResource(R.string.note_guests)
+    val noteId = e.noteId
+    if (noteId != null) {
+        SectionTitle(stringResource(R.string.note_title))
+        TileGroup {
+            ListItem(
+                headlineContent = { Text(e.noteTitle?.ifEmpty { null } ?: untitled, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                leadingContent = { Icon(Icons.AutoMirrored.Outlined.Notes, null) },
+                trailingContent = {
+                    IconButton(enabled = !busy, onClick = { busy = true; vm.setMeetingNote(e, null) { busy = false } }) {
+                        Icon(Icons.Rounded.Close, stringResource(R.string.note_unlink))
+                    }
+                },
+                colors = tileListItemColors(),
+                modifier = Modifier.fillMaxWidth().clip(AppShapes.Tile).clickable(role = Role.Button) { context.openWeb(MeetingNotes.url(noteId)) },
+            )
+        }
+    } else {
+        LinkedSection(stringResource(R.string.note_title), stringResource(R.string.note_link), onAdd = { if (!busy) onLink() }) {
+            AddRow(stringResource(R.string.note_new)) {
+                if (!busy) {
+                    busy = true
+                    vm.createMeetingNote(e, untitled, eventLabel, guestsLabel) { busy = false }
+                }
+            }
+        }
+    }
+}
+
+/** Choose a meeting note from the project's database: that day first, by title with a search field. */
+@Composable
+private fun NotePicker(choices: suspend () -> List<NoteChoice>, zone: java.time.ZoneId, onPick: (NoteChoice) -> Unit, onDismiss: () -> Unit) {
+    var query by rememberSaveable { mutableStateOf("") }
+    var all by remember { mutableStateOf<List<NoteChoice>?>(null) }
+    LaunchedEffect(Unit) { all = runCatching { choices() }.getOrDefault(emptyList()) }
+    InputSheet(title = stringResource(R.string.note_link), onDismiss = onDismiss) {
+        SheetRow(Icons.Rounded.Search) { PlainField(query, { query = it }, stringResource(R.string.search), Modifier.weight(1f)) }
+        val loaded = all
+        val list = remember(loaded, query) { loaded.orEmpty().filter { query.isBlank() || it.title.contains(query, ignoreCase = true) } }
+        when {
+            loaded == null -> Text(stringResource(R.string.loading), Modifier.padding(top = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            list.isEmpty() -> Text(stringResource(if (query.isBlank()) R.string.note_none else R.string.search_no_results), Modifier.padding(top = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        val untitled = stringResource(R.string.no_title)
+        LazyColumn(Modifier.heightIn(max = 360.dp)) {
+            items(list, key = { it.id }) { n ->
+                ListItem(
+                    headlineContent = { Text(n.title.ifEmpty { untitled }, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                    supportingContent = n.date?.let { d -> { Text(Format.dayMedium(Dates.dayOf(d, zone))) } },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    modifier = Modifier.selectable(false, onClick = { onPick(n) }, role = Role.Button),
+                )
+            }
+        }
+    }
 }
 
 /** Choose a task (for a slot or an event), by title; each with its project and planning, as in Taken. */

@@ -77,6 +77,8 @@ import to.wim.planner.data.model.SettingsCodec
 import to.wim.planner.data.model.TaskSource
 import to.wim.planner.data.model.TaskDates
 import to.wim.planner.data.model.TimeConfig
+import to.wim.planner.data.model.MeetingNotes
+import to.wim.planner.data.model.NotesConfig
 import to.wim.planner.data.model.TogglClientRef
 import to.wim.planner.data.model.TogglConfig
 import to.wim.planner.data.model.TogglProject
@@ -140,6 +142,9 @@ fun ProjectEditor(
     var addClickUp by rememberSaveable { mutableStateOf(false) }
     var addGoogleTasks by rememberSaveable { mutableStateOf(false) }
     var pickTimeDb by rememberSaveable { mutableStateOf(false) }
+    // The meeting notes database (MeetingNotes, Wim 2026-12-10).
+    var notes by rememberKept { mutableStateOf(project.notes) }
+    var pickNotesDb by rememberSaveable { mutableStateOf(false) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     var notTimeDb by rememberSaveable { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -155,9 +160,9 @@ fun ProjectEditor(
         title = stringResource(if (isNew) R.string.project_new else R.string.project_edit),
         confirm = stringResource(R.string.action_save),
         confirmEnabled = name.isNotBlank(),
-        dirty = name != project.name || color != project.color || sources.toList() != project.sources || tracking.time != project.time || tracking.toggl != project.toggl || slotCal != project.slotCal || slotFree != project.slotFree,
+        dirty = name != project.name || color != project.color || sources.toList() != project.sources || tracking.time != project.time || tracking.toggl != project.toggl || slotCal != project.slotCal || slotFree != project.slotFree || notes != project.notes,
         onDismiss = onDismiss,
-        onConfirm = { onSave(project.copy(name = name.trim(), color = color, sources = sources.toList(), time = tracking.time, toggl = tracking.toggl, slotCal = slotCal, slotFree = slotFree)) },
+        onConfirm = { onSave(project.copy(name = name.trim(), color = color, sources = sources.toList(), time = tracking.time, toggl = tracking.toggl, slotCal = slotCal, slotFree = slotFree, notes = notes)) },
         onDelete = if (!isNew) ({ confirmDelete = true }) else null,
     ) {
         TileGroup {
@@ -219,6 +224,27 @@ fun ProjectEditor(
             }
         }
         notTimeDb?.let { Text(stringResource(R.string.time_not_time_db, it), Modifier.padding(horizontal = 32.dp, vertical = 4.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+
+        // An event of this project links a note from this database or makes a new one.
+        SectionTitle(stringResource(R.string.notes_title))
+        val n = notes
+        if (n != null) {
+            NotesConfigEditor(n, vm, notionConnected, onChange = { notes = it }, onPickDb = { pickNotesDb = true }, onRemove = { notes = null })
+        } else {
+            FlowRow(Modifier.padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                AddButton(stringResource(R.string.notes_choose), enabled = notionConnected) { pickNotesDb = true }
+            }
+        }
+    }
+    if (pickNotesDb) {
+        DatabasePicker(vm, onPick = { db, acct ->
+            pickNotesDb = false
+            // The date and attendees fields are guessed from the database; each can be changed below.
+            scope.launch {
+                val sc = runCatching { vm.repo.schema(db.id, acct) }.getOrNull()
+                notes = if (sc != null) MeetingNotes.detect(db.id, db.title, sc, stored(acct)) else NotesConfig(db = db.id, dbTitle = db.title, acct = stored(acct))
+            }
+        }, onDismiss = { pickNotesDb = false })
     }
 
     if (pickColor) ColorPicker(color, onPick = { c -> c?.let { color = it }; pickColor = false }, onDismiss = { pickColor = false }, allowDefault = false)
@@ -586,6 +612,48 @@ private fun NotionSchema.timeProps() = props.map { TimeFields.Prop(it.name, it.t
  * drop-down, pre-filled from what was guessed and changeable at any time; then rounding and
  * "description required".
  */
+/** The project's meeting notes database: its date and attendees fields, guessed and changeable (the PC's MeetingNotes card). */
+@Composable
+private fun NotesConfigEditor(n: NotesConfig, vm: PlannerViewModel, notionConnected: Boolean, onChange: (NotesConfig) -> Unit, onPickDb: () -> Unit, onRemove: () -> Unit) {
+    var schema by remember(n.db) { mutableStateOf<NotionSchema?>(null) }
+    var failed by remember(n.db) { mutableStateOf(false) }
+    var attempt by remember { mutableIntStateOf(0) }
+    LaunchedEffect(n.db, attempt) {
+        failed = false
+        schema = runCatching { vm.repo.schema(n.db, n.acct) }.getOrNull()
+        failed = schema == null
+    }
+    SourceCard(
+        Place.NOTION,
+        n.dbTitle.ifEmpty { n.db },
+        null,
+        actions = {
+            IconButton(onClick = onPickDb, enabled = notionConnected) { Icon(Icons.Outlined.SwapHoriz, stringResource(R.string.notes_other)) }
+            IconButton(onClick = onRemove) { Icon(Icons.Outlined.Delete, stringResource(R.string.notes_off)) }
+        },
+    ) {
+        val sc = schema
+        when {
+            failed -> LoadFailed(stringResource(R.string.schema_failed), onRetry = { attempt++ }, modifier = Modifier.padding(start = 12.dp, end = 4.dp))
+            sc == null -> Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            else -> {
+                val none = stringResource(R.string.none)
+                @Composable
+                fun field(label: Int, value: String?, type: String, set: (String?) -> Unit) = ChoiceField(
+                    label = stringResource(label),
+                    value = value ?: none,
+                    options = listOf("") + (listOfNotNull(value) + sc.props.filter { it.type == type }.map { it.name }).distinct(),
+                    optionLabel = { it.ifEmpty { none } },
+                    onChoose = { set(it.ifEmpty { null }) },
+                    contentPadding = CardField,
+                )
+                field(R.string.time_date_prop, n.date, "date") { onChange(n.copy(date = it, title = sc.titleProp)) }
+                field(R.string.notes_people, n.people, "people") { onChange(n.copy(people = it, title = sc.titleProp)) }
+            }
+        }
+    }
+}
+
 @Composable
 private fun TimeConfigEditor(t: TimeConfig, vm: PlannerViewModel, notionConnected: Boolean, onChange: (TimeConfig) -> Unit, onPickDb: () -> Unit, onRemove: () -> Unit) {
     var schema by remember(t.db) { mutableStateOf<NotionSchema?>(null) }

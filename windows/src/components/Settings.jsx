@@ -36,6 +36,7 @@ import { BIRTHDAY_DAYS, BIRTHDAY_MAX, calNotifyOn, LEADS, LONG_RUNNING, nextBirt
 import { calendarsShown, connectedServices, notifyParts, projectNames } from '../lib/settingsOverview.js';
 import { EVENT_COLORS, FREQUENCIES, needsReauth, newJob, newSource, normalizeCalsync, tagForDestination } from '../lib/calsync.js';
 import { detectTimeConfig, timeFieldOptions, withStatus } from '../lib/timeTracking.js';
+import { detectNotesConfig, notesFieldOptions } from '../lib/meetingNotes.js';
 import { MAX_EXTRA_PROPS, coerceInputValue, defaultString, extraPropChoices } from '../lib/extraFields.js';
 import { ExtraInput } from './ExtraFields.jsx';
 import { dateProps } from '../lib/notion.js';
@@ -776,6 +777,8 @@ export function ProjectEditor({ project: p, onDeleted, compact = false }) {
         <>
           <h3>{t('settings.timeTracking')}</h3>
           <TimeTracking project={p} onChanged={loadTime} />
+          <h3>{t('notes.title')}</h3>
+          <MeetingNotes project={p} />
           <div>
             <button type="button" className="btn small danger" onClick={remove}>
               <Delete16Regular /> {t('settings.deleteProject')}
@@ -1225,6 +1228,93 @@ function TimeTracking({ project: p, onChanged }) {
         </Field>
       </div>
       {picker && <NotionPicker title={t('settings.chooseTimeDb')} onClose={() => setPicker(false)} onPick={pick} />}
+    </SourceCard>
+  );
+}
+
+/**
+ * The project's meeting notes database (lib/meetingNotes.js, Wim 2026-12-10): an event of the
+ * project links a note from it or makes a new one. The date and attendees fields are guessed and
+ * can be changed.
+ */
+function MeetingNotes({ project: p }) {
+  const t = useT();
+  const notion = useStore((s) => s.accounts.notion.connected);
+  const schemaFor = useStore((s) => s.schemaFor);
+  const [picker, setPicker] = useState(false);
+  const [schema, setSchema] = useState(null);
+  const c = p.notes || null;
+  const db = c ? c.db : null;
+  const acct = c ? acctOf(c) : '0';
+  useEffect(() => {
+    if (!db) return undefined;
+    let live = true;
+    schemaFor(db, false, acct).then(
+      (x) => live && setSchema(x),
+      () => live && setSchema({ props: [] }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [db, acct, schemaFor]);
+  const pick = async (picked) => {
+    setPicker(false);
+    try {
+      const sc = await useStore.getState().notionSchema(picked.id, picked.acct);
+      updateProject(p.id, (x) => ({ ...x, notes: { db: picked.id, dbTitle: picked.title, ...detectNotesConfig(sc), ...(picked.acct ? { acct: picked.acct } : {}) } }));
+    } catch (e) {
+      useStore.getState().toast(t('toast.saveFailed', { error: e.message || String(e) }), 'error');
+    }
+  };
+  const set = (patch) => updateProject(p.id, (x) => ({ ...x, notes: { ...x.notes, ...patch } }));
+  const dialog = picker && <NotionPicker title={t('notes.choose')} onClose={() => setPicker(false)} onPick={pick} />;
+  if (!c) {
+    return (
+      <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+        <button type="button" className="btn small" disabled={!notion} onClick={() => setPicker(true)}>
+          <PlaceIcon place="notion" />
+          {t('notes.choose')}
+        </button>
+        {dialog}
+      </div>
+    );
+  }
+  const o = notesFieldOptions(schema);
+  const opts = (list, value) => [['', t('settings.none')], ...[...new Set([...(value ? [value] : []), ...list])].map((n) => [n, n])];
+  return (
+    <SourceCard
+      place="notion"
+      title={c.dbTitle || t('service.notion')}
+      actions={
+        <>
+          <IconButton label={t('notes.other')} disabled={!notion} onClick={() => setPicker(true)}>
+            <ArrowSwap16Regular />
+          </IconButton>
+          <IconButton
+            label={t('notes.off')}
+            onClick={async () => {
+              const ok = await useStore.getState().ask({ title: t('notes.offTitle', { name: p.name }), body: t('notes.offBody'), options: [{ value: true, label: t('settings.timeOffConfirm'), danger: true }], cancel: true });
+              if (ok) updateProject(p.id, (x) => ({ ...x, notes: null }));
+            }}
+          >
+            <Delete16Regular />
+          </IconButton>
+        </>
+      }
+    >
+      {!schema ? (
+        <p className="muted small" style={{ margin: 0 }}>{t('common.loading')}</p>
+      ) : (
+        <div className="grid2">
+          <Field label={t('settings.timeDateProp')}>
+            <Select value={c.date || ''} onChange={(v) => set({ date: v || null })} options={opts(o.date, c.date)} />
+          </Field>
+          <Field label={t('notes.people')}>
+            <Select value={c.people || ''} onChange={(v) => set({ people: v || null })} options={opts(o.people, c.people)} />
+          </Field>
+        </div>
+      )}
+      {dialog}
     </SourceCard>
   );
 }

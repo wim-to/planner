@@ -280,6 +280,9 @@ async function walk() {
   await step(flow, 'Sources need an account', 'Under the greyed-out buttons: "Nog niet verbonden: Notion, ClickUp, Google."', async () => {
     await waitText('Nog niet verbonden: Notion, ClickUp, Google.');
   });
+  await step(flow, 'Meeting notes per project', 'Under the time tracking: the heading "Vergaderverslagen" with the button "Database voor verslagen kiezen" (greyed out without Notion)', async () => {
+    await waitFor('the meeting notes button', () => evaluate("[...document.querySelectorAll('#s-projects .sub h3')].some((h) => h.innerText.trim() === 'Vergaderverslagen') && [...document.querySelectorAll('#s-projects .sub button')].some((b) => b.innerText.trim() === 'Database voor verslagen kiezen' && b.disabled)"));
+  });
   await step(flow, 'Toggl for time tracking', 'One way to add a Toggl account: the button "Toggl-account toevoegen", no second key box', async () => {
     await click('Toggl Track');
     await waitFor('the button "Toggl-account toevoegen"', () => evaluate("[...document.querySelectorAll('#s-projects .sub button')].some((b) => b.innerText.trim() === 'Toggl-account toevoegen')"));

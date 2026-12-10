@@ -743,4 +743,20 @@
     <string name="icon_car">Voiture</string>
     <string name="icon_luggage">Voyage</string>
     <string name="icon_event">Agenda</string>
+    <!-- Meeting notes (2026-12-10). -->
+    <string name="notes_title">Comptes rendus</string>
+    <string name="notes_choose">Choisir une base pour les comptes rendus</string>
+    <string name="notes_other">Autre base</string>
+    <string name="notes_off">Désactiver les comptes rendus</string>
+    <string name="notes_people">Participants</string>
+    <string name="note_title">Compte rendu</string>
+    <string name="note_link">Lier un compte rendu</string>
+    <string name="note_new">Nouveau compte rendu</string>
+    <string name="note_unlink">Délier le compte rendu</string>
+    <string name="note_linked">Compte rendu lié</string>
+    <string name="note_unlinked">Compte rendu délié</string>
+    <string name="note_created">Compte rendu créé</string>
+    <string name="note_event_link">Événement dans Google Agenda</string>
+    <string name="note_guests">Participants</string>
+    <string name="note_none">Aucun compte rendu dans cette base</string>
 </resources>
