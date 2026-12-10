@@ -908,7 +908,11 @@ running entries as stopped (Toggl stops them itself).
   liggen." shows under the fields and the save button stays off. An event over more than one day
   has an "Einddatum" field. A save or stop button does nothing on a second click while the first
   is still busy. A required extra field is marked "* verplicht" and shows "Vul dit veld in." once
-  it was left empty, or after a try to stop. Removing a task source, removing an extra field and
+  it was left empty, or after a try to stop. When Notion can't be reached, the extra fields come
+  from the time database's schema read last (as the Stop check does), so a required field can
+  always be filled in; with no schema at all the form says "De velden van dit project konden niet
+  geladen worden. Controleer je verbinding en probeer opnieuw." instead of the line about renamed
+  fields (2026-12-10, both platforms). Removing a task source, removing an extra field and
   switching a project's time tracking off ask first (yes/no). The text typed in "+" stays when
   another kind is chosen. Closing a form with changes asks "Wijzigingen weggooien?" (Weggooien /
   Verder bewerken) on every platform (PC and website since 2026-12-09: the panel's cross, Escape or

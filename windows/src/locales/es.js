@@ -721,6 +721,7 @@ export default {
   'extra.noneAvailable': 'Esta base de datos no tiene otras propiedades que Planner pueda rellenar.',
   'extra.choose': 'Elegir…',
   'extra.missing': 'Algunos campos de este proyecto no se pueden mostrar: se cambiaron de nombre o se eliminaron en Notion, o apuntan a una base de datos que no se comparte con Planner.',
+  'extra.unavailable': 'No se pudieron cargar los campos de este proyecto. Comprueba tu conexión y vuelve a intentarlo.',
   'extra.optionsFailed': 'No se pudieron cargar las opciones de algunos campos.',
   'common.refresh': 'Actualizar',
   'time.runningList': 'Temporizadores en marcha',

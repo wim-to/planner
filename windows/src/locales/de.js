@@ -721,6 +721,7 @@ export default {
   'extra.noneAvailable': 'Diese Datenbank hat keine weiteren Eigenschaften, die Planner ausfüllen kann.',
   'extra.choose': 'Wählen…',
   'extra.missing': 'Einige Felder dieses Projekts können nicht angezeigt werden: Sie wurden in Notion umbenannt oder gelöscht, oder sie verweisen auf eine Datenbank, die nicht mit Planner geteilt ist.',
+  'extra.unavailable': 'Die Felder dieses Projekts konnten nicht geladen werden. Prüfe deine Verbindung und versuche es erneut.',
   'extra.optionsFailed': 'Die Auswahlmöglichkeiten einiger Felder konnten nicht geladen werden.',
   'common.refresh': 'Aktualisieren',
   'time.runningList': 'Laufende Timer',

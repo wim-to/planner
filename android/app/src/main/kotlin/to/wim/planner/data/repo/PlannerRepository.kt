@@ -2425,7 +2425,8 @@ class PlannerRepository(
     suspend fun extraInfo(cfg: TimeConfig): ExtraInfo {
         if (cfg.extraProps.isEmpty()) return ExtraInfo(emptyList(), 0)
         val client = notionOf(cfg)
-        val sc = runCatching { client.schema(cfg.db) }.getOrNull() ?: return ExtraInfo(emptyList(), cfg.extraProps.size, failed = true)
+        val sc = extraSchema(_state.value.data.schemas[NotionClient.dashless(cfg.db)]) { client.schema(cfg.db) }
+            ?: return ExtraInfo(emptyList(), cfg.extraProps.size, failed = true)
         val (defs, missing) = ExtraFields.defs(cfg.extraProps, timeProps(sc))
         var optionsFailed = false
         val full = defs.map { d ->
@@ -3061,6 +3062,14 @@ class PlannerRepository(
     }
 
     companion object {
+        /**
+         * The time database's schema for the extra fields: a fresh one (new options, a field just added),
+         * else the one read last, so the fields still show offline, as they do at Stop and on Windows.
+         * Null: neither, the form says the fields could not be loaded.
+         */
+        internal suspend fun extraSchema(cached: NotionSchema?, load: suspend () -> NotionSchema): NotionSchema? =
+            runCatching { load() }.getOrNull() ?: cached
+
         /**
          * [d] with its all-day events placed in [to] (from the zone they were placed in), stamped
          * with [to]. A copy without a zone (from before) is taken as placed in [to].
