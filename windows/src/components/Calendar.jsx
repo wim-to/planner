@@ -58,6 +58,7 @@ import {
     compactOn,
     entryRank,
     iconsShown,
+    iconSlots,
     labelGroups,
     pastDay,
     typeOn,
@@ -248,20 +249,23 @@ function placeIcon(ev) {
     return <Home16Regular style={style} aria-hidden="true" />;
 }
 
+/** Every kind icon 14 px: Fluent draws an icon at its own size (16 or 20) whatever its font size. */
+const KIND_ICON = { fontSize: 14, width: 14, height: 14, flex: "none" };
+
 function kindIcon(kind) {
     if (kind === "slot")
         return (
-            <TaskListLtr20Regular style={{ fontSize: 14 }} aria-hidden="true" />
+            <TaskListLtr20Regular style={KIND_ICON} aria-hidden="true" />
         );
     if (kind === "meeting")
-        return <People16Regular style={{ fontSize: 14 }} aria-hidden="true" />;
+        return <People16Regular style={KIND_ICON} aria-hidden="true" />;
     if (kind === "away")
-        return <Airplane16Regular style={{ fontSize: 14 }} aria-hidden="true" />;
+        return <Airplane16Regular style={KIND_ICON} aria-hidden="true" />;
     if (kind === "focus")
         return (
-            <Headphones16Regular style={{ fontSize: 14 }} aria-hidden="true" />
+            <Headphones16Regular style={KIND_ICON} aria-hidden="true" />
         );
-    return <CalendarLtr16Regular style={{ fontSize: 14 }} aria-hidden="true" />;
+    return <CalendarLtr16Regular style={KIND_ICON} aria-hidden="true" />;
 }
 
 function useHourHeight(scroller, hours) {
@@ -512,13 +516,37 @@ export function DayLine({ labels, onOpenDay, past = false, max = Infinity, class
     const openPanel = useStore((s) => s.openPanel);
     const calColor = useStore((s) => s.calColor);
     const settings = useStore((s) => s.settings);
+    // Where only icons show, the line never wraps (as on Android): as many as fit its width, then
+    // "+n". Its width and gap come from the page, so every place (week head, month cell) is covered.
+    const lineRef = useRef(null);
+    const [room, setRoom] = useState(null);
+    const count = labels ? labels.length : 0;
+    useLayoutEffect(() => {
+        const el = lineRef.current;
+        if (!el) return undefined;
+        const measure = () => {
+            const names = el.querySelector(".dl-names");
+            const iconsOnly = !!names && getComputedStyle(names).display === "none";
+            const gap = parseFloat(getComputedStyle(el).columnGap) || 0;
+            const next = iconsOnly ? { width: el.clientWidth, gap } : null;
+            setRoom((r) =>
+                (r && next && r.width === next.width && r.gap === next.gap) || (!r && !next) ? r : next,
+            );
+        };
+        measure();
+        const ro = new ResizeObserver(measure);
+        ro.observe(el);
+        return () => ro.disconnect();
+    }, [count]);
     if (!labels || !labels.length) return null;
     const open = (ev) =>
         openPanel({ type: "event", calId: ev.calId, id: ev.id });
     const groups = labelGroups(labels, entryRank(settings));
-    const { shown, rest } = iconsShown(groups.length, max);
+    const { shown, rest } = room
+        ? iconSlots(room.width, groups.length, max, { icon: 14, gap: room.gap, more: 16 })
+        : iconsShown(groups.length, max);
     return (
-        <div className={`day-line ${past ? "past" : ""} ${className}`}>
+        <div ref={lineRef} className={`day-line ${past ? "past" : ""} ${className}`}>
             {groups.slice(0, shown).map((g) => {
                 const names = g.items.map((l) => eventTitle(l.event, t));
                 return (

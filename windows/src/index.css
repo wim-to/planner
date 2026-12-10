@@ -610,6 +610,7 @@ textarea.input {
     min-width: 0;
     min-height: 0;
     background: var(--surface);
+    container: calwrap / inline-size;
 }
 .sidebar {
     width: 340px;
@@ -947,6 +948,8 @@ body.dragging-task .allday .cell {
    an icon and a name in the secondary text colour, at the date instead of in the all-day row. */
 .day-head {
     flex-wrap: wrap;
+    /* Every column's date and line start at the top, also when a neighbour has more lines. */
+    align-content: flex-start;
 }
 .day-line {
     display: flex;
@@ -1002,6 +1005,11 @@ body.dragging-task .allday .cell {
     gap: 1px;
     flex: none;
 }
+/* Every icon on the line exactly the same size (as on Android: 14 dp), whatever size it was drawn at. */
+.day-line .dl-icon svg {
+    width: 14px;
+    height: 14px;
+}
 .day-line .dl-name {
     display: block;
     min-width: 0;
@@ -1031,6 +1039,8 @@ body.dragging-task .allday .cell {
     }
     .day-head .day-line {
         justify-content: center;
+        flex-wrap: nowrap;
+        overflow: hidden;
         gap: 2px 6px;
     }
 }
@@ -1409,6 +1419,16 @@ select.view-sel {
     flex: none;
 }
 @media (max-width: 1499px) {
+    .view-seg {
+        display: none;
+    }
+    .view-sel {
+        display: block;
+    }
+}
+/* The calendar is narrower than the window while a panel or the task list is open: the view list
+   then takes the buttons' place too, so the toolbar never runs off its right edge (Wim, 2026-12-10). */
+@container calwrap (max-width: 1099px) {
     .view-seg {
         display: none;
     }
@@ -2996,6 +3016,11 @@ kbd {
 .panel.in-sidebar {
     width: 340px;
     box-shadow: none;
+}
+/* A wider panel (an event, a task) takes the sidebar's place and widens it to its own width, so the
+   calendar beside it gets narrower instead of running under the panel (Wim, 2026-12-10). */
+body:has(.panel:not(.in-sidebar)) .sidebar {
+    width: 420px;
 }
 :root.mica .panel {
     right: 8px;
