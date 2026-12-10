@@ -50,4 +50,15 @@ class UndoEditsTest {
         val entry = TimeEntry("t:1", "p", "Werk", start = 10, end = 20, togglProjectId = 7, togglTaskId = 8, billable = true)
         assertEquals(TogglEdit("Werk", 7, 10, 20, 8, true), UndoEdits.togglEdit(entry))
     }
+
+    @Test fun putsTheRemindersBackOwnOrDefault() {
+        val draft = EventDraft("Overleg", 1_000, 2_000, false, reminders = EventReminders.Choice(null))
+        val own = e.copy(reminders = listOf(30))
+        assertEquals(EventReminders.Choice(listOf(30)), UndoEdits.eventDraft(own, draft)!!.reminders)
+        assertEquals(EventReminders.Choice(null), UndoEdits.eventDraft(e, draft.copy(reminders = EventReminders.Choice(listOf(10))))!!.reminders)
+        assertNull(UndoEdits.eventDraft(e, EventDraft("Overleg", 1_000, 2_000, false))!!.reminders)
+        // Writing the defaults back is useDefault.
+        val fields = to.wim.planner.data.api.GoogleCalendarClient.changedFields(e.copy(reminders = listOf(10)), UndoEdits.eventDraft(e, draft.copy(reminders = EventReminders.Choice(listOf(10))))!!, zone)
+        assertEquals(kotlinx.serialization.json.JsonObject(mapOf("useDefault" to kotlinx.serialization.json.JsonPrimitive(true))), fields["reminders"])
+    }
 }

@@ -761,4 +761,43 @@
     <string name="note_event_link">Événement dans Google Agenda</string>
     <string name="note_guests">Participants</string>
     <string name="note_none">Aucun compte rendu dans cette base</string>
+    <!-- An event's location opens in Google Maps; its own reminders (EventReminderRows.kt). -->
+    <string name="open_maps">Ouvrir dans Google Maps</string>
+    <string name="reminder_add">Ajouter un rappel</string>
+    <string name="reminder_remove">Supprimer le rappel</string>
+    <string name="reminder_none">Aucun rappel</string>
+    <string name="reminder_default_hint">Par défaut de l’agenda</string>
+    <string name="reminder_use_default">Utiliser la valeur par défaut</string>
+    <string name="reminder_at_start">Au début</string>
+    <string name="reminder_on_day">Le jour même à %1$s</string>
+    <plurals name="reminder_minutes">
+        <item quantity="one">%1$d minute avant</item>
+        <item quantity="many">%1$d minutes avant</item>
+        <item quantity="other">%1$d minutes avant</item>
+    </plurals>
+    <plurals name="reminder_hours">
+        <item quantity="one">%1$d heure avant</item>
+        <item quantity="many">%1$d heures avant</item>
+        <item quantity="other">%1$d heures avant</item>
+    </plurals>
+    <plurals name="reminder_days">
+        <item quantity="one">%1$d jour avant</item>
+        <item quantity="many">%1$d jours avant</item>
+        <item quantity="other">%1$d jours avant</item>
+    </plurals>
+    <plurals name="reminder_weeks">
+        <item quantity="one">%1$d semaine avant</item>
+        <item quantity="many">%1$d semaines avant</item>
+        <item quantity="other">%1$d semaines avant</item>
+    </plurals>
+    <plurals name="reminder_days_at">
+        <item quantity="one">%1$d jour avant à %2$s</item>
+        <item quantity="many">%1$d jours avant à %2$s</item>
+        <item quantity="other">%1$d jours avant à %2$s</item>
+    </plurals>
+    <plurals name="reminder_weeks_at">
+        <item quantity="one">%1$d semaine avant à %2$s</item>
+        <item quantity="many">%1$d semaines avant à %2$s</item>
+        <item quantity="other">%1$d semaines avant à %2$s</item>
+    </plurals>
 </resources>

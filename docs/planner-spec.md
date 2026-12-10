@@ -788,6 +788,21 @@ running entries as stopped (Toggl stops them itself).
 - **Side panel** (Windows/web; on Windows' Mica a rounded card inside the content frame, and Taken's filter on the Kalender tab exactly on top of the tasks sidebar it belongs to, Wim 2026-12-04) or full screen (Android) for an event (Afspraak: title, time, calendar, free/busy; Tijdslot:
   project + ordered tasks; Tijd: time entry edit; Taak: Wanneer first, then status, people, other
   simple props, relations by the related pages' titles, then Tijd).
+- **An event's own reminders** (Wim, 2026-12-10, "zoals in Google agenda"; PC, web and phone alike;
+  not on the watch). The Afspraak form (new and existing) has **Herinneringen** after Locatie:
+  while the event follows its calendar, the calendar's default popup reminders with "Standaard van
+  de agenda"; one row per reminder with a remove button, then "Herinnering toevoegen" (a menu of what
+  isn't there yet: Bij aanvang, 5, 10, 15, 30 minuten, 1, 2 uur, 1, 2 dagen, 1 week van tevoren; for
+  a whole day 1 dag, 2 dagen, 1 week van tevoren om 09:00) and "Standaard gebruiken" once the list is
+  its own; "Geen herinneringen" when empty. Adding or removing one makes the list the event's own.
+  Written to Google as `reminders` (`useDefault: true`, or `useDefault: false` with `overrides`
+  `{method: "popup", minutes}`), so Google Calendar and every device follow it; e-mail reminders
+  Google has on the event stay as they are, together at most 5 (Google's limit). In a calendar you
+  can write, also on an invitation (reminders are your own; the guests are never told, as the
+  project and colour), never on a time slot, out of office, focus time, a working location, a
+  birthday or a phone calendar. Saved with Opslaan, with "Ongedaan maken" as every save (4.4).
+  Planner's own notifications follow the new list (Meldingen, below). Rules: `lib/eventReminders.js`,
+  Android `EventReminders`.
 - **Choices in the task panel** (Wim, 2026-12-05, every platform): select, status, multi-select and
   people are dropdowns: the property's name above its value (the chosen values joined with ", ", or
   "Geen") with a dropdown arrow; a multi-select or people menu has a check box per option and stays
@@ -1203,7 +1218,11 @@ running entries as stopped (Toggl stops them itself).
     ask; a tap writes "Name, address" as Google Calendar shows a place; free text stays possible;
     asked through the Planner server's `/places/` with one session per typing session, nothing
     stored; without the server's key there are no suggestions and the field is plain text; same
-    field on new and existing events, on Windows and the website too), Beschrijving
+    field on new and existing events, on Windows and the website too; a map button beside a filled-in
+    place, also on an event you can't change, opens it in Google Maps: a search for its text, the
+    Google Maps app when installed, or the address itself when the place is a `https://` link;
+    Wim, 2026-12-10; `lib/maps.js` placeUrl, Android `QuickActions.placeUrl`), Herinneringen (below),
+    Beschrijving
     toevoegen, Gasten toevoegen (your own events; while typing it suggests the guests of the loaded
     events and, read through the People API, your Google contacts, "other contacts" and your
     Workspace directory of every Google account, kept in memory only and loaded again after half an
@@ -1316,7 +1335,8 @@ running entries as stopped (Toggl stops them itself).
 - **Wear OS watch app** (Wim, 2026-12-06: mockups approved, "Ziet er goed uit"): Kalender, Taken
   and Tijd as three swiped pages; a task's detail with Voltooien and Starten; an appointment's or
   slot's detail, read only, with what the phone's event screen shows (Wim, 2026-12-09): its project,
-  day and time, calendar (colour dot and name), Beschikbaar when it shows as free, place, video
+  day and time, calendar (colour dot and name), Beschikbaar when it shows as free, place (a tap opens
+  it in Google Maps on the watch when the watch has a maps app, else plain text; Wim, 2026-12-10), video
   call, your answer to an invitation, the description (at most 300 characters), the guests (the
   first 8 and "+n") and the tasks in it, with Starten when it has a project with a Notion time
   database (Wim, 2026-12-10, "Timer from an event"); the timer with a ring for the planned time and Stoppen; Timer starten (today's and

@@ -25,6 +25,7 @@ object UndoEdits {
             style = draft.style?.let { EventStyle.Choice(e.projectId, EventStyle.ownColor(e)) },
             statusType = e.eventType.takeIf { status && draft.statusType != null },
             status = StatusEvents.Settings(e.autoDecline, e.declineMessage, e.place ?: StatusEvents.HOME, e.placeLabel),
+            reminders = draft.reminders?.let { EventReminders.Choice(e.reminders) },
         )
     }
 

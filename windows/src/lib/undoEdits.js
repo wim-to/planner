@@ -5,6 +5,7 @@
 
 import { guestsChanged, guestsOf } from './guests.js';
 import { ownColor } from './eventStyle.js';
+import { ownMinutes } from './eventReminders.js';
 
 const TIME_KEYS = ['start', 'end', 'allDay'];
 
@@ -19,6 +20,7 @@ export function eventRevert(ev, changes) {
   if (changes.title !== undefined) back.title = ev.title || '';
   if (changes.description !== undefined) back.description = ev.description || '';
   if (changes.location !== undefined) back.location = ev.location || '';
+  if (changes.reminders !== undefined) back.reminders = ownMinutes(ev.reminders);
   if (changes.transparency !== undefined) back.transparency = ev.transparency || 'opaque';
   if (changes.start) Object.assign(back, { start: ev.start, end: ev.end, allDay: !!ev.allDay });
   if (changes.calId && changes.calId !== ev.calId) back.calId = ev.calId;

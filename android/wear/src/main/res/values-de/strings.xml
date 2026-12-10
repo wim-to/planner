@@ -98,4 +98,6 @@
     <!-- The day line's words for an out of office or working location without a title. -->
     <string name="kind_away">Nicht im Büro</string>
     <string name="kind_location">Arbeitsort</string>
+    <!-- An appointment's place, tapped on its screen. -->
+    <string name="open_maps">In Google Maps öffnen</string>
 </resources>

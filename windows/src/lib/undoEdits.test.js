@@ -54,3 +54,9 @@ test('a Toggl entry gets its project, task, billable and times back; a running o
   assert.deepEqual(togglRevert(entry), { description: 'Mail', togglProjectId: 3, taskId: null, billable: true, start, end });
   assert.equal(togglRevert({ ...entry, running: true, end: null }).end, null);
 });
+
+test('undo puts the event reminders back: its own list or the defaults', () => {
+  const own = { title: 'x', reminders: { useDefault: false, overrides: [{ method: 'popup', minutes: 30 }] } };
+  assert.deepEqual(eventRevert(own, { reminders: null }), { reminders: [30] });
+  assert.deepEqual(eventRevert({ title: 'x', reminders: { useDefault: true } }, { reminders: [10] }), { reminders: null });
+});

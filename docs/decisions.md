@@ -2271,3 +2271,17 @@ there with npm for the run and is not a dependency of any app. The PC side neede
 stand-in for `window.plannerAPI` (`testers/desktop/demo-api.js`) that only the test harness loads,
 so the apps and their network rules are unchanged. Score target: 7/10 on average.
 
+
+## 2026-12-10: Clickable places and an event's own reminders
+
+Wim: "Maak locaties van events ook aanklikbaar (Google maps) en zorg dat je per event custom
+herinnering kan instellen die afwijkt van de standaard, zoals in Google agenda." A place opens as a
+Google Maps search link (`https://www.google.com/maps/search/?api=1&query=…`) in the browser or the
+Maps app, no map in Planner and no new network access (the apps only open a link; a place that is
+itself an `https://` link opens that link). On the watch a tap opens the watch's own maps app with a
+`geo:` link when it has one (a `<queries>` entry, no permission); without one the place stays plain
+text, as the watch never asks the phone to open things. The reminders are Google's own
+(`reminders.useDefault` / `overrides`), so they sync with Google Calendar; Planner edits only popup
+reminders and keeps e-mail ones. Presets only (as Google's quick choices), no free number field, to
+keep the form short on both platforms; a reminder set elsewhere with another number shows with its
+own name. Not on time slots (they remind through their tasks) nor on the watch (kept simple).
