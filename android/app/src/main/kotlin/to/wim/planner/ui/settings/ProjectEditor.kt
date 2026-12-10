@@ -612,48 +612,6 @@ private fun NotionSchema.timeProps() = props.map { TimeFields.Prop(it.name, it.t
  * drop-down, pre-filled from what was guessed and changeable at any time; then rounding and
  * "description required".
  */
-/** The project's meeting notes database: its date and attendees fields, guessed and changeable (the PC's MeetingNotes card). */
-@Composable
-private fun NotesConfigEditor(n: NotesConfig, vm: PlannerViewModel, notionConnected: Boolean, onChange: (NotesConfig) -> Unit, onPickDb: () -> Unit, onRemove: () -> Unit) {
-    var schema by remember(n.db) { mutableStateOf<NotionSchema?>(null) }
-    var failed by remember(n.db) { mutableStateOf(false) }
-    var attempt by remember { mutableIntStateOf(0) }
-    LaunchedEffect(n.db, attempt) {
-        failed = false
-        schema = runCatching { vm.repo.schema(n.db, n.acct) }.getOrNull()
-        failed = schema == null
-    }
-    SourceCard(
-        Place.NOTION,
-        n.dbTitle.ifEmpty { n.db },
-        null,
-        actions = {
-            IconButton(onClick = onPickDb, enabled = notionConnected) { Icon(Icons.Outlined.SwapHoriz, stringResource(R.string.notes_other)) }
-            IconButton(onClick = onRemove) { Icon(Icons.Outlined.Delete, stringResource(R.string.notes_off)) }
-        },
-    ) {
-        val sc = schema
-        when {
-            failed -> LoadFailed(stringResource(R.string.schema_failed), onRetry = { attempt++ }, modifier = Modifier.padding(start = 12.dp, end = 4.dp))
-            sc == null -> Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-            else -> {
-                val none = stringResource(R.string.none)
-                @Composable
-                fun field(label: Int, value: String?, type: String, set: (String?) -> Unit) = ChoiceField(
-                    label = stringResource(label),
-                    value = value ?: none,
-                    options = listOf("") + (listOfNotNull(value) + sc.props.filter { it.type == type }.map { it.name }).distinct(),
-                    optionLabel = { it.ifEmpty { none } },
-                    onChoose = { set(it.ifEmpty { null }) },
-                    contentPadding = CardField,
-                )
-                field(R.string.time_date_prop, n.date, "date") { onChange(n.copy(date = it, title = sc.titleProp)) }
-                field(R.string.notes_people, n.people, "people") { onChange(n.copy(people = it, title = sc.titleProp)) }
-            }
-        }
-    }
-}
-
 @Composable
 private fun TimeConfigEditor(t: TimeConfig, vm: PlannerViewModel, notionConnected: Boolean, onChange: (TimeConfig) -> Unit, onPickDb: () -> Unit, onRemove: () -> Unit) {
     var schema by remember(t.db) { mutableStateOf<NotionSchema?>(null) }
@@ -987,6 +945,48 @@ private fun GoogleTasksPicker(vm: PlannerViewModel, onPick: (GTaskList, String) 
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+/** The project's meeting notes database: its date and attendees fields, guessed and changeable (the PC's MeetingNotes card). */
+@Composable
+private fun NotesConfigEditor(n: NotesConfig, vm: PlannerViewModel, notionConnected: Boolean, onChange: (NotesConfig) -> Unit, onPickDb: () -> Unit, onRemove: () -> Unit) {
+    var schema by remember(n.db) { mutableStateOf<NotionSchema?>(null) }
+    var failed by remember(n.db) { mutableStateOf(false) }
+    var attempt by remember { mutableIntStateOf(0) }
+    LaunchedEffect(n.db, attempt) {
+        failed = false
+        schema = runCatching { vm.repo.schema(n.db, n.acct) }.getOrNull()
+        failed = schema == null
+    }
+    SourceCard(
+        Place.NOTION,
+        n.dbTitle.ifEmpty { n.db },
+        null,
+        actions = {
+            IconButton(onClick = onPickDb, enabled = notionConnected) { Icon(Icons.Outlined.SwapHoriz, stringResource(R.string.notes_other)) }
+            IconButton(onClick = onRemove) { Icon(Icons.Outlined.Delete, stringResource(R.string.notes_off)) }
+        },
+    ) {
+        val sc = schema
+        when {
+            failed -> LoadFailed(stringResource(R.string.schema_failed), onRetry = { attempt++ }, modifier = Modifier.padding(start = 12.dp, end = 4.dp))
+            sc == null -> Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            else -> {
+                val none = stringResource(R.string.none)
+                @Composable
+                fun field(label: Int, value: String?, type: String, set: (String?) -> Unit) = ChoiceField(
+                    label = stringResource(label),
+                    value = value ?: none,
+                    options = listOf("") + (listOfNotNull(value) + sc.props.filter { it.type == type }.map { it.name }).distinct(),
+                    optionLabel = { it.ifEmpty { none } },
+                    onChoose = { set(it.ifEmpty { null }) },
+                    contentPadding = CardField,
+                )
+                field(R.string.time_date_prop, n.date, "date") { onChange(n.copy(date = it, title = sc.titleProp)) }
+                field(R.string.notes_people, n.people, "people") { onChange(n.copy(people = it, title = sc.titleProp)) }
             }
         }
     }
