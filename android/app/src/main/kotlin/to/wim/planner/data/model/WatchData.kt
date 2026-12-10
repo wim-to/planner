@@ -128,6 +128,7 @@ object WatchData {
                     }
             ).distinctBy { it.title.trim().lowercase() to it.project }.take(MAX_STARTS)
 
+        val rank = DayLabels.rank(settings)
         return WatchSnapshot(
             at = now,
             days = days.map { (day, items) ->
@@ -161,12 +162,15 @@ object WatchData {
                         guests = guests.take(WatchItem.GUESTS_MAX).map { g -> g.name?.takeIf { it.isNotBlank() } ?: g.email },
                         guestCount = guests.size,
                         label = when (a.label) {
-                            DayLabels.Kind.HOLIDAY -> WatchItem.HOLIDAY
+                            DayLabels.Kind.CALENDAR -> WatchItem.CALENDAR
                             DayLabels.Kind.LOCATION -> WatchItem.LOCATION
                             DayLabels.Kind.AWAY -> WatchItem.AWAY
-                            DayLabels.Kind.BIRTHDAY -> WatchItem.BIRTHDAY
                             null -> null
                         },
+                        labelIcon = a.labelIcon?.takeIf { a.label == DayLabels.Kind.CALENDAR },
+                        labelKey = a.label?.let { k -> e?.let { DayLabels.entryKey(it.calendarId, k) } },
+                        labelRank = a.label?.let { k -> e?.let { rank(DayLabels.entryKey(it.calendarId, k)) } } ?: 0,
+                        labelColor = a.labelColor.takeIf { a.label != null },
                     )
                 })
             },

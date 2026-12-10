@@ -696,10 +696,36 @@
     <string name="claude_open">Claude öffnen</string>
     <!-- The day line: "Compact tonen" in Settings › Calendars (Wim, 2026-12-09). -->
     <string name="settings_compact">Kompakt anzeigen</string>
-    <plurals name="compact_count">
-        <item quantity="one">%1$d Kalender</item>
-        <item quantity="other">%1$d Kalender</item>
-    </plurals>
-    <string name="compact_help">Ganztägige Termine dieser Kalender stehen in einer Zeile beim Datum, nicht in der Ganztägig-Zeile. Termine mit Uhrzeit bleiben im Raster.</string>
-    <string name="compact_always">Nicht im Büro und Arbeitsort werden immer kompakt angezeigt.</string>
+    <string name="compact_section">Kompakt</string>
+    <string name="compact_hint">Ganztägige Termine stehen als Symbol beim Datum</string>
+    <string name="compact_timed">Termine mit Uhrzeit bleiben im Raster.</string>
+    <string name="compact_order">Die Reihenfolge bestimmt, welche Symbole zuerst kommen. Ist nicht genug Platz, fallen die letzten weg.</string>
+    <string name="compact_icon">Symbol</string>
+    <string name="compact_types">Terminarten kompakt anzeigen</string>
+    <string name="compact_types_off">Aus: Abwesenheit wird ein gestreifter Block, der Arbeitsort ein ganztägiger Termin.</string>
+    <string name="calendar_show">%1$s anzeigen</string>
+    <string name="icon_cake">Torte</string>
+    <string name="icon_flag">Flagge</string>
+    <string name="icon_celebration">Ballon</string>
+    <string name="icon_gift">Geschenk</string>
+    <string name="icon_school">Schule</string>
+    <string name="icon_beach">Strand</string>
+    <string name="icon_recycle">Recycling</string>
+    <string name="icon_trash">Mülleimer</string>
+    <string name="icon_sport">Sport</string>
+    <string name="icon_fitness">Fitness</string>
+    <string name="icon_music">Musik</string>
+    <string name="icon_ticket">Ticket</string>
+    <string name="icon_star">Stern</string>
+    <string name="icon_heart">Herz</string>
+    <string name="icon_pets">Haustiere</string>
+    <string name="icon_people">Personen</string>
+    <string name="icon_health">Gesundheit</string>
+    <string name="icon_money">Geld</string>
+    <string name="icon_food">Essen</string>
+    <string name="icon_leaf">Natur</string>
+    <string name="icon_tree">Baum</string>
+    <string name="icon_car">Auto</string>
+    <string name="icon_luggage">Reisen</string>
+    <string name="icon_event">Kalender</string>
 </resources>

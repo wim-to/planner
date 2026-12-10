@@ -22,8 +22,14 @@ data class AgendaItem(
      */
     val overdue: Boolean = false,
     val slotName: String? = null,
-    /** On the day line instead of in the list ([DayLabels]): a holiday, birthday, whole day away or working location. */
+    /** On the day line instead of in the list ([DayLabels]): an all-day event of a compact calendar, a whole day away or a working location. */
     val label: DayLabels.Kind? = null,
+    /**
+     * The day line icon's key and colour: a compact calendar's own icon ([DayLabels.calIcon]) in the
+     * item's colour, out of office and working location in their calendar's colour (Wim, 2026-12-10).
+     */
+    val labelIcon: String? = null,
+    val labelColor: String? = null,
 )
 
 /** Day agendas for the widgets and the month view, and search. Plain, so it is unit tested. */
@@ -75,6 +81,8 @@ object Agenda {
             AgendaItem(
                 e.key, e.title, e.start, e.end, e.allDay, color, event = e, tasks = membership.members[e.key].orEmpty(), slot = slot,
                 label = if (slot) null else DayLabels.kind(e, from, to, settings),
+                labelIcon = DayLabels.calIcon(settings, e.calendarId),
+                labelColor = if (e.eventType == StatusEvents.AWAY || e.eventType == StatusEvents.WORK_LOCATION) calColor(e) ?: color else color,
             )
         }
         val tasks = input.tasks.filter { !it.done && membership.hostOf[it.id] == null && (today == null || !Planning.plannedPast(it, today, zone)) }.mapNotNull { t ->
@@ -134,9 +142,9 @@ object Agenda {
         if (items.isEmpty() && d != today) null else d to items
     }
 
-    /** The day line's groups of a day's items ([DayLabels.groups]); the rest is [unlabelled]. */
-    fun labelGroups(items: List<AgendaItem>): List<DayLabels.Group<AgendaItem>> =
-        DayLabels.groups(items.filter { it.label != null }, { it.label!! }, { it.title })
+    /** The day line's groups of a day's items in the icon order ([DayLabels.groups]); the rest is [unlabelled]. */
+    fun labelGroups(items: List<AgendaItem>, settings: PlannerSettings): List<DayLabels.Group<AgendaItem>> =
+        DayLabels.groups(items.filter { it.label != null && it.event != null }, { it.label!! }, { it.event!!.calendarId }, DayLabels.rank(settings))
 
     fun unlabelled(items: List<AgendaItem>): List<AgendaItem> = items.filter { it.label == null }
 

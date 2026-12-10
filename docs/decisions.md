@@ -2170,3 +2170,23 @@ to receive them), and the website's notifications only exist while the page is o
 watch app's own reminders either: Wim wants the watch polished above all, and the watch already
 has Voltooien and Timer starten on its task screen; where Android copies the phone's reminder to
 the watch, the buttons come along.
+## 2026-12-10: compact calendars with their own icon and order (Wim: "redesign the icons idea from the ground up")
+
+The day line's fixed kinds (holiday, birthday, out of office, working location) are replaced by
+compact calendars. Every calendar gets its own settings page (its colour moves there from the
+list) with "Compact tonen" and, when on, one of 24 icons. Out of office and working location are
+event types of a person's calendar, each with its own switch on that calendar's page, in that
+calendar's colour. Settings › Agenda's lists each calendar once: ordinary ones under their
+account, compact ones (and the switched-on types) under Compact, whose order is the order of the
+icons everywhere. Nothing merges across calendars any more (Wim: two accounts out of office are two
+planes); several items of one entry on a day still share its icon. Each place has a fixed number
+of icon slots (PC week 5, PC month 4, watch 4, phone week and widgets 3, phone month 2) with "+n" in
+the last one when there are more, so a column never grows ragged.
+
+Synced settings get new optional keys, each written only where it differs from the default so
+older documents and apps are untouched: `icon`, `away: false` and `location: false` on `cal.<id>`,
+and a top-level `compactOrder` (entry keys: a calendar id, or the id with `::away` /
+`::location`). Older apps ignore them; an older phone sends the watch its old labels, which the
+watch still draws. Widgets can't draw vector icons from code, so the 24 icons are also widget
+drawables (`ic_w_c_*`, Material Icons, Apache 2.0); the phone and watch share one key-to-icon map
+(`android/shared/.../CompactIcons.kt`).

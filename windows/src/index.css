@@ -996,6 +996,13 @@ body.dragging-task .allday .cell {
 .day-line.past .dl-icon {
     opacity: 0.5;
 }
+/* "+n": the groups that didn't fit; it opens the day. */
+.day-line .dl-more {
+    flex: none;
+    font-size: 11.5px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+}
 .day-line .dl-name:hover {
     text-decoration: underline;
 }
@@ -1045,11 +1052,6 @@ body.dragging-task .allday .cell {
     margin-right: 0;
 }
 @container (max-width: 124px) {
-    /* A narrow month cell has room for two or three icons: the working location, there nearly
-       every day, makes way for the others. */
-    .mhead .dl-group.location {
-        display: none;
-    }
     .mhead .dl-group {
         margin-right: 3px;
     }
@@ -2138,6 +2140,50 @@ body.dragging-task .block.takes-tasks.drop-target {
     flex: none;
     color: var(--text-2);
 }
+/* A calendar's row (Settings › Agenda's): the switch that shows it, then its name opening its page. */
+.list-row-check {
+    flex: none;
+    width: 16px;
+    margin: 0;
+}
+.list-row-check + .list-row-open {
+    margin-left: 0;
+    padding-left: 6px;
+}
+.list-row .color-dot {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--c);
+    flex: none;
+    margin: 0 2px;
+}
+/* A compact calendar's icon (Settings › Agenda's › a calendar). */
+.icon-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, 40px);
+    gap: 4px;
+    justify-content: space-between;
+}
+.icon-pick {
+    width: 40px;
+    height: 40px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--text-2);
+}
+.icon-pick:hover {
+    background: var(--surface-2);
+}
+.icon-pick.on {
+    background: var(--accent-soft, var(--surface-2));
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+}
 /* An information block on a settings page (Google Tasks, advanced). */
 .info-block {
     margin: 0;
@@ -2368,6 +2414,19 @@ body.dragging-task .block.takes-tasks.drop-target {
 .color-menu {
     position: relative;
     display: inline-flex;
+}
+.color-pop.inline {
+    position: static;
+    z-index: auto;
+    max-height: none;
+    padding: 0;
+    border: 0;
+    box-shadow: none;
+    background: transparent;
+    justify-content: space-between;
+}
+.color-menu.inline {
+    display: block;
 }
 .color-pop.up {
     top: auto;

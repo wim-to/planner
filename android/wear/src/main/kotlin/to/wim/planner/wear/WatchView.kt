@@ -95,18 +95,26 @@ object WatchView {
             .filter { !it.allDay && !it.slot && it.taskId == null && it.label == null && it.end > now }
             .minByOrNull { it.start }
 
-    private val LABEL_ORDER = listOf(WatchItem.HOLIDAY, WatchItem.LOCATION, WatchItem.AWAY, WatchItem.BIRTHDAY)
+    /** The order of labels from phones of before 2026-12-10, which send no [WatchItem.labelRank]. */
+    private val LEGACY_ORDER = listOf(WatchItem.BIRTHDAY, WatchItem.HOLIDAY, WatchItem.AWAY, WatchItem.LOCATION)
+
+    /** The most icons the day line shows on the watch; with more, the last place is "+n" (Wim, 2026-12-10). */
+    const val LABEL_SLOTS = 4
 
     /**
-     * The day line on the watch (Wim, 2026-12-09): one short line under a day's heading, the first
-     * label (holiday, working location, out of office, birthday, in that order) and how many more;
-     * null when the day has none. The same holiday or out of office from two calendars counts once.
+     * The day line on the watch (Wim, 2026-12-09; 2026-12-10): one icon per entry of the phone's
+     * Compact list ([WatchItem.labelKey]: two birthdays share a cake, out of office of two calendars
+     * are two planes), in its order ([WatchItem.labelRank]). The first [LABEL_SLOTS] when they fit,
+     * else three and the number of the rest. Empty when the day has none.
      */
-    fun labelLine(items: List<WatchItem>): Pair<WatchItem, Int>? {
+    fun labelLine(items: List<WatchItem>): Pair<List<WatchItem>, Int> {
         val labels = items.filter { it.label != null }
-            .distinctBy { if (it.label == WatchItem.HOLIDAY || it.label == WatchItem.AWAY) "${it.label}:" + it.title.trim().lowercase() else it.key }
-            .sortedBy { LABEL_ORDER.indexOf(it.label) }
-        return labels.firstOrNull()?.let { it to labels.size - 1 }
+            .withIndex()
+            .sortedWith(compareBy({ it.value.labelRank }, { LEGACY_ORDER.indexOf(it.value.label) }, { it.index }))
+            .map { it.value }
+            .distinctBy { it.labelKey ?: "${it.label}:${it.key}" }
+        if (labels.size <= LABEL_SLOTS) return labels to 0
+        return labels.take(LABEL_SLOTS - 1) to labels.size - (LABEL_SLOTS - 1)
     }
 
     /** A day's items without the day line's. */

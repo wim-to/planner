@@ -113,7 +113,7 @@ planner/
     │   ├── emulator-flows.sh         Emulator tests: walks through the app in demo mode (testing.md)
     │   ├── emulator_ui.py            Reads the emulator's screen and the app's DataStore for those tests
     │   └── tests/                    unittest suites for the Python scripts
-    ├── shared/kotlin/…/watch/        WatchModel.kt: what phone and watch send each other (compiled into both apps)
+    ├── shared/kotlin/…/watch/        WatchModel.kt: what phone and watch send each other; CompactIcons.kt: the compact calendars' icons (compiled into both apps)
     ├── wear/                         The Wear OS watch app (same app ID and key as the phone app)
     │   ├── build.gradle.kts          Version from the root project, release signing, printApkBaseName (Planner-Watch-x.y.z)
     │   ├── src/main/kotlin/…/wear/   MainActivity, WatchStore (the copy of the phone's snapshot), PhoneListener (Data Layer),

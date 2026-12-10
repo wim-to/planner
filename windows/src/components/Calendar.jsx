@@ -14,8 +14,6 @@ import {
     ChevronLeft20Regular,
     ChevronRight20Regular,
     ErrorCircle16Regular,
-    Flag16Regular,
-    FoodCake16Regular,
     People16Regular,
     ReOrderDotsVertical16Regular,
     TaskListLtr20Regular,
@@ -53,7 +51,16 @@ import {
 } from "../lib/planning.js";
 import { totalsByDay } from "../lib/timeTracking.js";
 import { dotColorsByDay } from "../lib/dayDots.js";
-import { compactOn, labelGroups, pastDay } from "../lib/dayLabels.js";
+import {
+    calIcon,
+    compactOn,
+    entryRank,
+    iconsShown,
+    labelGroups,
+    pastDay,
+    typeOn,
+} from "../lib/dayLabels.js";
+import { CompactIcon } from "./compactIcons.jsx";
 import { startDrag, useDropTarget } from "../dnd.js";
 import {
     IconButton,
@@ -111,8 +118,10 @@ export function useVisibleData() {
             meetings: planning.meetings,
             loadedRange,
             projects: settings.projects,
-            // Holidays and birthdays of calendars with "Compact tonen" go on the day line (lib/dayLabels.js).
-            compact: (id) => compactOn(settings, id),
+            // All-day events of compact calendars, and out of office and working location where
+            // their calendar has them compact, go on the day line (lib/dayLabels.js).
+            compact: (id, type) =>
+                type ? typeOn(settings, id, type) : compactOn(settings, id),
             // Open tasks planned before today show on today (lib/planning.js dayBlocks).
             today: parseYMD(todayKey),
         };
@@ -472,45 +481,50 @@ function DayHead({ day, today, past, total, labels, onOpen }) {
                     {dur(total)}
                 </span>
             ) : null}
-            <DayLine labels={labels} past={past} onOpenDay={onOpen} />
+            <DayLine labels={labels} past={past} max={5} onOpenDay={onOpen} />
         </div>
     );
 }
 
-/** The icon of a group on the day line: a flag, the place, a plane or a cake. */
-function labelIcon(group, calColor) {
+/**
+ * The icon of a group on the day line, in its calendar's colour: the compact calendar's own icon,
+ * a plane for out of office, the place of a working location (Wim, 2026-12-10).
+ */
+function labelIcon(group, calColor, settings) {
     const ev = group.items[0].event;
-    const style = { fontSize: 14, flex: "none" };
-    if (group.kind === "location") return placeIcon(ev);
+    const color = calColor(ev.calId);
+    if (group.kind === "location")
+        return <span style={{ color, display: "inline-flex" }}>{placeIcon(ev)}</span>;
     if (group.kind === "away")
-        return <Airplane16Regular style={style} aria-hidden="true" />;
-    // Holidays and birthdays take their calendar's colour, as their blocks did.
-    const colored = { ...style, color: calColor(ev.calId) };
-    if (group.kind === "birthday")
-        return <FoodCake16Regular style={colored} aria-hidden="true" />;
-    return <Flag16Regular style={colored} aria-hidden="true" />;
+        return <Airplane16Regular style={{ fontSize: 14, flex: "none", color }} aria-hidden="true" />;
+    return <CompactIcon name={calIcon(settings, ev.calId)} color={color} />;
 }
 
 /**
- * The day line (Wim, 2026-12-09): holidays, birthdays, a whole day away and the working location
- * as an icon and a name on one quiet line at the date, instead of rows in the all-day row. A name
- * opens its event. Where the place is too narrow for names (a narrow week column or month cell)
- * only the icons show, one per group without a count; the icon then opens the day, or the event
- * when it is the only one.
+ * The day line (Wim, 2026-12-09, redesigned 2026-12-10): the all-day events of compact calendars,
+ * a whole day away and the working location as an icon and a name on one quiet line at the date,
+ * instead of rows in the all-day row. One group per entry of Settings' Compact list, in its order
+ * (lib/dayLabels.js). A name opens its event. Where the place is too narrow for names (a narrow
+ * week column or month cell) only the icons show; the icon then opens the day, or the event when
+ * it is the only one. With `max`, at most that many places: the last becomes "+n" when there are
+ * more, which opens the day.
  */
-export function DayLine({ labels, onOpenDay, past = false, className = "" }) {
+export function DayLine({ labels, onOpenDay, past = false, max = Infinity, className = "" }) {
     const t = useT();
     const openPanel = useStore((s) => s.openPanel);
     const calColor = useStore((s) => s.calColor);
+    const settings = useStore((s) => s.settings);
     if (!labels || !labels.length) return null;
     const open = (ev) =>
         openPanel({ type: "event", calId: ev.calId, id: ev.id });
+    const groups = labelGroups(labels, entryRank(settings));
+    const { shown, rest } = iconsShown(groups.length, max);
     return (
         <div className={`day-line ${past ? "past" : ""} ${className}`}>
-            {labelGroups(labels).map((g) => {
+            {groups.slice(0, shown).map((g) => {
                 const names = g.items.map((l) => eventTitle(l.event, t));
                 return (
-                    <span key={g.items[0].id} className={`dl-group ${g.kind}`}>
+                    <span key={g.key} className={`dl-group ${g.kind}`}>
                         <button
                             type="button"
                             className="dl-icon"
@@ -522,7 +536,7 @@ export function DayLine({ labels, onOpenDay, past = false, className = "" }) {
                                     : onOpenDay && onOpenDay()
                             }
                         >
-                            {labelIcon(g, calColor)}
+                            {labelIcon(g, calColor, settings)}
                         </button>
                         <span className="dl-names">
                             {g.items.map((l, i) => (
@@ -541,6 +555,19 @@ export function DayLine({ labels, onOpenDay, past = false, className = "" }) {
                     </span>
                 );
             })}
+            {rest > 0 && (
+                <button
+                    type="button"
+                    className="dl-more"
+                    title={groups
+                        .slice(shown)
+                        .flatMap((g) => g.items.map((l) => eventTitle(l.event, t)))
+                        .join(", ")}
+                    onClick={() => onOpenDay && onOpenDay()}
+                >
+                    +{rest}
+                </button>
+            )}
         </div>
     );
 }
@@ -1460,7 +1487,13 @@ function MonthCell({ day, labels, other, today, past, onOpenDay, locale }) {
                 >
                     {day.getDate()}
                 </button>
-                <DayLine labels={labels} past={past} onOpenDay={onOpenDay} />
+                {/* No working location in the month: it is there nearly every day (as on Android). */}
+                <DayLine
+                    labels={(labels || []).filter((l) => l.kind !== "location")}
+                    past={past}
+                    max={4}
+                    onOpenDay={onOpenDay}
+                />
             </div>
         </div>
     );

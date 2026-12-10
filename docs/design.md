@@ -48,11 +48,13 @@ every screen alike (fields, titles, choices, buttons, words) are in `docs/ui-rul
   shortcuts show it in the workspace colour on white.
 - The launcher icon comes from `windows/scripts/generate-icons.cjs` (`npm run icons`), which
   also draws the Windows icons. Edit the artwork there, not the generated XML.
-- The day line (holidays, birthdays, out of office, working location; Wim, 2026-12-09) is
-  supporting text, never chips: an icon and a name in onSurfaceVariant, small text. Only the
-  holiday's flag and the birthdays' cake take their calendar's colour; narrow places (week
-  columns, the phone's month, widgets) show the icons alone, one per kind without a count. On a
-  day before today the icons fade halfway to the surface, as past events do (2026-12-10).
+- The day line (compact calendars, out of office, working location; Wim, 2026-12-09, redesigned
+  2026-12-10) is supporting text, never chips: an icon and a name in onSurfaceVariant, small
+  text. Every icon takes its calendar's colour; narrow places (week columns, the month, widgets,
+  the watch) show the icons alone, one per entry of the Compact list in its order, in a fixed
+  number of slots with "+n" in the last. On a day before today the icons fade halfway to the
+  surface, as past events do. A calendar's page shows the 24 icons as a grid of 48dp radio
+  targets, the chosen one tinted in the calendar's colour on a 16% wash of it.
 - The Windows app is described in its own section below. Its timer follows the same order in Fluent
   terms (Subtitle workspace title as a drop-down button, the time in Title Large on a card with
   Start or Stop as the card's action, a card with every field; presets made and edited from

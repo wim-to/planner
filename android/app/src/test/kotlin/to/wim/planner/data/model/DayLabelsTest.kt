@@ -1,5 +1,6 @@
 package to.wim.planner.data.model
 
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
@@ -23,7 +24,7 @@ class DayLabelsTest {
         CalEvent(cal, title, title, start = from, end = to, allDay = true, eventType = type)
 
     @Test
-    fun `holiday and birthday calendars are compact by default, others only when switched on`() {
+    fun `holiday and birthdays calendars are compact by default, any calendar by choice`() {
         assertTrue(DayLabels.compactOn(settings, holidays))
         assertTrue(DayLabels.compactOn(settings, birthdays))
         assertFalse(DayLabels.compactOn(settings, "school-holidays-ics"))
@@ -33,73 +34,129 @@ class DayLabelsTest {
     }
 
     @Test
-    fun `kinds - working location always, out of office only for a whole day, all-day events of compact calendars`() {
-        assertEquals(DayLabels.Kind.HOLIDAY, DayLabels.kind(allDay(holidays, "Kerstavond"), from, to, settings))
-        assertEquals(DayLabels.Kind.BIRTHDAY, DayLabels.kind(allDay(birthdays, "Jan (42)"), from, to, settings))
+    fun `label kinds follow the calendar's switch and its event types' switches`() {
+        assertEquals(DayLabels.Kind.CALENDAR, DayLabels.kind(allDay(holidays, "Kerstavond"), from, to, settings))
+        assertEquals(DayLabels.Kind.CALENDAR, DayLabels.kind(allDay(birthdays, "Jan (42)"), from, to, settings))
         assertNull(DayLabels.kind(allDay("work", "Teamdag"), from, to, settings))
-        val loc = CalEvent("work", "l", "Thuis", start = from + 9 * Dates.HOUR, end = from + 17 * Dates.HOUR, eventType = StatusEvents.WORK_LOCATION)
+        val loc = allDay("me@example.com", "Thuis", StatusEvents.WORK_LOCATION)
         assertEquals(DayLabels.Kind.LOCATION, DayLabels.kind(loc, from, to, settings))
-        val wholeAway = CalEvent("work", "a", "Vakantie", start = from - Dates.DAY, end = to + Dates.DAY, eventType = StatusEvents.AWAY)
+        val wholeAway = CalEvent("me@example.com", "a", "Vakantie", start = from, end = to, eventType = StatusEvents.AWAY)
         assertEquals(DayLabels.Kind.AWAY, DayLabels.kind(wholeAway, from, to, settings))
-        val someHours = wholeAway.copy(start = from + 13 * Dates.HOUR, end = to)
+        val someHours = wholeAway.copy(start = from + 9 * Dates.HOUR, end = from + 12 * Dates.HOUR)
         assertNull(DayLabels.kind(someHours, from, to, settings))
-        // A timed event of a compact calendar stays a block.
+        // An event with a time of a compact calendar stays a block.
         assertNull(DayLabels.kind(CalEvent(holidays, "t", "Dienst", start = from + Dates.HOUR, end = from + 2 * Dates.HOUR), from, to, settings))
+        // Switched off on the calendar's page: an ordinary event again.
+        val off = PlannerSettings(cal = mapOf("me@example.com" to CalendarPref(away = false, location = false)))
+        assertNull(DayLabels.kind(loc, from, to, off))
+        assertNull(DayLabels.kind(wholeAway, from, to, off))
     }
 
     @Test
-    fun `groups - in line order, birthdays together, the same holiday once`() {
+    fun `groups are one per entry in the order of the Compact list, nothing merges across calendars`() {
         val labels = listOf(
-            DayLabels.Kind.BIRTHDAY to "Jan (42)",
-            DayLabels.Kind.HOLIDAY to "Kerstavond",
-            DayLabels.Kind.AWAY to "Vakantie",
-            DayLabels.Kind.BIRTHDAY to "Lisa (35)",
-            DayLabels.Kind.HOLIDAY to "kerstavond ",
-            DayLabels.Kind.LOCATION to "Thuis",
+            DayLabels.Kind.CALENDAR to birthdays,
+            DayLabels.Kind.CALENDAR to holidays,
+            DayLabels.Kind.AWAY to "me@example.com",
+            DayLabels.Kind.CALENDAR to birthdays,
+            DayLabels.Kind.AWAY to "you@example.com",
+            DayLabels.Kind.LOCATION to "me@example.com",
+            DayLabels.Kind.CALENDAR to "waste",
         )
-        val g = DayLabels.groups(labels, { it.first }, { it.second })
-        assertEquals(listOf(DayLabels.Kind.HOLIDAY, DayLabels.Kind.LOCATION, DayLabels.Kind.AWAY, DayLabels.Kind.BIRTHDAY), g.map { it.kind })
-        assertEquals(listOf("Jan (42)", "Lisa (35)"), g.last().items.map { it.second })
-        // Two different holidays on one day share one flag (Wim, 2026-12-09).
-        val two = DayLabels.groups(listOf(DayLabels.Kind.HOLIDAY to "Kerstvakantie", DayLabels.Kind.HOLIDAY to "Kerstmis"), { it.first }, { it.second })
-        assertEquals(listOf(2), two.map { it.items.size })
-        // Out of office shares one plane too; the same one from two calendars stays twice (each opens its own event)
-        // and working locations stay apart.
-        val more = DayLabels.groups(
-            listOf(DayLabels.Kind.AWAY to "Verlof", DayLabels.Kind.AWAY to "Verlof", DayLabels.Kind.AWAY to "Reis", DayLabels.Kind.LOCATION to "Thuis", DayLabels.Kind.LOCATION to "Kantoor"),
-            { it.first }, { it.second },
-        )
-        assertEquals(listOf(DayLabels.Kind.LOCATION to 1, DayLabels.Kind.LOCATION to 1, DayLabels.Kind.AWAY to 3), more.map { it.kind to it.items.size })
-        // Where only icons show: birthday, holiday, out of office, working location.
+        val g = DayLabels.groups(labels, { it.first }, { it.second }, DayLabels.rank(settings))
+        // Default order: birthdays, holidays, out of office, other calendars, working location.
         assertEquals(
-            listOf(DayLabels.Kind.BIRTHDAY, DayLabels.Kind.HOLIDAY, DayLabels.Kind.AWAY, DayLabels.Kind.LOCATION),
-            DayLabels.iconOrder(g).map { it.kind },
+            listOf(birthdays, holidays, "me@example.com::away", "you@example.com::away", "waste", "me@example.com::location"),
+            g.map { it.key },
+        )
+        // Two birthdays of one calendar share its cake.
+        assertEquals(2, g[0].items.size)
+        // The user's order wins; entries it doesn't name follow.
+        val ordered = PlannerSettings(compactOrder = listOf("waste", "me@example.com::location", holidays))
+        assertEquals(
+            listOf("waste", "me@example.com::location", holidays, birthdays, "me@example.com::away", "you@example.com::away"),
+            DayLabels.groups(labels, { it.first }, { it.second }, DayLabels.rank(ordered)).map { it.key },
         )
     }
 
     @Test
-    fun `widget icons - no working location, birthday then holiday then away, at most two and how many more`() {
-        val g = DayLabels.groups(
-            listOf(DayLabels.Kind.AWAY to "Verlof", DayLabels.Kind.AWAY to "Reis", DayLabels.Kind.HOLIDAY to "Kerstmis", DayLabels.Kind.LOCATION to "Thuis", DayLabels.Kind.BIRTHDAY to "Jan (42)"),
-            { it.first }, { it.second },
+    fun `slots show every icon that fits, else the last place is +n`() {
+        assertEquals(3 to 0, DayLabels.iconsShown(3, 3))
+        assertEquals(2 to 3, DayLabels.iconsShown(5, 3))
+        assertEquals(2 to 0, DayLabels.iconsShown(5, 2, more = false))
+        assertEquals(1 to 1, DayLabels.iconsShown(2, 1))
+    }
+
+    @Test
+    fun `widgets leave out the working location and show three places`() {
+        val labels = listOf(
+            DayLabels.Kind.LOCATION to "me@example.com",
+            DayLabels.Kind.CALENDAR to birthdays,
+            DayLabels.Kind.CALENDAR to holidays,
+            DayLabels.Kind.AWAY to "me@example.com",
+            DayLabels.Kind.CALENDAR to "waste",
         )
+        val g = DayLabels.groups(labels, { it.first }, { it.second }, DayLabels.rank(settings))
         val (shown, more) = DayLabels.widgetIcons(g)
-        assertEquals(listOf(DayLabels.Kind.BIRTHDAY, DayLabels.Kind.HOLIDAY), shown.map { it.kind })
-        assertEquals(1, more)
-        val onlyPlace = DayLabels.groups(listOf(DayLabels.Kind.LOCATION to "Thuis"), { it.first }, { it.second })
+        assertEquals(listOf(birthdays, holidays), shown.map { it.key })
+        assertEquals(2, more)
+        val onlyPlace = DayLabels.groups(listOf(DayLabels.Kind.LOCATION to "me"), { it.first }, { it.second })
         assertEquals(emptyList<DayLabels.Group<Pair<DayLabels.Kind, String>>>() to 0, DayLabels.widgetIcons(onlyPlace))
     }
 
     @Test
-    fun `the choice is stored only where it differs from the default, and read back`() {
+    fun `the Compact list holds compact calendars and the types of shown person calendars`() {
+        val me = CalendarInfo("me@example.com", "Wim", primary = true)
+        val group = CalendarInfo("team@group.calendar.google.com", "Team")
+        val colleague = CalendarInfo("jan@example.com", "Jan")
+        val cals = listOf(me, group, colleague, CalendarInfo(holidays, "Feestdagen"), CalendarInfo(birthdays, "Verjaardagen", birthdays = true))
+        assertTrue(DayLabels.hasTypes(me))
+        assertFalse(DayLabels.hasTypes(group))
+        assertTrue(DayLabels.hasTypes(colleague))
+        assertFalse(DayLabels.hasTypes(cals[4]))
+        val s = PlannerSettings(cal = mapOf("jan@example.com" to CalendarPref(on = false), "me@example.com" to CalendarPref(location = false)))
+        assertEquals(
+            listOf(birthdays, holidays, "me@example.com::away"),
+            DayLabels.entries(s, cals) { s.cal[it]?.on != false }.map { it.key },
+        )
+    }
+
+    @Test
+    fun `a calendar's choices are kept only where they differ from the default`() {
         assertNull(DayLabels.withCompact(CalendarPref(compact = false), holidays, true).compact)
         assertEquals(false, DayLabels.withCompact(CalendarPref(), holidays, false).compact)
         assertEquals(true, DayLabels.withCompact(CalendarPref(), "ics", true).compact)
-        val raw = JsonObject(mapOf("cal" to JsonObject(mapOf("ics" to JsonObject(mapOf("on" to JsonPrimitive(true), "compact" to JsonPrimitive(true)))))))
+        assertNull(DayLabels.withIcon(CalendarPref(), birthdays, "cake").icon)
+        assertEquals("recycle", DayLabels.withIcon(CalendarPref(), "waste", "recycle").icon)
+        assertNull(DayLabels.withIcon(CalendarPref(), "waste", "unknown").icon)
+        assertEquals("flag", DayLabels.calIcon(settings, holidays))
+        assertEquals("event", DayLabels.calIcon(settings, "waste"))
+        assertFalse(DayLabels.withType(CalendarPref(), DayLabels.Kind.AWAY, false).away)
+    }
+
+    @Test
+    fun `compact settings survive the synced document`() {
+        val raw = JsonObject(
+            mapOf(
+                "cal" to JsonObject(mapOf("ics" to JsonObject(mapOf("on" to JsonPrimitive(true), "compact" to JsonPrimitive(true), "icon" to JsonPrimitive("trash"), "away" to JsonPrimitive(false))))),
+                "compactOrder" to JsonArray(listOf(JsonPrimitive("ics"), JsonPrimitive("me::away"))),
+            ),
+        )
         val s = SettingsCodec.decode(raw)
         assertEquals(true, s.cal["ics"]?.compact)
-        val back = SettingsCodec.decode(SettingsCodec.encode(s.copy(cal = mapOf("ics" to CalendarPref()))))
+        assertEquals("trash", s.cal["ics"]?.icon)
+        assertEquals(false, s.cal["ics"]?.away)
+        assertEquals(true, s.cal["ics"]?.location)
+        assertEquals(listOf("ics", "me::away"), s.compactOrder)
+        val enc = SettingsCodec.encode(s.copy(cal = mapOf("ics" to CalendarPref())))
+        val back = SettingsCodec.decode(enc)
         assertNull(back.cal["ics"]?.compact)
+        assertNull(back.cal["ics"]?.icon)
+        // Only written when off.
+        assertFalse("away" in (enc["cal"] as JsonObject)["ics"] as JsonObject)
+        assertEquals(listOf("ics", "me::away"), back.compactOrder)
+        // A document without an order gets none.
+        assertFalse("compactOrder" in SettingsCodec.encode(PlannerSettings()))
     }
 
     @Test
@@ -111,7 +168,8 @@ class DayLabelsTest {
         )
         val m = MembershipRules.compute(i.events, i.tasks, settings, emptyMap(), zone)
         val items = Agenda.day(day, i, m, settings, zone)
-        assertEquals(listOf("Kerstavond"), Agenda.labelGroups(items).flatMap { g -> g.items.map { it.title } })
+        assertEquals(listOf("Kerstavond"), Agenda.labelGroups(items, settings).flatMap { g -> g.items.map { it.title } })
+        assertEquals("flag", items.first { it.label != null }.labelIcon)
         assertEquals(listOf("work|m"), Agenda.unlabelled(items).map { it.key })
     }
 }

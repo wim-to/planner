@@ -710,11 +710,36 @@
     <string name="claude_open">Abrir Claude</string>
     <!-- The day line: "Compact tonen" in Settings › Calendars (Wim, 2026-12-09). -->
     <string name="settings_compact">Mostrar compacto</string>
-    <plurals name="compact_count">
-        <item quantity="one">%1$d calendario</item>
-        <item quantity="many">%1$d calendarios</item>
-        <item quantity="other">%1$d calendarios</item>
-    </plurals>
-    <string name="compact_help">Los eventos de todo el día de estos calendarios aparecen en una línea junto a la fecha, no en la fila Todo el día. Los eventos con hora se quedan en la cuadrícula.</string>
-    <string name="compact_always">Fuera de la oficina y Ubicación de trabajo siempre aparecen compactos.</string>
+    <string name="compact_section">Compacto</string>
+    <string name="compact_hint">Los eventos de todo el día se muestran como icono junto a la fecha</string>
+    <string name="compact_timed">Los eventos con hora se quedan en la cuadrícula.</string>
+    <string name="compact_order">El orden decide qué iconos van primero. Si no hay espacio suficiente, se omiten los últimos.</string>
+    <string name="compact_icon">Icono</string>
+    <string name="compact_types">Mostrar tipos de evento en compacto</string>
+    <string name="compact_types_off">Desactivado: la ausencia es un bloque rayado y el lugar de trabajo un evento de todo el día.</string>
+    <string name="calendar_show">Mostrar %1$s</string>
+    <string name="icon_cake">Tarta</string>
+    <string name="icon_flag">Bandera</string>
+    <string name="icon_celebration">Globo</string>
+    <string name="icon_gift">Regalo</string>
+    <string name="icon_school">Escuela</string>
+    <string name="icon_beach">Playa</string>
+    <string name="icon_recycle">Reciclaje</string>
+    <string name="icon_trash">Papelera</string>
+    <string name="icon_sport">Deporte</string>
+    <string name="icon_fitness">Ejercicio</string>
+    <string name="icon_music">Música</string>
+    <string name="icon_ticket">Entrada</string>
+    <string name="icon_star">Estrella</string>
+    <string name="icon_heart">Corazón</string>
+    <string name="icon_pets">Mascotas</string>
+    <string name="icon_people">Personas</string>
+    <string name="icon_health">Salud</string>
+    <string name="icon_money">Dinero</string>
+    <string name="icon_food">Comida</string>
+    <string name="icon_leaf">Naturaleza</string>
+    <string name="icon_tree">Árbol</string>
+    <string name="icon_car">Coche</string>
+    <string name="icon_luggage">Viaje</string>
+    <string name="icon_event">Calendario</string>
 </resources>

@@ -206,3 +206,8 @@ test('each project keeps its own time slot calendar; projects from before take t
   assert.equal(normalizeSettings({ projects: [{ id: 'a', name: 'A' }] }).projects[0].slotCal, null);
   assert.equal(newProject(defaultSettings(), 'Nieuw').slotCal, null);
 });
+
+test('the Compact list order keeps its keys and drops anything else', () => {
+  assert.deepEqual(normalizeSettings({ compactOrder: ['a', 3, 'b::away'] }).compactOrder, ['a', 'b::away']);
+  assert.equal('compactOrder' in normalizeSettings({}), false);
+});

@@ -89,6 +89,7 @@ import to.wim.planner.watch.WatchStart
 import to.wim.planner.watch.WatchTask
 import to.wim.planner.wear.R
 import to.wim.planner.wear.WatchView
+import to.wim.planner.watch.CompactIcons
 
 /** Now, ticking every second while a screen shows it. */
 @Composable
@@ -407,7 +408,7 @@ private fun CalendarPage(snapshot: WatchSnapshot?, notifications: NotificationsP
         snapshot?.days.orEmpty().filter { it.items.isNotEmpty() }.forEach { day ->
             header { dayHeader(day.date) }
             // Holidays, birthdays, out of office and the working location: one short line, not cards.
-            WatchView.labelLine(day.items)?.let { (first, more) -> item { DayLabelLine(first, more) } }
+            WatchView.labelLine(day.items).let { (shown, more) -> if (shown.isNotEmpty()) item { DayLabelLine(shown, more) } }
             WatchView.listed(day.items).forEach { item ->
                 val task = item.taskId?.let { tasks[it] }
                 item {
@@ -434,33 +435,43 @@ private fun CalendarPage(snapshot: WatchSnapshot?, notifications: NotificationsP
 }
 
 /**
- * The day line under a day's heading (Wim, 2026-12-09): the first label's icon and name, "+1" for
- * more. Quiet supporting text, centred like the heading; nothing to tap (the phone has the rest).
+ * The day line under a day's heading (Wim, 2026-12-09; 2026-12-10): one entry as its icon and name,
+ * several as icons only ([WatchView.labelLine]: at most four places, "+n" in the last), each in its
+ * calendar's colour. Quiet supporting text, centred like the heading; nothing to tap (the phone has
+ * the rest).
  */
 @Composable
-private fun DayLabelLine(first: WatchItem, more: Int) {
-    val icon = when (first.label) {
-        WatchItem.HOLIDAY -> Icons.Outlined.Flag
-        WatchItem.BIRTHDAY -> Icons.Outlined.Cake
-        WatchItem.AWAY -> Icons.Outlined.FlightTakeoff
-        else -> Icons.Outlined.Place
+private fun DayLabelLine(shown: List<WatchItem>, more: Int) {
+    val icon = @Composable { l: WatchItem ->
+        Icon(labelIcon(l), contentDescription = null, modifier = Modifier.size(14.dp), tint = colorOf(l.labelColor ?: l.color))
     }
-    val name = first.title.ifBlank {
-        stringResource(if (first.label == WatchItem.AWAY) R.string.kind_away else if (first.label == WatchItem.LOCATION) R.string.kind_location else R.string.no_title)
+    val text = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
+        textPadding().semantics(mergeDescendants = true) { contentDescription = shown.joinToString(", ") { it.title } },
+        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (shown.size == 1 && more == 0) {
+            val l = shown[0]
+            val name = l.title.ifBlank {
+                stringResource(if (l.label == WatchItem.AWAY) R.string.kind_away else if (l.label == WatchItem.LOCATION) R.string.kind_location else R.string.no_title)
+            }
+            icon(l)
+            Text(name, style = MaterialTheme.typography.labelSmall, color = text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        } else {
+            shown.forEach { icon(it) }
+            if (more > 0) Text("+$more", style = MaterialTheme.typography.labelSmall, color = text, maxLines = 1)
+        }
     }
-    // Holidays and birthdays in their calendar's colour, as on the phone.
-    val tint = if (first.label == WatchItem.HOLIDAY || first.label == WatchItem.BIRTHDAY) colorOf(first.color) else MaterialTheme.colorScheme.onSurfaceVariant
-    Row(textPadding(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, contentDescription = null, modifier = Modifier.size(14.dp), tint = tint)
-        Spacer(Modifier.width(4.dp))
-        Text(
-            name + if (more > 0) " +$more" else "",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
+}
+
+/** A label's icon: its calendar's own, a plane for out of office, a place for a working location. */
+private fun labelIcon(l: WatchItem): ImageVector = when (l.label) {
+    WatchItem.CALENDAR -> CompactIcons.of(l.labelIcon)
+    WatchItem.HOLIDAY -> Icons.Outlined.Flag
+    WatchItem.BIRTHDAY -> Icons.Outlined.Cake
+    WatchItem.AWAY -> Icons.Outlined.FlightTakeoff
+    else -> Icons.Outlined.Place
 }
 
 @Composable

@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Cake
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.FlightTakeoff
 import androidx.compose.material3.Icon
@@ -31,51 +30,61 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import to.wim.planner.data.model.CalEvent
 import to.wim.planner.data.model.DayLabels
-
-/** One label of the day line: its kind, its event, its shown name and its calendar's colour. */
-data class LineLabel(val kind: DayLabels.Kind, val event: CalEvent, val title: String, val color: Color)
-
-/** The icon of a label: a flag for a holiday, a cake for birthdays, a plane, the place of a working location. */
-fun labelIcon(kind: DayLabels.Kind, e: CalEvent?): ImageVector = when (kind) {
-    DayLabels.Kind.HOLIDAY -> Icons.Outlined.Flag
-    DayLabels.Kind.BIRTHDAY -> Icons.Outlined.Cake
-    DayLabels.Kind.AWAY -> Icons.Outlined.FlightTakeoff
-    DayLabels.Kind.LOCATION -> statusIcon(e) ?: Icons.Outlined.Flag
-}
-
-/** The day line's groups of [labels] ([DayLabels.groups]). */
-fun lineGroups(labels: List<LineLabel>): List<DayLabels.Group<LineLabel>> = DayLabels.groups(labels, { it.kind }, { it.title })
+import to.wim.planner.watch.CompactIcons
 
 /**
- * The day line (Wim, 2026-12-09): holidays, birthdays, a whole day out of office and the working
- * location as one quiet line of icons and names in onSurfaceVariant, not as blocks. Supporting text,
- * not chips (Material: chips are actions). Each name opens its own event; where only icons show, an icon opens its event, or the day when
- * its group holds several. [past] for a day before today: the icons fade. [iconsOnly] for narrow places (centred unless [center] is false): one icon per group, with the count when more than one.
- * Windows: DayLine in Calendar.jsx.
+ * One label of the day line: its kind, its event, its shown name, its calendar's colour and, for a
+ * compact calendar, that calendar's icon ([DayLabels.calIcon]).
+ */
+data class LineLabel(val kind: DayLabels.Kind, val event: CalEvent, val title: String, val color: Color, val icon: String? = null)
+
+/** The icon of a label: its calendar's icon, a plane for out of office, the place of a working location. */
+fun labelIcon(l: LineLabel): ImageVector = when (l.kind) {
+    DayLabels.Kind.CALENDAR -> CompactIcons.of(l.icon)
+    DayLabels.Kind.AWAY -> Icons.Outlined.FlightTakeoff
+    DayLabels.Kind.LOCATION -> statusIcon(l.event) ?: Icons.Outlined.Flag
+}
+
+/** The day line's groups of [labels] in the icon order ([DayLabels.groups]). */
+fun lineGroups(labels: List<LineLabel>, rank: (String) -> Int): List<DayLabels.Group<LineLabel>> =
+    DayLabels.groups(labels, { it.kind }, { it.event.calendarId }, rank)
+
+/**
+ * The day line (Wim, 2026-12-09; redesigned 2026-12-10): all-day events of compact calendars, a
+ * whole day out of office and the working location as one quiet line of icons (in their calendar's
+ * colour) and names in onSurfaceVariant, not as blocks, in the order of the Compact list ([rank]).
+ * Supporting text, not chips (Material: chips are actions). Each name opens its own event; where
+ * only icons show, an icon opens its event, or the day when its entry holds several. [past] for a
+ * day before today: the icons fade. [iconsOnly] for narrow places (centred unless [center] is
+ * false): one icon per entry, at most [max] with "+n" in the last place ([DayLabels.iconsShown];
+ * no "+n" where [more] is false). Windows: DayLine in Calendar.jsx.
  */
 @Composable
 fun DayLine(
     labels: List<LineLabel>,
     iconsOnly: Boolean,
+    rank: (String) -> Int,
+    max: Int = 3,
+    more: Boolean = true,
     center: Boolean = true,
     past: Boolean = false,
     onOpenEvent: (CalEvent) -> Unit,
     onOpenDay: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val groups = lineGroups(labels)
+    val groups = lineGroups(labels, rank)
     if (groups.isEmpty()) return
     val text = MaterialTheme.colorScheme.onSurfaceVariant
     val group: @Composable (DayLabels.Group<LineLabel>, Modifier) -> Unit = { g, m ->
         val names = g.items.joinToString(", ") { it.title }
-        // Holidays and birthdays in their calendar's colour, the status labels in the text colour.
-        val color = if (g.kind == DayLabels.Kind.HOLIDAY || g.kind == DayLabels.Kind.BIRTHDAY) g.items[0].color else text
-        // A day that is over: its icons fade as past events do (Wim, 2026-12-10). Windows: .day-line.past.
-        val tint = pastIcon(color, past)
+        // Every icon in its calendar's colour; out of office and working location in the colour of
+        // the calendar they belong to (Wim, 2026-12-10). A day that is over: the icons fade as past
+        // events do (Wim, 2026-12-10). Windows: .day-line.past.
+        val tint = pastIcon(g.items[0].color, past)
         // Every icon exactly the same size (Wim, 2026-12-09): never squeezed by a narrow column.
-        val icon = @Composable { Icon(labelIcon(g.kind, g.items[0].event), null, Modifier.requiredSize(ICON), tint = tint) }
+        val icon = @Composable { Icon(labelIcon(g.items[0]), null, Modifier.requiredSize(ICON), tint = tint) }
         if (iconsOnly) {
-            // One icon for the group, without a count (Wim, 2026-12-09): it opens its event, or the
+            // One icon for the entry, without a count (Wim, 2026-12-09): it opens its event, or the
             // day when it holds several.
             Row(
                 m.heightIn(min = 20.dp)
@@ -86,8 +95,7 @@ fun DayLine(
                 icon()
             }
         } else {
-            // With names, every item is its own name that opens its own event, also two of the same
-            // out of office from two calendars (Wim, 2026-12-09).
+            // With names, every item is its own name that opens its own event (Wim, 2026-12-09).
             Row(m.heightIn(min = 20.dp), verticalAlignment = Alignment.CenterVertically) {
                 icon()
                 Spacer(Modifier.width(3.dp))
@@ -105,15 +113,13 @@ fun DayLine(
     }
     if (iconsOnly) {
         // One line, never wrapped (Wim, 2026-12-09: a wrapped line pushed the month's day numbers
-        // down): as many icons as fit, the rest as "+n", and always at least one icon.
+        // down): at most [max] places, the rest as "+n", and always at least one icon.
         BoxWithConstraints(modifier.clipToBounds()) {
-            val icons = DayLabels.iconOrder(groups)
-            val (fit, more) = iconsThatFit(maxWidth, icons.size)
+            val (fit, rest) = iconSlots(maxWidth, groups.size, max, more)
             val h = if (center) Arrangement.spacedBy(GAP, Alignment.CenterHorizontally) else Arrangement.spacedBy(GAP)
             Row(Modifier.fillMaxWidth().heightIn(min = 20.dp), horizontalArrangement = h, verticalAlignment = Alignment.CenterVertically) {
-                icons.take(fit).forEach { g -> group(g, Modifier) }
-                val rest = icons.size - fit
-                if (more && rest > 0) {
+                groups.take(fit).forEach { g -> group(g, Modifier) }
+                if (rest > 0) {
                     Text(
                         "+$rest",
                         Modifier.clickable(role = Role.Button, onClick = onOpenDay),
@@ -153,4 +159,16 @@ internal fun iconsThatFit(width: Dp, n: Int): Pair<Int, Boolean> {
     var k = 0
     while (k < n - 1 && ICON * (k + 1) + GAP * k + GAP + MORE <= width) k++
     return if (k == 0) 1 to false else k to true
+}
+
+/**
+ * How many of a day's [n] icons show in [width] with at most [max] places, and the "+n" count:
+ * [DayLabels.iconsShown], or where even that is too wide for the column, [iconsThatFit].
+ */
+internal fun iconSlots(width: Dp, n: Int, max: Int, more: Boolean = true): Pair<Int, Int> {
+    val (shown, rest) = DayLabels.iconsShown(n, max, more)
+    val need = ICON * shown + GAP * (shown - 1).coerceAtLeast(0) + if (rest > 0) GAP + MORE else 0.dp
+    if (need <= width) return shown to rest
+    val (fit, plus) = iconsThatFit(width, n.coerceAtMost(max))
+    return fit to if (plus && more) n - fit else 0
 }

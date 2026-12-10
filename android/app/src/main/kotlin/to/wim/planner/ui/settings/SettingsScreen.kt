@@ -150,6 +150,18 @@ import to.wim.planner.ui.components.hexColor
 import to.wim.planner.viewmodel.CalView
 import to.wim.planner.viewmodel.PlannerViewModel
 import java.util.UUID
+import androidx.compose.material.icons.outlined.FlightTakeoff
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.Color
+import to.wim.planner.ui.components.CheckSwitch
+import to.wim.planner.watch.CompactIcons
 
 /** Instellingen: accounts, calendars, projects, notifications, display, export and import. */
 @Composable
@@ -192,6 +204,8 @@ fun SettingsScreen(
     }
 
     var page by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
+    // The calendar whose own page is open (SettingsPage.CALENDAR).
+    var calPage by rememberSaveable { mutableStateOf<String?>(null) }
     // A Google account's own page inside Accounts (Google Tasks, advanced): its acct.
     var googleAcct by rememberSaveable { mutableStateOf<String?>(null) }
     val openAccount = accountLists[Service.GOOGLE].orEmpty().firstOrNull { it.acct == googleAcct }.takeIf { page == SettingsPage.ACCOUNTS }
@@ -205,16 +219,16 @@ fun SettingsScreen(
                 SettingsPage.NOTIFICATIONS -> R.string.settings_notifications
                 SettingsPage.DISPLAY -> R.string.settings_display
                 SettingsPage.CLAUDE -> R.string.claude_title
-                SettingsPage.COMPACT -> R.string.settings_compact
+                SettingsPage.CALENDAR -> R.string.settings_calendars
                 null -> R.string.settings
             },
-        ),
+        ).let { title -> if (page == SettingsPage.CALENDAR && openAccount == null) calendars.firstOrNull { it.id == calPage }?.name ?: title else title },
         confirm = null,
         // Back on an account's page returns to Accounts, on a page to the list of pages; on the list it closes Settings.
         onDismiss = {
             when {
                 openAccount != null -> googleAcct = null
-                page == SettingsPage.COMPACT -> page = SettingsPage.CALENDARS
+                page == SettingsPage.CALENDAR -> page = SettingsPage.CALENDARS
                 page != null -> page = null
                 else -> onDismiss()
             }
@@ -222,12 +236,12 @@ fun SettingsScreen(
         onConfirm = {},
         large = true,
         back = true,
-        pageKey = page to openAccount?.acct,
+        pageKey = page to (openAccount?.acct ?: calPage.takeIf { page == SettingsPage.CALENDAR }),
     ) {
         val slidePx = with(LocalDensity.current) { Motion.SharedAxisSlide.roundToPx() }
-        val depth = { k: Pair<SettingsPage?, String?> -> if (k.first == null) 0 else if (k.second == null && k.first != SettingsPage.COMPACT) 1 else 2 }
+        val depth = { k: Pair<SettingsPage?, String?> -> if (k.first == null) 0 else if (k.second == null && k.first != SettingsPage.CALENDAR) 1 else 2 }
         AnimatedContent(
-            targetState = page to openAccount?.acct,
+            targetState = page to (openAccount?.acct ?: calPage.takeIf { page == SettingsPage.CALENDAR }),
             transitionSpec = {
                 // Forward into a page, back to the list (Material 3 "forward and backward").
                 if (reduced) Motion.fadeOnly() else Motion.sharedAxisX(forward = depth(targetState) > depth(initialState), slidePx = slidePx)
@@ -235,6 +249,10 @@ fun SettingsScreen(
             label = "settingsPage",
         ) { (shown, acct) ->
             Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                if (acct != null && shown == SettingsPage.CALENDAR) {
+                    CalendarPage(vm, settings, calendars, acct, onColor = { colorFor = it })
+                    return@Column
+                }
                 if (acct != null) {
                     GoogleAccountPage(vm, acct, accountLists[Service.GOOGLE].orEmpty(), accounts[Service.GOOGLE]?.label)
                     return@Column
@@ -250,8 +268,8 @@ fun SettingsScreen(
                         onImport = { import.launch(arrayOf("application/json", "text/plain")) },
                     )
                     SettingsPage.ACCOUNTS -> AccountsSection(vm, accounts, accountLists, onSignIn, onOpenGoogle = { googleAcct = it })
-                    SettingsPage.CALENDARS -> CalendarsPage(vm, settings, calendars, accountLists[Service.GOOGLE].orEmpty(), onColor = { colorFor = it }, onCompact = { page = SettingsPage.COMPACT })
-                    SettingsPage.COMPACT -> CompactPage(vm, settings, calendars)
+                    SettingsPage.CALENDARS -> CalendarsPage(vm, settings, calendars, accountLists[Service.GOOGLE].orEmpty(), onOpen = { calPage = it; page = SettingsPage.CALENDAR })
+                    SettingsPage.CALENDAR -> Unit
                     SettingsPage.PROJECTS -> ProjectsPage(vm, settings, onEdit = { editing = it })
                     SettingsPage.NOTIFICATIONS -> NotifySection(settings, calendars, vm)
                     SettingsPage.DISPLAY -> DisplayPage(vm, settings, view.dynamicColor)
@@ -406,44 +424,48 @@ private fun ClaudePage() {
     }
 }
 
-/** Calendars: which ones show and in what colour, the phone's own calendars, and where time slots go. */
+/**
+ * Calendars (Wim, 2026-12-10): which ones show, each opening its own page ([CalendarPage]), the
+ * phone's own calendars, and the Compact list. A compact calendar is listed under Compact only, out
+ * of office and working location of a person's calendar as rows of their own there; that list's
+ * order is the order of the day line's icons everywhere ([DayLabels.entries]).
+ */
 @Composable
 private fun CalendarsPage(
     vm: PlannerViewModel,
     settings: PlannerSettings,
     calendars: List<CalendarInfo>,
     googleAccounts: List<AccountInfo>,
-    onColor: (String) -> Unit,
-    onCompact: () -> Unit,
+    onOpen: (String) -> Unit,
 ) {
+    val setOn = { id: String, on: Boolean -> vm.updateSettings { s -> s.copy(cal = s.cal + (id to (s.cal[id] ?: CalendarPref()).copy(on = on))) } }
+    val colorOf = { c: CalendarInfo -> hexColor(settings.cal[c.id]?.color ?: c.color) }
+
     @Composable
-    fun calendarRow(c: CalendarInfo) {
-        val pref = settings.cal[c.id] ?: CalendarPref()
-        val colorLabel = stringResource(R.string.color) + ": " + c.name
-        val role = when {
-            DeviceCalendars.isDevice(c.id) -> stringResource(R.string.device_calendar_label)
-            SharedCalendars.busyOnly(c) -> stringResource(R.string.calendar_busy_only)
-            !c.writable -> stringResource(R.string.calendar_read_only)
-            else -> null
-        }
-        SwitchRow(
-            title = c.name,
-            subtitle = role,
-            checked = pref.on,
-            onChange = { on -> vm.updateSettings { s -> s.copy(cal = s.cal + (c.id to pref.copy(on = on))) } },
-            leading = {
-                IconButton(onClick = { onColor(c.id) }, modifier = Modifier.semantics { contentDescription = colorLabel }) {
-                    ColorDot(hexColor(pref.color ?: c.color), size = 20)
-                }
-            },
-        )
+    fun role(c: CalendarInfo): String? = when {
+        DeviceCalendars.isDevice(c.id) -> stringResource(R.string.device_calendar_label)
+        SharedCalendars.busyOnly(c) -> stringResource(R.string.calendar_busy_only)
+        !c.writable -> stringResource(R.string.calendar_read_only)
+        else -> null
     }
 
     @Composable
     fun group(label: String?, list: List<CalendarInfo>) {
-        if (list.isEmpty()) return
+        val shown = list.filter { !DayLabels.compactOn(settings, it.id) }
+        if (shown.isEmpty()) return
         if (label != null) SectionTitle(label)
-        TileGroup { list.forEach { calendarRow(it) } }
+        TileGroup {
+            shown.forEach { c ->
+                CalendarRow(
+                    title = c.name,
+                    subtitle = role(c),
+                    checked = settings.cal[c.id]?.on != false,
+                    onCheck = { setOn(c.id, it) },
+                    onOpen = { onOpen(c.id) },
+                    leading = { Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { ColorDot(colorOf(c), size = 20) } },
+                )
+            }
+        }
     }
     if (calendars.isEmpty()) {
         Text(stringResource(R.string.calendars_none), Modifier.padding(horizontal = 32.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -465,46 +487,172 @@ private fun CalendarsPage(
         }
         group(stringResource(R.string.device_calendar_label), phoneCals)
     }
-    Spacer(Modifier.size(16.dp))
-    TileGroup {
-        // Which calendars go on the day line; the row shows how many (Android's settings pattern).
-        val n = compactCalendars(settings, calendars).count { DayLabels.compactOn(settings, it.id) }
-        SettingRow(
-            title = stringResource(R.string.settings_compact),
-            subtitle = pluralStringResource(R.plurals.compact_count, n, n),
-            icon = Icons.Outlined.Flag,
-            onClick = onCompact,
+    val entries = DayLabels.entries(settings, calendars) { settings.cal[it]?.on != false }
+    if (entries.isNotEmpty()) {
+        SectionTitle(stringResource(R.string.compact_section))
+        TileGroup {
+            entries.forEachIndexed { i, e ->
+                val name = when (e.kind) {
+                    DayLabels.Kind.CALENDAR -> e.cal.name
+                    DayLabels.Kind.AWAY -> stringResource(R.string.kind_away)
+                    DayLabels.Kind.LOCATION -> stringResource(R.string.kind_location)
+                }
+                val move = { by: Int ->
+                    val keys = entries.map { it.key }.toMutableList().apply { add(i + by, removeAt(i)) }
+                    vm.updateSettings { s -> s.copy(compactOrder = keys) }
+                }
+                CalendarRow(
+                    title = name,
+                    // A type's row names the calendar it belongs to (Wim, 2026-12-10).
+                    subtitle = if (e.kind == DayLabels.Kind.CALENDAR) role(e.cal) else e.cal.name,
+                    // Only a calendar can be hidden here; its types follow it.
+                    checked = if (e.kind == DayLabels.Kind.CALENDAR) settings.cal[e.calId]?.on != false else null,
+                    onCheck = { setOn(e.calId, it) },
+                    onOpen = { onOpen(e.calId) },
+                    leading = { Icon(entryIcon(settings, e), null, Modifier.size(24.dp), tint = colorOf(e.cal)) },
+                ) {
+                    IconButton(onClick = { move(-1) }, enabled = i > 0) { Icon(Icons.Outlined.ArrowUpward, stringResource(R.string.move_up)) }
+                    IconButton(onClick = { move(1) }, enabled = i < entries.size - 1) { Icon(Icons.Outlined.ArrowDownward, stringResource(R.string.move_down)) }
+                }
+            }
+        }
+        Text(
+            stringResource(R.string.compact_order),
+            Modifier.padding(start = 32.dp, end = 32.dp, top = 8.dp),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        DeviceCalendarsSwitch(vm)
+    }
+    Spacer(Modifier.size(16.dp))
+    TileGroup { DeviceCalendarsSwitch(vm) }
+}
+
+/** The icon of an entry of the Compact list: its calendar's own, a plane, or a house for the working location. */
+private fun entryIcon(settings: PlannerSettings, e: DayLabels.Entry): ImageVector = when (e.kind) {
+    DayLabels.Kind.CALENDAR -> CompactIcons.of(DayLabels.calIcon(settings, e.calId))
+    DayLabels.Kind.AWAY -> Icons.Outlined.FlightTakeoff
+    DayLabels.Kind.LOCATION -> Icons.Outlined.Home
+}
+
+/**
+ * A calendar's row: a tap opens its page, the switch after the divider shows or hides it (Material's
+ * split list item). [checked] null: no switch. [extra] sits before the divider (the move buttons).
+ */
+@Composable
+private fun CalendarRow(
+    title: String,
+    subtitle: String?,
+    checked: Boolean?,
+    onCheck: (Boolean) -> Unit,
+    onOpen: () -> Unit,
+    leading: @Composable () -> Unit,
+    extra: @Composable () -> Unit = {},
+) {
+    val showLabel = stringResource(R.string.calendar_show, title)
+    SettingRow(title = title, subtitle = subtitle, onClick = onOpen, leading = leading) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            extra()
+            if (checked != null) {
+                VerticalDivider(Modifier.height(32.dp).padding(horizontal = 8.dp))
+                Box(
+                    Modifier.toggleable(checked, role = Role.Switch, onValueChange = onCheck).semantics { contentDescription = showLabel },
+                    contentAlignment = Alignment.Center,
+                ) { CheckSwitch(checked, true) }
+            }
+        }
     }
 }
 
-/** The calendars "Compact tonen" offers: the ones that are shown. */
-private fun compactCalendars(settings: PlannerSettings, calendars: List<CalendarInfo>) = calendars.filter { settings.cal[it.id]?.on != false }
+/** The label of a compact calendar's icon ([DayLabels.ICONS]), for screen readers. */
+private val ICON_LABELS = mapOf(
+    "cake" to R.string.icon_cake, "flag" to R.string.icon_flag, "celebration" to R.string.icon_celebration,
+    "gift" to R.string.icon_gift, "school" to R.string.icon_school, "beach" to R.string.icon_beach,
+    "recycle" to R.string.icon_recycle, "trash" to R.string.icon_trash, "sport" to R.string.icon_sport,
+    "fitness" to R.string.icon_fitness, "music" to R.string.icon_music, "ticket" to R.string.icon_ticket,
+    "star" to R.string.icon_star, "heart" to R.string.icon_heart, "pets" to R.string.icon_pets,
+    "people" to R.string.icon_people, "health" to R.string.icon_health, "money" to R.string.icon_money,
+    "food" to R.string.icon_food, "leaf" to R.string.icon_leaf, "tree" to R.string.icon_tree,
+    "car" to R.string.icon_car, "luggage" to R.string.icon_luggage, "event" to R.string.icon_event,
+)
 
 /**
- * "Compact tonen": a switch per shown calendar; its all-day events go on the day line at the date
- * ([DayLabels]). On by default for Google's holiday calendars and the birthdays calendars.
+ * A calendar's own page (Wim, 2026-12-10): its colour, "Compact tonen" and, when on, its icon; for
+ * a person's calendar also whether out of office and working location show compactly. Windows:
+ * CalendarPage in Settings.jsx.
  */
 @Composable
-private fun CompactPage(vm: PlannerViewModel, settings: PlannerSettings, calendars: List<CalendarInfo>) {
+private fun CalendarPage(vm: PlannerViewModel, settings: PlannerSettings, calendars: List<CalendarInfo>, calId: String, onColor: (String) -> Unit) {
+    val cal = calendars.firstOrNull { it.id == calId } ?: return
+    val pref = settings.cal[calId] ?: CalendarPref()
+    val color = hexColor(pref.color ?: cal.color)
+    val update = { f: (CalendarPref) -> CalendarPref -> vm.updateSettings { s -> s.copy(cal = s.cal + (calId to f(s.cal[calId] ?: CalendarPref()))) } }
+    val compact = DayLabels.compactOn(settings, calId)
     TileGroup {
-        compactCalendars(settings, calendars).forEach { c ->
-            val pref = settings.cal[c.id] ?: CalendarPref()
-            SwitchRow(
-                title = c.name,
-                checked = DayLabels.compactOn(settings, c.id),
-                onChange = { on -> vm.updateSettings { s -> s.copy(cal = s.cal + (c.id to DayLabels.withCompact(s.cal[c.id] ?: CalendarPref(), c.id, on))) } },
-                leading = { Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { ColorDot(hexColor(pref.color ?: c.color), size = 20) } },
-            )
+        SettingRow(
+            title = stringResource(R.string.color),
+            onClick = { onColor(calId) },
+            leading = { Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { ColorDot(color, size = 20) } },
+        )
+        SwitchRow(
+            title = stringResource(R.string.settings_compact),
+            subtitle = stringResource(R.string.compact_hint),
+            checked = compact,
+            onChange = { on -> update { DayLabels.withCompact(it, calId, on) } },
+        )
+    }
+    if (compact) {
+        val chosen = DayLabels.calIcon(settings, calId)
+        SectionTitle(stringResource(R.string.compact_icon))
+        TileGroup {
+            Tile(padding = PaddingValues(8.dp)) {
+                FlowRow(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    DayLabels.ICONS.forEach { key ->
+                        val on = key == chosen
+                        val label = stringResource(ICON_LABELS.getValue(key))
+                        Box(
+                            Modifier.size(48.dp).clip(CircleShape)
+                                .background(if (on) color.copy(alpha = 0.16f) else Color.Transparent)
+                                .selectable(on, role = Role.RadioButton) { update { DayLabels.withIcon(it, calId, key) } }
+                                .semantics { contentDescription = label },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(CompactIcons.of(key), null, tint = if (on) color else MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
         }
     }
     Text(
-        stringResource(R.string.compact_help) + " " + stringResource(R.string.compact_always),
+        stringResource(R.string.compact_timed),
         Modifier.padding(start = 32.dp, end = 32.dp, top = 8.dp),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
+    if (DayLabels.hasTypes(cal)) {
+        SectionTitle(stringResource(R.string.compact_types))
+        TileGroup {
+            SwitchRow(
+                title = stringResource(R.string.kind_away),
+                checked = pref.away,
+                onChange = { on -> update { DayLabels.withType(it, DayLabels.Kind.AWAY, on) } },
+                leading = { Icon(Icons.Outlined.FlightTakeoff, null, tint = color) },
+            )
+            SwitchRow(
+                title = stringResource(R.string.kind_location),
+                checked = pref.location,
+                onChange = { on -> update { DayLabels.withType(it, DayLabels.Kind.LOCATION, on) } },
+                leading = { Icon(Icons.Outlined.Home, null, tint = color) },
+            )
+        }
+        Text(
+            stringResource(R.string.compact_types_off),
+            Modifier.padding(start = 32.dp, end = 32.dp, top = 8.dp),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+    Spacer(Modifier.size(16.dp))
 }
 
 /** Projects: in the order of the task list, each opening its editor, and a row to add one. */

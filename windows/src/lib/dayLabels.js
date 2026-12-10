@@ -1,8 +1,15 @@
-// The day line (Wim, 2026-12-09, option A): holidays, birthdays, a whole day out of office and the
-// working location show on one quiet line at the date, as an icon and a name, instead of taking a
-// row in the all-day row. Which calendars count is "Compact tonen" in Settings › Agenda's: on by
-// default for Google's holiday calendars and the birthdays calendars, switchable per calendar
-// (`compact` on `cal.<id>`, spec section 3). Android: data/model/DayLabels.kt.
+// The day line (Wim, 2026-12-09; redesigned 2026-12-10): all-day events of compact calendars, a
+// whole day out of office and the working location show on one quiet line at the date, as an icon
+// and a name, instead of taking a row in the all-day row.
+//
+// Every calendar can be compact (`compact` on `cal.<id>`; on by default for Google's holiday
+// calendars and the birthdays calendars) with an icon of its own (`icon`, one of COMPACT_ICONS).
+// Out of office and working location are Google event types of a person's calendar: each has its
+// own switch on that calendar's page (`away`, `location`, on unless false). Every compact calendar
+// and every switched-on type of a calendar is one entry of the Compact list in Settings ›
+// Agenda's; its order (`compactOrder`, entry keys) is the order of the icons everywhere. One icon
+// per entry and day; nothing merges across entries (Wim, 2026-12-10). Spec section 3.
+// Android: data/model/DayLabels.kt.
 
 import { isBirthdays } from './google.js';
 import { AWAY, WORK_LOCATION } from './statusEvents.js';
@@ -22,42 +29,128 @@ export function compactOn(settings, id) {
 }
 
 /**
- * The kind of label `ev` makes on the day [d0, d1), or null when it stays an ordinary block:
- * 'location' (always), 'away' (when it covers the whole day; for some hours it stays a striped
- * block), and for an all-day event of a compact calendar 'birthday' or 'holiday'.
- * `compact(calId)` says whether a calendar is compact.
+ * The icons a compact calendar can take, by their key in the settings (the same keys on Android;
+ * the plane and the house are kept for out of office and working location).
  */
-export function labelKind(ev, d0, d1, compact) {
+export const COMPACT_ICONS = [
+  'cake', 'flag', 'celebration', 'gift', 'school', 'beach', 'recycle', 'trash',
+  'sport', 'fitness', 'music', 'ticket', 'star', 'heart', 'pets', 'people',
+  'health', 'money', 'food', 'leaf', 'tree', 'car', 'luggage', 'event',
+];
+
+/** The icon of a compact calendar the user didn't choose one for. */
+export const defaultIcon = (calId) => (isBirthdays(calId) ? 'cake' : isHolidays(calId) ? 'flag' : 'event');
+
+/** A calendar's icon on the day line: its `icon` when it is a known one, else the default. */
+export function calIcon(settings, id) {
+  const i = settings?.cal?.[id]?.icon;
+  return COMPACT_ICONS.includes(i) ? i : defaultIcon(id);
+}
+
+/** The event types with a switch of their own on a calendar's page. */
+export const TYPES = ['away', 'location'];
+
+/**
+ * Whether a calendar can hold out of office and working location: a person's calendar (the
+ * account's own or a colleague's, its id an e-mail address), not a group, holiday or birthdays one.
+ */
+export function hasTypes(cal) {
+  if (!cal || cal.birthdays || cal.device) return false;
+  if (cal.primary) return true;
+  const id = String(cal.id || '');
+  return id.includes('@') && !id.includes('#') && !id.includes('@group.') && !id.includes('@import.');
+}
+
+/** Whether `type` ('away' or 'location') of calendar `id` is compact: on unless switched off. */
+export const typeOn = (settings, id, type) => settings?.cal?.[id]?.[type] !== false;
+
+/** The key of an entry of the Compact list: the calendar's id, with "::away" or "::location" for a type. */
+export const entryKey = (calId, kind) => (kind === 'away' || kind === 'location' ? `${calId}::${kind}` : calId);
+
+/**
+ * The entries of the Compact list, in their order: every compact calendar (shown or not: its row
+ * has the switch to show it), and out of office and working location of every shown calendar that
+ * has them and has them on. Each is {key, calId, kind ('calendar', 'away' or 'location'), cal}.
+ * `calendars` are the calendars Settings lists, `shown(id)` whether one is on. Entries not in `compactOrder` yet follow the listed ones:
+ * birthdays, holidays, out of office, other calendars, working location, each in the list's order.
+ */
+export function compactEntries(settings, calendars, shown = () => true) {
+  const out = [];
+  for (const cal of calendars || []) {
+    if (compactOn(settings, cal.id)) out.push({ key: cal.id, calId: cal.id, kind: 'calendar', cal });
+    if (hasTypes(cal) && shown(cal.id)) for (const t of TYPES) if (typeOn(settings, cal.id, t)) out.push({ key: entryKey(cal.id, t), calId: cal.id, kind: t, cal });
+  }
+  const rank = entryRank(settings);
+  return out.map((e, i) => ({ e, i })).sort((a, b) => rank(a.e.key) - rank(b.e.key) || a.i - b.i).map((x) => x.e);
+}
+
+/** Where an entry not in `compactOrder` goes: after the listed ones, by kind. */
+function defaultRank(key) {
+  const [calId, kind] = String(key).split('::');
+  if (kind === 'location') return 4;
+  if (kind === 'away') return 2;
+  if (isBirthdays(calId)) return 0;
+  if (isHolidays(calId)) return 1;
+  return 3;
+}
+
+/** A function giving an entry key's place in the icon order (`compactOrder` first, then by kind). */
+export function entryRank(settings) {
+  const order = Array.isArray(settings?.compactOrder) ? settings.compactOrder : [];
+  const at = new Map(order.map((k, i) => [k, i]));
+  return (key) => (at.has(key) ? at.get(key) : order.length + defaultRank(key));
+}
+
+/** The settings with the Compact list in the order of `keys` (the entries' keys after a move). */
+export const withOrder = (settings, keys) => ({ ...settings, compactOrder: [...keys] });
+
+/**
+ * The kind of label `ev` makes on the day [d0, d1), or null when it stays an ordinary block:
+ * 'location' and 'away' (out of office only when it covers the whole day; for some hours it stays a
+ * striped block) when that type of its calendar is compact, 'calendar' for an all-day event of a
+ * compact calendar. `compact(calId, type)` says whether a calendar (no type) or one of its types is
+ * compact (without it: every type, and the calendars that are compact by default).
+ */
+export function labelKind(ev, d0, d1, compact = (id, type) => (type ? true : compactByDefault(id))) {
   if (!ev) return null;
-  if (ev.eventType === WORK_LOCATION) return 'location';
-  if (ev.eventType === AWAY) return ev.allDay || (ev.start <= d0 && ev.end >= d1) ? 'away' : null;
-  if (ev.allDay && compact && compact(ev.calId)) return isBirthdays(ev.calId) ? 'birthday' : 'holiday';
+  if (ev.eventType === WORK_LOCATION) return compact(ev.calId, 'location') ? 'location' : null;
+  if (ev.eventType === AWAY) return (ev.allDay || (ev.start <= d0 && ev.end >= d1)) && compact(ev.calId, 'away') ? 'away' : null;
+  if (ev.allDay && compact(ev.calId)) return 'calendar';
   return null;
 }
 
-const ORDER = { holiday: 0, location: 1, away: 2, birthday: 3 };
+/** Whether a label shows with a compact calendar's own icon (not out of office or a place). */
+export const isCalendarLabel = (kind) => kind !== 'away' && kind !== 'location';
 
 /**
- * A day's labels in the order the line shows them (holiday, working location, out of office,
- * birthdays), as groups of one kind: [{kind, items}]. Birthdays share one group (one cake for all
- * names, "Jan (42), Lisa (35)"), and so do holidays and out of office (one flag, one plane, Wim
- * 2026-12-09); each working location is a group of its own (its icon is its place).
+ * A day's labels as groups in the icon order, one per entry of the Compact list: [{key, kind,
+ * calId, items}]. Two birthdays of one calendar share its cake; out of office of two calendars are
+ * two planes, each in its place in the order (Wim, 2026-12-10). `rank` from entryRank.
  */
-export function labelGroups(labels) {
-  const sorted = [...labels].sort((a, b) => ORDER[a.kind] - ORDER[b.kind]);
-  const out = [];
-  const seen = new Set();
-  for (const l of sorted) {
-    // The same holiday from two holiday calendars (Belgium and the Netherlands) shows once. Out of
-    // office from two calendars stays twice: each name opens its own event (Wim, 2026-12-09).
-    const key = `${l.kind}:${String(l.event?.title || '').trim().toLowerCase()}`;
-    if (l.kind === 'holiday' && seen.has(key)) continue;
-    seen.add(key);
-    const last = out[out.length - 1];
-    if (l.kind !== 'location' && last && last.kind === l.kind) last.items.push(l);
-    else out.push({ kind: l.kind, items: [l] });
+export function labelGroups(labels, rank = (k) => defaultRank(k)) {
+  const byKey = new Map();
+  for (const l of labels) {
+    const calId = l.event?.calId;
+    const kind = isCalendarLabel(l.kind) ? 'calendar' : l.kind;
+    const key = entryKey(calId, kind);
+    if (!byKey.has(key)) byKey.set(key, { key, kind, calId, items: [] });
+    byKey.get(key).items.push(l);
   }
-  return out;
+  const groups = [...byKey.values()];
+  const first = new Map(groups.map((g, i) => [g, i]));
+  return groups.sort((a, b) => rank(a.key) - rank(b.key) || first.get(a) - first.get(b));
+}
+
+/**
+ * How many of a day's `n` icons show where only icons fit `max`, and how many more there are: all
+ * when they fit, else the first `max - 1` and "+n" in the last place (Wim, 2026-12-10). Where "+n"
+ * doesn't fit (`more` false), the first `max`.
+ */
+export function iconsShown(n, max, more = true) {
+  if (n <= max) return { shown: n, rest: 0 };
+  if (!more) return { shown: max, rest: 0 };
+  const shown = Math.max(1, max - 1);
+  return { shown, rest: n - shown };
 }
 
 /**
@@ -77,4 +170,16 @@ export function pastDay(day, now = new Date()) {
 export function withCompact(pref, id, on) {
   const { compact: _old, ...rest } = pref || { on: true, color: null };
   return on === compactByDefault(id) ? rest : { ...rest, compact: on };
+}
+
+/** A calendar's settings with `type` ('away' or 'location') compact `on`: kept only when off. */
+export function withType(pref, type, on) {
+  const { [type]: _old, ...rest } = pref || { on: true, color: null };
+  return on ? rest : { ...rest, [type]: false };
+}
+
+/** A calendar's settings with `icon`: kept only when it differs from the calendar's default. */
+export function withIcon(pref, id, icon) {
+  const { icon: _old, ...rest } = pref || { on: true, color: null };
+  return icon === defaultIcon(id) || !COMPACT_ICONS.includes(icon) ? rest : { ...rest, icon };
 }

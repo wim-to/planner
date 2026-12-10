@@ -36,6 +36,11 @@ data class PlannerSettings(
     val showNotionLink: Boolean = true,
     /** Time entries show delete (and running ones discard) in lists and the entry dialog. */
     val showArchiveAction: Boolean = true,
+    /**
+     * The order of the Compact list in Settings › Agenda's (top-level `compactOrder`, spec section 3):
+     * entry keys ([DayLabels.entryKey]), the order of the day line's icons everywhere.
+     */
+    val compactOrder: List<String> = emptyList(),
     val raw: JsonObject = JsonObject(emptyMap()),
 ) {
     fun project(id: String?): Project? = projects.firstOrNull { it.id == id }
@@ -108,6 +113,12 @@ data class CalendarPref(
     val notify: Boolean = true,
     /** "Compact tonen" (spec section 3, `compact`): null follows [DayLabels.compactByDefault]. */
     val compact: Boolean? = null,
+    /** The icon of a compact calendar (spec section 3, `icon`, one of [DayLabels.ICONS]); null: [DayLabels.defaultIcon]. */
+    val icon: String? = null,
+    /** Out of office of this calendar on the day line (`away`); stored only when off. */
+    val away: Boolean = true,
+    /** Working location of this calendar on the day line (`location`); stored only when off. */
+    val location: Boolean = true,
     val raw: JsonObject = JsonObject(emptyMap()),
 )
 
@@ -279,7 +290,7 @@ object SettingsCodec {
         val hours = d.o("hours")
         val cal = d.o("cal")?.mapNotNull { (id, v) ->
             val o = v as? JsonObject ?: return@mapNotNull null
-            id to CalendarPref(on = o.b("on") ?: true, color = o.s("color")?.takeIf(::isHex), notify = o.b("notify") ?: true, compact = o.b("compact"), raw = o)
+            id to CalendarPref(on = o.b("on") ?: true, color = o.s("color")?.takeIf(::isHex), notify = o.b("notify") ?: true, compact = o.b("compact"), icon = o.s("icon")?.takeIf { it in DayLabels.ICONS }, away = o.b("away") ?: true, location = o.b("location") ?: true, raw = o)
         }?.toMap().orEmpty()
         val from = (hours.i("from") ?: 7).coerceIn(0, 23)
         val to = (hours.i("to") ?: 20).coerceIn(from + 1, 24)
@@ -299,6 +310,7 @@ object SettingsCodec {
             timeFormat = d.s("timeFormat")?.takeIf { it in DisplayFormat.TIME_FORMATS } ?: DisplayFormat.TIME_FORMATS[0],
             showNotionLink = d.b("showNotionLink") ?: true,
             showArchiveAction = d.b("showArchiveAction") ?: true,
+            compactOrder = d.a("compactOrder").mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content },
             raw = d,
         )
     }
@@ -440,7 +452,7 @@ object SettingsCodec {
             "weekStart" to JsonPrimitive(if (s.weekStart == 7) 0 else s.weekStart),
             "hours" to overlay(s.raw.o("hours") ?: JsonObject(emptyMap()), mapOf("from" to JsonPrimitive(s.hoursFrom), "to" to JsonPrimitive(s.hoursTo))),
             "view" to JsonPrimitive(s.view),
-            "cal" to JsonObject(s.cal.mapValues { (_, c) -> overlay(c.raw, mapOf("on" to JsonPrimitive(c.on), "color" to (c.color?.let(::JsonPrimitive) ?: JsonNull), "notify" to notifyKey(c.notify), "compact" to c.compact?.let(::JsonPrimitive))) }),
+            "cal" to JsonObject(s.cal.mapValues { (_, c) -> overlay(c.raw, mapOf("on" to JsonPrimitive(c.on), "color" to (c.color?.let(::JsonPrimitive) ?: JsonNull), "notify" to notifyKey(c.notify), "compact" to c.compact?.let(::JsonPrimitive), "icon" to c.icon?.let(::JsonPrimitive), "away" to notifyKey(c.away), "location" to notifyKey(c.location))) }),
             "slotCal" to (s.legacySlotCal?.let(::JsonPrimitive) ?: JsonNull),
             "projects" to JsonArray(s.projects.map(::encodeProject)),
             "groupByProject" to JsonPrimitive(s.groupByProject),
@@ -449,6 +461,8 @@ object SettingsCodec {
             "timeFormat" to JsonPrimitive(s.timeFormat),
             "showNotionLink" to JsonPrimitive(s.showNotionLink),
             "showArchiveAction" to JsonPrimitive(s.showArchiveAction),
+            // Only written once the user has ordered the list, so older documents stay as they are.
+            "compactOrder" to if (s.compactOrder.isEmpty() && "compactOrder" !in s.raw) null else JsonArray(s.compactOrder.map(::JsonPrimitive)),
         ),
     )
 

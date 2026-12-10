@@ -983,9 +983,11 @@ export const capitalize = (s) =>
  * `custom` = false leaves out "Andere kleur" (an event takes only Google's colours); `fallback`
  * ({label, color}) offers no colour of its own (''), shown in the colour it then follows.
  */
-export function ColorPicker({ value, onChange, label, calendar = false, custom = true, fallback = null, disabled = false }) {
+export function ColorPicker({ value, onChange, label, calendar = false, custom = true, fallback = null, disabled = false, inline = false }) {
     const t = useT();
-    const [open, setOpen] = useState(false);
+    // `inline`: the palette always shows in place, without the button (a calendar's own page).
+    const [openState, setOpen] = useState(false);
+    const open = inline || openState;
     const [up, setUp] = useState(false);
     const ref = useRef(null);
     const toggle = () => {
@@ -1001,18 +1003,18 @@ export function ColorPicker({ value, onChange, label, calendar = false, custom =
     useLayer(() => {
         setOpen(false);
         btn.current?.focus();
-    }, open);
+    }, openState && !inline);
     useEffect(() => {
-        if (!open) return undefined;
+        if (!openState || inline) return undefined;
         const away = (e) =>
             ref.current && !ref.current.contains(e.target) && setOpen(false);
         document.addEventListener("pointerdown", away);
         return () => document.removeEventListener("pointerdown", away);
-    }, [open]);
+    }, [openState, inline]);
     const current = (value || "").toLowerCase();
     return (
-        <span className="color-menu" ref={ref}>
-            <button
+        <span className={inline ? "color-menu inline" : "color-menu"} ref={ref}>
+            {!inline && <button
                 type="button"
                 ref={btn}
                 className="color-pick"
@@ -1023,10 +1025,10 @@ export function ColorPicker({ value, onChange, label, calendar = false, custom =
                 aria-haspopup="true"
                 aria-expanded={open}
                 onClick={toggle}
-            />
+            />}
             {open && (
                 <span
-                    className={up ? "color-pop up" : "color-pop"}
+                    className={inline ? "color-pop inline" : up ? "color-pop up" : "color-pop"}
                     role="radiogroup"
                     aria-label={label}
                 >
