@@ -945,7 +945,10 @@ running entries as stopped (Toggl stops them itself).
   default a cake for Verjaardagen, a flag for Google's holiday calendars, a calendar otherwise).
   On by default for Google's holiday calendars (id ending `#holiday@group.v.calendar.google.com`)
   and the Verjaardagen calendars. Only its all-day events go on the line; its timed events stay
-  blocks. **Event types:** a person's calendar (primary, or an id that is an e-mail address) has
+  blocks. **Event types:** only Google Workspace accounts have out of office and working location,
+  on their primary calendar, and the Calendar API has no flag for it (Wim, 2026-12-10). So the
+  account's own primary calendar whose address isn't a personal Gmail one (gmail.com,
+  googlemail.com), and any calendar with such an event among the loaded events (a colleague's), has
   "Afspraaktypes compact tonen" on its page: Afwezig and Werklocatie, each a switch, on by default.
   Off: out of office becomes a striped block, the working location an ordinary all-day item.
   Focus time (always timed) stays a block. **Settings › Agenda's** lists ordinary calendars under

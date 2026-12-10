@@ -50,16 +50,23 @@ object DayLabels {
     /** A calendar's icon on the day line: its `icon` when it is a known one, else the default. */
     fun calIcon(settings: PlannerSettings, id: String): String = settings.cal[id]?.icon?.takeIf { it in ICONS } ?: defaultIcon(id)
 
+    private val PERSONAL = Regex("@(gmail|googlemail)\\.com$", RegexOption.IGNORE_CASE)
+
     /**
-     * Whether a calendar can hold out of office and working location: a person's calendar (the
-     * account's own or a colleague's, its id an e-mail address), not a group, holiday or birthdays one.
+     * Whether a calendar can hold out of office and working location. Google keeps them on primary
+     * calendars of some accounts only (Google Workspace) and the Calendar API has no flag for it
+     * (Wim, 2026-12-10): [seen] (such an event of the calendar was loaded) always counts; otherwise
+     * only the account's own primary calendar with an address that isn't a personal Gmail one.
      */
-    fun hasTypes(cal: CalendarInfo): Boolean {
-        if (cal.birthdays) return false
-        if (cal.primary) return true
-        val id = cal.id
-        return '@' in id && '#' !in id && "@group." !in id && "@import." !in id
+    fun hasTypes(cal: CalendarInfo, seen: Boolean = false): Boolean = when {
+        cal.birthdays -> false
+        seen -> true
+        else -> cal.primary && !PERSONAL.containsMatchIn(cal.id)
     }
+
+    /** The ids of the calendars with an out of office or working location among [events]. */
+    fun typeCalendars(events: List<CalEvent>): Set<String> =
+        events.filter { it.eventType == StatusEvents.AWAY || it.eventType == StatusEvents.WORK_LOCATION }.map { it.calendarId }.toSet()
 
     /** Whether [type] ([Kind.AWAY] or [Kind.LOCATION]) of calendar [id] is compact: on unless switched off. */
     fun typeOn(settings: PlannerSettings, id: String, type: Kind): Boolean = when (type) {
@@ -84,11 +91,11 @@ object DayLabels {
      * that has them and has them on. Entries not in `compactOrder` yet follow the listed ones:
      * birthdays, holidays, out of office, other calendars, working location, each in the list's order.
      */
-    fun entries(settings: PlannerSettings, calendars: List<CalendarInfo>, shown: (String) -> Boolean = { true }): List<Entry> {
+    fun entries(settings: PlannerSettings, calendars: List<CalendarInfo>, shown: (String) -> Boolean = { true }, seen: Set<String> = emptySet()): List<Entry> {
         val out = ArrayList<Entry>()
         for (cal in calendars) {
             if (compactOn(settings, cal.id)) out += Entry(cal.id, cal.id, Kind.CALENDAR, cal)
-            if (hasTypes(cal) && shown(cal.id)) {
+            if (hasTypes(cal, cal.id in seen) && shown(cal.id)) {
                 for (t in listOf(Kind.AWAY, Kind.LOCATION)) if (typeOn(settings, cal.id, t)) out += Entry(entryKey(cal.id, t), cal.id, t, cal)
             }
         }

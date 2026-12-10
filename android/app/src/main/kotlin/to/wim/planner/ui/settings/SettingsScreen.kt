@@ -172,6 +172,8 @@ fun SettingsScreen(
     accounts: Map<Service, AccountState>,
     onSignIn: (Service) -> Unit,
     onDismiss: () -> Unit,
+    /** The calendars with an out of office or working location among the loaded events ([DayLabels.typeCalendars]). */
+    statusCals: Set<String> = emptySet(),
 ) {
     val accountLists by vm.accountLists.collectAsState()
     val context = LocalContext.current
@@ -250,7 +252,7 @@ fun SettingsScreen(
         ) { (shown, acct) ->
             Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
                 if (acct != null && shown == SettingsPage.CALENDAR) {
-                    CalendarPage(vm, settings, calendars, acct, onColor = { colorFor = it })
+                    CalendarPage(vm, settings, calendars, acct, acct in statusCals, onColor = { colorFor = it })
                     return@Column
                 }
                 if (acct != null) {
@@ -268,7 +270,7 @@ fun SettingsScreen(
                         onImport = { import.launch(arrayOf("application/json", "text/plain")) },
                     )
                     SettingsPage.ACCOUNTS -> AccountsSection(vm, accounts, accountLists, onSignIn, onOpenGoogle = { googleAcct = it })
-                    SettingsPage.CALENDARS -> CalendarsPage(vm, settings, calendars, accountLists[Service.GOOGLE].orEmpty(), onOpen = { calPage = it; page = SettingsPage.CALENDAR })
+                    SettingsPage.CALENDARS -> CalendarsPage(vm, settings, calendars, accountLists[Service.GOOGLE].orEmpty(), statusCals, onOpen = { calPage = it; page = SettingsPage.CALENDAR })
                     SettingsPage.CALENDAR -> Unit
                     SettingsPage.PROJECTS -> ProjectsPage(vm, settings, onEdit = { editing = it })
                     SettingsPage.NOTIFICATIONS -> NotifySection(settings, calendars, vm)
@@ -436,6 +438,7 @@ private fun CalendarsPage(
     settings: PlannerSettings,
     calendars: List<CalendarInfo>,
     googleAccounts: List<AccountInfo>,
+    statusCals: Set<String>,
     onOpen: (String) -> Unit,
 ) {
     val setOn = { id: String, on: Boolean -> vm.updateSettings { s -> s.copy(cal = s.cal + (id to (s.cal[id] ?: CalendarPref()).copy(on = on))) } }
@@ -487,7 +490,7 @@ private fun CalendarsPage(
         }
         group(stringResource(R.string.device_calendar_label), phoneCals)
     }
-    val entries = DayLabels.entries(settings, calendars) { settings.cal[it]?.on != false }
+    val entries = DayLabels.entries(settings, calendars, { settings.cal[it]?.on != false }, statusCals)
     if (entries.isNotEmpty()) {
         SectionTitle(stringResource(R.string.compact_section))
         TileGroup {
@@ -581,7 +584,7 @@ private val ICON_LABELS = mapOf(
  * CalendarPage in Settings.jsx.
  */
 @Composable
-private fun CalendarPage(vm: PlannerViewModel, settings: PlannerSettings, calendars: List<CalendarInfo>, calId: String, onColor: (String) -> Unit) {
+private fun CalendarPage(vm: PlannerViewModel, settings: PlannerSettings, calendars: List<CalendarInfo>, calId: String, seen: Boolean, onColor: (String) -> Unit) {
     val cal = calendars.firstOrNull { it.id == calId } ?: return
     val pref = settings.cal[calId] ?: CalendarPref()
     val color = hexColor(pref.color ?: cal.color)
@@ -629,7 +632,7 @@ private fun CalendarPage(vm: PlannerViewModel, settings: PlannerSettings, calend
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
-    if (DayLabels.hasTypes(cal)) {
+    if (DayLabels.hasTypes(cal, seen)) {
         SectionTitle(stringResource(R.string.compact_types))
         TileGroup {
             SwitchRow(
