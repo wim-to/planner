@@ -167,6 +167,7 @@
     <string name="timer_start_for">Démarrer le minuteur pour %1$s</string>
     <string name="timer_stop">Arrêter</string>
     <string name="timer_started_at">Début</string>
+    <string name="timer_since">Démarré à %1$s</string>
     <string name="timer_stop_at">Fin</string>
     <string name="timer_switch_title">Changer de minuteur ?</string>
     <string name="timer_switch_body">« %1$s » est en cours. L’arrêter et démarrer « %2$s » ?</string>

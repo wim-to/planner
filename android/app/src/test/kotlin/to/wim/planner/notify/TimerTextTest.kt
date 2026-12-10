@@ -24,4 +24,19 @@ class TimerTextTest {
         assertEquals("00:01:00", TimerText.text(60, null))
         assertEquals("00:01:00 · Niet gelukt", TimerText.text(60, "Niet gelukt"))
     }
+
+    @Test
+    fun projectIsTheTitleAndTheDescriptionGoesUnderIt() {
+        assertEquals(TimerText.Lines("Werk", "Offerte"), TimerText.lines("Werk", " Offerte ", "Tijd"))
+        assertEquals(TimerText.Lines("Werk", null), TimerText.lines("Werk", "", "Tijd"))
+        assertEquals(TimerText.Lines("Werk", null), TimerText.lines("Werk", "Werk", "Tijd"))
+        assertEquals(TimerText.Lines("Offerte", null), TimerText.lines(" ", "Offerte", "Tijd"))
+        assertEquals(TimerText.Lines("Tijd", null), TimerText.lines(null, "", "Tijd"))
+    }
+
+    @Test
+    fun bodyHasOneLinePerPart() {
+        assertEquals("Offerte\nGestart om 10:00", TimerText.body("Offerte", "Gestart om 10:00", null))
+        assertEquals("Gestart om 10:00\nNiet gelukt", TimerText.body(null, "Gestart om 10:00", "Niet gelukt"))
+    }
 }

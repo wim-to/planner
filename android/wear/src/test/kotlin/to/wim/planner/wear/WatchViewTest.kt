@@ -196,4 +196,12 @@ class WatchViewTest {
         val items = listOf(whole("away", WatchItem.AWAY), whole("holiday", WatchItem.HOLIDAY), whole("birthday", WatchItem.BIRTHDAY))
         assertEquals(listOf("birthday", "holiday", "away"), WatchView.labelLine(items).first.map { it.key })
     }
+
+    @Test
+    fun timerLinesPutTheTaskUnderTheProject() {
+        assertEquals("Werk" to "Offerte", WatchView.timerLines("Werk", " Offerte ", "Timer"))
+        assertEquals("Werk" to null, WatchView.timerLines("Werk", "Werk", "Timer"))
+        assertEquals("Offerte" to null, WatchView.timerLines(null, "Offerte", "Timer"))
+        assertEquals("Timer" to null, WatchView.timerLines("", "", "Timer"))
+    }
 }

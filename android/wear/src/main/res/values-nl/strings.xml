@@ -3,6 +3,7 @@
     <string name="timer">Timer</string>
     <string name="timer_start">Timer starten</string>
     <string name="timer_stop">Stoppen</string>
+    <string name="timer_since">Gestart om %1$s</string>
     <string name="timer_switch_title">Timer wisselen?</string>
     <string name="timer_switch_body">\"%1$s\" loopt. Stoppen en \"%2$s\" starten?</string>
     <string name="start">Starten</string>
