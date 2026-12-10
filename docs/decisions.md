@@ -2235,6 +2235,28 @@ Notion; a renamed note shows its old title until it is linked again. Attendees a
 for guests whose address is a person of the Notion workspace (Notion's people field holds only
 those); every guest is listed in the note's body. Same behaviour on the phone, the PC and the
 website.
+## 2026-12-10: "+" asks what to make on every platform; a month day opens with a click
+
+Issue #245 (Wim: "Create new is all over the place, can't create a task from the calendar view?")
+and Wim's question whether the PC's month opens a day like the phone. The PC and the website opened
+"+" and a click on a free time straight in the Afspraak form, with Taak hidden in a "Soort" list,
+and only a day's number opened it in Maand. Now they work as the phone: "+" in Kalender and a click
+or drag on a free time first ask what to make (Afspraak, Tijdslot, Taak, Timer, a row with an icon
+each, the day and time above), then open that form; "+" on Taken makes a task and on Tijd a timer
+straight away; a click anywhere on a day in Maand (not on an item) opens it, and a tap on the
+website's grid on a touch screen works as a click. Kept as it is: on the PC a click on an item in
+Maand opens the item (a mouse can hit it; a phone's chips are too small, so a tap there opens the day).
+
+## 2026-12-10: A task taken off the calendar stays off, also when it was linked to a meeting
+
+Issue #244 (Wim, a Notion task): taking the planning away seemed to save, but the task came back
+at 14:00–16:00, the time of a meeting it was linked to. After every load both apps planned a linked
+task back at its meeting's time when it had no planning, so clearing the planning (here, on another
+device, or in Notion itself) never stuck while the link was there; the phone also dropped the link
+only after writing Notion. Now a linked task without a planning is not in the meeting and is never
+planned back (the link stays until the task is planned elsewhere), and the phone drops the link
+first, as the PC and the website already did.
+
 
 ## 2026-12-10: AI testers in this repository, not encrypted
 

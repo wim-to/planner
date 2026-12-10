@@ -439,7 +439,6 @@ export default {
 
 
   'new.title': 'Nieuw',
-  'new.kind': 'Soort',
   'new.create': 'Maken',
   'new.createdEvent': 'Afspraak gemaakt',
   'new.createdSlot': 'Tijdslot gemaakt',

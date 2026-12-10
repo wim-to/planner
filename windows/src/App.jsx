@@ -47,13 +47,16 @@ import { Onboarding } from "./components/Onboarding.jsx";
 import { defaultView } from "./lib/settings.js";
 import { formatDate, formatTime } from "./lib/format.js";
 import { ymd } from "./lib/dates.js";
-import { plusDay } from "./lib/newKinds.js";
+import { canTrackTime, plusDay, plusKind } from "./lib/newKinds.js";
 
 /**
  * "+": in Kalender on the day it shows rather than today (Wim, 2026-12-09); a day other than
- * today goes to the panel, which starts its forms on that day.
+ * today goes to the panel, which starts its forms on that day. On Taken a task and on Tijd a
+ * timer, as the phone's "+" on those tabs (issue #245).
  */
 function openNew(s) {
+    const kind = plusKind(s.device.main, canTrackTime(s.settings.projects, s.accounts));
+    if (kind) return s.openPanel({ type: "new", kind });
     let day = null;
     if (s.device.main === "calendar") {
         const view = s.device.view || defaultView(s.settings.view, window.innerWidth);

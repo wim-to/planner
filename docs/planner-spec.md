@@ -334,7 +334,9 @@ A meeting link whose calendar is not in the loaded calendar list (its Google acc
 load, or is not connected on this device) is left alone: its event is not looked up and the link
 is not dropped (2026-12-03; asked through the main account, Google would answer "not found" and
 the link would be lost). Windows and the website also skip a link whose calendar failed to load
-its events.
+its events. A linked task without a planning (taken off the calendar here, on another device or in
+its service) is not in the meeting and is never planned back at the meeting's time; taking a task
+off the calendar drops its link before the service is written (issue #244, 2026-12-10).
 
 The apps (web, Windows, Android, the same behaviour):
 - Other accounts can only be connected after the main Google sign-in (Settings shows "Meld je eerst
@@ -500,7 +502,8 @@ running entries as stopped (Toggl stops them itself).
   the finger a thick one with a light fill. On Android an event or task can be dragged from its
   chip onto another day: an event keeps its time, a task becomes planned for the whole day.
 - **A tapped day** (Wim, 2026-12-05, every platform, as Google Calendar): a day tapped or clicked in
-  the week, 3-day or month view (its date, or the day in the month) opens in Dag or Planning,
+  the week, 3-day or month view (its date, or anywhere on the day in the month that is not an
+  item: Windows/web too since 2026-12-10, Wim) opens in Dag or Planning,
   whichever was chosen last (device-only, Android `day_view`, Windows/web `dayView`); a date in
   Planning opens Dag. Back (Android) or the mouse's back button or Alt+Left (Windows/web) returns to
   the view and day it came from; choosing a view in the menu ends that.
@@ -832,8 +835,12 @@ running entries as stopped (Toggl stops them itself).
   Google Calendar): the "+" in the top bar (Windows/web) or the + button (Android) is the only
   place to create: **Afspraak · Tijdslot · Taak · Timer** (Timer only when Notion is connected and
   a project has time tracking; Taak without a Notion database or ClickUp list says to add one in
-  Settings). A drag on the empty grid (Windows/web) or a tap on a free time (Android) opens the same
-  choice at that time. A click or tap on an hour in the hour column opens it at that hour on the
+  Settings). "+" first asks what to make, in a list with an icon each (Android: the + button's
+  menu, its "Nieuw" sheet; Windows/web: the "Nieuw" panel), then opens that kind's form; on Taken
+  "+" makes a task and on Tijd a timer straight away (Windows/web: the top bar's "+" on those tabs,
+  issue #245, Wim 2026-12-10). A click or drag on the empty grid (Windows/web; a tap on the
+  website on a touch screen) or a tap on a free time (Android) opens the same choice at that time,
+  with the day and time above it. A click or tap on an hour in the hour column opens it at that hour on the
   first day shown; one on a free part of the all-day row (or its label beside it) opens it for
   that whole day, with only Afspraak (an all-day event) and Taak (planned for that day). In
   Kalender, "+" makes the item on the day shown: today when today is in view, else the day the

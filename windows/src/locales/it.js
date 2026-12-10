@@ -439,7 +439,6 @@ export default {
 
 
   'new.title': 'Nuovo',
-  'new.kind': 'Tipo',
   'new.create': 'Crea',
   'new.createdEvent': 'Evento creato',
   'new.createdSlot': 'Fascia oraria creata',

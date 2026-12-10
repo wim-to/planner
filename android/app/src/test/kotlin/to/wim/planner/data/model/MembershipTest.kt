@@ -62,6 +62,15 @@ class MembershipTest {
     }
 
     @Test
+    fun `a linked task without a planning is out of the meeting and not planned back (issue 244)`() {
+        val tasks = listOf(task(a, null, null))
+        val m = MembershipRules.compute(listOf(meeting()), tasks, settings, mapOf("notion:$a" to MeetingLink("work", "m1")), zone)
+        assertEquals(null, m.hostOf[a])
+        assertTrue(m.members["work|m1"].isNullOrEmpty())
+        assertTrue(m.corrections.isEmpty())
+    }
+
+    @Test
     fun `declined meetings drop the link and missing ones are reported`() {
         val tasks = listOf(task(a, iso("14:00"), iso("15:00")), task(b, iso("14:00"), iso("15:00")))
         val links = mapOf("notion:$a" to MeetingLink("work", "m1"), "notion:$b" to MeetingLink("work", "gone"))

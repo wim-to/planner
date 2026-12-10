@@ -19,7 +19,8 @@ Planner on Windows and at https://planner.wim.to. The screens are in Dutch by de
 - **Planning** lists the days from the chosen day, like Google Calendar's schedule; scroll down or up and it keeps going. Longer appointments are taller. Days without anything are left out.
 - Appointments show an icon for their kind: a plain appointment, a meeting with guests, or a time slot with its tasks listed.
 - Click an appointment to open it on the right: change the title, time and calendar, answer an invitation (**Ja**, **Nee**, **Misschien**: confirm with **Versturen**, which sends the answer and saves your other changes too), or **Deelnemen** to join the video call. Drag it to move it to another time or day.
-- **+** at the top makes a new appointment, time slot or time entry. Dragging with the mouse over an empty part of the calendar does the same for that time.
+- **+** at the top asks what to make: **Afspraak**, **Tijdslot**, **Taak** or **Timer**, then opens its form (on the **Taken** tab it makes a task and on **Tijd** a timer straight away, as on the phone). Clicking or dragging over an empty part of the calendar asks the same for that time.
+- In **Maand**, click anywhere on a day (not on an item) to open that day.
 - When a change would e-mail the guests of a meeting, Planner asks first (**Genodigden verwittigen?**).
 - A repeating appointment asks whether a change is for this one, this and the following ones, or all of them.
 - After most changes a bar shows **Ongedaan maken** for a few seconds.
@@ -54,7 +55,7 @@ Planner on Windows and at https://planner.wim.to. The screens are in Dutch by de
 ## 5. Search and keyboard
 
 - **Ctrl+K** or **/** searches tasks and appointments.
-- **D**, **X**, **W**, **M** switch to day, 3 days, week, month; **T** goes to today; **J** / **K** (or the arrow keys) move forward and back; **N** makes a new appointment; **Esc** closes a panel; **?** shows the list.
+- **D**, **X**, **W**, **M** switch to day, 3 days, week, month; **T** goes to today; **J** / **K** (or the arrow keys) move forward and back; **N** opens **+**; **Esc** closes a panel; **?** shows the list.
 
 ## 6. Settings
 

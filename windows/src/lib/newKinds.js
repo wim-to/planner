@@ -39,9 +39,22 @@ export function plusDay(days, anchor, today) {
   return days[0] || today;
 }
 
-/** The kind the panel opens with: the asked one when it is offered, else Afspraak. */
+/**
+ * The kind the panel opens with: the asked one when it is offered, else null: the panel first asks
+ * what to make (issue #245), as the phone's "+" menu and its "Nieuw" sheet do.
+ */
 export function initialKind(requested, kinds) {
-  return requested && kinds.includes(requested) ? requested : 'event';
+  return requested && kinds.includes(requested) ? requested : null;
+}
+
+/**
+ * What the top bar's "+" makes on each tab, as the phone's "+" (Wim, issue #245): on Taken a task,
+ * on Tijd a timer (when time tracking is set up), on Kalender the choice. Null: ask.
+ */
+export function plusKind(main, canTrack) {
+  if (main === 'tasks') return 'task';
+  if (main === 'time' && canTrack) return 'timer';
+  return null;
 }
 
 /** A timer starts now, unless a time range was chosen in the calendar: then it records that range. */

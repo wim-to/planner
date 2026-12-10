@@ -83,10 +83,12 @@ object MembershipRules {
                 drop += key
                 continue
             }
+            // A task whose planning was taken away is no longer in the meeting: never planned back
+            // at its time (issue #244, also when the planning was cleared in its service).
+            val p = Planning.planOf(t, zone) ?: continue
             hostOf[t.id] = ev.key
             members.getOrPut(ev.key) { mutableListOf() } += t
-            val p = Planning.planOf(t, zone)
-            if (p == null || p.allDay || p.start != ev.start || p.end != ev.end) corrections += t to Plan(ev.start, ev.end, false)
+            if (p.allDay || p.start != ev.start || p.end != ev.end) corrections += t to Plan(ev.start, ev.end, false)
         }
 
         // Order: slots by their description, meetings by order number, then planning start, then title.

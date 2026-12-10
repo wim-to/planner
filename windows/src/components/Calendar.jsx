@@ -802,8 +802,27 @@ function DayColumn({ day, blocks, hourH, today, now, entries }) {
         colRef.current = el;
     };
 
-    // Drag on empty grid: select a range, then choose Afspraak / Tijdslot / Tijd.
+    // A finger on the website scrolls the grid; a tap (no scroll) picks a moment there, as a tap
+    // on the phone's grid does (issue #245). The click comes after the pointer events.
+    const touched = useRef(false);
+    const onClick = (e) => {
+        if (!touched.current || e.target !== e.currentTarget) return;
+        touched.current = false;
+        const min = minutesAt(
+            e.clientY - e.currentTarget.getBoundingClientRect().top,
+            hourH,
+            0,
+        );
+        openPanel({
+            type: "new",
+            start: atMinutes(day, min).getTime(),
+            end: atMinutes(day, min + 60).getTime(),
+            moment: true,
+        });
+    };
+    // Drag on empty grid: select a range, then choose Afspraak / Tijdslot / Taak / Timer.
     const onPointerDown = (e) => {
+        touched.current = e.pointerType === "touch";
         if (
             e.target !== e.currentTarget ||
             e.button !== 0 ||
@@ -859,6 +878,7 @@ function DayColumn({ day, blocks, hourH, today, now, entries }) {
             className={`col ${today ? "today" : ""}`}
             ref={setRefs}
             onPointerDown={onPointerDown}
+            onClick={onClick}
             aria-label={day.toLocaleDateString(locale, {
                 weekday: "long",
                 day: "numeric",
@@ -1419,7 +1439,7 @@ function MonthGrid({ days, anchor }) {
 const barTop = (line) => 28 + line * 22;
 
 /**
- * One week of the month: the day cells (drop targets, the number opens the day) with the items
+ * One week of the month: the day cells (drop targets; a click on a day or its number opens it) with the items
  * over them, an item on several days as one bar across them (weekLayout, as Google Calendar and
  * the Android app), and "+N meer" where not all fit.
  */
@@ -1499,6 +1519,9 @@ function MonthCell({ day, labels, other, today, past, onOpenDay, locale }) {
         <div
             className={`mcell ${other ? "other" : ""} ${today ? "today" : ""}`}
             ref={ref}
+            // A click anywhere on the day opens it, as a tap on the phone's month does; the number
+            // stays the button for the keyboard and screen readers.
+            onClick={(e) => !e.target.closest("button") && onOpenDay()}
         >
             {/* The day line sits beside the number, so the chips below keep their place (barTop). */}
             <div className="mhead">
