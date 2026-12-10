@@ -661,3 +661,14 @@ test('an event is declined when you or the calendar owner said no', () => {
   assert.equal(fromGoogle(item([{ email: 'other@b.be', responseStatus: 'declined' }]), 'work@b.be').selfDeclined, false);
   assert.equal(eventShown(fromGoogle(item([{ email: 'me@a.be', self: true, responseStatus: 'declined' }]), 'me@a.be')), false);
 });
+
+test('blockPast: a past event fades, an open task never does', async () => {
+  const { blockPast } = await import('./planning.js');
+  const now = new Date(2026, 11, 10, 12, 0);
+  const ev = (end) => ({ type: 'event', event: { end } });
+  assert.equal(blockPast(ev(new Date(2026, 11, 10, 11, 0)), now), true);
+  assert.equal(blockPast(ev(new Date(2026, 11, 10, 12, 0)), now), true);
+  assert.equal(blockPast(ev(new Date(2026, 11, 10, 13, 0)), now), false);
+  assert.equal(blockPast({ type: 'task', task: { key: 'n:1' } }, now), false);
+  assert.equal(blockPast({ type: 'task', event: { end: new Date(2026, 11, 1) } }, now), false);
+});

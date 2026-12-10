@@ -610,6 +610,7 @@ textarea.input {
     min-width: 0;
     min-height: 0;
     background: var(--surface);
+    container: calwrap / inline-size;
 }
 .sidebar {
     width: 340px;
@@ -947,6 +948,8 @@ body.dragging-task .allday .cell {
    an icon and a name in the secondary text colour, at the date instead of in the all-day row. */
 .day-head {
     flex-wrap: wrap;
+    /* Every column's date and line start at the top, also when a neighbour has more lines. */
+    align-content: flex-start;
 }
 .day-line {
     display: flex;
@@ -968,11 +971,24 @@ body.dragging-task .allday .cell {
     min-width: 0;
     max-width: 100%;
 }
+/* A name that doesn't fit shows as far as it can and ends in "…". A button is never a plain inline
+   box (the browser keeps it whole), so the ellipsis sits on each name itself, never on the line:
+   that showed a bare "…" as soon as a name was too long (Wim, 2026-12-10). The first name gives
+   way last. */
 .dl-names {
+    display: flex;
     min-width: 0;
-    white-space: nowrap;
     overflow: hidden;
-    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.dl-names > span {
+    display: flex;
+    min-width: 0;
+    overflow: hidden;
+    flex: 0 1000 auto;
+}
+.dl-names > span:first-child {
+    flex-shrink: 1;
 }
 .day-line button {
     border: 0;
@@ -989,8 +1005,17 @@ body.dragging-task .allday .cell {
     gap: 1px;
     flex: none;
 }
+/* Every icon on the line exactly the same size (as on Android: 14 dp), whatever size it was drawn at. */
+.day-line .dl-icon svg {
+    width: 14px;
+    height: 14px;
+}
 .day-line .dl-name {
-    display: inline;
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 /* A day that is over: its icons fade as past events do (Wim, 2026-12-10); Android: DayLine's past. */
 .day-line.past .dl-icon {
@@ -1014,6 +1039,8 @@ body.dragging-task .allday .cell {
     }
     .day-head .day-line {
         justify-content: center;
+        flex-wrap: nowrap;
+        overflow: hidden;
         gap: 2px 6px;
     }
 }
@@ -1028,40 +1055,29 @@ body.dragging-task .allday .cell {
     flex: none;
     min-width: 0;
 }
-/* In a month cell the line runs on after the number and ends in … where it doesn't fit. */
+/* In a month cell the line runs on after the number on one line; the first name ends in … where it
+   doesn't fit, the icons after it keep their place. */
 .mhead .day-line {
-    display: block;
     flex: 1;
-    white-space: nowrap;
+    flex-wrap: nowrap;
     overflow: hidden;
-    text-overflow: ellipsis;
+    gap: 8px;
     font-size: 11.5px;
 }
 .mhead .dl-group {
-    display: inline;
-    margin-right: 8px;
+    flex: none;
 }
-.mhead .dl-names {
-    overflow: visible;
+.mhead .dl-group:first-child {
+    flex: 0 1 auto;
 }
 /* Every kind keeps its icon: the first with its name, the others as icons. */
 .mhead .dl-group + .dl-group .dl-names {
     display: none;
 }
-.mhead .dl-group:last-child {
-    margin-right: 0;
-}
 @container (max-width: 124px) {
-    .mhead .dl-group {
-        margin-right: 3px;
+    .mhead .day-line {
+        gap: 3px;
     }
-    .mhead .day-line .dl-icon {
-        margin-right: 0;
-    }
-}
-.mhead .day-line .dl-icon {
-    vertical-align: -3px;
-    margin-right: 3px;
 }
 .sched-items .day-line {
     padding: 2px 0;
@@ -1403,6 +1419,16 @@ select.view-sel {
     flex: none;
 }
 @media (max-width: 1499px) {
+    .view-seg {
+        display: none;
+    }
+    .view-sel {
+        display: block;
+    }
+}
+/* The calendar is narrower than the window while a panel or the task list is open: the view list
+   then takes the buttons' place too, so the toolbar never runs off its right edge (Wim, 2026-12-10). */
+@container calwrap (max-width: 1099px) {
     .view-seg {
         display: none;
     }
@@ -1816,6 +1842,16 @@ body.dragging-task .block.takes-tasks.drop-target {
     border: 1px solid color-mix(in srgb, var(--c) 45%, var(--surface));
     border-left: 4px solid var(--c);
     color: var(--text);
+}
+/* A past event in the Planning list fades like a past block (Android: ScheduleView's past). */
+.sched-item.past {
+    background: color-mix(in srgb, var(--c) 4%, var(--surface));
+    border-color: color-mix(in srgb, var(--c) 12%, var(--surface));
+    border-left-color: color-mix(in srgb, var(--c) 40%, var(--surface));
+    color: var(--text-2);
+}
+.sched-item.past .sched-when {
+    color: var(--text-2);
 }
 .sched-title {
     font-weight: 600;
@@ -2980,6 +3016,11 @@ kbd {
 .panel.in-sidebar {
     width: 340px;
     box-shadow: none;
+}
+/* A wider panel (an event, a task) takes the sidebar's place and widens it to its own width, so the
+   calendar beside it gets narrower instead of running under the panel (Wim, 2026-12-10). */
+body:has(.panel:not(.in-sidebar)) .sidebar {
+    width: 420px;
 }
 :root.mica .panel {
     right: 8px;

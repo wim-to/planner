@@ -158,6 +158,33 @@ export function iconsShown(n, max, more = true) {
 }
 
 /**
+ * How many of a day's `n` icons fit on one line `width` px wide, and whether "+n" for the rest
+ * fits after them. At least one icon, so a day with something always shows it; where not even that
+ * and "+n" fit, only the first icon. Android: DayLine's iconsThatFit.
+ */
+export function iconsThatFit(width, n, { icon = 14, gap = 4, more = 16 } = {}) {
+  if (n === 0) return { fit: 0, plus: false };
+  if (icon * n + gap * (n - 1) <= width) return { fit: n, plus: false };
+  let k = 0;
+  while (k < n - 1 && icon * (k + 1) + gap * k + gap + more <= width) k++;
+  return k === 0 ? { fit: 1, plus: false } : { fit: k, plus: true };
+}
+
+/**
+ * The icons-only line never wraps (as on Android, Wim 2026-12-09): how many of `n` icons show in
+ * `width` with at most `max` places, and the "+n" count. iconsShown, or where even that is too wide
+ * for the column, iconsThatFit. Android: DayLine's iconSlots.
+ */
+export function iconSlots(width, n, max, sizes = {}, more = true) {
+  const { icon = 14, gap = 4, more: plusW = 16 } = sizes;
+  const { shown, rest } = iconsShown(n, max, more);
+  const need = icon * shown + gap * Math.max(0, shown - 1) + (rest > 0 ? gap + plusW : 0);
+  if (need <= width) return { shown, rest };
+  const { fit, plus } = iconsThatFit(width, Math.min(n, max), sizes);
+  return { shown: fit, rest: plus && more ? n - fit : 0 };
+}
+
+/**
  * Whether `day` is over: before the day of `now`. Its day line's icons then fade as past events do
  * (Wim, 2026-12-10). Android: DayLine's `past`.
  */

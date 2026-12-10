@@ -219,9 +219,9 @@ async function walk() {
   await waitFor('the first screen', async () => !textShown(await pageText(), 'Laden…') && (await pageText()).trim() !== '', 30);
 
   let flow = 'Dutch, light';
-  await step(flow, 'First-run setup', 'Shows "Welkom bij Planner" and "Stap 1 van 5"', async () => {
+  await step(flow, 'First-run setup', 'Shows "Welkom bij Planner" and "Stap 1 van 4"', async () => {
     await waitText('Welkom bij Planner');
-    await waitText('Stap 1 van 5');
+    await waitText('Stap 1 van 4');
   });
   await step(flow, 'Skip the setup', 'Shows the sign-in card "Meld je aan bij Google" and the top bar (search, settings; the calendar buttons come with the calendar)', async () => {
     await click('Instellen overslaan');

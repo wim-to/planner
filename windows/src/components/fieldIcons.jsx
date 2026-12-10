@@ -39,7 +39,7 @@ export const FIELD_ICON = {
     description: <TextDescription16Regular />,
     project: <Folder16Regular />,
     color: <Color16Regular />,
-    slot: <TaskListLtr20Regular style={{ fontSize: 16 }} />,
+    slot: <TaskListLtr20Regular style={{ fontSize: 16, width: 16, height: 16 }} />,
     deadline: <Flag16Regular />,
     planning: <CalendarCheckmark16Regular />,
     status: <CircleHalfFill16Regular />,

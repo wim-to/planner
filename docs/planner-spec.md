@@ -533,7 +533,7 @@ running entries as stopped (Toggl stops them itself).
   the one place to drop a task for a whole day (Wim, 2026-12-03: the date heading is no drop target), day headers on one line (weekday, date, logged time with a timer icon as "1 u 42"), past items
   with strongly faded fill, border and icon, and their title and time lighter too (Wim, issue #229: a
   muted text colour that still keeps 4.5:1 contrast; an open task never
-  fades, it keeps its colour until it is ticked off: Wim, 2026-12-08; the month's chips fade the same way, Wim 2026-12-09), kind icon per event
+  fades, it keeps its colour until it is ticked off: Wim, 2026-12-08; the month's chips and the Planning list fade the same way on every platform, Wim 2026-12-09 and 2026-12-10), kind icon per event
   (afspraak / with guests / tijdslot), slot events in project colour with their task list. Planned
   tasks of a day only show once that day's events are loaded, so a task in a slot or linked to a
   meeting never shows as a loose block first. A timed event that runs past midnight is drawn on
@@ -960,7 +960,7 @@ running entries as stopped (Toggl stops them itself).
   (Wim, 2026-12-10: nothing merges automatically). Every icon takes its calendar's colour (out of
   office and working location that of the calendar they belong to); on a day before today the
   icons fade halfway to the background, as past events do. Where names show (wide columns,
-  Planning), every item is its own name that opens its own event. Where only icons show, each place
+  Planning), every item is its own name that opens its own event. A name that doesn't fit shows as much as fits and ends in "…", never a bare "…" (Wim, 2026-12-10). Where only icons show, each place
   has a fixed number of slots: PC week 5, PC month 4, watch 4, phone week and widgets 3, phone month
   2; with more entries the last slot is "+n" (the phone month has no room for it and shows the
   first two), and a column too narrow for its slots shows what fits. An icon opens its event, or
