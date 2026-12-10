@@ -82,6 +82,13 @@ def summary(results_dir, title="AI testers"):
             scores.append(score)
         shots = len(glob.glob(os.path.join(folder, "*.png")))
         state = "report" if found is not None else "NO REPORT (see transcript.md)"
+        try:
+            with open(os.path.join(folder, "run.json")) as f:
+                setup = json.load(f).get("setup")
+        except (OSError, ValueError, AttributeError):
+            setup = None
+        if setup:
+            state = f"NOT RUN: {setup}"
         rows.append(f"| [{pid}]({pid}/report.md) | {p.get('platform', '')} | {p.get('lang', '')} | {'' if score is None else f'{score:g}'} | {len(found or [])} | {shots} | {state} |")
         for i in found or []:
             issues.append((SEVERITY.index(i.get("severity")) if i.get("severity") in SEVERITY else len(SEVERITY), pid, i))

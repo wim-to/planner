@@ -34,7 +34,7 @@
     <string name="load_failed">Could not load this. Check the connection and try again.</string>
     <string name="move_up">Move up</string>
     <string name="move_down">Move down</string>
-    <string name="color">Colour</string>
+    <string name="color">Color</string>
     <string name="color_default">Calendar color</string>
     <string name="color_project">Project color</string>
 
