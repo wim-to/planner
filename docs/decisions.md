@@ -2246,11 +2246,3 @@ each, the day and time above), then open that form; "+" on Taken makes a task an
 straight away; a click anywhere on a day in Maand (not on an item) opens it, and a tap on the
 website's grid on a touch screen works as a click. Kept as it is: on the PC a click on an item in
 Maand opens the item (a mouse can hit it; a phone's chips are too small, so a tap there opens the day).
-
-## 2026-12-10: Unplanning a timed Google Tasks task goes through Google Tasks times
-
-Issue #244: taking the planning away from a task did not stick (the date came back). Planner cleared
-a Google Tasks date only through the Tasks API, which leaves a day and time set through Google's own
-sync service; both apps now clear a task with a time in Google through Google Tasks times (the
-worker's `PUT /gtasktimes/time` without a date already does this). A task with only a day still
-clears through the Tasks API.

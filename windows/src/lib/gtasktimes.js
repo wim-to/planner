@@ -3,7 +3,7 @@
 // server reads and writes the real time in Google's internal sync service with a sign-in the user
 // pastes once (worker/src/gtasktimes.js). Here: matching Google's times to Planner's tasks.
 
-import { addMinutes, isDateOnly, offsetISO } from './dates.js';
+import { addMinutes, offsetISO } from './dates.js';
 
 /** Where the user gets the temporary sign-in token. */
 export const EMBEDDED_SETUP = 'https://accounts.google.com/EmbeddedSetup';
@@ -120,14 +120,6 @@ export const startOnly = (task) => !!(task && task.planWhere === 'service');
  * Whether Google's sync service (Google Tasks times) can write this task's time: connected, and
  * the task is in its last answer. A repeating task never (the server refuses it).
  */
-/**
- * Whether a Google Tasks planning `ps` (null: unplanned) goes to Google through Google Tasks times
- * rather than the Tasks API: a time, a day that drops Google's time (`gTime`), and taking away a
- * planning that has a time in Google (issue #244: the Tasks API's empty date alone left Google's
- * day and time, so the date came back). The same rule as Android's GtaskTimes.viaTimes.
- */
-export const viaGoogleTimes = (ps, gTime) => (ps ? !isDateOnly(ps) || !!gTime : !!gTime);
-
 export const googleTimeWritable = (task, connected, index) => !!(connected && index && task && task.src === 'gtasks' && !task.gOnly && !task.gRecurring && index.byId.has(task.id));
 
 /**

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { accountTimes, cleanToken, createGtaskTimesClient, deadlineAccess, errorKey, googleEntry, googleOnlyTasks, googleTimeWritable, nextTimesState, planAccess, startOnly, testCounts, timesAccounts, timesIndex, viaGoogleTimes, withGoogleTime } from './gtasktimes.js';
+import { accountTimes, cleanToken, createGtaskTimesClient, deadlineAccess, errorKey, googleEntry, googleOnlyTasks, googleTimeWritable, nextTimesState, planAccess, startOnly, testCounts, timesAccounts, timesIndex, withGoogleTime } from './gtasktimes.js';
 
 test('cleanToken accepts the cookie as copied from the browser', () => {
   assert.equal(cleanToken('  oauth2_4/abc  '), 'oauth2_4/abc');
@@ -220,14 +220,4 @@ test('startOnly: a task planned in its service\'s one date shows no end time', (
   assert.equal(startOnly({ src: 'clickup', planWhere: 'service' }), true);
   assert.equal(startOnly({ src: 'notion', planWhere: 'notion' }), false);
   assert.equal(startOnly(null), false);
-});
-
-test('a time, a day that drops Google\'s time and unplanning a timed task go through Google Tasks times (issue #244)', () => {
-  assert.equal(viaGoogleTimes('2026-12-06T14:00:00+01:00', null), true);
-  assert.equal(viaGoogleTimes('2026-12-06', '14:00'), true);
-  assert.equal(viaGoogleTimes(null, '14:00'), true);
-  // A plain day, or unplanning a task without a time in Google: the Tasks API.
-  assert.equal(viaGoogleTimes('2026-12-06', null), false);
-  assert.equal(viaGoogleTimes(null, null), false);
-  assert.equal(viaGoogleTimes('', null), false);
 });

@@ -41,7 +41,7 @@ class GtaskTimesClient(private val caller: ServiceCaller, private val base: Stri
     suspend fun tasks(): JsonObject = call("GET", "tasks", null)
 
     /** Sets a task's day and time in Google ([time] null: a whole day), [tz] the device's time zone. */
-    suspend fun setTime(id: String, date: String?, time: String?, tz: String, email: String? = null) {
+    suspend fun setTime(id: String, date: String, time: String?, tz: String, email: String? = null) {
         call("PUT", "time", jsonOf("id" to id, "date" to date, "time" to time, "tz" to tz, *withEmail(email)))
     }
 

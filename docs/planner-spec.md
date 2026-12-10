@@ -227,9 +227,7 @@ the deadline): `plans`. Per service (`planAccess` / `deadlineAccess`, Windows
   else the workspace's users list, else "Onbekend". A people picker offers the workspace's users and
   the people known only from pages (Windows `lib/people.js`).
 - Google Tasks: title, notes, done and delete through the Tasks API; the date (the planning) its day
-  through the Tasks API, its time only through Google Tasks times (taking the planning away from a
-  task with a time in Google goes through Google Tasks times too, which takes the day and the time
-  away together: the Tasks API's empty date alone left them, so the date came back, issue #244); the deadline (a day) only
+  through the Tasks API, its time only through Google Tasks times; the deadline (a day) only
   through Google Tasks times, read-only without them. A
   repeating task (`gRecurring`): its date and
   time are read-only ("Datum en uur van een herhalende taak wijzig je in Google Tasks."). A task only
