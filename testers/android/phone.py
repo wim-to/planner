@@ -44,6 +44,14 @@ def describe(xml_text, size=None):
         lines.append(f"Screen {size[0]}x{size[1]} px")
     lines.append("Elements (centre x,y in screen pixels; tap there):")
     packages = set()
+
+    def inner_text(node):
+        """The texts of a node's children: Compose puts a button's label on a child node."""
+        for c in node.iter("node"):
+            if c is not node and (c.get("text", "").strip() or c.get("content-desc", "").strip()):
+                return True
+        return False
+
     for n in root.iter("node"):
         m = BOUNDS.match(n.get("bounds", ""))
         if not m:
@@ -72,6 +80,8 @@ def describe(xml_text, size=None):
         if scrollable:
             state.append("scrollable")
         if clickable and not (text or desc):
+            if inner_text(n):
+                continue  # Its label is on the child, listed next.
             state.append("NO LABEL")
         w, h = x2 - x1, y2 - y1
         name = desc if desc and not text else text if text and not desc else f"{text}" + (f' (description "{desc}")' if desc and desc != text else "")
