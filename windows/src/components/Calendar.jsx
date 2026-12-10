@@ -53,7 +53,7 @@ import {
 } from "../lib/planning.js";
 import { totalsByDay } from "../lib/timeTracking.js";
 import { dotColorsByDay } from "../lib/dayDots.js";
-import { compactOn, labelGroups } from "../lib/dayLabels.js";
+import { compactOn, labelGroups, pastDay } from "../lib/dayLabels.js";
 import { startDrag, useDropTarget } from "../dnd.js";
 import {
     IconButton,
@@ -360,6 +360,7 @@ function TimeGrid({ days }) {
                         key={ymd(d)}
                         day={d}
                         today={sameDay(d, today)}
+                        past={pastDay(d, today)}
                         total={totals[ymd(d)]}
                         labels={blocks[i].labels}
                         onOpen={() => openDay(d)}
@@ -446,7 +447,7 @@ function TimeGrid({ days }) {
 }
 
 /** A day's date above the grid; it opens that day (a whole-day drop goes in the all-day row below). */
-function DayHead({ day, today, total, labels, onOpen }) {
+function DayHead({ day, today, past, total, labels, onOpen }) {
     const t = useT();
     const locale = useLocale();
     const dur = useDuration();
@@ -471,7 +472,7 @@ function DayHead({ day, today, total, labels, onOpen }) {
                     {dur(total)}
                 </span>
             ) : null}
-            <DayLine labels={labels} onOpenDay={onOpen} />
+            <DayLine labels={labels} past={past} onOpenDay={onOpen} />
         </div>
     );
 }
@@ -497,7 +498,7 @@ function labelIcon(group, calColor) {
  * only the icons show, one per group without a count; the icon then opens the day, or the event
  * when it is the only one.
  */
-export function DayLine({ labels, onOpenDay, className = "" }) {
+export function DayLine({ labels, onOpenDay, past = false, className = "" }) {
     const t = useT();
     const openPanel = useStore((s) => s.openPanel);
     const calColor = useStore((s) => s.calColor);
@@ -505,7 +506,7 @@ export function DayLine({ labels, onOpenDay, className = "" }) {
     const open = (ev) =>
         openPanel({ type: "event", calId: ev.calId, id: ev.id });
     return (
-        <div className={`day-line ${className}`}>
+        <div className={`day-line ${past ? "past" : ""} ${className}`}>
             {labelGroups(labels).map((g) => {
                 const names = g.items.map((l) => eventTitle(l.event, t));
                 return (
@@ -1395,6 +1396,7 @@ function MonthWeek({ week, fit, anchor, now, data, onOpenDay, t, locale }) {
                     labels={days[i].labels}
                     other={d.getMonth() !== anchor.getMonth()}
                     today={sameDay(d, new Date(now))}
+                    past={pastDay(d, now)}
                     onOpenDay={() => onOpenDay(d)}
                     locale={locale}
                 />
@@ -1433,7 +1435,7 @@ function MonthWeek({ week, fit, anchor, now, data, onOpenDay, t, locale }) {
     );
 }
 
-function MonthCell({ day, labels, other, today, onOpenDay, locale }) {
+function MonthCell({ day, labels, other, today, past, onOpenDay, locale }) {
     const planAt = useStore((s) => s.planAt);
     const ref = useDropTarget({
         accepts: (p) => p.type === "task" && canDay(p.task),
@@ -1458,7 +1460,7 @@ function MonthCell({ day, labels, other, today, onOpenDay, locale }) {
                 >
                     {day.getDate()}
                 </button>
-                <DayLine labels={labels} onOpenDay={onOpenDay} />
+                <DayLine labels={labels} past={past} onOpenDay={onOpenDay} />
             </div>
         </div>
     );
@@ -1565,6 +1567,7 @@ function ScheduleList({ start }) {
                         items={items}
                         labels={labels}
                         today={ymd(day) === todayKey}
+                        past={ymd(day) < todayKey}
                         onOpenDay={() => openDay(day)}
                         t={t}
                         locale={locale}
@@ -1576,7 +1579,7 @@ function ScheduleList({ start }) {
     );
 }
 
-function ScheduleDay({ day, items, labels, today, onOpenDay, t, locale }) {
+function ScheduleDay({ day, items, labels, today, past, onOpenDay, t, locale }) {
     const planAt = useStore((s) => s.planAt);
     const ref = useDropTarget({
         accepts: (p) => p.type === "task" && canDay(p.task),
@@ -1600,7 +1603,7 @@ function ScheduleDay({ day, items, labels, today, onOpenDay, t, locale }) {
                 <span className="mnum">{day.getDate()}</span>
             </button>
             <div className="sched-items">
-                <DayLine labels={labels} onOpenDay={onOpenDay} />
+                <DayLine labels={labels} past={past} onOpenDay={onOpenDay} />
                 {items.length ? (
                     items.map((b) => (
                         <ScheduleItem key={b.id} block={b} day={day} t={t} />

@@ -70,16 +70,19 @@ class SwipeBaseTest {
 
     /** The grid as [TimeGrid] drives it: a swipe commits and tells, the view model answers later. */
     private class Grid(var base: LocalDate) {
-        val echoes = SwipeEchoes()
+        val follow = SwipeFollow()
 
         fun swipe(columns: Int) {
             base = SwipeBase.afterSettle(base, columns)
-            echoes.told(base)
+            follow.swiped(base)
         }
 
         fun answer(first: LocalDate, gliding: Boolean) {
-            if (echoes.own(first)) return
-            SwipeBase.follow(base, first, gliding)?.let { base = it }
+            follow.answer(base, first, gliding)?.let { base = it }
+        }
+
+        fun glideStopped() {
+            follow.settled(base)?.let { base = it }
         }
     }
 
@@ -126,6 +129,52 @@ class SwipeBaseTest {
         // And one picked while an answer was still expected.
         grid.swipe(7)
         grid.answer(start, gliding = false)
+        assertEquals(start, grid.base)
+    }
+
+    @Test
+    fun `Vandaag pressed while the week still glides is not lost`() {
+        // Up to 1.49.8 a day from elsewhere during the glide was dropped and the week stayed put.
+        val start = LocalDate.of(2026, 12, 28)
+        val thisWeek = LocalDate.of(2026, 12, 7)
+        val grid = Grid(start)
+        grid.swipe(7)
+        grid.answer(start.plusDays(7), gliding = true)
+        grid.answer(thisWeek, gliding = true)
+        assertEquals(start.plusDays(7), grid.base)
+        grid.glideStopped()
+        assertEquals(thisWeek, grid.base)
+    }
+
+    @Test
+    fun `the week view opened while a day swipe glides starts on its first day`() {
+        // Dag on Thursday 10 December, a swipe to Friday, then Week before the glide stopped: the
+        // week must start on Monday 7 December, never on Friday.
+        val thu = LocalDate.of(2026, 12, 10)
+        val monday = LocalDate.of(2026, 12, 7)
+        val grid = Grid(thu)
+        grid.swipe(1)
+        grid.answer(thu.plusDays(1), gliding = true)
+        grid.answer(monday, gliding = true)
+        grid.glideStopped()
+        assertEquals(monday, grid.base)
+    }
+
+    @Test
+    fun `a swipe after a waiting day wins`() {
+        val start = LocalDate.of(2026, 12, 28)
+        val grid = Grid(start)
+        grid.answer(LocalDate.of(2026, 12, 7), gliding = true)
+        grid.swipe(7)
+        grid.glideStopped()
+        assertEquals(start.plusDays(7), grid.base)
+    }
+
+    @Test
+    fun `nothing waits when no glide runs`() {
+        val start = LocalDate.of(2026, 12, 28)
+        val grid = Grid(start)
+        grid.glideStopped()
         assertEquals(start, grid.base)
     }
 }

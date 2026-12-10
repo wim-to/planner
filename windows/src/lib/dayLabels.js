@@ -61,6 +61,16 @@ export function labelGroups(labels) {
 }
 
 /**
+ * Whether `day` is over: before the day of `now`. Its day line's icons then fade as past events do
+ * (Wim, 2026-12-10). Android: DayLine's `past`.
+ */
+export function pastDay(day, now = new Date()) {
+  const d = new Date(day);
+  const n = new Date(now);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate()) < new Date(n.getFullYear(), n.getMonth(), n.getDate());
+}
+
+/**
  * A calendar's settings with "Compact tonen" `on`: the choice is kept only where it differs from
  * the default (`compact` on `cal.<id>`), so the default can still follow Google's calendars.
  */

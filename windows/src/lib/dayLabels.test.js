@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { compactByDefault, compactOn, isHolidays, labelGroups, labelKind, withCompact } from './dayLabels.js';
+import { compactByDefault, compactOn, isHolidays, labelGroups, labelKind, pastDay, withCompact } from './dayLabels.js';
 import { dayBlocks, scheduleDays } from './planning.js';
 
 const HOL = 'nl.be#holiday@group.v.calendar.google.com';
@@ -74,4 +74,13 @@ test('withCompact keeps the choice only where it differs from the default', () =
   assert.deepEqual(withCompact({ on: true, color: null }, HOL, false), { on: true, color: null, compact: false });
   assert.deepEqual(withCompact({ on: true, color: '#33B679', compact: false }, HOL, true), { on: true, color: '#33B679' });
   assert.deepEqual(withCompact(undefined, 'abo', true), { on: true, color: null, compact: true });
+});
+
+test('a day before today is over, today and later are not', () => {
+  const now = new Date(2026, 11, 10, 8, 30);
+  assert.equal(pastDay(new Date(2026, 11, 9, 23, 59), now), true);
+  assert.equal(pastDay(new Date(2026, 11, 10), now), false);
+  assert.equal(pastDay(new Date(2026, 11, 11), now), false);
+  // Across a year: 31 December is over on 1 January.
+  assert.equal(pastDay(new Date(2026, 11, 31), new Date(2027, 0, 1, 0, 1)), true);
 });

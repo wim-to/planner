@@ -293,7 +293,9 @@ fun TimeGrid(
     val n = days.size
     // The grid draws from its own first day ([GridSwipe.base]): a swipe moves it at once, the
     // view model follows; another first day from outside (today, the month) takes over.
-    val swipe = rememberGridSwipe(days.first())
+    // A fresh one for each view: a day or 3-day view's swipes must never leave the week starting on
+    // another day than its first (Wim, 2026-12-10).
+    val swipe = rememberGridSwipe(days.first(), n, byDay)
     val shown = (-n until 2 * n).map { swipe.base.plusDays(it.toLong()) }
     val blocksByDay = (shown + days).distinct().associateWith { day -> blocks(day, model) }
     // The block a long press let go on: it shows its menu and a handle on its bottom edge to drag
@@ -444,7 +446,7 @@ fun TimeGrid(
                 SlidingDays(shift, colW * shown.size) {
                     shown.forEach { day ->
                         val total = TimeTracking.dayTotal(model.data.entries + model.state.toggl, day, model.now, zone)
-                        DayHeader(day, day == today, total, lineLabels(day, model), onOpenEvent, Modifier.width(colW).padding(horizontal = 1.dp)) { onOpenDay(day) }
+                        DayHeader(day, day == today, day < today, total, lineLabels(day, model), onOpenEvent, Modifier.width(colW).padding(horizontal = 1.dp)) { onOpenDay(day) }
                     }
                 }
             }
@@ -578,7 +580,7 @@ private class GridSwipe(first: LocalDate) {
     val offset = Animatable(0f)
     var base by mutableStateOf(first)
         private set
-    private val echoes = SwipeEchoes()
+    private val follower = SwipeFollow()
 
     suspend fun dragBy(amount: Float, max: Float) {
         offset.snapTo((offset.value + amount).coerceIn(-max, max))
@@ -591,7 +593,7 @@ private class GridSwipe(first: LocalDate) {
     suspend fun commit(columns: Int, columnPx: Float) {
         if (columns == 0) return
         base = SwipeBase.afterSettle(base, columns)
-        echoes.told(base)
+        follower.swiped(base)
         offset.snapTo(SwipeBase.offsetAfterCommit(offset.value, columns, columnPx))
     }
 
@@ -601,23 +603,25 @@ private class GridSwipe(first: LocalDate) {
             if (reduced) offset.snapTo(0f) else offset.animateTo(0f, spring(stiffness = Spring.StiffnessMediumLow), initialVelocity = velocity)
         } catch (_: kotlinx.coroutines.CancellationException) {
             // A new swipe took the columns over where they were.
+            return
         }
+        // Vandaag or another view's day came during the glide: it takes over now.
+        follower.settled(base)?.let { base = it }
     }
 
-    /** The view model's first day: taken over when it differs and no swipe is settling. */
+    /** The view model's first day: taken over when it differs; during a glide, once it stops ([SwipeFollow]). */
     suspend fun follow(first: LocalDate) {
         // The grid's own step coming back, maybe an older one than it shows by now: never a reason to move.
-        if (echoes.own(first)) return
-        val next = SwipeBase.follow(base, first, offset.isRunning) ?: return
+        val next = follower.answer(base, first, offset.isRunning) ?: return
         base = next
         offset.snapTo(0f)
     }
 }
 
 @Composable
-private fun rememberGridSwipe(first: LocalDate): GridSwipe {
-    val s = remember { GridSwipe(first) }
-    LaunchedEffect(first) { s.follow(first) }
+private fun rememberGridSwipe(first: LocalDate, columns: Int, byDay: Boolean): GridSwipe {
+    val s = remember(columns, byDay) { GridSwipe(first) }
+    LaunchedEffect(s, first) { s.follow(first) }
     return s
 }
 
@@ -640,6 +644,7 @@ private fun lineLabels(day: LocalDate, model: CalendarModel): List<LineLabel> {
 private fun DayHeader(
     day: LocalDate,
     isToday: Boolean,
+    past: Boolean,
     total: Long,
     labels: List<LineLabel>,
     onOpenEvent: (CalEvent) -> Unit,
@@ -695,7 +700,7 @@ private fun DayHeader(
                 }
             }
             if (!roomy) logged()
-            DayLine(labels, iconsOnly = narrow, onOpenEvent = onOpenEvent, onOpenDay = onClick, modifier = Modifier.padding(horizontal = 4.dp))
+            DayLine(labels, iconsOnly = narrow, past = past, onOpenEvent = onOpenEvent, onOpenDay = onClick, modifier = Modifier.padding(horizontal = 4.dp))
         }
     }
 }
