@@ -721,6 +721,7 @@ export default {
   'extra.noneAvailable': 'Deze database heeft geen andere eigenschappen die Planner kan invullen.',
   'extra.choose': 'Kiezen…',
   'extra.missing': 'Sommige velden van dit project kunnen niet getoond worden: ze zijn hernoemd of verwijderd in Notion, of ze verwijzen naar een database die niet met Planner gedeeld is.',
+  'extra.unavailable': 'De velden van dit project konden niet geladen worden. Controleer je verbinding en probeer opnieuw.',
   'extra.optionsFailed': 'De keuzes van sommige velden konden niet geladen worden.',
   'common.refresh': 'Vernieuwen',
   'time.runningList': 'Lopende timers',

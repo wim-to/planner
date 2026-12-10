@@ -34,6 +34,8 @@ Desktop (positions in CSS pixels, as `screen` prints them)
 - `node testers/desktop/desktop.mjs type "text"` (click the field first) and
   `node testers/desktop/desktop.mjs key Enter|Escape|Tab|ctrl+k|?|ArrowLeft …`
 - `node testers/desktop/desktop.mjs reload` (data stays)
+- `node testers/desktop/desktop.mjs choose X Y "Option text"`: pick an option in a dropdown
+  (`select` in the list). Its list of options can't be clicked in this test browser.
 
 RESULTS is your results folder (given below).
 
@@ -58,6 +60,12 @@ RESULTS is your results folder (given below).
    text, dark mode contrast, a narrow window.
 4. Language: every text in the persona's language, no English (or Dutch) left in another
    language, no raw keys like `toast.saved`.
+   The demo account's own data is Dutch on purpose: names of calendars, events, holidays,
+   projects, tasks, Notion fields ("Fase", "Factureerbaar", "Notitie", "Status") and their
+   options ("Te doen") come from the user's Google and Notion accounts, not from the app. Don't
+   report those as translation errors; only the app's own texts count.
+   Times tracked for "Klant Delta" are rounded to 15 minutes: that is the project's own setting
+   (Settings, the project, time tracking), not a bug.
 5. Feedback: does every action say it worked (a short message, with Undo when it can be undone)?
    Does an action that can't be undone ask first?
 6. Error and empty states: wrong input, empty fields, nothing found.

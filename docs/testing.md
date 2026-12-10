@@ -173,7 +173,7 @@ the model. A run takes 30 to 45 minutes and uses the owner's Claude subscription
   server with the same made-up data as Android's demo mode, keeps changes in the page's storage and
   never reaches the network. It is never part of the app: `testers/desktop/desktop.mjs` serves
   `windows/dist` and adds it to the page. The agent's tools are that script's commands (screenshot
-  plus the elements with where to click, click, drag, scroll, type, keys). `testers/desktop/smoke.sh`
+  plus the elements with where to click, click, drag, scroll, type, keys, `choose` for a native dropdown, whose list headless Chrome draws where a click can't reach it). `testers/desktop/smoke.sh`
   checks in CI ("Windows checks") that the demo still opens with the current UI.
 
 Each agent works in a folder of its own (not the repository, so the developers' `CLAUDE.md` doesn't

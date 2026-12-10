@@ -721,6 +721,7 @@ export default {
   'extra.noneAvailable': 'This database has no other properties Planner can fill in.',
   'extra.choose': 'Choose…',
   'extra.missing': 'Some fields of this project cannot be shown: they were renamed or deleted in Notion, or they point to a database that is not shared with Planner.',
+  'extra.unavailable': 'The fields of this project could not be loaded. Check your connection and try again.',
   'extra.optionsFailed': 'The choices of some fields could not be loaded.',
   'common.refresh': 'Refresh',
   'time.runningList': 'Running timers',

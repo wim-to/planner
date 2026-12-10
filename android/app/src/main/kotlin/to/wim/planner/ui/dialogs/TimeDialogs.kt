@@ -365,6 +365,7 @@ fun TimeEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewModel
                     invalid = if (running) missing else emptyList(),
                     missing = i.missing,
                     optionsFailed = i.optionsFailed,
+                    failed = i.failed,
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 4.dp),
                 )
                 } }
@@ -641,7 +642,7 @@ fun NewTimerSheet(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> U
                     ExtraFieldInputs(listOf(d), extras, { name, v -> extras = extras + (name to v) }, Modifier.weight(1f), contentPadding = PaddingValues(0.dp))
                 }
             }
-            ExtraFieldInputs(emptyList(), extras, { _, _ -> }, missing = i.missing, optionsFailed = i.optionsFailed, contentPadding = PaddingValues(vertical = 4.dp))
+            ExtraFieldInputs(emptyList(), extras, { _, _ -> }, missing = i.missing, optionsFailed = i.optionsFailed, failed = i.failed, contentPadding = PaddingValues(vertical = 4.dp))
         }
     }
     if (pickingTask) {

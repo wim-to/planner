@@ -3346,6 +3346,7 @@ export function Panel() {
             <StopPanel
                 entry={entry}
                 end={panel.end ? new Date(panel.end) : null}
+                then={panel.then}
                 onClose={close}
             />
         );

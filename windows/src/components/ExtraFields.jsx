@@ -131,7 +131,7 @@ export function useExtraDefs(projectId) {
     }
     extraDefs(project).then(
       (x) => live && setInfo(x),
-      () => live && setInfo({ defs: [], missing: project.time.extraProps.length, optionsFailed: false }),
+      () => live && setInfo({ defs: [], missing: project.time.extraProps.length, optionsFailed: false, failed: true }),
     );
     return () => {
       live = false;
@@ -249,7 +249,8 @@ export function ExtraFields({ info, values, onChange, onCommit = () => {}, inval
       {info.missing > 0 && (
         <p className="error-line" style={{ margin: 0 }}>
           <ErrorCircle16Regular aria-hidden="true" style={{ flex: 'none', marginTop: 2 }} />
-          {t('extra.missing')}
+          {/* Notion could not be reached and no schema was read before: not the same as renamed fields. */}
+          {t(info.failed ? 'extra.unavailable' : 'extra.missing')}
         </p>
       )}
       {info.optionsFailed && (

@@ -510,6 +510,7 @@
     <string name="extra_none_available">Cette base de données n’a pas d’autres propriétés que Planner peut remplir.</string>
     <string name="extra_choose">Choisir…</string>
     <string name="extra_missing">Certains champs de ce projet ne peuvent pas être affichés : ils ont été renommés ou supprimés dans Notion, ou ils renvoient à une base de données non partagée avec Planner.</string>
+    <string name="extra_unavailable">Impossible de charger les champs de ce projet. Vérifiez votre connexion et réessayez.</string>
     <string name="extra_options_failed">Impossible de charger les choix de certains champs.</string>
     <string name="extra_required_before_stop">Remplissez les champs obligatoires (avec *) avant d’arrêter.</string>
     <!-- Time Tracker parity: Tijd screen, display formats, display switches, dynamic colour -->

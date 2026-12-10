@@ -501,6 +501,7 @@
     <string name="extra_none_available">Diese Datenbank hat keine weiteren Eigenschaften, die Planner ausfüllen kann.</string>
     <string name="extra_choose">Wählen…</string>
     <string name="extra_missing">Einige Felder dieses Projekts können nicht angezeigt werden: Sie wurden in Notion umbenannt oder gelöscht, oder sie verweisen auf eine Datenbank, die nicht mit Planner geteilt ist.</string>
+    <string name="extra_unavailable">Die Felder dieses Projekts konnten nicht geladen werden. Prüfe deine Verbindung und versuche es erneut.</string>
     <string name="extra_options_failed">Die Auswahlmöglichkeiten einiger Felder konnten nicht geladen werden.</string>
     <string name="extra_required_before_stop">Fülle die Pflichtfelder (mit *) aus, bevor du stoppst.</string>
     <!-- Time Tracker parity: Tijd screen, display formats, display switches, dynamic colour -->

@@ -350,7 +350,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
         dirty = canSave && changed,
         saving = saving,
         onDismiss = onDismiss,
-        onConfirm = ::save,
+        onConfirm = { save() },
         onDelete = if (existing != null && canEdit) {
             {
                 // A repeating event: the "this / following / all" question is the confirmation (as on the PC).

@@ -146,6 +146,7 @@ import androidx.compose.material3.rememberBottomSheetScaffoldState
 import androidx.compose.material3.rememberStandardBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -326,6 +327,9 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     // The filter sheet open for Taken (0) or Tijd (1), or none.
     var panelFilter by rememberSaveable { mutableStateOf<Int?>(null) }
     var fabOpen by rememberSaveable { mutableStateOf(false) }
+    // How far a snackbar stays above the bottom of the tab's screen: over "+" while it shows, so
+    // "Ongedaan maken" is never under it (an AI tester on a small phone, 2026-12-10).
+    var snackLift by remember { mutableIntStateOf(0) }
     // A widget's "+": the choice what to make, with no time picked.
     var chooseNew by rememberSaveable { mutableStateOf(false) }
     var monthOpen by rememberSaveable { mutableStateOf(false) }
@@ -694,7 +698,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                             )
                         }
                     }
-                    Scaffold(topBar = topBar, snackbarHost = { BaseSnackbarHost(Modifier.padding(bottom = 80.dp)) }, modifier = Modifier.weight(1f)) { pad ->
+                    Scaffold(topBar = topBar, snackbarHost = { BaseSnackbarHost(Modifier.padding(bottom = maxOf(80, snackLift).dp)) }, modifier = Modifier.weight(1f)) { pad ->
                         when (main) {
                             MainTab.CALENDAR -> Row(Modifier.padding(pad).fillMaxSize()) {
                                 calendar(Modifier.weight(1f).fillMaxHeight(), Dp.Unspecified)
@@ -746,7 +750,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                                 BottomSheetScaffold(
                                     scaffoldState = sheet,
                                     topBar = topBar,
-                                    snackbarHost = { BaseSnackbarHost() },
+                                    snackbarHost = { BaseSnackbarHost(Modifier.padding(bottom = snackLift.dp)) },
                                     sheetPeekHeight = SHEET_PEEK,
                                     sheetContent = { tasks(Modifier.fillMaxWidth().heightIn(min = 300.dp).fillMaxHeight(0.85f)) },
                                     modifier = Modifier.onSizeChanged { sheetAreaHeight = it.height },
@@ -756,10 +760,10 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                                     }
                                 }
                             }
-                            MainTab.TASKS -> Scaffold(topBar = topBar, snackbarHost = { BaseSnackbarHost() }, contentWindowInsets = WindowInsets.statusBars) { pad ->
+                            MainTab.TASKS -> Scaffold(topBar = topBar, snackbarHost = { BaseSnackbarHost(Modifier.padding(bottom = snackLift.dp)) }, contentWindowInsets = WindowInsets.statusBars) { pad ->
                                 tasksTab(Modifier.padding(pad).fillMaxSize())
                             }
-                            MainTab.TIME -> Scaffold(topBar = topBar, snackbarHost = { BaseSnackbarHost() }, contentWindowInsets = WindowInsets.statusBars) { pad ->
+                            MainTab.TIME -> Scaffold(topBar = topBar, snackbarHost = { BaseSnackbarHost(Modifier.padding(bottom = snackLift.dp)) }, contentWindowInsets = WindowInsets.statusBars) { pad ->
                                 timeTab(Modifier.padding(pad).fillMaxSize())
                             }
                         }
@@ -781,6 +785,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             val timerShown = Toggl.barTimer(running, timerBoard.entries) != null
             val fabBase = if (wide) 0.dp else NAV_BAR + (if (onCalendar) SHEET_PEEK else 0.dp)
             val fabBottom = FabPlacement.bottom(fabBase.value.toInt(), timerShown, fabBesideBar).dp
+            SideEffect { snackLift = FabPlacement.snackbarLift(fabVisible, fabBottom.value.toInt() - (if (wide) 0 else NAV_BAR.value.toInt())) }
             FabScrim(fabOpen && fabVisible) { fabOpen = false }
             // On a phone "+" rides on the Taken sheet's top edge while the sheet is pulled up, so the
             // sheet never slides under it (its shadow drawn over the sheet looked broken).
