@@ -346,7 +346,7 @@ back
 # then the task opens again without a planning.
 check_tap unplan-open "Offerte uitwerken"
 check_text unplan-planned "10:00"
-check_tap unplan-picker Planning
+check_tap unplan-picker "10:00–11:00" --contains
 check_tap unplan-clear Verwijderen
 check_text unplan-cleared "Niet ingepland"
 check_tap unplan-save Opslaan
