@@ -136,6 +136,8 @@ data class Project(
     val slotCal: String? = null,
     /** New time slots of this project show as free instead of busy. */
     val slotFree: Boolean = false,
+    /** The project's meeting notes database (2026-12-10, [MeetingNotes]); null: none. */
+    val notes: NotesConfig? = null,
     val raw: JsonObject = JsonObject(emptyMap()),
 ) {
     /** Time tracking in a Notion database: choosing it turns Toggl off. */
@@ -365,9 +367,32 @@ object SettingsCodec {
             toggl = decodeToggl(o.o("toggl")),
             slotCal = if ("slotCal" in o) o.s("slotCal")?.takeIf { it.isNotBlank() } else legacySlotCal,
             slotFree = o.b("slotFree") ?: false,
+            notes = decodeNotes(o.o("notes")),
             raw = o,
         )
     }
+
+    private fun decodeNotes(o: JsonObject?): NotesConfig? {
+        if (o == null) return null
+        val db = o.s("db")?.takeIf { it.isNotEmpty() } ?: return null
+        return NotesConfig(
+            db = db,
+            dbTitle = o.s("dbTitle").orEmpty(),
+            title = o.s("title")?.takeIf { it.isNotEmpty() } ?: "Name",
+            date = o.s("date")?.takeIf { it.isNotEmpty() },
+            people = o.s("people")?.takeIf { it.isNotEmpty() },
+            acct = acctOf(o),
+            raw = o,
+        )
+    }
+
+    private fun encodeNotes(n: NotesConfig): JsonObject = overlay(
+        n.raw,
+        mapOf(
+            "db" to JsonPrimitive(n.db), "dbTitle" to JsonPrimitive(n.dbTitle), "title" to JsonPrimitive(n.title),
+            "date" to str(n.date), "people" to str(n.people), "acct" to n.acct?.let(::JsonPrimitive),
+        ),
+    )
 
     /** Null (turned off) unless the workspace, the scope and, for a client or project, its id are valid. */
     private fun decodeToggl(o: JsonObject?): TogglConfig? {
@@ -482,6 +507,8 @@ object SettingsCodec {
             "toggl" to if (p.toggl == null && "toggl" !in p.raw) null else (p.toggl?.let(::encodeToggl) ?: JsonNull),
             "slotCal" to (p.slotCal?.let(::JsonPrimitive) ?: JsonNull),
             "slotFree" to JsonPrimitive(p.slotFree),
+            // Only written once set (or was), so an older document stays as it was.
+            "notes" to if (p.notes == null && "notes" !in p.raw) null else (p.notes?.let(::encodeNotes) ?: JsonNull),
         ),
     )
 

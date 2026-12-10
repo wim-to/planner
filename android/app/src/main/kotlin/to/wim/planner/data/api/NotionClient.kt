@@ -133,7 +133,7 @@ class NotionClient(
         caller.obj("PATCH", "$base/pages/${dashless(pageId)}", JsonObject(mapOf("archived" to JsonPrimitive(true))))
     }
 
-    suspend fun createPage(databaseId: String, properties: JsonObject, link: String? = null): JsonObject =
+    suspend fun createPage(databaseId: String, properties: JsonObject, link: String? = null, children: JsonArray? = null): JsonObject =
         caller.obj(
             "POST",
             "$base/pages",
@@ -141,7 +141,7 @@ class NotionClient(
                 buildMap {
                     put("parent", jsonOf("database_id" to dashless(databaseId)))
                     put("properties", properties)
-                    if (link != null) put("children", linkBlock(link))
+                    if (link != null) put("children", linkBlock(link)) else if (!children.isNullOrEmpty()) put("children", children)
                 },
             ),
         )

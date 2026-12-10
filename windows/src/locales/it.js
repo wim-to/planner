@@ -822,4 +822,22 @@ export default {
   'period.total': 'Totale',
   'period.none': 'Nessuna registrazione in questo periodo',
   'time.now': 'ora',
+
+  // Meeting notes (2026-12-10).
+  'notes.title': 'Verbali delle riunioni',
+  'notes.choose': 'Scegli database per i verbali',
+  'notes.other': 'Altro database',
+  'notes.off': 'Disattiva verbali',
+  'notes.offTitle': 'Disattivare i verbali di {name}?',
+  'notes.offBody': 'Gli eventi di questo progetto non mostrano più il verbale. I verbali restano in Notion.',
+  'notes.people': 'Partecipanti',
+  'note.title': 'Verbale',
+  'note.link': 'Collega verbale',
+  'note.new': 'Nuovo verbale',
+  'note.unlink': 'Scollega verbale',
+  'note.linked': 'Verbale collegato',
+  'note.unlinked': 'Verbale scollegato',
+  'note.created': 'Verbale creato',
+  'note.eventLink': 'Evento in Google Calendar',
+  'note.guests': 'Partecipanti',
 };

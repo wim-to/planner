@@ -2208,6 +2208,19 @@ search. Both now use one rule: an event is hidden when its own attendee entry sa
 whose address is that calendar's id. There is no setting to show them again (Google's "Show declined
 events" is not copied); answering Ja or Misschien in Google brings them back.
 
+## 2026-12-10: Meeting notes per project, linked on the Google event
+
+Wim: "per project een meeting database kunnen aanduiden waar ik dan meeting verslagen kan koppelen
+of aanmaken". Only Notion (ClickUp has no notes database like it). The settings get an optional
+`notes` key on a project, written only once set. The link between an event and its note lives on
+your own copy of the Google event (`extendedProperties.private.plannerNote` and
+`plannerNoteTitle`), as the event's project already does: guests never see it, every device reads
+it without a new synced document field, and nothing is written into the note (a Notion database's
+fields differ per workspace). The title is kept with the link so the event shows it without asking
+Notion; a renamed note shows its old title until it is linked again. Attendees are filled in only
+for guests whose address is a person of the Notion workspace (Notion's people field holds only
+those); every guest is listed in the note's body. Same behaviour on the phone, the PC and the
+website.
 ## 2026-12-10: "+" asks what to make on every platform; a month day opens with a click
 
 Issue #245 (Wim: "Create new is all over the place, can't create a task from the calendar view?")

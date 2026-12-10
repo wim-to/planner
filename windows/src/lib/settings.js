@@ -6,6 +6,7 @@ import { normalizeExtraProps } from './extraFields.js';
 import { DATE_FORMATS, TIME_FORMATS } from './format.js';
 import { normalizeLang } from './language.js';
 import { normalizeToggl } from './toggl.js';
+import { normalizeNotes } from './meetingNotes.js';
 
 export const VIEWS = ['day', '3day', 'week', 'month', 'schedule'];
 export const ROUNDING = [0, 5, 10, 15, 30];
@@ -168,6 +169,8 @@ function normalizeProject(p, i, legacySlotCal = null) {
   };
   // Either a Notion time database or Toggl Track (read only), never both: Notion wins.
   out.toggl = out.time ? null : normalizeToggl(p.toggl);
+  // The meeting notes database (2026-12-10), only once set, so an older document stays as it was.
+  if ('notes' in p) out.notes = normalizeNotes(p.notes);
   return out;
 }
 
