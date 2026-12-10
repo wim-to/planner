@@ -48,6 +48,7 @@ import {
     taskMinutes,
     taskTimes,
     showsFree,
+    eventShown,
 } from "../lib/planning.js";
 import { totalsByDay } from "../lib/timeTracking.js";
 import { dotColorsByDay } from "../lib/dayDots.js";
@@ -112,7 +113,7 @@ export function useVisibleData() {
                     // A calendar off in Settings still shows its time slots when a project keeps them there.
                     (calOn(e.calId) || isSlot(e, settings.projects)) &&
                     !out.has(e.calId) &&
-                    e.status !== "cancelled",
+                    eventShown(e),
             ),
             tasks: unique,
             meetings: planning.meetings,

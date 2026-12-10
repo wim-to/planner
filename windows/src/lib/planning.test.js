@@ -1,8 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { offsetISO } from './dates.js';
+import { fromGoogle } from './google.js';
 import { isLate, checkMeetingLink, meetingLinkStep, planRange, taskTimes, dayBlocks, deadlineBuckets, hostsTasks, dropIntoList, eventsLoadedOn, scheduleDays, insertIndex, orderMeeting, placeInMeeting, keyFromUrl, layoutColumns, linkToMeeting, meetingTasks, minutesAt, dropStart, moveItem, snapTarget, taskMinutes, slotAfterLeave, nearestEventColor, parseSlot, stepItem, slotDescription, snapStart, taskKey, unlinkFromMeeting } from './planning.js';
-import { noEnd, plannedLabel, resizeEnd, scheduleItemHeight, isSlot, slotCalendars, projectSlotCal, slotTransparency, showsFree } from './planning.js';
+import { noEnd, plannedLabel, resizeEnd, scheduleItemHeight, isSlot, slotCalendars, projectSlotCal, slotTransparency, showsFree, eventShown } from './planning.js';
 
 const SLOT_PROJECTS = [{ id: 'pw', name: 'Werk', slotCal: 'planner' }];
 
@@ -643,4 +644,20 @@ test('only an event or time slot shown as free gets the dashed border', () => {
   assert.equal(showsFree({ transparency: 'opaque' }), false);
   assert.equal(showsFree({}), false);
   assert.equal(showsFree(null), false);
+});
+
+test('eventShown hides cancelled events and events you declined', () => {
+  assert.equal(eventShown({ status: 'confirmed' }), true);
+  assert.equal(eventShown({ status: 'confirmed', selfDeclined: false }), true);
+  assert.equal(eventShown({ status: 'confirmed', selfDeclined: true }), false);
+  assert.equal(eventShown({ status: 'cancelled' }), false);
+});
+
+test('an event is declined when you or the calendar owner said no', () => {
+  const item = (attendees) => ({ id: 'x', start: { dateTime: '2026-12-10T09:00:00+01:00' }, end: { dateTime: '2026-12-10T10:00:00+01:00' }, attendees });
+  assert.equal(fromGoogle(item([{ email: 'me@a.be', self: true, responseStatus: 'declined' }]), 'me@a.be').selfDeclined, true);
+  // Another account's calendar seen from this one: its owner (the calendar's id) declined.
+  assert.equal(fromGoogle(item([{ email: 'Work@b.be', responseStatus: 'declined' }, { email: 'me@a.be', self: true, responseStatus: 'accepted' }]), 'work@b.be').selfDeclined, true);
+  assert.equal(fromGoogle(item([{ email: 'other@b.be', responseStatus: 'declined' }]), 'work@b.be').selfDeclined, false);
+  assert.equal(eventShown(fromGoogle(item([{ email: 'me@a.be', self: true, responseStatus: 'declined' }]), 'me@a.be')), false);
 });

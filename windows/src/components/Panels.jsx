@@ -37,6 +37,7 @@ import {
     parseSlot,
     stepItem,
     taskTimes,
+    eventShown,
 } from "../lib/planning.js";
 import { propText } from "../lib/notion.js";
 import { pageKey } from "../lib/facets.js";
@@ -2946,7 +2947,7 @@ function SearchPanel({ onClose }) {
             .filter((x) => !seen.has(x.key) && seen.add(x.key));
         return search(
             q,
-            { tasks, events: events.filter((e) => e.status !== "cancelled") },
+            { tasks, events: events.filter(eventShown) },
             20,
         );
     }, [q, tasksMap, events]);

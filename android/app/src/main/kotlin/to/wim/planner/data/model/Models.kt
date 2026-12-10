@@ -87,7 +87,8 @@ data class CalEvent(
     /** From a calendar on the phone (read only), not from Google Calendar. */
     val onDevice: Boolean get() = DeviceCalendars.isDevice(calendarId)
     val guests: List<Attendee> get() = attendees.filter { !it.self && !it.resource }
-    val declined: Boolean get() = attendees.any { it.self && it.response == "declined" }
+    /** Declined by you, or by the calendar's owner when it is another account's calendar you see (its id is that address). */
+    val declined: Boolean get() = attendees.any { (it.self || it.email.equals(calendarId, ignoreCase = true)) && it.response == "declined" }
 
     /** Your own entry when you are invited (not the organizer). */
     val selfAttendee: Attendee? get() = attendees.firstOrNull { it.self && !it.organizer }

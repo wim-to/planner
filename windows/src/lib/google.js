@@ -100,7 +100,8 @@ export function fromGoogle(item, calId) {
     attendees,
     rawAttendees: item.attendees || [],
     hasGuests: attendees.some((a) => !a.self),
-    selfDeclined: attendees.some((a) => a.self && a.responseStatus === 'declined'),
+    // Declined by you, or by the calendar's own owner when it is another account's calendar you see (its id is that address).
+    selfDeclined: attendees.some((a) => (a.self || (a.email || '').toLowerCase() === calId.toLowerCase()) && a.responseStatus === 'declined'),
     status: item.status || 'confirmed',
     transparency: item.transparency || 'opaque',
     colorId: item.colorId || null,
