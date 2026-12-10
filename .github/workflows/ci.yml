@@ -58,6 +58,13 @@ jobs:
       - name: Audit the dependencies that ship in the app
         run: npm audit --omit=dev --audit-level=high
 
+      - name: AI tester tools (testers/, docs/testing.md "AI testers")
+        working-directory: .
+        run: |
+          node --test testers/desktop/*.test.mjs
+          python3 -m unittest discover -s testers/tests
+          bash testers/desktop/smoke.sh
+
   # Builds the "Planner Dev" installer, which installs next to the real app with
   # its own settings, and checks on a real Windows machine that it installs, starts and uninstalls.
   windows-installer:

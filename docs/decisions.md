@@ -2235,3 +2235,17 @@ Notion; a renamed note shows its old title until it is linked again. Attendees a
 for guests whose address is a person of the Notion workspace (Notion's people field holds only
 those); every guest is listed in the note's body. Same behaviour on the phone, the PC and the
 website.
+
+## 2026-12-10: AI testers in this repository, not encrypted
+
+Wim asked for the `mobile-agent-testers` skill (Claude Code agents that use the app like real users
+and report with screenshots), with two changes: no encryption of the reports and the PC app tested
+too. Built into this repository (`testers/`, `.github/workflows/agent-testers.yml`) instead of a
+separate testers repository: the template's own scripts are not used, only its idea, brief and
+report format. Reports, screenshots and transcripts are public on the branch `agent-results/<branch>`
+(the repository is public); they hold demo data only, never real accounts. The agents run on GitHub's
+runners with Wim's Claude subscription (secret `CLAUDE_CODE_OAUTH_TOKEN`); Claude Code is installed
+there with npm for the run and is not a dependency of any app. The PC side needed made-up data: a
+stand-in for `window.plannerAPI` (`testers/desktop/demo-api.js`) that only the test harness loads,
+so the apps and their network rules are unchanged. Score target: 7/10 on average.
+

@@ -148,6 +148,41 @@ To run it yourself: `cd windows && npm ci && npm run screenshots`; on Linux with
 touches your own Planner data. It doesn't test the installed app: the installer smoke test does
 that, and its security switches (the Electron fuses) block the debugging port by design.
 
+## AI testers (Android and PC)
+
+The scripted runs above check what they were told to check. The **AI testers** look further: one
+Claude Code agent per persona (`testers/personas.json`: four on Android, four on the PC screens, in
+Dutch, English, German, French, Spanish and Italian, light and dark, large text, a small phone, a
+tablet, a narrow window) uses Planner like a new user with a goal of its own, takes a screenshot of
+every step and writes a report (in Dutch) with every problem it found and a score out of 10. The
+idea and the brief follow the `mobile-agent-testers` template (MIT), built into this repository
+instead of a separate one and without its encryption (the owner's choice, see `docs/decisions.md`).
+
+It runs **only when started**: Actions → AI testers → Run workflow (or a Claude Code session with
+`gh api -X POST repos/{owner}/{repo}/actions/workflows/agent-testers.yml/dispatches -f ref=<branch>`).
+Inputs: which personas per platform (`all`, `none` or ids), the brief, the most turns per agent and
+the model. A run takes 30 to 45 minutes and uses the owner's Claude subscription (the secret
+`CLAUDE_CODE_OAUTH_TOKEN`, made with `claude setup-token`).
+
+- **Android**: the debug APK on an emulator in demo mode (see "Demo mode" above); the persona's
+  language, theme, text size and screen size are set before the app starts. The agent's tools are
+  `testers/android/phone.py` (screenshot plus what uiautomator sees, tap, swipe, type, keys).
+- **PC**: the Windows app's screens (`windows/dist`, the same UI as the website) in headless Chrome
+  at the persona's window size. The Windows app has no demo mode, so `testers/desktop/demo-api.js`
+  stands in for `window.plannerAPI`: it answers like Google Calendar, Notion, ClickUp and the Planner
+  server with the same made-up data as Android's demo mode, keeps changes in the page's storage and
+  never reaches the network. It is never part of the app: `testers/desktop/desktop.mjs` serves
+  `windows/dist` and adds it to the page. The agent's tools are that script's commands (screenshot
+  plus the elements with where to click, click, drag, scroll, type, keys). `testers/desktop/smoke.sh`
+  checks in CI ("Windows checks") that the demo still opens with the current UI.
+
+Each agent works in a folder of its own (not the repository, so the developers' `CLAUDE.md` doesn't
+reach it) and may run only its own tools. Results: the branch `agent-results/<branch>` (`README.md`
+with the average score, a row per persona and every issue, most severe first; a folder per persona
+with `report.md`, `findings.json`, the screenshots and `transcript.md`) and the run's
+`agent-results` artifact. Agents sometimes misread a screen: look at the screenshots of an issue
+before fixing it.
+
 ## What is covered
 
 All tests are unit tests. Windows and website: 385 tests across 47 files (`src/` and `electron/`); the table names the main ones:
