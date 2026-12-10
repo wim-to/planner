@@ -114,5 +114,12 @@ class FormatTest {
         val t = task("2026-12-05", null)
         assertEquals("za 5 dec", Format.planned(t, to.wim.planner.data.model.Plan(at(0), at(0) + 24 * 3_600_000L, true)))
     }
-}
 
+    @Test
+    fun `a task planned for the whole day shows only its day`() {
+        Locale.setDefault(Locale.forLanguageTag("nl-BE"))
+        val start = LocalDate.of(2026, 12, 10).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        assertEquals("do 10 dec", Format.plannedWhen(start, allDay = true))
+        org.junit.Assert.assertTrue(Format.plannedWhen(start, allDay = false).startsWith("do 10 dec "))
+    }
+}

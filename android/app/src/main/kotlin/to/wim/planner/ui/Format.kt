@@ -172,9 +172,15 @@ object Format {
         else -> res.getString(R.string.error_source, e.label)
     }
 
+    /** When a task was planned, for its snackbar: the day, and the start unless it is planned for the whole day ("do 10 dec", not "do 10 dec 00:00"). */
+    fun plannedWhen(start: Long, allDay: Boolean): String {
+        val day = dayMedium(Dates.dayOf(start, zone))
+        return if (allDay) day else "$day ${time(start)}"
+    }
+
     /** The snackbar text for a notice; null when it needs none. */
     fun notice(res: Resources, n: Notice): String? = when (n) {
-        is Notice.Planned -> res.getString(R.string.notice_planned, n.task.title, dayMedium(Dates.dayOf(n.start, zone)) + " " + time(n.start))
+        is Notice.Planned -> res.getString(R.string.notice_planned, n.task.title, plannedWhen(n.start, n.allDay))
         is Notice.Unplanned -> res.getString(R.string.notice_unplanned, n.task.title)
         is Notice.FollowedHost -> res.getQuantityString(R.plurals.notice_followed, n.count, n.count)
         is Notice.EventMoved -> if (n.tasks > 0) res.getQuantityString(R.plurals.notice_moved_tasks, n.tasks, n.tasks) else res.getString(R.string.notice_moved)
