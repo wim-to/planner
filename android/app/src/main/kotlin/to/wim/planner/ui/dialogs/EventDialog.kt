@@ -2,6 +2,7 @@ package to.wim.planner.ui.dialogs
 
 import to.wim.planner.data.api.GoogleCalendarClient
 import to.wim.planner.data.model.EventForm
+import to.wim.planner.data.model.EventTimer
 import to.wim.planner.data.model.EventStyle
 import to.wim.planner.data.model.Project
 import to.wim.planner.data.model.SettingsCodec
@@ -53,6 +54,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.ui.draw.clip
 import to.wim.planner.ui.components.ErrorText
@@ -187,7 +189,7 @@ sealed interface EventTarget {
  * invitation Ja / Nee / Misschien, Deelnemen and the guests.
  */
 @Composable
-fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel, onOpenTask: (Task) -> Unit, onAction: (CalEvent, BlockMenu.Action) -> Unit, onDismiss: () -> Unit) {
+fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel, onOpenTask: (Task) -> Unit, onAction: (CalEvent, BlockMenu.Action) -> Unit, onDismiss: () -> Unit, onStartTimer: (EventTimer.Start) -> Unit = {}) {
     val zone = model.zone
     val existing = (target as? EventTarget.Existing)?.event
     val isSlot = existing?.let(model::isSlot) ?: (target as EventTarget.New).slot
@@ -377,6 +379,10 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
                         )
                     }
                 }) { Icon(Icons.AutoMirrored.Outlined.OpenInNew, stringResource(R.string.open_in_calendar_app)) }
+            }
+            // "Timer starten" for an event or slot with a project that tracks time (Wim, 2026-12-10).
+            existing?.let { e -> EventTimer.of(e, isSlot, slotInfo?.projectId, model.state.membership.members[e.key].orEmpty(), model.settings.projects) }?.let { start ->
+                IconButton(onClick = { onStartTimer(start) }) { Icon(Icons.Rounded.PlayArrow, stringResource(R.string.timer_start)) }
             }
             // The same actions as the block's long-press menu in the calendar.
             if (existing != null) {

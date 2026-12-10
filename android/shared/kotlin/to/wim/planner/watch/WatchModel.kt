@@ -122,6 +122,8 @@ data class WatchItem(
     val labelRank: Int = 0,
     /** The icon's colour: the item's, or for out of office and working location their calendar's. */
     val labelColor: String? = null,
+    /** Its project keeps time (EventTimer, Wim 2026-12-10): Starten starts a timer for it. */
+    val canTime: Boolean = false,
 ) {
     companion object {
         const val CALENDAR = "calendar"
@@ -209,6 +211,8 @@ data class WatchStart(
     companion object {
         const val TASK = "task"
         const val ENTRY = "entry"
+        /** An event or time slot ([WatchItem.key]): the timer its "Timer starten" fills in (EventTimer). */
+        const val EVENT = "event"
     }
 }
 

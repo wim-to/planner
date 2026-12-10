@@ -707,6 +707,18 @@ running entries as stopped (Toggl stops them itself).
   completed task is never offered, but one that is already linked stays in the linked list
   (Wim, 2026-12-06; `linkPickable`/`timerLinkable`, Android `NewKinds`). Only the changed fields are written (a patch merges extended
   properties key by key).
+  **Timer from an event** (Wim, 2026-12-10, every platform): an appointment, meeting or time slot
+  that belongs to a project whose time is tracked (Notion time database or Toggl Track) has
+  "Timer starten" (▶): in the side panel's actions (PC/web) and the event screen's top bar
+  (Android). It opens the new-timer form filled in, as a task's "Timer starten" does. The project:
+  a slot's own, else the event's Project row, else the project of its first open linked task that
+  tracks time. The linked task: the first open Notion task of that project among the slot's tasks
+  (in their order) or the event's linked tasks. The description: the event's title; for a slot
+  (named after its project) the linked task's title, empty without one. Out of office and a
+  working location never get it. The watch's appointment screen (Starten) and the phone's event
+  reminder (Timer starten) start that same timer at once when the project has a Notion time
+  database; a Toggl project, a required description or task the form would ask for: "open it on
+  the phone". Rules in `lib/eventTimer.js` and Android `EventTimer`.
   **Project and colour on invitations** (Wim, 2026-12-07, both apps): the Project and Kleur rows can
   be set on every event in a calendar you can write, also on a meeting someone else organised
   (the other fields stay read-only there). Both live on your own copy of the event (a private
@@ -1092,14 +1104,17 @@ running entries as stopped (Toggl stops them itself).
     "Timer loopt al <n> uur" after 8 hours (setting "Melding als een timer langer loopt dan" on
     Windows and the website, "Herinnering na" on Android: Uit / 4 / 8 / 10 uur).
   - **Quick actions** (Android, Wim 2026-12-09; `QuickActions`): a reminder carries at most three
-    buttons. Afspraak: Deelnemen (video link), Route (location), Snooze 15 min; Verjaardag: Snooze
+    buttons. Afspraak: Deelnemen (video link), Timer starten (a project with a Notion time
+    database, see "Timer from an event"), Route (location), Snooze 15 min (the first three that
+    apply); Verjaardag: Snooze
     15 min; Taak at its planning: Timer starten (project with time tracking), Voltooien, Morgen;
     deadline or overdue: Voltooien, Morgen, Inplannen (opens the task); Timer loopt al n uur:
     Stoppen. Voltooien first turns the notification into "Taak voltooien?" (Annuleren /
     Voltooien). Morgen plans the task tomorrow: a timed planning keeps its time and length, else
     the whole day. After Voltooien or Morgen the notification says what was done with Ongedaan
     maken for 10 s; a change that fails brings the reminder back with why. Timer starten stops a
-    running timer first, as ▶ does; one that needs a description or field says to open the task.
+    running timer first, as ▶ does; one that needs a description or field says to open the task
+    (an event's: to open the appointment).
     Windows and the website have no buttons (see `docs/decisions.md`).
     When the project requires a linked task ("Verplicht" next to Relatie naar taak), a timer
     only starts with one: Starten on the new-timer form waits for a task, and a start without one
@@ -1292,7 +1307,8 @@ running entries as stopped (Toggl stops them itself).
   slot's detail, read only, with what the phone's event screen shows (Wim, 2026-12-09): its project,
   day and time, calendar (colour dot and name), Beschikbaar when it shows as free, place, video
   call, your answer to an invitation, the description (at most 300 characters), the guests (the
-  first 8 and "+n") and the tasks in it; the timer with a ring for the planned time and Stoppen; Timer starten (today's and
+  first 8 and "+n") and the tasks in it, with Starten when it has a project with a Notion time
+  database (Wim, 2026-12-10, "Timer from an event"); the timer with a ring for the planned time and Stoppen; Timer starten (today's and
   late tasks, then recent entries). Tiles Timer, Volgende afspraak and Taken vandaag;
   complications timer, next appointment, today's task count and the five day and date complications Wear OS itself offers, under the same names (Wim, 2026-12-07): Date ("DO" over "24"; long, the weekday and date written out, kept from #169), Day of week ("DO"), Day and date ("DO" over "24 MEI"), Day and month ("MEI" over "24") and Time and date ("24 MEI" over the time in the watch's 12 or 24 hour clock), as Wim's screenshots of Wear OS's own show them; in capitals, each with Wear OS's own icon above it (an empty calendar page, a clock for Time and date) in the slot and in the picker; a tap opens the calendar; drawn by the watch face from its own clock so they turn at midnight; the running timer on the watch
   face (a Live Update with the time in its status chip on Wear OS 7, an Ongoing Activity on older

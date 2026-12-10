@@ -171,6 +171,7 @@ object WatchData {
                         labelKey = a.label?.let { k -> e?.let { DayLabels.entryKey(it.calendarId, k) } },
                         labelRank = a.label?.let { k -> e?.let { rank(DayLabels.entryKey(it.calendarId, k)) } } ?: 0,
                         labelColor = a.labelColor.takeIf { a.label != null },
+                        canTime = e != null && eventTimeProject(e, a.slot, a.tasks, settings) != null,
                     )
                 })
             },
@@ -190,6 +191,14 @@ object WatchData {
             },
         )
     }
+
+    /**
+     * The project a timer started for [e] from the watch or a reminder goes in (EventTimer), only
+     * when it keeps time in Notion: a Toggl timer and its choices are started in the app.
+     */
+    fun eventTimeProject(e: CalEvent, slot: Boolean, tasks: List<Task>, settings: PlannerSettings): Project? =
+        EventTimer.of(e, slot, if (slot) Slots.parse(e.description, e.title, settings).projectId else null, tasks, settings.projects)
+            ?.let { settings.project(it.projectId) }?.takeIf { it.time?.ready == true }
 
     /**
      * The calendars a new appointment from the watch can go in: those you can write to and show in

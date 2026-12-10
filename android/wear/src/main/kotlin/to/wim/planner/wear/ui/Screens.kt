@@ -694,7 +694,18 @@ fun ItemScreen(snapshot: WatchSnapshot?, key: String, phone: Phone, open: (Strin
     val item = snapshot?.days?.flatMap { it.items }?.firstOrNull { it.key == key }
     val tasks = snapshot?.tasks.orEmpty().associateBy { it.id }
     val noTitle = stringResource(R.string.no_title)
-    ListScreen(centered = true) {
+    ListScreen(
+        // Starten for an appointment or slot of a project that keeps time (Wim, 2026-12-10), as on a task.
+        edge = item?.takeIf { it.canTime }?.let {
+            {
+                EdgeButton(onClick = { phone.start(snapshot, StartRequest(WatchStart.EVENT, it.key, it.title.ifBlank { noTitle })) }, enabled = !phone.busy) {
+                    Icon(Icons.Rounded.PlayArrow, contentDescription = null)
+                    Text(stringResource(R.string.start))
+                }
+            }
+        },
+        centered = true,
+    ) {
         if (item == null) {
             note(R.string.problem_gone)
             return@ListScreen

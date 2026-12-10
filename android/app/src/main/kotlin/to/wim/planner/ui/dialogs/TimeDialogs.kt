@@ -39,6 +39,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.ImeAction
 import to.wim.planner.data.model.NewKinds
+import to.wim.planner.data.model.EventTimer
 import to.wim.planner.ui.components.InputSheet
 import to.wim.planner.ui.components.WhenRow
 import to.wim.planner.ui.components.TimerWhenRow
@@ -426,14 +427,17 @@ private fun timeProjects(model: CalendarModel) = model.settings.projects.filter 
  * [range]: a time picked in the calendar, which fills in the start and end.
  */
 @Composable
-fun NewTimerSheet(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> Unit, task: Task? = null, range: Pair<Long, Long>? = null) {
+fun NewTimerSheet(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> Unit, task: Task? = null, range: Pair<Long, Long>? = null, event: EventTimer.Start? = null) {
     // Projects with a Notion time database or Toggl Track.
     val projects = NewKinds.timerProjects(model.settings.projects)
     // From a task's panel: its title and project, and the timer is linked to the task.
-    val fromTask = NewKinds.timerTask(task, projects.map { it.id })
-    var description by rememberSaveable { mutableStateOf(fromTask?.title.orEmpty()) }
-    var project by rememberSaveable { mutableStateOf(fromTask?.projectId ?: projects.firstOrNull()?.id) }
-    var chosen by rememberSaveable { mutableStateOf(fromTask != null) }
+    // From an event's "Timer starten": its project, its title and its first task (EventTimer).
+    val fromEvent = event?.takeIf { f -> projects.any { it.id == f.projectId } }
+    val fromTask = NewKinds.timerTask(task ?: fromEvent?.task, projects.map { it.id })
+    val firstDescription = fromEvent?.description ?: fromTask?.title.orEmpty()
+    var description by rememberSaveable { mutableStateOf(firstDescription) }
+    var project by rememberSaveable { mutableStateOf(fromEvent?.projectId ?: fromTask?.projectId ?: projects.firstOrNull()?.id) }
+    var chosen by rememberSaveable { mutableStateOf(fromTask != null || fromEvent != null) }
     // The task the timer is linked to: from the task's panel, or picked here (Wim, 2026-12-05).
     var taskId by rememberSaveable { mutableStateOf(fromTask?.id) }
     var pickingTask by rememberSaveable { mutableStateOf(false) }
@@ -498,7 +502,7 @@ fun NewTimerSheet(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> U
     InputSheet(
         title = stringResource(R.string.new_timer),
         onDismiss = onDismiss,
-        dirty = description != fromTask?.title.orEmpty(),
+        dirty = description != firstDescription,
         primary = PanelAction(
             stringResource(if (end == null) R.string.timer_start else R.string.action_save),
             enabled = project != null && (toggl || info != null) && (!required || description.isNotBlank()) && (toggl || !taskMissing) && endValid,

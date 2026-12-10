@@ -1,6 +1,7 @@
 package to.wim.planner.ui
 
 import to.wim.planner.data.api.NotionClient
+import to.wim.planner.data.model.EventTimer
 import to.wim.planner.ui.components.PanelAction
 import to.wim.planner.ui.theme.RefreshBox
 import to.wim.planner.ui.components.ConnectedChoice
@@ -307,6 +308,8 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     var newTimer by rememberSaveable { mutableStateOf(false) }
     // The task the new-timer form is filled in with (the play button in a task's panel).
     var newTimerTask by rememberKept { mutableStateOf<Task?>(null) }
+    // A timer from an event's "Timer starten": its project, title and task (EventTimer).
+    var newTimerEvent by rememberKept { mutableStateOf<EventTimer.Start?>(null) }
     var newAt by rememberSaveable { mutableStateOf<Long?>(null) }
     // From the block menu: the event to make a time slot of, and whether it is converted (else cloned).
     var asSlot by rememberKept { mutableStateOf<Pair<CalEvent, Boolean>?>(null) }
@@ -840,7 +843,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             onDismiss = { importList = null },
         )
     }
-    eventTarget?.let { EventDialog(it, model, vm, onOpenTask = { t -> taskOpen = t }, onAction = blockAction, onDismiss = { eventTarget = null }) }
+    eventTarget?.let { EventDialog(it, model, vm, onOpenTask = { t -> taskOpen = t }, onAction = blockAction, onDismiss = { eventTarget = null }, onStartTimer = { s -> eventTarget = null; newTimerEvent = s; newTimer = true }) }
     taskOpen?.let { t ->
         val live = state.data.tasks.firstOrNull { it.id == t.id } ?: t
         TaskDialog(live, model, vm, onOpenEntry = openEntry, onStartTimer = { t -> taskOpen = null; newTimerTask = t; newTimer = true }, onDismiss = { taskOpen = null })
@@ -855,7 +858,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             TimeEntryDialog(live, model, vm, onOpenTask = { t -> entryOpen = null; taskOpen = t }, onDismiss = { entryOpen = null })
         }
     }
-    if (newTimer) NewTimerSheet(model, vm, task = newTimerTask, onDismiss = { newTimer = false; newTimerTask = null })
+    if (newTimer) NewTimerSheet(model, vm, task = newTimerTask, event = newTimerEvent, onDismiss = { newTimer = false; newTimerTask = null; newTimerEvent = null })
     newAt?.let { at ->
         NewAtSheet(at, newEnd, newAllDay, if (newAllDay) NewKinds.offered(canTime, allDay = true) else kinds, zone, onPick = { onNew(it, at, null) }, onDismiss = { newAt = null; newEnd = null; newAllDay = false })
     }

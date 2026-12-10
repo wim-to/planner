@@ -19,6 +19,15 @@ class QuickActionsTest {
     }
 
     @Test
+    fun eventWithATimeProjectGetsStartAfterJoin() {
+        assertEquals(listOf(QuickAction.START, QuickAction.SNOOZE), QuickActions.of(ReminderKind.EVENT, canStart = true))
+        assertEquals(listOf(QuickAction.JOIN, QuickAction.START, QuickAction.SNOOZE), QuickActions.of(ReminderKind.EVENT, hasJoin = true, canStart = true))
+        assertEquals(listOf(QuickAction.START, QuickAction.ROUTE, QuickAction.SNOOZE), QuickActions.of(ReminderKind.EVENT, hasLocation = true, canStart = true))
+        assertEquals(listOf(QuickAction.JOIN, QuickAction.START, QuickAction.ROUTE), QuickActions.of(ReminderKind.EVENT, hasJoin = true, hasLocation = true, canStart = true))
+        assertEquals(listOf(QuickAction.SNOOZE), QuickActions.of(ReminderKind.BIRTHDAY, canStart = true))
+    }
+
+    @Test
     fun tasksGetAtMostThreeButtons() {
         assertEquals(
             listOf(QuickAction.START, QuickAction.COMPLETE, QuickAction.TOMORROW),

@@ -2,7 +2,10 @@ package to.wim.planner.watch
 
 import to.wim.planner.PlannerApp
 import to.wim.planner.data.api.EventDraft
+import to.wim.planner.data.model.EventTimer
 import to.wim.planner.data.model.ExtraFields
+import to.wim.planner.data.model.Slots
+import to.wim.planner.data.model.Task
 import to.wim.planner.data.model.NotionSource
 import to.wim.planner.data.model.WatchData
 import to.wim.planner.data.model.SourceKind
@@ -36,16 +39,21 @@ object WatchActions {
                     val cfg = repo.settings.value.project(d.projectId)?.time
                     if ((cfg?.descriptionRequired == true && d.description.isBlank()) || TimeTracking.taskMissing(cfg, d.taskId)) return answer(false, WatchResult.ON_PHONE)
                     answer(repo.startTimer(d.projectId, d.description, null, d.opdrachtId, null, d.extraValues, taskPageId = d.taskId) != null, WatchResult.FAILED)
+                } else if (action.kind == WatchStart.EVENT) {
+                    // An event's or slot's "Timer starten" (EventTimer): its project, title and first task.
+                    val st = repo.withAhead(repo.state.value)
+                    val settings = repo.settings.value
+                    val e = st.data.events.firstOrNull { it.key == target } ?: return answer(false, WatchResult.GONE)
+                    val tasks = st.membership.members[e.key].orEmpty()
+                    val slot = Slots.isSlot(e, settings)
+                    val project = WatchData.eventTimeProject(e, slot, tasks, settings) ?: return answer(false, WatchResult.ON_PHONE)
+                    val start = EventTimer.of(e, slot, if (slot) Slots.parse(e.description, e.title, settings).projectId else null, tasks, settings.projects) ?: return answer(false, WatchResult.ON_PHONE)
+                    startChecked(app, project.id, start.description, start.task)?.let { return answer(false, it) }
+                    answer(true)
                 } else {
                     val task = data.tasks.firstOrNull { it.id == target } ?: return answer(false, WatchResult.GONE)
-                    val cfg = repo.settings.value.project(task.projectId)?.time ?: return answer(false, WatchResult.ON_PHONE)
-                    if (TimeTracking.taskMissing(cfg, task.takeIf { it.kind == SourceKind.NOTION }?.id)) return answer(false, WatchResult.ON_PHONE)
-                    // As ▶ on a task in the app: the opdracht that can be chosen alone, the fields' default values.
-                    val opdracht = if (cfg.opdracht != null) {
-                        TimeTracking.pickOpdracht(repo.opdrachtOptions(task.projectId, task).map { it.first }, app.device.get(DeviceKeys.OPDRACHT + task.id))
-                    } else null
-                    val values = if (cfg.extraProps.any { it.defaultValue != null }) ExtraFields.initialValues(repo.extraDefs(task.projectId)) else emptyMap()
-                    answer(repo.startTimer(task.projectId, task.title, task, opdracht, null, values) != null, WatchResult.FAILED)
+                    startChecked(app, task.projectId, task.title, task)?.let { return answer(false, it) }
+                    answer(true)
                 }
             }
 
@@ -102,4 +110,20 @@ object WatchActions {
     }
 
     private fun answerOf(id: String, problem: String?) = WatchResult(id, problem == null, problem)
+
+    /**
+     * Starts a timer as ▶ on a task in the app does: the opdracht that can be chosen alone, the
+     * fields' default values. Null when it started, else the problem ([WatchResult.ON_PHONE] when a
+     * description, task or Toggl's choices need the app).
+     */
+    private suspend fun startChecked(app: PlannerApp, projectId: String, description: String, task: Task?): String? {
+        val repo = app.repository
+        val cfg = repo.settings.value.project(projectId)?.time ?: return WatchResult.ON_PHONE
+        if ((cfg.descriptionRequired && description.isBlank()) || TimeTracking.taskMissing(cfg, task?.takeIf { it.kind == SourceKind.NOTION }?.id)) return WatchResult.ON_PHONE
+        val opdracht = if (cfg.opdracht != null) {
+            TimeTracking.pickOpdracht(repo.opdrachtOptions(projectId, task).map { it.first }, task?.let { app.device.get(DeviceKeys.OPDRACHT + it.id) })
+        } else null
+        val values = if (cfg.extraProps.any { it.defaultValue != null }) ExtraFields.initialValues(repo.extraDefs(projectId)) else emptyMap()
+        return if (repo.startTimer(projectId, description, task, opdracht, null, values) != null) null else WatchResult.FAILED
+    }
 }
