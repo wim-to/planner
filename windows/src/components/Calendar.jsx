@@ -49,6 +49,7 @@ import {
     taskTimes,
     showsFree,
     eventShown,
+    blockPast,
 } from "../lib/planning.js";
 import { totalsByDay } from "../lib/timeTracking.js";
 import { dotColorsByDay } from "../lib/dayDots.js";
@@ -409,11 +410,7 @@ function TimeGrid({ days }) {
                             {/* A past event fades as in the other views (issue #229); an open task never does. */}
                     <BlockChip
                         block={bar.item}
-                        past={
-                            bar.item.type !== "task" &&
-                            !!bar.item.event &&
-                            +bar.item.event.end <= now
-                        }
+                        past={blockPast(bar.item, now)}
                     />
                         </div>
                     ))}
@@ -1439,7 +1436,8 @@ function MonthWeek({ week, fit, anchor, now, data, onOpenDay, t, locale }) {
                         top: barTop(bar.line),
                     }}
                 >
-                    <BlockChip block={bar.item} />
+                    {/* A past event fades as in the other views (issue #229); an open task never does. */}
+                    <BlockChip block={bar.item} past={blockPast(bar.item, now)} />
                 </div>
             ))}
             {layout.hidden.map((n, col) =>
@@ -1652,6 +1650,9 @@ function ScheduleDay({ day, items, labels, today, past, onOpenDay, t, locale }) 
 
 function ScheduleItem({ block, day, t }) {
     const colors = useColors();
+    const now = useStore((s) => s.now);
+    // A past event fades as in the other views and on Android's list; an open task never does.
+    const past = blockPast(block, now);
     const locale = useLocale();
     const openPanel = useStore((s) => s.openPanel);
     const isTask = block.type === "task";
@@ -1678,7 +1679,7 @@ function ScheduleItem({ block, day, t }) {
     return (
         <button
             type="button"
-            className="sched-item"
+            className={`sched-item${past ? " past" : ""}`}
             style={{
                 "--c": colors.blockColor(block),
                 borderStyle: isTask ? "dashed" : "solid",

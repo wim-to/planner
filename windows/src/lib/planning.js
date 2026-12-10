@@ -718,3 +718,12 @@ export function isLate(task, now = new Date()) {
   if (Number.isNaN(d.getTime())) return false;
   return isDateOnly(task.deadline) ? d < dayStart(now) : d < now;
 }
+
+/**
+ * Whether a block of a day (dayBlocks) is over, so it fades: an event whose end has passed. An open
+ * task never fades: it isn't done yet (Wim, 2026-12-08). The same in every view, the month too
+ * (issue #229). Android: CalendarScreen's past check on an event's end.
+ */
+export function blockPast(block, now) {
+  return block.type !== 'task' && !!block.event && +block.event.end <= +now;
+}
