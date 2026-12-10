@@ -79,6 +79,7 @@ class PhoneTest(unittest.TestCase):
 <node text="" content-desc="Instellingen" class="android.view.View" package="to.wim.planner.debug" clickable="true" enabled="false" bounds="[1000,200][1080,280]" />
 <node text="Week" content-desc="" class="android.widget.Switch" package="to.wim.planner.debug" checkable="true" checked="true" bounds="[0,400][1080,500]" />
 <node text="" content-desc="" class="android.view.View" package="to.wim.planner.debug" clickable="false" bounds="[0,0][0,0]" />
+<node text="" content-desc="" class="android.view.View" package="to.wim.planner.debug" clickable="true" bounds="[0,600][400,700]"><node text="Stoppen" class="android.widget.TextView" package="to.wim.planner.debug" bounds="[10,610][390,690]" /></node>
 </node></hierarchy>"""
 
     def test_describe_lists_what_a_person_can_see_and_do(self):
@@ -89,6 +90,9 @@ class PhoneTest(unittest.TestCase):
         self.assertIn('"Instellingen" @ 1040,240 size 80x80 (disabled)', text)
         self.assertIn('"Week" @ 540,450 size 1080x100 (checked=true)', text)
         self.assertNotIn("FrameLayout", text)
+        # A button whose label is on its child is listed once, by that child, without NO LABEL.
+        self.assertIn('"Stoppen" @ 200,650', text)
+        self.assertEqual(text.count("NO LABEL"), 1)
 
     def test_type_escapes_spaces_and_shell_characters(self):
         self.assertEqual(phone.type_arg("Klant & co's"), "Klant%s\\&%sco\\'s")
