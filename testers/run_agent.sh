@@ -27,10 +27,12 @@ else
 fi
 
 # The agent works in a folder of its own, away from the repository's CLAUDE.md (that one is for
-# developers): only the tools, the brief and its results folder are there.
+# developers): only the tools, the brief and its results folder are there. The results folder is a
+# real folder inside it (Claude Code only writes inside its working folder); it is copied to OUT.
 WORK=$(mktemp -d)
 ln -s "$REPO/testers" "$WORK/testers"
-ln -s "$OUT" "$WORK/results"
+mkdir -p "$WORK/results"
+cp "$OUT/persona.json" "$WORK/results/"
 cp "$REPO/$BRIEF" "$WORK/BRIEF.md"
 
 PROMPT="Read BRIEF.md and follow it. PLATFORM=$PLATFORM. Your persona is in results/persona.json. RESULTS=results (write every screenshot and both report files there). Start with a screenshot (NN=01)."
@@ -42,9 +44,10 @@ claude -p "$PROMPT" \
   --permission-mode dontAsk \
   --max-turns "$TURNS" \
   ${MODEL:+--model "$MODEL"} \
-  --output-format stream-json --verbose > "$OUT/agent.jsonl" 2> "$OUT/agent.err"
+  --output-format stream-json --verbose < /dev/null > "$OUT/agent.jsonl" 2> "$OUT/agent.err"
 STATUS=$?
 cd "$REPO" || exit 1
+cp -r "$WORK/results/." "$OUT/"
 echo "{\"exit\": $STATUS, \"seconds\": $(( $(date +%s) - START ))}" > "$OUT/run.json"
 [ "$PLATFORM" = desktop ] && node testers/desktop/desktop.mjs stop
 # A summary of what the agent said and did, for when it stopped before writing its report.
