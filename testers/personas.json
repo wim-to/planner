@@ -1,0 +1,54 @@
+{
+  "android": [
+    {
+      "id": "an-freelancer",
+      "profile": "Sofie, 34, freelance designer in Gent. Uses her phone between client meetings, impatient, knows Google Calendar well.",
+      "goal": "See what is planned today, plan the overdue task 'Presentatie voorbereiden…' into a free hour tomorrow, then stop the running timer and check the time entry on the Tijd page.",
+      "lang": "nl", "locale": "nl-BE", "theme": "light", "font_scale": 1.0
+    },
+    {
+      "id": "an-manager-dark",
+      "profile": "James, 45, project manager in London. Always uses dark mode, slightly poor eyesight (bigger text), many meetings.",
+      "goal": "Switch between day, week and month, create a meeting tomorrow at 14:00 with a guest, then find it again with search and move it one hour later.",
+      "lang": "en", "locale": "en-GB", "theme": "dark", "font_scale": 1.3
+    },
+    {
+      "id": "an-small-de",
+      "profile": "Jonas, 58, accountant in Köln on a small, older phone with the largest text size. Careful, reads everything.",
+      "goal": "Find the tasks of the project 'Administratie…', mark 'Facturen nakijken' as done, undo it, and check the settings (language, theme, notifications).",
+      "lang": "de", "locale": "de-DE", "theme": "light", "font_scale": 1.5, "size": "720x1280", "density": 320
+    },
+    {
+      "id": "an-tablet-fr",
+      "profile": "Camille, 29, consultant in Lyon, uses a tablet in landscape on her desk.",
+      "goal": "Start a timer for 'Offerte uitwerken' (stop the running one first if asked), edit the start time of a past time entry, and look at the week view in landscape.",
+      "lang": "fr", "locale": "fr-FR", "theme": "light", "font_scale": 1.0, "size": "1600x2560", "density": 320
+    }
+  ],
+  "desktop": [
+    {
+      "id": "pc-planner-nl",
+      "profile": "Wouter, 40, runs a small agency in Antwerpen. Plans his week every Monday on a big screen, uses the mouse and keyboard shortcuts.",
+      "goal": "Drag the task 'Mail beantwoorden' into a free hour this week, open it and change its end time, start and stop a timer from it, and check Tijd for the new entry.",
+      "lang": "nl", "theme": "light", "width": 1920, "height": 1080
+    },
+    {
+      "id": "pc-dark-en",
+      "profile": "Priya, 31, developer in Dublin on a laptop, dark mode, keyboard first.",
+      "goal": "Use search (Ctrl+K) to find 'Klantgesprek', open the month view, create an all-day event next Friday, delete it again and undo the delete. Check the keyboard shortcuts list (?).",
+      "lang": "en", "theme": "dark", "width": 1366, "height": 768
+    },
+    {
+      "id": "pc-settings-es",
+      "profile": "Lucía, 50, office manager in Madrid, not technical, careful with settings.",
+      "goal": "Go through every settings section, change the start of the week and the hours shown, add a new project 'Marketing' with a color, and check the Planning view.",
+      "lang": "es", "theme": "light", "width": 1280, "height": 800
+    },
+    {
+      "id": "pc-narrow-it",
+      "profile": "Marco, 37, keeps Planner in a narrow window next to his email.",
+      "goal": "In a narrow window, check today's events and tasks, complete a task, open the running timer and add a note to the time entry.",
+      "lang": "it", "theme": "light", "width": 480, "height": 820
+    }
+  ]
+}
