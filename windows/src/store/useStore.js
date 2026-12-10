@@ -2,6 +2,7 @@
 // a local cache so the app opens and works offline, and writes go to the service of record
 // (Notion, Google Calendar, Google Tasks, ClickUp) or to the synced Planner documents. A write that
 // gets no answer waits in the outbox (lib/outbox.js) and is sent once the connection is back.
+import { stopPanelThen } from '../lib/timerSwitch.js';
 import { backToToday } from '../lib/startView.js';
 import { canComplete, clickUpDone, notionDone } from '../lib/taskCompletion.js';
 import { create } from 'zustand';
@@ -2558,7 +2559,12 @@ export const useStore = create((set, get) => {
         const ok = await get().ask({ title: t('timer.switchTitle'), body: t('timer.switchBody', { title: current.description || t('event.untitled') }), options: [{ value: true, label: t('timer.switch'), primary: true }], cancel: true });
         if (!ok) return false;
         const stopped = await get().stopTimer(current, {});
-        if (!stopped) return false;
+        if (!stopped) {
+          // The stop needs input: the stop panel starts this timer once it is saved.
+          const panel = stopPanelThen(get().panel, current.id, { projectId, description, task, taskPageId: taskPage, opdrachtId, start, extraValues });
+          if (panel) set({ panel });
+          return false;
+        }
       }
       const cfg = project.time;
       const statusType = get().timeStatusType[project.id] || 'status';

@@ -216,6 +216,25 @@ async function act(cmd, args) {
       case 'reload':
         await cdp.send('Page.reload');
         break;
+      case 'choose': {
+        // A native dropdown (<select>) opens a list the browser draws itself, which a click can't
+        // reach in a headless browser: pick the option by its text, as a person picking it would.
+        const text = args.slice(2).join(' ');
+        const picked = await evaluate(cdp, `(() => {
+          const el = document.elementFromPoint(${n[0]}, ${n[1]});
+          const sel = el && el.closest('select');
+          if (!sel) return 'no dropdown at that point';
+          const opt = [...sel.options].find((o) => o.text.trim() === ${JSON.stringify(text)}.trim());
+          if (!opt) return 'no option ' + ${JSON.stringify(text)} + ' (options: ' + [...sel.options].map((o) => o.text).join(', ') + ')';
+          sel.focus();
+          Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(sel, opt.value);
+          sel.dispatchEvent(new Event('input', { bubbles: true }));
+          sel.dispatchEvent(new Event('change', { bubbles: true }));
+          return 'ok';
+        })()`);
+        if (picked !== 'ok') throw new Error(picked);
+        break;
+      }
       default:
         throw new Error(`Unknown command ${cmd}`);
     }

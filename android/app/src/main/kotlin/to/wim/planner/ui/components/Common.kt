@@ -3,6 +3,8 @@ package to.wim.planner.ui.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -686,19 +688,27 @@ data class PanelAction(val label: String, val enabled: Boolean = true, val busy:
  * [secondary] (Annuleren, Wissen, Terug) outlined, then [primary] (Maken, Opslaan, Starten,
  * Stoppen, Klaar) filled. Screens pass actions, never buttons, so they all look the same.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PanelActions(primary: PanelAction?, secondary: PanelAction? = null, destructive: PanelAction? = null, modifier: Modifier = Modifier) {
     if (primary == null && secondary == null && destructive == null) return
-    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
+    // Buttons that don't fit on one line (large text, a long word, a small phone) go to a second
+    // line, whole: a label is never broken inside a word ("Abb/rec/hen") or pushed off screen.
+    FlowRow(
+        modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
         destructive?.let { a ->
             OutlinedButton(
                 onClick = a.onClick,
                 enabled = a.enabled && !a.busy,
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-            ) { Text(a.label) }
+            ) { Text(a.label, maxLines = 1, softWrap = false) }
         }
         secondary?.let { a ->
-            OutlinedButton(onClick = a.onClick, enabled = a.enabled && !a.busy) { Text(a.label) }
+            OutlinedButton(onClick = a.onClick, enabled = a.enabled && !a.busy) { Text(a.label, maxLines = 1, softWrap = false) }
         }
         primary?.let { a ->
             Button(onClick = a.onClick, enabled = a.enabled && !a.busy) {
@@ -706,7 +716,7 @@ fun PanelActions(primary: PanelAction?, secondary: PanelAction? = null, destruct
                     CircularProgressIndicator(Modifier.size(ButtonDefaults.IconSize), color = LocalContentColor.current, strokeWidth = 2.dp)
                     Spacer(Modifier.width(ButtonDefaults.IconSpacing))
                 }
-                Text(a.label)
+                Text(a.label, maxLines = 1, softWrap = false)
             }
         }
     }

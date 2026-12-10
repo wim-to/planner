@@ -21,4 +21,11 @@ class FabPlacementTest {
         assertEquals(92, FabPlacement.bottom(80, timerShown = true, besideBar = true))
         assertEquals(16 + 80, FabPlacement.bottom(0, timerShown = true, besideBar = false))
     }
+
+    @Test
+    fun `a snackbar keeps above plus while it shows`() {
+        // "+" 16dp above the bottom: the snackbar starts 8dp above its top.
+        assertEquals(16 + 56 + 8, FabPlacement.snackbarLift(fabVisible = true, fabAbove = 16))
+        assertEquals(0, FabPlacement.snackbarLift(fabVisible = false, fabAbove = 16))
+    }
 }
