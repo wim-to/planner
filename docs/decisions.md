@@ -2198,3 +2198,12 @@ Calendar users"). Planner now shows their rows for the account's own primary cal
 address is a personal Gmail one, and for any calendar of which such an event was loaded (so a
 colleague's calendar gets them once their out of office shows up). Limit: a personal Google account
 with its own domain looks like Workspace and keeps the rows (switching them does nothing there).
+
+## 2026-12-10: Declined events are hidden everywhere
+
+Wim: events you answered No to don't belong in the calendar. Android already left them out
+(Agenda.visible, the time grid); the Windows app and the website still drew them and found them in
+search. Both now use one rule: an event is hidden when its own attendee entry says "declined", where
+"own" is the signed-in account (`self`) or, for another account's calendar you see, the attendee
+whose address is that calendar's id. There is no setting to show them again (Google's "Show declined
+events" is not copied); answering Ja or Misschien in Google brings them back.

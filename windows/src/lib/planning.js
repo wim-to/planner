@@ -171,6 +171,9 @@ export function plannedLabel(task, date, time) {
 
 // Meeting links (explicit, in the synced planning document).
 
+/** An event the calendar shows: not cancelled and not declined by you (as Agenda.visible on Android). */
+export const eventShown = (ev) => ev.status !== 'cancelled' && ev.selfDeclined !== true;
+
 export const meetingIsGone = (ev) => !ev || ev.status === 'cancelled' || ev.selfDeclined === true;
 
 /**

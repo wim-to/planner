@@ -237,4 +237,20 @@ class AgendaTest {
         assertEquals(listOf("slots|s2", "task:noon"), up[0].second.map { it.key })
         assertFalse(up[0].second[1].overdue)
     }
+
+    @Test
+    fun `events you or the calendar's owner declined are left out`() {
+        val no = listOf(Attendee("me@a.be", self = true, response = "declined"))
+        val ownerNo = listOf(Attendee("Work@b.be", response = "declined"), Attendee("me@a.be", self = true, response = "accepted"))
+        val i = input(
+            listOf(
+                event("keep", "09:00", "10:00"),
+                event("mine", "10:00", "11:00").copy(attendees = no),
+                CalEvent("work@b.be", "owner", "Owner", start = at("11:00"), end = at("12:00"), attendees = ownerNo),
+                CalEvent("work@b.be", "other", "Other", start = at("12:00"), end = at("13:00"), attendees = listOf(Attendee("x@b.be", response = "declined"))),
+            ),
+            emptyList(),
+        )
+        assertEquals(listOf("work|keep", "work@b.be|other"), Agenda.day(day, i, membership(i), settings, zone).map { it.key })
+    }
 }

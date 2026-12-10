@@ -1351,7 +1351,10 @@ running entries as stopped (Toggl stops them itself).
      new task form prefilled (title = text or page title, URL in the task's URL/description).
   6. Invitations: in the Afspraak panel for an event with guests where you are an attendee:
      Ja / Nee / Misschien (writes only your own responseStatus, sendUpdates=all as Google does for
-     RSVPs) and an "Deelnemen" button for hangoutLink / conferenceData entry points.
+     RSVPs) and an "Deelnemen" button for hangoutLink / conferenceData entry points. An event you
+     declined (Nee) is not shown anywhere: calendar views, search, widgets, watch and reminders,
+     on every platform. On another account's calendar (its id is that account's address) the
+     owner's own No counts the same (Wim, 2026-12-10).
   7. Windows: tray icon with the running timer (the icon takes the running project's colour, as
      in Time Tracker), "Start bij aanmelden" setting, automatic updates (electron-updater from
      GitHub releases, as Time Tracker). Left click opens Planner. The menu (Wim, 2026-12-06),
