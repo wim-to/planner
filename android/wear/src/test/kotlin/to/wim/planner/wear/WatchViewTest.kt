@@ -169,18 +169,31 @@ class WatchViewTest {
     }
 
     @Test
-    fun `the day line shows the first label and how many more, and stays out of the list and the next appointment`() {
-        val away = WatchItem("a", "Vakantie", at("00:00"), at("00:00", day.plusDays(1)), label = WatchItem.AWAY)
-        val holiday = WatchItem("h", "Kerstavond", at("00:00"), at("00:00", day.plusDays(1)), allDay = true, label = WatchItem.HOLIDAY)
-        val again = holiday.copy(key = "h2", title = "kerstavond")
-        val cake = WatchItem("b", "Jan (42)", at("00:00"), at("00:00", day.plusDays(1)), allDay = true, label = WatchItem.BIRTHDAY)
+    fun `the day line shows one icon per entry in the phone's order, and stays out of the list and the next appointment`() {
+        val allDay = { key: String, title: String, entry: String, rank: Int, label: String ->
+            WatchItem(key, title, at("00:00"), at("00:00", day.plusDays(1)), allDay = true, label = label, labelKey = entry, labelRank = rank)
+        }
+        val away = allDay("a", "Vakantie", "me::away", 2, WatchItem.AWAY).copy(allDay = false)
+        val holiday = allDay("h", "Kerstavond", "be#holiday", 1, WatchItem.CALENDAR)
+        val cake = allDay("b", "Jan (42)", "me#birthdays", 0, WatchItem.CALENDAR)
+        val cake2 = allDay("b2", "Lisa (35)", "me#birthdays", 0, WatchItem.CALENDAR)
+        val otherAway = allDay("a2", "Verlof", "you::away", 3, WatchItem.AWAY)
         val meeting = item("m", "10:00", "11:00")
-        val awayAgain = away.copy(key = "a2")
-        val items = listOf(cake, meeting, away, again, holiday, awayAgain)
-        assertEquals("h" to 2, WatchView.labelLine(items)?.let { it.first.key.take(1) to it.second })
+        val items = listOf(away, meeting, holiday, cake, cake2, otherAway)
+        // Two birthdays of one calendar share a cake; out of office of two calendars are two planes.
+        assertEquals(listOf("b", "h", "a", "a2") to 0, WatchView.labelLine(items).let { (l, n) -> l.map { it.key } to n })
+        val five = items + allDay("w", "Afval", "waste", 4, WatchItem.CALENDAR)
+        assertEquals(listOf("b", "h", "a") to 2, WatchView.labelLine(five).let { (l, n) -> l.map { it.key } to n })
         assertEquals(listOf("m"), WatchView.listed(items).map { it.key })
-        assertNull(WatchView.labelLine(listOf(meeting)))
+        assertTrue(WatchView.labelLine(listOf(meeting)).first.isEmpty())
         val s = WatchSnapshot(at = at("08:00"), days = listOf(WatchDay(day.toString(), listOf(away, meeting))))
         assertEquals("m", WatchView.next(s, at("08:00"))?.key)
+    }
+
+    @Test
+    fun `labels from an older phone keep their old order`() {
+        val whole = { key: String, label: String -> WatchItem(key, key, at("00:00"), at("00:00", day.plusDays(1)), allDay = true, label = label) }
+        val items = listOf(whole("away", WatchItem.AWAY), whole("holiday", WatchItem.HOLIDAY), whole("birthday", WatchItem.BIRTHDAY))
+        assertEquals(listOf("birthday", "holiday", "away"), WatchView.labelLine(items).first.map { it.key })
     }
 }

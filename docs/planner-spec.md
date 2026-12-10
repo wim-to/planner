@@ -93,7 +93,8 @@ height, panel widths, the Google sign-in) is NOT in the synced document. Setting
   theme: "system"|"light"|"dark", lang: "system"|"nl"|"en"|"fr"|"de"|"es"|"it", weekStart: 0..6, hours: {from: 7, to: 20},
   dateFormat: "DD/MM/YYYY"|"MM/DD/YYYY"|"YYYY-MM-DD", timeFormat: "24h"|"12h",
   showNotionLink: true, showArchiveAction: true,
-  view: "day"|"3day"|"week"|"month", cal: { <calendarId>: {on: bool, color: "#hex"|null, notify?: false, compact?: bool} },
+  view: "day"|"3day"|"week"|"month", cal: { <calendarId>: {on: bool, color: "#hex"|null, notify?: false, compact?: bool, icon?: "cake"|"flag"|…, away?: false, location?: false} },
+  compactOrder?: ["<calendarId>", "<calendarId>::away", "<calendarId>::location", …],
   slotCal: <calendarId>|null,            // before 2026-12-08: the one calendar for time slots (kept for older apps)
   projects: [ { id, name, color: "#hex", hidden: bool, notify?: false,
      slotCal: <calendarId>|null,         // where this project's time slots are saved (2026-12-08)
@@ -935,35 +936,39 @@ running entries as stopped (Toggl stops them itself).
   calendar keeps "Op deze telefoon". Adding a shared calendar is done in Google Calendar (the
   "Gedeelde agenda toevoegen" field was removed, Wim, 2026-12-03). Logic:
   `windows/src/lib/calendars.js`, `android/.../data/model/SharedCalendars.kt`.
-- **Dagregel** (the day line; Wim, 2026-12-09, option A of the mockups; Windows, web, Android,
-  widgets and watch alike). Holidays, birthdays, a whole day out of office and the working location
-  are not blocks: they show on one quiet line at the date, an icon and a name in the secondary text
-  colour (supporting text, not chips: chips are actions in Material). Holiday: a flag; birthdays:
-  one cake for all names ("Jan (42), Lisa (35)"), and likewise one flag for all holidays and one plane for all out of office of a day (where names show, every one is its own name that opens its own event, also the same out of office from two calendars; where only icons show, one icon per kind without a count; the same holiday from two holiday calendars always shows once); out of office: a plane; working location: its
-  place's house, building or pin. The holiday's and birthdays' icon takes the calendar's colour. On
-  a day before today the icons fade halfway to the background, as past events do (Wim, 2026-12-10;
-  the names keep the secondary text colour). The
-  order is holiday, working location, out of office, birthdays; the same holiday from two holiday
-  calendars shows once. A tap on a name opens the event; on a group of several, the day. Where:
-  under the date in the day and week views (narrow columns, under 124 px or dp, show only the icons,
-  one per kind without a count, in the order birthday, holiday, out of office, working location; every icon is the same size, 14 px or dp, and they stay on one line: as many as fit, then "+1" for the rest when it fits, and always at least the first icon; the day number never moves); in the month as icons beside the day number (without the working
-  location, which is on almost every day); on the phone without names, so they take no line in
-  the cell (Wim, 2026-12-09: "Why is the name of the holiday still showing?"), on a wide PC cell
-  the first name after the icon on the number's own row; at the top of each day in Planning (a day with only these is
-  one line). Out of office for some hours of a day stays a striped block in the grid; a whole day
-  away has no stripes. Widgets: icons only, on the title line before the "+", and beside a day's
-  heading in the lists; a tap opens the app on that day. There the working location is left out
-  (daily routine), and at most two icons show, birthday, holiday, out of office in that order, then
-  "+1" for the rest; the title is cut with "…" before the icons are, so a day with something
-  always shows it. Watch: one short line under each day's
-  heading in Kalender, the first label and "+1" for more; the next-appointment complication and
-  tile skip them. Which all-day events count: **Compact tonen** in Settings › Agenda's, a row with
-  the number of calendars that opens a page with a switch per shown calendar. On by default for
-  Google's holiday calendars (id ending `#holiday@group.v.calendar.google.com`) and the Verjaardagen
-  calendars; any other (a subscribed holiday calendar) can be switched on. Stored as `compact` on
-  `cal.<id>` only where it differs from that default. Its timed events stay blocks. Out of office
-  and the working location are always on the day line. Logic: `windows/src/lib/dayLabels.js`,
-  `android/.../data/model/DayLabels.kt`.
+- **Dagregel** (the day line; Wim, 2026-12-09, option A of the mockups; redesigned 2026-12-10;
+  Windows, web, Android, widgets and watch alike). All-day events of compact calendars, a whole day
+  out of office and the working location are not blocks: they show on one quiet line at the date,
+  an icon and a name in the secondary text colour (supporting text, not chips: chips are actions in
+  Material). **Compact calendars:** any calendar can be compact, from its own page in Settings ›
+  Agenda's (tap a calendar: its colour, "Compact tonen" and, when on, a choice of 24 icons; by
+  default a cake for Verjaardagen, a flag for Google's holiday calendars, a calendar otherwise).
+  On by default for Google's holiday calendars (id ending `#holiday@group.v.calendar.google.com`)
+  and the Verjaardagen calendars. Only its all-day events go on the line; its timed events stay
+  blocks. **Event types:** a person's calendar (primary, or an id that is an e-mail address) has
+  "Afspraaktypes compact tonen" on its page: Afwezig and Werklocatie, each a switch, on by default.
+  Off: out of office becomes a striped block, the working location an ordinary all-day item.
+  Focus time (always timed) stays a block. **Settings › Agenda's** lists ordinary calendars under
+  their account, each row opening its page with its show switch after a divider; compact calendars
+  are listed only under **Compact**, together with the switched-on Afwezig and Werklocatie of
+  every shown calendar (subtitle: the calendar they belong to). Compact rows have up/down buttons;
+  that order is the order of the icons everywhere. **One icon per entry of that list and day**:
+  two birthdays of one calendar share its cake, out of office of two calendars are two planes
+  (Wim, 2026-12-10: nothing merges automatically). Every icon takes its calendar's colour (out of
+  office and working location that of the calendar they belong to); on a day before today the
+  icons fade halfway to the background, as past events do. Where names show (wide columns,
+  Planning), every item is its own name that opens its own event. Where only icons show, each place
+  has a fixed number of slots: PC week 5, PC month 4, watch 4, phone week and widgets 3, phone month
+  2; with more entries the last slot is "+n" (the phone month has no room for it and shows the
+  first two), and a column too narrow for its slots shows what fits. An icon opens its event, or
+  the day when it stands for several; "+n" opens the day. The month leaves out the working
+  location (it is on almost every day). Widgets: icons only, on the title line before the "+", and
+  beside a day's heading in the lists, without the working location; the title is cut with "…"
+  before the icons are. Watch: under each day's heading in Kalender, one entry as its icon and name,
+  several as icons; the next-appointment complication and tile skip them. Stored in the synced
+  settings (section 3): `compact`, `icon`, `away: false`, `location: false` on `cal.<id>`, each
+  only where it differs from the default, and the top-level `compactOrder` once the user has
+  ordered the list. Logic: `windows/src/lib/dayLabels.js`, `android/.../data/model/DayLabels.kt`.
 - **Verjaardagen** (Google's birthdays; Wim, 2026-12-05; Windows, web and Android alike). Google
   keeps birthdays as events of type `birthday` in each account's primary calendar; they are not in
   the calendar list and the ordinary event loads leave them out. Planner adds, after every owned

@@ -159,6 +159,20 @@ data class CalendarModel(
     fun labelKind(e: CalEvent, day: LocalDate): DayLabels.Kind? =
         if (isSlot(e)) null else DayLabels.kind(e, Dates.startOfDay(day, zone), Dates.startOfDay(day.plusDays(1), zone), viewSettings)
 
+    /** The order of the day line's icons ([DayLabels.rank]). */
+    val labelRank: (String) -> Int by lazy { DayLabels.rank(settings) }
+
+    /**
+     * The day line's label of [e] as [kind]: a compact calendar's event with that calendar's icon
+     * in its own colour, out of office and working location in their calendar's colour (Wim, 2026-12-10).
+     */
+    @Composable
+    fun lineLabel(e: CalEvent, kind: DayLabels.Kind): LineLabel {
+        val calendar = settings.cal[e.calendarId]?.color ?: data.calendars.firstOrNull { it.id == e.calendarId }?.color
+        val color = if (kind == DayLabels.Kind.CALENDAR) eventColor(e) else hexColor(calendar)
+        return LineLabel(kind, e, shownTitle(e, e.title), color, DayLabels.calIcon(settings, e.calendarId))
+    }
+
     fun taskColor(t: Task): Color = hexColor(settings.project(t.projectId)?.color)
 
     fun taskVisible(t: Task) = !t.done
@@ -446,7 +460,7 @@ fun TimeGrid(
                 SlidingDays(shift, colW * shown.size) {
                     shown.forEach { day ->
                         val total = TimeTracking.dayTotal(model.data.entries + model.state.toggl, day, model.now, zone)
-                        DayHeader(day, day == today, day < today, total, lineLabels(day, model), onOpenEvent, Modifier.width(colW).padding(horizontal = 1.dp)) { onOpenDay(day) }
+                        DayHeader(day, day == today, day < today, total, lineLabels(day, model), model.labelRank, onOpenEvent, Modifier.width(colW).padding(horizontal = 1.dp)) { onOpenDay(day) }
                     }
                 }
             }
@@ -632,7 +646,7 @@ private fun lineLabels(day: LocalDate, model: CalendarModel): List<LineLabel> {
     val from = Dates.startOfDay(day, zone)
     val to = Dates.startOfDay(day.plusDays(1), zone)
     return model.data.events.filter { model.visible(it) && it.start < to && it.end > from }.mapNotNull { e ->
-        model.labelKind(e, day)?.let { LineLabel(it, e, shownTitle(e, e.title), model.eventColor(e)) }
+        model.labelKind(e, day)?.let { model.lineLabel(e, it) }
     }
 }
 
@@ -647,6 +661,7 @@ private fun DayHeader(
     past: Boolean,
     total: Long,
     labels: List<LineLabel>,
+    rank: (String) -> Int,
     onOpenEvent: (CalEvent) -> Unit,
     modifier: Modifier,
     onClick: () -> Unit,
@@ -700,7 +715,7 @@ private fun DayHeader(
                 }
             }
             if (!roomy) logged()
-            DayLine(labels, iconsOnly = narrow, past = past, onOpenEvent = onOpenEvent, onOpenDay = onClick, modifier = Modifier.padding(horizontal = 4.dp))
+            DayLine(labels, iconsOnly = narrow, rank = rank, max = 3, past = past, onOpenEvent = onOpenEvent, onOpenDay = onClick, modifier = Modifier.padding(horizontal = 4.dp))
         }
     }
 }

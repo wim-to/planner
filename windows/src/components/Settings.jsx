@@ -13,9 +13,10 @@ import {
   CalendarLtr20Regular,
   ChevronRight16Regular,
   Add16Regular,
+  Airplane16Regular,
+  Home16Regular,
   Delete16Regular,
   Desktop20Regular,
-  Flag16Regular,
   Folder20Regular,
   LockClosed16Regular,
   Open16Regular,
@@ -24,7 +25,8 @@ import {
   Save20Regular,
 } from '@fluentui/react-icons';
 import { busyOnly, calendarsByAccount, groupCalendars } from '../lib/calendars.js';
-import { compactOn, withCompact } from '../lib/dayLabels.js';
+import { COMPACT_ICONS, calIcon, compactEntries, compactOn, hasTypes, typeOn, withCompact, withIcon, withOrder, withType } from '../lib/dayLabels.js';
+import { COMPACT_ICON, CompactIcon } from './compactIcons.jsx';
 import { useStore } from '../store/useStore.js';
 import { ROUNDING, VIEWS, acctOf, exportSettings, googleAcctOf, importSettings, sourceFields } from '../lib/settings.js';
 import { DATE_FORMATS } from '../lib/format.js';
@@ -105,7 +107,7 @@ export function Settings({ onClose }) {
     >
       {inner ? (
         <InPage.Provider value={true}>
-          {sub.kind === 'compact' ? <CompactCalendars /> : <GoogleAccountPage acct={sub.acct} />}
+          {sub.kind === 'calendar' ? <CalendarPage calId={sub.calId} /> : <GoogleAccountPage acct={sub.acct} />}
         </InPage.Provider>
       ) : current ? (
         <OpenSub.Provider
@@ -383,11 +385,14 @@ function ByAccount({ service, groups, render }) {
 
 export function CalendarList() {
   const t = useT();
-  const calendars = useStore((s) => s.calendars);
+  const all = useStore((s) => s.calendars);
+  const settings = useStore((s) => s.settings);
   const calError = useStore((s) => s.calError);
   const googleAccounts = useStore((s) => s.accounts.list?.google || []);
   if (calError) return <p className="error-line">{t('settings.calError', { error: calError })}</p>;
-  if (!calendars.length) return <p className="muted">{t('common.loading')}</p>;
+  if (!all.length) return <p className="muted">{t('common.loading')}</p>;
+  // Every calendar shows once (Wim, 2026-12-10): the compact ones are in the Compact list below.
+  const calendars = all.filter((c) => !compactOn(settings, c.id));
   // Per Google account (the main account first), each headed by its e-mail when there is more than one.
   const groups = calendarsByAccount(calendars, googleAccounts);
   if (groups.length > 1) {
@@ -401,29 +406,56 @@ export function CalendarList() {
   return <CalendarRows calendars={calendars} />;
 }
 
+/** Shows or hides calendar `id` in the whole app (Settings › Agenda's), and reloads the events. */
+function setCalOn(id, on) {
+  useStore.getState().updateSettings((s) => ({ ...s, cal: { ...s.cal, [id]: { ...(s.cal[id] || {}), on } } }));
+  useStore.getState().loadEvents({ quiet: true, fresh: true });
+}
+
+/** The id of a calendar's row, for the focus to come back to when its page closes. */
+const calRowId = (key) => `cal-row-${key}`;
+
+/**
+ * One calendar's row: the switch that shows it, then its colour (or, for a compact calendar, its
+ * icon) and name, opening the calendar's own page (Wim, 2026-12-10).
+ */
+function CalendarRow({ cal: c, entry, sub, lead, children }) {
+  const t = useT();
+  const openSub = useContext(OpenSub);
+  const calOn = useStore((s) => s.calOn);
+  const key = entry || c.id;
+  return (
+    <div className="list-row">
+      {entry && entry !== c.id ? (
+        <span className="list-row-check" aria-hidden="true" />
+      ) : (
+        <input type="checkbox" className="list-row-check" aria-label={t('settings.calShow', { name: c.name })} checked={calOn(c.id)} onChange={(e) => setCalOn(c.id, e.target.checked)} />
+      )}
+      <button type="button" id={calRowId(key)} className="list-row-open" onClick={() => openSub && openSub({ kind: 'calendar', calId: c.id, title: c.name }, calRowId(key))}>
+        {lead}
+        <span className="grow setting-row-text">
+          <span className="ellipsis">{sub ? sub.title : c.name}</span>
+          {sub && <span className="setting-row-hint ellipsis">{sub.hint}</span>}
+        </span>
+        <CalendarRole cal={c} />
+        <ChevronRight16Regular aria-hidden="true" />
+      </button>
+      {children}
+    </div>
+  );
+}
+
 /** One account's calendars: its own first, then the ones shared with it. */
 function CalendarRows({ calendars }) {
   const t = useT();
-  const calOn = useStore((s) => s.calOn);
   const calColor = useStore((s) => s.calColor);
   useStore((s) => s.settings.cal);
-  const { updateSettings, loadEvents } = useStore.getState();
-  const setCal = (id, patch) => {
-    updateSettings((s) => ({ ...s, cal: { ...s.cal, [id]: { ...(s.cal[id] || {}), ...patch } } }));
-    loadEvents({ quiet: true, fresh: true });
-  };
+  if (!calendars.length) return null;
   const { mine, other } = groupCalendars(calendars);
   const rows = (list) => (
     <div className="list">
       {list.map((c) => (
-        <div key={c.id} className="list-row">
-          <label className="check grow">
-            <input type="checkbox" checked={calOn(c.id)} onChange={(e) => setCal(c.id, { on: e.target.checked })} />
-            <span className="ellipsis">{c.name}</span>
-          </label>
-          <CalendarRole cal={c} />
-          <ColorPicker calendar value={calColor(c.id)} label={t('settings.calColor', { name: c.name })} onChange={(color) => useStore.getState().setCalendarColor(c.id, color)} />
-        </div>
+        <CalendarRow key={c.id} cal={c} lead={<span className="color-dot" style={{ '--c': calColor(c.id) }} aria-hidden="true" />} />
       ))}
     </div>
   );
@@ -435,6 +467,112 @@ function CalendarRows({ calendars }) {
       <h3 className="section-title">{t('settings.calsOther')}</h3>
       {rows(other)}
     </>
+  );
+}
+
+/** The icon of an entry of the Compact list, in its calendar's colour. */
+function EntryIcon({ entry, settings, color }) {
+  if (entry.kind === 'away') return <Airplane16Regular style={{ fontSize: 16, color, flex: 'none' }} aria-hidden="true" />;
+  if (entry.kind === 'location') return <Home16Regular style={{ fontSize: 16, color, flex: 'none' }} aria-hidden="true" />;
+  return <CompactIcon name={calIcon(settings, entry.calId)} size={16} color={color} />;
+}
+
+/**
+ * The Compact list under the calendars (Wim, 2026-12-10): every compact calendar, with the switch
+ * that shows it, and out of office and working location of each calendar that has them on, with
+ * their calendar's name under them. Its order is the order of the icons everywhere; move up and
+ * down change it.
+ */
+function CompactList() {
+  const t = useT();
+  const settings = useStore((s) => s.settings);
+  const calendars = useStore((s) => s.calendars);
+  const calOn = useStore((s) => s.calOn);
+  const calColor = useStore((s) => s.calColor);
+  const entries = compactEntries(settings, calendars, calOn);
+  if (!entries.length) return null;
+  const move = (i, by) => {
+    const keys = entries.map((e) => e.key);
+    const [k] = keys.splice(i, 1);
+    keys.splice(i + by, 0, k);
+    useStore.getState().updateSettings((s) => withOrder(s, keys));
+  };
+  return (
+    <div className="stack" style={{ gap: 6 }}>
+      <h3 className="section-title">{t('settings.compactSection')}</h3>
+      <div className="list">
+        {entries.map((e, i) => {
+          const name = e.kind === 'calendar' ? e.cal.name : t(`kind.${e.kind}`);
+          return (
+            <CalendarRow
+              key={e.key}
+              cal={e.cal}
+              entry={e.key}
+              sub={e.kind === 'calendar' ? null : { title: name, hint: e.cal.name }}
+              lead={<EntryIcon entry={e} settings={settings} color={calColor(e.calId)} />}
+            >
+              <IconButton label={t('settings.moveUp', { name })} disabled={i === 0} onClick={() => move(i, -1)}>
+                <ArrowUp16Regular />
+              </IconButton>
+              <IconButton label={t('settings.moveDown', { name })} disabled={i === entries.length - 1} onClick={() => move(i, 1)}>
+                <ArrowDown16Regular />
+              </IconButton>
+            </CalendarRow>
+          );
+        })}
+      </div>
+      <p className="small muted" style={{ margin: 0 }}>{t('settings.compactOrder')}</p>
+    </div>
+  );
+}
+
+/**
+ * A calendar's own page (Wim, 2026-12-10): its colour, "Compact tonen" and, when on, its icon; for
+ * a person's calendar also whether out of office and working location show compactly.
+ */
+function CalendarPage({ calId }) {
+  const t = useT();
+  const settings = useStore((s) => s.settings);
+  const calendars = useStore((s) => s.calendars);
+  const calColor = useStore((s) => s.calColor);
+  const cal = calendars.find((c) => c.id === calId);
+  if (!cal) return null;
+  const { updateSettings } = useStore.getState();
+  const setPref = (fn) => updateSettings((s) => ({ ...s, cal: { ...s.cal, [calId]: fn(s.cal?.[calId]) } }));
+  const compact = compactOn(settings, calId);
+  const icon = calIcon(settings, calId);
+  const color = calColor(calId);
+  return (
+    <div className="stack">
+      <h3 className="section-title">{t('settings.projectColor')}</h3>
+      <ColorPicker inline calendar value={color} label={t('settings.calColor', { name: cal.name })} onChange={(c) => useStore.getState().setCalendarColor(calId, c)} />
+      <div className="stack" style={{ gap: 0 }}>
+        <Toggle label={t('settings.compact')} hint={t('settings.compactHint')} checked={compact} onChange={(v) => setPref((p) => withCompact(p, calId, v))} />
+      </div>
+      {compact && (
+        <>
+          <h3 className="section-title">{t('settings.icon')}</h3>
+          <div className="icon-grid" role="radiogroup" aria-label={t('settings.icon')}>
+            {COMPACT_ICONS.filter((k) => COMPACT_ICON[k]).map((k) => (
+              <button key={k} type="button" role="radio" aria-checked={icon === k} aria-label={t(`icon.${k}`)} title={t(`icon.${k}`)} className={icon === k ? 'icon-pick on' : 'icon-pick'} onClick={() => setPref((p) => withIcon(p, calId, k))}>
+                <CompactIcon name={k} size={20} color={icon === k ? color : undefined} />
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      <p className="small muted" style={{ margin: 0 }}>{t('settings.compactTimed')}</p>
+      {hasTypes(cal) && (
+        <>
+          <h3 className="section-title">{t('settings.compactTypes')}</h3>
+          <div className="stack" style={{ gap: 0 }}>
+            <Toggle label={t('kind.away')} checked={typeOn(settings, calId, 'away')} onChange={(v) => setPref((p) => withType(p, 'away', v))} />
+            <Toggle label={t('kind.location')} checked={typeOn(settings, calId, 'location')} onChange={(v) => setPref((p) => withType(p, 'location', v))} />
+          </div>
+          <p className="small muted" style={{ margin: 0 }}>{t('settings.compactTypesOff')}</p>
+        </>
+      )}
+    </div>
   );
 }
 
@@ -500,70 +638,13 @@ function Calendars() {
   return (
     <Section id="s-cals" title={t('settings.calendars')}>
       <CalendarList />
-      <CompactRow />
+      <CompactList />
       <div>
         <button type="button" className="btn small" onClick={loadCalendars}>
           {t('settings.reloadCalendars')}
         </button>
       </div>
     </Section>
-  );
-}
-
-/** The calendars Settings › Agenda's shows (on), birthdays included, for "Compact tonen". */
-function useShownCalendars() {
-  const calendars = useStore((s) => s.calendars);
-  const calOn = useStore((s) => s.calOn);
-  useStore((s) => s.settings.cal);
-  return calendars.filter((c) => calOn(c.id));
-}
-
-/** "Compact tonen" under the calendars: how many are compact, opening the page with a switch per calendar. */
-function CompactRow() {
-  const t = useT();
-  const openSub = useContext(OpenSub);
-  const settings = useStore((s) => s.settings);
-  const shown = useShownCalendars();
-  if (!shown.length) return null;
-  const n = shown.filter((c) => compactOn(settings, c.id)).length;
-  const title = t('settings.compact');
-  return (
-    <div className="list">
-      <div className="list-row">
-      <button type="button" id="cal-compact" className="list-row-open" onClick={() => openSub && openSub({ kind: 'compact', title }, 'cal-compact')}>
-        <Flag16Regular aria-hidden="true" />
-        <span className="grow setting-row-text">
-          <span>{title}</span>
-          <span className="setting-row-hint">{n === 1 ? t('settings.compactOne') : t('settings.compactMany', { n })}</span>
-        </span>
-        <ChevronRight16Regular aria-hidden="true" />
-      </button>
-      </div>
-    </div>
-  );
-}
-
-/**
- * "Compact tonen" (Wim, 2026-12-09): a switch per shown calendar; the all-day events of the ones
- * switched on go on the day line at the date (lib/dayLabels.js). Google's holiday calendars and
- * the birthdays are on until switched off.
- */
-function CompactCalendars() {
-  const t = useT();
-  const settings = useStore((s) => s.settings);
-  const shown = useShownCalendars();
-  const { updateSettings } = useStore.getState();
-  const set = (id, on) => updateSettings((s) => ({ ...s, cal: { ...s.cal, [id]: withCompact(s.cal?.[id], id, on) } }));
-  return (
-    <div className="stack">
-      <div className="stack" style={{ gap: 0 }}>
-        {shown.map((c) => (
-          <Toggle key={c.id} label={c.name} checked={compactOn(settings, c.id)} onChange={(v) => set(c.id, v)} />
-        ))}
-      </div>
-      <p className="small muted" style={{ margin: 0 }}>{t('settings.compactHelp')}</p>
-      <p className="small muted" style={{ margin: 0 }}>{t('settings.compactAlways')}</p>
-    </div>
   );
 }
 

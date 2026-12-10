@@ -341,9 +341,9 @@ private const val DEVICE_READ_MS = 5_000L
 private const val PLANNING_DAYS = 14
 
 /**
- * The day line of a widget ([DayLabels.widgetIcons]): icons only, one per kind without a count,
- * at most two and "+n" for the rest, no working location. Fixed size, so the title
- * is what gets cut with "…", never the icons (Wim, 2026-12-09).
+ * The day line of a widget ([DayLabels.widgetIcons]): icons only, one per entry of the Compact list
+ * in its order and its calendar's colour, at most three places with "+n" in the last, no working
+ * location. Fixed size, so the title is what gets cut with "…", never the icons (Wim, 2026-12-09).
  */
 @Composable
 private fun LabelIcons(groups: List<DayLabels.Group<AgendaItem>>, modifier: GlanceModifier = GlanceModifier) {
@@ -353,9 +353,12 @@ private fun LabelIcons(groups: List<DayLabels.Group<AgendaItem>>, modifier: Glan
         shown.forEachIndexed { i, g ->
             if (i > 0) Spacer(GlanceModifier.width(6.dp))
             val first = g.items[0]
-            // Holidays and birthdays in their calendar's colour, out of office in the text colour.
-            val color = if (g.kind == DayLabels.Kind.HOLIDAY || g.kind == DayLabels.Kind.BIRTHDAY) tint(first.color) else GlanceTheme.colors.onSurfaceVariant
-            Image(ImageProvider(labelDrawable(g.kind, first)), g.items.joinToString(", ") { it.title }, GlanceModifier.size(16.dp), colorFilter = ColorFilter.tint(color))
+            Image(
+                ImageProvider(labelDrawable(g, first)),
+                g.items.joinToString(", ") { it.title },
+                GlanceModifier.size(16.dp),
+                colorFilter = ColorFilter.tint(tint(first.labelColor ?: first.color)),
+            )
         }
         if (more > 0) {
             Spacer(GlanceModifier.width(4.dp))
@@ -364,9 +367,8 @@ private fun LabelIcons(groups: List<DayLabels.Group<AgendaItem>>, modifier: Glan
     }
 }
 
-private fun labelDrawable(kind: DayLabels.Kind, a: AgendaItem): Int = when (kind) {
-    DayLabels.Kind.HOLIDAY -> R.drawable.ic_w_flag
-    DayLabels.Kind.BIRTHDAY -> R.drawable.ic_w_cake
+private fun labelDrawable(g: DayLabels.Group<AgendaItem>, a: AgendaItem): Int = when (g.kind) {
+    DayLabels.Kind.CALENDAR -> COMPACT_DRAWABLES[a.labelIcon] ?: R.drawable.ic_w_c_event
     DayLabels.Kind.AWAY -> R.drawable.ic_w_flight
     DayLabels.Kind.LOCATION -> when (a.event?.place) {
         StatusEvents.OFFICE -> R.drawable.ic_w_business
@@ -375,12 +377,24 @@ private fun labelDrawable(kind: DayLabels.Kind, a: AgendaItem): Int = when (kind
     }
 }
 
+/** A compact calendar's icon ([DayLabels.ICONS]) as a widget drawable (Glance draws no vector icons). */
+private val COMPACT_DRAWABLES = mapOf(
+    "cake" to R.drawable.ic_w_c_cake, "flag" to R.drawable.ic_w_c_flag, "celebration" to R.drawable.ic_w_c_celebration,
+    "gift" to R.drawable.ic_w_c_gift, "school" to R.drawable.ic_w_c_school, "beach" to R.drawable.ic_w_c_beach,
+    "recycle" to R.drawable.ic_w_c_recycle, "trash" to R.drawable.ic_w_c_trash, "sport" to R.drawable.ic_w_c_sport,
+    "fitness" to R.drawable.ic_w_c_fitness, "music" to R.drawable.ic_w_c_music, "ticket" to R.drawable.ic_w_c_ticket,
+    "star" to R.drawable.ic_w_c_star, "heart" to R.drawable.ic_w_c_heart, "pets" to R.drawable.ic_w_c_pets,
+    "people" to R.drawable.ic_w_c_people, "health" to R.drawable.ic_w_c_health, "money" to R.drawable.ic_w_c_money,
+    "food" to R.drawable.ic_w_c_food, "leaf" to R.drawable.ic_w_c_leaf, "tree" to R.drawable.ic_w_c_tree,
+    "car" to R.drawable.ic_w_c_car, "luggage" to R.drawable.ic_w_c_luggage, "event" to R.drawable.ic_w_c_event,
+)
+
 /**
  * The widgets' lists without the day line's items, and those items per day as groups. A day that
  * holds only labels keeps its heading (with the icons); today's labels are on the title line.
  */
-private fun splitLabels(days: List<Pair<LocalDate, List<AgendaItem>>>, today: LocalDate): Pair<List<Pair<LocalDate, List<AgendaItem>>>, Map<LocalDate, List<DayLabels.Group<AgendaItem>>>> {
-    val labels = days.associate { (d, items) -> d to Agenda.labelGroups(items) }.filterValues { it.isNotEmpty() }
+private fun splitLabels(days: List<Pair<LocalDate, List<AgendaItem>>>, today: LocalDate, settings: PlannerSettings): Pair<List<Pair<LocalDate, List<AgendaItem>>>, Map<LocalDate, List<DayLabels.Group<AgendaItem>>>> {
+    val labels = days.associate { (d, items) -> d to Agenda.labelGroups(items, settings) }.filterValues { it.isNotEmpty() }
     val rest = days.map { (d, items) -> d to Agenda.unlabelled(items) }.filter { (d, items) -> items.isNotEmpty() || (d != today && d in labels) }
     return rest to labels
 }
@@ -745,6 +759,7 @@ internal fun PlanningContent(st: PlannerState, settings: PlannerSettings, now: L
         Agenda.upcoming(now, PLANNING_DAYS, input(st), st.membership, settings, zone)
             .map { (d, items) -> d to if (d == today) items.filter { Agenda.stillShown(it, now - Dates.HOUR) } else items },
         today,
+        settings,
     )
     val size = LocalSize.current
     val two = PlanningColumns.twoColumns(size.width.value)
@@ -803,6 +818,7 @@ internal fun OverviewContent(st: PlannerState, settings: PlannerSettings, now: L
         Agenda.upcoming(now, PLANNING_DAYS, input(st), st.membership, settings, zone)
             .map { (d, items) -> d to if (d == today) items.filter { Agenda.stillShown(it, now) } else items },
         today,
+        settings,
     )
     val due = dueTasks(st, settings, today)
     val run = st.data.running
@@ -1074,7 +1090,7 @@ internal fun DayContent(st: PlannerState, settings: PlannerSettings, now: Long) 
     val today = Dates.dayOf(now, zone)
     val dayItems = Agenda.day(today, input(st), st.membership, settings, zone, today)
     // Holidays, birthdays and the like are icons on the title line instead (Wim, 2026-12-09).
-    val labels = Agenda.labelGroups(dayItems)
+    val labels = Agenda.labelGroups(dayItems, settings)
     val items = Agenda.unlabelled(dayItems)
     val allDay = items.filter { it.allDay }
     val blocks = WidgetData.blocks(items, today, zone)

@@ -405,7 +405,7 @@ export function overdueTasks(tasks, today, events = [], projects = []) {
  * in the all-day row, as a block with `overdue: true` and its slot's name in `slot` (Wim, 2026-12-08).
  * A task in a slot or meeting also stays in that slot or meeting on its old day.
  * `labels`: what goes on the day line instead (a working location, a whole day away, an all-day
- * event of a calendar for which `compact(calId)` is true), each {type: 'label', id, kind, event}.
+ * event of a compact calendar; `compact(calId, type)` from lib/dayLabels.js), each {type: 'label', id, kind, event}.
  */
 export function dayBlocks({ day, events, tasks, meetings, loadedRange, projects, today, compact }) {
   const d0 = dayStart(day);

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { compactByDefault, compactOn, isHolidays, labelGroups, labelKind, pastDay, withCompact } from './dayLabels.js';
+import { calIcon, compactByDefault, compactEntries, compactOn, entryRank, hasTypes, iconsShown, isHolidays, labelGroups, labelKind, pastDay, typeOn, withCompact, withIcon, withOrder, withType } from './dayLabels.js';
 import { dayBlocks, scheduleDays } from './planning.js';
 
 const HOL = 'nl.be#holiday@group.v.calendar.google.com';
@@ -10,6 +10,8 @@ const d1 = new Date(2026, 11, 23);
 const at = (d, h) => new Date(2026, 11, d, h);
 const base = { title: '', description: '', hasGuests: false, allDay: false };
 const all = () => true;
+// Compact as by default: Google's holidays and birthdays, out of office and working location on.
+const byDefault = (id, type) => (type ? true : compactByDefault(id));
 
 test('compact by default: Google holiday calendars and birthdays, else the user chooses', () => {
   assert.equal(isHolidays(HOL), true);
@@ -23,33 +25,90 @@ test('compact by default: Google holiday calendars and birthdays, else the user 
   assert.equal(compactOn(undefined, 'abo'), false);
 });
 
-test('label kinds: working location always, away only for the whole day, all-day of a compact calendar', () => {
+test('label kinds: out of office for the whole day and working location when on, all-day of a compact calendar', () => {
   assert.equal(labelKind({ ...base, eventType: 'workingLocation', start: at(22, 9), end: at(22, 12) }, d0, d1, all), 'location');
   assert.equal(labelKind({ ...base, eventType: 'outOfOffice', start: d0, end: d1, allDay: true }, d0, d1, all), 'away');
   // A week away: every whole day it covers.
   assert.equal(labelKind({ ...base, eventType: 'outOfOffice', start: at(21, 0), end: at(26, 0) }, d0, d1, all), 'away');
   // Some hours away stays a striped block.
   assert.equal(labelKind({ ...base, eventType: 'outOfOffice', start: at(22, 13), end: at(22, 17) }, d0, d1, all), null);
-  assert.equal(labelKind({ ...base, calId: BDAY, allDay: true, start: d0, end: d1 }, d0, d1, compactByDefault), 'birthday');
-  assert.equal(labelKind({ ...base, calId: HOL, allDay: true, start: d0, end: d1 }, d0, d1, compactByDefault), 'holiday');
-  // A subscribed calendar the user switched on counts as holidays; a timed event of it stays a block.
+  // Switched off on their calendar's page: an ordinary block (Wim, 2026-12-10).
+  const noTypes = (id, type) => !type;
+  assert.equal(labelKind({ ...base, eventType: 'outOfOffice', start: d0, end: d1, allDay: true }, d0, d1, noTypes), null);
+  assert.equal(labelKind({ ...base, eventType: 'workingLocation', start: d0, end: d1, allDay: true }, d0, d1, noTypes), null);
+  assert.equal(labelKind({ ...base, calId: BDAY, allDay: true, start: d0, end: d1 }, d0, d1, byDefault), 'calendar');
+  assert.equal(labelKind({ ...base, calId: HOL, allDay: true, start: d0, end: d1 }, d0, d1, byDefault), 'calendar');
+  // A subscribed calendar the user switched on; a timed event of it stays a block.
   const abo = (id) => id === 'abo';
-  assert.equal(labelKind({ ...base, calId: 'abo', allDay: true, start: d0, end: d1 }, d0, d1, abo), 'holiday');
+  assert.equal(labelKind({ ...base, calId: 'abo', allDay: true, start: d0, end: d1 }, d0, d1, abo), 'calendar');
   assert.equal(labelKind({ ...base, calId: 'abo', start: at(22, 9), end: at(22, 10) }, d0, d1, abo), null);
   assert.equal(labelKind({ ...base, calId: 'work', allDay: true, start: d0, end: d1 }, d0, d1, abo), null);
-  assert.equal(labelKind({ ...base, calId: HOL, allDay: true, start: d0, end: d1 }, d0, d1, undefined), null);
+  // Without the settings: the defaults (holiday calendars and every type compact).
+  assert.equal(labelKind({ ...base, calId: HOL, allDay: true, start: d0, end: d1 }, d0, d1), 'calendar');
+  assert.equal(labelKind({ ...base, calId: 'work', allDay: true, start: d0, end: d1 }, d0, d1), null);
 });
 
-test('groups: holiday, place, away, then all birthdays under one icon; a holiday from two calendars once', () => {
-  const l = (kind, title, extra = {}) => ({ kind, event: { title, ...extra } });
-  const groups = labelGroups([l('birthday', 'Jan'), l('away', ''), l('holiday', 'Kerstmis'), l('birthday', 'Lisa'), l('holiday', 'Kerstmis'), l('location', '', { place: 'office' })]);
-  assert.deepEqual(groups.map((g) => [g.kind, g.items.length]), [['holiday', 1], ['location', 1], ['away', 1], ['birthday', 2]]);
-  // Two different holidays on one day share one flag (Wim, 2026-12-09).
-  assert.deepEqual(labelGroups([l('holiday', 'Kerstvakantie'), l('holiday', 'Kerstmis')]).map((g) => g.items.length), [2]);
-  // Out of office shares one plane too; the same one from two calendars stays twice (each opens its
-  // own event); working locations stay apart.
-  const more = [l('away', 'Verlof'), l('away', 'Verlof'), l('away', 'Reis'), l('location', 'Thuis'), l('location', 'Kantoor')];
-  assert.deepEqual(labelGroups(more).map((g) => [g.kind, g.items.length]), [['location', 1], ['location', 1], ['away', 3]]);
+test('groups: one per entry of the Compact list, in its order; nothing merges across calendars', () => {
+  const l = (kind, calId, title) => ({ kind, event: { calId, title } });
+  const labels = [l('calendar', BDAY, 'Jan'), l('away', 'me@x.be', ''), l('calendar', HOL, 'Kerstmis'), l('calendar', BDAY, 'Lisa'), l('calendar', 'be#holiday@group.v.calendar.google.com', 'Kerstmis'), l('location', 'me@x.be', ''), l('away', 'you@y.be', '')];
+  // Without an order of the user's: birthdays, holidays, out of office, other, working location.
+  const groups = labelGroups(labels, entryRank({}));
+  assert.deepEqual(groups.map((g) => [g.key, g.items.length]), [
+    [BDAY, 2],
+    [HOL, 1],
+    ['be#holiday@group.v.calendar.google.com', 1],
+    ['me@x.be::away', 1],
+    ['you@y.be::away', 1],
+    ['me@x.be::location', 1],
+  ]);
+  // The user's order wins; entries it doesn't name yet follow.
+  const order = labelGroups(labels, entryRank({ compactOrder: ['me@x.be::location', HOL] }));
+  assert.deepEqual(order.slice(0, 3).map((g) => g.key), ['me@x.be::location', HOL, BDAY]);
+});
+
+test('icons: all when they fit, else the first and +n in the last place; none of +n where it does not fit', () => {
+  assert.deepEqual(iconsShown(3, 5), { shown: 3, rest: 0 });
+  assert.deepEqual(iconsShown(5, 5), { shown: 5, rest: 0 });
+  assert.deepEqual(iconsShown(6, 5), { shown: 4, rest: 2 });
+  assert.deepEqual(iconsShown(4, 2), { shown: 1, rest: 3 });
+  assert.deepEqual(iconsShown(4, 2, false), { shown: 2, rest: 0 });
+  assert.deepEqual(iconsShown(3, Infinity), { shown: 3, rest: 0 });
+});
+
+test('the Compact list: compact calendars and the types of shown person calendars, in order', () => {
+  const cals = [
+    { id: 'me@x.be', name: 'Werk', primary: true },
+    { id: 'team@group.calendar.google.com', name: 'Team' },
+    { id: BDAY, name: 'Verjaardagen', birthdays: true },
+    { id: HOL, name: 'Feestdagen' },
+    { id: 'col@x.be', name: 'Collega' },
+  ];
+  assert.equal(hasTypes(cals[0]), true);
+  assert.equal(hasTypes(cals[1]), false);
+  assert.equal(hasTypes(cals[2]), false);
+  assert.equal(hasTypes(cals[4]), true);
+  const shown = (id) => id !== 'col@x.be';
+  const keys = (s) => compactEntries(s, cals, shown).map((e) => e.key);
+  assert.deepEqual(keys({ cal: {} }), [BDAY, HOL, 'me@x.be::away', 'me@x.be::location']);
+  // Working location off on Werk's page, Team compact, and the user's own order.
+  const s = { cal: { 'me@x.be': { location: false }, 'team@group.calendar.google.com': { compact: true } }, compactOrder: ['team@group.calendar.google.com', 'me@x.be::away'] };
+  assert.deepEqual(keys(s), ['team@group.calendar.google.com', 'me@x.be::away', BDAY, HOL]);
+  assert.deepEqual(withOrder(s, ['a', 'b']).compactOrder, ['a', 'b']);
+  assert.equal(typeOn(s, 'me@x.be', 'location'), false);
+  assert.equal(typeOn(s, 'me@x.be', 'away'), true);
+});
+
+test('icons per calendar: the user’s choice, else a cake, a flag or a calendar', () => {
+  assert.equal(calIcon({}, BDAY), 'cake');
+  assert.equal(calIcon({}, HOL), 'flag');
+  assert.equal(calIcon({}, 'abo'), 'event');
+  assert.equal(calIcon({ cal: { abo: { icon: 'recycle' } } }, 'abo'), 'recycle');
+  // An unknown key from a newer app falls back to the default.
+  assert.equal(calIcon({ cal: { abo: { icon: 'rocket' } } }, 'abo'), 'event');
+  assert.deepEqual(withIcon({ on: true, color: null }, 'abo', 'school'), { on: true, color: null, icon: 'school' });
+  assert.deepEqual(withIcon({ on: true, color: null, icon: 'school' }, 'abo', 'event'), { on: true, color: null });
+  assert.deepEqual(withType({ on: true, color: null }, 'away', false), { on: true, color: null, away: false });
+  assert.deepEqual(withType({ on: true, color: null, away: false }, 'away', true), { on: true, color: null });
 });
 
 test('dayBlocks puts labels on the day line, not in the all-day row; Planning shows a day with only labels', () => {
@@ -59,9 +118,9 @@ test('dayBlocks puts labels on the day line, not in the all-day row; Planning sh
     { ...base, id: 'm', calId: 'work', title: 'Team', start: at(22, 9), end: at(22, 10) },
     { ...base, id: 'v', calId: 'work', title: 'Vakantie', allDay: true, start: d0, end: d1 },
   ];
-  const data = { events, tasks: [], meetings: {}, loadedRange: { from: at(1, 0), to: at(31, 0) }, projects: [], compact: compactByDefault };
+  const data = { events, tasks: [], meetings: {}, loadedRange: { from: at(1, 0), to: at(31, 0) }, projects: [], compact: byDefault };
   const day = dayBlocks({ day: d0, ...data });
-  assert.deepEqual(day.labels.map((b) => b.kind), ['birthday']);
+  assert.deepEqual(day.labels.map((b) => b.kind), ['calendar']);
   assert.deepEqual(day.allDay.map((b) => b.event.title), ['Vakantie']);
   assert.deepEqual(day.timed.map((b) => b.event.title), ['Team']);
   const list = scheduleDays({ days: [d0, at(24, 0), at(25, 0)], today: d0, ...data });

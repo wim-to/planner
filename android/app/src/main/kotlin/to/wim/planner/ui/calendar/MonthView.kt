@@ -154,9 +154,9 @@ fun MonthView(
                         Row(Modifier.fillMaxSize()) {
                             week.forEach { d ->
                                 val labels = agendas[d].orEmpty().filter { it.label != null && it.label != DayLabels.Kind.LOCATION && it.event != null }
-                                    .map { LineLabel(it.label!!, it.event!!, shownTitle(it.event, it.title), hexColor(it.color)) }
+                                    .map { model.lineLabel(it.event!!, it.label!!) }
                                 DayTile(
-                                    d, inMonth = d.month == month.month, isToday = d == today, past = d < today, hovered = d == hovered, labels = labels,
+                                    d, inMonth = d.month == month.month, isToday = d == today, past = d < today, hovered = d == hovered, labels = labels, rank = model.labelRank,
                                     onOpenEvent = { open(d) },
                                     dragging = drag.dragging, primary = primary, onOpen = { open(d) },
                                     modifier = Modifier.weight(1f).fillMaxSize(),
@@ -199,6 +199,7 @@ private fun DayTile(
     past: Boolean,
     hovered: Boolean,
     labels: List<LineLabel>,
+    rank: (String) -> Int,
     onOpenEvent: (to.wim.planner.data.model.CalEvent) -> Unit,
     dragging: Boolean,
     primary: Color,
@@ -242,7 +243,8 @@ private fun DayTile(
                 },
             )
         }
-        DayLine(labels, iconsOnly = true, center = false, past = past, onOpenEvent = onOpenEvent, onOpenDay = onOpen, modifier = Modifier.weight(1f).clipToBounds())
+        // Two places and no "+n": a phone's month cell has no room for more (Wim, 2026-12-10).
+        DayLine(labels, iconsOnly = true, rank = rank, max = 2, more = false, center = false, past = past, onOpenEvent = onOpenEvent, onOpenDay = onOpen, modifier = Modifier.weight(1f).clipToBounds())
         }
     }
 }

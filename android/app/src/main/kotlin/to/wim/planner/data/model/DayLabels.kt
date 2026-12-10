@@ -1,11 +1,17 @@
 package to.wim.planner.data.model
 
 /**
- * The day line (Wim, 2026-12-09, option A): holidays, birthdays, a whole day out of office and the
- * working location show on one quiet line at the date, as an icon and a name, instead of taking a
- * line in the all-day row. Which calendars count is "Compact tonen" in Settings › Agenda's: on by
- * default for Google's holiday calendars and the birthdays calendars, switchable per calendar
- * (`compact` on `cal.<id>`, spec section 3). Windows: lib/dayLabels.js.
+ * The day line (Wim, 2026-12-09; redesigned 2026-12-10): all-day events of compact calendars, a
+ * whole day out of office and the working location show on one quiet line at the date, as an icon
+ * and a name, instead of taking a line in the all-day row.
+ *
+ * Every calendar can be compact (`compact` on `cal.<id>`; on by default for Google's holiday
+ * calendars and the birthdays calendars) with an icon of its own (`icon`, one of [ICONS]). Out of
+ * office and working location are Google event types of a person's calendar: each has its own
+ * switch on that calendar's page (`away`, `location`, on unless false). Every compact calendar and
+ * every switched-on type of a calendar is one entry of the Compact list in Settings › Agenda's; its
+ * order (`compactOrder`, entry keys) is the order of the icons everywhere. One icon per entry and
+ * day; nothing merges across entries (Wim, 2026-12-10). Spec section 3. Windows: lib/dayLabels.js.
  */
 object DayLabels {
     /** Google's public holiday calendars end in this ("nl.be#holiday@group.v.calendar.google.com"). */
@@ -14,69 +20,151 @@ object DayLabels {
     /** Planner's birthdays calendar ends in this (GoogleCalendarClient.BIRTHDAYS). */
     private const val BIRTHDAYS = "#birthdays"
 
-    /** In the order the line shows them. */
-    enum class Kind { HOLIDAY, LOCATION, AWAY, BIRTHDAY }
+    /** A label's entry kind: an all-day event of a compact calendar, out of office, or a working location. */
+    enum class Kind { CALENDAR, AWAY, LOCATION }
+
+    /** The icons a compact calendar can take, by their key in the settings (the same keys on Windows). */
+    val ICONS = listOf(
+        "cake", "flag", "celebration", "gift", "school", "beach", "recycle", "trash",
+        "sport", "fitness", "music", "ticket", "star", "heart", "pets", "people",
+        "health", "money", "food", "leaf", "tree", "car", "luggage", "event",
+    )
 
     fun isHolidays(calId: String): Boolean = calId.endsWith(HOLIDAYS)
 
+    fun isBirthdays(calId: String): Boolean = calId.endsWith(BIRTHDAYS)
+
     /** Compact without a choice of the user's: Google's holiday calendars and the birthdays calendars. */
-    fun compactByDefault(calId: String): Boolean = isHolidays(calId) || calId.endsWith(BIRTHDAYS)
+    fun compactByDefault(calId: String): Boolean = isHolidays(calId) || isBirthdays(calId)
 
     /** "Compact tonen" for calendar [id]: the user's choice, else the default. */
     fun compactOn(settings: PlannerSettings, id: String): Boolean = settings.cal[id]?.compact ?: compactByDefault(id)
 
+    /** The icon of a compact calendar the user didn't choose one for. */
+    fun defaultIcon(calId: String): String = when {
+        isBirthdays(calId) -> "cake"
+        isHolidays(calId) -> "flag"
+        else -> "event"
+    }
+
+    /** A calendar's icon on the day line: its `icon` when it is a known one, else the default. */
+    fun calIcon(settings: PlannerSettings, id: String): String = settings.cal[id]?.icon?.takeIf { it in ICONS } ?: defaultIcon(id)
+
+    /**
+     * Whether a calendar can hold out of office and working location: a person's calendar (the
+     * account's own or a colleague's, its id an e-mail address), not a group, holiday or birthdays one.
+     */
+    fun hasTypes(cal: CalendarInfo): Boolean {
+        if (cal.birthdays) return false
+        if (cal.primary) return true
+        val id = cal.id
+        return '@' in id && '#' !in id && "@group." !in id && "@import." !in id
+    }
+
+    /** Whether [type] ([Kind.AWAY] or [Kind.LOCATION]) of calendar [id] is compact: on unless switched off. */
+    fun typeOn(settings: PlannerSettings, id: String, type: Kind): Boolean = when (type) {
+        Kind.AWAY -> settings.cal[id]?.away ?: true
+        Kind.LOCATION -> settings.cal[id]?.location ?: true
+        Kind.CALENDAR -> compactOn(settings, id)
+    }
+
+    /** The key of an entry of the Compact list: the calendar's id, with "::away" or "::location" for a type. */
+    fun entryKey(calId: String, kind: Kind): String = when (kind) {
+        Kind.AWAY -> "$calId::away"
+        Kind.LOCATION -> "$calId::location"
+        Kind.CALENDAR -> calId
+    }
+
+    /** One entry of the Compact list. */
+    data class Entry(val key: String, val calId: String, val kind: Kind, val cal: CalendarInfo)
+
+    /**
+     * The entries of the Compact list, in their order: every compact calendar (shown or not: its row
+     * has the switch to show it), and out of office and working location of every shown calendar
+     * that has them and has them on. Entries not in `compactOrder` yet follow the listed ones:
+     * birthdays, holidays, out of office, other calendars, working location, each in the list's order.
+     */
+    fun entries(settings: PlannerSettings, calendars: List<CalendarInfo>, shown: (String) -> Boolean = { true }): List<Entry> {
+        val out = ArrayList<Entry>()
+        for (cal in calendars) {
+            if (compactOn(settings, cal.id)) out += Entry(cal.id, cal.id, Kind.CALENDAR, cal)
+            if (hasTypes(cal) && shown(cal.id)) {
+                for (t in listOf(Kind.AWAY, Kind.LOCATION)) if (typeOn(settings, cal.id, t)) out += Entry(entryKey(cal.id, t), cal.id, t, cal)
+            }
+        }
+        val rank = rank(settings)
+        return out.withIndex().sortedWith(compareBy({ rank(it.value.key) }, { it.index })).map { it.value }
+    }
+
+    /** Where an entry not in `compactOrder` goes: after the listed ones, by kind. */
+    private fun defaultRank(key: String): Int {
+        val calId = key.substringBefore("::")
+        return when {
+            key.endsWith("::location") -> 4
+            key.endsWith("::away") -> 2
+            isBirthdays(calId) -> 0
+            isHolidays(calId) -> 1
+            else -> 3
+        }
+    }
+
+    /** An entry key's place in the icon order (`compactOrder` first, then by kind). */
+    fun rank(settings: PlannerSettings): (String) -> Int {
+        val order = settings.compactOrder
+        val at = order.withIndex().associate { it.value to it.index }
+        return { key -> at[key] ?: (order.size + defaultRank(key)) }
+    }
+
     /**
      * The kind of label [e] makes on the day [from, to), or null when it stays an ordinary block:
-     * a working location always, out of office when it covers the whole day (for some hours it stays
-     * a striped block), and an all-day event of a compact calendar a birthday or a holiday.
+     * [Kind.LOCATION] and [Kind.AWAY] (out of office only when it covers the whole day; for some
+     * hours it stays a striped block) when that type of its calendar is compact, [Kind.CALENDAR]
+     * for an all-day event of a compact calendar.
      */
     fun kind(e: CalEvent, from: Long, to: Long, settings: PlannerSettings): Kind? = when {
-        e.eventType == StatusEvents.WORK_LOCATION -> Kind.LOCATION
-        e.eventType == StatusEvents.AWAY -> if (e.allDay || (e.start <= from && e.end >= to)) Kind.AWAY else null
-        e.allDay && compactOn(settings, e.calendarId) -> if (e.calendarId.endsWith(BIRTHDAYS)) Kind.BIRTHDAY else Kind.HOLIDAY
+        e.eventType == StatusEvents.WORK_LOCATION -> if (typeOn(settings, e.calendarId, Kind.LOCATION)) Kind.LOCATION else null
+        e.eventType == StatusEvents.AWAY ->
+            if ((e.allDay || (e.start <= from && e.end >= to)) && typeOn(settings, e.calendarId, Kind.AWAY)) Kind.AWAY else null
+        e.allDay && compactOn(settings, e.calendarId) -> Kind.CALENDAR
         else -> null
     }
 
-    data class Group<T>(val kind: Kind, val items: List<T>)
+    /** A day's labels of one entry of the Compact list. */
+    data class Group<T>(val key: String, val kind: Kind, val calId: String, val items: List<T>)
 
     /**
-     * A day's labels in the order the line shows them (holiday, working location, out of office,
-     * birthdays), as groups of one kind. Birthdays share one group (one cake for all names), and so
-     * do holidays and out of office (one flag, one plane, Wim 2026-12-09); each working location is a
-     * group of its own (its icon is its place). The same holiday from two holiday calendars shows
-     * once; out of office from two calendars stays twice, each opens its own event (Wim, 2026-12-09).
+     * A day's labels as groups in the icon order, one per entry of the Compact list. Two birthdays of
+     * one calendar share its cake; out of office of two calendars are two planes, each in its place in
+     * the order (Wim, 2026-12-10). [rank] from [rank].
      */
-    fun <T> groups(labels: List<T>, kind: (T) -> Kind, title: (T) -> String): List<Group<T>> {
-        val out = ArrayList<Group<T>>()
-        val seen = HashSet<String>()
-        for (l in labels.sortedBy { kind(it).ordinal }) {
+    fun <T> groups(labels: List<T>, kind: (T) -> Kind, calId: (T) -> String, rank: (String) -> Int = ::defaultRank): List<Group<T>> {
+        val byKey = LinkedHashMap<String, Group<T>>()
+        for (l in labels) {
             val k = kind(l)
-            if (k == Kind.HOLIDAY && !seen.add(title(l).trim().lowercase())) continue
-            val last = out.lastOrNull()
-            if (k != Kind.LOCATION && last?.kind == k) out[out.size - 1] = last.copy(items = last.items + l)
-            else out += Group(k, listOf(l))
+            val id = calId(l)
+            val key = entryKey(id, k)
+            val g = byKey[key]
+            byKey[key] = g?.copy(items = g.items + l) ?: Group(key, k, id, listOf(l))
         }
-        return out
+        return byKey.values.withIndex().sortedWith(compareBy({ rank(it.value.key) }, { it.index })).map { it.value }
     }
 
-    /** The order of icons where only icons show: birthday, holiday, out of office, working location (Wim, 2026-12-09). */
-    private val ICON_ORDER = listOf(Kind.BIRTHDAY, Kind.HOLIDAY, Kind.AWAY, Kind.LOCATION)
-
     /**
-     * A day's [groups] in the order of icons, where only icons show (narrow week columns, the month):
-     * birthday, holiday, out of office, then working location. One icon per group and no count
-     * beside it, also when a group holds two (Wim, 2026-12-09).
+     * How many of a day's [n] icons show where only icons fit [max], and how many more there are: all
+     * when they fit, else the first `max - 1` and "+n" in the last place (Wim, 2026-12-10). Where "+n"
+     * doesn't fit ([more] false), the first [max].
      */
-    fun <T> iconOrder(groups: List<Group<T>>): List<Group<T>> = groups.sortedBy { ICON_ORDER.indexOf(it.kind) }
+    fun iconsShown(n: Int, max: Int, more: Boolean = true): Pair<Int, Int> = when {
+        n <= max -> n to 0
+        !more -> max to 0
+        else -> (max - 1).coerceAtLeast(1).let { it to n - it }
+    }
 
-    /**
-     * The icons a widget shows of a day's [groups] (Wim, 2026-12-09): no working location (daily
-     * routine), birthday, holiday, out of office in that order, at most [max], and how many more
-     * groups there are ("+1"). Empty with 0 when the day has none of these.
-     */
-    fun <T> widgetIcons(groups: List<Group<T>>, max: Int = 2): Pair<List<Group<T>>, Int> {
-        val shown = iconOrder(groups.filter { it.kind != Kind.LOCATION })
-        return shown.take(max) to (shown.size - max).coerceAtLeast(0)
+    /** The icons a widget shows of a day's [groups]: no working location (daily routine), at most [max] places with "+n" in the last. */
+    fun <T> widgetIcons(groups: List<Group<T>>, max: Int = 3): Pair<List<Group<T>>, Int> {
+        val shown = groups.filter { it.kind != Kind.LOCATION }
+        val (n, rest) = iconsShown(shown.size, max)
+        return shown.take(n) to rest
     }
 
     /**
@@ -85,4 +173,15 @@ object DayLabels {
      */
     fun withCompact(pref: CalendarPref, id: String, on: Boolean): CalendarPref =
         pref.copy(compact = if (on == compactByDefault(id)) null else on)
+
+    /** A calendar's settings with [type] compact [on]. */
+    fun withType(pref: CalendarPref, type: Kind, on: Boolean): CalendarPref = when (type) {
+        Kind.AWAY -> pref.copy(away = on)
+        Kind.LOCATION -> pref.copy(location = on)
+        Kind.CALENDAR -> pref
+    }
+
+    /** A calendar's settings with [icon]: kept only when it differs from the calendar's default. */
+    fun withIcon(pref: CalendarPref, id: String, icon: String): CalendarPref =
+        pref.copy(icon = icon.takeIf { it in ICONS && it != defaultIcon(id) })
 }

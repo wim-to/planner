@@ -710,11 +710,36 @@
     <string name="claude_open">Ouvrir Claude</string>
     <!-- The day line: "Compact tonen" in Settings › Calendars (Wim, 2026-12-09). -->
     <string name="settings_compact">Affichage compact</string>
-    <plurals name="compact_count">
-        <item quantity="one">%1$d agenda</item>
-        <item quantity="many">%1$d agendas</item>
-        <item quantity="other">%1$d agendas</item>
-    </plurals>
-    <string name="compact_help">Les événements « Toute la journée » de ces agendas s’affichent sur une ligne près de la date, pas dans la ligne « Toute la journée ». Les événements avec une heure restent dans la grille.</string>
-    <string name="compact_always">Absent et Lieu de travail s’affichent toujours en compact.</string>
+    <string name="compact_section">Compact</string>
+    <string name="compact_hint">Les événements d’une journée s’affichent en icône à la date</string>
+    <string name="compact_timed">Les événements avec une heure restent dans la grille.</string>
+    <string name="compact_order">L’ordre décide quelles icônes viennent en premier. S’il n’y a pas assez de place, les dernières sont omises.</string>
+    <string name="compact_icon">Icône</string>
+    <string name="compact_types">Afficher les types d’événement en compact</string>
+    <string name="compact_types_off">Désactivé : l’absence devient un bloc rayé, le lieu de travail un événement d’une journée.</string>
+    <string name="calendar_show">Afficher %1$s</string>
+    <string name="icon_cake">Gâteau</string>
+    <string name="icon_flag">Drapeau</string>
+    <string name="icon_celebration">Ballon</string>
+    <string name="icon_gift">Cadeau</string>
+    <string name="icon_school">École</string>
+    <string name="icon_beach">Plage</string>
+    <string name="icon_recycle">Recyclage</string>
+    <string name="icon_trash">Poubelle</string>
+    <string name="icon_sport">Sport</string>
+    <string name="icon_fitness">Fitness</string>
+    <string name="icon_music">Musique</string>
+    <string name="icon_ticket">Billet</string>
+    <string name="icon_star">Étoile</string>
+    <string name="icon_heart">Cœur</string>
+    <string name="icon_pets">Animaux</string>
+    <string name="icon_people">Personnes</string>
+    <string name="icon_health">Santé</string>
+    <string name="icon_money">Argent</string>
+    <string name="icon_food">Repas</string>
+    <string name="icon_leaf">Nature</string>
+    <string name="icon_tree">Arbre</string>
+    <string name="icon_car">Voiture</string>
+    <string name="icon_luggage">Voyage</string>
+    <string name="icon_event">Agenda</string>
 </resources>

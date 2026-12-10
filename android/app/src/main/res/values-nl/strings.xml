@@ -696,10 +696,36 @@
     <string name="claude_open">Claude openen</string>
     <!-- The day line: "Compact tonen" in Settings › Calendars (Wim, 2026-12-09). -->
     <string name="settings_compact">Compact tonen</string>
-    <plurals name="compact_count">
-        <item quantity="one">%1$d agenda</item>
-        <item quantity="other">%1$d agenda’s</item>
-    </plurals>
-    <string name="compact_help">Hele-dag-items van deze agenda’s staan op één regel bij de datum, niet in de hele-dag-rij. Items met een uur blijven in het rooster.</string>
-    <string name="compact_always">Afwezig en werklocatie staan altijd compact.</string>
+    <string name="compact_section">Compact</string>
+    <string name="compact_hint">Hele-dag-items staan als icoontje bij de datum</string>
+    <string name="compact_timed">Items met een uur blijven gewoon in het rooster.</string>
+    <string name="compact_order">De volgorde bepaalt welke icoontjes eerst komen. Is er niet genoeg plaats, dan vallen de onderste weg.</string>
+    <string name="compact_icon">Icoon</string>
+    <string name="compact_types">Afspraaktypes compact tonen</string>
+    <string name="compact_types_off">Uit: afwezig wordt een gestreept blok, de werklocatie een hele-dag-item.</string>
+    <string name="calendar_show">%1$s tonen</string>
+    <string name="icon_cake">Taart</string>
+    <string name="icon_flag">Vlag</string>
+    <string name="icon_celebration">Ballon</string>
+    <string name="icon_gift">Cadeau</string>
+    <string name="icon_school">School</string>
+    <string name="icon_beach">Strand</string>
+    <string name="icon_recycle">Recyclage</string>
+    <string name="icon_trash">Vuilnisbak</string>
+    <string name="icon_sport">Sport</string>
+    <string name="icon_fitness">Fitness</string>
+    <string name="icon_music">Muziek</string>
+    <string name="icon_ticket">Ticket</string>
+    <string name="icon_star">Ster</string>
+    <string name="icon_heart">Hart</string>
+    <string name="icon_pets">Huisdieren</string>
+    <string name="icon_people">Mensen</string>
+    <string name="icon_health">Gezondheid</string>
+    <string name="icon_money">Geld</string>
+    <string name="icon_food">Eten</string>
+    <string name="icon_leaf">Natuur</string>
+    <string name="icon_tree">Boom</string>
+    <string name="icon_car">Auto</string>
+    <string name="icon_luggage">Reizen</string>
+    <string name="icon_event">Agenda</string>
 </resources>

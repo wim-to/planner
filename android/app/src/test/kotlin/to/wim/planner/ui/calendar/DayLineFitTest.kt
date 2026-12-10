@@ -18,4 +18,15 @@ class DayLineFitTest {
         assertEquals(1 to false, iconsThatFit(10.dp, 2))
         assertEquals(0 to false, iconsThatFit(40.dp, 0))
     }
+
+    @Test
+    fun `slots cap the icons, and a column too narrow for them falls back to what fits`() {
+        // Phone week: three places; five icons are two and "+3".
+        assertEquals(2 to 3, iconSlots(200.dp, 5, 3))
+        assertEquals(3 to 0, iconSlots(200.dp, 3, 3))
+        // Phone month: two places and no "+n".
+        assertEquals(2 to 0, iconSlots(200.dp, 5, 2, more = false))
+        // A narrow column: as many as fit.
+        assertEquals(1 to 2, iconSlots(40.dp, 3, 3))
+    }
 }
