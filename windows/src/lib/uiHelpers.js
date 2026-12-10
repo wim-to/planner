@@ -63,3 +63,11 @@ export function readableOn(hex) {
 export function createdToastKey(kind) {
   return { event: 'new.createdEvent', slot: 'new.createdSlot', timer: 'new.createdTimer' }[kind] || null;
 }
+
+/**
+ * Whether the toast for a new item made with "+" offers Ongedaan maken (spec 4.4): a new event can be
+ * taken away again, as on Android. A slot's tasks and a timer's time entry have their own undo elsewhere.
+ */
+export function createdHasUndo(kind) {
+  return kind === 'event';
+}

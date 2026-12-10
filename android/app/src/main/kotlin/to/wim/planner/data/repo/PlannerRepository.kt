@@ -1529,7 +1529,7 @@ class PlannerRepository(
     /** A Planner project's colour by its id, or null. */
     private fun projectColor(id: String): String? = _settings.value.project(id)?.color
 
-    suspend fun createEvent(calendarId: String, draft: EventDraft, notify: Boolean = false, quiet: Boolean = false, created: Notice = Notice.EventCreated): CalEvent? = try {
+    suspend fun createEvent(calendarId: String, draft: EventDraft, notify: Boolean = false, quiet: Boolean = false, created: Notice = Notice.EventCreated()): CalEvent? = try {
         val style = draft.style?.let { EventStyle.newFields(it, ::projectColor) }.orEmpty()
         cal(calendarId).insert(calendarId, draft, zone(), if (notify) "all" else "none", style)?.also { ev ->
             eventEdits.record(clock(), put = ev)
@@ -1537,7 +1537,9 @@ class PlannerRepository(
                 val d = st.data.copy(events = st.data.events + ev)
                 st.copy(data = d, membership = membershipOf(d))
             }
-            if (!quiet) _notices.emit(created)
+            // Every save can be undone (spec 4.4): a new event's Ongedaan maken deletes it again, telling
+            // the guests only when they were invited.
+            if (!quiet) _notices.emit(if (created is Notice.EventCreated) Notice.EventCreated { deleteEvent(ev, notify, quiet = true) } else created)
         }
     } catch (e: Exception) {
         report(e, Service.GOOGLE)

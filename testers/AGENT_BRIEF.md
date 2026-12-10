@@ -39,6 +39,9 @@ Desktop (positions in CSS pixels, as `screen` prints them)
 
 RESULTS is your results folder (given below).
 
+Use the commands exactly as written above, one or more per Bash call joined with `&&` or `;`.
+No shell variables (`D=…`, `$D`) and no loops: those are refused. `sleep N` is allowed to wait.
+
 ## Rules
 - Take a screenshot after EVERY action and look at it before the next one. Number them in order.
 - Never sign out, never delete a project or the settings, never clear app data.
@@ -66,8 +69,16 @@ RESULTS is your results folder (given below).
    report those as translation errors; only the app's own texts count.
    Times tracked for "Klant Delta" are rounded to 15 minutes: that is the project's own setting
    (Settings, the project, time tracking), not a bug.
+   A required field of a time entry (marked *) is needed when the timer stops, not while it runs:
+   saving a running timer without it is allowed.
+   An open task planned on a past day is shown on today (all-day row, its old day in red) until it
+   is done or planned again: that is how Planner shows work that is behind, not a bug.
 5. Feedback: does every action say it worked (a short message, with Undo when it can be undone)?
    Does an action that can't be undone ask first?
+   A message with Undo stays about 6 seconds, shorter than one of your turns. To try Undo, note
+   where Undo appears on a screenshot, then do the action and tap that spot in ONE call, e.g.
+   `… tap X Y && sleep 1 && … tap UX UY && … screen RESULTS NN`. Report it as too short only if
+   that fails too.
 6. Error and empty states: wrong input, empty fields, nothing found.
 
 ## Final report

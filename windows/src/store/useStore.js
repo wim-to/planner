@@ -1303,6 +1303,14 @@ export const useStore = create((set, get) => {
       });
     },
 
+    /** Ongedaan maken of a new event: it goes again without asking; guests hear of it only when they were invited. */
+    async removeCreated(ev, sendUpdates = 'none') {
+      await get().eventWrite(async () => {
+        await api.google.remove(ev.calId, ev.id, sendUpdates);
+        set((s) => ({ events: s.events.filter((x) => !(x.calId === ev.calId && x.id === ev.id)) }));
+      });
+    },
+
     // Undo.
     undoEntry: null,
     pushUndo(label, revert) {

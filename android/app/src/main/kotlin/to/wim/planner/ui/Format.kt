@@ -192,7 +192,7 @@ object Format {
                 else -> R.string.note_linked
             },
         )
-        Notice.EventCreated -> res.getString(R.string.notice_event_created)
+        is Notice.EventCreated -> res.getString(R.string.notice_event_created)
         Notice.SlotCreated -> res.getString(R.string.notice_slot_created)
         Notice.TimerCreated -> res.getString(R.string.notice_timer_created)
         is Notice.Merged -> res.getString(R.string.notice_merged)

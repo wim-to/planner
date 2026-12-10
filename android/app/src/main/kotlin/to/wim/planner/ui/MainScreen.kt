@@ -423,6 +423,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 is Notice.EventDeleted -> n.undo
                 is Notice.TaskSaved -> n.undo
                 is Notice.EventSaved -> n.undo
+                is Notice.EventCreated -> n.undo
                 is Notice.NoteChanged -> n.undo
                 is Notice.TimerSaved -> n.undo
                 is Notice.TaskCompleted -> n.undo
@@ -1327,7 +1328,7 @@ private fun PeriodSwipe(
 
 /**
  * Offline, or changes made offline still waiting: a cloud with the number of waiting changes.
- * Tapping it refreshes, which sends them first. Shown only then, so the top bar stays as it is.
+ * Tapping it refreshes, which sends them first, and shows what it means. Shown only then, so the top bar stays as it is.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -1339,12 +1340,18 @@ private fun OfflineIndicator(offline: Boolean, waiting: Int, updatedAt: Long?, o
     } else {
         res.getQuantityString(R.plurals.offline_sending, waiting, waiting)
     }
+    val tip = rememberTooltipState()
+    val scope = rememberCoroutineScope()
     TooltipBox(
         positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Below),
         tooltip = { PlainTooltip { Text(description) } },
-        state = rememberTooltipState(),
+        state = tip,
     ) {
-        IconButton(onClick = onRefresh) {
+        // A tap also says what the cloud means, not only a long press (AI testers didn't know, 2026-12-10).
+        IconButton(onClick = {
+            onRefresh()
+            scope.launch { tip.show() }
+        }) {
             BadgedBox(
                 badge = {
                     if (waiting > 0) {

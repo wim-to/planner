@@ -76,8 +76,8 @@ class Cdp {
       }
     });
   }
-  static async page() {
-    for (let i = 0; i < 50; i++) {
+  static async page(tries = 50) {
+    for (let i = 0; i < tries; i++) {
       try {
         const list = await (await fetch(`http://127.0.0.1:${CDP_PORT}/json/list`)).json();
         const target = list.find((t) => t.type === 'page' && t.url.startsWith(`http://127.0.0.1:${PORT}`)) || list.find((t) => t.type === 'page');
@@ -251,7 +251,8 @@ async function start(personaFile) {
     // Keep the server and Chrome running after this command returns.
     const child = spawn(process.execPath, [import.meta.filename, 'start', personaFile], { detached: true, stdio: 'ignore', env: { ...process.env, DESKTOP_CHILD: '1' } });
     child.unref();
-    const cdp = await Cdp.page();
+    // Chrome on a busy CI runner can take a while to open its first page (once >15 s, 2026-12-10).
+    const cdp = await Cdp.page(300);
     for (let i = 0; i < 60; i++) {
       const ready = await evaluate(cdp, 'document.readyState === "complete" && !!document.querySelector("#root > *")').catch(() => false);
       if (ready) break;
@@ -278,7 +279,7 @@ async function start(personaFile) {
   writeFileSync(STATE, JSON.stringify({ server: process.pid, chrome: chrome.pid }));
   chrome.on('exit', () => process.exit(0));
   // Set the viewport exactly (the window size includes nothing in headless mode, but be sure).
-  const cdp = await Cdp.page();
+  const cdp = await Cdp.page(300);
   await cdp.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: persona.scale || 1, mobile: false });
   if (persona.theme) await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: persona.theme === 'dark' ? 'dark' : 'light' }] });
   if (persona.timezone) await cdp.send('Emulation.setTimezoneOverride', { timezoneId: persona.timezone });

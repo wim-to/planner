@@ -19,12 +19,28 @@ mkdir -p "$OUT"
 python3 -I testers/summarize.py persona testers/personas.json "$PLATFORM" "$ID" > "$OUT/persona.json" || exit 1
 
 if [ "$PLATFORM" = android ]; then
-  python3 testers/android/phone.py start "$OUT/persona.json" | tee "$OUT/start.txt"
+  START_APP=(python3 testers/android/phone.py start "$OUT/persona.json")
   TOOLS='Bash(python3 testers/android/phone.py *)'
 else
-  node testers/desktop/desktop.mjs start "$OUT/persona.json" | tee "$OUT/start.txt"
+  START_APP=(node testers/desktop/desktop.mjs start "$OUT/persona.json")
   TOOLS='Bash(node testers/desktop/desktop.mjs *)'
 fi
+# Waiting and looking around are fine too; anything else stays refused.
+TOOLS="$TOOLS,Bash(sleep *),Bash(ls *),Bash(cat *),Bash(head *),Bash(grep *),Bash(cd *)"
+
+# The app must be open before an agent starts: a test of a page that never loaded scores the
+# runner, not the app (2026-12-10). One retry, then the run is left out of the average.
+if ! "${START_APP[@]}" > "$OUT/start.txt" 2>&1; then
+  [ "$PLATFORM" = desktop ] && node testers/desktop/desktop.mjs stop
+  sleep 5
+  if ! "${START_APP[@]}" > "$OUT/start.txt" 2>&1; then
+    cat "$OUT/start.txt"
+    echo '{"exit": -1, "seconds": 0, "setup": "the app did not open"}' > "$OUT/run.json"
+    echo "The app did not open for $ID; no agent was started."
+    exit 0
+  fi
+fi
+cat "$OUT/start.txt"
 
 # The agent works in a folder of its own, away from the repository's CLAUDE.md (that one is for
 # developers): only the tools, the brief and its results folder are there. The results folder is a

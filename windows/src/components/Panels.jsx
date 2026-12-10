@@ -157,7 +157,7 @@ import {
     withDay,
     withStart,
 } from "../lib/planFields.js";
-import { createdToastKey, joinParts } from "../lib/uiHelpers.js";
+import { createdHasUndo, createdToastKey, joinParts } from "../lib/uiHelpers.js";
 import { startOnly } from "../lib/gtasktimes.js";
 
 // One empty list for selectors: a new [] on every call would make React render again and again.
@@ -2758,11 +2758,13 @@ function TimeForm({
     };
     const create = async () => {
         let made = null;
+        let invited = "none";
         if (kind === "event") {
             // With guests, ask first whether Google should email them an invitation.
             const sendUpdates =
                 guests.length && !status ? await askInvite(true) : "none";
             if (!sendUpdates) return;
+            invited = sendUpdates;
             made = await createEvent({
                 calId,
                 title:
@@ -2812,7 +2814,14 @@ function TimeForm({
         // Made: the form closes and a toast confirms it (as a new task does). A failure keeps the form open.
         if (!made) return;
         onClose();
-        toast(t(createdToastKey(kind)));
+        // Every save can be undone (spec 4.4): a new event's Ongedaan maken takes it away again.
+        if (createdHasUndo(kind))
+            useStore
+                .getState()
+                .pushUndo(t(createdToastKey(kind)), () =>
+                    useStore.getState().removeCreated(made, invited),
+                );
+        else toast(t(createdToastKey(kind)));
     };
     return (
         <PanelForm id="time-form" onSubmit={submit}>

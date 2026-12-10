@@ -20,8 +20,8 @@ sealed interface Notice {
     /** [undo] writes the old values back (null: guests were changed or a whole series was saved). */
     data class EventSaved(val undo: (suspend () -> Unit)? = null) : Notice
 
-    /** Made with "+": the form closes and this confirms it (spec: create forms close after Maken). */
-    data object EventCreated : Notice
+    /** Made with "+": the form closes and this confirms it (spec: create forms close after Maken); [undo] deletes it again. */
+    data class EventCreated(val undo: (suspend () -> Unit)? = null) : Notice
 
     data object SlotCreated : Notice
 
