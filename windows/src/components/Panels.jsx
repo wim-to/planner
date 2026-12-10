@@ -109,6 +109,7 @@ import {
     taskTargets,
     timerMode,
 } from "../lib/newKinds.js";
+import { eventTimer } from "../lib/eventTimer.js";
 import { search } from "../lib/commands.js";
 import {
     DESCRIPTION_AUTOSAVE_DELAY_MS,
@@ -641,6 +642,12 @@ function EventPanel({ calId, id, onClose }) {
     const projectName = isSlot
         ? parseSlot(ev.description, ev.title).project
         : null;
+    // "Timer starten" for an event or slot with a project that tracks time (Wim, 2026-12-10).
+    const timer = eventTimer(ev, {
+        projects: settings.projects,
+        slotProject: isSlot ? projectName || "" : null,
+        tasks: isSlot ? items.map((x) => x.task).filter(Boolean) : linked,
+    });
     const amAttendee = ev.attendees.some((a) => a.self) && !ev.organizerSelf;
     const guestCount = ev.attendees.filter((a) => !a.self).length;
     // Guests are edited only on your own events (an invitation keeps its list and RSVP), never in the slot calendar.
@@ -846,6 +853,17 @@ function EventPanel({ calId, id, onClose }) {
                         onClick={save}
                     >
                         {t("common.save")}
+                    </button>
+                )}
+                {timer && (
+                    <button
+                        type="button"
+                        className="btn"
+                        onClick={() =>
+                            openPanel({ type: "new", kind: "timer", timer })
+                        }
+                    >
+                        <Play16Filled /> {t("timer.start")}
                     </button>
                 )}
             </PanelActions>
@@ -2447,6 +2465,7 @@ function NewPanel({
     day = null,
     kind: asked,
     task,
+    timer = null,
     prefill,
     onClose,
 }) {
@@ -2457,7 +2476,13 @@ function NewPanel({
     );
     const kinds = offeredKinds({ canTrack, allDay });
     const [kind, setKind] = useState(() => initialKind(asked, kinds));
-    const text = task ? task.title : prefill ? prefill.title : "";
+    const text = task
+        ? task.title
+        : timer
+          ? timer.description
+          : prefill
+            ? prefill.title
+            : "";
     if (!kind)
         return (
             <SidePanel title={t("new.title")} onClose={onClose} autoFocus>
@@ -2495,6 +2520,7 @@ function NewPanel({
             allDay={allDay}
             day={day}
             task={task}
+            timer={timer}
             prefill={prefill}
             onClose={onClose}
         />
@@ -2511,6 +2537,7 @@ function NewForm({
     allDay,
     day,
     task,
+    timer,
     prefill,
     onClose,
 }) {
@@ -2559,7 +2586,8 @@ function NewForm({
             {kind === "timer" && (
                 <TimerForm
                     key={task ? task.key : "none"}
-                    task={task || null}
+                    task={task || (timer && timer.task) || null}
+                    projectId={timer ? timer.projectId : null}
                     description={text}
                     onDescription={setText}
                     start={timerMode(start) === "range" ? start : null}
@@ -3267,7 +3295,7 @@ export function Panel() {
         const kind = panel.type === "newTimer" ? "timer" : panel.kind;
         return (
             <NewPanel
-                key={`${kind}:${panel.start || panel.day || ""}:${panel.task ? panel.task.key : ""}:${panel.seq || ""}`}
+                key={`${kind}:${panel.start || panel.day || ""}:${panel.task ? panel.task.key : ""}:${panel.timer ? `${panel.timer.projectId}/${panel.timer.description}` : ""}:${panel.seq || ""}`}
                 start={panel.start}
                 end={panel.end}
                 moment={!!panel.moment}
@@ -3275,6 +3303,7 @@ export function Panel() {
                 day={panel.day}
                 kind={kind}
                 task={panel.task}
+                timer={panel.timer}
                 prefill={panel.prefill}
                 onClose={close}
             />

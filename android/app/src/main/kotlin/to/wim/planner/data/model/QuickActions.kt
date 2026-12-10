@@ -21,11 +21,12 @@ object QuickActions {
     /**
      * The buttons for a reminder of [kind]. [hasJoin]: the event has a video call link,
      * [hasLocation]: a location, [canComplete]: the task can be ticked off from Planner,
-     * [canStart]: its project tracks time.
+     * [canStart]: its project tracks time (an event's or slot's: EventTimer, Wim 2026-12-10). An
+     * event with a call link, a place and a project drops Snooze for Timer starten.
      */
     fun of(kind: ReminderKind, hasJoin: Boolean = false, hasLocation: Boolean = false, canComplete: Boolean = false, canStart: Boolean = false): List<QuickAction> {
         val list = when (kind) {
-            ReminderKind.EVENT -> listOfNotNull(QuickAction.JOIN.takeIf { hasJoin }, QuickAction.ROUTE.takeIf { hasLocation }, QuickAction.SNOOZE)
+            ReminderKind.EVENT -> listOfNotNull(QuickAction.JOIN.takeIf { hasJoin }, QuickAction.START.takeIf { canStart }, QuickAction.ROUTE.takeIf { hasLocation }, QuickAction.SNOOZE)
             ReminderKind.BIRTHDAY -> listOf(QuickAction.SNOOZE)
             ReminderKind.PLANNING -> listOfNotNull(QuickAction.START.takeIf { canStart }, QuickAction.COMPLETE.takeIf { canComplete }, QuickAction.TOMORROW, QuickAction.PLAN)
             ReminderKind.DEADLINE, ReminderKind.OVERDUE -> listOfNotNull(QuickAction.COMPLETE.takeIf { canComplete }, QuickAction.TOMORROW, QuickAction.PLAN)

@@ -21,6 +21,8 @@ import to.wim.planner.data.model.QuickAction
 import to.wim.planner.data.model.QuickActions
 import to.wim.planner.data.model.Reminder
 import to.wim.planner.data.model.ReminderKind
+import to.wim.planner.data.model.Slots
+import to.wim.planner.data.model.WatchData
 import to.wim.planner.data.repo.Notice
 import to.wim.planner.data.repo.PlannerRepository
 import to.wim.planner.ui.Format
@@ -116,15 +118,22 @@ class QuickActionReceiver : BroadcastReceiver() {
                 Notifications.post(app, id, result(app, r, text, undo))
             }
             ACTION_START -> {
-                val taskId = r.target.removePrefix("task:")
+                // A task's reminder starts a timer on the task; an event's the one its "Timer starten" fills in.
+                val event = r.target.startsWith("event:")
                 val result = to.wim.planner.watch.WatchActions.run(
                     app,
-                    WatchAction(id = "notify:${r.id}", type = WatchAction.START, target = taskId, kind = WatchStart.TASK, switch = true),
+                    WatchAction(
+                        id = "notify:${r.id}",
+                        type = WatchAction.START,
+                        target = if (event) r.target.removePrefix("event:") else r.target.removePrefix("task:"),
+                        kind = if (event) WatchStart.EVENT else WatchStart.TASK,
+                        switch = true,
+                    ),
                 )
                 when {
                     result.ok -> NotificationManagerCompat.from(app).cancel(id)
-                    // A description, task or field only the app can fill in: open the task there.
-                    result.problem == WatchResult.ON_PHONE -> show(app, r, problem = app.getString(R.string.notify_start_in_app))
+                    // A description, task or field only the app can fill in: open the task or event there.
+                    result.problem == WatchResult.ON_PHONE -> show(app, r, problem = app.getString(if (event) R.string.notify_start_event_in_app else R.string.notify_start_in_app))
                     else -> show(app, r, problem = app.getString(R.string.notify_action_failed))
                 }
             }
@@ -257,10 +266,13 @@ class QuickActionReceiver : BroadcastReceiver() {
             return when {
                 r.target.startsWith("event:") -> {
                     val key = r.target.removePrefix("event:")
-                    val e = repo.withAhead(repo.state.value).data.events.firstOrNull { it.key == key }
+                    val st = repo.withAhead(repo.state.value)
+                    val e = st.data.events.firstOrNull { it.key == key }
                     val location = e?.location?.takeIf { it.isNotBlank() }
                     val join = e?.joinUrl?.takeIf { it.isNotBlank() }
-                    Notifications.Buttons(QuickActions.of(r.kind, hasJoin = join != null, hasLocation = location != null), location, join)
+                    val settings = repo.settings.value
+                    val canStart = e != null && WatchData.eventTimeProject(e, Slots.isSlot(e, settings), st.membership.members[e.key].orEmpty(), settings) != null
+                    Notifications.Buttons(QuickActions.of(r.kind, hasJoin = join != null, hasLocation = location != null, canStart = canStart), location, join)
                 }
                 r.target.startsWith("task:") -> {
                     val t = repo.state.value.data.tasks.firstOrNull { "task:${it.id}" == r.target }
