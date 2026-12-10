@@ -324,6 +324,7 @@
     <string name="action_plan">Einplanen</string>
     <string name="notify_action_failed">Das hat nicht geklappt. Versuch es noch einmal.</string>
     <string name="notify_start_in_app">Öffne die Aufgabe, um den Timer zu starten.</string>
+    <string name="notify_start_event_in_app">Öffne den Termin, um den Timer zu starten.</string>
     <string name="notice_task_completed">Aufgabe erledigt</string>
     <string name="task_delete_title">Aufgabe löschen?</string>
     <string name="task_complete_title">Aufgabe erledigen?</string>

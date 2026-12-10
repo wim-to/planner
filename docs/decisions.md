@@ -2207,3 +2207,17 @@ search. Both now use one rule: an event is hidden when its own attendee entry sa
 "own" is the signed-in account (`self`) or, for another account's calendar you see, the attendee
 whose address is that calendar's id. There is no setting to show them again (Google's "Show declined
 events" is not copied); answering Ja or Misschien in Google brings them back.
+
+## 2026-12-10: Timer starten from an event or time slot of a project
+
+Wim: "Ik wil tijdsregistraties kunnen starten vanaf elk event dat gekoppeld is aan een project."
+Every event whose project tracks time (a slot's own project, the event's Project row, or else its
+first open linked task's project) gets "Timer starten" on the PC, the website and the phone. Like a
+task's "Timer starten" it opens the new-timer form filled in (project, the event's title or a
+slot's first task, that task linked) rather than starting at once, so the opdracht, extra fields
+and Toggl's own choices can still be set. The two places that have no form start at once, with the
+same rules as ▶ on a task: the watch's appointment screen (Starten, kept to one button) and the
+phone's event reminder (Timer starten, after Deelnemen; with a call link, a place and a project
+Snooze is the one left out, as Android shows three buttons). Both only for a Notion time database;
+a Toggl project is started from the form. Windows and the website keep no reminder buttons (see
+2026-12-09).

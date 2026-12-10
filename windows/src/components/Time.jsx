@@ -619,21 +619,22 @@ export function TogglFields({ cfg, acct = '0', value, onChange, own = null, onPr
 
 /**
  * "+" → Timer: description, project, linked task, the day and its times (TimeFields, as an
- * appointment's), opdracht and extra fields. Also opened by a task's "Timer starten" (the task
+ * appointment's), opdracht and extra fields. Also opened by a task's or event's "Timer starten" (the task
  * filled in) and by a range picked in the calendar (`start`/`end`). Without an end it starts a
  * timer ("Timer starten"); with an end it saves that time ("Opslaan", Wim 2026-12-06).
  */
-export function TimerForm({ onDone, task = null, description, onDescription: setDescription, start: pickedStart = null, end: pickedEnd = null }) {
+export function TimerForm({ onDone, task = null, projectId: askedProject = null, description, onDescription: setDescription, start: pickedStart = null, end: pickedEnd = null }) {
   const t = useT();
   const allProjects = useStore((s) => s.settings.projects);
   // Projects with a Notion time database or Toggl Track.
   const projects = allProjects.filter((p) => p.time || p.toggl);
   const { startTimer, startTogglTimer, createEntry, createTogglEntry, toast } = useStore.getState();
   const storage = useStore((s) => s.platform && s.platform.storage);
-  // The task's project, else the project of the last timer started on this device, else the first.
+  // The task's project, else the event's (its "Timer starten"), else the project of the last timer
+  // started on this device, else the first.
   const [projectId, setProjectId] = useState(() => {
     const last = storage && storage.get(LAST_TIME_PROJECT_KEY);
-    return (task && projects.some((p) => p.id === task.projectId) && task.projectId) || (projects.some((p) => p.id === last) && last) || (projects[0] || {}).id || '';
+    return (task && projects.some((p) => p.id === task.projectId) && task.projectId) || (askedProject && projects.some((p) => p.id === askedProject) && askedProject) || (projects.some((p) => p.id === last) && last) || (projects[0] || {}).id || '';
   });
   const [opdracht, setOpdracht] = useState('');
   // The task the timer is linked to: from the task's panel, or picked here (Wim, 2026-12-05).

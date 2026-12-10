@@ -327,6 +327,7 @@
     <string name="action_plan">Pianifica</string>
     <string name="notify_action_failed">Non è riuscito. Riprova.</string>
     <string name="notify_start_in_app">Apri l’attività per avviare il timer.</string>
+    <string name="notify_start_event_in_app">Apri l’appuntamento per avviare il timer.</string>
     <string name="notice_task_completed">Attività completata</string>
     <string name="task_delete_title">Eliminare l’attività?</string>
     <string name="task_complete_title">Completare l’attività?</string>

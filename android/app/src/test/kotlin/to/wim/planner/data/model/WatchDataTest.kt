@@ -34,6 +34,17 @@ class WatchDataTest {
         WatchData.build(PlannerState(data = data), settings, PanelTaskFilter(), now, zone, signedIn = true, canComplete = canComplete)
 
     @Test
+    fun `an event starts a timer from the watch only for a project with a Notion time database`() {
+        fun ev(project: String?) = CalEvent("c", "e", "Overleg", start = at("11:00"), end = at("12:00"), projectId = project)
+        assertEquals("p", WatchData.eventTimeProject(ev("p"), false, emptyList(), settings)?.id)
+        assertNull(WatchData.eventTimeProject(ev("q"), false, emptyList(), settings))
+        assertNull(WatchData.eventTimeProject(ev(null), false, emptyList(), settings))
+        assertEquals("p", WatchData.eventTimeProject(ev(null), false, listOf(task("1")), settings)?.id)
+        val toggl = settings.copy(projects = listOf(Project("g", "G", "#000000", toggl = TogglConfig(1, "W", TogglConfig.WORKSPACE))))
+        assertNull(WatchData.eventTimeProject(ev("g"), false, emptyList(), toggl))
+    }
+
+    @Test
     fun `Taken holds late and today's tasks in the phone's groups, with what the watch may do with them`() {
         val snap = build(
             PlannerData(

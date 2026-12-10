@@ -327,6 +327,7 @@
     <string name="action_plan">Planifier</string>
     <string name="notify_action_failed">Cela n’a pas abouti. Veuillez réessayer.</string>
     <string name="notify_start_in_app">Ouvrez la tâche pour lancer son minuteur.</string>
+    <string name="notify_start_event_in_app">Ouvrez le rendez-vous pour lancer son minuteur.</string>
     <string name="notice_task_completed">Tâche terminée</string>
     <string name="task_delete_title">Supprimer la tâche ?</string>
     <string name="task_complete_title">Terminer la tâche ?</string>
