@@ -1,0 +1,187 @@
+# AI testers (docs/testing.md, "AI testers"): one Claude Code agent per persona uses Planner like a
+# new user, on an Android emulator (the debug app in demo mode) or on the PC app's screens in
+# Chrome (windows/dist with made-up accounts and data, testers/desktop/demo-api.js), and writes a
+# report with screenshots and a score out of 10. Only by hand (Actions > AI testers > Run workflow):
+# it takes about 30 to 45 minutes and uses the owner's Claude subscription.
+#
+# Results are not encrypted (the owner's choice, 2026-12-10): the branch agent-results/<branch>
+# (README.md with the score and every issue, a folder per persona with report.md, findings.json
+# and the screenshots) and the run's "agent-results" artifact. Demo data only, no real accounts.
+name: AI testers
+
+on:
+  workflow_dispatch:
+    inputs:
+      android_personas:
+        description: "Android personas: all, none or ids (a,b) from testers/personas.json"
+        default: all
+      desktop_personas:
+        description: "PC personas: all, none or ids (a,b) from testers/personas.json"
+        default: all
+      brief:
+        description: "The agents' brief"
+        default: testers/AGENT_BRIEF.md
+      max_turns:
+        description: "Most turns per agent"
+        default: "150"
+      model:
+        description: "Claude model (empty: the CLI's default)"
+        default: ""
+
+concurrency:
+  group: agent-testers-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+env:
+  BRIEF: ${{ inputs.brief }}
+  MAX_TURNS: ${{ inputs.max_turns }}
+  MODEL: ${{ inputs.model }}
+
+jobs:
+  plan:
+    name: Personas
+    runs-on: ubuntu-24.04
+    outputs:
+      android: ${{ steps.m.outputs.android }}
+      desktop: ${{ steps.m.outputs.desktop }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: m
+        env:
+          ANDROID_SEL: ${{ inputs.android_personas }}
+          DESKTOP_SEL: ${{ inputs.desktop_personas }}
+        run: |
+          echo "android=$(python3 -I testers/summarize.py matrix testers/personas.json android "$ANDROID_SEL")" >> "$GITHUB_OUTPUT"
+          echo "desktop=$(python3 -I testers/summarize.py matrix testers/personas.json desktop "$DESKTOP_SEL")" >> "$GITHUB_OUTPUT"
+
+  android:
+    name: Android ${{ matrix.persona }}
+    needs: plan
+    if: ${{ !contains(needs.plan.outputs.android, '"none"') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.android) }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Build the debug APK
+        working-directory: android
+        run: ./gradlew assembleDebug
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: windows/.nvmrc
+      - name: Install Claude Code
+        run: npm install -g @anthropic-ai/claude-code
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Let the agent use the app
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          PERSONA: ${{ matrix.persona }}
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: false
+          script: adb install -r -g "$(ls android/app/build/outputs/apk/debug/*.apk | head -1)" && bash testers/run_agent.sh android "$PERSONA" "agent-out/$PERSONA" "$BRIEF" "$MAX_TURNS" "$MODEL"
+      - name: Upload the results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: agent-android-${{ matrix.persona }}
+          path: agent-out/
+
+  desktop:
+    name: PC ${{ matrix.persona }}
+    needs: plan
+    if: ${{ !contains(needs.plan.outputs.desktop, '"none"') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.desktop) }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: windows/.nvmrc
+          cache: npm
+          cache-dependency-path: windows/package-lock.json
+      - name: Build the UI
+        working-directory: windows
+        run: npm ci && npm run build
+      - name: Install Claude Code
+        run: npm install -g @anthropic-ai/claude-code
+      - name: Let the agent use the app
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          PERSONA: ${{ matrix.persona }}
+          CHROME: /usr/bin/google-chrome
+        run: bash testers/run_agent.sh desktop "$PERSONA" "agent-out/$PERSONA" "$BRIEF" "$MAX_TURNS" "$MODEL"
+      - name: Upload the results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: agent-desktop-${{ matrix.persona }}
+          path: agent-out/
+
+  summary:
+    name: Summary
+    needs: [android, desktop]
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: agent-*
+          path: results
+          merge-multiple: true
+      - name: Summary
+        run: |
+          mkdir -p results
+          python3 -I testers/summarize.py summary results "AI testers: ${GITHUB_REF_NAME} ($(git rev-parse --short HEAD))" > results/README.md
+          cat results/README.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Publish the results to a branch
+        env:
+          TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BRANCH: agent-results/${{ github.ref_name }}
+        run: |
+          cd results
+          rm -f */agent.jsonl
+          git init -q
+          git checkout -q -b "$BRANCH"
+          git add .
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -qm "AI testers, run $GITHUB_RUN_ID ($GITHUB_SHA)"
+          git push -q -f "https://x-access-token:${TOKEN}@github.com/${REPO}" "$BRANCH"
+          echo "Results: https://github.com/${REPO}/tree/${BRANCH}" >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload the results
+        uses: actions/upload-artifact@v7
+        with:
+          name: agent-results
+          path: results/

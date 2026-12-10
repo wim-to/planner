@@ -23,6 +23,7 @@ time.
    If you touched `android/scripts/` or the workflows, also run
    `cd android && python3 -m unittest discover -s scripts/tests`.
    If you touched `worker/`, run `cd worker && npm test`.
+   If you touched `testers/`, run `node --test testers/desktop/*.test.mjs && python3 -m unittest discover -s testers/tests`.
    Then push and make sure **all** CI jobs on the pull request are green ("Windows checks",
    "Windows build", "Android", "Worker"). Only CI can build and install the Windows installer; a Linux
    session cannot.

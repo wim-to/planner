@@ -10,6 +10,8 @@ planner/
 │   └── workflows/
 │       ├── ci.yml                    Windows checks (+ website build), Windows installer smoke test, Android, Worker
 │       ├── screenshots.yml           Screenshot run: the Windows app on Windows, a picture of every step (started by hand)
+│       ├── emulator.yml              Emulator tests: the Android app on an emulator in demo mode (started by hand)
+│       ├── agent-testers.yml         AI testers: Claude Code agents use the phone app and the PC screens, report and score (started by hand)
 │       └── release.yml               Version → Windows installer + Android APK → GitHub Release
 ├── .gitignore                        Build outputs (windows/dist, web/dist, release/), keystores, .env
 ├── CLAUDE.md                         Rules for Claude Code sessions
@@ -17,6 +19,9 @@ planner/
 ├── PRIVACY.md                        Privacy policy (same text as web/public/privacy.html)
 ├── README.md
 ├── docs/                             planner-spec.md is the product specification for every platform
+├── testers/                          AI testers (docs/testing.md): AGENT_BRIEF.md, personas.json, run_agent.sh,
+│                                     summarize.py (matrix, SUMMARY), android/phone.py (the phone tools),
+│                                     desktop/ (desktop.mjs: PC tools in Chrome; demo-api.js: made-up accounts and data)
 ├── web/
 │   ├── public/                       Static files copied into the website: privacy policy, icons
 │   └── dist/                         The website, built by `npm run build:web` in windows/ (git-ignored)
