@@ -50,6 +50,18 @@ object QuickActions {
         return plan.copy(start = start, end = start + (plan.end - plan.start))
     }
 
+    /**
+     * [location] in Google Maps, a search for its text (the app when installed, else the browser);
+     * a location that is itself a web address (a video call link) opens that address; null when
+     * empty (Wim, 2026-12-10). Windows/web: lib/maps.js placeUrl.
+     */
+    fun placeUrl(location: String?): String? {
+        val text = location?.trim().orEmpty()
+        if (text.isEmpty()) return null
+        if (Regex("^https://\\S+$", RegexOption.IGNORE_CASE).matches(text)) return text
+        return "https://www.google.com/maps/search/?api=1&query=" + URLEncoder.encode(text, "UTF-8").replace("+", "%20")
+    }
+
     /** Directions to [location] in Google Maps (the app when installed, else the browser). */
     fun routeUrl(location: String): String =
         "https://www.google.com/maps/dir/?api=1&destination=" + URLEncoder.encode(location.trim(), "UTF-8")

@@ -63,4 +63,16 @@ class QuickActionsTest {
             QuickActions.routeUrl(" Grote Markt 1, Brussel "),
         )
     }
+
+    @Test
+    fun placeUrlSearchesGoogleMapsOrOpensALink() {
+        assertEquals(
+            "https://www.google.com/maps/search/?api=1&query=Grote%20Markt%201%2C%20Brugge",
+            QuickActions.placeUrl("Grote Markt 1, Brugge"),
+        )
+        assertEquals("https://meet.google.com/abc-defg-hij", QuickActions.placeUrl(" https://meet.google.com/abc-defg-hij "))
+        assertEquals(null, QuickActions.placeUrl("  "))
+        assertEquals(null, QuickActions.placeUrl(null))
+        assertEquals(true, QuickActions.placeUrl("http://example.com")!!.startsWith("https://www.google.com/maps/search/"))
+    }
 }

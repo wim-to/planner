@@ -2,6 +2,7 @@
 // a local cache so the app opens and works offline, and writes go to the service of record
 // (Notion, Google Calendar, Google Tasks, ClickUp) or to the synced Planner documents. A write that
 // gets no answer waits in the outbox (lib/outbox.js) and is sent once the connection is back.
+import { remindersBody } from '../lib/eventReminders.js';
 import { stopPanelThen } from '../lib/timerSwitch.js';
 import { backToToday } from '../lib/startView.js';
 import { canComplete, clickUpDone, notionDone } from '../lib/taskCompletion.js';
@@ -1053,10 +1054,10 @@ export const useStore = create((set, get) => {
      * `status`: {type, autoDecline, declineMessage, place, placeLabel} for out of office, focus time
      * or a working location (lib/statusEvents.js), with the times and fields Google asks of it.
      */
-    async createEvent({ calId, title, start, end, allDay = false, transparency, description, location, recurrence, guests, colorId, style, status, sendUpdates = 'none' }) {
+    async createEvent({ calId, title, start, end, allDay = false, transparency, description, location, recurrence, guests, colorId, style, status, reminders, sendUpdates = 'none' }) {
       return get().eventWrite(async () => {
         const attendees = guests && guests.length && !status ? { attendees: mergeAttendees([], guests) } : {};
-        const extra = { ...(location && !status ? { location } : {}), ...(recurrence && recurrence.length ? { recurrence } : {}) };
+        const extra = { ...(location && !status ? { location } : {}), ...(recurrence && recurrence.length ? { recurrence } : {}), ...(Array.isArray(reminders) && !status ? { reminders: remindersBody(reminders, null) } : {}) };
         const times = status ? statusTimes(status.type, { start, end, allDay }) : { start, end, allDay };
         const statusFields = status ? { ...statusFixed(status.type), ...statusProps(status.type, status) } : {};
         const ev = await api.google.insert(calId, { summary: title, ...toGoogleTimes(times.start, times.end, times.allDay), ...(transparency ? { transparency } : {}), ...(description ? { description } : {}), ...(colorId ? { colorId } : {}), ...(style ? newStyleFields(style, get().projectColorOf) : {}), ...attendees, ...extra, ...statusFields }, sendUpdates);
@@ -1161,6 +1162,8 @@ export const useStore = create((set, get) => {
         if (changes.title !== undefined) body.summary = changes.title;
         if (changes.description !== undefined) body.description = changes.description;
         if (changes.location !== undefined) body.location = changes.location;
+        // Its own reminders or the calendar's defaults; e-mail reminders stay (lib/eventReminders.js).
+        if (changes.reminders !== undefined) body.reminders = remindersBody(changes.reminders, ev.reminders);
         if (changes.transparency !== undefined) body.transparency = changes.transparency;
         // Out of office, focus time, working location: their own settings (lib/statusEvents.js).
         if (changes.status) Object.assign(body, statusProps(ev.eventType, changes.status));

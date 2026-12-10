@@ -94,3 +94,10 @@ test('hasChanges: nothing to save when only the same calendar and guests are pas
   assert.equal(hasChanges(ev, { calId: 'c', title: 'New' }), true);
   assert.equal(hasChanges(ev, { calId: 'c', style: { projectId: null, color: '5' } }), true);
 });
+
+test('onlyStyle: reminders are your own too, so the guests are not told', () => {
+  const ev = { calId: 'c' };
+  assert.equal(onlyStyle(ev, { calId: 'c', reminders: [10] }), true);
+  assert.equal(onlyStyle(ev, { calId: 'c', reminders: null, style: { projectId: null, color: null } }), true);
+  assert.equal(onlyStyle(ev, { calId: 'c', reminders: [10], title: 'New' }), false);
+});

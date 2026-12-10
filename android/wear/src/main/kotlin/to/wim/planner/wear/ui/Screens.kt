@@ -1,7 +1,11 @@
 package to.wim.planner.wear.ui
 
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,6 +44,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,13 +52,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import androidx.wear.compose.foundation.ScrollInfoProvider
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumnItemScope
@@ -230,9 +238,13 @@ private fun TransformingLazyColumnScope.detail(
     color: @Composable () -> Color = { MaterialTheme.colorScheme.onSurfaceVariant },
     iconTint: @Composable () -> Color = color,
     maxLines: Int = 2,
+    onClick: (() -> Unit)? = null,
+    onClickLabel: @Composable () -> String? = { null },
 ) {
     item {
-        Row(textPadding(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+        val label = onClickLabel()
+        val tap = if (onClick != null) Modifier.clickable(onClickLabel = label, role = Role.Button, onClick = onClick) else Modifier
+        Row(textPadding().then(tap), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, contentDescription = description(), tint = iconTint(), modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
             Text(text(), style = MaterialTheme.typography.bodyMedium, color = color(), textAlign = TextAlign.Center, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
@@ -694,6 +706,9 @@ fun ItemScreen(snapshot: WatchSnapshot?, key: String, phone: Phone, open: (Strin
     val item = snapshot?.days?.flatMap { it.items }?.firstOrNull { it.key == key }
     val tasks = snapshot?.tasks.orEmpty().associateBy { it.id }
     val noTitle = stringResource(R.string.no_title)
+    val context = LocalContext.current
+    // The place opens in Google Maps on the watch, only when the watch has an app for it.
+    val maps = remember(item?.place) { item?.place?.let { mapsIntent(context, it) } }
     ListScreen(
         // Starten for an appointment or slot of a project that keeps time (Wim, 2026-12-10), as on a task.
         edge = item?.takeIf { it.canTime }?.let {
@@ -718,7 +733,16 @@ fun ItemScreen(snapshot: WatchSnapshot?, key: String, phone: Phone, open: (Strin
         detail(Icons.Outlined.Schedule, { null }, { dayMedium(dayOf(item.start)) + if (item.allDay) "" else " " + range(item.start, item.end, item.noEnd) })
         item.calendar?.let { name -> colorDetail(item.calendarColor, { stringResource(R.string.field_calendar) }, name) }
         if (item.free) detail(Icons.Outlined.WorkOutline, { null }, { stringResource(R.string.availability_free) })
-        item.place?.let { place -> detail(Icons.Outlined.Place, { null }, { place }) }
+        item.place?.let { place ->
+            detail(
+                Icons.Outlined.Place,
+                { null },
+                { place },
+                color = { if (maps != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant },
+                onClick = maps?.let { intent -> { runCatching { context.startActivity(intent) } } },
+                onClickLabel = { stringResource(R.string.open_maps) },
+            )
+        }
         if (item.call) detail(Icons.Outlined.Videocam, { null }, { stringResource(R.string.video_call) })
         item.response?.let { response ->
             // Ja / Nee / Misschien as on the phone, the current answer chosen; a tap asks "Antwoord versturen?" first.
@@ -752,6 +776,17 @@ fun ItemScreen(snapshot: WatchSnapshot?, key: String, phone: Phone, open: (Strin
             }
         }
     }
+}
+
+/**
+ * An intent that shows [place] in a maps app on the watch (Google Maps), or null when the watch
+ * has none or the place is a web address (a call link): then it stays plain text.
+ */
+private fun mapsIntent(context: Context, place: String): Intent? {
+    val text = place.trim()
+    if (text.isEmpty() || text.startsWith("https://", ignoreCase = true) || text.startsWith("http://", ignoreCase = true)) return null
+    val intent = Intent(Intent.ACTION_VIEW, ("geo:0,0?q=" + Uri.encode(text)).toUri())
+    return intent.takeIf { it.resolveActivity(context.packageManager) != null }
 }
 
 /** The running timer: a ring for the task's planned time, the time so far, Stoppen. */

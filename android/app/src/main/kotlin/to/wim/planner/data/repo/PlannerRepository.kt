@@ -41,6 +41,7 @@ import to.wim.planner.data.auth.AddResult
 import to.wim.planner.data.auth.NotSignedInException
 import to.wim.planner.data.auth.Service
 import to.wim.planner.data.model.AccountGroups
+import to.wim.planner.data.model.EventReminders
 import to.wim.planner.data.model.People
 import to.wim.planner.data.model.Person
 import to.wim.planner.data.model.Birthdays
@@ -1742,6 +1743,11 @@ class PlannerRepository(
             draft.guests?.let { g ->
                 val source = if (series == null || scope == SeriesScope.THIS) e.id else series
                 fields["attendees"] = Guests.merge(cal(e.calendarId).raw(e.calendarId, source).a("attendees"), g)
+            }
+            // Own reminders keep the e-mail reminders Google has on the event ([EventReminders.others]).
+            if (draft.reminders?.minutes != null && fields.containsKey("reminders")) {
+                val source = if (series == null || scope == SeriesScope.THIS) e.id else series
+                fields["reminders"] = EventReminders.body(draft.reminders.minutes, EventReminders.others(cal(e.calendarId).raw(e.calendarId, source)))
             }
             when {
                 series == null || scope == SeriesScope.THIS -> cal(e.calendarId).patch(e.calendarId, e.id, JsonObject(fields), z, send)?.let(::replaceEvent)

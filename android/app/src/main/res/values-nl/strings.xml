@@ -747,4 +747,37 @@
     <string name="note_event_link">Afspraak in Google Agenda</string>
     <string name="note_guests">Deelnemers</string>
     <string name="note_none">Nog geen verslagen in deze database</string>
+    <!-- An event's location opens in Google Maps; its own reminders (EventReminderRows.kt). -->
+    <string name="open_maps">Openen in Google Maps</string>
+    <string name="reminder_add">Herinnering toevoegen</string>
+    <string name="reminder_remove">Herinnering verwijderen</string>
+    <string name="reminder_none">Geen herinneringen</string>
+    <string name="reminder_default_hint">Standaard van de agenda</string>
+    <string name="reminder_use_default">Standaard gebruiken</string>
+    <string name="reminder_at_start">Bij aanvang</string>
+    <string name="reminder_on_day">Op de dag om %1$s</string>
+    <plurals name="reminder_minutes">
+        <item quantity="one">%1$d minuut van tevoren</item>
+        <item quantity="other">%1$d minuten van tevoren</item>
+    </plurals>
+    <plurals name="reminder_hours">
+        <item quantity="one">%1$d uur van tevoren</item>
+        <item quantity="other">%1$d uur van tevoren</item>
+    </plurals>
+    <plurals name="reminder_days">
+        <item quantity="one">%1$d dag van tevoren</item>
+        <item quantity="other">%1$d dagen van tevoren</item>
+    </plurals>
+    <plurals name="reminder_weeks">
+        <item quantity="one">%1$d week van tevoren</item>
+        <item quantity="other">%1$d weken van tevoren</item>
+    </plurals>
+    <plurals name="reminder_days_at">
+        <item quantity="one">%1$d dag van tevoren om %2$s</item>
+        <item quantity="other">%1$d dagen van tevoren om %2$s</item>
+    </plurals>
+    <plurals name="reminder_weeks_at">
+        <item quantity="one">%1$d week van tevoren om %2$s</item>
+        <item quantity="other">%1$d weken van tevoren om %2$s</item>
+    </plurals>
 </resources>

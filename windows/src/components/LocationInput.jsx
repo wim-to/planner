@@ -1,12 +1,14 @@
 // An event's location: a text field with Google Maps places under it while typing (addresses,
 // businesses, landmarks). A pick fills in "Name, address" as Google Calendar shows it; free text
 // stays possible. Arrow keys and Enter choose, Escape closes the list. The same field as Android's
-// LocationField.
+// LocationField. The map button opens the location in Google Maps (lib/maps.js).
 import { useEffect, useId, useRef, useState } from "react";
 import { useStore } from "../store/useStore.js";
 import { DEBOUNCE_MS, shouldSearch } from "../lib/places.js";
 import { FIELD_ICON } from "./fieldIcons.jsx";
-import { useT } from "./ui.jsx";
+import { IconButton, useT } from "./ui.jsx";
+import { Map16Regular } from "@fluentui/react-icons";
+import { placeUrl } from "../lib/maps.js";
 
 export function LocationInput({ value, onChange, disabled = false }) {
     const t = useT();
@@ -78,9 +80,10 @@ export function LocationInput({ value, onChange, disabled = false }) {
                 </span>
                 {t("event.location")}
             </label>
+            <div className="row" style={{ gap: 4 }}>
             <input
                 id={`${id}-input`}
-                className="input"
+                className="input grow"
                 autoComplete="off"
                 role="combobox"
                 aria-autocomplete="list"
@@ -101,6 +104,15 @@ export function LocationInput({ value, onChange, disabled = false }) {
                     places()?.reset();
                 }}
             />
+            {placeUrl(value) && (
+                <IconButton
+                    label={t("event.openMaps")}
+                    onClick={() => useStore.getState().platform.openExternal(placeUrl(value))}
+                >
+                    <Map16Regular />
+                </IconButton>
+            )}
+            </div>
             {open && (
                 <div className="place-list">
                     <ul

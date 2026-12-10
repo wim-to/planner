@@ -60,6 +60,7 @@ test('every key the code uses exists', () => {
     ...['event', 'planning', 'deadline', 'longRunning'].map((k) => `notifyMsg.${k}`),
     ...['src', 'status', 'priority', 'tags', 'assignee', 'billable'].map((f) => `facet.${f}`),
     ...['gtasks', 'toggl'].map((s) => `service.${s}`),
+    ...['atStart', 'minutes', 'hours', 'days', 'weeks', 'onDay', 'daysAt', 'weeksAt'].flatMap((k) => [`reminder.${k}`, `reminder.${k}1`]).filter((k) => k !== 'reminder.atStart1' && k !== 'reminder.onDay1'),
     'recurring.editTitle',
     'recurring.deleteTitle',
   ];

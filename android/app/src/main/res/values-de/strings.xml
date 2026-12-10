@@ -747,4 +747,37 @@
     <string name="note_event_link">Termin in Google Kalender</string>
     <string name="note_guests">Teilnehmer</string>
     <string name="note_none">Noch keine Notizen in dieser Datenbank</string>
+    <!-- An event's location opens in Google Maps; its own reminders (EventReminderRows.kt). -->
+    <string name="open_maps">In Google Maps öffnen</string>
+    <string name="reminder_add">Erinnerung hinzufügen</string>
+    <string name="reminder_remove">Erinnerung entfernen</string>
+    <string name="reminder_none">Keine Erinnerungen</string>
+    <string name="reminder_default_hint">Standard des Kalenders</string>
+    <string name="reminder_use_default">Standard verwenden</string>
+    <string name="reminder_at_start">Zu Beginn</string>
+    <string name="reminder_on_day">Am Tag um %1$s</string>
+    <plurals name="reminder_minutes">
+        <item quantity="one">%1$d Minute vorher</item>
+        <item quantity="other">%1$d Minuten vorher</item>
+    </plurals>
+    <plurals name="reminder_hours">
+        <item quantity="one">%1$d Stunde vorher</item>
+        <item quantity="other">%1$d Stunden vorher</item>
+    </plurals>
+    <plurals name="reminder_days">
+        <item quantity="one">%1$d Tag vorher</item>
+        <item quantity="other">%1$d Tage vorher</item>
+    </plurals>
+    <plurals name="reminder_weeks">
+        <item quantity="one">%1$d Woche vorher</item>
+        <item quantity="other">%1$d Wochen vorher</item>
+    </plurals>
+    <plurals name="reminder_days_at">
+        <item quantity="one">%1$d Tag vorher um %2$s</item>
+        <item quantity="other">%1$d Tage vorher um %2$s</item>
+    </plurals>
+    <plurals name="reminder_weeks_at">
+        <item quantity="one">%1$d Woche vorher um %2$s</item>
+        <item quantity="other">%1$d Wochen vorher um %2$s</item>
+    </plurals>
 </resources>

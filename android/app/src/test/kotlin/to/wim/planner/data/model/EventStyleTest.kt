@@ -120,4 +120,15 @@ class EventStyleTest {
         assertEquals(false, EventStyle.onlyStyle(e, "c", same.copy(guests = emptyList()), z))
         assertEquals(false, EventStyle.onlyStyle(e, "c", same.copy(style = null), z))
     }
+
+    @Test fun remindersAreYourOwnTooSoTheGuestsAreNotTold() {
+        val z = ZoneId.of("Europe/Brussels")
+        val e = CalEvent("c", "e", "T", start = 0, end = 3_600_000, description = "d", location = "l")
+        val reminders = EventDraft(title = "T", start = 0, end = 3_600_000, allDay = false, reminders = EventReminders.Choice(listOf(10)))
+        assertTrue(EventStyle.onlyStyle(e, "c", reminders, z))
+        assertTrue(EventStyle.onlyStyle(e, "c", reminders.copy(style = EventStyle.Choice("p1", null)), z))
+        assertEquals(false, EventStyle.onlyStyle(e, "c", reminders.copy(title = "New"), z))
+        // The same reminders as the event has: nothing changes.
+        assertEquals(false, EventStyle.onlyStyle(e.copy(reminders = listOf(10)), "c", reminders, z))
+    }
 }
