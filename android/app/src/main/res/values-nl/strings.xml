@@ -730,4 +730,20 @@
     <string name="icon_car">Auto</string>
     <string name="icon_luggage">Reizen</string>
     <string name="icon_event">Agenda</string>
+    <!-- Meeting notes (2026-12-10). -->
+    <string name="notes_title">Vergaderverslagen</string>
+    <string name="notes_choose">Database voor verslagen kiezen</string>
+    <string name="notes_other">Andere database</string>
+    <string name="notes_off">Verslagen uitzetten</string>
+    <string name="notes_people">Deelnemers</string>
+    <string name="note_title">Verslag</string>
+    <string name="note_link">Verslag koppelen</string>
+    <string name="note_new">Nieuw verslag</string>
+    <string name="note_unlink">Verslag ontkoppelen</string>
+    <string name="note_linked">Verslag gekoppeld</string>
+    <string name="note_unlinked">Verslag ontkoppeld</string>
+    <string name="note_created">Verslag gemaakt</string>
+    <string name="note_event_link">Afspraak in Google Agenda</string>
+    <string name="note_guests">Deelnemers</string>
+    <string name="note_none">Nog geen verslagen in deze database</string>
 </resources>

@@ -71,6 +71,7 @@ planner/
 │       │   ├── toggl.js              Toggl Track: client (GET, start, stop, edit, delete), scope matching, load throttle
 │       │   ├── planFields.js         A task's Wanneer fields: day, start, end, quick days, its project's time slots
 │       │   ├── planning.js           Time-slot descriptions, meeting links, deadline buckets, day layout
+│       │   ├── meetingNotes.js       Meeting notes per project: link on the Google event, new note, notes to link
 │       │   ├── timeTracking.js       Timer rules shared with Time Tracker for Notion (also Recent, running timers, start again)
 │       │   ├── format.js             Date and time formats of Settings (as Time Tracker), also for the date and time fields
 │       │   ├── settingsOverview.js   The line under each page in the list of settings pages

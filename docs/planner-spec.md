@@ -117,7 +117,9 @@ height, panel widths, the Google sign-in) is NOT in the synced document. Setting
                     extraProps: [ {propName: <property>, type: <Notion type>|null,
                                    required: bool, defaultValue: <text>|null} ], acct? },
      toggl: null | { workspaceId: <number>, workspaceName: <text>,
-                     scope: "workspace"|"client"|"project", id: <number>|null, name: <text>|null, acct? } } ],
+                     scope: "workspace"|"client"|"project", id: <number>|null, name: <text>|null, acct? },
+     notes?: null | { db: <meeting notes databaseId>, dbTitle, title: <title prop>,   // only written once set (2026-12-10)
+                      date: <date prop>|null, people: <people prop>|null, acct? } } ],
   groupByProject: false }
 ```
 **Time slot calendar per project** (Wim, 2026-12-08): each project chooses the Google calendar its
@@ -533,7 +535,7 @@ running entries as stopped (Toggl stops them itself).
   the one place to drop a task for a whole day (Wim, 2026-12-03: the date heading is no drop target), day headers on one line (weekday, date, logged time with a timer icon as "1 u 42"), past items
   with strongly faded fill, border and icon, and their title and time lighter too (Wim, issue #229: a
   muted text colour that still keeps 4.5:1 contrast; an open task never
-  fades, it keeps its colour until it is ticked off: Wim, 2026-12-08; the month's chips fade the same way, Wim 2026-12-09), kind icon per event
+  fades, it keeps its colour until it is ticked off: Wim, 2026-12-08; the month's chips and the Planning list fade the same way on every platform, Wim 2026-12-09 and 2026-12-10), kind icon per event
   (afspraak / with guests / tijdslot), slot events in project colour with their task list. Planned
   tasks of a day only show once that day's events are loaded, so a task in a slot or linked to a
   meeting never shows as a loose block first. A timed event that runs past midnight is drawn on
@@ -724,6 +726,21 @@ running entries as stopped (Toggl stops them itself).
   A change of only the project or colour never asks whether to tell the guests, and on an
   invitation that repeats the scope question offers only "Deze afspraak" and "Alle afspraken" (splitting the series
   would make a new event of your own).
+  **Meeting notes** (Wim, 2026-12-10, every app): a project can name a Notion database for its
+  meeting notes (`notes`, section 3; Instellingen → project → Vergaderverslagen; the date and
+  attendees fields are guessed and can be changed). An event of that project (not a slot, out of
+  office or working location; in a calendar you can write, also an invitation) shows a **Verslag**
+  section: **Verslag koppelen** lists the database's notes (the event's day first, then the
+  nearest days, with a search field) and **Nieuw verslag** makes a page with the event's title, its
+  date (date only for an all-day event, else start and end) and, in the attendees field, the guests
+  whose address is a person of the Notion workspace; the page's body links the event in Google
+  Calendar and lists the guests. A linked note shows its title (opens it in Notion) and a remove
+  button. The link is kept on your own copy of the Google event as
+  `extendedProperties.private.plannerNote` (the page id, `""` = none) and `plannerNoteTitle` (its
+  title when linked), so guests never see it, no one is told, every device reads the same link and
+  nothing is written into the note. Linking, unlinking and a new note each confirm with
+  "Ongedaan maken" (undo of a new note archives it and puts the old link back). Windows/web
+  `lib/meetingNotes.js`, Android `MeetingNotes`.
   **What is a slot** (2026-12-08): a timed event without guests, not a status event, in a
   calendar that is some project's time slot calendar, whose description has the
   `Tijdslot van de Planner` line or whose title is the name of a project keeping its slots in that
@@ -972,7 +989,7 @@ running entries as stopped (Toggl stops them itself).
   (Wim, 2026-12-10: nothing merges automatically). Every icon takes its calendar's colour (out of
   office and working location that of the calendar they belong to); on a day before today the
   icons fade halfway to the background, as past events do. Where names show (wide columns,
-  Planning), every item is its own name that opens its own event. Where only icons show, each place
+  Planning), every item is its own name that opens its own event. A name that doesn't fit shows as much as fits and ends in "…", never a bare "…" (Wim, 2026-12-10). Where only icons show, each place
   has a fixed number of slots: PC week 5, PC month 4, watch 4, phone week and widgets 3, phone month
   2; with more entries the last slot is "+n" (the phone month has no room for it and shows the
   first two), and a column too narrow for its slots shows what fits. An icon opens its event, or

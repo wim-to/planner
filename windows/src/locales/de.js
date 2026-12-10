@@ -823,4 +823,22 @@ export default {
   'period.total': 'Gesamt',
   'period.none': 'Keine Einträge in diesem Zeitraum',
   'time.now': 'jetzt',
+
+  // Meeting notes (2026-12-10).
+  'notes.title': 'Besprechungsnotizen',
+  'notes.choose': 'Datenbank für Notizen auswählen',
+  'notes.other': 'Andere Datenbank',
+  'notes.off': 'Notizen ausschalten',
+  'notes.offTitle': 'Notizen für {name} ausschalten?',
+  'notes.offBody': 'Termine dieses Projekts zeigen ihre Notizen nicht mehr. Die Notizen selbst bleiben in Notion.',
+  'notes.people': 'Teilnehmer',
+  'note.title': 'Notizen',
+  'note.link': 'Notizen verknüpfen',
+  'note.new': 'Neue Notizen',
+  'note.unlink': 'Verknüpfung lösen',
+  'note.linked': 'Notizen verknüpft',
+  'note.unlinked': 'Verknüpfung gelöst',
+  'note.created': 'Notizen erstellt',
+  'note.eventLink': 'Termin in Google Kalender',
+  'note.guests': 'Teilnehmer',
 };

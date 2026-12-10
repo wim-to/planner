@@ -43,6 +43,7 @@ import { createToggl, isTogglLimit, mapTogglEntries, replaceTogglEntry, shouldLo
 import { intlLocale, resolveLang, translate } from '../i18n.js';
 import { parseIcs, parseLink } from '../lib/calendarImport.js';
 import { newStyleFields, onlyStyle, styleFields } from '../lib/eventStyle.js';
+import { noteBody, noteFields, noteGuests, noteProperties, notesOfProject, notesQuery, peopleForGuests, rankNotes } from '../lib/meetingNotes.js';
 import { POLL_MS, pollTick } from '../lib/poll.js';
 import { normalizePeriod, normalizeTimeGroup, periodQuery, periodRange, togglFrom } from '../lib/timePeriod.js';
 import { dayOpenTarget, isDetail } from '../lib/dayOpen.js';
@@ -1223,6 +1224,52 @@ export const useStore = create((set, get) => {
       return get().eventWrite(async () => {
         const saved = await api.google.patch(ev.calId, ev.id, { attendees: rsvpAttendees((await freshAttendees(ev.calId, ev.id)) ?? ev.rawAttendees, response) }, 'all');
         set((s) => ({ events: s.events.map((x) => (x.calId === ev.calId && x.id === ev.id ? saved : x)) }));
+        return saved;
+      });
+    },
+
+    /** The meeting notes `ev` can link: from the database of project `projectId`, that day first (lib/meetingNotes.js). */
+    async meetingNoteChoices(ev, projectId) {
+      const cfg = notesOfProject(get().settings.projects, projectId);
+      if (!cfg) return [];
+      return rankNotes(await N(acctOf(cfg)).query(cfg.db, notesQuery(cfg)), cfg, ev.start);
+    },
+
+    /**
+     * Links `note` ({id, title}) to `ev`, or unlinks it (null). It lives on your own copy of the
+     * event, so the guests are never told; "Ongedaan maken" puts the old link back.
+     */
+    async setMeetingNote(ev, note, { noUndo = false } = {}) {
+      const before = ev.noteId ? { id: ev.noteId, title: ev.noteTitle || '' } : null;
+      return get().eventWrite(async () => {
+        const saved = await api.google.patch(ev.calId, ev.id, noteFields(note), 'none');
+        set((s) => ({ events: s.events.map((x) => (x.calId === ev.calId && x.id === ev.id ? saved : x)) }));
+        if (!noUndo) get().pushUndo(t(note ? 'note.linked' : 'note.unlinked'), () => get().setMeetingNote(get().currentEvent(saved) || saved, before, { noUndo: true }));
+        return saved;
+      });
+    },
+
+    /**
+     * A new meeting note for `ev` in the database of project `projectId`: its title, date, the
+     * guests who are Notion people, and in the body a link to the event and the guest list. Then
+     * linked to the event. "Ongedaan maken" archives the note and puts the old link back.
+     */
+    async createMeetingNote(ev, projectId) {
+      const cfg = notesOfProject(get().settings.projects, projectId);
+      if (!cfg) return null;
+      const before = ev.noteId ? { id: ev.noteId, title: ev.noteTitle || '' } : null;
+      return get().eventWrite(async () => {
+        const n = N(acctOf(cfg));
+        const guests = noteGuests(ev);
+        const people = cfg.people && guests.length ? peopleForGuests(guests, await n.users().catch(() => [])) : [];
+        const page = await n.create(cfg.db, noteProperties(cfg, ev, people, t('event.untitled')), noteBody(ev, { event: t('note.eventLink'), guests: t('note.guests') }));
+        const note = { id: page.id, title: ev.title || t('event.untitled') };
+        const saved = await api.google.patch(ev.calId, ev.id, noteFields(note), 'none');
+        set((s) => ({ events: s.events.map((x) => (x.calId === ev.calId && x.id === ev.id ? saved : x)) }));
+        get().pushUndo(t('note.created'), async () => {
+          await n.archive(page.id);
+          await get().setMeetingNote(get().currentEvent(saved) || saved, before, { noUndo: true });
+        });
         return saved;
       });
     },

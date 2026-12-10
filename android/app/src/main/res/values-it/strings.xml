@@ -744,4 +744,20 @@
     <string name="icon_car">Auto</string>
     <string name="icon_luggage">Viaggio</string>
     <string name="icon_event">Calendario</string>
+    <!-- Meeting notes (2026-12-10). -->
+    <string name="notes_title">Verbali delle riunioni</string>
+    <string name="notes_choose">Scegli database per i verbali</string>
+    <string name="notes_other">Altro database</string>
+    <string name="notes_off">Disattiva verbali</string>
+    <string name="notes_people">Partecipanti</string>
+    <string name="note_title">Verbale</string>
+    <string name="note_link">Collega verbale</string>
+    <string name="note_new">Nuovo verbale</string>
+    <string name="note_unlink">Scollega verbale</string>
+    <string name="note_linked">Verbale collegato</string>
+    <string name="note_unlinked">Verbale scollegato</string>
+    <string name="note_created">Verbale creato</string>
+    <string name="note_event_link">Evento in Google Calendar</string>
+    <string name="note_guests">Partecipanti</string>
+    <string name="note_none">Nessun verbale in questo database</string>
 </resources>

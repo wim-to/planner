@@ -73,6 +73,9 @@ data class CalEvent(
     val projectId: String? = null,
     /** The colour Planner wrote for that project ([EventStyle]): not a colour of the event's own. */
     val autoColor: String? = null,
+    /** The meeting note linked to the event, a Notion page id, and its title when linked ([MeetingNotes]). */
+    val noteId: String? = null,
+    val noteTitle: String? = null,
     /** Out of office, focus time: declines new invitations, with this message ([StatusEvents]). */
     val autoDecline: Boolean = false,
     val declineMessage: String = "",

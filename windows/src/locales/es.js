@@ -823,4 +823,22 @@ export default {
   'period.total': 'Total',
   'period.none': 'No hay registros en este periodo',
   'time.now': 'ahora',
+
+  // Meeting notes (2026-12-10).
+  'notes.title': 'Actas de reuniones',
+  'notes.choose': 'Elegir base de datos para actas',
+  'notes.other': 'Otra base de datos',
+  'notes.off': 'Desactivar actas',
+  'notes.offTitle': '¿Desactivar actas de {name}?',
+  'notes.offBody': 'Los eventos de este proyecto ya no muestran su acta. Las actas siguen en Notion.',
+  'notes.people': 'Asistentes',
+  'note.title': 'Acta',
+  'note.link': 'Vincular acta',
+  'note.new': 'Nueva acta',
+  'note.unlink': 'Desvincular acta',
+  'note.linked': 'Acta vinculada',
+  'note.unlinked': 'Acta desvinculada',
+  'note.created': 'Acta creada',
+  'note.eventLink': 'Evento en Google Calendar',
+  'note.guests': 'Asistentes',
 };

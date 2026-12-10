@@ -78,6 +78,8 @@ import to.wim.planner.data.model.EventCopy
 import to.wim.planner.data.model.Guests
 import to.wim.planner.data.model.MeetingLink
 import to.wim.planner.data.model.MeetingOrder
+import to.wim.planner.data.model.MeetingNotes
+import to.wim.planner.data.model.NoteChoice
 import to.wim.planner.data.model.Membership
 import to.wim.planner.data.model.MembershipRules
 import to.wim.planner.data.model.NotionSource
@@ -1340,7 +1342,7 @@ class PlannerRepository(
                 }
             }
             val undo: (suspend () -> Unit)? = snapshot?.let { snap -> { restore(snap) } }
-            if (!quiet) _notices.emit(if (plan == null) Notice.Unplanned(updated, previous, undo) else Notice.Planned(updated, plan.start, previous, undo))
+            if (!quiet) _notices.emit(if (plan == null) Notice.Unplanned(updated, previous, undo) else Notice.Planned(updated, plan.start, previous, undo, allDay = plan.allDay))
             return true
         } catch (e: Exception) {
             replaceTask(task)
@@ -1772,6 +1774,75 @@ class PlannerRepository(
             false
         }
     }
+
+    /** The meeting notes [e] can link: from the database of project [projectId], that day first ([MeetingNotes]). */
+    suspend fun meetingNoteChoices(e: CalEvent, projectId: String?): List<NoteChoice> {
+        val cfg = MeetingNotes.ofProject(_settings.value.projects, projectId) ?: return emptyList()
+        if (demo != null) return emptyList()
+        val z = zone()
+        return MeetingNotes.rank(notion.account(cfg.acct).query(cfg.db, null, MeetingNotes.sorts(cfg), maxPages = 1), cfg, Dates.dayOf(e.start, z), z)
+    }
+
+    /**
+     * Links [note] (id to title) to [e], or unlinks it (null). It lives on your own copy of the
+     * event, so the guests are never told; "Ongedaan maken" puts the old link back.
+     */
+    suspend fun setMeetingNote(e: CalEvent, note: Pair<String, String>?, quiet: Boolean = false): Boolean {
+        val before = e.noteId?.let { it to e.noteTitle.orEmpty() }
+        return try {
+            cal(e.calendarId).patch(e.calendarId, e.id, MeetingNotes.fields(note), zone(), "none")?.let(::replaceEvent)
+            if (!quiet) {
+                _notices.emit(
+                    Notice.NoteChanged(if (note != null) "linked" else "unlinked") {
+                        setMeetingNote(currentEvent(e), before, quiet = true)
+                        Unit
+                    },
+                )
+            }
+            true
+        } catch (ex: Exception) {
+            report(ex, Service.GOOGLE)
+            false
+        }
+    }
+
+    /**
+     * A new meeting note for [e] in the database of project [projectId]: title, date, the guests
+     * who are Notion people, and in the body a link to the event and the guest list. Then linked
+     * to the event. "Ongedaan maken" archives the note and puts the old link back.
+     */
+    suspend fun createMeetingNote(e: CalEvent, projectId: String?, untitled: String, eventLabel: String, guestsLabel: String): Boolean {
+        val cfg = MeetingNotes.ofProject(_settings.value.projects, projectId) ?: return false
+        if (demo != null) return false
+        val before = e.noteId?.let { it to e.noteTitle.orEmpty() }
+        val client = notion.account(cfg.acct)
+        val z = zone()
+        val page = try {
+            val guests = MeetingNotes.guests(e)
+            val people = if (cfg.people != null && guests.isNotEmpty()) MeetingNotes.peopleFor(guests, runCatching { client.users() }.getOrDefault(emptyList())) else emptyList()
+            client.createPage(cfg.db, MeetingNotes.properties(cfg, e, people, untitled, z), children = MeetingNotes.body(e, eventLabel, guestsLabel))
+        } catch (ex: Exception) {
+            report(ex, Service.NOTION)
+            return false
+        }
+        val id = page.s("id") ?: return false
+        return try {
+            cal(e.calendarId).patch(e.calendarId, e.id, MeetingNotes.fields(id to e.title.ifEmpty { untitled }), z, "none")?.let(::replaceEvent)
+            _notices.emit(
+                Notice.NoteChanged("created") {
+                    runCatching { client.archivePage(id) }
+                    setMeetingNote(currentEvent(e), before, quiet = true)
+                    Unit
+                },
+            )
+            true
+        } catch (ex: Exception) {
+            report(ex, Service.GOOGLE)
+            false
+        }
+    }
+
+    private fun currentEvent(e: CalEvent): CalEvent = _state.value.data.events.firstOrNull { it.key == e.key } ?: e
 
     /**
      * "Deze en volgende": a new series starts at [e] with [fields] applied, for the occurrences the

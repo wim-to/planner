@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calIcon, compactByDefault, compactEntries, compactOn, entryRank, hasTypes, iconsShown, isHolidays, labelGroups, labelKind, pastDay, typeOn, withCompact, withIcon, withOrder, withType, typeCalendars } from './dayLabels.js';
+import { iconSlots, iconsThatFit, calIcon, compactByDefault, compactEntries, compactOn, entryRank, hasTypes, iconsShown, isHolidays, labelGroups, labelKind, pastDay, typeOn, withCompact, withIcon, withOrder, withType, typeCalendars } from './dayLabels.js';
 import { dayBlocks, scheduleDays } from './planning.js';
 
 const HOL = 'nl.be#holiday@group.v.calendar.google.com';
@@ -155,4 +155,18 @@ test('event types: only for a Workspace-looking calendar, or once such an event 
   assert.deepEqual([...seen], ['x@gmail.com']);
   const cals = [{ id: 'me@gmail.com', primary: true }, { id: 'x@gmail.com' }];
   assert.deepEqual(compactEntries({}, cals, () => true, seen).map((e) => e.key), ['x@gmail.com::away', 'x@gmail.com::location']);
+});
+
+test('iconSlots: the icons-only line never wraps, as on Android', () => {
+  // Room for all: all of them, up to max with "+n" in the last place.
+  assert.deepEqual(iconSlots(200, 3, 5), { shown: 3, rest: 0 });
+  assert.deepEqual(iconSlots(200, 7, 5), { shown: 4, rest: 3 });
+  // 14 px icons, 4 px gaps, 16 px "+n": 50 px holds 2 icons and "+n" (14+4+14+4+16 = 52 > 50), so 1 icon and "+n".
+  assert.deepEqual(iconSlots(50, 4, 5), { shown: 1, rest: 3 });
+  assert.deepEqual(iconSlots(52, 4, 5), { shown: 2, rest: 2 });
+  // Exactly room for all three without "+n".
+  assert.deepEqual(iconSlots(50, 3, 5), { shown: 3, rest: 0 });
+  // Not even one icon and "+n": just the first icon.
+  assert.deepEqual(iconSlots(20, 3, 5), { shown: 1, rest: 0 });
+  assert.deepEqual(iconsThatFit(10, 0), { fit: 0, plus: false });
 });

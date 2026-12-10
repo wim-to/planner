@@ -57,5 +57,6 @@ export const COMPACT_ICON = {
 /** The icon of key `name` (COMPACT_ICONS) at `size` px in `color`. */
 export function CompactIcon({ name, size = 14, color, ...rest }) {
     const Icon = COMPACT_ICON[name] || CalendarLtr20Regular;
-    return <Icon style={{ fontSize: size, flex: "none", color }} aria-hidden="true" {...rest} />;
+    // The icons are drawn 20 px wide whatever their font size: the size is set as width and height.
+    return <Icon style={{ fontSize: size, width: size, height: size, flex: "none", color }} aria-hidden="true" {...rest} />;
 }

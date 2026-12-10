@@ -12,6 +12,7 @@ import to.wim.planner.data.model.Dates
 import to.wim.planner.data.model.EventStyle
 import to.wim.planner.data.model.Guest
 import to.wim.planner.data.model.Guests
+import to.wim.planner.data.model.MeetingNotes
 import to.wim.planner.data.model.SettingsCodec
 import to.wim.planner.data.model.StatusEvents
 import to.wim.planner.data.model.a
@@ -377,6 +378,8 @@ class GoogleCalendarClient(private val caller: ServiceCaller, private val base: 
                 uid = o.s("iCalUID"),
                 projectId = o.o("extendedProperties").o("private").s(EventStyle.PROJECT)?.takeIf { it.isNotEmpty() },
                 autoColor = o.o("extendedProperties").o("private").s(EventStyle.AUTO_COLOR)?.takeIf { it.isNotEmpty() },
+                noteId = MeetingNotes.noteIdOf(o),
+                noteTitle = MeetingNotes.noteTitleOf(o),
                 autoDecline = status?.autoDecline ?: false,
                 declineMessage = status?.declineMessage.orEmpty(),
                 place = status?.place?.takeIf { o.s("eventType") == StatusEvents.WORK_LOCATION },
@@ -406,10 +409,14 @@ class GoogleCalendarClient(private val caller: ServiceCaller, private val base: 
             }
             m["transparency"] = JsonPrimitive(if (e.free) "transparent" else "opaque")
             e.colorId?.let { m["colorId"] = JsonPrimitive(it) }
-            if (e.projectId != null || e.autoColor != null) {
+            if (e.projectId != null || e.autoColor != null || e.noteId != null) {
                 val priv = LinkedHashMap<String, JsonElement>()
                 e.projectId?.let { priv[EventStyle.PROJECT] = JsonPrimitive(it) }
                 e.autoColor?.let { priv[EventStyle.AUTO_COLOR] = JsonPrimitive(it) }
+                e.noteId?.let {
+                    priv[MeetingNotes.NOTE] = JsonPrimitive(it)
+                    priv[MeetingNotes.NOTE_TITLE] = JsonPrimitive(e.noteTitle.orEmpty())
+                }
                 m["extendedProperties"] = JsonObject(mapOf("private" to JsonObject(priv)))
             }
             m["eventType"] = JsonPrimitive(e.eventType)

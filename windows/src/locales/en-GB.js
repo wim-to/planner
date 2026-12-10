@@ -823,4 +823,22 @@ export default {
   'period.total': 'Total',
   'period.none': 'No entries in this period',
   'time.now': 'now',
+
+  // Meeting notes (2026-12-10).
+  'notes.title': 'Meeting notes',
+  'notes.choose': 'Choose a database for meeting notes',
+  'notes.other': 'Other database',
+  'notes.off': 'Turn off meeting notes',
+  'notes.offTitle': 'Turn off meeting notes for {name}?',
+  'notes.offBody': 'Events of this project no longer show their notes. The notes themselves stay in Notion.',
+  'notes.people': 'Attendees',
+  'note.title': 'Meeting notes',
+  'note.link': 'Link notes',
+  'note.new': 'New notes',
+  'note.unlink': 'Unlink notes',
+  'note.linked': 'Notes linked',
+  'note.unlinked': 'Notes unlinked',
+  'note.created': 'Notes created',
+  'note.eventLink': 'Event in Google Calendar',
+  'note.guests': 'Attendees',
 };

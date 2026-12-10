@@ -731,4 +731,20 @@
     <string name="icon_car">Car</string>
     <string name="icon_luggage">Travel</string>
     <string name="icon_event">Calendar</string>
+    <!-- Meeting notes (2026-12-10). -->
+    <string name="notes_title">Meeting notes</string>
+    <string name="notes_choose">Choose a database for meeting notes</string>
+    <string name="notes_other">Other database</string>
+    <string name="notes_off">Turn off meeting notes</string>
+    <string name="notes_people">Attendees</string>
+    <string name="note_title">Meeting notes</string>
+    <string name="note_link">Link notes</string>
+    <string name="note_new">New notes</string>
+    <string name="note_unlink">Unlink notes</string>
+    <string name="note_linked">Notes linked</string>
+    <string name="note_unlinked">Notes unlinked</string>
+    <string name="note_created">Notes created</string>
+    <string name="note_event_link">Event in Google Calendar</string>
+    <string name="note_guests">Attendees</string>
+    <string name="note_none">No notes in this database yet</string>
 </resources>
