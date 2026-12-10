@@ -5,6 +5,7 @@
     <string name="timer">Timer</string>
     <string name="timer_start">Start timer</string>
     <string name="timer_stop">Stop</string>
+    <string name="timer_since">Started at %1$s</string>
     <string name="timer_switch_title">Switch timer?</string>
     <string name="timer_switch_body">\"%1$s\" is running. Stop it and start \"%2$s\"?</string>
     <string name="start">Start</string>

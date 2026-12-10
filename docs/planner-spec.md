@@ -1054,8 +1054,10 @@ running entries as stopped (Toggl stops them itself).
     "stays in sight on today", `plannedPast`) notifies again every following day at the "bij een hele
     dag" time, with "Gepland op <old day>", until it is ticked off or planned again (#216; part of
     "Melding bij planning"; `notify.js` kind `overdue`, Android `ReminderKind.OVERDUE`).
-  - **Tijdregistratie**: as Time Tracker: an ongoing notification while a timer runs, titled
-    "Project – description" with the timer as its icon (also on Android 17 and later, which otherwise
+  - **Tijdregistratie**: as Time Tracker: an ongoing notification while a timer runs, with the
+    project as its title and the description on the line under it (without a project the
+    description is the title; Wim, 2026-12-10: no longer all on one cut-off line), expanded with the
+    whole description over several lines, "Gestart om 10:15" and a problem, if any, below it, and the timer as its icon (also on Android 17 and later, which otherwise
     shows the app icon), the elapsed time counted by Android's own clock in the header, the project's
     colour as an accent and one Stop button (a tap opens the timer). From Android 16 it is a **Live
     Update** (Wim, 2026-12-09): expanded at the top of the shade and the lock screen, with a chip in
@@ -1274,8 +1276,9 @@ running entries as stopped (Toggl stops them itself).
   late tasks, then recent entries). Tiles Timer, Volgende afspraak and Taken vandaag;
   complications timer, next appointment, today's task count and the five day and date complications Wear OS itself offers, under the same names (Wim, 2026-12-07): Date ("DO" over "24"; long, the weekday and date written out, kept from #169), Day of week ("DO"), Day and date ("DO" over "24 MEI"), Day and month ("MEI" over "24") and Time and date ("24 MEI" over the time in the watch's 12 or 24 hour clock), as Wim's screenshots of Wear OS's own show them; in capitals, each with Wear OS's own icon above it (an empty calendar page, a clock for Time and date) in the slot and in the picker; a tap opens the calendar; drawn by the watch face from its own clock so they turn at midnight; the running timer on the watch
   face (a Live Update with the time in its status chip on Wear OS 7, an Ongoing Activity on older
-  Wear OS); a tap opens the timer screen. Stop asks "Timer stoppen?" first, on the timer screen and
-  from the tile, so a touch by accident doesn't stop it (Wim, 2026-12-09). The phone's reminders show on the watch as the watch app's own notifications: a tap opens
+  Wear OS), with the project as its title, the task and "Gestart om 10:15" under it and a Stop button
+  (2026-12-10); a tap opens the timer screen. Stop asks "Timer stoppen?" first, on the timer screen,
+  from the tile and from the notification, so a touch by accident doesn't stop it (Wim, 2026-12-09). The phone's reminders show on the watch as the watch app's own notifications: a tap opens
   the appointment or task in the watch app (Wim, 2026-12-07); swiping one away clears it on both. Ticking off asks for confirmation, as everywhere (Wim, 2026-12-06). The watch only shows
   what Planner on the phone sends and asks the phone to make changes; it has no sign-in and no
   network of its own. Dark only, Planner's blue, Material 3 Expressive for Wear OS (round screens).

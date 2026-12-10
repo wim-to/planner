@@ -3,6 +3,7 @@
     <string name="timer">Temporizador</string>
     <string name="timer_start">Iniciar temporizador</string>
     <string name="timer_stop">Detener</string>
+    <string name="timer_since">Iniciado a las %1$s</string>
     <string name="timer_switch_title">¿Cambiar de temporizador?</string>
     <string name="timer_switch_body">«%1$s» está en marcha. ¿Detenerlo e iniciar «%2$s»?</string>
     <string name="start">Iniciar</string>

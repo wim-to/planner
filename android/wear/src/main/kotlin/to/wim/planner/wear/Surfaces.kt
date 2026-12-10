@@ -48,7 +48,7 @@ object Surfaces {
 
     /**
      * While a timer runs, an ongoing notification with its time on the watch face, as Wear OS does
-     * for a workout: a Live Update on Wear OS 7 (status chip with the time), an Ongoing Activity
+     * for a workout, showing the project, the task, its start time and a Stop button: a Live Update on Wear OS 7 (status chip with the time), an Ongoing Activity
      * before that. The phone's own timer notification stays on the phone (local only), so the watch
      * never shows it twice.
      */
@@ -67,12 +67,19 @@ object Surfaces {
             NotificationChannel(CHANNEL, context.getString(R.string.channel_timer), NotificationManager.IMPORTANCE_LOW),
         )
         val open = open(app, MainActivity.SCREEN_TIMER)
+        // As the tile: Stop opens the timer and asks first; a timer that can only stop on the phone opens the timer.
+        val stop = Surfaces.open(app, MainActivity.SCREEN_TIMER, if (running.stopOnPhone) null else MainActivity.ACTION_STOP, code = 1)
         val title = WatchView.timerTitle(running.project, running.title, context.getString(R.string.timer))
+        // The project as the title, the task under it and when it started, so nothing is cut off.
+        val (heading, task) = WatchView.timerLines(running.project, running.title, context.getString(R.string.timer))
+        val since = context.getString(R.string.timer_since, PhoneLook.clock(running.start, snap))
         val builder = NotificationCompat.Builder(app, CHANNEL)
             .setSmallIcon(R.drawable.ic_notify_timer)
             // Android 17 shows the app icon on a notification; this one keeps its own (as the phone).
             .apply { if (android.os.Build.VERSION.SDK_INT >= 37) addExtras(android.os.Bundle().apply { putBoolean(android.app.Notification.EXTRA_PREFER_SMALL_ICON, true) }) }
-            .setContentTitle(title)
+            .setContentTitle(heading)
+            .setContentText(task ?: since)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(listOfNotNull(task, since).joinToString("\n")))
             .setCategory(NotificationCompat.CATEGORY_STOPWATCH)
             .setOngoing(true)
             // Wear OS 7: a Live Update, with the elapsed time in its status chip (counted by Wear OS).
@@ -81,6 +88,7 @@ object Surfaces {
             .setUsesChronometer(true)
             .setWhen(running.start)
             .setContentIntent(open)
+            .addAction(R.drawable.ic_w_stop, context.getString(R.string.timer_stop), stop)
         // The ongoing chip counts from SystemClock.elapsedRealtime(), not wall-clock time.
         val zero = SystemClock.elapsedRealtime() - (System.currentTimeMillis() - running.start)
         OngoingActivity.Builder(app, TIMER_ID, builder)

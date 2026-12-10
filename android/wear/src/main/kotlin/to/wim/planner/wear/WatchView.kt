@@ -82,6 +82,20 @@ object WatchView {
         }
     }
 
+    /**
+     * The timer notification's title and the line under it, as the phone's own: the project as the
+     * title with the task under it, or the task alone without a project.
+     */
+    fun timerLines(project: String?, title: String, fallback: String): Pair<String, String?> {
+        val p = project?.takeIf { it.isNotBlank() }
+        val t = title.trim().takeIf { it.isNotEmpty() && it != p }
+        return when {
+            p != null -> p to t
+            t != null -> t to null
+            else -> fallback to null
+        }
+    }
+
     /** How far the running timer is through its task's planned time, 0..1; null without a plan. */
     fun progress(start: Long, plannedMs: Long?, now: Long): Float? {
         if (plannedMs == null || plannedMs <= 0) return null

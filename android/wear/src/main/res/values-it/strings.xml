@@ -3,6 +3,7 @@
     <string name="timer">Timer</string>
     <string name="timer_start">Avvia timer</string>
     <string name="timer_stop">Ferma</string>
+    <string name="timer_since">Avviato alle %1$s</string>
     <string name="timer_switch_title">Cambiare timer?</string>
     <string name="timer_switch_body">«%1$s» è in corso. Fermarlo e avviare «%2$s»?</string>
     <string name="start">Avvia</string>

@@ -3,6 +3,7 @@
     <string name="timer">Minuteur</string>
     <string name="timer_start">Démarrer le minuteur</string>
     <string name="timer_stop">Arrêter</string>
+    <string name="timer_since">Démarré à %1$s</string>
     <string name="timer_switch_title">Changer de minuteur ?</string>
     <string name="timer_switch_body">« %1$s » est en cours. L’arrêter et démarrer « %2$s » ?</string>
     <string name="start">Démarrer</string>

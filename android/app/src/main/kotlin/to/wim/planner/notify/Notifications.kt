@@ -157,6 +157,10 @@ object Notifications {
         val entryId: String,
         val start: Long,
         val title: String,
+        /** The line under the title: the description, or the problem when stopping did not work. */
+        val text: String?,
+        /** The expanded notification's lines: description, start time and problem. */
+        val body: String,
         val problem: String?,
         val failed: Boolean,
         val stopOpensApp: Boolean,
@@ -164,17 +168,21 @@ object Notifications {
     )
 
     /**
-     * The ongoing notification while a timer runs: "Project – description" with the timer as its
-     * icon, Android's clock counting the elapsed time, the project's colour as accent and one Stop
-     * button; a tap opens the timer. From Android 16 it is a Live Update. With
+     * The ongoing notification while a timer runs: the project as its title with the description
+     * under it (expanded: the whole description and when it started), the timer as its icon,
+     * Android's clock counting the elapsed time, the project's colour as accent and one Stop button;
+     * a tap opens the timer. From Android 16 it is a Live Update. With
      * [stopOpensApp] (a required description or field is empty) Stop opens the timer in the app instead.
      */
     fun showTimer(ctx: Context, e: TimeEntry, projectName: String?, problem: String? = null, stopOpensApp: Boolean = false, color: Int? = null) {
         if (!canPost(ctx)) return
+        val lines = TimerText.lines(projectName, e.description, ctx.getString(R.string.time))
         val spec = TimerSpec(
             entryId = e.id,
             start = e.start,
-            title = TimerText.title(projectName, e.description, ctx.getString(R.string.time)),
+            title = lines.title,
+            text = problem?.takeIf { it.isNotBlank() } ?: lines.text,
+            body = TimerText.body(lines.text, ctx.getString(R.string.timer_since, Format.time(e.start)), problem),
             problem = problem,
             failed = problem != null && !stopOpensApp,
             stopOpensApp = stopOpensApp,
@@ -199,7 +207,9 @@ object Notifications {
             .setSmallIcon(R.drawable.ic_notify_timer)
             .ownIcon()
             .setContentTitle(spec.title)
-            .setContentText(spec.problem.orEmpty())
+            .setContentText(spec.text)
+            // Expanded: the whole description over several lines (a Live Update allows this style).
+            .setStyle(NotificationCompat.BigTextStyle().bigText(spec.body))
             .setWhen(spec.start)
             .setShowWhen(true)
             .setUsesChronometer(!spec.failed)

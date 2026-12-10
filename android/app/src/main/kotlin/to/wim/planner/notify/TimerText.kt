@@ -16,6 +16,28 @@ object TimerText {
         }
     }
 
+    /** The notification's two lines: [title] in bold, [text] under it (null: nothing under it). */
+    data class Lines(val title: String, val text: String?)
+
+    /**
+     * The project as the title and the description under it, so neither is cut off on one line with
+     * the other (a long description wraps in the expanded notification). Without a project the
+     * description is the title.
+     */
+    fun lines(projectName: String?, description: String, fallback: String): Lines {
+        val project = projectName?.takeIf { it.isNotBlank() }
+        val text = description.trim().takeIf { it.isNotEmpty() && it != project }
+        return when {
+            project != null -> Lines(project, text)
+            text != null -> Lines(text, null)
+            else -> Lines(fallback, null)
+        }
+    }
+
+    /** The expanded notification's body: the description, when the timer started, and a problem last. */
+    fun body(text: String?, started: String, problem: String?): String =
+        listOfNotNull(text, started, problem?.takeIf { it.isNotBlank() }).joinToString("\n")
+
     /** Elapsed time as 00:12:34 (hours keep counting past 99). */
     fun elapsed(seconds: Long): String {
         val s = seconds.coerceAtLeast(0)

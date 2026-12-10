@@ -143,11 +143,13 @@ object Background {
         val settings = repo.settings.value
         val cfg = settings.project(entry.projectId)?.time
         val projectName = settings.project(entry.projectId)?.name
+        // The project's colour stays on the notification when stopping needs the app or fails.
+        val color = settings.project(entry.projectId)?.color?.let { hexColor(it).toArgb() }
         // A required description or extra field can only be filled in in the app.
         if (TimeTracking.stopNeedsApp(cfg, entry)) {
             val needsDescription = cfg?.descriptionRequired == true && entry.description.isBlank()
             problem = entry.id to app.getString(if (needsDescription) R.string.timer_needs_description else R.string.timer_needs_fields)
-            Notifications.showTimer(app, entry, projectName, problem?.second, stopOpensApp = true)
+            Notifications.showTimer(app, entry, projectName, problem?.second, stopOpensApp = true, color = color)
             return Stop.ON_PHONE
         }
         var opdracht: String? = null
@@ -157,7 +159,7 @@ object Background {
             opdracht = TimeTracking.pickOpdracht(options, task?.let { app.device.get(to.wim.planner.data.repo.DeviceKeys.OPDRACHT + it.id) })
             if (opdracht == null && options.isNotEmpty()) {
                 problem = entry.id to app.getString(R.string.timer_needs_opdracht)
-                Notifications.showTimer(app, entry, projectName, problem?.second)
+                Notifications.showTimer(app, entry, projectName, problem?.second, color = color)
                 return Stop.ON_PHONE
             }
         }
@@ -167,7 +169,7 @@ object Background {
             Stop.STOPPED
         } else {
             problem = entry.id to app.getString(R.string.timer_stop_failed)
-            Notifications.showTimer(app, entry, projectName, problem?.second)
+            Notifications.showTimer(app, entry, projectName, problem?.second, color = color)
             Stop.FAILED
         }
     }
