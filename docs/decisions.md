@@ -2190,3 +2190,11 @@ and a top-level `compactOrder` (entry keys: a calendar id, or the id with `::awa
 watch still draws. Widgets can't draw vector icons from code, so the 24 icons are also widget
 drawables (`ic_w_c_*`, Material Icons, Apache 2.0); the phone and watch share one key-to-icon map
 (`android/shared/.../CompactIcons.kt`).
+## 2026-12-10: out of office and working location only where Google has them (Wim: "enkel GSuite accounts hebben deze optie")
+
+Google offers these event types only on primary calendars of some accounts (Google Workspace) and
+the Calendar API exposes no flag for it ("only available on primary calendars, and to some Google
+Calendar users"). Planner now shows their rows for the account's own primary calendar unless its
+address is a personal Gmail one, and for any calendar of which such an event was loaded (so a
+colleague's calendar gets them once their out of office shows up). Limit: a personal Google account
+with its own domain looks like Workspace and keeps the rows (switching them does nothing there).

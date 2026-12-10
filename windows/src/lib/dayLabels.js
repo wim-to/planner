@@ -51,15 +51,19 @@ export function calIcon(settings, id) {
 export const TYPES = ['away', 'location'];
 
 /**
- * Whether a calendar can hold out of office and working location: a person's calendar (the
- * account's own or a colleague's, its id an e-mail address), not a group, holiday or birthdays one.
+ * Whether a calendar can hold out of office and working location. Google keeps them on primary
+ * calendars of some accounts only (Google Workspace) and the Calendar API has no flag for it (Wim,
+ * 2026-12-10): `seen` (such an event of the calendar was loaded) always counts; otherwise only the
+ * account's own primary calendar with an address that isn't a personal Gmail one.
  */
-export function hasTypes(cal) {
+export function hasTypes(cal, seen = false) {
   if (!cal || cal.birthdays || cal.device) return false;
-  if (cal.primary) return true;
-  const id = String(cal.id || '');
-  return id.includes('@') && !id.includes('#') && !id.includes('@group.') && !id.includes('@import.');
+  if (seen) return true;
+  return cal.primary === true && !/@(gmail|googlemail)\.com$/i.test(String(cal.id || ''));
 }
+
+/** The ids of the calendars with an out of office or working location among `events`. */
+export const typeCalendars = (events) => new Set((events || []).filter((e) => e.eventType === AWAY || e.eventType === WORK_LOCATION).map((e) => e.calId));
 
 /** Whether `type` ('away' or 'location') of calendar `id` is compact: on unless switched off. */
 export const typeOn = (settings, id, type) => settings?.cal?.[id]?.[type] !== false;
@@ -71,14 +75,14 @@ export const entryKey = (calId, kind) => (kind === 'away' || kind === 'location'
  * The entries of the Compact list, in their order: every compact calendar (shown or not: its row
  * has the switch to show it), and out of office and working location of every shown calendar that
  * has them and has them on. Each is {key, calId, kind ('calendar', 'away' or 'location'), cal}.
- * `calendars` are the calendars Settings lists, `shown(id)` whether one is on. Entries not in `compactOrder` yet follow the listed ones:
+ * `calendars` are the calendars Settings lists, `shown(id)` whether one is on, `seen` the ids from typeCalendars. Entries not in `compactOrder` yet follow the listed ones:
  * birthdays, holidays, out of office, other calendars, working location, each in the list's order.
  */
-export function compactEntries(settings, calendars, shown = () => true) {
+export function compactEntries(settings, calendars, shown = () => true, seen = new Set()) {
   const out = [];
   for (const cal of calendars || []) {
     if (compactOn(settings, cal.id)) out.push({ key: cal.id, calId: cal.id, kind: 'calendar', cal });
-    if (hasTypes(cal) && shown(cal.id)) for (const t of TYPES) if (typeOn(settings, cal.id, t)) out.push({ key: entryKey(cal.id, t), calId: cal.id, kind: t, cal });
+    if (hasTypes(cal, seen.has(cal.id)) && shown(cal.id)) for (const t of TYPES) if (typeOn(settings, cal.id, t)) out.push({ key: entryKey(cal.id, t), calId: cal.id, kind: t, cal });
   }
   const rank = entryRank(settings);
   return out.map((e, i) => ({ e, i })).sort((a, b) => rank(a.e.key) - rank(b.e.key) || a.i - b.i).map((x) => x.e);

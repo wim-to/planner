@@ -4,6 +4,7 @@ import to.wim.planner.data.api.NotionClient
 import to.wim.planner.ui.components.PanelAction
 import to.wim.planner.ui.theme.RefreshBox
 import to.wim.planner.ui.components.ConnectedChoice
+import to.wim.planner.data.model.DayLabels
 import to.wim.planner.data.model.BlockMenu
 import to.wim.planner.ui.dialogs.AsSlotSheet
 import androidx.activity.compose.BackHandler
@@ -937,7 +938,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
         )
     }
     if (search) SearchScreen(model, onOpenTask = { taskOpen = it; search = false }, onOpenEvent = { eventTarget = EventTarget.Existing(it); search = false }, onDismiss = { search = false })
-    if (showSettings) SettingsScreen(vm, settings, state.data.calendars, accounts, onSignIn, onDismiss = { showSettings = false })
+    if (showSettings) SettingsScreen(vm, settings, state.data.calendars, accounts, onSignIn, onDismiss = { showSettings = false }, statusCals = remember(state.data.events) { DayLabels.typeCalendars(state.data.events) })
     moveAsk?.let { (e, start, end) ->
         // A move keeps the length; a resize keeps the start.
         val save = { notify: Boolean -> if (start == e.start) vm.resizeEvent(e, end, notify) else vm.moveEvent(e, start, notify) }

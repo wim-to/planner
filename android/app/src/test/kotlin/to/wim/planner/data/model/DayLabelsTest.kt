@@ -112,13 +112,20 @@ class DayLabelsTest {
         val cals = listOf(me, group, colleague, CalendarInfo(holidays, "Feestdagen"), CalendarInfo(birthdays, "Verjaardagen", birthdays = true))
         assertTrue(DayLabels.hasTypes(me))
         assertFalse(DayLabels.hasTypes(group))
-        assertTrue(DayLabels.hasTypes(colleague))
+        // A colleague's calendar only once its out of office or working location was seen.
+        assertFalse(DayLabels.hasTypes(colleague))
+        assertTrue(DayLabels.hasTypes(colleague, seen = true))
+        // A personal Gmail account has none (only Google Workspace has these types).
+        assertFalse(DayLabels.hasTypes(CalendarInfo("wim@gmail.com", "Wim", primary = true)))
+        assertTrue(DayLabels.hasTypes(CalendarInfo("wim@gmail.com", "Wim", primary = true), seen = true))
         assertFalse(DayLabels.hasTypes(cals[4]))
         val s = PlannerSettings(cal = mapOf("jan@example.com" to CalendarPref(on = false), "me@example.com" to CalendarPref(location = false)))
         assertEquals(
             listOf(birthdays, holidays, "me@example.com::away"),
-            DayLabels.entries(s, cals) { s.cal[it]?.on != false }.map { it.key },
+            DayLabels.entries(s, cals, { s.cal[it]?.on != false }).map { it.key },
         )
+        val seen = DayLabels.typeCalendars(listOf(CalEvent("team@group.calendar.google.com", "a", "Weg", start = from, end = to, eventType = StatusEvents.AWAY)))
+        assertEquals(setOf("team@group.calendar.google.com"), seen)
     }
 
     @Test

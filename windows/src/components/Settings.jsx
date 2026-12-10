@@ -25,7 +25,7 @@ import {
   Save20Regular,
 } from '@fluentui/react-icons';
 import { busyOnly, calendarsByAccount, groupCalendars } from '../lib/calendars.js';
-import { COMPACT_ICONS, calIcon, compactEntries, compactOn, hasTypes, typeOn, withCompact, withIcon, withOrder, withType } from '../lib/dayLabels.js';
+import { COMPACT_ICONS, calIcon, compactEntries, compactOn, hasTypes, typeCalendars, typeOn, withCompact, withIcon, withOrder, withType } from '../lib/dayLabels.js';
 import { COMPACT_ICON, CompactIcon } from './compactIcons.jsx';
 import { useStore } from '../store/useStore.js';
 import { ROUNDING, VIEWS, acctOf, exportSettings, googleAcctOf, importSettings, sourceFields } from '../lib/settings.js';
@@ -489,7 +489,8 @@ function CompactList() {
   const calendars = useStore((s) => s.calendars);
   const calOn = useStore((s) => s.calOn);
   const calColor = useStore((s) => s.calColor);
-  const entries = compactEntries(settings, calendars, calOn);
+  const events = useStore((s) => s.events);
+  const entries = compactEntries(settings, calendars, calOn, typeCalendars(events));
   if (!entries.length) return null;
   const move = (i, by) => {
     const keys = entries.map((e) => e.key);
@@ -535,6 +536,7 @@ function CalendarPage({ calId }) {
   const settings = useStore((s) => s.settings);
   const calendars = useStore((s) => s.calendars);
   const calColor = useStore((s) => s.calColor);
+  const events = useStore((s) => s.events);
   const cal = calendars.find((c) => c.id === calId);
   if (!cal) return null;
   const { updateSettings } = useStore.getState();
@@ -562,7 +564,7 @@ function CalendarPage({ calId }) {
         </>
       )}
       <p className="small muted" style={{ margin: 0 }}>{t('settings.compactTimed')}</p>
-      {hasTypes(cal) && (
+      {hasTypes(cal, typeCalendars(events).has(calId)) && (
         <>
           <h3 className="section-title">{t('settings.compactTypes')}</h3>
           <div className="stack" style={{ gap: 0 }}>

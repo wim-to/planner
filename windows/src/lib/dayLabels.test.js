@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calIcon, compactByDefault, compactEntries, compactOn, entryRank, hasTypes, iconsShown, isHolidays, labelGroups, labelKind, pastDay, typeOn, withCompact, withIcon, withOrder, withType } from './dayLabels.js';
+import { calIcon, compactByDefault, compactEntries, compactOn, entryRank, hasTypes, iconsShown, isHolidays, labelGroups, labelKind, pastDay, typeOn, withCompact, withIcon, withOrder, withType, typeCalendars } from './dayLabels.js';
 import { dayBlocks, scheduleDays } from './planning.js';
 
 const HOL = 'nl.be#holiday@group.v.calendar.google.com';
@@ -86,7 +86,9 @@ test('the Compact list: compact calendars and the types of shown person calendar
   assert.equal(hasTypes(cals[0]), true);
   assert.equal(hasTypes(cals[1]), false);
   assert.equal(hasTypes(cals[2]), false);
-  assert.equal(hasTypes(cals[4]), true);
+  // A colleague's calendar only once its out of office or working location was seen.
+  assert.equal(hasTypes(cals[4]), false);
+  assert.equal(hasTypes(cals[4], true), true);
   const shown = (id) => id !== 'col@x.be';
   const keys = (s) => compactEntries(s, cals, shown).map((e) => e.key);
   assert.deepEqual(keys({ cal: {} }), [BDAY, HOL, 'me@x.be::away', 'me@x.be::location']);
@@ -142,4 +144,15 @@ test('a day before today is over, today and later are not', () => {
   assert.equal(pastDay(new Date(2026, 11, 11), now), false);
   // Across a year: 31 December is over on 1 January.
   assert.equal(pastDay(new Date(2026, 11, 31), new Date(2027, 0, 1, 0, 1)), true);
+});
+
+test('event types: only for a Workspace-looking calendar, or once such an event was seen', () => {
+  assert.equal(hasTypes({ id: 'wim@gmail.com', primary: true }), false);
+  assert.equal(hasTypes({ id: 'jan@googlemail.com', primary: true }), false);
+  assert.equal(hasTypes({ id: 'wim@gmail.com', primary: true }, true), true);
+  assert.equal(hasTypes({ id: 'wim@firma.be', primary: true }), true);
+  const seen = typeCalendars([{ calId: 'x@gmail.com', eventType: 'outOfOffice' }, { calId: 'y', eventType: 'default' }]);
+  assert.deepEqual([...seen], ['x@gmail.com']);
+  const cals = [{ id: 'me@gmail.com', primary: true }, { id: 'x@gmail.com' }];
+  assert.deepEqual(compactEntries({}, cals, () => true, seen).map((e) => e.key), ['x@gmail.com::away', 'x@gmail.com::location']);
 });
