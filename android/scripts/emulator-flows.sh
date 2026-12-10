@@ -342,6 +342,19 @@ check_text task-details Status
 check_text task-save Opslaan
 check_text task-delete Verwijderen
 back
+# Taking the planning away from a Notion task sticks (issue #244): Planning, Verwijderen, Opslaan,
+# then the task opens again without a planning.
+check_tap unplan-open "Mail beantwoorden"
+check_text unplan-planned "11:00"
+check_tap unplan-picker Planning
+check_tap unplan-clear Verwijderen
+check_text unplan-cleared "Niet ingepland"
+check_tap unplan-save Opslaan
+check_text unplan-toast "staat terug in Taken"
+sleep 3
+check_tap unplan-reopen "Mail beantwoorden"
+check_text unplan-stays "Niet ingepland"
+back
 check_tap time Tijd --last
 check_text time-running "Offerte uitwerken"
 # A time entry shows the task it is linked to (Wim, 2026-12-05), and a tap opens that task.
