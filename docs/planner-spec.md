@@ -334,7 +334,9 @@ A meeting link whose calendar is not in the loaded calendar list (its Google acc
 load, or is not connected on this device) is left alone: its event is not looked up and the link
 is not dropped (2026-12-03; asked through the main account, Google would answer "not found" and
 the link would be lost). Windows and the website also skip a link whose calendar failed to load
-its events.
+its events. A linked task without a planning (taken off the calendar here, on another device or in
+its service) is not in the meeting and is never planned back at the meeting's time; taking a task
+off the calendar drops its link before the service is written (issue #244, 2026-12-10).
 
 The apps (web, Windows, Android, the same behaviour):
 - Other accounts can only be connected after the main Google sign-in (Settings shows "Meld je eerst

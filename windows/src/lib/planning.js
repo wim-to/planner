@@ -182,7 +182,8 @@ export const meetingIsGone = (ev) => !ev || ev.status === 'cancelled' || ev.self
  */
 export function checkMeetingLink(event, task) {
   if (meetingIsGone(event)) return { action: 'drop' };
-  if (!task) return { action: 'keep' };
+  // A task without a planning is no longer in the meeting: never planned back at its time (#244).
+  if (!task || !taskTimes(task)) return { action: 'keep' };
   const want = planRange(event.start, event.end, event.allDay);
   const cur = taskTimes(task);
   const same = cur && (event.allDay ? task.ps === want.ps && (isDateOnly(task.pe) ? task.pe : null) === want.pe : cur.start.getTime() === event.start.getTime() && cur.end.getTime() === event.end.getTime());
@@ -229,7 +230,7 @@ export function meetingTasks(meetings, event, tasksByKey) {
   return Object.entries(meetings || {})
     .filter(([, l]) => l && l.cal === event.calId && l.ev === event.id)
     .map(([k, l]) => ({ task: tasksByKey[k], o: linkOrder(l) }))
-    .filter((x) => x.task)
+    .filter((x) => x.task && taskTimes(x.task))
     .sort((a, b) => (a.o === b.o ? 0 : a.o < b.o ? -1 : 1) || (taskTimes(a.task)?.start || 0) - (taskTimes(b.task)?.start || 0) || String(a.task.title).localeCompare(String(b.task.title)))
     .map((x) => x.task);
 }

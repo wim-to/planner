@@ -1213,7 +1213,9 @@ class PlannerRepository(
             }
             when {
                 ev == null || ev.declined || ev.allDay -> dropLink(key)
-                p == null || p.start != ev.start || p.end != ev.end -> planTask(t, Plan(ev.start, ev.end, false), keepHosts = true, quiet = true)
+                // Without a planning it is out of the meeting (MembershipRules): not planned back.
+                p == null -> Unit
+                p.start != ev.start || p.end != ev.end -> planTask(t, Plan(ev.start, ev.end, false), keepHosts = true, quiet = true)
             }
         }
         val todo = _state.value.membership.corrections.filter { (t, p) -> followed.add(t.id + "@" + p.start + "-" + p.end) }
@@ -1277,6 +1279,10 @@ class PlannerRepository(
         val bring = ownMinutes(task)
         val values = Planning.values(plan, z)
         val updated = task.copy(ps = values.ps, pe = values.pe)
+        // Taken off the calendar: out of its meeting first, so nothing plans it back at the
+        // meeting's time while the service is written (issue #244; Windows' unplan does the same).
+        val leftMeeting = if (plan == null && !keepHosts) _planning.value.meetings[task.meetingKey] else null
+        if (leftMeeting != null) dropLink(task.meetingKey)
         writes++
         replaceTask(updated)
         try {
@@ -1346,6 +1352,7 @@ class PlannerRepository(
             return true
         } catch (e: Exception) {
             replaceTask(task)
+            leftMeeting?.let { link -> updatePlanning { it.copy(meetings = it.meetings + (task.meetingKey to link)) } }
             report(e, if (task.kind == SourceKind.NOTION) Service.NOTION else null)
             return false
         } finally {

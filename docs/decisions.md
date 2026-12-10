@@ -2246,3 +2246,13 @@ each, the day and time above), then open that form; "+" on Taken makes a task an
 straight away; a click anywhere on a day in Maand (not on an item) opens it, and a tap on the
 website's grid on a touch screen works as a click. Kept as it is: on the PC a click on an item in
 Maand opens the item (a mouse can hit it; a phone's chips are too small, so a tap there opens the day).
+
+## 2026-12-10: A task taken off the calendar stays off, also when it was linked to a meeting
+
+Issue #244 (Wim, a Notion task): taking the planning away seemed to save, but the task came back
+at 14:00–16:00, the time of a meeting it was linked to. After every load both apps planned a linked
+task back at its meeting's time when it had no planning, so clearing the planning (here, on another
+device, or in Notion itself) never stuck while the link was there; the phone also dropped the link
+only after writing Notion. Now a linked task without a planning is not in the meeting and is never
+planned back (the link stays until the task is planned elsewhere), and the phone drops the link
+first, as the PC and the website already did.

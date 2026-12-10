@@ -51,6 +51,14 @@ test('meeting links: a moved meeting moves the task, a gone or declined one drop
   assert.deepEqual(checkMeetingLink(meeting(new Date(), new Date(), { selfDeclined: true }), task), { action: 'drop' });
 });
 
+test('meeting links: a task whose planning was taken away is not planned back at the meeting (#244)', () => {
+  const ev = meeting(new Date(2026, 11, 10, 14), new Date(2026, 11, 10, 16));
+  const loose = { ...notionTask, ps: null, pe: null };
+  assert.deepEqual(checkMeetingLink(ev, loose), { action: 'keep' });
+  assert.deepEqual(checkMeetingLink(null, loose), { action: 'drop' });
+  assert.deepEqual(meetingTasks({ [loose.key]: { cal: 'work', ev: 'ev1' } }, ev, { [loose.key]: loose }), []);
+});
+
 test('tasks inside a meeting: planning start, then title; an unlinked task at the same time stays loose', () => {
   const ev = meeting(new Date(2026, 10, 30, 10), new Date(2026, 10, 30, 12));
   const a = { ...notionTask, title: 'Zeta', ps: '2026-11-30T10:00:00+01:00', pe: '2026-11-30T12:00:00+01:00' };
@@ -230,7 +238,9 @@ test('orderMeeting numbers the links in order and keeps other meetings', () => {
 
 test('placeInMeeting reorders inside a meeting and inserts a task from elsewhere', () => {
   const ev = { calId: 'w', id: 'm1', start: new Date(2026, 11, 1, 9), end: new Date(2026, 11, 1, 10), allDay: false };
-  const byKey = { 'n:a': { key: 'n:a', title: 'A' }, 'n:b': { key: 'n:b', title: 'B' }, 'n:c': { key: 'n:c', title: 'C' }, 'n:x': { key: 'n:x', title: 'X' } };
+  const ps = '2026-12-01T09:00:00+01:00';
+  const pe = '2026-12-01T10:00:00+01:00';
+  const byKey = { 'n:a': { key: 'n:a', title: 'A', ps, pe }, 'n:b': { key: 'n:b', title: 'B', ps, pe }, 'n:c': { key: 'n:c', title: 'C', ps, pe }, 'n:x': { key: 'n:x', title: 'X', ps, pe } };
   const links = { 'n:a': { cal: 'w', ev: 'm1', o: 0 }, 'n:b': { cal: 'w', ev: 'm1', o: 1 }, 'n:c': { cal: 'w', ev: 'm1', o: 2 } };
   const keys = (m) => meetingTasks(m, ev, byKey).map((x) => x.key).join(',');
   // A dragged down between B and C (the line at row 2).
