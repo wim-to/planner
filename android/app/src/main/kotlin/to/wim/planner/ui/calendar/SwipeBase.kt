@@ -58,3 +58,39 @@ class SwipeEchoes {
     }
 }
 
+
+/**
+ * How the grid takes the view model's first day: its own swipes coming back change nothing
+ * ([SwipeEchoes]); a day from elsewhere (Vandaag, the date picker, another view) takes over, and
+ * when it comes while the columns still glide it waits until they stop instead of being dropped.
+ * Up to 1.49.8 it was dropped: the week could stay on the old days, or start on another weekday
+ * than the first (Wim, 2026-12-10). Plain, so it runs on the JVM.
+ */
+class SwipeFollow {
+    private val echoes = SwipeEchoes()
+    private var waiting: LocalDate? = null
+
+    /** The grid moved to [day] by its own swipe: a later day from elsewhere no longer waits. */
+    fun swiped(day: LocalDate) {
+        echoes.told(day)
+        waiting = null
+    }
+
+    /** The grid's first day after the view model named [first], or null to keep [base]. */
+    fun answer(base: LocalDate, first: LocalDate, gliding: Boolean): LocalDate? {
+        if (echoes.own(first)) {
+            waiting = null
+            return null
+        }
+        val next = SwipeBase.follow(base, first, gliding)
+        waiting = if (next == null && gliding && first != base) first else null
+        return next
+    }
+
+    /** The columns stopped gliding: the day that waited, if any and if it differs from [base]. */
+    fun settled(base: LocalDate): LocalDate? {
+        val first = waiting ?: return null
+        waiting = null
+        return SwipeBase.follow(base, first, swiping = false)
+    }
+}

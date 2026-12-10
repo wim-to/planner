@@ -156,7 +156,7 @@ fun MonthView(
                                 val labels = agendas[d].orEmpty().filter { it.label != null && it.label != DayLabels.Kind.LOCATION && it.event != null }
                                     .map { LineLabel(it.label!!, it.event!!, shownTitle(it.event, it.title), hexColor(it.color)) }
                                 DayTile(
-                                    d, inMonth = d.month == month.month, isToday = d == today, hovered = d == hovered, labels = labels,
+                                    d, inMonth = d.month == month.month, isToday = d == today, past = d < today, hovered = d == hovered, labels = labels,
                                     onOpenEvent = { open(d) },
                                     dragging = drag.dragging, primary = primary, onOpen = { open(d) },
                                     modifier = Modifier.weight(1f).fillMaxSize(),
@@ -196,6 +196,7 @@ private fun DayTile(
     d: LocalDate,
     inMonth: Boolean,
     isToday: Boolean,
+    past: Boolean,
     hovered: Boolean,
     labels: List<LineLabel>,
     onOpenEvent: (to.wim.planner.data.model.CalEvent) -> Unit,
@@ -241,7 +242,7 @@ private fun DayTile(
                 },
             )
         }
-        DayLine(labels, iconsOnly = true, center = false, onOpenEvent = onOpenEvent, onOpenDay = onOpen, modifier = Modifier.weight(1f).clipToBounds())
+        DayLine(labels, iconsOnly = true, center = false, past = past, onOpenEvent = onOpenEvent, onOpenDay = onOpen, modifier = Modifier.weight(1f).clipToBounds())
         }
     }
 }

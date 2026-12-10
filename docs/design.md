@@ -51,7 +51,8 @@ every screen alike (fields, titles, choices, buttons, words) are in `docs/ui-rul
 - The day line (holidays, birthdays, out of office, working location; Wim, 2026-12-09) is
   supporting text, never chips: an icon and a name in onSurfaceVariant, small text. Only the
   holiday's flag and the birthdays' cake take their calendar's colour; narrow places (week
-  columns, the phone's month, widgets) show the icons alone with a count for more than one.
+  columns, the phone's month, widgets) show the icons alone, one per kind without a count. On a
+  day before today the icons fade halfway to the surface, as past events do (2026-12-10).
 - The Windows app is described in its own section below. Its timer follows the same order in Fluent
   terms (Subtitle workspace title as a drop-down button, the time in Title Large on a card with
   Start or Stop as the card's action, a card with every field; presets made and edited from

@@ -766,7 +766,9 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
             device.set(KEY_ANCHOR, day.toString())
             device.set(KEY_VIEW, target.id)
         }
-        reload()
+        // Only when the day isn't loaded yet, as every other move and the PC (loadShown): a full
+        // reload on every tapped day made the day blink and wait for the network (2026-12-10).
+        reloadIfNeeded()
     }
 
     /** Back after a tapped day: the view and day it was opened from. */

@@ -992,6 +992,10 @@ body.dragging-task .allday .cell {
 .day-line .dl-name {
     display: inline;
 }
+/* A day that is over: its icons fade as past events do (Wim, 2026-12-10); Android: DayLine's past. */
+.day-line.past .dl-icon {
+    opacity: 0.5;
+}
 .day-line .dl-name:hover {
     text-decoration: underline;
 }

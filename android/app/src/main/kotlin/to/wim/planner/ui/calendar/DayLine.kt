@@ -20,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -49,7 +50,7 @@ fun lineGroups(labels: List<LineLabel>): List<DayLabels.Group<LineLabel>> = DayL
  * The day line (Wim, 2026-12-09): holidays, birthdays, a whole day out of office and the working
  * location as one quiet line of icons and names in onSurfaceVariant, not as blocks. Supporting text,
  * not chips (Material: chips are actions). Each name opens its own event; where only icons show, an icon opens its event, or the day when
- * its group holds several. [iconsOnly] for narrow places (centred unless [center] is false): one icon per group, with the count when more than one.
+ * its group holds several. [past] for a day before today: the icons fade. [iconsOnly] for narrow places (centred unless [center] is false): one icon per group, with the count when more than one.
  * Windows: DayLine in Calendar.jsx.
  */
 @Composable
@@ -57,6 +58,7 @@ fun DayLine(
     labels: List<LineLabel>,
     iconsOnly: Boolean,
     center: Boolean = true,
+    past: Boolean = false,
     onOpenEvent: (CalEvent) -> Unit,
     onOpenDay: () -> Unit,
     modifier: Modifier = Modifier,
@@ -67,7 +69,9 @@ fun DayLine(
     val group: @Composable (DayLabels.Group<LineLabel>, Modifier) -> Unit = { g, m ->
         val names = g.items.joinToString(", ") { it.title }
         // Holidays and birthdays in their calendar's colour, the status labels in the text colour.
-        val tint = if (g.kind == DayLabels.Kind.HOLIDAY || g.kind == DayLabels.Kind.BIRTHDAY) g.items[0].color else text
+        val color = if (g.kind == DayLabels.Kind.HOLIDAY || g.kind == DayLabels.Kind.BIRTHDAY) g.items[0].color else text
+        // A day that is over: its icons fade as past events do (Wim, 2026-12-10). Windows: .day-line.past.
+        val tint = pastIcon(color, past)
         // Every icon exactly the same size (Wim, 2026-12-09): never squeezed by a narrow column.
         val icon = @Composable { Icon(labelIcon(g.kind, g.items[0].event), null, Modifier.requiredSize(ICON), tint = tint) }
         if (iconsOnly) {
@@ -124,6 +128,13 @@ fun DayLine(
         }
     }
 }
+
+/** A day line icon on a day that is over: halfway to the surface, as Windows' `.day-line.past .dl-icon`. */
+@Composable
+fun pastIcon(color: Color, past: Boolean): Color = if (past) lerp(color, MaterialTheme.colorScheme.surface, PAST_ICON) else color
+
+/** How far a past day's icons fade toward the surface. */
+internal const val PAST_ICON = 0.5f
 
 private val ICON = 14.dp
 private val GAP = 4.dp

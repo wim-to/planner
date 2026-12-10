@@ -136,7 +136,7 @@ fun ScheduleView(
                             modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = if (i == 0) 4.dp else 16.dp, bottom = 8.dp),
                         )
                     }
-                    ScheduleDay(d, d == today, items, model, onOpenDay, onOpenEvent, onOpenTask)
+                    ScheduleDay(d, d == today, d < today, items, model, onOpenDay, onOpenEvent, onOpenTask)
                 }
             }
         }
@@ -147,6 +147,7 @@ fun ScheduleView(
 private fun ScheduleDay(
     day: LocalDate,
     isToday: Boolean,
+    past: Boolean,
     items: List<AgendaItem>,
     model: CalendarModel,
     onOpenDay: (LocalDate) -> Unit,
@@ -176,7 +177,7 @@ private fun ScheduleDay(
             .map { LineLabel(it.label!!, it.event!!, shownTitle(it.event, it.title), hexColor(it.color)) }
         val rest = Agenda.unlabelled(items)
         Column(Modifier.weight(1f).padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            DayLine(labels, iconsOnly = false, onOpenEvent = onOpenEvent, onOpenDay = { onOpenDay(day) }, modifier = Modifier.fillMaxWidth().padding(top = 2.dp))
+            DayLine(labels, iconsOnly = false, past = past, onOpenEvent = onOpenEvent, onOpenDay = { onOpenDay(day) }, modifier = Modifier.fillMaxWidth().padding(top = 2.dp))
             if (items.isEmpty()) {
                 Text(
                     stringResource(R.string.schedule_nothing),

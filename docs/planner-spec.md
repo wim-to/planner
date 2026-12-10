@@ -445,7 +445,8 @@ running entries as stopped (Toggl stops them itself).
 
 - **Loading window** (Wim, 2026-11-29, every platform): events, time entries and Toggl are loaded
   for the whole month(s) around the shown days, from the week before to the week after. A view or
-  date change inside that window shows at once without loading; outside it the new window loads.
+  date change inside that window shows at once without loading, also a day tapped to open it in Dag
+  or Planning (Android reloaded on every tapped day up to 1.49.8); outside it the new window loads.
   The 60 s poll and Vernieuwen reload the current window. What was loaded before stays next to
   the new window (Wim, 2026-12-03, every platform): up to 120 days in all, cut on the side away
   from the new window, so going back to a week seen before shows it at once. When the shown days
@@ -939,7 +940,9 @@ running entries as stopped (Toggl stops them itself).
   are not blocks: they show on one quiet line at the date, an icon and a name in the secondary text
   colour (supporting text, not chips: chips are actions in Material). Holiday: a flag; birthdays:
   one cake for all names ("Jan (42), Lisa (35)"), and likewise one flag for all holidays and one plane for all out of office of a day (where names show, every one is its own name that opens its own event, also the same out of office from two calendars; where only icons show, one icon per kind without a count; the same holiday from two holiday calendars always shows once); out of office: a plane; working location: its
-  place's house, building or pin. The holiday's and birthdays' icon takes the calendar's colour. The
+  place's house, building or pin. The holiday's and birthdays' icon takes the calendar's colour. On
+  a day before today the icons fade halfway to the background, as past events do (Wim, 2026-12-10;
+  the names keep the secondary text colour). The
   order is holiday, working location, out of office, birthdays; the same holiday from two holiday
   calendars shows once. A tap on a name opens the event; on a group of several, the day. Where:
   under the date in the day and week views (narrow columns, under 124 px or dp, show only the icons,
@@ -1112,7 +1115,10 @@ running entries as stopped (Toggl stops them itself).
     the hour grid's vertical scroll took such a swipe and the week stayed put). A swipe counts the
     moment the finger lets go, while the days still glide into place: quick swipes in a row each
     move a step (up to 1.3.4 a swipe during that glide undid the one before, so only the first
-    of a burst counted). The month view swipes a month at a time; the
+    of a burst counted). Vandaag, a picked date or another view chosen while the days still glide
+    takes over once they stop (up to 1.49.8 it was dropped, so the week could stay on the old
+    days or start on another day than the first of the week); the week view always starts on
+    "Week begint op". The month view swipes a month at a time; the
     Planning list does not swipe (it scrolls on without end).
   - Press and hold an empty spot in the day, 3-day or week grid, then drag up or down, to mark a
     time range in quarter hours (the range shows with its times); letting go opens the same choice
