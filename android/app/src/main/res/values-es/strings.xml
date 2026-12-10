@@ -743,4 +743,20 @@
     <string name="icon_car">Coche</string>
     <string name="icon_luggage">Viaje</string>
     <string name="icon_event">Calendario</string>
+    <!-- Meeting notes (2026-12-10). -->
+    <string name="notes_title">Actas de reuniones</string>
+    <string name="notes_choose">Elegir base de datos para actas</string>
+    <string name="notes_other">Otra base de datos</string>
+    <string name="notes_off">Desactivar actas</string>
+    <string name="notes_people">Asistentes</string>
+    <string name="note_title">Acta</string>
+    <string name="note_link">Vincular acta</string>
+    <string name="note_new">Nueva acta</string>
+    <string name="note_unlink">Desvincular acta</string>
+    <string name="note_linked">Acta vinculada</string>
+    <string name="note_unlinked">Acta desvinculada</string>
+    <string name="note_created">Acta creada</string>
+    <string name="note_event_link">Evento en Google Calendar</string>
+    <string name="note_guests">Asistentes</string>
+    <string name="note_none">Aún no hay actas en esta base de datos</string>
 </resources>

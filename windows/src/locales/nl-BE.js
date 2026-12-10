@@ -823,4 +823,22 @@ export default {
   'period.total': 'Totaal',
   'period.none': 'Geen registraties in deze periode',
   'time.now': 'nu',
+
+  // Meeting notes (2026-12-10).
+  'notes.title': 'Vergaderverslagen',
+  'notes.choose': 'Database voor verslagen kiezen',
+  'notes.other': 'Andere database',
+  'notes.off': 'Verslagen uitzetten',
+  'notes.offTitle': 'Verslagen van {name} uitzetten?',
+  'notes.offBody': 'Afspraken van dit project tonen hun verslag niet meer. De verslagen zelf blijven in Notion staan.',
+  'notes.people': 'Deelnemers',
+  'note.title': 'Verslag',
+  'note.link': 'Verslag koppelen',
+  'note.new': 'Nieuw verslag',
+  'note.unlink': 'Verslag ontkoppelen',
+  'note.linked': 'Verslag gekoppeld',
+  'note.unlinked': 'Verslag ontkoppeld',
+  'note.created': 'Verslag gemaakt',
+  'note.eventLink': 'Afspraak in Google Agenda',
+  'note.guests': 'Deelnemers',
 };

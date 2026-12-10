@@ -906,6 +906,22 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun leaveMeeting(task: Task) = repo.leaveMeeting(task)
 
+    /** Links a meeting note to [e], or unlinks it (null); [done] runs when the write is over. */
+    fun setMeetingNote(e: CalEvent, note: Pair<String, String>?, done: () -> Unit = {}) {
+        viewModelScope.launch {
+            repo.setMeetingNote(e, note)
+            done()
+        }
+    }
+
+    /** A new meeting note for [e] in its project's database, linked to it; [done] runs when it is over. */
+    fun createMeetingNote(e: CalEvent, untitled: String, eventLabel: String, guestsLabel: String, done: () -> Unit = {}) {
+        viewModelScope.launch {
+            repo.createMeetingNote(e, e.projectId, untitled, eventLabel, guestsLabel)
+            done()
+        }
+    }
+
     fun reorderSlot(slotKey: String, ids: List<String>) {
         viewModelScope.launch { repo.reorderSlot(slotKey, ids) }
     }

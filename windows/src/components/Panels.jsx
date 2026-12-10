@@ -42,6 +42,7 @@ import {
 import { propText } from "../lib/notion.js";
 import { pageKey } from "../lib/facets.js";
 import { canStyle, hasChanges, ownColor } from "../lib/eventStyle.js";
+import { canLinkNote, noteUrl, notesOfProject } from "../lib/meetingNotes.js";
 import {
     ColorPicker,
     DateInput,
@@ -1033,6 +1034,12 @@ function EventPanel({ calId, id, onClose }) {
                     />
                 </LinkedSection>
             )}
+            {canLinkNote({
+                writable: styleable,
+                isSlot,
+                status,
+                notes: notesOfProject(settings.projects, ev.projectId),
+            }) && <MeetingNoteSection ev={ev} />}
             {hosts && (
                 <LinkedSection
                     title={t("meeting.tasks")}
@@ -1061,6 +1068,100 @@ function EventPanel({ calId, id, onClose }) {
                 </LinkedSection>
             )}
         </SidePanel>
+    );
+}
+
+/**
+ * The meeting note of an event whose project has a meeting notes database (lib/meetingNotes.js):
+ * linked, its title (opens it in Notion) and a remove button; else a list of the database's notes
+ * to link (that day first) and Nieuw verslag. Both write at once, on your own copy of the event.
+ */
+function MeetingNoteSection({ ev }) {
+    const t = useT();
+    const locale = useLocale();
+    const { setMeetingNote, createMeetingNote, meetingNoteChoices, platform } =
+        useStore.getState();
+    const [choices, setChoices] = useState(null);
+    const [busy, run] = useBusy();
+    const linked = !!ev.noteId;
+    // Read again for another event or project and after unlinking, not on every reload of the event.
+    const evRef = useRef(ev);
+    evRef.current = ev;
+    const { calId, id, projectId } = ev;
+    useEffect(() => {
+        if (linked) return undefined;
+        let live = true;
+        meetingNoteChoices(evRef.current, projectId).then(
+            (list) => live && setChoices(list),
+            () => live && setChoices([]),
+        );
+        return () => {
+            live = false;
+        };
+    }, [calId, id, projectId, linked, meetingNoteChoices]);
+    const day = (d) =>
+        d ? d.toLocaleDateString(locale, { day: "numeric", month: "short" }) : "";
+    return (
+        <LinkedSection
+            title={t("note.title")}
+            add={
+                !linked && (
+                    <>
+                        <li className="list-row add-row">
+                            <Add20Regular aria-hidden="true" />
+                            <Select
+                                className="add-select"
+                                label={t("note.link")}
+                                placeholder={choices ? t("note.link") : t("common.loading")}
+                                value=""
+                                disabled={busy || !choices || !choices.length}
+                                onChange={(v) => {
+                                    const n = choices.find((x) => x.id === v);
+                                    if (n) run(() => setMeetingNote(ev, { id: n.id, title: n.title }));
+                                }}
+                                options={(choices || []).map((n) => [
+                                    n.id,
+                                    n.date ? `${n.title || t("event.untitled")} · ${day(n.date)}` : n.title || t("event.untitled"),
+                                ])}
+                            />
+                        </li>
+                        <li className="list-row">
+                            <button
+                                type="button"
+                                className="btn subtle grow"
+                                style={{ justifyContent: "flex-start" }}
+                                disabled={busy}
+                                aria-busy={busy || undefined}
+                                onClick={() => run(() => createMeetingNote(ev, ev.projectId))}
+                            >
+                                {t("note.new")}
+                            </button>
+                        </li>
+                    </>
+                )
+            }
+        >
+            {linked && (
+                <li className="list-row">
+                    <button
+                        type="button"
+                        className="btn subtle grow"
+                        style={{ justifyContent: "space-between", gap: 8, minWidth: 0 }}
+                        onClick={() => platform.openExternal(noteUrl(ev.noteId))}
+                    >
+                        <span className="ellipsis">{ev.noteTitle || t("event.untitled")}</span>
+                        <Open16Regular aria-hidden="true" style={{ flex: "none" }} />
+                    </button>
+                    <IconButton
+                        label={t("note.unlink")}
+                        disabled={busy}
+                        onClick={() => run(() => setMeetingNote(ev, null))}
+                    >
+                        <Dismiss20Regular />
+                    </IconButton>
+                </li>
+            )}
+        </LinkedSection>
     );
 }
 

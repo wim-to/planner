@@ -729,4 +729,20 @@
     <string name="icon_car">Auto</string>
     <string name="icon_luggage">Reisen</string>
     <string name="icon_event">Kalender</string>
+    <!-- Meeting notes (2026-12-10). -->
+    <string name="notes_title">Besprechungsnotizen</string>
+    <string name="notes_choose">Datenbank für Notizen auswählen</string>
+    <string name="notes_other">Andere Datenbank</string>
+    <string name="notes_off">Notizen ausschalten</string>
+    <string name="notes_people">Teilnehmer</string>
+    <string name="note_title">Notizen</string>
+    <string name="note_link">Notizen verknüpfen</string>
+    <string name="note_new">Neue Notizen</string>
+    <string name="note_unlink">Verknüpfung lösen</string>
+    <string name="note_linked">Notizen verknüpft</string>
+    <string name="note_unlinked">Verknüpfung gelöst</string>
+    <string name="note_created">Notizen erstellt</string>
+    <string name="note_event_link">Termin in Google Kalender</string>
+    <string name="note_guests">Teilnehmer</string>
+    <string name="note_none">Noch keine Notizen in dieser Datenbank</string>
 </resources>

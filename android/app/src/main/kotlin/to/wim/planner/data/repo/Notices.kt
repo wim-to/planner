@@ -35,6 +35,9 @@ sealed interface Notice {
 
     data class EventDeleted(val undo: (suspend () -> Unit)? = null) : Notice
 
+    /** A meeting note was linked, unlinked or made ([kind]: "linked", "unlinked", "created"); [undo] puts the old link back. */
+    data class NoteChanged(val kind: String, val undo: (suspend () -> Unit)? = null) : Notice
+
     data class TaskSaved(val undo: (suspend () -> Unit)? = null) : Notice
 
     data class TaskCreated(val task: Task?) : Notice

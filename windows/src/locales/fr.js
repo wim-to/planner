@@ -823,4 +823,22 @@ export default {
   'period.total': 'Total',
   'period.none': 'Aucun enregistrement sur cette période',
   'time.now': 'maintenant',
+
+  // Meeting notes (2026-12-10).
+  'notes.title': 'Comptes rendus',
+  'notes.choose': 'Choisir une base pour les comptes rendus',
+  'notes.other': 'Autre base',
+  'notes.off': 'Désactiver les comptes rendus',
+  'notes.offTitle': 'Désactiver les comptes rendus de {name} ?',
+  'notes.offBody': 'Les événements de ce projet n’affichent plus leur compte rendu. Les comptes rendus restent dans Notion.',
+  'notes.people': 'Participants',
+  'note.title': 'Compte rendu',
+  'note.link': 'Lier un compte rendu',
+  'note.new': 'Nouveau compte rendu',
+  'note.unlink': 'Délier le compte rendu',
+  'note.linked': 'Compte rendu lié',
+  'note.unlinked': 'Compte rendu délié',
+  'note.created': 'Compte rendu créé',
+  'note.eventLink': 'Événement dans Google Agenda',
+  'note.guests': 'Participants',
 };

@@ -234,7 +234,7 @@ export function createNotion(request, { now = Date.now, cache = viewCache } = {}
       let pages = 0;
       do {
         const data = await n({ path: 'users', query: { page_size: 100, ...(cursor ? { start_cursor: cursor } : {}) } });
-        for (const u of data.results || []) if (u.type === 'person') out.push({ id: u.id, name: u.name || u.person?.email || '' });
+        for (const u of data.results || []) if (u.type === 'person') out.push({ id: u.id, name: u.name || u.person?.email || '', email: u.person?.email || '' });
         cursor = data.has_more ? data.next_cursor : null;
         pages += 1;
       } while (cursor && pages < 5);
@@ -243,6 +243,6 @@ export function createNotion(request, { now = Date.now, cache = viewCache } = {}
     page: (id) => n({ path: `pages/${id}` }),
     update: (id, properties) => n({ method: 'PATCH', path: `pages/${id}`, body: { properties } }),
     archive: (id) => n({ method: 'PATCH', path: `pages/${id}`, body: { archived: true } }),
-    create: (dbId, properties) => n({ method: 'POST', path: 'pages', body: { parent: { database_id: dbId }, properties } }),
+    create: (dbId, properties, children = null) => n({ method: 'POST', path: 'pages', body: { parent: { database_id: dbId }, properties, ...(children && children.length ? { children } : {}) } }),
   };
 }

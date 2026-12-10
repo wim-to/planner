@@ -185,6 +185,13 @@ object Format {
         is Notice.FollowedHost -> res.getQuantityString(R.plurals.notice_followed, n.count, n.count)
         is Notice.EventMoved -> if (n.tasks > 0) res.getQuantityString(R.plurals.notice_moved_tasks, n.tasks, n.tasks) else res.getString(R.string.notice_moved)
         is Notice.EventSaved -> res.getString(R.string.notice_event_saved)
+        is Notice.NoteChanged -> res.getString(
+            when (n.kind) {
+                "created" -> R.string.note_created
+                "unlinked" -> R.string.note_unlinked
+                else -> R.string.note_linked
+            },
+        )
         Notice.EventCreated -> res.getString(R.string.notice_event_created)
         Notice.SlotCreated -> res.getString(R.string.notice_slot_created)
         Notice.TimerCreated -> res.getString(R.string.notice_timer_created)
