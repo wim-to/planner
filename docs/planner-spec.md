@@ -225,7 +225,9 @@ the deadline): `plans`. Per service (`planAccess` / `deadlineAccess`, Windows
   else the workspace's users list, else "Onbekend". A people picker offers the workspace's users and
   the people known only from pages (Windows `lib/people.js`).
 - Google Tasks: title, notes, done and delete through the Tasks API; the date (the planning) its day
-  through the Tasks API, its time only through Google Tasks times; the deadline (a day) only
+  through the Tasks API, its time only through Google Tasks times (taking the planning away from a
+  task with a time in Google goes through Google Tasks times too, which takes the day and the time
+  away together: the Tasks API's empty date alone left them, so the date came back, issue #244); the deadline (a day) only
   through Google Tasks times, read-only without them. A
   repeating task (`gRecurring`): its date and
   time are read-only ("Datum en uur van een herhalende taak wijzig je in Google Tasks."). A task only
@@ -498,7 +500,8 @@ running entries as stopped (Toggl stops them itself).
   the finger a thick one with a light fill. On Android an event or task can be dragged from its
   chip onto another day: an event keeps its time, a task becomes planned for the whole day.
 - **A tapped day** (Wim, 2026-12-05, every platform, as Google Calendar): a day tapped or clicked in
-  the week, 3-day or month view (its date, or the day in the month) opens in Dag or Planning,
+  the week, 3-day or month view (its date, or anywhere on the day in the month that is not an
+  item: Windows/web too since 2026-12-10, Wim) opens in Dag or Planning,
   whichever was chosen last (device-only, Android `day_view`, Windows/web `dayView`); a date in
   Planning opens Dag. Back (Android) or the mouse's back button or Alt+Left (Windows/web) returns to
   the view and day it came from; choosing a view in the menu ends that.
@@ -803,8 +806,12 @@ running entries as stopped (Toggl stops them itself).
   Google Calendar): the "+" in the top bar (Windows/web) or the + button (Android) is the only
   place to create: **Afspraak · Tijdslot · Taak · Timer** (Timer only when Notion is connected and
   a project has time tracking; Taak without a Notion database or ClickUp list says to add one in
-  Settings). A drag on the empty grid (Windows/web) or a tap on a free time (Android) opens the same
-  choice at that time. A click or tap on an hour in the hour column opens it at that hour on the
+  Settings). "+" first asks what to make, in a list with an icon each (Android: the + button's
+  menu, its "Nieuw" sheet; Windows/web: the "Nieuw" panel), then opens that kind's form; on Taken
+  "+" makes a task and on Tijd a timer straight away (Windows/web: the top bar's "+" on those tabs,
+  issue #245, Wim 2026-12-10). A click or drag on the empty grid (Windows/web; a tap on the
+  website on a touch screen) or a tap on a free time (Android) opens the same choice at that time,
+  with the day and time above it. A click or tap on an hour in the hour column opens it at that hour on the
   first day shown; one on a free part of the all-day row (or its label beside it) opens it for
   that whole day, with only Afspraak (an all-day event) and Taak (planned for that day). In
   Kalender, "+" makes the item on the day shown: today when today is in view, else the day the

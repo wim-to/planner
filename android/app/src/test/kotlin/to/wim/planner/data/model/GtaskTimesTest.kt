@@ -345,4 +345,13 @@ class GtaskTimesTest {
         assertEquals(listOf("A@x.be", "b@x.be"), gone.expiredEmails)
         assertEquals(listOf("c@x.be"), GtaskTimes.allExpired(null, listOf("c@x.be")).expiredEmails)
     }
+
+    @Test
+    fun `a time, a day that drops Google's time and unplanning a timed task go through Google Tasks times (issue 244)`() {
+        assertTrue(GtaskTimes.viaTimes("2026-12-06T14:00:00+01:00", null))
+        assertTrue(GtaskTimes.viaTimes("2026-12-06", "14:00"))
+        assertTrue(GtaskTimes.viaTimes(null, "14:00"))
+        assertFalse(GtaskTimes.viaTimes("2026-12-06", null))
+        assertFalse(GtaskTimes.viaTimes(null, null))
+    }
 }

@@ -439,7 +439,6 @@ export default {
 
 
   'new.title': 'New',
-  'new.kind': 'Type',
   'new.create': 'Create',
   'new.createdEvent': 'Event created',
   'new.createdSlot': 'Time slot created',

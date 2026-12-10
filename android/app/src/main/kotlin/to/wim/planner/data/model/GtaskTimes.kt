@@ -88,6 +88,15 @@ object GtaskTimes {
      * Whether Google's sync service (Google Tasks times) can write this task's time: connected, and
      * the task is in its last answer. A repeating task never (the server refuses it).
      */
+    /**
+     * Whether a Google Tasks planning [ps] (null: unplanned) goes to Google through Google Tasks
+     * times rather than the Tasks API: a time, a day that drops Google's time ([gTime]), and taking
+     * away a planning that has a time in Google (issue #244: the Tasks API's empty date alone left
+     * Google's day and time, so the date came back). The same rule as Windows' viaGoogleTimes.
+     */
+    fun viaTimes(ps: String?, gTime: String?): Boolean =
+        if (ps == null) gTime != null else !Dates.isDateOnly(ps) || gTime != null
+
     fun timeWritable(task: Task?, connected: Boolean, index: GttIndex?): Boolean =
         connected && index != null && task != null && task.kind == SourceKind.GTASKS && !task.gOnly && !task.gRecurring && index.byId.containsKey(task.rawId)
 
@@ -279,7 +288,7 @@ object GtaskTimes {
     }
 
     /** [state] after Google took [day] and [time] for [task]: the old time doesn't come back on the next match. */
-    fun written(state: GttState, task: Task, day: String, time: String?, at: Long?): GttState {
+    fun written(state: GttState, task: Task, day: String?, time: String?, at: Long?): GttState {
         val entry = index(state.tasks).byId[task.rawId] ?: return state
         val updated = entry.copy(date = day, time = time, at = at?.let { it / 1000 })
         return state.copy(tasks = state.tasks + (entry.id to updated))

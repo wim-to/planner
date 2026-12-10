@@ -138,6 +138,27 @@ class GtaskTimesRepoTest {
     }
 
     @Test
+    fun `unplanning a task with a time in Google takes its day and time away there (issue 244)`() = runBlocking {
+        val s = Setup({ HttpResponse(200, connected) }, { HttpResponse(200, "{}") })
+        s.repo.loadGtaskTimes(force = true)
+        val timed = service.copy(ps = "2026-12-05T14:00:00+01:00", gTime = "14:00")
+        assertTrue(s.repo.planTask(timed, null, quiet = true))
+        // Through Google Tasks times (the Tasks API's empty date alone left Google's day and time).
+        assertEquals(listOf("""PUT time {"id":"t1","date":null,"time":null,"tz":"Europe/Brussels"}"""), s.calls)
+        assertNull(s.repo.gtaskTimes.value?.tasks?.get("t1")?.date)
+        s.scope.cancel()
+    }
+
+    @Test
+    fun `unplanning a task with only a day in Google clears its date through the Tasks API`() = runBlocking {
+        val s = Setup({ HttpResponse(200, connected) }, { HttpResponse(200, "{}") })
+        s.repo.loadGtaskTimes(force = true)
+        assertTrue(s.repo.planTask(service, null, quiet = true))
+        assertEquals(listOf("""PATCH gtasks {"due":null}"""), s.calls)
+        s.scope.cancel()
+    }
+
+    @Test
     fun `without the option only the day goes to Google, a repeating task is read-only`() = runBlocking {
         // Wim, 2026-12-04: what can't be written to the service is read-only, nothing is kept in Planner.
         val s = Setup({ HttpResponse(200, """{"connected":false}""") }, { HttpResponse(200, "{}") })

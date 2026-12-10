@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { NEW_KINDS, canTrackTime, newEventTransparency, newItemTransparency, plusDay, deadlineHasTime, deadlineValue, initialKind, newTaskStartOnly, offeredKinds, taskFieldDefs, linkPickable, taskTargets, timerLinkable, timerMode } from './newKinds.js';
+import { NEW_KINDS, canTrackTime, newEventTransparency, newItemTransparency, plusDay, deadlineHasTime, deadlineValue, initialKind, plusKind, newTaskStartOnly, offeredKinds, taskFieldDefs, linkPickable, taskTargets, timerLinkable, timerMode } from './newKinds.js';
 
 test('"+" offers Afspraak, Tijdslot, Taak and, with time tracking, Timer', () => {
   assert.deepEqual(NEW_KINDS, ['event', 'slot', 'task', 'timer']);
@@ -8,12 +8,20 @@ test('"+" offers Afspraak, Tijdslot, Taak and, with time tracking, Timer', () =>
   assert.deepEqual(offeredKinds({ canTrack: false }), ['event', 'slot', 'task']);
 });
 
-test('the panel opens with the asked kind when it is offered, else Afspraak', () => {
+test('the panel opens with the asked kind when it is offered, else asks what to make (issue #245)', () => {
   const kinds = offeredKinds({ canTrack: false });
   assert.equal(initialKind('task', kinds), 'task');
-  assert.equal(initialKind('timer', kinds), 'event');
-  assert.equal(initialKind(undefined, kinds), 'event');
+  assert.equal(initialKind('timer', kinds), null);
+  assert.equal(initialKind(undefined, kinds), null);
+  assert.equal(initialKind('slot', offeredKinds({ canTrack: false, allDay: true })), null);
   assert.equal(initialKind('timer', offeredKinds({ canTrack: true })), 'timer');
+});
+
+test('the top bar\'s "+" makes a task on Taken, a timer on Tijd and asks on Kalender, as the phone', () => {
+  assert.equal(plusKind('tasks', false), 'task');
+  assert.equal(plusKind('time', true), 'timer');
+  assert.equal(plusKind('time', false), null);
+  assert.equal(plusKind('calendar', true), null);
 });
 
 test('a timer starts now without a chosen range, and records a chosen range', () => {

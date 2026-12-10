@@ -439,7 +439,6 @@ export default {
 
 
   'new.title': 'Nouveau',
-  'new.kind': 'Type',
   'new.create': 'Créer',
   'new.createdEvent': 'Événement créé',
   'new.createdSlot': 'Créneau créé',

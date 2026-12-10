@@ -1287,7 +1287,7 @@ class PlannerRepository(
                         // times (planAccess ALL), which writes day and time together (also a day that
                         // drops a time), or not at all. A plan left from before goes.
                         val timed = values.ps != null && !Dates.isDateOnly(values.ps)
-                        if (values.ps != null && (timed || task.gTime != null)) {
+                        if (GtaskTimes.viaTimes(values.ps, task.gTime)) {
                             if (!writeGoogleTime(task, values.ps)) {
                                 replaceTask(task)
                                 return false
@@ -2940,11 +2940,11 @@ class PlannerRepository(
 
     /**
      * Writes a Google Tasks task's day and time ([value]: a planning start or deadline; a whole day
-     * for a date) to Google through the Planner server, when Google Tasks times is connected and the
+     * for a date; null takes both away) to Google through the Planner server, when Google Tasks times is connected and the
      * task doesn't repeat. True when Google now holds it; a failure is shown, and nothing is kept in
      * Planner instead (read-only rule, Wim 2026-12-04).
      */
-    private suspend fun writeGoogleTime(task: Task, value: String): Boolean {
+    private suspend fun writeGoogleTime(task: Task, value: String?): Boolean {
         val client = gtaskTimesClient
         val st = _gtaskTimes.value
         if (client == null || !GtaskTimes.timeWritable(task, st?.connected == true, gttIndex)) {
@@ -2952,11 +2952,12 @@ class PlannerRepository(
             return false
         }
         val z = zone()
-        val (day, time) = GtaskTimes.dayAndTime(value, z) ?: return false
+        // No value: Google's day and time both go (unplanned).
+        val (day, time) = if (value == null) null to null else GtaskTimes.dayAndTime(value, z) ?: return false
         return try {
             client.setTime(task.rawId, day, time, z.id, gttIndex?.byId?.get(task.rawId)?.email)
             // What Google holds now, so the next match doesn't put the old time back.
-            _gtaskTimes.value?.let { setGtaskTimes(GtaskTimes.written(it, task, day, time, if (time != null) Dates.parse(value, z) else null)) }
+            _gtaskTimes.value?.let { setGtaskTimes(GtaskTimes.written(it, task, day, time, if (time != null && value != null) Dates.parse(value, z) else null)) }
             true
         } catch (e: GtaskTimesException) {
             _notices.emit(Notice.GoogleTimeFailed(e.kind))

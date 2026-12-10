@@ -27,7 +27,7 @@ import { formatTime } from '../lib/format.js';
 import { extraFieldDefs, extraProperties, initialExtraValues, missingRequired, autoFillRelations, withProperties } from '../lib/extraFields.js';
 import { createCalsyncClient, normalizeCalsync, tokenAction } from '../lib/calsync.js';
 import { createPlacesClient, placesLocale } from '../lib/places.js';
-import { createGtaskTimesClient, deadlineAccess, errorKey as gttErrorKey, googleOnlyTasks, googleTimeWritable, nextTimesState, planAccess, timesIndex, withGoogleTime } from '../lib/gtasktimes.js';
+import { createGtaskTimesClient, deadlineAccess, errorKey as gttErrorKey, googleOnlyTasks, googleTimeWritable, nextTimesState, viaGoogleTimes, planAccess, timesIndex, withGoogleTime } from '../lib/gtasktimes.js';
 import { signInReason } from '../lib/pkce.js';
 import { createUndo, rsvpAttendees } from '../lib/commands.js';
 import { createLeaveGuard, leaveWith } from '../lib/leaveGuard.js';
@@ -1439,7 +1439,7 @@ export const useStore = create((set, get) => {
             // Google's API keeps the day; the time goes to Google through Google Tasks times
             // (planAccess 'all'), or not at all. A plan left from before goes.
             // Google Tasks times writes the day and time together (also a day that drops a time).
-            if (ps && (!isDateOnly(ps) || task.gTime)) {
+            if (viaGoogleTimes(ps, task.gTime)) {
               if (!(await get().writeGoogleTime(task, ps))) {
                 patchTask(task.key, prev);
                 return false;
@@ -2757,14 +2757,15 @@ export const useStore = create((set, get) => {
         toast(t('gtt.timeNotSaved'), 'error');
         return false;
       }
-      const day = isDateOnly(ps) ? ps : ymd(parseAny(ps));
-      const time = isDateOnly(ps) ? null : hm(parseAny(ps));
+      // No ps: Google's day and time both go (unplanned).
+      const day = !ps ? null : isDateOnly(ps) ? ps : ymd(parseAny(ps));
+      const time = !ps || isDateOnly(ps) ? null : hm(parseAny(ps));
       try {
         const entry = gttIndex.byId.get(task.id);
         await api.gtasktimes.setTime(task.id, day, time, Intl.DateTimeFormat().resolvedOptions().timeZone, entry && entry.email);
         // What Google holds now, so the next match doesn't put the old time back.
         if (entry) {
-          Object.assign(entry, { date: day, time, at: time ? Math.round(parseAny(ps).getTime() / 1000) : null });
+          Object.assign(entry, { date: day, time, at: time && ps ? Math.round(parseAny(ps).getTime() / 1000) : null });
           gttIndex = timesIndex(answer.tasks);
         }
         return true;

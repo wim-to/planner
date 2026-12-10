@@ -2207,3 +2207,23 @@ search. Both now use one rule: an event is hidden when its own attendee entry sa
 "own" is the signed-in account (`self`) or, for another account's calendar you see, the attendee
 whose address is that calendar's id. There is no setting to show them again (Google's "Show declined
 events" is not copied); answering Ja or Misschien in Google brings them back.
+
+## 2026-12-10: "+" asks what to make on every platform; a month day opens with a click
+
+Issue #245 (Wim: "Create new is all over the place, can't create a task from the calendar view?")
+and Wim's question whether the PC's month opens a day like the phone. The PC and the website opened
+"+" and a click on a free time straight in the Afspraak form, with Taak hidden in a "Soort" list,
+and only a day's number opened it in Maand. Now they work as the phone: "+" in Kalender and a click
+or drag on a free time first ask what to make (Afspraak, Tijdslot, Taak, Timer, a row with an icon
+each, the day and time above), then open that form; "+" on Taken makes a task and on Tijd a timer
+straight away; a click anywhere on a day in Maand (not on an item) opens it, and a tap on the
+website's grid on a touch screen works as a click. Kept as it is: on the PC a click on an item in
+Maand opens the item (a mouse can hit it; a phone's chips are too small, so a tap there opens the day).
+
+## 2026-12-10: Unplanning a timed Google Tasks task goes through Google Tasks times
+
+Issue #244: taking the planning away from a task did not stick (the date came back). Planner cleared
+a Google Tasks date only through the Tasks API, which leaves a day and time set through Google's own
+sync service; both apps now clear a task with a time in Google through Google Tasks times (the
+worker's `PUT /gtasktimes/time` without a date already does this). A task with only a day still
+clears through the Tasks API.

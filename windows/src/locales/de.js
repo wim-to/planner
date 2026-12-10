@@ -439,7 +439,6 @@ export default {
 
 
   'new.title': 'Neu',
-  'new.kind': 'Art',
   'new.create': 'Erstellen',
   'new.createdEvent': 'Termin erstellt',
   'new.createdSlot': 'Zeitfenster erstellt',
