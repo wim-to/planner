@@ -131,9 +131,9 @@ class MeetingNotesTest {
     }
 
     @Test fun theNotesDatabaseSurvivesTheSettingsRoundTrip() {
-        val doc = json("""{"v":1,"projects":[{"id":"p1","name":"A","color":"#3949AB","sources":[],"notes":{"db":"d","dbTitle":"Verslagen","title":"Naam","date":"Datum","people":null,"acct":"1","extra":5}},{"id":"p2","name":"B","color":"#3949AB","sources":[]}]}""")
+        val doc = json("""{"v":1,"projects":[{"id":"p1","name":"A","color":"#3949AB","sources":[],"notes":{"db":"d","dbTitle":"Verslagen","title":"Naam","date":"Datum","people":null,"acct":"a1234567890","extra":5}},{"id":"p2","name":"B","color":"#3949AB","sources":[]}]}""")
         val s = SettingsCodec.decode(doc)
-        assertEquals(NotesConfig("d", "Verslagen", "Naam", "Datum", null, "1", s.projects[0].notes!!.raw), s.projects[0].notes)
+        assertEquals(NotesConfig("d", "Verslagen", "Naam", "Datum", null, "a1234567890", s.projects[0].notes!!.raw), s.projects[0].notes)
         assertNull(s.projects[1].notes)
         val out = SettingsCodec.encode(s)
         val p1 = out.a("projects")[0] as JsonObject
