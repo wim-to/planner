@@ -274,6 +274,30 @@ check_tap month-day "15 december" --contains
 check_pref month-day-view view day
 back
 check_pref month-back view month
+# Holding a day starts a new item for that whole day (Wim, 2026-12-11): the choice shows "Hele dag".
+# Holding an item does the same; it no longer lifts the item to drag it.
+month_hold() {
+  dump
+  local at
+  at=$($UI find "$OUT/ui.xml" "$@") || return 1
+  adb shell input swipe $at $at 1000
+  sleep 1.5
+}
+if month_hold "15 december" --contains; then
+  check_text month-hold-day "Hele dag"
+  back
+else
+  shot "$FLOW-month-hold-day-missing"
+  result FAIL month-hold-day "not on screen: 15 december" "$FLOW-month-hold-day-missing.png"
+fi
+if month_hold "Overleg 1/12" --contains; then
+  check_text month-hold-item "Hele dag"
+  back
+else
+  shot "$FLOW-month-hold-item-missing"
+  result FAIL month-hold-item "not on screen: Overleg 1/12" "$FLOW-month-hold-item-missing.png"
+fi
+check_pref month-hold-stays view month
 # Pull to refresh in the month refreshes and stays in the month, not a tap that opens a day (2026-12-05).
 adb shell input swipe 540 700 540 1500 400
 sleep 1.5

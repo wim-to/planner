@@ -15,6 +15,9 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.draw.clipToBounds
@@ -62,9 +65,7 @@ import to.wim.planner.data.model.DayLabels
 import to.wim.planner.data.model.ScheduleInput
 import to.wim.planner.ui.Format
 import to.wim.planner.ui.drag.DragController
-import to.wim.planner.ui.drag.DragItem
 import to.wim.planner.ui.drag.DropHit
-import to.wim.planner.ui.drag.dragSource
 import to.wim.planner.ui.components.hexColor
 import java.time.LocalDate
 
@@ -82,7 +83,9 @@ private val MONTH_GAP = 2.dp
  * Month, as Google Calendar's (Wim, 2026-12-05): a rounded tile per day, the weeks filling the
  * whole area, and on each day as many items (events, time slots, planned tasks) as fit, each a chip
  * in its colour; an item on several days is one bar across them. When not all fit, the last line
- * says "+N more". A tap on a day opens it in the day view; holding an item drags it to another day.
+ * says "+N more". A tap on a day opens it in the day view; holding a day (on an item too) starts a
+ * new item for that whole day, as a tap on the all-day row of the time grid (Wim, 2026-12-11). Items
+ * don't move in the month: holding one no longer lifts it (Wim, 2026-12-11).
  * The day line ([DayLine], Wim 2026-12-09) shows as icons beside the number, without the working
  * location (it is on almost every day); no names, so they take no line (Wim, 2026-12-09).
  */
@@ -93,6 +96,7 @@ fun MonthView(
     model: CalendarModel,
     drag: DragController,
     onOpenDay: (LocalDate) -> Unit,
+    onCreateDay: (LocalDate) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val input = ScheduleInput(model.data.calendars, model.data.events, model.data.tasks, model.data.entries)
@@ -107,8 +111,8 @@ fun MonthView(
     }
     // What the chips show: everything not on the day line (its items are icons beside the number).
     val chips = remember(agendas) { agendas.mapValues { (_, items) -> Agenda.unlabelled(items) } }
-    // Drop target: a task dropped on a day is planned on it for the whole day; an event dragged
-    // from a day moves to the same time on that day.
+    // Drop target: a task dragged from the task list and dropped on a day is planned on it for the
+    // whole day.
     val weeksArea = remember { arrayOfNulls<LayoutCoordinates>(1) }
     val weeks = shown.chunked(7)
     DisposableEffect(drag, shown) {
@@ -121,6 +125,8 @@ fun MonthView(
     }
     val hovered = (drag.hit as? DropHit.AllDay)?.day
     val open by rememberUpdatedState(onOpenDay)
+    val create by rememberUpdatedState(onCreateDay)
+    val haptic = LocalHapticFeedback.current
     Column(modifier.padding(horizontal = 4.dp)) {
         Row(Modifier.fillMaxWidth()) {
             shown.take(7).forEach { d ->
@@ -134,7 +140,7 @@ fun MonthView(
         val primary = MaterialTheme.colorScheme.primary
         // One measurement for the month (one BoxWithConstraints rather than one per day, which is
         // costly to compose): how many item lines fit under a day number. A tap anywhere opens the
-        // day under it; holding an item lifts it instead.
+        // day under it; holding a day starts a new item on it.
         BoxWithConstraints(
             Modifier.fillMaxWidth().weight(1f).padding(bottom = 4.dp)
                 .onGloballyPositioned { weeksArea[0] = it }
@@ -142,7 +148,15 @@ fun MonthView(
                 // finger that moved is a pull, not a tap that opens a day.
                 .scrollable(rememberScrollableState { 0f }, Orientation.Vertical)
                 .pointerInput(shown) {
-                    detectTapGestures { p -> MonthGrid.dayAt(shown, p.x, p.y, size.width.toFloat(), size.height.toFloat())?.let(open) }
+                    detectTapGestures(
+                        onLongPress = { p ->
+                            MonthGrid.dayAt(shown, p.x, p.y, size.width.toFloat(), size.height.toFloat())?.let {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                create(it)
+                            }
+                        },
+                        onTap = { p -> MonthGrid.dayAt(shown, p.x, p.y, size.width.toFloat(), size.height.toFloat())?.let(open) },
+                    )
                 },
         ) {
             val fit = MonthGrid.linesThatFit(maxHeight, weeks.size)
@@ -158,14 +172,14 @@ fun MonthView(
                                 DayTile(
                                     d, inMonth = d.month == month.month, isToday = d == today, past = d < today, hovered = d == hovered, labels = labels, rank = model.labelRank,
                                     onOpenEvent = { open(d) },
-                                    dragging = drag.dragging, primary = primary, onOpen = { open(d) },
+                                    dragging = drag.dragging, primary = primary, onOpen = { open(d) }, onCreate = { create(d) },
                                     modifier = Modifier.weight(1f).fillMaxSize(),
                                 )
                             }
                         }
                         layout.bars.forEach { bar ->
                             MonthChip(
-                                bar.item, model, drag,
+                                bar.item, model,
                                 Modifier.offset(x = colW * bar.first + MONTH_GAP + 1.dp, y = MONTH_GAP + MONTH_HEAD + MONTH_LINE * bar.line)
                                     .width(colW * (bar.last - bar.first + 1) - MONTH_GAP * 2 - 2.dp),
                             )
@@ -204,8 +218,10 @@ private fun DayTile(
     dragging: Boolean,
     primary: Color,
     onOpen: () -> Unit,
+    onCreate: () -> Unit,
     modifier: Modifier,
 ) {
+    val newLabel = stringResource(R.string.action_new)
     val shape = RoundedCornerShape(12.dp)
     val label = Format.dayLong(d)
     Column(
@@ -219,10 +235,11 @@ private fun DayTile(
                     else -> Modifier
                 },
             )
-            // The grid's own tap opens the day; this is for screen readers.
+            // The grid's own tap and hold open the day and start a new item; this is for screen readers.
             .semantics {
                 contentDescription = label
                 onClick { onOpen(); true }
+                onLongClick(newLabel) { onCreate(); true }
             }
             .padding(top = 4.dp),
     ) {
@@ -254,7 +271,7 @@ private fun DayTile(
  * slot with the slot icon in front and a task with a check icon (Wim, 2026-12-09).
  */
 @Composable
-private fun MonthChip(a: AgendaItem, model: CalendarModel, drag: DragController, modifier: Modifier) {
+private fun MonthChip(a: AgendaItem, model: CalendarModel, modifier: Modifier) {
     val color = hexColor(a.color)
     // A past event fades as in the other views (issue #229; Wim, 2026-12-09); an open task never does.
     val past = a.end <= model.now && a.task == null
@@ -263,7 +280,6 @@ private fun MonthChip(a: AgendaItem, model: CalendarModel, drag: DragController,
     Row(
         modifier.height(MONTH_CHIP).clip(RoundedCornerShape(4.dp))
             .background(fill)
-            .dragSource(drag) { a.event?.let { DragItem.EventItem(it) } ?: a.task?.let { DragItem.TaskItem(it, null) } }
             .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

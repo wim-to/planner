@@ -498,9 +498,15 @@ running entries as stopped (Toggl stops them itself).
   a sixth week that holds no day of the month, and has no list of the chosen day under the month
   any more.
 - **Month view drag and drop** (Wim, 2026-11-29): a task dropped on a day is planned on it for the
-  whole day. While something is dragged, every day gets a thin primary outline, and the day under
-  the finger a thick one with a light fill. On Android an event or task can be dragged from its
-  chip onto another day: an event keeps its time, a task becomes planned for the whole day.
+  whole day (a task dragged in from the task list). While something is dragged, every day gets a
+  thin primary outline, and the day under the finger a thick one with a light fill. Items in the
+  month itself don't move (Wim, 2026-12-11, every platform): holding or dragging a chip does nothing
+  to it; to move an item, open it or use Dag, 3 dagen or Week.
+- **Hold a day to make something** (Wim, 2026-12-11, every platform): holding a day in the month
+  (half a second, on an empty spot or on an item; a finger, pen or mouse) starts a new item for that
+  whole day, as a tap on the all-day row: the choice of what to make (Afspraak or Taak for a whole
+  day) with the day above, then that form. Android gives a short vibration; screen readers get it
+  as the day's long-press action ("New").
 - **A tapped day** (Wim, 2026-12-05, every platform, as Google Calendar): a day tapped or clicked in
   the week, 3-day or month view (its date, or anywhere on the day in the month that is not an
   item: Windows/web too since 2026-12-10, Wim) opens in Dag or Planning,
