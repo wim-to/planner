@@ -860,6 +860,8 @@ set_zone Europe/Brussels
 FLOW=unplan
 demo_start "anchor=$ANCHOR\nview=week\ntheme=light\nlang=nl\n"
 check_tap tasks Taken --last
+# The list first: until it has loaded, the only "Offerte uitwerken" is the running timer's bar.
+check_text unplan-list "Klant Delta"
 check_tap unplan-open "Offerte uitwerken"
 check_text unplan-planned "10:00"
 check_tap unplan-picker "10:00–11:00" --contains
