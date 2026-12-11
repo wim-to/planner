@@ -28,4 +28,12 @@ class FabPlacementTest {
         assertEquals(16 + 56 + 8, FabPlacement.snackbarLift(fabVisible = true, fabAbove = 16))
         assertEquals(0, FabPlacement.snackbarLift(fabVisible = false, fabAbove = 16))
     }
+
+    @Test
+    fun `over the Taken sheet a snackbar sits just above plus, not twice the peek higher (issue 255)`() {
+        // "+" 16dp above the sheet's 128dp peek: lifted 208dp from the bottom, 80dp from the sheet's top edge.
+        val lift = FabPlacement.snackbarLift(fabVisible = true, fabAbove = 128 + 16)
+        assertEquals(16 + 56 + 8, FabPlacement.overSheet(lift, peek = 128))
+        assertEquals(0, FabPlacement.overSheet(0, peek = 128))
+    }
 }

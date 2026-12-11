@@ -3,7 +3,6 @@
 // project filter and the task form of "+". The list is also the drop target to unplan a task.
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-    Add20Regular,
     CalendarCheckmark16Regular,
     Circle20Regular,
     Dismiss12Regular,
@@ -532,7 +531,7 @@ export function TaskList({ board = false }) {
 }
 
 /** Taken's buttons: new task (only on the Taken tab; the Kalender sidebar has none) and the filter. */
-export function TaskActions({ add = false }) {
+export function TaskActions() {
     const t = useT();
     const openPanel = useStore((s) => s.openPanel);
     const projects = useStore((s) => s.settings.projects);
@@ -546,14 +545,6 @@ export function TaskActions({ add = false }) {
     const title = t("filter.tasks");
     return (
         <>
-            {add && (
-                <IconButton
-                    label={t("task.new")}
-                    onClick={() => openPanel({ type: "new", kind: "task" })}
-                >
-                    <Add20Regular />
-                </IconButton>
-            )}
             <IconButton
                 label={active ? t("filter.activeLabel", { title }) : title}
                 className={`icon-btn${active ? " has-dot" : ""}`}
@@ -592,7 +583,8 @@ export function TasksBoard() {
                 <h2>{t("main.tasks")}</h2>
                 <TaskScope />
                 <span className="grow bar-gap" />
-                <TaskActions add />
+                {/* No "+" of its own: the top bar's "+" opens Nieuw on Taak here (Wim, 2026-12-11). */}
+                <TaskActions />
             </div>
             <div className="board-body">
                 <SourceErrors />

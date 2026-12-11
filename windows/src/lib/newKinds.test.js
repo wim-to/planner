@@ -8,16 +8,16 @@ test('"+" offers Afspraak, Tijdslot, Taak and, with time tracking, Timer', () =>
   assert.deepEqual(offeredKinds({ canTrack: false }), ['event', 'slot', 'task']);
 });
 
-test('the panel opens with the asked kind when it is offered, else asks what to make (issue #245)', () => {
+test('the panel opens on the asked kind\'s tab when it is offered, else on Afspraak', () => {
   const kinds = offeredKinds({ canTrack: false });
   assert.equal(initialKind('task', kinds), 'task');
-  assert.equal(initialKind('timer', kinds), null);
-  assert.equal(initialKind(undefined, kinds), null);
-  assert.equal(initialKind('slot', offeredKinds({ canTrack: false, allDay: true })), null);
+  assert.equal(initialKind('timer', kinds), 'event');
+  assert.equal(initialKind(undefined, kinds), 'event');
+  assert.equal(initialKind('slot', offeredKinds({ canTrack: false, allDay: true })), 'event');
   assert.equal(initialKind('timer', offeredKinds({ canTrack: true })), 'timer');
 });
 
-test('the top bar\'s "+" makes a task on Taken, a timer on Tijd and asks on Kalender, as the phone', () => {
+test('the top bar\'s "+" opens on Taak on Taken, Timer on Tijd and Afspraak on Kalender', () => {
   assert.equal(plusKind('tasks', false), 'task');
   assert.equal(plusKind('time', true), 'timer');
   assert.equal(plusKind('time', false), null);
