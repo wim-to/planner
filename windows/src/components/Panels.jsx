@@ -2317,13 +2317,8 @@ function TimePanel({ id, onClose }) {
                             <IconButton
                                 label={t("timer.restart")}
                                 disabled={busy}
-                                onClick={() =>
-                                    run(
-                                        async () =>
-                                            (await restartEntry(entry)) &&
-                                            onClose(),
-                                    )
-                                }
+                                // The new timer's own panel replaces this one (startedPanel).
+                                onClick={() => run(() => restartEntry(entry))}
                             >
                                 <Play16Filled />
                             </IconButton>

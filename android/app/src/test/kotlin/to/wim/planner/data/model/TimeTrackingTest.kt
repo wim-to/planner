@@ -491,4 +491,12 @@ class TimeTrackingTest {
         assertFalse(TimeTracking.sameTimer(run, "p", null, null))
         assertFalse(TimeTracking.sameTimer(run, "p", "t1", 5L))
     }
+
+    @Test
+    fun `a started timer opens its own screen, a saved past time does not`() {
+        val running = TimeEntry("1", "p", "Mail", at("09:00"), null)
+        assertEquals(running, TimeTracking.openAfterStart(running))
+        assertEquals(null, TimeTracking.openAfterStart(TimeEntry("2", "p", "", at("09:00"), at("10:00"))))
+        assertEquals(null, TimeTracking.openAfterStart(null))
+    }
 }
