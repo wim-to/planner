@@ -2310,7 +2310,6 @@ middle of the month. The Taken sheet's scaffold already puts toasts on the sheet
 lift that keeps them above "+" counted the sheet's peek a second time. Now only the part above the
 peek is added, so the toast sits just above "+".
 
-
 ## 2026-12-11: Completed tasks leave their time slot in the calendar, but stay in the slot
 
 Wim: a completed task no longer belongs in a time slot in the calendar views, but it may stay in the
@@ -2321,3 +2320,13 @@ not among the loaded open tasks counts as completed and shows with the title the
 it. Before, the PC and website drew such a task as "Onbekende taak" and the phone dropped it from the
 description at the next save of the slot. A task whose source failed to load also shows as completed
 in the panel until it loads again; it is never removed from the slot.
+
+## 2026-12-11: A timer that starts opens its own panel
+
+Wim: "Bij het starten van een timer altijd het paneel daarvoor openen". ▶ on a task, on a Recent
+entry or a Tijd card started a timer without showing anything but the timer chip, and the new-timer
+form just closed. Now every start, on the phone, the PC and the website, Notion and Toggl alike,
+opens the running timer's own panel (the phone's entry screen), where the description, task and
+fields are filled in while it runs. The timer still starts at the click: opening the new-timer form
+first would have added a step to every ▶ and moved the start time.
+
