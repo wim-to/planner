@@ -859,12 +859,15 @@ set_zone Europe/Brussels
 # turns back into an event) and the flows before this one need it where the demo put it.
 FLOW=unplan
 demo_start "anchor=$ANCHOR\nview=week\ntheme=light\nlang=nl\n"
-check_tap tasks Taken --last
-# All tasks, also the planned ones (a flow before may have left "Niet ingepland" on).
-check_tap unplan-all Alle
-# The list first: until it has loaded, the only "Offerte uitwerken" is the running timer's bar.
-check_text unplan-list "Klant Delta"
-check_tap unplan-open "Offerte uitwerken"
+# Opened through the search: the task lists depend on the day and on filters earlier flows left on.
+unplan_find() {
+  check_tap calendar Kalender --last
+  check_tap $1-search Zoeken
+  adb shell input text Offerte
+  sleep 2
+  check_tap $1 "Offerte uitwerken"
+}
+unplan_find unplan-open
 check_text unplan-planned "10:00"
 check_tap unplan-picker "10:00–11:00" --contains
 check_tap unplan-clear Verwijderen
@@ -872,7 +875,11 @@ check_text unplan-cleared "Niet ingepland"
 check_tap unplan-save Opslaan
 check_text unplan-toast "staat terug in Taken"
 sleep 3
-check_tap unplan-reopen "Offerte uitwerken"
+# Out of the search again (keyboard, then the search), as in the "more" flow.
+back
+back
+front
+unplan_find unplan-reopen
 check_text unplan-stays "Niet ingepland"
 back
 
