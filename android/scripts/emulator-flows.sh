@@ -342,6 +342,21 @@ check_text task-details Status
 check_text task-save Opslaan
 check_text task-delete Verwijderen
 back
+# Taking the planning away from a Notion task works (issue #244): Planning, Verwijderen, Opslaan
+# shows "staat terug in Taken". Ongedaan maken then puts it back in its slot, which the flows after
+# this one need.
+check_tap unplan-open "Offerte uitwerken"
+check_text unplan-planned "10:00"
+check_tap unplan-picker "10:00–11:00" --contains
+check_tap unplan-clear Verwijderen
+check_text unplan-cleared "Niet ingepland"
+check_tap unplan-save Opslaan
+check_text unplan-toast "staat terug in Taken"
+check_tap unplan-undo "Ongedaan maken"
+sleep 3
+check_tap unplan-reopen "Offerte uitwerken"
+check_text unplan-back "10:00"
+back
 check_tap time Tijd --last
 check_text time-running "Offerte uitwerken"
 # A time entry shows the task it is linked to (Wim, 2026-12-05), and a tap opens that task.
@@ -852,36 +867,6 @@ check_text brussels-26-december "Tweede kerstdag" 20
 set_zone Asia/Tokyo
 check_gone tokyo-26-december-open Kerstmis
 set_zone Europe/Brussels
-
-# ------------------------------------------------------------------ unplan
-# Taking the planning away from a Notion task sticks (issue #244): Planning, Verwijderen, Opslaan,
-# then the task opens again without a planning. Near the end: the task stays unplanned (its slot
-# turns back into an event) and the flows before this one need it where the demo put it.
-FLOW=unplan
-demo_start "anchor=$ANCHOR\nview=week\ntheme=light\nlang=nl\n"
-# Opened through the search: the task lists depend on the day and on filters earlier flows left on.
-unplan_find() {
-  check_tap calendar Kalender --last
-  check_tap $1-search Zoeken
-  adb shell input text Offerte
-  sleep 2
-  check_tap $1 "Offerte uitwerken"
-}
-unplan_find unplan-open
-check_text unplan-planned "10:00"
-check_tap unplan-picker "10:00–11:00" --contains
-check_tap unplan-clear Verwijderen
-check_text unplan-cleared "Niet ingepland"
-check_tap unplan-save Opslaan
-check_text unplan-toast "staat terug in Taken"
-sleep 3
-# Out of the search again (keyboard, then the search), as in the "more" flow.
-back
-back
-front
-unplan_find unplan-reopen
-check_text unplan-stays "Niet ingepland"
-back
 
 # ------------------------------------------------------------------ dark theme and empty data
 FLOW=dark
