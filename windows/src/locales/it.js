@@ -236,7 +236,6 @@ export default {
   'task.deadline': 'Scadenza',
   'task.deadlineTime': 'Ora',
   'task.planned': 'pianificata',
-  'task.new': 'Aggiungi attività',
   'task.untitled': '(senza titolo)',
   'task.title': 'Titolo',
   'task.project': 'Progetto',
@@ -463,6 +462,7 @@ export default {
 
 
   'new.title': 'Nuovo',
+  'new.kind': 'Tipo',
   'new.create': 'Crea',
   'new.createdEvent': 'Evento creato',
   'new.createdSlot': 'Fascia oraria creata',

@@ -236,7 +236,6 @@ export default {
   'task.deadline': 'Fälligkeit',
   'task.deadlineTime': 'Uhrzeit',
   'task.planned': 'eingeplant',
-  'task.new': 'Aufgabe hinzufügen',
   'task.untitled': '(kein Titel)',
   'task.title': 'Titel',
   'task.project': 'Projekt',
@@ -463,6 +462,7 @@ export default {
 
 
   'new.title': 'Neu',
+  'new.kind': 'Art',
   'new.create': 'Erstellen',
   'new.createdEvent': 'Termin erstellt',
   'new.createdSlot': 'Zeitfenster erstellt',

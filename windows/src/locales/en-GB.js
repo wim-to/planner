@@ -236,7 +236,6 @@ export default {
   'task.deadline': 'Deadline',
   'task.deadlineTime': 'Time',
   'task.planned': 'planned',
-  'task.new': 'Add task',
   'task.untitled': '(no title)',
   'task.title': 'Title',
   'task.project': 'Project',
@@ -463,6 +462,7 @@ export default {
 
 
   'new.title': 'New',
+  'new.kind': 'Type',
   'new.create': 'Create',
   'new.createdEvent': 'Event created',
   'new.createdSlot': 'Time slot created',
