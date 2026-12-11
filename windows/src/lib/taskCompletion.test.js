@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canComplete, clickUpDone, notionDone } from './taskCompletion.js';
+import { canComplete, clickUpDone, notionDone, pickDone } from './taskCompletion.js';
 
 const schema = {
   props: [
@@ -26,6 +26,38 @@ test('Notion ticks off with the first status of the Complete group', () => {
   assert.equal(notionDone(schema), 'Klaar');
   assert.equal(notionDone({ props: [] }), null);
   assert.equal(notionDone(null), null);
+});
+
+test('Notion ticks off with the done status even when "On hold" comes first in the Complete group', () => {
+  const held = {
+    props: [
+      {
+        name: 'Status',
+        type: 'status',
+        options: [
+          { id: 'a', name: 'Niet gestart', color: 'default' },
+          { id: 'b', name: 'In uitvoering', color: 'blue' },
+          { id: 'c', name: 'On hold', color: 'gray' },
+          { id: 'd', name: 'Gereed', color: 'green' },
+        ],
+        groups: [
+          { name: 'To-do', optionIds: ['a'] },
+          { name: 'In progress', optionIds: ['b'] },
+          { name: 'Complete', optionIds: ['c', 'd'] },
+        ],
+      },
+    ],
+  };
+  assert.equal(notionDone(held), 'Gereed');
+});
+
+test('the done status: a done name, else green, else the first that is not on hold or cancelled', () => {
+  assert.equal(pickDone([{ name: 'Geannuleerd' }, { name: 'Done' }]), 'Done');
+  assert.equal(pickDone([{ name: 'Archived', color: 'gray' }, { name: 'Shipped', color: 'green' }]), 'Shipped');
+  assert.equal(pickDone([{ name: 'Cancelled' }, { name: 'Paused' }, { name: 'Shipped' }]), 'Shipped');
+  assert.equal(pickDone([{ name: 'On hold' }, { name: 'Wacht' }]), 'On hold');
+  assert.equal(pickDone([{ name: 'Erledigt' }]), 'Erledigt');
+  assert.equal(pickDone([]), null);
 });
 
 test('ClickUp ticks off with the done status, else the closed one', () => {

@@ -2354,3 +2354,13 @@ whole day). For parity the PC and the website do the same: holding the mouse but
 half a second on a day starts it (`lib/longPress.js`), and a task chip in Maand no longer drags.
 Kept: a task dragged from the task list can still be dropped on a day in the month, and a click or
 tap on a day still opens it.
+
+## 2026-12-11: Ticking off a Notion task picks the done status, not the first in Complete
+
+Wim's "Mark as done" set Notion tasks to "On hold": his task databases put "On hold" before "Gereed"
+in the Complete group, and Planner took the first option of that group. Notion lets a Complete group
+hold any statuses in any order, so Planner now picks the one whose name says done (several
+languages), else a green one, else the first that isn't on hold, cancelled, archived or the like
+(`pickDone` in Windows' `lib/taskCompletion.js` and Android's `TaskCompletion`). Which options count
+as complete (filters, done tasks) doesn't change. Phone, watch, notifications, PC and website all
+go through these two functions; the MCP server doesn't tick tasks off.
