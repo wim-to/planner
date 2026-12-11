@@ -79,6 +79,8 @@ object RemoteTimer {
                     taskIds = event.taskIds,
                     opdrachtIds = event.opdrachtIds,
                     url = existing?.url,
+                    // The push carries no extra fields: the ones read from Notion stay.
+                    extraValues = existing?.extraValues.orEmpty(),
                 )
                 if (existing == entry) return null
                 entries.filter { it.id != event.entryId }

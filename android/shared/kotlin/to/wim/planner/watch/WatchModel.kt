@@ -186,8 +186,6 @@ data class WatchTimer(
     val start: Long,
     /** The linked task's planned length, for the ring; null: no ring. */
     val plannedMs: Long? = null,
-    /** Stopping needs Planner on the phone (a required field is still empty). */
-    val stopOnPhone: Boolean = false,
 )
 
 @Serializable

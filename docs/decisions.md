@@ -1768,7 +1768,10 @@ project; it is not on the Play Store and is installed from the release with adb 
   Unknown fields are ignored, so an older watch keeps working with a newer phone.
 - **Ticking off a task on the watch asks first**, as on every other device (Wim, 2026-12-06).
   Starting a timer while one runs asks "Timer wisselen?". A timer that needs a field filled in
-  (a required description, an opdracht) answers "Rond af op je telefoon".
+  (a required description, an opdracht) answers "Rond af op je telefoon". The phone decides
+  that with what Notion holds at that moment, never with what the watch was last told (2026-12-11:
+  a timer started on the PC with every field filled in could not be stopped on the watch, because
+  the phone only knew the timer from its push message, which carries no extra fields).
 - **Versions:** worked out once in the root `build.gradle.kts`, so the phone and the watch app of a
   release have the same version; the release adds `Planner-Watch-x.y.z.apk` and its mapping file.
 - **New dependencies:** `com.google.android.gms:play-services-wearable` (the Data Layer, in both

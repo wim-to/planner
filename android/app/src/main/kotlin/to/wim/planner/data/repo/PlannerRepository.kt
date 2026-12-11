@@ -2389,6 +2389,26 @@ class PlannerRepository(
         return changed
     }
 
+    /**
+     * Reads the running entry [entryId] again from Notion and keeps what it says, so its extra fields
+     * are known also when the timer was started or filled in on another device (a timer push carries
+     * no extra fields). Returns the entry as it is now, or the entry already known when Notion can't
+     * be read or no longer calls it running (the next refresh handles a stop elsewhere); null when
+     * no such timer runs here.
+     */
+    suspend fun reloadEntry(entryId: String): TimeEntry? {
+        val known = _state.value.data.entries.firstOrNull { it.id == entryId && it.running } ?: return null
+        if (demo != null || known.readOnly) return known
+        val cfg = _settings.value.project(known.projectId)?.time ?: return known
+        val fresh = try {
+            TimeTracking.parseEntry(notionOf(cfg).page(entryId), cfg, known.projectId, zone())
+        } catch (e: Exception) {
+            null
+        }?.takeIf { it.running } ?: return known
+        replaceEntries { list -> list.map { if (it.id == entryId && it.running) fresh.copy(id = it.id, url = fresh.url ?: it.url) else it } }
+        return _state.value.data.entries.firstOrNull { it.id == entryId && it.running }
+    }
+
     /** Changes the entries; the same change reaches the copy of an entry in "Recent". */
     private fun replaceEntries(transform: (List<TimeEntry>) -> List<TimeEntry>) {
         _state.update { st ->

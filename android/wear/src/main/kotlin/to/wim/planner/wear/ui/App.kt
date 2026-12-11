@@ -84,14 +84,13 @@ class Phone(private val scope: CoroutineScope, private val context: Context) {
     var stopping by mutableStateOf<String?>(null)
 
     /**
-     * Asks first: from the timer screen (also opened from the Live Update) and from the tile's Stop.
-     * [onPhone]: a required description or field is empty, so the phone can't stop it and only
-     * answers "Rond af op je telefoon" (and turns its own Stop into "open the app"): nothing to confirm.
+     * Asks first: from the timer screen (also opened from the Live Update's Stop) and from the
+     * tile's Stop. The phone then decides with what Notion holds now: when a required field is still
+     * empty it answers "Rond af op je telefoon".
      */
-    fun stop(entryId: String, onPhone: Boolean = false) {
+    fun stop(entryId: String) {
         if (busy) return
-        if (onPhone) send(WatchAction(WatchStore.newId(), WatchAction.STOP, target = entryId), R.string.done_stopped)
-        else stopping = entryId
+        stopping = entryId
     }
 
     fun confirmStop() {
@@ -184,7 +183,7 @@ fun PlannerWearApp(request: MutableState<MainActivity.Opened?>, notifications: N
             val action = opened.action
             val snap = WatchStore.snapshot.value
             when {
-                action == MainActivity.ACTION_STOP -> snap?.running?.let { phone.stop(it.entryId, it.stopOnPhone) }
+                action == MainActivity.ACTION_STOP -> snap?.running?.let { phone.stop(it.entryId) }
                 action != null && action.startsWith("start:") -> {
                     val parts = action.split(":", limit = 3)
                     if (parts.size == 3) {

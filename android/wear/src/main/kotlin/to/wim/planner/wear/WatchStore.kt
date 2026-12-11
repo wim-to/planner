@@ -10,6 +10,9 @@ import java.io.File
 import java.util.UUID
 import kotlin.coroutines.resume
 import kotlinx.coroutines.CancellableContinuation
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -90,13 +93,19 @@ object WatchStore {
                 .getCapability(WatchCodec.PHONE_CAPABILITY, CapabilityClient.FILTER_REACHABLE).await()
                 .nodes.let { nodes -> nodes.firstOrNull { it.isNearby } ?: nodes.firstOrNull() }
         }.getOrNull() ?: return WatchResult(action.id, false, UNREACHABLE)
-        val sent = runCatching {
-            Wearable.getMessageClient(context).sendMessage(node.id, WatchCodec.ACTION_PATH, WatchCodec.encode(action)).await()
-        }.isSuccess
-        if (!sent) return WatchResult(action.id, false, UNREACHABLE)
-        if (action.type == WatchAction.REFRESH) return WatchResult(action.id, true)
-        return withTimeoutOrNull(waitMs) { answers.filter { it.id == action.id }.first() }
-            ?: WatchResult(action.id, false, UNREACHABLE)
+        return coroutineScope {
+            // Listen before sending: a quick answer ("Rond af op je telefoon") can come before
+            // sendMessage reports back, and an answer nobody listens for is lost.
+            val answer = async(start = CoroutineStart.UNDISPATCHED) { answers.filter { it.id == action.id }.first() }
+            val sent = runCatching {
+                Wearable.getMessageClient(context).sendMessage(node.id, WatchCodec.ACTION_PATH, WatchCodec.encode(action)).await()
+            }.isSuccess
+            if (!sent || action.type == WatchAction.REFRESH) {
+                answer.cancel()
+                return@coroutineScope WatchResult(action.id, sent, if (sent) null else UNREACHABLE)
+            }
+            withTimeoutOrNull(waitMs) { answer.await() } ?: WatchResult(action.id, false, UNREACHABLE).also { answer.cancel() }
+        }
     }
 
     fun newId(): String = UUID.randomUUID().toString()

@@ -67,8 +67,9 @@ object Surfaces {
             NotificationChannel(CHANNEL, context.getString(R.string.channel_timer), NotificationManager.IMPORTANCE_LOW),
         )
         val open = open(app, MainActivity.SCREEN_TIMER)
-        // As the tile: Stop opens the timer and asks first; a timer that can only stop on the phone opens the timer.
-        val stop = Surfaces.open(app, MainActivity.SCREEN_TIMER, if (running.stopOnPhone) null else MainActivity.ACTION_STOP, code = 1)
+        // As the tile: Stop opens the timer and asks first. The phone checks the fields with Notion,
+        // so this never trusts what the watch was last told about them.
+        val stop = Surfaces.open(app, MainActivity.SCREEN_TIMER, MainActivity.ACTION_STOP, code = 1)
         val title = WatchView.timerTitle(running.project, running.title, context.getString(R.string.timer))
         // The project as the title, the task under it and when it started, so nothing is cut off.
         val (heading, task) = WatchView.timerLines(running.project, running.title, context.getString(R.string.timer))

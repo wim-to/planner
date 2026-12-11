@@ -101,4 +101,13 @@ class RemoteTimerTest {
         assertTrue(next.single().end == now)
         assertNull(RemoteTimer.apply(listOf(shown), RemoteTimerEvent.Stopped(compact0), known, now))
     }
+
+    @Test
+    fun `a push about a known timer keeps its extra fields, which the push doesn't carry`() {
+        val known = running(compact1, 0L, "Meeting").copy(extraValues = mapOf("Gekoppeld project" to "abc"))
+        val event = RemoteTimer.parse(active(description = "Meeting, renamed"))!!
+        val out = RemoteTimer.apply(listOf(known), event, this.known, now)!!
+        assertEquals("Meeting, renamed", out.single().description)
+        assertEquals(mapOf("Gekoppeld project" to "abc"), out.single().extraValues)
+    }
 }

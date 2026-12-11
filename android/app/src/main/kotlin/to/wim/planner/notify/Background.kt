@@ -135,13 +135,20 @@ object Background {
     suspend fun stopTimer(app: PlannerApp, entryId: String): Stop {
         app.ensureStarted()
         val repo = app.repository
-        val entry = repo.state.value.data.entries.firstOrNull { it.id == entryId && it.running }
-        if (entry == null) {
+        val known = repo.state.value.data.entries.firstOrNull { it.id == entryId && it.running }
+        if (known == null) {
             Notifications.hideTimer(app)
             return Stop.GONE
         }
         val settings = repo.settings.value
-        val cfg = settings.project(entry.projectId)?.time
+        val cfg = settings.project(known.projectId)?.time
+        // What this phone knows of the fields can be out of date (the timer was started or filled in
+        // on another device): before saying something is missing, Notion is asked what it holds now.
+        val entry = if (TimeTracking.stopNeedsApp(cfg, known) || (cfg?.opdracht != null && known.opdrachtIds.isEmpty())) {
+            repo.reloadEntry(entryId) ?: known
+        } else {
+            known
+        }
         val projectName = settings.project(entry.projectId)?.name
         // The project's colour stays on the notification when stopping needs the app or fails.
         val color = settings.project(entry.projectId)?.color?.let { hexColor(it).toArgb() }

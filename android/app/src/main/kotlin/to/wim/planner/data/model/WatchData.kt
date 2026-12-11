@@ -100,7 +100,6 @@ object WatchData {
                 color = p?.color,
                 start = r.start,
                 plannedMs = planned,
-                stopOnPhone = TimeTracking.stopNeedsApp(p?.time, r),
             )
         }
 

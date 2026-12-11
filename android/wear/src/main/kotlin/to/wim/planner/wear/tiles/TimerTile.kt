@@ -41,7 +41,7 @@ class TimerTile : Material3TileService(defaultColorScheme = tileColors) {
                 },
                 bottomSlot = {
                     textEdgeButton(
-                        onClick = ctx.open("stop", MainActivity.SCREEN_TIMER, if (running.stopOnPhone) null else MainActivity.ACTION_STOP),
+                        onClick = ctx.open("stop", MainActivity.SCREEN_TIMER, MainActivity.ACTION_STOP),
                     ) { text(ctx.getString(R.string.timer_stop).layoutString) }
                 },
             )
