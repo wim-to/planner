@@ -37,6 +37,30 @@ class TaskCompletionTest {
     }
 
     @Test
+    fun `Notion ticks off with the done status even when On hold comes first in the Complete group`() {
+        val held = schema.copy(
+            props = listOf(
+                PropDef(
+                    "Status",
+                    "status",
+                    listOf(SelectOption("Niet gestart", "default", "to_do"), SelectOption("In uitvoering", "blue", "in_progress"), SelectOption("On hold", "gray", "complete"), SelectOption("Gereed", "green", "complete")),
+                ),
+            ),
+        )
+        assertEquals("Gereed", TaskCompletion.notionDone(held))
+    }
+
+    @Test
+    fun `the done status is a done name, else green, else the first that is not on hold or cancelled`() {
+        assertEquals("Done", TaskCompletion.pickDone(listOf(SelectOption("Geannuleerd"), SelectOption("Done"))))
+        assertEquals("Shipped", TaskCompletion.pickDone(listOf(SelectOption("Archived", "gray"), SelectOption("Shipped", "green"))))
+        assertEquals("Shipped", TaskCompletion.pickDone(listOf(SelectOption("Cancelled"), SelectOption("Paused"), SelectOption("Shipped"))))
+        assertEquals("On hold", TaskCompletion.pickDone(listOf(SelectOption("On hold"), SelectOption("Wacht"))))
+        assertEquals("Erledigt", TaskCompletion.pickDone(listOf(SelectOption("Erledigt"))))
+        assertNull(TaskCompletion.pickDone(emptyList()))
+    }
+
+    @Test
     fun `ClickUp ticks off with the done status, else the closed one`() {
         val open = CuStatus("to do", "open")
         assertEquals("complete", TaskCompletion.clickUpDone(listOf(open, CuStatus("complete", "done"), CuStatus("closed", "closed")))?.name)
