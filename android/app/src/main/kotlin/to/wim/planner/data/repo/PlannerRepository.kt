@@ -2250,13 +2250,21 @@ class PlannerRepository(
         return TaskCompletion.can(task, schema)
     }
 
+    /** The statuses to ask for before ticking [task] off: none is set for its Notion database and its Complete group has several ([TaskCompletion.askFor]). */
+    fun completeChoices(task: Task): List<String> {
+        if (task.kind != SourceKind.NOTION) return emptyList()
+        val schema = _state.value.data.schemas[NotionClient.dashless(task.sourceKey.removePrefix("notion:"))]
+        return TaskCompletion.askFor(task, schema, sourceOf(task) as? NotionSource)
+    }
+
     /**
      * Ticks [task] off in its service (the one entry point for the task screen, Taken, the widgets
      * and the watch; the caller asks for confirmation first): Google Tasks completed, Notion the
-     * first status of the Complete group, ClickUp the list's done (else closed) status. The task
-     * leaves the lists at once; "Ongedaan maken" sets the old status back.
+     * status chosen for the database ([status], asked when none was set, is kept as its "Status bij
+     * voltooien"), ClickUp the list's done (else closed) status. The task leaves the lists at once;
+     * "Ongedaan maken" sets the old status back.
      */
-    suspend fun completeTask(task: Task): Boolean {
+    suspend fun completeTask(task: Task, status: String? = null): Boolean {
         if (task.kind == SourceKind.GTASKS) return completeGoogleTask(task)
         if (task.done || task.gOnly) return false
         if (demo != null) {
@@ -2269,8 +2277,11 @@ class PlannerRepository(
             when (task.kind) {
                 SourceKind.NOTION -> {
                     val schema = schemaFor(task)
-                    val done = TaskCompletion.notionDone(schema)
+                    val source = sourceOf(task) as? NotionSource
+                    val done = TaskCompletion.notionDone(schema, status ?: source?.doneStatus)
                     if (schema == null || done == null || !TaskCompletion.can(task, schema)) return false
+                    // The status asked for becomes the database's choice, on every device.
+                    if (status != null && source != null && source.doneStatus != done) rememberDoneStatus(task, done)
                     val (fwd, back) = TaskCompletion.notionProps(schema, task, done)
                     val opt = schema.statusOptions.firstOrNull { it.name == done }
                     val updated = task.copy(status = done, statusGroup = "complete", statusColor = opt?.color ?: task.statusColor)
@@ -2295,6 +2306,15 @@ class PlannerRepository(
             false
         } finally {
             writes--
+        }
+    }
+
+    /** Keeps [done] as the "Status bij voltooien" of [task]'s Notion source (synced settings). */
+    private fun rememberDoneStatus(task: Task, done: String) {
+        updateSettings { st ->
+            st.copy(projects = st.projects.map { p ->
+                if (p.id != task.projectId) p else p.copy(sources = p.sources.map { src -> if (src is NotionSource && src.key == task.sourceKey) src.copy(doneStatus = done) else src })
+            })
         }
     }
 

@@ -806,4 +806,8 @@
         <item quantity="many">%1$d semanas antes a las %2$s</item>
         <item quantity="other">%1$d semanas antes a las %2$s</item>
     </plurals>
+    <string name="source_done_status">Estado al completar</string>
+    <string name="source_done_status_pick">Elige un estado</string>
+    <string name="task_complete_pick">¿Qué estado recibe una tarea completada en esta base de datos? Planner recuerda tu elección.</string>
+    <string name="notify_complete_in_app">Abre la tarea para elegir qué estado recibe una tarea completada.</string>
 </resources>

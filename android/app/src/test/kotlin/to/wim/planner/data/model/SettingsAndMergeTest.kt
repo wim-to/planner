@@ -84,11 +84,11 @@ class SettingsAndMergeTest {
     }
 
     @Test
-    fun `the date choices of sources and assigned to me are read and written back`() {
+    fun `the date choices of sources, assigned to me and the done status are read and written back`() {
         val s = SettingsCodec.decode(
             json(
                 """{"projects":[{"id":"p","name":"P","color":"#3949AB","sources":[
-                  {"type":"notion","db":"d","title":"T","planning":null,"deadline":"Deadline","manual":true,"mine":true,"assignee":"Wie"},
+                  {"type":"notion","db":"d","title":"T","planning":null,"deadline":"Deadline","manual":true,"mine":true,"assignee":"Wie","doneStatus":"Gereed"},
                   {"type":"clickup","level":"list","id":"1","title":"L","dateIs":"planning"},
                   {"type":"gtasks","id":"g","title":"G"},
                   {"type":"gtasks","id":"h","title":"H","dateIs":"odd"}]}]}""",
@@ -99,6 +99,7 @@ class SettingsAndMergeTest {
         assertEquals(true, n.manual)
         assertEquals(true, n.mine)
         assertEquals("Wie", n.assignee)
+        assertEquals("Gereed", n.doneStatus)
         assertNull(n.planning)
         assertEquals(TaskSource.PLANNING, (src[1] as ClickUpSource).dateIs)
         // Google's date is always the planning (Wim, 2026-12-05).
@@ -108,6 +109,7 @@ class SettingsAndMergeTest {
         val outSources = (out.a("projects")[0] as JsonObject).a("sources")
         assertEquals(JsonPrimitive(true), (outSources[0] as JsonObject)["manual"])
         assertEquals(JsonPrimitive("Wie"), (outSources[0] as JsonObject)["assignee"])
+        assertEquals(JsonPrimitive("Gereed"), (outSources[0] as JsonObject)["doneStatus"])
         assertEquals(JsonPrimitive("planning"), (outSources[1] as JsonObject)["dateIs"])
     }
 

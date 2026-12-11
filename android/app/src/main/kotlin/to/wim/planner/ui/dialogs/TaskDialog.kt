@@ -530,8 +530,9 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
         // Completing closes the task screen: the task leaves the lists and "Ongedaan maken" brings it back.
         CompleteTaskDialog(
             task.title,
-            onConfirm = { confirmComplete = false; saving = true; vm.completeTask(task) { ok -> saving = false; if (ok) onDismiss() } },
+            onConfirm = { status -> confirmComplete = false; saving = true; vm.completeTask(task, status) { ok -> saving = false; if (ok) onDismiss() } },
             onDismiss = { confirmComplete = false },
+            choices = remember(task.id) { vm.completeChoices(task) },
         )
     }
     if (confirmDelete) {

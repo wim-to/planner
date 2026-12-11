@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
@@ -55,6 +56,7 @@ import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
@@ -573,16 +575,46 @@ fun FullScreenDialog(
 
 /**
  * "Taak voltooien?": asked before every tick-off (Wim, 2026-12-06), on the task screen, Taken and
- * the widgets alike; [title] is the task's.
+ * the widgets alike; [title] is the task's. With [choices] (a Notion database whose Complete group
+ * has several statuses and none chosen yet) it asks which one, once: the choice is kept for the
+ * database (Wim, 2026-12-11), and Voltooien waits for it.
  */
 @Composable
-fun CompleteTaskDialog(title: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    ConfirmDialog(
-        title = stringResource(R.string.task_complete_title),
-        text = title,
-        confirm = stringResource(R.string.action_complete),
-        onConfirm = onConfirm,
-        onDismiss = onDismiss,
+fun CompleteTaskDialog(title: String, onConfirm: (String?) -> Unit, onDismiss: () -> Unit, choices: List<String> = emptyList()) {
+    if (choices.isEmpty()) {
+        ConfirmDialog(
+            title = stringResource(R.string.task_complete_title),
+            text = title,
+            confirm = stringResource(R.string.action_complete),
+            onConfirm = { onConfirm(null) },
+            onDismiss = onDismiss,
+        )
+        return
+    }
+    var picked by rememberSaveable { mutableStateOf<String?>(null) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.task_complete_title)) },
+        text = {
+            Column(Modifier.selectableGroup()) {
+                Text(title)
+                Spacer(Modifier.height(12.dp))
+                Text(stringResource(R.string.task_complete_pick), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(4.dp))
+                choices.forEach { c ->
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(selected = picked == c, role = Role.RadioButton) { picked = c },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = picked == c, onClick = null)
+                        Spacer(Modifier.width(12.dp))
+                        Text(c)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { picked?.let(onConfirm) }, enabled = picked != null) { Text(stringResource(R.string.action_complete)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     )
 }
 

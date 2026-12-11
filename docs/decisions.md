@@ -2355,12 +2355,13 @@ half a second on a day starts it (`lib/longPress.js`), and a task chip in Maand 
 Kept: a task dragged from the task list can still be dropped on a day in the month, and a click or
 tap on a day still opens it.
 
-## 2026-12-11: Ticking off a Notion task picks the done status, not the first in Complete
+## 2026-12-11: Ticking off a Notion task uses the database's chosen done status
 
 Wim's "Mark as done" set Notion tasks to "On hold": his task databases put "On hold" before "Gereed"
-in the Complete group, and Planner took the first option of that group. Notion lets a Complete group
-hold any statuses in any order, so Planner now picks the one whose name says done (several
-languages), else a green one, else the first that isn't on hold, cancelled, archived or the like
-(`pickDone` in Windows' `lib/taskCompletion.js` and Android's `TaskCompletion`). Which options count
-as complete (filters, done tasks) doesn't change. Phone, watch, notifications, PC and website all
-go through these two functions; the MCP server doesn't tick tasks off.
+in the Complete group, and Planner took the first option of that group. A first fix (PR 262) guessed
+from names and colours; Wim called that a bad workaround. Now each Notion source has "Status bij
+voltooien" (`doneStatus` in the synced settings, phone and PC/website): one of the Complete group's
+statuses. With one status in the group no choice is needed; with several and none chosen, ticking
+off asks once and keeps the answer. Notifications and the watch can't ask, so they point to the
+app. Older app versions ignore the new key (and drop it when they save that project). The undo puts
+the old status back as before; Planner writes no other task status itself.

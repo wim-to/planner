@@ -192,6 +192,8 @@ data class NotionSource(
     val mine: Boolean = false,
     val assignee: String? = null,
     override val openOnly: Boolean = true,
+    /** "Status bij voltooien": the Complete group's status a ticked-off task gets; null: the group's only one, else asked ([TaskCompletion]). */
+    val doneStatus: String? = null,
 ) : TaskSource {
     override val key: String get() = "notion:$db"
 }
@@ -424,7 +426,7 @@ object SettingsCodec {
                 NotionSource(
                     it, o.s("title").orEmpty(), o.s("planning")?.ifEmpty { null }, o.s("deadline")?.ifEmpty { null }, o, acctOf(o),
                     manual = o.b("manual") == true, mine = o.b("mine") == true, assignee = o.s("assignee")?.ifEmpty { null },
-                    openOnly = o.b("openOnly") != false,
+                    openOnly = o.b("openOnly") != false, doneStatus = o.s("doneStatus")?.ifEmpty { null },
                 )
             }
             "clickup" -> {
@@ -531,7 +533,7 @@ object SettingsCodec {
             src.raw,
             mapOf("type" to JsonPrimitive("notion"), "db" to JsonPrimitive(src.db), "title" to JsonPrimitive(src.title), "planning" to str(src.planning), "deadline" to str(src.deadline),
                 "manual" to JsonPrimitive(src.manual), "mine" to JsonPrimitive(src.mine), "assignee" to str(src.assignee),
-                "openOnly" to JsonPrimitive(src.openOnly),
+                "openOnly" to JsonPrimitive(src.openOnly), "doneStatus" to str(src.doneStatus),
                 "acct" to src.acct?.let(::JsonPrimitive),
             ),
         )

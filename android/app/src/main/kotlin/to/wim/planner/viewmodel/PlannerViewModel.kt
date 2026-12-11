@@ -1000,11 +1000,14 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Ticks [task] off in its service, after the confirmation the caller showed ([PlannerRepository.completeTask]). */
-    fun completeTask(task: Task, onDone: (Boolean) -> Unit = {}) {
-        viewModelScope.launch { onDone(repo.completeTask(task)) }
+    fun completeTask(task: Task, status: String? = null, onDone: (Boolean) -> Unit = {}) {
+        viewModelScope.launch { onDone(repo.completeTask(task, status)) }
     }
 
     fun canComplete(task: Task): Boolean = repo.canComplete(task)
+
+    /** The statuses "Taak voltooien?" asks to choose from ([PlannerRepository.completeChoices]). */
+    fun completeChoices(task: Task): List<String> = repo.completeChoices(task)
 
     /** Deletes a task in its service (Notion: to the trash), with its planning. */
     fun deleteTask(task: Task, onDone: (Boolean) -> Unit) {

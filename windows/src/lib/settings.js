@@ -111,7 +111,8 @@ function normalizeSource(s) {
   if (s.type === 'notion' && typeof s.db === 'string' && s.db) {
     // `manual`: the planning and deadline are exactly the ones chosen (no guess).
     // `mine`: only tasks whose people property `assignee` holds the signed-in Notion user.
-    return withAcct({ ...s, type: 'notion', db: s.db, title: str(s.title), planning: strOrNull(s.planning), deadline: strOrNull(s.deadline), manual: s.manual === true, mine: s.mine === true, assignee: strOrNull(s.assignee), openOnly: openOnly(s) });
+    // `doneStatus` ("Status bij voltooien"): the Complete group's status a ticked-off task gets (lib/taskCompletion.js).
+    return withAcct({ ...s, type: 'notion', db: s.db, title: str(s.title), planning: strOrNull(s.planning), deadline: strOrNull(s.deadline), manual: s.manual === true, mine: s.mine === true, assignee: strOrNull(s.assignee), openOnly: openOnly(s), doneStatus: strOrNull(s.doneStatus) });
   }
   if (s.type === 'clickup' && ['workspace', 'space', 'folder', 'list'].includes(s.level) && s.id != null) {
     return withAcct({ ...s, type: 'clickup', level: s.level, id: String(s.id), title: str(s.title), mine: s.mine !== false, dateIs: dateIs(s.dateIs), openOnly: openOnly(s) });

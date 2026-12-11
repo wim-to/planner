@@ -786,4 +786,8 @@
         <item quantity="one">%1$d week van tevoren om %2$s</item>
         <item quantity="other">%1$d weken van tevoren om %2$s</item>
     </plurals>
+    <string name="source_done_status">Status bij voltooien</string>
+    <string name="source_done_status_pick">Kies een status</string>
+    <string name="task_complete_pick">Welke status krijgt een voltooide taak in deze database? Planner onthoudt je keuze.</string>
+    <string name="notify_complete_in_app">Open de taak om te kiezen welke status een voltooide taak krijgt.</string>
 </resources>

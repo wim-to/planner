@@ -96,6 +96,11 @@ class QuickActionReceiver : BroadcastReceiver() {
                     NotificationManagerCompat.from(app).cancel(id)
                     return
                 }
+                // A Notion database without "Status bij voltooien" and several done statuses: the app asks which.
+                if (intent.action == ACTION_COMPLETE && repo.completeChoices(task).isNotEmpty()) {
+                    show(app, r, problem = app.getString(R.string.notify_complete_in_app))
+                    return
+                }
                 val (ok, notice) = capture(repo) {
                     if (intent.action == ACTION_COMPLETE) {
                         repo.canComplete(task) && repo.completeTask(task)

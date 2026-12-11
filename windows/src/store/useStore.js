@@ -5,7 +5,7 @@
 import { remindersBody } from '../lib/eventReminders.js';
 import { stopPanelThen } from '../lib/timerSwitch.js';
 import { backToToday } from '../lib/startView.js';
-import { canComplete, clickUpDone, notionDone } from '../lib/taskCompletion.js';
+import { askFor, canComplete, clickUpDone, notionDone } from '../lib/taskCompletion.js';
 import { create } from 'zustand';
 import { asDates, createGoogle, isBirthdays, isNetworkError, isScopeError, toGoogleRaw, toGoogleTimes, withAccount } from '../lib/google.js';
 import { isStatus, statusFixed, statusProps, statusTimes } from '../lib/statusEvents.js';
@@ -1635,16 +1635,39 @@ export const useStore = create((set, get) => {
      */
     async tickOff(task) {
       if (!get().canComplete(task)) return false;
+      // A Notion database without "Status bij voltooien" and several Complete statuses: ask which, once (Wim, 2026-12-11).
+      const choices = task.src === 'notion' ? askFor(task, get().schemas[task.db], get().notionSourceOf(task)) : [];
+      if (choices.length) {
+        const status = await get().ask({ title: t('task.completeTitle'), body: task.title || t('task.untitled'), note: t('task.completePick'), options: choices.map((c) => ({ value: c, label: c })), cancel: true });
+        if (!status) return false;
+        return get().completeTask(task, { status });
+      }
       const ok = await get().ask({ title: t('task.completeTitle'), body: task.title || t('task.untitled'), options: [{ value: true, label: t('gtasks.complete'), primary: true }], cancel: true });
       if (!ok) return false;
       return get().completeTask(task);
     },
+    /** The Notion source of the project that `task` comes from (its database). */
+    notionSourceOf(task) {
+      const bare = (id) => String(id || '').replace(/-/g, '');
+      const project = get().settings.projects.find((p) => p.id === task.projectId);
+      return (project?.sources || []).find((s) => s.type === 'notion' && bare(s.db) === bare(task.db)) || null;
+    },
+    /** Keeps `done` as the "Status bij voltooien" of `task`'s Notion source (synced settings). */
+    rememberDoneStatus(task, done) {
+      const src = get().notionSourceOf(task);
+      if (!src || src.doneStatus === done) return;
+      get().updateSettings((s) => ({
+        ...s,
+        projects: s.projects.map((p) => (p.id !== task.projectId ? p : { ...p, sources: p.sources.map((x) => (x === src || (x.type === 'notion' && x.db === src.db) ? { ...x, doneStatus: done } : x)) })),
+      }));
+    },
     /**
      * Ticks a task off in its service (after `tickOff`'s confirmation): Google Tasks completed,
-     * Notion the first status of the Complete group, ClickUp the list's done (else closed) status.
-     * It leaves the lists at once; undo sets the old status back.
+     * Notion the status chosen for the database (`status`, asked when none was set, is kept as its
+     * "Status bij voltooien"), ClickUp the list's done (else closed) status. It leaves the lists at
+     * once; undo sets the old status back.
      */
-    async completeTask(task, { noUndo = false } = {}) {
+    async completeTask(task, { noUndo = false, status = null } = {}) {
       if (task.gOnly || task.done) return false;
       try {
         if (task.src === 'gtasks') {
@@ -1661,8 +1684,9 @@ export const useStore = create((set, get) => {
           let done;
           if (task.src === 'notion') {
             const schema = await get().schemaFor(task.db, false, task.acct || dbAcct(task.db));
-            const name = notionDone(schema);
+            const name = notionDone(schema, status || get().notionSourceOf(task)?.doneStatus);
             if (!name) return false;
+            if (status) get().rememberDoneStatus(task, name);
             const st = schema.props.find((p) => p.type === 'status');
             await N(task.acct || dbAcct(task.db)).update(task.id, { [st.name]: { status: { name } } });
             const opt = (st.options || []).find((o) => o.name === name);

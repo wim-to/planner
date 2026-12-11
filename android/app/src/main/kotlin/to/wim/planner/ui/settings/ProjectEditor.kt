@@ -17,6 +17,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.text.style.TextOverflow
+import to.wim.planner.data.model.TaskCompletion
 import to.wim.planner.data.model.TimeFields
 import to.wim.planner.data.model.ExtraFields
 import to.wim.planner.data.model.ExtraProp
@@ -538,6 +539,20 @@ private fun NotionSourceRow(src: NotionSource, vm: PlannerViewModel, account: St
                 )
             }
             OpenOnlyRow(src.openOnly) { onChange(src.copy(openOnly = it)) }
+            // Which Complete status a ticked-off task gets; with one there is nothing to choose (Wim, 2026-12-11).
+            val doneChoices = TaskCompletion.notionChoices(sc)
+            if (doneChoices.size > 1) {
+                val chosen = src.doneStatus?.takeIf { it in doneChoices }
+                ChoiceField(
+                    label = stringResource(R.string.source_done_status),
+                    value = chosen ?: stringResource(R.string.source_done_status_pick),
+                    options = doneChoices,
+                    optionLabel = { it },
+                    onChoose = { onChange(src.copy(doneStatus = it)) },
+                    contentPadding = CardField,
+                    isError = chosen == null,
+                )
+            }
         } else if (failed) {
             LoadFailed(stringResource(R.string.schema_failed), onRetry = { attempt++ }, modifier = Modifier.padding(start = 12.dp, end = 4.dp))
         } else {

@@ -787,4 +787,8 @@
         <item quantity="one">%1$d week before at %2$s</item>
         <item quantity="other">%1$d weeks before at %2$s</item>
     </plurals>
+    <string name="source_done_status">Status when done</string>
+    <string name="source_done_status_pick">Choose a status</string>
+    <string name="task_complete_pick">Which status does a finished task get in this database? Planner remembers your choice.</string>
+    <string name="notify_complete_in_app">Open the task to choose which status a finished task gets.</string>
 </resources>
