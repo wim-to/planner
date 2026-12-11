@@ -44,6 +44,8 @@ adb logcat -c
 for theme in round; do
   FLOW=main
   seed
+  # The first start after installing shows the system's "Starting…" for a while: wait it out.
+  open calendar; sleep 15
   open calendar;  shot calendar; up; shot calendar-scrolled
   open tasks;     shot tasks; up; shot tasks-scrolled
   open time;      shot time; up; shot time-scrolled
