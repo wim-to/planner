@@ -209,6 +209,10 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     private val _notices = MutableSharedFlow<Notice>(extraBufferCapacity = 16)
     val notices: SharedFlow<Notice> = _notices.asSharedFlow()
 
+    /** A timer that just started: its screen opens (TimeTracking.openAfterStart). */
+    private val _started = MutableSharedFlow<TimeEntry>(extraBufferCapacity = 4)
+    val started: SharedFlow<TimeEntry> = _started.asSharedFlow()
+
     /** A panel to open, from a notification or a widget: "event:<key>", "task:<id>", "time:<id>", "new:event|timer|task". */
     private val _openTarget = MutableStateFlow<String?>(null)
     val openTarget: StateFlow<String?> = _openTarget.asStateFlow()
@@ -1056,8 +1060,9 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
             _notices.emit(Notice.TaskRequired)
             return false
         }
-        if (repo.startTimer(d.projectId, d.description, null, d.opdrachtId, null, d.extraValues, taskPageId = d.taskId) == null) return false
+        val entry = repo.startTimer(d.projectId, d.description, null, d.opdrachtId, null, d.extraValues, taskPageId = d.taskId) ?: return false
         device.set(KEY_LAST_PROJECT, d.projectId)
+        TimeTracking.openAfterStart(entry)?.let { _started.emit(it) }
         return true
     }
 
@@ -1081,8 +1086,9 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         } else null
         // A timer started from a task (no form) still gets the fields' default values.
         val values = extraValues.ifEmpty { if (cfg?.extraProps?.any { it.defaultValue != null } == true) ExtraFields.initialValues(repo.extraDefs(projectId)) else emptyMap() }
-        if (repo.startTimer(projectId, description, task, opdracht, start, values) == null) return false
+        val entry = repo.startTimer(projectId, description, task, opdracht, start, values) ?: return false
         device.set(KEY_LAST_PROJECT, projectId)
+        TimeTracking.openAfterStart(entry)?.let { _started.emit(it) }
         return true
     }
 
@@ -1244,6 +1250,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
             if (started != null) {
                 _timeBoard.value = _timeBoard.value.let { b -> b.copy(entries = Toggl.shownAfterStart(b.entries, started)) }
                 device.set(KEY_LAST_PROJECT, projectId)
+                TimeTracking.openAfterStart(started)?.let { _started.emit(it) }
             }
             onDone(started != null)
         }
