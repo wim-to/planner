@@ -862,6 +862,8 @@ demo_start "anchor=$ANCHOR\nview=week\ntheme=light\nlang=nl\n"
 check_tap tasks Taken --last
 # The list first: until it has loaded, the only "Offerte uitwerken" is the running timer's bar.
 check_text unplan-list "Klant Delta"
+# Its group depends on the day (deadline in two days): scroll the list so its row is on screen above the bar.
+adb shell input swipe 540 1700 540 900 400; sleep 1.5
 check_tap unplan-open "Offerte uitwerken"
 check_text unplan-planned "10:00"
 check_tap unplan-picker "10:00–11:00" --contains
@@ -870,6 +872,7 @@ check_text unplan-cleared "Niet ingepland"
 check_tap unplan-save Opslaan
 check_text unplan-toast "staat terug in Taken"
 sleep 3
+adb shell input swipe 540 1700 540 900 400; sleep 1.5
 check_tap unplan-reopen "Offerte uitwerken"
 check_text unplan-stays "Niet ingepland"
 back
