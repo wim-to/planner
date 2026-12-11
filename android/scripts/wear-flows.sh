@@ -1,0 +1,90 @@
+#!/bin/bash
+# The watch app on a Wear OS emulator (docs/testing.md, "Emulator tests"): made-up data as if the
+# phone had sent it (the debug-only WatchDemoActivity), then a picture of every screen, also with
+# no data and signed out. Pictures only, plus a crash check: what a screen does is tested on the JVM.
+#
+#   bash android/scripts/wear-flows.sh <wear-debug.apk> <out-folder>
+set -u
+APK="$1"
+OUT="$2"
+PKG=to.wim.planner.debug
+MAIN=$PKG/to.wim.planner.wear.MainActivity
+DEMO=$PKG/to.wim.planner.wear.demo.WatchDemoActivity
+mkdir -p "$OUT/shots"
+: > "$OUT/results.tsv"
+
+log() { echo "[$(date +%H:%M:%S)] $*"; }
+result() {
+  printf '%s\t%s\t%s\t%s\t%s\n' "$1" "$FLOW" "$2" "$3" "${4:-}" >> "$OUT/results.tsv"
+  log "$1 [$FLOW] $2: $3"
+}
+shot() {
+  adb exec-out screencap -p > "$OUT/shots/$FLOW-$1.png"
+  result OK "$1" "picture" "$FLOW-$1.png"
+}
+# seed [data]: the watch gets the demo data (full, idle, empty or signedout) and the app restarts.
+seed() {
+  adb shell am force-stop $PKG
+  adb shell am start -W -n $DEMO ${1:+--es data $1} > /dev/null
+  sleep 2
+}
+# open [screen]: the app on a screen (calendar, tasks, time, timer, start, task/<id>, item/<key>).
+open() {
+  adb shell am start -W -n $MAIN ${1:+--es screen $1} > /dev/null
+  sleep 4
+}
+up() { adb shell input swipe 225 380 225 120 300; sleep 1.5; }
+back() { adb shell input keyevent KEYCODE_BACK; sleep 1.5; }
+
+adb install -r -g "$APK" > /dev/null || { echo "install failed"; exit 1; }
+adb shell settings put system screen_off_timeout 1800000
+adb shell svc power stayon true
+adb logcat -c
+
+for theme in round; do
+  FLOW=main
+  seed
+  open calendar;  shot calendar; up; shot calendar-scrolled
+  open tasks;     shot tasks; up; shot tasks-scrolled
+  open time;      shot time; up; shot time-scrolled
+  open timer;     shot timer
+  open start;     shot start
+  open task/t1;   shot task-late; up; shot task-late-scrolled
+  open item/ev:lunch;   shot item-place; up; shot item-place-scrolled
+  open item/ev:roadmap; shot item-invite; up; shot item-invite-scrolled
+  open item/ev:slot;    shot item-slot
+  FLOW=idle
+  seed idle
+  open time;  shot time
+  open timer; shot timer
+  FLOW=empty
+  seed empty
+  open calendar; shot calendar
+  open tasks;    shot tasks
+  open time;     shot time
+  FLOW=signedout
+  seed signedout
+  open calendar; shot calendar
+done
+
+FLOW=health
+adb logcat -d > "$OUT/logcat.txt"
+if grep -E "FATAL EXCEPTION|ANR in $PKG" "$OUT/logcat.txt" > "$OUT/crashes.txt"; then
+  result FAIL crashes "the watch app crashed or froze: see crashes.txt"
+else
+  result OK crashes "no crash or freeze in logcat"
+fi
+
+{
+  echo "# Watch emulator pictures"
+  echo
+  echo "| | Flow | Step | Detail | Screen |"
+  echo "|---|---|---|---|---|"
+  while IFS=$'\t' read -r ok flow step detail file; do
+    mark="✅"; [ "$ok" = FAIL ] && mark="❌"
+    link=""; [ -n "$file" ] && link="[$file](shots/$file)"
+    echo "| $mark | $flow | $step | $detail | $link |"
+  done < "$OUT/results.tsv"
+} > "$OUT/README.md"
+grep -q "^FAIL" "$OUT/results.tsv" && exit 1
+exit 0
