@@ -243,8 +243,8 @@ test('list_projects and list_tasks read the synced settings and the sources', as
 
   const tasks = await callTool(env, token, fake.fetchImpl, 'list_tasks');
   assert.deepEqual(tasks.data.tasks.map((t) => [t.task_id, t.title, t.planning?.start ?? null, t.deadline]), [
-    ['gtasks:t1', 'Boodschappen', '2026-12-09', '2026-12-12'],
     ['notion:aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Offerte', null, '2026-12-10'],
+    ['gtasks:t1', 'Boodschappen', '2026-12-09', '2026-12-12'],
   ]);
   const query = fake.calls.find((c) => c.url.endsWith('/query'));
   assert.deepEqual(query.body.filter, { and: [{ property: 'Status', status: { does_not_equal: 'Klaar' } }] });
@@ -347,4 +347,10 @@ test('helpers: dates, rounding, ids and rules', () => {
   assert.equal(calendarShown({ id: 'x' }, {}), false);
   assert.deepEqual(notionFields({ manual: true, planning: 'A', deadline: 'A' }, { properties: { A: { type: 'date' } } }), { planning: 'A', deadline: null });
   assert.deepEqual(sortTasks([{ title: 'b', done: false, deadline: null }, { title: 'a', done: true, deadline: '2026-01-01' }, { title: 'c', done: false, deadline: '2026-12-01' }]).map((t) => t.title), ['c', 'b', 'a']);
+  // Deadline before planning, as in the apps (Wim, 2026-12-11).
+  assert.deepEqual(sortTasks([
+    { title: 'planned early', done: false, deadline: null, planning: { start: '2026-11-01' } },
+    { title: 'due', done: false, deadline: '2026-12-20', planning: null },
+    { title: 'due, planned', done: false, deadline: '2026-12-20', planning: { start: '2026-12-15' } },
+  ]).map((t) => t.title), ['due, planned', 'due', 'planned early']);
 });

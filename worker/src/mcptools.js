@@ -534,10 +534,11 @@ async function googleTasks(source, project, ctx) {
   }));
 }
 
-/** Open tasks first, then by their first date (planning or deadline), undated last. */
+/** Open tasks first, then by deadline, then planning (the apps' order, Wim 2026-12-11), undated last. */
 export function sortTasks(tasks) {
-  const first = (t) => [t.planning?.start, t.deadline].filter(Boolean).sort()[0] || '9999';
-  return [...tasks].sort((a, b) => Number(a.done) - Number(b.done) || first(a).localeCompare(first(b)) || a.title.localeCompare(b.title));
+  const deadline = (t) => t.deadline || '9999';
+  const planning = (t) => t.planning?.start || '9999';
+  return [...tasks].sort((a, b) => Number(a.done) - Number(b.done) || deadline(a).localeCompare(deadline(b)) || planning(a).localeCompare(planning(b)) || a.title.localeCompare(b.title));
 }
 
 async function listTasks(args, ctx) {

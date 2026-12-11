@@ -101,7 +101,7 @@ class FacetsTest {
     }
 
     @Test
-    fun `tasks by project, in time order, undated last`() {
+    fun `tasks by project, deadline first, then planning, undated last`() {
         val projects = listOf(Project("a", "A", "#000000"), Project("b", "B", "#000000"))
         val tasks = listOf(
             task("1", SourceKind.NOTION, projectId = "a", title = "Z"),
@@ -111,7 +111,7 @@ class FacetsTest {
         )
         val g = Facets.tasksByProject(tasks, projects)
         assertEquals(listOf("a", null), g.map { it.projectId })
-        assertEquals(listOf("3", "2", "1"), g[0].tasks.map { it.id })
+        assertEquals(listOf("2", "3", "1"), g[0].tasks.map { it.id })
     }
 
     @Test

@@ -645,7 +645,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
             model = model,
             // A meeting gives the task its time: only tasks whose time Planner can write (Wim, 2026-12-04).
             // An event with a project offers that project's tasks.
-            tasks = NewKinds.linkPickable(model.data.tasks, linked, eventProject).filter { t -> model.taskVisible(t) && vm.repo.planAccess(t) == GtaskTimes.Access.ALL },
+            tasks = NewKinds.linkPickable(model.data.tasks, linked, eventProject, model.zone).filter { t -> model.taskVisible(t) && vm.repo.planAccess(t) == GtaskTimes.Access.ALL },
             onPick = { t -> pickingMeeting = false; vm.planTask(t, Plan(existing.start, existing.end, false), existing.key) },
             onDismiss = { pickingMeeting = false },
         )
@@ -653,7 +653,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
     if (picking) {
         TaskPicker(
             model = model,
-            tasks = NewKinds.linkPickable(model.data.tasks, slotTasks.map { it.id }.toSet(), project).filter { t -> model.taskVisible(t) && vm.repo.planAccess(t) == GtaskTimes.Access.ALL },
+            tasks = NewKinds.linkPickable(model.data.tasks, slotTasks.map { it.id }.toSet(), project, model.zone).filter { t -> model.taskVisible(t) && vm.repo.planAccess(t) == GtaskTimes.Access.ALL },
             onPick = { slotTasks.add(it); picking = false },
             onDismiss = { picking = false },
         )
@@ -1296,7 +1296,7 @@ private fun NotePicker(choices: suspend () -> List<NoteChoice>, zone: java.time.
     }
 }
 
-/** Choose a task (for a slot or an event), by title; each with its project and planning, as in Taken. */
+/** Choose a task (for a slot or an event), in the order [tasks] come (deadline, then planning: TaskOrder); each with its project and planning, as in Taken. */
 @Composable
 fun TaskPicker(model: CalendarModel, tasks: List<Task>, onPick: (Task) -> Unit, onDismiss: () -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
@@ -1305,7 +1305,7 @@ fun TaskPicker(model: CalendarModel, tasks: List<Task>, onPick: (Task) -> Unit, 
         onDismiss = onDismiss,
     ) {
         SheetRow(Icons.Rounded.Search) { PlainField(query, { query = it }, stringResource(R.string.search), Modifier.weight(1f)) }
-        val list = remember(tasks, query) { tasks.filter { query.isBlank() || it.title.contains(query, ignoreCase = true) }.sortedBy { it.title.lowercase() } }
+        val list = remember(tasks, query) { tasks.filter { query.isBlank() || it.title.contains(query, ignoreCase = true) } }
         if (list.isEmpty()) Text(stringResource(if (query.isBlank()) R.string.tasks_empty else R.string.search_no_results), Modifier.padding(top = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         LazyColumn(Modifier.heightIn(max = 360.dp)) {
             items(list, key = { it.id }) { t ->
