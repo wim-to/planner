@@ -2,7 +2,7 @@
 // mini timer's list (running timers and recent entries), the new-timer form (shown by "+" and the
 // Tijd tab) and the stop panel when Notion needs an opdracht or a description first.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowClockwise20Regular, ChevronDown16Regular, ChevronUp16Regular, Delete16Regular, Delete20Regular, ErrorCircle16Regular, Filter20Filled, Filter20Regular, Filter24Regular, FullScreenMaximize20Regular, Open16Regular, Play16Filled, Play20Regular, Stop16Filled, Timer24Regular } from '@fluentui/react-icons';
+import { ArrowClockwise20Regular, ChevronDown16Regular, ChevronUp16Regular, Delete16Regular, Delete20Regular, ErrorCircle16Regular, Filter20Filled, Filter20Regular, Filter24Regular, FullScreenMaximize20Regular, Open16Regular, Play16Filled, Stop16Filled, Timer24Regular } from '@fluentui/react-icons';
 import { LAST_TIME_PROJECT_KEY, useStore } from '../store/useStore.js';
 import { clock, parseYMD, sameDay, ymd } from '../lib/dates.js';
 import { Field, IconButton, PanelActions, PanelForm, PlaceIcon, Segmented, SidePanel, TitleInput, fmtDate, fmtTime, useBusy, useDuration, useLocale, useT } from './ui.jsx';
@@ -272,7 +272,6 @@ function TimeBar({ total }) {
   const openPanel = useStore((s) => s.openPanel);
   const projects = useStore((s) => s.settings.projects);
   const hidden = useStore((s) => s.device.timeHidden);
-  const canTrack = useStore((s) => canTrackTime(s.settings.projects, s.accounts));
   const facetFilter = useStore((s) => s.device.timeFilter);
   const noInvoiced = useStore((s) => s.device.timeInvoiced === false);
   const active = filterActive(hidden, projects) || filterOn(facetFilter) || noInvoiced || periodChanged(period);
@@ -298,11 +297,7 @@ function TimeBar({ total }) {
       <span className="grand-total">
         <span className="muted">{t('period.total')}</span> <strong>{dur(total)}</strong>
       </span>
-      {canTrack && (
-        <IconButton label={t('timer.new')} onClick={() => openPanel({ type: 'new', kind: 'timer' })}>
-          <Play20Regular />
-        </IconButton>
-      )}
+      {/* No start button of its own: the top bar's "+" opens Nieuw on Timer here (Wim, 2026-12-11). */}
       <IconButton label={active ? t('filter.activeLabel', { title }) : title} className={`icon-btn${active ? ' has-dot' : ''}`} onClick={() => openPanel({ type: 'timeFilter' })}>
         {active ? <Filter20Filled /> : <Filter20Regular />}
       </IconButton>

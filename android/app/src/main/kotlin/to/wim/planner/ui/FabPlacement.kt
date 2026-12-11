@@ -32,6 +32,13 @@ object FabPlacement {
      */
     fun snackbarLift(fabVisible: Boolean, fabAbove: Int): Int = if (fabVisible) fabAbove + FAB + BAR_MARGIN else 0
 
+    /**
+     * The same lift on Kalender, where the Taken sheet's scaffold already puts the snackbar on the
+     * sheet's top edge, [peek] dp up: only what is left above that, so it is not lifted twice into
+     * the middle of the calendar (issue #255).
+     */
+    fun overSheet(lift: Int, peek: Int): Int = maxOf(0, lift - peek)
+
     /** "+"'s size and margin, and the timer bar's height and its margin above and below. */
     const val FAB = 56
     const val MARGIN = 16

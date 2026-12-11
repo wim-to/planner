@@ -621,6 +621,12 @@ function AllDayCell({ day, column }) {
             ref={ref}
             style={{ gridColumn: column }}
             onClick={(e) => e.target === e.currentTarget && openAllDay(openPanel, day)}
+            // A right-click on a free spot makes something there too (Wim, 2026-12-11).
+            onContextMenu={(e) => {
+                if (e.target !== e.currentTarget) return;
+                e.preventDefault();
+                openAllDay(openPanel, day);
+            }}
         />
     );
 }
@@ -820,7 +826,23 @@ function DayColumn({ day, blocks, hourH, today, now, entries }) {
             moment: true,
         });
     };
-    // Drag on empty grid: select a range, then choose Afspraak / Tijdslot / Taak / Timer.
+    // A right-click on a free time opens "Nieuw" at that time, as a click does (Wim, 2026-12-11).
+    const onContextMenu = (e) => {
+        if (e.target !== e.currentTarget) return;
+        e.preventDefault();
+        const min = minutesAt(
+            e.clientY - e.currentTarget.getBoundingClientRect().top,
+            hourH,
+            0,
+        );
+        openPanel({
+            type: "new",
+            start: atMinutes(day, min).getTime(),
+            end: atMinutes(day, min + 60).getTime(),
+            moment: true,
+        });
+    };
+    // Drag on empty grid: select a range, then "Nieuw" (on Afspraak) for it.
     const onPointerDown = (e) => {
         touched.current = e.pointerType === "touch";
         if (
@@ -879,6 +901,7 @@ function DayColumn({ day, blocks, hourH, today, now, entries }) {
             ref={setRefs}
             onPointerDown={onPointerDown}
             onClick={onClick}
+            onContextMenu={onContextMenu}
             aria-label={day.toLocaleDateString(locale, {
                 weekday: "long",
                 day: "numeric",
@@ -1511,6 +1534,7 @@ function MonthWeek({ week, fit, anchor, now, data, onOpenDay, t, locale }) {
 
 function MonthCell({ day, labels, other, today, past, onOpenDay, locale }) {
     const planAt = useStore((s) => s.planAt);
+    const openPanel = useStore((s) => s.openPanel);
     const ref = useDropTarget({
         accepts: (p) => p.type === "task" && canDay(p.task),
         onDrop: (_pt, p) => planAt(p.task, dayStart(day), 0, true),
@@ -1522,6 +1546,12 @@ function MonthCell({ day, labels, other, today, past, onOpenDay, locale }) {
             // A click anywhere on the day opens it, as a tap on the phone's month does; the number
             // stays the button for the keyboard and screen readers.
             onClick={(e) => !e.target.closest("button") && onOpenDay()}
+            // A right-click on the day makes something on it, as "+" on a day shown (Wim, 2026-12-11).
+            onContextMenu={(e) => {
+                if (e.target.closest("button")) return;
+                e.preventDefault();
+                openPanel({ type: "new", day: ymd(day) });
+            }}
         >
             {/* The day line sits beside the number, so the chips below keep their place (barTop). */}
             <div className="mhead">

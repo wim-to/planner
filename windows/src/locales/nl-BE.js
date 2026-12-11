@@ -236,7 +236,6 @@ export default {
   'task.deadline': 'Deadline',
   'task.deadlineTime': 'Uur',
   'task.planned': 'ingepland',
-  'task.new': 'Taak toevoegen',
   'task.untitled': '(geen titel)',
   'task.title': 'Titel',
   'task.project': 'Project',
@@ -463,6 +462,7 @@ export default {
 
 
   'new.title': 'Nieuw',
+  'new.kind': 'Soort',
   'new.create': 'Maken',
   'new.createdEvent': 'Afspraak gemaakt',
   'new.createdSlot': 'Tijdslot gemaakt',

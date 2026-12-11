@@ -5,10 +5,6 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
     Add20Regular,
     ArrowDown16Regular,
-    CalendarLtr20Regular,
-    CheckmarkCircle20Regular,
-    TaskListLtr20Regular,
-    Timer20Regular,
     ArrowUp16Regular,
     Checkmark16Regular,
     Delete20Regular,
@@ -2450,34 +2446,11 @@ const KIND_LABEL = {
     timer: "kind.timer",
 };
 
-const KIND_ICON = {
-    event: CalendarLtr20Regular,
-    slot: TaskListLtr20Regular,
-    task: CheckmarkCircle20Regular,
-    timer: Timer20Regular,
-};
-
 /**
- * The line above the choice of what to make at a time picked in the calendar (as the phone's
- * "Nieuw" sheet): "do 10 dec · 09:00", "· 09:00 – 10:30" for a dragged range, "· Hele dag".
- */
-function whenLine({ start, end, moment, allDay, day, locale, t }) {
-    const from = start != null ? new Date(start) : day ? parseAny(day) : null;
-    if (!from) return null;
-    const date = fmtDate(from, locale);
-    if (allDay) return `${date} · ${t("cal.allDay")}`;
-    if (start == null) return date;
-    return moment || end == null
-        ? `${date} · ${fmtTime(from)}`
-        : `${date} · ${fmtTime(from)} – ${fmtTime(new Date(end))}`;
-}
-
-/**
- * "+": the one place to make something new (issue #245). Without a kind asked for (the top bar's
- * "+" in Kalender, a click on a free time in the calendar) it first asks what to make, as the
- * phone's "+" menu and its "Nieuw" sheet: Afspraak, Tijdslot, Taak and (with time tracking) Timer.
- * Then that kind's form. A timer starts now, unless a time was picked in the calendar: then it
- * records it.
+ * "+": the one place to make something new, with Afspraak, Tijdslot, Taak and (with time tracking)
+ * Timer as tabs at the top (Wim, 2026-12-11: the tabs stay on PC and website). It opens on
+ * Afspraak, or on the kind asked for (Taak from "+" on Taken, Timer on Tijd). A timer starts now,
+ * unless a time was picked in the calendar: then it records it.
  */
 function NewPanel({
     start,
@@ -2492,79 +2465,21 @@ function NewPanel({
     onClose,
 }) {
     const t = useT();
-    const locale = useLocale();
     const canTrack = useStore((s) =>
         canTrackTime(s.settings.projects, s.accounts),
     );
     const kinds = offeredKinds({ canTrack, allDay });
     const [kind, setKind] = useState(() => initialKind(asked, kinds));
-    const text = task
-        ? task.title
-        : timer
-          ? timer.description
-          : prefill
-            ? prefill.title
-            : "";
-    if (!kind)
-        return (
-            <SidePanel title={t("new.title")} onClose={onClose} autoFocus>
-                {whenLine({ start, end, moment, allDay, day, locale, t }) && (
-                    <p className="muted">
-                        {whenLine({ start, end, moment, allDay, day, locale, t })}
-                    </p>
-                )}
-                <div className="kind-choice" role="list">
-                    {kinds.map((k) => {
-                        const Icon = KIND_ICON[k];
-                        return (
-                            <button
-                                key={k}
-                                type="button"
-                                role="listitem"
-                                className="kind-choice-row"
-                                onClick={() => setKind(k)}
-                            >
-                                <Icon aria-hidden="true" />
-                                <span>{t(KIND_LABEL[k])}</span>
-                            </button>
-                        );
-                    })}
-                </div>
-            </SidePanel>
-        );
-    return (
-        <NewForm
-            kind={kind}
-            firstText={text}
-            start={start}
-            end={end}
-            moment={moment}
-            allDay={allDay}
-            day={day}
-            task={task}
-            timer={timer}
-            prefill={prefill}
-            onClose={onClose}
-        />
+    // The title (or a timer's description) is typed once: it stays when another kind is chosen.
+    const [text, setText] = useState(
+        task
+            ? task.title
+            : timer
+              ? timer.description
+              : prefill
+                ? prefill.title
+                : "",
     );
-}
-
-/** The form of one kind "+" makes, once it is chosen. */
-function NewForm({
-    kind,
-    firstText: initialText,
-    start,
-    end,
-    moment,
-    allDay,
-    day,
-    task,
-    timer,
-    prefill,
-    onClose,
-}) {
-    const t = useT();
-    const [text, setText] = useState(initialText);
     // A form that is filled in is cancelled ("Annuleren"); only the task form that just says there
     // is no task source to add to is closed (Android's new-task sheet does the same).
     const noTaskTarget = useStore(
@@ -2581,7 +2496,7 @@ function NewForm({
     );
     return (
         <SidePanel
-            title={t(KIND_LABEL[kind])}
+            title={t("new.title")}
             onClose={onClose}
             autoFocus
             closeLabel={noTaskTarget ? null : t("common.cancel")}
@@ -2593,6 +2508,12 @@ function NewForm({
                     typed.current = true;
                 }}
             >
+            <Segmented
+                label={t("new.kind")}
+                value={kind}
+                options={kinds.map((k) => [k, t(KIND_LABEL[k])])}
+                onChange={setKind}
+            />
             {kind === "task" && (
                 <TaskForm
                     title={text}
