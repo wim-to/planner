@@ -2126,11 +2126,21 @@ body.dragging-task .block.takes-tasks.drop-target {
     gap: 4px;
     flex: none;
 }
-/* The kind choice at the top of "+" spans the panel. */
-.panel-body > .seg {
+/* The kind choice at the top of "+" spans the panel. A long form scrolls under it and never
+   squeezes it: nothing in a panel's body shrinks below its own height. */
+.panel-contents {
+    display: contents;
+}
+.panel-body > *,
+.panel-contents > * {
+    flex-shrink: 0;
+}
+.panel-body > .seg,
+.panel-contents > .seg {
     display: flex;
 }
-.panel-body > .seg button {
+.panel-body > .seg button,
+.panel-contents > .seg button {
     flex: 1;
 }
 .section-title {
@@ -2416,6 +2426,22 @@ body.dragging-task .block.takes-tasks.drop-target {
 .welcome h1 {
     font-size: 24px;
 }
+/* A phone stacks the welcome steps' buttons: the main action full width on top, skip under it. */
+@media (max-width: 599px) {
+    .welcome {
+        padding: 16px;
+    }
+    .welcome .card-s {
+        padding: 20px;
+    }
+    .welcome .ob-actions {
+        flex-direction: column-reverse;
+        align-items: stretch;
+    }
+    .welcome .ob-actions > .grow {
+        display: none;
+    }
+}
 .steps {
     display: flex;
     gap: 6px;
@@ -2667,8 +2693,10 @@ kbd {
     .topbar > .brand {
         display: none;
     }
+    /* The running time is never cut: the chip keeps its width and the icon buttons take what is left. */
     .topbar > .timer-chip {
         min-width: 0;
+        flex-shrink: 0;
     }
     .cal-head {
         padding: 4px 8px;

@@ -112,3 +112,9 @@ test("a task added to a time slot gets the slot's time, not only a moved one (Wi
     const body = store.slice(store.indexOf("async addToSlot("), store.indexOf("async reorderSlot("));
     assert.match(body, /if \(saved\) await get\(\)\.setPlanning\(task, offsetISO\(saved\.start\), offsetISO\(saved\.end\)\)/);
 });
+
+test("a panel's parts never shrink: the kind tabs of Nieuw stay visible above a long form (UX-1)", () => {
+    const css = read("../index.css");
+    assert.match(css, /\.panel-body > \*,\s*\.panel-contents > \* \{\s*flex-shrink: 0;/);
+    assert.doesNotMatch(read("Panels.jsx"), /display: "contents"/, "wrap with className=\"panel-contents\" so the rule above reaches the parts");
+});
