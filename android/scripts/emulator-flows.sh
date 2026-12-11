@@ -354,7 +354,12 @@ check_text unplan-toast "staat terug in Taken"
 sleep 3
 check_tap unplan-reopen "Offerte uitwerken"
 check_text unplan-stays "Niet ingepland"
-back
+# Back into its time slot, so the flows after this one find the task where the demo put it.
+check_tap unplan-slot Tijdslot
+check_tap unplan-slot-pick "10:00–12:00" --contains
+check_tap unplan-replan Opslaan
+check_text unplan-replanned "ingepland op"
+sleep 3
 check_tap time Tijd --last
 check_text time-running "Offerte uitwerken"
 # A time entry shows the task it is linked to (Wim, 2026-12-05), and a tap opens that task.
