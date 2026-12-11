@@ -100,7 +100,8 @@ height, panel widths, the Google sign-in) is NOT in the synced document. Setting
      slotCal: <calendarId>|null,         // where this project's time slots are saved (2026-12-08)
      slotFree: bool,                     // new time slots of this project show as free (default busy)
      sources: [ {type: "notion", db: <databaseId>, title, planning: <date prop>|null, deadline: <date prop>|null,
-                 manual: bool, mine: bool, assignee: <people prop>|null, openOnly: bool, acct?},
+                 manual: bool, mine: bool, assignee: <people prop>|null, openOnly: bool,
+                 doneStatus: <Complete status>|null, acct?},
                 {type: "clickup", level: "workspace"|"space"|"folder"|"list", id, title, mine: bool,
                  dateIs: "deadline"|"planning", openOnly: bool, acct?},
                 {type: "gtasks", id: <listId>, title, dateIs: "planning", openOnly: bool, acct?} ],
@@ -639,10 +640,13 @@ running entries as stopped (Toggl stops them itself).
 - **Ticking a task off** (Wim, 2026-12-06: always after a confirmation, on the phone, the PC, the
   website and the widgets): the status circle at the start of a task row in Taken (and the tasks
   panel next to the calendar) and Voltooien on the task panel ask "Taak voltooien?" with the task's
-  title (Annuleren / Voltooien); only then is it written. Google Tasks: completed. Notion: the done status
-  of the database's Complete group: one whose name says done (Done, Gereed, Klaar, Erledigt, …), else
-  a green one, else the first that isn't on hold, cancelled, archived or the like (a Complete group
-  can hold those too, in any order). ClickUp: the list's first status of type done, else
+  title (Annuleren / Voltooien); only then is it written. Google Tasks: completed. Notion: the source's
+  "Status bij voltooien" (`doneStatus`, one of the database's Complete group, chosen in the
+  project's settings); with one status in that group, that one. Planner never guesses (Wim,
+  2026-12-11): with several and none chosen, "Taak voltooien?" asks which (PC/web: a button per
+  status; phone: a choice, then Voltooien) and keeps the answer as the source's choice, synced to
+  every device. The setting shows in red ("Kies een status") until chosen. A notification's
+  Voltooien and the watch can't ask: they say to open the task in the app. ClickUp: the list's first status of type done, else
   closed. The task leaves the lists at once and the toast or snackbar offers Ongedaan maken (the old
   status back). Where the source can't hold "done" (a Notion database without a Complete status, a
   repeating Google task only Google's sync service shows) there is no circle or button

@@ -806,4 +806,8 @@
         <item quantity="many">%1$d semaines avant à %2$s</item>
         <item quantity="other">%1$d semaines avant à %2$s</item>
     </plurals>
+    <string name="source_done_status">Statut une fois terminée</string>
+    <string name="source_done_status_pick">Choisissez un statut</string>
+    <string name="task_complete_pick">Quel statut reçoit une tâche terminée dans cette base de données ? Planner retient votre choix.</string>
+    <string name="notify_complete_in_app">Ouvrez la tâche pour choisir le statut d’une tâche terminée.</string>
 </resources>

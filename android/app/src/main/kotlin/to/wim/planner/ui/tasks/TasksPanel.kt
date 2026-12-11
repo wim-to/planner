@@ -110,8 +110,10 @@ fun TasksPanel(
     /** Room under the last row, for a "+" button that floats over the list. */
     bottomSpace: Dp = 0.dp,
     /** Ticks a task off after "Taak voltooien?" (the status circle); null: the circle is only a mark. */
-    onComplete: ((Task) -> Unit)? = null,
+    onComplete: ((Task, String?) -> Unit)? = null,
     canComplete: (Task) -> Boolean = { false },
+    /** The statuses "Taak voltooien?" asks to choose from (a Notion database without "Status bij voltooien"). */
+    completeChoices: (Task) -> List<String> = { emptyList() },
 ) {
     val res = LocalResources.current
     val zone = model.zone
@@ -144,7 +146,7 @@ fun TasksPanel(
                         stickyHeader(key = "p:${g.projectId}") {
                             GroupHeader(g.project?.name ?: noProject, g.tasks.size, late = false, color = containerColor, dot = hexColor(g.project?.color))
                         }
-                        itemsIndexed(g.tasks, key = { _, t -> "t:${t.id}" }) { i, t -> TaskRow(t, model, drag, onOpenTask, onPlay, draggable, tileColor, tileShape(i, g.tasks.size), onComplete.takeIf { canComplete(t) }) }
+                        itemsIndexed(g.tasks, key = { _, t -> "t:${t.id}" }) { i, t -> TaskRow(t, model, drag, onOpenTask, onPlay, draggable, tileColor, tileShape(i, g.tasks.size), onComplete.takeIf { canComplete(t) }, completeChoices) }
                     }
                 }
                 else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottomSpace)) {
@@ -153,7 +155,7 @@ fun TasksPanel(
                         stickyHeader(key = "h:$key") {
                             GroupHeader(Format.group(res, g.group), g.open.size, late = g.group == DeadlineGroup.Late, color = containerColor)
                         }
-                        itemsIndexed(g.open, key = { _, t -> "t:${t.id}" }) { i, t -> TaskRow(t, model, drag, onOpenTask, onPlay, draggable, tileColor, tileShape(i, g.open.size), onComplete.takeIf { canComplete(t) }) }
+                        itemsIndexed(g.open, key = { _, t -> "t:${t.id}" }) { i, t -> TaskRow(t, model, drag, onOpenTask, onPlay, draggable, tileColor, tileShape(i, g.open.size), onComplete.takeIf { canComplete(t) }, completeChoices) }
                     }
                 }
             }
@@ -275,7 +277,8 @@ fun TaskRow(
     tileColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
     shape: Shape = tileShape(0, 1),
     /** The status circle ticks the task off, after "Taak voltooien?" (Wim, 2026-12-06). */
-    onComplete: ((Task) -> Unit)? = null,
+    onComplete: ((Task, String?) -> Unit)? = null,
+    completeChoices: (Task) -> List<String> = { emptyList() },
 ) {
     val project = model.settings.project(t.projectId)
     var askComplete by remember { mutableStateOf(false) }
@@ -353,6 +356,6 @@ fun TaskRow(
         }
     }
     if (askComplete && onComplete != null) {
-        CompleteTaskDialog(t.title, onConfirm = { askComplete = false; onComplete(t) }, onDismiss = { askComplete = false })
+        CompleteTaskDialog(t.title, onConfirm = { askComplete = false; onComplete(t, it) }, onDismiss = { askComplete = false }, choices = remember(t.id) { completeChoices(t) })
     }
 }

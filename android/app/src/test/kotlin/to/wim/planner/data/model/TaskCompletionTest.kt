@@ -29,35 +29,43 @@ class TaskCompletionTest {
     private fun task(kind: SourceKind, status: String? = "Te doen", group: String = "to_do", listId: String? = "l1", gOnly: Boolean = false) =
         Task("t1", kind, "https://x", "p1", "notion:db", "Bellen", status = status, statusGroup = group, listId = listId, gOnly = gOnly)
 
-    @Test
-    fun `Notion ticks off with the first status of the Complete group`() {
-        assertEquals("Klaar", TaskCompletion.notionDone(schema))
-        assertNull(TaskCompletion.notionDone(schema.copy(props = listOf(PropDef("Status", "status", listOf(SelectOption("Te doen", group = "to_do")))))))
-        assertNull(TaskCompletion.notionDone(null))
-    }
-
-    @Test
-    fun `Notion ticks off with the done status even when On hold comes first in the Complete group`() {
-        val held = schema.copy(
-            props = listOf(
-                PropDef(
-                    "Status",
-                    "status",
-                    listOf(SelectOption("Niet gestart", "default", "to_do"), SelectOption("In uitvoering", "blue", "in_progress"), SelectOption("On hold", "gray", "complete"), SelectOption("Gereed", "green", "complete")),
-                ),
+    private val held = schema.copy(
+        props = listOf(
+            PropDef(
+                "Status",
+                "status",
+                listOf(SelectOption("Niet gestart", "default", "to_do"), SelectOption("In uitvoering", "blue", "in_progress"), SelectOption("On hold", "gray", "complete"), SelectOption("Gereed", "green", "complete")),
             ),
-        )
-        assertEquals("Gereed", TaskCompletion.notionDone(held))
+        ),
+    )
+
+    @Test
+    fun `Notion ticks off with the status chosen for the database, never a guess`() {
+        assertEquals(listOf("On hold", "Gereed"), TaskCompletion.notionChoices(held))
+        assertEquals("Gereed", TaskCompletion.notionDone(held, "Gereed"))
+        // Several in the Complete group and none chosen: Planner asks.
+        assertNull(TaskCompletion.notionDone(held, null))
+        // A choice the database no longer has counts as none.
+        assertNull(TaskCompletion.notionDone(held, "Klaar"))
+        assertNull(TaskCompletion.notionDone(null, "Gereed"))
     }
 
     @Test
-    fun `the done status is a done name, else green, else the first that is not on hold or cancelled`() {
-        assertEquals("Done", TaskCompletion.pickDone(listOf(SelectOption("Geannuleerd"), SelectOption("Done"))))
-        assertEquals("Shipped", TaskCompletion.pickDone(listOf(SelectOption("Archived", "gray"), SelectOption("Shipped", "green"))))
-        assertEquals("Shipped", TaskCompletion.pickDone(listOf(SelectOption("Cancelled"), SelectOption("Paused"), SelectOption("Shipped"))))
-        assertEquals("On hold", TaskCompletion.pickDone(listOf(SelectOption("On hold"), SelectOption("Wacht"))))
-        assertEquals("Erledigt", TaskCompletion.pickDone(listOf(SelectOption("Erledigt"))))
-        assertNull(TaskCompletion.pickDone(emptyList()))
+    fun `a Complete group with one status needs no choice`() {
+        val one = schema.copy(props = listOf(PropDef("Status", "status", listOf(SelectOption("Te doen", group = "to_do"), SelectOption("Klaar", "green", "complete")))))
+        assertEquals("Klaar", TaskCompletion.notionDone(one, null))
+        assertNull(TaskCompletion.notionDone(schema.copy(props = listOf(PropDef("Status", "status", listOf(SelectOption("Te doen", group = "to_do"))))), null))
+    }
+
+    @Test
+    fun `ticking off asks which status only while none is chosen`() {
+        val t = task(SourceKind.NOTION)
+        assertEquals(listOf("On hold", "Gereed"), TaskCompletion.askFor(t, held, NotionSource("db", "Taken")))
+        assertEquals(emptyList<String>(), TaskCompletion.askFor(t, held, NotionSource("db", "Taken", doneStatus = "Gereed")))
+        assertEquals(listOf("On hold", "Gereed"), TaskCompletion.askFor(t, held, NotionSource("db", "Taken", doneStatus = "Weg")))
+        assertEquals(emptyList<String>(), TaskCompletion.askFor(task(SourceKind.CLICKUP), held, null))
+        // Asking still lets it be ticked off.
+        assertTrue(TaskCompletion.can(t, held))
     }
 
     @Test

@@ -59,7 +59,8 @@ object WatchActions {
 
             WatchAction.COMPLETE -> {
                 val task = data.tasks.firstOrNull { it.id == action.target } ?: return answer(false, WatchResult.GONE)
-                if (!repo.canComplete(task)) return answer(false, WatchResult.ON_PHONE)
+                // Not possible here, or the phone has to ask which done status (no choice made yet).
+                if (!repo.canComplete(task) || repo.completeChoices(task).isNotEmpty()) return answer(false, WatchResult.ON_PHONE)
                 answer(repo.completeTask(task), WatchResult.FAILED)
             }
 

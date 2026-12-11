@@ -787,6 +787,11 @@ export function Confirm() {
                     {confirm.body}
                 </p>
             )}
+            {confirm.note && (
+                <p className="small" style={{ margin: 0 }}>
+                    {confirm.note}
+                </p>
+            )}
             <div className="acts">
                 {confirm.cancel && (
                     <button

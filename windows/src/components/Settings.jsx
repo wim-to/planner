@@ -1,6 +1,7 @@
 // Instellingen: accounts, calendars, projects (task sources and time tracking), display,
 // notifications, the Google Tasks times test and calendar sync (desktop and web), Windows start-up and the JSON backup.
 // Everything except accounts and "Start bij aanmelden" is in the synced settings document.
+import { notionChoices } from '../lib/taskCompletion.js';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import {
   Alert20Regular,
@@ -863,6 +864,8 @@ function NotionFields({ project, index, src }) {
   if (!schema) return <p className="muted small" style={{ margin: 0 }}>{t('common.loading')}</p>;
   const props = dateProps(schema);
   const people = schema.props.filter((p) => p.type === 'people').map((p) => p.name);
+  // Which Complete status a ticked-off task gets; with one there is nothing to choose (Wim, 2026-12-11).
+  const doneChoices = notionChoices(schema);
   const opts = (other) => [['', t('settings.none')], ...props.filter((n) => n !== other).map((n) => [n, n])];
   const set = (key, v) => updateSource(project.id, index, { manual: true, planning: fields.planning, deadline: fields.deadline, [key]: v || null });
   const hint = !fields.planning && !fields.deadline ? 'settings.datesNone' : !fields.planning ? 'settings.datesDeadlineOnly' : !fields.deadline ? 'settings.datesPlanningOnly' : null;
@@ -886,6 +889,15 @@ function NotionFields({ project, index, src }) {
         </Nested>
       )}
       <OpenOnlyCheck project={project} index={index} src={src} />
+      {doneChoices.length > 1 && (
+        <Field label={t('settings.doneStatus')}>
+          <Select
+            value={doneChoices.includes(src.doneStatus) ? src.doneStatus : ''}
+            onChange={(v) => updateSource(project.id, index, { doneStatus: v || null })}
+            options={[...(doneChoices.includes(src.doneStatus) ? [] : [['', t('settings.doneStatusPick')]]), ...doneChoices.map((n) => [n, n])]}
+          />
+        </Field>
+      )}
     </>
   );
 }
