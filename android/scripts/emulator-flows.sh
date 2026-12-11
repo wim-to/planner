@@ -862,9 +862,9 @@ for scale in 1.0 2.0; do
   else
     result FAIL all-day-row-$scale "Hele dag or Annuleren not on screen" "$FLOW-all-day-action-$scale.png"
   fi
-  # Hele dag takes the time away again: back on the day tab, which shows the calendar.
+  # Hele dag takes the time away again: back on the day tab; the time tab reads "Tijd toevoegen" again.
   check_tap all-day-$scale "Hele dag" --last
-  check_text day-tab-$scale "Hele dag"
+  check_text day-tab-$scale "Tijd toevoegen"
   check_tap cancel-$scale Annuleren --last
   check_tap close-$scale Annuleren --last
 done
