@@ -456,3 +456,12 @@ export function entriesOfTask(entries, task) {
     .filter((e) => (e.taskIds || []).some((x) => pageKey(x) === id) || e.taskKey === task.key)
     .sort((a, b) => b.start - a.start);
 }
+
+/**
+ * The panel that opens once a timer has started, whatever started it (a task's ▶, ▶ on an entry,
+ * the new-timer form): the running timer's own panel, so its description, task and fields can be
+ * filled in while it runs (Wim, 2026-12-11). Null when nothing started.
+ */
+export function startedPanel(entry) {
+  return entry && entry.id ? { type: 'time', id: entry.id } : null;
+}

@@ -2310,6 +2310,15 @@ middle of the month. The Taken sheet's scaffold already puts toasts on the sheet
 lift that keeps them above "+" counted the sheet's peek a second time. Now only the part above the
 peek is added, so the toast sits just above "+".
 
+## 2026-12-11: A timer that starts opens its own panel
+
+Wim: "Bij het starten van een timer altijd het paneel daarvoor openen". ▶ on a task, on a Recent
+entry or a Tijd card started a timer without showing anything but the timer chip, and the new-timer
+form just closed. Now every start, on the phone, the PC and the website, Notion and Toggl alike,
+opens the running timer's own panel (the phone's entry screen), where the description, task and
+fields are filled in while it runs. The timer still starts at the click: opening the new-timer form
+first would have added a step to every ▶ and moved the start time.
+
 ## 2026-12-11: Holding a day in the month makes something; items don't move there
 
 Wim: "Month view on mobile: long press should not move items, it doesn't make sense in this view.

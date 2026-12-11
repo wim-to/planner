@@ -1416,7 +1416,11 @@ running entries as stopped (Toggl stops them itself).
        "Antwoord verstuurd", ...). Errors stay in a toast/snackbar with Opnieuw proberen where a
        retry helps. "Timer wisselen" says it once, "Timer gewisseld" when the new timer runs (not
        "Timer gestopt" first); ▶ on the task whose timer already runs asks nothing and says "Deze
-       timer loopt al" (2026-12-11, both apps). A required extra field in the stop form turns red
+       timer loopt al" (2026-12-11, both apps). Every timer that starts opens its own panel
+       (Windows/web) or screen (Android), whatever started it: ▶ on a task or an entry, the
+       new-timer form, "Timer wisselen", a Toggl timer (Wim, 2026-12-11: "Bij het starten van een
+       timer altijd het paneel daarvoor openen"), so its description and fields can be filled in
+       while it runs. A required extra field in the stop form turns red
        only after a try to stop. A new project gets a colour no project has yet. A tap on Ongedaan
        maken is confirmed with "Ongedaan gemaakt" (2026-12-11, both apps).
      - Inside a form with Opslaan (the phone's project editor) removing a row asks nothing: Annuleren

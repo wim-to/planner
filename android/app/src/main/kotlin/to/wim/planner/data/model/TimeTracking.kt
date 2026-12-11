@@ -176,6 +176,13 @@ object TimeTracking {
 
     fun restartDetails(entry: TimeEntry): Restart = Restart(entry.projectId, entry.description, entry.taskIds.firstOrNull(), entry.opdrachtIds.firstOrNull(), entry.extraValues)
 
+    /**
+     * The entry whose screen opens once a timer started, whatever started it (a task's ▶, ▶ on an
+     * entry, the new-timer form), so its fields can be filled in while it runs (Wim, 2026-12-11);
+     * null when nothing started or a past time was only saved (it has an end).
+     */
+    fun openAfterStart(started: TimeEntry?): TimeEntry? = started?.takeIf { it.end == null }
+
     /** `opdracht` auto-fill: the only active option, else the one remembered for this task, else ask. */
     fun pickOpdracht(options: List<String>, remembered: String?): String? = when {
         options.size == 1 -> options[0]
