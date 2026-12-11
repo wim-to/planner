@@ -5,7 +5,7 @@ and the Windows app. Read this first when resuming.
 
 ## Phase
 
-3-4 (unify and improve), PC/web first; phone and watch from the emulator run on `main`.
+4 (improve): PC/web done; phone, widgets and watch under review. PR 264.
 
 ## Set-up
 
@@ -23,11 +23,20 @@ and the Windows app. Read this first when resuming.
 - UX-3 (Medium, website on a phone): the running timer in the top bar was cut off.
 - UX-4 (Low, PC/web): names on a day line ran together ("Vrije dag,Kerstmis").
 - UX-5 (Medium, PC/web): Taken/Tijd columns stayed 300 px and cut titles next to empty space.
+- B1 (Medium, PC/web): starting a timer replaced another form with unsaved changes.
+- B2 (Medium, PC/web): moving a time slot re-planned its completed tasks (Android already skipped them).
+- S4 (Low, Android): a meeting's video link was opened whatever its scheme; now https only, as Windows.
+- UX-6 (PC/web parity): the website installs as an app with the jump list's four shortcuts
+  (Taken, Timer starten, Nieuwe afspraak, Nieuwe taak); tray/jump-list actions ask before
+  replacing an unsaved form.
+- UX-7 (phone): the emulator run pins and pictures every widget (light and dark) and lists the
+  launcher shortcuts.
+- UX-8 (watch): a Wear OS emulator job pictures every watch screen with made-up data.
 
 ## Next
 
-- Phone and watch captures from the emulator run; compare with PC/web per flow.
-- Full gate, pull request, merge, minor release.
+- Review the phone, widget and watch pictures (PR 264's emulator run); fix Medium and High.
+- Full gate, merge PR 264, minor release, website smoke test, report.
 
 ## Open decisions
 

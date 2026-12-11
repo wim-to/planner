@@ -35,3 +35,29 @@ Taken and Tijd show their groups as 300 px columns. With one or two groups, Tijd
 a phone still shows one column at a time.
 
 ![Tijd before and after](img/ux5-time-board-pc.png)
+
+## UX-6 The website installs like the Windows app (website)
+
+The Windows app has four shortcuts in its jump list and tray (Taken, Timer starten, Nieuwe
+afspraak, Nieuwe taak), and the phone has them as launcher shortcuts. The website had none and
+could not be installed. It now has a web app manifest: installed from Chrome or Edge, it opens in
+its own window and shows the same four shortcuts. A shortcut, tray item or jump-list item asks
+"Wijzigingen weggooien?" before it replaces a form with unsaved changes, as every other way of
+leaving a form already did.
+
+## B1 Starting a timer keeps unsaved work (PC and website)
+
+Starting a timer from a task or event opened the timer panel over whatever was open, even a form
+with unsaved changes. The timer now starts and the unsaved form stays; the timer chip in the top
+bar shows it is running.
+
+## B2 Moving a time slot leaves completed tasks alone (PC and website)
+
+Moving a time slot planned all its tasks again, completed ones too, so they came back in the
+calendar. Only open tasks follow the slot now, as on the phone.
+
+## UX-7 and UX-8 Widgets, launcher shortcuts and the watch are pictured on every run
+
+The emulator run now pins every home-screen widget, takes pictures in light and dark, and checks
+the four launcher shortcuts. A separate Wear OS emulator job opens every watch screen (tiles
+excluded) with made-up data and takes a picture of each.
