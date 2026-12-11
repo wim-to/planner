@@ -11,3 +11,15 @@ export function launchPanel(action) {
 
 /** Stop needs the running timer, so when Planner was started with it, it waits until the data is loaded. */
 export const waitsForData = (action) => action === 'stop';
+
+/** The actions the tray, the jump list, the Android launcher and the website's app shortcuts share. */
+export const LAUNCH_ACTIONS = ['start', 'stop', 'new-event', 'new-task', 'tasks'];
+
+/**
+ * The action a website address asks for: the installed website's shortcuts (web/public/
+ * manifest.webmanifest) open `/?open=<action>`. Null for anything else.
+ */
+export function urlLaunchAction(search) {
+  const id = new URLSearchParams(search || '').get('open');
+  return LAUNCH_ACTIONS.includes(id) ? id : null;
+}

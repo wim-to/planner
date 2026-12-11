@@ -608,7 +608,8 @@ export const useStore = create((set, get) => {
         // A stop that needs input (required fields) opens the stop dialog in the window.
         if (action === 'stop' && running) get().stopTimer(running);
         const panel = launchPanel(action);
-        if (panel) set({ panel });
+        // A form with unsaved changes asks first, as any other panel that replaces it.
+        if (panel) get().openPanel(panel);
         if (action === 'tasks') get().setMain('tasks');
       };
       platform.onTrayAction(windowAction);

@@ -14,7 +14,7 @@ function setup(search, fetchImpl = async () => ({ status: 200, json: async () =>
   const clock = { t: 1_000_000 };
   const assigned = [];
   const replaced = [];
-  const location = { origin: 'https://planner.wim.to', search, assign: (u) => assigned.push(u) };
+  const location = { origin: 'https://planner.wim.to', href: `https://planner.wim.to/${search}`, search, assign: (u) => assigned.push(u) };
   const history = { replaceState: (...a) => replaced.push(a) };
   const p = createWebPlatform({ storage: localJson(local), pending: session, location, history, fetchImpl, now: () => clock.t });
   return { p, session, local, assigned, replaced, clock };
@@ -92,4 +92,13 @@ test('the answer for an extra Google account is handed to the server, the main s
     (await p.accounts()).list.google.map((a) => a.acct),
     ['main', 'a0123456789'],
   );
+});
+
+test('an app shortcut of the installed website opens its action once and leaves a clean address (UX-6)', async () => {
+  const { p, replaced } = setup('?open=new-task');
+  assert.equal(await p.launchAction(), 'new-task');
+  assert.deepEqual(replaced.at(-1), [null, '', '/']);
+  const plain = setup('');
+  assert.equal(await plain.p.launchAction(), null);
+  assert.equal(plain.replaced.length, 0);
 });

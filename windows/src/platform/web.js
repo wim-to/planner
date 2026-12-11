@@ -2,6 +2,7 @@
 // The PKCE verifier waits in `pending` (localStorage) for at most 15 minutes, so the answer still
 // works when the service sends the browser back in another tab (Notion can do that through its app).
 // The DOM objects are passed in so this file stays testable.
+import { urlLaunchAction } from '../lib/launchAction.js';
 import { createPkce, readCallback, startUrl } from '../lib/pkce.js';
 import { createWebSessions } from '../lib/webSession.js';
 
@@ -79,7 +80,16 @@ export function createWebPlatform({ storage, pending, location, history, fetchIm
     requestNotifyPermission: async () => (N ? N.requestPermission() : 'unsupported'),
     onNotificationClick: (cb) => (clickListeners.add(cb), () => clickListeners.delete(cb)),
     onTrayAction: () => () => {},
-    launchAction: async () => null,
+    // The installed website's shortcuts (manifest.webmanifest) open /?open=<action>, once.
+    launchAction: async () => {
+      const action = urlLaunchAction(location.search);
+      if (action) {
+        const url = new URL(location.href);
+        url.searchParams.delete('open');
+        history.replaceState(null, '', url.pathname + url.search + url.hash);
+      }
+      return action;
+    },
     getAutostart: async () => null,
     setAutostart: () => {},
     // The website is always the newest version; only the Windows app updates itself.
