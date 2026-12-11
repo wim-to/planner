@@ -60,6 +60,12 @@ sealed interface Notice {
 
     data object TimerStopped : Notice
 
+    /** "Timer wisselen": the running timer was stopped and the new one started. */
+    data object TimerSwitched : Notice
+
+    /** ▶ on the task whose timer already runs: nothing to switch. */
+    data object TimerAlreadyRunning : Notice
+
     /** A time entry (Notion or Toggl) was deleted, or a running timer discarded. */
     data object EntryDeleted : Notice
 

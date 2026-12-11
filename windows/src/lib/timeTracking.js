@@ -178,6 +178,14 @@ export function taskMissing(cfg, taskPageId) {
 }
 
 /**
+ * ▶ on a task whose timer already runs (`running`, same project and task, starting now): a switch
+ * would stop it only to start the same one again (Android `TimeTracking.sameTimer`).
+ */
+export function sameTimer(running, projectId, taskPageId, start = null) {
+  return !!(running && !start && taskPageId && running.projectId === projectId && (running.taskIds || []).includes(taskPageId));
+}
+
+/**
  * What blocks a stop: 'description' or 'opdracht' when required and missing, then 'extra' when a
  * required extra field is empty (`missingExtra`: their names), else null.
  */

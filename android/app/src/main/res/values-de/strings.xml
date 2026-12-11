@@ -50,6 +50,7 @@
     <string name="view_schedule">Terminübersicht</string>
     <string name="schedule_nothing">Nichts geplant</string>
     <string name="all_day">Ganztägig</string>
+    <string name="add_time">Uhrzeit hinzufügen</string>
     <string name="no_end">Kein Ende</string>
     <string name="no_time">Keine Uhrzeit</string>
     <string name="day_empty">Nichts geplant</string>
@@ -210,6 +211,8 @@
     <string name="import_confirm_title">Einstellungen ersetzen?</string>
     <string name="import_confirm_body">Alle aktuellen Einstellungen werden auf allen deinen Geräten durch die aus der Datei ersetzt.</string>
     <string name="notice_timer_stopped">Timer gestoppt</string>
+    <string name="notice_timer_already_running">Dieser Timer läuft schon</string>
+    <string name="notice_timer_switched">Timer gewechselt</string>
     <string name="notice_unplanned">%1$s ist wieder in den Aufgaben</string>
     <string name="notice_write_failed">Speichern in %1$s hat nicht geklappt.</string>
     <string name="notice_write_offline">Du bist offline. Es wurde nichts geändert.</string>

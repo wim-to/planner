@@ -50,6 +50,7 @@
     <string name="view_schedule">Planning</string>
     <string name="schedule_nothing">Niets gepland</string>
     <string name="all_day">Hele dag</string>
+    <string name="add_time">Tijd toevoegen</string>
     <string name="no_end">Geen einde</string>
     <string name="no_time">Geen uur</string>
     <string name="day_empty">Niets gepland</string>
@@ -210,6 +211,8 @@
     <string name="import_confirm_title">Instellingen vervangen?</string>
     <string name="import_confirm_body">Alle huidige instellingen worden vervangen door die uit het bestand, op al je toestellen.</string>
     <string name="notice_timer_stopped">Timer gestopt</string>
+    <string name="notice_timer_already_running">Deze timer loopt al</string>
+    <string name="notice_timer_switched">Timer gewisseld</string>
     <string name="notice_unplanned">%1$s staat terug in Taken</string>
     <string name="notice_write_failed">Opslaan in %1$s lukte niet.</string>
     <string name="notice_write_offline">Je bent offline. Er is niets gewijzigd.</string>

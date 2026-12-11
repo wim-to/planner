@@ -194,13 +194,19 @@ object Agenda {
             .sumOf { (minOf(it.end, to) - maxOf(it.start, from)).coerceAtLeast(0) } / Dates.MINUTE
     }
 
-    /** Tasks and events whose title (or a task's project name) holds every word of [query]. */
-    fun search(query: String, input: ScheduleInput, settings: PlannerSettings, limit: Int = 50): Pair<List<Task>, List<CalEvent>> {
+    /**
+     * Tasks and events whose title (or a task's project name) holds every word of [query]. Events
+     * nearest first: upcoming (and running) ones from the soonest, then past ones from the latest
+     * (AI testers, 2026-12-11: a list that began weeks ago; as on Windows).
+     */
+    fun search(query: String, input: ScheduleInput, settings: PlannerSettings, limit: Int = 50, now: Long = System.currentTimeMillis()): Pair<List<Task>, List<CalEvent>> {
         val words = query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
         if (words.isEmpty()) return emptyList<Task>() to emptyList()
         fun hit(text: String) = text.lowercase().let { t -> words.all { it in t } }
         val tasks = input.tasks.filter { !it.done && hit(it.title + " " + settings.project(it.projectId)?.name.orEmpty()) }.take(limit)
-        val events = input.events.filter { visible(it, settings) && hit(it.title + " " + it.location) }.sortedBy { it.start }.take(limit)
+        val events = input.events.filter { visible(it, settings) && hit(it.title + " " + it.location) }
+            .sortedWith(compareBy<CalEvent> { it.end < now }.thenBy { if (it.end < now) now - it.start else it.start - now })
+            .take(limit)
         return tasks to events
     }
 }

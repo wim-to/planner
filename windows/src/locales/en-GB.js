@@ -282,6 +282,8 @@ export default {
   'timer.switchTitle': 'Switch timer?',
   'timer.switchBody': '“{title}” is still running. That timer stops first.',
   'timer.switch': 'Switch',
+  'timer.alreadyRunning': 'This timer is already running',
+  'timer.switched': 'Timer switched',
   'timer.startFor': 'Start timer for {title}',
   'timer.running': 'Running timer',
   'timer.stop': 'Stop',

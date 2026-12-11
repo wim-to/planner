@@ -1689,7 +1689,6 @@ function TaskPanel({ taskKey, onClose }) {
                 <section
                     className="stack"
                     style={{ gap: 8 }}
-                    aria-label={t("task.when")}
                 >
                     {hasDeadline && deadlineTime && (
                         <DeadlineInputs

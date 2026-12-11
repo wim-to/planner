@@ -168,6 +168,7 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -1149,7 +1150,9 @@ private fun FabScrim(open: Boolean, onClose: () -> Unit) {
         Box(
             Modifier.fillMaxSize()
                 .background(MaterialTheme.colorScheme.scrim.copy(alpha = scrimAlpha(MaterialTheme.colorScheme.surface.luminance() < 0.5f)))
-                .clickable(interactionSource = null, indication = null, onClickLabel = close, onClick = onClose),
+                .clickable(interactionSource = null, indication = null, onClickLabel = close, onClick = onClose)
+                // A screen reader names the scrim "Sluiten" instead of an unlabelled view.
+                .semantics { contentDescription = close },
         )
     }
 }

@@ -64,3 +64,11 @@ test('recurring: moving the whole series a day over a clock change keeps its hou
   const moved = shiftSeriesTimes(series, { start: new Date(2026, 2, 28, 10) }, new Date(2026, 2, 29, 10), new Date(2026, 2, 29, 11));
   assert.deepEqual([moved.start.getDate(), moved.start.getHours(), moved.end.getHours()], [4, 10, 11]);
 });
+
+test('search: the nearest of the same title first, upcoming before past', () => {
+  const at = (h) => new Date(2026, 11, 10, h);
+  const ev = (id, h) => ({ calId: 'c', id, title: 'Klantgesprek', start: at(h), end: at(h + 1) });
+  const events = [ev('early', 8), ev('before', 10), ev('now', 11), ev('later', 15), ev('soon', 13)];
+  const now = new Date(2026, 11, 10, 11, 30).getTime();
+  assert.deepEqual(search('klant', { events }, 30, now).map((r) => r.item.id), ['now', 'soon', 'later', 'before', 'early']);
+});

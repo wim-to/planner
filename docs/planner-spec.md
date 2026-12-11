@@ -1375,6 +1375,7 @@ running entries as stopped (Toggl stops them itself).
   colour are normal calendar settings.
 - **Also in this release** (Wim, 2026-11-28: all except the Android tile/shortcuts; shortcuts added 2026-12-05):
   1. Search tasks and events (desktop Ctrl+K / Cmd+K or / opens Zoeken in the side panel; Android search bar in the top app bar).
+     Events of the same title show the nearest first: upcoming and running ones from the soonest, then past ones from the latest (2026-12-11, both apps).
   2. Desktop keyboard shortcuts like Google Calendar: D/X/W/M views, T today, J/K or arrows
      prev/next, N new appointment, / or Ctrl+K search, Esc closes the panel, ? shows the list.
   3. Recurring events: editing or deleting asks "Deze afspraak / Deze en volgende / Alle afspraken"
@@ -1402,7 +1403,10 @@ running entries as stopped (Toggl stops them itself).
      - Every finished save, create, delete, stop or answer is confirmed with a short toast/snackbar
        ("Afspraak bewaard", "Afspraak verwijderd", "Timer gestopt", "Tijdregistratie verwijderd",
        "Antwoord verstuurd", ...). Errors stay in a toast/snackbar with Opnieuw proberen where a
-       retry helps.
+       retry helps. "Timer wisselen" says it once, "Timer gewisseld" when the new timer runs (not
+       "Timer gestopt" first); ▶ on the task whose timer already runs asks nothing and says "Deze
+       timer loopt al" (2026-12-11, both apps). A required extra field in the stop form turns red
+       only after a try to stop. A new project gets a colour no project has yet.
      - Inside a form with Opslaan (the phone's project editor) removing a row asks nothing: Annuleren
        undoes it. Where a change is saved at once (the PC's settings) removing a source, an extra
        field or time tracking asks first.

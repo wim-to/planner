@@ -91,6 +91,22 @@ class AgendaTest {
     }
 
     @Test
+    fun `search shows the nearest events first, upcoming before past`() {
+        val i = input(
+            listOf(
+                event("early", "08:00", "09:00", title = "Klantgesprek"),
+                event("before", "10:00", "11:00", title = "Klantgesprek"),
+                event("now", "11:30", "12:30", title = "Klantgesprek"),
+                event("later", "15:00", "16:00", title = "Klantgesprek"),
+                event("soon", "13:00", "14:00", title = "Klantgesprek"),
+            ),
+            emptyList(),
+        )
+        val now = at("12:00")
+        assertEquals(listOf("now", "soon", "later", "before", "early"), Agenda.search("klant", i, settings, now = now).second.map { it.id })
+    }
+
+    @Test
     fun eventsLoadedOnlyInsideTheLoadedRange() {
         assertTrue(Agenda.eventsLoaded(100, 400, 100, 200))
         assertTrue(Agenda.eventsLoaded(100, 400, 300, 400))

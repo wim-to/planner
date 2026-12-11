@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { accountConnected, acctOf, defaultSettings, defaultView, exportSettings, googleAcctOf, guessDateProps, importSettings, newProject, normalizeSettings, normalizeWeekStart, sourceConnected, sourceFields } from './settings.js';
+import { accountConnected, acctOf, defaultSettings, defaultView, exportSettings, googleAcctOf, guessDateProps, importSettings, newProject, nextProjectColor, normalizeSettings, normalizeWeekStart, PROJECT_COLORS, sourceConnected, sourceFields } from './settings.js';
 
 test('garbage becomes the default document', () => {
   assert.deepEqual(normalizeSettings(null), defaultSettings());
@@ -210,4 +210,11 @@ test('each project keeps its own time slot calendar; projects from before take t
 test('the Compact list order keeps its keys and drops anything else', () => {
   assert.deepEqual(normalizeSettings({ compactOrder: ['a', 3, 'b::away'] }).compactOrder, ['a', 'b::away']);
   assert.equal('compactOrder' in normalizeSettings({}), false);
+});
+
+test('a new project gets a colour no project has yet', () => {
+  assert.equal(nextProjectColor([]), '#039BE5');
+  assert.equal(nextProjectColor([{ color: '#039be5' }]), '#0B8043');
+  assert.equal(nextProjectColor([{ color: '#8E24AA' }]), '#039BE5');
+  assert.equal(nextProjectColor(PROJECT_COLORS.map((color) => ({ color }))), '#039BE5');
 });

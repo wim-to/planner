@@ -81,6 +81,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
+import androidx.compose.material3.TimePickerLayoutType
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -842,7 +843,8 @@ fun TimePickerDialogFor(label: String, minute: Int, onPick: (Int) -> Unit, onDis
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(label) },
-        text = { TimePicker(state) },
+        // The dial below the fields, also in landscape: the side-by-side layout did not fit the dialog (AI testers, 2026-12-11).
+        text = { TimePicker(state, Modifier.verticalScroll(rememberScrollState()), layoutType = TimePickerLayoutType.Vertical) },
         confirmButton = {
             TextButton(onClick = {
                 onPick(state.hour * 60 + state.minute)

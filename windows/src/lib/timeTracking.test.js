@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { deleteConfirmKeys, startAt, stopAt, detectTimeConfig, editProperties, timeFieldOptions, withStatus, entryFromPage, pickOpdracht, roundEntry, startProperties, stopBlocker, stopProperties, stoppedStatus, invoicingUsed, withoutInvoiced, taskMissing, totalsByDay, linkedTasks, entriesOfTask } from './timeTracking.js';
+import { deleteConfirmKeys, startAt, stopAt, detectTimeConfig, editProperties, timeFieldOptions, withStatus, entryFromPage, pickOpdracht, roundEntry, startProperties, stopBlocker, stopProperties, stoppedStatus, invoicingUsed, withoutInvoiced, taskMissing, sameTimer, totalsByDay, linkedTasks, entriesOfTask } from './timeTracking.js';
 
 process.env.TZ = 'Europe/Brussels';
 const at = (h, m) => new Date(2026, 10, 28, h, m);
@@ -377,4 +377,15 @@ test('what this device started or stopped is forgotten after the lag window', as
   assert.deepEqual([...started.keys()], ['new']);
   const stopped = dropStale(new Map([['old', { at: now - RECENT_MS - 1, entry: {} }], ['new', { at: now - 1, entry: {} }], ['bad', null]]), now);
   assert.deepEqual([...stopped.keys()], ['new']);
+});
+
+test('a timer of the same task is not switched for itself', () => {
+  const run = { projectId: 'p', taskIds: ['t1'], running: true };
+  assert.equal(sameTimer(run, 'p', 't1'), true);
+  assert.equal(sameTimer(run, 'p', 't2'), false);
+  assert.equal(sameTimer(run, 'q', 't1'), false);
+  // Without a task, from another start time or with nothing running, it is a new timer.
+  assert.equal(sameTimer(run, 'p', null), false);
+  assert.equal(sameTimer(run, 'p', 't1', new Date()), false);
+  assert.equal(sameTimer(null, 'p', 't1'), false);
 });
