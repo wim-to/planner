@@ -50,6 +50,7 @@
     <string name="view_schedule">Schedule</string>
     <string name="schedule_nothing">Nothing planned</string>
     <string name="all_day">All day</string>
+    <string name="add_time">Add time</string>
     <string name="no_end">No end</string>
     <string name="no_time">No time</string>
     <string name="day_empty">Nothing planned</string>
@@ -210,6 +211,8 @@
     <string name="import_confirm_title">Replace settings?</string>
     <string name="import_confirm_body">All current settings are replaced by those in the file, on all your devices.</string>
     <string name="notice_timer_stopped">Timer stopped</string>
+    <string name="notice_timer_already_running">This timer is already running</string>
+    <string name="notice_timer_switched">Timer switched</string>
     <string name="notice_unplanned">%1$s is back in Tasks</string>
     <string name="notice_write_failed">Saving to %1$s did not work.</string>
     <string name="notice_write_offline">You are offline. Nothing was changed.</string>

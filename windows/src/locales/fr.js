@@ -282,6 +282,8 @@ export default {
   'timer.switchTitle': 'Changer de minuteur ?',
   'timer.switchBody': '« {title} » tourne encore. Ce minuteur s’arrête d’abord.',
   'timer.switch': 'Changer',
+  'timer.alreadyRunning': 'Ce minuteur est déjà en cours',
+  'timer.switched': 'Minuteur changé',
   'timer.startFor': 'Démarrer le minuteur pour {title}',
   'timer.running': 'Minuteur en cours',
   'timer.stop': 'Arrêter',

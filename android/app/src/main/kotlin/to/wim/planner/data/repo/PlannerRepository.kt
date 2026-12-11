@@ -2511,11 +2511,11 @@ class PlannerRepository(
     }
 
     /** Stops [entry] now or at [end] ("Stoppen om"), rounded the same way; [extraValues] are written with it. */
-    suspend fun stopTimer(entry: TimeEntry, opdrachtId: String?, description: String? = null, end: Long? = null, extraValues: Map<String, String>? = null): Boolean {
+    suspend fun stopTimer(entry: TimeEntry, opdrachtId: String?, description: String? = null, end: Long? = null, extraValues: Map<String, String>? = null, quiet: Boolean = false): Boolean {
         val p = _settings.value.project(entry.projectId)
         val cfg = p?.time ?: return false
         val (s, e) = TimeTracking.stopTimes(entry.start, end ?: clock(), cfg.roundingMinutes)
-        return saveEntry(entry, s, e, description, opdrachtId, stopping = true, extraValues = extraValues)
+        return saveEntry(entry, s, e, description, opdrachtId, stopping = true, extraValues = extraValues, quiet = quiet)
     }
 
     /**

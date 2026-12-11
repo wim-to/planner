@@ -282,6 +282,8 @@ export default {
   'timer.switchTitle': '¿Cambiar de temporizador?',
   'timer.switchBody': '«{title}» sigue en marcha. Ese temporizador se detiene primero.',
   'timer.switch': 'Cambiar',
+  'timer.alreadyRunning': 'Este temporizador ya está en marcha',
+  'timer.switched': 'Temporizador cambiado',
   'timer.startFor': 'Iniciar temporizador para {title}',
   'timer.running': 'Temporizador en marcha',
   'timer.stop': 'Detener',

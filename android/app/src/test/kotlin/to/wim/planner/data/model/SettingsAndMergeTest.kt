@@ -282,9 +282,11 @@ class SettingsAndMergeTest {
     fun `project colours follow Google Calendar's colours`() {
         assertEquals(11, SettingsCodec.GOOGLE_COLORS.size)
         assertEquals("tomato" to "#D50000", SettingsCodec.GOOGLE_COLORS.first())
-        assertEquals("#039BE5", SettingsCodec.nextProjectColor(0))
-        assertEquals("#0B8043", SettingsCodec.nextProjectColor(1))
-        assertEquals("#039BE5", SettingsCodec.nextProjectColor(11))
+        assertEquals("#039BE5", SettingsCodec.nextProjectColor(emptyList()))
+        assertEquals("#0B8043", SettingsCodec.nextProjectColor(listOf("#039be5")))
+        // A colour no project has yet, not the next in turn.
+        assertEquals("#039BE5", SettingsCodec.nextProjectColor(listOf("#8E24AA")))
+        assertEquals("#039BE5", SettingsCodec.nextProjectColor(SettingsCodec.PROJECT_COLORS))
         assertEquals(SettingsCodec.GOOGLE_COLORS.map { it.second }.toSet(), SettingsCodec.PROJECT_COLORS.toSet())
         val s = SettingsCodec.decode(PlannerJson.parseToJsonElement("""{"projects":[{"id":"p","name":"x","color":"blue"}]}""").jsonObject)
         assertEquals("#039BE5", s.projects[0].color)

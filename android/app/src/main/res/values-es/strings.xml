@@ -50,6 +50,7 @@
     <string name="view_schedule">Agenda</string>
     <string name="schedule_nothing">Nada previsto</string>
     <string name="all_day">Todo el día</string>
+    <string name="add_time">Añadir hora</string>
     <string name="no_end">Sin fin</string>
     <string name="no_time">Sin hora</string>
     <string name="day_empty">Nada planificado</string>
@@ -210,6 +211,8 @@
     <string name="import_confirm_title">¿Sustituir los ajustes?</string>
     <string name="import_confirm_body">Todos los ajustes actuales se sustituyen por los del archivo, en todos tus dispositivos.</string>
     <string name="notice_timer_stopped">Temporizador detenido</string>
+    <string name="notice_timer_already_running">Este temporizador ya está en marcha</string>
+    <string name="notice_timer_switched">Temporizador cambiado</string>
     <string name="notice_unplanned">%1$s vuelve a estar en Tareas</string>
     <string name="notice_write_failed">No se pudo guardar en %1$s.</string>
     <string name="notice_write_offline">Estás sin conexión. No se ha cambiado nada.</string>

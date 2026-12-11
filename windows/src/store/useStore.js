@@ -24,7 +24,7 @@ import { currentZone, followZone } from '../lib/allDayZone.js';
 import { AHEAD_WEEKS, createLoadGuard, loadedSpan, mergeLoaded, nearEdge } from '../lib/loadedSpan.js';
 import { createTaskEdits, timesWithDone } from '../lib/taskEdits.js';
 import { checkMeetingLink, isSlot, slotCalendars, slotTransparency, dropIntoList, linkToMeeting, meetingLinkStep, meetingTasks, slotSequence, orderMeeting, parseSlot, placeInMeeting, planRange, nearestEventColor, taskKey, slotAfterLeave, slotDescription, taskMinutes, taskTimes, unlinkFromMeeting } from '../lib/planning.js';
-import { currentRunning, deleteConfirmKeys, dropStale, editProperties, entryFromPage, isPageGone, mergeRecent, newEntryTitle, pickOpdracht, recentQuery, reconcileEntries, restartDetails, roundEntry, startProperties, stopBlocker, stopProperties, stoppedStatus, taskMissing } from '../lib/timeTracking.js';
+import { currentRunning, deleteConfirmKeys, dropStale, editProperties, entryFromPage, isPageGone, mergeRecent, newEntryTitle, pickOpdracht, recentQuery, reconcileEntries, restartDetails, roundEntry, startProperties, stopBlocker, sameTimer, stopProperties, stoppedStatus, taskMissing } from '../lib/timeTracking.js';
 import { formatTime } from '../lib/format.js';
 import { extraFieldDefs, extraProperties, initialExtraValues, missingRequired, autoFillRelations, withProperties } from '../lib/extraFields.js';
 import { createCalsyncClient, normalizeCalsync, tokenAction } from '../lib/calsync.js';
@@ -2566,10 +2566,16 @@ export const useStore = create((set, get) => {
         return false;
       }
       const current = get().running();
+      if (sameTimer(current, projectId, task && task.src === 'notion' ? task.id : taskPage, start)) {
+        // ▶ on the task whose timer runs: no "Timer wisselen?" that swaps it for itself.
+        toast(t('timer.alreadyRunning'));
+        return false;
+      }
       if (current) {
         const ok = await get().ask({ title: t('timer.switchTitle'), body: t('timer.switchBody', { title: current.description || t('event.untitled') }), options: [{ value: true, label: t('timer.switch'), primary: true }], cancel: true });
         if (!ok) return false;
-        const stopped = await get().stopTimer(current, {});
+        // The stop is quiet; one "Timer gewisseld" below says both.
+        const stopped = await get().stopTimer(current, { quiet: true });
         if (!stopped) {
           // The stop needs input: the stop panel starts this timer once it is saved.
           const panel = stopPanelThen(get().panel, current.id, { projectId, description, task, taskPageId: taskPage, opdrachtId, start, extraValues });
@@ -2594,6 +2600,7 @@ export const useStore = create((set, get) => {
         set((s) => ({ entries: [...s.entries.filter((e) => e.id !== entry.id), entry], activeTimerId: entry.id }));
         // A timer started offline is told to the phones once it has its real id (remapId).
         if (!isTempId(entry.id)) timerPush?.started(entry);
+        if (current) toast(t('timer.switched'));
         return true;
       } catch (e) {
         toast(t('toast.saveFailed', { error: errText(e) }), 'error');
@@ -2604,7 +2611,7 @@ export const useStore = create((set, get) => {
      * Stops a timer. Returns false when the stop needs input (the stop dialog opens: a required
      * description, an opdracht or a required extra field). `extraValues` are written with the stop.
      */
-    async stopTimer(entry, { description, opdrachtId, end = null, extraValues } = {}) {
+    async stopTimer(entry, { description, opdrachtId, end = null, extraValues, quiet = false } = {}) {
       const project = get().settings.projects.find((p) => p.id === entry.projectId);
       if (!project || !project.time) return false;
       const cfg = project.time;
@@ -2659,7 +2666,7 @@ export const useStore = create((set, get) => {
         recentlyStopped.set(entry.id, { at: Date.now(), entry: stopped });
         set((s) => ({ entries: s.entries.map((e) => (e.id === entry.id ? stopped : e)) }));
         if (entry.running) timerPush?.stopped(entry.id);
-        toast(t('timer.stopped'));
+        if (!quiet) toast(t('timer.stopped'));
         await Promise.all([get().loadTime(), get().loadRecent()]);
         return true;
       } catch (e) {

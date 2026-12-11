@@ -50,6 +50,7 @@
     <string name="view_schedule">Programma</string>
     <string name="schedule_nothing">Niente in programma</string>
     <string name="all_day">Tutto il giorno</string>
+    <string name="add_time">Aggiungi ora</string>
     <string name="no_end">Nessuna fine</string>
     <string name="no_time">Nessun orario</string>
     <string name="day_empty">Niente in programma</string>
@@ -210,6 +211,8 @@
     <string name="import_confirm_title">Sostituire le impostazioni?</string>
     <string name="import_confirm_body">Tutte le impostazioni attuali vengono sostituite da quelle del file, su tutti i tuoi dispositivi.</string>
     <string name="notice_timer_stopped">Timer fermato</string>
+    <string name="notice_timer_already_running">Questo timer è già in corso</string>
+    <string name="notice_timer_switched">Timer cambiato</string>
     <string name="notice_unplanned">%1$s è di nuovo in Attività</string>
     <string name="notice_write_failed">Salvataggio in %1$s non riuscito.</string>
     <string name="notice_write_offline">Sei offline. Non è stato modificato niente.</string>

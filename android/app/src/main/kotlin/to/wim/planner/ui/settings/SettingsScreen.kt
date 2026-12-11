@@ -832,7 +832,7 @@ private fun DeviceCalendarsSwitch(vm: PlannerViewModel) {
 fun newProject(settings: PlannerSettings) = Project(
     id = "p" + UUID.randomUUID().toString().replace("-", "").take(10),
     name = "",
-    color = SettingsCodec.nextProjectColor(settings.projects.size),
+    color = SettingsCodec.nextProjectColor(settings.projects.map { it.color }),
 )
 
 
