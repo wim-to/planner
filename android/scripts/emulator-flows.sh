@@ -342,24 +342,6 @@ check_text task-details Status
 check_text task-save Opslaan
 check_text task-delete Verwijderen
 back
-# Taking the planning away from a Notion task sticks (issue #244): Planning, Verwijderen, Opslaan,
-# then the task opens again without a planning.
-check_tap unplan-open "Offerte uitwerken"
-check_text unplan-planned "10:00"
-check_tap unplan-picker "10:00–11:00" --contains
-check_tap unplan-clear Verwijderen
-check_text unplan-cleared "Niet ingepland"
-check_tap unplan-save Opslaan
-check_text unplan-toast "staat terug in Taken"
-sleep 3
-check_tap unplan-reopen "Offerte uitwerken"
-check_text unplan-stays "Niet ingepland"
-# Back into its time slot, so the flows after this one find the task where the demo put it.
-check_tap unplan-slot Tijdslot
-check_tap unplan-slot-pick "10:00–12:00" --contains
-check_tap unplan-replan Opslaan
-check_text unplan-replanned "ingepland op"
-sleep 3
 check_tap time Tijd --last
 check_text time-running "Offerte uitwerken"
 # A time entry shows the task it is linked to (Wim, 2026-12-05), and a tap opens that task.
@@ -870,6 +852,25 @@ check_text brussels-26-december "Tweede kerstdag" 20
 set_zone Asia/Tokyo
 check_gone tokyo-26-december-open Kerstmis
 set_zone Europe/Brussels
+
+# ------------------------------------------------------------------ unplan
+# Taking the planning away from a Notion task sticks (issue #244): Planning, Verwijderen, Opslaan,
+# then the task opens again without a planning. Near the end: the task stays unplanned (its slot
+# turns back into an event) and the flows before this one need it where the demo put it.
+FLOW=unplan
+demo_start "anchor=$ANCHOR\nview=week\ntheme=light\nlang=nl\n"
+check_tap tasks Taken --last
+check_tap unplan-open "Offerte uitwerken"
+check_text unplan-planned "10:00"
+check_tap unplan-picker "10:00–11:00" --contains
+check_tap unplan-clear Verwijderen
+check_text unplan-cleared "Niet ingepland"
+check_tap unplan-save Opslaan
+check_text unplan-toast "staat terug in Taken"
+sleep 3
+check_tap unplan-reopen "Offerte uitwerken"
+check_text unplan-stays "Niet ingepland"
+back
 
 # ------------------------------------------------------------------ dark theme and empty data
 FLOW=dark
