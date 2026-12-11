@@ -1,0 +1,8 @@
+{"score": 7, "issues": [
+{"title": "Knop 'Agenda' opent kalenderkeuze in plaats van een agendaweergave (verwarrend label)", "severity": "minor", "screen": "Kalender kopbalk", "screens": ["02", "03"], "platform": "android"},
+{"title": "Ingeplande taak blijft onder 'Te laat' staan na inplannen", "severity": "minor", "screen": "Takenlijst", "screens": ["10"], "platform": "android"},
+{"title": "Offline-indicator schuift kopbalk op en kort 'December' in tot 'Dec'", "severity": "cosmetic", "screen": "Kalender kopbalk", "screens": ["10", "15"], "platform": "android"},
+{"title": "Geen Ongedaan maken na 'Timer gestopt'", "severity": "minor", "screen": "Timer stoppen", "screens": ["15"], "platform": "android"},
+{"title": "Gekozen Fase niet zichtbaar bij tijdsregistratie op Tijd-pagina", "severity": "cosmetic", "screen": "Tijd", "screens": ["16"], "platform": "android"},
+{"title": "Overlappende kleine blokken om 09:00 in weekweergave nauwelijks leesbaar", "severity": "minor", "screen": "Week view", "screens": ["15"], "platform": "android"}
+]}

@@ -1,0 +1,86 @@
+Window 1280x800, focus on: Volver a Ajustes
+Elements (centre x,y in CSS pixels; click there):
+- tablist "Secciones" @ 222,26 (text="Calendario Tareas Tiempo")
+- tab "Calendario" @ 115,26 (checked=true)
+- tab "Tareas" @ 235,26 (checked=false)
+- tab "Tiempo" @ 342,26 (checked=false)
+- timer "Temporizador en marcha" @ 1001,26 (text="00:43:49")
+- button "00:43:49" @ 992,26
+- button "Detener" @ 1047,26
+- button "Buscar (Ctrl+K)" @ 1092,26
+- button "Nuevo" @ 1132,26
+- button "Actualizar" @ 1172,26
+- button "Minitemporizador" @ 1212,26
+- button "Ajustes" @ 1252,26
+- main "Calendario" @ 430,426 (text="Hoy 11 dic 2026 – 7 ene 2027 Día 3 días Semana Mes Agenda Diciembre de 2026 VIE ")
+- button "Hoy" @ 40,78
+- button "Anterior" @ 92,78
+- button "Siguiente" @ 132,78
+- h1 "11 dic 2026 – 7 ene 2027" @ 302,77
+- button "11 dic 2026 – 7 ene 2027, Elige una fecha" @ 302,77 (text="11 dic 2026 – 7 ene 2027")
+- select "Vista" @ 758,78 (value="Agenda", options=[Día | 3 días | Semana | Mes | Agenda], text="Día 3 días Semana Mes Agenda")
+- button "Calendario" @ 832,78
+- h3 "Diciembre de 2026" @ 462,125 (small 764x19)
+- button "viernes, 11 de diciembre" @ 44,306 (text="VIE 11")
+- button "Verjaardag Lies Todo el día" @ 462,183
+- button "Stand-up 09:00 – 09:15" @ 462,243
+- button "Klant Delta 10:00 – 12:00 Offerte uitwerken Mail beantwoorden" @ 462,310
+- button "Lunch met Sarah en de rest van het team 12:30 – 13:30" @ 462,383
+- button "Kort 15:00 – 15:15" @ 462,442
+- button "sábado, 12 de diciembre" @ 44,573 (text="SÁB 12")
+- button "Teamdag in Gent Todo el día" @ 462,510
+- button "Tandarts 08:30 – 09:00" @ 462,572
+- button "Overleg roadmap Q1 14:00 – 15:30" @ 462,638
+- button "domingo, 13 de diciembre" @ 44,847 (text="DOM 13")
+- button "Teamdag in Gent Todo el día" @ 462,717
+- button "Overlap A 11:00 – 12:00" @ 462,783
+- aside "Tareas" @ 1070,426 (COVERED by something else, text="Tareas Atrasadas Presentatie voorbereiden voor de stuurgroep van volgende week K")
+- h2 "Tareas" @ 1058,76 (COVERED by something else, small 361x20)
+- button "Filtrar tareas" @ 1258,74 (COVERED by something else)
+- section "Atrasadas" @ 1071,161 (COVERED by something else, text="Atrasadas Presentatie voorbereiden voor de stuurgroep van volgende week Klant De")
+- h3 "Atrasadas" @ 1071,122 (COVERED by something else, small 395x19)
+- button "Completar Presentatie voorbereiden voor de stuurgroep van volgende week" @ 914,173 (COVERED by something else)
+- button "Presentatie voorbereiden voor de stuurgroep van volgende week, Fecha límite jue, 10 dic" @ 1082,173 (COVERED by something else, text="Presentatie voorbereiden voor de stuurgroep van volgende week Klant Delta jue, 1")
+- button "Iniciar temporizador para Presentatie voorbereiden voor de stuurgroep van volgende week" @ 1249,173 (COVERED by something else)
+- section "Hoy" @ 1071,273 (COVERED by something else, text="Hoy Facturen nakijken Administratie met een heel lange projectnaam vie, 11 dic")
+- h3 "Hoy" @ 1071,232 (COVERED by something else, small 395x19)
+- button "Completar Facturen nakijken" @ 914,286 (COVERED by something else)
+- button "Facturen nakijken, Fecha límite vie, 11 dic" @ 1099,286 (COVERED by something else, text="Facturen nakijken Administratie met een heel lange projectnaam vie, 11 dic")
+- section "Mañana" @ 1071,376 (COVERED by something else, text="Mañana Homepage ontwerp Website herwerken sáb, 12 dic")
+- h3 "Mañana" @ 1071,347 (COVERED by something else, small 395x19)
+- button "Completar Homepage ontwerp" @ 914,388 (COVERED by something else)
+- button "Homepage ontwerp, Fecha límite sáb, 12 dic" @ 1099,388 (COVERED by something else, text="Homepage ontwerp Website herwerken sáb, 12 dic")
+- section "La semana que viene" @ 1071,519 (COVERED by something else, text="La semana que viene Offerte uitwerken Klant Delta dom, 13 dic vie, 11 dic 10:00–")
+- h3 "La semana que viene" @ 1071,437 (COVERED by something else, small 395x19)
+- button "Completar Offerte uitwerken" @ 914,490 (COVERED by something else)
+- button "Offerte uitwerken, Fecha límite dom, 13 dic, planificada" @ 1082,490 (COVERED by something else, text="Offerte uitwerken Klant Delta dom, 13 dic vie, 11 dic 10:00–11:00")
+- button "Iniciar temporizador para Offerte uitwerken" @ 1249,490 (COVERED by something else)
+- button "Completar Belastingaangifte" @ 914,572 (COVERED by something else)
+- button "Belastingaangifte, Fecha límite mié, 16 dic" @ 1099,572 (COVERED by something else, text="Belastingaangifte Administratie met een heel lange projectnaam mié, 16 dic")
+- section "Sin fecha límite" @ 1071,789 (COVERED by something else, text="Sin fecha límite Mail beantwoorden Klant Delta vie, 11 dic 11:00–12:00 Backup co")
+- h3 "Sin fecha límite" @ 1071,634 (COVERED by something else, small 395x19)
+- button "Completar Mail beantwoorden" @ 914,675 (COVERED by something else)
+- button "Mail beantwoorden, planificada" @ 1082,675 (COVERED by something else, text="Mail beantwoorden Klant Delta vie, 11 dic 11:00–12:00")
+- button "Iniciar temporizador para Mail beantwoorden" @ 1249,675 (COVERED by something else)
+- button "Completar Backup controleren" @ 914,745 (COVERED by something else)
+- button "Backup controleren, planificada" @ 1099,745 (COVERED by something else, text="Backup controleren Administratie met een heel lange projectnaam dom, 13 dic 15:0")
+- button "Completar Contactformulier testen" @ 914,814 (COVERED by something else)
+- button "Contactformulier testen" @ 1099,814 (COVERED by something else, text="Contactformulier testen Website herwerken")
+- button "Volver a Ajustes" @ 885,78
+- h2 "Proyectos" @ 1069,78 (small 319x23)
+- button "Cerrar" @ 1252,78
+- section "Proyectos" @ 1071,245 (text="Klant Delta 1 fuente, registro de tiempo Editar Website herwerken 1 fuente Edita")
+- button "Subir Klant Delta" @ 1137,143 (disabled)
+- button "Bajar Klant Delta" @ 1175,143
+- button "Editar" @ 1228,143
+- button "Subir Website herwerken" @ 1137,189
+- button "Bajar Website herwerken" @ 1175,189
+- button "Editar" @ 1228,189
+- button "Subir Administratie met een heel lange projectnaam" @ 1137,235
+- button "Bajar Administratie met een heel lange projectnaam" @ 1175,235
+- button "Editar" @ 1228,235
+- button "Subir Marketing" @ 1137,281
+- button "Bajar Marketing" @ 1175,281 (disabled)
+- button "Editar" @ 1228,281
+- input "" @ 990,355
+- button "Añadir proyecto" @ 1188,355 (disabled)

@@ -1,0 +1,35 @@
+Screen 720x1280 px
+Elements (centre x,y in screen pixels; tap there):
+- TextView "Nicht eingeplant" @ 195,248 size 294x39
+- TextView "Alle" @ 525,248 size 78x39
+- View "" @ 360,612 size 720x592 (scrollable)
+- View "Te doen" @ 84,318 size 40x5
+- TextView "Website herwerken" @ 327,338 size 326x45
+- TextView "Administratie met een heel lange projectnaam" @ 346,474 size 493x126
+- TextView "3" @ 632,474 size 23x48
+- Button "Backup controleren erledigen" @ 84,656 size 96x96
+- TextView "Backup controleren" @ 347,605 size 423x69
+- TextView "Administratie met een heel lange projectnaam" @ 410,668 size 492x48
+- TextView "·" @ 152,716 size 32x48
+- View "Eingeplant" @ 182,716 size 28x28
+- TextView "So 13 Dez 15:00–16:00" @ 399,716 size 399x48
+- Button "Belastingaangifte erledigen" @ 84,860 size 96x95
+- TextView "Belastingaangifte" @ 328,810 size 384x69
+- TextView "Administratie met een heel lange projectnaam" @ 410,873 size 492x48
+- TextView "·" @ 152,902 size 32x11
+- View "Fälligkeit" @ 182,907 size 28x1
+- TextView "Mi 16 Dez" @ 285,902 size 171x11
+- TextView "Website herwerken" @ 293,339 size 387x47
+- TextView "3" @ 526,336 size 23x40
+- TextView "Offerte uitwerken" @ 276,955 size 296x63
+- TextView "0:43:35" @ 208,1021 size 160x69
+- View "Stoppen" @ 472,990 size 48x48
+- TextView "Aufgaben" @ 149,131 size 234x69
+- TextView "9" @ 301,132 size 22x48
+- View "Aufgaben filtern" @ 472,132 size 48x48
+- View "Suchen" @ 568,132 size 48x48
+- View "Einstellungen" @ 664,132 size 48x48
+- TextView "Kalender" @ 114,1184 size 155x48
+- TextView "Aufgaben" @ 360,1184 size 168x48
+- TextView "Zeit" @ 605,1184 size 69x48
+- View "Neue Aufgabe" @ 632,992 size 48x48

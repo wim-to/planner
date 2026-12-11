@@ -1,0 +1,65 @@
+Window 1280x800, focus on: Vista
+Elements (centre x,y in CSS pixels; click there):
+- tablist "Secciones" @ 222,26 (text="Calendario Tareas Tiempo")
+- tab "Calendario" @ 115,26 (checked=true)
+- tab "Tareas" @ 235,26 (checked=false)
+- tab "Tiempo" @ 342,26 (checked=false)
+- timer "Temporizador en marcha" @ 1001,26 (text="00:43:41")
+- button "00:43:41" @ 992,26
+- button "Detener" @ 1047,26
+- button "Buscar (Ctrl+K)" @ 1092,26
+- button "Nuevo" @ 1132,26
+- button "Actualizar" @ 1172,26
+- button "Minitemporizador" @ 1212,26
+- button "Ajustes" @ 1252,26
+- main "Calendario" @ 470,426 (text="Hoy 11 dic 2026 – 7 ene 2027 Día 3 días Semana Mes Agenda Diciembre de 2026 VIE ")
+- button "Hoy" @ 40,78
+- button "Anterior" @ 92,78
+- button "Siguiente" @ 132,78
+- h1 "11 dic 2026 – 7 ene 2027" @ 302,77
+- button "11 dic 2026 – 7 ene 2027, Elige una fecha" @ 302,77 (text="11 dic 2026 – 7 ene 2027")
+- select "Vista" @ 838,78 (value="Agenda", options=[Día | 3 días | Semana | Mes | Agenda], text="Día 3 días Semana Mes Agenda")
+- button "Calendario" @ 912,78
+- h3 "Diciembre de 2026" @ 502,125 (small 844x19)
+- button "viernes, 11 de diciembre" @ 44,306 (text="VIE 11")
+- button "Verjaardag Lies Todo el día" @ 502,183
+- button "Stand-up 09:00 – 09:15" @ 502,243
+- button "Klant Delta 10:00 – 12:00 Offerte uitwerken Mail beantwoorden" @ 502,310
+- button "Lunch met Sarah en de rest van het team 12:30 – 13:30" @ 502,383
+- button "Kort 15:00 – 15:15" @ 502,442
+- button "sábado, 12 de diciembre" @ 44,573 (text="SÁB 12")
+- button "Teamdag in Gent Todo el día" @ 502,510
+- button "Tandarts 08:30 – 09:00" @ 502,572
+- button "Overleg roadmap Q1 14:00 – 15:30" @ 502,638
+- button "domingo, 13 de diciembre" @ 44,847 (text="DOM 13")
+- button "Teamdag in Gent Todo el día" @ 502,717
+- button "Overlap A 11:00 – 12:00" @ 502,783
+- aside "Tareas" @ 1110,426 (text="Tareas Atrasadas Presentatie voorbereiden voor de stuurgroep van volgende week K")
+- h2 "Tareas" @ 1098,76 (small 281x20)
+- button "Filtrar tareas" @ 1258,74
+- section "Atrasadas" @ 1111,171 (text="Atrasadas Presentatie voorbereiden voor de stuurgroep van volgende week Klant De")
+- h3 "Atrasadas" @ 1111,122 (small 315x19)
+- button "Completar Presentatie voorbereiden voor de stuurgroep van volgende week" @ 994,183
+- button "Presentatie voorbereiden voor de stuurgroep van volgende week, Fecha límite jue, 10 dic" @ 1122,183 (text="Presentatie voorbereiden voor de stuurgroep van volgende week Klant Delta jue, 1")
+- button "Iniciar temporizador para Presentatie voorbereiden voor de stuurgroep van volgende week" @ 1249,183
+- section "Hoy" @ 1111,302 (text="Hoy Facturen nakijken Administratie met een heel lange projectnaam vie, 11 dic")
+- h3 "Hoy" @ 1111,252 (small 315x19)
+- button "Completar Facturen nakijken" @ 994,314
+- button "Facturen nakijken, Fecha límite vie, 11 dic" @ 1139,314 (text="Facturen nakijken Administratie met een heel lange projectnaam vie, 11 dic")
+- section "Mañana" @ 1111,413 (text="Mañana Homepage ontwerp Website herwerken sáb, 12 dic")
+- h3 "Mañana" @ 1111,384 (small 315x19)
+- button "Completar Homepage ontwerp" @ 994,425
+- button "Homepage ontwerp, Fecha límite sáb, 12 dic" @ 1139,425 (text="Homepage ontwerp Website herwerken sáb, 12 dic")
+- section "La semana que viene" @ 1111,565 (text="La semana que viene Offerte uitwerken Klant Delta dom, 13 dic vie, 11 dic 10:00–")
+- h3 "La semana que viene" @ 1111,474 (small 315x19)
+- button "Completar Offerte uitwerken" @ 994,527
+- button "Offerte uitwerken, Fecha límite dom, 13 dic, planificada" @ 1122,527 (text="Offerte uitwerken Klant Delta dom, 13 dic vie, 11 dic 10:00–11:00")
+- button "Iniciar temporizador para Offerte uitwerken" @ 1249,527
+- button "Completar Belastingaangifte" @ 994,618
+- button "Belastingaangifte, Fecha límite mié, 16 dic" @ 1139,618 (text="Belastingaangifte Administratie met een heel lange projectnaam mié, 16 dic")
+- section "Sin fecha límite" @ 1111,874 (text="Sin fecha límite Mail beantwoorden Klant Delta vie, 11 dic 11:00–12:00 Backup co")
+- h3 "Sin fecha límite" @ 1111,688 (small 315x19)
+- button "Completar Mail beantwoorden" @ 994,742
+- button "Mail beantwoorden, planificada" @ 1122,742 (text="Mail beantwoorden Klant Delta vie, 11 dic 11:00–12:00")
+- button "Iniciar temporizador para Mail beantwoorden" @ 1249,742
+- button "Backup controleren, planificada" @ 1139,833 (text="Backup controleren Administratie met een heel lange projectnaam dom, 13 dic 15:0")

@@ -1,0 +1,44 @@
+Screen 1080x2400 px
+Elements (centre x,y in screen pixels; tap there):
+- View "Saturday 12 December" @ 598,348 size 958x105
+- TextView "Sat" @ 564,343 size 65x44
+- TextView "12" @ 634,341 size 58x48
+- TextView "Teamdag in Gent" @ 284,414 size 308x17
+- TextView "SEO-check" @ 228,485 size 196x43
+- ScrollView "" @ 540,1050 size 1080x1062 (scrollable)
+- TextView "07:00" @ 50,539 size 100x41
+- TextView "08:00" @ 50,669 size 100x55
+- TextView "09:00" @ 50,806 size 100x55
+- TextView "10:00" @ 50,943 size 100x55
+- TextView "11:00" @ 50,1080 size 100x55
+- TextView "12:00" @ 50,1217 size 100x55
+- TextView "13:00" @ 50,1354 size 100x55
+- TextView "14:00" @ 50,1491 size 100x55
+- View "Offerte uitwerken, 08:00–09:00" @ 111,724 size 116x137
+- View "Event: Tandarts, 08:30–09:00" @ 589,758 size 940x62
+- TextView "Tandarts" @ 264,758 size 174x55
+- View "Event with guests: Overleg roadmap Q1, 14:00–15:30" @ 352,1529 size 467x103
+- TextView "Overleg roadmap Q1" @ 376,1510 size 398x55
+- TextView "14:00–15:30" @ 246,1559 size 232x43
+- TextView "Offerte uitwerken" @ 364,1646 size 391x71
+- TextView "0:44:58" @ 261,1722 size 184x80
+- View "Stop" @ 754,1686 size 63x63
+- TextView "Dec" @ 98,212 size 111x84
+- View "View, Day" @ 376,212 size 63x63
+- View "Calendar" @ 502,212 size 63x63
+- View "Offline. Last updated at 01:36. 1 change will be sent once you are back online." @ 628,212 size 63x63
+- TextView "1" @ 651,190 size 24x55
+- View "Today" @ 754,212 size 63x63
+- View "Search" @ 880,212 size 63x63
+- View "Settings" @ 1006,212 size 63x63
+- View "Drag handle" @ 540,1854 size 84x11
+- TextView "Tasks" @ 125,1981 size 144x80
+- TextView "10" @ 252,1981 size 47x55
+- View "Filter tasks" @ 1006,1981 size 63x63
+- View "" @ 540,2085 size 1080x83 (scrollable)
+- TextView "Overdue" @ 176,2106 size 185x41
+- TextView "1" @ 319,2110 size 26x33
+- TextView "Calendar" @ 172,2274 size 175x55
+- TextView "Tasks" @ 540,2274 size 116x55
+- TextView "Time" @ 907,2274 size 98x55
+- View "New" @ 922,1643 size 63x63

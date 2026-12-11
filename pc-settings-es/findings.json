@@ -1,0 +1,8 @@
+{"score": 7, "issues": [
+{"title": "Geen bevestigingsmelding na wijzigen instelling of toevoegen project", "severity": "minor", "screen": "Ajustes", "screens": ["06", "12", "14"], "platform": "desktop"},
+{"title": "Nieuw project: kleur niet te kiezen bij aanmaken en niet duidelijk dat alles automatisch wordt opgeslagen", "severity": "minor", "screen": "Proyectos", "screens": ["05", "06"], "platform": "desktop"},
+{"title": "Titels in tab Tiempo afgekapt terwijl ruimte vrij is", "severity": "cosmetic", "screen": "Tiempo", "screens": ["20"], "platform": "desktop"},
+{"title": "Prullenbak en startknop dicht bij elkaar in tijdregels", "severity": "cosmetic", "screen": "Tiempo", "screens": ["20"], "platform": "desktop"},
+{"title": "Rij 'Windows' in Ajustes heeft geen onderschrift, in tegenstelling tot andere rijen", "severity": "cosmetic", "screen": "Ajustes", "screens": ["02", "16"], "platform": "desktop"},
+{"title": "Met zijpaneel open worden overlappende events onleesbaar smal en dagen afgekapt", "severity": "cosmetic", "screen": "Calendario week", "screens": ["02", "12"], "platform": "desktop"}
+]}

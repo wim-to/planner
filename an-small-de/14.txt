@@ -1,0 +1,15 @@
+Screen 720x1280 px
+Elements (centre x,y in screen pixels; tap there):
+- ScrollView "" @ 360,714 size 720x1036 (scrollable)
+- TextView "Projekte" @ 233,209 size 178x27
+- TextView "Klant Delta, Website herwerken, Administratie met een heel lange projectnaam" @ 400,286 size 512x126
+- TextView "Benachrichtigungen" @ 357,419 size 427x69
+- TextView "Termine, Planung, Fälligkeit" @ 400,517 size 512x126
+- TextView "Darstellung" @ 266,650 size 245x69
+- TextView "Hell · Deutsch" @ 284,716 size 280x63
+- TextView "KI-Assistenten" @ 301,824 size 315x69
+- TextView "Sicherung" @ 165,959 size 203x63
+- TextView "Einstellungen exportieren" @ 400,1092 size 512x138
+- TextView "Einstellungen importieren" @ 400,1214 size 512x35
+- View "Zurück" @ 72,132 size 48x48
+- TextView "Einstellungen" @ 291,131 size 327x69

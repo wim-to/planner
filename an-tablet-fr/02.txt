@@ -1,0 +1,41 @@
+Screen 1600x2560 px
+Elements (centre x,y in screen pixels; tap there):
+- TextView "4 h 12 (description "Total: 4 h 12")" @ 323,333 size 199x88
+- TextView "lun 7 déc – dim 13 déc" @ 371,397 size 295x40
+- TextView "Cette semaine" @ 421,489 size 183x40
+- TextView "Ce mois-ci" @ 800,489 size 136x40
+- TextView "Toujours" @ 1206,489 size 113x40
+- TextView "Klant Delta" @ 754,609 size 964x48
+- TextView "4 h 12" @ 1282,609 size 92x48
+- TextView "Offerte uitwerken" @ 352,701 size 257x48
+- View "Notion" @ 244,745 size 40x40
+- TextView "ven 11 déc 00:51–maintenant" @ 442,745 size 340x32
+- TextView "42 min" @ 1051,721 size 90x40
+- View "Ouvrir dans Notion" @ 1160,721 size 48x48
+- View "Abandonner le minuteur" @ 1256,721 size 48x48
+- View "Arrêter Offerte uitwerken" @ 1352,721 size 48x48
+- TextView "Offerte uitwerken" @ 352,833 size 257x48
+- View "Notion" @ 244,877 size 40x40
+- TextView "ven 11 déc 08:00–09:00" @ 408,877 size 273x32
+- TextView "1 h 00" @ 1055,853 size 81x40
+- View "Ouvrir dans Notion" @ 1160,853 size 48x48
+- View "Supprimer" @ 1256,853 size 48x48
+- View "Redémarrer avec les mêmes informations" @ 1352,853 size 48x48
+- TextView "Mails" @ 264,965 size 80x48
+- View "Notion" @ 244,1009 size 40x40
+- TextView "jeu 10 déc 09:00–11:30" @ 405,1009 size 267x32
+- TextView "2 h 30" @ 1055,985 size 81x40
+- View "Ouvrir dans Notion" @ 1160,985 size 48x48
+- View "Supprimer" @ 1256,985 size 48x48
+- View "Redémarrer avec les mêmes informations" @ 1352,985 size 48x48
+- TextView "Offerte uitwerken" @ 239,2176 size 222x40
+- TextView "0:42:39" @ 183,2220 size 110x48
+- View "Arrêter" @ 1352,2200 size 48x48
+- TextView "Temps" @ 99,201 size 135x56
+- View "Filtrer le temps" @ 1352,201 size 48x48
+- View "Rechercher" @ 1448,201 size 48x48
+- View "Paramètres" @ 1544,201 size 48x48
+- TextView "Calendrier" @ 260,2392 size 121x32
+- TextView "Tâches" @ 799,2392 size 85x32
+- TextView "Temps" @ 1338,2392 size 79x32
+- View "Démarrer le minuteur" @ 1512,2200 size 48x48

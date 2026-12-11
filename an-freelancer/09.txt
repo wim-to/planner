@@ -1,0 +1,26 @@
+Screen 1080x2400 px
+Elements (centre x,y in screen pixels; tap there):
+- EditText "Presentatie voorbereiden voor de stuurgroep van volgende week" @ 540,464 size 912x336
+- View "Titel" @ 540,464 size 912x336
+- TextView "Klant Delta" @ 220,663 size 179x53
+- View "Notion" @ 362,663 size 63x63
+- TextView "Deadline" @ 483,822 size 589x63
+- View "Deadline: do 10 dec" @ 887,822 size 218x126
+- TextView "do 10 dec" @ 897,822 size 197x63
+- TextView "Planning" @ 419,974 size 460x63
+- View "Planning: za 12 dec, 09:00" @ 822,974 size 347x126
+- TextView "za 12 dec, 09:00" @ 833,974 size 326x63
+- TextView "Tijdslot" @ 245,1094 size 113x42
+- TextView "Geen" @ 240,1146 size 103x63
+- TextView "Status" @ 237,1273 size 96x42
+- TextView "Te doen" @ 268,1325 size 159x63
+- TextView "Toegewezen" @ 280,1425 size 183x42
+- TextView "Geen" @ 240,1477 size 103x63
+- TextView "Tijd" @ 115,1651 size 63x53
+- TextView "0 min geregistreerd" @ 529,1772 size 681x63
+- View "Timer starten voor Presentatie voorbereiden voor de stuurgroep van volgende week" @ 933,1773 size 63x63
+- View "Sluiten" @ 95,212 size 63x63
+- View "Openen in Notion" @ 1006,212 size 63x63
+- TextView "Verwijderen" @ 294,2242 size 195x53
+- TextView "Voltooien" @ 616,2242 size 155x53
+- TextView "Opslaan" @ 908,2242 size 134x53

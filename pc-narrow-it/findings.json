@@ -1,0 +1,5 @@
+{"score":7,"issues":[
+{"title":"Agenda krijgt slechts ~4 uur hoogte in smal venster; taken afgekapt, taakpaneel neemt de helft","severity":"minor","screen":"Calendario","screens":["01","03","08"],"platform":"desktop"},
+{"title":"Toast (Attività completata / Voce di tempo salvata) bedekt knop Salva in timerdialoog","severity":"minor","screen":"Timer in corso","screens":["04","06"],"platform":"desktop"},
+{"title":"3-dagenweergave in 480px: overlappende events als 17px-blokjes met 'O...' onleesbaar, kleine klikdoelen","severity":"minor","screen":"Calendario 3 giorni","screens":["01"],"platform":"desktop"}
+]}

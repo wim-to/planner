@@ -1,0 +1,7 @@
+Window 1920x1080, focus on: button
+Elements (centre x,y in CSS pixels; click there):
+- dialog "Timer wisselen? “Offerte uitwerken” loopt nog. Die timer stopt eerst. Annuleren " @ 960,540
+- h2 "Timer wisselen?" @ 960,500
+- button "Annuleren" @ 1002,577
+- button "Wisselen" @ 1112,577
+(145 more elements are behind the open dialog)

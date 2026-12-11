@@ -1,0 +1,7 @@
+{"score": 7, "issues": [
+{"title": "Tijd-tab gebruikt smalle kolom (~300px) op 1920 scherm; titels afgekapt, rest leeg", "severity": "minor", "screen": "Tijd", "screens": ["13", "14"], "platform": "desktop"},
+{"title": "Timer wisselen: oude timer vraagt eerst verplicht veld (Fase) in apart paneel, nieuwe timer start pas daarna", "severity": "minor", "screen": "Timer wisselen", "screens": ["08", "09", "10"], "platform": "desktop"},
+{"title": "Na wisselen alleen melding 'Timer gestopt', geen melding dat nieuwe timer gestart is", "severity": "cosmetic", "screen": "Timer", "screens": ["11"], "platform": "desktop"},
+{"title": "Timernaam in bovenbalk afgekapt ('Mail beantwoord…') ondanks ruimte", "severity": "cosmetic", "screen": "Bovenbalk", "screens": ["11"], "platform": "desktop"},
+{"title": "Kleine elementen (Notion-icoon 16x16) in Tijdlijst", "severity": "cosmetic", "screen": "Tijd", "screens": ["14"], "platform": "desktop"}
+]}

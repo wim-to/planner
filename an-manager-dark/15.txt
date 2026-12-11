@@ -1,0 +1,18 @@
+Screen 1080x2400 px
+Elements (centre x,y in screen pixels; tap there):
+- EditText "Sprint" @ 540,231 size 996x164 (focused)
+- View "Back" @ 105,231 size 63x63
+- View "Clear" @ 975,231 size 63x63
+- View "" @ 540,925 size 1080x1183 (scrollable)
+- TextView "Events" @ 158,432 size 149x71
+- TextView "Sprint review" @ 394,553 size 327x80
+- TextView "Sat 12 Dec, 14:00–15:00" @ 508,628 size 555x71
+- TextView "Deadline sprint 1" @ 443,752 size 425x80
+- TextView "Mon 21 Dec" @ 366,827 size 270x71
+- TextView "Deadline sprint 2" @ 443,951 size 425x80
+- TextView "Tue 22 Dec" @ 357,1026 size 252x71
+- TextView "Deadline sprint 3" @ 443,1150 size 425x80
+- TextView "Wed 23 Dec" @ 365,1225 size 269x71
+- TextView "Deadline sprint 4" @ 443,1349 size 425x80
+- TextView "Thu 24 Dec" @ 358,1424 size 255x71
+- TextView "Deadline sprint 5" @ 443,1512 size 425x9

@@ -1,0 +1,10 @@
+Screen 720x1280 px
+Elements (centre x,y in screen pixels; tap there):
+- ScrollView "" @ 360,802 size 720x860 (scrollable)
+- TextView "Erinnerungen können ein paar Minuten zu spät kommen" @ 400,523 size 512x207
+- TextView "Tippe, um Wecker und Erinnerungen zu erlauben." @ 400,721 size 512x189
+- TextView "Termine" @ 147,943 size 167x63
+- TextView "Termine und Zeitfenster" @ 304,1084 size 432x138
+- TextView "Folgt den Erinnerungen jedes Termins in Google Kalender." @ 304,1192 size 432x79
+- View "Zurück" @ 72,132 size 48x48
+- TextView "Benachrichtigungen" @ 291,296 size 518x76

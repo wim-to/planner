@@ -1,0 +1,36 @@
+Screen 720x1280 px
+Elements (centre x,y in screen pixels; tap there):
+- TextView "Nicht eingeplant" @ 195,260 size 294x63
+- TextView "Alle" @ 525,260 size 78x63
+- View "" @ 360,612 size 720x592 (scrollable)
+- Button "Presentatie voorbereiden voor de stuurgroep van volgende week erledigen" @ 84,564 size 96x96
+- TextView "Presentatie voorbereiden voor de stuurgroep van volgende week" @ 356,514 size 440x138
+- TextView "Klant Delta" @ 260,611 size 192x48
+- TextView "·" @ 372,611 size 32x48
+- View "Fälligkeit" @ 150,659 size 28x28
+- TextView "Do 10 Dez" @ 256,659 size 176x48
+- View "Timer für Presentatie voorbereiden voor de stuurgroep van volgende week starten" @ 624,564 size 48x48
+- Button "Offerte uitwerken erledigen" @ 84,828 size 96x96
+- TextView "Offerte uitwerken" @ 325,753 size 379x69
+- TextView "Klant Delta" @ 260,816 size 192x48
+- TextView "·" @ 372,816 size 32x48
+- View "Fälligkeit" @ 150,864 size 28x28
+- TextView "So 13 Dez" @ 254,864 size 173x48
+- TextView "·" @ 357,864 size 32x48
+- View "Eingeplant" @ 150,903 size 28x10
+- TextView "Fr 11 Dez 10:00–11:00" @ 362,898 size 388x20
+- View "Timer für Offerte uitwerken starten" @ 624,828 size 48x48
+- TextView "Klant Delta" @ 211,379 size 222x63
+- TextView "3" @ 361,380 size 23x48
+- TextView "Offerte uitwerken" @ 276,955 size 296x63
+- TextView "0:42:52" @ 208,1021 size 160x69
+- View "Stoppen" @ 472,990 size 48x48
+- TextView "Aufgaben" @ 149,131 size 234x69
+- TextView "10" @ 311,132 size 42x48
+- View "Aufgaben filtern" @ 472,132 size 48x48
+- View "Suchen" @ 568,132 size 48x48
+- View "Einstellungen" @ 664,132 size 48x48
+- TextView "Kalender" @ 114,1184 size 155x48
+- TextView "Aufgaben" @ 360,1184 size 168x48
+- TextView "Zeit" @ 605,1184 size 69x48
+- View "Neue Aufgabe" @ 632,992 size 48x48

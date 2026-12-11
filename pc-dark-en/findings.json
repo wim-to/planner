@@ -1,0 +1,6 @@
+{"score": 8, "issues": [
+{"title": "Sneltoets W/N gebruikt eerder geopende datum (15 dec) in plaats van vandaag", "severity": "minor", "screen": "Calendar shortcuts", "screens": ["04", "15"], "platform": "desktop"},
+{"title": "Zoekresultaten: toekomst oplopend, daarna verleden aflopend, zonder scheiding", "severity": "cosmetic", "screen": "Search", "screens": ["03"], "platform": "desktop"},
+{"title": "All day aanvinken zet Show as stil op Free", "severity": "cosmetic", "screen": "New event", "screens": ["07", "08"], "platform": "desktop"},
+{"title": "Toasts (Event created / Undone) blijven langer staan dan verwacht en overlappen de kalender", "severity": "cosmetic", "screen": "Calendar", "screens": ["10", "14"], "platform": "desktop"}
+]}

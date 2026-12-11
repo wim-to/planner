@@ -1,0 +1,79 @@
+Window 480x820
+Elements (centre x,y in CSS pixels; click there):
+- tablist "Sezioni" @ 64,26
+- tab "Calendario" @ 26,26 (checked=true)
+- tab "Attività" @ 64,26 (checked=false)
+- tab "Tempo" @ 102,26 (checked=false)
+- timer "Timer in corso" @ 187,26 (text="00:42:51")
+- button "00:42:51" @ 178,26
+- button "Ferma" @ 232,26
+- button "Cerca (Ctrl+K)" @ 271,26
+- button "Nuovo" @ 307,26
+- button "Aggiorna" @ 343,26
+- button "Impostazioni" @ 379,26
+- main "Calendario" @ 240,211 (text="11 – 13 dic Giorno 3 giorni Settimana Mese Programma Ven 11 Sab 12 Dom 13 Tutto ")
+- button "Oggi" @ 24,77
+- button "Precedente" @ 60,77
+- button "Successivo" @ 96,77
+- h1 "11 – 13 dic" @ 167,77
+- button "11 – 13 dic, Scegli una data" @ 167,77 (text="11 – 13 dic")
+- select "Vista" @ 380,77 (value="3 giorni", options=[Giorno | 3 giorni | Settimana | Mese | Programma], text="Giorno 3 giorni Settimana Mese Programma")
+- button "Calendario" @ 456,77
+- button "venerdì 11 dicembre" @ 96,120 (text="Ven 11")
+- button "sabato 12 dicembre" @ 232,120 (text="Sab 12")
+- button "domenica 13 dicembre" @ 371,120 (text="Dom 13")
+- button "Teamdag in Gent" @ 329,152 (small 269x20)
+- button "Verjaardag Lies" @ 124,152 (small 132x20)
+- group "venerdì 11 dicembre" @ 124,391 (COVERED by something else, text="Stand-up Klant Delta 10:00 – 12:00 Offerte uitwerken Mail beantwoorden Lunch met")
+- group "Stand-up" @ 122,281 (small 125x20)
+- button "Stand-up, 09:00 – 09:15, Evento con invitati" @ 124,281 (text="Stand-up", small 107x18)
+- group "Klant Delta" @ 122,350 (text="Klant Delta 10:00 – 12:00 Offerte uitwerken Mail beantwoorden")
+- button "Klant Delta, 10:00 – 12:00, Fascia oraria" @ 124,329 (text="Klant Delta 10:00 – 12:00")
+- button "Offerte uitwerken" @ 124,355 (small 107x16)
+- button "Mail beantwoorden" @ 124,373 (COVERED by something else, small 107x16)
+- group "Lunch met Sarah en de rest van het team" @ 122,430 (COVERED by something else, text="Lunch met Sarah en de rest van het team 12:30 – 13:30")
+- button "Lunch met Sarah en de rest van het team, 12:30 – 13:30" @ 124,429 (COVERED by something else, text="Lunch met Sarah en de rest van het team 12:30 – 13:30")
+- group "Kort" @ 122,521 (COVERED by something else, small 125x20)
+- button "Kort, 15:00 – 15:10" @ 124,521 (COVERED by something else, text="Kort", small 107x18)
+- div "Tempo registrato" @ 189,391 (COVERED by something else, small 6x960)
+- button "Voce di tempo: Offerte uitwerken" @ 189,251 (small 6x40)
+- group "sabato 12 dicembre" @ 260,391 (COVERED by something else, text="Tandarts Overleg roadmap Q1 14:00 – 15:30")
+- group "Tandarts" @ 258,261 (small 125x20)
+- button "Tandarts, 08:30 – 09:00" @ 260,261 (text="Tandarts", small 107x18)
+- group "Overleg roadmap Q1" @ 258,500 (COVERED by something else, text="Overleg roadmap Q1 14:00 – 15:30")
+- button "Overleg roadmap Q1, 14:00 – 15:30, Evento con invitati" @ 260,489 (COVERED by something else, text="Overleg roadmap Q1 14:00 – 15:30")
+- div "Tempo registrato" @ 326,391 (COVERED by something else, small 6x960)
+- group "domenica 13 dicembre" @ 397,391 (COVERED by something else, text="Overlap A 11:00 Overlap B 11:30 Overlap C 11:45 Backup controleren 15:00 – 16:00")
+- group "Overlap A" @ 349,370 (COVERED by something else, text="Overlap A 11:00")
+- button "Overlap A, 11:00 – 12:00" @ 351,369 (COVERED by something else, text="Overlap A 11:00", small 17x31)
+- group "Overlap B" @ 394,390 (COVERED by something else, text="Overlap B 11:30")
+- button "Overlap B, 11:30 – 12:30" @ 396,389 (COVERED by something else, text="Overlap B 11:30", small 17x31)
+- group "Overlap C" @ 439,405 (COVERED by something else, text="Overlap C 11:45")
+- button "Overlap C, 11:45 – 13:00" @ 441,399 (COVERED by something else, text="Overlap C 11:45", small 17x31)
+- group "Backup controleren" @ 394,530 (COVERED by something else, text="Backup controleren 15:00 – 16:00")
+- button "Backup controleren, 15:00 – 16:00" @ 396,529 (COVERED by something else, text="Backup controleren 15:00 – 16:00")
+- div "Tempo registrato" @ 462,391 (COVERED by something else, small 6x960)
+- section "Attività" @ 240,595 (text="Attività In ritardo Presentatie voorbereiden voor de stuurgroep van volgende wee")
+- h2 "Attività" @ 209,394 (small 386x20)
+- button "Filtra attività" @ 422,392
+- button "Comprimi attività" @ 458,392
+- section "In ritardo" @ 240,479 (text="In ritardo Presentatie voorbereiden voor de stuurgroep van volgende week Klant D")
+- h3 "In ritardo" @ 240,440 (small 456x19)
+- button "Completa Presentatie voorbereiden voor de stuurgroep van volgende week" @ 53,491
+- button "Presentatie voorbereiden voor de stuurgroep van volgende week, Scadenza gio 10 dic" @ 251,491 (text="Presentatie voorbereiden voor de stuurgroep van volgende week Klant Delta gio 10")
+- button "Avvia timer per Presentatie voorbereiden voor de stuurgroep van volgende week" @ 449,491
+- section "Oggi" @ 240,579 (text="Oggi Facturen nakijken Administratie met een heel lange projectnaam ven 11 dic")
+- h3 "Oggi" @ 240,550 (small 456x19)
+- button "Completa Facturen nakijken" @ 53,591
+- button "Facturen nakijken, Scadenza ven 11 dic" @ 268,591 (text="Facturen nakijken Administratie met een heel lange projectnaam ven 11 dic")
+- section "Domani" @ 240,668 (text="Domani Homepage ontwerp Website herwerken sab 12 dic")
+- h3 "Domani" @ 240,640 (small 456x19)
+- button "Completa Homepage ontwerp" @ 53,681
+- button "Homepage ontwerp, Scadenza sab 12 dic" @ 268,681 (text="Homepage ontwerp Website herwerken sab 12 dic")
+- section "Resto della settimana" @ 240,758 (text="Resto della settimana Offerte uitwerken Klant Delta dom 13 dic ven 11 dic 10:00–")
+- h3 "Resto della settimana" @ 240,730 (small 456x19)
+- button "Completa Offerte uitwerken" @ 53,770
+- button "Offerte uitwerken, Scadenza dom 13 dic, pianificata" @ 251,770 (text="Offerte uitwerken Klant Delta dom 13 dic ven 11 dic 10:00–11:00")
+- button "Avvia timer per Offerte uitwerken" @ 449,770
+- section "Settimana prossima" @ 240,848 (text="Settimana prossima Belastingaangifte Administratie met een heel lange projectnaa")
+- h3 "Settimana prossima" @ 240,819 (small 456x19)

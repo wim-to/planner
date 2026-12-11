@@ -1,0 +1,7 @@
+Window 1366x768, focus on: button
+Elements (centre x,y in CSS pixels; click there):
+- dialog "Delete event? “Priya test” will be removed from Google Calendar. Cancel Delete" @ 683,384
+- h2 "Delete event?" @ 683,344
+- button "Cancel" @ 758,421
+- button "Delete" @ 844,421
+(179 more elements are behind the open dialog)

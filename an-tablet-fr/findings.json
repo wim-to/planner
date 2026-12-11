@@ -1,0 +1,9 @@
+{"score": 7, "issues": [
+{"title": "Landscape week view shows only ~8 hours; timer bar covers the bottom of the grid", "severity": "minor", "screen": "Week view", "screens": ["15"], "platform": "android"},
+{"title": "'+' (Nouveau) button overlaps task card and hides its start-timer button", "severity": "minor", "screen": "Week view / tasks panel", "screens": ["15"], "platform": "android"},
+{"title": "Very small touch targets / cut-off labels in week grid (Stand-up 12px high, 'Verjaardag Li…')", "severity": "minor", "screen": "Week view", "screens": ["15"], "platform": "android"},
+{"title": "Two controls next to the view switcher have NO LABEL", "severity": "cosmetic", "screen": "Week view", "screens": ["15"], "platform": "android"},
+{"title": "Changing start time silently shifts end time", "severity": "cosmetic", "screen": "Time entry edit", "screens": ["11", "12", "13"], "platform": "android"},
+{"title": "Offline indicator shown in demo mode after stopping timer", "severity": "cosmetic", "screen": "Time tab", "screens": ["04", "07", "13"], "platform": "android"},
+{"title": "'Annuler' ambiguous in required-fields sheet after switching timer", "severity": "cosmetic", "screen": "Time tab", "screens": ["04"], "platform": "android"}
+]}

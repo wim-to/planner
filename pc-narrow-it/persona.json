@@ -1,0 +1,10 @@
+{
+  "id": "pc-narrow-it",
+  "profile": "Marco, 37, keeps Planner in a narrow window next to his email.",
+  "goal": "In a narrow window, check today's events and tasks, complete a task, open the running timer and add a note to the time entry.",
+  "lang": "it",
+  "theme": "light",
+  "width": 480,
+  "height": 820,
+  "platform": "desktop"
+}

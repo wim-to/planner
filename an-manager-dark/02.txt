@@ -1,0 +1,7 @@
+Screen 1080x2400 px
+Elements (centre x,y in screen pixels; tap there):
+- TextView "Day" @ 608,359 size 84x71
+- TextView "3 days" @ 639,485 size 146x71
+- TextView "Week" @ 627,611 size 123x71
+- TextView "Month" @ 638,737 size 144x71
+- TextView "Schedule" @ 669,863 size 206x71

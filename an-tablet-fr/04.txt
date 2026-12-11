@@ -1,0 +1,11 @@
+Screen 1600x2560 px
+Elements (centre x,y in screen pixels; tap there):
+- View "Fermer la feuille" @ 800,1280 size 1600x2560
+- View "Poignée de déplacement" @ 800,1952 size 64x8
+- TextView "Champs nécessaires" @ 415,2028 size 415x56
+- TextView "Remplissez les champs obligatoires (avec *) avant d’arrêter." @ 591,2108 size 767x40
+- TextView "Fase *" @ 244,2180 size 73x32
+- TextView "Choisir…" @ 273,2220 size 130x48
+- TextView "Abandonner le minuteur" @ 772,2344 size 310x40
+- TextView "Annuler" @ 1090,2344 size 102x40
+- TextView "Arrêter" @ 1298,2344 size 91x40

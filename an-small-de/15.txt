@@ -1,0 +1,11 @@
+Screen 720x1280 px
+Elements (centre x,y in screen pixels; tap there):
+- ScrollView "" @ 360,802 size 720x860 (scrollable)
+- TextView "Design" @ 134,419 size 140x63
+- TextView "System" @ 161,771 size 152x63
+- TextView "Hell" @ 360,771 size 80x63
+- TextView "Dunkel" @ 558,771 size 139x63
+- TextView "Dynamische Farben" @ 274,905 size 420x69
+- TextView "Farben deines Hintergrundbilds verwenden (nur dieses Gerät)" @ 292,1066 size 456x252
+- View "Zurück" @ 72,132 size 48x48
+- TextView "Darstellung" @ 180,296 size 297x76

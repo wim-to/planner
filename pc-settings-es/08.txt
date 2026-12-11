@@ -1,0 +1,148 @@
+Window 1280x800, focus on: Color de Marketing
+Elements (centre x,y in CSS pixels; click there):
+- tablist "Secciones" @ 222,26 (text="Calendario Tareas Tiempo")
+- tab "Calendario" @ 115,26 (checked=true)
+- tab "Tareas" @ 235,26 (checked=false)
+- tab "Tiempo" @ 342,26 (checked=false)
+- timer "Temporizador en marcha" @ 1001,26 (text="00:42:54")
+- button "00:42:54" @ 992,26
+- button "Detener" @ 1047,26
+- button "Buscar (Ctrl+K)" @ 1092,26
+- button "Nuevo" @ 1132,26
+- button "Actualizar" @ 1172,26
+- button "Minitemporizador" @ 1212,26
+- button "Ajustes" @ 1252,26
+- main "Calendario" @ 430,426 (text="Hoy 7 – 13 dic Día 3 días Semana Mes Agenda Lun 7 Mar 8 Mié 9 Jue 10 Vie 11 Sáb ")
+- button "Hoy" @ 40,78
+- button "Anterior" @ 92,78
+- button "Siguiente" @ 132,78
+- h1 "7 – 13 dic" @ 224,77
+- button "7 – 13 dic, Elige una fecha" @ 224,77 (text="7 – 13 dic")
+- select "Vista" @ 758,78 (value="Semana", options=[Día | 3 días | Semana | Mes | Agenda], text="Día 3 días Semana Mes Agenda")
+- button "Calendario" @ 832,78
+- button "lunes, 7 de diciembre" @ 89,123 (text="Lun 7")
+- button "martes, 8 de diciembre" @ 202,123 (text="Mar 8")
+- button "miércoles, 9 de diciembre" @ 314,123 (text="Mié 9")
+- button "jueves, 10 de diciembre" @ 432,123 (text="Jue 10")
+- button "viernes, 11 de diciembre" @ 545,123 (text="Vie 11")
+- button "sábado, 12 de diciembre" @ 659,123 (text="Sáb 12")
+- button "domingo, 13 de diciembre" @ 775,123 (text="Dom 13")
+- button "Teamdag in Gent" @ 732,155 (small 221x20)
+- button "Verjaardag Lies" @ 563,155 (small 109x20)
+- group "lunes, 7 de diciembre" @ 112,424 (text="Overleg 7/12 09:30 – 10:30 Werkblok 13:00 – 15:00")
+- group "Overleg 7/12" @ 110,331 (text="Overleg 7/12 09:30 – 10:30")
+- button "Overleg 7/12, 09:30 – 10:30" @ 112,327 (text="Overleg 7/12 09:30 – 10:30")
+- group "Werkblok" @ 110,515 (text="Werkblok 13:00 – 15:00")
+- button "Werkblok, 13:00 – 15:00" @ 112,488 (text="Werkblok 13:00 – 15:00")
+- div "Tiempo registrado" @ 166,424 (small 6x1104)
+- group "martes, 8 de diciembre" @ 225,424 (text="Overleg 8/12 09:30 – 10:30 Werkblok 13:00 – 15:00")
+- group "Overleg 8/12" @ 223,331 (text="Overleg 8/12 09:30 – 10:30")
+- button "Overleg 8/12, 09:30 – 10:30" @ 225,327 (text="Overleg 8/12 09:30 – 10:30")
+- group "Werkblok" @ 223,515 (text="Werkblok 13:00 – 15:00")
+- button "Werkblok, 13:00 – 15:00" @ 225,488 (text="Werkblok 13:00 – 15:00")
+- div "Tiempo registrado" @ 278,424 (small 6x1104)
+- group "miércoles, 9 de diciembre" @ 338,424 (text="Overleg 9/12 09:30 – 10:30 Workshop 13:00 Werkblok 13:00 Klantgesprek 16:00 – 17")
+- group "Overleg 9/12" @ 335,331 (text="Overleg 9/12 09:30 – 10:30")
+- button "Overleg 9/12, 09:30 – 10:30" @ 337,327 (text="Overleg 9/12 09:30 – 10:30")
+- group "Workshop" @ 307,538 (text="Workshop 13:00")
+- button "Workshop, 13:00 – 16:00" @ 309,488 (text="Workshop 13:00")
+- group "Werkblok" @ 363,515 (text="Werkblok 13:00")
+- button "Werkblok, 13:00 – 15:00" @ 365,488 (text="Werkblok 13:00")
+- group "Klantgesprek" @ 335,630 (text="Klantgesprek 16:00 – 17:00")
+- button "Klantgesprek, 16:00 – 17:00, Evento con invitados" @ 337,626 (text="Klantgesprek 16:00 – 17:00")
+- div "Tiempo registrado" @ 391,424 (small 6x1104)
+- button "Registro de tiempo: Teamoverleg sprint 14" @ 391,309 (small 6x46)
+- group "jueves, 10 de diciembre" @ 450,424 (text="Overleg 10/12 09:30 – 10:30 Werkblok 13:00 – 15:00")
+- group "Overleg 10/12" @ 448,331 (text="Overleg 10/12 09:30 – 10:30")
+- button "Overleg 10/12, 09:30 – 10:30" @ 450,327 (text="Overleg 10/12 09:30 – 10:30")
+- group "Werkblok" @ 448,515 (text="Werkblok 13:00 – 15:00")
+- button "Werkblok, 13:00 – 15:00" @ 450,488 (text="Werkblok 13:00 – 15:00")
+- div "Tiempo registrado" @ 504,424 (small 6x1104)
+- button "Registro de tiempo: Mails" @ 504,343 (small 6x115)
+- button "Registro de tiempo: Klantgesprek Vandenberghe" @ 504,550 (small 6x69)
+- group "viernes, 11 de diciembre" @ 563,424 (text="Stand-up Klant Delta 10:00 – 12:00 Offerte uitwerken Mail beantwoorden Lunch met")
+- group "Stand-up" @ 561,296 (small 102x20)
+- button "Stand-up, 09:00 – 09:15, Evento con invitados" @ 563,296 (text="Stand-up", small 84x18)
+- group "Klant Delta" @ 561,377 (text="Klant Delta 10:00 – 12:00 Offerte uitwerken Mail beantwoorden")
+- button "Klant Delta, 10:00 – 12:00, Franja horaria" @ 563,350 (text="Klant Delta 10:00 – 12:00")
+- button "Offerte uitwerken" @ 563,376 (small 84x16)
+- button "Mail beantwoorden" @ 563,394 (small 84x16)
+- group "Lunch met Sarah en de rest van het team" @ 561,469 (text="Lunch met Sarah en de rest van het team 12:30 – 13:30")
+- button "Lunch met Sarah en de rest van het team, 12:30 – 13:30" @ 563,465 (text="Lunch met Sarah en de rest van het team 12:30 – 13:30")
+- group "Kort" @ 561,572 (small 102x20)
+- button "Kort, 15:00 – 15:10" @ 563,572 (text="Kort", small 84x18)
+- div "Tiempo registrado" @ 617,424 (small 6x1104)
+- button "Registro de tiempo: Offerte uitwerken" @ 617,263 (small 6x46)
+- group "sábado, 12 de diciembre" @ 676,424 (text="Tandarts Overleg roadmap Q1 14:00 – 15:30")
+- group "Tandarts" @ 673,273 (small 102x21)
+- button "Tandarts, 08:30 – 09:00" @ 675,273 (text="Tandarts", small 84x19)
+- group "Overleg roadmap Q1" @ 673,549 (text="Overleg roadmap Q1 14:00 – 15:30")
+- button "Overleg roadmap Q1, 14:00 – 15:30, Evento con invitados" @ 675,534 (text="Overleg roadmap Q1 14:00 – 15:30")
+- div "Tiempo registrado" @ 729,424 (small 6x1104)
+- group "domingo, 13 de diciembre" @ 789,424 (text="Overlap A 11:00 Overlap B 11:30 Overlap C 11:45 Backup controleren 15:00 – 16:00")
+- group "Overlap A" @ 749,400 (text="Overlap A 11:00")
+- button "Overlap A, 11:00 – 12:00" @ 751,396 (text="Overlap A 11:00", small 9x31)
+- group "Overlap B" @ 786,423 (text="Overlap B 11:30")
+- button "Overlap B, 11:30 – 12:30" @ 788,419 (text="Overlap B 11:30", small 9x31)
+- group "Overlap C" @ 823,440 (text="Overlap C 11:45")
+- button "Overlap C, 11:45 – 13:00" @ 825,431 (text="Overlap C 11:45", small 9x31)
+- group "Backup controleren" @ 786,584 (text="Backup controleren 15:00 – 16:00")
+- button "Backup controleren, 15:00 – 16:00" @ 788,580 (text="Backup controleren 15:00 – 16:00")
+- div "Tiempo registrado" @ 842,424 (small 6x1104)
+- aside "Tareas" @ 1070,426 (COVERED by something else, text="Tareas Atrasadas Presentatie voorbereiden voor de stuurgroep van volgende week K")
+- h2 "Tareas" @ 1058,76 (COVERED by something else, small 361x20)
+- button "Filtrar tareas" @ 1258,74 (COVERED by something else)
+- section "Atrasadas" @ 1071,161 (COVERED by something else, text="Atrasadas Presentatie voorbereiden voor de stuurgroep van volgende week Klant De")
+- h3 "Atrasadas" @ 1071,122 (COVERED by something else, small 395x19)
+- button "Completar Presentatie voorbereiden voor de stuurgroep van volgende week" @ 914,173 (COVERED by something else)
+- button "Presentatie voorbereiden voor de stuurgroep van volgende week, Fecha límite jue, 10 dic" @ 1082,173 (COVERED by something else, text="Presentatie voorbereiden voor de stuurgroep van volgende week Klant Delta jue, 1")
+- button "Iniciar temporizador para Presentatie voorbereiden voor de stuurgroep van volgende week" @ 1249,173 (COVERED by something else)
+- section "Hoy" @ 1071,273 (COVERED by something else, text="Hoy Facturen nakijken Administratie met een heel lange projectnaam vie, 11 dic")
+- h3 "Hoy" @ 1071,232 (COVERED by something else, small 395x19)
+- button "Completar Facturen nakijken" @ 914,286 (COVERED by something else)
+- button "Facturen nakijken, Fecha límite vie, 11 dic" @ 1099,286 (COVERED by something else, text="Facturen nakijken Administratie met een heel lange projectnaam vie, 11 dic")
+- section "Mañana" @ 1071,376 (COVERED by something else, text="Mañana Homepage ontwerp Website herwerken sáb, 12 dic")
+- h3 "Mañana" @ 1071,347 (COVERED by something else, small 395x19)
+- button "Completar Homepage ontwerp" @ 914,388 (COVERED by something else)
+- button "Homepage ontwerp, Fecha límite sáb, 12 dic" @ 1099,388 (COVERED by something else, text="Homepage ontwerp Website herwerken sáb, 12 dic")
+- section "Resto de esta semana" @ 1071,478 (COVERED by something else, text="Resto de esta semana Offerte uitwerken Klant Delta dom, 13 dic vie, 11 dic 10:00")
+- h3 "Resto de esta semana" @ 1071,437 (COVERED by something else, small 395x19)
+- button "Completar Offerte uitwerken" @ 914,490 (COVERED by something else)
+- button "Offerte uitwerken, Fecha límite dom, 13 dic, planificada" @ 1082,490 (COVERED by something else, text="Offerte uitwerken Klant Delta dom, 13 dic vie, 11 dic 10:00–11:00")
+- button "Iniciar temporizador para Offerte uitwerken" @ 1249,490 (COVERED by something else)
+- section "La semana que viene" @ 1071,593 (COVERED by something else, text="La semana que viene Belastingaangifte Administratie met een heel lange projectna")
+- h3 "La semana que viene" @ 1071,552 (COVERED by something else, small 395x19)
+- button "Completar Belastingaangifte" @ 914,605 (COVERED by something else)
+- button "Belastingaangifte, Fecha límite mié, 16 dic" @ 1099,605 (COVERED by something else, text="Belastingaangifte Administratie met een heel lange projectnaam mié, 16 dic")
+- section "Sin fecha límite" @ 1071,822 (COVERED by something else, text="Sin fecha límite Mail beantwoorden Klant Delta vie, 11 dic 11:00–12:00 Backup co")
+- h3 "Sin fecha límite" @ 1071,667 (COVERED by something else, small 395x19)
+- button "Completar Mail beantwoorden" @ 914,707 (COVERED by something else)
+- button "Mail beantwoorden, planificada" @ 1082,707 (COVERED by something else, text="Mail beantwoorden Klant Delta vie, 11 dic 11:00–12:00")
+- button "Iniciar temporizador para Mail beantwoorden" @ 1249,707 (COVERED by something else)
+- button "Completar Backup controleren" @ 914,777 (COVERED by something else)
+- button "Backup controleren, planificada" @ 1099,777 (COVERED by something else, text="Backup controleren Administratie met een heel lange projectnaam dom, 13 dic 15:0")
+- button "Volver a Ajustes" @ 885,78
+- h2 "Proyectos" @ 1069,78 (small 319x23)
+- button "Cerrar" @ 1252,78
+- section "Proyectos" @ 1071,621 (text="Klant Delta 1 fuente, registro de tiempo Editar Website herwerken 1 fuente Edita")
+- button "Subir Klant Delta" @ 1137,143 (disabled)
+- button "Bajar Klant Delta" @ 1175,143
+- button "Editar" @ 1228,143
+- button "Subir Website herwerken" @ 1137,189
+- button "Bajar Website herwerken" @ 1175,189
+- button "Editar" @ 1228,189
+- button "Subir Administratie met een heel lange projectnaam" @ 1137,235
+- button "Bajar Administratie met een heel lange projectnaam" @ 1175,235
+- button "Editar" @ 1228,235
+- button "Subir Marketing" @ 1135,281
+- button "Bajar Marketing" @ 1173,281 (disabled)
+- button "Cerrar" @ 1227,281
+- input "Marketing" @ 1071,355
+- button "Color de Marketing" @ 917,420
+- h3 "Franjas horarias" @ 1071,462 (small 339x20)
+- select "Ninguno Wim Team kalender Planner tijdsloten" @ 1071,531 (value="Ninguno", options=[Ninguno | Wim | Team kalender | Planner tijdsloten])
+- select "Ocupado Disponible" @ 1071,596 (value="Ocupado", options=[Ocupado | Disponible])
+- h3 "Fuentes de tareas" @ 1071,649 (small 339x20)
+- button "Añadir base de datos de Notion" @ 1026,710
+- button "Añadir ClickUp" @ 964,746
+- button "Añadir lista de Google Tasks" @ 1014,782

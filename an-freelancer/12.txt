@@ -1,0 +1,11 @@
+Screen 1080x2400 px
+Elements (centre x,y in screen pixels; tap there):
+- View "Blad sluiten" @ 540,741 size 1080x1483
+- View "Handgreep voor slepen" @ 540,1546 size 84x11
+- TextView "Velden nodig" @ 230,1647 size 334x74
+- TextView "Vul de verplichte velden (met *) in voor je stopt." @ 455,1752 size 784x53
+- TextView "Fase *" @ 110,1848 size 94x42
+- TextView "Kiezen…" @ 144,1900 size 162x63
+- TextView "Timer weggooien" @ 499,2064 size 282x53
+- TextView "Annuleren" @ 870,2064 size 167x53
+- TextView "Stoppen" @ 886,2211 size 136x53

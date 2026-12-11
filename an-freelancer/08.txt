@@ -1,0 +1,36 @@
+Screen 1080x2400 px
+Elements (centre x,y in screen pixels; tap there):
+- TextView "za 12 dec" @ 250,623 size 157x53
+- TextView "09:00" @ 539,623 size 93x53
+- TextView "Geen einde" @ 828,623 size 183x53
+- View "Uur selecteren" @ 383,833 size 252x210
+- TextView "09 (description "9 uur")" @ 383,833 size 168x176
+- View "Minuten selecteren" @ 698,833 size 252x210
+- TextView "00 (description "0 minuten")" @ 698,833 size 168x176
+- View "0 uur" @ 540,1099 size 27x52
+- View "1 uur" @ 673,1128 size 27x41
+- View "2 uur" @ 770,1236 size 27x63
+- View "3 uur" @ 805,1369 size 27x63
+- View "4 uur" @ 770,1502 size 27x63
+- View "5 uur" @ 673,1610 size 27x42
+- View "6 uur" @ 540,1639 size 27x53
+- View "7 uur" @ 407,1610 size 27x42
+- View "8 uur" @ 310,1502 size 27x63
+- View "9 uur" @ 275,1369 size 27x63
+- View "10 uur" @ 310,1236 size 52x63
+- View "11 uur" @ 407,1139 size 52x63
+- View "12 uur" @ 540,1188 size 52x63
+- View "13 uur" @ 631,1212 size 52x63
+- View "14 uur" @ 697,1276 size 52x59
+- View "15 uur" @ 721,1367 size 52x59
+- View "16 uur" @ 697,1460 size 52x63
+- View "17 uur" @ 631,1526 size 52x63
+- View "18 uur" @ 540,1550 size 52x63
+- View "19 uur" @ 449,1526 size 52x63
+- View "20 uur" @ 383,1462 size 52x60
+- View "21 uur" @ 359,1371 size 52x60
+- View "22 uur" @ 383,1278 size 52x63
+- View "23 uur" @ 449,1212 size 52x63
+- TextView "Hele dag" @ 203,1852 size 145x53
+- TextView "Annuleren" @ 691,1852 size 167x53
+- TextView "OK" @ 904,1852 size 50x53

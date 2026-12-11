@@ -1,0 +1,42 @@
+Window 1280x800, focus on: button
+Elements (centre x,y in CSS pixels; click there):
+- tablist "Secciones" @ 222,26 (text="Calendario Tareas Tiempo")
+- tab "Calendario" @ 115,26 (checked=false)
+- tab "Tareas" @ 235,26 (checked=true)
+- tab "Tiempo" @ 342,26 (checked=false)
+- timer "Temporizador en marcha" @ 1001,26 (text="00:43:29")
+- button "00:43:29" @ 992,26
+- button "Detener" @ 1047,26
+- button "Buscar (Ctrl+K)" @ 1092,26
+- button "Nuevo" @ 1132,26
+- button "Actualizar" @ 1172,26
+- button "Minitemporizador" @ 1212,26
+- button "Ajustes" @ 1252,26
+- h2 "Tareas" @ 45,76 (small 59x23)
+- radiogroup "Planificación" @ 191,76 (text="Sin planificar Todas")
+- radio "Sin planificar" @ 156,76 (checked=false)
+- radio "Todas" @ 255,76 (checked=true)
+- button "Añadir tarea" @ 1212,76
+- button "Filtrar tareas" @ 1252,76
+- section "Atrasadas" @ 162,195 (text="Atrasadas Presentatie voorbereiden voor de stuurgroep van volgende week Klant De")
+- h3 "Atrasadas" @ 162,133
+- button "Completar Presentatie voorbereiden voor de stuurgroep van volgende week" @ 61,207
+- button "Presentatie voorbereiden voor de stuurgroep van volgende week, Fecha límite jue, 10 dic" @ 173,207 (text="Presentatie voorbereiden voor de stuurgroep van volgende week Klant Delta jue, 1")
+- button "Iniciar temporizador para Presentatie voorbereiden voor de stuurgroep van volgende week" @ 285,207
+- section "Hoy" @ 474,186 (text="Hoy Facturen nakijken Administratie met een heel lange projectnaam vie, 11 dic")
+- h3 "Hoy" @ 474,133
+- button "Completar Facturen nakijken" @ 373,198
+- button "Facturen nakijken, Fecha límite vie, 11 dic" @ 502,198 (text="Facturen nakijken Administratie met een heel lange projectnaam vie, 11 dic")
+- section "Mañana" @ 786,165 (text="Mañana Homepage ontwerp Website herwerken sáb, 12 dic")
+- h3 "Mañana" @ 786,133
+- button "Completar Homepage ontwerp" @ 685,177
+- button "Homepage ontwerp, Fecha límite sáb, 12 dic" @ 814,177 (text="Homepage ontwerp Website herwerken sáb, 12 dic")
+- section "La semana que viene" @ 1098,227 (text="La semana que viene Offerte uitwerken Klant Delta dom, 13 dic vie, 11 dic 10:00–")
+- h3 "La semana que viene" @ 1098,133
+- button "Completar Offerte uitwerken" @ 997,190
+- button "Offerte uitwerken, Fecha límite dom, 13 dic, planificada" @ 1109,190 (text="Offerte uitwerken Klant Delta dom, 13 dic vie, 11 dic 10:00–11:00")
+- button "Iniciar temporizador para Offerte uitwerken" @ 1221,190
+- button "Completar Belastingaangifte" @ 997,281
+- button "Belastingaangifte, Fecha límite mié, 16 dic" @ 1126,281 (text="Belastingaangifte Administratie met een heel lange projectnaam mié, 16 dic")
+- section "Sin fecha límite" @ 1410,322 (text="Sin fecha límite Mail beantwoorden Klant Delta vie, 11 dic 11:00–12:00 Backup co")
+- h3 "Sin fecha límite" @ 1410,133

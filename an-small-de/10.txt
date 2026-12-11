@@ -1,0 +1,20 @@
+Screen 720x1280 px
+Elements (centre x,y in screen pixels; tap there):
+- ScrollView "" @ 360,586 size 720x780 (scrollable)
+- EditText "Belastingaangifte" @ 360,265 size 592x139
+- View "Titel" @ 360,265 size 592x139
+- TextView "Administratie met een heel lange projectnaam" @ 378,366 size 556x63
+- TextView "Fälligkeit" @ 242,488 size 197x69
+- View "Fälligkeit: Mi 16 Dez" @ 260,571 size 233x96
+- TextView "Mi 16 Dez" @ 268,571 size 217x69
+- TextView "Planung" @ 233,673 size 178x69
+- View "Planung: Nicht eingeplant" @ 330,756 size 372x96
+- TextView "Nicht eingeplant" @ 338,756 size 356x69
+- TextView "Status" @ 200,864 size 113x48
+- TextView "Bezig" @ 205,922 size 122x69
+- View "" @ 360,1021 size 656x96 (NO LABEL)
+- View "Schließen" @ 72,132 size 48x48
+- View "In Notion öffnen" @ 664,132 size 48x48
+- TextView "Löschen" @ 252,1048 size 172x63
+- TextView "Erledigen" @ 545,1048 size 190x63
+- TextView "Speichern" @ 538,1160 size 203x63

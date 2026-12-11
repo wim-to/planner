@@ -1,0 +1,48 @@
+Screen 1080x2400 px
+Elements (centre x,y in screen pixels; tap there):
+- TextView "vr 11 dec" @ 323,649 size 151x53
+- TextView "Tijd toevoegen" @ 756,649 size 240x53
+- TextView "December 2026" @ 260,786 size 258x53
+- View "Activeren om het jaar te wijzigen" @ 441,786 size 63x63
+- View "Naar vorige maand gaan" @ 791,786 size 63x63
+- View "Naar volgende maand gaan" @ 917,786 size 63x63
+- View "maandag" @ 162,922 size 126x126
+- View "dinsdag" @ 288,922 size 126x126
+- View "woensdag" @ 414,922 size 126x126
+- View "donderdag" @ 540,922 size 126x126
+- View "vrijdag" @ 666,922 size 126x126
+- View "zaterdag" @ 792,922 size 126x126
+- View "zondag" @ 917,922 size 125x126
+- TextView "Dinsdag 1 december 2026" @ 288,1048 size 126x126 (checked=false)
+- TextView "Woensdag 2 december 2026" @ 414,1048 size 126x126 (checked=false)
+- TextView "Donderdag 3 december 2026" @ 540,1048 size 126x126 (checked=false)
+- TextView "Vrijdag 4 december 2026" @ 666,1048 size 126x126 (checked=false)
+- TextView "Zaterdag 5 december 2026" @ 792,1048 size 126x126 (checked=false)
+- TextView "Zondag 6 december 2026" @ 918,1048 size 126x126 (checked=false)
+- TextView "Maandag 7 december 2026" @ 162,1174 size 126x126 (checked=false)
+- TextView "Dinsdag 8 december 2026" @ 288,1174 size 126x126 (checked=false)
+- TextView "Woensdag 9 december 2026" @ 414,1174 size 126x126 (checked=false)
+- TextView "Donderdag 10 december 2026" @ 540,1174 size 126x126 (checked=false)
+- TextView "Vandaag, Vrijdag 11 december 2026" @ 666,1174 size 126x126 (checked=true)
+- TextView "Zaterdag 12 december 2026" @ 792,1174 size 126x126 (checked=false)
+- TextView "Zondag 13 december 2026" @ 918,1174 size 126x126 (checked=false)
+- TextView "Maandag 14 december 2026" @ 162,1300 size 126x126 (checked=false)
+- TextView "Dinsdag 15 december 2026" @ 288,1300 size 126x126 (checked=false)
+- TextView "Woensdag 16 december 2026" @ 414,1300 size 126x126 (checked=false)
+- TextView "Donderdag 17 december 2026" @ 540,1300 size 126x126 (checked=false)
+- TextView "Vrijdag 18 december 2026" @ 666,1300 size 126x126 (checked=false)
+- TextView "Zaterdag 19 december 2026" @ 792,1300 size 126x126 (checked=false)
+- TextView "Zondag 20 december 2026" @ 918,1300 size 126x126 (checked=false)
+- TextView "Maandag 21 december 2026" @ 162,1426 size 126x126 (checked=false)
+- TextView "Dinsdag 22 december 2026" @ 288,1426 size 126x126 (checked=false)
+- TextView "Woensdag 23 december 2026" @ 414,1426 size 126x126 (checked=false)
+- TextView "Donderdag 24 december 2026" @ 540,1426 size 126x126 (checked=false)
+- TextView "Vrijdag 25 december 2026" @ 666,1426 size 126x126 (checked=false)
+- TextView "Zaterdag 26 december 2026" @ 792,1426 size 126x126 (checked=false)
+- TextView "Zondag 27 december 2026" @ 918,1426 size 126x126 (checked=false)
+- TextView "Maandag 28 december 2026" @ 162,1552 size 126x126 (checked=false)
+- TextView "Dinsdag 29 december 2026" @ 288,1552 size 126x126 (checked=false)
+- TextView "Woensdag 30 december 2026" @ 414,1552 size 126x126 (checked=false)
+- TextView "Donderdag 31 december 2026" @ 540,1552 size 126x126 (checked=false)
+- TextView "Annuleren" @ 691,1825 size 167x53
+- TextView "OK" @ 904,1825 size 50x53

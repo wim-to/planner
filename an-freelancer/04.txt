@@ -1,0 +1,68 @@
+Screen 1080x2400 px
+Elements (centre x,y in screen pixels; tap there):
+- View "maandag 7 december" @ 187,348 size 132x105
+- View "dinsdag 8 december" @ 325,348 size 132x105
+- View "woensdag 9 december" @ 463,348 size 132x105
+- View "donderdag 10 december, 2 u 30 geregistreerd" @ 601,364 size 132x137
+- View "vrijdag 11 december, 1 u 42 geregistreerd" @ 739,364 size 132x137
+- View "zaterdag 12 december" @ 877,348 size 132x105
+- View "zondag 13 december" @ 1014,348 size 131x105
+- TextView "December" @ 174,212 size 263x74
+- View "Weergave, Week" @ 502,212 size 63x63
+- View "Agenda" @ 628,212 size 63x63
+- View "Vandaag" @ 754,212 size 63x63
+- View "Zoeken" @ 880,212 size 63x63
+- View "Instellingen" @ 1006,212 size 63x63
+- View "Handgreep voor slepen" @ 540,363 size 84x11
+- TextView "Taken" @ 112,490 size 118x63
+- TextView "10" @ 221,490 size 36x42
+- View "Taken filteren" @ 1006,490 size 63x63
+- View "" @ 540,1340 size 1080x1574 (scrollable)
+- Button "Presentatie voorbereiden voor de stuurgroep van volgende week voltooien" @ 159,780 size 126x126
+- TextView "Presentatie voorbereiden voor de stuurgroep van volgende week" @ 559,756 size 664x126
+- TextView "Klant Delta" @ 345,845 size 163x42
+- TextView "·" @ 441,845 size 29x42
+- View "Deadline" @ 474,845 size 37x37
+- TextView "do 10 dec" @ 570,845 size 145x42
+- View "Timer starten voor Presentatie voorbereiden voor de stuurgroep van volgende week" @ 954,780 size 63x63
+- TextView "Vandaag" @ 155,958 size 142x53
+- TextView "1" @ 273,959 size 21x42
+- Button "Facturen nakijken voltooien" @ 159,1107 size 126x126
+- TextView "Facturen nakijken" @ 401,1061 size 349x63
+- TextView "Administratie met een heel lange projectnaam" @ 603,1119 size 678x42
+- TextView "·" @ 956,1119 size 29x42
+- View "Deadline" @ 245,1161 size 37x37
+- TextView "vr 11 dec" @ 337,1161 size 136x42
+- TextView "Morgen" @ 147,1274 size 126x53
+- TextView "1" @ 257,1275 size 21x42
+- View "Te doen" @ 158,1409 size 53x53
+- TextView "Homepage ontwerp" @ 422,1385 size 391x63
+- TextView "Website herwerken" @ 404,1443 size 281x42
+- TextView "·" @ 559,1443 size 29x42
+- View "Deadline" @ 592,1443 size 37x37
+- TextView "za 12 dec" @ 687,1443 size 142x42
+- TextView "Rest van deze week" @ 245,1564 size 323x53
+- TextView "1" @ 454,1565 size 21x42
+- Button "Offerte uitwerken voltooien" @ 159,1713 size 126x126
+- TextView "Offerte uitwerken" @ 400,1667 size 346x63
+- TextView "Klant Delta" @ 345,1725 size 163x42
+- TextView "·" @ 441,1725 size 29x42
+- View "Deadline" @ 474,1725 size 37x37
+- TextView "zo 13 dec" @ 569,1725 size 143x42
+- TextView "·" @ 655,1725 size 29x42
+- View "Ingepland" @ 245,1767 size 37x37
+- TextView "vr 11 dec 10:00–11:00" @ 433,1767 size 328x42
+- View "Timer starten voor Offerte uitwerken" @ 954,1712 size 63x63
+- TextView "Volgende week" @ 207,1880 size 247x53
+- TextView "1" @ 378,1881 size 21x42
+- Button "Belastingaangifte voltooien" @ 159,2029 size 126x126
+- TextView "Belastingaangifte" @ 403,1983 size 352x63
+- TextView "Administratie met een heel lange projectnaam" @ 603,2041 size 678x42
+- TextView "·" @ 956,2041 size 29x42
+- View "Deadline" @ 245,2083 size 37x37
+- TextView "wo 16 dec" @ 344,2083 size 151x42
+- TextView "Te laat" @ 139,621 size 111x53
+- TextView "1" @ 242,622 size 21x42
+- TextView "Kalender" @ 173,2274 size 136x42
+- TextView "Taken" @ 540,2274 size 92x42
+- TextView "Tijd" @ 906,2274 size 59x42

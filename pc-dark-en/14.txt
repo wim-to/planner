@@ -1,0 +1,8 @@
+Window 1366x768, focus on: button
+Elements (centre x,y in CSS pixels; click there):
+- dialog "Keyboard shortcuts D Day X 3 days W Week M Month T Go to today J / → Next period" @ 683,384
+- h2 "Keyboard shortcuts" @ 683,152
+- button "Close" @ 849,613
+- status "Undone" @ 683,728
+- button "Close" @ 718,728
+(162 more elements are behind the open dialog)

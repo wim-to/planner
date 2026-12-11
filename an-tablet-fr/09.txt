@@ -1,0 +1,49 @@
+Screen 1600x2560 px
+Elements (centre x,y in screen pixels; tap there):
+- TextView "jeu 10 déc" @ 580,844 size 133x40
+- TextView "09:00" @ 800,844 size 74x40
+- TextView "11:30" @ 1020,844 size 74x40
+- TextView "Décembre 2026" @ 589,948 size 203x40
+- View "Activer pour modifier l'année" @ 731,948 size 48x48
+- View "Passer au mois précédent" @ 992,948 size 48x48
+- View "Passer au mois suivant" @ 1088,948 size 48x48
+- View "lundi" @ 512,1052 size 96x96
+- View "mardi" @ 608,1052 size 96x96
+- View "mercredi" @ 704,1052 size 96x96
+- View "jeudi" @ 800,1052 size 96x96
+- View "vendredi" @ 896,1052 size 96x96
+- View "samedi" @ 992,1052 size 96x96
+- View "dimanche" @ 1088,1052 size 96x96
+- TextView "Mardi 1 décembre 2026" @ 608,1148 size 96x96 (checked=false)
+- TextView "Mercredi 2 décembre 2026" @ 704,1148 size 96x96 (checked=false)
+- TextView "Jeudi 3 décembre 2026" @ 800,1148 size 96x96 (checked=false)
+- TextView "Vendredi 4 décembre 2026" @ 896,1148 size 96x96 (checked=false)
+- TextView "Samedi 5 décembre 2026" @ 992,1148 size 96x96 (checked=false)
+- TextView "Dimanche 6 décembre 2026" @ 1088,1148 size 96x96 (checked=false)
+- TextView "Lundi 7 décembre 2026" @ 512,1244 size 96x96 (checked=false)
+- TextView "Mardi 8 décembre 2026" @ 608,1244 size 96x96 (checked=false)
+- TextView "Mercredi 9 décembre 2026" @ 704,1244 size 96x96 (checked=false)
+- TextView "Jeudi 10 décembre 2026" @ 800,1244 size 96x96 (checked=true)
+- TextView "Aujourd'hui, Vendredi 11 décembre 2026" @ 896,1244 size 96x96 (checked=false)
+- TextView "Samedi 12 décembre 2026" @ 992,1244 size 96x96 (checked=false)
+- TextView "Dimanche 13 décembre 2026" @ 1088,1244 size 96x96 (checked=false)
+- TextView "Lundi 14 décembre 2026" @ 512,1340 size 96x96 (checked=false)
+- TextView "Mardi 15 décembre 2026" @ 608,1340 size 96x96 (checked=false)
+- TextView "Mercredi 16 décembre 2026" @ 704,1340 size 96x96 (checked=false)
+- TextView "Jeudi 17 décembre 2026" @ 800,1340 size 96x96 (checked=false)
+- TextView "Vendredi 18 décembre 2026" @ 896,1340 size 96x96 (checked=false)
+- TextView "Samedi 19 décembre 2026" @ 992,1340 size 96x96 (checked=false)
+- TextView "Dimanche 20 décembre 2026" @ 1088,1340 size 96x96 (checked=false)
+- TextView "Lundi 21 décembre 2026" @ 512,1436 size 96x96 (checked=false)
+- TextView "Mardi 22 décembre 2026" @ 608,1436 size 96x96 (checked=false)
+- TextView "Mercredi 23 décembre 2026" @ 704,1436 size 96x96 (checked=false)
+- TextView "Jeudi 24 décembre 2026" @ 800,1436 size 96x96 (checked=false)
+- TextView "Vendredi 25 décembre 2026" @ 896,1436 size 96x96 (checked=false)
+- TextView "Samedi 26 décembre 2026" @ 992,1436 size 96x96 (checked=false)
+- TextView "Dimanche 27 décembre 2026" @ 1088,1436 size 96x96 (checked=false)
+- TextView "Lundi 28 décembre 2026" @ 512,1532 size 96x96 (checked=false)
+- TextView "Mardi 29 décembre 2026" @ 608,1532 size 96x96 (checked=false)
+- TextView "Mercredi 30 décembre 2026" @ 704,1532 size 96x96 (checked=false)
+- TextView "Jeudi 31 décembre 2026" @ 800,1532 size 96x96 (checked=false)
+- TextView "Annuler" @ 929,1740 size 102x40
+- TextView "OK" @ 1078,1740 size 39x40

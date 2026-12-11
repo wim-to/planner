@@ -1,0 +1,67 @@
+Window 1280x800, focus on: Título
+Elements (centre x,y in CSS pixels; click there):
+- tablist "Secciones" @ 222,26 (text="Calendario Tareas Tiempo")
+- tab "Calendario" @ 115,26 (checked=false)
+- tab "Tareas" @ 235,26 (checked=false)
+- tab "Tiempo" @ 342,26 (checked=true)
+- timer "Temporizador en marcha" @ 1001,26 (text="00:43:37")
+- button "00:43:37" @ 992,26
+- button "Detener" @ 1047,26
+- button "Buscar (Ctrl+K)" @ 1092,26
+- button "Nuevo" @ 1132,26
+- button "Actualizar" @ 1172,26
+- button "Minitemporizador" @ 1212,26
+- button "Ajustes" @ 1252,26
+- h2 "Tiempo" @ 49,76 (small 66x23)
+- radiogroup "Periodo" @ 255,76 (text="Esta semana Este mes Siempre")
+- radio "Esta semana" @ 161,76 (checked=true)
+- radio "Este mes" @ 272,76 (checked=false)
+- radio "Siempre" @ 365,76 (checked=false)
+- section "Klant Delta, 7 h 58" @ 162,308 (text="Klant Delta 7 h 58 Offerte uitwerken 43 min vie, 11 dic 00:48–ahora Offerte uitw")
+- h3 "Klant Delta 7 h 58" @ 162,133
+- button "Klant Delta 7 h 58" @ 162,132 (small 276x19)
+- button "Offerte uitwerken 43 min vie, 11 dic 00:48–ahora" @ 115,177
+- img "Notion" @ 41,187 (small 16x16)
+- button "Abrir en Notion" @ 221,177
+- button "Eliminar" @ 253,177
+- button "Detener Offerte uitwerken" @ 285,177
+- button "Offerte uitwerken 1 h 00 vie, 11 dic 08:00–09:00" @ 115,234
+- img "Notion" @ 41,244 (small 16x16)
+- button "Abrir en Notion" @ 221,234
+- button "Eliminar" @ 253,234
+- button "Volver a iniciar con los mismos datos" @ 285,234
+- button "Klantgesprek Vandenberghe 1 h 30 jue, 10 dic 14:00–15:30" @ 115,292
+- img "Notion" @ 41,302 (small 16x16)
+- button "Abrir en Notion" @ 221,292
+- button "Eliminar" @ 253,292
+- button "Volver a iniciar con los mismos datos" @ 285,292
+- button "Mails 2 h 30 jue, 10 dic 09:00–11:30" @ 115,349
+- img "Notion" @ 41,359 (small 16x16)
+- button "Abrir en Notion" @ 221,349
+- button "Eliminar" @ 253,349
+- button "Volver a iniciar con los mismos datos" @ 285,349
+- button "Teamoverleg sprint 14 1 h 00 mié, 9 dic 09:00–10:00" @ 115,406
+- img "Notion" @ 41,416 (small 16x16)
+- button "Abrir en Notion" @ 221,406
+- button "Eliminar" @ 253,406
+- button "Volver a iniciar con los mismos datos" @ 285,406
+- button "Facturen controleren 1 h 15 dom, 6 dic 10:00–11:15" @ 115,463
+- img "Notion" @ 41,473 (small 16x16)
+- button "Abrir en Notion" @ 221,463
+- button "Eliminar" @ 253,463
+- button "Volver a iniciar con los mismos datos" @ 285,463
+- dialog "Temporizador" @ 1070,426 (text="Temporizador Proyecto Klant Delta Tarea Sin tarea Mail beantwoorden Offerte uitw")
+- h2 "Temporizador" @ 1053,78 (small 351x23)
+- button "Cancelar" @ 1252,78
+- input "Título" @ 1071,138 (text="Añadir título")
+- select "Klant Delta" @ 1071,210 (options=[Klant Delta])
+- select "Sin tarea Mail beantwoorden Offerte uitwerken Presentatie voorbereiden voor de s" @ 1071,279 (value="Sin tarea", options=[Sin tarea | Mail beantwoorden | Offerte uitwerken | Presentatie voorbereiden voor de stuurgroep van volgende week])
+- input:text "11/12/2026" @ 1071,347
+- button "Elegir fecha" @ 1248,347
+- input:text "01:31" @ 970,412
+- input:text "—" @ 1167,412
+- select "Elegir… Ontwerp Bouw Oplevering" @ 1071,481 (value="Elegir…", options=[Elegir… | Ontwerp | Bouw | Oplevering])
+- input:checkbox "on" @ 889,527 (checked=false, small 16x16)
+- input:text "" @ 1071,595
+- button "Iniciar" @ 926,774
+(2 more elements are behind the open dialog)

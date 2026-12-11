@@ -1,0 +1,40 @@
+Screen 1080x2400 px
+Elements (centre x,y in screen pixels; tap there):
+- TextView "4 u 15 (description "Totaal: 4 u 15")" @ 214,386 size 260x116
+- TextView "ma 7 dec – zo 13 dec" @ 262,470 size 357x53
+- TextView "Deze week" @ 206,592 size 177x53
+- TextView "Deze maand" @ 540,592 size 202x53
+- TextView "Altijd" @ 874,592 size 86x53
+- TextView "Klant Delta" @ 480,750 size 665x63
+- TextView "4 u 15" @ 873,750 size 120x63
+- TextView "Offerte uitwerken" @ 254,870 size 340x63
+- View "Notion" @ 110,928 size 53x53
+- TextView "vr 11 dec 08:00–09:00" @ 312,929 size 328x42
+- TextView "1 u 00" @ 576,897 size 103x53
+- View "Openen in Notion" @ 712,897 size 63x63
+- View "Verwijderen" @ 838,897 size 63x63
+- View "Opnieuw starten met dezelfde gegevens" @ 964,897 size 63x63
+- TextView "Offerte uitwerken" @ 254,1043 size 340x63
+- View "Notion" @ 110,1101 size 53x53
+- TextView "vr 11 dec 00:45–01:30" @ 312,1102 size 328x42
+- TextView "45 min" @ 570,1070 size 115x53
+- View "Openen in Notion" @ 712,1070 size 63x63
+- View "Verwijderen" @ 838,1070 size 63x63
+- View "Opnieuw starten met dezelfde gegevens" @ 964,1070 size 63x63
+- TextView "Mails" @ 138,1216 size 108x63
+- View "Notion" @ 110,1274 size 53x53
+- TextView "do 10 dec 09:00–11:30" @ 316,1275 size 337x42
+- TextView "2 u 30" @ 576,1243 size 103x53
+- View "Openen in Notion" @ 712,1243 size 63x63
+- View "Verwijderen" @ 838,1243 size 63x63
+- View "Opnieuw starten met dezelfde gegevens" @ 964,1243 size 63x63
+- TextView "Tijd" @ 91,212 size 97x74
+- View "Tijd filteren" @ 628,212 size 63x63
+- View "Offline. Laatst bijgewerkt om 01:35. 2 wijzigingen worden verstuurd zodra er verbinding is." @ 754,212 size 63x63
+- TextView "2" @ 775,197 size 19x42
+- View "Zoeken" @ 880,212 size 63x63
+- View "Instellingen" @ 1006,212 size 63x63
+- TextView "Kalender" @ 173,2274 size 136x42
+- TextView "Taken" @ 540,2274 size 92x42
+- TextView "Tijd" @ 906,2274 size 59x42
+- View "Timer starten" @ 964,2011 size 63x63

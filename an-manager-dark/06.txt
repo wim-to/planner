@@ -1,0 +1,30 @@
+Screen 1080x2400 px
+Elements (centre x,y in screen pixels; tap there):
+- ScrollView "" @ 540,1221 size 1080x1851 (scrollable)
+- View "Add title" @ 540,384 size 912x177
+- TextView "Add title" @ 214,384 size 260x93
+- TextView "Type" @ 234,548 size 91x55
+- TextView "Event" @ 258,616 size 139x80
+- TextView "All day" @ 524,778 size 670x80
+- View "Start date: Fri 11 Dec" @ 500,930 size 622x126
+- TextView "Fri 11 Dec" @ 316,930 size 255x80
+- View "Start: 02:00" @ 903,930 size 185x126
+- TextView "02:00" @ 903,930 size 143x80
+- View "End date: Fri 11 Dec" @ 500,1082 size 622x126
+- TextView "Fri 11 Dec" @ 316,1082 size 255x80
+- View "End: 03:00" @ 903,1082 size 185x126
+- TextView "03:00" @ 903,1082 size 143x80
+- TextView "Calendar" @ 275,1230 size 172x55
+- TextView "Wim" @ 245,1298 size 113x80
+- TextView "Busy" @ 427,1443 size 110x71
+- TextView "Free" @ 796,1443 size 98x71
+- TextView "Project" @ 257,1575 size 137x55
+- TextView "None" @ 255,1643 size 133x80
+- TextView "Color" @ 241,1747 size 104x55
+- TextView "Calendar color" @ 373,1815 size 368x80
+- View "Add guests" @ 592,1985 size 807x164
+- TextView "Add guests" @ 331,1985 size 285x80
+- View "Add location" @ 592,2123 size 807x48
+- TextView "Add location" @ 348,2144 size 319x6
+- View "Close" @ 95,212 size 63x63
+- TextView "Create" @ 902,2242 size 146x71

@@ -1,0 +1,6 @@
+Screen 1600x2560 px
+Elements (centre x,y in screen pixels; tap there):
+- TextView "Changer de minuteur ?" @ 629,1180 size 488x64
+- TextView "« Offerte uitwerken » tourne encore. Ce minuteur s’arrête d’abord." @ 799,1264 size 829x40
+- TextView "Changer" @ 1135,1380 size 109x40
+- TextView "Annuler" @ 966,1380 size 102x40

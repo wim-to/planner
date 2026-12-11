@@ -1,0 +1,21 @@
+Screen 1080x2400 px
+Elements (centre x,y in screen pixels; tap there):
+- TextView "Start" @ 280,596 size 152x93
+- View "Select hour" @ 383,790 size 252x210
+- TextView "14 (description "14 hours")" @ 383,790 size 168x176
+- View "Select minutes" @ 698,790 size 252x210
+- TextView "00 (description "0 minutes")" @ 698,790 size 168x176
+- View "0 minutes" @ 540,1061 size 33x80
+- View "5 minutes" @ 673,1096 size 33x80
+- View "10 minutes" @ 770,1193 size 65x80
+- View "15 minutes" @ 805,1326 size 65x80
+- View "20 minutes" @ 770,1459 size 65x80
+- View "25 minutes" @ 673,1556 size 65x80
+- View "30 minutes" @ 540,1591 size 65x80
+- View "35 minutes" @ 407,1556 size 65x80
+- View "40 minutes" @ 310,1459 size 65x80
+- View "45 minutes" @ 275,1326 size 65x80
+- View "50 minutes" @ 310,1193 size 65x80
+- View "55 minutes" @ 407,1096 size 65x80
+- TextView "OK" @ 800,1851 size 67x71
+- TextView "Cancel" @ 594,1851 size 153x71

@@ -1,0 +1,18 @@
+Screen 1600x2560 px
+Elements (centre x,y in screen pixels; tap there):
+- EditText "Mails" @ 800,329 size 1152x128
+- View "Ajouter un titre" @ 800,329 size 1152x128
+- TextView "Klant Delta" @ 330,417 size 140x40
+- View "Notion" @ 440,417 size 48x48
+- View "jeu 10 déc, 09:00–11:30" @ 487,561 size 366x96
+- TextView "jeu 10 déc, 09:00–11:30" @ 487,561 size 366x48
+- TextView "Fase *" @ 260,693 size 73x32
+- TextView "Bouw" @ 266,733 size 85x48
+- TextView "Factureerbaar" @ 836,825 size 1080x48
+- View "Notitie" @ 800,937 size 1152x112
+- TextView "Notitie" @ 275,937 size 102x48
+- View "Fermer" @ 72,201 size 48x48
+- View "Redémarrer avec les mêmes informations" @ 1448,201 size 48x48
+- View "Ouvrir dans Notion" @ 1544,201 size 48x48
+- TextView "Supprimer" @ 1200,2368 size 134x40
+- TextView "Enregistrer" @ 1449,2368 size 141x40

@@ -1,0 +1,10 @@
+{
+  "id": "pc-settings-es",
+  "profile": "Lucía, 50, office manager in Madrid, not technical, careful with settings.",
+  "goal": "Go through every settings section, change the start of the week and the hours shown, add a new project 'Marketing' with a color, and check the Planning view.",
+  "lang": "es",
+  "theme": "light",
+  "width": 1280,
+  "height": 800,
+  "platform": "desktop"
+}

@@ -1,0 +1,35 @@
+Screen 1600x2560 px
+Elements (centre x,y in screen pixels; tap there):
+- TextView "jeu 10 déc" @ 580,824 size 133x40
+- TextView "09:00" @ 800,824 size 74x40
+- TextView "11:30" @ 1020,824 size 74x40
+- View "Sélectionner une heure" @ 680,984 size 192x160
+- TextView "09 (description "9 heures")" @ 680,984 size 129x134
+- View "Sélectionner des minutes" @ 920,984 size 192x160
+- TextView "00 (description "0 minutes")" @ 920,984 size 129x134
+- View "0 heures" @ 800,1186 size 20x40
+- View "1 heures" @ 901,1208 size 20x31
+- View "2 heures" @ 975,1291 size 20x48
+- View "3 heures" @ 1002,1392 size 20x48
+- View "4 heures" @ 975,1493 size 20x48
+- View "5 heures" @ 901,1575 size 20x31
+- View "6 heures" @ 800,1598 size 20x40
+- View "7 heures" @ 699,1575 size 20x31
+- View "8 heures" @ 625,1493 size 20x48
+- View "9 heures" @ 598,1392 size 20x48
+- View "10 heures" @ 625,1291 size 39x48
+- View "11 heures" @ 699,1217 size 39x48
+- View "12 heures" @ 800,1254 size 39x48
+- View "13 heures" @ 869,1272 size 39x48
+- View "14 heures" @ 920,1321 size 39x45
+- View "15 heures" @ 938,1390 size 39x45
+- View "16 heures" @ 920,1461 size 39x48
+- View "17 heures" @ 869,1512 size 39x48
+- View "18 heures" @ 800,1530 size 39x48
+- View "19 heures" @ 731,1512 size 39x48
+- View "20 heures" @ 680,1462 size 39x45
+- View "21 heures" @ 662,1393 size 39x45
+- View "22 heures" @ 680,1323 size 39x48
+- View "23 heures" @ 731,1272 size 39x48
+- TextView "Annuler" @ 929,1760 size 102x40
+- TextView "OK" @ 1078,1760 size 39x40

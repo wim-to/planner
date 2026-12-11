@@ -1,0 +1,161 @@
+Screen 1080x2400 px
+Elements (centre x,y in screen pixels; tap there):
+- TextView "Mon" @ 87,344 size 152x55
+- TextView "Tue" @ 238,344 size 151x55
+- TextView "Wed" @ 389,344 size 151x55
+- TextView "Thu" @ 540,344 size 151x55
+- TextView "Fri" @ 691,344 size 151x55
+- TextView "Sat" @ 842,344 size 151x55
+- TextView "Sun" @ 993,344 size 151x55
+- View "Monday 30 November" @ 87,511 size 142x226
+- TextView "30" @ 50,438 size 51x55
+- View "Tuesday 1 December" @ 238,511 size 141x226
+- TextView "1" @ 202,438 size 26x55
+- View "Wednesday 2 December" @ 389,511 size 141x226
+- TextView "2" @ 353,438 size 26x55
+- View "Thursday 3 December" @ 540,511 size 141x226
+- TextView "3" @ 504,438 size 26x55
+- View "Friday 4 December" @ 691,511 size 141x226
+- TextView "4" @ 655,438 size 26x55
+- View "Saturday 5 December" @ 842,511 size 141x226
+- TextView "5" @ 806,438 size 26x55
+- View "Sunday 6 December" @ 993,511 size 141x226
+- TextView "6" @ 957,438 size 26x55
+- TextView "Overleg 30/11" @ 86,498 size 113x42
+- TextView "Werkblok" @ 86,545 size 113x42
+- TextView "Klantgesprek" @ 86,593 size 113x42
+- TextView "Overleg 1/12" @ 237,498 size 113x42
+- TextView "Werkblok" @ 237,545 size 113x42
+- TextView "Overleg 2/12" @ 388,498 size 113x42
+- TextView "Werkblok" @ 388,545 size 113x42
+- TextView "Overleg 3/12" @ 539,498 size 113x42
+- TextView "Werkblok" @ 539,545 size 113x42
+- TextView "Klantgesprek" @ 539,593 size 113x42
+- TextView "Overleg 4/12" @ 690,498 size 113x42
+- TextView "Werkblok" @ 690,545 size 113x42
+- View "Monday 7 December" @ 87,747 size 142x226
+- TextView "7" @ 50,674 size 26x55
+- View "Tuesday 8 December" @ 238,747 size 141x226
+- TextView "8" @ 202,674 size 26x55
+- View "Wednesday 9 December" @ 389,747 size 141x226
+- TextView "9" @ 353,674 size 26x55
+- View "Thursday 10 December" @ 540,747 size 141x226
+- TextView "10" @ 504,674 size 51x55
+- View "Friday 11 December" @ 691,747 size 141x226
+- TextView "11" @ 655,674 size 51x55
+- View "Saturday 12 December" @ 842,747 size 141x226
+- TextView "12" @ 806,674 size 51x55
+- View "Sunday 13 December" @ 993,747 size 141x226
+- TextView "13" @ 957,674 size 51x55
+- TextView "Teamdag in Gent" @ 918,734 size 265x42
+- TextView "Overleg 7/12" @ 86,734 size 113x42
+- TextView "Werkblok" @ 86,781 size 113x42
+- TextView "Overleg 8/12" @ 237,734 size 113x42
+- TextView "Werkblok" @ 237,781 size 113x42
+- TextView "Overleg 9/12" @ 388,734 size 113x42
+- TextView "Werkblok" @ 388,781 size 113x42
+- TextView "Overleg 10/12" @ 539,734 size 113x42
+- TextView "Werkblok" @ 539,781 size 113x42
+- TextView "Verjaardag Lies" @ 690,734 size 113x42
+- TextView "Stand-up" @ 690,781 size 113x42
+- TextView "SEO-check" @ 859,781 size 79x42
+- TextView "Overlap A" @ 993,781 size 113x42
+- TextView "+2 more" @ 391,829 size 125x42
+- TextView "+3 more" @ 693,829 size 125x42
+- TextView "+2 more" @ 844,829 size 125x42
+- TextView "+3 more" @ 996,829 size 125x42
+- View "Monday 14 December" @ 87,982 size 142x225
+- TextView "14" @ 50,910 size 51x55
+- View "Tuesday 15 December" @ 238,982 size 141x225
+- TextView "15" @ 202,910 size 51x55
+- View "Wednesday 16 December" @ 389,982 size 141x225
+- TextView "16" @ 353,910 size 51x55
+- View "Thursday 17 December" @ 540,982 size 141x225
+- TextView "17" @ 504,910 size 51x55
+- View "Friday 18 December" @ 691,982 size 141x225
+- TextView "18" @ 655,910 size 51x55
+- View "Saturday 19 December" @ 842,982 size 141x225
+- TextView "19" @ 806,910 size 51x55
+- View "Sunday 20 December" @ 993,982 size 141x225
+- TextView "20" @ 957,910 size 51x55
+- TextView "Kerstvakantie" @ 910,970 size 249x42
+- TextView "Overleg 14/12" @ 86,970 size 113x42
+- TextView "Werkblok" @ 86,1017 size 113x42
+- TextView "Avondoverleg" @ 86,1065 size 113x42
+- TextView "Overleg 15/12" @ 237,970 size 113x42
+- TextView "Werkblok" @ 237,1017 size 113x42
+- TextView "Klantgesprek" @ 237,1065 size 113x42
+- TextView "Overleg 16/12" @ 388,970 size 113x42
+- TextView "Werkblok" @ 388,1017 size 113x42
+- TextView "Overleg 17/12" @ 539,970 size 113x42
+- TextView "Werkblok" @ 539,1017 size 113x42
+- TextView "Overleg 18/12" @ 690,970 size 113x42
+- TextView "Werkblok" @ 690,1017 size 113x42
+- TextView "Klantgesprek" @ 690,1065 size 113x42
+- View "Monday 21 December" @ 87,1217 size 142x225
+- TextView "21" @ 50,1145 size 51x55
+- View "Tuesday 22 December" @ 238,1217 size 141x225
+- TextView "22" @ 202,1145 size 51x55
+- View "Wednesday 23 December" @ 389,1217 size 141x225
+- TextView "23" @ 353,1145 size 51x55
+- View "Thursday 24 December" @ 540,1217 size 141x225
+- TextView "24" @ 504,1145 size 51x55
+- View "Friday 25 December" @ 691,1217 size 141x225
+- TextView "25" @ 655,1145 size 51x55
+- View "Saturday 26 December" @ 842,1217 size 141x225
+- TextView "26" @ 806,1145 size 51x55
+- View "Sunday 27 December" @ 993,1217 size 141x225
+- TextView "27" @ 957,1145 size 51x55
+- TextView "Kerstvakantie" @ 154,1205 size 249x42
+- TextView "Eindejaarsverlof" @ 328,1252 size 295x42
+- TextView "Deadline sprint 1" @ 86,1252 size 113x42
+- TextView "Tweede kerstdag" @ 842,1300 size 113x42
+- TextView "+4 more" @ 89,1300 size 125x42
+- TextView "+5 more" @ 240,1300 size 125x42
+- TextView "+5 more" @ 391,1300 size 125x42
+- TextView "+5 more" @ 542,1300 size 125x42
+- TextView "+5 more" @ 693,1300 size 125x42
+- View "Monday 28 December" @ 87,1452 size 142x225
+- TextView "28" @ 50,1380 size 51x55
+- View "Tuesday 29 December" @ 238,1452 size 141x225
+- TextView "29" @ 202,1380 size 51x55
+- View "Wednesday 30 December" @ 389,1452 size 141x225
+- TextView "30" @ 353,1380 size 51x55
+- View "Thursday 31 December" @ 540,1452 size 141x225
+- TextView "31" @ 504,1380 size 51x55
+- View "Friday 1 January" @ 691,1452 size 141x225
+- TextView "1" @ 655,1380 size 26x55
+- View "Saturday 2 January" @ 842,1452 size 141x225
+- TextView "2" @ 806,1380 size 26x55
+- View "Sunday 3 January" @ 993,1452 size 141x225
+- TextView "3" @ 957,1380 size 26x55
+- TextView "Kerstvakantie" @ 154,1440 size 249x42
+- TextView "Eindejaarsverlof" @ 177,1487 size 295x42
+- TextView "Thuis" @ 988,1487 size 103x42
+- TextView "Wachtdienst" @ 993,1535 size 113x42
+- TextView "+4 more" @ 89,1535 size 125x42
+- TextView "+4 more" @ 240,1535 size 125x42
+- TextView "+5 more" @ 391,1535 size 125x42
+- TextView "+5 more" @ 542,1535 size 125x42
+- TextView "+5 more" @ 693,1535 size 125x42
+- TextView "+2 more" @ 844,1535 size 125x42
+- TextView "Offerte uitwerken" @ 364,1646 size 391x71
+- TextView "0:42:56" @ 261,1722 size 184x80
+- View "Stop" @ 754,1686 size 63x63
+- TextView "December" @ 191,212 size 297x84
+- View "View, Month" @ 502,212 size 63x63
+- View "Calendar" @ 628,212 size 63x63
+- View "Today" @ 754,212 size 63x63
+- View "Search" @ 880,212 size 63x63
+- View "Settings" @ 1006,212 size 63x63
+- View "Drag handle" @ 540,1854 size 84x11
+- TextView "Tasks" @ 125,1981 size 144x80
+- TextView "10" @ 252,1981 size 47x55
+- View "Filter tasks" @ 1006,1981 size 63x63
+- View "" @ 540,2085 size 1080x83 (scrollable)
+- TextView "Overdue" @ 176,2106 size 185x41
+- TextView "1" @ 319,2110 size 26x33
+- TextView "Calendar" @ 172,2274 size 175x55
+- TextView "Tasks" @ 540,2274 size 116x55
+- TextView "Time" @ 907,2274 size 98x55
+- View "New" @ 922,1643 size 63x63

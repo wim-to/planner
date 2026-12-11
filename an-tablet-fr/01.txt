@@ -1,0 +1,113 @@
+Screen 1600x2560 px
+Elements (centre x,y in screen pixels; tap there):
+- View "lundi 7 décembre" @ 196,305 size 212x80
+- TextView "lun" @ 170,305 size 36x32
+- TextView "7" @ 216,305 size 18x40
+- View "mardi 8 décembre" @ 412,305 size 212x80
+- TextView "mar" @ 386,305 size 46x32
+- TextView "8" @ 437,305 size 18x40
+- View "mercredi 9 décembre" @ 628,305 size 212x80
+- TextView "mer" @ 602,305 size 46x32
+- TextView "9" @ 653,305 size 18x40
+- View "jeudi 10 décembre, 2 h 30 enregistré" @ 844,317 size 212x104
+- TextView "jeu" @ 818,305 size 36x32
+- TextView "10" @ 864,305 size 34x40
+- TextView "2 h 30" @ 858,345 size 68x32
+- View "vendredi 11 décembre, 1 h 41 enregistré" @ 1060,317 size 212x104
+- TextView "ven" @ 1034,305 size 42x32
+- TextView "11" @ 1083,305 size 34x40
+- TextView "1 h 41" @ 1074,335 size 68x12
+- View "samedi 12 décembre" @ 1276,305 size 212x80
+- TextView "sam" @ 1250,305 size 50x32
+- TextView "12" @ 1303,305 size 34x40
+- View "dimanche 13 décembre" @ 1492,305 size 212x80
+- TextView "dim" @ 1466,305 size 45x32
+- TextView "13" @ 1517,305 size 34x40
+- TextView "Teamdag in Gent" @ 1268,379 size 181x12
+- TextView "Verjaardag Lies" @ 1047,389 size 170x32
+- TextView "SEO-check" @ 1235,433 size 114x32
+- ScrollView "" @ 800,1161 size 1600x1405 (scrollable)
+- TextView "01:00" @ 44,565 size 64x32
+- TextView "02:00" @ 44,669 size 64x32
+- TextView "03:00" @ 44,773 size 64x32
+- TextView "04:00" @ 44,877 size 64x32
+- TextView "05:00" @ 44,981 size 64x32
+- TextView "06:00" @ 44,1085 size 64x32
+- TextView "07:00" @ 44,1189 size 64x32
+- TextView "08:00" @ 44,1293 size 64x32
+- TextView "09:00" @ 44,1397 size 64x32
+- TextView "10:00" @ 44,1501 size 64x32
+- TextView "11:00" @ 44,1605 size 64x32
+- TextView "12:00" @ 44,1709 size 64x32
+- TextView "13:00" @ 44,1813 size 64x32
+- View "Événement: Overleg 7/12, 09:30–10:30" @ 189,1499 size 198x100
+- TextView "Overleg 7/12" @ 207,1469 size 146x32
+- TextView "09:30–10:30" @ 169,1501 size 142x32
+- View "Événement: Werkblok, 13:00–15:00" @ 189,1838 size 198x51
+- TextView "Werkblok" @ 189,1833 size 110x32
+- TextView "13:00–15:00" @ 169,1856 size 142x15
+- View "Événement: Overleg 8/12, 09:30–10:30" @ 405,1499 size 198x100
+- TextView "Overleg 8/12" @ 423,1469 size 146x32
+- TextView "09:30–10:30" @ 385,1501 size 142x32
+- View "Événement: Werkblok, 13:00–15:00" @ 405,1838 size 198x51
+- TextView "Werkblok" @ 405,1833 size 110x32
+- TextView "13:00–15:00" @ 385,1856 size 142x15
+- View "Événement: Overleg 9/12, 09:30–10:30" @ 621,1499 size 198x100
+- TextView "Overleg 9/12" @ 639,1469 size 146x32
+- TextView "09:30–10:30" @ 601,1501 size 142x32
+- View "Événement: Workshop, 13:00–16:00" @ 570,1838 size 97x51
+- TextView "Workshop" @ 588,1833 size 45x32
+- TextView "13:00–16:00" @ 570,1856 size 81x15
+- View "Événement: Werkblok, 13:00–15:00" @ 671,1838 size 97x51
+- TextView "Werkblok" @ 689,1833 size 45x32
+- TextView "13:00–15:00" @ 671,1856 size 81x15
+- View "Événement: Overleg 10/12, 09:30–10:30" @ 837,1499 size 198x100
+- TextView "Overleg 10/12" @ 839,1469 size 115x32
+- TextView "09:30–10:30" @ 817,1501 size 142x32
+- View "Événement: Werkblok, 13:00–15:00" @ 837,1838 size 198x51
+- TextView "Werkblok" @ 837,1833 size 110x32
+- TextView "13:00–15:00" @ 817,1856 size 142x15
+- View "Mails, 09:00–11:30" @ 945,1525 size 96x260
+- View "Événement avec invités: Stand-up, 09:00–09:15" @ 1053,1413 size 198x32
+- TextView "Stand-up" @ 1051,1413 size 106x32
+- View "Créneau: Klant Delta, 10:00–12:00" @ 1053,1603 size 198x204
+- TextView "Klant Delta" @ 1062,1521 size 129x32
+- TextView "10:00–12:00" @ 1033,1540 size 142x6
+- TextView "Offerte uitwerken" @ 1078,1581 size 120x12
+- TextView "Mail beantwoorden" @ 1078,1635 size 120x32
+- View "Événement: Lunch met Sarah en de rest van het team, 12:30–13:30" @ 1053,1811 size 198x100
+- TextView "Lunch met Sarah en de rest van het team" @ 1071,1781 size 146x32
+- TextView "12:30–13:30" @ 1033,1813 size 142x32
+- View "Offerte uitwerken, 08:00–09:00" @ 1161,1343 size 96x104
+- View "Offerte uitwerken, 00:51–01:33" @ 1161,584 size 96x96
+- View "Événement: Tandarts, 08:30–09:00" @ 1269,1369 size 198x48
+- TextView "Tandarts" @ 1266,1369 size 105x32
+- View "Événement: Overlap A, 11:00–12:00" @ 1417,1655 size 63x100
+- TextView "Overlap A" @ 1435,1625 size 11x32
+- TextView "11:00–12:00" @ 1417,1657 size 47x32
+- View "Événement: Overlap B, 11:30–12:30" @ 1484,1707 size 63x100
+- TextView "Overlap B" @ 1502,1677 size 11x32
+- TextView "11:30–12:30" @ 1483,1709 size 44x32
+- View "Événement: Overlap C, 11:45–13:00" @ 1552,1746 size 63x126
+- TextView "Overlap C" @ 1570,1703 size 11x32
+- TextView "11:45–13:00" @ 1552,1735 size 47x32
+- TextView "Offerte uitwerken" @ 239,1920 size 222x40
+- TextView "0:42:01" @ 183,1964 size 110x48
+- View "Arrêter" @ 1352,1944 size 48x48
+- TextView "Décembre" @ 133,201 size 203x56
+- View "Affichage, Semaine" @ 1160,201 size 48x48
+- View "Agenda" @ 1256,201 size 48x48
+- View "Aujourd’hui" @ 1352,201 size 48x48
+- View "Rechercher" @ 1448,201 size 48x48
+- View "Paramètres" @ 1544,201 size 48x48
+- View "Poignée de déplacement" @ 800,2072 size 64x8
+- TextView "Tâches" @ 253,2168 size 107x48
+- TextView "10" @ 345,2168 size 29x32
+- View "Filtrer les tâches" @ 1384,2168 size 48x48
+- View "" @ 800,2248 size 1280x64 (scrollable)
+- TextView "En retard" @ 282,2264 size 117x32
+- TextView "1" @ 377,2266 size 16x28
+- TextView "Calendrier" @ 260,2392 size 121x32
+- TextView "Tâches" @ 799,2392 size 85x32
+- TextView "Temps" @ 1338,2392 size 79x32
+- View "Nouveau" @ 1480,1912 size 48x48

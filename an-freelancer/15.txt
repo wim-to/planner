@@ -1,0 +1,65 @@
+Screen 1080x2400 px
+Elements (centre x,y in screen pixels; tap there):
+- View "maandag 7 december" @ 187,348 size 132x105
+- TextView "ma" @ 153,349 size 43x42
+- TextView "7" @ 212,348 size 22x53
+- View "dinsdag 8 december" @ 325,348 size 132x105
+- TextView "di" @ 291,349 size 27x42
+- TextView "8" @ 342,348 size 22x53
+- View "woensdag 9 december" @ 463,348 size 132x105
+- TextView "wo" @ 429,349 size 41x42
+- TextView "9" @ 487,348 size 22x53
+- View "donderdag 10 december, 2 u 30 geregistreerd" @ 601,364 size 132x137
+- TextView "do" @ 567,349 size 36x42
+- TextView "10" @ 622,348 size 42x53
+- TextView "2 u 30" @ 619,401 size 87x42
+- View "vrijdag 11 december, 1 u 45 geregistreerd" @ 739,364 size 132x137
+- TextView "vr" @ 705,349 size 28x42
+- TextView "11" @ 756,348 size 42x53
+- TextView "1 u 45" @ 757,388 size 87x17
+- View "zaterdag 12 december" @ 877,348 size 132x105
+- TextView "za" @ 843,349 size 33x42
+- TextView "12" @ 897,348 size 42x53
+- View "zondag 13 december" @ 1014,348 size 131x105
+- TextView "zo" @ 981,349 size 34x42
+- TextView "13" @ 1035,348 size 42x53
+- TextView "Teamdag in Gent" @ 935,460 size 233x42
+- TextView "Verjaardag Lies" @ 736,460 size 111x42
+- TextView "SEO-check" @ 874,518 size 111x42
+- ScrollView "" @ 540,1171 size 1080x1240 (scrollable)
+- TextView "01:00" @ 60,691 size 79x42
+- TextView "02:00" @ 60,828 size 79x42
+- TextView "03:00" @ 60,965 size 79x42
+- TextView "05:00" @ 60,1252 size 79x15
+- TextView "06:00" @ 60,1376 size 79x42
+- TextView "07:00" @ 60,1513 size 79x42
+- TextView "08:00" @ 60,1650 size 79x42
+- TextView "09:00" @ 60,1778 size 79x25
+- View "Mails, 09:00–11:30" @ 632,1785 size 70x11
+- View "Afspraak met gasten: Stand-up, 09:00–09:15" @ 730,1787 size 114x8
+- TextView "Stand-up" @ 753,1787 size 45x8
+- View "Offerte uitwerken, 08:00–09:00" @ 792,1711 size 114x137
+- View "Offerte uitwerken, 00:45–01:30" @ 798,704 size 126x126
+- View "Afspraak: Tandarts, 08:30–09:00" @ 868,1745 size 114x62
+- TextView "Tandarts" @ 891,1735 size 45x22
+- TextView "09:00" @ 895,1789 size 38x3
+- TextView "Dec" @ 92,212 size 98x74
+- View "Weergave, Week" @ 376,212 size 63x63
+- View "Agenda" @ 502,212 size 63x63
+- View "Offline. Laatst bijgewerkt om 01:34. 2 wijzigingen worden verstuurd zodra er verbinding is." @ 628,212 size 63x63
+- TextView "2" @ 649,197 size 19x42
+- View "Vandaag" @ 754,212 size 63x63
+- View "Zoeken" @ 880,212 size 63x63
+- View "Instellingen" @ 1006,212 size 63x63
+- View "Handgreep voor slepen" @ 540,1854 size 84x11
+- TextView "Taken" @ 112,1981 size 118x63
+- TextView "10" @ 221,1981 size 36x42
+- View "Taken filteren" @ 1006,1981 size 63x63
+- View "" @ 540,2085 size 1080x83 (scrollable)
+- TextView "Te laat" @ 139,2106 size 111x41
+- TextView "1" @ 242,2109 size 21x35
+- TextView "Timer gestopt" @ 190,1149 size 233x53
+- TextView "Kalender" @ 173,2274 size 136x42
+- TextView "Taken" @ 540,2274 size 92x42
+- TextView "Tijd" @ 906,2274 size 59x42
+- View "Nieuw" @ 922,1633 size 63x63

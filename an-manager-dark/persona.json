@@ -1,0 +1,10 @@
+{
+  "id": "an-manager-dark",
+  "profile": "James, 45, project manager in London. Always uses dark mode, slightly poor eyesight (bigger text), many meetings.",
+  "goal": "Switch between day, week and month, create a meeting tomorrow at 14:00 with a guest, then find it again with search and move it one hour later.",
+  "lang": "en",
+  "locale": "en-GB",
+  "theme": "dark",
+  "font_scale": 1.3,
+  "platform": "android"
+}

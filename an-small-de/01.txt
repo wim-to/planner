@@ -1,0 +1,54 @@
+Screen 720x1280 px
+Elements (centre x,y in screen pixels; tap there):
+- View "Montag 7 Dezember" @ 131,236 size 86x80
+- TextView "Mo" @ 114,236 size 52x48
+- TextView "7" @ 159,236 size 27x48
+- View "Dienstag 8 Dezember" @ 221,236 size 86x80
+- TextView "Di" @ 195,236 size 34x48
+- TextView "8" @ 240,236 size 27x48
+- View "Mittwoch 9 Dezember" @ 311,236 size 86x80
+- TextView "Mi" @ 288,236 size 41x48
+- TextView "9" @ 333,236 size 27x48
+- View "Donnerstag 10 Dezember, 2 Std. 30 erfasst" @ 401,256 size 86x120
+- TextView "Do" @ 380,236 size 45x48
+- TextView "10" @ 425,236 size 36x48
+- TextView "2 Std. 30" @ 414,284 size 57x48
+- View "Freitag 11 Dezember, 1 Std. 41 erfasst" @ 491,256 size 86x120
+- TextView "Fr" @ 465,236 size 34x48
+- TextView "11" @ 509,236 size 47x48
+- TextView "1 Std. 41" @ 505,274 size 58x28
+- View "Samstag 12 Dezember" @ 581,236 size 86x80
+- TextView "Sa" @ 559,236 size 42x48
+- TextView "12" @ 603,236 size 39x48
+- View "Sonntag 13 Dezember" @ 671,236 size 86x80
+- TextView "So" @ 649,236 size 43x48
+- TextView "13" @ 694,236 size 38x48
+- View "Montag 14 Dezember" @ 719,236 size 2x80
+- TextView "Mo" @ 719,236 size 2x48
+- TextView "Teamdag in Gent" @ 629,336 size 161x32
+- TextView "Verjaardag Lies" @ 494,336 size 70x32
+- TextView "SEO-check" @ 584,380 size 70x32
+- ScrollView "" @ 360,529 size 720x246 (scrollable)
+- TextView "01:00" @ 38,520 size 76x48
+- TextView "02:00" @ 38,624 size 76x48
+- View "Offerte uitwerken, 00:51–01:33" @ 529,531 size 96x96
+- TextView "Offerte uitwerken" @ 276,699 size 296x63
+- TextView "0:42:00" @ 208,765 size 160x69
+- View "Stoppen" @ 472,734 size 48x48
+- TextView "Dez" @ 77,132 size 91x69
+- View "Ansicht, Woche" @ 280,132 size 48x48
+- View "Kalender" @ 376,132 size 48x48
+- View "Heute" @ 472,132 size 48x48
+- View "Suchen" @ 568,132 size 48x48
+- View "Einstellungen" @ 664,132 size 48x48
+- View "Ziehpunkt" @ 360,864 size 64x8
+- TextView "Aufgaben" @ 143,960 size 207x69
+- TextView "10" @ 292,960 size 42x48
+- View "Aufgaben filtern" @ 664,960 size 48x48
+- View "" @ 360,1040 size 720x64 (scrollable)
+- TextView "Überfällig" @ 162,1056 size 197x32
+- TextView "1" @ 300,1060 size 23x24
+- TextView "Kalender" @ 114,1184 size 155x48
+- TextView "Aufgaben" @ 360,1184 size 168x48
+- TextView "Zeit" @ 605,1184 size 69x48
+- View "Neu" @ 600,704 size 48x48

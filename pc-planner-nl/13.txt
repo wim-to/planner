@@ -1,0 +1,53 @@
+Window 1920x1080, focus on: button
+Elements (centre x,y in CSS pixels; click there):
+- tablist "Onderdelen" @ 275,26 (text="Kalender Taken Tijd")
+- tab "Kalender" @ 186,26 (checked=false)
+- tab "Taken" @ 296,26 (checked=false)
+- tab "Tijd" @ 386,26 (checked=true)
+- button "Zoeken (Ctrl+K)" @ 1732,26
+- button "Nieuw" @ 1772,26
+- button "Vernieuwen" @ 1812,26
+- button "Mini-timer" @ 1852,26
+- button "Instellingen" @ 1892,26
+- h2 "Tijd" @ 33,76 (small 33x23)
+- radiogroup "Periode" @ 215,76 (text="Deze week Deze maand Altijd")
+- radio "Deze week" @ 121,76 (checked=true)
+- radio "Deze maand" @ 236,76 (checked=false)
+- radio "Altijd" @ 331,76 (checked=false)
+- button "Nieuwe timer" @ 1852,76
+- button "Tijd filteren" @ 1892,76
+- section "Klant Delta, 7 u 00" @ 162,308 (text="Klant Delta 7 u 00 Offerte uitwerken 1 u 00 vr 11 dec 08:00–09:00 Mail beantwoor")
+- h3 "Klant Delta 7 u 00" @ 162,133
+- button "Klant Delta 7 u 00" @ 162,132 (small 276x19)
+- button "Offerte uitwerken 1 u 00 vr 11 dec 08:00–09:00" @ 115,177
+- img "Notion" @ 41,187 (small 16x16)
+- button "Openen in Notion" @ 221,177
+- button "Verwijderen" @ 253,177
+- button "Opnieuw starten met dezelfde gegevens" @ 285,177
+- button "Mail beantwoorden 15 min vr 11 dec 01:30–01:45" @ 115,234
+- img "Notion" @ 41,244 (small 16x16)
+- button "Openen in Notion" @ 221,234
+- button "Verwijderen" @ 253,234
+- button "Opnieuw starten met dezelfde gegevens" @ 285,234
+- button "Offerte uitwerken 45 min vr 11 dec 00:45–01:30" @ 115,292
+- img "Notion" @ 41,302 (small 16x16)
+- button "Openen in Notion" @ 221,292
+- button "Verwijderen" @ 253,292
+- button "Opnieuw starten met dezelfde gegevens" @ 285,292
+- button "Klantgesprek Vandenberghe 1 u 30 do 10 dec 14:00–15:30" @ 115,349
+- img "Notion" @ 41,359 (small 16x16)
+- button "Openen in Notion" @ 221,349
+- button "Verwijderen" @ 253,349
+- button "Opnieuw starten met dezelfde gegevens" @ 285,349
+- button "Mails 2 u 30 do 10 dec 09:00–11:30" @ 115,406
+- img "Notion" @ 41,416 (small 16x16)
+- button "Openen in Notion" @ 221,406
+- button "Verwijderen" @ 253,406
+- button "Opnieuw starten met dezelfde gegevens" @ 285,406
+- button "Teamoverleg sprint 14 1 u 00 wo 9 dec 09:00–10:00" @ 115,463
+- img "Notion" @ 41,473 (small 16x16)
+- button "Openen in Notion" @ 221,463
+- button "Verwijderen" @ 253,463
+- button "Opnieuw starten met dezelfde gegevens" @ 285,463
+- status "Timer gestopt" @ 960,1040
+- button "Sluiten" @ 1017,1040

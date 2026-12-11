@@ -1,0 +1,10 @@
+{
+  "id": "pc-planner-nl",
+  "profile": "Wouter, 40, runs a small agency in Antwerpen. Plans his week every Monday on a big screen, uses the mouse and keyboard shortcuts.",
+  "goal": "Drag the task 'Mail beantwoorden' into a free hour this week, open it and change its end time, start and stop a timer from it, and check Tijd for the new entry.",
+  "lang": "nl",
+  "theme": "light",
+  "width": 1920,
+  "height": 1080,
+  "platform": "desktop"
+}

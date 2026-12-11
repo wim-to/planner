@@ -1,0 +1,33 @@
+Screen 1080x2400 px
+Elements (centre x,y in screen pixels; tap there):
+- TextView "Start" @ 280,596 size 152x93
+- View "Select hour" @ 383,790 size 252x210
+- TextView "02 (description "2 hours")" @ 383,790 size 168x176
+- View "Select minutes" @ 698,790 size 252x210
+- TextView "00 (description "0 minutes")" @ 698,790 size 168x176
+- View "0 hours" @ 540,1051 size 33x61
+- View "1 hours" @ 673,1081 size 33x50
+- View "2 hours" @ 770,1193 size 33x80
+- View "3 hours" @ 805,1326 size 33x80
+- View "4 hours" @ 770,1459 size 33x80
+- View "5 hours" @ 673,1571 size 33x50
+- View "6 hours" @ 540,1600 size 33x61
+- View "7 hours" @ 407,1571 size 33x50
+- View "8 hours" @ 310,1459 size 33x80
+- View "9 hours" @ 275,1326 size 33x80
+- View "10 hours" @ 310,1193 size 65x80
+- View "11 hours" @ 407,1096 size 65x80
+- View "12 hours" @ 540,1145 size 65x80
+- View "13 hours" @ 631,1169 size 65x80
+- View "14 hours" @ 697,1229 size 65x68
+- View "15 hours" @ 721,1320 size 65x68
+- View "16 hours" @ 697,1417 size 65x80
+- View "17 hours" @ 631,1483 size 65x80
+- View "18 hours" @ 540,1507 size 65x80
+- View "19 hours" @ 449,1483 size 65x80
+- View "20 hours" @ 383,1423 size 65x68
+- View "21 hours" @ 359,1332 size 65x68
+- View "22 hours" @ 383,1235 size 65x80
+- View "23 hours" @ 449,1169 size 65x80
+- TextView "OK" @ 800,1851 size 67x71
+- TextView "Cancel" @ 594,1851 size 153x71

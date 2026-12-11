@@ -1,0 +1,22 @@
+Screen 720x1280 px
+Elements (centre x,y in screen pixels; tap there):
+- View "Tabelle schließen" @ 360,34 size 720x68
+- View "Ziehpunkt" @ 360,116 size 64x8
+- ScrollView "" @ 360,698 size 720x1068 (scrollable)
+- TextView "Aufgaben filtern" @ 242,198 size 389x69
+- TextView "Planung" @ 131,320 size 166x63
+- TextView "Nicht eingeplant" @ 203,416 size 278x63
+- TextView "Alle" @ 517,416 size 78x63
+- TextView "Gruppieren" @ 160,535 size 224x63
+- TextView "Nach Frist" @ 203,631 size 206x63
+- TextView "Nach Projekt" @ 517,631 size 260x63
+- TextView "Datum" @ 114,750 size 133x63
+- TextView "Fälligkeit" @ 203,849 size 182x63
+- TextView "Planung" @ 517,849 size 166x63
+- TextView "Alle" @ 155,957 size 78x63
+- TextView "Vergangen" @ 383,957 size 219x63
+- TextView "Heute" @ 140,1037 size 121x63
+- TextView "Diese Woche" @ 411,1037 size 261x63
+- TextView "Nächste Woche" @ 237,1117 size 315x63
+- TextView "Dieser Monat" @ 215,1197 size 270x63
+- View "" @ 204,1254 size 312x51 (checked=false, NO LABEL)

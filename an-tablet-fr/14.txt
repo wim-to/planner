@@ -1,0 +1,50 @@
+Screen 1600x2560 px
+Elements (centre x,y in screen pixels; tap there):
+- TextView "Calendrier" @ 216,168 size 121x32
+- TextView "Tâches" @ 216,288 size 85x32
+- TextView "Temps" @ 216,408 size 79x32
+- TextView "4 h 15 (description "Total: 4 h 15")" @ 1020,244 size 199x88
+- TextView "lun 7 déc – dim 13 déc" @ 1068,308 size 295x40
+- TextView "Cette semaine" @ 1118,400 size 183x40
+- TextView "Ce mois-ci" @ 1497,400 size 136x40
+- TextView "Toujours" @ 1903,400 size 113x40
+- TextView "Klant Delta" @ 1451,520 size 964x48
+- TextView "4 h 15" @ 1979,520 size 92x48
+- TextView "Offerte uitwerken" @ 1049,612 size 257x48
+- View "Notion" @ 941,656 size 40x40
+- TextView "ven 11 déc 01:34–maintenant" @ 1139,656 size 340x32
+- TextView "0 min" @ 1756,632 size 73x40
+- View "Ouvrir dans Notion" @ 1857,632 size 48x48
+- View "Abandonner le minuteur" @ 1953,632 size 48x48
+- View "Arrêter Offerte uitwerken" @ 2049,632 size 48x48
+- TextView "Offerte uitwerken" @ 1049,744 size 257x48
+- View "Notion" @ 941,788 size 40x40
+- TextView "ven 11 déc 08:00–09:00" @ 1105,788 size 273x32
+- TextView "1 h 00" @ 1752,764 size 81x40
+- View "Ouvrir dans Notion" @ 1857,764 size 48x48
+- View "Supprimer" @ 1953,764 size 48x48
+- View "Redémarrer avec les mêmes informations" @ 2049,764 size 48x48
+- TextView "Offerte uitwerken" @ 1049,876 size 257x48
+- View "Notion" @ 941,920 size 40x40
+- TextView "ven 11 déc 00:45–01:30" @ 1105,920 size 273x32
+- TextView "45 min" @ 1748,896 size 90x40
+- View "Ouvrir dans Notion" @ 1857,896 size 48x48
+- View "Supprimer" @ 1953,896 size 48x48
+- View "Redémarrer avec les mêmes informations" @ 2049,896 size 48x48
+- TextView "Mails" @ 961,1008 size 80x48
+- View "Notion" @ 941,1052 size 40x40
+- TextView "jeu 10 déc 08:00–10:30" @ 1102,1052 size 267x32
+- TextView "2 h 30" @ 1752,1028 size 81x40
+- View "Ouvrir dans Notion" @ 1857,1028 size 48x48
+- View "Supprimer" @ 1953,1028 size 48x48
+- View "Redémarrer avec les mêmes informations" @ 2049,1028 size 48x48
+- TextView "Offerte uitwerken" @ 673,1376 size 222x40
+- TextView "0:01:02" @ 617,1420 size 110x48
+- View "Arrêter" @ 2312,1400 size 48x48
+- TextView "Temps" @ 533,112 size 135x56
+- View "Filtrer le temps" @ 2216,112 size 48x48
+- View "Hors ligne. Dernière mise à jour à 01:35. 3 modifications seront envoyées dès le retour de la connexion." @ 2312,112 size 48x48
+- TextView "3" @ 2328,100 size 15x32
+- View "Rechercher" @ 2408,112 size 48x48
+- View "Paramètres" @ 2504,112 size 48x48
+- View "Démarrer le minuteur" @ 2472,1400 size 48x48

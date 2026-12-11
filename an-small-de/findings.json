@@ -1,0 +1,8 @@
+{"score": 7, "issues": [
+{"title": "Wochenkopf im Kalender bei Schriftgröße 1,5 abgeschnitten/überlappend (Tageszahlen, '2 St…', Ganztagstermine)", "severity": "major", "screen": "Calendar week view", "screens": ["01"], "platform": "android"},
+{"title": "Aufgabenliste: Timer-Pille und Kopf lassen nur ~die Hälfte des Bildschirms; Karten unten verdeckt/abgeschnitten", "severity": "minor", "screen": "Tasks list", "screens": ["02", "03", "06", "07"], "platform": "android"},
+{"title": "Segment 'Nicht eingeplant' wird zu 'Nicht eingep…' gekürzt", "severity": "cosmetic", "screen": "Tasks list", "screens": ["02"], "platform": "android"},
+{"title": "Keine Sprachauswahl in Einstellungen/Darstellung, obwohl Zeile 'Hell · Deutsch' lautet", "severity": "minor", "screen": "Settings", "screens": ["14", "15"], "platform": "android"},
+{"title": "Rückgängig-Snackbar sehr kurz und überdeckt Liste; späterer Tipp öffnet versehentlich andere Aufgabe", "severity": "minor", "screen": "Tasks list", "screens": ["09", "10", "12"], "platform": "android"},
+{"title": "Controls ohne Beschriftung (NO LABEL) im Filterblatt und im Aufgabendetail", "severity": "minor", "screen": "Filter sheet / Task detail", "screens": ["04", "10"], "platform": "android"}
+]}

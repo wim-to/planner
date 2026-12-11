@@ -1,0 +1,7 @@
+Window 480x820, focus on: button
+Elements (centre x,y in CSS pixels; click there):
+- dialog "Completare l’attività? Facturen nakijken Annulla Completa" @ 240,410
+- h2 "Completare l’attività?" @ 240,370
+- button "Annulla" @ 288,447
+- button "Completa" @ 390,447
+(77 more elements are behind the open dialog)

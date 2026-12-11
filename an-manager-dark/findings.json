@@ -1,0 +1,9 @@
+{"score": 7, "issues": [
+{"title": "Notify / Don't notify button order differs between create and edit dialogs", "severity": "minor", "screen": "Event guest notification dialog", "screens": ["13", "19"], "platform": "android"},
+{"title": "Week header logged time truncated at 1.3x font ('2 h 3', '1 h 4')", "severity": "minor", "screen": "Week view", "screens": ["01"], "platform": "android"},
+{"title": "Calendar area very small with running timer bar and task sheet at large text; new/moved event off screen", "severity": "minor", "screen": "Day view", "screens": ["01", "21"], "platform": "android"},
+{"title": "Month view event titles cut without ellipsis ('Overle', 'Werkb', 'Tweed')", "severity": "cosmetic", "screen": "Month view", "screens": ["04"], "platform": "android"},
+{"title": "Month rows resize and labels shrink after creating an event", "severity": "cosmetic", "screen": "Month view", "screens": ["14"], "platform": "android"},
+{"title": "Header title shortens to 'Dec' and offline badge appears after creating an event", "severity": "minor", "screen": "Calendar header", "screens": ["14", "20", "21"], "platform": "android"},
+{"title": "'Add location' field has 6px-high text element in event form", "severity": "cosmetic", "screen": "Event form", "screens": ["06"], "platform": "android"}
+]}

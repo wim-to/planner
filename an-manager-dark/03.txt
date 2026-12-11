@@ -1,0 +1,36 @@
+Screen 1080x2400 px
+Elements (centre x,y in screen pixels; tap there):
+- View "Friday 11 December, 1 h 41 logged" @ 598,348 size 958x105
+- TextView "Fri" @ 478,343 size 52x44
+- TextView "11" @ 541,341 size 58x48
+- TextView "1 h 41" @ 687,343 size 114x44
+- TextView "Verjaardag Lies" @ 272,427 size 284x43
+- ScrollView "" @ 540,1050 size 1080x1062 (scrollable)
+- TextView "01:00" @ 50,665 size 100x55
+- TextView "02:00" @ 50,802 size 100x55
+- TextView "03:00" @ 50,939 size 100x55
+- TextView "04:00" @ 50,1076 size 100x55
+- TextView "05:00" @ 50,1213 size 100x55
+- TextView "06:00" @ 50,1350 size 100x55
+- TextView "07:00" @ 50,1487 size 100x55
+- View "Offerte uitwerken, 00:52–01:34" @ 1043,685 size 73x126
+- TextView "Offerte uitwerken" @ 364,1646 size 391x71
+- TextView "0:42:48" @ 261,1722 size 184x80
+- View "Stop" @ 754,1686 size 63x63
+- TextView "December" @ 191,212 size 297x84
+- View "View, Day" @ 502,212 size 63x63
+- View "Calendar" @ 628,212 size 63x63
+- View "Today" @ 754,212 size 63x63
+- View "Search" @ 880,212 size 63x63
+- View "Settings" @ 1006,212 size 63x63
+- View "Drag handle" @ 540,1854 size 84x11
+- TextView "Tasks" @ 125,1981 size 144x80
+- TextView "10" @ 252,1981 size 47x55
+- View "Filter tasks" @ 1006,1981 size 63x63
+- View "" @ 540,2085 size 1080x83 (scrollable)
+- TextView "Overdue" @ 176,2106 size 185x41
+- TextView "1" @ 319,2110 size 26x33
+- TextView "Calendar" @ 172,2274 size 175x55
+- TextView "Tasks" @ 540,2274 size 116x55
+- TextView "Time" @ 907,2274 size 98x55
+- View "New" @ 922,1643 size 63x63

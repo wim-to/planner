@@ -1,0 +1,12 @@
+Screen 1080x2400 px
+Elements (centre x,y in screen pixels; tap there):
+- View "Blad sluiten" @ 540,637 size 1080x1274
+- View "Handgreep voor slepen" @ 540,1337 size 84x11
+- TextView "Agenda" @ 161,1438 size 196x74
+- TextView "Agenda's" @ 137,1575 size 148x53
+- TextView "Wim" @ 619,1665 size 795x63
+- TextView "Team kalender" @ 619,1791 size 795x63
+- TextView "Feestdagen in België" @ 619,1917 size 795x63
+- TextView "Planner tijdsloten" @ 619,2043 size 795x63
+- TextView "Wissen" @ 660,2211 size 121x53
+- TextView "Klaar" @ 911,2211 size 86x53
