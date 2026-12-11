@@ -342,20 +342,21 @@ check_text task-details Status
 check_text task-save Opslaan
 check_text task-delete Verwijderen
 back
-# Taking the planning away from a Notion task works (issue #244): Planning, Verwijderen, Opslaan
-# shows "staat terug in Taken". Ongedaan maken then puts it back in its slot, which the flows after
-# this one need.
-check_tap unplan-open "Offerte uitwerken"
-check_text unplan-planned "10:00"
-check_tap unplan-picker "10:00–11:00" --contains
+# Taking the planning away from a Notion task sticks (issue #244): Planning, Verwijderen, Opslaan,
+# then the task opens again without a planning. "Backup controleren" (planned, no deadline, in no
+# slot): no other flow uses it, and the flows share the demo's saved state. Its group, Zonder
+# deadline, is at the end of the list.
+adb shell input swipe 540 1700 540 700 400; sleep 1.5
+check_tap unplan-open "Backup controleren"
+check_text unplan-planned "15:00"
+check_tap unplan-picker "15:00–16:00" --contains
 check_tap unplan-clear Verwijderen
 check_text unplan-cleared "Niet ingepland"
 check_tap unplan-save Opslaan
 check_text unplan-toast "staat terug in Taken"
-check_tap unplan-undo "Ongedaan maken"
 sleep 3
-check_tap unplan-reopen "Offerte uitwerken"
-check_text unplan-back "10:00"
+check_tap unplan-reopen "Backup controleren"
+check_text unplan-stays "Niet ingepland"
 back
 check_tap time Tijd --last
 check_text time-running "Offerte uitwerken"
