@@ -1362,7 +1362,7 @@ running entries as stopped (Toggl stops them itself).
   face (a Live Update with the time in its status chip on Wear OS 7, an Ongoing Activity on older
   Wear OS), with the project as its title, the task and "Gestart om 10:15" under it and a Stop button
   (2026-12-10); a tap opens the timer screen. Stop asks "Timer stoppen?" first, on the timer screen,
-  from the tile and from the notification, so a touch by accident doesn't stop it (Wim, 2026-12-09). The phone's reminders show on the watch as the watch app's own notifications: a tap opens
+  from the tile and from the notification, so a touch by accident doesn't stop it (Wim, 2026-12-09). Then the phone checks the timer's fields with Notion itself (they may have been filled in on another device, and a timer message from the PC or website carries no extra fields) and only answers "Rond af op je telefoon" when a required field is really empty (2026-12-11). The phone's reminders show on the watch as the watch app's own notifications: a tap opens
   the appointment or task in the watch app (Wim, 2026-12-07); swiping one away clears it on both. Ticking off asks for confirmation, as everywhere (Wim, 2026-12-06). The watch only shows
   what Planner on the phone sends and asks the phone to make changes; it has no sign-in and no
   network of its own. Dark only, Planner's blue, Material 3 Expressive for Wear OS (round screens).

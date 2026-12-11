@@ -10,6 +10,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import to.wim.planner.PlannerApp
 import to.wim.planner.data.auth.Service
 import to.wim.planner.data.model.RemoteTimer
+import to.wim.planner.data.model.RemoteTimerEvent
 import to.wim.planner.data.repo.DevicePrefs
 import to.wim.planner.data.repo.PushTokens
 import to.wim.planner.data.repo.RegisteredPushToken
@@ -35,7 +36,10 @@ class TimerPushService : FirebaseMessagingService() {
             withTimeoutOrNull(8_000) {
                 app.ensureStarted()
                 if (!app.accounts.isConnected(Service.GOOGLE) || !app.accounts.isConnected(Service.NOTION)) return@withTimeoutOrNull
-                if (app.repository.applyRemoteTimer(event)) Background.update(app)
+                if (!app.repository.applyRemoteTimer(event)) return@withTimeoutOrNull
+                // A push carries no extra fields: read them, so a stop here or on the watch knows they are filled in.
+                if (event is RemoteTimerEvent.Active) app.repository.reloadEntry(event.entryId)
+                Background.update(app)
             }
         }
     }
