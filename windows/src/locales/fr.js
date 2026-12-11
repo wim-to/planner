@@ -267,6 +267,7 @@ export default {
   'slot.mergeHint': 'Regrouper dans un créneau',
   'slot.title': 'Créneau',
   'slot.unknownTask': 'Tâche inconnue',
+  'slot.completed': 'Terminée',
   'slot.noProject': 'Aucun projet',
   'slot.tasks': 'Tâches de ce créneau',
   'slot.up': 'Monter',

@@ -267,6 +267,7 @@ export default {
   'slot.mergeHint': 'Juntar en una franja',
   'slot.title': 'Franja horaria',
   'slot.unknownTask': 'Tarea desconocida',
+  'slot.completed': 'Completada',
   'slot.noProject': 'Sin proyecto',
   'slot.tasks': 'Tareas de esta franja horaria',
   'slot.up': 'Subir',

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { offsetISO } from './dates.js';
 import { fromGoogle } from './google.js';
 import { isLate, checkMeetingLink, meetingLinkStep, planRange, taskTimes, dayBlocks, deadlineBuckets, hostsTasks, dropIntoList, eventsLoadedOn, scheduleDays, insertIndex, orderMeeting, placeInMeeting, keyFromUrl, layoutColumns, linkToMeeting, meetingTasks, minutesAt, dropStart, moveItem, snapTarget, taskMinutes, slotAfterLeave, nearestEventColor, parseSlot, stepItem, slotDescription, snapStart, taskKey, unlinkFromMeeting } from './planning.js';
-import { noEnd, plannedLabel, resizeEnd, scheduleItemHeight, isSlot, slotCalendars, projectSlotCal, slotTransparency, showsFree, eventShown } from './planning.js';
+import { openFirst, slotTaskOpen, noEnd, plannedLabel, resizeEnd, scheduleItemHeight, isSlot, slotCalendars, projectSlotCal, slotTransparency, showsFree, eventShown } from './planning.js';
 
 const SLOT_PROJECTS = [{ id: 'pw', name: 'Werk', slotCal: 'planner' }];
 
@@ -116,6 +116,31 @@ test('slots hold their tasks; tasks in a slot are not drawn twice', () => {
   assert.equal(timed[0].kind, 'slot');
   assert.equal(timed[0].tasks[0].title, 'Offerte');
   assert.equal(timed[0].start, 780);
+});
+
+test('a completed task leaves the slot in the calendar but stays in its description (Wim, 2026-12-11)', () => {
+  const slot = { id: 's1', calId: 'planner', title: 'Werk', start: new Date(2026, 10, 30, 13), end: new Date(2026, 10, 30, 15), allDay: false, hasGuests: false, description: slotDescription('Werk', [notionTask, clickTask]) };
+  const plan = { ps: '2026-11-30T13:00:00+01:00', pe: '2026-11-30T15:00:00+01:00' };
+  const done = { ...notionTask, ...plan, done: true };
+  const open = { ...clickTask, ...plan };
+  const { timed, allDay } = dayBlocks({ day: new Date(2026, 10, 30), events: [slot], tasks: [done, open], meetings: {}, projects: SLOT_PROJECTS });
+  assert.equal(timed.length, 1);
+  assert.deepEqual(timed[0].tasks.map((x) => x.key), [clickTask.key]);
+  assert.equal(allDay.length, 0);
+  // One Planner no longer has among the open tasks (done, after a reload) is not drawn either.
+  const later = dayBlocks({ day: new Date(2026, 10, 30), events: [slot], tasks: [open], meetings: {}, projects: SLOT_PROJECTS });
+  assert.deepEqual(later.timed[0].tasks.map((x) => x.key), [clickTask.key]);
+  assert.equal(later.timed.length, 1);
+});
+
+test('slotTaskOpen and openFirst: open tasks first, the completed ones after, each in its order', () => {
+  assert.equal(slotTaskOpen({ key: 'a' }), true);
+  assert.equal(slotTaskOpen({ key: 'a', done: true }), false);
+  assert.equal(slotTaskOpen(null), false);
+  assert.equal(slotTaskOpen(undefined), false);
+  const items = [{ key: 'a', done: true }, { key: 'b' }, { key: 'c', done: true }, { key: 'd' }];
+  assert.deepEqual(openFirst(items, (x) => !x.done).map((x) => x.key), ['b', 'd', 'a', 'c']);
+  assert.deepEqual(openFirst([], () => true), []);
 });
 
 test('planned tasks wait for the events of their day, so a task in a slot never shows loose first', () => {

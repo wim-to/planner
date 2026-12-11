@@ -267,6 +267,7 @@ export default {
   'slot.mergeHint': 'Zusammen in ein Zeitfenster',
   'slot.title': 'Zeitfenster',
   'slot.unknownTask': 'Unbekannte Aufgabe',
+  'slot.completed': 'Erledigt',
   'slot.noProject': 'Kein Projekt',
   'slot.tasks': 'Aufgaben in diesem Zeitfenster',
   'slot.up': 'Nach oben',

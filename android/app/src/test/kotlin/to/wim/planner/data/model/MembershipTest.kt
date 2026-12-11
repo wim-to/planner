@@ -37,6 +37,24 @@ class MembershipTest {
     }
 
     @Test
+    fun `a completed task leaves the slot in the calendar but stays among its done tasks (Wim, 2026-12-11)`() {
+        val c = "c".repeat(32)
+        val desc = Slots.format("Algemeen", listOf("A" to "https://www.notion.so/$a", "B" to "https://www.notion.so/$b", "C (gone)" to "https://www.notion.so/C-$c"), listOf(null, null, 30))
+        val done = task(a, iso("09:00"), iso("11:00"), title = "A").copy(statusGroup = "complete")
+        val open = task(b, iso("09:00"), iso("11:00"), title = "B")
+        val m = MembershipRules.compute(listOf(slot(desc)), listOf(done, open), settings, emptyMap(), zone)
+        assertEquals(listOf(b), m.members["slots|s1"]!!.map { it.id })
+        assertEquals(null, m.hostOf[a])
+        // Done and still loaded: the task itself; no longer loaded (done, after a reload): what the slot says.
+        val finished = m.done["slots|s1"]!!
+        assertEquals(listOf(a, c), finished.map { it.id })
+        assertEquals(done, finished[0].task)
+        assertEquals("C (gone)", finished[1].title)
+        assertEquals("https://www.notion.so/C-$c", finished[1].url)
+        assertEquals(null, finished[1].task)
+    }
+
+    @Test
     fun `a slot task planned on another day is not inside the slot`() {
         val desc = Slots.format("Algemeen", listOf("A" to "https://www.notion.so/$a"))
         val tasks = listOf(task(a, "2026-11-29T09:00:00+01:00", "2026-11-29T10:00:00+01:00"))

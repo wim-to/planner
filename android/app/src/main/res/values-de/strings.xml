@@ -105,6 +105,8 @@
     <string name="slot_tasks">Aufgaben in diesem Zeitfenster</string>
     <string name="slot_add_task">Aufgabe hinzufügen</string>
     <string name="remove_from_slot">Aus dem Zeitfenster entfernen</string>
+    <string name="slot_task_completed">Erledigt</string>
+    <string name="slot_unknown_task">Unbekannte Aufgabe</string>
     <string name="meeting_tasks">Aufgaben für diesen Termin</string>
     <string name="meeting_link_task">Aufgabe verknüpfen</string>
     <string name="remove_from_meeting">Vom Termin entfernen</string>

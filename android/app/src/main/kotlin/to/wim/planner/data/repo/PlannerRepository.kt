@@ -100,6 +100,7 @@ import to.wim.planner.data.model.SeriesScope
 import to.wim.planner.data.model.SettingsCodec
 import to.wim.planner.data.model.SharedCalendars
 import to.wim.planner.data.model.SlotSnap
+import to.wim.planner.data.model.SlotDone
 import to.wim.planner.data.model.Slots
 import to.wim.planner.data.model.StatusEvents
 import to.wim.planner.data.model.SourceKind
@@ -1372,7 +1373,13 @@ class PlannerRepository(
         val info = Slots.parse(slot.description, slot.title, _settings.value)
         val project = info.projectId?.let { _settings.value.project(it) }
         val minutes = info.minutes + extra
-        val desc = Slots.format(project?.name, tasks.map { it.title to it.url }, tasks.map { minutes[it.id] })
+        // Its completed tasks stay in the description, after the open ones (Wim, 2026-12-11).
+        val rest = doneOf(slot, tasks.map { it.id })
+        val desc = Slots.format(
+            project?.name,
+            tasks.map { it.title to it.url } + rest.map { it.title to it.url },
+            tasks.map { minutes[it.id] } + rest.map { minutes[it.id] },
+        )
         val color = GoogleCalendarClient.nearestColor(project?.color)
         val fields = LinkedHashMap<String, JsonElement>()
         fields["description"] = JsonPrimitive(desc)
@@ -1396,7 +1403,8 @@ class PlannerRepository(
     private suspend fun leaveSlot(slot: CalEvent, task: Task, members: List<Task>) {
         val cur = event(slot.key) ?: return
         val info = Slots.parse(cur.description, cur.title, _settings.value)
-        val r = Slots.afterLeave(cur.start, cur.end, members.map { it.id }, info.minutes, task.id)
+        // Its completed tasks count too: a slot that still holds them stays (as on Windows and the web).
+        val r = Slots.afterLeave(cur.start, cur.end, members.map { it.id } + doneOf(cur, members.map { it.id }).map { it.id }, info.minutes, task.id)
         val dissolve = r.dissolve
         if (dissolve != null) {
             val rest = members.firstOrNull { it.id == dissolve.first }
@@ -1406,6 +1414,10 @@ class PlannerRepository(
         }
         writeSlotTasks(cur, members.filter { it.id != task.id }, end = r.end.takeIf { it != cur.end })
     }
+
+    /** The completed tasks of [slot] ([Membership.done]) other than [except], in their order. */
+    private fun doneOf(slot: CalEvent, except: Collection<String>): List<SlotDone> =
+        _state.value.membership.done[slot.key].orEmpty().filter { it.id !in except }
 
     /** The length [task] brings into a slot: its own length in the slot it is in now, else its planned length (an hour when none). */
     fun ownMinutes(task: Task): Int {
@@ -1726,16 +1738,28 @@ class PlannerRepository(
         slotTasks: List<Task>? = null,
         scope: SeriesScope = SeriesScope.THIS,
         quiet: Boolean = false,
+        /** The slot's completed tasks as the dialog keeps them (null: as they are now). */
+        slotDone: List<SlotDone>? = null,
     ): Boolean {
         val z = zone()
         val before = _state.value.membership.members[e.key].orEmpty()
+        val beforeDone = _state.value.membership.done[e.key].orEmpty()
         // Only what the dialog changed: a change made elsewhere since loading stays.
         val fields = GoogleCalendarClient.changedFields(e, draft, z)
         // The event's project and own colour live on the Google event ([EventStyle]).
         draft.style?.let { fields.putAll(EventStyle.fields(e, it, ::projectColor)) }
         if (isSlot(e) && e.guests.isEmpty() && slotTasks != null) {
             val project = _settings.value.project(slotProjectId)
-            fields["description"] = JsonPrimitive(Slots.format(project?.name, slotTasks.map { it.title to it.url }))
+            // The completed tasks stay after the open ones; every task keeps its own length.
+            val rest = (slotDone ?: doneOf(e, emptyList())).filter { d -> slotTasks.none { it.id == d.id } }
+            val minutes = Slots.parse(e.description, e.title, _settings.value).minutes
+            fields["description"] = JsonPrimitive(
+                Slots.format(
+                    project?.name,
+                    slotTasks.map { it.title to it.url } + rest.map { it.title to it.url },
+                    slotTasks.map { minutes[it.id] } + rest.map { minutes[it.id] },
+                ),
+            )
         }
         val kids = slotTasks ?: _state.value.membership.members[e.key].orEmpty()
         val send = if (notify) "all" else "none"
@@ -1777,7 +1801,7 @@ class PlannerRepository(
                     {
                         val now = _state.value.data.events.firstOrNull { it.key == e.key } ?: e
                         val oldProject = if (slotTasks != null) Slots.parse(e.description, e.title, _settings.value).projectId else null
-                        updateEvent(now, back, notify, oldProject, before.takeIf { slotTasks != null }, quiet = true)
+                        updateEvent(now, back, notify, oldProject, before.takeIf { slotTasks != null }, quiet = true, slotDone = beforeDone)
                         Unit
                     }
                 }

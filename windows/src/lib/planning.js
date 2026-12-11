@@ -73,6 +73,23 @@ export function parseSlot(description, title = '') {
 }
 
 /**
+ * Whether a task of a time slot is open: loaded among the tasks and not done. A completed task (or
+ * one Planner no longer has among the open tasks, which is how a done task looks after a reload)
+ * leaves the slot in every calendar view but stays in its description and its panel, marked as
+ * completed (Wim, 2026-12-11). `task`: the loaded task, or null/undefined. Android: Membership.
+ */
+export const slotTaskOpen = (task) => !!task && !task.done;
+
+/**
+ * A slot's items with the open ones first and the completed ones after them, each in its own order
+ * (`open(item)` tells which). Every write keeps this order, so the rows drawn in the calendar (the
+ * open ones) are the first items and a drop index counts the same in both (Android: Slots.openFirst).
+ */
+export function openFirst(items, open) {
+  return [...items.filter((x) => open(x)), ...items.filter((x) => !open(x))];
+}
+
+/**
  * The description Planner writes into a slot event (fixed Dutch: every app parses it). A task with
  * its own length (`minutes`) gets it after its title: "1. Offerte (45 min)". The "Project:" line is
  * left out without a project and "Taken:" without tasks (Android: Slots.format).
@@ -443,7 +460,9 @@ export function dayBlocks({ day, events, tasks, meetings, loadedRange, projects,
       const parsed = parseSlot(ev.description, ev.title);
       block.project = parsed.project;
       block.projectId = projectIdOf(parsed.project);
-      block.tasks = parsed.keys.map((k) => byKey[k] || { key: k, missing: true });
+      // Only open tasks show in the calendar: a completed one (or one Planner no longer has among the
+      // open tasks) stays in the slot's description and its panel only (Wim, 2026-12-11).
+      block.tasks = parsed.keys.map((k) => byKey[k]).filter((x) => x && !x.done);
       parsed.keys.forEach((k) => inSlot.add(k));
     } else if (hostsTasks(ev, projects)) {
       block.tasks = meetingTasks(meetings, ev, byKey);

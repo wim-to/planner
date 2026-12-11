@@ -4,7 +4,14 @@ package to.wim.planner.data.model
  * What a time slot's description says: its project, its tasks in order (spec section 4) and each
  * task's own length in minutes where its line has one ("1. Offerte (45 min)"; older slots have none).
  */
-data class SlotInfo(val projectId: String?, val taskIds: List<String>, val minutes: Map<String, Int> = emptyMap())
+data class SlotInfo(
+    val projectId: String?,
+    val taskIds: List<String>,
+    val minutes: Map<String, Int> = emptyMap(),
+    /** Each task's title and link as written ("1. Offerte" and the URL under it): what a completed task shows. */
+    val titles: Map<String, String> = emptyMap(),
+    val urls: Map<String, String> = emptyMap(),
+)
 
 object Slots {
     const val HEADER = "Tijdslot van de Planner"
@@ -72,10 +79,14 @@ object Slots {
         val project = settings.projectByName(projectLine) ?: settings.projectByName(title)
         val ids = ArrayList<String>()
         val minutes = HashMap<String, Int>()
+        val titles = HashMap<String, String>()
+        val urls = HashMap<String, String>()
         var pending: Int? = null
+        var pendingTitle: String? = null
         for (line in text.lines()) {
             LENGTH.find(line)?.let { pending = it.groupValues[1].toIntOrNull()?.takeIf { m -> m > 0 } }
                 ?: run { if (NUMBERED.containsMatchIn(line)) pending = null }
+            if (NUMBERED.containsMatchIn(line)) pendingTitle = line.replace(NUMBERED, "").replace(LENGTH_TAIL, "").trim()
             TASK_URL.findAll(line).forEach { m ->
                 val id = when {
                     m.groupValues[1].isNotEmpty() -> notionUrlId(m.groupValues[1]) ?: return@forEach
@@ -85,14 +96,19 @@ object Slots {
                 if (id !in ids) {
                     ids.add(id)
                     pending?.let { minutes[id] = it }
+                    pendingTitle?.let { titles[id] = it }
+                    // The whole link as written (its scheme and "www." are not part of the match).
+                    urls[id] = line.split(Regex("\\s+")).firstOrNull { m.value in it } ?: "https://${m.value}"
                 }
                 pending = null
+                pendingTitle = null
             }
         }
-        return SlotInfo(project?.id, ids, minutes)
+        return SlotInfo(project?.id, ids, minutes, titles, urls)
     }
 
     private val NUMBERED = Regex("^\\s*\\d+\\.\\s+")
+    private val LENGTH_TAIL = Regex("\\s*\\(\\d{1,4}\\s*min\\)\\s*$")
     private val LENGTH = Regex("^\\s*\\d+\\.\\s+.*?\\((\\d{1,4})\\s*min\\)\\s*$")
 
     /**
