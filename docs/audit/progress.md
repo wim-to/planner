@@ -22,6 +22,7 @@ and the Windows app. Read this first when resuming.
 - UX-2 (Medium, website on a phone): the welcome card's "Aanmelden met Google" ran out of the card.
 - UX-3 (Medium, website on a phone): the running timer in the top bar was cut off.
 - UX-4 (Low, PC/web): names on a day line ran together ("Vrije dag,Kerstmis").
+- UX-5 (Medium, PC/web): Taken/Tijd columns stayed 300 px and cut titles next to empty space.
 
 ## Next
 

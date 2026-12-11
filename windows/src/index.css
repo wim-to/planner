@@ -695,9 +695,12 @@ textarea.input {
     align-items: flex-start;
     flex: 1;
 }
+/* A column is 300 px and grows up to 440 px while there is room, so a board with a few columns
+   shows whole titles instead of cutting them next to an empty screen. */
 .board-body .bucket {
     width: 300px;
-    flex: none;
+    flex: 1 0 300px;
+    max-width: 440px;
     background: var(--surface-2);
     border-radius: var(--r-l);
     padding: 8px;
@@ -2757,6 +2760,7 @@ kbd {
        so a Tijd card keeps its day and times next to its three 44 px buttons. */
     .board-body .bucket {
         width: min(360px, calc(100vw - 48px));
+        flex: none;
     }
     .mweek {
         min-height: 64px;

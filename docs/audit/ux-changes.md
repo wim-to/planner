@@ -27,3 +27,11 @@ The top bar squeezed the timer until the first digit was cut off. The timer now 
 
 Two holidays on one day read "Vrije dag,Kerstmis"; the space after the comma was dropped by the
 layout. It now reads "Vrije dag, Kerstmis".
+
+## UX-5 Board columns use the room they have (PC and website)
+
+Taken and Tijd show their groups as 300 px columns. With one or two groups, Tijd cut every title
+("Offerte uitwer…") next to an empty screen. A column now grows to 440 px while there is room;
+a phone still shows one column at a time.
+
+![Tijd before and after](img/ux5-time-board-pc.png)
