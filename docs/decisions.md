@@ -2319,6 +2319,16 @@ opens the running timer's own panel (the phone's entry screen), where the descri
 fields are filled in while it runs. The timer still starts at the click: opening the new-timer form
 first would have added a step to every ▶ and moved the start time.
 
+## 2026-12-11 — One task order everywhere: deadline, then planning
+
+Wim asked for the slot's "Taak toevoegen" list, and every task list, to sort on deadline and then
+planning. Until now each list had its own order: Taken by deadline (Zonder deadline by planning),
+Per project by whichever of deadline and planning came first, the "Taak toevoegen" pickers and the
+timer's task by title. One rule now serves them all, in `windows/src/lib/taskOrder.js` and
+Android's `TaskOrder` (the watch and widgets get Taken's groups from the phone): deadline, then
+planning, undated last, then title; Taken's deadline groups put the project's place in Settings
+before the title. Claude's `list_tasks` on the worker follows it too.
+
 ## 2026-12-11: Holding a day in the month makes something; items don't move there
 
 Wim: "Month view on mobile: long press should not move items, it doesn't make sense in this view.

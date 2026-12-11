@@ -120,7 +120,7 @@ fun TasksPanel(
     val tasks = model.data.tasks.filter { TaskGrouping.inPanel(it, filter, today, model.settings.weekStart, zone) }
     val groups = TaskGrouping.group(tasks, today, model.settings.weekStart, model.settings.projects.map { it.id }) { false }
     // Per project: a block per project, its tasks in time order (Taken's own grouping, this device).
-    val byProject = if (group == TasksGroup.PROJECT) Facets.tasksByProject(tasks, model.settings.projects) else null
+    val byProject = if (group == TasksGroup.PROJECT) Facets.tasksByProject(tasks, model.settings.projects, zone) else null
     val noProject = stringResource(R.string.time_no_project)
     val draggingPlanned = (drag.item as? DragItem.TaskItem)?.task?.let { !Planning.inTaken(it, model.now, zone) || it.ps != null } == true
 

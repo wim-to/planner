@@ -106,3 +106,9 @@ test("no question words as labels", () => {
     }
     assert.deepEqual(found, [], "a string is only a question word (docs/ui-rules.md)");
 });
+
+test("a task added to a time slot gets the slot's time, not only a moved one (Wim, 2026-12-11)", () => {
+    const store = read("../store/useStore.js");
+    const body = store.slice(store.indexOf("async addToSlot("), store.indexOf("async reorderSlot("));
+    assert.match(body, /if \(saved\) await get\(\)\.setPlanning\(task, offsetISO\(saved\.start\), offsetISO\(saved\.end\)\)/);
+});

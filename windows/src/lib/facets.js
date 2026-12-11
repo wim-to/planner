@@ -7,6 +7,7 @@
 
 import { PERSON_PREFIX } from './people.js';
 import { COMPLETE_RE } from './notion.js';
+import { byDeadline } from './taskOrder.js';
 
 const UUID_RE = /^[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$/i;
 const NOTION_TYPES = ['select', 'multi_select', 'status', 'people', 'checkbox'];
@@ -209,12 +210,11 @@ export function toggleValue(filter, id, value, on) {
 export const filterOn = (filter) => Object.values(filter || {}).some((v) => Array.isArray(v) && v.length);
 
 /**
- * Tasks grouped by project (settings order), each group in time order: the first of deadline and
- * planning first, undated last, then by title. Tasks of an unknown project go last.
+ * Tasks grouped by project (settings order), each group in the default order (deadline, then
+ * planning, then title: taskOrder.js). Tasks of an unknown project go last.
  */
 export function tasksByProject(tasks, projects) {
-  const when = (x) => [x.deadline, x.ps].filter(Boolean).map((d) => String(d)).sort()[0] || '￿';
-  const sort = (a, b) => when(a).localeCompare(when(b)) || String(a.title).localeCompare(String(b.title));
+  const sort = byDeadline();
   const known = new Set(projects.map((p) => p.id));
   const groups = projects.map((p) => ({ projectId: p.id, project: p, tasks: tasks.filter((x) => x.projectId === p.id).sort(sort) })).filter((g) => g.tasks.length);
   const rest = tasks.filter((x) => !known.has(x.projectId)).sort(sort);

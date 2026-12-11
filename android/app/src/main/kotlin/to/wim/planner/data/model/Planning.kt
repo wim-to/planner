@@ -200,9 +200,9 @@ object TaskGrouping {
         val ends = mutableListOf(today, today.plusDays(1), today.plusDays(2), weekEnd, weekEnd.plusDays(7), weekEnd.plusDays(14), monthEnd, monthEnd.plusMonths(1))
         for (i in 1 until ends.size) if (ends[i] < ends[i - 1]) ends[i] = ends[i - 1]
         val order = { t: Task -> projectOrder.indexOf(t.projectId).let { if (it < 0) 999 else it } }
-        val sorted = tasks.sortedWith(
-            compareBy<Task>({ it.deadlineFull ?: it.deadline ?: "9999" }, order, { it.title.lowercase() }),
-        )
+        // Deadline, then planning (Wim, 2026-12-11; Zonder deadline thus goes by planning, 2026-12-06),
+        // then the project's place in the settings, then title (Windows: deadlineBuckets).
+        val sorted = tasks.sortedWith(TaskOrder.comparator(zone, compareBy(order)))
         val keyed = sorted.groupBy { t ->
             val d = Dates.localDay(t.deadlineFull ?: t.deadline, zone)
             if (t.done) {
@@ -214,13 +214,9 @@ object TaskGrouping {
                 DeadlineGroup.entries[if (i < 0) ends.size else i]
             }
         }
-        // Zonder deadline goes by planning instead (Wim, 2026-12-06): planned tasks first, by their day
-        // and time (a whole day at its start), the unplanned ones after them; the order above breaks ties.
-        val byPlanning = compareBy<Task, Long?>(nullsLast()) { Dates.parse(it.ps, zone) }
         return DeadlineGroup.entries.mapNotNull { g ->
             keyed[g]?.let { found ->
-                val list = if (g == DeadlineGroup.NoDeadline) found.sortedWith(byPlanning) else found
-                TaskGroup(g, list.filterNot(isPlanned), list.filter(isPlanned))
+                TaskGroup(g, found.filterNot(isPlanned), found.filter(isPlanned))
             }
         }
     }

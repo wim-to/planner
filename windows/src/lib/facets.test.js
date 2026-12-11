@@ -56,7 +56,7 @@ test('the stored filter is cleaned, and values switch on and off', () => {
   assert.deepEqual(toggleValue(f, 'status', 'open', false), {});
 });
 
-test('tasks by project, in time order, undated last', () => {
+test('tasks by project, deadline first, then planning, undated last', () => {
   const projects = [{ id: 'a' }, { id: 'b' }];
   const tasks = [
     { key: 1, projectId: 'a', title: 'Z', deadline: null, ps: null },
@@ -66,7 +66,7 @@ test('tasks by project, in time order, undated last', () => {
   ];
   const g = tasksByProject(tasks, projects);
   assert.deepEqual(g.map((x) => x.projectId), ['a', null]);
-  assert.deepEqual(g[0].tasks.map((x) => x.key), [3, 2, 1]);
+  assert.deepEqual(g[0].tasks.map((x) => x.key), [2, 3, 1]);
 });
 
 test('a Notion time entry filters on its page properties too', () => {

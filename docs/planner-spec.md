@@ -568,10 +568,13 @@ running entries as stopped (Toggl stops them itself).
   every open task shows in its group, planned or not (Wim, 2026-12-02: one list, no "N ingepland");
   a planned task has a small calendar mark before its planned day and time. A deadline with a
   time counts on the day it falls on in the device's time zone (a date-only deadline is that
-  date). Inside a group tasks sort by deadline, then by the project's place in Settings, then by
-  title (the same on every platform). Zonder deadline sorts by planning instead (Wim, 2026-12-06):
-  planned tasks first by their planned day and time (a whole day counts from its start), then the
-  unplanned ones, each in the usual order. Card = title,
+  date). **Default task order** (Wim, 2026-12-11), in every task list and picker on every
+  platform (Taken in both groupings, the widgets and the watch, a slot's or meeting's "Taak
+  toevoegen" list, the timer's task, Claude's list_tasks): deadline first, then planning (a
+  whole day counts from its start), a task without either after the ones with it, then title
+  (Windows `lib/taskOrder.js`, Android `TaskOrder`). Inside a Taken group the project's place in
+  Settings breaks a tie before the title. So Zonder deadline goes by planning (Wim, 2026-12-06):
+  planned tasks first, then the unplanned ones. Card = title,
   project colour bar + name, deadline, and a drag handle (shown on hover or focus on a PC, always
   on touch screens). Filter "Agenda" (calendars + projects; named "Tonen" until 2026-12-03, no help text) sits in the calendar's toolbar
   next to the view switch with a dot while something is hidden (also on an Android phone, next to the view button; Wim, 2026-12-03); it filters the calendar only (Wim,
@@ -595,7 +598,7 @@ running entries as stopped (Toggl stops them itself).
   grouping of Taken stays (Wim, 2026-12-05). Every change in a filter panel applies at once: the
   calendar and the lists follow while it is open, and its Klaar only closes it (Wim, 2026-12-06). A section's heading sits nearer its own rows than the
   section above. Taken can be grouped by deadline (the periods above)
-  or by project (a block per project in the order of Settings, inside it by deadline). Tijd's
+  or by project (a block per project in the order of Settings, inside it in the default task order). Tijd's
   filter also offers the select, multi-select, status, people and checkbox properties of the Notion
   time entry pages; its **Status** is the time entry's own status, with every option of the time
   database in Notion's order (Lopende, Voltooide, Gefactureerde tijdsregistratie; Wim, 2026-12-06),
@@ -692,7 +695,9 @@ running entries as stopped (Toggl stops them itself).
   lasts as long as its tasks together. After that only you change its length (Wim, 2026-12-08): a
   task joining or leaving a slot never makes it longer or shorter ("Lengte aanpassen aan de taken"
   in the block menu fits it to its tasks). With one task left the slot turns back into that planned
-  task, for its own length (unknown: the slot's). So a short slot still shows all its tasks (both
+  task, for its own length (unknown: the slot's). However a task joins a slot (dropped on it, its
+  "Taak toevoegen" row, the new slot form), it is planned at the slot's times, so Taken's Niet
+  ingepland no longer lists it (Wim, 2026-12-11: the PC planned only a task moved within its slot). So a short slot still shows all its tasks (both
   apps, same rule: `chipLayout` / `ChipLayout`): with room for every task and the time, one task per
   line under the time; with room for the tasks only, the time goes; with more tasks than lines,
   they share the lines side by side, equally wide (the first lines take one more, a chip sharing
@@ -887,7 +892,7 @@ running entries as stopped (Toggl stops them itself).
   phone and PC alike): an Afspraak also its description, a Tijdslot also its tasks ("Taken in dit
   tijdslot", picked and ordered before it is made; they join it once it exists). Timer:
   omschrijving, project (also Toggl projects), the linked task (an open Notion task of the project,
-  picked by title; its title fills an empty omschrijving; Wim, 2026-12-05), the day and its times,
+  in the default task order; its title fills an empty omschrijving; Wim, 2026-12-05), the day and its times,
   opdracht and extra fields (not for Toggl), filled with their default values; the same on every
   platform. The day and times are given the way an appointment's and a task's are (Wim,
   2026-12-06): Windows/web the appointment's Datum / Start / Einde fields, Android one row without a
