@@ -3331,35 +3331,3 @@ fieldset > legend.section-title {
     font-weight: 600;
     margin-right: 4px;
 }
-
-/* "+" without a kind: what to make, one row each (as the phone's "Nieuw" sheet; issue #245). */
-.kind-choice {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-}
-.kind-choice-row {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    min-height: 44px;
-    padding: 8px 12px;
-    text-align: left;
-    color: inherit;
-    font: inherit;
-    background: none;
-    border: 0;
-    border-radius: var(--r-m);
-    cursor: pointer;
-}
-.kind-choice-row:hover {
-    background: var(--surface-2);
-}
-.kind-choice-row:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: -2px;
-}
-.kind-choice-row > svg {
-    flex: none;
-    color: var(--text-2);
-}

@@ -856,12 +856,17 @@ running entries as stopped (Toggl stops them itself).
   Google Calendar): the "+" in the top bar (Windows/web) or the + button (Android) is the only
   place to create: **Afspraak · Tijdslot · Taak · Timer** (Timer only when Notion is connected and
   a project has time tracking; Taak without a Notion database or ClickUp list says to add one in
-  Settings). "+" first asks what to make, in a list with an icon each (Android: the + button's
-  menu, its "Nieuw" sheet; Windows/web: the "Nieuw" panel), then opens that kind's form; on Taken
-  "+" makes a task and on Tijd a timer straight away (Windows/web: the top bar's "+" on those tabs,
-  issue #245, Wim 2026-12-10). A click or drag on the empty grid (Windows/web; a tap on the
-  website on a touch screen) or a tap on a free time (Android) opens the same choice at that time,
-  with the day and time above it. A click or tap on an hour in the hour column opens it at that hour on the
+  Settings). On Android "+" first asks what to make, in a list with an icon each (the + button's
+  menu, its "Nieuw" sheet), then opens that kind's form. On Windows/web the "Nieuw" panel shows the
+  kinds as tabs at the top and opens on Afspraak (Wim, 2026-12-11: "We used to have a tabbed
+  interface for this on desktop"). On Taken "+" makes a task and on Tijd a timer straight away
+  (Windows/web: the panel opens on that tab, issue #245, Wim 2026-12-10). A click or drag on the
+  empty grid (Windows/web; a tap on the website on a touch screen) or a tap on a free time
+  (Android) opens the same at that time (Windows/web: on Afspraak with that time filled in). On
+  Windows/web a right-click on a free time, a free part of the all-day row or a day in Maand opens
+  it there too (every view but Planning; Wim, 2026-12-11), and Taken and Tijd have no "+" or ▶ of
+  their own in their bar: the top bar's "+" opens on Taak or Timer there. A
+  click or tap on an hour in the hour column opens it at that hour on the
   first day shown; one on a free part of the all-day row (or its label beside it) opens it for
   that whole day, with only Afspraak (an all-day event) and Taak (planned for that day). In
   Kalender, "+" makes the item on the day shown: today when today is in view, else the day the

@@ -757,7 +757,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                                 BottomSheetScaffold(
                                     scaffoldState = sheet,
                                     topBar = topBar,
-                                    snackbarHost = { BaseSnackbarHost(Modifier.padding(bottom = snackLift.dp)) },
+                                    snackbarHost = { BaseSnackbarHost(Modifier.padding(bottom = FabPlacement.overSheet(snackLift, SHEET_PEEK.value.toInt()).dp)) },
                                     sheetPeekHeight = SHEET_PEEK,
                                     sheetContent = { tasks(Modifier.fillMaxWidth().heightIn(min = 300.dp).fillMaxHeight(0.85f)) },
                                     modifier = Modifier.onSizeChanged { sheetAreaHeight = it.height },

@@ -236,7 +236,6 @@ export default {
   'task.deadline': 'Fecha límite',
   'task.deadlineTime': 'Hora',
   'task.planned': 'planificada',
-  'task.new': 'Añadir tarea',
   'task.untitled': '(sin título)',
   'task.title': 'Título',
   'task.project': 'Proyecto',
@@ -463,6 +462,7 @@ export default {
 
 
   'new.title': 'Nuevo',
+  'new.kind': 'Tipo',
   'new.create': 'Crear',
   'new.createdEvent': 'Evento creado',
   'new.createdSlot': 'Franja horaria creada',

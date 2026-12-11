@@ -2287,6 +2287,29 @@ values it holds, so Compose kept the first one. Screens now pass `{ save() }`, a
 `LocalFunctionReferenceRuleTest` fails on any new bare `::name` in `ui/`. The PC and the website were
 not affected (React reads the current state on every click).
 
+## 2026-12-11: The PC's and website's "Nieuw" keeps its tabs; the phone's toast sits above "+"
+
+Wim: "We used to have a tabbed interface for this on desktop ... Where did it go?" PR #246 (issue
+#245) made the PC's and website's "+" and a click on a free time first ask what to make in a list,
+as the phone's "Nieuw" sheet, and dropped the tabs at the top of the panel. The tabs are back:
+"Nieuw" shows Afspraak, Tijdslot, Taak and Timer as tabs and opens on Afspraak (on Taken on Taak,
+on Tijd on Timer); a click or drag on a free time opens it with that time filled in. A mouse
+reaches every tab in one click, so asking first only added a step there. Deliberate difference:
+the phone keeps its "+" menu and "Nieuw" sheet. Kept from #246: the month day opens with a click
+and the website's grid takes a tap as a click.
+
+Wim, the same morning: with the tabs and the top bar's "+" opening on the tab of the screen shown,
+Taken's own "+" and Tijd's ▶ in their bars were a second way to do the same, so they are gone (the
+mini timer, which has no top bar, keeps its "Nieuwe timer"). And a right-click on a free spot makes
+something there in every calendar view but Planning: on a free time "Nieuw" at that time, on the
+all-day row for that whole day, on a day in Maand on that day. A desktop way to do what a tap on a
+free time does on the phone.
+
+Issue #255: on the phone's Kalender a toast ("… staat terug in Taken", Ongedaan maken) showed in the
+middle of the month. The Taken sheet's scaffold already puts toasts on the sheet's top edge, and the
+lift that keeps them above "+" counted the sheet's peek a second time. Now only the part above the
+peek is added, so the toast sits just above "+".
+
 ## 2026-12-11: Holding a day in the month makes something; items don't move there
 
 Wim: "Month view on mobile: long press should not move items, it doesn't make sense in this view.
