@@ -6,7 +6,9 @@ import java.time.ZoneId
  * Which tasks are drawn inside which event (spec section 4).
  *  - Time slot (an event in the slot calendar): the task list in its description decides, as
  *    long as the task is still planned on the same day; a task whose planning no longer matches
- *    the slot's time follows the slot ([corrections]).
+ *    the slot's time follows the slot ([corrections]). A completed task, or one that is no longer
+ *    among the loaded (open) tasks, is not drawn in the slot: it stays in its description and its
+ *    dialog, marked as completed ([done]; Wim, 2026-12-11). Windows/web: planning.js slotTaskOpen.
  *  - Meeting: only through an explicit link in the synced `planning` document (ordered by the
  *    link's order number, then planning start, then title). A linked task
  *    follows the meeting when it moved; a link whose meeting is not in the loaded events is
@@ -24,7 +26,15 @@ data class Membership(
     val missing: Map<String, MeetingLink>,
     /** Meeting links to drop: the meeting is declined or became all day. */
     val drop: List<String>,
+    /** Slot key -> its completed tasks, in the description's order (after the open ones when written). */
+    val done: Map<String, List<SlotDone>> = emptyMap(),
 )
+
+/**
+ * A completed task of a time slot: [task] when it is still loaded (done), else null, with the
+ * [title] and [url] its slot's description has for it.
+ */
+data class SlotDone(val id: String, val title: String, val url: String, val task: Task? = null)
 
 object MembershipRules {
     /**
@@ -49,14 +59,20 @@ object MembershipRules {
         val members = LinkedHashMap<String, MutableList<Task>>()
         val hostOf = HashMap<String, String>()
         val corrections = mutableListOf<Pair<Task, Plan>>()
+        val done = LinkedHashMap<String, List<SlotDone>>()
         // Out of office and a working location take no tasks and are never a slot ([StatusEvents]).
         val timed = events.filter { !it.allDay && !StatusEvents.takesNoTasks(it) }
 
         for (slot in timed.filter { Slots.isSlot(it, settings) }) {
             val info = Slots.parse(slot.description, slot.title, settings)
             val list = mutableListOf<Task>()
+            val finished = mutableListOf<SlotDone>()
             for (id in info.taskIds) {
-                val t = byId[id] ?: continue
+                val t = byId[id]
+                if (t == null || t.done) {
+                    finished += SlotDone(id, t?.title ?: info.titles[id].orEmpty(), t?.url ?: info.urls[id].orEmpty(), t)
+                    continue
+                }
                 if (hostOf.containsKey(id)) continue
                 val p = Planning.planOf(t, zone) ?: continue
                 if (p.allDay || Dates.dayOf(p.start, zone) != Dates.dayOf(slot.start, zone)) continue
@@ -65,6 +81,7 @@ object MembershipRules {
                 if (p.start != slot.start || p.end != slot.end) corrections += t to Plan(slot.start, slot.end, false)
             }
             members[slot.key] = list
+            if (finished.isNotEmpty()) done[slot.key] = finished
         }
 
         val eventByKey = timed.associateBy { "${it.calendarId}|${it.id}" }
@@ -97,7 +114,7 @@ object MembershipRules {
             if (Slots.isSlot(ev, settings)) list.toList()
             else MeetingOrder.sort(list, meetings) { Planning.planOf(it, zone)?.start }
         }
-        return Membership(sorted, hostOf, corrections, missing, drop)
+        return Membership(sorted, hostOf, corrections, missing, drop, done)
     }
 }
 

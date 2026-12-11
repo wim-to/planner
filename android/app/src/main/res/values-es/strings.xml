@@ -105,6 +105,8 @@
     <string name="slot_tasks">Tareas de esta franja</string>
     <string name="slot_add_task">Añadir tarea</string>
     <string name="remove_from_slot">Quitar de la franja</string>
+    <string name="slot_task_completed">Completada</string>
+    <string name="slot_unknown_task">Tarea desconocida</string>
     <string name="meeting_tasks">Tareas de este evento</string>
     <string name="meeting_link_task">Vincular una tarea</string>
     <string name="remove_from_meeting">Quitar del evento</string>

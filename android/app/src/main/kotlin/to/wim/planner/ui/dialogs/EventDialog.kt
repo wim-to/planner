@@ -57,6 +57,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.ui.draw.clip
@@ -119,6 +120,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
@@ -134,6 +136,7 @@ import to.wim.planner.data.model.Guests
 import to.wim.planner.data.model.Plan
 import to.wim.planner.data.model.Planning
 import to.wim.planner.data.model.SeriesScope
+import to.wim.planner.data.model.SlotDone
 import to.wim.planner.data.model.Slots
 import to.wim.planner.data.model.StatusEvents
 import to.wim.planner.data.model.Task
@@ -260,6 +263,8 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
     var eventColor by rememberSaveable { mutableStateOf(existing?.let(EventStyle::ownColor)) }
     var pickColor by rememberSaveable { mutableStateOf(false) }
     val slotTasks = rememberKept { mutableStateListOf<Task>().apply { existing?.let { addAll(model.state.membership.members[it.key].orEmpty()) } } }
+    // Its completed tasks: not in the calendar any more, listed after the open ones (Wim, 2026-12-11).
+    val slotDone = rememberKept { mutableStateListOf<SlotDone>().apply { existing?.let { addAll(model.state.membership.done[it.key].orEmpty()) } } }
     var picking by rememberSaveable { mutableStateOf(false) }
     var pickingMeeting by rememberSaveable { mutableStateOf(false) }
     var pickingNote by rememberSaveable { mutableStateOf(false) }
@@ -276,7 +281,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     // What the form held when it opened: closing it with something else in it asks first.
-    val filled = listOf(title, day, endDay, startMin, endMin, allDay, cal, free, location, description, project, eventProject, eventColor, guests.joinToString { it.email }, guestText, slotTasks.joinToString { it.id }, chosenType, autoDecline, declineMessage, place, placeLabel, reminderText).joinToString("\u0001")
+    val filled = listOf(title, day, endDay, startMin, endMin, allDay, cal, free, location, description, project, eventProject, eventColor, guests.joinToString { it.email }, guestText, slotTasks.joinToString { it.id }, slotDone.joinToString { it.id }, chosenType, autoDecline, declineMessage, place, placeLabel, reminderText).joinToString("\u0001")
     val opened = rememberSaveable { filled }
     val changed = filled != opened
     // Ja / Nee / Misschien waiting for "Versturen": the answer, then the rest of the form is saved with it.
@@ -347,7 +352,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
         )
         withChoices(changedGuests, existing != null && EventStyle.onlyStyle(existing, cal, draft, zone)) { notify, scope ->
             saving = true
-            vm.saveEvent(existing, cal, draft, notify, if (isSlot) project else null, if (isSlot) slotTasks.toList() else null, scope) { ok ->
+            vm.saveEvent(existing, cal, draft, notify, if (isSlot) project else null, if (isSlot) slotTasks.toList() else null, scope, slotDone = if (isSlot) slotDone.toList() else null) { ok ->
                 saving = false
                 if (ok) onDismiss()
             }
@@ -521,7 +526,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
             // A slot starts busy or free as its project says, and can be changed here (Wim, 2026-12-09).
             TileGroup { AvailabilityRow(free, canEdit) { free = it } }
             FormDivider()
-            SlotTasks(slotTasks, model = model, onOpenTask = onOpenTask, onAdd = { picking = true })
+            SlotTasks(slotTasks, slotDone, model = model, onOpenTask = onOpenTask, onAdd = { picking = true })
         } else {
             TileGroup {
             if (writable.isNotEmpty() && (existing == null || canEdit)) {
@@ -923,10 +928,11 @@ internal fun <T> MultiMenuRow(
 /**
  * A time slot's tasks in their order: list rows with the drag handle (drag to reorder; move up and
  * down are accessibility actions), the project's colour, the title and Remove; then the "Taak
- * toevoegen" row of [LinkedSection].
+ * toevoegen" row of [LinkedSection]. Its completed tasks ([slotDone]) come after the open ones,
+ * checked and struck through, without a handle: they keep their place at the end.
  */
 @Composable
-private fun SlotTasks(slotTasks: MutableList<Task>, model: CalendarModel, onOpenTask: (Task) -> Unit, onAdd: () -> Unit) {
+private fun SlotTasks(slotTasks: MutableList<Task>, slotDone: MutableList<SlotDone>, model: CalendarModel, onOpenTask: (Task) -> Unit, onAdd: () -> Unit) {
     var dragging by remember { mutableIntStateOf(-1) }
     var offset by remember { mutableFloatStateOf(0f) }
     // A row and the 2dp gap to the next one.
@@ -971,7 +977,49 @@ private fun SlotTasks(slotTasks: MutableList<Task>, model: CalendarModel, onOpen
             )
         }
     }
+    slotDone.toList().forEach { d ->
+        key("done:" + d.id) {
+            DoneTaskRow(d, model, tile, onRemove = { slotDone.remove(d) }, onOpen = d.task?.let { t -> { onOpenTask(t) } })
+        }
     }
+    }
+}
+
+/**
+ * A completed task of a time slot: checked, its title struck through, and Remove. It opens when
+ * Planner still has the task ([SlotDone.task]); otherwise it only shows what the slot says.
+ */
+@Composable
+private fun DoneTaskRow(done: SlotDone, model: CalendarModel, tile: Color, onRemove: () -> Unit, onOpen: (() -> Unit)?) {
+    val project = done.task?.let { model.settings.project(it.projectId) }
+    val completed = stringResource(R.string.slot_task_completed)
+    ListItem(
+        leadingContent = { Icon(Icons.Rounded.CheckCircle, completed, tint = MaterialTheme.colorScheme.primary) },
+        headlineContent = {
+            Text(
+                done.title.ifBlank { stringResource(R.string.slot_unknown_task) },
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textDecoration = TextDecoration.LineThrough,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        },
+        supportingContent = project?.let { p ->
+            {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    ColorDot(hexColor(p.color), size = 8)
+                    Spacer(Modifier.width(6.dp))
+                    Text(p.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        },
+        trailingContent = { IconButton(onClick = onRemove) { Icon(Icons.Rounded.Close, stringResource(R.string.remove_from_slot)) } },
+        colors = androidx.compose.material3.ListItemDefaults.colors(containerColor = tile),
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(TaskRowHeight)
+            .then(if (onOpen != null) Modifier.clickable(onClickLabel = stringResource(R.string.action_edit), onClick = onOpen) else Modifier),
+    )
 }
 
 /** A slot's or an event's task rows: a two-line list row (design.md), plus a 2dp gap between them. */

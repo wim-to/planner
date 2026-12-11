@@ -2310,6 +2310,17 @@ middle of the month. The Taken sheet's scaffold already puts toasts on the sheet
 lift that keeps them above "+" counted the sheet's peek a second time. Now only the part above the
 peek is added, so the toast sits just above "+".
 
+## 2026-12-11: Completed tasks leave their time slot in the calendar, but stay in the slot
+
+Wim: a completed task no longer belongs in a time slot in the calendar views, but it may stay in the
+slot's detail panel, marked as completed. So a slot draws only its open tasks on every view and
+platform (the widgets and the watch take the phone's), and its description keeps the completed ones
+after the open ones. Planner does not load completed tasks by default, so a task of the slot that is
+not among the loaded open tasks counts as completed and shows with the title the description has for
+it. Before, the PC and website drew such a task as "Onbekende taak" and the phone dropped it from the
+description at the next save of the slot. A task whose source failed to load also shows as completed
+in the panel until it loads again; it is never removed from the slot.
+
 ## 2026-12-11: A timer that starts opens its own panel
 
 Wim: "Bij het starten van een timer altijd het paneel daarvoor openen". ▶ on a task, on a Recent

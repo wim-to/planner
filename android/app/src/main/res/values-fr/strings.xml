@@ -105,6 +105,8 @@
     <string name="slot_tasks">Tâches de ce créneau</string>
     <string name="slot_add_task">Ajouter une tâche</string>
     <string name="remove_from_slot">Retirer du créneau</string>
+    <string name="slot_task_completed">Terminée</string>
+    <string name="slot_unknown_task">Tâche inconnue</string>
     <string name="meeting_tasks">Tâches de cet événement</string>
     <string name="meeting_link_task">Lier une tâche</string>
     <string name="remove_from_meeting">Retirer de l’événement</string>

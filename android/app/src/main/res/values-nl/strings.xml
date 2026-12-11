@@ -105,6 +105,8 @@
     <string name="slot_tasks">Taken in dit tijdslot</string>
     <string name="slot_add_task">Taak toevoegen</string>
     <string name="remove_from_slot">Uit tijdslot halen</string>
+    <string name="slot_task_completed">Voltooid</string>
+    <string name="slot_unknown_task">Onbekende taak</string>
     <string name="meeting_tasks">Taken voor deze afspraak</string>
     <string name="meeting_link_task">Taak koppelen</string>
     <string name="remove_from_meeting">Uit afspraak halen</string>

@@ -7,6 +7,7 @@ import {
     ArrowDown16Regular,
     ArrowUp16Regular,
     Checkmark16Regular,
+    CheckmarkCircle16Filled,
     Delete20Regular,
     Dismiss12Regular,
     Dismiss20Regular,
@@ -359,12 +360,15 @@ function LinkedSection({ title, add, children }) {
 function LinkedTasks({ items, onOpen, onReorder, onRemove }) {
     const t = useT();
     const projects = useStore((s) => s.settings.projects);
+    // A slot's completed tasks (`done`) come last, checked and struck through; they keep their place
+    // there (no Hoger / Lager), as they no longer show in the calendar (Wim, 2026-12-11).
+    const open = items.filter((it) => !it.done).length;
     return (
         <>
             {items.map((it, i) => {
                 const project = it.task && projects.find((p) => p.id === it.task.projectId);
                 return (
-                <li key={it.key} className="list-row">
+                <li key={it.key} className={it.done ? "list-row done" : "list-row"}>
                     {/* The look of a task's time entries: the title, then the project in small muted text. */}
                     <button
                         type="button"
@@ -372,8 +376,16 @@ function LinkedTasks({ items, onOpen, onReorder, onRemove }) {
                         style={{ justifyContent: "space-between", gap: 8, minWidth: 0 }}
                         onClick={() => onOpen(it)}
                     >
-                        <span className="ellipsis">
-                            {it.title || t("slot.unknownTask")}
+                        <span className="row ellipsis" style={{ gap: 6 }}>
+                            {it.done && (
+                                <CheckmarkCircle16Filled
+                                    className="done-icon"
+                                    aria-label={t("slot.completed")}
+                                />
+                            )}
+                            <span className="ellipsis">
+                                {it.title || t("slot.unknownTask")}
+                            </span>
                         </span>
                         {project && (
                             <span className="muted small row" style={{ flex: "none", gap: 6 }}>
@@ -384,14 +396,14 @@ function LinkedTasks({ items, onOpen, onReorder, onRemove }) {
                     </button>
                     <IconButton
                         label={t("slot.up")}
-                        disabled={i === 0}
+                        disabled={i === 0 || !!it.done}
                         onClick={() => onReorder(stepItem(items, i, -1))}
                     >
                         <ArrowUp16Regular />
                     </IconButton>
                     <IconButton
                         label={t("slot.down")}
-                        disabled={i === items.length - 1}
+                        disabled={!!it.done || i >= open - 1}
                         onClick={() => onReorder(stepItem(items, i, 1))}
                     >
                         <ArrowDown16Regular />
@@ -648,7 +660,7 @@ function EventPanel({ calId, id, onClose }) {
     const timer = eventTimer(ev, {
         projects: settings.projects,
         slotProject: isSlot ? projectName || "" : null,
-        tasks: isSlot ? items.map((x) => x.task).filter(Boolean) : linked,
+        tasks: isSlot ? items.filter((x) => !x.done).map((x) => x.task) : linked,
     });
     const amAttendee = ev.attendees.some((a) => a.self) && !ev.organizerSelf;
     const guestCount = ev.attendees.filter((a) => !a.self).length;

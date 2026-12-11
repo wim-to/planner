@@ -1111,7 +1111,8 @@ function Block({ block, hourH, now, snap }) {
         e.stopPropagation();
         const items = block.kind === "slot" ? slotItems(ev) : tasks;
         const to = e.key === "ArrowUp" ? i - 1 : i + 2;
-        if (to < 0 || to > items.length) return;
+        // A slot's completed tasks come after the rows drawn (its open tasks) and stay there.
+        if (to < 0 || to > tasks.length) return;
         if (block.kind === "slot") reorderSlot(ev, moveItem(items, i, to));
         else
             reorderMeeting(

@@ -31,6 +31,7 @@ import to.wim.planner.data.auth.Accounts
 import to.wim.planner.data.auth.AuthServer
 import to.wim.planner.data.auth.Service
 import to.wim.planner.data.model.CalEvent
+import to.wim.planner.data.model.SlotDone
 import to.wim.planner.data.model.SourceKind
 import to.wim.planner.data.model.CalendarImport
 import to.wim.planner.data.model.CalendarLink
@@ -951,6 +952,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         slotProject: String? = null,
         slotTasks: List<Task>? = null,
         scope: SeriesScope = SeriesScope.THIS,
+        slotDone: List<SlotDone>? = null,
         onDone: (Boolean) -> Unit,
     ) {
         viewModelScope.launch {
@@ -958,7 +960,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
                 if (slotTasks != null) repo.createSlot(slotProject, draft.start, draft.end, slotTasks, free = draft.free) != null
                 else repo.createEvent(calendarId, draft, notify) != null
             } else {
-                repo.updateEvent(existing, draft, notify, slotProject, slotTasks, scope)
+                repo.updateEvent(existing, draft, notify, slotProject, slotTasks, scope, slotDone = slotDone)
             }
             onDone(ok)
         }

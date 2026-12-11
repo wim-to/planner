@@ -23,7 +23,7 @@ import { addDays, addMinutes, dayStart, hm, isDateOnly, loadWindow, offsetISO, p
 import { currentZone, followZone } from '../lib/allDayZone.js';
 import { AHEAD_WEEKS, createLoadGuard, loadedSpan, mergeLoaded, nearEdge } from '../lib/loadedSpan.js';
 import { createTaskEdits, timesWithDone } from '../lib/taskEdits.js';
-import { checkMeetingLink, isSlot, slotCalendars, slotTransparency, dropIntoList, linkToMeeting, meetingLinkStep, meetingTasks, slotSequence, orderMeeting, parseSlot, placeInMeeting, planRange, nearestEventColor, taskKey, slotAfterLeave, slotDescription, taskMinutes, taskTimes, unlinkFromMeeting } from '../lib/planning.js';
+import { checkMeetingLink, isSlot, openFirst, slotTaskOpen, slotCalendars, slotTransparency, dropIntoList, linkToMeeting, meetingLinkStep, meetingTasks, slotSequence, orderMeeting, parseSlot, placeInMeeting, planRange, nearestEventColor, taskKey, slotAfterLeave, slotDescription, taskMinutes, taskTimes, unlinkFromMeeting } from '../lib/planning.js';
 import { currentRunning, deleteConfirmKeys, dropStale, editProperties, entryFromPage, isPageGone, mergeRecent, newEntryTitle, pickOpdracht, recentQuery, reconcileEntries, restartDetails, roundEntry, startedPanel, startProperties, stopBlocker, sameTimer, stopProperties, stoppedStatus, taskMissing } from '../lib/timeTracking.js';
 import { formatTime } from '../lib/format.js';
 import { extraFieldDefs, extraProperties, initialExtraValues, missingRequired, autoFillRelations, withProperties } from '../lib/extraFields.js';
@@ -1802,16 +1802,24 @@ export const useStore = create((set, get) => {
     googleSearch: (calId, q) => api.google.search(calId, q),
 
     // Slots.
+    /**
+     * A slot's tasks as {key, title, url, minutes, task?, done}: the open ones first, then the
+     * completed ones (`done`: done, or no longer among the open tasks), which stay in the slot's
+     * panel but not in the calendar (Wim, 2026-12-11).
+     */
     slotItems(ev) {
       const parsed = parseSlot(ev.description, ev.title);
-      return parsed.items.map((it) => {
+      const items = parsed.items.map((it) => {
         const task = findTask(it.key);
-        return task ? { key: it.key, title: task.title, url: task.url, minutes: it.minutes, task } : it;
+        const done = !slotTaskOpen(task);
+        return task ? { key: it.key, title: task.title, url: task.url, minutes: it.minutes, task, done } : { ...it, done };
       });
+      return openFirst(items, (x) => !x.done);
     },
     async writeSlot(ev, items, projectName, times) {
       const name = projectName ?? parseSlot(ev.description, ev.title).project;
-      const description = slotDescription(name, items);
+      // The completed tasks stay in the description, after the open ones.
+      const description = slotDescription(name, openFirst(items, (x) => slotTaskOpen(findTask(x.key))));
       const project = name ? get().settings.projects.find((p) => p.name.toLowerCase() === String(name).toLowerCase()) : null;
       const colorId = project ? nearestEventColor(project.color) : null;
       return get().eventWrite(async () => {
@@ -1859,7 +1867,11 @@ export const useStore = create((set, get) => {
         if (get().planning.meetings[task.key]) get().unlinkMeeting(task.key);
       }
       const cur = get().currentEvent(ev) || ev;
-      const items = dropIntoList(get().slotItems(cur), { key: task.key, title: task.title, url: task.url, minutes }, index);
+      const now = get().slotItems(cur);
+      // `index` counts the rows drawn: the open tasks, which come first; never among the completed ones.
+      const open = now.filter((x) => !x.done || x.key === task.key).length;
+      const at = index == null ? open : Math.min(index, open);
+      const items = dropIntoList(now, { key: task.key, title: task.title, url: task.url, minutes, done: false }, at);
       const saved = await get().writeSlot(cur, items);
       // The slot gives the task its time, new or moved (Wim, 2026-12-11: a task added from the slot's
       // + row or the new-slot form kept no planning and stayed under Niet ingepland). Android: planTask.
@@ -1880,7 +1892,7 @@ export const useStore = create((set, get) => {
       if (r.dissolve) {
         const rest = findTask(r.dissolve.key);
         await get().removeEventQuietly(cur);
-        if (rest) await get().setPlanning(rest, offsetISO(cur.start), offsetISO(addMinutes(cur.start, r.dissolve.minutes)));
+        if (slotTaskOpen(rest)) await get().setPlanning(rest, offsetISO(cur.start), offsetISO(addMinutes(cur.start, r.dissolve.minutes)));
         return;
       }
       await get().writeSlot(cur, r.items, undefined, r.end.getTime() !== cur.end.getTime() ? { start: cur.start, end: r.end } : null);
@@ -2080,7 +2092,8 @@ export const useStore = create((set, get) => {
     async splitSlot(ev) {
       const items = get().slotItems(ev);
       const before = get().captureUndo(items.map((x) => x.key));
-      const plan = slotSequence(ev.start, items, Math.round((ev.end - ev.start) / 60000));
+      // Only the open tasks are planned; the completed ones go with the slot.
+      const plan = slotSequence(ev.start, items.filter((x) => !x.done), Math.round((ev.end - ev.start) / 60000));
       if (!(await get().removeEventQuietly(ev))) return;
       for (const p of plan) {
         const task = findTask(p.key);
@@ -2091,7 +2104,8 @@ export const useStore = create((set, get) => {
     /** A slot's length becomes the total of its tasks' own lengths (a task without one keeps its equal share). */
     async fitSlot(ev) {
       const items = get().slotItems(ev);
-      const plan = slotSequence(ev.start, items, Math.round((ev.end - ev.start) / 60000));
+      // The open tasks' lengths count; a completed one takes no time any more.
+      const plan = slotSequence(ev.start, items.filter((x) => !x.done), Math.round((ev.end - ev.start) / 60000));
       const end = plan.length ? plan[plan.length - 1].end : ev.end;
       if (end.getTime() === ev.end.getTime()) return;
       const before = get().captureUndo(items.map((x) => x.key));

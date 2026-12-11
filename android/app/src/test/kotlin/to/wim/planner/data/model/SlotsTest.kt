@@ -27,6 +27,15 @@ class SlotsTest {
     }
 
     @Test
+    fun `parse keeps each task's title and link as written`() {
+        val text = Slots.format("Algemeen", listOf("Offerte" to "https://www.notion.so/Offerte-$n1", "Bug" to "https://app.clickup.com/t/86abc"), listOf(45, null))
+        val info = Slots.parse(text, "x", settings)
+        assertEquals(mapOf(n1 to "Offerte", "cu:86abc" to "Bug"), info.titles)
+        assertEquals(mapOf(n1 to "https://www.notion.so/Offerte-$n1", "cu:86abc" to "https://app.clickup.com/t/86abc"), info.urls)
+        assertEquals(mapOf(n1 to 45), info.minutes)
+    }
+
+    @Test
     fun `parse falls back to the title and reads HTML descriptions`() {
         val html = "Tijdslot van de Planner<br><br>Taken:<br>1. A<br><a href=\"https://www.notion.so/A-${n1.uppercase()}\">link</a>"
         val info = Slots.parse(html, "algemeen", settings)

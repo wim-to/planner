@@ -267,6 +267,7 @@ export default {
   'slot.mergeHint': 'Samen in een tijdslot',
   'slot.title': 'Tijdslot',
   'slot.unknownTask': 'Onbekende taak',
+  'slot.completed': 'Voltooid',
   'slot.noProject': 'Geen project',
   'slot.tasks': 'Taken in dit tijdslot',
   'slot.up': 'Hoger',

@@ -267,6 +267,7 @@ export default {
   'slot.mergeHint': 'Unisci in una fascia oraria',
   'slot.title': 'Fascia oraria',
   'slot.unknownTask': 'Attività sconosciuta',
+  'slot.completed': 'Completata',
   'slot.noProject': 'Nessun progetto',
   'slot.tasks': 'Attività in questa fascia oraria',
   'slot.up': 'Sposta su',

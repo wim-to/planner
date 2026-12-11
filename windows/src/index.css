@@ -3327,3 +3327,12 @@ fieldset > legend.section-title {
     font-weight: 600;
     margin-right: 4px;
 }
+/* A slot's completed task in its panel: checked, struck through and muted (Wim, 2026-12-11). */
+.list-row.done .btn .ellipsis {
+    text-decoration: line-through;
+    color: var(--text-2);
+}
+.list-row.done .done-icon {
+    flex: none;
+    color: var(--accent, currentColor);
+}

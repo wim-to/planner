@@ -267,6 +267,7 @@ export default {
   'slot.mergeHint': 'Combine in a time slot',
   'slot.title': 'Time slot',
   'slot.unknownTask': 'Unknown task',
+  'slot.completed': 'Completed',
   'slot.noProject': 'No project',
   'slot.tasks': 'Tasks in this time slot',
   'slot.up': 'Move up',

@@ -105,6 +105,8 @@
     <string name="slot_tasks">Attività in questa fascia</string>
     <string name="slot_add_task">Aggiungi attività</string>
     <string name="remove_from_slot">Togli dalla fascia</string>
+    <string name="slot_task_completed">Completata</string>
+    <string name="slot_unknown_task">Attività sconosciuta</string>
     <string name="meeting_tasks">Attività per questo evento</string>
     <string name="meeting_link_task">Collega un’attività</string>
     <string name="remove_from_meeting">Togli dall’evento</string>

@@ -105,6 +105,8 @@
     <string name="slot_tasks">Tasks in this slot</string>
     <string name="slot_add_task">Add task</string>
     <string name="remove_from_slot">Remove from slot</string>
+    <string name="slot_task_completed">Completed</string>
+    <string name="slot_unknown_task">Unknown task</string>
     <string name="meeting_tasks">Tasks for this event</string>
     <string name="meeting_link_task">Link a task</string>
     <string name="remove_from_meeting">Remove from event</string>

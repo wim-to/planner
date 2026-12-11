@@ -539,7 +539,14 @@ running entries as stopped (Toggl stops them itself).
   with strongly faded fill, border and icon, and their title and time lighter too (Wim, issue #229: a
   muted text colour that still keeps 4.5:1 contrast; an open task never
   fades, it keeps its colour until it is ticked off: Wim, 2026-12-08; the month's chips and the Planning list fade the same way on every platform, Wim 2026-12-09 and 2026-12-10), kind icon per event
-  (afspraak / with guests / tijdslot), slot events in project colour with their task list. Planned
+  (afspraak / with guests / tijdslot), slot events in project colour with their task list. **Completed
+  tasks leave a time slot** (Wim, 2026-12-11, every view and platform, widgets and watch too): a slot
+  draws only its open tasks. A ticked-off task (or one Planner no longer has among the open tasks,
+  which is how a done task looks after a reload) stays in the slot's description, after the open
+  ones, and in the slot's panel / dialog as a completed row: a check, its title struck through, no
+  reorder, Remove (and it opens when Planner still has it). Every write keeps the completed tasks at
+  the end, so a drop counts only the open rows; a slot that still holds completed tasks is not turned
+  back into a task; splitting or fitting a slot uses only its open tasks. Planned
   tasks of a day only show once that day's events are loaded, so a task in a slot or linked to a
   meeting never shows as a loose block first. A timed event that runs past midnight is drawn on
   each of its days, on the last one from 00:00 to its end (at least a quarter high). **Events from midnight to midnight** (Wim, 2026-12-07, every platform): a timed event that
