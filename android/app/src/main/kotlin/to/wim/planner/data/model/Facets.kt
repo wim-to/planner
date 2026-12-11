@@ -1,5 +1,6 @@
 package to.wim.planner.data.model
 
+import java.time.ZoneId
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -239,11 +240,11 @@ object Facets {
     }
 
     /**
-     * Tasks grouped by project (settings order), each group in time order: the first of deadline
-     * and planning first, undated last, then by title. Tasks of an unknown project go last.
+     * Tasks grouped by project (settings order), each group in the default order (deadline, then
+     * planning, then title: [TaskOrder]). Tasks of an unknown project go last.
      */
-    fun tasksByProject(tasks: List<Task>, projects: List<Project>): List<ProjectTasks> {
-        val sort = compareBy<Task>({ t -> listOfNotNull(t.deadlineFull ?: t.deadline, t.ps).minOrNull() ?: "￿" }, { it.title })
+    fun tasksByProject(tasks: List<Task>, projects: List<Project>, zone: ZoneId = ZoneId.systemDefault()): List<ProjectTasks> {
+        val sort = TaskOrder.comparator(zone)
         val known = projects.map { it.id }.toSet()
         val groups = projects.map { p -> ProjectTasks(p.id, p, tasks.filter { it.projectId == p.id }.sortedWith(sort)) }.filter { it.tasks.isNotEmpty() }
         val rest = tasks.filter { it.projectId !in known }.sortedWith(sort)

@@ -442,7 +442,7 @@ fun NewTimerSheet(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> U
     // The task the timer is linked to: from the task's panel, or picked here (Wim, 2026-12-05).
     var taskId by rememberSaveable { mutableStateOf(fromTask?.id) }
     var pickingTask by rememberSaveable { mutableStateOf(false) }
-    val linkable = NewKinds.timerLinkable(model.data.tasks.filter { model.taskVisible(it) || it.id == fromTask?.id }, project)
+    val linkable = NewKinds.timerLinkable(model.data.tasks.filter { model.taskVisible(it) || it.id == fromTask?.id }, project, model.zone)
     val linkedTask = (linkable.firstOrNull { it.id == taskId } ?: fromTask?.takeIf { it.id == taskId && it.projectId == project })
     // The start as chosen; null shows the current time and starts now. "Datum": today until another day is picked.
     var since by rememberSaveable { mutableStateOf(range?.let { Dates.minuteOfDay(it.first, model.zone) }) }

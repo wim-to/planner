@@ -3,6 +3,7 @@
 import { accountConnected, acctOf, sourceConnected } from './settings.js';
 import { offsetISO } from './dates.js';
 import { sourceDateModel } from './taskDates.js';
+import { sortTasks } from './taskOrder.js';
 
 /** Every kind, in the order the "+" panel shows them. */
 export const NEW_KINDS = ['event', 'slot', 'task', 'timer'];
@@ -123,13 +124,14 @@ export function deadlineValue(day, time) {
  * The tasks the + row of a slot's or event's tasks offers: open tasks only (Wim, 2026-12-06: completed
  * ones made the list too long), not the ones already linked (`exclude`, keys), and with a project
  * only that project's. A completed task that is already linked stays in the linked list itself.
+ * In the default order: deadline, then planning (Wim, 2026-12-11, taskOrder.js).
  */
 export function linkPickable(tasks, { exclude = [], projectId = null } = {}) {
-  return tasks.filter((x) => !x.done && !exclude.includes(x.key) && (!projectId || x.projectId === projectId));
+  return sortTasks(tasks.filter((x) => !x.done && !exclude.includes(x.key) && (!projectId || x.projectId === projectId)));
 }
 
-/** The tasks a new timer of [projectId] can be linked to: the project's open Notion tasks (a time entry links only to a Notion page), by title. */
+/** The tasks a new timer of [projectId] can be linked to: the project's open Notion tasks (a time entry links only to a Notion page), deadline then planning. */
 export function timerLinkable(tasks, projectId) {
   if (!projectId) return [];
-  return tasks.filter((x) => x.projectId === projectId && x.src === 'notion' && !x.done).sort((a, b) => a.title.localeCompare(b.title));
+  return sortTasks(tasks.filter((x) => x.projectId === projectId && x.src === 'notion' && !x.done));
 }

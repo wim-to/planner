@@ -1861,7 +1861,9 @@ export const useStore = create((set, get) => {
       const cur = get().currentEvent(ev) || ev;
       const items = dropIntoList(get().slotItems(cur), { key: task.key, title: task.title, url: task.url, minutes }, index);
       const saved = await get().writeSlot(cur, items);
-      if (saved && already) await get().setPlanning(task, offsetISO(saved.start), offsetISO(saved.end));
+      // The slot gives the task its time, new or moved (Wim, 2026-12-11: a task added from the slot's
+      // + row or the new-slot form kept no planning and stayed under Niet ingepland). Android: planTask.
+      if (saved) await get().setPlanning(task, offsetISO(saved.start), offsetISO(saved.end));
     },
     async reorderSlot(ev, items) {
       await get().writeSlot(ev, items);

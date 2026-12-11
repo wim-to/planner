@@ -77,8 +77,18 @@ class NewKindsTest {
         val b = Task("b".repeat(32), SourceKind.NOTION, "https://notion.so/b", "p2", "notion:db2", "Factuur")
         val done = Task("c".repeat(32), SourceKind.NOTION, "https://notion.so/c", "p1", "notion:db1", "Archief", statusGroup = "complete")
         val linked = Task("d".repeat(32), SourceKind.NOTION, "https://notion.so/d", "p1", "notion:db1", "Mail")
-        assertEquals(listOf(a, b), NewKinds.linkPickable(listOf(a, b, done, linked), setOf(linked.id), null))
+        assertEquals(listOf(b, a), NewKinds.linkPickable(listOf(a, b, done, linked), setOf(linked.id), null))
         assertEquals(listOf(a), NewKinds.linkPickable(listOf(a, b, done, linked), setOf(linked.id), "p1"))
+    }
+
+    @Test
+    fun `the + row of a slot or event lists its tasks by deadline, then planning`() {
+        val zone = java.time.ZoneId.of("Europe/Brussels")
+        val none = Task("a".repeat(32), SourceKind.NOTION, "https://notion.so/a", "p1", "notion:db1", "Alpha")
+        val planned = Task("b".repeat(32), SourceKind.NOTION, "https://notion.so/b", "p1", "notion:db1", "Beta", ps = "2026-12-12")
+        val due = Task("c".repeat(32), SourceKind.NOTION, "https://notion.so/c", "p1", "notion:db1", "Gamma", deadline = "2026-12-20")
+        val dueSooner = Task("d".repeat(32), SourceKind.NOTION, "https://notion.so/d", "p1", "notion:db1", "Delta", deadline = "2026-12-15", ps = "2026-12-14")
+        assertEquals(listOf(dueSooner, due, planned, none), NewKinds.linkPickable(listOf(none, planned, due, dueSooner), emptySet(), null, zone))
     }
 
     @Test

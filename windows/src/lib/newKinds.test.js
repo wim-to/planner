@@ -118,9 +118,17 @@ test('the + row of a slot or event offers only open tasks that are not linked ye
   const b = { key: 'b', projectId: 'p2', title: 'Factuur' };
   const done = { key: 'c', projectId: 'p1', title: 'Archief', done: true };
   const linked = { key: 'd', projectId: 'p1', title: 'Mail' };
-  assert.deepEqual(linkPickable([a, b, done, linked], { exclude: ['d'] }), [a, b]);
+  assert.deepEqual(linkPickable([a, b, done, linked], { exclude: ['d'] }), [b, a]);
   assert.deepEqual(linkPickable([a, b, done, linked], { exclude: ['d'], projectId: 'p1' }), [a]);
   assert.deepEqual(linkPickable([a, done]), [a]);
+});
+
+test('the + row of a slot or event lists its tasks by deadline, then planning (Wim, 2026-12-11)', () => {
+  const none = { key: 'a', title: 'Alpha' };
+  const planned = { key: 'b', title: 'Beta', ps: '2026-12-12' };
+  const due = { key: 'c', title: 'Gamma', deadline: '2026-12-20' };
+  const dueSooner = { key: 'd', title: 'Delta', deadline: '2026-12-15', ps: '2026-12-14' };
+  assert.deepEqual(linkPickable([none, planned, due, dueSooner]).map((x) => x.key), ['d', 'c', 'b', 'a']);
 });
 
 test('a whole day offers only Afspraak and Taak', () => {

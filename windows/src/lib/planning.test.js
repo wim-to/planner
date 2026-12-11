@@ -162,7 +162,7 @@ test('deadline buckets: relative periods in time order; planned tasks in the sam
   ]);
   assert.deepEqual(b[1].planned.map((t) => t.key), ['todayPlanned']);
   // One list per bucket: planned tasks sit between the open ones, sorted the same way.
-  assert.deepEqual(b[1].tasks.map((t) => t.key), ['today', 'todayPlanned']);
+  assert.deepEqual(b[1].tasks.map((t) => t.key), ['todayPlanned', 'today']);
   // A bucket with only planned tasks still shows.
   assert.deepEqual(deadlineBuckets([{ key: 'p', deadline: '2026-11-04', ps: '2026-11-04' }], today, 1).map((x) => [x.kind, x.tasks.length]), [['today', 1]]);
 });

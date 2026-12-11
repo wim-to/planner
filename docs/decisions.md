@@ -2286,3 +2286,14 @@ Kotlin reference to a function inside a composable counts as equal to every earl
 values it holds, so Compose kept the first one. Screens now pass `{ save() }`, and
 `LocalFunctionReferenceRuleTest` fails on any new bare `::name` in `ui/`. The PC and the website were
 not affected (React reads the current state on every click).
+
+## 2026-12-11 — One task order everywhere: deadline, then planning
+
+Wim asked for the slot's "Taak toevoegen" list, and every task list, to sort on deadline and then
+planning. Until now each list had its own order: Taken by deadline (Zonder deadline by planning),
+Per project by whichever of deadline and planning came first, the "Taak toevoegen" pickers and the
+timer's task by title. One rule now serves them all, in `windows/src/lib/taskOrder.js` and
+Android's `TaskOrder` (the watch and widgets get Taken's groups from the phone): deadline, then
+planning, undated last, then title; Taken's deadline groups put the project's place in Settings
+before the title. Claude's `list_tasks` on the worker follows it too.
+
