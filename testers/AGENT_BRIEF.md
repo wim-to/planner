@@ -73,6 +73,8 @@ No shell variables (`D=…`, `$D`) and no loops: those are refused. `sleep N` is
    saving a running timer without it is allowed.
    An open task planned on a past day is shown on today (all-day row, its old day in red) until it
    is done or planned again: that is how Planner shows work that is behind, not a bug.
+   Runs often happen at night: read the clock on the screen (the status bar, the current-time line) before calling a
+   default time such as 00:30 or a view that opens around midnight wrong; it may simply be the time.
 5. Feedback: does every action say it worked (a short message, with Undo when it can be undone)?
    Does an action that can't be undone ask first?
    A message with Undo stays about 6 seconds, shorter than one of your turns. To try Undo, note

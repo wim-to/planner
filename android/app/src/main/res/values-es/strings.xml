@@ -171,7 +171,7 @@
     <string name="timer_since">Iniciado a las %1$s</string>
     <string name="timer_stop_at">Fin</string>
     <string name="timer_switch_title">¿Cambiar de temporizador?</string>
-    <string name="timer_switch_body">\"%1$s\" está en marcha. ¿Detenerlo e iniciar \"%2$s\"?</string>
+    <string name="timer_switch_body">«%1$s» sigue en marcha. Ese temporizador se detiene primero.</string>
     <string name="timer_switch_confirm">Cambiar</string>
     <string name="timer_needs_opdracht">Elige un encargo en la app para detener este temporizador.</string>
     <string name="timer_stop_failed">No se pudo detener. Comprueba la conexión.</string>
@@ -211,6 +211,7 @@
     <string name="import_confirm_title">¿Sustituir los ajustes?</string>
     <string name="import_confirm_body">Todos los ajustes actuales se sustituyen por los del archivo, en todos tus dispositivos.</string>
     <string name="notice_timer_stopped">Temporizador detenido</string>
+    <string name="notice_undone">Deshecho</string>
     <string name="notice_timer_already_running">Este temporizador ya está en marcha</string>
     <string name="notice_timer_switched">Temporizador cambiado</string>
     <string name="notice_unplanned">%1$s vuelve a estar en Tareas</string>

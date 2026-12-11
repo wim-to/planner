@@ -196,6 +196,7 @@ export default {
   'undo.eventSaved': 'Evento salvato',
   'undo.taskSaved': 'Attività salvata',
   'undo.entrySaved': 'Voce di tempo salvata',
+  'undo.done': 'Annullato',
   'undo.moved': 'Spostato',
   'undo.deleted': 'Evento eliminato',
   'undo.planned': 'Pianificato',

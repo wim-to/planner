@@ -196,6 +196,7 @@ export default {
   'undo.eventSaved': 'Evento guardado',
   'undo.taskSaved': 'Tarea guardada',
   'undo.entrySaved': 'Registro de tiempo guardado',
+  'undo.done': 'Deshecho',
   'undo.moved': 'Movido',
   'undo.deleted': 'Evento eliminado',
   'undo.planned': 'Planificado',

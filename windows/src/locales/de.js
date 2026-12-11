@@ -196,6 +196,7 @@ export default {
   'undo.eventSaved': 'Termin gespeichert',
   'undo.taskSaved': 'Aufgabe gespeichert',
   'undo.entrySaved': 'Zeiteintrag gespeichert',
+  'undo.done': 'Rückgängig gemacht',
   'undo.moved': 'Verschoben',
   'undo.deleted': 'Termin gelöscht',
   'undo.planned': 'Eingeplant',

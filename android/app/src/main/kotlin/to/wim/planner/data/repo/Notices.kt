@@ -60,6 +60,9 @@ sealed interface Notice {
 
     data object TimerStopped : Notice
 
+    /** "Ongedaan maken" was tapped and done: confirmed like every finished action. */
+    data object Undone : Notice
+
     /** "Timer wisselen": the running timer was stopped and the new one started. */
     data object TimerSwitched : Notice
 

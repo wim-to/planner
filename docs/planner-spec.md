@@ -1406,7 +1406,8 @@ running entries as stopped (Toggl stops them itself).
        retry helps. "Timer wisselen" says it once, "Timer gewisseld" when the new timer runs (not
        "Timer gestopt" first); ▶ on the task whose timer already runs asks nothing and says "Deze
        timer loopt al" (2026-12-11, both apps). A required extra field in the stop form turns red
-       only after a try to stop. A new project gets a colour no project has yet.
+       only after a try to stop. A new project gets a colour no project has yet. A tap on Ongedaan
+       maken is confirmed with "Ongedaan gemaakt" (2026-12-11, both apps).
      - Inside a form with Opslaan (the phone's project editor) removing a row asks nothing: Annuleren
        undoes it. Where a change is saved at once (the PC's settings) removing a source, an extra
        field or time tracking asks first.

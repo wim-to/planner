@@ -171,7 +171,7 @@
     <string name="timer_since">Démarré à %1$s</string>
     <string name="timer_stop_at">Fin</string>
     <string name="timer_switch_title">Changer de minuteur ?</string>
-    <string name="timer_switch_body">« %1$s » est en cours. L’arrêter et démarrer « %2$s » ?</string>
+    <string name="timer_switch_body">« %1$s » tourne encore. Ce minuteur s’arrête d’abord.</string>
     <string name="timer_switch_confirm">Changer</string>
     <string name="timer_needs_opdracht">Choisissez une mission dans l’app pour arrêter ce minuteur.</string>
     <string name="timer_stop_failed">L’arrêt a échoué. Vérifiez la connexion.</string>
@@ -211,6 +211,7 @@
     <string name="import_confirm_title">Remplacer les paramètres ?</string>
     <string name="import_confirm_body">Tous les paramètres actuels sont remplacés par ceux du fichier, sur tous vos appareils.</string>
     <string name="notice_timer_stopped">Minuteur arrêté</string>
+    <string name="notice_undone">Annulé</string>
     <string name="notice_timer_already_running">Ce minuteur est déjà en cours</string>
     <string name="notice_timer_switched">Minuteur changé</string>
     <string name="notice_unplanned">%1$s est de retour dans les tâches</string>

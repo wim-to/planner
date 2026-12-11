@@ -716,8 +716,12 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Runs an "Ongedaan maken" and confirms it ("Ongedaan gemaakt", as on Windows). */
     fun undo(action: suspend () -> Unit) {
-        viewModelScope.launch { action() }
+        viewModelScope.launch {
+            action()
+            _notices.emit(Notice.Undone)
+        }
     }
 
     /** "Calendars on this phone": on only while the setting is on and reading them is allowed. */
