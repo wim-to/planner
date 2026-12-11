@@ -21,7 +21,8 @@ jobs:
   flows:
     name: Android emulator
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # The walk-through alone takes about 35 minutes; the widget gallery adds a few.
+    timeout-minutes: 60
     steps:
       - name: Check out (full history, needed for git-describe versions)
         uses: actions/checkout@v7

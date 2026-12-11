@@ -32,7 +32,8 @@ result() {
 }
 
 dump() {
-  adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+  # A screen that never goes idle (a running timer on a widget) can keep uiautomator waiting.
+  timeout 20 adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
   adb pull /sdcard/ui.xml "$OUT/ui.xml" > /dev/null 2>&1
 }
 
@@ -929,7 +930,9 @@ gallery_pages() {
   adb shell input keyevent KEYCODE_HOME
   sleep 2
   for page in 1 2 3 4; do
-    shot "$FLOW-$1-page-$page"
+    # Only the picture: the home screen with ticking widgets keeps uiautomator from a dump.
+    adb exec-out screencap -p > "$OUT/shots/$FLOW-$1-page-$page.png"
+    result OK "$1-page-$page" "picture" "$FLOW-$1-page-$page.png"
     adb shell input swipe 950 1300 150 1300 250
     sleep 2
   done
