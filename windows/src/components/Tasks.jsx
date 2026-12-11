@@ -1267,7 +1267,6 @@ export function TaskForm({
             <section
                 className="stack"
                 style={{ gap: 8 }}
-                aria-label={t("task.when")}
             >
                 {withTime && (
                     <DeadlineInputs

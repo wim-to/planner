@@ -100,4 +100,6 @@
     <!-- The day line's words for an out of office or working location without a title. -->
     <string name="kind_away">Fuera de la oficina</string>
     <string name="kind_location">Ubicación de trabajo</string>
+    <!-- An appointment's place, tapped on its screen. -->
+    <string name="open_maps">Abrir en Google Maps</string>
 </resources>

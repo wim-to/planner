@@ -34,7 +34,7 @@
     <string name="load_failed">Could not load this. Check the connection and try again.</string>
     <string name="move_up">Move up</string>
     <string name="move_down">Move down</string>
-    <string name="color">Colour</string>
+    <string name="color">Color</string>
     <string name="color_default">Calendar color</string>
     <string name="color_project">Project color</string>
 
@@ -50,6 +50,7 @@
     <string name="view_schedule">Schedule</string>
     <string name="schedule_nothing">Nothing planned</string>
     <string name="all_day">All day</string>
+    <string name="add_time">Add time</string>
     <string name="no_end">No end</string>
     <string name="no_time">No time</string>
     <string name="day_empty">Nothing planned</string>
@@ -210,6 +211,8 @@
     <string name="import_confirm_title">Replace settings?</string>
     <string name="import_confirm_body">All current settings are replaced by those in the file, on all your devices.</string>
     <string name="notice_timer_stopped">Timer stopped</string>
+    <string name="notice_timer_already_running">This timer is already running</string>
+    <string name="notice_timer_switched">Timer switched</string>
     <string name="notice_unplanned">%1$s is back in Tasks</string>
     <string name="notice_write_failed">Saving to %1$s did not work.</string>
     <string name="notice_write_offline">You are offline. Nothing was changed.</string>
@@ -501,6 +504,7 @@
     <string name="extra_none_available">This database has no other properties Planner can fill in.</string>
     <string name="extra_choose">Choose…</string>
     <string name="extra_missing">Some fields of this project cannot be shown: they were renamed or deleted in Notion, or they point to a database that is not shared with Planner.</string>
+    <string name="extra_unavailable">The fields of this project could not be loaded. Check your connection and try again.</string>
     <string name="extra_options_failed">The choices of some fields could not be loaded.</string>
     <string name="extra_required_before_stop">Fill in the required fields (marked *) before you stop.</string>
     <!-- Time Tracker parity: Tijd screen, display formats, display switches, dynamic colour -->
@@ -747,4 +751,37 @@
     <string name="note_event_link">Event in Google Calendar</string>
     <string name="note_guests">Attendees</string>
     <string name="note_none">No notes in this database yet</string>
+    <!-- An event's location opens in Google Maps; its own reminders (EventReminderRows.kt). -->
+    <string name="open_maps">Open in Google Maps</string>
+    <string name="reminder_add">Add reminder</string>
+    <string name="reminder_remove">Remove reminder</string>
+    <string name="reminder_none">No reminders</string>
+    <string name="reminder_default_hint">Calendar default</string>
+    <string name="reminder_use_default">Use default</string>
+    <string name="reminder_at_start">At start time</string>
+    <string name="reminder_on_day">On the day at %1$s</string>
+    <plurals name="reminder_minutes">
+        <item quantity="one">%1$d minute before</item>
+        <item quantity="other">%1$d minutes before</item>
+    </plurals>
+    <plurals name="reminder_hours">
+        <item quantity="one">%1$d hour before</item>
+        <item quantity="other">%1$d hours before</item>
+    </plurals>
+    <plurals name="reminder_days">
+        <item quantity="one">%1$d day before</item>
+        <item quantity="other">%1$d days before</item>
+    </plurals>
+    <plurals name="reminder_weeks">
+        <item quantity="one">%1$d week before</item>
+        <item quantity="other">%1$d weeks before</item>
+    </plurals>
+    <plurals name="reminder_days_at">
+        <item quantity="one">%1$d day before at %2$s</item>
+        <item quantity="other">%1$d days before at %2$s</item>
+    </plurals>
+    <plurals name="reminder_weeks_at">
+        <item quantity="one">%1$d week before at %2$s</item>
+        <item quantity="other">%1$d weeks before at %2$s</item>
+    </plurals>
 </resources>

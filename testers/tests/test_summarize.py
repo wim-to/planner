@@ -49,6 +49,16 @@ class SummaryTest(unittest.TestCase):
         self.assertLess(text.index("Crash"), text.index("Small"))
         self.assertIn("[03](a1/03.png)", text)
 
+    def test_an_app_that_did_not_open_is_named_and_left_out(self):
+        with tempfile.TemporaryDirectory() as root:
+            self.write(root, "a1", "android", json.dumps({"score": 6, "issues": []}))
+            self.write(root, "d1", "desktop")
+            with open(os.path.join(root, "d1", "run.json"), "w") as f:
+                json.dump({"exit": -1, "setup": "the app did not open"}, f)
+            text, average = summarize.summary(root)
+        self.assertEqual(average, 6.0)
+        self.assertIn("NOT RUN: the app did not open", text)
+
     def test_bad_findings_count_as_no_report(self):
         with tempfile.TemporaryDirectory() as root:
             self.write(root, "a1", "android", "{not json")

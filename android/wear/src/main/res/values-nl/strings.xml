@@ -98,4 +98,6 @@
     <!-- The day line's words for an out of office or working location without a title. -->
     <string name="kind_away">Afwezig</string>
     <string name="kind_location">Werklocatie</string>
+    <!-- An appointment's place, tapped on its screen. -->
+    <string name="open_maps">Openen in Google Maps</string>
 </resources>

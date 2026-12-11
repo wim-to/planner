@@ -192,7 +192,7 @@ object Format {
                 else -> R.string.note_linked
             },
         )
-        Notice.EventCreated -> res.getString(R.string.notice_event_created)
+        is Notice.EventCreated -> res.getString(R.string.notice_event_created)
         Notice.SlotCreated -> res.getString(R.string.notice_slot_created)
         Notice.TimerCreated -> res.getString(R.string.notice_timer_created)
         is Notice.Merged -> res.getString(R.string.notice_merged)
@@ -214,6 +214,8 @@ object Format {
         Notice.EventNotFound -> res.getString(R.string.notice_event_not_found)
         is Notice.EventsAdded -> res.getQuantityString(R.plurals.notice_events_added, n.count, n.count)
         Notice.TimerStopped -> res.getString(R.string.notice_timer_stopped)
+        Notice.TimerSwitched -> res.getString(R.string.notice_timer_switched)
+        Notice.TimerAlreadyRunning -> res.getString(R.string.notice_timer_already_running)
         Notice.EntryDeleted -> res.getString(R.string.notice_entry_deleted)
         is Notice.TimerSaved -> res.getString(R.string.notice_timer_saved)
         Notice.TimerStoppedElsewhere -> res.getString(R.string.notice_timer_stopped_elsewhere)

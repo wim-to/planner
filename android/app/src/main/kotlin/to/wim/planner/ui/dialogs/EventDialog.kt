@@ -4,6 +4,8 @@ import to.wim.planner.data.api.GoogleCalendarClient
 import to.wim.planner.data.model.EventForm
 import to.wim.planner.data.model.EventTimer
 import to.wim.planner.data.model.EventStyle
+import to.wim.planner.data.model.EventReminders
+import to.wim.planner.data.model.QuickActions
 import to.wim.planner.data.model.Project
 import to.wim.planner.data.model.SettingsCodec
 import to.wim.planner.ui.settings.ColorPicker
@@ -39,6 +41,7 @@ import androidx.compose.material.icons.automirrored.outlined.Notes
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Category
 import androidx.compose.material.icons.outlined.EventBusy
+import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.HowToReg
 import androidx.compose.material.icons.outlined.Place
@@ -203,7 +206,9 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
     val canEdit = existing == null || (model.data.calendars.firstOrNull { it.id == existing.calendarId }?.writable == true && existing.organizerSelf)
     // The project and colour also on an invitation: they stay on your own copy (EventStyle.canSet).
     val canStyle = existing == null || EventStyle.canSet(model.data.calendars.firstOrNull { it.id == existing.calendarId }?.writable == true, isSlot, existing.onDevice)
-    val canSave = canEdit || canStyle
+    // Its own reminders also on an invitation: they are yours alone in Google (EventReminders.canSet).
+    val canRemind = if (existing == null) !isSlot else EventReminders.canSet(model.data.calendars.firstOrNull { it.id == existing.calendarId }?.writable == true, isSlot, StatusEvents.isStatus(existing), existing.onDevice)
+    val canSave = canEdit || canStyle || canRemind
     // Guests are edited only on your own events (an invitation keeps its list and RSVP), never on a slot.
     val editGuests = canEdit && !isSlot && existing?.let(StatusEvents::isStatus) != true && Guests.canEdit(existing == null, existing?.organizerSelf ?: true, existing?.guests?.isNotEmpty() == true)
     val context = LocalContext.current
@@ -223,6 +228,9 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
     var freeChosen by rememberSaveable { mutableStateOf(false) }
     var location by rememberSaveable { mutableStateOf(existing?.location ?: imported?.location.orEmpty()) }
     var description by rememberSaveable { mutableStateOf(existing?.description ?: imported?.description.orEmpty()) }
+    // Its own reminders as "10,30"; null: the calendar's defaults (EventReminders).
+    var reminderText by rememberSaveable { mutableStateOf(existing?.reminders?.joinToString(",")) }
+    val reminders = reminderText?.let { t -> t.split(',').mapNotNull { it.toIntOrNull() } }
     // Out of office, focus time or a working location (StatusEvents): an existing one keeps its type;
     // a new one can be one only on a work account's own primary calendar.
     var chosenType by rememberSaveable { mutableStateOf("default") }
@@ -268,7 +276,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     // What the form held when it opened: closing it with something else in it asks first.
-    val filled = listOf(title, day, endDay, startMin, endMin, allDay, cal, free, location, description, project, eventProject, eventColor, guests.joinToString { it.email }, guestText, slotTasks.joinToString { it.id }, chosenType, autoDecline, declineMessage, place, placeLabel).joinToString("\u0001")
+    val filled = listOf(title, day, endDay, startMin, endMin, allDay, cal, free, location, description, project, eventProject, eventColor, guests.joinToString { it.email }, guestText, slotTasks.joinToString { it.id }, chosenType, autoDecline, declineMessage, place, placeLabel, reminderText).joinToString("\u0001")
     val opened = rememberSaveable { filled }
     val changed = filled != opened
     // Ja / Nee / Misschien waiting for "Versturen": the answer, then the rest of the form is saved with it.
@@ -332,6 +340,9 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
             status = status,
             style = EventStyle.Choice(eventProject, eventColor).takeIf {
                 !isSlot && (existing == null || eventProject != existing.projectId || eventColor != EventStyle.ownColor(existing))
+            },
+            reminders = EventReminders.Choice(reminders).takeIf {
+                canRemind && statusType == null && (if (existing == null) reminders != null else !EventReminders.same(reminders, existing.reminders))
             },
         )
         withChoices(changedGuests, existing != null && EventStyle.onlyStyle(existing, cal, draft, zone)) { notify, scope ->
@@ -550,6 +561,9 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
             }
             TileGroup {
             if (statusType == null) LocationField(location, { location = it }, vm.repo.places, enabled = canEdit)
+            if (canRemind && statusType == null) {
+                ReminderRows(reminders, model.data.calendars.firstOrNull { it.id == cal }?.defaultReminders.orEmpty(), allDay) { list -> reminderText = list?.joinToString(",") }
+            }
             FormRow(Icons.AutoMirrored.Outlined.Notes, top = true) {
                 LinkField(description, { description = it }, stringResource(R.string.description_hint), Modifier.weight(1f), enabled = canEdit)
             }
@@ -1126,7 +1140,8 @@ private fun GuestEditor(guests: List<Guest>, onChange: (List<Guest>) -> Unit, te
 /**
  * An event's location: a text field with Google Maps places under it while typing (addresses,
  * businesses, landmarks). A tap fills in "Name, address" as Google Calendar shows it; free text stays
- * possible. The same field as Windows' LocationInput.
+ * possible. The map button opens it in Google Maps ([QuickActions.placeUrl]), also on an event
+ * you can't change. The same field as Windows' LocationInput.
  */
 @Composable
 private fun LocationField(value: String, onChange: (String) -> Unit, search: PlaceSearch?, enabled: Boolean) {
@@ -1136,6 +1151,7 @@ private fun LocationField(value: String, onChange: (String) -> Unit, search: Pla
     var list by remember { mutableStateOf(emptyList<PlaceSuggestion>()) }
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
+    val context = LocalContext.current
     // A newer text cancels the question before it (and its answer).
     LaunchedEffect(value, typing, enabled) {
         if (!typing || !enabled || search == null || !Places.shouldSearch(value, picked)) {
@@ -1161,6 +1177,11 @@ private fun LocationField(value: String, onChange: (String) -> Unit, search: Pla
             },
             enabled = enabled,
         )
+        QuickActions.placeUrl(value)?.let { url ->
+            IconButton(onClick = { context.openWeb(url) }) {
+                Icon(Icons.Outlined.Map, stringResource(R.string.open_maps), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
     }
     if (list.isEmpty()) return
     list.forEach { s ->

@@ -77,12 +77,12 @@ export function styleOf(item) {
 export const canStyle = ({ writable, isSlot }) => !!writable && !isSlot;
 
 /**
- * Whether `changes` (saveEvent's) only set the project or colour of `ev` (Android:
+ * Whether `changes` (saveEvent's) only set the project, colour or reminders of `ev` (Android:
  * EventStyle.onlyStyle): nothing the guests see, so they are not told and an invitation can take it.
  */
 export function onlyStyle(ev, changes) {
   const keys = Object.keys(changes).filter((k) => k !== 'noUndo' && !(k === 'calId' && changes.calId === ev.calId));
-  return keys.length === 1 && keys[0] === 'style';
+  return keys.length > 0 && keys.every((k) => k === 'style' || k === 'reminders');
 }
 
 /**

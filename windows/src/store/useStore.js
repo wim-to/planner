@@ -2,6 +2,8 @@
 // a local cache so the app opens and works offline, and writes go to the service of record
 // (Notion, Google Calendar, Google Tasks, ClickUp) or to the synced Planner documents. A write that
 // gets no answer waits in the outbox (lib/outbox.js) and is sent once the connection is back.
+import { remindersBody } from '../lib/eventReminders.js';
+import { stopPanelThen } from '../lib/timerSwitch.js';
 import { backToToday } from '../lib/startView.js';
 import { canComplete, clickUpDone, notionDone } from '../lib/taskCompletion.js';
 import { create } from 'zustand';
@@ -22,7 +24,7 @@ import { currentZone, followZone } from '../lib/allDayZone.js';
 import { AHEAD_WEEKS, createLoadGuard, loadedSpan, mergeLoaded, nearEdge } from '../lib/loadedSpan.js';
 import { createTaskEdits, timesWithDone } from '../lib/taskEdits.js';
 import { checkMeetingLink, isSlot, slotCalendars, slotTransparency, dropIntoList, linkToMeeting, meetingLinkStep, meetingTasks, slotSequence, orderMeeting, parseSlot, placeInMeeting, planRange, nearestEventColor, taskKey, slotAfterLeave, slotDescription, taskMinutes, taskTimes, unlinkFromMeeting } from '../lib/planning.js';
-import { currentRunning, deleteConfirmKeys, dropStale, editProperties, entryFromPage, isPageGone, mergeRecent, newEntryTitle, pickOpdracht, recentQuery, reconcileEntries, restartDetails, roundEntry, startProperties, stopBlocker, stopProperties, stoppedStatus, taskMissing } from '../lib/timeTracking.js';
+import { currentRunning, deleteConfirmKeys, dropStale, editProperties, entryFromPage, isPageGone, mergeRecent, newEntryTitle, pickOpdracht, recentQuery, reconcileEntries, restartDetails, roundEntry, startProperties, stopBlocker, sameTimer, stopProperties, stoppedStatus, taskMissing } from '../lib/timeTracking.js';
 import { formatTime } from '../lib/format.js';
 import { extraFieldDefs, extraProperties, initialExtraValues, missingRequired, autoFillRelations, withProperties } from '../lib/extraFields.js';
 import { createCalsyncClient, normalizeCalsync, tokenAction } from '../lib/calsync.js';
@@ -1052,10 +1054,10 @@ export const useStore = create((set, get) => {
      * `status`: {type, autoDecline, declineMessage, place, placeLabel} for out of office, focus time
      * or a working location (lib/statusEvents.js), with the times and fields Google asks of it.
      */
-    async createEvent({ calId, title, start, end, allDay = false, transparency, description, location, recurrence, guests, colorId, style, status, sendUpdates = 'none' }) {
+    async createEvent({ calId, title, start, end, allDay = false, transparency, description, location, recurrence, guests, colorId, style, status, reminders, sendUpdates = 'none' }) {
       return get().eventWrite(async () => {
         const attendees = guests && guests.length && !status ? { attendees: mergeAttendees([], guests) } : {};
-        const extra = { ...(location && !status ? { location } : {}), ...(recurrence && recurrence.length ? { recurrence } : {}) };
+        const extra = { ...(location && !status ? { location } : {}), ...(recurrence && recurrence.length ? { recurrence } : {}), ...(Array.isArray(reminders) && !status ? { reminders: remindersBody(reminders, null) } : {}) };
         const times = status ? statusTimes(status.type, { start, end, allDay }) : { start, end, allDay };
         const statusFields = status ? { ...statusFixed(status.type), ...statusProps(status.type, status) } : {};
         const ev = await api.google.insert(calId, { summary: title, ...toGoogleTimes(times.start, times.end, times.allDay), ...(transparency ? { transparency } : {}), ...(description ? { description } : {}), ...(colorId ? { colorId } : {}), ...(style ? newStyleFields(style, get().projectColorOf) : {}), ...attendees, ...extra, ...statusFields }, sendUpdates);
@@ -1160,6 +1162,8 @@ export const useStore = create((set, get) => {
         if (changes.title !== undefined) body.summary = changes.title;
         if (changes.description !== undefined) body.description = changes.description;
         if (changes.location !== undefined) body.location = changes.location;
+        // Its own reminders or the calendar's defaults; e-mail reminders stay (lib/eventReminders.js).
+        if (changes.reminders !== undefined) body.reminders = remindersBody(changes.reminders, ev.reminders);
         if (changes.transparency !== undefined) body.transparency = changes.transparency;
         // Out of office, focus time, working location: their own settings (lib/statusEvents.js).
         if (changes.status) Object.assign(body, statusProps(ev.eventType, changes.status));
@@ -1296,6 +1300,14 @@ export const useStore = create((set, get) => {
         // Undo only puts back a single event without guests (a new copy); otherwise only a toast confirms it.
         if (scope === 'this' && !ev.recurringEventId && !ev.hasGuests) get().pushUndo(t('undo.deleted'), () => get().createEvent({ calId: ev.calId, title: ev.title, start: ev.start, end: ev.end, allDay: asDates(ev), transparency: isStatus(ev) ? undefined : ev.transparency, description: ev.description, location: isStatus(ev) ? undefined : ev.location || undefined, status: isStatus(ev) ? { ...ev, type: ev.eventType } : undefined }));
         else toast(t('undo.deleted'));
+      });
+    },
+
+    /** Ongedaan maken of a new event: it goes again without asking; guests hear of it only when they were invited. */
+    async removeCreated(ev, sendUpdates = 'none') {
+      await get().eventWrite(async () => {
+        await api.google.remove(ev.calId, ev.id, sendUpdates);
+        set((s) => ({ events: s.events.filter((x) => !(x.calId === ev.calId && x.id === ev.id)) }));
       });
     },
 
@@ -2554,11 +2566,22 @@ export const useStore = create((set, get) => {
         return false;
       }
       const current = get().running();
+      if (sameTimer(current, projectId, task && task.src === 'notion' ? task.id : taskPage, start)) {
+        // ▶ on the task whose timer runs: no "Timer wisselen?" that swaps it for itself.
+        toast(t('timer.alreadyRunning'));
+        return false;
+      }
       if (current) {
         const ok = await get().ask({ title: t('timer.switchTitle'), body: t('timer.switchBody', { title: current.description || t('event.untitled') }), options: [{ value: true, label: t('timer.switch'), primary: true }], cancel: true });
         if (!ok) return false;
-        const stopped = await get().stopTimer(current, {});
-        if (!stopped) return false;
+        // The stop is quiet; one "Timer gewisseld" below says both.
+        const stopped = await get().stopTimer(current, { quiet: true });
+        if (!stopped) {
+          // The stop needs input: the stop panel starts this timer once it is saved.
+          const panel = stopPanelThen(get().panel, current.id, { projectId, description, task, taskPageId: taskPage, opdrachtId, start, extraValues });
+          if (panel) set({ panel });
+          return false;
+        }
       }
       const cfg = project.time;
       const statusType = get().timeStatusType[project.id] || 'status';
@@ -2577,6 +2600,7 @@ export const useStore = create((set, get) => {
         set((s) => ({ entries: [...s.entries.filter((e) => e.id !== entry.id), entry], activeTimerId: entry.id }));
         // A timer started offline is told to the phones once it has its real id (remapId).
         if (!isTempId(entry.id)) timerPush?.started(entry);
+        if (current) toast(t('timer.switched'));
         return true;
       } catch (e) {
         toast(t('toast.saveFailed', { error: errText(e) }), 'error');
@@ -2587,7 +2611,7 @@ export const useStore = create((set, get) => {
      * Stops a timer. Returns false when the stop needs input (the stop dialog opens: a required
      * description, an opdracht or a required extra field). `extraValues` are written with the stop.
      */
-    async stopTimer(entry, { description, opdrachtId, end = null, extraValues } = {}) {
+    async stopTimer(entry, { description, opdrachtId, end = null, extraValues, quiet = false } = {}) {
       const project = get().settings.projects.find((p) => p.id === entry.projectId);
       if (!project || !project.time) return false;
       const cfg = project.time;
@@ -2642,7 +2666,7 @@ export const useStore = create((set, get) => {
         recentlyStopped.set(entry.id, { at: Date.now(), entry: stopped });
         set((s) => ({ entries: s.entries.map((e) => (e.id === entry.id ? stopped : e)) }));
         if (entry.running) timerPush?.stopped(entry.id);
-        toast(t('timer.stopped'));
+        if (!quiet) toast(t('timer.stopped'));
         await Promise.all([get().loadTime(), get().loadRecent()]);
         return true;
       } catch (e) {

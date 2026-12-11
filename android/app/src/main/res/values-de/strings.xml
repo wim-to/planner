@@ -50,6 +50,7 @@
     <string name="view_schedule">Terminübersicht</string>
     <string name="schedule_nothing">Nichts geplant</string>
     <string name="all_day">Ganztägig</string>
+    <string name="add_time">Uhrzeit hinzufügen</string>
     <string name="no_end">Kein Ende</string>
     <string name="no_time">Keine Uhrzeit</string>
     <string name="day_empty">Nichts geplant</string>
@@ -210,6 +211,8 @@
     <string name="import_confirm_title">Einstellungen ersetzen?</string>
     <string name="import_confirm_body">Alle aktuellen Einstellungen werden auf allen deinen Geräten durch die aus der Datei ersetzt.</string>
     <string name="notice_timer_stopped">Timer gestoppt</string>
+    <string name="notice_timer_already_running">Dieser Timer läuft schon</string>
+    <string name="notice_timer_switched">Timer gewechselt</string>
     <string name="notice_unplanned">%1$s ist wieder in den Aufgaben</string>
     <string name="notice_write_failed">Speichern in %1$s hat nicht geklappt.</string>
     <string name="notice_write_offline">Du bist offline. Es wurde nichts geändert.</string>
@@ -501,6 +504,7 @@
     <string name="extra_none_available">Diese Datenbank hat keine weiteren Eigenschaften, die Planner ausfüllen kann.</string>
     <string name="extra_choose">Wählen…</string>
     <string name="extra_missing">Einige Felder dieses Projekts können nicht angezeigt werden: Sie wurden in Notion umbenannt oder gelöscht, oder sie verweisen auf eine Datenbank, die nicht mit Planner geteilt ist.</string>
+    <string name="extra_unavailable">Die Felder dieses Projekts konnten nicht geladen werden. Prüfe deine Verbindung und versuche es erneut.</string>
     <string name="extra_options_failed">Die Auswahlmöglichkeiten einiger Felder konnten nicht geladen werden.</string>
     <string name="extra_required_before_stop">Fülle die Pflichtfelder (mit *) aus, bevor du stoppst.</string>
     <!-- Time Tracker parity: Tijd screen, display formats, display switches, dynamic colour -->
@@ -746,4 +750,37 @@
     <string name="note_event_link">Termin in Google Kalender</string>
     <string name="note_guests">Teilnehmer</string>
     <string name="note_none">Noch keine Notizen in dieser Datenbank</string>
+    <!-- An event's location opens in Google Maps; its own reminders (EventReminderRows.kt). -->
+    <string name="open_maps">In Google Maps öffnen</string>
+    <string name="reminder_add">Erinnerung hinzufügen</string>
+    <string name="reminder_remove">Erinnerung entfernen</string>
+    <string name="reminder_none">Keine Erinnerungen</string>
+    <string name="reminder_default_hint">Standard des Kalenders</string>
+    <string name="reminder_use_default">Standard verwenden</string>
+    <string name="reminder_at_start">Zu Beginn</string>
+    <string name="reminder_on_day">Am Tag um %1$s</string>
+    <plurals name="reminder_minutes">
+        <item quantity="one">%1$d Minute vorher</item>
+        <item quantity="other">%1$d Minuten vorher</item>
+    </plurals>
+    <plurals name="reminder_hours">
+        <item quantity="one">%1$d Stunde vorher</item>
+        <item quantity="other">%1$d Stunden vorher</item>
+    </plurals>
+    <plurals name="reminder_days">
+        <item quantity="one">%1$d Tag vorher</item>
+        <item quantity="other">%1$d Tage vorher</item>
+    </plurals>
+    <plurals name="reminder_weeks">
+        <item quantity="one">%1$d Woche vorher</item>
+        <item quantity="other">%1$d Wochen vorher</item>
+    </plurals>
+    <plurals name="reminder_days_at">
+        <item quantity="one">%1$d Tag vorher um %2$s</item>
+        <item quantity="other">%1$d Tage vorher um %2$s</item>
+    </plurals>
+    <plurals name="reminder_weeks_at">
+        <item quantity="one">%1$d Woche vorher um %2$s</item>
+        <item quantity="other">%1$d Wochen vorher um %2$s</item>
+    </plurals>
 </resources>

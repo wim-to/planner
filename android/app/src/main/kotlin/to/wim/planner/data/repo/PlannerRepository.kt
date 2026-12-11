@@ -41,6 +41,7 @@ import to.wim.planner.data.auth.AddResult
 import to.wim.planner.data.auth.NotSignedInException
 import to.wim.planner.data.auth.Service
 import to.wim.planner.data.model.AccountGroups
+import to.wim.planner.data.model.EventReminders
 import to.wim.planner.data.model.People
 import to.wim.planner.data.model.Person
 import to.wim.planner.data.model.Birthdays
@@ -1528,7 +1529,7 @@ class PlannerRepository(
     /** A Planner project's colour by its id, or null. */
     private fun projectColor(id: String): String? = _settings.value.project(id)?.color
 
-    suspend fun createEvent(calendarId: String, draft: EventDraft, notify: Boolean = false, quiet: Boolean = false, created: Notice = Notice.EventCreated): CalEvent? = try {
+    suspend fun createEvent(calendarId: String, draft: EventDraft, notify: Boolean = false, quiet: Boolean = false, created: Notice = Notice.EventCreated()): CalEvent? = try {
         val style = draft.style?.let { EventStyle.newFields(it, ::projectColor) }.orEmpty()
         cal(calendarId).insert(calendarId, draft, zone(), if (notify) "all" else "none", style)?.also { ev ->
             eventEdits.record(clock(), put = ev)
@@ -1536,7 +1537,9 @@ class PlannerRepository(
                 val d = st.data.copy(events = st.data.events + ev)
                 st.copy(data = d, membership = membershipOf(d))
             }
-            if (!quiet) _notices.emit(created)
+            // Every save can be undone (spec 4.4): a new event's Ongedaan maken deletes it again, telling
+            // the guests only when they were invited.
+            if (!quiet) _notices.emit(if (created is Notice.EventCreated) Notice.EventCreated { deleteEvent(ev, notify, quiet = true) } else created)
         }
     } catch (e: Exception) {
         report(e, Service.GOOGLE)
@@ -1742,6 +1745,11 @@ class PlannerRepository(
             draft.guests?.let { g ->
                 val source = if (series == null || scope == SeriesScope.THIS) e.id else series
                 fields["attendees"] = Guests.merge(cal(e.calendarId).raw(e.calendarId, source).a("attendees"), g)
+            }
+            // Own reminders keep the e-mail reminders Google has on the event ([EventReminders.others]).
+            if (draft.reminders?.minutes != null && fields.containsKey("reminders")) {
+                val source = if (series == null || scope == SeriesScope.THIS) e.id else series
+                fields["reminders"] = EventReminders.body(draft.reminders.minutes, EventReminders.others(cal(e.calendarId).raw(e.calendarId, source)))
             }
             when {
                 series == null || scope == SeriesScope.THIS -> cal(e.calendarId).patch(e.calendarId, e.id, JsonObject(fields), z, send)?.let(::replaceEvent)
@@ -2425,7 +2433,8 @@ class PlannerRepository(
     suspend fun extraInfo(cfg: TimeConfig): ExtraInfo {
         if (cfg.extraProps.isEmpty()) return ExtraInfo(emptyList(), 0)
         val client = notionOf(cfg)
-        val sc = runCatching { client.schema(cfg.db) }.getOrNull() ?: return ExtraInfo(emptyList(), cfg.extraProps.size, failed = true)
+        val sc = extraSchema(_state.value.data.schemas[NotionClient.dashless(cfg.db)]) { client.schema(cfg.db) }
+            ?: return ExtraInfo(emptyList(), cfg.extraProps.size, failed = true)
         val (defs, missing) = ExtraFields.defs(cfg.extraProps, timeProps(sc))
         var optionsFailed = false
         val full = defs.map { d ->
@@ -2502,11 +2511,11 @@ class PlannerRepository(
     }
 
     /** Stops [entry] now or at [end] ("Stoppen om"), rounded the same way; [extraValues] are written with it. */
-    suspend fun stopTimer(entry: TimeEntry, opdrachtId: String?, description: String? = null, end: Long? = null, extraValues: Map<String, String>? = null): Boolean {
+    suspend fun stopTimer(entry: TimeEntry, opdrachtId: String?, description: String? = null, end: Long? = null, extraValues: Map<String, String>? = null, quiet: Boolean = false): Boolean {
         val p = _settings.value.project(entry.projectId)
         val cfg = p?.time ?: return false
         val (s, e) = TimeTracking.stopTimes(entry.start, end ?: clock(), cfg.roundingMinutes)
-        return saveEntry(entry, s, e, description, opdrachtId, stopping = true, extraValues = extraValues)
+        return saveEntry(entry, s, e, description, opdrachtId, stopping = true, extraValues = extraValues, quiet = quiet)
     }
 
     /**
@@ -3061,6 +3070,14 @@ class PlannerRepository(
     }
 
     companion object {
+        /**
+         * The time database's schema for the extra fields: a fresh one (new options, a field just added),
+         * else the one read last, so the fields still show offline, as they do at Stop and on Windows.
+         * Null: neither, the form says the fields could not be loaded.
+         */
+        internal suspend fun extraSchema(cached: NotionSchema?, load: suspend () -> NotionSchema): NotionSchema? =
+            runCatching { load() }.getOrNull() ?: cached
+
         /**
          * [d] with its all-day events placed in [to] (from the zone they were placed in), stamped
          * with [to]. A copy without a zone (from before) is taken as placed in [to].

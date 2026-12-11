@@ -7,8 +7,12 @@ export const fold = (s) =>
     .replace(/[̀-ͯ]/g, '')
     .toLowerCase();
 
-/** Tasks and events matching every word of the query; titles that start with it come first. */
-export function search(query, { tasks = [], events = [] }, limit = 30) {
+/**
+ * Tasks and events matching every word of the query; titles that start with it come first. Among
+ * the same title, the nearest comes first: upcoming (and running) ones from the soonest, then past
+ * ones from the latest (AI testers, 2026-12-11: a list that began weeks ago).
+ */
+export function search(query, { tasks = [], events = [] }, limit = 30, now = Date.now()) {
   const q = fold(query).trim();
   if (!q) return [];
   const words = q.split(/\s+/);
@@ -27,7 +31,16 @@ export function search(query, { tasks = [], events = [] }, limit = 30) {
     const s = score(ev.title, `${ev.location || ''} ${ev.description || ''}`);
     if (s >= 0) out.push({ type: 'event', score: s, title: ev.title, key: `${ev.calId}:${ev.id}`, when: ev.start, item: ev });
   }
-  return out.sort((a, b) => a.score - b.score || String(a.title).localeCompare(String(b.title))).slice(0, limit);
+  return out.sort((a, b) => a.score - b.score || String(a.title).localeCompare(String(b.title)) || nearness(a, now) - nearness(b, now)).slice(0, limit);
+}
+
+/** Sort key: upcoming or running first (soonest first), then past ones (latest first), undated last. */
+function nearness(r, now) {
+  if (r.when == null) return Number.MAX_SAFE_INTEGER;
+  const at = new Date(r.when).getTime();
+  if (Number.isNaN(at)) return Number.MAX_SAFE_INTEGER;
+  const end = r.item && r.item.end ? new Date(r.item.end).getTime() : at;
+  return end >= now ? at - now : 1e15 + (now - at);
 }
 
 /** Google Calendar-like shortcuts. Returns an action name or null. */

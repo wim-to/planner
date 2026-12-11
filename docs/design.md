@@ -122,7 +122,8 @@ Windows app and website (one React UI, `windows/src/`) follow Fluent 2:
   choice at the top of its side panel); the only other ones are Taken's "Nieuwe taak" and Tijd's
   "Timer starten", which open the same panel with that kind chosen (Wim, 2026-12-02). A drag on
   the empty grid opens the same panel for that time. Maken closes the form and a toast confirms it
-  ("Afspraak gemaakt", "Tijdslot gemaakt", "Taak gemaakt", "Tijdregistratie gemaakt"); a failure
+  ("Afspraak gemaakt", "Tijdslot gemaakt", "Taak gemaakt", "Tijdregistratie gemaakt"; "Afspraak gemaakt" with
+  Ongedaan maken, which deletes it again, guests told only when they were invited, 2026-12-10); a failure
   keeps the form open. Android shows the same words in its snackbar. The mini timer, which has no top bar, keeps "Nieuwe timer".
 - Pop-ups only for a yes / no / OK question and the shortcut list; every input (new item, stop
   form, Tonen, Zoeken, Settings and its Notion and ClickUp pickers) opens in a side panel.

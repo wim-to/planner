@@ -50,6 +50,7 @@
     <string name="view_schedule">Planning</string>
     <string name="schedule_nothing">Rien de prévu</string>
     <string name="all_day">Toute la journée</string>
+    <string name="add_time">Ajouter une heure</string>
     <string name="no_end">Pas de fin</string>
     <string name="no_time">Sans heure</string>
     <string name="day_empty">Rien de prévu</string>
@@ -210,6 +211,8 @@
     <string name="import_confirm_title">Remplacer les paramètres ?</string>
     <string name="import_confirm_body">Tous les paramètres actuels sont remplacés par ceux du fichier, sur tous vos appareils.</string>
     <string name="notice_timer_stopped">Minuteur arrêté</string>
+    <string name="notice_timer_already_running">Ce minuteur est déjà en cours</string>
+    <string name="notice_timer_switched">Minuteur changé</string>
     <string name="notice_unplanned">%1$s est de retour dans les tâches</string>
     <string name="notice_write_failed">L’enregistrement dans %1$s a échoué.</string>
     <string name="notice_write_offline">Vous êtes hors ligne. Rien n’a été modifié.</string>
@@ -510,6 +513,7 @@
     <string name="extra_none_available">Cette base de données n’a pas d’autres propriétés que Planner peut remplir.</string>
     <string name="extra_choose">Choisir…</string>
     <string name="extra_missing">Certains champs de ce projet ne peuvent pas être affichés : ils ont été renommés ou supprimés dans Notion, ou ils renvoient à une base de données non partagée avec Planner.</string>
+    <string name="extra_unavailable">Impossible de charger les champs de ce projet. Vérifiez votre connexion et réessayez.</string>
     <string name="extra_options_failed">Impossible de charger les choix de certains champs.</string>
     <string name="extra_required_before_stop">Remplissez les champs obligatoires (avec *) avant d’arrêter.</string>
     <!-- Time Tracker parity: Tijd screen, display formats, display switches, dynamic colour -->
@@ -760,4 +764,43 @@
     <string name="note_event_link">Événement dans Google Agenda</string>
     <string name="note_guests">Participants</string>
     <string name="note_none">Aucun compte rendu dans cette base</string>
+    <!-- An event's location opens in Google Maps; its own reminders (EventReminderRows.kt). -->
+    <string name="open_maps">Ouvrir dans Google Maps</string>
+    <string name="reminder_add">Ajouter un rappel</string>
+    <string name="reminder_remove">Supprimer le rappel</string>
+    <string name="reminder_none">Aucun rappel</string>
+    <string name="reminder_default_hint">Par défaut de l’agenda</string>
+    <string name="reminder_use_default">Utiliser la valeur par défaut</string>
+    <string name="reminder_at_start">Au début</string>
+    <string name="reminder_on_day">Le jour même à %1$s</string>
+    <plurals name="reminder_minutes">
+        <item quantity="one">%1$d minute avant</item>
+        <item quantity="many">%1$d minutes avant</item>
+        <item quantity="other">%1$d minutes avant</item>
+    </plurals>
+    <plurals name="reminder_hours">
+        <item quantity="one">%1$d heure avant</item>
+        <item quantity="many">%1$d heures avant</item>
+        <item quantity="other">%1$d heures avant</item>
+    </plurals>
+    <plurals name="reminder_days">
+        <item quantity="one">%1$d jour avant</item>
+        <item quantity="many">%1$d jours avant</item>
+        <item quantity="other">%1$d jours avant</item>
+    </plurals>
+    <plurals name="reminder_weeks">
+        <item quantity="one">%1$d semaine avant</item>
+        <item quantity="many">%1$d semaines avant</item>
+        <item quantity="other">%1$d semaines avant</item>
+    </plurals>
+    <plurals name="reminder_days_at">
+        <item quantity="one">%1$d jour avant à %2$s</item>
+        <item quantity="many">%1$d jours avant à %2$s</item>
+        <item quantity="other">%1$d jours avant à %2$s</item>
+    </plurals>
+    <plurals name="reminder_weeks_at">
+        <item quantity="one">%1$d semaine avant à %2$s</item>
+        <item quantity="many">%1$d semaines avant à %2$s</item>
+        <item quantity="other">%1$d semaines avant à %2$s</item>
+    </plurals>
 </resources>

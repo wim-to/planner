@@ -32,6 +32,13 @@ class UiRulesTest {
         assertTrue("$what (docs/ui-rules.md):\n" + found.joinToString("\n"), found.isEmpty())
 
     @Test
+    fun `callbacks are lambdas, not references to a local function`() {
+        // A Compose button handed `::save` kept the form as it was first drawn: an event saved with
+        // the start it had before the date and time were changed (an AI tester, 2026-12-10).
+        assertNone("A callback is a reference to a local function; use { save() }", hits(kt(listOf(ui)), Regex("""=\s*::[a-z]\w*\s*[,)]""")))
+    }
+
+    @Test
     fun `forms have no boxed text fields`() {
         // Title = PlainField as the heading; other text = PlainField in a FormRow or SheetRow.
         assertNone("A form uses an outlined or filled text field", hits(kt(forms), Regex("""\b(Outlined)?TextField\(""")))

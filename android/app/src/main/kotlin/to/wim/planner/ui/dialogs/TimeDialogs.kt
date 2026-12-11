@@ -365,6 +365,7 @@ fun TimeEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewModel
                     invalid = if (running) missing else emptyList(),
                     missing = i.missing,
                     optionsFailed = i.optionsFailed,
+                    failed = i.failed,
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 4.dp),
                 )
                 } }
@@ -641,7 +642,7 @@ fun NewTimerSheet(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> U
                     ExtraFieldInputs(listOf(d), extras, { name, v -> extras = extras + (name to v) }, Modifier.weight(1f), contentPadding = PaddingValues(0.dp))
                 }
             }
-            ExtraFieldInputs(emptyList(), extras, { _, _ -> }, missing = i.missing, optionsFailed = i.optionsFailed, contentPadding = PaddingValues(vertical = 4.dp))
+            ExtraFieldInputs(emptyList(), extras, { _, _ -> }, missing = i.missing, optionsFailed = i.optionsFailed, failed = i.failed, contentPadding = PaddingValues(vertical = 4.dp))
         }
     }
     if (pickingTask) {
@@ -709,10 +710,15 @@ fun TimerPromptDialog(prompt: TimerPrompt, vm: PlannerViewModel) {
         is TimerPrompt.NeedExtras -> {
             var values by rememberKept { mutableStateOf(ExtraFields.initialValues(prompt.defs, prompt.entry.extraValues)) }
             val still = ExtraFields.missingRequired(prompt.defs, values)
+            // As on Windows: an empty required field turns red only after a try to stop, not
+            // before the form was touched (AI testers, 2026-12-11).
+            var tried by rememberSaveable { mutableStateOf(false) }
             InputSheet(
                 title = stringResource(R.string.timer_fields_title),
                 onDismiss = vm::dismissPrompt,
-                primary = PanelAction(stringResource(R.string.timer_stop), enabled = still.isEmpty()) { vm.stopWithExtras(values.filterKeys { it in prompt.missing }) },
+                primary = PanelAction(stringResource(R.string.timer_stop)) {
+                    if (still.isEmpty()) vm.stopWithExtras(values.filterKeys { it in prompt.missing }) else tried = true
+                },
                 destructive = discardAction(prompt.entry, vm),
             ) {
                 Text(stringResource(R.string.extra_required_before_stop), style = MaterialTheme.typography.bodyMedium)
@@ -720,7 +726,7 @@ fun TimerPromptDialog(prompt: TimerPrompt, vm: PlannerViewModel) {
                     prompt.defs.filter { it.name in prompt.missing },
                     values,
                     { name, v -> values = values + (name to v) },
-                    invalid = still,
+                    invalid = if (tried) still else emptyList(),
                     contentPadding = PaddingValues(vertical = 4.dp),
                 )
             }

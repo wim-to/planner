@@ -20,8 +20,8 @@ sealed interface Notice {
     /** [undo] writes the old values back (null: guests were changed or a whole series was saved). */
     data class EventSaved(val undo: (suspend () -> Unit)? = null) : Notice
 
-    /** Made with "+": the form closes and this confirms it (spec: create forms close after Maken). */
-    data object EventCreated : Notice
+    /** Made with "+": the form closes and this confirms it (spec: create forms close after Maken); [undo] deletes it again. */
+    data class EventCreated(val undo: (suspend () -> Unit)? = null) : Notice
 
     data object SlotCreated : Notice
 
@@ -59,6 +59,12 @@ sealed interface Notice {
     data class EventsAdded(val count: Int) : Notice
 
     data object TimerStopped : Notice
+
+    /** "Timer wisselen": the running timer was stopped and the new one started. */
+    data object TimerSwitched : Notice
+
+    /** ▶ on the task whose timer already runs: nothing to switch. */
+    data object TimerAlreadyRunning : Notice
 
     /** A time entry (Notion or Toggl) was deleted, or a running timer discarded. */
     data object EntryDeleted : Notice

@@ -9,6 +9,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import to.wim.planner.data.api.ClickUpClient
 import to.wim.planner.data.api.EventDraft
@@ -61,7 +62,7 @@ class CreatedNoticeTest {
     fun `a new event confirms with created, quiet stays silent`() = runBlocking {
         val notices = mutableListOf<Notice>()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        val http = FakeHttp { _, _, _, _ -> HttpResponse(200, event) }
+        val http = FakeHttp { method, _, _, _ -> if (method == "DELETE") HttpResponse(204, "") else HttpResponse(200, event) }
         val store = MemoryTokenStore().apply { save(Service.GOOGLE, Accounts.MAIN, StoredAccount("g", "r", null)) }
         val accounts = Accounts(store, FakeAuthApi())
         val google = ServiceCaller(http, accounts, Service.GOOGLE)
@@ -83,7 +84,13 @@ class CreatedNoticeTest {
         assertNotNull(repo.createEvent("primary", draft))
         assertNotNull(repo.createEvent("primary", draft, quiet = true))
         assertNotNull(repo.createEvent("primary", draft, created = Notice.SlotCreated))
-        assertEquals(listOf<Notice>(Notice.EventCreated, Notice.SlotCreated), notices)
+        assertEquals(2, notices.size)
+        assertTrue(notices[0] is Notice.EventCreated)
+        assertEquals(Notice.SlotCreated, notices[1])
+        // Ongedaan maken deletes the new event again (spec 4.4: every save can be undone).
+        assertNotNull((notices[0] as Notice.EventCreated).undo)
+        (notices[0] as Notice.EventCreated).undo!!()
+        assertTrue(http.requests.any { it.startsWith("DELETE ") && "/events/e1" in it })
         scope.cancel()
     }
 }

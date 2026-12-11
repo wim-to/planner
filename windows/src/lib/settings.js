@@ -269,11 +269,21 @@ export function sourceFields(source, dateProps) {
 
 export const newId = () => Math.random().toString(36).slice(2, 10);
 
+/**
+ * The colour the next new project gets: the first of PROJECT_COLORS no project has yet, so a new
+ * project never looks like an existing one (AI testers, 2026-12-11); once all are taken, they
+ * come round again in turn (Android `SettingsCodec.nextProjectColor`).
+ */
+export function nextProjectColor(projects) {
+  const used = new Set(projects.map((p) => String(p.color || '').toUpperCase()));
+  return PROJECT_COLORS.find((c) => !used.has(c)) || PROJECT_COLORS[projects.length % PROJECT_COLORS.length];
+}
+
 export function newProject(settings, name) {
   return {
     id: newId(),
     name,
-    color: PROJECT_COLORS[settings.projects.length % PROJECT_COLORS.length],
+    color: nextProjectColor(settings.projects),
     hidden: false,
     sources: [],
     time: null,

@@ -22,6 +22,9 @@ import {
 } from "@fluentui/react-icons";
 import { useStore } from "../store/useStore.js";
 import { LocationInput } from "./LocationInput.jsx";
+import { ReminderField } from "./ReminderField.jsx";
+import { canRemind, defaultMinutes, ownMinutes, room, sameMinutes } from "../lib/eventReminders.js";
+import { placeUrl } from "../lib/maps.js";
 import {
     addMinutes,
     hm,
@@ -154,7 +157,7 @@ import {
     withDay,
     withStart,
 } from "../lib/planFields.js";
-import { createdToastKey, joinParts } from "../lib/uiHelpers.js";
+import { createdHasUndo, createdToastKey, joinParts } from "../lib/uiHelpers.js";
 import { startOnly } from "../lib/gtasktimes.js";
 
 // One empty list for selectors: a new [] on every call would make React render again and again.
@@ -595,6 +598,7 @@ function EventPanel({ calId, id, onClose }) {
                         declineMessage: ev.declineMessage || "",
                         place: ev.place || "home",
                         placeLabel: ev.placeLabel || "",
+                        reminders: ownMinutes(ev.reminders),
                     },
                     dirty.current,
                 ),
@@ -623,6 +627,8 @@ function EventPanel({ calId, id, onClose }) {
         (cal ? cal.writable : true) && (ev.organizerSelf || !ev.hasGuests);
     // The project and colour also on an invitation: they stay on your own copy (lib/eventStyle.js).
     const styleable = canStyle({ writable: cal ? cal.writable : true, isSlot });
+    // Its own reminders also on an invitation: they are yours alone in Google (lib/eventReminders.js).
+    const remindable = canRemind({ writable: cal ? cal.writable : true, isSlot, status });
     // An event moves only between calendars of its own Google account.
     const writable = calendars.filter(
         (c) =>
@@ -705,6 +711,8 @@ function EventPanel({ calId, id, onClose }) {
             changes.description = form.description;
         if (!isSlot && !status && form.location !== (ev.location || ""))
             changes.location = form.location.trim();
+        if (remindable && !sameMinutes(form.reminders, ownMinutes(ev.reminders)))
+            changes.reminders = form.reminders;
         if (
             !isSlot &&
             (form.projectId !== (ev.projectId || "") ||
@@ -844,7 +852,7 @@ function EventPanel({ calId, id, onClose }) {
                     )
                 }
             >
-                {(canEdit || styleable) && (
+                {(canEdit || styleable || remindable) && (
                     <button
                         type="button"
                         className="btn primary"
@@ -1010,12 +1018,27 @@ function EventPanel({ calId, id, onClose }) {
                 />
             )}
             {!isSlot && !canEdit && ev.location && (
-                <p className="row" style={{ margin: 0, gap: 8 }}>
+                <button
+                    type="button"
+                    className="btn subtle"
+                    style={{ alignSelf: "flex-start", gap: 8, textAlign: "start" }}
+                    title={t("event.openMaps")}
+                    onClick={() => platform.openExternal(placeUrl(ev.location))}
+                >
                     <span className="field-icon" aria-hidden="true">
                         {FIELD_ICON.location}
                     </span>
                     <span>{ev.location}</span>
-                </p>
+                </button>
+            )}
+            {remindable && (
+                <ReminderField
+                    value={form.reminders}
+                    defaults={defaultMinutes(cal)}
+                    allDay={form.allDay}
+                    max={room(ev.reminders)}
+                    onChange={(reminders) => edit({ reminders })}
+                />
             )}
             {!isSlot && canEdit && (
                 <Field icon={FIELD_ICON.description} label={t("event.description")}>
@@ -1666,7 +1689,6 @@ function TaskPanel({ taskKey, onClose }) {
                 <section
                     className="stack"
                     style={{ gap: 8 }}
-                    aria-label={t("task.when")}
                 >
                     {hasDeadline && deadlineTime && (
                         <DeadlineInputs
@@ -2654,6 +2676,8 @@ function TimeForm({
         if (!calId && firstCal) setCalId(firstCal);
     }, [calId, firstCal]);
     const [location, setLocation] = useState((prefill && prefill.location) || "");
+    // Its own reminders; null: the calendar's defaults (lib/eventReminders.js).
+    const [reminders, setReminders] = useState(null);
     const [description, setDescription] = useState(
         prefill ? prefill.description : "",
     );
@@ -2717,6 +2741,7 @@ function TimeForm({
             when !== firstWhen ||
             guests.length > 0 ||
             location !== ((prefill && prefill.location) || "") ||
+            reminders !== null ||
             description !== (prefill ? prefill.description : "") ||
             !!style.projectId ||
             !!style.color ||
@@ -2732,11 +2757,13 @@ function TimeForm({
     };
     const create = async () => {
         let made = null;
+        let invited = "none";
         if (kind === "event") {
             // With guests, ask first whether Google should email them an invitation.
             const sendUpdates =
                 guests.length && !status ? await askInvite(true) : "none";
             if (!sendUpdates) return;
+            invited = sendUpdates;
             made = await createEvent({
                 calId,
                 title:
@@ -2756,6 +2783,7 @@ function TimeForm({
                 sendUpdates,
                 status: status ? { type: status, ...statusValue } : undefined,
                 location: (!status && location.trim()) || undefined,
+                reminders: (!status && reminders) || undefined,
                 description: description.trim() || undefined,
                 recurrence,
                 style: {
@@ -2785,7 +2813,14 @@ function TimeForm({
         // Made: the form closes and a toast confirms it (as a new task does). A failure keeps the form open.
         if (!made) return;
         onClose();
-        toast(t(createdToastKey(kind)));
+        // Every save can be undone (spec 4.4): a new event's Ongedaan maken takes it away again.
+        if (createdHasUndo(kind))
+            useStore
+                .getState()
+                .pushUndo(t(createdToastKey(kind)), () =>
+                    useStore.getState().removeCreated(made, invited),
+                );
+        else toast(t(createdToastKey(kind)));
     };
     return (
         <PanelForm id="time-form" onSubmit={submit}>
@@ -2896,6 +2931,15 @@ function TimeForm({
             )}
             {kind === "event" && !status && (
                 <LocationInput value={location} onChange={setLocation} />
+            )}
+            {kind === "event" && !status && (
+                <ReminderField
+                    value={reminders}
+                    defaults={defaultMinutes(calendars.find((c) => c.id === calId))}
+                    allDay={when.allDay}
+                    max={room(null)}
+                    onChange={setReminders}
+                />
             )}
             {kind === "event" && (
                 <Field icon={FIELD_ICON.description} label={t("event.description")}>
@@ -3346,6 +3390,7 @@ export function Panel() {
             <StopPanel
                 entry={entry}
                 end={panel.end ? new Date(panel.end) : null}
+                then={panel.then}
                 onClose={close}
             />
         );

@@ -749,10 +749,11 @@ export function TimerForm({ onDone, task = null, projectId: askedProject = null,
 }
 
 /** Stop a timer that still needs a description, opdracht or required fields: a side panel, as every form. */
-export function StopPanel({ entry, end = null, onClose }) {
+export function StopPanel({ entry, end = null, then = null, onClose }) {
   const t = useT();
   const project = useStore((s) => s.settings.projects.find((p) => p.id === entry.projectId));
   const stopTimer = useStore((s) => s.stopTimer);
+  const startTimer = useStore((s) => s.startTimer);
   const deleteEntry = useStore((s) => s.deleteEntry);
   const [description, setDescription] = useState(entry.description);
   const [opdracht, setOpdracht] = useState(entry.opdrachtIds[0] || '');
@@ -775,7 +776,12 @@ export function StopPanel({ entry, end = null, onClose }) {
     e.preventDefault();
     setTried(true);
     if (!info || missing.length) return;
-    run(async () => (await stopTimer(entry, { description, opdrachtId: opdracht || null, end, extraValues: extra })) && onClose());
+    run(async () => {
+      if (!(await stopTimer(entry, { description, opdrachtId: opdracht || null, end, extraValues: extra }))) return;
+      onClose();
+      // "Timer wisselen?": the timer that was asked for starts now that this one is stopped.
+      if (then) await startTimer(then);
+    });
   };
   return (
     <SidePanel title={t('timer.stopTitle')} onClose={onClose} autoFocus>

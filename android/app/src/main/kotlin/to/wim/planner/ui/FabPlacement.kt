@@ -26,6 +26,12 @@ object FabPlacement {
         else -> base + BAR_MARGIN * 2 + BAR_HEIGHT + MARGIN
     }
 
+    /**
+     * How far (dp) a snackbar keeps above the bottom of the tab's screen: above "+" while it shows
+     * ([fabAbove]: "+"'s distance above that bottom), so its action is never under "+"; else 0.
+     */
+    fun snackbarLift(fabVisible: Boolean, fabAbove: Int): Int = if (fabVisible) fabAbove + FAB + BAR_MARGIN else 0
+
     /** "+"'s size and margin, and the timer bar's height and its margin above and below. */
     const val FAB = 56
     const val MARGIN = 16

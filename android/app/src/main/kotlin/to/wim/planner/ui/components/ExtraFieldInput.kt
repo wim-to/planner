@@ -50,6 +50,7 @@ fun ExtraFieldInputs(
     invalid: List<String> = emptyList(),
     missing: Int = 0,
     optionsFailed: Boolean = false,
+    failed: Boolean = false,
     onDone: (String) -> Unit = {},
     contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
 ) {
@@ -138,7 +139,9 @@ fun ExtraFieldInputs(
             // The error colour alone does not say it: a line under the field says so too (as on Windows).
             if (bad) ErrorText(stringResource(R.string.extra_required_error), Modifier.padding(contentPadding))
         }
-        if (missing > 0) ErrorText(stringResource(R.string.extra_missing), Modifier.padding(contentPadding))
+        // Notion could not be reached and no schema was read before: not the same as fields renamed in Notion.
+        if (failed) ErrorText(stringResource(R.string.extra_unavailable), Modifier.padding(contentPadding))
+        else if (missing > 0) ErrorText(stringResource(R.string.extra_missing), Modifier.padding(contentPadding))
         if (optionsFailed) ErrorText(stringResource(R.string.extra_options_failed), Modifier.padding(contentPadding))
     }
 }

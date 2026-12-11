@@ -2,6 +2,7 @@ package to.wim.planner.data.model
 
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -478,5 +479,16 @@ class TimeTrackingTest {
         assertEquals(loaded, out[0].task)
         assertNull(out[1].task)
         assertTrue(TimeTracking.linkedTasks(TimeEntry("e", "p", "", 0L), listOf(loaded)).isEmpty())
+    }
+
+    @Test
+    fun aTimerOfTheSameTaskIsNotSwitchedForItself() {
+        val run = TimeEntry("1", "p", "Offerte", 0L, null, running = true, taskIds = listOf("t1"))
+        assertTrue(TimeTracking.sameTimer(run, "p", "t1", null))
+        assertFalse(TimeTracking.sameTimer(run, "p", "t2", null))
+        assertFalse(TimeTracking.sameTimer(run, "q", "t1", null))
+        // Without a task, or from another start time, it is a new timer.
+        assertFalse(TimeTracking.sameTimer(run, "p", null, null))
+        assertFalse(TimeTracking.sameTimer(run, "p", "t1", 5L))
     }
 }

@@ -817,8 +817,8 @@ for scale in 1.0 2.0; do
   check_tap tasks-$scale Taken --last
   check_tap new-task-$scale "Nieuwe taak"
   check_tap planning-$scale "Planning:" --contains
-  # The start tab, still showing "Hele dag", gives the planning a time and opens the dial.
-  check_tap start-$scale "Hele dag"
+  # The start tab, "Tijd toevoegen" while there is none, gives the planning a time and opens the dial.
+  check_tap start-$scale "Tijd toevoegen"
   check_text all-day-action-$scale "Hele dag"
   dump
   if all=$($UI find "$OUT/ui.xml" "Hele dag") && cancel=$($UI find "$OUT/ui.xml" Annuleren --last); then

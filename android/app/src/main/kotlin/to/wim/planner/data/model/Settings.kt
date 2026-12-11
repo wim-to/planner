@@ -626,8 +626,14 @@ object SettingsCodec {
     /** The colour of a project without a valid one (Peacock). */
     const val DEFAULT_COLOR = "#039BE5"
 
-    /** The colour the next new project gets, after [count] existing ones. */
-    fun nextProjectColor(count: Int): String = PROJECT_COLORS[Math.floorMod(count, PROJECT_COLORS.size)]
+    /**
+     * The colour the next new project gets: the first of [PROJECT_COLORS] no project has yet
+     * ([used]: the existing projects' colours), so a new project never looks like an existing one
+     * (AI testers, 2026-12-11); once all are taken, they come round again in turn (web `nextProjectColor`).
+     */
+    fun nextProjectColor(used: List<String>): String =
+        PROJECT_COLORS.firstOrNull { c -> used.none { it.equals(c, ignoreCase = true) } }
+            ?: PROJECT_COLORS[Math.floorMod(used.size, PROJECT_COLORS.size)]
 }
 
 /**

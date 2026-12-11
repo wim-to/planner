@@ -190,6 +190,13 @@ object TimeTracking {
     fun taskMissing(cfg: TimeConfig?, taskId: String?): Boolean =
         cfg != null && cfg.taskRequired && cfg.taskRelation != null && taskId.isNullOrBlank()
 
+    /**
+     * ▶ on a task whose timer already runs ([running], same project and task, starting now): a
+     * switch would stop it only to start the same one again (web `sameTimer`).
+     */
+    fun sameTimer(running: TimeEntry, projectId: String, taskId: String?, start: Long?): Boolean =
+        start == null && !taskId.isNullOrBlank() && running.projectId == projectId && taskId in running.taskIds
+
     /** What keeps a timer from stopping until the user supplies it. */
     enum class StopBlocker { DESCRIPTION, OPDRACHT, EXTRA }
 

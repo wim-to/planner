@@ -76,8 +76,8 @@ class Cdp {
       }
     });
   }
-  static async page() {
-    for (let i = 0; i < 50; i++) {
+  static async page(tries = 50) {
+    for (let i = 0; i < tries; i++) {
       try {
         const list = await (await fetch(`http://127.0.0.1:${CDP_PORT}/json/list`)).json();
         const target = list.find((t) => t.type === 'page' && t.url.startsWith(`http://127.0.0.1:${PORT}`)) || list.find((t) => t.type === 'page');
@@ -216,6 +216,25 @@ async function act(cmd, args) {
       case 'reload':
         await cdp.send('Page.reload');
         break;
+      case 'choose': {
+        // A native dropdown (<select>) opens a list the browser draws itself, which a click can't
+        // reach in a headless browser: pick the option by its text, as a person picking it would.
+        const text = args.slice(2).join(' ');
+        const picked = await evaluate(cdp, `(() => {
+          const el = document.elementFromPoint(${n[0]}, ${n[1]});
+          const sel = el && el.closest('select');
+          if (!sel) return 'no dropdown at that point';
+          const opt = [...sel.options].find((o) => o.text.trim() === ${JSON.stringify(text)}.trim());
+          if (!opt) return 'no option ' + ${JSON.stringify(text)} + ' (options: ' + [...sel.options].map((o) => o.text).join(', ') + ')';
+          sel.focus();
+          Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(sel, opt.value);
+          sel.dispatchEvent(new Event('input', { bubbles: true }));
+          sel.dispatchEvent(new Event('change', { bubbles: true }));
+          return 'ok';
+        })()`);
+        if (picked !== 'ok') throw new Error(picked);
+        break;
+      }
       default:
         throw new Error(`Unknown command ${cmd}`);
     }
@@ -232,7 +251,8 @@ async function start(personaFile) {
     // Keep the server and Chrome running after this command returns.
     const child = spawn(process.execPath, [import.meta.filename, 'start', personaFile], { detached: true, stdio: 'ignore', env: { ...process.env, DESKTOP_CHILD: '1' } });
     child.unref();
-    const cdp = await Cdp.page();
+    // Chrome on a busy CI runner can take a while to open its first page (once >15 s, 2026-12-10).
+    const cdp = await Cdp.page(300);
     for (let i = 0; i < 60; i++) {
       const ready = await evaluate(cdp, 'document.readyState === "complete" && !!document.querySelector("#root > *")').catch(() => false);
       if (ready) break;
@@ -259,7 +279,7 @@ async function start(personaFile) {
   writeFileSync(STATE, JSON.stringify({ server: process.pid, chrome: chrome.pid }));
   chrome.on('exit', () => process.exit(0));
   // Set the viewport exactly (the window size includes nothing in headless mode, but be sure).
-  const cdp = await Cdp.page();
+  const cdp = await Cdp.page(300);
   await cdp.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: persona.scale || 1, mobile: false });
   if (persona.theme) await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: persona.theme === 'dark' ? 'dark' : 'light' }] });
   if (persona.timezone) await cdp.send('Emulation.setTimezoneOverride', { timezoneId: persona.timezone });

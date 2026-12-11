@@ -9,6 +9,7 @@ import to.wim.planner.data.model.Birthdays
 import to.wim.planner.data.model.CalEvent
 import to.wim.planner.data.model.CalendarInfo
 import to.wim.planner.data.model.Dates
+import to.wim.planner.data.model.EventReminders
 import to.wim.planner.data.model.EventStyle
 import to.wim.planner.data.model.Guest
 import to.wim.planner.data.model.Guests
@@ -45,6 +46,8 @@ data class EventDraft(
     /** Out of office, focus time or a working location ([StatusEvents]): its type; null for an event. */
     val statusType: String? = null,
     val status: StatusEvents.Settings = StatusEvents.Settings(),
+    /** The event's own reminders or the calendar's defaults ([EventReminders]); null leaves them as they are. */
+    val reminders: EventReminders.Choice? = null,
 )
 
 /** Google Calendar v3 (spec section 2). */
@@ -224,6 +227,8 @@ class GoogleCalendarClient(private val caller: ServiceCaller, private val base: 
             }
             if (!status) d.location?.takeIf { it != e.location }?.let { out["location"] = JsonPrimitive(it) }
             d.description?.takeIf { it != e.description }?.let { out["description"] = JsonPrimitive(it) }
+            // The popups only; the repository adds the e-mail reminders Google has ([EventReminders.others]).
+            d.reminders?.takeIf { !EventReminders.same(it.minutes, e.reminders) }?.let { out["reminders"] = EventReminders.body(it.minutes) }
             if (!status && d.free != e.free) out["transparency"] = JsonPrimitive(if (d.free) "transparent" else "opaque")
             if (status && d.statusType != null && d.status != StatusEvents.Settings(e.autoDecline, e.declineMessage, e.place ?: StatusEvents.HOME, e.placeLabel)) {
                 out.putAll(StatusEvents.props(e.eventType, d.status))
@@ -264,6 +269,7 @@ class GoogleCalendarClient(private val caller: ServiceCaller, private val base: 
             m.putAll(times(t.start, t.end, t.allDay, zone))
             d.description?.let { m["description"] = JsonPrimitive(it) }
             if (type == null) d.location?.let { m["location"] = JsonPrimitive(it) }
+            if (type == null) d.reminders?.minutes?.let { m["reminders"] = EventReminders.body(it) }
             m["transparency"] = JsonPrimitive(if (d.free) "transparent" else "opaque")
             if (type == null) d.guests?.takeIf { it.isNotEmpty() }?.let { m["attendees"] = Guests.merge(emptyList(), it) }
             d.colorId?.let { m["colorId"] = JsonPrimitive(it) }

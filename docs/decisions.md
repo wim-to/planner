@@ -1223,7 +1223,6 @@ _Replaced on 2026-12-09 by the Live Update without a foreground service (below).
 - **Planning scrolls on:** the list grows by four weeks near its end, up to two years ahead (Android)
   or 364 days (Windows/web), instead of paging by four weeks.
 
-
 ## 2026-12-03: Emulator tests with a debug-only demo mode (Android)
 
 The 1.3.1 and 1.3.2 swipe fixes passed every unit test and still failed on the phone; a real
@@ -1827,7 +1826,6 @@ the guests, on your own meetings too, since there is nothing for them to see; on
 invitation the scope question leaves out "Deze en volgende afspraken", which would create a new series of
 your own.
 
-
 ## 2026-12-06: An event's project and colour live on the Google event
 
 Wim: "Is het een idee dat we aan events een optie toevoegen om het toe te wijzen aan een project en
@@ -1842,7 +1840,6 @@ tell the project's colour from one picked by hand, in Planner or in Google Calen
 colour, then project, then calendar. Before this, Android put Planner's calendar colour above an
 event's own colour and Windows/web ignored the event's colour; both now follow Google Calendar
 (an event's own colour wins).
-
 
 ## 2026-12-06: Niet ingepland / Alle on Taken, Tijd's period toggles in its filter too
 
@@ -2027,14 +2024,12 @@ claude.ai, the Claude apps and Claude Code can read and plan his agenda, tasks a
 - No new network access: the tools call Google Calendar, Google Tasks, Notion and ClickUp, which
   the worker already reaches.
 
-
 ## 2026-12-08: the MCP page is "AI assistants", and ChatGPT may sign in
 
 Wim: the settings page is named for any AI assistant (Claude and ChatGPT as examples), not for
 Claude alone. So that this is true, the MCP sign-in also accepts ChatGPT's two return addresses
 (`chatgpt.com/connector_platform_oauth_redirect` and `chatgpt.com/connector/oauth/<id>`). Other web
 assistants still need their address added on purpose; every other address stays refused.
-
 
 ## 2026-12-08: an invitation's answer is confirmed, then sent and saved in one step
 
@@ -2046,7 +2041,6 @@ change on the screen (on an invitation only the project or colour, which never a
 guests) is saved with it. The phone closes the screen as after Opslaan; Windows and the website
 keep the panel open, as after Opslaan there. Opslaan is greyed out on an existing event while
 nothing differs from the event, in both apps, so an unchanged invitation never offers a save.
-
 
 ## 2026-12-08: the timer notification no longer redraws itself (Android, issue #217)
 
@@ -2257,7 +2251,6 @@ only after writing Notion. Now a linked task without a planning is not in the me
 planned back (the link stays until the task is planned elsewhere), and the phone drops the link
 first, as the PC and the website already did.
 
-
 ## 2026-12-10: AI testers in this repository, not encrypted
 
 Wim asked for the `mobile-agent-testers` skill (Claude Code agents that use the app like real users
@@ -2271,7 +2264,19 @@ there with npm for the run and is not a dependency of any app. The PC side neede
 stand-in for `window.plannerAPI` (`testers/desktop/demo-api.js`) that only the test harness loads,
 so the apps and their network rules are unchanged. Score target: 7/10 on average.
 
+## 2026-12-10: Clickable places and an event's own reminders
 
+Wim: "Maak locaties van events ook aanklikbaar (Google maps) en zorg dat je per event custom
+herinnering kan instellen die afwijkt van de standaard, zoals in Google agenda." A place opens as a
+Google Maps search link (`https://www.google.com/maps/search/?api=1&query=…`) in the browser or the
+Maps app, no map in Planner and no new network access (the apps only open a link; a place that is
+itself an `https://` link opens that link). On the watch a tap opens the watch's own maps app with a
+`geo:` link when it has one (a `<queries>` entry, no permission); without one the place stays plain
+text, as the watch never asks the phone to open things. The reminders are Google's own
+(`reminders.useDefault` / `overrides`), so they sync with Google Calendar; Planner edits only popup
+reminders and keeps e-mail ones. Presets only (as Google's quick choices), no free number field, to
+keep the form short on both platforms; a reminder set elsewhere with another number shows with its
+own name. Not on time slots (they remind through their tasks) nor on the watch (kept simple).
 ## 2026-12-11: Android screens pass lambdas, never references to their own functions
 
 Taking the planning off a Notion task in the task screen did nothing (issue #244, still there in

@@ -8,6 +8,14 @@
     <!-- The running timer as a Live Update on Wear OS 7 (status chip). No runtime prompt. -->
     <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
 
+    <!-- An appointment's place opens in Google Maps on the watch when it has it (ItemScreen). -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="geo" />
+        </intent>
+    </queries>
+
     <application
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"

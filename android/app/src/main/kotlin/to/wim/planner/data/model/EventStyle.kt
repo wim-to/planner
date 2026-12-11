@@ -76,10 +76,12 @@ object EventStyle {
     fun canSet(writable: Boolean, isSlot: Boolean, onDevice: Boolean = false): Boolean = writable && !isSlot && !onDevice
 
     /**
-     * Whether saving [draft] into [calendarId] only sets the project or colour of [e] (Windows/web:
-     * onlyStyle): nothing the guests see, so they are not told and an invitation can take it.
+     * Whether saving [draft] into [calendarId] only sets the project, colour or reminders of [e]
+     * (Windows/web: onlyStyle): nothing the guests see, so they are not told and an invitation can take it.
      */
-    fun onlyStyle(e: CalEvent, calendarId: String, draft: EventDraft, zone: ZoneId): Boolean =
-        draft.style != null && draft.guests == null && calendarId == e.calendarId &&
-            GoogleCalendarClient.changedFields(e, draft, zone).isEmpty()
+    fun onlyStyle(e: CalEvent, calendarId: String, draft: EventDraft, zone: ZoneId): Boolean {
+        if (draft.guests != null || calendarId != e.calendarId) return false
+        val fields = GoogleCalendarClient.changedFields(e, draft, zone)
+        return (draft.style != null || "reminders" in fields) && fields.keys.all { it == "reminders" }
+    }
 }

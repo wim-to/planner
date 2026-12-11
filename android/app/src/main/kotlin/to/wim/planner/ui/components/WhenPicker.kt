@@ -25,6 +25,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
+import androidx.compose.material3.TimePickerLayoutType
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -229,7 +230,7 @@ fun WhenPickerDialog(
                     Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    WhenPickerContent(f, part, parts, valid, noStart, rules.noEnd ?: stringResource(R.string.no_end), dateState, select = select, onChange = { f = it })
+                    WhenPickerContent(f, part, parts, valid, rules.noEnd ?: stringResource(R.string.no_end), dateState, select = select, onChange = { f = it })
                 }
                 WhenActions(
                     clear = clearAction,
@@ -276,20 +277,22 @@ private fun WhenPickerContent(
     part: WhenPart,
     parts: List<WhenPart>,
     valid: Boolean,
-    noStart: String,
     noEnd: String,
     dateState: DatePickerState,
     select: (WhenPart) -> Unit,
     onChange: (PlanFields) -> Unit,
 ) {
     if (parts.size > 1) {
+        // Without a start the tab invites one ("Tijd toevoegen"): "Hele dag" there read as a state,
+        // not as the way to pick an hour (AI testers, 2026-12-11). [noStart] stays the button that clears it.
+        val addTime = stringResource(R.string.add_time)
         ConnectedChoice(
             options = parts,
             selected = part,
             optionLabel = { p ->
                 when (p) {
                     WhenPart.DAY -> Format.dayMedium(f.day!!)
-                    WhenPart.START -> f.start?.let(Format::minuteLabel) ?: noStart
+                    WhenPart.START -> f.start?.let(Format::minuteLabel) ?: addTime
                     WhenPart.END -> f.end?.let { Format.minuteLabel(it % DAY_END) } ?: noEnd
                 }
             },
@@ -308,7 +311,8 @@ private fun WhenPickerContent(
                 val v = ts.hour * 60 + ts.minute
                 if (f.start != null && v != f.start) onChange(PlanForm.withStart(f, v))
             }
-            TimePicker(ts, Modifier.padding(top = 16.dp))
+            // Vertical also in landscape: the side-by-side layout is wider than this dialog (AI testers, 2026-12-11).
+            TimePicker(ts, Modifier.padding(top = 16.dp), layoutType = TimePickerLayoutType.Vertical)
         }
         WhenPart.END -> key(WhenPart.END) {
             val m = (f.end ?: DAY_END) % DAY_END
@@ -317,7 +321,7 @@ private fun WhenPickerContent(
                 val v = (ts.hour * 60 + ts.minute).let { if (it == 0) DAY_END else it }
                 if (f.end != null && v != f.end) onChange(f.copy(end = v))
             }
-            TimePicker(ts, Modifier.padding(top = 16.dp))
+            TimePicker(ts, Modifier.padding(top = 16.dp), layoutType = TimePickerLayoutType.Vertical)
         }
     }
 }

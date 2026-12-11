@@ -1006,6 +1006,11 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     /** Starts a timer, now or at [start] ("Starttijd"); asks "Timer wisselen?" when another one runs. */
     fun startTimer(projectId: String, description: String, task: Task?, start: Long? = null, extraValues: Map<String, String> = emptyMap(), opdrachtId: String? = null) {
         val run = running()
+        if (run != null && TimeTracking.sameTimer(run, projectId, task?.id, start)) {
+            // ▶ on the task whose timer runs: no "Timer wisselen?" that swaps it for itself.
+            viewModelScope.launch { _notices.emit(Notice.TimerAlreadyRunning) }
+            return
+        }
         if (run != null) {
             _prompt.value = TimerPrompt.Switch(run, projectId, description, task, start, extraValues, opdrachtId = opdrachtId)
             return
@@ -1036,31 +1041,35 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { restartNow(d) }
     }
 
-    private suspend fun restartNow(d: TimeTracking.Restart) {
+    /** True when the timer started. */
+    private suspend fun restartNow(d: TimeTracking.Restart): Boolean {
         val cfg = settings.value.project(d.projectId)?.time
         if (cfg?.descriptionRequired == true && d.description.isBlank()) {
             _notices.emit(Notice.DescriptionRequired)
-            return
+            return false
         }
         if (TimeTracking.taskMissing(cfg, d.taskId)) {
             _notices.emit(Notice.TaskRequired)
-            return
+            return false
         }
-        if (repo.startTimer(d.projectId, d.description, null, d.opdrachtId, null, d.extraValues, taskPageId = d.taskId) != null) device.set(KEY_LAST_PROJECT, d.projectId)
+        if (repo.startTimer(d.projectId, d.description, null, d.opdrachtId, null, d.extraValues, taskPageId = d.taskId) == null) return false
+        device.set(KEY_LAST_PROJECT, d.projectId)
+        return true
     }
 
     /** "Hier verder": this device follows [entry] when more than one timer runs. */
     fun continueHere(entry: TimeEntry) = repo.continueHere(entry)
 
-    private suspend fun startNow(projectId: String, description: String, task: Task?, start: Long? = null, extraValues: Map<String, String> = emptyMap(), opdrachtId: String? = null) {
+    /** True when the timer started. */
+    private suspend fun startNow(projectId: String, description: String, task: Task?, start: Long? = null, extraValues: Map<String, String> = emptyMap(), opdrachtId: String? = null): Boolean {
         val cfg = settings.value.project(projectId)?.time
         if (cfg?.descriptionRequired == true && description.isBlank()) {
             _notices.emit(Notice.DescriptionRequired)
-            return
+            return false
         }
         if (TimeTracking.taskMissing(cfg, task?.takeIf { it.kind == SourceKind.NOTION }?.id)) {
             _notices.emit(Notice.TaskRequired)
-            return
+            return false
         }
         val remembered = task?.let { device.get(KEY_OPDRACHT + it.id) }
         val opdracht = opdrachtId ?: if (cfg?.opdracht != null && task != null) {
@@ -1068,7 +1077,9 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         } else null
         // A timer started from a task (no form) still gets the fields' default values.
         val values = extraValues.ifEmpty { if (cfg?.extraProps?.any { it.defaultValue != null } == true) ExtraFields.initialValues(repo.extraDefs(projectId)) else emptyMap() }
-        if (repo.startTimer(projectId, description, task, opdracht, start, values) != null) device.set(KEY_LAST_PROJECT, projectId)
+        if (repo.startTimer(projectId, description, task, opdracht, start, values) == null) return false
+        device.set(KEY_LAST_PROJECT, projectId)
+        return true
     }
 
     /** The project of the last timer started on this device (device-only), for a new timer. */
@@ -1085,7 +1096,13 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     fun confirmSwitch() {
         val p = _prompt.value as? TimerPrompt.Switch ?: return
         _prompt.value = null
-        stopTimer(p.running) { viewModelScope.launch { if (p.restart != null) restartNow(p.restart) else startNow(p.projectId, p.description, p.task, p.start, p.extraValues, p.opdrachtId) } }
+        // The stop is quiet; one "Timer gewisseld" says both (or "Timer gestopt" when the new one did not start).
+        stopTimer(p.running) {
+            viewModelScope.launch {
+                val started = if (p.restart != null) restartNow(p.restart) else startNow(p.projectId, p.description, p.task, p.start, p.extraValues, p.opdrachtId)
+                _notices.emit(if (started) Notice.TimerSwitched else Notice.TimerStopped)
+            }
+        }
     }
 
     fun dismissPrompt() {
@@ -1128,7 +1145,8 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
             TimeTracking.StopBlocker.DESCRIPTION -> _prompt.value = TimerPrompt.NeedDescription(entry, then, end)
             TimeTracking.StopBlocker.OPDRACHT -> _prompt.value = TimerPrompt.PickOpdracht(entry, options, then, description, end)
             TimeTracking.StopBlocker.EXTRA -> _prompt.value = TimerPrompt.NeedExtras(entry, repo.extraInfo(entry.projectId).defs, missing, then, description, opdracht, end)
-            null -> if (repo.stopTimer(entry, opdracht, description, end, extras)) then?.invoke()
+            // A switch ([then]) says "Timer gewisseld" once the new timer runs, not "Timer gestopt" first.
+            null -> if (repo.stopTimer(entry, opdracht, description, end, extras, quiet = then != null)) then?.invoke()
         }
     }
 
