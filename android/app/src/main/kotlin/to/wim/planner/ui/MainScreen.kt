@@ -470,6 +470,8 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     val openEvent = { e: CalEvent -> eventTarget = EventTarget.Existing(e) }
     val openTask = { t: Task -> taskOpen = t }
     val openEntry = { e: TimeEntry -> entryOpen = e }
+    // A timer that started opens its own screen, also after a single tap on ▶ (Wim, 2026-12-11).
+    LaunchedEffect(Unit) { vm.started.collect { e -> taskOpen = null; entryOpen = e } }
     val play = { t: Task -> vm.startTimer(t.projectId, t.title, t) }
     // The days the task groups show one by one; in the month view the week of the chosen day (as on Windows and the web).
     // Timer in "+": Notion connected and a project with time tracking set up.

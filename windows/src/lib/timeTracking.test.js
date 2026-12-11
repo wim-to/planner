@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { deleteConfirmKeys, startAt, stopAt, detectTimeConfig, editProperties, timeFieldOptions, withStatus, entryFromPage, pickOpdracht, roundEntry, startProperties, stopBlocker, stopProperties, stoppedStatus, invoicingUsed, withoutInvoiced, taskMissing, sameTimer, totalsByDay, linkedTasks, entriesOfTask } from './timeTracking.js';
+import { deleteConfirmKeys, startAt, stopAt, detectTimeConfig, editProperties, timeFieldOptions, withStatus, entryFromPage, pickOpdracht, roundEntry, startProperties, stopBlocker, stopProperties, stoppedStatus, invoicingUsed, withoutInvoiced, taskMissing, sameTimer, totalsByDay, linkedTasks, entriesOfTask, startedPanel } from './timeTracking.js';
 
 process.env.TZ = 'Europe/Brussels';
 const at = (h, m) => new Date(2026, 10, 28, h, m);
@@ -388,4 +388,11 @@ test('a timer of the same task is not switched for itself', () => {
   assert.equal(sameTimer(run, 'p', null), false);
   assert.equal(sameTimer(run, 'p', 't1', new Date()), false);
   assert.equal(sameTimer(null, 'p', 't1'), false);
+});
+
+test('a started timer opens its own panel, also a Toggl timer; nothing started opens nothing', () => {
+  assert.deepEqual(startedPanel({ id: 'page-1' }), { type: 'time', id: 'page-1' });
+  assert.deepEqual(startedPanel({ id: 'toggl:0:42' }), { type: 'time', id: 'toggl:0:42' });
+  assert.equal(startedPanel(null), null);
+  assert.equal(startedPanel(undefined), null);
 });
