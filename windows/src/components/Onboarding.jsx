@@ -22,7 +22,7 @@ export function Onboarding({ step, onChange }) {
         {name === 'calendars' && <CalendarsStep />}
         {name === 'tasks' && <TasksStep />}
         {name === 'project' && <ProjectStep />}
-        <div className="row">
+        <div className="row ob-actions">
           <button type="button" className="btn subtle" onClick={() => onChange(skip())}>
             {t('onboarding.skip')}
           </button>
