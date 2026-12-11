@@ -81,8 +81,8 @@ export function createUndo({ ms = 6000, now = () => Date.now() } = {}) {
       const e = entry;
       if (!e || e.until <= now() || (id && e.id !== id)) return false;
       entry = null;
-      await e.revert();
-      return true;
+      // A revert that answers false failed (and said so itself).
+      return (await e.revert()) !== false;
     },
     clear() {
       entry = null;

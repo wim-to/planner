@@ -171,7 +171,7 @@
     <string name="timer_since">Gestart om %1$s</string>
     <string name="timer_stop_at">Einde</string>
     <string name="timer_switch_title">Timer wisselen?</string>
-    <string name="timer_switch_body">\"%1$s\" loopt. Stoppen en \"%2$s\" starten?</string>
+    <string name="timer_switch_body">“%1$s” loopt nog. Die timer stopt eerst.</string>
     <string name="timer_switch_confirm">Wisselen</string>
     <string name="timer_needs_opdracht">Kies een opdracht in de app om deze timer te stoppen.</string>
     <string name="timer_stop_failed">Stoppen lukte niet. Controleer de verbinding.</string>
@@ -211,6 +211,7 @@
     <string name="import_confirm_title">Instellingen vervangen?</string>
     <string name="import_confirm_body">Alle huidige instellingen worden vervangen door die uit het bestand, op al je toestellen.</string>
     <string name="notice_timer_stopped">Timer gestopt</string>
+    <string name="notice_undone">Ongedaan gemaakt</string>
     <string name="notice_timer_already_running">Deze timer loopt al</string>
     <string name="notice_timer_switched">Timer gewisseld</string>
     <string name="notice_unplanned">%1$s staat terug in Taken</string>

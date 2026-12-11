@@ -1183,7 +1183,8 @@ function TimeTracking({ project: p, onChanged }) {
     return (
       <>
         <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-          <button type="button" className="btn small" disabled={!notion} onClick={() => setPicker(true)}>
+          {/* A long label (Spanish) wraps inside the settings panel instead of running out of it. */}
+          <button type="button" className="btn small" style={{ whiteSpace: 'normal', textAlign: 'start', maxWidth: '100%' }} disabled={!notion} onClick={() => setPicker(true)}>
             <PlaceIcon place="notion" />
             {t('settings.chooseTimeDb')}
           </button>

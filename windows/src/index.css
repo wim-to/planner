@@ -1672,7 +1672,11 @@ body.dragging-task .block.takes-tasks.drop-target {
     flex: 1;
     font-weight: 600;
     font-size: 14px;
-    text-transform: capitalize;
+}
+/* Only the first letter: "capitalize" made "Diciembre De 2026" in Spanish (AI testers, 2026-12-11). */
+.mini-title::first-letter,
+.sched-month::first-letter {
+    text-transform: uppercase;
 }
 .mini-grid {
     display: grid;
@@ -1771,7 +1775,6 @@ body.dragging-task .block.takes-tasks.drop-target {
     font-weight: 600;
     color: var(--text-2);
     margin: 16px 0 8px 64px;
-    text-transform: capitalize;
 }
 .schedule > div:first-child .sched-month {
     margin-top: 4px;

@@ -196,6 +196,7 @@ export default {
   'undo.eventSaved': 'Event saved',
   'undo.taskSaved': 'Task saved',
   'undo.entrySaved': 'Time entry saved',
+  'undo.done': 'Undone',
   'undo.moved': 'Moved',
   'undo.deleted': 'Event deleted',
   'undo.planned': 'Planned',

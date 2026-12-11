@@ -72,3 +72,11 @@ test('search: the nearest of the same title first, upcoming before past', () => 
   const now = new Date(2026, 11, 10, 11, 30).getTime();
   assert.deepEqual(search('klant', { events }, 30, now).map((r) => r.item.id), ['now', 'soon', 'later', 'before', 'early']);
 });
+
+test('undo: a revert that answers false counts as not undone', async () => {
+  const undo = createUndo({ now: () => 0 });
+  const e = undo.push('x', async () => false);
+  assert.equal(await undo.undo(e.id), false);
+  const ok = undo.push('y', async () => true);
+  assert.equal(await undo.undo(ok.id), true);
+});

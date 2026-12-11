@@ -171,7 +171,7 @@
     <string name="timer_since">Avviato alle %1$s</string>
     <string name="timer_stop_at">Fine</string>
     <string name="timer_switch_title">Cambiare timer?</string>
-    <string name="timer_switch_body">\"%1$s\" è in corso. Fermarlo e avviare \"%2$s\"?</string>
+    <string name="timer_switch_body">«%1$s» è ancora in corso. Quel timer si ferma prima.</string>
     <string name="timer_switch_confirm">Cambia</string>
     <string name="timer_needs_opdracht">Scegli un incarico nell’app per fermare questo timer.</string>
     <string name="timer_stop_failed">Arresto non riuscito. Controlla la connessione.</string>
@@ -211,6 +211,7 @@
     <string name="import_confirm_title">Sostituire le impostazioni?</string>
     <string name="import_confirm_body">Tutte le impostazioni attuali vengono sostituite da quelle del file, su tutti i tuoi dispositivi.</string>
     <string name="notice_timer_stopped">Timer fermato</string>
+    <string name="notice_undone">Annullato</string>
     <string name="notice_timer_already_running">Questo timer è già in corso</string>
     <string name="notice_timer_switched">Timer cambiato</string>
     <string name="notice_unplanned">%1$s è di nuovo in Attività</string>

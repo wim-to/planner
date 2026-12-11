@@ -667,7 +667,7 @@ fun TimerPromptDialog(prompt: TimerPrompt, vm: PlannerViewModel) {
         is TimerPrompt.Switch -> AlertDialog(
             onDismissRequest = vm::dismissPrompt,
             title = { Text(stringResource(R.string.timer_switch_title)) },
-            text = { Text(stringResource(R.string.timer_switch_body, prompt.running.description.ifBlank { "…" }, prompt.description.ifBlank { "…" })) },
+            text = { Text(stringResource(R.string.timer_switch_body, prompt.running.description.ifBlank { "…" })) },
             confirmButton = { TextButton(onClick = vm::confirmSwitch) { Text(stringResource(R.string.timer_switch_confirm)) } },
             dismissButton = { TextButton(onClick = vm::dismissPrompt) { Text(stringResource(R.string.action_cancel)) } },
         )

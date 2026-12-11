@@ -171,7 +171,7 @@
     <string name="timer_since">Started at %1$s</string>
     <string name="timer_stop_at">End</string>
     <string name="timer_switch_title">Switch timer?</string>
-    <string name="timer_switch_body">\"%1$s\" is running. Stop it and start \"%2$s\"?</string>
+    <string name="timer_switch_body">“%1$s” is still running. That timer stops first.</string>
     <string name="timer_switch_confirm">Switch</string>
     <string name="timer_needs_opdracht">Choose an assignment in the app to stop this timer.</string>
     <string name="timer_stop_failed">Stopping did not work. Check the connection.</string>
@@ -211,6 +211,7 @@
     <string name="import_confirm_title">Replace settings?</string>
     <string name="import_confirm_body">All current settings are replaced by those in the file, on all your devices.</string>
     <string name="notice_timer_stopped">Timer stopped</string>
+    <string name="notice_undone">Undone</string>
     <string name="notice_timer_already_running">This timer is already running</string>
     <string name="notice_timer_switched">Timer switched</string>
     <string name="notice_unplanned">%1$s is back in Tasks</string>

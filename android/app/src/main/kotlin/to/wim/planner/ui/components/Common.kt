@@ -33,6 +33,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -1091,6 +1092,9 @@ fun CheckSwitch(checked: Boolean, enabled: Boolean = true) {
 @Composable
 private fun rowTitleStyle(tile: Color) = if (tile.isSpecified) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge
 
+/** The height of [MainSwitchRow] with one line of text. */
+private val MainSwitchHeight = 72.dp
+
 /**
  * The one switch a page is about (notifications for events), on a coloured pill of its own above
  * the rest: tapping anywhere on it toggles.
@@ -1104,9 +1108,12 @@ fun MainSwitchRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit, 
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
-            .clip(CircleShape)
+            // A pill at its normal height; taller with large text or a long subtitle, the corners
+            // stay that round instead of the whole row turning into an oval that cuts the text
+            // off (AI testers, 2026-12-11).
+            .clip(RoundedCornerShape(MainSwitchHeight / 2))
             .background(container)
-            .heightIn(min = 72.dp)
+            .heightIn(min = MainSwitchHeight)
             .toggleable(checked, role = Role.Switch, onValueChange = onChange)
             .padding(start = 28.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically,

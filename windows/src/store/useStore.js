@@ -1323,7 +1323,10 @@ export const useStore = create((set, get) => {
     async undo() {
       const e = get().undoEntry;
       set({ undoEntry: null });
-      if (e) await undo.undo(e.id);
+      if (!e) return;
+      if (!(await undo.undo(e.id))) return;
+      // Like every finished action, the undo itself is confirmed (AI testers, 2026-12-11; Android too).
+      toast(t('undo.done'));
     },
 
     // Notifications.

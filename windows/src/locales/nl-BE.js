@@ -196,6 +196,7 @@ export default {
   'undo.eventSaved': 'Afspraak bewaard',
   'undo.taskSaved': 'Taak bewaard',
   'undo.entrySaved': 'Tijdregistratie bewaard',
+  'undo.done': 'Ongedaan gemaakt',
   'undo.moved': 'Verplaatst',
   'undo.deleted': 'Afspraak verwijderd',
   'undo.planned': 'Ingepland',

@@ -171,7 +171,7 @@
     <string name="timer_since">Gestartet um %1$s</string>
     <string name="timer_stop_at">Ende</string>
     <string name="timer_switch_title">Timer wechseln?</string>
-    <string name="timer_switch_body">„%1$s“ läuft. Stoppen und „%2$s“ starten?</string>
+    <string name="timer_switch_body">„%1$s“ läuft noch. Dieser Timer wird zuerst gestoppt.</string>
     <string name="timer_switch_confirm">Wechseln</string>
     <string name="timer_needs_opdracht">Wähle in der App einen Auftrag, um diesen Timer zu stoppen.</string>
     <string name="timer_stop_failed">Stoppen hat nicht geklappt. Prüfe die Verbindung.</string>
@@ -211,6 +211,7 @@
     <string name="import_confirm_title">Einstellungen ersetzen?</string>
     <string name="import_confirm_body">Alle aktuellen Einstellungen werden auf allen deinen Geräten durch die aus der Datei ersetzt.</string>
     <string name="notice_timer_stopped">Timer gestoppt</string>
+    <string name="notice_undone">Rückgängig gemacht</string>
     <string name="notice_timer_already_running">Dieser Timer läuft schon</string>
     <string name="notice_timer_switched">Timer gewechselt</string>
     <string name="notice_unplanned">%1$s ist wieder in den Aufgaben</string>
