@@ -2271,3 +2271,13 @@ there with npm for the run and is not a dependency of any app. The PC side neede
 stand-in for `window.plannerAPI` (`testers/desktop/demo-api.js`) that only the test harness loads,
 so the apps and their network rules are unchanged. Score target: 7/10 on average.
 
+
+## 2026-12-11: Android screens pass lambdas, never references to their own functions
+
+Taking the planning off a Notion task in the task screen did nothing (issue #244, still there in
+v1.51.1): "Opslaan" ran the save of the moment the screen had loaded, when nothing was changed yet,
+so the dialog closed without writing and without a message. The cause was `onConfirm = ::save`. A
+Kotlin reference to a function inside a composable counts as equal to every earlier one, whatever
+values it holds, so Compose kept the first one. Screens now pass `{ save() }`, and
+`LocalFunctionReferenceRuleTest` fails on any new bare `::name` in `ui/`. The PC and the website were
+not affected (React reads the current state on every click).

@@ -336,7 +336,7 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
         dirty = dirty,
         saving = saving,
         onDismiss = onDismiss,
-        onConfirm = ::save,
+        onConfirm = { save() },
         // Every kind of task can be deleted (Wim, 2026-12-05), except a repeating Google task only Google's sync service shows; Notion keeps the page in its trash.
         onDelete = if (task.kind == SourceKind.GTASKS && task.gOnly) null else ({ confirmDelete = true }),
         // Ticking off, after "Taak voltooien?", for every source that can hold it (Wim, 2026-12-06).

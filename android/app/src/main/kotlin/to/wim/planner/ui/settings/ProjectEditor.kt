@@ -879,7 +879,7 @@ private fun ClickUpPicker(vm: PlannerViewModel, onPick: (CuNode, String) -> Unit
     ) {
         val list = nodes
         when {
-            failed -> LoadFailed(stringResource(R.string.load_failed), onRetry = ::load)
+            failed -> LoadFailed(stringResource(R.string.load_failed), onRetry = { load() })
             list == null -> Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             list.isEmpty() -> Text(stringResource(R.string.clickup_empty))
             else -> LazyColumn(Modifier.heightIn(max = 360.dp)) {
