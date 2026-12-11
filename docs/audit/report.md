@@ -79,3 +79,68 @@ Android unit tests and lint were not run here (CI runs them). Live Cloudflare be
 | Windows lint (changed files) | clean | clean |
 | Worker `npm test` | 107 pass | 107 pass |
 | Android tests and lint | green on main (CI) | CI on this pull request |
+
+# UX and audit run, 2026-12-11
+
+Delta audit (bugs, security, architecture) since the 2026-12-04 audit, a visual review of the PC
+app and website (Playwright, demo data, 390/820/1366 px, light and dark), and pictures of the
+phone, every home-screen widget, the launcher shortcuts and the watch from the emulator runs.
+Before/after pictures are in `docs/audit/ux-changes.md`.
+
+## Counts
+
+| Severity | Found | Fixed | Open or proposal |
+| --- | --- | --- | --- |
+| Critical | 0 in the apps (1 in a build tool) | 1 | 0 |
+| High | 1 | 1 | 0 |
+| Medium | 6 | 6 | 0 |
+| Low | 13 | 3 | 10 |
+
+## Fixed
+
+| Id | Title | Severity | Platforms |
+| --- | --- | --- | --- |
+| UX-1 | Nieuw's kind tabs squeezed to 2 px under the long form | High | PC, website |
+| UX-2 | Welcome card's sign-in button ran out of the card on a phone | Medium | website |
+| UX-3 | Running timer cut off in the top bar on a phone | Medium | website |
+| UX-5 | Taken/Tijd columns stayed 300 px and cut titles next to empty room | Medium | PC, website |
+| B1 | Starting a timer replaced a form with unsaved changes | Medium | PC, website |
+| B2 | Moving a time slot re-planned its completed tasks | Medium | PC, website (as Android) |
+| UX-6 | Website had no install or shortcuts; tray/jump list replaced unsaved forms without asking | Medium (parity) | website, PC |
+| UX-4 | "Vrije dag,Kerstmis": space after the comma dropped | Low | PC, website |
+| S4 | Meeting link opened whatever its scheme | Low | Android (as Windows) |
+| S5 | Build tools used cross-spawn 7.0.6 (Dependabot critical, Windows-only command injection) and tar 7.5.22 | Critical/High, dev only | build |
+| UX-7/8 | Widgets, launcher shortcuts and watch screens were never pictured | Low (coverage) | phone, watch |
+
+## Open (Low)
+
+- B3: a meeting link that is no longer valid still pulls its task back to the meeting (both apps).
+- B4: completing a task fails silently when its Notion database changed shape.
+- B5: a meeting note is left behind when linking it to the event fails.
+- B6: small parity differences in timer readiness and title sorting between the apps.
+- S1 (SUSPECTED): the ChatGPT/Claude connector shows no consent page of its own (proposal below).
+- S2: the Maps button opens any https location text.
+- S3: any app can clear Planner's notifications through MainActivity's cancel extra.
+- Wear MainActivity accepts `action=stop` from any app on the watch.
+- The Windows tray shows "Timer starten" without a time project; Android hides it.
+- The remaining Dependabot alerts (tar before 8, glob, minimatch) are in electron-builder's
+  build-time tooling only and need its next major; nothing in the apps or the server uses them.
+- Visual: overlapping events become narrow chips; on a phone at 200 % font the date dialog's
+  "Tijd toevoegen" tab is cut; settings overview subtexts list contents.
+
+## Proposals (not built)
+
+- S1: a consent page on the server before a connector gets access (changes the OAuth flow that
+  installed connectors use, so it needs a decision).
+- B3: drop a task's link to a meeting once the meeting is gone, on both apps at once.
+
+## Verified sound
+
+Windows security setup unchanged; `npm audit --omit=dev` 0 vulnerabilities; worker tests 163
+pass; no new network hosts, permissions or dependencies; watch screens (21 pictures) aligned with
+no crash.
+
+## Gate
+
+Baseline: Windows 741 tests, lint clean; worker 163. Final: Windows 746 tests, lint clean, UI
+builds; worker 163; Android unit tests and lint green in CI; Android script tests 36.
