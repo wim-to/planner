@@ -2286,3 +2286,15 @@ Kotlin reference to a function inside a composable counts as equal to every earl
 values it holds, so Compose kept the first one. Screens now pass `{ save() }`, and
 `LocalFunctionReferenceRuleTest` fails on any new bare `::name` in `ui/`. The PC and the website were
 not affected (React reads the current state on every click).
+
+## 2026-12-11: Holding a day in the month makes something; items don't move there
+
+Wim: "Month view on mobile: long press should not move items, it doesn't make sense in this view.
+Instead, long press on a day should create new event." Holding an item in the phone's month lifted
+it to drag to another day, which was easy to start by mistake on small chips and added little next
+to Dag, 3 dagen and Week. Now holding a day in the month (on an empty spot or on an item) starts a
+new item for that whole day, the same choice as a tap on the all-day row (Afspraak or Taak for the
+whole day). For parity the PC and the website do the same: holding the mouse button or a finger
+half a second on a day starts it (`lib/longPress.js`), and a task chip in Maand no longer drags.
+Kept: a task dragged from the task list can still be dropped on a day in the month, and a click or
+tap on a day still opens it.

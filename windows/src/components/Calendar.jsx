@@ -78,6 +78,7 @@ import { BlockMenu } from "./BlockMenu.jsx";
 import { hourLabel } from "../lib/format.js";
 import { defaultView } from "../lib/settings.js";
 import { linesThatFit, weekLayout } from "../lib/monthCells.js";
+import { createLongPress, weekColumn } from "../lib/longPress.js";
 import {
     bandPart,
     monthsThatFit,
@@ -644,7 +645,8 @@ function OverdueMark({ task, locale, time = false }) {
     );
 }
 
-function BlockChip({ block, past = false }) {
+/** `drag`: a task chip can be dragged to plan it elsewhere; not in the month (Wim, 2026-12-11). */
+function BlockChip({ block, past = false, drag = true }) {
     const colors = useColors();
     const openPanel = useStore((s) => s.openPanel);
     const t = useT();
@@ -673,7 +675,7 @@ function BlockChip({ block, past = false }) {
                 borderStyle: block.type === "task" ? "dashed" : "solid",
             }}
             onPointerDown={(e) =>
-                block.type === "task"
+                drag && block.type === "task"
                     ? startDrag(
                           e,
                           { type: "task", task: block.task },
@@ -687,7 +689,8 @@ function BlockChip({ block, past = false }) {
             }
             // A task opens on pointer release (the drag code); the keyboard and assistive technology click.
             onClick={(e) =>
-                (block.type !== "task" || isKeyboardClick(e)) && open()
+                (!drag || block.type !== "task" || isKeyboardClick(e)) &&
+                open()
             }
         >
             {location && placeIcon(block.event)}
@@ -1441,9 +1444,24 @@ const barTop = (line) => 28 + line * 22;
 /**
  * One week of the month: the day cells (drop targets; a click on a day or its number opens it) with the items
  * over them, an item on several days as one bar across them (weekLayout, as Google Calendar and
- * the Android app), and "+N meer" where not all fit.
+ * the Android app), and "+N meer" where not all fit. Holding a day (on an item too) starts a new
+ * item for that whole day, as the phone's month and the all-day row; items don't move in the
+ * month (Wim, 2026-12-11).
  */
 function MonthWeek({ week, fit, anchor, now, data, onOpenDay, t, locale }) {
+    const openPanel = useStore((s) => s.openPanel);
+    const row = useRef(null);
+    const held = useRef(false);
+    const pointer = useRef(null);
+    const press = useMemo(
+        () =>
+            createLongPress(({ x }) => {
+                const r = row.current?.getBoundingClientRect();
+                if (r) openAllDay(openPanel, week[weekColumn(x, r.left, r.width)]);
+            }),
+        [openPanel, week],
+    );
+    useEffect(() => () => press.cancel(), [press]);
     const days = useMemo(
         () => week.map((day) => dayBlocks({ day, ...data })),
         [week, data],
@@ -1461,7 +1479,29 @@ function MonthWeek({ week, fit, anchor, now, data, onOpenDay, t, locale }) {
         [items, fit],
     );
     return (
-        <div className="mweek">
+        <div
+            className="mweek"
+            ref={row}
+            onPointerDown={(e) => {
+                pointer.current = e.pointerType;
+                if (e.button === 0 && e.isPrimary) press.down(e.clientX, e.clientY);
+            }}
+            onPointerMove={(e) => press.move(e.clientX, e.clientY)}
+            onPointerUp={() => {
+                held.current = press.up();
+            }}
+            onPointerCancel={() => press.cancel()}
+            onPointerLeave={() => press.cancel()}
+            // The click that ends a hold opens nothing (the new item is already open); a long
+            // touch doesn't bring up the browser's menu.
+            onClickCapture={(e) => {
+                if (!held.current) return;
+                held.current = false;
+                e.preventDefault();
+                e.stopPropagation();
+            }}
+            onContextMenu={(e) => pointer.current === "touch" && e.preventDefault()}
+        >
             {week.map((d, i) => (
                 <MonthCell
                     key={ymd(d)}
@@ -1485,7 +1525,11 @@ function MonthWeek({ week, fit, anchor, now, data, onOpenDay, t, locale }) {
                     }}
                 >
                     {/* A past event fades as in the other views (issue #229); an open task never does. */}
-                    <BlockChip block={bar.item} past={blockPast(bar.item, now)} />
+                    <BlockChip
+                        block={bar.item}
+                        past={blockPast(bar.item, now)}
+                        drag={false}
+                    />
                 </div>
             ))}
             {layout.hidden.map((n, col) =>

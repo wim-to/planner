@@ -190,6 +190,7 @@ All tests are unit tests. Windows and website: 385 tests across 47 files (`src/`
 | File | Covers |
 |---|---|
 | `src/i18n.test.js` | every language (nl, en, fr, de, es, it) has exactly the same keys and placeholders; no em dashes or empty strings; every key the code uses exists; placeholders and the Dutch fallback |
+| `src/lib/longPress.test.js` | Holding a day in the month: still for half a second runs once and the release is no click, a quick release is a click, moving more than 8 px or a cancel stops it, the day column under the pointer |
 | `src/lib/dates.test.js` | Local-time ISO with offset, date-only days, week and month ranges with any weekday as the first day (0 = Sunday to 6 = Saturday), the period title |
 | `src/lib/allDayZone.test.js` | Travelling: an all-day event loaded in Brussels keeps its dates in New York and Tokyo (the same as loading it there), there and back again, timed events keep their moment, nothing moves in the same zone or from an unknown one, a day on the night the clocks change (same cases as Android's `AllDayZoneTest`) |
 | `src/lib/loadedSpan.test.js` | The weeks kept loaded next to a new load (joined, cut at 120 days, never an old running timer) and when the next weeks load ahead; the load guard: an older load never overwrites a newer one or a change made here meanwhile |

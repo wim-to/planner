@@ -598,7 +598,12 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                     RefreshBox(isRefreshing = refreshShown && !state.initial, onRefresh = vm::pullToRefresh, modifier = Modifier.weight(1f)) {
                         when (view.view) {
                             CalView.MONTH -> PeriodSwipe(enabled = !drag.dragging, onStep = vm::step, modifier = Modifier.fillMaxSize()) {
-                                MonthView(days, view.anchor, model, drag, onOpenDay = vm::openDay, modifier = Modifier.fillMaxSize())
+                                MonthView(
+                                    days, view.anchor, model, drag, onOpenDay = vm::openDay,
+                                    // Holding a day starts a new item for that whole day, as the all-day row (Wim, 2026-12-11).
+                                    onCreateDay = { day -> newAt = Dates.startOfDay(day, zone); newEnd = Dates.startOfDay(day.plusDays(1), zone); newAllDay = true },
+                                    modifier = Modifier.fillMaxSize(),
+                                )
                             }
                             // Planning scrolls on and on downwards, as Google Calendar's schedule: no sideways steps.
                             CalView.SCHEDULE -> ScheduleView(
