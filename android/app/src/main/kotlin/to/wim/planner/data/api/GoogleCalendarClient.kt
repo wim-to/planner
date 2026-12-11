@@ -14,6 +14,7 @@ import to.wim.planner.data.model.EventStyle
 import to.wim.planner.data.model.Guest
 import to.wim.planner.data.model.Guests
 import to.wim.planner.data.model.MeetingNotes
+import to.wim.planner.data.model.QuickActions
 import to.wim.planner.data.model.SettingsCodec
 import to.wim.planner.data.model.StatusEvents
 import to.wim.planner.data.model.a
@@ -378,9 +379,12 @@ class GoogleCalendarClient(private val caller: ServiceCaller, private val base: 
                 recurring = o.s("recurringEventId") != null,
                 reminders = o.o("reminders")?.let { r -> if (r.b("useDefault") != false) null else popupMinutes(r.a("overrides")) },
                 recurringEventId = o.s("recurringEventId"),
-                joinUrl = o.s("hangoutLink") ?: o.o("conferenceData").a("entryPoints").firstNotNullOfOrNull { ep ->
-                    (ep as? JsonObject)?.takeIf { it.s("entryPointType") == "video" }?.s("uri")
-                },
+                joinUrl = QuickActions.joinUrl(
+                    o.s("hangoutLink"),
+                    o.o("conferenceData").a("entryPoints").mapNotNull { ep ->
+                        (ep as? JsonObject)?.takeIf { it.s("entryPointType") == "video" }?.s("uri")
+                    },
+                ),
                 uid = o.s("iCalUID"),
                 projectId = o.o("extendedProperties").o("private").s(EventStyle.PROJECT)?.takeIf { it.isNotEmpty() },
                 autoColor = o.o("extendedProperties").o("private").s(EventStyle.AUTO_COLOR)?.takeIf { it.isNotEmpty() },

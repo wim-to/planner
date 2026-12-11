@@ -55,6 +55,13 @@ object QuickActions {
      * a location that is itself a web address (a video call link) opens that address; null when
      * empty (Wim, 2026-12-10). Windows/web: lib/maps.js placeUrl.
      */
+    /**
+     * The meeting link of an event: Google Meet's link, or the first video entry point that is an
+     * https address (Windows: commands.js joinLink). Anything else is never opened.
+     */
+    fun joinUrl(hangoutLink: String?, videoUris: List<String?>): String? =
+        hangoutLink ?: videoUris.firstOrNull { it != null && it.startsWith("https://") }
+
     fun placeUrl(location: String?): String? {
         val text = location?.trim().orEmpty()
         if (text.isEmpty()) return null

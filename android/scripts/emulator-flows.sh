@@ -905,6 +905,52 @@ FLOW=empty
 demo_start "anchor=$ANCHOR\nview=week\ntheme=light\nlang=nl\ndata=empty\n"
 check_pref opens view week
 
+# ------------------------------------------------------------------ every widget and the launcher shortcuts
+# A picture of each of the eight widgets on the home screen, in light and dark, and the launcher's
+# shortcuts as Android lists them (Wim, 2026-12-11: "don't forget widgets ... launcher shortcuts").
+# Only pictures and what Android reports; the widget flow above checks what a widget keeps.
+FLOW=gallery
+demo_start "anchor=$ANCHOR\nview=week\ntheme=light\nlang=nl\n"
+adb shell input keyevent KEYCODE_HOME
+sleep 1
+for w in planning overview tasks now week time month; do
+  adb shell am start -n $PKG/to.wim.planner.demo.PinWidgetActivity --es widget $w > /dev/null
+  sleep 3
+  tap "Add to home screen" || tap "Add automatically" || tap "Add" || log "no confirmation to tap for $w"
+  sleep 3
+  # The widget's own settings open first on some launchers: keep what they suggest.
+  tap "Klaar" > /dev/null 2>&1 || true
+  sleep 2
+  adb shell input keyevent KEYCODE_HOME
+  sleep 1
+done
+# gallery_pages THEME: a picture of the home screen's first four pages.
+gallery_pages() {
+  adb shell input keyevent KEYCODE_HOME
+  sleep 2
+  for page in 1 2 3 4; do
+    shot "$FLOW-$1-page-$page"
+    adb shell input swipe 950 1300 150 1300 250
+    sleep 2
+  done
+  for page in 1 2 3 4; do adb shell input swipe 150 1300 950 1300 250; sleep 1; done
+}
+sleep 5
+gallery_pages light
+adb shell cmd uimode night yes > /dev/null
+sleep 8
+gallery_pages dark
+adb shell cmd uimode night no > /dev/null
+sleep 3
+count=$(adb shell dumpsys appwidget | grep -c "provider=ComponentInfo{$PKG/")
+result OK widgets "widgets on the home screen: $count (pictures: gallery-light-page-*, gallery-dark-page-*)"
+adb shell dumpsys shortcut > "$OUT/shortcuts.txt" 2> /dev/null
+if grep -A400 "Package: $PKG" "$OUT/shortcuts.txt" | grep -q "Shortcut: "; then
+  result OK shortcuts "the launcher shortcuts are listed in shortcuts.txt"
+else
+  result FAIL shortcuts "Android lists no launcher shortcuts for Planner (shortcuts.txt)"
+fi
+
 # ------------------------------------------------------------------ crashes
 FLOW=health
 dump
