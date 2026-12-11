@@ -351,12 +351,14 @@ check_tap unplan-open "Backup controleren"
 check_text unplan-planned "15:00"
 check_tap unplan-picker "15:00–16:00" --contains
 check_tap unplan-clear Verwijderen
-check_text unplan-cleared "Niet ingepland"
+check_text unplan-cleared "Planning: Niet ingepland"
 check_tap unplan-save Opslaan
 check_text unplan-toast "staat terug in Taken"
 sleep 3
+adb shell input swipe 540 1700 540 700 400; sleep 1.5
 check_tap unplan-reopen "Backup controleren"
-check_text unplan-stays "Niet ingepland"
+# The row itself: Taken's own "Niet ingepland" filter is on screen too.
+check_text unplan-stays "Planning: Niet ingepland"
 back
 check_tap time Tijd --last
 check_text time-running "Offerte uitwerken"
