@@ -448,7 +448,7 @@ private fun CalendarPage(snapshot: WatchSnapshot?, notifications: NotificationsP
 
 /**
  * The day line under a day's heading (Wim, 2026-12-09; 2026-12-10): one entry as its icon and name,
- * several as icons only ([WatchView.labelLine]: at most four places, "+n" in the last), each in its
+ * several as icons only ([WatchView.labelLine]: at most four, then a small dot for the rest), each in its
  * calendar's colour. Quiet supporting text, centred like the heading; nothing to tap (the phone has
  * the rest).
  */
@@ -472,7 +472,8 @@ private fun DayLabelLine(shown: List<WatchItem>, more: Int) {
             Text(name, style = MaterialTheme.typography.labelSmall, color = text, maxLines = 1, overflow = TextOverflow.Ellipsis)
         } else {
             shown.forEach { icon(it) }
-            if (more > 0) Text("+$more", style = MaterialTheme.typography.labelSmall, color = text, maxLines = 1)
+            // The dot: there are more than fit (Wim, 2026-12-12, instead of "+n").
+            if (more > 0) Box(Modifier.size(4.dp).background(text, CircleShape))
         }
     }
 }

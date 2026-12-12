@@ -510,8 +510,8 @@ function labelIcon(group, calColor, settings) {
  * instead of rows in the all-day row. One group per entry of Settings' Compact list, in its order
  * (lib/dayLabels.js). A name opens its event. Where the place is too narrow for names (a narrow
  * week column or month cell) only the icons show; the icon then opens the day, or the event when
- * it is the only one. With `max`, at most that many places: the last becomes "+n" when there are
- * more, which opens the day.
+ * it is the only one. With `max`, at most that many icons; when some don't fit, a small dot after
+ * them says so and opens the day (Wim, 2026-12-12, instead of "+n").
  */
 export function DayLine({ labels, onOpenDay, past = false, max = Infinity, className = "" }) {
     const t = useT();
@@ -519,7 +519,7 @@ export function DayLine({ labels, onOpenDay, past = false, max = Infinity, class
     const calColor = useStore((s) => s.calColor);
     const settings = useStore((s) => s.settings);
     // Where only icons show, the line never wraps (as on Android): as many as fit its width, then
-    // "+n". Its width and gap come from the page, so every place (week head, month cell) is covered.
+    // the dot. Its width and gap come from the page, so every place (week head, month cell) is covered.
     const lineRef = useRef(null);
     const [room, setRoom] = useState(null);
     const count = labels ? labels.length : 0;
@@ -545,7 +545,7 @@ export function DayLine({ labels, onOpenDay, past = false, max = Infinity, class
         openPanel({ type: "event", calId: ev.calId, id: ev.id });
     const groups = labelGroups(labels, entryRank(settings));
     const { shown, rest } = room
-        ? iconSlots(room.width, groups.length, max, { icon: 14, gap: room.gap, more: 16 })
+        ? iconSlots(room.width, groups.length, max, { icon: 14, gap: room.gap })
         : iconsShown(groups.length, max);
     return (
         <div ref={lineRef} className={`day-line ${past ? "past" : ""} ${className}`}>
@@ -587,13 +587,14 @@ export function DayLine({ labels, onOpenDay, past = false, max = Infinity, class
                 <button
                     type="button"
                     className="dl-more"
+                    aria-label={t("cal.more", { n: rest })}
                     title={groups
                         .slice(shown)
                         .flatMap((g) => g.items.map((l) => eventTitle(l.event, t)))
                         .join(", ")}
                     onClick={() => onOpenDay && onOpenDay()}
                 >
-                    +{rest}
+                    <span className="dl-dot" aria-hidden="true" />
                 </button>
             )}
         </div>

@@ -2399,3 +2399,13 @@ gone, because the user's order now decides and the read-only and free/busy marks
 The phone drags rows by their handle (as a slot's tasks); the PC and website keep up/down buttons,
 which also work with the keyboard and a screen reader.
 
+## 2026-12-12: A dot instead of "+n" when compact icons don't fit
+
+Wim found hidden compact icons invisible in practice, mostly in the phone's month, which had no
+room for "+n" and silently showed the first two. Where icons show without names (phone and PC
+week and month, the website, widgets, the watch), every place now fills its slots with icons and
+puts a 4dp dot after them when there are more. The dot is far narrower than "+n", so often one
+more icon fits, and it keeps numbers away from icons as chosen on 2026-12-09. Where even the dot
+doesn't fit after the icons, the last icon makes room for it, so the phone month shows one icon and
+the dot. Mockups in the project files (compact-overflow/); Wim chose this over a badge on the last
+icon.

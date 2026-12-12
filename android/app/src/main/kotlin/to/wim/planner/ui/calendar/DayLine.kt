@@ -1,13 +1,17 @@
 package to.wim.planner.ui.calendar
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Flag
@@ -16,6 +20,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -29,6 +34,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import to.wim.planner.data.model.CalEvent
+import to.wim.planner.R
 import to.wim.planner.data.model.DayLabels
 import to.wim.planner.watch.CompactIcons
 
@@ -56,8 +62,8 @@ fun lineGroups(labels: List<LineLabel>, rank: (String) -> Int): List<DayLabels.G
  * Supporting text, not chips (Material: chips are actions). Each name opens its own event; where
  * only icons show, an icon opens its event, or the day when its entry holds several. [past] for a
  * day before today: the icons fade. [iconsOnly] for narrow places (centred unless [center] is
- * false): one icon per entry, at most [max] with "+n" in the last place ([DayLabels.iconsShown];
- * no "+n" where [more] is false). Windows: DayLine in Calendar.jsx.
+ * false): one icon per entry, at most [max], and a small dot after them when some don't fit (Wim,
+ * 2026-12-12; [DayLabels.iconsShown], [iconSlots]). Windows: DayLine in Calendar.jsx.
  */
 @Composable
 fun DayLine(
@@ -65,7 +71,6 @@ fun DayLine(
     iconsOnly: Boolean,
     rank: (String) -> Int,
     max: Int = 3,
-    more: Boolean = true,
     center: Boolean = true,
     past: Boolean = false,
     onOpenEvent: (CalEvent) -> Unit,
@@ -113,18 +118,23 @@ fun DayLine(
     }
     if (iconsOnly) {
         // One line, never wrapped (Wim, 2026-12-09: a wrapped line pushed the month's day numbers
-        // down): at most [max] places, the rest as "+n", and always at least one icon.
+        // down): at most [max] icons, a dot when some don't fit, and always at least one icon.
         BoxWithConstraints(modifier.clipToBounds()) {
-            val (fit, rest) = iconSlots(maxWidth, groups.size, max, more)
+            val (fit, rest) = iconSlots(maxWidth, groups.size, max)
             val h = if (center) Arrangement.spacedBy(GAP, Alignment.CenterHorizontally) else Arrangement.spacedBy(GAP)
             Row(Modifier.fillMaxWidth().heightIn(min = 20.dp), horizontalArrangement = h, verticalAlignment = Alignment.CenterVertically) {
                 groups.take(fit).forEach { g -> group(g, Modifier) }
                 if (rest > 0) {
-                    Text(
-                        "+$rest",
-                        Modifier.clickable(role = Role.Button, onClick = onOpenDay),
-                        style = MaterialTheme.typography.labelSmall, color = text, maxLines = 1, softWrap = false,
-                    )
+                    // The dot: there are more than fit (Wim, 2026-12-12, instead of "+n"). Opens the day.
+                    val more = pluralStringResource(R.plurals.month_more, rest, rest)
+                    Box(
+                        Modifier.heightIn(min = 20.dp)
+                            .clickable(role = Role.Button, onClick = onOpenDay)
+                            .semantics { contentDescription = more },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(Modifier.size(DOT).background(pastIcon(text, past), CircleShape))
+                    }
                 }
             }
         }
@@ -145,30 +155,30 @@ internal const val PAST_ICON = 0.5f
 private val ICON = 14.dp
 private val GAP = 4.dp
 
-/** Room for the "+n" after the icons. */
-private val MORE = 14.dp
+/** The dot after the icons when some don't fit. Windows: MORE_DOT and .dl-dot. */
+internal val DOT = 4.dp
 
 /**
- * How many of a day's [n] icons fit in [width] on one line, and whether "+n" for the rest fits
- * after them. At least one icon, so a day with something always shows it; where not even that and
- * "+n" fit (a narrow month cell), only the first icon.
+ * How many of a day's [n] icons fit in [width] on one line with the dot after them when some don't
+ * fit. At least one icon, so a day with something always shows it, and the dot whenever one is
+ * hidden: the last icon makes room for it (a phone's month cell: 1 icon and the dot).
  */
 internal fun iconsThatFit(width: Dp, n: Int): Pair<Int, Boolean> {
     if (n == 0) return 0 to false
     if (ICON * n + GAP * (n - 1) <= width) return n to false
-    var k = 0
-    while (k < n - 1 && ICON * (k + 1) + GAP * k + GAP + MORE <= width) k++
-    return if (k == 0) 1 to false else k to true
+    var k = 1
+    while (k < n - 1 && ICON * (k + 1) + GAP * (k + 1) + DOT <= width) k++
+    return k to true
 }
 
 /**
- * How many of a day's [n] icons show in [width] with at most [max] places, and the "+n" count:
- * [DayLabels.iconsShown], or where even that is too wide for the column, [iconsThatFit].
+ * How many of a day's [n] icons show in [width] with at most [max] places, and how many hide behind
+ * the dot: [DayLabels.iconsShown], or where even that is too wide for the column, [iconsThatFit].
  */
-internal fun iconSlots(width: Dp, n: Int, max: Int, more: Boolean = true): Pair<Int, Int> {
-    val (shown, rest) = DayLabels.iconsShown(n, max, more)
-    val need = ICON * shown + GAP * (shown - 1).coerceAtLeast(0) + if (rest > 0) GAP + MORE else 0.dp
+internal fun iconSlots(width: Dp, n: Int, max: Int): Pair<Int, Int> {
+    val (shown, rest) = DayLabels.iconsShown(n, max)
+    val need = ICON * shown + GAP * (shown - 1).coerceAtLeast(0) + if (rest > 0) GAP + DOT else 0.dp
     if (need <= width) return shown to rest
-    val (fit, plus) = iconsThatFit(width, n.coerceAtMost(max))
-    return fit to if (plus && more) n - fit else 0
+    val (fit, _) = iconsThatFit(width, n)
+    return fit to n - fit
 }

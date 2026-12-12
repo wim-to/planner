@@ -69,9 +69,9 @@ test('groups: one per entry of the Compact list, in its order; nothing merges ac
 test('icons: all when they fit, else the first and +n in the last place; none of +n where it does not fit', () => {
   assert.deepEqual(iconsShown(3, 5), { shown: 3, rest: 0 });
   assert.deepEqual(iconsShown(5, 5), { shown: 5, rest: 0 });
-  assert.deepEqual(iconsShown(6, 5), { shown: 4, rest: 2 });
-  assert.deepEqual(iconsShown(4, 2), { shown: 1, rest: 3 });
-  assert.deepEqual(iconsShown(4, 2, false), { shown: 2, rest: 0 });
+  // More than the places: all places hold icons, the rest hides behind the dot (Wim, 2026-12-12).
+  assert.deepEqual(iconsShown(6, 5), { shown: 5, rest: 1 });
+  assert.deepEqual(iconsShown(4, 2), { shown: 2, rest: 2 });
   assert.deepEqual(iconsShown(3, Infinity), { shown: 3, rest: 0 });
 });
 
@@ -157,16 +157,21 @@ test('event types: only for a Workspace-looking calendar, or once such an event 
   assert.deepEqual(compactEntries({}, cals, () => true, seen).map((e) => e.key), ['x@gmail.com::away', 'x@gmail.com::location']);
 });
 
-test('iconSlots: the icons-only line never wraps, as on Android', () => {
-  // Room for all: all of them, up to max with "+n" in the last place.
+test('iconSlots: the icons-only line never wraps, as on Android, and shows a dot when icons are hidden', () => {
+  // Room for all: all of them, up to max, the rest behind the dot.
   assert.deepEqual(iconSlots(200, 3, 5), { shown: 3, rest: 0 });
-  assert.deepEqual(iconSlots(200, 7, 5), { shown: 4, rest: 3 });
-  // 14 px icons, 4 px gaps, 16 px "+n": 50 px holds 2 icons and "+n" (14+4+14+4+16 = 52 > 50), so 1 icon and "+n".
-  assert.deepEqual(iconSlots(50, 4, 5), { shown: 1, rest: 3 });
-  assert.deepEqual(iconSlots(52, 4, 5), { shown: 2, rest: 2 });
-  // Exactly room for all three without "+n".
+  assert.deepEqual(iconSlots(200, 7, 5), { shown: 5, rest: 2 });
+  // 14 px icons, 4 px gaps, 4 px dot. A phone's month cell (33 px): 2 icons fit (32), 2 icons and the
+  // dot don't (40), so 1 icon and the dot.
+  assert.deepEqual(iconSlots(33, 2, 2), { shown: 2, rest: 0 });
+  assert.deepEqual(iconSlots(33, 5, 2), { shown: 1, rest: 4 });
+  // A phone's narrow week column (45 px, 3 places): 2 icons and the dot.
+  assert.deepEqual(iconSlots(45, 5, 3), { shown: 2, rest: 3 });
+  assert.deepEqual(iconSlots(40, 5, 3), { shown: 2, rest: 3 });
+  assert.deepEqual(iconSlots(39, 5, 3), { shown: 1, rest: 4 });
+  // Exactly room for all three without a dot.
   assert.deepEqual(iconSlots(50, 3, 5), { shown: 3, rest: 0 });
-  // Not even one icon and "+n": just the first icon.
-  assert.deepEqual(iconSlots(20, 3, 5), { shown: 1, rest: 0 });
-  assert.deepEqual(iconsThatFit(10, 0), { fit: 0, plus: false });
+  // Not even one icon and the dot: still the first icon and the dot (the dot is never left out).
+  assert.deepEqual(iconSlots(16, 3, 5), { shown: 1, rest: 2 });
+  assert.deepEqual(iconsThatFit(10, 0), { fit: 0, dot: false });
 });
