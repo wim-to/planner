@@ -413,7 +413,7 @@ function TimeGrid({ days }) {
                                 top: 2 + bar.line * 22,
                             }}
                         >
-                            {/* A past event fades as in the other views (issue #229); an open task never does. */}
+                            {/* A past event fades as in the other views (issue #229); an open task after its day (2026-12-12). */}
                     <BlockChip
                         block={bar.item}
                         past={blockPast(bar.item, now)}
@@ -1185,11 +1185,14 @@ function Block({ block, hourH, now, snap }) {
         // A cancelled pointer changes nothing.
         window.addEventListener("pointercancel", done);
     };
-    // An open task never fades once its time is over: it isn't done yet (Wim, 2026-12-08). A time
-    // slot or meeting holding open tasks stays active until the end of its day (Wim, 2026-12-12).
+    // An open task, and a time slot or meeting holding open tasks, stay active until the end of
+    // their day and fade after it (Wim, 2026-12-12); a task brought to today doesn't fade.
     const past =
-        block.type !== "task" &&
-        eventFadeAt({ end }, (block.tasks || []).length > 0) <= now;
+        !block.overdue &&
+        eventFadeAt(
+            { end },
+            block.type === "task" || (block.tasks || []).length > 0,
+        ) <= now;
     const tasks = block.tasks || [];
     // A slot keeps its length, so its tasks fit in it: side by side when lines run short (chipLayout).
     const lay = tasks.length ? chipLayout(style.height, tasks.length) : null;
@@ -1552,7 +1555,7 @@ function MonthWeek({ week, fit, anchor, now, data, onOpenDay, t, locale }) {
                         top: barTop(bar.line),
                     }}
                 >
-                    {/* A past event fades as in the other views (issue #229); an open task never does. */}
+                    {/* A past event fades as in the other views (issue #229); an open task after its day (2026-12-12). */}
                     <BlockChip
                         block={bar.item}
                         past={blockPast(bar.item, now)}
@@ -1781,7 +1784,7 @@ function ScheduleDay({ day, items, labels, today, past, onOpenDay, t, locale }) 
 function ScheduleItem({ block, day, t }) {
     const colors = useColors();
     const now = useStore((s) => s.now);
-    // A past event fades as in the other views and on Android's list; an open task never does.
+    // A past event fades as in the other views and on Android's list; an open task after its day (2026-12-12).
     const past = blockPast(block, now);
     const locale = useLocale();
     const openPanel = useStore((s) => s.openPanel);

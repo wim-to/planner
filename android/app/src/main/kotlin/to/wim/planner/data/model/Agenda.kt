@@ -53,11 +53,10 @@ object Agenda {
             .sortedWith(compareBy({ Planning.planOf(it, zone)?.start ?: 0L }, { it.title.lowercase() }))
 
     /**
-     * Events and loose tasks on [day], all-day first, then by start. With [today], an open task whose
-     * planning ended before today leaves its old day, also its time slot or meeting there (Wim,
-     * 2026-12-12), and one without a deadline ([Planning.carriesOver]) shows on today first, loose,
-     * among the all-day items, as an item with `overdue` (Wim, 2026-12-08). One with a deadline shows
-     * only in Taken.
+     * Events and loose tasks on [day], all-day first, then by start. An open task stays on its own day,
+     * in its time slot or meeting too (Wim, 2026-12-12). With [today], one without a deadline whose
+     * planning ended before today ([Planning.carriesOver]) also shows on today first, loose, among
+     * the all-day items, as an item with `overdue` (Wim, 2026-12-08).
      */
     fun day(
         day: LocalDate,
@@ -75,13 +74,13 @@ object Agenda {
             val project = if (slot) settings.project(Slots.parse(e.description, e.title, settings).projectId) else null
             val color = project?.color ?: EventStyle.color(e, settings.project(e.projectId)?.color, calColor(e))
             AgendaItem(
-                e.key, e.title, e.start, e.end, e.allDay, color, event = e, tasks = Planning.shownIn(membership.members[e.key].orEmpty(), today, zone), slot = slot,
+                e.key, e.title, e.start, e.end, e.allDay, color, event = e, tasks = membership.members[e.key].orEmpty(), slot = slot,
                 label = if (slot) null else DayLabels.kind(e, from, to, settings),
                 labelIcon = DayLabels.calIcon(settings, e.calendarId),
                 labelColor = if (e.eventType == StatusEvents.AWAY || e.eventType == StatusEvents.WORK_LOCATION) calColor(e) ?: color else color,
             )
         }
-        val tasks = input.tasks.filter { !it.done && membership.hostOf[it.id] == null && (today == null || !Planning.plannedPast(it, today, zone)) }.mapNotNull { t ->
+        val tasks = input.tasks.filter { !it.done && membership.hostOf[it.id] == null }.mapNotNull { t ->
             val p = Planning.planOf(t, zone) ?: return@mapNotNull null
             val end = Planning.shownEnd(t, p)
             if (p.start >= to || end <= from) return@mapNotNull null
@@ -160,11 +159,15 @@ object Agenda {
         a.allDay || a.end > now || a.task?.done == false || a.tasks.any { !it.done }
 
     /**
-     * Whether [a] fades as over at [now]: an event once it has ended; a time slot or meeting that holds
-     * open tasks only after the day it ends on (Wim, 2026-12-12). An open task never fades.
+     * Whether [a] fades as over at [now]: an event once it has ended; an open task, and a time slot or
+     * meeting that holds open tasks, only after the day they end on (Wim, 2026-12-12). A task brought
+     * to today ([AgendaItem.overdue]) never fades. Windows: lib/planning.js blockPast.
      */
-    fun past(a: AgendaItem, now: Long, zone: ZoneId): Boolean =
-        a.task == null && a.event != null && Planning.fadeAt(a.event.end, a.tasks.any { !it.done }, zone) <= now
+    fun past(a: AgendaItem, now: Long, zone: ZoneId): Boolean = when {
+        a.task != null -> !a.overdue && !a.task.done && Planning.fadeAt(a.end, true, zone) <= now
+        a.event != null -> Planning.fadeAt(a.event.end, a.tasks.any { !it.done }, zone) <= now
+        else -> false
+    }
 
     /** What is coming up, day by day, for the "Planning" widget: the next [days] days from [now],
      *  only days with something on them, and today without what has already ended. */

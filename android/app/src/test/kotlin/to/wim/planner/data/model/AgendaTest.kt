@@ -228,19 +228,24 @@ class AgendaTest {
         assertEquals(listOf(true, true, true, false), items.map { it.overdue })
         assertTrue(items.take(3).all { it.allDay && it.start == Dates.startOfDay(today, zone) })
 
-        // On its old day the loose task is gone, and the one in the slot left the slot (Wim, 2026-12-12).
+        // On their old day they stay too, loose and in the slot (Wim, 2026-12-12), not as overdue.
         val old = Agenda.day(day, i, m, settings, zone, today)
-        assertEquals(listOf("slots|s1"), old.map { it.key })
-        assertEquals(emptyList<String>(), old[0].tasks.map { it.id })
-        // Without today nothing moves (older callers).
-        assertEquals(listOf("task:loose", "slots|s1"), Agenda.day(day, i, m, settings, zone).map { it.key })
+        assertEquals(listOf("task:loose", "slots|s1"), old.map { it.key })
+        assertEquals(listOf(inSlot), old[1].tasks.map { it.id })
+        assertTrue(old.none { it.overdue })
+        // After their day they fade there; on today they don't.
+        val later = Dates.startOfDay(today, zone) + 9 * Dates.HOUR
+        assertTrue(Agenda.past(old[0], later, zone))
+        assertTrue(Agenda.past(old[1], later, zone))
+        assertFalse(Agenda.past(items[0], later, zone))
+        assertFalse(Agenda.past(old[0], Dates.startOfDay(today, zone) - 1, zone))
         // The month view and the widgets bring them along too.
         assertEquals(3, Agenda.days(listOf(today), i, m, settings, zone, today).getValue(today).count { it.overdue })
         assertEquals(3, Agenda.upcoming(Dates.startOfDay(today, zone) + 12 * Dates.HOUR, 1, i, m, settings, zone)[0].second.count { it.overdue })
     }
 
     @Test
-    fun `a past planned task with a deadline leaves the calendar instead of coming to today (Wim, 2026-12-12)`() {
+    fun `a past planned task with a deadline stays on its own day and does not come to today (Wim, 2026-12-12)`() {
         val today = day.plusDays(1)
         val inSlot = "c".repeat(32)
         val slot = CalEvent("slots", "s1", "Algemeen", start = at("14:00"), end = at("16:00"), description = Slots.format("Algemeen", listOf("Logo" to "https://www.notion.so/$inSlot")))
@@ -254,10 +259,10 @@ class AgendaTest {
         assertFalse(Planning.carriesOver(withDeadline, today, zone))
         assertFalse(Planning.carriesOver(lateDeadline, today, zone))
         assertEquals(listOf("task:plan"), Agenda.day(today, i, m, settings, zone, today).map { it.key })
-        // Not on its old day either, loose or in its slot.
+        // On its own day it stays, loose or in its slot.
         val old = Agenda.day(day, i, m, settings, zone, today)
-        assertEquals(listOf("slots|s1"), old.map { it.key })
-        assertTrue(old[0].tasks.isEmpty())
+        assertEquals(listOf("task:late", "task:due", "task:plan", "slots|s1"), old.map { it.key })
+        assertEquals(listOf(inSlot), old[3].tasks.map { it.id })
     }
 
     @Test
@@ -278,8 +283,9 @@ class AgendaTest {
         assertEquals(Dates.startOfDay(day.plusDays(1), zone), Planning.fadeAt(Dates.startOfDay(day.plusDays(1), zone), true, zone))
         // A meeting holding open tasks too (Wim, 2026-12-12).
         assertFalse(Agenda.past(plain.copy(tasks = i.tasks), at("13:00"), zone))
-        // A task never fades.
+        // A task fades only after its day.
         assertFalse(Agenda.past(AgendaItem("task:x", "x", at("08:00"), at("09:00"), false, null, task = i.tasks[0]), at("13:00"), zone))
+        assertTrue(Agenda.past(AgendaItem("task:x", "x", at("08:00"), at("09:00"), false, null, task = i.tasks[0]), Dates.startOfDay(day.plusDays(1), zone), zone))
     }
 
     @Test
