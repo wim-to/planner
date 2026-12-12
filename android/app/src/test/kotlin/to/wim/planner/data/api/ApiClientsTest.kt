@@ -169,6 +169,19 @@ class ApiClientsTest {
     }
 
     @Test
+    fun `a new task is assigned to the signed-in person`() {
+        val sc = NotionClient.parseSchema(database)
+        val title = mapOf("Naam" to JsonObject(emptyMap()))
+        val src = NotionSource("db", "Taken")
+        assertEquals("""{"people":[{"id":"me1"}]}""", NotionClient.withMeAssigned(title, src, sc, "me1")["Wie"].toString())
+        assertEquals(title, NotionClient.withMeAssigned(title, src, sc, null))
+        val given = mapOf("Wie" to JsonObject(emptyMap()))
+        assertEquals(given, NotionClient.withMeAssigned(given, src, sc, "me1"))
+        assertEquals("""{"assignees":[42]}""", JsonObject(ClickUpClient.assigneeFields("42")).toString())
+        assertTrue(ClickUpClient.assigneeFields(null).isEmpty())
+    }
+
+    @Test
     fun `notion task filter adds assigned to me only with mine and a known user`() {
         val sc = NotionClient.parseSchema(database)
         val open = """{"property":"Status","status":{"does_not_equal":"Klaar"}}"""

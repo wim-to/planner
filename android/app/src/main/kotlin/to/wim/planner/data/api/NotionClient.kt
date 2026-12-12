@@ -261,6 +261,18 @@ class NotionClient(
             source.assignee?.takeIf { it in schema.people } ?: schema.people.firstOrNull()
 
         /**
+         * A new task's properties with the signed-in person [meId] in the source's assignee property
+         * (the chosen people property, else the first): every new task is the maker's own (Wim,
+         * 2026-12-12). Left as they are without a people property, without a known person (an internal
+         * integration, offline) or when [props] already set that property. Same rule as lib/notion.js.
+         */
+        fun withMeAssigned(props: Map<String, JsonElement>, source: NotionSource, schema: NotionSchema, meId: String?): Map<String, JsonElement> {
+            val prop = meId?.let { assigneeProp(source, schema) } ?: return props
+            if (prop in props) return props
+            return props + (prop to jsonOf("people" to listOf(mapOf("id" to meId))))
+        }
+
+        /**
          * The query filter for a source's tasks: not complete and, with [NotionSource.mine], assigned to
          * the signed-in person [meId] (left out without it, as for an internal integration). With
          * [NotionSource.openOnly] off, complete pages too, but only the ones edited in the 90 days

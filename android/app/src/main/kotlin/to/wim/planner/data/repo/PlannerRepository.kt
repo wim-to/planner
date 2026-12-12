@@ -1997,7 +1997,8 @@ class PlannerRepository(
                     val dates = sc.fields(src)
                     val planProp = dates.planning
                     val dlProp = dates.deadline
-                    val props = LinkedHashMap<String, JsonElement>(ExtraFields.properties(fields, fieldValues, z))
+                    // The maker is the assignee (Wim, 2026-12-12), as for ClickUp below.
+                    val props = LinkedHashMap<String, JsonElement>(NotionClient.withMeAssigned(ExtraFields.properties(fields, fieldValues, z), src, sc, notionMe(src.acct)))
                     props[sc.titleProp] = NotionClient.titleValue(title)
                     if (deadline != null && dlProp != null) props[dlProp] = NotionClient.dateValue(NewKinds.deadlineValue(deadline, deadlineMinute, z), null)
                     if (plan != null && planProp != null) props[planProp] = NotionClient.dateValue(values.ps, values.pe)
@@ -2012,7 +2013,9 @@ class PlannerRepository(
                     val fields = LinkedHashMap<String, JsonElement>()
                     fields["name"] = JsonPrimitive(title)
                     link?.let { fields["description"] = JsonPrimitive(it) }
-                    val cuZone = zoneOf(_state.value.data.clickupUsers[src.acct ?: Accounts.FIRST])
+                    val cuUser = _state.value.data.clickupUsers[src.acct ?: Accounts.FIRST]
+                    fields.putAll(ClickUpClient.assigneeFields(cuUser?.id))
+                    val cuZone = zoneOf(cuUser)
                     // The one date is the planning (calendar only) or the deadline (the plan in Planner).
                     val asPlanning = src.dateIs == TaskSource.PLANNING
                     if (asPlanning) {

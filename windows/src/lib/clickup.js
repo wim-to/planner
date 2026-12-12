@@ -68,6 +68,9 @@ export function taskFromClickUp(t, { projectId, plans, tz }) {
   };
 }
 
+/** A new task's assignee: the signed-in person, always (Wim, 2026-12-12); nothing without a known user. */
+export const assignedToMe = (user) => (user && user.id ? { assignees: [user.id] } : {});
+
 export function createClickUp(request) {
   const c = (req) => call(request, 'clickup', req);
   async function pagedTasks(path, query) {

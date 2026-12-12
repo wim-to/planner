@@ -126,6 +126,17 @@ export function assigneeProp(source, schema) {
   return source.assignee && people.includes(source.assignee) ? source.assignee : people[0] || null;
 }
 
+/**
+ * A new task's properties with the signed-in person [meId] in the source's assignee property (the
+ * chosen people property, else the first): every new task is the maker's own (Wim, 2026-12-12).
+ * Left as they are without a people property, without a known person (an internal integration,
+ * offline) or when the properties already set that property.
+ */
+export function withMeAssigned(properties, source, schema, meId) {
+  const prop = meId ? assigneeProp(source, schema) : null;
+  return prop && !(prop in properties) ? { ...properties, [prop]: { people: [{ id: meId }] } } : properties;
+}
+
 /** The query filter for a source's tasks: not complete and, with `mine`, assigned to the signed-in person. */
 export function taskFilter(source, schema, status, meId, now = new Date()) {
   const open = status && status.done.length ? status.done.map((name) => ({ property: status.name, status: { does_not_equal: name } })) : [];

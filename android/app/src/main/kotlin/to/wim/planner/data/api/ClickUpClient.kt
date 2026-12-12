@@ -172,6 +172,10 @@ class ClickUpClient(private val caller: ServiceCaller, private val base: String 
          * Fields to set the due date to a planning ([TaskSource.PLANNING] sources): a whole day, or the
          * start moment of a timed one.
          */
+        /** A new task's assignee: the signed-in person, always (Wim, 2026-12-12); nothing without a known user. Same rule as lib/clickup.js. */
+        fun assigneeFields(userId: String?): Map<String, JsonElement> =
+            if (userId.isNullOrBlank()) emptyMap() else mapOf("assignees" to JsonArray(listOf(userId.toLongOrNull()?.let { JsonPrimitive(it) } ?: JsonPrimitive(userId))))
+
         fun planFields(ps: String?, zone: ZoneId): JsonObject {
             if (ps == null) return dueFields(null, zone)
             if (Dates.isDateOnly(ps)) return dueFields(LocalDate.parse(ps.take(10)), zone)

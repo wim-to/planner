@@ -3,8 +3,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CALENDAR_COLORS, GOOGLE_COLORS } from './settings.js';
 import { calendarColorBody, calendarColorFromGoogle, calendarFromGoogle, createGoogle, fromGoogle, isBirthdays, isNetworkError, sourceCalendar, withAccount, withBirthdays } from './google.js';
-import { VIEW_TTL_MS, assigneeProp, createNotion, parseSchema, statusInfo, taskFilter, taskFromPage } from './notion.js';
-import { createClickUp, dueFromClickUp, dueToClickUp, taskFromClickUp } from './clickup.js';
+import { VIEW_TTL_MS, assigneeProp, createNotion, parseSchema, statusInfo, taskFilter, taskFromPage, withMeAssigned } from './notion.js';
+import { assignedToMe, createClickUp, dueFromClickUp, dueToClickUp, taskFromClickUp } from './clickup.js';
 
 process.env.TZ = 'Europe/Brussels';
 
@@ -238,6 +238,20 @@ test('Google: an event organized by the shared calendar itself counts as your ow
   assert.equal(fromGoogle({ id: 'x', ...times, organizer: { email: 'baas@x.be' } }, 'an@x.be').organizerSelf, false);
 });
 
+test('a new Notion task is assigned to the signed-in person, on the chosen or first people property', () => {
+  const schema = { props: [{ name: 'Status', type: 'status' }, { name: 'Eigenaar', type: 'people' }, { name: 'Wie', type: 'people' }] };
+  const title = { Naam: { title: [] } };
+  assert.deepEqual(withMeAssigned(title, {}, schema, 'me'), { ...title, Eigenaar: { people: [{ id: 'me' }] } });
+  assert.deepEqual(withMeAssigned({}, { assignee: 'Wie' }, schema, 'me'), { Wie: { people: [{ id: 'me' }] } });
+  // Also without "Alleen taken die aan mij toegewezen zijn".
+  assert.deepEqual(withMeAssigned({}, { mine: false }, schema, 'me'), { Eigenaar: { people: [{ id: 'me' }] } });
+  // Unknown person (an internal integration, offline), no people property, or a value already given: as they are.
+  assert.deepEqual(withMeAssigned(title, {}, schema, null), title);
+  assert.deepEqual(withMeAssigned(title, {}, { props: [{ name: 'Status', type: 'status' }] }, 'me'), title);
+  const given = { Eigenaar: { people: [{ id: 'iemand' }] } };
+  assert.deepEqual(withMeAssigned(given, {}, schema, 'me'), given);
+});
+
 test('Notion tasks: not complete and, with "assigned to me", on the chosen or first people property', () => {
   const schema = { props: [{ name: 'Status', type: 'status' }, { name: 'Eigenaar', type: 'people' }, { name: 'Wie', type: 'people' }] };
   const status = { name: 'Status', done: ['Klaar'] };
@@ -299,4 +313,10 @@ test('Google: birthdays are a read-only calendar of their own, read from the pri
   assert.ok(isBirthdays('me@x#birthdays') && !isBirthdays('nl#holiday@group.v.calendar.google.com'));
   assert.equal(sourceCalendar('me@x#birthdays'), 'me@x');
   assert.deepEqual(withBirthdays([{ id: 's', primary: false, accessRole: 'owner' }]).length, 1);
+});
+
+test('a new ClickUp task is assigned to the signed-in person', () => {
+  assert.deepEqual(assignedToMe({ id: 42 }), { assignees: [42] });
+  assert.deepEqual(assignedToMe(null), {});
+  assert.deepEqual(assignedToMe({}), {});
 });
