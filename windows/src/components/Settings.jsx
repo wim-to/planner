@@ -7,6 +7,8 @@ import {
   Alert20Regular,
   Bot20Regular,
   ArrowDown16Regular,
+  ArrowSort16Regular,
+  Checkmark16Regular,
   ArrowSwap16Regular,
   ArrowSync20Regular,
   ArrowUp16Regular,
@@ -25,8 +27,8 @@ import {
   Person20Regular,
   Save20Regular,
 } from '@fluentui/react-icons';
-import { busyOnly, calendarsByAccount, groupCalendars } from '../lib/calendars.js';
-import { COMPACT_ICONS, calIcon, compactEntries, compactOn, hasTypes, typeCalendars, typeOn, withCompact, withIcon, withOrder, withType } from '../lib/dayLabels.js';
+import { busyOnly, calendarsByAccount, moveItem, orderCalendars, withCalOrder } from '../lib/calendars.js';
+import { COMPACT_ICONS, calIcon, compactEntries, compactOn, entryRank, hasTypes, typeCalendars, typeOn, withCompact, withIcon, withOrder, withType } from '../lib/dayLabels.js';
 import { COMPACT_ICON, CompactIcon } from './compactIcons.jsx';
 import { useStore } from '../store/useStore.js';
 import { ROUNDING, VIEWS, acctOf, exportSettings, googleAcctOf, importSettings, sourceFields } from '../lib/settings.js';
@@ -393,19 +395,20 @@ export function CalendarList() {
   const googleAccounts = useStore((s) => s.accounts.list?.google || []);
   if (calError) return <p className="error-line">{t('settings.calError', { error: calError })}</p>;
   if (!all.length) return <p className="muted">{t('common.loading')}</p>;
-  // Every calendar shows once (Wim, 2026-12-10): the compact ones are in the Compact list below.
-  const calendars = all.filter((c) => !compactOn(settings, c.id));
-  // Per Google account (the main account first), each headed by its e-mail when there is more than one.
-  const groups = calendarsByAccount(calendars, googleAccounts);
+  // Every calendar under its own account (Wim, 2026-12-12), the compact ones too, in the user's
+  // order (Volgorde): the ordinary calendars first, then the compact ones in the Compact order.
+  const groups = calendarsByAccount(all, googleAccounts, settings.calOrder || []);
+  const rank = entryRank(settings);
+  const rows = (list) => [...list.filter((c) => !compactOn(settings, c.id)), ...list.filter((c) => compactOn(settings, c.id)).sort((a, b) => rank(a.id) - rank(b.id))];
   if (groups.length > 1) {
     return groups.map((g) => (
       <div key={g.acct} className="stack" style={{ gap: 6 }}>
         <h3 className="section-title">{g.name || t('service.google')}</h3>
-        <CalendarRows calendars={g.calendars} />
+        <CalendarRows calendars={rows(g.calendars)} />
       </div>
     ));
   }
-  return <CalendarRows calendars={calendars} />;
+  return <CalendarRows calendars={rows(groups[0]?.calendars || [])} />;
 }
 
 /** Shows or hides calendar `id` in the whole app (Settings › Agenda's), and reloads the events. */
@@ -421,7 +424,7 @@ const calRowId = (key) => `cal-row-${key}`;
  * One calendar's row: the switch that shows it, then its colour (or, for a compact calendar, its
  * icon) and name, opening the calendar's own page (Wim, 2026-12-10).
  */
-function CalendarRow({ cal: c, entry, sub, lead, children }) {
+function CalendarRow({ cal: c, entry, sub, lead, types, children }) {
   const t = useT();
   const openSub = useContext(OpenSub);
   const calOn = useStore((s) => s.calOn);
@@ -439,6 +442,7 @@ function CalendarRow({ cal: c, entry, sub, lead, children }) {
           <span className="ellipsis">{sub ? sub.title : c.name}</span>
           {sub && <span className="setting-row-hint ellipsis">{sub.hint}</span>}
         </span>
+        {types && types.length > 0 && <span className="cal-types">{types}</span>}
         <CalendarRole cal={c} />
         <ChevronRight16Regular aria-hidden="true" />
       </button>
@@ -447,84 +451,114 @@ function CalendarRow({ cal: c, entry, sub, lead, children }) {
   );
 }
 
-/** One account's calendars: its own first, then the ones shared with it. */
+/**
+ * One account's calendars: a compact one with its icon and "Compact" under its name, a person's
+ * calendar with the icons of out of office and working location when those are compact.
+ */
 function CalendarRows({ calendars }) {
   const t = useT();
   const calColor = useStore((s) => s.calColor);
-  useStore((s) => s.settings.cal);
+  const settings = useStore((s) => s.settings);
+  const events = useStore((s) => s.events);
   if (!calendars.length) return null;
-  const { mine, other } = groupCalendars(calendars);
-  const rows = (list) => (
-    <div className="list">
-      {list.map((c) => (
-        <CalendarRow key={c.id} cal={c} lead={<span className="color-dot" style={{ '--c': calColor(c.id) }} aria-hidden="true" />} />
-      ))}
-    </div>
-  );
-  if (!other.length) return rows(mine);
+  const seen = typeCalendars(events);
   return (
-    <>
-      <h3 className="section-title">{t('settings.calsMine')}</h3>
-      {rows(mine)}
-      <h3 className="section-title">{t('settings.calsOther')}</h3>
-      {rows(other)}
-    </>
+    <div className="list">
+      {calendars.map((c) => {
+        const compact = compactOn(settings, c.id);
+        const types = hasTypes(c, seen.has(c.id)) ? ['away', 'location'].filter((k) => typeOn(settings, c.id, k)) : [];
+        return (
+          <CalendarRow
+            key={c.id}
+            cal={c}
+            sub={compact ? { title: c.name, hint: t('settings.compactSection') } : null}
+            lead={compact ? <EntryIcon entry={{ kind: 'calendar', calId: c.id }} settings={settings} color={calColor(c.id)} /> : <span className="color-dot" style={{ '--c': calColor(c.id) }} aria-hidden="true" />}
+            types={types.map((k) => <EntryIcon key={k} entry={{ kind: k, calId: c.id }} settings={settings} color={calColor(c.id)} label={t(`kind.${k}`)} />)}
+          />
+        );
+      })}
+    </div>
   );
 }
 
 /** The icon of an entry of the Compact list, in its calendar's colour. */
-function EntryIcon({ entry, settings, color }) {
-  if (entry.kind === 'away') return <Airplane16Regular style={{ fontSize: 16, color, flex: 'none' }} aria-hidden="true" />;
-  if (entry.kind === 'location') return <Home16Regular style={{ fontSize: 16, color, flex: 'none' }} aria-hidden="true" />;
+function EntryIcon({ entry, settings, color, label }) {
+  const a11y = label ? { role: 'img', 'aria-label': label, title: label } : { 'aria-hidden': true };
+  if (entry.kind === 'away') return <Airplane16Regular style={{ fontSize: 16, color, flex: 'none' }} {...a11y} />;
+  if (entry.kind === 'location') return <Home16Regular style={{ fontSize: 16, color, flex: 'none' }} {...a11y} />;
   return <CompactIcon name={calIcon(settings, entry.calId)} size={16} color={color} />;
 }
 
 /**
- * The Compact list under the calendars (Wim, 2026-12-10): every compact calendar, with the switch
- * that shows it, and out of office and working location of each calendar that has them on, with
- * their calendar's name under them. Its order is the order of the icons everywhere; move up and
- * down change it.
+ * Volgorde (Wim, 2026-12-12): one list over every account in two parts. Agenda's: the ordinary
+ * calendars, in the order lists, the filter and calendar choices show them (`calOrder`). Compact:
+ * the compact calendars and the compact out of office and working location of each calendar, the
+ * order of the day line's icons everywhere (`compactOrder`). Move up and down change them; Klaar
+ * goes back to the calendars per account.
  */
-function CompactList() {
+function OrderEditor({ onDone }) {
   const t = useT();
   const settings = useStore((s) => s.settings);
   const calendars = useStore((s) => s.calendars);
   const calOn = useStore((s) => s.calOn);
   const calColor = useStore((s) => s.calColor);
   const events = useStore((s) => s.events);
+  const googleAccounts = useStore((s) => s.accounts.list?.google || []);
+  const done = useRef(null);
+  useEffect(() => done.current?.focus(), []);
+  const several = googleAccounts.length > 1;
+  const acctName = (c) => (several ? (googleAccounts.find((a) => a.acct === (c.acct || 'main')) || googleAccounts[0])?.name || '' : '');
+  const plain = orderCalendars(calendars, settings.calOrder || []).filter((c) => !compactOn(settings, c.id));
   const entries = compactEntries(settings, calendars, calOn, typeCalendars(events));
-  if (!entries.length) return null;
-  const move = (i, by) => {
-    const keys = entries.map((e) => e.key);
-    const [k] = keys.splice(i, 1);
-    keys.splice(i + by, 0, k);
-    useStore.getState().updateSettings((s) => withOrder(s, keys));
-  };
+  const { updateSettings } = useStore.getState();
+  const moveCal = (i, to) => updateSettings((s) => withCalOrder(s, moveItem(plain.map((c) => c.id), i, to)));
+  const moveEntry = (i, to) => updateSettings((s) => withOrder(s, moveItem(entries.map((e) => e.key), i, to)));
+  const row = (key, name, hint, lead, i, count, move) => (
+    <div key={key} className="list-row">
+      <span className="list-row-open" style={{ cursor: 'default' }}>
+        {lead}
+        <span className="grow setting-row-text">
+          <span className="ellipsis">{name}</span>
+          {hint && <span className="setting-row-hint ellipsis">{hint}</span>}
+        </span>
+      </span>
+      <IconButton label={t('settings.moveUp', { name })} disabled={i === 0} onClick={() => move(i, i - 1)}>
+        <ArrowUp16Regular />
+      </IconButton>
+      <IconButton label={t('settings.moveDown', { name })} disabled={i === count - 1} onClick={() => move(i, i + 1)}>
+        <ArrowDown16Regular />
+      </IconButton>
+    </div>
+  );
   return (
-    <div className="stack" style={{ gap: 6 }}>
-      <h3 className="section-title">{t('settings.compactSection')}</h3>
-      <div className="list">
-        {entries.map((e, i) => {
-          const name = e.kind === 'calendar' ? e.cal.name : t(`kind.${e.kind}`);
-          return (
-            <CalendarRow
-              key={e.key}
-              cal={e.cal}
-              entry={e.key}
-              sub={e.kind === 'calendar' ? null : { title: name, hint: e.cal.name }}
-              lead={<EntryIcon entry={e} settings={settings} color={calColor(e.calId)} />}
-            >
-              <IconButton label={t('settings.moveUp', { name })} disabled={i === 0} onClick={() => move(i, -1)}>
-                <ArrowUp16Regular />
-              </IconButton>
-              <IconButton label={t('settings.moveDown', { name })} disabled={i === entries.length - 1} onClick={() => move(i, 1)}>
-                <ArrowDown16Regular />
-              </IconButton>
-            </CalendarRow>
-          );
-        })}
+    <div className="stack">
+      <div className="row" style={{ justifyContent: 'flex-end' }}>
+        <button type="button" ref={done} className="btn primary small" onClick={onDone}>
+          <Checkmark16Regular /> {t('common.done')}
+        </button>
       </div>
-      <p className="small muted" style={{ margin: 0 }}>{t('settings.compactOrder')}</p>
+      {plain.length > 0 && (
+        <div className="stack" style={{ gap: 6 }}>
+          <h3 className="section-title">{t('settings.calendars')}</h3>
+          <div className="list">
+            {plain.map((c, i) => row(c.id, c.name, acctName(c), <span className="color-dot" style={{ '--c': calColor(c.id) }} aria-hidden="true" />, i, plain.length, moveCal))}
+          </div>
+        </div>
+      )}
+      {entries.length > 0 && (
+        <div className="stack" style={{ gap: 6 }}>
+          <h3 className="section-title">{t('settings.compactSection')}</h3>
+          <div className="list">
+            {entries.map((e, i) => {
+              const name = e.kind === 'calendar' ? e.cal.name : t(`kind.${e.kind}`);
+              // A type's row names its calendar; with several accounts every row names its account.
+              const hint = [e.kind === 'calendar' ? '' : e.cal.name, acctName(e.cal)].filter(Boolean).join(' · ');
+              return row(e.key, name, hint, <EntryIcon entry={e} settings={settings} color={calColor(e.calId)} />, i, entries.length, moveEntry);
+            })}
+          </div>
+          <p className="small muted" style={{ margin: 0 }}>{t('settings.compactOrder')}</p>
+        </div>
+      )}
     </div>
   );
 }
@@ -601,10 +635,11 @@ function SlotFields({ project: p }) {
   const t = useT();
   const calendars = useStore((s) => s.calendars);
   const googleAccounts = useStore((s) => s.accounts.list?.google);
+  const calOrder = useStore((s) => s.settings.calOrder);
   const writable = calendars.filter((c) => c.writable && !c.birthdays);
-  const groups = calendarsByAccount(writable, googleAccounts || []);
+  const groups = calendarsByAccount(writable, googleAccounts || [], calOrder || []);
   const options = (list) => list.map((c) => [c.id, c.name]);
-  const choices = groups.length < 2 ? options(writable) : groups.map((g) => ({ group: g.name || g.acct, options: options(g.calendars) }));
+  const choices = groups.length < 2 ? options(groups[0]?.calendars || []) : groups.map((g) => ({ group: g.name || g.acct, options: options(g.calendars) }));
   // In a card, like the task sources and time tracking below it (Wim, 2026-12-08).
   return (
     <SourceCard>
@@ -638,11 +673,30 @@ function Calendars() {
   const t = useT();
   const google = useStore((s) => s.accounts.google.connected);
   const loadCalendars = useStore((s) => s.loadCalendars);
+  const [ordering, setOrdering] = useState(false);
+  const orderButton = useRef(null);
+  const wasOrdering = useRef(false);
+  useEffect(() => {
+    // Back from Volgorde: the focus returns to its button.
+    if (!ordering && wasOrdering.current) orderButton.current?.focus();
+    wasOrdering.current = ordering;
+  }, [ordering]);
   if (!google) return null;
+  if (ordering) {
+    return (
+      <Section id="s-cals" title={t('settings.calendars')}>
+        <OrderEditor onDone={() => setOrdering(false)} />
+      </Section>
+    );
+  }
   return (
     <Section id="s-cals" title={t('settings.calendars')}>
+      <div className="row" style={{ justifyContent: 'flex-end' }}>
+        <button type="button" ref={orderButton} className="btn small" onClick={() => setOrdering(true)}>
+          <ArrowSort16Regular /> {t('settings.order')}
+        </button>
+      </div>
       <CalendarList />
-      <CompactList />
       <div>
         <button type="button" className="btn small" onClick={loadCalendars}>
           {t('settings.reloadCalendars')}

@@ -849,7 +849,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     importList?.let { list ->
         ImportSheet(
             events = list,
-            calendars = state.data.calendars.filter { it.writable },
+            calendars = to.wim.planner.data.model.CalendarOrder.sort(state.data.calendars.filter { it.writable }, settings),
             colorOf = { settings.cal[it.id]?.color ?: it.color },
             zone = zone,
             onOpen = { e -> importList = null; eventTarget = EventTarget.New(e.start, false, e.end, imported = e) },
@@ -1071,7 +1071,7 @@ private fun CalendarFilterButton(calendars: List<to.wim.planner.data.model.Calen
  */
 @Composable
 private fun CalendarFilterSheet(all: List<to.wim.planner.data.model.CalendarInfo>, settings: to.wim.planner.data.model.PlannerSettings, hidden: Set<String>, vm: PlannerViewModel, onDismiss: () -> Unit) {
-    val calendars = PanelFilter.filterCalendars(all, settings) { it.id }
+    val calendars = to.wim.planner.data.model.CalendarOrder.sort(PanelFilter.filterCalendars(all, settings) { it.id }, settings)
     InputSheet(
         title = stringResource(R.string.filter_calendar),
         onDismiss = onDismiss,

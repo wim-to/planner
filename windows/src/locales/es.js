@@ -513,6 +513,7 @@ export default {
   'settings.reloadCalendars': 'Volver a cargar calendarios',
   'settings.compact': 'Mostrar compacto',
   'settings.compactSection': 'Compacto',
+  'settings.order': 'Orden',
   'settings.compactHint': 'Los eventos de todo el día se muestran como icono junto a la fecha',
   'settings.compactTimed': 'Los eventos con hora se quedan en la cuadrícula.',
   'settings.compactOrder': 'El orden decide qué iconos van primero. Si no hay espacio suficiente, se omiten los últimos.',

@@ -513,6 +513,7 @@ export default {
   'settings.reloadCalendars': 'Kalender neu laden',
   'settings.compact': 'Kompakt anzeigen',
   'settings.compactSection': 'Kompakt',
+  'settings.order': 'Reihenfolge',
   'settings.compactHint': 'Ganztägige Termine stehen als Symbol beim Datum',
   'settings.compactTimed': 'Termine mit Uhrzeit bleiben im Raster.',
   'settings.compactOrder': 'Die Reihenfolge bestimmt, welche Symbole zuerst kommen. Ist nicht genug Platz, fallen die letzten weg.',

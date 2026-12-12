@@ -2383,6 +2383,22 @@ notification's buttons now use the language chosen in Weergave, as the screens a
 already did (`notify/AppLocale.kt`). They used the phone's language, so an English phone showed
 "New task" next to a Dutch app. Seen in the emulator's widget gallery during the UX run.
 
+## 2026-12-12: Calendars stay under their account; Volgorde orders them across accounts
+
+Wim found it illogical that compact calendars had left their account for a Compact section of
+their own (2026-12-10). He chose, from mockups, an edit mode: Settings › Agenda's lists every
+calendar under its Google account again (compact ones with their icon and "Compact"), and a
+**Volgorde** button opens one list over all accounts with two parts, Agenda's and Compact. The
+ordinary calendars' order is new and is used wherever calendars are listed or chosen (Settings,
+the calendar filter, the calendar of a new event, time slots, imports, widgets); the Compact order
+stays the icon order. Synced settings get one new optional top-level key, `calOrder` (calendar
+ids), written only once the user has ordered the list, so older documents and apps are untouched
+(older apps ignore it). Without an order, own calendars come before shared ones, as Settings
+already showed them; the separate "Mijn agenda's" / "Andere agenda's" headings in Settings are
+gone, because the user's order now decides and the read-only and free/busy marks still show.
+The phone drags rows by their handle (as a slot's tasks); the PC and website keep up/down buttons,
+which also work with the keyboard and a screen reader.
+
 ## 2026-12-12: A dot instead of "+n" when compact icons don't fit
 
 Wim found hidden compact icons invisible in practice, mostly in the phone's month, which had no
