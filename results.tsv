@@ -1,0 +1,22 @@
+OK	main	calendar	picture	main-calendar.png
+OK	main	calendar-scrolled	picture	main-calendar-scrolled.png
+OK	main	tasks	picture	main-tasks.png
+OK	main	tasks-scrolled	picture	main-tasks-scrolled.png
+OK	main	time	picture	main-time.png
+OK	main	time-scrolled	picture	main-time-scrolled.png
+OK	main	timer	picture	main-timer.png
+OK	main	start	picture	main-start.png
+OK	main	task-late	picture	main-task-late.png
+OK	main	task-late-scrolled	picture	main-task-late-scrolled.png
+OK	main	item-place	picture	main-item-place.png
+OK	main	item-place-scrolled	picture	main-item-place-scrolled.png
+OK	main	item-invite	picture	main-item-invite.png
+OK	main	item-invite-scrolled	picture	main-item-invite-scrolled.png
+OK	main	item-slot	picture	main-item-slot.png
+OK	idle	time	picture	idle-time.png
+OK	idle	timer	picture	idle-timer.png
+OK	empty	calendar	picture	empty-calendar.png
+OK	empty	tasks	picture	empty-tasks.png
+OK	empty	time	picture	empty-time.png
+OK	signedout	calendar	picture	signedout-calendar.png
+OK	health	crashes	no crash or freeze in logcat	
