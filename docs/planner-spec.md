@@ -537,7 +537,7 @@ running entries as stopped (Toggl stops them itself).
   that day they fade there like past events (a task brought to today never fades).
   Windows/web: `carriesOver`, `eventFadeAt` and `blockPast`; Android: `Planning.carriesOver`,
   `Planning.fadeAt`, `CalendarModel.taskPast` and `Agenda.past`. The cue is its old
-  day in the error colour where the time would be ("Ma 7 dec"; in Planning with its start time; no
+  day in the error colour where the time would be ("ma 7 dec", lowercase like every date in a row or chip; in Planning with its start time; no
   time slot name or icon, Wim 2026-12-12). In the widgets' lists (Planning, Agenda en taken) an
   open task of today whose time has passed stays too, at its time and not in red (red only from
   the next day on), and an ended time slot or meeting stays while it holds an open task (Wim,

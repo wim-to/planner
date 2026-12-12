@@ -29,6 +29,13 @@ class FormatTest {
     }
 
     @Test
+    fun `a day in a row or chip stays lower case`() {
+        // Wim, 2026-12-12: deadline chips said "Ma 14 dec" while every other chip says "ma".
+        Locale.setDefault(Locale.forLanguageTag("nl-BE"))
+        assertEquals("ma 14 dec", Format.dayMedium(LocalDate.of(2026, 12, 14)))
+    }
+
+    @Test
     fun `month title leaves out the year in the current year`() {
         Locale.setDefault(Locale.forLanguageTag("nl-BE"))
         assertEquals("November", Format.monthTitle(LocalDate.of(2026, 11, 3), LocalDate.of(2026, 11, 28)))
