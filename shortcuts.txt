@@ -1,0 +1,644 @@
+Now: [1797037669775] 2026-12-12 02:07:49  Raw last reset: [1797035573706] 2026-12-12 01:32:53  Last reset: [1797035573706] 2026-12-12 01:32:53  Next reset: [1797121973706] 2026-12-13 01:32:53
+
+  Config:    Max icon dim: 252
+    Icon format: PNG
+    Icon quality: 100
+    saveDelayMillis: 3000
+    resetInterval: 86400000
+    maxUpdatesPerInterval: 10
+    maxShortcutsPerActivity: 15
+
+  Stats:
+    getHomeActivities(): count=1, total=0.0ms, avg=0.029ms, max calls/s=0 max dur/s=0.0ms max time=0.0ms
+    Launcher permission check: count=43, total=0.6ms, avg=0.014ms, max calls/s=1 max dur/s=0.0ms max time=0.1ms
+    getPackageInfo(): count=0, total=0.0ms, avg=0.000ms, max calls/s=0 max dur/s=0.0ms max time=0.0ms
+    getPackageInfo(SIG): count=63, total=1.5ms, avg=0.024ms, max calls/s=14 max dur/s=0.4ms max time=0.2ms
+    getApplicationInfo: count=13, total=0.1ms, avg=0.008ms, max calls/s=0 max dur/s=0.0ms max time=0.0ms
+    cleanupDanglingBitmaps: count=0, total=0.0ms, avg=0.000ms, max calls/s=0 max dur/s=0.0ms max time=0.0ms
+    getActivity+metadata: count=6, total=0.1ms, avg=0.019ms, max calls/s=0 max dur/s=0.0ms max time=0.0ms
+    getInstalledPackages: count=1, total=1.1ms, avg=1.050ms, max calls/s=0 max dur/s=0.0ms max time=1.1ms
+    checkPackageChanges: count=1, total=3.3ms, avg=3.303ms, max calls/s=0 max dur/s=0.0ms max time=3.3ms
+    getApplicationResources: count=72, total=4.4ms, avg=0.061ms, max calls/s=0 max dur/s=0.0ms max time=0.7ms
+    resourceNameLookup: count=70, total=0.5ms, avg=0.007ms, max calls/s=0 max dur/s=0.0ms max time=0.0ms
+    getLauncherActivity: count=17, total=0.8ms, avg=0.045ms, max calls/s=0 max dur/s=0.0ms max time=0.1ms
+    checkLauncherActivity: count=84, total=1.8ms, avg=0.021ms, max calls/s=0 max dur/s=0.0ms max time=0.3ms
+    isActivityEnabled: count=35, total=1.2ms, avg=0.034ms, max calls/s=0 max dur/s=0.0ms max time=0.1ms
+    packageUpdateCheck: count=43, total=1.9ms, avg=0.045ms, max calls/s=0 max dur/s=0.0ms max time=0.1ms
+    asyncPreloadUserDelay: count=1, total=532.5ms, avg=532.542ms, max calls/s=0 max dur/s=0.0ms max time=532.5ms
+    getDefaultLauncher(): count=26, total=0.1ms, avg=0.003ms, max calls/s=9 max dur/s=0.0ms max time=0.0ms
+
+  #Failures: 0
+
+  User: 0  Known locales: en-US  Last app scan: [1797036918786] 2026-12-12 01:55:18
+      Last app scan FP: google/sdk_gphone64_x86_64/emu64xa:14/UE1A.230829.050/12077443:userdebug/dev-keys
+      Restore from FP: null
+      Cached launcher: com.google.android.apps.nexuslauncher
+
+      Launcher: com.google.android.as  Package user: 0  Owner user: 0
+
+        PackageInfo:
+          IsShadow: false (installed)
+          Version: -1
+          Last package update time: 0
+
+
+      Launcher: com.google.android.apps.nexuslauncher  Package user: 0  Owner user: 0
+
+        PackageInfo:
+          IsShadow: false (installed)
+          Version: -1
+          Last package update time: 0
+
+
+      Launcher: com.android.systemui  Package user: 0  Owner user: 0
+
+        PackageInfo:
+          IsShadow: false (installed)
+          Version: -1
+          Last package update time: 0
+
+
+      Package: com.google.android.youtube  UID: 10138
+        Calls: 0
+        Last known FG: 0
+        Last reset: [1797035573706] 2026-12-12 01:32:53
+
+        PackageInfo:
+          IsShadow: false (installed)
+          Version: 1545868784
+          Last package update time: 1720723543000
+
+        Shortcuts:
+          ShortcutInfo {id=subscriptions-shortcut, flags=0x1a4 [ImManIc-rStr]
+            packageName=com.google.android.youtube
+            activity=ComponentInfo{com.google.android.youtube/com.google.android.youtube.app.honeycomb.Shell$HomeActivity}
+            shortLabel=Subscriptions, resId=2132020287[subscriptions]
+            longLabel=null, resId=0[null]
+            disabledMessage=null, resId=0[null]
+            disabledReason=[Not disabled]
+            categories=null
+            persons=[]
+            icon=null
+            rank=2, timestamp=1797035616924
+            intents=[Intent { act=com.google.android.youtube.action.open.subscriptions flg=0x1000c000 }/PersistableBundle[{source=shortcut}]]
+            extras=null
+            iconRes=2131232464[drawable/ic_shortcut_subscriptions], bitmapPath=null, iconUri=null}
+          ShortcutInfo {id=shorts-shortcut, flags=0x1a4 [ImManIc-rStr]
+            packageName=com.google.android.youtube
+            activity=ComponentInfo{com.google.android.youtube/com.google.android.youtube.app.honeycomb.Shell$HomeActivity}
+            shortLabel=Shorts, resId=2132020017[shorts]
+            longLabel=null, resId=0[null]
+            disabledMessage=null, resId=0[null]
+            disabledReason=[Not disabled]
+            categories=null
+            persons=[]
+            icon=null
+            rank=0, timestamp=1797035616924
+            intents=[Intent { act=com.google.android.youtube.action.open.shorts flg=0x1000c000 }/PersistableBundle[{source=shortcut}]]
+            extras=null
+            iconRes=2131232462[drawable/ic_shortcut_shorts], bitmapPath=null, iconUri=null}
+          ShortcutInfo {id=search-shortcut, flags=0x1a4 [ImManIc-rStr]
+            packageName=com.google.android.youtube
+            activity=ComponentInfo{com.google.android.youtube/com.google.android.youtube.app.honeycomb.Shell$HomeActivity}
+            shortLabel=Search, resId=2132019955[search]
+            longLabel=null, resId=0[null]
+            disabledMessage=null, resId=0[null]
+            disabledReason=[Not disabled]
+            categories=null
+            persons=[]
+            icon=null
+            rank=1, timestamp=1797035616924
+            intents=[Intent { act=com.google.android.youtube.action.open.search flg=0x1000c000 }/PersistableBundle[{source=shortcut}]]
+            extras=null
+            iconRes=2131232460[drawable/ic_shortcut_search], bitmapPath=null, iconUri=null}
+          ShortcutInfo {id=explore-shortcut, flags=0x1a4 [ImManIc-rStr]
+            packageName=com.google.android.youtube
+            activity=ComponentInfo{com.google.android.youtube/com.google.android.youtube.app.honeycomb.Shell$HomeActivity}
+            shortLabel=Explore, resId=2132018210[explore]
+            longLabel=null, resId=0[null]
+            disabledMessage=null, resId=0[null]
+            disabledReason=[Not disabled]
+            categories=null
+            persons=[]
+            icon=null
+            rank=3, timestamp=1797035616924
+            intents=[Intent { act=com.google.android.youtube.action.open.explore flg=0x1000c000 }/PersistableBundle[{source=shortcut}]]
+            extras=null
+            iconRes=2131232458[drawable/ic_shortcut_explore], bitmapPath=null, iconUri=null}
+        Total bitmap size: 0 (0 B)
+
+  Pending saves: Num=0 Executor=java.util.concurrent.ThreadPoolExecutor@a32c90a[Running, pool size = 0, active threads = 0, queued tasks = 0, completed tasks = 2]
+
+      Package: com.google.android.googlequicksearchbox  UID: 10132
+        Calls: 0
+        Last known FG: 776684
+        Last reset: [1797035573706] 2026-12-12 01:32:53
+
+        PackageInfo:
+          IsShadow: false (installed)
+          Version: 301194889
+          Last package update time: 1720723596000
+
+        Shortcuts:
+          ShortcutInfo {id=voice_shortcut, flags=0x85 [DynIc-rStr]
+            packageName=com.google.android.googlequicksearchbox
+            activity=ComponentInfo{com.google.android.googlequicksearchbox/com.google.android.googlequicksearchbox.SearchActivity}
+            shortLabel=Voice search, resId=0[null]
+            longLabel=null, resId=0[null]
+            disabledMessage=null, resId=0[null]
+            disabledReason=[Not disabled]
+            categories=null
+            persons=null
+            icon=null
+            rank=1, timestamp=1797036938493
+            intents=[Intent { act=com.google.android.googlequicksearchbox.action.CLASSIC_GSA_VOICE_SEARCH dat=agsa:/... flg=0x10008000 cmp=com.google.android.googlequicksearchbox/com.google.android.apps.gsa.searchnow.SearchNowActivity }/PersistableBundle[{lobby_initial_tab=8, source=and.gsa.launcher.shortcut.voice, dark-mode-setting=-1, dark-mode-enabled=true}]]
+            extras=null
+            iconRes=2131233010[drawable/ic_voice_search_shortcut], bitmapPath=null, iconUri=null}
+          ShortcutInfo {id=text_shortcut, flags=0x85 [DynIc-rStr]
+            packageName=com.google.android.googlequicksearchbox
+            activity=ComponentInfo{com.google.android.googlequicksearchbox/com.google.android.googlequicksearchbox.SearchActivity}
+            shortLabel=Search, resId=0[null]
+            longLabel=null, resId=0[null]
+            disabledMessage=null, resId=0[null]
+            disabledReason=[Not disabled]
+            categories=null
+            persons=null
+            icon=null
+            rank=0, timestamp=1797036938493
+            intents=[Intent { act=android.search.action.GLOBAL_SEARCH dat=ga:/... flg=0x10008000 cmp=com.google.android.googlequicksearchbox/com.google.android.apps.search.googleapp.activity.GoogleAppActivity }/PersistableBundle[{source=and.gsa.launcher.shortcut.text}]]
+            extras=null
+            iconRes=2131232994[drawable/ic_text_search_shortcut], bitmapPath=null, iconUri=null}
+        Total bitmap size: 0 (0 B)
+
+  Pending saves: Num=0 Executor=java.util.concurrent.ThreadPoolExecutor@89cd57b[Running, pool size = 0, active threads = 0, queued tasks = 0, completed tasks = 3]
+
+      Package: com.google.android.apps.messaging  UID: 10130
+        Calls: 0
+        Last known FG: 776684
+        Last reset: [1797035573706] 2026-12-12 01:32:53
+
+        PackageInfo:
+          IsShadow: false (installed)
+          Version: 186596880
+          Last package update time: 1720723487000
+
+        Shortcuts:
+          ShortcutInfo {id=manifest-shortcut-new_message, flags=0x1a4 [ImManIc-rStr]
+            packageName=com.google.android.apps.messaging
+            activity=ComponentInfo{com.google.android.apps.messaging/com.google.android.apps.messaging.ui.ConversationListActivity}
+            shortLabel=New conversation, resId=2132085733[shortcut_new_message_text]
+            longLabel=New conversation, resId=2132085733[shortcut_new_message_text]
+            disabledMessage=This shortcut no longer works because the conversation was deleted, resId=2132085732[shortcut_disabled_text]
+            disabledReason=[Not disabled]
+            categories={android.shortcut.media, android.shortcut.conversation}
+            persons=[]
+            icon=null
+            rank=0, timestamp=1797035639888
+            intents=[Intent { act=android.intent.action.VIEW flg=0x1000c000 cmp=com.google.android.apps.messaging/.main.MainActivity }/PersistableBundle[{via_shortcut=true, conversation_state=2}]]
+            extras=null
+            iconRes=2131231627[drawable/ic_new_message_shortcut], bitmapPath=null, iconUri=null}
+        Total bitmap size: 0 (0 B)
+
+  Pending saves: Num=0 Executor=java.util.concurrent.ThreadPoolExecutor@bf48f98[Running, pool size = 0, active threads = 0, queued tasks = 0, completed tasks = 2]
+
+      Package: to.wim.planner.debug  UID: 10192
+        Calls: 0
+        Last known FG: 776684
+        Last reset: [1797035573706] 2026-12-12 01:32:53
+
+        PackageInfo:
+          IsShadow: false (installed)
+          Version: 1
+          Backup Allowed: true
+          Last package update time: 1797036961254
+
+        Shortcuts:
+          ShortcutInfo {id=timer, flags=0x85 [DynIc-rStr]
+            packageName=to.wim.planner.debug
+            activity=ComponentInfo{to.wim.planner.debug/to.wim.planner.MainActivity}
+            shortLabel=Timer stoppen, resId=0[null]
+            longLabel=null, resId=0[null]
+            disabledMessage=null, resId=0[null]
+            disabledReason=[Not disabled]
+            categories=null
+            persons=null
+            icon=null
+            rank=1, timestamp=1797037512609
+            intents=[Intent { act=open:timer:stop cmp=to.wim.planner.debug/to.wim.planner.MainActivity }/PersistableBundle[{open=timer:stop}]]
+            extras=null
+            iconRes=2131230789[drawable/ic_shortcut_stop], bitmapPath=null, iconUri=null}
+          ShortcutInfo {id=tasks, flags=0x85 [DynIc-rStr]
+            packageName=to.wim.planner.debug
+            activity=ComponentInfo{to.wim.planner.debug/to.wim.planner.MainActivity}
+            shortLabel=Taken, resId=0[null]
+            longLabel=null, resId=0[null]
+            disabledMessage=null, resId=0[null]
+            disabledReason=[Not disabled]
+            categories=null
+            persons=null
+            icon=null
+            rank=0, timestamp=1797037512609
+            intents=[Intent { act=open:tab:tasks cmp=to.wim.planner.debug/to.wim.planner.MainActivity }/PersistableBundle[{open=tab:tasks}]]
+            extras=null
+            iconRes=2131230793[drawable/ic_shortcut_tasks], bitmapPath=null, iconUri=null}
+          ShortcutInfo {id=event, flags=0x85 [DynIc-rStr]
+            packageName=to.wim.planner.debug
+            activity=ComponentInfo{to.wim.planner.debug/to.wim.planner.MainActivity}
+            shortLabel=Nieuwe afspraak, resId=0[null]
+            longLabel=null, resId=0[null]
+            disabledMessage=null, resId=0[null]
+            disabledReason=[Not disabled]
+            categories=null
+            persons=null
+            icon=null
+            rank=2, timestamp=1797037512609
+            intents=[Intent { act=open:new:event cmp=to.wim.planner.debug/to.wim.planner.MainActivity }/PersistableBundle[{open=new:event}]]
+            extras=null
+            iconRes=2131230787[drawable/ic_shortcut_event], bitmapPath=null, iconUri=null}
+          ShortcutInfo {id=task, flags=0x85 [DynIc-rStr]
+            packageName=to.wim.planner.debug
+            activity=ComponentInfo{to.wim.planner.debug/to.wim.planner.MainActivity}
+            shortLabel=Nieuwe taak, resId=0[null]
+            longLabel=null, resId=0[null]
+            disabledMessage=null, resId=0[null]
+            disabledReason=[Not disabled]
+            categories=null
+            persons=null
+            icon=null
+            rank=3, timestamp=1797037512609
+            intents=[Intent { act=open:new:task cmp=to.wim.planner.debug/to.wim.planner.MainActivity }/PersistableBundle[{open=new:task}]]
+            extras=null
+            iconRes=2131230791[drawable/ic_shortcut_task], bitmapPath=null, iconUri=null}
+        Total bitmap size: 0 (0 B)
+
+  Pending saves: Num=0 Executor=java.util.concurrent.ThreadPoolExecutor@271a3f1[Running, pool size = 0, active threads = 0, queued tasks = 0, completed tasks = 21]
+
+      Package: com.google.android.as  UID: 10126
+        Calls: 0
+        Last known FG: 776684
+        Last reset: [1797035573706] 2026-12-12 01:32:53
+
+        PackageInfo:
+          IsShadow: false (installed)
+          Version: 10549776
+          Last package update time: 1720723519000
+
+        Shortcuts:
+        Total bitmap size: 0 (0 B)
+
+  Pending saves: Num=0 Executor=java.util.concurrent.ThreadPoolExecutor@7bc6bd6[Running, pool size = 0, active threads = 0, queued tasks = 0, completed tasks = 3]
+
+      Package: com.google.android.gm  UID: 10143
+        Calls: 0
+        Last known FG: 0
+        Last reset: [1797035573706] 2026-12-12 01:32:53
+
+        PackageInfo:
+          IsShadow: false (installed)
+          Version: 63844677
+          Last package update time: 1720723545000
+
+        Shortcuts:
+          ShortcutInfo {id=manifest_compose_shortcut, flags=0x1a4 [ImManIc-rStr]
+            packageName=com.google.android.gm
+            activity=ComponentInfo{com.google.android.gm/com.google.android.gm.ConversationListActivityGmail}
+            shortLabel=Compose, resId=2132083771[compose_title]
+            longLabel=null, resId=0[null]
+            disabledMessage=null, resId=0[null]
+            disabledReason=[Not disabled]
+            categories=null
+            persons=[]
+            icon=null
+            rank=0, timestamp=1797036718150
+            intents=[Intent { act=com.android.mail.intentutils.action.LAUNCH_COMPOSE flg=0x1000c000 cmp=com.google.android.gm/.ComposeActivityGmail }/PersistableBundle[{from-launcher-shortcut=true}]]
+            extras=null
+            iconRes=2131232268[drawable/compose_launcher_shortcut_icon], bitmapPath=null, iconUri=null}
+        Total bitmap size: 0 (0 B)
+
+  Pending saves: Num=0 Executor=java.util.concurrent.ThreadPoolExecutor@1994e57[Running, pool size = 0, active threads = 0, queued tasks = 0, completed tasks = 2]
+
+      Package: com.google.android.dialer  UID: 10128
+        Calls: 0
+        Last known FG: 0
+        Last reset: [1797035573706] 2026-12-12 01:32:53
+
+        PackageInfo:
+          IsShadow: false (installed)
+          Version: 11348630
+          Last package update time: 1720723530000
+
+        Shortcuts:
+          ShortcutInfo {id=dialer-shortcut-add-contact, flags=0x1a4 [ImManIc-rStr]
+            packageName=com.google.android.dialer
+            activity=ComponentInfo{com.google.android.dialer/com.google.android.dialer.extensions.GoogleDialtactsActivity}
+            shortLabel=New contact, resId=2132083510[dialer_shortcut_add_contact_short]
+            longLabel=New contact, resId=2132083509[dialer_shortcut_add_contact_long]
+            disabledMessage=null, resId=0[null]
+            disabledReason=[Not disabled]
+            categories=null
+            persons=[]
+            icon=null
+            rank=0, timestamp=1797035607389
+            intents=[Intent { act=android.intent.action.INSERT dat=content://com.android.contacts/... flg=0x1000c000 }/null]
+            extras=null
+            iconRes=2131231087[drawable/ic_shortcut_add_contact], bitmapPath=null, iconUri=null}
+        Total bitmap size: 0 (0 B)
+
+  Pending saves: Num=0 Executor=java.util.concurrent.ThreadPoolExecutor@26f0d44[Running, pool size = 0, active threads = 0, queued tasks = 0, completed tasks = 2]
+
+      Package: com.google.android.apps.docs  UID: 10154
+        Calls: 0
+        Last known FG: 0
+        Last reset: [1797035573706] 2026-12-12 01:32:53
+
+        PackageInfo:
+          IsShadow: false (installed)
+          Version: 213191207
+          Last package update time: 1720723534000
+
+        Shortcuts:
+          ShortcutInfo {id=launcher_shortcut_scan, flags=0x1a4 [ImManIc-rStr]
+            packageName=com.google.android.apps.docs
+            activity=ComponentInfo{com.google.android.apps.docs/com.google.android.apps.docs.app.NewMainProxyActivity}
+            shortLabel=Scan, resId=2131953287[launcher_scan_short]
+            longLabel=Scan, resId=2131953287[launcher_scan_short]
+            disabledMessage=null, resId=0[null]
+            disabledReason=[Not disabled]
+            categories=null
+            persons=[]
+            icon=null
+            rank=1, timestamp=1797035591836
+            intents=[Intent { act=android.intent.action.SEND dat=http://drive.google.com/... flg=0x1000c000 cmp=com.google.android.apps.docs/.drive.capture.DocScannerActivity }/null]
+            extras=null
+            iconRes=2131231489[drawable/launcher_shortcut_scan], bitmapPath=null, iconUri=null}
+          ShortcutInfo {id=launcher_shortcut_upload, flags=0x1a4 [ImManIc-rStr]
+            packageName=com.google.android.apps.docs
+            activity=ComponentInfo{com.google.android.apps.docs/com.google.android.apps.docs.app.NewMainProxyActivity}
+            shortLabel=Upload, resId=2131953289[launcher_upload_short]
+            longLabel=Upload, resId=2131953289[launcher_upload_short]
+            disabledMessage=null, resId=0[null]
+            disabledReason=[Not disabled]
+            categories=null
+            persons=[]
+            icon=null
+            rank=0, timestamp=1797035591836
+            intents=[Intent { act=com.google.android.apps.docs.CreateNewDocument.UPLOAD_FILE dat= flg=0x1000c000 cmp=com.google.android.apps.docs/.drive.filepicker.PickFilesToUploadActivity }/null]
+            extras=null
+            iconRes=2131231493[drawable/launcher_shortcut_upload], bitmapPath=null, iconUri=null}
+          ShortcutInfo {id=launcher_shortcut_search, flags=0x1a4 [ImManIc-rStr]
+            packageName=com.google.android.apps.docs
+            activity=ComponentInfo{com.google.android.apps.docs/com.google.android.apps.docs.app.NewMainProxyActivity}
+            shortLabel=Search, resId=2131953288[launcher_search_short]
+            longLabel=Search, resId=2131953288[launcher_search_short]
+            disabledMessage=null, resId=0[null]
+            disabledReason=[Not disabled]
+            categories=null
+            persons=[]
+            icon=null
+            rank=2, timestamp=1797035591836
+            intents=[Intent { act=com.google.android.apps.docs.actions.SEARCH_SHORTCUT_ACTION flg=0x1000c000 cmp=com.google.android.apps.docs/.app.NewMainProxyActivity }/null]
+            extras=null
+            iconRes=2131231491[drawable/launcher_shortcut_search], bitmapPath=null, iconUri=null}
+        Total bitmap size: 0 (0 B)
+
+  Pending saves: Num=0 Executor=java.util.concurrent.ThreadPoolExecutor@5eb8e2d[Running, pool size = 0, active threads = 0, queued tasks = 0, completed tasks = 2]
+
+      Package: com.google.android.apps.maps  UID: 10155
+        Calls: 0
+        Last known FG: 0
+        Last reset: [1797035573706] 2026-12-12 01:32:53
+
+        PackageInfo:
+          IsShadow: false (installed)
+          Version: 1066937505
+          Last package update time: 1720723546000
+
+        Shortcuts:
+          ShortcutInfo {id=manifest_work, flags=0x1a4 [ImManIc-rStr]
+            packageName=com.google.android.apps.maps
+            activity=ComponentInfo{com.google.android.apps.maps/com.google.android.maps.MapsActivity}
+            shortLabel=Work, resId=2132025303[WORK_LOCATION]
+            longLabel=null, resId=0[null]
+            disabledMessage=null, resId=0[null]
+            disabledReason=[Not disabled]
+            categories=null
+            persons=[]
+            icon=null
+            rank=1, timestamp=1797035618928
+            intents=[Intent { act=android.intent.action.VIEW flg=0x1000c000 cmp=com.google.android.apps.maps/.LauncherShortcutActivity }/PersistableBundle[{extra_destination_work_key=true}]]
+            extras=null
+            iconRes=2131232262[drawable/ic_qu_work_launcher], bitmapPath=null, iconUri=null}
+          ShortcutInfo {id=manifest_home, flags=0x1a4 [ImManIc-rStr]
+            packageName=com.google.android.apps.maps
+            activity=ComponentInfo{com.google.android.apps.maps/com.google.android.maps.MapsActivity}
+            shortLabel=Home, resId=2132020130[HOME_LOCATION]
+            longLabel=null, resId=0[null]
+            disabledMessage=null, resId=0[null]
+            disabledReason=[Not disabled]
+            categories=null
+            persons=[]
+            icon=null
+            rank=0, timestamp=1797035618928
+            intents=[Intent { act=android.intent.action.VIEW flg=0x1000c000 cmp=com.google.android.apps.maps/.LauncherShortcutActivity }/PersistableBundle[{extra_destination_home_key=true}]]
+            extras=null
+            iconRes=2131232119[drawable/ic_qu_home_launcher], bitmapPath=null, iconUri=null}
+        Total bitmap size: 0 (0 B)
+
+  Pending saves: Num=0 Executor=java.util.concurrent.ThreadPoolExecutor@e6b6f62[Running, pool size = 0, active threads = 0, queued tasks = 0, completed tasks = 2]
+
+      Package: com.google.android.contacts  UID: 10152
+        Calls: 10
+        Last known FG: 0
+        Last reset: [1797035573706] 2026-12-12 01:32:53
+
+        PackageInfo:
+          IsShadow: false (installed)
+          Version: 3016392
+          Last package update time: 1720723527000
+
+        Shortcuts:
+          ShortcutInfo {id=shortcut-add-contact, flags=0x1a4 [ImManIc-rStr]
+            packageName=com.google.android.contacts
+            activity=ComponentInfo{com.google.android.contacts/com.android.contacts.activities.PeopleActivity}
+            shortLabel=Add contact, resId=2132084064[shortcut_add_contact]
+            longLabel=null, resId=0[null]
+            disabledMessage=null, resId=0[null]
+            disabledReason=[Not disabled]
+            categories=null
+            persons=[]
+            icon=null
+            rank=0, timestamp=1797036718483
+            intents=[Intent { act=android.intent.action.INSERT dat=content://com.android.contacts/... flg=0x1000c000 cmp=com.google.android.contacts/com.google.android.apps.contacts.editor.ContactEditorActivity }/null]
+            extras=null
+            iconRes=2131230983[drawable/ic_add_contact_shortcut], bitmapPath=null, iconUri=null}
+        Total bitmap size: 0 (0 B)
+
+  Pending saves: Num=0 Executor=java.util.concurrent.ThreadPoolExecutor@77a78f3[Running, pool size = 0, active threads = 0, queued tasks = 0, completed tasks = 5]
+
+      Package: com.android.chrome  UID: 10150
+        Calls: 0
+        Last known FG: 0
+        Last reset: [1797035573706] 2026-12-12 01:32:53
+
+        PackageInfo:
+          IsShadow: false (installed)
+          Version: 567263637
+          Last package update time: 1720723437000
+
+        Shortcuts:
+          ShortcutInfo {id=new-tab-shortcut, flags=0x1a4 [ImManIc-rStr]
+            packageName=com.android.chrome
+            activity=ComponentInfo{com.android.chrome/com.google.android.apps.chrome.Main}
+            shortLabel=New tab, resId=2132018829[0_resource_name_obfuscated]
+            longLabel=null, resId=0[null]
+            disabledMessage=null, resId=0[null]
+            disabledReason=[Not disabled]
+            categories=null
+            persons=[]
+            icon=null
+            rank=0, timestamp=1797035591838
+            intents=[Intent { act=chromium.shortcut.action.OPEN_NEW_TAB flg=0x1000c000 cmp=com.android.chrome/org.chromium.chrome.browser.LauncherShortcutActivity }/null]
+            extras=null
+            iconRes=2131297504[drawable/0_resource_name_obfuscated], bitmapPath=null, iconUri=null}
+        Total bitmap size: 0 (0 B)
+
+  Pending saves: Num=0 Executor=java.util.concurrent.ThreadPoolExecutor@ef1b9b0[Running, pool size = 0, active threads = 0, queued tasks = 0, completed tasks = 2]
+
+      Package: com.google.android.calendar  UID: 10140
+        Calls: 0
+        Last known FG: 0
+        Last reset: [1797035573706] 2026-12-12 01:32:53
+
+        PackageInfo:
+          IsShadow: false (installed)
+          Version: 2017191822
+          Last package update time: 1720723458000
+
+        Shortcuts:
+          ShortcutInfo {id=launcher_shortcuts_shortcut_new_reminder, flags=0x1a4 [ImManIc-rStr]
+            packageName=com.google.android.calendar
+            activity=ComponentInfo{com.google.android.calendar/com.android.calendar.AllInOneActivity}
+            shortLabel=New reminder, resId=2132018065[launcher_shortcut_reminder]
+            longLabel=New reminder, resId=2132018066[launcher_shortcut_reminder_long]
+            disabledMessage=null, resId=0[null]
+            disabledReason=[Not disabled]
+            categories=null
+            persons=[]
+            icon=null
+            rank=1, timestamp=1797035591838
+            intents=[Intent { act=com.google.android.calendar.REMINDER_INSERT flg=0x1000c000 cmp=com.google.android.calendar/com.android.calendar.event.LaunchInfoActivity }/null]
+            extras=null
+            iconRes=2131231215[drawable/launcher_shortcut_new_reminder], bitmapPath=null, iconUri=null}
+          ShortcutInfo {id=launcher_shortcuts_shortcut_new_event, flags=0x1a4 [ImManIc-rStr]
+            packageName=com.google.android.calendar
+            activity=ComponentInfo{com.google.android.calendar/com.android.calendar.AllInOneActivity}
+            shortLabel=New event, resId=2132018063[launcher_shortcut_event]
+            longLabel=New event, resId=2132018064[launcher_shortcut_event_long]
+            disabledMessage=null, resId=0[null]
+            disabledReason=[Not disabled]
+            categories=null
+            persons=[]
+            icon=null
+            rank=0, timestamp=1797035591838
+            intents=[Intent { act=com.google.android.calendar.EVENT_INSERT flg=0x1000c000 cmp=com.google.android.calendar/com.android.calendar.event.LaunchInfoActivity }/null]
+            extras=null
+            iconRes=2131231214[drawable/launcher_shortcut_new_event], bitmapPath=null, iconUri=null}
+        Total bitmap size: 0 (0 B)
+
+  Pending saves: Num=0 Executor=java.util.concurrent.ThreadPoolExecutor@19fe029[Running, pool size = 0, active threads = 0, queued tasks = 0, completed tasks = 2]
+
+      Package: com.google.android.documentsui  UID: 10098
+        Calls: 0
+        Last known FG: 0
+        Last reset: [1797035573706] 2026-12-12 01:32:53
+
+        PackageInfo:
+          IsShadow: false (installed)
+          Version: 340818080
+          Last package update time: 1720722663000
+
+        Shortcuts:
+          ShortcutInfo {id=content://com.android.providers.media.documents/root/images_root, flags=0x1a4 [ImManIc-rStr]
+            packageName=com.google.android.documentsui
+            activity=ComponentInfo{com.google.android.documentsui/com.android.documentsui.LauncherActivity}
+            shortLabel=Images, resId=2131755119[images_shortcut_label]
+            longLabel=null, resId=0[null]
+            disabledMessage=null, resId=0[null]
+            disabledReason=[Not disabled]
+            categories=null
+            persons=[]
+            icon=null
+            rank=0, timestamp=1797035591840
+            intents=[Intent { act=android.intent.action.VIEW dat=content://com.android.providers.media.documents/... flg=0x1000c000 }/null]
+            extras=null
+            iconRes=2131165329[drawable/ic_images_shortcut], bitmapPath=null, iconUri=null}
+        Total bitmap size: 0 (0 B)
+
+  Pending saves: Num=0 Executor=java.util.concurrent.ThreadPoolExecutor@151fae[Running, pool size = 0, active threads = 0, queued tasks = 0, completed tasks = 2]
+
+      Package: com.android.settings  UID: 1000
+        Calls: 0
+        Last known FG: 776686
+        Last reset: [1797035573706] 2026-12-12 01:32:53
+
+        PackageInfo:
+          IsShadow: false (installed)
+          Version: 34
+          Last package update time: 1720723837000
+
+        Shortcuts:
+          ShortcutInfo {id=manifest-shortcut-data-usage, flags=0x1a4 [ImManIc-rStr]
+            packageName=com.android.settings
+            activity=ComponentInfo{com.android.settings/com.android.settings.Settings}
+            shortLabel=Data usage, resId=2130970472[data_usage_summary_title]
+            longLabel=null, resId=0[null]
+            disabledMessage=null, resId=0[null]
+            disabledReason=[Not disabled]
+            categories=null
+            persons=[]
+            icon=null
+            rank=1, timestamp=1797035619525
+            intents=[Intent { act=android.intent.action.MAIN flg=0x1000c000 cmp=com.android.settings/.Settings$DataUsageSummaryActivity }/null]
+            extras=null
+            iconRes=2130838260[drawable/ic_shortcut_data_usage], bitmapPath=null, iconUri=null}
+          ShortcutInfo {id=manifest-shortcut-battery, flags=0x1a4 [ImManIc-rStr]
+            packageName=com.android.settings
+            activity=ComponentInfo{com.android.settings/com.android.settings.Settings}
+            shortLabel=Battery, resId=2130972527[power_usage_summary_title]
+            longLabel=null, resId=0[null]
+            disabledMessage=null, resId=0[null]
+            disabledReason=[Not disabled]
+            categories=null
+            persons=[]
+            icon=null
+            rank=2, timestamp=1797035619525
+            intents=[Intent { act=android.intent.action.POWER_USAGE_SUMMARY flg=0x1000c000 }/null]
+            extras=null
+            iconRes=2130838259[drawable/ic_shortcut_battery], bitmapPath=null, iconUri=null}
+          ShortcutInfo {id=manifest-shortcut-wifi, flags=0x1a4 [ImManIc-rStr]
+            packageName=com.android.settings
+            activity=ComponentInfo{com.android.settings/com.android.settings.Settings}
+            shortLabel=Wi‑Fi, resId=2130974497[wifi_settings]
+            longLabel=null, resId=0[null]
+            disabledMessage=null, resId=0[null]
+            disabledReason=[Not disabled]
+            categories=null
+            persons=[]
+            icon=null
+            rank=0, timestamp=1797035619525
+            intents=[Intent { act=android.settings.WIFI_SETTINGS flg=0x1000c000 }/null]
+            extras=null
+            iconRes=2130838261[drawable/ic_shortcut_wireless], bitmapPath=null, iconUri=null}
+        Total bitmap size: 0 (0 B)
+
+  Pending saves: Num=0 Executor=java.util.concurrent.ThreadPoolExecutor@739b14f[Running, pool size = 0, active threads = 0, queued tasks = 0, completed tasks = 2]
+
+      Bitmap directories: 
+        Path: bitmaps/ has 0 files, size=0 (0 B)
+
+  Non-persistent: user ID:0
+    Host packages:
+      VoiceInteractionManager: com.google.android.googlequicksearchbox
+
+
+
