@@ -24,9 +24,13 @@ class DayLineFitTest {
         // Phone week, wide column: three places; five icons are three and the dot.
         assertEquals(3 to 2, iconSlots(200.dp, 5, 3))
         assertEquals(3 to 0, iconSlots(200.dp, 3, 3))
-        // Phone month: two icons fit, two and the dot don't: one icon and the dot (Wim, 2026-12-12).
+        // Phone month with 14 dp icons: two and the dot don't fit, so one icon and the dot.
         assertEquals(2 to 0, iconSlots(33.dp, 2, 2))
         assertEquals(1 to 4, iconSlots(33.dp, 5, 2))
+        // With the month's small icons (12 dp, 2 dp apart): two icons and the dot (Wim, 2026-12-12).
+        assertEquals(2 to 3, iconSlots(33.dp, 5, 2, SMALL_ICON, SMALL_GAP))
+        assertEquals(2 to 3, iconSlots(32.dp, 5, 2, SMALL_ICON, SMALL_GAP))
+        assertEquals(1 to 4, iconSlots(31.dp, 5, 2, SMALL_ICON, SMALL_GAP))
         // A narrow week column (45 dp): two icons and the dot.
         assertEquals(2 to 3, iconSlots(45.dp, 5, 3))
     }
