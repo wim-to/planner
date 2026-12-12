@@ -59,6 +59,8 @@ class MainActivity : ComponentActivity() {
 
     private fun refreshNotifications() {
         notificationsOff.value = !Notices.canShow(this)
+        // Allowed or not decides whether the watch sets its own alarms for the reminders.
+        WatchAlarms.schedule(this)
         lifecycleScope.launch { Notices.advertise(this@MainActivity) }
     }
 

@@ -2443,3 +2443,21 @@ deadline's flag, and only its icon is tinted, like the status. The description g
 same line model as a Notion page's text, so both look the same. Nothing is stored: the details are
 read each time the form opens. Same logic on both apps (`lib/clickupDetails.js`, Android
 `ClickUpDetails`).
+
+## 2026-12-12: Watch reminders without the phone
+
+Wim asked for the watch's notifications to work when the phone is not connected. Until now each
+reminder was sent from the phone at its time, so a watch out of reach got nothing. Now the phone
+also puts the coming four days' reminders (at most 64, with the words their notification shows)
+on the Data Layer as an item of their own (`/planner/reminders`, apart from the snapshot so that
+stays small). The watch sets an alarm for each (exact when Android allows it, so the watch asks
+for the same `SCHEDULE_EXACT_ALARM` as the phone, and `RECEIVE_BOOT_COMPLETED` to set them again
+after a restart) and writes back which ones it has (`/planner/scheduled`). At its time the phone
+reads its own copy of that list, which works without a connection, and keeps its notification
+local only when the watch has the reminder, so Android doesn't copy it to the watch later. When
+the phone is in reach both copies arrive; the watch shows the first and leaves the other out
+(`ReminderRules`, within 10 minutes; a snooze 15 minutes later shows). Rejected: deciding from the
+watch's capability alone, since that can't tell a watch that has the reminder from one that just
+came back; and relying on Android's notification bridging, which only delivers when connected.
+What the watch can't know while away (an event moved or added on another device) shows as it was
+last sent; the phone fixes it at the next connection.

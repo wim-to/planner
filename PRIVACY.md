@@ -95,18 +95,21 @@ sign-in.
 - **Between phone and watch:** the phone sends the watch what it shows (the coming week of
   your calendar, with each event's calendar, project, description, guests and your answer, the tasks in Taken, the running timer and today's time entries) over Wear OS's own
   connection between paired devices (Google Play services' Data Layer). Each reminder the phone
-  shows goes to the watch the same way (its title and time), so the watch shows it itself. A tap on the watch
+  shows goes to the watch the same way (its title and time), so the watch shows it itself, and so do the coming four days' reminders, so the watch can show them at their time while the phone is out of reach; the watch tells the phone which ones it will show. A tap on the watch
   (start or stop a timer, tick off a task, answer an invitation, a new appointment or task with what you said or typed
   for its title) goes back to the phone the same way, and the phone does the change at the service.
   For a new appointment or task the phone also sends the names of the calendars and task lists it
   can go in. Nothing goes through Planner's server or any other server for this.
-- **Stored on the watch:** a copy of what the phone last sent, so the watch shows it at once, and
+- **Stored on the watch:** a copy of what the phone last sent (also the coming reminders), so the watch shows it at once, and
   the calendar and task list you chose last for something new. It is
   never backed up or transferred, and uninstalling the watch app deletes it.
 - **Permission on the watch:** **Notifications**, to show the running timer on the watch face and
   Planner's reminders. You can refuse it; the app, tiles and complications work without.
   **Live Updates** (`POST_PROMOTED_NOTIFICATIONS`, Wear OS 7, no prompt): the running timer with
   its time in a status chip.
+  **Alarms and reminders** (`SCHEDULE_EXACT_ALARM`): so the reminders the watch shows on its own
+  come on the minute; without it they can be a few minutes late. **Run at startup**
+  (`RECEIVE_BOOT_COMPLETED`): to set those alarms again after the watch restarts.
 
 If this changes, this file will be updated **before** the change is released.
 

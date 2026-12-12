@@ -8,6 +8,11 @@
     <!-- The running timer as a Live Update on Wear OS 7 (status chip). No runtime prompt. -->
     <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
 
+    <!-- The reminders on the minute from the watch's own alarms, while the phone is out of reach. Without it they can be a few minutes late. -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <!-- Those alarms set again after the watch restarts. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
     <!-- An appointment's place opens in Google Maps on the watch when it has it (ItemScreen). -->
     <queries>
         <intent>
@@ -49,6 +54,7 @@
             <intent-filter>
                 <action android:name="com.google.android.gms.wearable.DATA_CHANGED" />
                 <data android:scheme="wear" android:host="*" android:path="/planner/snapshot" />
+                <data android:scheme="wear" android:host="*" android:path="/planner/reminders" />
             </intent-filter>
             <intent-filter>
                 <action android:name="com.google.android.gms.wearable.MESSAGE_RECEIVED" />
@@ -56,6 +62,19 @@
                 <data android:scheme="wear" android:host="*" android:path="/planner/notice" />
             </intent-filter>
         </service>
+
+        <!-- The watch's own alarms for the phone's coming reminders (WatchAlarms). -->
+        <receiver
+            android:name=".ReminderAlarmReceiver"
+            android:exported="false" />
+        <receiver
+            android:name=".WatchBootReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
 
         <!-- Tiles: the preview is what the tile picker shows (drawn by /mnt/project-files/wear-os/tile-previews/gen.mjs, language-neutral). -->
         <service

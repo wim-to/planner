@@ -17,6 +17,8 @@ import to.wim.planner.data.model.ClickUpHookTarget
 import to.wim.planner.data.model.ServiceHooks
 import to.wim.planner.data.model.TogglHookTarget
 import to.wim.planner.data.model.TimeTracking
+import to.wim.planner.data.model.WatchData
+import to.wim.planner.watch.ReminderRules
 import to.wim.planner.ui.components.hexColor
 import to.wim.planner.watch.WatchSync
 import to.wim.planner.widget.Widgets
@@ -62,6 +64,14 @@ object Background {
             emptyList()
         }
         Alarms.schedule(app, reminders)
+        // The watch gets the coming days' reminders for its own alarms, so they also come while the
+        // phone is out of reach (Wim, 2026-12-12).
+        val ahead = if (app.accounts.isConnected(Service.GOOGLE) && Notifications.canShow(app)) {
+            Reminders.build(ScheduleInput(d.calendars, d.events, d.tasks, d.entries), settings, now, zone, horizon = ReminderRules.HORIZON_MS)
+        } else {
+            emptyList()
+        }
+        WatchSync.reminders(app, WatchData.reminders(ahead, { Notifications.reminderText(app, it, now = it.at) }, now))
         val run = d.running
         Alarms.widgetHour(app, run?.start)
         if (run != null) {
