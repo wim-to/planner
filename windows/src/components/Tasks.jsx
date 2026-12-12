@@ -18,12 +18,7 @@ import {
     TaskListLtr24Regular,
 } from "@fluentui/react-icons";
 import { useStore } from "../store/useStore.js";
-import {
-    deadlineBuckets,
-    isLate,
-    plannedLabel,
-    plannedPast,
-} from "../lib/planning.js";
+import { deadlineBuckets } from "../lib/planning.js";
 import { calendarsByAccount } from "../lib/calendars.js";
 import {
     deadlineHasTime,
@@ -36,7 +31,7 @@ import { filterActive, setShown, withoutHidden } from "../lib/projectFilter.js";
 import { extraProperties, initialExtraValues } from "../lib/extraFields.js";
 import { acctOf, sourceAccount, sourceFields } from "../lib/settings.js";
 import { dateProps } from "../lib/notion.js";
-import { addDays, parseAny, isDateOnly, ymd } from "../lib/dates.js";
+import { addDays, parseAny, ymd } from "../lib/dates.js";
 import { QUICK_PERIODS, periodRange } from "../lib/timePeriod.js";
 import { invoicingUsed } from "../lib/timeTracking.js";
 import { startDrag, useDropTarget } from "../dnd.js";
@@ -87,6 +82,7 @@ import {
 } from "../lib/taskRange.js";
 import { mergeLoadErrors, taskListState } from "../lib/emptyStates.js";
 import { isKeyboardClick } from "../lib/uiHelpers.js";
+import { DeadlineChip, PlanChip } from "./DateChips.jsx";
 import {
     DONE_VALUE,
     doneChosen,
@@ -202,7 +198,6 @@ export function TaskCard({ task }) {
     const tickOff = useStore((s) => s.tickOff);
     const project = colors.project(task.projectId);
     const deadline = task.deadline ? parseAny(task.deadline) : null;
-    const late = isLate(task);
     const open = () => openPanel({ type: "task", key: task.key });
     const drag = (e) =>
         startDrag(
@@ -243,28 +238,13 @@ export function TaskCard({ task }) {
                 <div className="ttl">{task.title || t("task.untitled")}</div>
                 <div className="meta">
                     {project && <span>{project.name}</span>}
-                    {deadline && (
-                        <span className={`with-icon${late ? " late" : ""}`}>
-                            <Flag16Regular aria-hidden="true" />
-                            {fmtDate(deadline, locale)}
-                            {!isDateOnly(task.deadline)
-                                ? ` ${fmtTime(deadline)}`
-                                : ""}
-                        </span>
-                    )}
-                    {task.ps && (
-                        <span
-                            className={`with-icon planned-at${plannedPast(task, new Date()) ? " overdue" : ""}`}
-                        >
-                            <CalendarCheckmark16Regular aria-hidden="true" />
-                            {plannedLabel(
-                                task,
-                                (d) => fmtDate(d, locale),
-                                fmtTime,
-                            )}
-                        </span>
-                    )}
                 </div>
+                {(deadline || task.ps) && (
+                    <div className="chips">
+                        <DeadlineChip value={task.deadline} done={task.done} />
+                        <PlanChip task={task} />
+                    </div>
+                )}
             </button>
             {project && project.time && (
                 <div className="acts">
@@ -1334,11 +1314,13 @@ export function DeadlineInputs({
     onDay,
     onTime,
     onTimeCommit,
+    dayLabel = null,
 }) {
     const t = useT();
+    const label = dayLabel || t("task.deadline");
     if (!withTime) {
         return (
-            <Field label={t("task.deadline")} icon={<Flag16Regular />}>
+            <Field label={label} icon={<Flag16Regular />}>
                 <DateInput value={day} onChange={onDay} />
             </Field>
         );
@@ -1346,7 +1328,7 @@ export function DeadlineInputs({
     // The time sits beside its day, as Van and Tot do in an appointment, so "Uur" reads as the deadline's.
     return (
         <div className="row" style={{ alignItems: "flex-end" }}>
-            <Field label={t("task.deadline")} icon={<Flag16Regular />}>
+            <Field label={label} icon={<Flag16Regular />}>
                 <DateInput value={day} onChange={onDay} />
             </Field>
             <Field label={t("task.deadlineTime")} icon={FIELD_ICON.time}>
@@ -1380,10 +1362,12 @@ export function PlanInputs({
     noEnd = false,
     access = "all",
     place = null,
+    dayLabel = null,
 }) {
     const t = useT();
     const locale = useLocale();
     const plan = planOf(when);
+    const planLabel = dayLabel || t("task.planning");
     const slotLabel = (ev) =>
         `${fmtDate(new Date(ev.start), locale)}, ${fmtTime(new Date(ev.start))}–${fmtTime(new Date(ev.end))}`;
     // Read-only where the service can't take it (Wim, 2026-12-04): the planning as text.
@@ -1396,7 +1380,7 @@ export function PlanInputs({
             <div className="grid2">
                 {beside}
                 <Field
-                    label={t("task.planning")}
+                    label={planLabel}
                     icon={<CalendarCheckmark16Regular />}
                 >
                     <span className="input" aria-readonly="true">
@@ -1413,7 +1397,7 @@ export function PlanInputs({
             <div className="grid2">
                 {beside}
                 <Field
-                    label={t("task.planning")}
+                    label={planLabel}
                     icon={<CalendarCheckmark16Regular />}
                 >
                     <span

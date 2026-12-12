@@ -811,4 +811,14 @@
     <string name="source_done_status_pick">Scegli uno stato</string>
     <string name="task_complete_pick">Quale stato riceve un’attività completata in questo database? Planner ricorda la tua scelta.</string>
     <string name="notify_complete_in_app">Apri l’attività per scegliere quale stato riceve un’attività completata.</string>
+    <string name="deadline_today">Oggi</string>
+    <string name="deadline_tomorrow">Domani</string>
+    <plurals name="deadline_late_days">
+        <item quantity="one">%1$d giorno di ritardo</item>
+        <item quantity="many">%1$d giorni di ritardo</item>
+        <item quantity="other">%1$d giorni di ritardo</item>
+    </plurals>
+    <string name="task_day">Giorno</string>
+    <string name="task_planning">Pianificazione</string>
+    <string name="task_read_only">Sola lettura</string>
 </resources>

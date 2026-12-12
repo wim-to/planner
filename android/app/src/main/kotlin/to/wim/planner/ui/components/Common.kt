@@ -272,14 +272,19 @@ fun AddRow(label: String, onClick: () -> Unit) {
  * time entry and a Toggl entry, and on the PC (`ProjectLine` in ui.jsx).
  */
 @Composable
-fun ProjectLine(color: Color, name: String, place: Place?) {
+fun ProjectLine(color: Color, name: String, place: Place?, trailing: (@Composable () -> Unit)? = null) {
     Row(Modifier.fillMaxWidth().padding(start = 32.dp, end = 32.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         ColorDot(color, size = 10)
         Spacer(Modifier.width(8.dp))
-        Text(name, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        Text(name, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         if (place != null) {
             Spacer(Modifier.width(8.dp))
             PlaceIcon(place)
+        }
+        // A task's status button, beside its project (Wim, 2026-12-12).
+        if (trailing != null) {
+            Spacer(Modifier.width(12.dp))
+            trailing()
         }
     }
 }

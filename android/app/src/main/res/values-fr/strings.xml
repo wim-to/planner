@@ -811,4 +811,14 @@
     <string name="source_done_status_pick">Choisissez un statut</string>
     <string name="task_complete_pick">Quel statut reçoit une tâche terminée dans cette base de données ? Planner retient votre choix.</string>
     <string name="notify_complete_in_app">Ouvrez la tâche pour choisir le statut d’une tâche terminée.</string>
+    <string name="deadline_today">Aujourd’hui</string>
+    <string name="deadline_tomorrow">Demain</string>
+    <plurals name="deadline_late_days">
+        <item quantity="one">%1$d jour de retard</item>
+        <item quantity="many">%1$d jours de retard</item>
+        <item quantity="other">%1$d jours de retard</item>
+    </plurals>
+    <string name="task_day">Jour</string>
+    <string name="task_planning">Planification</string>
+    <string name="task_read_only">Lecture seule</string>
 </resources>

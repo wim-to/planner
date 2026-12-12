@@ -69,7 +69,7 @@ planner/
 │       ├── platform/                 The only place the UI touches the system: electron.js (window.plannerAPI),
 │       │                             web.js (redirect sign-in, localStorage), storage.js
 │       ├── store/useStore.js         All state and actions (Zustand): load, plan, save, undo, timers, sync
-│       ├── components/               Calendar, Tasks, Time (with Lopende timers, Recent, the Windows mini timer), Panels (event, slot, task, time, "+", Tonen, Zoeken, stop, Settings), Settings, BlockMenu (a calendar block's right-click menu), ui (SidePanel: the one panel shell), Onboarding, ui
+│       ├── components/               Calendar, Tasks, Time (with Lopende timers, Recent, the Windows mini timer), Panels (event, slot, task, time, "+", Tonen, Zoeken, stop, Settings), Settings, BlockMenu (a calendar block's right-click menu), FormParts (an item form's cards, status button, read-only field), DateChips (deadline and planning labels), ui (SidePanel: the one panel shell), Onboarding, ui
 │       ├── lib/                      Plain modules, each with a *.test.js where it has logic
 │       │   ├── google.js, notion.js, clickup.js   The Calendar, Notion and ClickUp clients (through the platform's request door)
 │       │   ├── gtasks.js             Google Tasks client and task mapping (with the Google sign-in)
@@ -156,7 +156,7 @@ planner/
             │   │   ├── time/         TimeScreen (the menu's Tijd: Lopende timers, Recent)
             │   │   ├── onboarding/   First-run steps
             │   │   ├── drag/         Drag and drop between Tasks and the calendar
-            │   │   ├── components/   Shared rows, pickers, InputSheet (bottom-sheet forms), confirmation dialogs, place hints, Kept (form state that survives a rotation; messages above an open form)
+            │   │   ├── components/   Shared rows, pickers, InputSheet (bottom-sheet forms), confirmation dialogs, StatusButton, DateChips (deadline and planning labels), place hints, Kept (form state that survives a rotation; messages above an open form)
             │   │   ├── theme/        Material 3 theme
             │   │   └── MainScreen.kt, PlannerRoot.kt, SearchScreen.kt, Format.kt
             │   └── viewmodel/        PlannerViewModel, CalendarRange, PanelFilter, FormStore (what open forms hold over a rotation)

@@ -2399,6 +2399,21 @@ gone, because the user's order now decides and the read-only and free/busy marks
 The phone drags rows by their handle (as a slot's tasks); the PC and website keep up/down buttons,
 which also work with the keyboard and a screen reader.
 
+## 2026-12-12: Task forms in cards, deadline labels coloured by the time left
+
+Wim chose this from mockups (project files task-dates/, images 1–5 and 9). A task's form had one
+"Wanneer" block mixing the deadline and the planning, with the status further down among the
+properties. Now the status is a menu button beside the project under the title, the deadline and
+the planning each have their own card with a heading, and every other property sits in one
+"Eigenschappen" card with a lock on what Planner can't change. The deadline's label is coloured in
+three steps (late, today or tomorrow, later), checked against Material 3 and the ui-ux-pro-max
+rules: colour never alone (words and a filled or outlined flag say the same), only the label
+coloured, and the today/tomorrow orange is a fixed colour because Material 3 has no warning role
+and dynamic colour would turn it into any hue. The status button is neutral with only a coloured
+dot, so a green or red status can't be read as a deadline colour. Same logic on both apps
+(`lib/deadlineLabel.js`, `lib/statusColor.js`; Android `DeadlineLabel`, `StatusColor`).
+
+
 ## 2026-12-12: A dot instead of "+n" when compact icons don't fit
 
 Wim found hidden compact icons invisible in practice, mostly in the phone's month, which had no

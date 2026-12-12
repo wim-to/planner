@@ -791,4 +791,13 @@
     <string name="source_done_status_pick">Kies een status</string>
     <string name="task_complete_pick">Welke status krijgt een voltooide taak in deze database? Planner onthoudt je keuze.</string>
     <string name="notify_complete_in_app">Open de taak om te kiezen welke status een voltooide taak krijgt.</string>
+    <string name="deadline_today">Vandaag</string>
+    <string name="deadline_tomorrow">Morgen</string>
+    <plurals name="deadline_late_days">
+        <item quantity="one">%1$d dag te laat</item>
+        <item quantity="other">%1$d dagen te laat</item>
+    </plurals>
+    <string name="task_day">Dag</string>
+    <string name="task_planning">Planning</string>
+    <string name="task_read_only">Alleen lezen</string>
 </resources>
