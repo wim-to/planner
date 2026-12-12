@@ -2375,3 +2375,10 @@ colour and the same four shortcuts in the same order (Taken, Timer starten, Nieu
 taak). Each opens `/?open=<action>`; `platform/web.js` hands the action to the store once, like the
 jump list's `--open=`, and takes it out of the address. A manifest has one language, so the
 shortcut names are Dutch. No service worker and no offline cache: nothing new is stored or sent.
+
+## 2026-12-12: Shortcuts and notifications use the app's language (Android)
+
+The phone's launcher shortcuts, reminders, the timer notification and the answers of a
+notification's buttons now use the language chosen in Weergave, as the screens and widgets
+already did (`notify/AppLocale.kt`). They used the phone's language, so an English phone showed
+"New task" next to a Dutch app. Seen in the emulator's widget gallery during the UX run.

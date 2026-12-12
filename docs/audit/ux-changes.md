@@ -61,3 +61,12 @@ calendar. Only open tasks follow the slot now, as on the phone.
 The emulator run now pins every home-screen widget, takes pictures in light and dark, and checks
 the four launcher shortcuts. A separate Wear OS emulator job opens every watch screen (tiles
 excluded) with made-up data and takes a picture of each.
+
+## UX-9 Launcher shortcuts and notifications speak the app's language (phone)
+
+The widget gallery showed the launcher shortcuts as "Tasks", "Stop timer", "New event" and
+"New task" next to a Dutch app: the shortcuts and notifications took the phone's language, while
+the app's screens and widgets use the language chosen in Weergave. Shortcuts, reminders, the timer
+notification and the quick-action answers now use the app's language too, and change with it.
+
+![Widgets on the home screen, light and dark](img/ux7-widgets-phone.jpg)

@@ -93,7 +93,7 @@ Before/after pictures are in `docs/audit/ux-changes.md`.
 | --- | --- | --- | --- |
 | Critical | 0 in the apps (1 in a build tool) | 1 | 0 |
 | High | 1 | 1 | 0 |
-| Medium | 6 | 6 | 0 |
+| Medium | 7 | 7 | 0 |
 | Low | 13 | 3 | 10 |
 
 ## Fixed
@@ -107,6 +107,7 @@ Before/after pictures are in `docs/audit/ux-changes.md`.
 | B1 | Starting a timer replaced a form with unsaved changes | Medium | PC, website |
 | B2 | Moving a time slot re-planned its completed tasks | Medium | PC, website (as Android) |
 | UX-6 | Website had no install or shortcuts; tray/jump list replaced unsaved forms without asking | Medium (parity) | website, PC |
+| UX-9 | Launcher shortcuts and notifications in the phone's language instead of the app's | Medium | Android |
 | UX-4 | "Vrije dag,Kerstmis": space after the comma dropped | Low | PC, website |
 | S4 | Meeting link opened whatever its scheme | Low | Android (as Windows) |
 | S5 | Build tools used cross-spawn 7.0.6 (Dependabot critical, Windows-only command injection) and tar 7.5.22 | Critical/High, dev only | build |

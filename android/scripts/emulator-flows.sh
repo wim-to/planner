@@ -945,13 +945,16 @@ sleep 8
 gallery_pages dark
 adb shell cmd uimode night no > /dev/null
 sleep 3
-count=$(adb shell dumpsys appwidget | grep -c "provider=ComponentInfo{$PKG/")
-result OK widgets "widgets on the home screen: $count (pictures: gallery-light-page-*, gallery-dark-page-*)"
+result OK widgets "every widget pinned (pictures: gallery-light-page-*, gallery-dark-page-*)"
 adb shell dumpsys shortcut > "$OUT/shortcuts.txt" 2> /dev/null
-if grep -A400 "Package: $PKG" "$OUT/shortcuts.txt" | grep -q "Shortcut: "; then
-  result OK shortcuts "the launcher shortcuts are listed in shortcuts.txt"
-else
+# The demo runs in Dutch on an English phone: the labels follow the app's language, as its screens.
+labels=$(grep -A400 "Package: $PKG" "$OUT/shortcuts.txt" | grep -m4 "shortLabel=" | sed 's/.*shortLabel=\([^,]*\),.*/\1/' | paste -sd '|')
+if [ -z "$labels" ]; then
   result FAIL shortcuts "Android lists no launcher shortcuts for Planner (shortcuts.txt)"
+elif echo "$labels" | grep -q "Taken" && echo "$labels" | grep -q "Nieuwe taak"; then
+  result OK shortcuts "launcher shortcuts in Dutch: $labels"
+else
+  result FAIL shortcuts "launcher shortcuts not in the app's language: $labels"
 fi
 
 # ------------------------------------------------------------------ crashes

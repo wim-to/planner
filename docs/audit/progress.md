@@ -32,6 +32,8 @@ and the Windows app. Read this first when resuming.
 - UX-7 (phone): the emulator run pins and pictures every widget (light and dark) and lists the
   launcher shortcuts.
 - UX-8 (watch): a Wear OS emulator job pictures every watch screen with made-up data.
+- S5 (build): cross-spawn and tar updated in the Windows build tools (Dependabot critical).
+- UX-9 (Medium, phone): launcher shortcuts and notifications used the phone's language, not the app's.
 
 ## Next
 
