@@ -2443,3 +2443,14 @@ deadline's flag, and only its icon is tinted, like the status. The description g
 same line model as a Notion page's text, so both look the same. Nothing is stored: the details are
 read each time the form opens. Same logic on both apps (`lib/clickupDetails.js`, Android
 `ClickUpDetails`).
+
+## 2026-12-12: Deadline picks write day and time at once; label beside the date; status first
+
+Wim found on the phone that a changed Notion deadline (one with a time) came back with the old day.
+The day-and-time picker called two callbacks one after the other, and each rebuilt the whole
+deadline from what the screen held before the pick, so the time's write put the old day back. Since
+2026-12-05 (one picker for day and time). Now one call carries both (`NewKinds.pickedDeadline`,
+tested). The PC keeps day and time as separate fields of one draft, so it never had this. In the
+same change, at Wim's request: the deadline's label sits at the end of the date row instead of in a
+row of its own (and only when late, today or tomorrow), and the status button comes before the
+project on both apps.

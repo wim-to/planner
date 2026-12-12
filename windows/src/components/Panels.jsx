@@ -82,6 +82,7 @@ import {
     StatusButton,
 } from "./FormParts.jsx";
 import { DeadlineChip } from "./DateChips.jsx";
+import { deadlineLabel } from "../lib/deadlineLabel.js";
 import { BlockMenu } from "./BlockMenu.jsx";
 import {
     AWAY,
@@ -1692,6 +1693,15 @@ function TaskPanel({ taskKey, onClose }) {
             ? draft.dlDay && deadlineValue(draft.dlDay, draft.dlTime)
             : draft.dlDay
         : task.deadline;
+    // The deadline's label beside its date (Wim, 2026-12-12), only when it adds something: late,
+    // today or tomorrow. A later deadline's label would only repeat the date.
+    const dlUrgent =
+        dlShown && !task.done && deadlineLabel(dlShown, new Date())?.urgency !== "later";
+    const dlChip = dlUrgent ? (
+        <span className="chips dl-beside">
+            <DeadlineChip value={dlShown} />
+        </span>
+    ) : null;
     const noTimeDeadline =
         hasDeadline &&
         !deadlineTime &&
@@ -1784,7 +1794,7 @@ function TaskPanel({ taskKey, onClose }) {
                 />
                 {/* Under the title: the project and, beside it, the status as a menu button (Wim, 2026-12-12). */}
                 <div className="row title-meta">
-                    <ProjectLine project={project} place={task.src} />
+                    {/* The status first, then the project (Wim, 2026-12-12). */}
                     {statusOptions.length > 0 && (
                         <StatusButton
                             value={draft.status}
@@ -1792,6 +1802,7 @@ function TaskPanel({ taskKey, onClose }) {
                             onChange={(v) => edit({ status: v })}
                         />
                     )}
+                    <ProjectLine project={project} place={task.src} />
                     <PriorityChip value={task.src === "clickup" ? task.priority : null} />
                 </div>
                 {task.src === "clickup" && task.tags && task.tags.length > 0 && (
@@ -1807,14 +1818,10 @@ function TaskPanel({ taskKey, onClose }) {
                     is coloured by the time left (lib/deadlineLabel.js). */}
                 {hasDeadline && (
                     <FormCard title={t("task.deadline")}>
-                        {dlShown && (
-                            <div className="chips">
-                                <DeadlineChip value={dlShown} long />
-                            </div>
-                        )}
                         {deadlineTime ? (
                             <DeadlineInputs
                                 withTime
+                                beside={dlChip}
                                 dayLabel={t("task.day")}
                                 day={draft.dlDay}
                                 time={draft.dlTime}
@@ -1822,7 +1829,10 @@ function TaskPanel({ taskKey, onClose }) {
                                 onTime={(time) => edit({ dlTime: time })}
                             />
                         ) : (
-                            <div className="grid2">{noTimeDeadline}</div>
+                            <div className="row" style={{ alignItems: "flex-end" }}>
+                                {noTimeDeadline}
+                                {dlChip}
+                            </div>
                         )}
                     </FormCard>
                 )}

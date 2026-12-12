@@ -3591,3 +3591,7 @@ fieldset > legend.section-title {
     text-overflow: ellipsis;
     white-space: nowrap;
 }
+/* The deadline's label beside its date fields, on their baseline. */
+.chips.dl-beside {
+    padding-bottom: 7px;
+}

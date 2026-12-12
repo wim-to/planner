@@ -1315,14 +1315,23 @@ export function DeadlineInputs({
     onTime,
     onTimeCommit,
     dayLabel = null,
+    beside = null,
 }) {
     const t = useT();
     const label = dayLabel || t("task.deadline");
     if (!withTime) {
-        return (
+        const field = (
             <Field label={label} icon={<Flag16Regular />}>
                 <DateInput value={day} onChange={onDay} />
             </Field>
+        );
+        return beside ? (
+            <div className="row" style={{ alignItems: "flex-end" }}>
+                {field}
+                {beside}
+            </div>
+        ) : (
+            field
         );
     }
     // The time sits beside its day, as Van and Tot do in an appointment, so "Uur" reads as the deadline's.
@@ -1340,6 +1349,7 @@ export function DeadlineInputs({
                     onBlur={onTimeCommit}
                 />
             </Field>
+            {beside}
         </div>
     );
 }

@@ -118,6 +118,14 @@ object NewKinds {
      * A deadline from a [day] and an optional time ([minuteOfDay]): the day alone (`2026-12-05`), or
      * that moment with [zone]'s offset (`2026-12-05T14:30:00+01:00`). No day: no deadline.
      */
+    /**
+     * The deadline a pick in the day-and-time picker gives: the day and, [withTime], its minute,
+     * together, so the form writes them in one go (a day and a time written one after the other
+     * each from the old value lost the new day; Wim, 2026-12-12). No day = no deadline.
+     */
+    fun pickedDeadline(picked: PlanFields, withTime: Boolean, zone: ZoneId): String? =
+        deadlineValue(picked.day, if (withTime) picked.start else null, zone)
+
     fun deadlineValue(day: LocalDate?, minuteOfDay: Int?, zone: ZoneId): String? = when {
         day == null -> null
         minuteOfDay == null -> day.toString()
