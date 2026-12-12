@@ -707,6 +707,7 @@
     <!-- The day line: "Compact tonen" in Settings › Calendars (Wim, 2026-12-09). -->
     <string name="settings_compact">Show compactly</string>
     <string name="compact_section">Compact</string>
+    <string name="settings_order">Order</string>
     <string name="compact_hint">All-day events show as an icon at the date</string>
     <string name="compact_timed">Events with a time stay in the grid.</string>
     <string name="compact_order">The order decides which icons come first. When there isn’t enough room, the last ones are left out.</string>

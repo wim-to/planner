@@ -706,6 +706,7 @@
     <!-- The day line: "Compact tonen" in Settings › Calendars (Wim, 2026-12-09). -->
     <string name="settings_compact">Kompakt anzeigen</string>
     <string name="compact_section">Kompakt</string>
+    <string name="settings_order">Reihenfolge</string>
     <string name="compact_hint">Ganztägige Termine stehen als Symbol beim Datum</string>
     <string name="compact_timed">Termine mit Uhrzeit bleiben im Raster.</string>
     <string name="compact_order">Die Reihenfolge bestimmt, welche Symbole zuerst kommen. Ist nicht genug Platz, fallen die letzten weg.</string>

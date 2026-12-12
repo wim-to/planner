@@ -95,6 +95,7 @@ height, panel widths, the Google sign-in) is NOT in the synced document. Setting
   showNotionLink: true, showArchiveAction: true,
   view: "day"|"3day"|"week"|"month", cal: { <calendarId>: {on: bool, color: "#hex"|null, notify?: false, compact?: bool, icon?: "cake"|"flag"|…, away?: false, location?: false} },
   compactOrder?: ["<calendarId>", "<calendarId>::away", "<calendarId>::location", …],
+  calOrder?: ["<calendarId>", …],      // the user's order of the ordinary calendars (2026-12-12)
   slotCal: <calendarId>|null,            // before 2026-12-08: the one calendar for time slots (kept for older apps)
   projects: [ { id, name, color: "#hex", hidden: bool, notify?: false,
      slotCal: <calendarId>|null,         // where this project's time slots are saved (2026-12-08)
@@ -1035,11 +1036,19 @@ running entries as stopped (Toggl stops them itself).
   googlemail.com), and any calendar with such an event among the loaded events (a colleague's), has
   "Afspraaktypes compact tonen" on its page: Afwezig and Werklocatie, each a switch, on by default.
   Off: out of office becomes a striped block, the working location an ordinary all-day item.
-  Focus time (always timed) stays a block. **Settings › Agenda's** lists ordinary calendars under
-  their account, each row opening its page with its show switch after a divider; compact calendars
-  are listed only under **Compact**, together with the switched-on Afwezig and Werklocatie of
-  every shown calendar (subtitle: the calendar they belong to). Compact rows have up/down buttons;
-  that order is the order of the icons everywhere. **One icon per entry of that list and day**:
+  Focus time (always timed) stays a block. **Settings › Agenda's** lists every calendar under its
+  own Google account (Wim, 2026-12-12), each row opening its page with its show switch after a
+  divider: first the ordinary calendars in the user's order, then the compact ones in the Compact
+  order, each with its icon instead of the colour dot and "Compact" under its name; a calendar whose
+  Afwezig or Werklocatie is compact shows their small icons before the switch. The phone's own
+  calendars follow under their own heading. **Volgorde** (a button at the top of the page; the
+  phone's top bar) opens one list over every account in two parts, each row naming its account
+  when there are several: **Agenda's**, the ordinary calendars, in the order lists, the calendar
+  filter and every calendar choice show them (`calOrder`; calendars not in it follow, your own
+  before the shared ones); and **Compact**, the compact calendars with the switched-on Afwezig and
+  Werklocatie of every shown calendar (subtitle: the calendar they belong to). Rows move with up/down
+  buttons on the PC and the website, and by dragging their handle (or TalkBack's up and down) on
+  the phone; **Klaar** goes back. The Compact order is the order of the icons everywhere. **One icon per entry of that list and day**:
   two birthdays of one calendar share its cake, out of office of two calendars are two planes
   (Wim, 2026-12-10: nothing merges automatically). Every icon takes its calendar's colour (out of
   office and working location that of the calendar they belong to); on a day before today the

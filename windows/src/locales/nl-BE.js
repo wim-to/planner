@@ -513,6 +513,7 @@ export default {
   'settings.reloadCalendars': 'Agenda’s vernieuwen',
   'settings.compact': 'Compact tonen',
   'settings.compactSection': 'Compact',
+  'settings.order': 'Volgorde',
   'settings.compactHint': 'Hele-dag-items staan als icoontje bij de datum',
   'settings.compactTimed': 'Items met een uur blijven gewoon in het rooster.',
   'settings.compactOrder': 'De volgorde bepaalt welke icoontjes eerst komen. Is er niet genoeg plaats, dan vallen de onderste weg.',

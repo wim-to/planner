@@ -63,6 +63,21 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.SwapVert
+import androidx.compose.material.icons.rounded.DragIndicator
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.zIndex
+import to.wim.planner.data.model.CalendarOrder
+import to.wim.planner.data.model.ListReorder
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.FileUpload
@@ -222,26 +237,38 @@ fun SettingsScreen(
                 SettingsPage.DISPLAY -> R.string.settings_display
                 SettingsPage.CLAUDE -> R.string.claude_title
                 SettingsPage.CALENDAR -> R.string.settings_calendars
+                SettingsPage.ORDER -> R.string.settings_order
                 null -> R.string.settings
             },
         ).let { title -> if (page == SettingsPage.CALENDAR && openAccount == null) calendars.firstOrNull { it.id == calPage }?.name ?: title else title },
-        confirm = null,
+        // Volgorde ends with Klaar, back on Agenda's (Wim, 2026-12-12).
+        confirm = if (page == SettingsPage.ORDER) stringResource(R.string.action_done) else null,
         // Back on an account's page returns to Accounts, on a page to the list of pages; on the list it closes Settings.
         onDismiss = {
             when {
                 openAccount != null -> googleAcct = null
-                page == SettingsPage.CALENDAR -> page = SettingsPage.CALENDARS
+                page == SettingsPage.CALENDAR || page == SettingsPage.ORDER -> page = SettingsPage.CALENDARS
                 page != null -> page = null
                 else -> onDismiss()
             }
         },
-        onConfirm = {},
+        onConfirm = { if (page == SettingsPage.ORDER) page = SettingsPage.CALENDARS },
+        actions = {
+            // Agenda's: Volgorde opens the order of every account's calendars (Wim, 2026-12-12).
+            if (page == SettingsPage.CALENDARS && openAccount == null && calendars.isNotEmpty()) {
+                TextButton(onClick = { page = SettingsPage.ORDER }) {
+                    Icon(Icons.Outlined.SwapVert, null, Modifier.size(ButtonDefaults.IconSize))
+                    Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+                    Text(stringResource(R.string.settings_order))
+                }
+            }
+        },
         large = true,
         back = true,
         pageKey = page to (openAccount?.acct ?: calPage.takeIf { page == SettingsPage.CALENDAR }),
     ) {
         val slidePx = with(LocalDensity.current) { Motion.SharedAxisSlide.roundToPx() }
-        val depth = { k: Pair<SettingsPage?, String?> -> if (k.first == null) 0 else if (k.second == null && k.first != SettingsPage.CALENDAR) 1 else 2 }
+        val depth = { k: Pair<SettingsPage?, String?> -> if (k.first == null) 0 else if (k.second == null && k.first != SettingsPage.CALENDAR && k.first != SettingsPage.ORDER) 1 else 2 }
         AnimatedContent(
             targetState = page to (openAccount?.acct ?: calPage.takeIf { page == SettingsPage.CALENDAR }),
             transitionSpec = {
@@ -272,6 +299,7 @@ fun SettingsScreen(
                     SettingsPage.ACCOUNTS -> AccountsSection(vm, accounts, accountLists, onSignIn, onOpenGoogle = { googleAcct = it })
                     SettingsPage.CALENDARS -> CalendarsPage(vm, settings, calendars, accountLists[Service.GOOGLE].orEmpty(), statusCals, onOpen = { calPage = it; page = SettingsPage.CALENDAR })
                     SettingsPage.CALENDAR -> Unit
+                    SettingsPage.ORDER -> OrderPage(vm, settings, calendars, accountLists[Service.GOOGLE].orEmpty(), statusCals)
                     SettingsPage.PROJECTS -> ProjectsPage(vm, settings, onEdit = { editing = it })
                     SettingsPage.NOTIFICATIONS -> NotifySection(settings, calendars, vm)
                     SettingsPage.DISPLAY -> DisplayPage(vm, settings, view.dynamicColor)
@@ -427,10 +455,10 @@ private fun ClaudePage() {
 }
 
 /**
- * Calendars (Wim, 2026-12-10): which ones show, each opening its own page ([CalendarPage]), the
- * phone's own calendars, and the Compact list. A compact calendar is listed under Compact only, out
- * of office and working location of a person's calendar as rows of their own there; that list's
- * order is the order of the day line's icons everywhere ([DayLabels.entries]).
+ * Calendars: which ones show, each opening its own page ([CalendarPage]), under its own Google
+ * account (Wim, 2026-12-12), the compact ones too: in the user's order ([CalendarOrder]), the
+ * ordinary calendars first, then the compact ones in the Compact order. The phone's own calendars
+ * follow. The order of both is set on [OrderPage] (Volgorde in the top bar).
  */
 @Composable
 private fun CalendarsPage(
@@ -443,6 +471,8 @@ private fun CalendarsPage(
 ) {
     val setOn = { id: String, on: Boolean -> vm.updateSettings { s -> s.copy(cal = s.cal + (id to (s.cal[id] ?: CalendarPref()).copy(on = on))) } }
     val colorOf = { c: CalendarInfo -> hexColor(settings.cal[c.id]?.color ?: c.color) }
+    val rank = DayLabels.rank(settings)
+    val compactLabel = stringResource(R.string.compact_section)
 
     @Composable
     fun role(c: CalendarInfo): String? = when {
@@ -454,71 +484,108 @@ private fun CalendarsPage(
 
     @Composable
     fun group(label: String?, list: List<CalendarInfo>) {
-        val shown = list.filter { !DayLabels.compactOn(settings, it.id) }
-        if (shown.isEmpty()) return
+        if (list.isEmpty()) return
+        val (compact, plain) = list.partition { DayLabels.compactOn(settings, it.id) }
         if (label != null) SectionTitle(label)
         TileGroup {
-            shown.forEach { c ->
+            (plain + compact.sortedBy { rank(it.id) }).forEach { c ->
+                val isCompact = DayLabels.compactOn(settings, c.id)
+                // A person's calendar shows the icons of its compact out of office and working location.
+                val types = if (DayLabels.hasTypes(c, c.id in statusCals)) {
+                    listOf(DayLabels.Kind.AWAY, DayLabels.Kind.LOCATION).filter { DayLabels.typeOn(settings, c.id, it) }
+                } else {
+                    emptyList()
+                }
                 CalendarRow(
                     title = c.name,
-                    subtitle = role(c),
+                    subtitle = listOfNotNull(compactLabel.takeIf { isCompact }, role(c)).joinToString(" · ").ifEmpty { null },
                     checked = settings.cal[c.id]?.on != false,
                     onCheck = { setOn(c.id, it) },
                     onOpen = { onOpen(c.id) },
-                    leading = { Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { ColorDot(colorOf(c), size = 20) } },
-                )
+                    leading = {
+                        if (isCompact) {
+                            Icon(CompactIcons.of(DayLabels.calIcon(settings, c.id)), null, Modifier.size(24.dp), tint = colorOf(c))
+                        } else {
+                            Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { ColorDot(colorOf(c), size = 20) }
+                        }
+                    },
+                ) {
+                    types.forEach { k ->
+                        Icon(
+                            entryIcon(settings, DayLabels.Entry(DayLabels.entryKey(c.id, k), c.id, k, c)),
+                            stringResource(if (k == DayLabels.Kind.AWAY) R.string.kind_away else R.string.kind_location),
+                            Modifier.padding(horizontal = 2.dp).size(18.dp),
+                            tint = colorOf(c),
+                        )
+                    }
+                }
             }
         }
     }
     if (calendars.isEmpty()) {
         Text(stringResource(R.string.calendars_none), Modifier.padding(horizontal = 32.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
-    // With extra Google accounts: a group per account, headed by its e-mail (the main account first).
-    val (phoneCals, googleCals) = calendars.partition { DeviceCalendars.isDevice(it.id) }
+    // A group per Google account, headed by its e-mail when there are several (the main account first).
+    val ordered = CalendarOrder.sort(calendars, settings)
+    val (phoneCals, googleCals) = ordered.partition { DeviceCalendars.isDevice(it.id) }
     if (googleAccounts.size <= 1) {
-        val (mine, other) = SharedCalendars.group(calendars)
-        if (other.isEmpty()) {
-            group(null, mine)
-        } else {
-            group(stringResource(R.string.calendars_mine), mine)
-            group(stringResource(R.string.calendars_other), other)
-        }
+        group(null, googleCals)
     } else {
         AccountGroups.group(googleCals, googleAccounts.map { it.acct }) { it.acct }.forEach { (acct, list) ->
-            val (mine, other) = SharedCalendars.group(list)
-            group(googleAccounts.firstOrNull { it.acct == acct }?.label ?: Format.service(LocalResources.current, Service.GOOGLE), mine + other)
+            group(googleAccounts.firstOrNull { it.acct == acct }?.label ?: Format.service(LocalResources.current, Service.GOOGLE), list)
         }
-        group(stringResource(R.string.device_calendar_label), phoneCals)
     }
+    group(stringResource(R.string.device_calendar_label).takeIf { googleCals.isNotEmpty() }, phoneCals)
+    Spacer(Modifier.size(16.dp))
+    TileGroup { DeviceCalendarsSwitch(vm) }
+}
+
+/** One row of [OrderPage]. */
+private class OrderItem(val key: String, val title: String, val subtitle: String?, val leading: @Composable () -> Unit)
+
+/**
+ * Volgorde (Wim, 2026-12-12): one list over every account in two parts. Agenda's: the ordinary
+ * calendars, in the order lists, the filter and calendar choices show them (`calOrder`). Compact:
+ * the compact calendars and each calendar's compact out of office and working location, the order
+ * of the day line's icons everywhere (`compactOrder`). Rows move by their handle or TalkBack's
+ * up and down; Klaar in the top bar goes back. Windows: OrderEditor in Settings.jsx.
+ */
+@Composable
+private fun OrderPage(vm: PlannerViewModel, settings: PlannerSettings, calendars: List<CalendarInfo>, googleAccounts: List<AccountInfo>, statusCals: Set<String>) {
+    val colorOf = { c: CalendarInfo -> hexColor(settings.cal[c.id]?.color ?: c.color) }
+    val several = googleAccounts.size > 1
+    val phoneLabel = stringResource(R.string.device_calendar_label)
+    val accountOf = { c: CalendarInfo ->
+        when {
+            DeviceCalendars.isDevice(c.id) -> phoneLabel
+            several -> (googleAccounts.firstOrNull { it.acct == c.acct } ?: googleAccounts.firstOrNull())?.label
+            else -> null
+        }
+    }
+    val plain = CalendarOrder.sort(calendars, settings).filter { !DayLabels.compactOn(settings, it.id) }
     val entries = DayLabels.entries(settings, calendars, { settings.cal[it]?.on != false }, statusCals)
+    val away = stringResource(R.string.kind_away)
+    val location = stringResource(R.string.kind_location)
+    if (plain.isNotEmpty()) {
+        SectionTitle(stringResource(R.string.settings_calendars))
+        OrderList(
+            plain.map { c -> OrderItem(c.id, c.name, accountOf(c)) { Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { ColorDot(colorOf(c), size = 20) } } },
+        ) { from, to -> vm.updateSettings { s -> s.copy(calOrder = ListReorder.move(plain.map { it.id }, from, to)) } }
+    }
     if (entries.isNotEmpty()) {
         SectionTitle(stringResource(R.string.compact_section))
-        TileGroup {
-            entries.forEachIndexed { i, e ->
+        OrderList(
+            entries.map { e ->
                 val name = when (e.kind) {
                     DayLabels.Kind.CALENDAR -> e.cal.name
-                    DayLabels.Kind.AWAY -> stringResource(R.string.kind_away)
-                    DayLabels.Kind.LOCATION -> stringResource(R.string.kind_location)
+                    DayLabels.Kind.AWAY -> away
+                    DayLabels.Kind.LOCATION -> location
                 }
-                val move = { by: Int ->
-                    val keys = entries.map { it.key }.toMutableList().apply { add(i + by, removeAt(i)) }
-                    vm.updateSettings { s -> s.copy(compactOrder = keys) }
-                }
-                CalendarRow(
-                    title = name,
-                    // A type's row names the calendar it belongs to (Wim, 2026-12-10).
-                    subtitle = if (e.kind == DayLabels.Kind.CALENDAR) role(e.cal) else e.cal.name,
-                    // Only a calendar can be hidden here; its types follow it.
-                    checked = if (e.kind == DayLabels.Kind.CALENDAR) settings.cal[e.calId]?.on != false else null,
-                    onCheck = { setOn(e.calId, it) },
-                    onOpen = { onOpen(e.calId) },
-                    leading = { Icon(entryIcon(settings, e), null, Modifier.size(24.dp), tint = colorOf(e.cal)) },
-                ) {
-                    IconButton(onClick = { move(-1) }, enabled = i > 0) { Icon(Icons.Outlined.ArrowUpward, stringResource(R.string.move_up)) }
-                    IconButton(onClick = { move(1) }, enabled = i < entries.size - 1) { Icon(Icons.Outlined.ArrowDownward, stringResource(R.string.move_down)) }
-                }
-            }
-        }
+                // A type's row names its calendar; with several accounts every row names its account.
+                val sub = listOfNotNull(e.cal.name.takeIf { e.kind != DayLabels.Kind.CALENDAR }, accountOf(e.cal)).joinToString(" · ").ifEmpty { null }
+                OrderItem(e.key, name, sub) { Icon(entryIcon(settings, e), null, Modifier.size(24.dp), tint = colorOf(e.cal)) }
+            },
+        ) { from, to -> vm.updateSettings { s -> s.copy(compactOrder = ListReorder.move(entries.map { it.key }, from, to)) } }
         Text(
             stringResource(R.string.compact_order),
             Modifier.padding(start = 32.dp, end = 32.dp, top = 8.dp),
@@ -526,9 +593,70 @@ private fun CalendarsPage(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
-    Spacer(Modifier.size(16.dp))
-    TileGroup { DeviceCalendarsSwitch(vm) }
 }
+
+/** Rows that move by dragging their handle (as a slot's tasks), or with TalkBack's up and down. */
+@Composable
+private fun OrderList(items: List<OrderItem>, onMove: (Int, Int) -> Unit) {
+    var dragging by remember { mutableIntStateOf(-1) }
+    var offset by remember { mutableFloatStateOf(0f) }
+    // A row and the 2dp gap to the next one.
+    val rowPx = with(LocalDensity.current) { (OrderRowHeight + 2.dp).toPx() }
+    val up = stringResource(R.string.move_up)
+    val down = stringResource(R.string.move_down)
+    val handleLabel = stringResource(R.string.drag_to_reorder)
+    TileGroup {
+        val tile = LocalTileColor.current
+        items.forEachIndexed { i, item ->
+            key(item.key) {
+                val lifted = dragging == i
+                ListItem(
+                    headlineContent = { Text(item.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    supportingContent = item.subtitle?.let { { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis) } },
+                    leadingContent = item.leading,
+                    trailingContent = {
+                        // The handle: a 48dp target at the row's end, as Material's reorderable lists.
+                        Box(
+                            Modifier.size(48.dp).pointerInput(item.key, i, items.size) {
+                                detectDragGestures(
+                                    onDragStart = { dragging = i; offset = 0f },
+                                    onDragEnd = {
+                                        val to = ListReorder.target(i, offset, rowPx, items.size)
+                                        dragging = -1
+                                        offset = 0f
+                                        if (to != i) onMove(i, to)
+                                    },
+                                    onDragCancel = { dragging = -1; offset = 0f },
+                                ) { change, amount ->
+                                    change.consume()
+                                    offset += amount.y
+                                }
+                            },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(Icons.Rounded.DragIndicator, handleLabel, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    },
+                    colors = ListItemDefaults.colors(containerColor = if (lifted) MaterialTheme.colorScheme.surfaceContainerHighest else tile),
+                    modifier = Modifier
+                        .zIndex(if (lifted) 1f else 0f)
+                        .graphicsLayer { translationY = if (lifted) offset else 0f }
+                        .fillMaxWidth()
+                        .height(OrderRowHeight)
+                        .semantics {
+                            customActions = listOfNotNull(
+                                CustomAccessibilityAction(up) { onMove(i, i - 1); true }.takeIf { i > 0 },
+                                CustomAccessibilityAction(down) { onMove(i, i + 1); true }.takeIf { i < items.size - 1 },
+                            )
+                        },
+                )
+            }
+        }
+    }
+}
+
+/** The height of a row of [OrderList] (two lines). */
+private val OrderRowHeight = 72.dp
 
 /** The icon of an entry of the Compact list: its calendar's own, a plane, or a house for the working location. */
 private fun entryIcon(settings: PlannerSettings, e: DayLabels.Entry): ImageVector = when (e.kind) {

@@ -513,6 +513,7 @@ export default {
   'settings.reloadCalendars': 'Recharger les agendas',
   'settings.compact': 'Affichage compact',
   'settings.compactSection': 'Compact',
+  'settings.order': 'Ordre',
   'settings.compactHint': 'Les événements d’une journée s’affichent en icône à la date',
   'settings.compactTimed': 'Les événements avec une heure restent dans la grille.',
   'settings.compactOrder': 'L’ordre décide quelles icônes viennent en premier. S’il n’y a pas assez de place, les dernières sont omises.',

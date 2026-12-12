@@ -720,6 +720,7 @@
     <!-- The day line: "Compact tonen" in Settings › Calendars (Wim, 2026-12-09). -->
     <string name="settings_compact">Mostrar compacto</string>
     <string name="compact_section">Compacto</string>
+    <string name="settings_order">Orden</string>
     <string name="compact_hint">Los eventos de todo el día se muestran como icono junto a la fecha</string>
     <string name="compact_timed">Los eventos con hora se quedan en la cuadrícula.</string>
     <string name="compact_order">El orden decide qué iconos van primero. Si no hay espacio suficiente, se omiten los últimos.</string>
