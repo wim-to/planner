@@ -706,6 +706,7 @@
     <!-- The day line: "Compact tonen" in Settings › Calendars (Wim, 2026-12-09). -->
     <string name="settings_compact">Compact tonen</string>
     <string name="compact_section">Compact</string>
+    <string name="settings_order">Volgorde</string>
     <string name="compact_hint">Hele-dag-items staan als icoontje bij de datum</string>
     <string name="compact_timed">Items met een uur blijven gewoon in het rooster.</string>
     <string name="compact_order">De volgorde bepaalt welke icoontjes eerst komen. Is er niet genoeg plaats, dan vallen de onderste weg.</string>

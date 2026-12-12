@@ -212,6 +212,11 @@ test('the Compact list order keeps its keys and drops anything else', () => {
   assert.equal('compactOrder' in normalizeSettings({}), false);
 });
 
+test('the calendar order keeps its ids and drops anything else', () => {
+  assert.deepEqual(normalizeSettings({ calOrder: ['a', null, 'b'] }).calOrder, ['a', 'b']);
+  assert.equal('calOrder' in normalizeSettings({}), false);
+});
+
 test('a new project gets a colour no project has yet', () => {
   assert.equal(nextProjectColor([]), '#039BE5');
   assert.equal(nextProjectColor([{ color: '#039be5' }]), '#0B8043');

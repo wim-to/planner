@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { busyOnly, calendarAcct, calendarsByAccount, eventCopyBody, sameGoogleAccount, transferMode, groupCalendars, mergeAccountCalendars, withBusyTitles } from './calendars.js';
+import { busyOnly, calendarAcct, calendarsByAccount, eventCopyBody, sameGoogleAccount, transferMode, groupCalendars, mergeAccountCalendars, moveItem, orderCalendars, withBusyTitles, withCalOrder } from './calendars.js';
 
 const cals = [
   { id: 'ik@x.be', accessRole: 'owner' },
@@ -148,4 +148,24 @@ test('a calendar both accounts may manage goes with the account Google names as 
   // It keeps its place in the list; a calendar the main account owns stays there.
   assert.deepEqual(merged.map((c) => c.id).slice(0, 3), ['ik@werk.be', 'savoie@group', 'team@group']);
   assert.equal(merged.find((c) => c.id === 'team@group').acct, 'main');
+});
+
+test('the user order puts the listed calendars first, the rest after with your own first', () => {
+  const cals = [{ id: 'sub', accessRole: 'reader' }, { id: 'me', accessRole: 'owner' }, { id: 'team', accessRole: 'owner' }, { id: 'new', accessRole: 'owner' }];
+  assert.deepEqual(orderCalendars(cals).map((c) => c.id), ['me', 'team', 'new', 'sub'], 'no order: own first');
+  assert.deepEqual(orderCalendars(cals, ['sub', 'team', 'gone']).map((c) => c.id), ['sub', 'team', 'me', 'new']);
+  assert.deepEqual(withCalOrder({ x: 1 }, ['a', 'b']), { x: 1, calOrder: ['a', 'b'] });
+});
+
+test('calendars per account follow the user order inside each account', () => {
+  const cals = [{ id: 'a', acct: 'main', accessRole: 'owner' }, { id: 'b', acct: 'x', accessRole: 'owner' }, { id: 'c', acct: 'main', accessRole: 'owner' }];
+  const groups = calendarsByAccount(cals, [{ acct: 'main', main: true }, { acct: 'x' }], ['b', 'c', 'a']);
+  assert.deepEqual(groups.map((g) => [g.acct, g.calendars.map((c) => c.id)]), [['main', ['c', 'a']], ['x', ['b']]]);
+  assert.deepEqual(calendarsByAccount(cals, [{ acct: 'main', main: true }])[0].calendars.map((c) => c.id), ['a', 'b', 'c'], 'without an order: as given');
+});
+
+test('moving an item in a list', () => {
+  assert.deepEqual(moveItem(['a', 'b', 'c'], 0, 2), ['b', 'c', 'a']);
+  assert.deepEqual(moveItem(['a', 'b', 'c'], 2, 1), ['a', 'c', 'b']);
+  assert.deepEqual(moveItem(['a', 'b'], 1, 5), ['a', 'b']);
 });

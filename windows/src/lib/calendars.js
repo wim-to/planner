@@ -66,11 +66,39 @@ export function calendarAcct(calendars, calId) {
 }
 
 /**
+ * The calendars in the user's order (`calOrder`, Settings › Agenda's › Volgorde; Wim, 2026-12-12):
+ * the listed ones first, then the rest with your own before the ones shared with you, each in
+ * Google's order. Lists, filters and calendar choices show them in this order.
+ */
+export function orderCalendars(calendars, calOrder = []) {
+  const { mine, other } = groupCalendars(calendars || []);
+  const at = new Map((Array.isArray(calOrder) ? calOrder : []).map((id, i) => [id, i]));
+  return [...mine, ...other]
+    .map((c, i) => ({ c, rank: at.has(c.id) ? at.get(c.id) : at.size + i }))
+    .sort((a, b) => a.rank - b.rank)
+    .map((x) => x.c);
+}
+
+/** The settings with the calendars in the order of `ids` (after a move in the order editor). */
+export const withCalOrder = (settings, ids) => ({ ...settings, calOrder: [...ids] });
+
+/** `list` with the item at `from` moved to `to` (the order editor's up, down and drag). */
+export function moveItem(list, from, to) {
+  if (from === to || from < 0 || to < 0 || from >= list.length || to >= list.length) return list;
+  const out = [...list];
+  const [x] = out.splice(from, 1);
+  out.splice(to, 0, x);
+  return out;
+}
+
+/**
  * Calendars per Google account, in the order of `accounts` (the platform's Google account list,
  * main first): [{acct, name, main, calendars}], only accounts with calendars. A calendar without
- * an account, or of an account that is no longer listed, goes with the main account.
+ * an account, or of an account that is no longer listed, goes with the main account. With
+ * `calOrder` (the synced `calOrder`), each account's calendars are in the user's order.
  */
-export function calendarsByAccount(calendars, accounts = []) {
+export function calendarsByAccount(calendars, accounts = [], calOrder = null) {
+  if (calOrder) calendars = orderCalendars(calendars, calOrder);
   const order = accounts.length ? accounts : [{ acct: 'main', name: '', main: true }];
   const known = new Set(order.map((a) => a.acct));
   const owner = (c) => (c.acct && known.has(c.acct) ? c.acct : 'main');
