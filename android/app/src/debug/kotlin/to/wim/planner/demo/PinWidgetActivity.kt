@@ -3,7 +3,6 @@ package to.wim.planner.demo
 import android.app.Activity
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
-import android.os.Bundle
 import to.wim.planner.widget.MonthWidgetReceiver
 import to.wim.planner.widget.NextWidgetReceiver
 import to.wim.planner.widget.OverviewWidgetReceiver
@@ -21,8 +20,10 @@ import to.wim.planner.widget.WeekWidgetReceiver
  * Without `widget` it is the Vandaag widget.
  */
 class PinWidgetActivity : Activity() {
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+    // Android only lets an app ask to pin while it is in the foreground: onCreate can be too early
+    // (the emulator's widget gallery crashed there once), so the request waits for onResume.
+    override fun onResume() {
+        super.onResume()
         val receiver = when (intent.getStringExtra("widget")) {
             "planning" -> PlanningWidgetReceiver::class.java
             "overview" -> OverviewWidgetReceiver::class.java
