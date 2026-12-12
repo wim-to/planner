@@ -63,12 +63,13 @@ object Format {
      * day alone when it is all day, only the start when the task keeps no end ([Planning.noEnd]).
      */
     /**
-     * The old planned day of a task shown on today because it is not done (Wim, 2026-12-08): "Ma 7 dec",
-     * with [withTime] its start time too ("Ma 7 dec 10:00") when it was planned at a time.
+     * The old planned day of a task shown on today because it is not done (Wim, 2026-12-08): "ma 7 dec",
+     * with [withTime] its start time too ("ma 7 dec 10:00") when it was planned at a time. Lowercase like
+     * every date in a row or chip (Wim, 2026-12-12); only headings start with a capital ([dayHeading]).
      */
     fun overdueSince(task: Task, withTime: Boolean = false): String {
         val plan = Planning.planOf(task, zone) ?: return ""
-        val day = dayHeading(Dates.dayOf(plan.start, zone))
+        val day = dayMedium(Dates.dayOf(plan.start, zone))
         return if (withTime && !plan.allDay) day + " " + time(plan.start) else day
     }
 

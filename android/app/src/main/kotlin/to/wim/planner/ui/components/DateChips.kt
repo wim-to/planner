@@ -45,7 +45,7 @@ fun deadlineText(label: DeadlineLabel.Label, zone: ZoneId, long: Boolean = false
         DeadlineLabel.Kind.Today -> stringResource(R.string.deadline_today) + time
         DeadlineLabel.Kind.Tomorrow -> stringResource(R.string.deadline_tomorrow) + time
         DeadlineLabel.Kind.Left -> {
-            val day = Format.dayHeading(Dates.dayOf(label.at, zone))
+            val day = Format.dayMedium(Dates.dayOf(label.at, zone))
             if (long || label.hasTime) day + time else day
         }
     }
