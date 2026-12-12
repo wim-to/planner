@@ -195,7 +195,7 @@ private fun ScheduleDay(
 @Composable
 private fun ScheduleItem(a: AgendaItem, model: CalendarModel, onOpenEvent: (CalEvent) -> Unit, onOpenTask: (Task) -> Unit) {
     // An open task keeps its colour after its time, until it is ticked off (Wim, 2026-12-08).
-    val past = a.end <= model.now && a.task == null
+    val past = Agenda.past(a, model.now, model.zone)
     val color = pastColor(hexColor(a.color), past)
     val shape = RoundedCornerShape(BLOCK_RADIUS)
     val icon = statusIcon(a.event) ?: when {

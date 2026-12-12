@@ -521,8 +521,17 @@ running entries as stopped (Toggl stops them itself).
   mockups approved): an open task whose planning ended before today (the same rule as Taken's
   Niet ingepland) shows on today, first in the all-day row (Dag, 3 dagen, Week, Maand, Planning and
   the widgets), until it is ticked off or planned again. A loose task leaves its old day; a task in
-  a time slot or linked to a meeting also stays in that slot or meeting on its old day (option B:
-  slot tasks come to today too). A task planned earlier today stays at its time. The cue is its old
+  a time slot or linked to a meeting leaves that slot or meeting on its old day too and comes to
+  today loose (option B; Wim, 2026-12-12: no longer also in the old slot). A task planned earlier
+  today stays at its time.
+  **Only tasks without a deadline carry over** (Wim, 2026-12-12): a task with a planning and a
+  deadline (even a deadline that has passed) leaves the calendar once its planned day is over and
+  is found in Taken only; it also gets no daily "Gepland op" notification, its deadline notice is
+  enough. **Until the end of their day nothing open fades**: an open task never fades when its time
+  is over, and a time slot that holds open tasks stays active (not faded) until the end of the day
+  it ends on; then its open tasks move on and the slot fades. A meeting fades at its end as before.
+  Windows/web: `carriesOver`, `eventFadeAt` and `blockPast`; Android: `Planning.carriesOver`,
+  `Planning.shownIn`, `Planning.fadeAt` and `Agenda.past`. The cue is its old
   day in the error colour where the time would be ("Ma 7 dec"; in Planning with its start time and
   the time slot's name with the slot icon). In the widgets' lists (Planning, Agenda en taken) an
   open task of today whose time has passed stays too, at its time and not in red (red only from
@@ -1137,8 +1146,8 @@ running entries as stopped (Toggl stops them itself).
     switch "Melding bij deadline"; "Vooraf": Op het moment zelf / 5 / 10 / 15 / 30 min / 1 uur /
     1 dag (default 15 min, applies to timed items); "Om … bij een hele dag" time picker (default
     09:00) for date-only planning/deadlines (on that day; 1 dag vooraf = the day before at that
-    time). Done tasks never notify. An open task whose planning ended before today (the same rule as
-    "stays in sight on today", `plannedPast`) notifies again every following day at the "bij een hele
+    time). Done tasks never notify. An open task without a deadline whose planning ended before today
+    (the same rule as "stays in sight on today", `carriesOver`) notifies again every following day at the "bij een hele
     dag" time, with "Gepland op <old day>", until it is ticked off or planned again (#216; part of
     "Melding bij planning"; `notify.js` kind `overdue`, Android `ReminderKind.OVERDUE`).
   - **Tijdregistratie**: as Time Tracker: an ongoing notification while a timer runs, with the

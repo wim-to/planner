@@ -545,7 +545,9 @@ private fun DayHeading(d: LocalDate, today: LocalDate, top: Boolean, labels: Lis
 private fun AgendaLine(a: AgendaItem, now: Long, settings: PlannerSettings) {
     val ctx = LocalContext.current
     val target = targetOf(a)
-    val faded = if (a.end <= now && !a.allDay) GlanceTheme.colors.onSurfaceVariant else GlanceTheme.colors.onSurface
+    // Only an event that is over fades: an open task stays as it is, and a time slot holding open
+    // tasks until the end of its day (Wim, 2026-12-12; Agenda.past).
+    val faded = if (!a.allDay && Agenda.past(a, now, zone)) GlanceTheme.colors.onSurfaceVariant else GlanceTheme.colors.onSurface
     val title = a.title.ifBlank { ctx.getString(R.string.no_title) }
     val muted = GlanceTheme.colors.onSurfaceVariant
     when (WidgetLine.of(a)) {

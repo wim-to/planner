@@ -96,10 +96,10 @@ object Reminders {
                     val at = if (plan.allDay) allDayMoment(Dates.dayOf(plan.start, zone), n.allDayMinute, n.lead, zone) else plan.start - n.lead * Dates.MINUTE
                     add(Reminder("plan:${t.id}:${t.ps}", at, ReminderKind.PLANNING, t.title, plan.start, plan.allDay, "task:${t.id}"))
                     // Every day after its planning ended, again at the all-day time until it is ticked off
-                    // or planned again (issue #216); the same rule as notify.js.
+                    // or planned again (issue #216); only without a deadline (Wim, 2026-12-12). The same rule as notify.js.
                     var day = Dates.dayOf(now, zone)
                     while (Dates.startOfDay(day, zone) < end) {
-                        if (Planning.plannedPast(t, day, zone)) {
+                        if (Planning.carriesOver(t, day, zone)) {
                             add(Reminder("late:${t.id}:${t.ps}:$day", allDayMoment(day, n.allDayMinute, 0, zone), ReminderKind.OVERDUE, t.title, plan.start, plan.allDay, "task:${t.id}"))
                         }
                         day = day.plusDays(1)

@@ -142,6 +142,18 @@ data class CalendarModel(
     fun isSlot(e: CalEvent) = Slots.isSlot(e, settings)
 
     /**
+     * The tasks drawn in [e]: its members without those planned before today, which leave their old
+     * slot or meeting (Wim, 2026-12-12; [Planning.shownIn]).
+     */
+    fun shownTasks(e: CalEvent): List<Task> = Planning.shownIn(state.membership.members[e.key].orEmpty(), Dates.dayOf(now, zone), zone)
+
+    /**
+     * Whether [e] fades as over: once it has ended, a time slot holding open tasks only after its day
+     * (Wim, 2026-12-12; [Planning.fadeAt]). Windows: lib/planning.js blockPast.
+     */
+    fun eventPast(e: CalEvent): Boolean = Planning.fadeAt(e.end, isSlot(e) && shownTasks(e).isNotEmpty(), zone) <= now
+
+    /**
      * Whether tasks can be dragged into or out of [e]: a slot's list is in its description, so its
      * calendar must be writable; any other timed event links its tasks in the planning document (as
      * a meeting), so always.
@@ -371,7 +383,7 @@ fun TimeGrid(
                 val bottom = maxOf(yOf(b.end, day, from, to, zone, hourPx), top + minBlockPx)
                 val area = areaOf[b.key]
                 // Counted among the rows as drawn (the dragged one included), as the insertion line shows it.
-                val count = m.members[b.key].orEmpty().size
+                val count = b.event?.let(model::shownTasks)?.size ?: m.members[b.key].orEmpty().size
                 val lay = ChipLayout.of(bottom - top, count, titlePx, rowPx)
                 val x = area?.let { (local.x - gutterPx - col * dayW - it.left) / (it.right - it.left).coerceAtLeast(1f) } ?: 0.5f
                 ChipLayout.indexAt(lay, count, (local.y - top - titlePx) / rowPx, x.coerceIn(0f, 1f))
@@ -733,7 +745,7 @@ private fun AllDayChip(
 ) {
     val zone = model.zone
     // An open task never fades once its day is over: it isn't done yet (Wim, 2026-12-08).
-    val past = e != null && e.end <= model.now
+    val past = e != null && model.eventPast(e)
     val color = pastColor(e?.let(model::eventColor) ?: t?.let(model::taskColor) ?: MaterialTheme.colorScheme.outline, past)
     val fill = if (e != null) blockFill(color) else MaterialTheme.colorScheme.surfaceContainerLowest
     Row(
@@ -922,8 +934,9 @@ private fun DayColumn(
             // A task with no end is one row high, like a task in a time slot.
             val h = if (b.noEnd) SLOT_ROW else dp(bottom - top).coerceAtLeast(18.dp)
             val x = width * col / cols
-            // Only events fade once they are over; an open task keeps its colour until it is ticked off (Wim, 2026-12-08).
-            val past = b.end <= model.now && b.task == null
+            // Only events fade once they are over; an open task keeps its colour until it is ticked off
+            // (Wim, 2026-12-08), and a time slot holding open tasks until the end of its day (2026-12-12).
+            val past = b.task == null && b.event != null && model.eventPast(b.event)
             // The block a dragged task is about to snap into: lit up in the project's colour.
             val snapTint = (drag.item as? DragItem.TaskItem)?.takeIf { hitHere?.snapKey == b.key }?.let { model.taskColor(it.task) }
             val box = Modifier.offset(x = x, y = dp(top)).width(width / cols).height(h).padding(1.dp)
@@ -1101,7 +1114,7 @@ private fun EventBlock(
         e.free -> Modifier.dashedBorder(color, BLOCK_RADIUS)
         else -> Modifier.border(1.dp, color.copy(alpha = 0.6f), shape)
     }
-    val kids = model.state.membership.members[e.key].orEmpty()
+    val kids = model.shownTasks(e)
     val icon = statusIcon(e) ?: when {
         slot -> Icons.AutoMirrored.Outlined.ListAlt
         e.guests.isNotEmpty() -> Icons.Outlined.Groups

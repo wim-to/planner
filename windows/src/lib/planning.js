@@ -396,13 +396,22 @@ export function plannedPast(task, today) {
 }
 
 /**
- * The tasks `plannedPast` brings to today, oldest planning first, each with the name of the time
+ * Whether a `plannedPast` task comes to today (Wim, 2026-12-12): only a task with a planning and no
+ * deadline. A task with a deadline (even an overdue one) leaves the calendar once its planned day is
+ * over: it lives in Taken. Android: Planning.carriesOver.
+ */
+export function carriesOver(task, today) {
+  return plannedPast(task, today) && !task.deadline;
+}
+
+/**
+ * The tasks `carriesOver` brings to today, oldest planning first, each with the name of the time
  * slot it was in (`slot`, from the loaded `events`; null when it was loose or the slot isn't loaded).
  */
 export function overdueTasks(tasks, today, events = [], projects = []) {
   const slots = events.filter((ev) => isSlot(ev, projects)).map((ev) => parseSlot(ev.description, ev.title));
   return tasks
-    .filter((t) => plannedPast(t, today))
+    .filter((t) => carriesOver(t, today))
     .sort((a, b) => taskTimes(a).start - taskTimes(b).start || String(a.title).localeCompare(String(b.title)))
     .map((task) => ({ task, slot: slots.find((x) => x.keys.includes(task.key))?.project || null }));
 }
@@ -412,10 +421,10 @@ export function overdueTasks(tasks, today, events = [], projects = []) {
  * loose planned tasks, these only once the day's events are loaded (`loadedRange`, see
  * eventsLoadedOn). With `projects` (the settings' projects) a slot block gets its `projectId`, by
  * the project name in its description. A status event's kind is 'away', 'focus' or 'location'. Returns {allDay: [...], timed: [...with col/cols]} in minutes of the day.
- * With `today`, a loose task whose planning ended before today leaves its old day and every open
- * planned task that ended before today (loose, in a time slot or with a meeting) shows on today first
- * in the all-day row, as a block with `overdue: true` and its slot's name in `slot` (Wim, 2026-12-08).
- * A task in a slot or meeting also stays in that slot or meeting on its old day.
+ * With `today`, an open task whose planning ended before today leaves its old day, also its time slot
+ * or meeting there (Wim, 2026-12-12), and one without a deadline (`carriesOver`) shows on today first
+ * in the all-day row, loose, as a block with `overdue: true` and its slot's name in `slot` (Wim,
+ * 2026-12-08). One with a deadline shows only in Taken.
  * `labels`: what goes on the day line instead (a working location, a whole day away, an all-day
  * event of a compact calendar; `compact(calId, type)` from lib/dayLabels.js), each {type: 'label', id, kind, event}.
  */
@@ -453,10 +462,10 @@ export function dayBlocks({ day, events, tasks, meetings, loadedRange, projects,
       block.projectId = projectIdOf(parsed.project);
       // Only open tasks show in the calendar: a completed one (or one Planner no longer has among the
       // open tasks) stays in the slot's description and its panel only (Wim, 2026-12-11).
-      block.tasks = parsed.keys.map((k) => byKey[k]).filter((x) => x && !x.done);
+      block.tasks = parsed.keys.map((k) => byKey[k]).filter((x) => x && !x.done && !(today && plannedPast(x, today)));
       parsed.keys.forEach((k) => inSlot.add(k));
     } else if (hostsTasks(ev, projects)) {
-      block.tasks = meetingTasks(meetings, ev, byKey);
+      block.tasks = meetingTasks(meetings, ev, byKey).filter((x) => !(today && plannedPast(x, today)));
     }
     if (ev.allDay) allDay.push(block);
     else timed.push({ ...block, ...clip(ev.start, ev.end) });
@@ -732,9 +741,21 @@ export function isLate(task, now = new Date()) {
 
 /**
  * Whether a block of a day (dayBlocks) is over, so it fades: an event whose end has passed. An open
- * task never fades: it isn't done yet (Wim, 2026-12-08). The same in every view, the month too
- * (issue #229). Android: CalendarScreen's past check on an event's end.
+ * task never fades: it isn't done yet (Wim, 2026-12-08). A time slot that holds open tasks stays
+ * active until the end of the day it ends on (Wim, 2026-12-12); after that its tasks move on. The
+ * same in every view, the month too (issue #229). Android: Planning.eventPast.
  */
 export function blockPast(block, now) {
-  return block.type !== 'task' && !!block.event && +block.event.end <= +now;
+  if (block.type === 'task' || !block.event) return false;
+  return +eventFadeAt(block.event, block.kind === 'slot' && (block.tasks || []).length > 0) <= +now;
+}
+
+/**
+ * The moment an event fades: its end, or for a time slot holding open tasks (`holdsOpen`) the end
+ * of the day it ends on.
+ */
+export function eventFadeAt(event, holdsOpen) {
+  const end = new Date(+event.end);
+  if (!holdsOpen) return end;
+  return addDays(dayStart(new Date(+end - 1)), 1);
 }

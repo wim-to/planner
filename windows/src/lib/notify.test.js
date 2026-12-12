@@ -54,6 +54,8 @@ test('an open task planned before a day is notified again that day at the all-da
     { key: 'notion:1', title: 'Offerte', ps: '2026-11-26T11:00:00+01:00', pe: '2026-11-26T12:00:00+01:00' },
     { key: 'notion:2', title: 'Klaar', ps: '2026-11-26', done: true },
     { key: 'notion:3', title: 'Vandaag', ps: '2026-11-28T10:00:00+01:00', pe: '2026-11-28T11:00:00+01:00' },
+    // With a deadline it leaves the calendar after its day and has its deadline notice (Wim, 2026-12-12).
+    { key: 'notion:4', title: 'Met deadline', ps: '2026-11-26', deadline: '2026-12-20' },
   ];
   const s = buildSchedule({ tasks, notify: { lead: 1440 }, now: NOW, horizonMs: 48 * 3600000 });
   const late = s.filter((x) => x.kind === 'overdue').map((x) => [x.title, new Date(x.at).getDate(), new Date(x.at).getHours(), x.id]);
