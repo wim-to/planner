@@ -70,6 +70,8 @@ import to.wim.planner.data.model.TaskGrouping
 import to.wim.planner.ui.Format
 import to.wim.planner.ui.calendar.CalendarModel
 import to.wim.planner.ui.components.ColorDot
+import to.wim.planner.ui.components.DeadlineChip
+import to.wim.planner.ui.components.PlanChip
 import to.wim.planner.ui.components.hexColor
 import to.wim.planner.ui.theme.EmptyState
 import to.wim.planner.ui.theme.SkeletonLine
@@ -284,7 +286,6 @@ fun TaskRow(
     var askComplete by remember { mutableStateOf(false) }
     val color = hexColor(project?.color)
     val plan = Planning.planOf(t, model.zone)
-    val late = Planning.isLate(t, model.now, model.zone)
     val playable = project?.time?.ready == true
     Row(
         // A tile: 16dp from the edges, a 2dp gap to the next row of its group.
@@ -313,39 +314,20 @@ fun TaskRow(
         Spacer(Modifier.width(6.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(t.title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            // The parts wrap onto another line when they don't fit (a long planning, large text), rather
-            // than squeezing the project's name to nothing.
-            FlowRow(itemVerticalAlignment = Alignment.CenterVertically) {
-                val small = MaterialTheme.typography.bodySmall
-                val variant = MaterialTheme.colorScheme.onSurfaceVariant
-                if (project != null) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        ColorDot(color, size = 8)
-                        Spacer(Modifier.width(6.dp))
-                        Text(project.name, style = small, color = variant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
+            if (project != null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    ColorDot(color, size = 8)
+                    Spacer(Modifier.width(6.dp))
+                    Text(project.name, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                t.deadline?.let {
-                    if (project != null) Text(" · ", style = small, color = variant)
-                    // Deadline: a flag before the day, as everywhere (Wim, 2026-12-05).
-                    val tint = if (late) MaterialTheme.colorScheme.error else variant
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Outlined.Flag, stringResource(R.string.field_deadline), Modifier.size(14.dp), tint = tint)
-                        Spacer(Modifier.width(2.dp))
-                        Text(Format.value(t.deadlineFull ?: it), style = small, color = tint, maxLines = 1)
-                    }
-                }
-                plan?.let {
-                    if (project != null || t.deadline != null) Text(" · ", style = small, color = variant)
-                    // Planned: a small calendar mark before the planned day and its start and end (Wim: end times, not durations),
-                    // in the same colour as the deadline's flag (Wim, 2026-12-05), as on the PC.
-                    // A planning that ended before today in the error colour (Wim, 2026-12-08): it still has to be done.
-                    val past = Planning.plannedPast(t, Dates.dayOf(model.now, model.zone), model.zone)
-                    val planTint = if (past) MaterialTheme.colorScheme.error else variant
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Outlined.EventAvailable, stringResource(R.string.task_planned), Modifier.size(14.dp), tint = planTint)
-                        Spacer(Modifier.width(2.dp))
-                        Text(Format.planned(t, it), style = small, color = planTint, maxLines = 1)
+            }
+            // The deadline and the planning as labels (Wim, 2026-12-12): the deadline coloured by the time
+            // left, the planning neutral with its day and time; they wrap onto another line when they don't fit.
+            if (t.deadline != null || plan != null) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(top = 2.dp)) {
+                    DeadlineChip(t.deadlineFull ?: t.deadline, model.now, model.zone, done = t.done)
+                    plan?.let {
+                        PlanChip(Format.planned(t, it), Planning.plannedPast(t, Dates.dayOf(model.now, model.zone), model.zone))
                     }
                 }
             }

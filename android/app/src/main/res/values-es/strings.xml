@@ -810,4 +810,14 @@
     <string name="source_done_status_pick">Elige un estado</string>
     <string name="task_complete_pick">¿Qué estado recibe una tarea completada en esta base de datos? Planner recuerda tu elección.</string>
     <string name="notify_complete_in_app">Abre la tarea para elegir qué estado recibe una tarea completada.</string>
+    <string name="deadline_today">Hoy</string>
+    <string name="deadline_tomorrow">Mañana</string>
+    <plurals name="deadline_late_days">
+        <item quantity="one">%1$d día de retraso</item>
+        <item quantity="many">%1$d días de retraso</item>
+        <item quantity="other">%1$d días de retraso</item>
+    </plurals>
+    <string name="task_day">Día</string>
+    <string name="task_planning">Planificación</string>
+    <string name="task_read_only">Solo lectura</string>
 </resources>

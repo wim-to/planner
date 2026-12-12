@@ -104,6 +104,16 @@ Windows app and website (one React UI, `windows/src/`) follow Fluent 2:
   list); in a narrow column the button goes under the message. No open tasks shows the empty state
   with its icon too.
 - A deadline with a time shows Deadline and Uur side by side, as Van and Tot in an appointment.
+- Item forms (Wim, 2026-12-12; `components/FormParts.jsx`): the status is a neutral rounded
+  button beside the project under the title, with only its icon in the status's colour
+  (`StatusButton`); each group of fields is a `FormCard` (a heading in `section-title`, then a
+  bordered card); a value Planner can't change is a `ReadOnlyField` (a lock before its name, grey).
+- Deadline labels (`components/DateChips.jsx`): a 12 px label with a flag, never wrapping:
+  late `--late-bg`/`--late-text` with a filled flag, today or tomorrow `--soon-bg`/`--soon-text`
+  (a fixed orange) with a filled flag, later outlined in `--border-strong` with an outlined flag;
+  the planning `--plan-bg`/`--plan-text` with the calendar-check icon. Android has the same
+  (`ui/components/DateChips.kt`: errorContainer, the same fixed orange, outlined; the planning on
+  secondaryContainer).
 - A day's tracked time in the calendar's day header is left out when the column is too narrow for
   it (three days on a phone) rather than cut off; the bar beside the day still shows it.
 - On a phone a board column (Taken, Tijd) is the screen's width less a strip of the next column.
@@ -227,7 +237,7 @@ switch on Android 12+ (device-only, off by default).
   the right: delete or discard outlined in the error colour, then the way out or secondary action
   (Annuleren, Wissen, Terug) outlined, then the one main action (Maken, Opslaan, Starten, Stoppen,
   Klaar) filled. Screens pass `PanelAction` values, never buttons; `PanelActionsRuleTest` fails
-  on a hand-built panel button. Yes / no questions (AlertDialog) and the date, time and Wanneer
+  on a hand-built panel button. Yes / no questions (AlertDialog) and the date, time and planning
   pickers keep Material's text buttons. On Windows and the web the same rule holds inside
   `PanelActions` (one `btn primary` first, `btn` secondaries, delete as the red icon at the end;
   `panelActions.rule.test.js`); filters end with Klaar and Wissen there too. A filter applies the

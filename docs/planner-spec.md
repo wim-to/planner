@@ -810,8 +810,10 @@ running entries as stopped (Toggl stops them itself).
   block (outlined, with its menu) and puts a round handle on its end; drag the handle. A tap
   elsewhere, Back or a finished drag lets the block go.
 - **Side panel** (Windows/web; on Windows' Mica a rounded card inside the content frame, and Taken's filter on the Kalender tab exactly on top of the tasks sidebar it belongs to, Wim 2026-12-04) or full screen (Android) for an event (Afspraak: title, time, calendar, free/busy; Tijdslot:
-  project + ordered tasks; Tijd: time entry edit; Taak: Wanneer first, then status, people, other
-  simple props, relations by the related pages' titles, then Tijd).
+  project + ordered tasks; Tijd: time entry edit; Taak: the status as a button beside the project
+  under the title, then the Deadline card, the Planning card, Eigenschappen (people, other props,
+  relations by the related pages' titles, read-only ones with a lock), then Tijd; see "Task form
+  cards" below).
 - **An event's own reminders** (Wim, 2026-12-10, "zoals in Google agenda"; PC, web and phone alike;
   not on the watch). The Afspraak form (new and existing) has **Herinneringen** after Locatie:
   while the event follows its calendar, the calendar's default popup reminders with "Standaard van
@@ -844,8 +846,28 @@ running entries as stopped (Toggl stops them itself).
   delete through the Tasks API (not a task only Google's sync service shows). The task leaves the
   lists at once (back when the call fails), and its plan and meeting link leave the `planning`
   document; "Taak verwijderd" confirms it.
-- **Wanneer** (Wim, 2026-12-04, every platform; the task's side panel or task screen): the deadline
-  and the planning together, the deadline working as before (with an optional time for Notion and ClickUp, Wim
+- **Task form cards** (Wim, 2026-12-12, every platform; mockups in the project files task-dates/):
+  under the title the project and, beside it, the **status** as a menu button (a neutral button
+  whose dot or circle has the status's colour: Notion's option colour, ClickUp's status colour; never
+  a coloured fill). Then the deadline and the planning each in their own card under a heading:
+  **Deadline** (its coloured label, then the day and its time) and **Planning** (the day with start
+  and end, Tijdslot, Afspraak); the rows inside are called "Dag" (en Day, de Tag, fr Jour, es Día,
+  it Giorno). No help text about what happens after the planned day. A card with nothing to show or
+  change is left out. Every other property goes in one card **Eigenschappen**, in the order of the
+  database's first view; what Planner can't change (relations, and on PC the other read-only
+  properties) carries a lock (PC: also a grey field). The heading of an item's date and time is
+  never "Wanneer" (Wim: a date and time speak for themselves).
+- **Deadline labels** (Wim, 2026-12-12, every platform; `lib/deadlineLabel.js`, Android
+  `DeadlineLabel`): wherever a task's deadline shows as a label (Taken's rows, the task form), it is
+  coloured by the time left, in three steps only: **late** (error colours, a filled flag, "4 dagen
+  te laat"; a time passed earlier today says "Vandaag, 17:00"), **today or tomorrow** (a fixed
+  orange that never follows the wallpaper, a filled flag, "Vandaag, 17:00" / "Morgen") and
+  **later** (neutral with an outlined flag and the date). The words always say what the colour
+  says; only the label is coloured, never the card or row; a label never wraps. A finished task's
+  deadline is never late or urgent. The planning beside it is a neutral tinted label with its day
+  and time (error colours once it is past).
+- **Deadline and planning fields** (Wim, 2026-12-04, every platform; the task's side panel or task screen; since
+  2026-12-12 each in its own card, above): the deadline and the planning, the deadline working as before (with an optional time for Notion and ClickUp, Wim
   2026-12-04; Google Tasks keeps a date only). The planning is a day, a start and an optional
   end (`lib/planFields.js`, Android `data/model/PlanForm.kt`): picking a day plans the task for
   that whole day, a start makes it a moment without an end (Wim, 2026-12-04: one row high in the

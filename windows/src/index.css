@@ -22,6 +22,13 @@
     --text-2: #616161;
     --danger: #c4314b;
     --danger-bg: #fdf3f4;
+    /* Deadline labels (lib/deadlineLabel.js): late, soon (today, tomorrow) and the planning label. */
+    --late-bg: #fde7e9;
+    --late-text: #a4262c;
+    --soon-bg: #ffecd2;
+    --soon-text: #7a4100;
+    --plan-bg: #e8eef9;
+    --plan-text: #2b4a7a;
     --ok: #0e7a0d;
     --now: #d13438;
     --shadow: 0 2px 4px rgb(0 0 0 / 0.08), 0 8px 16px rgb(0 0 0 / 0.1);
@@ -46,6 +53,12 @@
     --text-2: #adadad;
     --danger: #ff99a4;
     --danger-bg: #3b2226;
+    --late-bg: #4a2327;
+    --late-text: #ffb3b8;
+    --soon-bg: #4a3412;
+    --soon-text: #ffcf8a;
+    --plan-bg: #24324a;
+    --plan-text: #b8ceff;
     --ok: #54b054;
     --now: #ff6b6e;
     --shadow: 0 2px 4px rgb(0 0 0 / 0.3), 0 8px 16px rgb(0 0 0 / 0.35);
@@ -1955,6 +1968,115 @@ body.dragging-task .block.takes-tasks.drop-target {
     display: flex;
     align-items: center;
     padding-right: 2px;
+}
+/* A task's deadline and planning, each a small label of its own (Wim, 2026-12-12). The deadline's
+   colour follows how much time is left (late, soon, later); the words say the same. A label never
+   wraps inside itself. */
+/* Item forms (docs/design.md, "Item forms"): each group of fields in its own card under a heading,
+   the date and time card without one. */
+.form-card {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+.form-card-body {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--r-l);
+    background: var(--surface);
+}
+/* What Planner can't change: grey, with a lock beside its name (ReadOnlyField). */
+.form-card .input[aria-readonly="true"] {
+    background: var(--surface-2);
+    border-color: var(--border);
+    color: var(--text-2);
+    overflow-wrap: anywhere;
+}
+/* The project and the status button under an item's title. */
+.title-meta {
+    gap: 8px;
+    align-items: center;
+    flex-wrap: wrap;
+}
+.title-meta > .project-line {
+    min-width: 0;
+    flex: 0 1 auto;
+}
+/* The status: a neutral button with a coloured icon; its select fills it, so the whole button opens it. */
+.status-btn {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    flex: none;
+    max-width: 100%;
+}
+.status-icon {
+    position: absolute;
+    left: 10px;
+    display: inline-flex;
+    pointer-events: none;
+    color: var(--text-2);
+}
+.status-btn select.status-sel,
+.status-btn .status-sel {
+    min-height: 28px;
+    padding: 3px 8px 3px 28px;
+    border-radius: 14px;
+    border: 1px solid var(--border-strong);
+    background-color: var(--surface-2);
+    color: var(--text);
+    font-weight: 600;
+    font-size: 12px;
+    width: auto;
+}
+.status-btn .status-sel:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+}
+.chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 6px;
+    margin-top: 3px;
+}
+.chip-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    white-space: nowrap;
+    border-radius: var(--r-s);
+    padding: 1px 6px;
+    font-size: 12px;
+    line-height: 18px;
+    border: 1px solid transparent;
+}
+.chip-label svg {
+    flex: none;
+    font-size: 14px;
+}
+.chip-label.dl-later {
+    border-color: var(--border-strong);
+    color: var(--text-2);
+}
+.chip-label.dl-soon {
+    background: var(--soon-bg);
+    color: var(--soon-text);
+    font-weight: 600;
+}
+.chip-label.dl-late {
+    background: var(--late-bg);
+    color: var(--late-text);
+    font-weight: 600;
+}
+.chip-label.plan {
+    background: var(--plan-bg);
+    color: var(--plan-text);
+}
+.chip-label.plan.overdue {
+    margin-right: 0;
 }
 /* The tick circle in the task's colour (it asks before ticking off). */
 .card .tick {

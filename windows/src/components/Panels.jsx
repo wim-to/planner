@@ -71,6 +71,8 @@ import {
     useT,
 } from "./ui.jsx";
 import { Select } from "./Select.jsx";
+import { FormCard, ReadOnlyField, StatusButton } from "./FormParts.jsx";
+import { DeadlineChip } from "./DateChips.jsx";
 import { BlockMenu } from "./BlockMenu.jsx";
 import {
     AWAY,
@@ -1370,14 +1372,15 @@ function TaskPanel({ taskKey, onClose }) {
     const saved = savedOf(task);
     const project = projectOfTask(task);
     const schema = task.src === "notion" ? schemas[task.db] : null;
+    // { name, color }: the colour of its icon on the status button.
     const statusOptions =
         task.src === "notion"
             ? (
                   (schema && schema.props.find((p) => p.type === "status")) || {
                       options: [],
                   }
-              ).options.map((o) => o.name)
-            : statuses.map((s) => s.name);
+              ).options.map((o) => ({ name: o.name, color: o.color }))
+            : statuses.map((s) => ({ name: s.name, color: s.color }));
     const taskEntries = entriesOfTask(entries, task);
     const logged = taskEntries.reduce(
         (m, e) => m + ((e.end || new Date()) - e.start) / 60000,
@@ -1603,18 +1606,24 @@ function TaskPanel({ taskKey, onClose }) {
             : gtasks
               ? "task.openGoogleTasks"
               : "task.openClickUp";
+    // The deadline as the coloured label shows it (late, today or tomorrow, later), from what is filled in.
+    const dlShown = dlEditable
+        ? deadlineTime
+            ? draft.dlDay && deadlineValue(draft.dlDay, draft.dlTime)
+            : draft.dlDay
+        : task.deadline;
     const noTimeDeadline =
         hasDeadline &&
         !deadlineTime &&
         (dlEditable ? (
-            <Field icon={FIELD_ICON.deadline} label={t("task.deadline")}>
+            <Field icon={FIELD_ICON.deadline} label={t("task.day")}>
                 <DateInput
                     value={draft.dlDay}
                     onChange={(day) => edit({ dlDay: day })}
                 />
             </Field>
         ) : (
-            <Field icon={FIELD_ICON.deadline} label={t("task.deadline")}>
+            <Field icon={FIELD_ICON.deadline} label={t("task.day")}>
                 <span className="input" aria-readonly="true">
                     {task.deadline
                         ? `${fmtDate(parseAny(task.deadline), locale)}${isDateOnly(task.deadline) ? "" : `, ${fmtTime(parseAny(task.deadline))}`}`
@@ -1693,47 +1702,69 @@ function TaskPanel({ taskKey, onClose }) {
                     readOnly={gOnly}
                     onChange={(title) => edit({ title })}
                 />
-                <ProjectLine project={project} place={task.src} />
-                <section
-                    className="stack"
-                    style={{ gap: 8 }}
-                >
-                    {hasDeadline && deadlineTime && (
-                        <DeadlineInputs
-                            withTime
-                            day={draft.dlDay}
-                            time={draft.dlTime}
-                            onDay={(day) => edit({ dlDay: day })}
-                            onTime={(time) => edit({ dlTime: time })}
+                {/* Under the title: the project and, beside it, the status as a menu button (Wim, 2026-12-12). */}
+                <div className="row title-meta">
+                    <ProjectLine project={project} place={task.src} />
+                    {statusOptions.length > 0 && (
+                        <StatusButton
+                            value={draft.status}
+                            options={statusOptions}
+                            onChange={(v) => edit({ status: v })}
                         />
                     )}
-                    {whenHint && (
-                        <p className="muted small" style={{ margin: 0 }}>
-                            {t(whenHint)}
-                        </p>
-                    )}
-                    {canPlan || task.ps ? (
-                        <PlanInputs
-                            access={planAccess}
-                            when={when}
-                            onDay={pickDay}
-                            onWhen={(next) => edit({ when: next })}
-                            slots={slots}
-                            slotId={slotId}
-                            onSlot={pickSlot}
-                            beside={noTimeDeadline}
-                            place={
-                                canPlan && (
-                                    <PlaceIcon
-                                        place={
-                                            task.planWhere === "planner"
-                                                ? "planner"
-                                                : task.src
-                                        }
-                                    />
-                                )
-                            }
-                            noEnd={startOnly(task)}
+                </div>
+                {/* Deadline and planning each in their own card (Wim, 2026-12-12); the deadline's label
+                    is coloured by the time left (lib/deadlineLabel.js). */}
+                {hasDeadline && (
+                    <FormCard title={t("task.deadline")}>
+                        {dlShown && (
+                            <div className="chips">
+                                <DeadlineChip value={dlShown} long />
+                            </div>
+                        )}
+                        {deadlineTime ? (
+                            <DeadlineInputs
+                                withTime
+                                dayLabel={t("task.day")}
+                                day={draft.dlDay}
+                                time={draft.dlTime}
+                                onDay={(day) => edit({ dlDay: day })}
+                                onTime={(time) => edit({ dlTime: time })}
+                            />
+                        ) : (
+                            <div className="grid2">{noTimeDeadline}</div>
+                        )}
+                    </FormCard>
+                )}
+                {(canPlan || task.ps || whenHint) && (
+                    <FormCard title={t("task.planning")}>
+                        {whenHint && (
+                            <p className="muted small" style={{ margin: 0 }}>
+                                {t(whenHint)}
+                            </p>
+                        )}
+                        {(canPlan || task.ps) && (
+                            <PlanInputs
+                                access={planAccess}
+                                dayLabel={t("task.day")}
+                                when={when}
+                                onDay={pickDay}
+                                onWhen={(next) => edit({ when: next })}
+                                slots={slots}
+                                slotId={slotId}
+                                onSlot={pickSlot}
+                                place={
+                                    canPlan && (
+                                        <PlaceIcon
+                                            place={
+                                                task.planWhere === "planner"
+                                                    ? "planner"
+                                                    : task.src
+                                            }
+                                        />
+                                    )
+                                }
+                                noEnd={startOnly(task)}
                             extra={
                                 meeting &&
                                 !draft.leaveMeeting && (
@@ -1767,26 +1798,9 @@ function TaskPanel({ taskKey, onClose }) {
                                     </Field>
                                 )
                             }
-                        />
-                    ) : (
-                        noTimeDeadline && (
-                            <div className="grid2">{noTimeDeadline}</div>
-                        )
-                    )}
-                </section>
-                {statusOptions.length > 0 && (
-                    <div className="grid2">
-                        <Field icon={FIELD_ICON.status} label={t("task.status")}>
-                            <Select
-                                value={draft.status}
-                                onChange={(v) => edit({ status: v })}
-                                options={[
-                                    ...(draft.status ? [] : [["", ""]]),
-                                    ...statusOptions.map((n) => [n, n]),
-                                ]}
                             />
-                        </Field>
-                    </div>
+                        )}
+                    </FormCard>
                 )}
                 {gtasks && !gOnly && (
                     <Field icon={FIELD_ICON.description} label={t("gtasks.notes")}>
@@ -1802,52 +1816,56 @@ function TaskPanel({ taskKey, onClose }) {
                         {t("task.people")}: {task.assignees.join(", ")}
                     </p>
                 )}
-                {propDefs.length > 0 && (
-                    <div className="grid2">
-                        {propDefs.map((d) => (
-                            <Field
-                                key={d.name}
-                                label={d.name}
-                                icon={propIcon(d.type)}
-                                labelId={
-                                    d.type === "multi_select"
-                                        ? `tp-${d.name.replace(/\W/g, "")}-l`
-                                        : null
-                                }
-                            >
-                                <ExtraInput
-                                    def={d}
-                                    id={`tp-${d.name.replace(/\W/g, "")}`}
-                                    value={propValues[d.name]}
-                                    onChange={(v) =>
-                                        edit({
-                                            props: {
-                                                ...draft.props,
-                                                [d.name]: v,
-                                            },
-                                        })
+                {/* Every other property in one card, in the order of the database's first view, the
+                    ones Planner can't change with a lock (Wim, 2026-12-12). */}
+                {(propDefs.length > 0 ||
+                    simpleProps.length > 0 ||
+                    relProps.length > 0) && (
+                    <FormCard title={t("task.properties")}>
+                        <div className="grid2">
+                            {propDefs.map((d) => (
+                                <Field
+                                    key={d.name}
+                                    label={d.name}
+                                    icon={propIcon(d.type)}
+                                    labelId={
+                                        d.type === "multi_select"
+                                            ? `tp-${d.name.replace(/\W/g, "")}-l`
+                                            : null
                                     }
-                                />
-                            </Field>
-                        ))}
-                    </div>
+                                >
+                                    <ExtraInput
+                                        def={d}
+                                        id={`tp-${d.name.replace(/\W/g, "")}`}
+                                        value={propValues[d.name]}
+                                        onChange={(v) =>
+                                            edit({
+                                                props: {
+                                                    ...draft.props,
+                                                    [d.name]: v,
+                                                },
+                                            })
+                                        }
+                                    />
+                                </Field>
+                            ))}
+                            {simpleProps.map(([name, p]) => (
+                                <ReadOnlyField key={name} label={name}>
+                                    {p.type === "people"
+                                        ? peopleText(p, peopleNames, t("common.unknown"))
+                                        : propText(p)}
+                                </ReadOnlyField>
+                            ))}
+                            {relProps.map(([name, p]) => (
+                                <ReadOnlyField key={name} label={name}>
+                                    {p.relation
+                                        .map((r) => pageTitles[pageKey(r.id)] || "…")
+                                        .join(", ")}
+                                </ReadOnlyField>
+                            ))}
+                        </div>
+                    </FormCard>
                 )}
-                {simpleProps.map(([name, p]) => (
-                    <div key={name} className="small">
-                        <span className="muted">{name}: </span>
-                        {p.type === "people"
-                            ? peopleText(p, peopleNames, t("common.unknown"))
-                            : propText(p)}
-                    </div>
-                ))}
-                {relProps.map(([name, p]) => (
-                    <div key={name} className="small">
-                        <span className="muted">{name}: </span>
-                        {p.relation
-                            .map((r) => pageTitles[pageKey(r.id)] || "…")
-                            .join(", ")}
-                    </div>
-                ))}
                 {project && project.time && (
                     <LinkedSection title={t("time.section")}>
                         <li className="list-row">

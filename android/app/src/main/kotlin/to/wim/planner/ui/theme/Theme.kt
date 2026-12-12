@@ -139,3 +139,17 @@ fun PlannerTheme(theme: String = "system", dynamicColor: Boolean = false, conten
  * theme a black 32 % barely shows, so it is darker there.
  */
 fun scrimAlpha(dark: Boolean): Float = if (dark) 0.6f else 0.32f
+
+/**
+ * The orange of a deadline today or tomorrow (docs/design.md, "Deadline labels"): a fixed colour,
+ * never the wallpaper's (Material 3 has no warning role), the same as the PC's `--soon-bg` /
+ * `--soon-text`. Container to content colour.
+ */
+object DeadlineColors {
+    val SoonLight = Color(0xFFFFECD2) to Color(0xFF7A4100)
+    val SoonDark = Color(0xFF4A3412) to Color(0xFFFFCF8A)
+}
+
+/** A colour from an ARGB number (a service's colour, such as a task status's). */
+fun argb(value: Long): Color = Color(value)
+

@@ -1,5 +1,11 @@
 package to.wim.planner.ui.dialogs
 
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.height
+import androidx.compose.material.icons.outlined.Lock
+import to.wim.planner.ui.components.DeadlineChip
+import to.wim.planner.ui.components.StatusChoice
+import to.wim.planner.ui.components.StatusButton
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -133,14 +139,14 @@ private class TaskForm(task: Task, cuDueMinute: Int?) {
     var gtDue by mutableStateOf(Dates.parseDay(task.deadline))
 }
 
-/** The "Wanneer" card while the screen is open: the planning fields, the time slot and the meeting link. */
+/** The planning card while the screen is open: the planning fields, the time slot and the meeting link. */
 private class PlanDraft(val saved: PlanFields, val savedSlot: CalEvent?) {
     var fields by mutableStateOf(saved)
     var slot by mutableStateOf(savedSlot)
     var leaveMeeting by mutableStateOf(false)
 }
 
-/** Taak: Wanneer (deadline and planning), then status, people and other simple properties, then Tijd. */
+/** Taak: the status beside the project, the Deadline and Planning cards, then Eigenschappen, then Tijd. */
 @Composable
 fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEntry: (TimeEntry) -> Unit, onStartTimer: (Task) -> Unit, onDismiss: () -> Unit) {
     val context = LocalContext.current
@@ -371,8 +377,19 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
             SourceKind.CLICKUP -> Place.CLICKUP
             SourceKind.GTASKS -> Place.GTASKS
         }
-        ProjectLine(hexColor(project?.color), project?.name.orEmpty(), kept)
-        FormDivider()
+        // The status as a menu button beside the project, right under the title (Wim, 2026-12-12).
+        val statusProp = schema?.statusProp?.takeIf { task.kind == SourceKind.NOTION && it in values.keys }
+        val statusButton: (@Composable () -> Unit)? = when {
+            !loaded || failed -> null
+            statusProp != null -> {
+                { StatusButton(values[statusProp] as? String, schema!!.statusOptions.map { StatusChoice(it.name, it.color) }) { values[statusProp] = it } }
+            }
+            task.kind == SourceKind.CLICKUP && statuses.isNotEmpty() -> {
+                { StatusButton(cuStatus, statuses.map { StatusChoice(it.name, it.color) }) { cuStatus = it } }
+            }
+            else -> null
+        }
+        ProjectLine(hexColor(project?.color), project?.name.orEmpty(), kept, statusButton)
         if (loaded && !failed) {
             val slots = PlanForm.slotChoices(model.data.events, model.settings, task.projectId, model.now, savedSlot?.key)
             when (task.kind) {
@@ -411,15 +428,11 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
             !loaded -> Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             failed -> LoadFailed(stringResource(R.string.task_load_failed), onRetry = { attempt++ }, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
             task.kind == SourceKind.NOTION -> schema?.let { sc ->
-                // Status and deadline first, then the rest in schema order.
-                val order = sc.props.filter { it.name in values.keys && it.name != task.deadlineProp }.sortedBy {
-                    when (it.name) {
-                        sc.statusProp -> 0
-                        task.deadlineProp -> 1
-                        else -> 2
-                    }
-                }
-                TileGroup {
+                // Every other property in one card, in the order of the database's first view (the status
+                // is the button under the title, the deadline has its own card; Wim, 2026-12-12).
+                val order = sc.props.filter { it.name in values.keys && it.name != task.deadlineProp && it.name != sc.statusProp }
+                if (order.isNotEmpty() || relations.isNotEmpty()) SectionTitle(stringResource(R.string.task_properties))
+                if (order.isNotEmpty() || relations.isNotEmpty()) TileGroup {
                     order.forEach { p ->
                         when (p.type) {
                             "status", "select" -> MenuRow(
@@ -485,42 +498,37 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                             }
                         }
                     }
-                    // Relation properties: "Name: title1, title2" (shown, not edited here).
+                    // Relation properties: shown, not edited here, with a lock (Wim, 2026-12-12).
                     relations.forEach { (name, keys) ->
                         FormRow(fieldIcon("relation")) {
-                            Text(
-                                "$name: " + keys.joinToString(", ") { titles[it]?.takeIf { t -> t.isNotEmpty() } ?: "…" },
-                                Modifier.weight(1f).padding(vertical = 12.dp),
-                                style = MaterialTheme.typography.bodyLarge,
-                            )
+                            Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+                                Text(name, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(
+                                    keys.joinToString(", ") { titles[it]?.takeIf { t -> t.isNotEmpty() } ?: "…" },
+                                    style = MaterialTheme.typography.bodyLarge,
+                                )
+                            }
+                            Icon(Icons.Outlined.Lock, stringResource(R.string.task_read_only), Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
-                FormDivider()
             }
             task.kind == SourceKind.GTASKS -> {
                 // A repeating task only Google's sync service shows: the Tasks API can't change it (read-only).
                 val gOnly = task.gOnly
+                if (!gOnly) Spacer(Modifier.height(16.dp))
                 if (!gOnly) TileGroup {
                     FormRow(Icons.AutoMirrored.Outlined.Notes, top = true) {
                         LinkField(gtNotes, { gtNotes = it }, stringResource(R.string.field_notes), Modifier.weight(1f), minLines = 3)
                     }
                 }
-                if (!gOnly) FormDivider()
             }
             else -> {
+                // The status is the button under the title (Wim, 2026-12-12).
+                SectionTitle(stringResource(R.string.task_properties))
                 TileGroup {
-                    MenuRow(
-                        icon = fieldIcon("status"),
-                        label = stringResource(R.string.field_status),
-                        options = statuses,
-                        optionLabel = { it.name },
-                        onChoose = { cuStatus = it.name },
-                        enabled = true,
-                    ) { Text(cuStatus ?: stringResource(R.string.none), style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis) }
                     PeopleRow(stringResource(R.string.field_people), cuPeople.toList(), users.ifEmpty { task.people }) { cuPeople = it.toSet() }
                 }
-                FormDivider()
             }
         }
         TimeSection(task, model, onOpenEntry, onStartTimer)
@@ -567,7 +575,7 @@ private fun PeopleRow(label: String, ids: List<String>, users: List<Person>, onC
 }
 
 /**
- * Wanneer: the deadline, then the planning as a day (none = not planned), a start (none = the
+ * The deadline card, then the planning card: a day (none = not planned), a start (none = the
  * whole day) and an end; the project's time slots; the meeting it is linked to. Saved with Opslaan.
  */
 @Composable
@@ -600,48 +608,69 @@ private fun WhenSection(
         TaskDates.SERVICE -> if (task.kind == SourceKind.GTASKS) Place.GTASKS else Place.CLICKUP
         else -> null
     }
+    // The deadline and the planning each in their own card under a heading (Wim, 2026-12-12); the
+    // deadline's label is coloured by the time left (DeadlineLabel).
+    if (hasDeadline) {
+        SectionTitle(stringResource(R.string.field_deadline))
+        TileGroup {
+            val shown = if (!deadlineEditable) {
+                task.deadlineFull ?: task.deadline
+            } else {
+                deadline?.let { d ->
+                    if (withTime && deadlineMinute != null) d.atStartOfDay(zone).plusMinutes(deadlineMinute.toLong()).toOffsetDateTime().toString() else d.toString()
+                }
+            }
+            if (shown != null) FormRow(null) {
+                Box(Modifier.weight(1f).padding(vertical = 12.dp)) { DeadlineChip(shown, model.now, zone, long = true, done = task.done) }
+            }
+            if (!deadlineEditable) {
+                val day = Dates.parseDay(task.deadline)
+                val minute = NewKinds.deadlineMinute(task.deadlineFull, zone)
+                ReadOnlyRow(Icons.Outlined.Flag, stringResource(R.string.task_day), day?.let { Format.dayMedium(it) + (minute?.let { m -> ", " + Format.minuteLabel(m) } ?: "") } ?: stringResource(R.string.none))
+            } else {
+                // Day and time in one row and one picker (Wim, 2026-12-05).
+                FormRow(Icons.Outlined.Flag) {
+                    WhenRow(
+                        stringResource(R.string.task_day),
+                        PlanFields(deadline, deadlineMinute.takeIf { withTime && deadline != null }, null),
+                        empty = stringResource(R.string.none),
+                        clearLabel = stringResource(R.string.action_delete),
+                        withStart = withTime,
+                        withEnd = false,
+                        noStart = stringResource(R.string.no_time),
+                        onPick = { p ->
+                            onDeadline(p.day)
+                            if (withTime) onDeadlineMinute(p.start)
+                        },
+                        onClear = {
+                            onDeadline(null)
+                            if (withTime) onDeadlineMinute(null)
+                        },
+                        modifier = Modifier.weight(1f),
+                        today = Dates.dayOf(model.now, zone),
+                    )
+                }
+            }
+        }
+    }
+    // No planning card where there is nothing to show or change.
+    if (!canPlan && f.day == null && hint == null) return
+    SectionTitle(stringResource(R.string.task_planning))
     TileGroup {
     if (hint != null) {
         FormRow(Icons.Outlined.Info) {
             Text(hint, Modifier.weight(1f).padding(vertical = 12.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
-    if (hasDeadline && !deadlineEditable) {
-        val day = Dates.parseDay(task.deadline)
-        val minute = NewKinds.deadlineMinute(task.deadlineFull, zone)
-        ReadOnlyRow(Icons.Outlined.Flag, stringResource(R.string.field_deadline), day?.let { Format.dayMedium(it) + (minute?.let { m -> ", " + Format.minuteLabel(m) } ?: "") } ?: stringResource(R.string.none))
-    }
-    // Day and time in one row and one picker (Wim, 2026-12-05).
-    if (hasDeadline && deadlineEditable) FormRow(Icons.Outlined.Flag) {
-        WhenRow(
-            stringResource(R.string.field_deadline),
-            PlanFields(deadline, deadlineMinute.takeIf { withTime && deadline != null }, null),
-            empty = stringResource(R.string.none),
-            clearLabel = stringResource(R.string.action_delete),
-            withStart = withTime,
-            withEnd = false,
-            noStart = stringResource(R.string.no_time),
-            onPick = { p ->
-                onDeadline(p.day)
-                if (withTime) onDeadlineMinute(p.start)
-            },
-            onClear = {
-                onDeadline(null)
-                if (withTime) onDeadlineMinute(null)
-            },
-            modifier = Modifier.weight(1f),
-            today = Dates.dayOf(model.now, zone),
-        )
-    }
     if (!canPlan && f.day != null) {
         val time = f.start?.let { st -> ", " + Format.minuteLabel(st) + if (!GtaskTimes.startOnly(task) && f.end != null) "–" + Format.minuteLabel(f.end!! % (24 * 60)) else "" } ?: ""
-        ReadOnlyRow(Icons.Outlined.EventAvailable, stringResource(R.string.planning), Format.dayMedium(f.day!!) + time, place = planPlace)
+        ReadOnlyRow(Icons.Outlined.EventAvailable, stringResource(R.string.task_day), Format.dayMedium(f.day!!) + time, place = planPlace)
     }
     if (canPlan) {
     // The day, start and end in one row and one picker (Wim, 2026-12-05); no quick-day chips (Wim: clutter).
     FormRow(Icons.Outlined.EventAvailable) {
         WhenRow(
-            stringResource(R.string.planning),
+            stringResource(R.string.task_day),
             f,
             empty = stringResource(R.string.not_planned),
             clearLabel = stringResource(R.string.action_delete),
@@ -701,7 +730,6 @@ private fun WhenSection(
     }
     }
     }
-    FormDivider()
 }
 
 /** A label with a value that can't be changed here. [place]: where it is kept, shown after the value. */

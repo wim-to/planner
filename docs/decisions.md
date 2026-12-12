@@ -2382,3 +2382,18 @@ The phone's launcher shortcuts, reminders, the timer notification and the answer
 notification's buttons now use the language chosen in Weergave, as the screens and widgets
 already did (`notify/AppLocale.kt`). They used the phone's language, so an English phone showed
 "New task" next to a Dutch app. Seen in the emulator's widget gallery during the UX run.
+
+## 2026-12-12: Task forms in cards, deadline labels coloured by the time left
+
+Wim chose this from mockups (project files task-dates/, images 1–5 and 9). A task's form had one
+"Wanneer" block mixing the deadline and the planning, with the status further down among the
+properties. Now the status is a menu button beside the project under the title, the deadline and
+the planning each have their own card with a heading, and every other property sits in one
+"Eigenschappen" card with a lock on what Planner can't change. The deadline's label is coloured in
+three steps (late, today or tomorrow, later), checked against Material 3 and the ui-ux-pro-max
+rules: colour never alone (words and a filled or outlined flag say the same), only the label
+coloured, and the today/tomorrow orange is a fixed colour because Material 3 has no warning role
+and dynamic colour would turn it into any hue. The status button is neutral with only a coloured
+dot, so a green or red status can't be read as a deadline colour. Same logic on both apps
+(`lib/deadlineLabel.js`, `lib/statusColor.js`; Android `DeadlineLabel`, `StatusColor`).
+
