@@ -12,12 +12,12 @@ import { asDates, createGoogle, isBirthdays, isNetworkError, isScopeError, toGoo
 import { isStatus, statusFixed, statusProps, statusTimes } from '../lib/statusEvents.js';
 import { accountKnown, createOutbox, isTempId, overlay, packDates, replaceId, unpackDates } from '../lib/outbox.js';
 import { createGoogleTasks, dueToGoogle, taskFromGoogleTasks } from '../lib/gtasks.js';
-import { createNotion, dateProps, dateValue, pageTitle, statusInfo, taskFromPage } from '../lib/notion.js';
+import { createNotion, dateProps, dateValue, pageTitle, statusInfo, taskFromPage, withMeAssigned } from '../lib/notion.js';
 import { sourceDateModel, withDateModel } from '../lib/taskDates.js';
 import { linkedMap, missingLinked, normalizeFilter, notionFacets, pageKey } from '../lib/facets.js';
 import { usersMap } from '../lib/people.js';
 import { normalizeDates, normalizeScope } from '../lib/taskRange.js';
-import { createClickUp, dueToClickUp, taskFromClickUp } from '../lib/clickup.js';
+import { createClickUp, dueToClickUp, taskFromClickUp, assignedToMe } from '../lib/clickup.js';
 import { clickUpDetails } from '../lib/clickupDetails.js';
 import { createSyncDoc, emptyPlanning } from '../lib/syncDoc.js';
 import { accountConnected, acctOf, defaultSettings, defaultView, googleAcctOf, newProject, normalizeSettings, sourceAccount, sourceConnected, sourceFields } from '../lib/settings.js';
@@ -1764,7 +1764,8 @@ export const useStore = create((set, get) => {
         if (src.type === 'notion') {
           const schema = await get().schemaFor(src.db, false, acctOf(src));
           const fields = sourceFields(src, schema.props.filter((p) => p.type === 'date').map((p) => p.name));
-          const props = { ...properties, [schema.titleProp]: { title: [{ type: 'text', text: { content: title.trim() } }] } };
+          // The maker is the assignee (Wim, 2026-12-12), as for ClickUp below.
+          const props = { ...withMeAssigned(properties, src, schema, await notionMe(acctOf(src))), [schema.titleProp]: { title: [{ type: 'text', text: { content: title.trim() } }] } };
           if (deadline && fields.deadline) props[fields.deadline] = dateValue(deadline, null);
           if (ps && fields.planning) props[fields.planning] = dateValue(ps, pe);
           const page = await N(acctOf(src)).create(src.db, props);
@@ -1788,7 +1789,7 @@ export const useStore = create((set, get) => {
           if (src.level !== 'list') throw new Error(t('quickAdd.needList'));
           const { user } = await get().ensureClickUp(acctOf(src));
           const due = src.dateIs === 'planning' ? ps : deadline;
-          const created = await CU(acctOf(src)).create(src.id, { name: title.trim(), ...(due ? dueToClickUp(due, user.timezone) : {}), ...(src.mine && user.id ? { assignees: [user.id] } : {}) });
+          const created = await CU(acctOf(src)).create(src.id, { name: title.trim(), ...(due ? dueToClickUp(due, user.timezone) : {}), ...assignedToMe(user) });
           if (created && created.id) made = taskKey('clickup', created.id);
           if (ps && src.dateIs !== 'planning' && created && created.id) planInPlanner(created.id, ps, pe);
           if (created && isTempId(created.id)) offlineTask = withDateModel(taskFromClickUp({ ...created, list: { id: src.id, name: src.title } }, { projectId, plans: get().planning.plans, tz: user.timezone }), sourceDateModel(src), get().planning.plans);

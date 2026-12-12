@@ -207,6 +207,11 @@ ClickUp `include_closed=true`; Google Tasks `showCompleted=true&showHidden=true`
 `mine` on a Notion source (Wim, 2026-12-03, "Alleen taken die aan mij toegewezen zijn"): only
 pages whose people property `assignee` (the first people property when null) holds the Notion user
 of the connection (`GET users/me` → `bot.owner.user.id`).
+**A new task is the maker's own** (Wim, 2026-12-12, on phone, PC, website and watch, with or
+without `mine`): a new Notion page gets that same person in the `assignee` property (the first people
+property when null; nothing without a people property or a known person, e.g. an internal
+integration or offline), a new ClickUp task gets the signed-in ClickUp user in `assignees`. Google
+Tasks has no assignee.
 **Read-only where the service can't hold it** (Wim, 2026-12-04: "Als het niet naar de service kan
 geschreven worden, moet het alleen-lezen zijn, punt. Voor alle services. Eén uitzondering: als de
 service geen planner datum veld heeft (notion, clickup) dan mag dat in Planner bewaard worden.").
