@@ -128,6 +128,7 @@ import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material.icons.outlined.AttachFile
 import androidx.compose.ui.text.style.TextDecoration
 import to.wim.planner.data.model.ClickUpDetails
+import to.wim.planner.data.model.DeadlineLabel
 import to.wim.planner.ui.components.PriorityChip
 import to.wim.planner.ui.components.TagChip
 
@@ -402,7 +403,7 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
             SourceKind.CLICKUP -> Place.CLICKUP
             SourceKind.GTASKS -> Place.GTASKS
         }
-        // The status as a menu button beside the project, right under the title (Wim, 2026-12-12).
+        // The status as a menu button right under the title, before the project (Wim, 2026-12-12).
         val statusProp = schema?.statusProp?.takeIf { task.kind == SourceKind.NOTION && it in values.keys }
         val statusButton: (@Composable () -> Unit)? = when {
             !loaded || failed -> null
@@ -420,7 +421,7 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
             }
             else -> null
         }
-        ProjectLine(hexColor(project?.color), project?.name.orEmpty(), kept, statusButton)
+        ProjectLine(hexColor(project?.color), project?.name.orEmpty(), kept, leading = statusButton)
         if (task.kind == SourceKind.CLICKUP && task.tags.isNotEmpty()) {
             FlowRow(
                 Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 4.dp),
@@ -441,11 +442,10 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                         task, model, planDraft, slots, meeting,
                         deadline = dlDay,
                         hasDeadline = dlProp != null,
-                        onDeadline = { d -> dlProp?.let { values[it] = NewKinds.deadlineValue(d, dlMin, zone) } },
+                        onDeadline = { d, m -> dlProp?.let { values[it] = NewKinds.deadlineValue(d, m, zone) } },
                         ownMinutes = { vm.repo.ownMinutes(task) },
                         deadlineMinute = dlMin,
                         withTime = true,
-                        onDeadlineMinute = { m -> dlProp?.let { values[it] = NewKinds.deadlineValue(dlDay, m, zone) } },
                         planAccess = planAccess,
                     )
                 }
@@ -453,14 +453,14 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                     task, model, planDraft, slots, meeting,
                     deadline = gtDue,
                     hasDeadline = !task.calendarOnly,
-                    onDeadline = { gtDue = it },
+                    onDeadline = { d, _ -> gtDue = d },
                     ownMinutes = { vm.repo.ownMinutes(task) },
                     planAccess = planAccess,
                     deadlineEditable = gtDueEditable,
                     hint = whenHint,
                 )
                 SourceKind.CLICKUP -> WhenSection(
-                    task, model, planDraft, slots, meeting, cuDue, !task.calendarOnly, { cuDue = it; if (it == null) cuDueMin = null }, { vm.repo.ownMinutes(task) }, cuDueMin, true, { cuDueMin = it }, planAccess,
+                    task, model, planDraft, slots, meeting, cuDue, !task.calendarOnly, { d, m -> cuDue = d; cuDueMin = m }, { vm.repo.ownMinutes(task) }, cuDueMin, true, planAccess,
                     extra = cu?.takeIf { it.start != null || it.estimateMin != null }?.let { d ->
                         {
                             // ClickUp's start date and time estimate, read-only in the planning card.
@@ -643,11 +643,12 @@ private fun WhenSection(
     meeting: CalEvent?,
     deadline: LocalDate?,
     hasDeadline: Boolean,
-    onDeadline: (LocalDate?) -> Unit,
+    // The day and, [withTime], the minute in one call: two calls each wrote the whole value from what
+    // the screen held before the pick, so the second undid the first (a new day was lost, Wim 2026-12-12).
+    onDeadline: (LocalDate?, Int?) -> Unit,
     ownMinutes: () -> Int,
     deadlineMinute: Int? = null,
     withTime: Boolean = false,
-    onDeadlineMinute: (Int?) -> Unit = {},
     planAccess: GtaskTimes.Access = GtaskTimes.Access.ALL,
     deadlineEditable: Boolean = true,
     hint: String? = null,
@@ -677,18 +678,27 @@ private fun WhenSection(
                     if (withTime && deadlineMinute != null) d.atStartOfDay(zone).plusMinutes(deadlineMinute.toLong()).toOffsetDateTime().toString() else d.toString()
                 }
             }
-            if (shown != null) FormRow(null) {
-                Box(Modifier.weight(1f).padding(vertical = 12.dp)) { DeadlineChip(shown, model.now, zone, long = true, done = task.done) }
-            }
+            // The label sits with the date it is about (Wim, 2026-12-12), and only when it adds something:
+            // late, today or tomorrow. A later deadline's label would only repeat the date.
+            val urgent = shown != null && !task.done && DeadlineLabel.of(shown, model.now, zone)?.urgency != DeadlineLabel.Urgency.Later
+            val chip: @Composable () -> Unit = { if (urgent) DeadlineChip(shown, model.now, zone, done = task.done) }
             if (!deadlineEditable) {
                 val day = Dates.parseDay(task.deadline)
                 val minute = NewKinds.deadlineMinute(task.deadlineFull, zone)
-                ReadOnlyRow(Icons.Outlined.Flag, stringResource(R.string.task_day), day?.let { Format.dayMedium(it) + (minute?.let { m -> ", " + Format.minuteLabel(m) } ?: "") } ?: stringResource(R.string.none))
+                FormRow(Icons.Outlined.Flag) {
+                    Text(
+                        day?.let { Format.dayMedium(it) + (minute?.let { m -> ", " + Format.minuteLabel(m) } ?: "") } ?: stringResource(R.string.none),
+                        Modifier.weight(1f).padding(vertical = 12.dp),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    chip()
+                }
             } else {
-                // Day and time in one row and one picker (Wim, 2026-12-05).
+                // Day and time in one row and one picker (Wim, 2026-12-05), the label at its end.
                 FormRow(Icons.Outlined.Flag) {
                     WhenRow(
-                        stringResource(R.string.task_day),
+                        null,
                         PlanFields(deadline, deadlineMinute.takeIf { withTime && deadline != null }, null),
                         empty = stringResource(R.string.none),
                         clearLabel = stringResource(R.string.action_delete),
@@ -696,16 +706,14 @@ private fun WhenSection(
                         withEnd = false,
                         noStart = stringResource(R.string.no_time),
                         onPick = { p ->
-                            onDeadline(p.day)
-                            if (withTime) onDeadlineMinute(p.start)
+                            val value = NewKinds.pickedDeadline(p, withTime, zone)
+                            onDeadline(Dates.localDay(value, zone), NewKinds.deadlineMinute(value, zone))
                         },
-                        onClear = {
-                            onDeadline(null)
-                            if (withTime) onDeadlineMinute(null)
-                        },
+                        onClear = { onDeadline(null, null) },
                         modifier = Modifier.weight(1f),
                         today = Dates.dayOf(model.now, zone),
                     )
+                    chip()
                 }
             }
         }

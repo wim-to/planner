@@ -855,10 +855,12 @@ running entries as stopped (Toggl stops them itself).
   lists at once (back when the call fails), and its plan and meeting link leave the `planning`
   document; "Taak verwijderd" confirms it.
 - **Task form cards** (Wim, 2026-12-12, every platform; mockups in the project files task-dates/):
-  under the title the project and, beside it, the **status** as a menu button (a neutral button
-  whose dot or circle has the status's colour: Notion's option colour, ClickUp's status colour; never
-  a coloured fill). Then the deadline and the planning each in their own card under a heading:
-  **Deadline** (its coloured label, then the day and its time) and **Planning** (the day with start
+  under the title first the **status** as a menu button (a neutral button whose dot or circle has
+  the status's colour: Notion's option colour, ClickUp's status colour; never a coloured fill), then
+  the project and its service icon (Wim, 2026-12-12: status before project). Then the deadline and
+  the planning each in their own card under a heading: **Deadline** (the day and its time, with the
+  coloured label at the end of that same row, only when late, today or tomorrow: a later deadline's
+  label would repeat the date; Wim, 2026-12-12) and **Planning** (the day with start
   and end, Tijdslot, Afspraak); the rows inside are called "Dag" (en Day, de Tag, fr Jour, es Día,
   it Giorno). No help text about what happens after the planned day. A card with nothing to show or
   change is left out. Every other property goes in one card **Eigenschappen**, in the order of the
