@@ -107,6 +107,8 @@ export function createClickUp(request) {
       }
       return out;
     },
+    /** One task with its description (markdown), checklists, subtasks and attachments, for the task form. */
+    details: (id) => c({ path: `task/${id}`, query: { include_markdown_description: true, include_subtasks: true } }),
     update: (id, body) => c({ method: 'PUT', path: `task/${id}`, body }),
     remove: (id) => c({ method: 'DELETE', path: `task/${id}` }),
     create: (listId, body) => c({ method: 'POST', path: `list/${listId}/task`, body }),

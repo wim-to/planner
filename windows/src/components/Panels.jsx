@@ -72,7 +72,15 @@ import {
     useT,
 } from "./ui.jsx";
 import { Select } from "./Select.jsx";
-import { FormCard, PageBody, ReadOnlyField, StateButton, StatusButton } from "./FormParts.jsx";
+import {
+    ClickUpExtras,
+    FormCard,
+    PageBody,
+    PriorityChip,
+    ReadOnlyField,
+    StateButton,
+    StatusButton,
+} from "./FormParts.jsx";
 import { DeadlineChip } from "./DateChips.jsx";
 import { BlockMenu } from "./BlockMenu.jsx";
 import {
@@ -1401,19 +1409,32 @@ function TaskPanel({ taskKey, onClose }) {
                 keys.set(pageKey(r.id), task.acct || "0");
         useStore.getState().loadPageTitles(keys);
     }, [relProps, task]);
-    // A Notion task's page text, read-only (Wim, 2026-12-12), read once when the panel opens.
+    // A Notion task's page text and a ClickUp task's details, read-only (Wim, 2026-12-12), read once
+    // when the panel opens.
     const [body, setBody] = useState(null);
-    const bodyKey = task && task.src === "notion" ? task.key : null;
+    const [cu, setCu] = useState(null);
+    const bodyKey =
+        task && (task.src === "notion" || task.src === "clickup") ? task.key : null;
     useEffect(() => {
         setBody(null);
+        setCu(null);
         if (!bodyKey) return undefined;
         let live = true;
         const found = useStore.getState().findTask(bodyKey);
-        if (found)
+        if (found && found.src === "notion")
             useStore
                 .getState()
                 .loadPageBody(found)
                 .then((b) => live && setBody(b));
+        else if (found)
+            useStore
+                .getState()
+                .loadClickUpDetails(found)
+                .then((d) => {
+                    if (!live) return;
+                    setCu(d);
+                    setBody(d && d.body);
+                });
         return () => {
             live = false;
         };
@@ -1771,7 +1792,17 @@ function TaskPanel({ taskKey, onClose }) {
                             onChange={(v) => edit({ status: v })}
                         />
                     )}
+                    <PriorityChip value={task.src === "clickup" ? task.priority : null} />
                 </div>
+                {task.src === "clickup" && task.tags && task.tags.length > 0 && (
+                    <div className="chips" aria-label={t("facet.tags")}>
+                        {task.tags.map((x) => (
+                            <span key={x} className="chip-label tag">
+                                {x}
+                            </span>
+                        ))}
+                    </div>
+                )}
                 {/* Deadline and planning each in their own card (Wim, 2026-12-12); the deadline's label
                     is coloured by the time left (lib/deadlineLabel.js). */}
                 {hasDeadline && (
@@ -1859,6 +1890,20 @@ function TaskPanel({ taskKey, onClose }) {
                             }
                             />
                         )}
+                        {cu && (cu.start || cu.estimateMin) && (
+                            <div className="grid2">
+                                {cu.start && (
+                                    <ReadOnlyField label={t("task.startDate")}>
+                                        {`${fmtDate(parseAny(cu.start), locale)}${isDateOnly(cu.start) ? "" : `, ${fmtTime(parseAny(cu.start))}`}`}
+                                    </ReadOnlyField>
+                                )}
+                                {cu.estimateMin && (
+                                    <ReadOnlyField label={t("task.estimate")}>
+                                        {dur(cu.estimateMin)}
+                                    </ReadOnlyField>
+                                )}
+                            </div>
+                        )}
                     </FormCard>
                 )}
                 {gtasks && !gOnly && (
@@ -1878,7 +1923,9 @@ function TaskPanel({ taskKey, onClose }) {
                 <PageBody
                     body={body}
                     onOpen={() => platform.openExternal(task.url)}
+                    moreLabel={task.src === "clickup" ? t("task.readMoreClickUp") : null}
                 />
+                <ClickUpExtras details={cu} onOpen={(url) => platform.openExternal(url)} />
                 {/* Every other property in one card, in the order of the database's first view, the
                     ones Planner can't change with a lock (Wim, 2026-12-12). */}
                 {(propDefs.length > 0 ||

@@ -89,6 +89,10 @@ class ClickUpClient(private val caller: ServiceCaller, private val base: String 
 
     suspend fun task(id: String): JsonObject = caller.obj("GET", "$base/task/$id")
 
+    /** One task with its description (markdown), checklists, subtasks and attachments, for the task form. */
+    suspend fun taskDetails(id: String): JsonObject =
+        caller.obj("GET", "$base/task/$id?include_markdown_description=true&include_subtasks=true")
+
     /** A new task in a list (quick add). */
     suspend fun createTask(listId: String, fields: JsonObject): JsonObject = caller.obj("POST", "$base/list/$listId/task", fields)
 

@@ -826,4 +826,16 @@
     <string name="timer_runs">In corso · %1$s</string>
     <string name="task_description">Descrizione</string>
     <string name="task_read_more_notion">Continua a leggere in Notion</string>
+    <string name="task_read_more_clickup">Continua a leggere in ClickUp</string>
+    <string name="task_checklist">Checklist</string>
+    <string name="task_check_progress">%1$d di %2$d</string>
+    <string name="task_subtasks">Sottoattività</string>
+    <string name="task_attachments">Allegati</string>
+    <string name="task_start_date">Data di inizio</string>
+    <string name="task_estimate">Tempo stimato</string>
+    <string name="task_priority">Priorità</string>
+    <string name="priority_urgent">Urgente</string>
+    <string name="priority_high">Alta</string>
+    <string name="priority_normal">Normale</string>
+    <string name="priority_low">Bassa</string>
 </resources>

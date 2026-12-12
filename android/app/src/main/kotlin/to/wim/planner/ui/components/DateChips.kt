@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.EventAvailable
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.rounded.Flag
@@ -80,7 +81,7 @@ fun PlanChip(text: String, past: Boolean) {
 }
 
 @Composable
-private fun DateLabel(icon: ImageVector, iconLabel: String?, text: String, bg: Color, fg: Color, outlined: Boolean = false) {
+private fun DateLabel(icon: ImageVector?, iconLabel: String?, text: String, bg: Color, fg: Color, outlined: Boolean = false, iconTint: Color = fg) {
     val shape = RoundedCornerShape(6.dp)
     Row(
         Modifier.clip(shape).background(bg)
@@ -89,7 +90,7 @@ private fun DateLabel(icon: ImageVector, iconLabel: String?, text: String, bg: C
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(3.dp),
     ) {
-        Icon(icon, iconLabel, Modifier.size(14.dp), tint = fg)
+        if (icon != null) Icon(icon, iconLabel, Modifier.size(14.dp), tint = iconTint)
         Text(text, style = MaterialTheme.typography.labelMedium, color = fg, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
     }
 }
@@ -99,4 +100,28 @@ private fun DateLabel(icon: ImageVector, iconLabel: String?, text: String, bg: C
 fun RunningChip(text: String) {
     val scheme = MaterialTheme.colorScheme
     DateLabel(Icons.Rounded.PlayArrow, null, text, scheme.secondaryContainer, scheme.onSecondaryContainer)
+}
+
+/**
+ * A ClickUp task's priority beside its status, read-only: a neutral label with a bars icon (not a
+ * flag, which the deadline uses), the icon tinted by its level. The same as the PC's PriorityChip.
+ */
+@Composable
+fun PriorityChip(value: String) {
+    val scheme = MaterialTheme.colorScheme
+    val (label, tint) = when (value) {
+        "urgent" -> stringResource(R.string.priority_urgent) to scheme.error
+        "high" -> stringResource(R.string.priority_high) to (if (scheme.surface.luminance() < 0.5f) DeadlineColors.SoonDark else DeadlineColors.SoonLight).second
+        "normal" -> stringResource(R.string.priority_normal) to scheme.primary
+        "low" -> stringResource(R.string.priority_low) to scheme.onSurfaceVariant
+        else -> value to scheme.onSurfaceVariant
+    }
+    DateLabel(Icons.Outlined.BarChart, stringResource(R.string.task_priority), label, scheme.surfaceContainerHigh, scheme.onSurfaceVariant, iconTint = tint)
+}
+
+/** A ClickUp tag, read-only. */
+@Composable
+fun TagChip(name: String) {
+    val scheme = MaterialTheme.colorScheme
+    DateLabel(null, null, name, scheme.surfaceContainerHigh, scheme.onSurfaceVariant)
 }

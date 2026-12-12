@@ -18,6 +18,7 @@ import { linkedMap, missingLinked, normalizeFilter, notionFacets, pageKey } from
 import { usersMap } from '../lib/people.js';
 import { normalizeDates, normalizeScope } from '../lib/taskRange.js';
 import { createClickUp, dueToClickUp, taskFromClickUp } from '../lib/clickup.js';
+import { clickUpDetails } from '../lib/clickupDetails.js';
 import { createSyncDoc, emptyPlanning } from '../lib/syncDoc.js';
 import { accountConnected, acctOf, defaultSettings, defaultView, googleAcctOf, newProject, normalizeSettings, sourceAccount, sourceConnected, sourceFields } from '../lib/settings.js';
 import { addDays, addMinutes, dayStart, hm, isDateOnly, loadWindow, offsetISO, parseAny, parseYMD, rangeInside, viewRange, ymd } from '../lib/dates.js';
@@ -2517,6 +2518,18 @@ export const useStore = create((set, get) => {
       try {
         const data = await N(task.acct || '0').blocks(task.id);
         return pageBody(data.results || [], data.has_more);
+      } catch {
+        return null;
+      }
+    },
+    /**
+     * A ClickUp task's details for the task form, read-only (lib/clickupDetails.js), or null when
+     * ClickUp can't give them (offline, no access).
+     */
+    async loadClickUpDetails(task) {
+      try {
+        const { user } = await get().ensureClickUp(task.acct || '0');
+        return clickUpDetails(await CU(task.acct).details(task.id), user.timezone);
       } catch {
         return null;
       }

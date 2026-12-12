@@ -223,6 +223,7 @@ All tests are unit tests. Windows and website: 385 tests across 47 files (`src/`
 | `src/lib/notify.test.js` | Which reminders fire when: own and calendar-default popups, all-day items, planned tasks and deadlines, long-running timers |
 | `src/lib/deadlineLabel.test.js` | A deadline's label in three steps (late, today or tomorrow, later), whole days late, a time passed earlier today counts as late, the words with and without a time |
 | `src/lib/notionBlocks.test.js` | A Notion page's text for the task form: the kinds of lines, numbered items counted, empty paragraphs skipped, other blocks or a next page mean "Verder lezen", at most 12 lines, dividers only between lines |
+| `src/lib/clickupDetails.test.js` | A ClickUp task's details for the task form: markdown description as plain lines of every kind, at most 12 then "Verder lezen", checklists counted (empty ones left out), subtasks done or not, deleted attachments left out, start date and estimate in minutes |
 | `src/lib/statusColor.test.js` | A status's colour: Notion's colour names (and `_background`), ClickUp's hex colours, none |
 | `src/lib/newKinds.test.js` | What "+" offers (Afspraak, Tijdslot, Taak, Timer only with time tracking), which kind it opens with, a timer now or for a chosen range, where a new task can go, which other properties the new-task form shows |
 | `src/lib/eventTimer.test.js` | What an event's or slot's "Timer starten" fills in: its project (a slot's own, the event's, else its first linked task's that tracks time), the first open Notion task of that project, the title or the slot's task as description, nothing without a time-tracked project or for out of office and a working location (Android: `EventTimerTest`) |
@@ -263,6 +264,7 @@ Android: JVM tests in `android/app/src/test/` (532 tests; the table names the ma
 | `RemindersTest` | Which reminders fire when: own and calendar-default popups, hidden calendars and declined events, planned tasks with a lead, all-day items at the chosen time (a day lead the day before), deadlines, done tasks, long-running timers; a reminder missed before the item was known comes at once, once, only the latest, not after the start |
 | `DeadlineLabelTest` | The same three steps as `deadlineLabel.test.js`: late by whole days, a time earlier today late by 0 days, today, tomorrow, later |
 | `NotionBlocksTest` | The same page text as `notionBlocks.test.js` |
+| `ClickUpDetailsTest` | The same ClickUp details as `clickupDetails.test.js` |
 | `StatusColorTest` | The same colours as `statusColor.test.js` |
 | `TaskEditsTest` | A task deleted, ticked off or changed here stays that way in a load that started before, and in any load for 2 minutes; the latest change counts (undo puts it back); a changed task a load lacks isn't added. `GtaskTimesTest` also: a Google task deleted or ticked off here is done in Google's times read before |
 | `EventEditsTest`, `RefreshGateTest` | An event deleted, edited or created during a load stays that way in the load's result; older edits are not laid over newer data; one background refresh at a time, a change during it loads once more |

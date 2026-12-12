@@ -1,5 +1,6 @@
 package to.wim.planner.data.repo
 
+import to.wim.planner.data.model.ClickUpDetails
 import to.wim.planner.data.model.NotionBlocks
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -2154,6 +2155,12 @@ class PlannerRepository(
             val data = notionFor(task).blocks(task.id)
             NotionBlocks.body(data.a("results").mapNotNull { it as? JsonObject }, data.b("has_more") == true)
         }.getOrNull()
+    }
+
+    /** A ClickUp task's details for the task form (ClickUpDetails), or null when ClickUp can't give them. */
+    suspend fun clickUpDetails(task: Task): ClickUpDetails.Details? {
+        if (demo != null || task.kind != SourceKind.CLICKUP) return null
+        return runCatching { ClickUpDetails.of(clickupFor(task).taskDetails(task.rawId), clickUpZone(task)) }.getOrNull()
     }
 
     suspend fun schemaFor(task: Task): NotionSchema? {

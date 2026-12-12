@@ -118,6 +118,18 @@ import to.wim.planner.ui.components.PlaceIcon
 import to.wim.planner.ui.components.ProjectLine
 import to.wim.planner.ui.components.LinkField
 import to.wim.planner.ui.components.PlainField
+import androidx.compose.material.icons.outlined.Start
+import androidx.compose.material.icons.outlined.HourglassEmpty
+import androidx.compose.material.icons.outlined.Checklist
+import androidx.compose.material.icons.outlined.CheckBox
+import androidx.compose.material.icons.outlined.CheckBoxOutlineBlank
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.RadioButtonUnchecked
+import androidx.compose.material.icons.outlined.AttachFile
+import androidx.compose.ui.text.style.TextDecoration
+import to.wim.planner.data.model.ClickUpDetails
+import to.wim.planner.ui.components.PriorityChip
+import to.wim.planner.ui.components.TagChip
 
 /** What the task screen holds while it is open: the loaded choices and what was changed. Kept over a rotation. */
 private class TaskForm(task: Task, cuDueMinute: Int?) {
@@ -201,9 +213,17 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
         PlanDraft(if (own != null) PlanForm.of(own, zone, Planning.noEnd(task)) else PlanForm.of(savedSlot?.let { Plan(it.start, it.end, false) }, zone), savedSlot)
     }
 
-    // A Notion task's page text, read-only (Wim, 2026-12-12), read once when the screen opens.
+    // A Notion task's page text and a ClickUp task's details, read-only (Wim, 2026-12-12), read once
+    // when the screen opens.
     var body by remember(task.id) { mutableStateOf<NotionBlocks.Body?>(null) }
-    LaunchedEffect(task.id) { if (task.kind == SourceKind.NOTION) body = vm.repo.notionBody(task) }
+    var cu by remember(task.id) { mutableStateOf<ClickUpDetails.Details?>(null) }
+    LaunchedEffect(task.id) {
+        when (task.kind) {
+            SourceKind.NOTION -> body = vm.repo.notionBody(task)
+            SourceKind.CLICKUP -> vm.repo.clickUpDetails(task).let { cu = it; body = it?.body }
+            else -> Unit
+        }
+    }
 
     LaunchedEffect(task.id, attempt) {
         // After a rotation the loaded choices are still here, and so is what was typed.
@@ -389,12 +409,25 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
             statusProp != null -> {
                 { StatusButton(values[statusProp] as? String, schema!!.statusOptions.map { StatusChoice(it.name, it.color) }) { values[statusProp] = it } }
             }
-            task.kind == SourceKind.CLICKUP && statuses.isNotEmpty() -> {
-                { StatusButton(cuStatus, statuses.map { StatusChoice(it.name, it.color) }) { cuStatus = it } }
+            task.kind == SourceKind.CLICKUP && (statuses.isNotEmpty() || task.priority != null) -> {
+                {
+                    // The priority beside the status, read-only (Wim, 2026-12-12).
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (statuses.isNotEmpty()) StatusButton(cuStatus, statuses.map { StatusChoice(it.name, it.color) }) { cuStatus = it }
+                        task.priority?.let { PriorityChip(it) }
+                    }
+                }
             }
             else -> null
         }
         ProjectLine(hexColor(project?.color), project?.name.orEmpty(), kept, statusButton)
+        if (task.kind == SourceKind.CLICKUP && task.tags.isNotEmpty()) {
+            FlowRow(
+                Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) { task.tags.forEach { TagChip(it) } }
+        }
         if (loaded && !failed) {
             val slots = PlanForm.slotChoices(model.data.events, model.settings, task.projectId, model.now, savedSlot?.key)
             when (task.kind) {
@@ -426,14 +459,29 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                     deadlineEditable = gtDueEditable,
                     hint = whenHint,
                 )
-                SourceKind.CLICKUP -> WhenSection(task, model, planDraft, slots, meeting, cuDue, !task.calendarOnly, { cuDue = it; if (it == null) cuDueMin = null }, { vm.repo.ownMinutes(task) }, cuDueMin, true, { cuDueMin = it }, planAccess)
+                SourceKind.CLICKUP -> WhenSection(
+                    task, model, planDraft, slots, meeting, cuDue, !task.calendarOnly, { cuDue = it; if (it == null) cuDueMin = null }, { vm.repo.ownMinutes(task) }, cuDueMin, true, { cuDueMin = it }, planAccess,
+                    extra = cu?.takeIf { it.start != null || it.estimateMin != null }?.let { d ->
+                        {
+                            // ClickUp's start date and time estimate, read-only in the planning card.
+                            d.start?.let { st ->
+                                val day = Dates.localDay(st, cuZone)
+                                val min = NewKinds.deadlineMinute(st, cuZone)
+                                if (day != null) ReadOnlyRow(Icons.Outlined.Start, stringResource(R.string.task_start_date), Format.dayMedium(day) + (min?.let { ", " + Format.minuteLabel(it) } ?: ""), place = Place.CLICKUP)
+                            }
+                            d.estimateMin?.let { m ->
+                                ReadOnlyRow(Icons.Outlined.HourglassEmpty, stringResource(R.string.task_estimate), Format.duration(m, stringResource(R.string.hour_short)), place = Place.CLICKUP)
+                            }
+                        }
+                    },
+                )
             }
         }
         when {
             !loaded -> Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             failed -> LoadFailed(stringResource(R.string.task_load_failed), onRetry = { attempt++ }, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
             task.kind == SourceKind.NOTION -> schema?.let { sc ->
-                body?.let { b -> PageBody(b) { context.openWeb(task.url) } }
+                body?.let { b -> PageBody(b, stringResource(R.string.task_read_more_notion)) { context.openWeb(task.url) } }
                 // Every other property in one card, in the order of the database's first view (the status
                 // is the button under the title, the deadline has its own card; Wim, 2026-12-12).
                 val order = sc.props.filter { it.name in values.keys && it.name != task.deadlineProp && it.name != sc.statusProp }
@@ -530,6 +578,8 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                 }
             }
             else -> {
+                body?.let { b -> PageBody(b, stringResource(R.string.task_read_more_clickup)) { context.openWeb(task.url) } }
+                cu?.let { d -> ClickUpExtras(d) { context.openWeb(it) } }
                 // The status is the button under the title (Wim, 2026-12-12).
                 SectionTitle(stringResource(R.string.task_properties))
                 TileGroup {
@@ -601,6 +651,7 @@ private fun WhenSection(
     planAccess: GtaskTimes.Access = GtaskTimes.Access.ALL,
     deadlineEditable: Boolean = true,
     hint: String? = null,
+    extra: (@Composable () -> Unit)? = null,
 ) {
     val zone = model.zone
     val f = draft.fields
@@ -660,7 +711,7 @@ private fun WhenSection(
         }
     }
     // No planning card where there is nothing to show or change.
-    if (!canPlan && f.day == null && hint == null) return
+    if (!canPlan && f.day == null && hint == null && extra == null) return
     SectionTitle(stringResource(R.string.task_planning))
     TileGroup {
     if (hint != null) {
@@ -735,6 +786,7 @@ private fun WhenSection(
         }
     }
     }
+    extra?.invoke()
     }
 }
 
@@ -789,13 +841,9 @@ private fun TimeSection(task: Task, model: CalendarModel, onOpenEntry: (TimeEntr
  * lock, then "Verder lezen in Notion" when the page holds more. The same as the PC's PageBody.
  */
 @Composable
-private fun PageBody(body: NotionBlocks.Body, onOpen: () -> Unit) {
+private fun PageBody(body: NotionBlocks.Body, moreLabel: String, onOpen: () -> Unit) {
     if (body.lines.isEmpty() && !body.more) return
-    Row(Modifier.fillMaxWidth().padding(start = 32.dp, end = 32.dp, top = 24.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(stringResource(R.string.task_description), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-        Spacer(Modifier.width(6.dp))
-        Icon(Icons.Outlined.Lock, stringResource(R.string.task_read_only), Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
+    LockedTitle(stringResource(R.string.task_description))
     TileGroup {
         if (body.lines.isNotEmpty()) FormRow(null) {
             Column(Modifier.weight(1f).padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -821,7 +869,73 @@ private fun PageBody(body: NotionBlocks.Body, onOpen: () -> Unit) {
             }
         }
         if (body.more) FormRow(Icons.AutoMirrored.Outlined.OpenInNew, onClick = onOpen) {
-            Text(stringResource(R.string.task_read_more_notion), Modifier.weight(1f).padding(vertical = 12.dp), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.primary)
+            Text(moreLabel, Modifier.weight(1f).padding(vertical = 12.dp), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.primary)
+        }
+    }
+}
+
+/** A card's heading with a lock: what's in it can't be changed here. */
+@Composable
+private fun LockedTitle(text: String) {
+    Row(Modifier.fillMaxWidth().padding(start = 32.dp, end = 32.dp, top = 24.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(text, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.width(6.dp))
+        Icon(Icons.Outlined.Lock, stringResource(R.string.task_read_only), Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/**
+ * A ClickUp task's checklists, subtasks and attachments, read-only (ClickUpDetails), each in its own
+ * card; a subtask or attachment opens in ClickUp or the browser. The same as the PC's ClickUpExtras.
+ */
+@Composable
+private fun ClickUpExtras(d: ClickUpDetails.Details, onOpen: (String) -> Unit) {
+    d.checklists.forEach { c ->
+        LockedTitle(stringResource(R.string.task_checklist))
+        TileGroup {
+            FormRow(Icons.Outlined.Checklist) {
+                Text(
+                    (if (c.name.isNotEmpty()) c.name + " · " else "") + stringResource(R.string.task_check_progress, c.done, c.total),
+                    Modifier.weight(1f).padding(vertical = 12.dp),
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+            }
+            c.items.forEach { x ->
+                FormRow(if (x.done) Icons.Outlined.CheckBox else Icons.Outlined.CheckBoxOutlineBlank) {
+                    Text(
+                        x.name,
+                        Modifier.weight(1f).padding(vertical = 12.dp),
+                        style = MaterialTheme.typography.bodyLarge.copy(textDecoration = if (x.done) TextDecoration.LineThrough else null),
+                        color = if (x.done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+            }
+        }
+    }
+    if (d.subtasks.isNotEmpty()) {
+        LockedTitle(stringResource(R.string.task_subtasks))
+        TileGroup {
+            d.subtasks.forEach { x ->
+                FormRow(if (x.done) Icons.Outlined.CheckCircle else Icons.Outlined.RadioButtonUnchecked, onClick = { onOpen(x.url) }) {
+                    Text(
+                        x.name,
+                        Modifier.weight(1f).padding(vertical = 12.dp),
+                        style = MaterialTheme.typography.bodyLarge.copy(textDecoration = if (x.done) TextDecoration.LineThrough else null),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+    if (d.attachments.isNotEmpty()) {
+        LockedTitle(stringResource(R.string.task_attachments))
+        TileGroup {
+            d.attachments.forEach { x ->
+                FormRow(Icons.Outlined.AttachFile, onClick = { onOpen(x.url) }) {
+                    Text(x.title, Modifier.weight(1f).padding(vertical = 12.dp), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
         }
     }
 }
