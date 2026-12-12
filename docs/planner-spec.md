@@ -178,10 +178,10 @@ every source:
   Notion planning with a start time only, `noEnd`) is one row high in the day grid, as a task in a
   time slot, with its title and start on one line; it takes half an hour of room, so what starts
   half an hour later stands under it (Wim, 2026-12-04; every platform). Google Tasks keeps a day
-  only (its API can neither read nor write a time): without Google Tasks times the planning is a
+  only (its API can neither read nor write a time): without Google Tasks (advanced) the planning is a
   day, with no start, end or time slot (Wim, 2026-12-04, see "Read-only where the service can't
   hold it" below; before, a time was kept in `plans`, which is now ignored and removed when the
-  task is planned again). **Google Tasks times (advanced option, Wim 2026-12-04, every platform,
+  task is planned again). **Google Tasks (advanced) (shown as "Google Tasks (geavanceerd)"; called "echte uren" before 2026-12-12; Wim 2026-12-04, every platform,
   off until connected):** every Google account (the main one too) opens a page of its own from
   Settings › Accounts, "Google Tasks (geavanceerd)", with an information block (Wim 2026-12-06:
   the one allowed explanation) and that account's own connection: an unofficial Google access on
@@ -229,13 +229,13 @@ the deadline): `plans`. Per service (`planAccess` / `deadlineAccess`, Windows
   else the workspace's users list, else "Onbekend". A people picker offers the workspace's users and
   the people known only from pages (Windows `lib/people.js`).
 - Google Tasks: title, notes, done and delete through the Tasks API; the date (the planning) its day
-  through the Tasks API, its time only through Google Tasks times; the deadline (a day) only
-  through Google Tasks times, read-only without them. A
+  through the Tasks API, its time only through Google Tasks (advanced); the deadline (a day) only
+  through Google Tasks (advanced), read-only without them. A
   repeating task (`gRecurring`): its date and
   time are read-only ("Datum en uur van een herhalende taak wijzig je in Google Tasks."). A task only
   Google's sync service shows (`gOnly`, always an occurrence of a repeating task: the Tasks API decides
   which tasks exist, so a single task it no longer gives was deleted and never comes back):
-  everything read-only. Without Google Tasks times, a planning
+  everything read-only. Without Google Tasks (advanced), a planning
   in Google's date is a day only ("Google Tasks bewaart hier alleen de dag.").
 - Google Calendar: an event in a calendar Planner can't write, or an invitation organized by someone
   else, is shown only; it can't be dragged or resized either.

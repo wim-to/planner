@@ -659,8 +659,8 @@
     <string name="source_dates_planning_only">La fecha es la planificación: estas tareas solo aparecen en el calendario, no en Tareas ni en la barra lateral.</string>
     <!-- Google Tasks times (data/model/GtaskTimes.kt) -->
     <string name="gtt_title">Google Tasks (avanzado)</string>
-    <string name="gtt_on">Horas reales conectadas</string>
-    <string name="gtt_row_on">Horas reales de Google Tasks</string>
+    <string name="gtt_on">Google Tasks (avanzado) conectado</string>
+    <string name="gtt_row_on">Google Tasks (avanzado)</string>
     <string name="gtt_intro">Google Tasks solo da a Planner el día de una tarea. Con esto, Planner también lee y escribe la hora, a través del servidor de Planner y un acceso no oficial de Google. Las tareas repetidas reciben su hora de Google; cámbiala en Google Tasks.</string>
     <string name="gtt_warning">Esto usa un acceso no oficial de la app Google Tasks. Google puede detenerlo en cualquier momento. Para ello, el servidor de Planner guarda cifrada una clave que da acceso a toda tu cuenta de Google. Desconectar borra esa clave.</string>
     <string name="gtt_step1">Abre esta página en el navegador, inicia sesión con esta cuenta de Google y haz clic en «Acepto». A veces la página sigue cargando después; es normal.</string>
@@ -670,7 +670,7 @@
     <string name="gtt_token_hint">Empieza por oauth2_4/</string>
     <string name="gtt_summary">%1$s, %2$s, %3$s.</string>
     <string name="gtt_connected">Conectado: %1$s, %2$s.</string>
-    <string name="gtt_disconnect_title">¿Desconectar las horas reales de Google Tasks?</string>
+    <string name="gtt_disconnect_title">¿Desconectar Google Tasks (avanzado)?</string>
     <string name="gtt_disconnect_body">El servidor de Planner borra la clave. Las tareas solo tendrán su día.</string>
     <string name="gtt_err_refused">Google rechaza este inicio de sesión. Consigue un nuevo oauth_token e inténtalo de nuevo.</string>
     <string name="gtt_err_other_account">Este oauth_token es de otra cuenta de Google. Inicia sesión con esta cuenta en el paso 1.</string>
