@@ -2370,6 +2370,12 @@ body.dragging-task .block.takes-tasks.drop-target {
     background: var(--surface-2);
     border-radius: var(--r-m);
 }
+.cal-types {
+    display: inline-flex;
+    flex: none;
+    gap: 4px;
+    padding: 0 4px;
+}
 .cal-role {
     display: inline-flex;
     flex: none;

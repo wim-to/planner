@@ -137,7 +137,10 @@ fun ProjectEditor(
     // Where this project's time slots are saved and whether they show as busy or free (Wim, 2026-12-08).
     var slotCal by rememberSaveable { mutableStateOf(project.slotCal) }
     var slotFree by rememberSaveable { mutableStateOf(project.slotFree) }
-    val slotCalendars = vm.state.collectAsState().value.data.calendars.filter { it.writable && !it.birthdays && !DeviceCalendars.isDevice(it.id) }
+    val slotCalendars = to.wim.planner.data.model.CalendarOrder.sort(
+        vm.state.collectAsState().value.data.calendars.filter { it.writable && !it.birthdays && !DeviceCalendars.isDevice(it.id) },
+        vm.settings.collectAsState().value,
+    )
     var pickColor by rememberSaveable { mutableStateOf(false) }
     var addNotion by rememberSaveable { mutableStateOf(false) }
     var addClickUp by rememberSaveable { mutableStateOf(false) }

@@ -173,11 +173,14 @@ const slotCalOfName = (projects, name) => {
     );
 };
 
-/** The options of a calendar select, grouped under each Google account's e-mail when there is more than one. */
+/**
+ * The options of a calendar select in the user's order (Settings › Agenda's › Volgorde), grouped
+ * under each Google account's e-mail when there is more than one.
+ */
 function calendarOptions(calendars, accounts) {
-    const groups = calendarsByAccount(calendars, accounts);
+    const groups = calendarsByAccount(calendars, accounts, useStore.getState().settings.calOrder || []);
     const options = (list) => list.map((c) => [c.id, c.name]);
-    if (groups.length < 2) return options(calendars);
+    if (groups.length < 2) return options(groups[0]?.calendars || []);
     return groups.map((g) => ({ group: g.name || g.acct, options: options(g.calendars) }));
 }
 

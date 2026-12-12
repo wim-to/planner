@@ -211,7 +211,9 @@ class RemindersTest {
         val old = task("old", ps = "2026-11-26T11:00:00+01:00").copy(pe = "2026-11-26T12:00:00+01:00")
         val today = task("today", ps = "2026-11-28T10:00:00+01:00").copy(pe = "2026-11-28T11:00:00+01:00")
         val done = task("done", ps = "2026-11-26", status = "complete")
-        val late = build(tasks = listOf(old, today, done)).filter { it.kind == ReminderKind.OVERDUE }
+        // With a deadline it leaves the calendar after its day and has its deadline notice (Wim, 2026-12-12).
+        val due = task("due", ps = "2026-11-26", deadline = "2026-12-20")
+        val late = build(tasks = listOf(old, today, done, due)).filter { it.kind == ReminderKind.OVERDUE }
         assertEquals(
             listOf("late:old:2026-11-26T11:00:00+01:00:2026-11-28", "late:old:2026-11-26T11:00:00+01:00:2026-11-29", "late:today:2026-11-28T10:00:00+01:00:2026-11-29"),
             late.map { it.id },

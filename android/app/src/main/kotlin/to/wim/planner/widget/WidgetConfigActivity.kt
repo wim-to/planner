@@ -29,6 +29,7 @@ import to.wim.planner.PlannerApp
 import to.wim.planner.R
 import to.wim.planner.data.model.AppLanguage
 import to.wim.planner.data.model.CalendarInfo
+import to.wim.planner.data.model.CalendarOrder
 import to.wim.planner.data.model.CalendarPref
 import to.wim.planner.data.model.PlannerSettings
 import to.wim.planner.data.model.SettingsCodec
@@ -118,7 +119,7 @@ class WidgetConfigActivity : ComponentActivity() {
 
 /** The calendars on in Settings, and the slot calendar: the ones a widget can show. */
 internal fun shownCalendars(calendars: List<CalendarInfo>, settings: PlannerSettings): List<CalendarInfo> =
-    calendars.filter { settings.cal[it.id]?.on != false || it.id in settings.slotCalendars }
+    CalendarOrder.sort(calendars.filter { settings.cal[it.id]?.on != false || it.id in settings.slotCalendars }, settings)
 
 @Composable
 private fun WidgetChoice(calendars: List<CalendarInfo>, settings: PlannerSettings, choice: WidgetScope, onChange: (WidgetScope) -> Unit) {

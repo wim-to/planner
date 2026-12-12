@@ -521,6 +521,7 @@ export default {
   'settings.reloadCalendars': 'Ricarica calendari',
   'settings.compact': 'Mostra compatto',
   'settings.compactSection': 'Compatto',
+  'settings.order': 'Ordine',
   'settings.compactHint': 'Gli eventi di tutto il giorno compaiono come icona alla data',
   'settings.compactTimed': 'Gli eventi con un orario restano nella griglia.',
   'settings.compactOrder': 'L’ordine decide quali icone vengono prima. Se non c’è abbastanza spazio, le ultime restano fuori.',

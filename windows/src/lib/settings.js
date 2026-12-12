@@ -218,6 +218,8 @@ export function normalizeSettings(input) {
   out.showArchiveAction = x.showArchiveAction !== false;
   // The order of the Compact list (the day line's icons, lib/dayLabels.js): entry keys.
   if ('compactOrder' in x) out.compactOrder = Array.isArray(x.compactOrder) ? x.compactOrder.filter((k) => typeof k === 'string') : [];
+  // The user's order of the calendars (Settings › Agenda's › Volgorde, lib/calendars.js): ids.
+  if ('calOrder' in x) out.calOrder = Array.isArray(x.calOrder) ? x.calOrder.filter((k) => typeof k === 'string') : [];
   return out;
 }
 

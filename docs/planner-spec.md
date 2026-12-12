@@ -95,6 +95,7 @@ height, panel widths, the Google sign-in) is NOT in the synced document. Setting
   showNotionLink: true, showArchiveAction: true,
   view: "day"|"3day"|"week"|"month", cal: { <calendarId>: {on: bool, color: "#hex"|null, notify?: false, compact?: bool, icon?: "cake"|"flag"|…, away?: false, location?: false} },
   compactOrder?: ["<calendarId>", "<calendarId>::away", "<calendarId>::location", …],
+  calOrder?: ["<calendarId>", …],      // the user's order of the ordinary calendars (2026-12-12)
   slotCal: <calendarId>|null,            // before 2026-12-08: the one calendar for time slots (kept for older apps)
   projects: [ { id, name, color: "#hex", hidden: bool, notify?: false,
      slotCal: <calendarId>|null,         // where this project's time slots are saved (2026-12-08)
@@ -521,15 +522,23 @@ running entries as stopped (Toggl stops them itself).
   mockups approved): an open task whose planning ended before today (the same rule as Taken's
   Niet ingepland) shows on today, first in the all-day row (Dag, 3 dagen, Week, Maand, Planning and
   the widgets), until it is ticked off or planned again. A loose task leaves its old day; a task in
-  a time slot or linked to a meeting also stays in that slot or meeting on its old day (option B:
-  slot tasks come to today too). A task planned earlier today stays at its time. The cue is its old
-  day in the error colour where the time would be ("Ma 7 dec"; in Planning with its start time and
-  the time slot's name with the slot icon). In the widgets' lists (Planning, Agenda en taken) an
+  a time slot or linked to a meeting leaves that slot or meeting on its old day too and comes to
+  today loose (option B; Wim, 2026-12-12: no longer also in the old slot). A task planned earlier
+  today stays at its time.
+  **Only tasks without a deadline carry over** (Wim, 2026-12-12): a task with a planning and a
+  deadline (even a deadline that has passed) leaves the calendar once its planned day is over and
+  is found in Taken only; it also gets no daily "Gepland op" notification, its deadline notice is
+  enough. **Until the end of their day nothing open fades**: an open task never fades when its time
+  is over, and a time slot or meeting that holds open tasks stays active (not faded) until the end
+  of the day it ends on; then its open tasks move on and it fades.
+  Windows/web: `carriesOver`, `eventFadeAt` and `blockPast`; Android: `Planning.carriesOver`,
+  `Planning.shownIn`, `Planning.fadeAt` and `Agenda.past`. The cue is its old
+  day in the error colour where the time would be ("Ma 7 dec"; in Planning with its start time; no
+  time slot name or icon, Wim 2026-12-12). In the widgets' lists (Planning, Agenda en taken) an
   open task of today whose time has passed stays too, at its time and not in red (red only from
   the next day on), and an ended time slot or meeting stays while it holds an open task (Wim,
   2026-12-08). The widgets have no heading or "Achterstallig" text:
-  the red day replaces the time on the task's one line, with only the slot icon when it was in a
-  slot. On the Android month view, whose chips are filled with their colour, a red dot stands where
+  the red day replaces the time on the task's one line. On the Android month view, whose chips are filled with their colour, a red dot stands where
   the check icon is. Taken's calendar mark turns red too. Windows/web: `plannedPast`,
   `overdueTasks` and `dayBlocks({today})` in `lib/planning.js`; Android: `Planning.plannedPast`,
   `Agenda.overdue` and `Agenda.day(…, today)`.
@@ -1057,11 +1066,19 @@ running entries as stopped (Toggl stops them itself).
   googlemail.com), and any calendar with such an event among the loaded events (a colleague's), has
   "Afspraaktypes compact tonen" on its page: Afwezig and Werklocatie, each a switch, on by default.
   Off: out of office becomes a striped block, the working location an ordinary all-day item.
-  Focus time (always timed) stays a block. **Settings › Agenda's** lists ordinary calendars under
-  their account, each row opening its page with its show switch after a divider; compact calendars
-  are listed only under **Compact**, together with the switched-on Afwezig and Werklocatie of
-  every shown calendar (subtitle: the calendar they belong to). Compact rows have up/down buttons;
-  that order is the order of the icons everywhere. **One icon per entry of that list and day**:
+  Focus time (always timed) stays a block. **Settings › Agenda's** lists every calendar under its
+  own Google account (Wim, 2026-12-12), each row opening its page with its show switch after a
+  divider: first the ordinary calendars in the user's order, then the compact ones in the Compact
+  order, each with its icon instead of the colour dot and "Compact" under its name; a calendar whose
+  Afwezig or Werklocatie is compact shows their small icons before the switch. The phone's own
+  calendars follow under their own heading. **Volgorde** (a button at the top of the page; the
+  phone's top bar) opens one list over every account in two parts, each row naming its account
+  when there are several: **Agenda's**, the ordinary calendars, in the order lists, the calendar
+  filter and every calendar choice show them (`calOrder`; calendars not in it follow, your own
+  before the shared ones); and **Compact**, the compact calendars with the switched-on Afwezig and
+  Werklocatie of every shown calendar (subtitle: the calendar they belong to). Rows move with up/down
+  buttons on the PC and the website, and by dragging their handle (or TalkBack's up and down) on
+  the phone; **Klaar** goes back. The Compact order is the order of the icons everywhere. **One icon per entry of that list and day**:
   two birthdays of one calendar share its cake, out of office of two calendars are two planes
   (Wim, 2026-12-10: nothing merges automatically). Every icon takes its calendar's colour (out of
   office and working location that of the calendar they belong to); on a day before today the
@@ -1159,8 +1176,8 @@ running entries as stopped (Toggl stops them itself).
     switch "Melding bij deadline"; "Vooraf": Op het moment zelf / 5 / 10 / 15 / 30 min / 1 uur /
     1 dag (default 15 min, applies to timed items); "Om … bij een hele dag" time picker (default
     09:00) for date-only planning/deadlines (on that day; 1 dag vooraf = the day before at that
-    time). Done tasks never notify. An open task whose planning ended before today (the same rule as
-    "stays in sight on today", `plannedPast`) notifies again every following day at the "bij een hele
+    time). Done tasks never notify. An open task without a deadline whose planning ended before today
+    (the same rule as "stays in sight on today", `carriesOver`) notifies again every following day at the "bij een hele
     dag" time, with "Gepland op <old day>", until it is ticked off or planned again (#216; part of
     "Melding bij planning"; `notify.js` kind `overdue`, Android `ReminderKind.OVERDUE`).
   - **Tijdregistratie**: as Time Tracker: an ongoing notification while a timer runs, with the

@@ -970,7 +970,7 @@ export function FilterPanel({ onClose }) {
     const setDevice = useStore((s) => s.setDevice);
     const calColor = useStore((s) => s.calColor);
     const googleAccounts = useStore((s) => s.accounts.list?.google);
-    const groups = calendarsByAccount(calendars, googleAccounts || []);
+    const groups = calendarsByAccount(calendars, googleAccounts || [], settings.calOrder || []);
     return (
         <SidePanel title={t("filter.title")} onClose={onClose}>
             {groups.map((g, i) => (

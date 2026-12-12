@@ -74,6 +74,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import to.wim.planner.data.model.GtaskTimes
+import to.wim.planner.data.model.CalendarOrder
 import to.wim.planner.data.model.ListReorder
 import to.wim.planner.data.model.NewKinds
 import androidx.compose.material3.AlertDialog
@@ -205,7 +206,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
     val allDay0 = existing?.allDay ?: imported?.allDay ?: (target as EventTarget.New).allDay
     val recurrence = imported?.recurrence.orEmpty()
     val slotInfo = existing?.let { Slots.parse(it.description, it.title, model.settings) }
-    val writable = model.data.calendars.filter { it.writable }
+    val writable = CalendarOrder.sort(model.data.calendars.filter { it.writable }, model.settings)
     val canEdit = existing == null || (model.data.calendars.firstOrNull { it.id == existing.calendarId }?.writable == true && existing.organizerSelf)
     // The project and colour also on an invitation: they stay on your own copy (EventStyle.canSet).
     val canStyle = existing == null || EventStyle.canSet(model.data.calendars.firstOrNull { it.id == existing.calendarId }?.writable == true, isSlot, existing.onDevice)

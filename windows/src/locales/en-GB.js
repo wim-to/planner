@@ -521,6 +521,7 @@ export default {
   'settings.reloadCalendars': 'Reload calendars',
   'settings.compact': 'Show compactly',
   'settings.compactSection': 'Compact',
+  'settings.order': 'Order',
   'settings.compactHint': 'All-day events show as an icon at the date',
   'settings.compactTimed': 'Events with a time stay in the grid.',
   'settings.compactOrder': 'The order decides which icons come first. When there isn’t enough room, the last ones are left out.',

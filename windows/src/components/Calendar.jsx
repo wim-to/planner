@@ -50,6 +50,7 @@ import {
     showsFree,
     eventShown,
     blockPast,
+    eventFadeAt,
 } from "../lib/planning.js";
 import { totalsByDay } from "../lib/timeTracking.js";
 import { dotColorsByDay } from "../lib/dayDots.js";
@@ -1184,8 +1185,11 @@ function Block({ block, hourH, now, snap }) {
         // A cancelled pointer changes nothing.
         window.addEventListener("pointercancel", done);
     };
-    // An open task never fades once its time is over: it isn't done yet (Wim, 2026-12-08).
-    const past = end < now && block.type !== "task";
+    // An open task never fades once its time is over: it isn't done yet (Wim, 2026-12-08). A time
+    // slot or meeting holding open tasks stays active until the end of its day (Wim, 2026-12-12).
+    const past =
+        block.type !== "task" &&
+        eventFadeAt({ end }, (block.tasks || []).length > 0) <= now;
     const tasks = block.tasks || [];
     // A slot keeps its length, so its tasks fit in it: side by side when lines run short (chipLayout).
     const lay = tasks.length ? chipLayout(style.height, tasks.length) : null;
@@ -1832,16 +1836,6 @@ function ScheduleItem({ block, day, t }) {
             {block.overdue ? (
                 <span className="sched-when">
                     <OverdueMark task={block.task} locale={locale} time />
-                    {block.slot && (
-                        <span className="with-icon">
-                            {" · "}
-                            <TaskListLtr20Regular
-                                style={{ fontSize: 14 }}
-                                aria-hidden="true"
-                            />
-                            {block.slot}
-                        </span>
-                    )}
                 </span>
             ) : (
                 <span className="sched-when">{when}</span>

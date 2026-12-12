@@ -720,6 +720,7 @@
     <!-- The day line: "Compact tonen" in Settings › Calendars (Wim, 2026-12-09). -->
     <string name="settings_compact">Affichage compact</string>
     <string name="compact_section">Compact</string>
+    <string name="settings_order">Ordre</string>
     <string name="compact_hint">Les événements d’une journée s’affichent en icône à la date</string>
     <string name="compact_timed">Les événements avec une heure restent dans la grille.</string>
     <string name="compact_order">L’ordre décide quelles icônes viennent en premier. S’il n’y a pas assez de place, les dernières sont omises.</string>
