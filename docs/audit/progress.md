@@ -5,7 +5,7 @@ and the Windows app. Read this first when resuming.
 
 ## Phase
 
-4 (improve): PC/web done; phone, widgets and watch under review. PR 264.
+Done: released as v1.52.0 (PR 264).
 
 ## Set-up
 
@@ -37,8 +37,7 @@ and the Windows app. Read this first when resuming.
 
 ## Next
 
-- Review the phone, widget and watch pictures (PR 264's emulator run); fix Medium and High.
-- Full gate, merge PR 264, minor release, website smoke test, report.
+- Nothing for this run. Open Low findings and proposals: `report.md`.
 
 ## Open decisions
 

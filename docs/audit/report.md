@@ -82,6 +82,9 @@ Android unit tests and lint were not run here (CI runs them). Live Cloudflare be
 
 # UX and audit run, 2026-12-11
 
+Released as [v1.52.0](https://github.com/wim-to/planner/releases/tag/v1.52.0) (PR #264, minor).
+User-facing notes with pictures: `docs/audit/release-notes-1.52.0.md`.
+
 Delta audit (bugs, security, architecture) since the 2026-12-04 audit, a visual review of the PC
 app and website (Playwright, demo data, 390/820/1366 px, light and dark), and pictures of the
 phone, every home-screen widget, the launcher shortcuts and the watch from the emulator runs.
@@ -145,3 +148,19 @@ no crash.
 
 Baseline: Windows 741 tests, lint clean; worker 163. Final: Windows 746 tests, lint clean, UI
 builds; worker 163; Android unit tests and lint green in CI; Android script tests 36.
+
+## Release gate (v1.52.0)
+
+CI green on the merged head (Windows checks, Windows build, Android, Worker); the release holds
+the Windows installer, the phone APK and the watch APK; the website at planner.wim.to serves the
+new build (welcome card with the stacked buttons, `manifest.webmanifest` as
+`application/manifest+json`, `?open=` taken out of the address). The Android emulator job's
+remaining failures (week-swipe burst, settings-gtasktimes, two sheet filters) also fail on `main`
+and are test-timing issues, not app behaviour.
+
+## Summary
+
+No Critical or High finding is open. One High (Nieuw's tabs), seven Medium and three Low findings
+were fixed across PC, website and phone, the build tools' critical alert was closed, and widgets,
+launcher shortcuts and watch screens are now pictured on every emulator run. Ten Low findings and
+two proposals (connector consent page, meeting-link clean-up) remain for a later pass.
