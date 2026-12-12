@@ -6,27 +6,28 @@ import org.junit.Test
 
 class DayLineFitTest {
     @Test
-    fun `all icons when they fit, else as many as fit with +n, never none`() {
-        // 14 + 4 + 14 = 32: both, no "+n".
+    fun `all icons when they fit, else as many as fit with the dot, never none`() {
+        // 14 + 4 + 14 = 32: both, no dot.
         assertEquals(2 to false, iconsThatFit(32.dp, 2))
-        // Three need 50; in 40 one icon and "+2" (14 + 4 + 14 = 32).
-        assertEquals(1 to true, iconsThatFit(40.dp, 3))
-        // Four need 68; in 50 two icons and "+2" (14 + 4 + 14 + 4 + 14 = 50).
-        assertEquals(2 to true, iconsThatFit(50.dp, 4))
-        // A narrow month cell: only the first icon, so the day still shows it has something.
-        assertEquals(1 to false, iconsThatFit(22.dp, 2))
-        assertEquals(1 to false, iconsThatFit(10.dp, 2))
+        // Three need 50; in 40 two icons and the dot (14 + 4 + 14 + 4 + 4 = 40).
+        assertEquals(2 to true, iconsThatFit(40.dp, 3))
+        assertEquals(1 to true, iconsThatFit(39.dp, 3))
+        // A phone's month cell (33 dp): one icon and the dot, so hidden icons are never invisible.
+        assertEquals(1 to true, iconsThatFit(33.dp, 3))
+        // Too narrow even for that: still the first icon and the dot.
+        assertEquals(1 to true, iconsThatFit(10.dp, 2))
         assertEquals(0 to false, iconsThatFit(40.dp, 0))
     }
 
     @Test
-    fun `slots cap the icons, and a column too narrow for them falls back to what fits`() {
-        // Phone week: three places; five icons are two and "+3".
-        assertEquals(2 to 3, iconSlots(200.dp, 5, 3))
+    fun `slots cap the icons, the rest hides behind the dot`() {
+        // Phone week, wide column: three places; five icons are three and the dot.
+        assertEquals(3 to 2, iconSlots(200.dp, 5, 3))
         assertEquals(3 to 0, iconSlots(200.dp, 3, 3))
-        // Phone month: two places and no "+n".
-        assertEquals(2 to 0, iconSlots(200.dp, 5, 2, more = false))
-        // A narrow column: as many as fit.
-        assertEquals(1 to 2, iconSlots(40.dp, 3, 3))
+        // Phone month: two icons fit, two and the dot don't: one icon and the dot (Wim, 2026-12-12).
+        assertEquals(2 to 0, iconSlots(33.dp, 2, 2))
+        assertEquals(1 to 4, iconSlots(33.dp, 5, 2))
+        // A narrow week column (45 dp): two icons and the dot.
+        assertEquals(2 to 3, iconSlots(45.dp, 5, 3))
     }
 }

@@ -1085,9 +1085,11 @@ running entries as stopped (Toggl stops them itself).
   icons fade halfway to the background, as past events do. Where names show (wide columns,
   Planning), every item is its own name that opens its own event. A name that doesn't fit shows as much as fits and ends in "…", never a bare "…" (Wim, 2026-12-10). Where only icons show, each place
   has a fixed number of slots: PC week 5, PC month 4, watch 4, phone week and widgets 3, phone month
-  2; with more entries the last slot is "+n" (the phone month has no room for it and shows the
-  first two), and a column too narrow for its slots shows what fits. An icon opens its event, or
-  the day when it stands for several; "+n" opens the day. The month leaves out the working
+  2; with more entries a small dot follows the icons (Wim, 2026-12-12, instead of "+n", so hidden
+  icons are never invisible). A column too narrow for its slots shows what fits with the dot: the
+  last icon makes room for it (the phone month then shows one icon and the dot). An icon opens its
+  event, or the day when it stands for several; the dot opens the day and reads "+n more" to a
+  screen reader. The month leaves out the working
   location (it is on almost every day). Widgets: icons only, on the title line before the "+", and
   beside a day's heading in the lists, without the working location; the title is cut with "…"
   before the icons are. Watch: under each day's heading in Kalender, one entry as its icon and name,

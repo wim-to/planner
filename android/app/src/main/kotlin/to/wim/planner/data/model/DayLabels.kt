@@ -157,17 +157,13 @@ object DayLabels {
     }
 
     /**
-     * How many of a day's [n] icons show where only icons fit [max], and how many more there are: all
-     * when they fit, else the first `max - 1` and "+n" in the last place (Wim, 2026-12-10). Where "+n"
-     * doesn't fit ([more] false), the first [max].
+     * How many of a day's [n] icons show where only icons fit [max], and how many more there are: the
+     * first [max], and a small dot after them for the rest (Wim, 2026-12-12: hidden icons must be
+     * visible, "+n" took a whole place and no counts beside icons). Windows: iconsShown in dayLabels.js.
      */
-    fun iconsShown(n: Int, max: Int, more: Boolean = true): Pair<Int, Int> = when {
-        n <= max -> n to 0
-        !more -> max to 0
-        else -> (max - 1).coerceAtLeast(1).let { it to n - it }
-    }
+    fun iconsShown(n: Int, max: Int): Pair<Int, Int> = if (n <= max) n to 0 else max to n - max
 
-    /** The icons a widget shows of a day's [groups]: no working location (daily routine), at most [max] places with "+n" in the last. */
+    /** The icons a widget shows of a day's [groups]: no working location (daily routine), at most [max], then the dot for the rest. */
     fun <T> widgetIcons(groups: List<Group<T>>, max: Int = 3): Pair<List<Group<T>>, Int> {
         val shown = groups.filter { it.kind != Kind.LOCATION }
         val (n, rest) = iconsShown(shown.size, max)

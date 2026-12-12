@@ -1037,18 +1037,28 @@ body.dragging-task .allday .cell {
 .day-line.past .dl-icon {
     opacity: 0.5;
 }
-/* "+n": the groups that didn't fit; it opens the day. */
+/* The dot after the icons: there are more than fit (Wim, 2026-12-12, instead of "+n"); it opens the
+   day. 4 px wide, as DayLine's DOT on Android and MORE_DOT in lib/dayLabels.js. */
 .day-line .dl-more {
     flex: none;
-    font-size: 11.5px;
-    font-weight: 500;
-    font-variant-numeric: tabular-nums;
+    display: inline-flex;
+    align-items: center;
+    height: 14px;
+}
+.day-line .dl-dot {
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: currentColor;
+}
+.day-line.past .dl-more {
+    opacity: 0.5;
 }
 .day-line .dl-name:hover {
     text-decoration: underline;
 }
 
-/* Too narrow for names (a week column on a phone, a narrow month cell): the icons only, with a count. */
+/* Too narrow for names (a week column on a phone, a narrow month cell): the icons only. */
 @container (max-width: 124px) {
     .day-line .dl-names {
         display: none;
