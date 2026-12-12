@@ -650,8 +650,8 @@
     <string name="source_dates_planning_only">Das Datum ist die Planung: Diese Aufgaben stehen nur im Kalender, nicht in Aufgaben oder der Seitenleiste.</string>
     <!-- Google Tasks times (data/model/GtaskTimes.kt) -->
     <string name="gtt_title">Google Tasks (erweitert)</string>
-    <string name="gtt_on">Echte Uhrzeiten verbunden</string>
-    <string name="gtt_row_on">Echte Uhrzeiten aus Google Tasks</string>
+    <string name="gtt_on">Google Tasks (erweitert) verbunden</string>
+    <string name="gtt_row_on">Google Tasks (erweitert)</string>
     <string name="gtt_intro">Google Tasks gibt Planner nur den Tag einer Aufgabe. Damit liest und schreibt Planner auch die Uhrzeit, über den Planner-Server und einen inoffiziellen Google-Zugang. Wiederkehrende Aufgaben bekommen ihre Uhrzeit von Google; ändern kannst du sie in Google Tasks.</string>
     <string name="gtt_warning">Dies nutzt einen inoffiziellen Zugang der Google Tasks-App. Google kann ihn jederzeit beenden. Dafür speichert der Planner-Server verschlüsselt einen Schlüssel, der Zugriff auf dein ganzes Google-Konto gibt. Trennen löscht diesen Schlüssel.</string>
     <string name="gtt_step1">Öffne diese Seite im Browser, melde dich mit diesem Google-Konto an und klicke auf „Ich stimme zu“. Die Seite lädt danach manchmal weiter, das ist normal.</string>
@@ -661,7 +661,7 @@
     <string name="gtt_token_hint">Beginnt mit oauth2_4/</string>
     <string name="gtt_summary">%1$s, %2$s, %3$s.</string>
     <string name="gtt_connected">Verbunden: %1$s, %2$s.</string>
-    <string name="gtt_disconnect_title">Echte Uhrzeiten aus Google Tasks trennen?</string>
+    <string name="gtt_disconnect_title">Google Tasks (erweitert) trennen?</string>
     <string name="gtt_disconnect_body">Der Planner-Server löscht den Schlüssel. Aufgaben haben dann nur ihren Tag.</string>
     <string name="gtt_err_refused">Google lehnt diese Anmeldung ab. Hole ein neues oauth_token und versuche es erneut.</string>
     <string name="gtt_err_other_account">Dieses oauth_token gehört zu einem anderen Google-Konto. Melde dich in Schritt 1 mit diesem Konto an.</string>

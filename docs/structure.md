@@ -31,7 +31,7 @@ planner/
 │                                     and planning documents, one writer per account), timeout.js (30 second limit on its own calls), proxy.js (Notion/ClickUp/Toggl pass-through for the web),
 │                                     calsync.js (calendar sync on a schedule), tokens.js (Notion, ClickUp and Toggl
 │                                     sign-ins per Google account), push.js + fcm.js (timer notifications to the
-│                                     phones through Firebase Cloud Messaging), gtasktimes.js (Google Tasks times
+│                                     phones through Firebase Cloud Messaging), gtasktimes.js (Google Tasks (advanced)
 │                                     test: unofficial Android sign-in and Tasks sync), places.js (Google Maps place
 │                                     suggestions for an event's location), mcp.js + mcptools.js + mcpauth.js
 │                                     (MCP server for Claude, its tools and its sign-in, docs/mcp.md), page.js
@@ -84,7 +84,7 @@ planner/
 │       │   ├── settings.js, syncDoc.js  The synced settings/planning documents, offline copy and merge
 │       │   ├── outbox.js             Offline writes: the queue at the request door, made-up answers, sending again, conflicts
 │       │   ├── calsync.js            Calendar sync settings and server calls
-│       │   ├── gtasktimes.js         Google Tasks times: server calls and matching Google's times to tasks
+│       │   ├── gtasktimes.js         Google Tasks (advanced): server calls and matching Google's times to tasks
 │       │   ├── places.js             Google Maps place suggestions for an event's location (POST /places/)
 │       │   ├── timerPush.js          Tells the phones about timer actions (POST /push/timer)
 │       │   ├── notify.js             Which reminders to show when

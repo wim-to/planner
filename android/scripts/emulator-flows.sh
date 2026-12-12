@@ -418,11 +418,11 @@ check_text settings-open Accounts
 check_tap settings-accounts-page Accounts
 for i in 1 2; do
   dump
-  $UI find "$OUT/ui.xml" "Echte uren van Google Tasks (geavanceerd)" > /dev/null && break
+  $UI find "$OUT/ui.xml" "Google Tasks (geavanceerd)" > /dev/null && break
   adb shell input swipe 540 1600 540 1000 400
   sleep 1.5
 done
-check_text settings-gtasktimes "Echte uren van Google Tasks (geavanceerd)"
+check_text settings-gtasktimes "Google Tasks (geavanceerd)"
 back
 check_tap settings-projects-page Projecten
 for i in 1 2 3; do

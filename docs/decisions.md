@@ -2443,3 +2443,11 @@ deadline's flag, and only its icon is tinted, like the status. The description g
 same line model as a Notion page's text, so both look the same. Nothing is stored: the details are
 read each time the form opens. Same logic on both apps (`lib/clickupDetails.js`, Android
 `ClickUpDetails`).
+
+## 2026-12-12: "Echte uren" renamed to "Google Tasks (geavanceerd)"
+
+Wim asked to call the option by its settings name everywhere. The account row, the connected
+heading and the disconnect question now say "Google Tasks (geavanceerd)" (and the same title in
+every language: advanced, erweitert, avancé, avanzado, avanzato) instead of "Echte uren" / "real
+times". Only the text changed: the string keys, the server's `/gtasktimes/` addresses and the stored
+data stay as they were.
