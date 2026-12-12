@@ -183,7 +183,7 @@ class WatchViewTest {
         // Two birthdays of one calendar share a cake; out of office of two calendars are two planes.
         assertEquals(listOf("b", "h", "a", "a2") to 0, WatchView.labelLine(items).let { (l, n) -> l.map { it.key } to n })
         val five = items + allDay("w", "Afval", "waste", 4, WatchItem.CALENDAR)
-        assertEquals(listOf("b", "h", "a") to 2, WatchView.labelLine(five).let { (l, n) -> l.map { it.key } to n })
+        assertEquals(listOf("b", "h", "a", "a2") to 1, WatchView.labelLine(five).let { (l, n) -> l.map { it.key } to n })
         assertEquals(listOf("m"), WatchView.listed(items).map { it.key })
         assertTrue(WatchView.labelLine(listOf(meeting)).first.isEmpty())
         val s = WatchSnapshot(at = at("08:00"), days = listOf(WatchDay(day.toString(), listOf(away, meeting))))

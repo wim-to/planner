@@ -342,8 +342,8 @@ private const val PLANNING_DAYS = 14
 
 /**
  * The day line of a widget ([DayLabels.widgetIcons]): icons only, one per entry of the Compact list
- * in its order and its calendar's colour, at most three places with "+n" in the last, no working
- * location. Fixed size, so the title is what gets cut with "…", never the icons (Wim, 2026-12-09).
+ * in its order and its calendar's colour, at most three, then a small dot when there are more
+ * (Wim, 2026-12-12, instead of "+n"), no working location. Fixed size, so the title is what gets cut with "…", never the icons (Wim, 2026-12-09).
  */
 @Composable
 private fun LabelIcons(groups: List<DayLabels.Group<AgendaItem>>, modifier: GlanceModifier = GlanceModifier) {
@@ -362,7 +362,12 @@ private fun LabelIcons(groups: List<DayLabels.Group<AgendaItem>>, modifier: Glan
         }
         if (more > 0) {
             Spacer(GlanceModifier.width(4.dp))
-            Text("+$more", style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 12.sp, fontWeight = FontWeight.Medium), maxLines = 1)
+            Image(
+                ImageProvider(R.drawable.ic_w_dot),
+                LocalContext.current.resources.getQuantityString(R.plurals.month_more, more, more),
+                GlanceModifier.size(4.dp),
+                colorFilter = ColorFilter.tint(GlanceTheme.colors.onSurfaceVariant),
+            )
         }
     }
 }

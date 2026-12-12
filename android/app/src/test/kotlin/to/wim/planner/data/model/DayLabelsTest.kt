@@ -80,15 +80,15 @@ class DayLabelsTest {
     }
 
     @Test
-    fun `slots show every icon that fits, else the last place is +n`() {
+    fun `slots hold icons, the rest hides behind the dot`() {
         assertEquals(3 to 0, DayLabels.iconsShown(3, 3))
-        assertEquals(2 to 3, DayLabels.iconsShown(5, 3))
-        assertEquals(2 to 0, DayLabels.iconsShown(5, 2, more = false))
+        assertEquals(3 to 2, DayLabels.iconsShown(5, 3))
+        assertEquals(2 to 3, DayLabels.iconsShown(5, 2))
         assertEquals(1 to 1, DayLabels.iconsShown(2, 1))
     }
 
     @Test
-    fun `widgets leave out the working location and show three places`() {
+    fun `widgets leave out the working location and show three icons, then the dot`() {
         val labels = listOf(
             DayLabels.Kind.LOCATION to "me@example.com",
             DayLabels.Kind.CALENDAR to birthdays,
@@ -98,8 +98,9 @@ class DayLabelsTest {
         )
         val g = DayLabels.groups(labels, { it.first }, { it.second }, DayLabels.rank(settings))
         val (shown, more) = DayLabels.widgetIcons(g)
-        assertEquals(listOf(birthdays, holidays), shown.map { it.key })
-        assertEquals(2, more)
+        assertEquals(3, shown.size)
+        assertEquals(listOf(birthdays, holidays), shown.take(2).map { it.key })
+        assertEquals(1, more)
         val onlyPlace = DayLabels.groups(listOf(DayLabels.Kind.LOCATION to "me"), { it.first }, { it.second })
         assertEquals(emptyList<DayLabels.Group<Pair<DayLabels.Kind, String>>>() to 0, DayLabels.widgetIcons(onlyPlace))
     }

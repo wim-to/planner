@@ -146,42 +146,43 @@ export function labelGroups(labels, rank = (k) => defaultRank(k)) {
 }
 
 /**
- * How many of a day's `n` icons show where only icons fit `max`, and how many more there are: all
- * when they fit, else the first `max - 1` and "+n" in the last place (Wim, 2026-12-10). Where "+n"
- * doesn't fit (`more` false), the first `max`.
+ * How many of a day's `n` icons show where only icons fit `max`, and how many more there are: the
+ * first `max`, and a small dot after them for the rest (Wim, 2026-12-12: hidden icons must be
+ * visible, "+n" took a whole place and no counts beside icons). Android: DayLabels.iconsShown.
  */
-export function iconsShown(n, max, more = true) {
+export function iconsShown(n, max) {
   if (n <= max) return { shown: n, rest: 0 };
-  if (!more) return { shown: max, rest: 0 };
-  const shown = Math.max(1, max - 1);
-  return { shown, rest: n - shown };
+  return { shown: max, rest: n - max };
 }
 
+/** The room the dot after the icons takes: its gap and its own width (Android: DayLine's DOT). */
+export const MORE_DOT = 4;
+
 /**
- * How many of a day's `n` icons fit on one line `width` px wide, and whether "+n" for the rest
- * fits after them. At least one icon, so a day with something always shows it; where not even that
- * and "+n" fit, only the first icon. Android: DayLine's iconsThatFit.
+ * How many of a day's `n` icons fit on one line `width` px wide with the dot after them when some
+ * don't fit. At least one icon, so a day with something always shows it, and the dot whenever one
+ * is hidden: the last icon makes room for it. Android: DayLine's iconsThatFit.
  */
-export function iconsThatFit(width, n, { icon = 14, gap = 4, more = 16 } = {}) {
-  if (n === 0) return { fit: 0, plus: false };
-  if (icon * n + gap * (n - 1) <= width) return { fit: n, plus: false };
-  let k = 0;
-  while (k < n - 1 && icon * (k + 1) + gap * k + gap + more <= width) k++;
-  return k === 0 ? { fit: 1, plus: false } : { fit: k, plus: true };
+export function iconsThatFit(width, n, { icon = 14, gap = 4, dot = MORE_DOT } = {}) {
+  if (n === 0) return { fit: 0, dot: false };
+  if (icon * n + gap * (n - 1) <= width) return { fit: n, dot: false };
+  let k = 1;
+  while (k < n - 1 && icon * (k + 1) + gap * (k + 1) + dot <= width) k++;
+  return { fit: k, dot: true };
 }
 
 /**
  * The icons-only line never wraps (as on Android, Wim 2026-12-09): how many of `n` icons show in
- * `width` with at most `max` places, and the "+n" count. iconsShown, or where even that is too wide
- * for the column, iconsThatFit. Android: DayLine's iconSlots.
+ * `width` with at most `max` places, and how many are hidden behind the dot. iconsShown, or where
+ * even that is too wide for the column, iconsThatFit. Android: DayLine's iconSlots.
  */
-export function iconSlots(width, n, max, sizes = {}, more = true) {
-  const { icon = 14, gap = 4, more: plusW = 16 } = sizes;
-  const { shown, rest } = iconsShown(n, max, more);
-  const need = icon * shown + gap * Math.max(0, shown - 1) + (rest > 0 ? gap + plusW : 0);
+export function iconSlots(width, n, max, sizes = {}) {
+  const { icon = 14, gap = 4, dot = MORE_DOT } = sizes;
+  const { shown, rest } = iconsShown(n, max);
+  const need = icon * shown + gap * Math.max(0, shown - 1) + (rest > 0 ? gap + dot : 0);
   if (need <= width) return { shown, rest };
-  const { fit, plus } = iconsThatFit(width, Math.min(n, max), sizes);
-  return { shown: fit, rest: plus && more ? n - fit : 0 };
+  const { fit } = iconsThatFit(width, n, { icon, gap, dot });
+  return { shown: fit, rest: n - fit };
 }
 
 /**

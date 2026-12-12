@@ -52,7 +52,8 @@ every screen alike (fields, titles, choices, buttons, words) are in `docs/ui-rul
   2026-12-10) is supporting text, never chips: an icon and a name in onSurfaceVariant, small
   text. Every icon takes its calendar's colour; narrow places (week columns, the month, widgets,
   the watch) show the icons alone, one per entry of the Compact list in its order, in a fixed
-  number of slots with "+n" in the last. On a day before today the icons fade halfway to the
+  number of slots, followed by a 4dp dot in onSurfaceVariant when there are more (Wim, 2026-12-12,
+  instead of "+n"). On a day before today the icons fade halfway to the
   surface, as past events do. A calendar's page shows the 24 icons as a grid of 48dp radio
   targets, the chosen one tinted in the calendar's colour on a 16% wash of it.
 - The Windows app is described in its own section below. Its timer follows the same order in Fluent
