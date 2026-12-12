@@ -443,14 +443,6 @@ private fun ClaudePage() {
         Text("1. " + stringResource(R.string.claude_step1), style = MaterialTheme.typography.bodyMedium)
         Text("2. " + stringResource(R.string.claude_step2), style = MaterialTheme.typography.bodyMedium)
         Text("3. " + stringResource(R.string.claude_step3), style = MaterialTheme.typography.bodyMedium)
-        OutlinedButton(
-            onClick = { context.openWeb(ClaudeConnector.CONNECTORS_URL) },
-            contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
-        ) {
-            Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, Modifier.size(ButtonDefaults.IconSize))
-            Spacer(Modifier.width(ButtonDefaults.IconSpacing))
-            Text(stringResource(R.string.claude_open))
-        }
     }
 }
 

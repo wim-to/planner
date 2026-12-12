@@ -1,9 +1,7 @@
 // Planner in Claude: the address of Planner's MCP server on the Planner server (worker/src/mcp.js,
-// docs/mcp.md) and the page in Claude where it is added. The Android app has the same in
-// data/model/ClaudeConnector.kt.
+// docs/mcp.md). The Android app has the same in data/model/ClaudeConnector.kt.
 
 export const MCP_URL = 'https://planner.wim.to/mcp';
-export const CLAUDE_CONNECTORS_URL = 'https://claude.ai/settings/connectors';
 
 /**
  * Copies text without the Clipboard API: the desktop app allows the page no permissions, so a

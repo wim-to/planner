@@ -716,7 +716,6 @@
     <string name="claude_step1">En tu asistente, añade un conector personalizado. En Claude: Ajustes › Conectores › Añadir conector personalizado.</string>
     <string name="claude_step2">Pega la dirección y deja vacíos los demás campos.</string>
     <string name="claude_step3">Elige Conectar e inicia sesión con la cuenta de Google que usas en Planner.</string>
-    <string name="claude_open">Abrir Claude</string>
     <!-- The day line: "Compact tonen" in Settings › Calendars (Wim, 2026-12-09). -->
     <string name="settings_compact">Mostrar compacto</string>
     <string name="compact_section">Compacto</string>

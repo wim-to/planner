@@ -715,7 +715,6 @@ export default {
   'claude.step1': 'Dans votre assistant, ajoutez un connecteur personnalisé. Dans Claude : Paramètres › Connecteurs › Ajouter un connecteur personnalisé.',
   'claude.step2': 'Collez l’adresse et laissez les autres champs vides.',
   'claude.step3': 'Choisissez Connecter et connectez-vous avec le compte Google que vous utilisez dans Planner.',
-  'claude.open': 'Ouvrir Claude',
 
   'onboarding.progress': 'Étape {n} sur {total}',
   'onboarding.skip': 'Passer la configuration',
