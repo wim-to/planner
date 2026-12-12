@@ -52,7 +52,12 @@ object Notifications {
     private fun canPost(ctx: Context) = NotificationManagerCompat.from(ctx).areNotificationsEnabled()
 
     /** What [r]'s notification says under its title (also sent to the watch). */
-    fun reminderText(ctx: Context, r: Reminder): String = when (r.kind) {
+    fun reminderText(context: Context, r: Reminder): String {
+        val ctx = context.inAppLanguage()
+        return reminderTextIn(ctx, r)
+    }
+
+    private fun reminderTextIn(ctx: Context, r: Reminder): String = when (r.kind) {
         ReminderKind.EVENT, ReminderKind.PLANNING -> if (r.allDay) ctx.getString(R.string.all_day) else Format.time(r.whenMs)
         ReminderKind.OVERDUE -> ctx.getString(R.string.notify_overdue_text, Format.dayMedium(Dates.dayOf(r.whenMs, java.time.ZoneId.systemDefault())))
         ReminderKind.DEADLINE -> ctx.getString(R.string.notify_deadline_text, if (r.allDay) Format.dayMedium(java.time.Instant.ofEpochMilli(r.whenMs).atZone(java.time.ZoneId.systemDefault()).toLocalDate()) else Format.time(r.whenMs))
@@ -80,9 +85,10 @@ object Notifications {
      * [actions]: its buttons; [problem]: why a button did not go through (instead of the usual text);
      * [quiet]: shown again after a button, without a sound.
      */
-    fun showReminder(ctx: Context, r: Reminder, onWatch: Boolean = false, actions: Buttons = Buttons(emptyList()), problem: String? = null, quiet: Boolean = false): Boolean {
-        if (!canPost(ctx)) return false
-        val text = problem ?: reminderText(ctx, r)
+    fun showReminder(context: Context, r: Reminder, onWatch: Boolean = false, actions: Buttons = Buttons(emptyList()), problem: String? = null, quiet: Boolean = false): Boolean {
+        if (!canPost(context)) return false
+        val ctx = context.inAppLanguage()
+        val text = problem ?: reminderTextIn(ctx, r)
         val channel = when (r.kind) {
             ReminderKind.EVENT, ReminderKind.BIRTHDAY -> CH_EVENTS
             ReminderKind.LONG_RUNNING -> CH_TIMER_ALERT
@@ -174,8 +180,9 @@ object Notifications {
      * a tap opens the timer. From Android 16 it is a Live Update. With
      * [stopOpensApp] (a required description or field is empty) Stop opens the timer in the app instead.
      */
-    fun showTimer(ctx: Context, e: TimeEntry, projectName: String?, problem: String? = null, stopOpensApp: Boolean = false, color: Int? = null) {
-        if (!canPost(ctx)) return
+    fun showTimer(context: Context, e: TimeEntry, projectName: String?, problem: String? = null, stopOpensApp: Boolean = false, color: Int? = null) {
+        if (!canPost(context)) return
+        val ctx = context.inAppLanguage()
         val lines = TimerText.lines(projectName, e.description, ctx.getString(R.string.time))
         val spec = TimerSpec(
             entryId = e.id,
@@ -196,7 +203,8 @@ object Notifications {
      * The notification for [spec]. Android's own clock counts the elapsed time, in the header and in
      * the Live Update's status bar chip, so nothing in Planner runs while a timer does (issue #217).
      */
-    fun timerNotification(ctx: Context, spec: TimerSpec): android.app.Notification {
+    fun timerNotification(context: Context, spec: TimerSpec): android.app.Notification {
+        val ctx = context.inAppLanguage()
         val stop = if (spec.stopOpensApp) openIntent(ctx, "time:${spec.entryId}", TIMER_ID + 2) else PendingIntent.getBroadcast(
             ctx,
             0,

@@ -2365,3 +2365,20 @@ statuses. With one status in the group no choice is needed; with several and non
 off asks once and keeps the answer. Notifications and the watch can't ask, so they point to the
 app. Older app versions ignore the new key (and drop it when they save that project). The undo puts
 the old status back as before; Planner writes no other task status itself.
+
+## 2026-12-11: The website can be installed, with the same four shortcuts
+
+UX run (Wim: "launcher / systray shortcuts etc., cover all aspects"). The phone has launcher
+shortcuts and Windows a jump list and tray menu, but the website had no app manifest, so it could
+not be installed with shortcuts. `web/public/manifest.webmanifest` now names the app, its icons and
+colour and the same four shortcuts in the same order (Taken, Timer starten, Nieuwe afspraak, Nieuwe
+taak). Each opens `/?open=<action>`; `platform/web.js` hands the action to the store once, like the
+jump list's `--open=`, and takes it out of the address. A manifest has one language, so the
+shortcut names are Dutch. No service worker and no offline cache: nothing new is stored or sent.
+
+## 2026-12-12: Shortcuts and notifications use the app's language (Android)
+
+The phone's launcher shortcuts, reminders, the timer notification and the answers of a
+notification's buttons now use the language chosen in Weergave, as the screens and widgets
+already did (`notify/AppLocale.kt`). They used the phone's language, so an English phone showed
+"New task" next to a Dutch app. Seen in the emulator's widget gallery during the UX run.

@@ -19,7 +19,7 @@ Defined in `windows/electron/preload.cjs`; handlers in `windows/electron/main.cj
 | `setTimerState(state)` | `timer:state` (tray tooltip and menu) | send |
 | `notify({id, title, body, target})` | `notify:show` (Windows notification) | send |
 | `onAuthChanged`, `onFocus`, `onAccentColorChanged`, `onNotificationClick`, `onTrayAction` | `auth:changed`, `window:focus`, `appearance:accent`, `notify:click`, `tray:action` (tray menu and jump list: `new-event`, `new-task`, `start`, `stop`, `tasks`) | main → renderer |
-| `launchAction()` | `tray:launchAction` (the jump list action Planner was started with, once; else null) | invoke |
+| `launchAction()` | `tray:launchAction` (the jump list action Planner was started with, once; else null). Website: the `?open=<action>` of an app shortcut, once | invoke |
 
 The website offers the same interface from `src/platform/web.js` (tokens in `localStorage`, requests through `lib/webSession.js`).
 

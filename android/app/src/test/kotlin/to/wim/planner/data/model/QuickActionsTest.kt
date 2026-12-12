@@ -11,6 +11,13 @@ class QuickActionsTest {
     private val now = Dates.at(day, 19 * 60, zone)
 
     @Test
+    fun joinLinkIsTheMeetLinkOrTheFirstHttpsVideoEntry() {
+        assertEquals("https://meet.google.com/a", QuickActions.joinUrl("https://meet.google.com/a", listOf("https://zoom.us/j/1")))
+        assertEquals("https://zoom.us/j/1", QuickActions.joinUrl(null, listOf("http://plain.example", "javascript:x", "https://zoom.us/j/1")))
+        assertEquals(null, QuickActions.joinUrl(null, listOf("http://plain.example", null)))
+    }
+
+    @Test
     fun eventGetsJoinRouteAndSnoozeOnlyWhenTheyApply() {
         assertEquals(listOf(QuickAction.JOIN, QuickAction.ROUTE, QuickAction.SNOOZE), QuickActions.of(ReminderKind.EVENT, hasJoin = true, hasLocation = true))
         assertEquals(listOf(QuickAction.ROUTE, QuickAction.SNOOZE), QuickActions.of(ReminderKind.EVENT, hasLocation = true))

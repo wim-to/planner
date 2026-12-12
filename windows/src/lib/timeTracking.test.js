@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { deleteConfirmKeys, startAt, stopAt, detectTimeConfig, editProperties, timeFieldOptions, withStatus, entryFromPage, pickOpdracht, roundEntry, startProperties, stopBlocker, stopProperties, stoppedStatus, invoicingUsed, withoutInvoiced, taskMissing, sameTimer, totalsByDay, linkedTasks, entriesOfTask, startedPanel } from './timeTracking.js';
+import { deleteConfirmKeys, startAt, stopAt, detectTimeConfig, editProperties, timeFieldOptions, withStatus, entryFromPage, pickOpdracht, roundEntry, startProperties, stopBlocker, stopProperties, stoppedStatus, invoicingUsed, withoutInvoiced, taskMissing, sameTimer, totalsByDay, linkedTasks, entriesOfTask, startedPanel, panelAfterStart } from './timeTracking.js';
 
 process.env.TZ = 'Europe/Brussels';
 const at = (h, m) => new Date(2026, 10, 28, h, m);
@@ -395,4 +395,14 @@ test('a started timer opens its own panel, also a Toggl timer; nothing started o
   assert.deepEqual(startedPanel({ id: 'toggl:0:42' }), { type: 'time', id: 'toggl:0:42' });
   assert.equal(startedPanel(null), null);
   assert.equal(startedPanel(undefined), null);
+});
+
+test('a started timer does not replace another panel with unsaved changes (B1)', () => {
+  const form = { type: 'event', id: 'e1' };
+  const timerForm = { type: 'new', kind: 'timer' };
+  assert.deepEqual(panelAfterStart({ id: 'p' }, form, false), { type: 'time', id: 'p' });
+  assert.equal(panelAfterStart({ id: 'p' }, form, true), form);
+  assert.deepEqual(panelAfterStart({ id: 'p' }, timerForm, true), { type: 'time', id: 'p' });
+  assert.deepEqual(panelAfterStart({ id: 'p' }, { type: 'time', id: 'old' }, true), { type: 'time', id: 'p' });
+  assert.equal(panelAfterStart(null, form, false), form);
 });

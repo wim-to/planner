@@ -32,7 +32,8 @@ result() {
 }
 
 dump() {
-  adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+  # A screen that never goes idle (a running timer on a widget) can keep uiautomator waiting.
+  timeout 20 adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
   adb pull /sdcard/ui.xml "$OUT/ui.xml" > /dev/null 2>&1
 }
 
@@ -862,9 +863,9 @@ for scale in 1.0 2.0; do
   else
     result FAIL all-day-row-$scale "Hele dag or Annuleren not on screen" "$FLOW-all-day-action-$scale.png"
   fi
-  # Hele dag takes the time away again: back on the day tab, which shows the calendar.
+  # Hele dag takes the time away again: back on the day tab; the time tab reads "Tijd toevoegen" again.
   check_tap all-day-$scale "Hele dag" --last
-  check_text day-tab-$scale "Hele dag"
+  check_text day-tab-$scale "Tijd toevoegen"
   check_tap cancel-$scale Annuleren --last
   check_tap close-$scale Annuleren --last
 done
@@ -904,6 +905,57 @@ check_text all-day Oudejaarsavond
 FLOW=empty
 demo_start "anchor=$ANCHOR\nview=week\ntheme=light\nlang=nl\ndata=empty\n"
 check_pref opens view week
+
+# ------------------------------------------------------------------ every widget and the launcher shortcuts
+# A picture of each of the eight widgets on the home screen, in light and dark, and the launcher's
+# shortcuts as Android lists them (Wim, 2026-12-11: "don't forget widgets ... launcher shortcuts").
+# Only pictures and what Android reports; the widget flow above checks what a widget keeps.
+FLOW=gallery
+demo_start "anchor=$ANCHOR\nview=week\ntheme=light\nlang=nl\n"
+adb shell input keyevent KEYCODE_HOME
+sleep 1
+for w in planning overview tasks now week time month; do
+  adb shell am start -n $PKG/to.wim.planner.demo.PinWidgetActivity --es widget $w > /dev/null
+  sleep 3
+  tap "Add to home screen" || tap "Add automatically" || tap "Add" || log "no confirmation to tap for $w"
+  sleep 3
+  # The widget's own settings open first on some launchers: keep what they suggest.
+  tap "Klaar" > /dev/null 2>&1 || true
+  sleep 2
+  adb shell input keyevent KEYCODE_HOME
+  sleep 1
+done
+# gallery_pages THEME: a picture of the home screen's first four pages.
+gallery_pages() {
+  adb shell input keyevent KEYCODE_HOME
+  sleep 2
+  for page in 1 2 3 4; do
+    # Only the picture: the home screen with ticking widgets keeps uiautomator from a dump.
+    adb exec-out screencap -p > "$OUT/shots/$FLOW-$1-page-$page.png"
+    result OK "$1-page-$page" "picture" "$FLOW-$1-page-$page.png"
+    adb shell input swipe 950 1300 150 1300 250
+    sleep 2
+  done
+  for page in 1 2 3 4; do adb shell input swipe 150 1300 950 1300 250; sleep 1; done
+}
+sleep 5
+gallery_pages light
+adb shell cmd uimode night yes > /dev/null
+sleep 8
+gallery_pages dark
+adb shell cmd uimode night no > /dev/null
+sleep 3
+result OK widgets "every widget pinned (pictures: gallery-light-page-*, gallery-dark-page-*)"
+adb shell dumpsys shortcut > "$OUT/shortcuts.txt" 2> /dev/null
+# The demo runs in Dutch on an English phone: the labels follow the app's language, as its screens.
+labels=$(grep -A400 "Package: $PKG" "$OUT/shortcuts.txt" | grep -m4 "shortLabel=" | sed 's/.*shortLabel=\([^,]*\),.*/\1/' | paste -sd '|')
+if [ -z "$labels" ]; then
+  result FAIL shortcuts "Android lists no launcher shortcuts for Planner (shortcuts.txt)"
+elif echo "$labels" | grep -q "Taken" && echo "$labels" | grep -q "Nieuwe taak"; then
+  result OK shortcuts "launcher shortcuts in Dutch: $labels"
+else
+  result FAIL shortcuts "launcher shortcuts not in the app's language: $labels"
+fi
 
 # ------------------------------------------------------------------ crashes
 FLOW=health

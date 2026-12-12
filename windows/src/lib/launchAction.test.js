@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { launchPanel, waitsForData } from './launchAction.js';
+import { launchPanel, urlLaunchAction, waitsForData } from './launchAction.js';
 
 test('the tray and jump list open the same forms as "+"', () => {
   assert.deepEqual(launchPanel('new-event'), { type: 'new', kind: 'event' });
@@ -14,4 +14,12 @@ test('the tray and jump list open the same forms as "+"', () => {
 test('only stop waits for the loaded timer', () => {
   assert.equal(waitsForData('stop'), true);
   assert.equal(waitsForData('new-task'), false);
+});
+
+test('the website takes the same actions from its app shortcuts (?open=…), nothing else (UX-6)', () => {
+  assert.equal(urlLaunchAction('?open=new-task'), 'new-task');
+  assert.equal(urlLaunchAction('?x=1&open=tasks'), 'tasks');
+  assert.equal(urlLaunchAction('?open=quit'), null);
+  assert.equal(urlLaunchAction(''), null);
+  assert.equal(urlLaunchAction(undefined), null);
 });

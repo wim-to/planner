@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { offsetISO } from './dates.js';
 import { fromGoogle } from './google.js';
 import { isLate, checkMeetingLink, meetingLinkStep, planRange, taskTimes, dayBlocks, deadlineBuckets, hostsTasks, dropIntoList, eventsLoadedOn, scheduleDays, insertIndex, orderMeeting, placeInMeeting, keyFromUrl, layoutColumns, linkToMeeting, meetingTasks, minutesAt, dropStart, moveItem, snapTarget, taskMinutes, slotAfterLeave, nearestEventColor, parseSlot, stepItem, slotDescription, snapStart, taskKey, unlinkFromMeeting } from './planning.js';
-import { openFirst, slotTaskOpen, noEnd, plannedLabel, resizeEnd, scheduleItemHeight, isSlot, slotCalendars, projectSlotCal, slotTransparency, showsFree, eventShown } from './planning.js';
+import { openFirst, slotTaskOpen, slotTasksToPlan, noEnd, plannedLabel, resizeEnd, scheduleItemHeight, isSlot, slotCalendars, projectSlotCal, slotTransparency, showsFree, eventShown } from './planning.js';
 
 const SLOT_PROJECTS = [{ id: 'pw', name: 'Werk', slotCal: 'planner' }];
 
@@ -706,4 +706,12 @@ test('blockPast: a past event fades, an open task never does', async () => {
   assert.equal(blockPast(ev(new Date(2026, 11, 10, 13, 0)), now), false);
   assert.equal(blockPast({ type: 'task', task: { key: 'n:1' } }, now), false);
   assert.equal(blockPast({ type: 'task', event: { end: new Date(2026, 11, 1) } }, now), false);
+});
+
+test('a moved time slot re-plans only its open tasks, never a completed one (B2)', () => {
+  const tasks = { a: { key: 'a', done: false }, b: { key: 'b', done: true } };
+  assert.deepEqual(
+    slotTasksToPlan(['a', 'b', 'gone'], (k) => tasks[k]).map((t) => t.key),
+    ['a'],
+  );
 });

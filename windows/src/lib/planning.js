@@ -82,6 +82,12 @@ export function parseSlot(description, title = '') {
 export const slotTaskOpen = (task) => !!task && !task.done;
 
 /**
+ * The tasks a moved or resized time slot plans again: the open ones only. A completed task keeps
+ * its place in the slot's list but its planning is left alone (Android: Membership.members).
+ */
+export const slotTasksToPlan = (keys, find) => keys.map(find).filter(slotTaskOpen);
+
+/**
  * A slot's items with the open ones first and the completed ones after them, each in its own order
  * (`open(item)` tells which). Every write keeps this order, so the rows drawn in the calendar (the
  * open ones) are the first items and a drop index counts the same in both (Android: Slots.openFirst).

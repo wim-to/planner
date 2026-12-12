@@ -2510,7 +2510,7 @@ function NewPanel({
         >
             {/* Only listens for typing: it adds no box of its own (the panel's layout stays). */}
             <div
-                style={{ display: "contents" }}
+                className="panel-contents"
                 onInputCapture={() => {
                     typed.current = true;
                 }}

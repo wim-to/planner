@@ -568,7 +568,7 @@ export function DayLine({ labels, onOpenDay, past = false, max = Infinity, class
                         <span className="dl-names">
                             {g.items.map((l, i) => (
                                 <span key={l.id}>
-                                    {i ? ", " : ""}
+                                    {i ? ",\u00a0" : ""}
                                     <button
                                         type="button"
                                         className="dl-name"

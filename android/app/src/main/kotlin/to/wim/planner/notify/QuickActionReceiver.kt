@@ -78,6 +78,8 @@ class QuickActionReceiver : BroadcastReceiver() {
     private suspend fun run(app: PlannerApp, r: Reminder, intent: Intent) {
         app.ensureStarted()
         val repo = app.repository
+        // Texts in the app's language, as its screens (AppLocale.kt).
+        val words = app.inAppLanguage()
         val id = r.id.hashCode()
         when (intent.action) {
             ACTION_UNDO -> {
@@ -98,7 +100,7 @@ class QuickActionReceiver : BroadcastReceiver() {
                 }
                 // A Notion database without "Status bij voltooien" and several done statuses: the app asks which.
                 if (intent.action == ACTION_COMPLETE && repo.completeChoices(task).isNotEmpty()) {
-                    show(app, r, problem = app.getString(R.string.notify_complete_in_app))
+                    show(app, r, problem = words.getString(R.string.notify_complete_in_app))
                     return
                 }
                 val (ok, notice) = capture(repo) {
@@ -111,7 +113,7 @@ class QuickActionReceiver : BroadcastReceiver() {
                 }
                 if (!ok) {
                     // The reminder comes back, with why where the app would say it.
-                    show(app, r, problem = notice?.let { Format.notice(app.resources, it) } ?: app.getString(R.string.notify_action_failed))
+                    show(app, r, problem = notice?.let { Format.notice(words.resources, it) } ?: words.getString(R.string.notify_action_failed))
                     return
                 }
                 val undo: (suspend () -> Unit)? = when (notice) {
@@ -119,7 +121,7 @@ class QuickActionReceiver : BroadcastReceiver() {
                     is Notice.Planned -> notice.undo ?: { repo.planTask(notice.task, notice.previous, quiet = true); Unit }
                     else -> null
                 }
-                val text = notice?.let { Format.notice(app.resources, it) } ?: app.getString(R.string.notice_task_completed)
+                val text = notice?.let { Format.notice(words.resources, it) } ?: words.getString(R.string.notice_task_completed)
                 Notifications.post(app, id, result(app, r, text, undo))
             }
             ACTION_START -> {
@@ -138,8 +140,8 @@ class QuickActionReceiver : BroadcastReceiver() {
                 when {
                     result.ok -> NotificationManagerCompat.from(app).cancel(id)
                     // A description, task or field only the app can fill in: open the task or event there.
-                    result.problem == WatchResult.ON_PHONE -> show(app, r, problem = app.getString(if (event) R.string.notify_start_event_in_app else R.string.notify_start_in_app))
-                    else -> show(app, r, problem = app.getString(R.string.notify_action_failed))
+                    result.problem == WatchResult.ON_PHONE -> show(app, r, problem = words.getString(if (event) R.string.notify_start_event_in_app else R.string.notify_start_in_app))
+                    else -> show(app, r, problem = words.getString(R.string.notify_action_failed))
                 }
             }
         }
@@ -158,24 +160,27 @@ class QuickActionReceiver : BroadcastReceiver() {
     }
 
     /** The reminder turned into the question "Taak voltooien?" (Annuleren / Voltooien). */
-    private fun ask(app: Context, r: Reminder, local: Boolean): android.app.Notification =
-        NotificationCompat.Builder(app, Notifications.CH_TASKS)
+    private fun ask(app: Context, r: Reminder, local: Boolean): android.app.Notification {
+        val words = app.inAppLanguage()
+        return NotificationCompat.Builder(app, Notifications.CH_TASKS)
             .setSmallIcon(R.drawable.ic_notify_task)
             .ownIcon()
             .setGroup(NotifyGroups.of(r.kind).key)
-            .setContentTitle(app.getString(R.string.task_complete_title))
+            .setContentTitle(words.getString(R.string.task_complete_title))
             .setContentText(r.title)
             .setSilent(true)
             .setContentIntent(Notifications.openIntent(app, r.target, r.id.hashCode()))
             // Where the reminder was copied to the watch, the question is too.
             .setLocalOnly(local)
             .extend(NotificationCompat.WearableExtender().setDismissalId(to.wim.planner.watch.WatchCodec.dismissalId(r.id)))
-            .addAction(0, app.getString(R.string.action_cancel), pending(app, ACTION_CANCEL, r))
-            .addAction(0, app.getString(R.string.action_complete), pending(app, ACTION_COMPLETE, r))
+            .addAction(0, words.getString(R.string.action_cancel), pending(app, ACTION_CANCEL, r))
+            .addAction(0, words.getString(R.string.action_complete), pending(app, ACTION_COMPLETE, r))
             .build()
+    }
 
     /** What a button did, with Ongedaan maken for [QuickActions.UNDO_MS]. */
     private fun result(app: Context, r: Reminder, text: String, undo: (suspend () -> Unit)?): android.app.Notification {
+        val words = app.inAppLanguage()
         val b = NotificationCompat.Builder(app, Notifications.CH_TASKS)
             .setSmallIcon(R.drawable.ic_notify_task)
             .ownIcon()
@@ -188,7 +193,7 @@ class QuickActionReceiver : BroadcastReceiver() {
         if (undo != null) {
             val token = r.id + "@" + System.nanoTime()
             undos[token] = undo
-            b.addAction(0, app.getString(R.string.action_undo), pending(app, ACTION_UNDO, r) { it.putExtra(EXTRA_TOKEN, token) })
+            b.addAction(0, words.getString(R.string.action_undo), pending(app, ACTION_UNDO, r) { it.putExtra(EXTRA_TOKEN, token) })
         }
         return b.build()
     }

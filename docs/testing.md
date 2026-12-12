@@ -66,7 +66,14 @@ workflow on a branch, or a Claude Code session starts it when a change needs a d
   today after the app is killed, after a refresh with and without network, after Doze and after a
   restart of the phone;
 - the dark theme on the week of 28 December and an empty calendar;
+- every widget on the home screen (`PinWidgetActivity --es widget <name>`), pictured in light and
+  dark (`gallery-*`), and the launcher shortcuts as Android lists them (`shortcuts.txt`);
 - no crash or freeze in the log, and the app still running at the end.
+
+The same workflow has a second job, **Wear OS emulator** (`scripts/wear-flows.sh`, a large round
+watch on Wear OS 5): the watch app gets made-up data as if the phone had sent it (the debug-only
+`WatchDemoActivity`; also idle, empty and signed out) and every screen is pictured, with a crash
+check. Results on the branch `emulator-results/wear/<branch>`.
 
 It reads what the app shows with `uiautomator dump` and where it is (date and view) from the app's
 own DataStore (`scripts/emulator_ui.py`, tested in `scripts/tests/`). Every step keeps a

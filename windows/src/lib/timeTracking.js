@@ -465,3 +465,15 @@ export function entriesOfTask(entries, task) {
 export function startedPanel(entry) {
   return entry && entry.id ? { type: 'time', id: entry.id } : null;
 }
+
+/**
+ * The panel to show after a timer started while `current` is open. A form elsewhere with unsaved
+ * changes (`dirty`) stays: the running timer shows in the top bar and nothing typed is lost. The
+ * new-timer form and a time entry's own panel give way, since the start came from them.
+ */
+export function panelAfterStart(entry, current, dirty) {
+  const next = startedPanel(entry);
+  if (!next) return current || null;
+  const startedHere = current && ((current.type === 'new' && current.kind === 'timer') || current.type === 'time');
+  return dirty && current && !startedHere ? current : next;
+}

@@ -21,7 +21,8 @@ jobs:
   flows:
     name: Android emulator
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # The walk-through alone takes about 35 minutes; the widget gallery adds a few.
+    timeout-minutes: 60
     steps:
       - name: Check out (full history, needed for git-describe versions)
         uses: actions/checkout@v7
@@ -84,3 +85,63 @@ jobs:
         with:
           name: emulator-results
           path: emulator-out/
+
+  wear:
+    name: Wear OS emulator
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out (full history, needed for git-describe versions)
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up JDK
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle (with caching)
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Build the watch's debug APK
+        working-directory: android
+        run: ./gradlew :wear:assembleDebug
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Picture every watch screen
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: android-wear
+          arch: x86_64
+          profile: wearos_large_round
+          disable-animations: true
+          script: bash android/scripts/wear-flows.sh "$(ls android/wear/build/outputs/apk/debug/*.apk | head -1)" wear-out
+
+      - name: Summary
+        if: always()
+        run: cat wear-out/README.md >> "$GITHUB_STEP_SUMMARY" || true
+
+      - name: Publish the results to a branch
+        if: always()
+        env:
+          TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BRANCH: emulator-results/wear/${{ github.ref_name }}
+        run: |
+          cd wear-out
+          git init -q
+          git checkout -q -b "$BRANCH"
+          git add .
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -qm "Wear emulator, run $GITHUB_RUN_ID ($GITHUB_SHA)"
+          git push -q -f "https://x-access-token:${TOKEN}@github.com/${REPO}" "$BRANCH"
+          echo "Results: https://github.com/${REPO}/tree/${BRANCH}" >> "$GITHUB_STEP_SUMMARY"

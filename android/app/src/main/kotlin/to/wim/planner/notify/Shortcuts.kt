@@ -11,20 +11,24 @@ import to.wim.planner.data.model.AppShortcuts
 
 /** Publishes the launcher's shortcuts (data/model/AppShortcuts.kt); only when they change, as Android limits updates. */
 object Shortcuts {
-    @Volatile private var shown: List<AppShortcuts.Kind>? = null
+    /** What was published last, with the language of its labels: a new app language publishes again. */
+    @Volatile private var shown: Pair<List<AppShortcuts.Kind>, String>? = null
 
     fun update(ctx: Context, running: Boolean, canTime: Boolean) {
         val kinds = AppShortcuts.list(running, canTime)
-        if (kinds == shown) return
+        // The labels in the app's language, as the app itself (AppLocale.kt).
+        val words = ctx.inAppLanguage()
+        val published = kinds to words.resources.configuration.locales[0].toLanguageTag()
+        if (published == shown) return
         val list = kinds.mapIndexed { rank, kind ->
             ShortcutInfoCompat.Builder(ctx, kind.id)
-                .setShortLabel(ctx.getString(label(kind)))
+                .setShortLabel(words.getString(label(kind)))
                 .setIcon(IconCompat.createWithResource(ctx, icon(kind)))
                 .setIntent(Intent(ctx, MainActivity::class.java).setAction("open:${kind.target}").putExtra(Notifications.EXTRA_OPEN, kind.target))
                 .setRank(rank)
                 .build()
         }
-        if (runCatching { ShortcutManagerCompat.setDynamicShortcuts(ctx, list) }.getOrDefault(false)) shown = kinds
+        if (runCatching { ShortcutManagerCompat.setDynamicShortcuts(ctx, list) }.getOrDefault(false)) shown = published
     }
 
     private fun label(kind: AppShortcuts.Kind) = when (kind) {
