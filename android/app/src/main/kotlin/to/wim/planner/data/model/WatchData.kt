@@ -5,7 +5,10 @@ import to.wim.planner.watch.WatchDay
 import to.wim.planner.watch.WatchEntry
 import to.wim.planner.watch.WatchGroup
 import to.wim.planner.watch.WatchItem
+import to.wim.planner.watch.ReminderRules
 import to.wim.planner.watch.WatchNotice
+import to.wim.planner.watch.WatchReminder
+import to.wim.planner.watch.WatchReminders
 import to.wim.planner.watch.WatchSnapshot
 import to.wim.planner.watch.WatchStart
 import to.wim.planner.watch.WatchTask
@@ -270,6 +273,19 @@ object WatchData {
 
     /** The same snapshot apart from when it was built: nothing to send again. */
     fun same(a: WatchSnapshot?, b: WatchSnapshot): Boolean = a != null && a.copy(at = 0) == b.copy(at = 0)
+
+    /**
+     * The coming reminders for the watch's own alarms (Wim, 2026-12-12): those still ahead of [now],
+     * soonest first, each with the [text] its notification will show.
+     */
+    fun reminders(list: List<Reminder>, text: (Reminder) -> String, now: Long): WatchReminders = WatchReminders(
+        at = now,
+        list = list.filter { it.at > now }.distinctBy { it.id }.sortedBy { it.at }.take(ReminderRules.MAX)
+            .map { WatchReminder(it.at, notice(it, text(it))) },
+    )
+
+    /** The same reminders apart from when they were built: nothing to send again. */
+    fun same(a: WatchReminders?, b: WatchReminders): Boolean = a != null && a.copy(at = 0) == b.copy(at = 0)
 
     /** [r] for the watch to show as its own notification, with the [text] the phone's notification shows. */
     fun notice(r: Reminder, text: String): WatchNotice = WatchNotice(

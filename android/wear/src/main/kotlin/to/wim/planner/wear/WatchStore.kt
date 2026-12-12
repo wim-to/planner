@@ -81,6 +81,14 @@ object WatchStore {
         } finally {
             items.release()
         }
+        // The coming reminders for the watch's own alarms, also from while the watch slept.
+        val reminders = Uri.Builder().scheme(PutDataRequest.WEAR_URI_SCHEME).path(WatchCodec.REMINDERS_PATH).build()
+        val more = runCatching { Wearable.getDataClient(context).getDataItems(reminders).await() }.getOrNull() ?: return
+        try {
+            more.forEach { item -> item.data?.let { WatchAlarms.receive(context, it) } }
+        } finally {
+            more.release()
+        }
     }
 
     /**

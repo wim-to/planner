@@ -298,6 +298,64 @@ data class WatchNotice(
     }
 }
 
+/**
+ * The reminders the phone expects in the coming days, each with the words its notification will
+ * show, so the watch can show them on its own while the phone is out of reach (Wim, 2026-12-12).
+ * A Data Layer item of its own ([WatchCodec.REMINDERS_PATH]), apart from the snapshot.
+ */
+@Serializable
+data class WatchReminders(
+    val v: Int = WatchCodec.VERSION,
+    /** When the phone built it. */
+    val at: Long = 0,
+    val list: List<WatchReminder> = emptyList(),
+)
+
+/** One reminder: [at] is when it goes off, [notice] what the watch shows then. */
+@Serializable
+data class WatchReminder(val at: Long, val notice: WatchNotice)
+
+/**
+ * The reminders the watch has its own alarm for ([WatchCodec.SCHEDULED_PATH], written by the
+ * watch). The phone keeps its notification of those off the watch even when the watch can't be
+ * reached, so it doesn't arrive there a second time when they meet again.
+ */
+@Serializable
+data class WatchScheduled(val ids: List<String> = emptyList())
+
+/**
+ * When the watch shows a reminder of its own and when it lets one through from the phone, so each
+ * shows once (Wim, 2026-12-12). Plain, so it is tested on the JVM.
+ */
+object ReminderRules {
+    /** How far ahead the phone hands the watch its reminders: a long weekend without the phone. */
+    const val HORIZON_MS = 4 * 24 * 60 * 60_000L
+    /** At most this many alarms on the watch (the phone keeps the same number). */
+    const val MAX = 64
+    /** A reminder of the watch's own that comes this much later (watch off, asleep) is left out. */
+    const val LATE_MS = 60 * 60_000L
+    /** The phone's alarm and the watch's own for the same reminder come within this of each other. */
+    const val SAME_MS = 10 * 60_000L
+
+    /** The reminders to set alarms for at [now]: those still ahead, soonest first. */
+    fun due(list: List<WatchReminder>, now: Long): List<WatchReminder> =
+        list.filter { it.at > now }.distinctBy { it.notice.id }.sortedBy { it.at }.take(MAX)
+
+    /**
+     * The watch's own alarm for a reminder due at [at] went off at [now]: show it, unless it is long
+     * past or it was already shown ([shownAt], from the phone or the watch) around that time.
+     */
+    fun showOwn(at: Long, now: Long, shownAt: Long?): Boolean =
+        now - at <= LATE_MS && (shownAt == null || shownAt < at - SAME_MS)
+
+    /**
+     * The phone sent a reminder at [now]: show it, unless the watch's own alarm already showed it
+     * just now ([shownAt]). A snooze from the phone (15 minutes later) shows again.
+     */
+    fun showFromPhone(now: Long, shownAt: Long?): Boolean = shownAt == null || now - shownAt > SAME_MS
+
+}
+
 /** The Data Layer paths and capabilities, and the JSON both sides write. */
 object WatchCodec {
     const val VERSION = 1
@@ -309,6 +367,10 @@ object WatchCodec {
     const val RESULT_PATH = "/planner/result"
     /** A message from the phone: a [WatchNotice]. */
     const val NOTICE_PATH = "/planner/notice"
+    /** A DataItem from the phone: the coming [WatchReminders]. */
+    const val REMINDERS_PATH = "/planner/reminders"
+    /** A DataItem from the watch: the reminders it has its own alarm for ([WatchScheduled]). */
+    const val SCHEDULED_PATH = "/planner/scheduled"
     /** What the phone app declares (res/values/wear.xml), so the watch can find it. */
     const val PHONE_CAPABILITY = "planner_phone"
     /**
@@ -327,6 +389,8 @@ object WatchCodec {
     fun encode(a: WatchAction): ByteArray = json.encodeToString(WatchAction.serializer(), a).toByteArray()
     fun encode(r: WatchResult): ByteArray = json.encodeToString(WatchResult.serializer(), r).toByteArray()
     fun encode(n: WatchNotice): ByteArray = json.encodeToString(WatchNotice.serializer(), n).toByteArray()
+    fun encode(r: WatchReminders): ByteArray = json.encodeToString(WatchReminders.serializer(), r).toByteArray()
+    fun encode(s: WatchScheduled): ByteArray = json.encodeToString(WatchScheduled.serializer(), s).toByteArray()
 
     /** Null for bytes that are not a snapshot (an older or newer app writes the same path). */
     fun snapshot(bytes: ByteArray): WatchSnapshot? = runCatching { json.decodeFromString(WatchSnapshot.serializer(), bytes.decodeToString()) }.getOrNull()
@@ -334,6 +398,9 @@ object WatchCodec {
     fun result(bytes: ByteArray): WatchResult? = runCatching { json.decodeFromString(WatchResult.serializer(), bytes.decodeToString()) }.getOrNull()
     /** The dismissal id of a reminder's notification on the phone and on the watch: the same on both. */
     fun dismissalId(reminderId: String) = "planner.reminder.$reminderId"
+
+    fun reminders(bytes: ByteArray): WatchReminders? = runCatching { json.decodeFromString(WatchReminders.serializer(), bytes.decodeToString()) }.getOrNull()
+    fun scheduled(bytes: ByteArray): WatchScheduled? = runCatching { json.decodeFromString(WatchScheduled.serializer(), bytes.decodeToString()) }.getOrNull()
 
     fun notice(bytes: ByteArray): WatchNotice? = runCatching { json.decodeFromString(WatchNotice.serializer(), bytes.decodeToString()) }.getOrNull()
 }

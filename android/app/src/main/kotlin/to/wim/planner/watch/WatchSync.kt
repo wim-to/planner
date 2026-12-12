@@ -1,6 +1,7 @@
 package to.wim.planner.watch
 
 import android.content.Context
+import android.net.Uri
 import com.google.android.gms.tasks.Task
 import com.google.android.gms.wearable.CapabilityClient
 import com.google.android.gms.wearable.PutDataRequest
@@ -44,6 +45,35 @@ object WatchSync {
         // A phone without Google Play services, or no watch at all: the watch app simply has nothing new.
         if (runCatching { Wearable.getDataClient(app).putDataItem(request).await() }.isSuccess) last = snapshot
     }
+
+    @Volatile private var lastReminders: WatchReminders? = null
+
+    /** Puts the coming reminders on the Data Layer for the watch's own alarms, when they changed. */
+    suspend fun reminders(context: Context, reminders: WatchReminders) {
+        if (WatchData.same(lastReminders, reminders)) return
+        val request = PutDataRequest.create(WatchCodec.REMINDERS_PATH).setData(WatchCodec.encode(reminders)).setUrgent()
+        if (runCatching { Wearable.getDataClient(context).putDataItem(request).await() }.isSuccess) lastReminders = reminders
+    }
+
+    /**
+     * A watch has its own alarm for the reminder [id] ([WatchCodec.SCHEDULED_PATH], the copy on this
+     * phone, also while the watch is out of reach): it shows it itself, so the phone's notification
+     * stays off the watch and doesn't arrive there a second time later.
+     */
+    suspend fun watchHas(context: Context, id: String): Boolean =
+        withTimeoutOrNull(SCHEDULED_TIMEOUT_MS) {
+            runCatching {
+                val uri = Uri.Builder().scheme(PutDataRequest.WEAR_URI_SCHEME).path(WatchCodec.SCHEDULED_PATH).build()
+                val items = Wearable.getDataClient(context).getDataItems(uri).await()
+                try {
+                    items.any { item -> item.data?.let { WatchCodec.scheduled(it) }?.ids?.contains(id) == true }
+                } finally {
+                    items.release()
+                }
+            }.getOrDefault(false)
+        } ?: false
+
+    private const val SCHEDULED_TIMEOUT_MS = 2_000L
 
     /**
      * Hands a reminder to every watch nearby whose Planner app can show notifications (it says so with

@@ -7,12 +7,14 @@ import com.google.android.gms.wearable.WearableListenerService
 import kotlinx.coroutines.runBlocking
 import to.wim.planner.watch.WatchCodec
 
-/** Receives the phone's snapshots, answers and reminders, also while the watch app is closed. */
+/** Receives the phone's snapshots, coming reminders, answers and reminders, also while the watch app is closed. */
 class PhoneListener : WearableListenerService() {
     override fun onDataChanged(events: DataEventBuffer) {
         events.forEach { event ->
-            if (event.type == DataEvent.TYPE_CHANGED && event.dataItem.uri.path == WatchCodec.SNAPSHOT_PATH) {
-                event.dataItem.data?.let { WatchStore.receive(this, it) }
+            if (event.type != DataEvent.TYPE_CHANGED) return@forEach
+            when (event.dataItem.uri.path) {
+                WatchCodec.SNAPSHOT_PATH -> event.dataItem.data?.let { WatchStore.receive(this, it) }
+                WatchCodec.REMINDERS_PATH -> event.dataItem.data?.let { WatchAlarms.receive(this, it) }
             }
         }
     }
@@ -23,7 +25,10 @@ class PhoneListener : WearableListenerService() {
             WatchCodec.NOTICE_PATH -> {
                 val shown = WatchCodec.notice(event.data)?.let { Notices.show(this, it) } ?: false
                 // Notifications were switched off here: stop the phone from sending reminders, so its own come through again.
-                if (!shown) runBlocking { Notices.advertise(this@PhoneListener) }
+                if (!shown) {
+                    runBlocking { Notices.advertise(this@PhoneListener) }
+                    WatchAlarms.schedule(this)
+                }
             }
         }
     }
