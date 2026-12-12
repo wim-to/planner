@@ -800,4 +800,7 @@
     <string name="task_day">Tag</string>
     <string name="task_planning">Planung</string>
     <string name="task_read_only">Nur lesen</string>
+    <string name="event_details">Details</string>
+    <string name="slot_progress">%1$d von %2$d Aufgaben erledigt</string>
+    <string name="timer_runs">Läuft · %1$s</string>
 </resources>

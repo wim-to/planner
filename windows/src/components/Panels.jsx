@@ -24,6 +24,7 @@ import { canRemind, defaultMinutes, ownMinutes, room, sameMinutes } from "../lib
 import { placeUrl } from "../lib/maps.js";
 import {
     addMinutes,
+    clock,
     hm,
     isDateOnly,
     parseAny,
@@ -71,7 +72,7 @@ import {
     useT,
 } from "./ui.jsx";
 import { Select } from "./Select.jsx";
-import { FormCard, ReadOnlyField, StatusButton } from "./FormParts.jsx";
+import { FormCard, ReadOnlyField, StateButton, StatusButton } from "./FormParts.jsx";
 import { DeadlineChip } from "./DateChips.jsx";
 import { BlockMenu } from "./BlockMenu.jsx";
 import {
@@ -392,12 +393,18 @@ function LinkedTasks({ items, onOpen, onReorder, onRemove }) {
                                 {it.title || t("slot.unknownTask")}
                             </span>
                         </span>
-                        {project && (
-                            <span className="muted small row" style={{ flex: "none", gap: 6 }}>
-                                <span className="sq" style={{ "--c": project.color }} aria-hidden="true" />
-                                {project.name}
-                            </span>
-                        )}
+                        <span className="row" style={{ flex: "none", gap: 6 }}>
+                            {/* Its deadline label, as in Taken (Wim, 2026-12-12). */}
+                            {it.task && it.task.deadline && (
+                                <DeadlineChip value={it.task.deadline} done={!!it.done} />
+                            )}
+                            {project && (
+                                <span className="muted small row" style={{ gap: 6 }}>
+                                    <span className="sq" style={{ "--c": project.color }} aria-hidden="true" />
+                                    {project.name}
+                                </span>
+                            )}
+                        </span>
                     </button>
                     <IconButton
                         label={t("slot.up")}
@@ -914,6 +921,35 @@ function EventPanel({ calId, id, onClose }) {
                     />
                 </Field>
             )}
+            {/* Under the title one state (Wim, 2026-12-12): your answer to an invitation, or a
+                slot's progress. */}
+            {amAttendee && (
+                <div className="row title-meta">
+                    <StateButton
+                        label={t("event.going")}
+                        value={ev.selfResponse}
+                        options={rsvpOptions.map(([k, l]) => [
+                            k,
+                            l,
+                            { accepted: "green", declined: "red", tentative: "yellow" }[k],
+                        ])}
+                        onChange={(v) =>
+                            v !== ev.selfResponse &&
+                            answer(v, rsvpOptions.find(([k]) => k === v)[1])
+                        }
+                    />
+                </div>
+            )}
+            {isSlot && items.length > 0 && (
+                <p className="muted small" style={{ margin: 0 }}>
+                    {t("slot.progress", {
+                        done: items.filter((x) => x.done).length,
+                        n: items.length,
+                    })}
+                </p>
+            )}
+            {/* The date and time first, in a card without a heading (never "Wanneer"). */}
+            <FormCard>
             {canEdit ? (
                 <TimeFields
                     value={form}
@@ -933,6 +969,9 @@ function EventPanel({ calId, id, onClose }) {
                         : `${ev.start.toLocaleDateString(locale, { weekday: "long", day: "numeric", month: "long" })}, ${fmtTime(ev.start)} – ${fmtTime(ev.end)}`}
                 </p>
             )}
+            </FormCard>
+            {(canEdit || (!isSlot && status !== "location")) && (
+                <FormCard title={t("event.calendar")}>
             {canEdit && status && (
                 <StatusFields
                     type={ev.eventType}
@@ -977,6 +1016,17 @@ function EventPanel({ calId, id, onClose }) {
                     calendarColor={calColor(form.calId)}
                 />
             )}
+                </FormCard>
+            )}
+            {!isSlot &&
+                (ev.joinLink ||
+                    editGuests ||
+                    ev.hasGuests ||
+                    canEdit ||
+                    ev.location ||
+                    remindable ||
+                    ev.description) && (
+                    <FormCard title={t("event.details")}>
             {ev.joinLink && (
                 <button
                     type="button"
@@ -986,28 +1036,6 @@ function EventPanel({ calId, id, onClose }) {
                 >
                     <Video16Regular /> {t("event.join")}
                 </button>
-            )}
-            {amAttendee && (
-                <div className="field">
-                    <span className="field-label row">
-                            <span className="field-icon" aria-hidden="true">
-                                {FIELD_ICON.rsvp}
-                            </span>
-                            {t("event.going")}
-                        </span>
-                    <Segmented
-                        label={t("event.going")}
-                        value={ev.selfResponse}
-                        options={rsvpOptions}
-                        onChange={(v) =>
-                            v !== ev.selfResponse &&
-                            answer(
-                                v,
-                                rsvpOptions.find(([k]) => k === v)[1],
-                            )
-                        }
-                    />
-                </div>
             )}
             {editGuests ? (
                 <GuestEditor
@@ -1065,6 +1093,17 @@ function EventPanel({ calId, id, onClose }) {
                 <Field icon={FIELD_ICON.description} label={t("event.description")}>
                     <LinkTextArea value={ev.description} label={t("event.description")} readOnly />
                 </Field>
+            )}
+                    </FormCard>
+                )}
+            {isSlot && remindable && (
+                <ReminderField
+                    value={form.reminders}
+                    defaults={defaultMinutes(cal)}
+                    allDay={form.allDay}
+                    max={room(ev.reminders)}
+                    onChange={(reminders) => edit({ reminders })}
+                />
             )}
             {isSlot && (
                 <LinkedSection
@@ -2133,6 +2172,22 @@ function TogglPanel({ id, onClose }) {
     );
 }
 
+/** "Loopt · 0:42:10": a running timer's state under its title, ticking with the app's clock. */
+function RunningState({ start }) {
+    const t = useT();
+    const [, tick] = useState(0);
+    useEffect(() => {
+        const id = setInterval(() => tick((n) => n + 1), 1000);
+        return () => clearInterval(id);
+    }, []);
+    return (
+        <span className="chip-label plan" role="timer">
+            <Play16Filled aria-hidden="true" />
+            {t("timer.runs", { time: clock(Math.max(0, Date.now() - new Date(start))) })}
+        </span>
+    );
+}
+
 function TimePanel({ id, onClose }) {
     const t = useT();
     // An entry of the loaded weeks, of "Recent" or of the Tijd tab's period.
@@ -2417,8 +2472,12 @@ function TimePanel({ id, onClose }) {
                     }
                 }}
             />
-            {/* Where the entry is kept and its project, as in a Toggl entry's panel. */}
-            <ProjectLine project={project} place="notion" />
+            {/* Where the entry is kept and its project, as in a Toggl entry's panel; a running timer
+                says so beside it, with its time (Wim, 2026-12-12). */}
+            <div className="row title-meta">
+                <ProjectLine project={project} place="notion" />
+                {running && <RunningState start={form.start} />}
+            </div>
             {project && project.time.opdracht && (
                 <Field icon={FIELD_ICON.opdracht} label={t("time.opdracht")}>
                     <Select
@@ -2433,6 +2492,7 @@ function TimePanel({ id, onClose }) {
                 </Field>
             )}
             <EntryTasks entry={entry} project={project} />
+            <FormCard>
             <TimeFields
                 value={form}
                 onChange={(v) => change({ start: v.start, end: v.end })}
@@ -2451,6 +2511,7 @@ function TimePanel({ id, onClose }) {
                     </Field>
                 }
             />
+            </FormCard>
             <ExtraFields
                 info={info}
                 values={form.extra}

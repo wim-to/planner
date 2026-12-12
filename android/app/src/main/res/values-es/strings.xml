@@ -821,4 +821,7 @@
     <string name="task_day">Día</string>
     <string name="task_planning">Planificación</string>
     <string name="task_read_only">Solo lectura</string>
+    <string name="event_details">Detalles</string>
+    <string name="slot_progress">%1$d de %2$d tareas hechas</string>
+    <string name="timer_runs">En marcha · %1$s</string>
 </resources>

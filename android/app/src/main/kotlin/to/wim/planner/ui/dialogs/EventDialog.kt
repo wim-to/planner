@@ -1,5 +1,8 @@
 package to.wim.planner.ui.dialogs
 
+import to.wim.planner.ui.components.StatusChoice
+import to.wim.planner.ui.components.StatusButton
+import to.wim.planner.ui.components.DeadlineChip
 import to.wim.planner.data.api.GoogleCalendarClient
 import to.wim.planner.data.model.EventForm
 import to.wim.planner.data.model.EventTimer
@@ -193,7 +196,7 @@ sealed interface EventTarget {
  * Afspraak and Tijdslot, laid out like Google Calendar's form: a large title without a box,
  * then rows led by an icon and separated by dividers (all day, start, end, calendar or project,
  * busy/free, location, description). A time slot shows its project and ordered tasks; an
- * invitation Ja / Nee / Misschien, Deelnemen and the guests.
+ * your answer to an invitation as a button under the title, Deelnemen and the guests.
  */
 @Composable
 fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel, onOpenTask: (Task) -> Unit, onAction: (CalEvent, BlockMenu.Action) -> Unit, onDismiss: () -> Unit, onStartTimer: (EventTimer.Start) -> Unit = {}) {
@@ -454,6 +457,31 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
         } else {
             PlainField(title, { title = it }, statusName ?: stringResource(R.string.event_title_hint), Modifier.fillMaxWidth().padding(horizontal = 32.dp), style = heading, enabled = canEdit, singleLine = false)
         }
+        // Under the title one state (Wim, 2026-12-12): your answer to an invitation, or a slot's progress.
+        val me = existing?.selfAttendee
+        if (me != null) {
+            val answers = listOf("accepted" to R.string.rsvp_yes, "declined" to R.string.rsvp_no, "tentative" to R.string.rsvp_maybe)
+            val names = answers.map { stringResource(it.second) }
+            val colors = listOf("green", "red", "yellow")
+            Row(Modifier.fillMaxWidth().padding(start = 32.dp, end = 32.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                StatusButton(
+                    answers.indexOfFirst { it.first == me.response }.takeIf { it >= 0 }?.let { names[it] },
+                    names.mapIndexed { i, n -> StatusChoice(n, colors[i]) },
+                    label = stringResource(R.string.invitation),
+                ) { picked ->
+                    val i = names.indexOf(picked)
+                    if (i >= 0 && me.response != answers[i].first) answering = answers[i].first to answers[i].second
+                }
+            }
+        }
+        if (isSlot && (slotTasks.isNotEmpty() || slotDone.isNotEmpty())) {
+            Text(
+                stringResource(R.string.slot_progress, slotDone.size, slotTasks.size + slotDone.size),
+                Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 4.dp),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         if (statusOk || (statusType != null && canEdit)) {
             FormDivider()
             TileGroup {
@@ -529,6 +557,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
             FormDivider()
             SlotTasks(slotTasks, slotDone, model = model, onOpenTask = onOpenTask, onAdd = { picking = true })
         } else {
+            SectionTitle(stringResource(R.string.field_calendar), padding = PaddingValues(start = 32.dp, end = 32.dp, bottom = 8.dp))
             TileGroup {
             if (writable.isNotEmpty() && (existing == null || canEdit)) {
                 val c = model.data.calendars.firstOrNull { it.id == cal }
@@ -565,6 +594,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
                 }
                 FormDivider()
             }
+            SectionTitle(stringResource(R.string.event_details), padding = PaddingValues(start = 32.dp, end = 32.dp, bottom = 8.dp))
             TileGroup {
             if (statusType == null) LocationField(location, { location = it }, vm.repo.places, enabled = canEdit)
             if (canRemind && statusType == null) {
@@ -573,7 +603,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
             FormRow(Icons.AutoMirrored.Outlined.Notes, top = true) {
                 LinkField(description, { description = it }, stringResource(R.string.description_hint), Modifier.weight(1f), enabled = canEdit)
             }
-            if (existing != null) Invitation(existing, context, showGuests = !editGuests, onAnswer = { value, label -> answering = value to label })
+            if (existing != null) Invitation(existing, context, showGuests = !editGuests)
             }
             if (existing != null && !existing.allDay && !model.isSlot(existing) && !StatusEvents.takesNoTasks(existing)) {
                 // The tasks linked to this event live in Planner's own synced storage (any timed event, as a meeting).
@@ -1046,14 +1076,22 @@ private fun TaskOrderRow(
     onOpen: () -> Unit,
 ) {
     val project = model.settings.project(task.projectId)
+    val deadline = task.deadlineFull ?: task.deadline
     ListItem(
         headlineContent = { Text(task.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        supportingContent = project?.let { p ->
+        supportingContent = if (project == null && deadline == null) null else {
             {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    ColorDot(hexColor(p.color), size = 8)
-                    Spacer(Modifier.width(6.dp))
-                    Text(p.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    // Its deadline label, as in Taken (Wim, 2026-12-12).
+                    if (deadline != null) {
+                        DeadlineChip(deadline, model.now, model.zone)
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    if (project != null) {
+                        ColorDot(hexColor(project.color), size = 8)
+                        Spacer(Modifier.width(6.dp))
+                        Text(project.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                 }
             }
         },
@@ -1077,30 +1115,15 @@ private fun TaskOrderRow(
     )
 }
 
-/** Ja / Nee / Misschien for an invitation (asked once, then sent and saved with the form), Deelnemen for a video call, and the guests: rows led by an icon. */
+/** Deelnemen for a video call, and the guests: rows led by an icon. */
 @Composable
-private fun Invitation(e: CalEvent, context: android.content.Context, showGuests: Boolean, onAnswer: (value: String, label: Int) -> Unit) {
-    val me = e.selfAttendee
-    if (me == null && e.joinUrl == null && (e.guests.isEmpty() || !showGuests)) return
+private fun Invitation(e: CalEvent, context: android.content.Context, showGuests: Boolean) {
+    // Your answer is the button under the title.
+    if (e.joinUrl == null && (e.guests.isEmpty() || !showGuests)) return
     e.joinUrl?.let { url ->
         FormRow(Icons.Outlined.Videocam) {
             FilledTonalButton(onClick = { context.openWeb(url) }) {
                 Text(stringResource(R.string.join_call))
-            }
-        }
-    }
-    if (me != null) {
-        FormRow(Icons.Outlined.HowToReg) {
-            val label = stringResource(R.string.invitation)
-            ChipRow(Modifier.weight(1f).semantics { contentDescription = label }) {
-                listOf("accepted" to R.string.rsvp_yes, "declined" to R.string.rsvp_no, "tentative" to R.string.rsvp_maybe).forEach { (value, l) ->
-                    FilterChip(
-                        selected = me.response == value,
-                        onClick = { if (me.response != value) onAnswer(value, l) },
-                        label = { Text(stringResource(l)) },
-                        leadingIcon = if (me.response == value) ({ Icon(Icons.Rounded.Check, null, Modifier.size(FilterChipDefaults.IconSize)) }) else null,
-                    )
-                }
             }
         }
     }

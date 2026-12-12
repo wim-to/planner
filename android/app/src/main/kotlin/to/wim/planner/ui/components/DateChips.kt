@@ -11,6 +11,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.EventAvailable
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -79,7 +80,7 @@ fun PlanChip(text: String, past: Boolean) {
 }
 
 @Composable
-private fun DateLabel(icon: ImageVector, iconLabel: String, text: String, bg: Color, fg: Color, outlined: Boolean = false) {
+private fun DateLabel(icon: ImageVector, iconLabel: String?, text: String, bg: Color, fg: Color, outlined: Boolean = false) {
     val shape = RoundedCornerShape(6.dp)
     Row(
         Modifier.clip(shape).background(bg)
@@ -91,4 +92,11 @@ private fun DateLabel(icon: ImageVector, iconLabel: String, text: String, bg: Co
         Icon(icon, iconLabel, Modifier.size(14.dp), tint = fg)
         Text(text, style = MaterialTheme.typography.labelMedium, color = fg, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
     }
+}
+
+/** "Loopt · 0:42:10": a running timer's state beside its project, in the planning label's tint. */
+@Composable
+fun RunningChip(text: String) {
+    val scheme = MaterialTheme.colorScheme
+    DateLabel(Icons.Rounded.PlayArrow, null, text, scheme.secondaryContainer, scheme.onSecondaryContainer)
 }

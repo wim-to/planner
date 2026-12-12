@@ -1,5 +1,6 @@
 package to.wim.planner.ui.dialogs
 
+import to.wim.planner.ui.components.RunningChip
 import to.wim.planner.ui.components.PanelAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -221,20 +222,25 @@ fun TimeEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewModel
     val missing = info?.let { ExtraFields.missingRequired(it.defs, extras) }.orEmpty()
     FullScreenDialog(
         title = "",
-        confirm = stringResource(R.string.action_save),
+        // A running timer saves itself as it is edited, so its main button is Stoppen (Wim, 2026-12-12; as on the PC).
+        confirm = stringResource(if (running) R.string.timer_stop else R.string.action_save),
         // "Titel verplicht": a logged entry is not saved without it; a running timer asks at Stop.
-        confirmEnabled = valid && !(required && !running && description.isBlank()),
+        confirmEnabled = valid && !saving && !(required && !running && description.isBlank()),
         saving = saving,
         // A running timer saves itself as it is edited; a logged entry asks before changes are lost.
         dirty = !running && (dirty.isNotEmpty() || endMin != endMin0 || opdracht != opdracht0),
         onDismiss = close,
         onConfirm = {
-            saving = true
-            vm.saveEntry(entry, start, if (running) null else Dates.at(d, endMin, zone), description, opdrachtArg, extras.takeIf { info?.defs?.isNotEmpty() == true }) { ok ->
-                saving = false
-                if (ok) {
-                    dirty.clear()
-                    onDismiss()
+            if (running) {
+                if (TimeTracking.stopAtNextDay(start, stopMin, zone)) confirmNextDay = true else stop()
+            } else {
+                saving = true
+                vm.saveEntry(entry, start, Dates.at(d, endMin, zone), description, opdrachtArg, extras.takeIf { info?.defs?.isNotEmpty() == true }) { ok ->
+                    saving = false
+                    if (ok) {
+                        dirty.clear()
+                        onDismiss()
+                    }
                 }
             }
         },
@@ -261,25 +267,8 @@ fun TimeEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewModel
             style = MaterialTheme.typography.headlineSmall,
             singleLine = false,
         )
-        ProjectLine(hexColor(project?.color), project?.name.orEmpty(), Place.NOTION)
-        if (running) TileGroup {
-            FormRow(Icons.Outlined.Timer) {
-                Text(
-                    TimeTracking.clock(tick - start),
-                    Modifier.weight(1f).semantics { contentDescription = "" },
-                    style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
-                )
-                // Opslaan is the form's one filled button.
-                FilledTonalButton(
-                    onClick = { if (TimeTracking.stopAtNextDay(start, stopMin, zone)) confirmNextDay = true else stop() },
-                    enabled = valid && !saving,
-                ) {
-                    Icon(Icons.Rounded.Stop, null, Modifier.size(ButtonDefaults.IconSize))
-                    Spacer(Modifier.width(ButtonDefaults.IconSpacing))
-                    Text(stringResource(R.string.timer_stop))
-                }
-            }
-        }
+        // A running timer says so beside its project, with its clock (Wim, 2026-12-12); Stoppen is the main button.
+        ProjectLine(hexColor(project?.color), project?.name.orEmpty(), Place.NOTION, if (running) ({ RunningChip(stringResource(R.string.timer_runs, TimeTracking.clock(tick - start))) }) else null)
         FormDivider()
         TileGroup {
         if (cfg?.opdracht != null) {

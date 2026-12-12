@@ -865,6 +865,14 @@ running entries as stopped (Toggl stops them itself).
   database's first view; what Planner can't change (relations, and on PC the other read-only
   properties) carries a lock (PC: also a grey field). The heading of an item's date and time is
   never "Wanneer" (Wim: a date and time speak for themselves).
+- **Event, slot and timer forms** (Wim, 2026-12-12, every platform; mockups task-dates/ images 6
+  and 7): the task form's pattern. Under the title one state: an invitation's answer as a button
+  in the look of the status button (Ja green, Nee red, Misschien yellow; choosing one asks and sends
+  as before), a slot's progress "1 van 3 taken klaar", a running timer's "Loopt · 0:42:10" beside its
+  project, where a running timer's main button is Stoppen (it saves itself as it is edited). The
+  date and time come first, without a heading; then the cards **Agenda** (calendar, busy/free,
+  project and colour) and **Details** (call, guests, place, reminders, description); the tasks of a
+  slot or meeting show their deadline label.
 - **Deadline labels** (Wim, 2026-12-12, every platform; `lib/deadlineLabel.js`, Android
   `DeadlineLabel`): wherever a task's deadline shows as a label (Taken's rows, the task form), it is
   coloured by the time left, in three steps only: **late** (error colours, a filled flag, "4 dagen

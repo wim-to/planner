@@ -46,6 +46,34 @@ export function StatusButton({ value, options, onChange }) {
     );
 }
 
+/**
+ * The state of an event under its title (your answer to an invitation), in the look of the status
+ * button. `options`: `[value, label, colour]`.
+ */
+export function StateButton({ value, options, label, onChange }) {
+    const current = options.find((o) => o[0] === value);
+    const color = statusColor(current && current[2]);
+    return (
+        <span className="status-btn">
+            <span
+                className="status-icon"
+                style={color ? { color } : undefined}
+                aria-hidden="true"
+            >
+                <Circle12Filled />
+            </span>
+            <Select
+                className="status-sel"
+                label={label}
+                value={value || ""}
+                placeholder="—"
+                onChange={onChange}
+                options={options.map((o) => [o[0], o[1]])}
+            />
+        </span>
+    );
+}
+
 /** A value the service keeps but Planner can't change (a relation, a formula): a lock beside its name. */
 export function ReadOnlyField({ label, children }) {
     const t = useT();
