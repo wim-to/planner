@@ -656,11 +656,11 @@ test('open tasks planned before today come to today, first in the all-day row (W
   // A whole-day plan over several days counts until its last day is over.
   assert.equal(plannedPast({ ...older, ps: '2026-12-07', pe: '2026-12-08' }, today), false);
 
-  assert.deepEqual(overdueTasks(tasks, today, [slot], SLOT_PROJECTS).map((x) => [x.task.title, x.slot]), [['Factuur', null], ['Offerte', null], ['Logo', 'Werk']]);
+  assert.deepEqual(overdueTasks(tasks, today).map((x) => x.title), ['Factuur', 'Offerte', 'Logo']);
 
   const data = { events: [slot], tasks, meetings: {}, projects: SLOT_PROJECTS, today };
   const now = dayBlocks({ day: new Date(2026, 11, 8), ...data });
-  assert.deepEqual(now.allDay.map((b) => [b.task.title, b.overdue, b.slot]), [['Factuur', true, null], ['Offerte', true, null], ['Logo', true, 'Werk']]);
+  assert.deepEqual(now.allDay.map((b) => [b.task.title, b.overdue]), [['Factuur', true], ['Offerte', true], ['Logo', true]]);
   assert.deepEqual(now.timed.map((b) => b.task.title), ['Vanochtend']);
   // The loose task leaves its old day, and the one in the slot leaves that slot there (Wim, 2026-12-12).
   const old = dayBlocks({ day: new Date(2026, 11, 7), ...data });
@@ -686,7 +686,7 @@ test('a past planned task with a deadline leaves the calendar instead of coming 
   assert.equal(carriesOver(planOnly, today), true);
   assert.equal(carriesOver(withDeadline, today), false);
   assert.equal(carriesOver(lateDeadline, today), false, 'an overdue deadline does not keep it in the calendar either');
-  assert.deepEqual(overdueTasks(tasks, today, [slot], SLOT_PROJECTS).map((x) => x.task.title), ['Offerte']);
+  assert.deepEqual(overdueTasks(tasks, today).map((x) => x.title), ['Offerte']);
   const data = { events: [slot], tasks, meetings: {}, projects: SLOT_PROJECTS, today };
   assert.deepEqual(dayBlocks({ day: new Date(2026, 11, 8), ...data }).allDay.map((b) => b.task.title), ['Offerte']);
   // Not on its old day either, loose or in its slot.
@@ -735,8 +735,9 @@ test('blockPast: a past event fades, an open task never does', async () => {
   assert.equal(blockPast(slot(new Date(2026, 11, 10, 11, 0), []), now), true, 'an empty slot fades at its end');
   // A slot ending at midnight belongs to the day before.
   assert.equal(blockPast(slot(new Date(2026, 11, 10, 0, 0), [{ key: 'n:1' }]), new Date(2026, 11, 10, 0, 1)), true);
-  // A meeting fades at its end even with linked tasks.
-  assert.equal(blockPast({ type: 'event', kind: 'meeting', event: { end: new Date(2026, 11, 10, 11, 0) }, tasks: [{ key: 'n:1' }] }, now), true);
+  // A meeting holding open tasks too.
+  assert.equal(blockPast({ type: 'event', kind: 'meeting', event: { end: new Date(2026, 11, 10, 11, 0) }, tasks: [{ key: 'n:1' }] }, now), false);
+  assert.equal(blockPast({ type: 'event', kind: 'meeting', event: { end: new Date(2026, 11, 10, 11, 0) }, tasks: [] }, now), true);
 });
 
 test('a moved time slot re-plans only its open tasks, never a completed one (B2)', () => {

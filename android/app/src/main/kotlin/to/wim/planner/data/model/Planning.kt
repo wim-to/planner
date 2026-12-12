@@ -97,7 +97,7 @@ object Planning {
         if (today == null) tasks else tasks.filter { !plannedPast(it, today, zone) }
 
     /**
-     * When an event fades: at its [end], or for a time slot that holds open tasks ([holdsOpen]) at the
+     * When an event fades: at its [end], or for a time slot or meeting that holds open tasks ([holdsOpen]) at the
      * end of the day it ends on (Wim, 2026-12-12). Windows: lib/planning.js eventFadeAt.
      */
     fun fadeAt(end: Long, holdsOpen: Boolean, zone: ZoneId): Long =

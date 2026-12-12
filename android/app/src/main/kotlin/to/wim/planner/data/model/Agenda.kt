@@ -18,10 +18,9 @@ data class AgendaItem(
     val slot: Boolean = false,
     /**
      * A task planned before today and not done, shown on today (Wim, 2026-12-08): its old day shows
-     * in the error colour where the time would be. [slotName]: the time slot it was in, if known.
+     * in the error colour where the time would be.
      */
     val overdue: Boolean = false,
-    val slotName: String? = null,
     /** On the day line instead of in the list ([DayLabels]): an all-day event of a compact calendar, a whole day away or a working location. */
     val label: DayLabels.Kind? = null,
     /**
@@ -46,16 +45,12 @@ object Agenda {
     fun visible(e: CalEvent, s: PlannerSettings) = (s.cal[e.calendarId]?.on != false || Slots.isSlot(e, s)) && !e.declined
 
     /**
-     * The tasks [Planning.carriesOver] brings to [today], oldest planning first, each with the name of
-     * the time slot it was in (from the loaded events; null when it was loose or the slot isn't loaded).
+     * The tasks [Planning.carriesOver] brings to [today], oldest planning first, loose: without the
+     * time slot they were in (Wim, 2026-12-12: its name isn't needed).
      */
-    fun overdue(today: LocalDate, input: ScheduleInput, membership: Membership, settings: PlannerSettings, zone: ZoneId): List<Pair<Task, String?>> =
+    fun overdue(today: LocalDate, input: ScheduleInput, zone: ZoneId): List<Task> =
         input.tasks.filter { Planning.carriesOver(it, today, zone) }
             .sortedWith(compareBy({ Planning.planOf(it, zone)?.start ?: 0L }, { it.title.lowercase() }))
-            .map { t ->
-                val host = membership.hostOf[t.id]?.let { k -> input.events.firstOrNull { it.key == k } }?.takeIf { Slots.isSlot(it, settings) }
-                t to host?.let { e -> settings.project(Slots.parse(e.description, e.title, settings).projectId)?.name ?: e.title }
-            }
 
     /**
      * Events and loose tasks on [day], all-day first, then by start. With [today], an open task whose
@@ -93,9 +88,9 @@ object Agenda {
             AgendaItem("task:${t.id}", t.title, p.start, end, p.allDay, settings.project(t.projectId)?.color, task = t)
         }
         val hereKeys = events.mapTo(HashSet()) { it.key }
-        val overdue = if (today == null || day != today) emptyList() else overdue(today, input, membership, settings, zone)
-            .filter { (t, _) -> membership.hostOf[t.id] !in hereKeys }
-            .map { (t, slot) -> AgendaItem("task:${t.id}", t.title, from, to, true, settings.project(t.projectId)?.color, task = t, overdue = true, slotName = slot) }
+        val overdue = if (today == null || day != today) emptyList() else overdue(today, input, zone)
+            .filter { t -> membership.hostOf[t.id] !in hereKeys }
+            .map { t -> AgendaItem("task:${t.id}", t.title, from, to, true, settings.project(t.projectId)?.color, task = t, overdue = true) }
         return overdue + (events + tasks).sortedWith(compareBy({ !it.allDay }, { it.start }, { it.title.lowercase() }))
     }
 
@@ -165,11 +160,11 @@ object Agenda {
         a.allDay || a.end > now || a.task?.done == false || a.tasks.any { !it.done }
 
     /**
-     * Whether [a] fades as over at [now]: an event once it has ended; a time slot that holds open
-     * tasks only after the day it ends on (Wim, 2026-12-12). An open task never fades.
+     * Whether [a] fades as over at [now]: an event once it has ended; a time slot or meeting that holds
+     * open tasks only after the day it ends on (Wim, 2026-12-12). An open task never fades.
      */
     fun past(a: AgendaItem, now: Long, zone: ZoneId): Boolean =
-        a.task == null && a.event != null && Planning.fadeAt(a.event.end, a.slot && a.tasks.any { !it.done }, zone) <= now
+        a.task == null && a.event != null && Planning.fadeAt(a.event.end, a.tasks.any { !it.done }, zone) <= now
 
     /** What is coming up, day by day, for the "Planning" widget: the next [days] days from [now],
      *  only days with something on them, and today without what has already ended. */

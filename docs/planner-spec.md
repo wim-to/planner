@@ -528,17 +528,16 @@ running entries as stopped (Toggl stops them itself).
   deadline (even a deadline that has passed) leaves the calendar once its planned day is over and
   is found in Taken only; it also gets no daily "Gepland op" notification, its deadline notice is
   enough. **Until the end of their day nothing open fades**: an open task never fades when its time
-  is over, and a time slot that holds open tasks stays active (not faded) until the end of the day
-  it ends on; then its open tasks move on and the slot fades. A meeting fades at its end as before.
+  is over, and a time slot or meeting that holds open tasks stays active (not faded) until the end
+  of the day it ends on; then its open tasks move on and it fades.
   Windows/web: `carriesOver`, `eventFadeAt` and `blockPast`; Android: `Planning.carriesOver`,
   `Planning.shownIn`, `Planning.fadeAt` and `Agenda.past`. The cue is its old
-  day in the error colour where the time would be ("Ma 7 dec"; in Planning with its start time and
-  the time slot's name with the slot icon). In the widgets' lists (Planning, Agenda en taken) an
+  day in the error colour where the time would be ("Ma 7 dec"; in Planning with its start time; no
+  time slot name or icon, Wim 2026-12-12). In the widgets' lists (Planning, Agenda en taken) an
   open task of today whose time has passed stays too, at its time and not in red (red only from
   the next day on), and an ended time slot or meeting stays while it holds an open task (Wim,
   2026-12-08). The widgets have no heading or "Achterstallig" text:
-  the red day replaces the time on the task's one line, with only the slot icon when it was in a
-  slot. On the Android month view, whose chips are filled with their colour, a red dot stands where
+  the red day replaces the time on the task's one line. On the Android month view, whose chips are filled with their colour, a red dot stands where
   the check icon is. Taken's calendar mark turns red too. Windows/web: `plannedPast`,
   `overdueTasks` and `dayBlocks({today})` in `lib/planning.js`; Android: `Planning.plannedPast`,
   `Agenda.overdue` and `Agenda.day(…, today)`.

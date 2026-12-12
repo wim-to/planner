@@ -226,8 +226,6 @@ class AgendaTest {
         val items = Agenda.day(today, i, m, settings, zone, today)
         assertEquals(listOf("task:older", "task:loose", "task:$inSlot", "task:now"), items.map { it.key })
         assertEquals(listOf(true, true, true, false), items.map { it.overdue })
-        assertEquals("Algemeen", items[2].slotName)
-        assertNull(items[0].slotName)
         assertTrue(items.take(3).all { it.allDay && it.start == Dates.startOfDay(today, zone) })
 
         // On its old day the loose task is gone, and the one in the slot left the slot (Wim, 2026-12-12).
@@ -278,6 +276,8 @@ class AgendaTest {
         assertTrue("an empty slot fades at its end", Agenda.past(ev.copy(tasks = emptyList()), at("13:00"), zone))
         // A slot ending at midnight belongs to the day before.
         assertEquals(Dates.startOfDay(day.plusDays(1), zone), Planning.fadeAt(Dates.startOfDay(day.plusDays(1), zone), true, zone))
+        // A meeting holding open tasks too (Wim, 2026-12-12).
+        assertFalse(Agenda.past(plain.copy(tasks = i.tasks), at("13:00"), zone))
         // A task never fades.
         assertFalse(Agenda.past(AgendaItem("task:x", "x", at("08:00"), at("09:00"), false, null, task = i.tasks[0]), at("13:00"), zone))
     }

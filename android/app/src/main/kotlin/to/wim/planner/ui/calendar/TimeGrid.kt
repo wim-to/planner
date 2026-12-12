@@ -148,10 +148,10 @@ data class CalendarModel(
     fun shownTasks(e: CalEvent): List<Task> = Planning.shownIn(state.membership.members[e.key].orEmpty(), Dates.dayOf(now, zone), zone)
 
     /**
-     * Whether [e] fades as over: once it has ended, a time slot holding open tasks only after its day
-     * (Wim, 2026-12-12; [Planning.fadeAt]). Windows: lib/planning.js blockPast.
+     * Whether [e] fades as over: once it has ended, a time slot or meeting holding open tasks only
+     * after its day (Wim, 2026-12-12; [Planning.fadeAt]). Windows: lib/planning.js blockPast.
      */
-    fun eventPast(e: CalEvent): Boolean = Planning.fadeAt(e.end, isSlot(e) && shownTasks(e).isNotEmpty(), zone) <= now
+    fun eventPast(e: CalEvent): Boolean = Planning.fadeAt(e.end, shownTasks(e).isNotEmpty(), zone) <= now
 
     /**
      * Whether tasks can be dragged into or out of [e]: a slot's list is in its description, so its
@@ -813,13 +813,13 @@ private fun allDayItems(day: LocalDate, model: CalendarModel): List<Pair<CalEven
         val p = Planning.planOf(t, zone) ?: return@mapNotNull null
         if (p.allDay && p.start < to && p.end > from) null to t else null
     }
-    // Open tasks planned before today come first on today (Wim, 2026-12-08), also from a slot or
-    // meeting, unless that slot or meeting is on today itself.
+    // Open tasks without a deadline planned before today come first on today (Wim, 2026-12-08 and
+    // 2026-12-12), also from a slot or meeting, unless that slot or meeting is on today itself.
     val here = model.data.events.filter { it.start < to && it.end > from }.mapTo(HashSet()) { it.key }
     val overdue = if (day != today || !loaded) emptyList() else {
         val input = ScheduleInput(model.data.calendars, model.data.events, model.data.tasks, model.data.entries)
-        Agenda.overdue(today, input, model.state.membership, model.viewSettings, zone)
-            .filter { (t, _) -> model.taskVisible(t) && model.state.membership.hostOf[t.id] !in here }.map { (t, _) -> null to t }
+        Agenda.overdue(today, input, zone)
+            .filter { t -> model.taskVisible(t) && model.state.membership.hostOf[t.id] !in here }.map { t -> null to t }
     }
     return overdue + events + tasks
 }
@@ -935,7 +935,7 @@ private fun DayColumn(
             val h = if (b.noEnd) SLOT_ROW else dp(bottom - top).coerceAtLeast(18.dp)
             val x = width * col / cols
             // Only events fade once they are over; an open task keeps its colour until it is ticked off
-            // (Wim, 2026-12-08), and a time slot holding open tasks until the end of its day (2026-12-12).
+            // (Wim, 2026-12-08), and a time slot or meeting holding open tasks until the end of its day (2026-12-12).
             val past = b.task == null && b.event != null && model.eventPast(b.event)
             // The block a dragged task is about to snap into: lit up in the project's colour.
             val snapTint = (drag.item as? DragItem.TaskItem)?.takeIf { hitHere?.snapKey == b.key }?.let { model.taskColor(it.task) }

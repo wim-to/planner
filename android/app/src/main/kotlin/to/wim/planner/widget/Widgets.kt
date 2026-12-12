@@ -556,13 +556,9 @@ private fun AgendaLine(a: AgendaItem, now: Long, settings: PlannerSettings) {
             if (a.task != null) TaskMark(a.color)
             if (a.overdue && a.task != null) {
                 // Planned before today and not done (Wim, 2026-12-08): its old day in the error
-                // colour where the time would be, no heading of its own; a slot's icon when it was in one.
+                // colour where the time would be, no heading of its own and no slot (Wim, 2026-12-12).
                 Text(Format.overdueSince(a.task), style = TextStyle(color = GlanceTheme.colors.error, fontSize = 13.sp, fontWeight = FontWeight.Medium), maxLines = 1)
                 Spacer(GlanceModifier.width(6.dp))
-                if (a.slotName != null) {
-                    Image(ImageProvider(R.drawable.ic_w_slot), null, GlanceModifier.size(13.dp), colorFilter = ColorFilter.tint(tint(a.color)))
-                    Spacer(GlanceModifier.width(4.dp))
-                }
             } else if (!a.allDay) {
                 Text(Format.range(a), style = TextStyle(color = muted, fontSize = 13.sp), maxLines = 1)
                 Spacer(GlanceModifier.width(6.dp))

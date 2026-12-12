@@ -224,7 +224,7 @@ private fun ScheduleItem(a: AgendaItem, model: CalendarModel, onOpenEvent: (CalE
         }
         if (a.overdue && a.task != null) {
             // Planned before today and not done (Wim, 2026-12-08): its old day and time in the error
-            // colour, and the time slot it was in.
+            // colour (no slot name: Wim, 2026-12-12).
             Row(Modifier.padding(start = 24.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     Format.overdueSince(a.task, withTime = true),
@@ -233,12 +233,6 @@ private fun ScheduleItem(a: AgendaItem, model: CalendarModel, onOpenEvent: (CalE
                     color = MaterialTheme.colorScheme.error,
                     maxLines = 1,
                 )
-                a.slotName?.let { name ->
-                    Text(" · ", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Icon(Icons.AutoMirrored.Outlined.ListAlt, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(14.dp))
-                    Spacer(Modifier.width(2.dp))
-                    Text(name, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
             }
         } else {
             Text(
