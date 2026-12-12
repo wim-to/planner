@@ -803,4 +803,6 @@
     <string name="event_details">Details</string>
     <string name="slot_progress">%1$d von %2$d Aufgaben erledigt</string>
     <string name="timer_runs">Läuft · %1$s</string>
+    <string name="task_description">Beschreibung</string>
+    <string name="task_read_more_notion">In Notion weiterlesen</string>
 </resources>

@@ -126,6 +126,9 @@ class NotionClient(
 
     suspend fun page(pageId: String): JsonObject = caller.obj("GET", "$base/pages/${dashless(pageId)}")
 
+    /** The first blocks of a page (its text), for the read-only description in the task form. */
+    suspend fun blocks(pageId: String): JsonObject = caller.obj("GET", "$base/blocks/${dashless(pageId)}/children?page_size=50")
+
     suspend fun updatePage(pageId: String, properties: JsonObject): JsonObject =
         caller.obj("PATCH", "$base/pages/${dashless(pageId)}", JsonObject(mapOf("properties" to properties)))
 

@@ -254,6 +254,8 @@ export default {
   'deadline.leftDays': 'Nog {n} dagen',
   'task.properties': 'Eigenschappen',
   'task.readOnly': 'Alleen lezen',
+  'task.description': 'Beschrijving',
+  'task.readMoreNotion': 'Verder lezen in Notion',
   'task.start': 'Begin',
   'task.end': 'Einde',
   'task.slot': 'Tijdslot',

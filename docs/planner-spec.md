@@ -865,6 +865,12 @@ running entries as stopped (Toggl stops them itself).
   database's first view; what Planner can't change (relations, and on PC the other read-only
   properties) carries a lock (PC: also a grey field). The heading of an item's date and time is
   never "Wanneer" (Wim: a date and time speak for themselves).
+- **Task description** (Wim, 2026-12-12, every platform): a Notion task's form shows its page
+  text read-only in a card **Beschrijving** with a lock, between Planning and Eigenschappen: the first
+  12 lines (headings, paragraphs, lists, to-dos, quotes, callouts, code; `GET
+  /blocks/{page}/children`, read when the form opens and kept nowhere), then **Verder lezen in
+  Notion** when the page holds more (more lines, images, tables, child pages, nested blocks). No
+  card when the page has no text. Rules: `lib/notionBlocks.js`, Android `NotionBlocks`.
 - **Event, slot and timer forms** (Wim, 2026-12-12, every platform; mockups task-dates/ images 6
   and 7): the task form's pattern. Under the title one state: an invitation's answer as a button
   in the look of the status button (Ja green, Nee red, Misschien yellow; choosing one asks and sends

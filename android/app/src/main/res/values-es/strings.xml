@@ -824,4 +824,6 @@
     <string name="event_details">Detalles</string>
     <string name="slot_progress">%1$d de %2$d tareas hechas</string>
     <string name="timer_runs">En marcha · %1$s</string>
+    <string name="task_description">Descripción</string>
+    <string name="task_read_more_notion">Seguir leyendo en Notion</string>
 </resources>

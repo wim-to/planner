@@ -1,7 +1,7 @@
 // The parts every item form shares (docs/design.md, "Item forms"): a card with a heading for each
 // group of fields, and the status button under the title. The phone has the same (TileGroup with a
 // SectionTitle, StatusButton in Common.kt).
-import { Circle12Filled, LockClosed16Regular } from "@fluentui/react-icons";
+import { Circle12Filled, LockClosed16Regular, Open16Regular } from "@fluentui/react-icons";
 import { Select } from "./Select.jsx";
 import { Field, useT } from "./ui.jsx";
 import { statusColor } from "../lib/statusColor.js";
@@ -86,5 +86,49 @@ export function ReadOnlyField({ label, children }) {
                 {children}
             </span>
         </Field>
+    );
+}
+
+/**
+ * A Notion task's page text, read-only (lib/notionBlocks.js): its first lines, then "Verder lezen in
+ * Notion" when the page holds more. `body`: `{ lines, more }`.
+ */
+export function PageBody({ body, onOpen }) {
+    const t = useT();
+    if (!body || (!body.lines.length && !body.more)) return null;
+    return (
+        <FormCard
+            title={
+                <>
+                    {t("task.description")}
+                    <LockClosed16Regular aria-label={t("task.readOnly")} className="muted" />
+                </>
+            }
+        >
+            <div className="page-body">
+                {body.lines.map((l, i) =>
+                    l.kind === "divider" ? (
+                        <hr key={i} />
+                    ) : (
+                        <p key={i} className={`pb-${l.kind}`}>
+                            {l.kind === "item" && "• "}
+                            {l.kind === "number" && `${l.n}. `}
+                            {l.kind === "todo" && (l.checked ? "☑ " : "☐ ")}
+                            {l.text}
+                        </p>
+                    ),
+                )}
+            </div>
+            {body.more && (
+                <button
+                    type="button"
+                    className="btn subtle"
+                    style={{ alignSelf: "flex-start" }}
+                    onClick={onOpen}
+                >
+                    <Open16Regular /> {t("task.readMoreNotion")}
+                </button>
+            )}
+        </FormCard>
     );
 }

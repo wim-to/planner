@@ -72,7 +72,7 @@ import {
     useT,
 } from "./ui.jsx";
 import { Select } from "./Select.jsx";
-import { FormCard, ReadOnlyField, StateButton, StatusButton } from "./FormParts.jsx";
+import { FormCard, PageBody, ReadOnlyField, StateButton, StatusButton } from "./FormParts.jsx";
 import { DeadlineChip } from "./DateChips.jsx";
 import { BlockMenu } from "./BlockMenu.jsx";
 import {
@@ -1401,6 +1401,23 @@ function TaskPanel({ taskKey, onClose }) {
                 keys.set(pageKey(r.id), task.acct || "0");
         useStore.getState().loadPageTitles(keys);
     }, [relProps, task]);
+    // A Notion task's page text, read-only (Wim, 2026-12-12), read once when the panel opens.
+    const [body, setBody] = useState(null);
+    const bodyKey = task && task.src === "notion" ? task.key : null;
+    useEffect(() => {
+        setBody(null);
+        if (!bodyKey) return undefined;
+        let live = true;
+        const found = useStore.getState().findTask(bodyKey);
+        if (found)
+            useStore
+                .getState()
+                .loadPageBody(found)
+                .then((b) => live && setBody(b));
+        return () => {
+            live = false;
+        };
+    }, [bodyKey]);
     // Unsaved changes: closing by hand asks "Wijzigingen weggooien?" first.
     const unsaved = useRef(false);
     unsaved.current = false;
@@ -1858,6 +1875,10 @@ function TaskPanel({ taskKey, onClose }) {
                         {t("task.people")}: {task.assignees.join(", ")}
                     </p>
                 )}
+                <PageBody
+                    body={body}
+                    onOpen={() => platform.openExternal(task.url)}
+                />
                 {/* Every other property in one card, in the order of the database's first view, the
                     ones Planner can't change with a lock (Wim, 2026-12-12). */}
                 {(propDefs.length > 0 ||

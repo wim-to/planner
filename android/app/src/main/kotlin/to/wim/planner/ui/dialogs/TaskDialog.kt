@@ -1,5 +1,6 @@
 package to.wim.planner.ui.dialogs
 
+import to.wim.planner.data.model.NotionBlocks
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.outlined.Lock
@@ -199,6 +200,10 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
         val own = Planning.planOf(task, zone)
         PlanDraft(if (own != null) PlanForm.of(own, zone, Planning.noEnd(task)) else PlanForm.of(savedSlot?.let { Plan(it.start, it.end, false) }, zone), savedSlot)
     }
+
+    // A Notion task's page text, read-only (Wim, 2026-12-12), read once when the screen opens.
+    var body by remember(task.id) { mutableStateOf<NotionBlocks.Body?>(null) }
+    LaunchedEffect(task.id) { if (task.kind == SourceKind.NOTION) body = vm.repo.notionBody(task) }
 
     LaunchedEffect(task.id, attempt) {
         // After a rotation the loaded choices are still here, and so is what was typed.
@@ -428,6 +433,7 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
             !loaded -> Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             failed -> LoadFailed(stringResource(R.string.task_load_failed), onRetry = { attempt++ }, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
             task.kind == SourceKind.NOTION -> schema?.let { sc ->
+                body?.let { b -> PageBody(b) { context.openWeb(task.url) } }
                 // Every other property in one card, in the order of the database's first view (the status
                 // is the button under the title, the deadline has its own card; Wim, 2026-12-12).
                 val order = sc.props.filter { it.name in values.keys && it.name != task.deadlineProp && it.name != sc.statusProp }
@@ -775,5 +781,47 @@ private fun TimeSection(task: Task, model: CalendarModel, onOpenEntry: (TimeEntr
             modifier = Modifier.heightIn(min = 56.dp).clickable(onClickLabel = stringResource(R.string.action_edit)) { onOpenEntry(e) },
         )
     }
+    }
+}
+
+/**
+ * A Notion task's page text, read-only (NotionBlocks): its first lines under "Beschrijving" with a
+ * lock, then "Verder lezen in Notion" when the page holds more. The same as the PC's PageBody.
+ */
+@Composable
+private fun PageBody(body: NotionBlocks.Body, onOpen: () -> Unit) {
+    if (body.lines.isEmpty() && !body.more) return
+    Row(Modifier.fillMaxWidth().padding(start = 32.dp, end = 32.dp, top = 24.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(R.string.task_description), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.width(6.dp))
+        Icon(Icons.Outlined.Lock, stringResource(R.string.task_read_only), Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    TileGroup {
+        if (body.lines.isNotEmpty()) FormRow(null) {
+            Column(Modifier.weight(1f).padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                body.lines.forEach { l ->
+                    when (l.kind) {
+                        NotionBlocks.Kind.Divider -> Spacer(Modifier.height(8.dp))
+                        else -> Text(
+                            when (l.kind) {
+                                NotionBlocks.Kind.Item -> "• " + l.text
+                                NotionBlocks.Kind.Number -> "${l.n}. " + l.text
+                                NotionBlocks.Kind.Todo -> (if (l.checked) "☑ " else "☐ ") + l.text
+                                else -> l.text
+                            },
+                            style = when (l.kind) {
+                                NotionBlocks.Kind.Heading -> MaterialTheme.typography.titleSmall
+                                NotionBlocks.Kind.Code -> MaterialTheme.typography.bodyMedium.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+                                else -> MaterialTheme.typography.bodyMedium
+                            },
+                            color = if (l.kind == NotionBlocks.Kind.Heading) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+        if (body.more) FormRow(Icons.AutoMirrored.Outlined.OpenInNew, onClick = onOpen) {
+            Text(stringResource(R.string.task_read_more_notion), Modifier.weight(1f).padding(vertical = 12.dp), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.primary)
+        }
     }
 }

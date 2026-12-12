@@ -2,6 +2,7 @@
 // a local cache so the app opens and works offline, and writes go to the service of record
 // (Notion, Google Calendar, Google Tasks, ClickUp) or to the synced Planner documents. A write that
 // gets no answer waits in the outbox (lib/outbox.js) and is sent once the connection is back.
+import { pageBody } from '../lib/notionBlocks.js';
 import { remindersBody } from '../lib/eventReminders.js';
 import { stopPanelThen } from '../lib/timerSwitch.js';
 import { backToToday } from '../lib/startView.js';
@@ -2507,6 +2508,18 @@ export const useStore = create((set, get) => {
         );
       }
       if (Object.keys(found).length) set((s) => ({ pageTitles: { ...s.pageTitles, ...found } }));
+    },
+    /**
+     * A Notion task's page text for the task form, read-only (lib/notionBlocks.js): `{ lines, more }`,
+     * or null when Notion can't give it (offline, no access).
+     */
+    async loadPageBody(task) {
+      try {
+        const data = await N(task.acct || '0').blocks(task.id);
+        return pageBody(data.results || [], data.has_more);
+      } catch {
+        return null;
+      }
     },
     /** A Notion account's people (not bots), once per 5 minutes; their names go into `notionPeople`. */
     async loadPeople(acct = '0') {

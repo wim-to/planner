@@ -254,6 +254,8 @@ export default {
   'deadline.leftDays': 'Quedan {n} días',
   'task.properties': 'Propiedades',
   'task.readOnly': 'Solo lectura',
+  'task.description': 'Descripción',
+  'task.readMoreNotion': 'Seguir leyendo en Notion',
   'task.start': 'Inicio',
   'task.end': 'Fin',
   'task.slot': 'Franja',

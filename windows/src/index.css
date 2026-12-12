@@ -2005,6 +2005,36 @@ body.dragging-task .block.takes-tasks.drop-target {
     color: var(--text-2);
     overflow-wrap: anywhere;
 }
+/* A Notion task's page text, read-only (PageBody). */
+.page-body {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    color: var(--text-2);
+    overflow-wrap: anywhere;
+}
+.page-body p {
+    margin: 0;
+    white-space: pre-wrap;
+}
+.page-body .pb-heading {
+    font-weight: 600;
+    color: var(--text);
+}
+.page-body .pb-quote {
+    border-left: 3px solid var(--border-strong);
+    padding-left: 8px;
+}
+.page-body .pb-code {
+    font-family: ui-monospace, Consolas, monospace;
+    font-size: 12px;
+}
+.page-body hr {
+    width: 100%;
+    border: 0;
+    border-top: 1px solid var(--border);
+    margin: 4px 0;
+}
 /* The project and the status button under an item's title. */
 .title-meta {
     gap: 8px;
