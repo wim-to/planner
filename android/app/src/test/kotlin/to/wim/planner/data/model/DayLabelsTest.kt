@@ -180,4 +180,18 @@ class DayLabelsTest {
         assertEquals("flag", items.first { it.label != null }.labelIcon)
         assertEquals(listOf("work|m"), Agenda.unlabelled(items).map { it.key })
     }
+
+    @Test
+    fun previewFollowsTheSwitches() {
+        val meeting = DayLabels.Sample("meeting", 10)
+        assertEquals(DayLabels.Preview(emptyList(), listOf("calendar"), listOf(meeting)), DayLabels.preview(false))
+        assertEquals(
+            DayLabels.Preview(listOf("calendar", "away", "location"), emptyList(), listOf(meeting)),
+            DayLabels.preview(true, away = true, location = true),
+        )
+        assertEquals(
+            DayLabels.Preview(emptyList(), listOf("calendar", "location"), listOf(meeting, DayLabels.Sample("away", 11))),
+            DayLabels.preview(false, away = false, location = false),
+        )
+    }
 }

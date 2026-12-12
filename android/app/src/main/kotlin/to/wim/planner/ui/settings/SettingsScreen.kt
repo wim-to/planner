@@ -154,6 +154,13 @@ import to.wim.planner.data.model.Project
 import to.wim.planner.data.model.SettingsCodec
 import to.wim.planner.data.repo.Notice
 import to.wim.planner.ui.Format
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import java.time.LocalDate
 import to.wim.planner.ui.components.ColorDot
 import to.wim.planner.ui.components.FullScreenDialog
 import to.wim.planner.ui.components.Place
@@ -710,6 +717,12 @@ private fun CalendarPage(vm: PlannerViewModel, settings: PlannerSettings, calend
     val color = hexColor(pref.color ?: cal.color)
     val update = { f: (CalendarPref) -> CalendarPref -> vm.updateSettings { s -> s.copy(cal = s.cal + (calId to f(s.cal[calId] ?: CalendarPref()))) } }
     val compact = DayLabels.compactOn(settings, calId)
+    val types = DayLabels.hasTypes(cal, seen)
+    CompactPreview(
+        DayLabels.preview(compact, if (types) pref.away else null, if (types) pref.location else null),
+        DayLabels.calIcon(settings, calId),
+        color,
+    )
     TileGroup {
         SettingRow(
             title = stringResource(R.string.color),
@@ -746,13 +759,7 @@ private fun CalendarPage(vm: PlannerViewModel, settings: PlannerSettings, calend
             }
         }
     }
-    Text(
-        stringResource(R.string.compact_timed),
-        Modifier.padding(start = 32.dp, end = 32.dp, top = 8.dp),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-    if (DayLabels.hasTypes(cal, seen)) {
+    if (types) {
         SectionTitle(stringResource(R.string.compact_types))
         TileGroup {
             SwitchRow(
@@ -768,14 +775,98 @@ private fun CalendarPage(vm: PlannerViewModel, settings: PlannerSettings, calend
                 leading = { Icon(Icons.Outlined.Home, null, tint = color) },
             )
         }
-        Text(
-            stringResource(R.string.compact_types_off),
-            Modifier.padding(start = 32.dp, end = 32.dp, top = 8.dp),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
     Spacer(Modifier.size(16.dp))
+}
+
+/**
+ * A sample day at the top of a calendar's page that follows its switches (Wim, 2026-12-12, instead
+ * of help text): what goes to an icon at the date, what stays in the all-day row and that events
+ * with a time stay in the grid. Windows: CompactPreview in Settings.jsx.
+ */
+@Composable
+private fun CompactPreview(preview: DayLabels.Preview, iconKey: String, color: Color) {
+    val today = LocalDate.now()
+    val names = mapOf(
+        "calendar" to stringResource(R.string.compact_sample_all_day),
+        "location" to stringResource(R.string.compact_sample_location),
+        "away" to stringResource(R.string.kind_away),
+        "meeting" to stringResource(R.string.compact_sample_meeting),
+    )
+    val title = stringResource(R.string.compact_preview)
+    val line = MaterialTheme.colorScheme.outlineVariant
+    val hours = listOf(9, 10, 11, 12)
+    val hourHeight = 32.dp
+    SectionTitle(title)
+    TileGroup {
+        Tile(padding = PaddingValues(12.dp)) {
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).border(1.dp, line, RoundedCornerShape(12.dp))
+                    .clearAndSetSemantics { contentDescription = title },
+            ) {
+                Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(Format.dayShort(today), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(today.dayOfMonth.toString(), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(end = 4.dp))
+                    preview.icons.forEach { k ->
+                        val icon = when (k) {
+                            "away" -> Icons.Outlined.FlightTakeoff
+                            "location" -> Icons.Outlined.Home
+                            else -> CompactIcons.of(iconKey)
+                        }
+                        Icon(icon, null, Modifier.size(16.dp), tint = color)
+                    }
+                }
+                Box(Modifier.fillMaxWidth().height(1.dp).background(line))
+                if (preview.allDay.isNotEmpty()) {
+                    Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        preview.allDay.forEach { k ->
+                            Text(
+                                names.getValue(k),
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).background(color.copy(alpha = 0.22f)).padding(horizontal = 8.dp, vertical = 2.dp),
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(line))
+                }
+                Box(Modifier.fillMaxWidth().height(hourHeight * (hours.size - 1) + 14.dp).padding(top = 6.dp)) {
+                    hours.forEachIndexed { i, h ->
+                        Text(
+                            Format.hourLabel(h),
+                            Modifier.width(44.dp).offset(y = hourHeight * i - 6.dp).padding(end = 6.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                        )
+                    }
+                    Box(Modifier.offset(x = 44.dp).width(1.dp).height(hourHeight * (hours.size - 1)).background(line))
+                    preview.timed.forEach { b ->
+                        val away = b.kind == "away"
+                        Text(
+                            names.getValue(b.kind) + " · " + Format.minuteLabel(b.hour * 60),
+                            Modifier.padding(start = 50.dp, end = 6.dp).offset(y = hourHeight * (b.hour - hours[0]) + 2.dp)
+                                .fillMaxWidth().height(hourHeight - 4.dp).clip(RoundedCornerShape(6.dp))
+                                .background(color.copy(alpha = if (away) 0.10f else 0.22f))
+                                .then(if (away) Modifier.drawBehind {
+                                    val gap = 8.dp.toPx()
+                                    var x = -size.height
+                                    while (x < size.width) {
+                                        drawLine(color.copy(alpha = 0.18f), Offset(x, size.height), Offset(x + size.height, 0f), strokeWidth = 3.dp.toPx())
+                                        x += gap
+                                    }
+                                } else Modifier)
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
+    }
 }
 
 /** Projects: in the order of the task list, each opening its editor, and a row to add one. */

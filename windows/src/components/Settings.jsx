@@ -28,7 +28,7 @@ import {
   Save20Regular,
 } from '@fluentui/react-icons';
 import { busyOnly, calendarsByAccount, moveItem, orderCalendars, withCalOrder } from '../lib/calendars.js';
-import { COMPACT_ICONS, calIcon, compactEntries, compactOn, entryRank, hasTypes, typeCalendars, typeOn, withCompact, withIcon, withOrder, withType } from '../lib/dayLabels.js';
+import { COMPACT_ICONS, calIcon, compactEntries, compactPreview, compactOn, entryRank, hasTypes, typeCalendars, typeOn, withCompact, withIcon, withOrder, withType } from '../lib/dayLabels.js';
 import { COMPACT_ICON, CompactIcon } from './compactIcons.jsx';
 import { useStore } from '../store/useStore.js';
 import { ROUNDING, VIEWS, acctOf, exportSettings, googleAcctOf, importSettings, sourceFields } from '../lib/settings.js';
@@ -580,7 +580,10 @@ function CalendarPage({ calId }) {
   const compact = compactOn(settings, calId);
   const icon = calIcon(settings, calId);
   const color = calColor(calId);
+  const types = hasTypes(cal, typeCalendars(events).has(calId));
   return (
+    <div className="cal-page">
+    <CompactPreview settings={settings} calId={calId} color={color} types={types} />
     <div className="stack">
       <h3 className="section-title">{t('settings.projectColor')}</h3>
       <ColorPicker inline calendar value={color} label={t('settings.calColor', { name: cal.name })} onChange={(c) => useStore.getState().setCalendarColor(calId, c)} />
@@ -599,18 +602,66 @@ function CalendarPage({ calId }) {
           </div>
         </>
       )}
-      <p className="small muted" style={{ margin: 0 }}>{t('settings.compactTimed')}</p>
-      {hasTypes(cal, typeCalendars(events).has(calId)) && (
+      {types && (
         <>
           <h3 className="section-title">{t('settings.compactTypes')}</h3>
           <div className="stack" style={{ gap: 0 }}>
             <Toggle label={t('kind.away')} checked={typeOn(settings, calId, 'away')} onChange={(v) => setPref((p) => withType(p, 'away', v))} />
             <Toggle label={t('kind.location')} checked={typeOn(settings, calId, 'location')} onChange={(v) => setPref((p) => withType(p, 'location', v))} />
           </div>
-          <p className="small muted" style={{ margin: 0 }}>{t('settings.compactTypesOff')}</p>
         </>
       )}
     </div>
+    </div>
+  );
+}
+
+/**
+ * A sample day that follows the switches of a calendar's page (Wim, 2026-12-12, instead of help
+ * text): what goes to an icon at the date, what stays in the all-day row and that events with a
+ * time stay in the grid. Beside the switches on a wide page, above them on a narrow one. Android:
+ * CompactPreview in SettingsScreen.kt.
+ */
+function CompactPreview({ settings, calId, color, types }) {
+  const t = useT();
+  const locale = useLocale();
+  const p = compactPreview({
+    compact: compactOn(settings, calId),
+    away: types ? typeOn(settings, calId, 'away') : null,
+    location: types ? typeOn(settings, calId, 'location') : null,
+  });
+  const today = new Date();
+  const at = (h) => fmtTime(new Date(today.getFullYear(), today.getMonth(), today.getDate(), h));
+  const name = { calendar: t('settings.previewAllDay'), location: t('settings.previewLocation'), away: t('kind.away'), meeting: t('settings.previewMeeting') };
+  const icon = (k) =>
+    k === 'away' ? <Airplane16Regular key={k} style={{ fontSize: 16, color, flex: 'none' }} aria-hidden="true" />
+      : k === 'location' ? <Home16Regular key={k} style={{ fontSize: 16, color, flex: 'none' }} aria-hidden="true" />
+        : <CompactIcon key={k} name={calIcon(settings, calId)} size={16} color={color} />;
+  const HOURS = [9, 10, 11, 12];
+  return (
+    <section className="cal-preview" aria-label={t('settings.preview')}>
+      <h3 className="section-title">{t('settings.preview')}</h3>
+      <div className="cal-preview-day" style={{ '--c': color }} aria-hidden="true">
+        <div className="cal-preview-head">
+          <span className="muted small">{today.toLocaleDateString(locale, { weekday: 'short' })}</span>
+          <span className="cal-preview-num">{today.getDate()}</span>
+          {p.icons.map(icon)}
+        </div>
+        {p.allDay.length > 0 && (
+          <div className="cal-preview-allday">
+            {p.allDay.map((k) => <span key={k} className="chip-ev">{name[k]}</span>)}
+          </div>
+        )}
+        <div className="cal-preview-grid">
+          {HOURS.map((h, i) => <span key={h} className="cal-preview-hour" style={{ top: i * 32 }}>{at(h)}</span>)}
+          {p.timed.map((b) => (
+            <span key={b.kind} className={b.kind === 'away' ? 'block away' : 'block'} style={{ top: (b.hour - HOURS[0]) * 32 + 2, height: 28 }}>
+              {name[b.kind]} · {at(b.hour)}
+            </span>
+          ))}
+        </div>
+      </div>
+    </section>
   );
 }
 

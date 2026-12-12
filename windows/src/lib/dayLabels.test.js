@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { iconSlots, iconsThatFit, calIcon, compactByDefault, compactEntries, compactOn, entryRank, hasTypes, iconsShown, isHolidays, labelGroups, labelKind, pastDay, typeOn, withCompact, withIcon, withOrder, withType, typeCalendars } from './dayLabels.js';
+import { compactPreview, iconSlots, iconsThatFit, calIcon, compactByDefault, compactEntries, compactOn, entryRank, hasTypes, iconsShown, isHolidays, labelGroups, labelKind, pastDay, typeOn, withCompact, withIcon, withOrder, withType, typeCalendars } from './dayLabels.js';
 import { dayBlocks, scheduleDays } from './planning.js';
 
 const HOL = 'nl.be#holiday@group.v.calendar.google.com';
@@ -174,4 +174,19 @@ test('iconSlots: the icons-only line never wraps, as on Android, and shows a dot
   // Not even one icon and the dot: still the first icon and the dot (the dot is never left out).
   assert.deepEqual(iconSlots(16, 3, 5), { shown: 1, rest: 2 });
   assert.deepEqual(iconsThatFit(10, 0), { fit: 0, dot: false });
+});
+
+test('compactPreview: the sample day follows the switches', () => {
+  assert.deepEqual(compactPreview({ compact: false }), { icons: [], allDay: ['calendar'], timed: [{ kind: 'meeting', hour: 10 }] });
+  assert.deepEqual(compactPreview({ compact: true, away: true, location: true }), {
+    icons: ['calendar', 'away', 'location'],
+    allDay: [],
+    timed: [{ kind: 'meeting', hour: 10 }],
+  });
+  assert.deepEqual(compactPreview({ compact: false, away: false, location: false }), {
+    icons: [],
+    allDay: ['calendar', 'location'],
+    timed: [{ kind: 'meeting', hour: 10 }, { kind: 'away', hour: 11 }],
+  });
+  assert.deepEqual(compactPreview({ compact: true, away: false, location: true }).timed, [{ kind: 'meeting', hour: 10 }, { kind: 'away', hour: 11 }]);
 });

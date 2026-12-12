@@ -3591,6 +3591,67 @@ fieldset > legend.section-title {
     text-overflow: ellipsis;
     white-space: nowrap;
 }
+
+/* A calendar's page: a sample day beside the switches, above them when narrow (Settings.jsx). */
+.cal-page {
+    container-type: inline-size;
+    display: grid;
+    gap: 16px;
+}
+@container (min-width: 520px) {
+    .cal-page {
+        grid-template-columns: 1fr 220px;
+        gap: 24px;
+        align-items: start;
+    }
+    .cal-page > .cal-preview {
+        order: 2;
+    }
+}
+.cal-preview-day {
+    border: 1px solid var(--border);
+    border-radius: var(--r-m);
+    overflow: hidden;
+    background: var(--surface);
+}
+.cal-preview-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--border);
+}
+.cal-preview-num {
+    font-size: 18px;
+    margin-right: 4px;
+}
+.cal-preview-allday {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding: 5px 8px;
+    border-bottom: 1px solid var(--border);
+}
+.cal-preview-grid {
+    position: relative;
+    height: 110px;
+    margin-left: 44px;
+    border-left: 1px solid var(--border);
+}
+.cal-preview-hour {
+    position: absolute;
+    left: -44px;
+    width: 38px;
+    text-align: right;
+    font-size: 11px;
+    color: var(--text-2);
+    transform: translateY(-1px);
+}
+.cal-preview-grid .block {
+    left: 4px;
+    right: 6px;
+}
+
 /* The deadline's label beside its date fields, on their baseline. */
 .chips.dl-beside {
     padding-bottom: 7px;
