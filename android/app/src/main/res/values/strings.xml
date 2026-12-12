@@ -708,11 +708,13 @@
     <string name="compact_section">Compact</string>
     <string name="settings_order">Order</string>
     <string name="compact_hint">All-day events show as an icon at the date</string>
-    <string name="compact_timed">Events with a time stay in the grid.</string>
+    <string name="compact_preview">Preview</string>
+    <string name="compact_sample_all_day">Team day</string>
+    <string name="compact_sample_meeting">Meeting</string>
+    <string name="compact_sample_location">Home</string>
     <string name="compact_order">The order decides which icons come first. When there isn’t enough room, the last ones are left out.</string>
     <string name="compact_icon">Icon</string>
     <string name="compact_types">Show event types compactly</string>
-    <string name="compact_types_off">Off: out of office becomes a striped block, working location an all-day event.</string>
     <string name="calendar_show">Show %1$s</string>
     <string name="icon_cake">Cake</string>
     <string name="icon_flag">Flag</string>

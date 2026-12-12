@@ -721,11 +721,13 @@
     <string name="compact_section">Compacto</string>
     <string name="settings_order">Orden</string>
     <string name="compact_hint">Los eventos de todo el día se muestran como icono junto a la fecha</string>
-    <string name="compact_timed">Los eventos con hora se quedan en la cuadrícula.</string>
+    <string name="compact_preview">Vista previa</string>
+    <string name="compact_sample_all_day">Día de equipo</string>
+    <string name="compact_sample_meeting">Reunión</string>
+    <string name="compact_sample_location">Casa</string>
     <string name="compact_order">El orden decide qué iconos van primero. Si no hay espacio suficiente, se omiten los últimos.</string>
     <string name="compact_icon">Icono</string>
     <string name="compact_types">Mostrar tipos de evento en compacto</string>
-    <string name="compact_types_off">Desactivado: la ausencia es un bloque rayado y el lugar de trabajo un evento de todo el día.</string>
     <string name="calendar_show">Mostrar %1$s</string>
     <string name="icon_cake">Tarta</string>
     <string name="icon_flag">Bandera</string>

@@ -2451,3 +2451,11 @@ heading and the disconnect question now say "Google Tasks (geavanceerd)" (and th
 every language: advanced, erweitert, avancé, avanzado, avanzato) instead of "Echte uren" / "real
 times". Only the text changed: the string keys, the server's `/gtasktimes/` addresses and the stored
 data stay as they were.
+
+## 2026-12-12 · A live preview instead of help text on a calendar's page
+
+Wim asked to remove the two help lines on a calendar's settings page ("Items met een uur blijven
+gewoon in het rooster" and "Uit: afwezig wordt een gestreept blok, …") and chose a live sample day
+(option A of the mockups) over a collapsible help block. The sample follows the switches at once,
+so it shows the consequence without words. It uses made-up items (Teamdag, Thuis, Overleg,
+Afwezig), not the user's events, so it looks the same for every calendar.

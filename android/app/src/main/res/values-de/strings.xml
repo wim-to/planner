@@ -707,11 +707,13 @@
     <string name="compact_section">Kompakt</string>
     <string name="settings_order">Reihenfolge</string>
     <string name="compact_hint">Ganztägige Termine stehen als Symbol beim Datum</string>
-    <string name="compact_timed">Termine mit Uhrzeit bleiben im Raster.</string>
+    <string name="compact_preview">Vorschau</string>
+    <string name="compact_sample_all_day">Teamtag</string>
+    <string name="compact_sample_meeting">Besprechung</string>
+    <string name="compact_sample_location">Zuhause</string>
     <string name="compact_order">Die Reihenfolge bestimmt, welche Symbole zuerst kommen. Ist nicht genug Platz, fallen die letzten weg.</string>
     <string name="compact_icon">Symbol</string>
     <string name="compact_types">Terminarten kompakt anzeigen</string>
-    <string name="compact_types_off">Aus: Abwesenheit wird ein gestreifter Block, der Arbeitsort ein ganztägiger Termin.</string>
     <string name="calendar_show">%1$s anzeigen</string>
     <string name="icon_cake">Torte</string>
     <string name="icon_flag">Flagge</string>

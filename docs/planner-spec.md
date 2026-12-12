@@ -1088,6 +1088,12 @@ running entries as stopped (Toggl stops them itself).
   googlemail.com), and any calendar with such an event among the loaded events (a colleague's), has
   "Afspraaktypes compact tonen" on its page: Afwezig and Werklocatie, each a switch, on by default.
   Off: out of office becomes a striped block, the working location an ordinary all-day item.
+  The page has no help text about this (Wim, 2026-12-12): its top shows a **Voorbeeld**, a sample
+  day of today that follows the switches at once (phone above the switches; PC and website beside
+  them when the panel is wide enough, else above): an all-day "Teamdag" goes from the all-day row to
+  the calendar's icon at the date, out of office from a striped block at 11:00 to a plane, the
+  working location "Thuis" from the all-day row to a house, and the meeting at 10:00 always stays
+  in the grid. Logic: `compactPreview` (lib/dayLabels.js) and `DayLabels.preview`.
   Focus time (always timed) stays a block. **Settings › Agenda's** lists every calendar under its
   own Google account (Wim, 2026-12-12), each row opening its page with its show switch after a
   divider: first the ordinary calendars in the user's order, then the compact ones in the Compact

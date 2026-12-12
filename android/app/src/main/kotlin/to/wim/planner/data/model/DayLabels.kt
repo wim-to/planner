@@ -187,4 +187,28 @@ object DayLabels {
     /** A calendar's settings with [icon]: kept only when it differs from the calendar's default. */
     fun withIcon(pref: CalendarPref, id: String, icon: String): CalendarPref =
         pref.copy(icon = icon.takeIf { it in ICONS && it != defaultIcon(id) })
+
+    /** One sample of [preview]: [kind] is "calendar", "away", "location" or "meeting". */
+    data class Sample(val kind: String, val hour: Int = 0)
+
+    /** The sample day of [preview]: icons at the date, all-day samples and timed blocks. */
+    data class Preview(val icons: List<String>, val allDay: List<String>, val timed: List<Sample>)
+
+    /**
+     * The sample day on a calendar's settings page (Wim, 2026-12-12: a live preview instead of
+     * help text). [away] and [location] are the types' switches, or null when the calendar has no
+     * such types. A meeting at 10:00 always stays in the grid; out of office at 11:00 is a striped
+     * block when not compact. Windows: compactPreview in lib/dayLabels.js.
+     */
+    fun preview(compact: Boolean, away: Boolean? = null, location: Boolean? = null): Preview {
+        val icons = mutableListOf<String>()
+        val allDay = mutableListOf<String>()
+        val timed = mutableListOf(Sample("meeting", 10))
+        (if (compact) icons else allDay).add("calendar")
+        if (away == true) icons.add("away")
+        if (away == false) timed.add(Sample("away", 11))
+        if (location == true) icons.add("location")
+        if (location == false) allDay.add("location")
+        return Preview(icons, allDay, timed)
+    }
 }

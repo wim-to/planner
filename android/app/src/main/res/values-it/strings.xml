@@ -721,11 +721,13 @@
     <string name="compact_section">Compatto</string>
     <string name="settings_order">Ordine</string>
     <string name="compact_hint">Gli eventi di tutto il giorno compaiono come icona alla data</string>
-    <string name="compact_timed">Gli eventi con un orario restano nella griglia.</string>
+    <string name="compact_preview">Anteprima</string>
+    <string name="compact_sample_all_day">Giornata di team</string>
+    <string name="compact_sample_meeting">Riunione</string>
+    <string name="compact_sample_location">Casa</string>
     <string name="compact_order">L’ordine decide quali icone vengono prima. Se non c’è abbastanza spazio, le ultime restano fuori.</string>
     <string name="compact_icon">Icona</string>
     <string name="compact_types">Mostra i tipi di evento in modo compatto</string>
-    <string name="compact_types_off">Disattivato: l’assenza diventa un blocco a righe, il luogo di lavoro un evento di tutto il giorno.</string>
     <string name="calendar_show">Mostra %1$s</string>
     <string name="icon_cake">Torta</string>
     <string name="icon_flag">Bandiera</string>

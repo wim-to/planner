@@ -215,3 +215,22 @@ export function withIcon(pref, id, icon) {
   const { icon: _old, ...rest } = pref || { on: true, color: null };
   return icon === defaultIcon(id) || !COMPACT_ICONS.includes(icon) ? rest : { ...rest, icon };
 }
+
+/**
+ * The sample day on a calendar's settings page (Wim, 2026-12-12: a live preview instead of help
+ * text). `compact` is "Compact tonen"; `away` and `location` are the types' switches, or null when
+ * the calendar has no such types. Returns which icons stand at the date, which samples sit in the
+ * all-day row and which timed blocks stay in the grid (a meeting at 10:00 always does; out of office
+ * at 11:00 is a striped block when not compact). Android: DayLabels.preview.
+ */
+export function compactPreview({ compact, away = null, location = null }) {
+  const icons = [];
+  const allDay = [];
+  const timed = [{ kind: 'meeting', hour: 10 }];
+  (compact ? icons : allDay).push('calendar');
+  if (away === true) icons.push('away');
+  if (away === false) timed.push({ kind: 'away', hour: 11 });
+  if (location === true) icons.push('location');
+  if (location === false) allDay.push('location');
+  return { icons, allDay, timed };
+}

@@ -721,11 +721,13 @@
     <string name="compact_section">Compact</string>
     <string name="settings_order">Ordre</string>
     <string name="compact_hint">Les événements d’une journée s’affichent en icône à la date</string>
-    <string name="compact_timed">Les événements avec une heure restent dans la grille.</string>
+    <string name="compact_preview">Aperçu</string>
+    <string name="compact_sample_all_day">Journée d’équipe</string>
+    <string name="compact_sample_meeting">Réunion</string>
+    <string name="compact_sample_location">Domicile</string>
     <string name="compact_order">L’ordre décide quelles icônes viennent en premier. S’il n’y a pas assez de place, les dernières sont omises.</string>
     <string name="compact_icon">Icône</string>
     <string name="compact_types">Afficher les types d’événement en compact</string>
-    <string name="compact_types_off">Désactivé : l’absence devient un bloc rayé, le lieu de travail un événement d’une journée.</string>
     <string name="calendar_show">Afficher %1$s</string>
     <string name="icon_cake">Gâteau</string>
     <string name="icon_flag">Drapeau</string>
