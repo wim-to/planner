@@ -545,7 +545,9 @@ private fun DayHeading(d: LocalDate, today: LocalDate, top: Boolean, labels: Lis
 private fun AgendaLine(a: AgendaItem, now: Long, settings: PlannerSettings) {
     val ctx = LocalContext.current
     val target = targetOf(a)
-    val faded = if (a.end <= now && !a.allDay) GlanceTheme.colors.onSurfaceVariant else GlanceTheme.colors.onSurface
+    // Only an event that is over fades: an open task stays as it is, and a time slot holding open
+    // tasks until the end of its day (Wim, 2026-12-12; Agenda.past).
+    val faded = if (!a.allDay && Agenda.past(a, now, zone)) GlanceTheme.colors.onSurfaceVariant else GlanceTheme.colors.onSurface
     val title = a.title.ifBlank { ctx.getString(R.string.no_title) }
     val muted = GlanceTheme.colors.onSurfaceVariant
     when (WidgetLine.of(a)) {
@@ -554,13 +556,9 @@ private fun AgendaLine(a: AgendaItem, now: Long, settings: PlannerSettings) {
             if (a.task != null) TaskMark(a.color)
             if (a.overdue && a.task != null) {
                 // Planned before today and not done (Wim, 2026-12-08): its old day in the error
-                // colour where the time would be, no heading of its own; a slot's icon when it was in one.
+                // colour where the time would be, no heading of its own and no slot (Wim, 2026-12-12).
                 Text(Format.overdueSince(a.task), style = TextStyle(color = GlanceTheme.colors.error, fontSize = 13.sp, fontWeight = FontWeight.Medium), maxLines = 1)
                 Spacer(GlanceModifier.width(6.dp))
-                if (a.slotName != null) {
-                    Image(ImageProvider(R.drawable.ic_w_slot), null, GlanceModifier.size(13.dp), colorFilter = ColorFilter.tint(tint(a.color)))
-                    Spacer(GlanceModifier.width(4.dp))
-                }
             } else if (!a.allDay) {
                 Text(Format.range(a), style = TextStyle(color = muted, fontSize = 13.sp), maxLines = 1)
                 Spacer(GlanceModifier.width(6.dp))

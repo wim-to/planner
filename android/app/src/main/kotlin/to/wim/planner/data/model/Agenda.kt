@@ -18,10 +18,9 @@ data class AgendaItem(
     val slot: Boolean = false,
     /**
      * A task planned before today and not done, shown on today (Wim, 2026-12-08): its old day shows
-     * in the error colour where the time would be. [slotName]: the time slot it was in, if known.
+     * in the error colour where the time would be.
      */
     val overdue: Boolean = false,
-    val slotName: String? = null,
     /** On the day line instead of in the list ([DayLabels]): an all-day event of a compact calendar, a whole day away or a working location. */
     val label: DayLabels.Kind? = null,
     /**
@@ -46,22 +45,19 @@ object Agenda {
     fun visible(e: CalEvent, s: PlannerSettings) = (s.cal[e.calendarId]?.on != false || Slots.isSlot(e, s)) && !e.declined
 
     /**
-     * The tasks [Planning.plannedPast] brings to [today], oldest planning first, each with the name of
-     * the time slot it was in (from the loaded events; null when it was loose or the slot isn't loaded).
+     * The tasks [Planning.carriesOver] brings to [today], oldest planning first, loose: without the
+     * time slot they were in (Wim, 2026-12-12: its name isn't needed).
      */
-    fun overdue(today: LocalDate, input: ScheduleInput, membership: Membership, settings: PlannerSettings, zone: ZoneId): List<Pair<Task, String?>> =
-        input.tasks.filter { Planning.plannedPast(it, today, zone) }
+    fun overdue(today: LocalDate, input: ScheduleInput, zone: ZoneId): List<Task> =
+        input.tasks.filter { Planning.carriesOver(it, today, zone) }
             .sortedWith(compareBy({ Planning.planOf(it, zone)?.start ?: 0L }, { it.title.lowercase() }))
-            .map { t ->
-                val host = membership.hostOf[t.id]?.let { k -> input.events.firstOrNull { it.key == k } }?.takeIf { Slots.isSlot(it, settings) }
-                t to host?.let { e -> settings.project(Slots.parse(e.description, e.title, settings).projectId)?.name ?: e.title }
-            }
 
     /**
-     * Events and loose tasks on [day], all-day first, then by start. With [today], a loose task whose
-     * planning ended before today leaves its old day, and every open task planned before today (loose,
-     * in a time slot or with a meeting) shows on today first, among the all-day items, as an item with
-     * `overdue` (Wim, 2026-12-08). A task in a slot or meeting also stays in it on its old day.
+     * Events and loose tasks on [day], all-day first, then by start. With [today], an open task whose
+     * planning ended before today leaves its old day, also its time slot or meeting there (Wim,
+     * 2026-12-12), and one without a deadline ([Planning.carriesOver]) shows on today first, loose,
+     * among the all-day items, as an item with `overdue` (Wim, 2026-12-08). One with a deadline shows
+     * only in Taken.
      */
     fun day(
         day: LocalDate,
@@ -79,7 +75,7 @@ object Agenda {
             val project = if (slot) settings.project(Slots.parse(e.description, e.title, settings).projectId) else null
             val color = project?.color ?: EventStyle.color(e, settings.project(e.projectId)?.color, calColor(e))
             AgendaItem(
-                e.key, e.title, e.start, e.end, e.allDay, color, event = e, tasks = membership.members[e.key].orEmpty(), slot = slot,
+                e.key, e.title, e.start, e.end, e.allDay, color, event = e, tasks = Planning.shownIn(membership.members[e.key].orEmpty(), today, zone), slot = slot,
                 label = if (slot) null else DayLabels.kind(e, from, to, settings),
                 labelIcon = DayLabels.calIcon(settings, e.calendarId),
                 labelColor = if (e.eventType == StatusEvents.AWAY || e.eventType == StatusEvents.WORK_LOCATION) calColor(e) ?: color else color,
@@ -92,9 +88,9 @@ object Agenda {
             AgendaItem("task:${t.id}", t.title, p.start, end, p.allDay, settings.project(t.projectId)?.color, task = t)
         }
         val hereKeys = events.mapTo(HashSet()) { it.key }
-        val overdue = if (today == null || day != today) emptyList() else overdue(today, input, membership, settings, zone)
-            .filter { (t, _) -> membership.hostOf[t.id] !in hereKeys }
-            .map { (t, slot) -> AgendaItem("task:${t.id}", t.title, from, to, true, settings.project(t.projectId)?.color, task = t, overdue = true, slotName = slot) }
+        val overdue = if (today == null || day != today) emptyList() else overdue(today, input, zone)
+            .filter { t -> membership.hostOf[t.id] !in hereKeys }
+            .map { t -> AgendaItem("task:${t.id}", t.title, from, to, true, settings.project(t.projectId)?.color, task = t, overdue = true) }
         return overdue + (events + tasks).sortedWith(compareBy({ !it.allDay }, { it.start }, { it.title.lowercase() }))
     }
 
@@ -118,7 +114,7 @@ object Agenda {
             // The events stay whole when today is shown: an overdue task's slot may lie before these days.
             events = if (shownToday != null) input.events else input.events.filter { it.start < to && it.end > from },
             tasks = input.tasks.filter { t ->
-                Planning.planOf(t, zone)?.let { it.start < to && it.end > from } == true || (shownToday != null && Planning.plannedPast(t, shownToday, zone))
+                Planning.planOf(t, zone)?.let { it.start < to && it.end > from } == true || (shownToday != null && Planning.carriesOver(t, shownToday, zone))
             },
         )
         return days.associateWith { day(it, near, membership, settings, zone, today) }
@@ -162,6 +158,13 @@ object Agenda {
      */
     fun stillShown(a: AgendaItem, now: Long): Boolean =
         a.allDay || a.end > now || a.task?.done == false || a.tasks.any { !it.done }
+
+    /**
+     * Whether [a] fades as over at [now]: an event once it has ended; a time slot or meeting that holds
+     * open tasks only after the day it ends on (Wim, 2026-12-12). An open task never fades.
+     */
+    fun past(a: AgendaItem, now: Long, zone: ZoneId): Boolean =
+        a.task == null && a.event != null && Planning.fadeAt(a.event.end, a.tasks.any { !it.done }, zone) <= now
 
     /** What is coming up, day by day, for the "Planning" widget: the next [days] days from [now],
      *  only days with something on them, and today without what has already ended. */
