@@ -650,8 +650,8 @@
     <string name="source_dates_planning_only">De datum is de planning: deze taken staan alleen in de kalender, niet in Taken of de zijbalk.</string>
     <!-- Google Tasks times (data/model/GtaskTimes.kt) -->
     <string name="gtt_title">Google Tasks (geavanceerd)</string>
-    <string name="gtt_on">Echte uren verbonden</string>
-    <string name="gtt_row_on">Echte uren van Google Tasks</string>
+    <string name="gtt_on">Google Tasks (geavanceerd) verbonden</string>
+    <string name="gtt_row_on">Google Tasks (geavanceerd)</string>
     <string name="gtt_intro">Google Tasks geeft Planner alleen de dag van een taak. Hiermee leest en schrijft Planner ook het uur, via de Planner-server en een onofficiële Google-toegang. Herhalende taken krijgen hun uur van Google; dat wijzig je in Google Tasks.</string>
     <string name="gtt_warning">Dit gebruikt een onofficiële toegang van de Google Tasks-app. Google kan ze altijd stoppen. De Planner-server bewaart daarvoor versleuteld een sleutel die toegang geeft tot je hele Google-account. Verbreken wist die sleutel.</string>
     <string name="gtt_step1">Open deze pagina in je browser, meld je aan met dit Google-account en klik op “Ik ga akkoord”. De pagina blijft daarna soms laden, dat is normaal.</string>
@@ -661,7 +661,7 @@
     <string name="gtt_token_hint">Begint met oauth2_4/</string>
     <string name="gtt_summary">%1$s, %2$s, %3$s.</string>
     <string name="gtt_connected">Verbonden: %1$s, %2$s.</string>
-    <string name="gtt_disconnect_title">Echte uren van Google Tasks verbreken?</string>
+    <string name="gtt_disconnect_title">Google Tasks (geavanceerd) verbreken?</string>
     <string name="gtt_disconnect_body">De Planner-server wist de sleutel. Taken hebben dan alleen hun dag.</string>
     <string name="gtt_err_refused">Google weigert deze aanmelding. Haal een nieuwe oauth_token op en probeer opnieuw.</string>
     <string name="gtt_err_other_account">Deze oauth_token hoort bij een ander Google-account. Meld je in stap 1 aan met dit account.</string>

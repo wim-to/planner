@@ -2454,3 +2454,11 @@ tested). The PC keeps day and time as separate fields of one draft, so it never 
 same change, at Wim's request: the deadline's label sits at the end of the date row instead of in a
 row of its own (and only when late, today or tomorrow), and the status button comes before the
 project on both apps.
+
+## 2026-12-12: "Echte uren" renamed to "Google Tasks (geavanceerd)"
+
+Wim asked to call the option by its settings name everywhere. The account row, the connected
+heading and the disconnect question now say "Google Tasks (geavanceerd)" (and the same title in
+every language: advanced, erweitert, avancé, avanzado, avanzato) instead of "Echte uren" / "real
+times". Only the text changed: the string keys, the server's `/gtasktimes/` addresses and the stored
+data stay as they were.

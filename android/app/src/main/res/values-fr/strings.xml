@@ -659,8 +659,8 @@
     <string name="source_dates_planning_only">La date est la planification : ces tâches n’apparaissent que dans le calendrier, pas dans Tâches ni dans la barre latérale.</string>
     <!-- Google Tasks times (data/model/GtaskTimes.kt) -->
     <string name="gtt_title">Google Tasks (avancé)</string>
-    <string name="gtt_on">Heures réelles connectées</string>
-    <string name="gtt_row_on">Heures réelles de Google Tasks</string>
+    <string name="gtt_on">Google Tasks (avancé) connecté</string>
+    <string name="gtt_row_on">Google Tasks (avancé)</string>
     <string name="gtt_intro">Google Tasks ne donne à Planner que le jour d’une tâche. Avec ceci, Planner lit et écrit aussi l’heure, via le serveur Planner et un accès Google non officiel. Les tâches récurrentes reçoivent leur heure de Google ; modifiez-la dans Google Tasks.</string>
     <string name="gtt_warning">Ceci utilise un accès non officiel de l’app Google Tasks. Google peut l’arrêter à tout moment. Pour cela, le serveur Planner garde, chiffrée, une clé qui donne accès à tout votre compte Google. Déconnecter efface cette clé.</string>
     <string name="gtt_step1">Ouvrez cette page dans votre navigateur, connectez-vous avec ce compte Google et cliquez sur « J’accepte ». La page continue parfois à charger ensuite, c’est normal.</string>
@@ -670,7 +670,7 @@
     <string name="gtt_token_hint">Commence par oauth2_4/</string>
     <string name="gtt_summary">%1$s, %2$s, %3$s.</string>
     <string name="gtt_connected">Connecté : %1$s, %2$s.</string>
-    <string name="gtt_disconnect_title">Déconnecter les heures réelles de Google Tasks ?</string>
+    <string name="gtt_disconnect_title">Déconnecter Google Tasks (avancé) ?</string>
     <string name="gtt_disconnect_body">Le serveur Planner efface la clé. Les tâches n’ont alors que leur jour.</string>
     <string name="gtt_err_refused">Google refuse cette connexion. Récupérez un nouvel oauth_token et réessayez.</string>
     <string name="gtt_err_other_account">Cet oauth_token appartient à un autre compte Google. Connectez-vous avec ce compte à l’étape 1.</string>
