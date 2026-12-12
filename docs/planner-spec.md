@@ -855,10 +855,12 @@ running entries as stopped (Toggl stops them itself).
   lists at once (back when the call fails), and its plan and meeting link leave the `planning`
   document; "Taak verwijderd" confirms it.
 - **Task form cards** (Wim, 2026-12-12, every platform; mockups in the project files task-dates/):
-  under the title the project and, beside it, the **status** as a menu button (a neutral button
-  whose dot or circle has the status's colour: Notion's option colour, ClickUp's status colour; never
-  a coloured fill). Then the deadline and the planning each in their own card under a heading:
-  **Deadline** (its coloured label, then the day and its time) and **Planning** (the day with start
+  under the title first the **status** as a menu button (a neutral button whose dot or circle has
+  the status's colour: Notion's option colour, ClickUp's status colour; never a coloured fill), then
+  the project and its service icon (Wim, 2026-12-12: status before project). Then the deadline and
+  the planning each in their own card under a heading: **Deadline** (the day and its time, with the
+  coloured label at the end of that same row, only when late, today or tomorrow: a later deadline's
+  label would repeat the date; Wim, 2026-12-12) and **Planning** (the day with start
   and end, Tijdslot, Afspraak); the rows inside are called "Dag" (en Day, de Tag, fr Jour, es Día,
   it Giorno). No help text about what happens after the planned day. A card with nothing to show or
   change is left out. Every other property goes in one card **Eigenschappen**, in the order of the
@@ -1444,7 +1446,7 @@ running entries as stopped (Toggl stops them itself).
   Wear OS), with the project as its title, the task and "Gestart om 10:15" under it and a Stop button
   (2026-12-10); a tap opens the timer screen. Stop asks "Timer stoppen?" first, on the timer screen,
   from the tile and from the notification, so a touch by accident doesn't stop it (Wim, 2026-12-09). Then the phone checks the timer's fields with Notion itself (they may have been filled in on another device, and a timer message from the PC or website carries no extra fields) and only answers "Rond af op je telefoon" when a required field is really empty (2026-12-11). The phone's reminders show on the watch as the watch app's own notifications: a tap opens
-  the appointment or task in the watch app (Wim, 2026-12-07); swiping one away clears it on both. Ticking off asks for confirmation, as everywhere (Wim, 2026-12-06). The watch only shows
+  the appointment or task in the watch app (Wim, 2026-12-07); swiping one away clears it on both. They also come while the phone is out of reach (Wim, 2026-12-12): the phone hands the watch the coming four days' reminders with their text, the watch sets its own alarm for each and shows it at its time; when the phone's copy comes too, only the first shows (a snooze from the phone 15 minutes later shows again). The phone keeps its notification of a reminder the watch has its own alarm for off the watch, so it doesn't arrive a second time when they meet again. With notifications off on the watch it sets no alarms and the phone's own come through as before. Ticking off asks for confirmation, as everywhere (Wim, 2026-12-06). The watch only shows
   what Planner on the phone sends and asks the phone to make changes; it has no sign-in and no
   network of its own. Dark only, Planner's blue, Material 3 Expressive for Wear OS (round screens).
   An invitation's page on the watch has Ja / Nee / Misschien (your answer chosen); a tap asks

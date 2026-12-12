@@ -169,4 +169,19 @@ class NewKindsTest {
         assertEquals(null, NewKinds.deadlineMinute("2026-12-05", zone))
         assertEquals(null, NewKinds.deadlineMinute(null, zone))
     }
+
+    @Test
+    fun `a picked deadline keeps the new day and its time together`() {
+        val zone = java.time.ZoneId.of("Europe/Brussels")
+        // Was 11 Dec 12:00; picked 15 Dec 09:30: both the day and the time change.
+        val picked = PlanFields(java.time.LocalDate.of(2026, 12, 15), 9 * 60 + 30, null)
+        val value = NewKinds.pickedDeadline(picked, withTime = true, zone = zone)
+        assertEquals("2026-12-15", Dates.localDay(value, zone).toString())
+        assertEquals(9 * 60 + 30, NewKinds.deadlineMinute(value, zone))
+        // Without a time: just the day.
+        assertEquals("2026-12-15", NewKinds.pickedDeadline(picked.copy(start = null), withTime = true, zone = zone))
+        assertEquals("2026-12-15", NewKinds.pickedDeadline(picked, withTime = false, zone = zone))
+        // Cleared: no deadline.
+        assertEquals(null, NewKinds.pickedDeadline(PlanFields(null, null, null), withTime = true, zone = zone))
+    }
 }

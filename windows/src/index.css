@@ -3650,4 +3650,8 @@ fieldset > legend.section-title {
 .cal-preview-grid .block {
     left: 4px;
     right: 6px;
+
+/* The deadline's label beside its date fields, on their baseline. */
+.chips.dl-beside {
+    padding-bottom: 7px;
 }

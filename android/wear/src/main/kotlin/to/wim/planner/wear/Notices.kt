@@ -10,8 +10,11 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.google.android.gms.wearable.Wearable
+import androidx.core.content.edit
+import to.wim.planner.watch.ReminderRules
 import to.wim.planner.watch.WatchCodec
 import to.wim.planner.watch.WatchNotice
+import to.wim.planner.watch.WatchReminder
 
 /**
  * The phone's reminders as the watch's own notifications (Wim, 2026-12-07): a tap opens the
@@ -19,7 +22,8 @@ import to.wim.planner.watch.WatchNotice
  * this watch declares [WatchCodec.WATCH_CAPABILITY] ([advertise]: notifications allowed here) and
  * then keeps its own copy off the watch, so each reminder shows once; without it Android copies the
  * phone's notification as before. Swiping it away here also clears it on the phone (the same
- * dismissal id).
+ * dismissal id). The watch also has its own alarm for each coming reminder ([WatchAlarms]), so they
+ * come while the phone is out of reach; whichever comes first shows, the other is left out.
  */
 object Notices {
     private const val CH_EVENTS = "events"
@@ -44,10 +48,45 @@ object Notices {
         }
     }
 
-    /** Shows [n]; false when notifications are not allowed here (the phone's own copy is then needed). */
-    fun show(context: Context, n: WatchNotice): Boolean {
+    private const val SHOWN = "planner_notices_shown"
+    private const val SHOWN_KEEP_MS = 3 * 24 * 60 * 60_000L
+
+    /** When the reminder [id] last showed here (from the phone or the watch's own alarm); null: not lately. */
+    private fun shownAt(context: Context, id: String): Long? =
+        context.getSharedPreferences(SHOWN, Context.MODE_PRIVATE).getLong(id, 0).takeIf { it > 0 }
+
+    private fun markShown(context: Context, id: String, now: Long) {
+        val prefs = context.getSharedPreferences(SHOWN, Context.MODE_PRIVATE)
+        prefs.edit {
+            prefs.all.forEach { (key, value) -> if (value !is Long || now - value > SHOWN_KEEP_MS) remove(key) }
+            putLong(id, now)
+        }
+    }
+
+    /**
+     * The phone sent [n]: show it, unless the watch's own alarm just did. False when notifications
+     * are not allowed here (the phone's own copy is then needed).
+     */
+    fun show(context: Context, n: WatchNotice, now: Long = System.currentTimeMillis()): Boolean {
         val app = context.applicationContext
         if (!canShow(app)) return false
+        synchronized(this) {
+            if (!ReminderRules.showFromPhone(now, shownAt(app, n.id))) return true
+            return post(app, n).also { if (it) markShown(app, n.id, now) }
+        }
+    }
+
+    /** The watch's own alarm for [r] went off: show it, unless the phone's copy already came. */
+    fun showOwn(context: Context, r: WatchReminder, now: Long = System.currentTimeMillis()) {
+        val app = context.applicationContext
+        if (!canShow(app)) return
+        synchronized(this) {
+            if (!ReminderRules.showOwn(r.at, now, shownAt(app, r.notice.id))) return
+            if (post(app, r.notice)) markShown(app, r.notice.id, now)
+        }
+    }
+
+    private fun post(app: Context, n: WatchNotice): Boolean {
         val manager = NotificationManagerCompat.from(app)
         // Channel names in the phone app's language, as the rest of the watch.
         val words = PhoneLook.context(app, WatchStore.current(app))
