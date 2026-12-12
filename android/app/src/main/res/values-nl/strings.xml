@@ -702,7 +702,6 @@
     <string name="claude_step1">Voeg in je assistent een aangepaste connector toe. In Claude: Instellingen › Connectoren › Aangepaste connector toevoegen.</string>
     <string name="claude_step2">Plak het adres en laat de andere velden leeg.</string>
     <string name="claude_step3">Kies Verbinden en meld je aan met het Google-account dat je in Planner gebruikt.</string>
-    <string name="claude_open">Claude openen</string>
     <!-- The day line: "Compact tonen" in Settings › Calendars (Wim, 2026-12-09). -->
     <string name="settings_compact">Compact tonen</string>
     <string name="compact_section">Compact</string>

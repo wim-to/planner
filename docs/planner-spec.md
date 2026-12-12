@@ -85,7 +85,7 @@ document is `{ updatedAt, plans: {…}, meetings: { "<notion|clickup>:<taskId>":
 don't know it ignore it, and a link without it sorts after the numbered ones. Device-only state (window size, current view and date, dock
 height, panel widths, the Google sign-in) is NOT in the synced document. Settings also offers
 "Exporteren"/"Importeren" (JSON) as a backup, and an "AI assistants" page (Claude, ChatGPT or any MCP client; Wim, 2026-12-08) with the MCP server's address
-(copy button), the three steps to add it in Claude and a button to Claude's connector settings
+(copy button), and the three steps to add it in Claude (no button to Claude itself; Wim, 2026-12-12)
 (docs/mcp.md; Windows/web `lib/claude.js`, Android `ClaudeConnector`).
 
 ```

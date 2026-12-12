@@ -702,7 +702,6 @@
     <string name="claude_step1">Füge in deinem Assistenten einen benutzerdefinierten Konnektor hinzu. In Claude: Einstellungen › Konnektoren › Benutzerdefinierten Konnektor hinzufügen.</string>
     <string name="claude_step2">Füge die Adresse ein und lass die anderen Felder leer.</string>
     <string name="claude_step3">Wähle Verbinden und melde dich mit dem Google-Konto an, das du in Planner verwendest.</string>
-    <string name="claude_open">Claude öffnen</string>
     <!-- The day line: "Compact tonen" in Settings › Calendars (Wim, 2026-12-09). -->
     <string name="settings_compact">Kompakt anzeigen</string>
     <string name="compact_section">Kompakt</string>

@@ -732,7 +732,6 @@ export default {
   'claude.step1': 'Füge in deinem Assistenten einen benutzerdefinierten Konnektor hinzu. In Claude: Einstellungen › Konnektoren › Benutzerdefinierten Konnektor hinzufügen.',
   'claude.step2': 'Füge die Adresse ein und lass die anderen Felder leer.',
   'claude.step3': 'Wähle Verbinden und melde dich mit dem Google-Konto an, das du in Planner verwendest.',
-  'claude.open': 'Claude öffnen',
 
   'onboarding.progress': 'Schritt {n} von {total}',
   'onboarding.skip': 'Einrichtung überspringen',

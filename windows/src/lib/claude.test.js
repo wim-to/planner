@@ -1,10 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CLAUDE_CONNECTORS_URL, MCP_URL, copyText } from './claude.js';
+import { MCP_URL, copyText } from './claude.js';
 
-test('the MCP address is the Planner server and the connector page is on claude.ai', () => {
+test('the MCP address is the Planner server', () => {
   assert.equal(MCP_URL, 'https://planner.wim.to/mcp');
-  assert.match(CLAUDE_CONNECTORS_URL, /^https:\/\/claude\.ai\//);
 });
 
 function fakeDoc(copies) {

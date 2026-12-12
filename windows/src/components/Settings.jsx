@@ -45,7 +45,7 @@ import { ExtraInput } from './ExtraFields.jsx';
 import { dateProps } from '../lib/notion.js';
 import { TOGGL_SCOPES } from '../lib/toggl.js';
 import { isScopeError } from '../lib/google.js';
-import { CLAUDE_CONNECTORS_URL, MCP_URL, copyText } from '../lib/claude.js';
+import { MCP_URL, copyText } from '../lib/claude.js';
 import { EMBEDDED_SETUP, accountTimes, errorKey } from '../lib/gtasktimes.js';
 import { Select } from './Select.jsx';
 import { ColorPicker, TimeInput, Field, IconButton, Nested, PanelActions, PanelForm, PlaceIcon, Segmented, SidePanel, fmtDate, fmtTime, useLocale, useMedia, useT } from './ui.jsx';
@@ -2266,7 +2266,6 @@ function WindowsStart() {
 /** Planner in Claude: the MCP server's address and how to add it to Claude (docs/mcp.md). */
 function ClaudeConnector() {
   const t = useT();
-  const platform = useStore((s) => s.platform);
   const copy = async () => {
     let ok;
     try {
@@ -2293,11 +2292,6 @@ function ClaudeConnector() {
         <li>{t('claude.step2')}</li>
         <li>{t('claude.step3')}</li>
       </ol>
-      <div>
-        <button type="button" className="btn small" onClick={() => platform.openExternal(CLAUDE_CONNECTORS_URL)}>
-          <Open16Regular /> {t('claude.open')}
-        </button>
-      </div>
     </Section>
   );
 }

@@ -703,7 +703,6 @@
     <string name="claude_step1">In your assistant, add a custom connector. In Claude: Settings › Connectors › Add custom connector.</string>
     <string name="claude_step2">Paste the address and leave the other fields empty.</string>
     <string name="claude_step3">Choose Connect and sign in with the Google account you use in Planner.</string>
-    <string name="claude_open">Open Claude</string>
     <!-- The day line: "Compact tonen" in Settings › Calendars (Wim, 2026-12-09). -->
     <string name="settings_compact">Show compactly</string>
     <string name="compact_section">Compact</string>

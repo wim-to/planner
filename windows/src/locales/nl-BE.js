@@ -732,7 +732,6 @@ export default {
   'claude.step1': 'Voeg in je assistent een aangepaste connector toe. In Claude: Instellingen › Connectoren › Aangepaste connector toevoegen.',
   'claude.step2': 'Plak het adres en laat de andere velden leeg.',
   'claude.step3': 'Kies Verbinden en meld je aan met het Google-account dat je in Planner gebruikt.',
-  'claude.open': 'Claude openen',
 
   'onboarding.progress': 'Stap {n} van {total}',
   'onboarding.skip': 'Instellen overslaan',

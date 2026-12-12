@@ -732,7 +732,6 @@ export default {
   'claude.step1': 'En tu asistente, añade un conector personalizado. En Claude: Ajustes › Conectores › Añadir conector personalizado.',
   'claude.step2': 'Pega la dirección y deja vacíos los demás campos.',
   'claude.step3': 'Elige Conectar e inicia sesión con la cuenta de Google que usas en Planner.',
-  'claude.open': 'Abrir Claude',
 
   'onboarding.progress': 'Paso {n} de {total}',
   'onboarding.skip': 'Omitir la configuración',
