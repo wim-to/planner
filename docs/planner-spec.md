@@ -865,6 +865,29 @@ running entries as stopped (Toggl stops them itself).
   database's first view; what Planner can't change (relations, and on PC the other read-only
   properties) carries a lock (PC: also a grey field). The heading of an item's date and time is
   never "Wanneer" (Wim: a date and time speak for themselves).
+- **Task description** (Wim, 2026-12-12, every platform): a Notion task's form shows its page
+  text read-only in a card **Beschrijving** with a lock, between Planning and Eigenschappen: the first
+  12 lines (headings, paragraphs, lists, to-dos, quotes, callouts, code; `GET
+  /blocks/{page}/children`, read when the form opens and kept nowhere), then **Verder lezen in
+  Notion** when the page holds more (more lines, images, tables, child pages, nested blocks). No
+  card when the page has no text. Rules: `lib/notionBlocks.js`, Android `NotionBlocks`.
+- **ClickUp details** (Wim, 2026-12-12, every platform; mockup task-dates/ image 8): a ClickUp
+  task's form reads `GET task/{id}` with `include_markdown_description` and `include_subtasks` when
+  it opens (kept nowhere) and shows, all read-only: its **priority** beside the status (a bars icon,
+  never a flag, which belongs to the deadline; Dringend, Hoog, Normaal, Laag) and its **tags** under
+  it; the **start date** and **time estimate** in the Planning card; the **description** (markdown as
+  plain lines, like a Notion page's text) with **Verder lezen in ClickUp**; each **checklist** in a
+  card with "2 van 4"; **subtasks** and **attachments** in cards, each opening in ClickUp or the
+  browser. Cards with a lock in their heading; nothing shown for what the task doesn't have. Rules:
+  `lib/clickupDetails.js`, Android `ClickUpDetails`.
+- **Event, slot and timer forms** (Wim, 2026-12-12, every platform; mockups task-dates/ images 6
+  and 7): the task form's pattern. Under the title one state: an invitation's answer as a button
+  in the look of the status button (Ja green, Nee red, Misschien yellow; choosing one asks and sends
+  as before), a slot's progress "1 van 3 taken klaar", a running timer's "Loopt · 0:42:10" beside its
+  project, where a running timer's main button is Stoppen (it saves itself as it is edited). The
+  date and time come first, without a heading; then the cards **Agenda** (calendar, busy/free,
+  project and colour) and **Details** (call, guests, place, reminders, description); the tasks of a
+  slot or meeting show their deadline label.
 - **Deadline labels** (Wim, 2026-12-12, every platform; `lib/deadlineLabel.js`, Android
   `DeadlineLabel`): wherever a task's deadline shows as a label (Taken's rows, the task form), it is
   coloured by the time left, in three steps only: **late** (error colours, a filled flag, "4 dagen

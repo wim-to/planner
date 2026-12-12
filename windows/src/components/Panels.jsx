@@ -24,6 +24,7 @@ import { canRemind, defaultMinutes, ownMinutes, room, sameMinutes } from "../lib
 import { placeUrl } from "../lib/maps.js";
 import {
     addMinutes,
+    clock,
     hm,
     isDateOnly,
     parseAny,
@@ -71,7 +72,15 @@ import {
     useT,
 } from "./ui.jsx";
 import { Select } from "./Select.jsx";
-import { FormCard, ReadOnlyField, StatusButton } from "./FormParts.jsx";
+import {
+    ClickUpExtras,
+    FormCard,
+    PageBody,
+    PriorityChip,
+    ReadOnlyField,
+    StateButton,
+    StatusButton,
+} from "./FormParts.jsx";
 import { DeadlineChip } from "./DateChips.jsx";
 import { BlockMenu } from "./BlockMenu.jsx";
 import {
@@ -392,12 +401,18 @@ function LinkedTasks({ items, onOpen, onReorder, onRemove }) {
                                 {it.title || t("slot.unknownTask")}
                             </span>
                         </span>
-                        {project && (
-                            <span className="muted small row" style={{ flex: "none", gap: 6 }}>
-                                <span className="sq" style={{ "--c": project.color }} aria-hidden="true" />
-                                {project.name}
-                            </span>
-                        )}
+                        <span className="row" style={{ flex: "none", gap: 6 }}>
+                            {/* Its deadline label, as in Taken (Wim, 2026-12-12). */}
+                            {it.task && it.task.deadline && (
+                                <DeadlineChip value={it.task.deadline} done={!!it.done} />
+                            )}
+                            {project && (
+                                <span className="muted small row" style={{ gap: 6 }}>
+                                    <span className="sq" style={{ "--c": project.color }} aria-hidden="true" />
+                                    {project.name}
+                                </span>
+                            )}
+                        </span>
                     </button>
                     <IconButton
                         label={t("slot.up")}
@@ -914,6 +929,35 @@ function EventPanel({ calId, id, onClose }) {
                     />
                 </Field>
             )}
+            {/* Under the title one state (Wim, 2026-12-12): your answer to an invitation, or a
+                slot's progress. */}
+            {amAttendee && (
+                <div className="row title-meta">
+                    <StateButton
+                        label={t("event.going")}
+                        value={ev.selfResponse}
+                        options={rsvpOptions.map(([k, l]) => [
+                            k,
+                            l,
+                            { accepted: "green", declined: "red", tentative: "yellow" }[k],
+                        ])}
+                        onChange={(v) =>
+                            v !== ev.selfResponse &&
+                            answer(v, rsvpOptions.find(([k]) => k === v)[1])
+                        }
+                    />
+                </div>
+            )}
+            {isSlot && items.length > 0 && (
+                <p className="muted small" style={{ margin: 0 }}>
+                    {t("slot.progress", {
+                        done: items.filter((x) => x.done).length,
+                        n: items.length,
+                    })}
+                </p>
+            )}
+            {/* The date and time first, in a card without a heading (never "Wanneer"). */}
+            <FormCard>
             {canEdit ? (
                 <TimeFields
                     value={form}
@@ -933,6 +977,9 @@ function EventPanel({ calId, id, onClose }) {
                         : `${ev.start.toLocaleDateString(locale, { weekday: "long", day: "numeric", month: "long" })}, ${fmtTime(ev.start)} – ${fmtTime(ev.end)}`}
                 </p>
             )}
+            </FormCard>
+            {(canEdit || (!isSlot && status !== "location")) && (
+                <FormCard title={t("event.calendar")}>
             {canEdit && status && (
                 <StatusFields
                     type={ev.eventType}
@@ -977,6 +1024,17 @@ function EventPanel({ calId, id, onClose }) {
                     calendarColor={calColor(form.calId)}
                 />
             )}
+                </FormCard>
+            )}
+            {!isSlot &&
+                (ev.joinLink ||
+                    editGuests ||
+                    ev.hasGuests ||
+                    canEdit ||
+                    ev.location ||
+                    remindable ||
+                    ev.description) && (
+                    <FormCard title={t("event.details")}>
             {ev.joinLink && (
                 <button
                     type="button"
@@ -986,28 +1044,6 @@ function EventPanel({ calId, id, onClose }) {
                 >
                     <Video16Regular /> {t("event.join")}
                 </button>
-            )}
-            {amAttendee && (
-                <div className="field">
-                    <span className="field-label row">
-                            <span className="field-icon" aria-hidden="true">
-                                {FIELD_ICON.rsvp}
-                            </span>
-                            {t("event.going")}
-                        </span>
-                    <Segmented
-                        label={t("event.going")}
-                        value={ev.selfResponse}
-                        options={rsvpOptions}
-                        onChange={(v) =>
-                            v !== ev.selfResponse &&
-                            answer(
-                                v,
-                                rsvpOptions.find(([k]) => k === v)[1],
-                            )
-                        }
-                    />
-                </div>
             )}
             {editGuests ? (
                 <GuestEditor
@@ -1065,6 +1101,17 @@ function EventPanel({ calId, id, onClose }) {
                 <Field icon={FIELD_ICON.description} label={t("event.description")}>
                     <LinkTextArea value={ev.description} label={t("event.description")} readOnly />
                 </Field>
+            )}
+                    </FormCard>
+                )}
+            {isSlot && remindable && (
+                <ReminderField
+                    value={form.reminders}
+                    defaults={defaultMinutes(cal)}
+                    allDay={form.allDay}
+                    max={room(ev.reminders)}
+                    onChange={(reminders) => edit({ reminders })}
+                />
             )}
             {isSlot && (
                 <LinkedSection
@@ -1362,6 +1409,36 @@ function TaskPanel({ taskKey, onClose }) {
                 keys.set(pageKey(r.id), task.acct || "0");
         useStore.getState().loadPageTitles(keys);
     }, [relProps, task]);
+    // A Notion task's page text and a ClickUp task's details, read-only (Wim, 2026-12-12), read once
+    // when the panel opens.
+    const [body, setBody] = useState(null);
+    const [cu, setCu] = useState(null);
+    const bodyKey =
+        task && (task.src === "notion" || task.src === "clickup") ? task.key : null;
+    useEffect(() => {
+        setBody(null);
+        setCu(null);
+        if (!bodyKey) return undefined;
+        let live = true;
+        const found = useStore.getState().findTask(bodyKey);
+        if (found && found.src === "notion")
+            useStore
+                .getState()
+                .loadPageBody(found)
+                .then((b) => live && setBody(b));
+        else if (found)
+            useStore
+                .getState()
+                .loadClickUpDetails(found)
+                .then((d) => {
+                    if (!live) return;
+                    setCu(d);
+                    setBody(d && d.body);
+                });
+        return () => {
+            live = false;
+        };
+    }, [bodyKey]);
     // Unsaved changes: closing by hand asks "Wijzigingen weggooien?" first.
     const unsaved = useRef(false);
     unsaved.current = false;
@@ -1715,7 +1792,17 @@ function TaskPanel({ taskKey, onClose }) {
                             onChange={(v) => edit({ status: v })}
                         />
                     )}
+                    <PriorityChip value={task.src === "clickup" ? task.priority : null} />
                 </div>
+                {task.src === "clickup" && task.tags && task.tags.length > 0 && (
+                    <div className="chips" aria-label={t("facet.tags")}>
+                        {task.tags.map((x) => (
+                            <span key={x} className="chip-label tag">
+                                {x}
+                            </span>
+                        ))}
+                    </div>
+                )}
                 {/* Deadline and planning each in their own card (Wim, 2026-12-12); the deadline's label
                     is coloured by the time left (lib/deadlineLabel.js). */}
                 {hasDeadline && (
@@ -1803,6 +1890,20 @@ function TaskPanel({ taskKey, onClose }) {
                             }
                             />
                         )}
+                        {cu && (cu.start || cu.estimateMin) && (
+                            <div className="grid2">
+                                {cu.start && (
+                                    <ReadOnlyField label={t("task.startDate")}>
+                                        {`${fmtDate(parseAny(cu.start), locale)}${isDateOnly(cu.start) ? "" : `, ${fmtTime(parseAny(cu.start))}`}`}
+                                    </ReadOnlyField>
+                                )}
+                                {cu.estimateMin && (
+                                    <ReadOnlyField label={t("task.estimate")}>
+                                        {dur(cu.estimateMin)}
+                                    </ReadOnlyField>
+                                )}
+                            </div>
+                        )}
                     </FormCard>
                 )}
                 {gtasks && !gOnly && (
@@ -1819,6 +1920,12 @@ function TaskPanel({ taskKey, onClose }) {
                         {t("task.people")}: {task.assignees.join(", ")}
                     </p>
                 )}
+                <PageBody
+                    body={body}
+                    onOpen={() => platform.openExternal(task.url)}
+                    moreLabel={task.src === "clickup" ? t("task.readMoreClickUp") : null}
+                />
+                <ClickUpExtras details={cu} onOpen={(url) => platform.openExternal(url)} />
                 {/* Every other property in one card, in the order of the database's first view, the
                     ones Planner can't change with a lock (Wim, 2026-12-12). */}
                 {(propDefs.length > 0 ||
@@ -2133,6 +2240,22 @@ function TogglPanel({ id, onClose }) {
     );
 }
 
+/** "Loopt · 0:42:10": a running timer's state under its title, ticking with the app's clock. */
+function RunningState({ start }) {
+    const t = useT();
+    const [, tick] = useState(0);
+    useEffect(() => {
+        const id = setInterval(() => tick((n) => n + 1), 1000);
+        return () => clearInterval(id);
+    }, []);
+    return (
+        <span className="chip-label plan" role="timer">
+            <Play16Filled aria-hidden="true" />
+            {t("timer.runs", { time: clock(Math.max(0, Date.now() - new Date(start))) })}
+        </span>
+    );
+}
+
 function TimePanel({ id, onClose }) {
     const t = useT();
     // An entry of the loaded weeks, of "Recent" or of the Tijd tab's period.
@@ -2417,8 +2540,12 @@ function TimePanel({ id, onClose }) {
                     }
                 }}
             />
-            {/* Where the entry is kept and its project, as in a Toggl entry's panel. */}
-            <ProjectLine project={project} place="notion" />
+            {/* Where the entry is kept and its project, as in a Toggl entry's panel; a running timer
+                says so beside it, with its time (Wim, 2026-12-12). */}
+            <div className="row title-meta">
+                <ProjectLine project={project} place="notion" />
+                {running && <RunningState start={form.start} />}
+            </div>
             {project && project.time.opdracht && (
                 <Field icon={FIELD_ICON.opdracht} label={t("time.opdracht")}>
                     <Select
@@ -2433,6 +2560,7 @@ function TimePanel({ id, onClose }) {
                 </Field>
             )}
             <EntryTasks entry={entry} project={project} />
+            <FormCard>
             <TimeFields
                 value={form}
                 onChange={(v) => change({ start: v.start, end: v.end })}
@@ -2451,6 +2579,7 @@ function TimePanel({ id, onClose }) {
                     </Field>
                 }
             />
+            </FormCard>
             <ExtraFields
                 info={info}
                 values={form.extra}

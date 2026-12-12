@@ -241,6 +241,8 @@ export function createNotion(request, { now = Date.now, cache = viewCache } = {}
       return out;
     },
     page: (id) => n({ path: `pages/${id}` }),
+    /** The first blocks of a page (its text), for the read-only description in the task form. */
+    blocks: (id) => n({ path: `blocks/${id}/children`, query: { page_size: 50 } }),
     update: (id, properties) => n({ method: 'PATCH', path: `pages/${id}`, body: { properties } }),
     archive: (id) => n({ method: 'PATCH', path: `pages/${id}`, body: { archived: true } }),
     create: (dbId, properties, children = null) => n({ method: 'POST', path: 'pages', body: { parent: { database_id: dbId }, properties, ...(children && children.length ? { children } : {}) } }),

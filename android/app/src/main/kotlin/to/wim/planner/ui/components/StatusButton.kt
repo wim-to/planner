@@ -41,10 +41,9 @@ data class StatusChoice(val name: String, val color: String?)
  * clash with a deadline's colour. The same as the PC's StatusButton (components/FormParts.jsx).
  */
 @Composable
-fun StatusButton(value: String?, options: List<StatusChoice>, onChoose: (String) -> Unit) {
+fun StatusButton(value: String?, options: List<StatusChoice>, label: String = stringResource(R.string.field_status), onChoose: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
     val none = stringResource(R.string.none)
-    val label = stringResource(R.string.field_status)
     val scheme = MaterialTheme.colorScheme
     fun dot(c: String?) = StatusColor.of(c)?.let { argb(it) } ?: scheme.onSurfaceVariant
     val current = options.firstOrNull { it.name == value }

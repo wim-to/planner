@@ -2005,6 +2005,36 @@ body.dragging-task .block.takes-tasks.drop-target {
     color: var(--text-2);
     overflow-wrap: anywhere;
 }
+/* A Notion task's page text, read-only (PageBody). */
+.page-body {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    color: var(--text-2);
+    overflow-wrap: anywhere;
+}
+.page-body p {
+    margin: 0;
+    white-space: pre-wrap;
+}
+.page-body .pb-heading {
+    font-weight: 600;
+    color: var(--text);
+}
+.page-body .pb-quote {
+    border-left: 3px solid var(--border-strong);
+    padding-left: 8px;
+}
+.page-body .pb-code {
+    font-family: ui-monospace, Consolas, monospace;
+    font-size: 12px;
+}
+.page-body hr {
+    width: 100%;
+    border: 0;
+    border-top: 1px solid var(--border);
+    margin: 4px 0;
+}
 /* The project and the status button under an item's title. */
 .title-meta {
     gap: 8px;
@@ -3509,4 +3539,55 @@ fieldset > legend.section-title {
 .list-row.done .done-icon {
     flex: none;
     color: var(--accent, currentColor);
+}
+
+/* A ClickUp task's priority (bars icon tinted by level) and tags, and its read-only checklists,
+   subtasks and attachments in the task form (Wim, 2026-12-12). */
+.chip-label.prio,
+.chip-label.tag {
+    background: var(--surface-3);
+    color: var(--text-2);
+}
+.prio-urgent svg {
+    color: var(--danger);
+}
+.prio-high svg {
+    color: var(--soon-text);
+}
+.prio-normal svg {
+    color: var(--accent-text);
+}
+.prio-low svg {
+    color: var(--text-2);
+}
+.cu-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+.cu-list li {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 28px;
+}
+.cu-list li.done > span,
+.cu-list li.done .cu-link span {
+    text-decoration: line-through;
+    opacity: 0.7;
+}
+.cu-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    text-align: left;
+    max-width: 100%;
+}
+.cu-link span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }

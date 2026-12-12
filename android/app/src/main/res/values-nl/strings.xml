@@ -800,4 +800,21 @@
     <string name="task_day">Dag</string>
     <string name="task_planning">Planning</string>
     <string name="task_read_only">Alleen lezen</string>
+    <string name="event_details">Details</string>
+    <string name="slot_progress">%1$d van %2$d taken klaar</string>
+    <string name="timer_runs">Loopt · %1$s</string>
+    <string name="task_description">Beschrijving</string>
+    <string name="task_read_more_notion">Verder lezen in Notion</string>
+    <string name="task_read_more_clickup">Verder lezen in ClickUp</string>
+    <string name="task_checklist">Checklist</string>
+    <string name="task_check_progress">%1$d van %2$d</string>
+    <string name="task_subtasks">Subtaken</string>
+    <string name="task_attachments">Bijlagen</string>
+    <string name="task_start_date">Startdatum</string>
+    <string name="task_estimate">Geschatte tijd</string>
+    <string name="task_priority">Prioriteit</string>
+    <string name="priority_urgent">Dringend</string>
+    <string name="priority_high">Hoog</string>
+    <string name="priority_normal">Normaal</string>
+    <string name="priority_low">Laag</string>
 </resources>

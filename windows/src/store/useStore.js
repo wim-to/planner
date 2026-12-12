@@ -2,6 +2,7 @@
 // a local cache so the app opens and works offline, and writes go to the service of record
 // (Notion, Google Calendar, Google Tasks, ClickUp) or to the synced Planner documents. A write that
 // gets no answer waits in the outbox (lib/outbox.js) and is sent once the connection is back.
+import { pageBody } from '../lib/notionBlocks.js';
 import { remindersBody } from '../lib/eventReminders.js';
 import { stopPanelThen } from '../lib/timerSwitch.js';
 import { backToToday } from '../lib/startView.js';
@@ -17,6 +18,7 @@ import { linkedMap, missingLinked, normalizeFilter, notionFacets, pageKey } from
 import { usersMap } from '../lib/people.js';
 import { normalizeDates, normalizeScope } from '../lib/taskRange.js';
 import { createClickUp, dueToClickUp, taskFromClickUp } from '../lib/clickup.js';
+import { clickUpDetails } from '../lib/clickupDetails.js';
 import { createSyncDoc, emptyPlanning } from '../lib/syncDoc.js';
 import { accountConnected, acctOf, defaultSettings, defaultView, googleAcctOf, newProject, normalizeSettings, sourceAccount, sourceConnected, sourceFields } from '../lib/settings.js';
 import { addDays, addMinutes, dayStart, hm, isDateOnly, loadWindow, offsetISO, parseAny, parseYMD, rangeInside, viewRange, ymd } from '../lib/dates.js';
@@ -2507,6 +2509,30 @@ export const useStore = create((set, get) => {
         );
       }
       if (Object.keys(found).length) set((s) => ({ pageTitles: { ...s.pageTitles, ...found } }));
+    },
+    /**
+     * A Notion task's page text for the task form, read-only (lib/notionBlocks.js): `{ lines, more }`,
+     * or null when Notion can't give it (offline, no access).
+     */
+    async loadPageBody(task) {
+      try {
+        const data = await N(task.acct || '0').blocks(task.id);
+        return pageBody(data.results || [], data.has_more);
+      } catch {
+        return null;
+      }
+    },
+    /**
+     * A ClickUp task's details for the task form, read-only (lib/clickupDetails.js), or null when
+     * ClickUp can't give them (offline, no access).
+     */
+    async loadClickUpDetails(task) {
+      try {
+        const { user } = await get().ensureClickUp(task.acct || '0');
+        return clickUpDetails(await CU(task.acct).details(task.id), user.timezone);
+      } catch {
+        return null;
+      }
     },
     /** A Notion account's people (not bots), once per 5 minutes; their names go into `notionPeople`. */
     async loadPeople(acct = '0') {

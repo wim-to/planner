@@ -2424,3 +2424,22 @@ more icon fits, and it keeps numbers away from icons as chosen on 2026-12-09. Wh
 doesn't fit after the icons, the last icon makes room for it, so the phone month shows one icon and
 the dot. Mockups in the project files (compact-overflow/); Wim chose this over a badge on the last
 icon.
+
+## 2026-12-12: Events, slots and timers follow the task form
+
+Wim approved the same pattern for the other items (project files task-dates/, images 6 and 7):
+one state under the title (an invitation's answer as a button instead of three chips lower down,
+a slot's progress, a running timer's time), the date and time first without a heading (never
+"Wanneer"), then cards with headings. A running timer's main button on the phone is now Stoppen,
+as it already was on the PC: the entry saves itself while it runs, so Opslaan did nothing there.
+
+## 2026-12-12: ClickUp details in the task form, read-only
+
+Wim approved image 8 of the task-dates mockups. A ClickUp task's form now reads the task once with
+its markdown description and subtasks (`GET task/{id}`, the same ClickUp API already allowed) and
+shows its priority, tags, start date, time estimate, description, checklists, subtasks and
+attachments, all read-only for now. The priority uses a bars icon so it can't be confused with the
+deadline's flag, and only its icon is tinted, like the status. The description goes through the
+same line model as a Notion page's text, so both look the same. Nothing is stored: the details are
+read each time the form opens. Same logic on both apps (`lib/clickupDetails.js`, Android
+`ClickUpDetails`).
