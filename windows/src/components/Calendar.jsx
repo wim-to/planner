@@ -529,10 +529,15 @@ export function DayLine({ labels, onOpenDay, past = false, max = Infinity, class
         const measure = () => {
             const names = el.querySelector(".dl-names");
             const iconsOnly = !!names && getComputedStyle(names).display === "none";
-            const gap = parseFloat(getComputedStyle(el).columnGap) || 0;
-            const next = iconsOnly ? { width: el.clientWidth, gap } : null;
+            const style = getComputedStyle(el);
+            const gap = parseFloat(style.columnGap) || 0;
+            const icon = parseFloat(style.getPropertyValue("--dl-icon")) || 14;
+            const next = iconsOnly ? { width: el.clientWidth, gap, icon } : null;
             setRoom((r) =>
-                (r && next && r.width === next.width && r.gap === next.gap) || (!r && !next) ? r : next,
+                (r && next && r.width === next.width && r.gap === next.gap && r.icon === next.icon) ||
+                (!r && !next)
+                    ? r
+                    : next,
             );
         };
         measure();
@@ -545,7 +550,7 @@ export function DayLine({ labels, onOpenDay, past = false, max = Infinity, class
         openPanel({ type: "event", calId: ev.calId, id: ev.id });
     const groups = labelGroups(labels, entryRank(settings));
     const { shown, rest } = room
-        ? iconSlots(room.width, groups.length, max, { icon: 14, gap: room.gap })
+        ? iconSlots(room.width, groups.length, max, { icon: room.icon, gap: room.gap })
         : iconsShown(groups.length, max);
     return (
         <div ref={lineRef} className={`day-line ${past ? "past" : ""} ${className}`}>

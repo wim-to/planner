@@ -1122,7 +1122,9 @@ running entries as stopped (Toggl stops them itself).
   has a fixed number of slots: PC week 5, PC month 4, watch 4, phone week and widgets 3, phone month
   2; with more entries a small dot follows the icons (Wim, 2026-12-12, instead of "+n", so hidden
   icons are never invisible). A column too narrow for its slots shows what fits with the dot: the
-  last icon makes room for it (the phone month then shows one icon and the dot). An icon opens its
+  last icon makes room for it. The phone month (and any narrow month cell on the website) draws its
+  icons as small as the date's digits (12 dp, 2 dp apart; Wim, 2026-12-12), so two icons and the
+  dot fit. An icon opens its
   event, or the day when it stands for several; the dot opens the day and reads "+n more" to a
   screen reader. The month leaves out the working
   location (it is on almost every day). Widgets: icons only, on the title line before the "+", and

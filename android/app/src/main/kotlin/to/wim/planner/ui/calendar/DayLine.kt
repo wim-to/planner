@@ -71,6 +71,7 @@ fun DayLine(
     iconsOnly: Boolean,
     rank: (String) -> Int,
     max: Int = 3,
+    small: Boolean = false,
     center: Boolean = true,
     past: Boolean = false,
     onOpenEvent: (CalEvent) -> Unit,
@@ -87,7 +88,7 @@ fun DayLine(
         // events do (Wim, 2026-12-10). Windows: .day-line.past.
         val tint = pastIcon(g.items[0].color, past)
         // Every icon exactly the same size (Wim, 2026-12-09): never squeezed by a narrow column.
-        val icon = @Composable { Icon(labelIcon(g.items[0]), null, Modifier.requiredSize(ICON), tint = tint) }
+        val icon = @Composable { Icon(labelIcon(g.items[0]), null, Modifier.requiredSize(if (small) SMALL_ICON else ICON), tint = tint) }
         if (iconsOnly) {
             // One icon for the entry, without a count (Wim, 2026-12-09): it opens its event, or the
             // day when it holds several.
@@ -120,8 +121,10 @@ fun DayLine(
         // One line, never wrapped (Wim, 2026-12-09: a wrapped line pushed the month's day numbers
         // down): at most [max] icons, a dot when some don't fit, and always at least one icon.
         BoxWithConstraints(modifier.clipToBounds()) {
-            val (fit, rest) = iconSlots(maxWidth, groups.size, max)
-            val h = if (center) Arrangement.spacedBy(GAP, Alignment.CenterHorizontally) else Arrangement.spacedBy(GAP)
+            val size = if (small) SMALL_ICON else ICON
+            val gap = if (small) SMALL_GAP else GAP
+            val (fit, rest) = iconSlots(maxWidth, groups.size, max, size, gap)
+            val h = if (center) Arrangement.spacedBy(gap, Alignment.CenterHorizontally) else Arrangement.spacedBy(gap)
             Row(Modifier.fillMaxWidth().heightIn(min = 20.dp), horizontalArrangement = h, verticalAlignment = Alignment.CenterVertically) {
                 groups.take(fit).forEach { g -> group(g, Modifier) }
                 if (rest > 0) {
@@ -155,6 +158,13 @@ internal const val PAST_ICON = 0.5f
 private val ICON = 14.dp
 private val GAP = 4.dp
 
+/**
+ * A phone's month cell (about 33 dp beside the date): icons as small as the date's digits and closer
+ * together, so two icons and the dot fit (Wim, 2026-12-12). Windows: .mhead in index.css.
+ */
+internal val SMALL_ICON = 12.dp
+internal val SMALL_GAP = 2.dp
+
 /** The dot after the icons when some don't fit. Windows: MORE_DOT and .dl-dot. */
 internal val DOT = 4.dp
 
@@ -163,11 +173,11 @@ internal val DOT = 4.dp
  * fit. At least one icon, so a day with something always shows it, and the dot whenever one is
  * hidden: the last icon makes room for it (a phone's month cell: 1 icon and the dot).
  */
-internal fun iconsThatFit(width: Dp, n: Int): Pair<Int, Boolean> {
+internal fun iconsThatFit(width: Dp, n: Int, icon: Dp = ICON, gap: Dp = GAP): Pair<Int, Boolean> {
     if (n == 0) return 0 to false
-    if (ICON * n + GAP * (n - 1) <= width) return n to false
+    if (icon * n + gap * (n - 1) <= width) return n to false
     var k = 1
-    while (k < n - 1 && ICON * (k + 1) + GAP * (k + 1) + DOT <= width) k++
+    while (k < n - 1 && icon * (k + 1) + gap * (k + 1) + DOT <= width) k++
     return k to true
 }
 
@@ -175,10 +185,10 @@ internal fun iconsThatFit(width: Dp, n: Int): Pair<Int, Boolean> {
  * How many of a day's [n] icons show in [width] with at most [max] places, and how many hide behind
  * the dot: [DayLabels.iconsShown], or where even that is too wide for the column, [iconsThatFit].
  */
-internal fun iconSlots(width: Dp, n: Int, max: Int): Pair<Int, Int> {
+internal fun iconSlots(width: Dp, n: Int, max: Int, icon: Dp = ICON, gap: Dp = GAP): Pair<Int, Int> {
     val (shown, rest) = DayLabels.iconsShown(n, max)
-    val need = ICON * shown + GAP * (shown - 1).coerceAtLeast(0) + if (rest > 0) GAP + DOT else 0.dp
+    val need = icon * shown + gap * (shown - 1).coerceAtLeast(0) + if (rest > 0) gap + DOT else 0.dp
     if (need <= width) return shown to rest
-    val (fit, _) = iconsThatFit(width, n)
+    val (fit, _) = iconsThatFit(width, n, icon, gap)
     return fit to n - fit
 }

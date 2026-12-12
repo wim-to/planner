@@ -53,7 +53,8 @@ every screen alike (fields, titles, choices, buttons, words) are in `docs/ui-rul
   text. Every icon takes its calendar's colour; narrow places (week columns, the month, widgets,
   the watch) show the icons alone, one per entry of the Compact list in its order, in a fixed
   number of slots, followed by a 4dp dot in onSurfaceVariant when there are more (Wim, 2026-12-12,
-  instead of "+n"). On a day before today the icons fade halfway to the
+  instead of "+n"). The phone month draws its icons at 12dp, 2dp apart, as small as the date's
+  digits, so two icons and the dot fit. On a day before today the icons fade halfway to the
   surface, as past events do. A calendar's page shows the 24 icons as a grid of 48dp radio
   targets, the chosen one tinted in the calendar's colour on a 16% wash of it. Above that, a
   "Voorbeeld" card holds a small sample day in the calendar's colour (outlined, 12dp corners) that

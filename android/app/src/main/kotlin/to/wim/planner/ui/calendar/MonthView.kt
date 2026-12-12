@@ -260,8 +260,8 @@ private fun DayTile(
                 },
             )
         }
-        // Two places; where more don't fit, one icon and the dot (Wim, 2026-12-12).
-        DayLine(labels, iconsOnly = true, rank = rank, max = 2, center = false, past = past, onOpenEvent = onOpenEvent, onOpenDay = onOpen, modifier = Modifier.weight(1f).clipToBounds())
+        // Two places with icons as small as the digits, and the dot when there are more (Wim, 2026-12-12).
+        DayLine(labels, iconsOnly = true, rank = rank, max = 2, small = true, center = false, past = past, onOpenEvent = onOpenEvent, onOpenDay = onOpen, modifier = Modifier.weight(1f).clipToBounds())
         }
     }
 }

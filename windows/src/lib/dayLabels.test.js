@@ -165,6 +165,9 @@ test('iconSlots: the icons-only line never wraps, as on Android, and shows a dot
   // dot don't (40), so 1 icon and the dot.
   assert.deepEqual(iconSlots(33, 2, 2), { shown: 2, rest: 0 });
   assert.deepEqual(iconSlots(33, 5, 2), { shown: 1, rest: 4 });
+  // With the month's small icons (12 px, 2 px apart; Wim, 2026-12-12): two icons and the dot.
+  assert.deepEqual(iconSlots(33, 5, 2, { icon: 12, gap: 2 }), { shown: 2, rest: 3 });
+  assert.deepEqual(iconSlots(31, 5, 2, { icon: 12, gap: 2 }), { shown: 1, rest: 4 });
   // A phone's narrow week column (45 px, 3 places): 2 icons and the dot.
   assert.deepEqual(iconSlots(45, 5, 3), { shown: 2, rest: 3 });
   assert.deepEqual(iconSlots(40, 5, 3), { shown: 2, rest: 3 });

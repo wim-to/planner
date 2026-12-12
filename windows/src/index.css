@@ -1021,10 +1021,14 @@ body.dragging-task .allday .cell {
     gap: 1px;
     flex: none;
 }
-/* Every icon on the line exactly the same size (as on Android: 14 dp), whatever size it was drawn at. */
+/* Every icon on the line exactly the same size (as on Android: 14 dp), whatever size it was drawn at.
+   --dl-icon is also read by DayLine to count what fits. */
+.day-line {
+    --dl-icon: 14px;
+}
 .day-line .dl-icon svg {
-    width: 14px;
-    height: 14px;
+    width: var(--dl-icon);
+    height: var(--dl-icon);
 }
 .day-line .dl-name {
     display: block;
@@ -1100,9 +1104,12 @@ body.dragging-task .allday .cell {
 .mhead .dl-group + .dl-group .dl-names {
     display: none;
 }
+/* A narrow month cell (a phone): icons as small as the date's digits and closer together, so two
+   icons and the dot fit (Wim, 2026-12-12; Android: DayLine's SMALL_ICON and SMALL_GAP). */
 @container (max-width: 124px) {
     .mhead .day-line {
-        gap: 3px;
+        gap: 2px;
+        --dl-icon: 12px;
     }
 }
 .sched-items .day-line {
