@@ -521,18 +521,17 @@ running entries as stopped (Toggl stops them itself).
 - **Planned tasks that are not done stay in sight** (Wim, 2026-12-08, every platform and widget;
   mockups approved): an open task whose planning ended before today (the same rule as Taken's
   Niet ingepland) shows on today, first in the all-day row (Dag, 3 dagen, Week, Maand, Planning and
-  the widgets), until it is ticked off or planned again. A loose task leaves its old day; a task in
-  a time slot or linked to a meeting leaves that slot or meeting on its old day too and comes to
-  today loose (option B; Wim, 2026-12-12: no longer also in the old slot). A task planned earlier
-  today stays at its time.
+  the widgets), until it is ticked off or planned again. It also stays on its own day, loose or in
+  its time slot or meeting (Wim, 2026-12-12). It comes to today loose (option B). A task planned
+  earlier today stays at its time.
   **Only tasks without a deadline carry over** (Wim, 2026-12-12): a task with a planning and a
-  deadline (even a deadline that has passed) leaves the calendar once its planned day is over and
-  is found in Taken only; it also gets no daily "Gepland op" notification, its deadline notice is
-  enough. **Until the end of their day nothing open fades**: an open task never fades when its time
-  is over, and a time slot or meeting that holds open tasks stays active (not faded) until the end
-  of the day it ends on; then its open tasks move on and it fades.
+  deadline (even a deadline that has passed) stays on its own day only and is found in Taken; it
+  also gets no daily "Gepland op" notification, its deadline notice is enough. **Active until the
+  end of their day, then faded**: an open task does not fade when its time is over, and a time
+  slot or meeting that holds open tasks stays active until the end of the day it ends on; after
+  that day they fade there like past events (a task brought to today never fades).
   Windows/web: `carriesOver`, `eventFadeAt` and `blockPast`; Android: `Planning.carriesOver`,
-  `Planning.shownIn`, `Planning.fadeAt` and `Agenda.past`. The cue is its old
+  `Planning.fadeAt`, `CalendarModel.taskPast` and `Agenda.past`. The cue is its old
   day in the error colour where the time would be ("Ma 7 dec"; in Planning with its start time; no
   time slot name or icon, Wim 2026-12-12). In the widgets' lists (Planning, Agenda en taken) an
   open task of today whose time has passed stays too, at its time and not in red (red only from

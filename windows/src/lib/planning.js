@@ -396,9 +396,9 @@ export function plannedPast(task, today) {
 }
 
 /**
- * Whether a `plannedPast` task comes to today (Wim, 2026-12-12): only a task with a planning and no
- * deadline. A task with a deadline (even an overdue one) leaves the calendar once its planned day is
- * over: it lives in Taken. Android: Planning.carriesOver.
+ * Whether a `plannedPast` task also comes to today (Wim, 2026-12-12): only a task with a planning and
+ * no deadline. One with a deadline stays on its own day only (it is in Taken). Android:
+ * Planning.carriesOver.
  */
 export function carriesOver(task, today) {
   return plannedPast(task, today) && !task.deadline;
@@ -419,10 +419,9 @@ export function overdueTasks(tasks, today) {
  * loose planned tasks, these only once the day's events are loaded (`loadedRange`, see
  * eventsLoadedOn). With `projects` (the settings' projects) a slot block gets its `projectId`, by
  * the project name in its description. A status event's kind is 'away', 'focus' or 'location'. Returns {allDay: [...], timed: [...with col/cols]} in minutes of the day.
- * With `today`, an open task whose planning ended before today leaves its old day, also its time slot
- * or meeting there (Wim, 2026-12-12), and one without a deadline (`carriesOver`) shows on today first
- * in the all-day row, loose, as a block with `overdue: true` (Wim, 2026-12-08). One with a deadline
- * shows only in Taken.
+ * An open task stays on its own day, in its time slot or meeting too (Wim, 2026-12-12). With `today`,
+ * one without a deadline whose planning ended before today (`carriesOver`) also shows on today first
+ * in the all-day row, loose, as a block with `overdue: true` (Wim, 2026-12-08).
  * `labels`: what goes on the day line instead (a working location, a whole day away, an all-day
  * event of a compact calendar; `compact(calId, type)` from lib/dayLabels.js), each {type: 'label', id, kind, event}.
  */
@@ -460,10 +459,10 @@ export function dayBlocks({ day, events, tasks, meetings, loadedRange, projects,
       block.projectId = projectIdOf(parsed.project);
       // Only open tasks show in the calendar: a completed one (or one Planner no longer has among the
       // open tasks) stays in the slot's description and its panel only (Wim, 2026-12-11).
-      block.tasks = parsed.keys.map((k) => byKey[k]).filter((x) => x && !x.done && !(today && plannedPast(x, today)));
+      block.tasks = parsed.keys.map((k) => byKey[k]).filter((x) => x && !x.done);
       parsed.keys.forEach((k) => inSlot.add(k));
     } else if (hostsTasks(ev, projects)) {
-      block.tasks = meetingTasks(meetings, ev, byKey).filter((x) => !(today && plannedPast(x, today)));
+      block.tasks = meetingTasks(meetings, ev, byKey);
     }
     if (ev.allDay) allDay.push(block);
     else timed.push({ ...block, ...clip(ev.start, ev.end) });
@@ -479,7 +478,6 @@ export function dayBlocks({ day, events, tasks, meetings, loadedRange, projects,
   allDay.unshift(...overdue);
   for (const task of loaded ? tasks : []) {
     if (task.done || inSlot.has(task.key)) continue;
-    if (today && plannedPast(task, today)) continue;
     const tt = taskTimes(task);
     if (!tt || !(tt.start < d1 && tt.end > d0)) continue;
     if (linked.has(task.key) && timed.some((b) => b.type === 'event' && b.kind !== 'slot' && b.tasks.includes(task))) continue;
@@ -739,18 +737,23 @@ export function isLate(task, now = new Date()) {
 
 /**
  * Whether a block of a day (dayBlocks) is over, so it fades: an event whose end has passed. An open
- * task never fades: it isn't done yet (Wim, 2026-12-08). A time slot or meeting that holds open tasks
- * stays active until the end of the day it ends on (Wim, 2026-12-12); after that its tasks move on. The
- * same in every view, the month too (issue #229). Android: Planning.eventPast.
+ * task, and a time slot or meeting that holds open tasks, stay active until the end of the day they
+ * end on and fade after it (Wim, 2026-12-12). A task brought to today (`overdue`) doesn't fade. The
+ * same in every view, the month too (issue #229). Android: Agenda.past.
  */
 export function blockPast(block, now) {
-  if (block.type === 'task' || !block.event) return false;
+  if (block.type === 'task') {
+    if (block.overdue || !block.task) return false;
+    const tt = taskTimes(block.task);
+    return !!tt && +eventFadeAt({ end: tt.end }, true) <= +now;
+  }
+  if (!block.event) return false;
   return +eventFadeAt(block.event, (block.tasks || []).length > 0) <= +now;
 }
 
 /**
- * The moment an event fades: its end, or for a time slot or meeting holding open tasks (`holdsOpen`) the end
- * of the day it ends on.
+ * The moment an event fades: its end, or for an open task's planning or a time slot or meeting
+ * holding open tasks (`holdsOpen`) the end of the day it ends on.
  */
 export function eventFadeAt(event, holdsOpen) {
   const end = new Date(+event.end);

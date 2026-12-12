@@ -141,17 +141,25 @@ data class CalendarModel(
     /** A time slot ([Slots.isSlot]). */
     fun isSlot(e: CalEvent) = Slots.isSlot(e, settings)
 
-    /**
-     * The tasks drawn in [e]: its members without those planned before today, which leave their old
-     * slot or meeting (Wim, 2026-12-12; [Planning.shownIn]).
-     */
-    fun shownTasks(e: CalEvent): List<Task> = Planning.shownIn(state.membership.members[e.key].orEmpty(), Dates.dayOf(now, zone), zone)
+    /** The open tasks drawn in [e] (its members). */
+    fun shownTasks(e: CalEvent): List<Task> = state.membership.members[e.key].orEmpty()
 
     /**
      * Whether [e] fades as over: once it has ended, a time slot or meeting holding open tasks only
      * after its day (Wim, 2026-12-12; [Planning.fadeAt]). Windows: lib/planning.js blockPast.
      */
     fun eventPast(e: CalEvent): Boolean = Planning.fadeAt(e.end, shownTasks(e).isNotEmpty(), zone) <= now
+
+    /**
+     * Whether open task [t], drawn on [day], fades: only after the day its planning ends on (Wim,
+     * 2026-12-12), and never when it is brought to today ([Planning.carriesOver]).
+     */
+    fun taskPast(t: Task, day: LocalDate): Boolean {
+        val today = Dates.dayOf(now, zone)
+        if (t.done || day >= today) return false
+        val p = Planning.planOf(t, zone) ?: return false
+        return Planning.fadeAt(Planning.shownEnd(t, p), true, zone) <= now
+    }
 
     /**
      * Whether tasks can be dragged into or out of [e]: a slot's list is in its description, so its
@@ -744,8 +752,8 @@ private fun AllDayChip(
     modifier: Modifier = Modifier,
 ) {
     val zone = model.zone
-    // An open task never fades once its day is over: it isn't done yet (Wim, 2026-12-08).
-    val past = e != null && model.eventPast(e)
+    // An open task fades only after its day, never when brought to today (Wim, 2026-12-12).
+    val past = if (e != null) model.eventPast(e) else t != null && model.taskPast(t, day)
     val color = pastColor(e?.let(model::eventColor) ?: t?.let(model::taskColor) ?: MaterialTheme.colorScheme.outline, past)
     val fill = if (e != null) blockFill(color) else MaterialTheme.colorScheme.surfaceContainerLowest
     Row(
@@ -791,9 +799,8 @@ private fun blocks(day: LocalDate, model: CalendarModel): List<Block> {
     val events = model.data.events.filter { !it.allDay && model.visible(it) && it.start < to && it.end > from && model.labelKind(it, day) == null }
         .map { Block(it.key, maxOf(it.start, from), minOf(it.end, to), event = it) }
     val loaded = model.eventsLoaded(day)
-    val today = Dates.dayOf(model.now, zone)
-    // A task planned before today and not done shows on today's all-day row instead (allDayItems).
-    val tasks = model.data.tasks.filter { loaded && model.taskVisible(it) && m.hostOf[it.id] == null && !Planning.plannedPast(it, today, zone) }.mapNotNull { t ->
+    // An open task stays on its own day (Wim, 2026-12-12); without a deadline it also shows on today's all-day row (allDayItems).
+    val tasks = model.data.tasks.filter { loaded && model.taskVisible(it) && m.hostOf[it.id] == null }.mapNotNull { t ->
         val p = Planning.planOf(t, zone) ?: return@mapNotNull null
         val end = Planning.shownEnd(t, p)
         if (p.allDay || p.start >= to || end <= from) null else Block("task:${t.id}", maxOf(p.start, from), minOf(end, to), task = t, noEnd = Planning.noEnd(t))
@@ -809,7 +816,7 @@ private fun allDayItems(day: LocalDate, model: CalendarModel): List<Pair<CalEven
     val events = model.data.events.filter { it.allDay && model.visible(it) && it.start < to && it.end > from && model.labelKind(it, day) == null }.map { it to null }
     val loaded = model.eventsLoaded(day)
     val today = Dates.dayOf(model.now, zone)
-    val tasks = model.data.tasks.filter { loaded && model.taskVisible(it) && !Planning.plannedPast(it, today, zone) }.mapNotNull { t ->
+    val tasks = model.data.tasks.filter { loaded && model.taskVisible(it) }.mapNotNull { t ->
         val p = Planning.planOf(t, zone) ?: return@mapNotNull null
         if (p.allDay && p.start < to && p.end > from) null to t else null
     }
@@ -934,9 +941,9 @@ private fun DayColumn(
             // A task with no end is one row high, like a task in a time slot.
             val h = if (b.noEnd) SLOT_ROW else dp(bottom - top).coerceAtLeast(18.dp)
             val x = width * col / cols
-            // Only events fade once they are over; an open task keeps its colour until it is ticked off
-            // (Wim, 2026-12-08), and a time slot or meeting holding open tasks until the end of its day (2026-12-12).
-            val past = b.task == null && b.event != null && model.eventPast(b.event)
+            // An event fades once it is over; an open task, and a time slot or meeting holding open
+            // tasks, only after the end of their day (Wim, 2026-12-12).
+            val past = if (b.task != null) model.taskPast(b.task, day) else b.event != null && model.eventPast(b.event)
             // The block a dragged task is about to snap into: lit up in the project's colour.
             val snapTint = (drag.item as? DragItem.TaskItem)?.takeIf { hitHere?.snapKey == b.key }?.let { model.taskColor(it.task) }
             val box = Modifier.offset(x = x, y = dp(top)).width(width / cols).height(h).padding(1.dp)
