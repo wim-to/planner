@@ -52,7 +52,7 @@ object Notices {
     private const val SHOWN_KEEP_MS = 3 * 24 * 60 * 60_000L
 
     /** When the reminder [id] last showed here (from the phone or the watch's own alarm); null: not lately. */
-    private fun shownAt(context: Context, id: String): Long? =
+    fun shownAt(context: Context, id: String): Long? =
         context.getSharedPreferences(SHOWN, Context.MODE_PRIVATE).getLong(id, 0).takeIf { it > 0 }
 
     private fun markShown(context: Context, id: String, now: Long) {
