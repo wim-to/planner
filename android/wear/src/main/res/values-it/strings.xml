@@ -107,4 +107,7 @@
     <string name="filter_calendars">Calendari</string>
     <string name="filter_projects">Progetti</string>
     <string name="filter_count">%1$d di %2$d visibili</string>
+    <string name="routines_off">Configura le routine in Planner sul telefono</string>
+    <string name="routines_none_today">Niente da fare oggi.</string>
+    <string name="done_routine">Fatto</string>
 </resources>

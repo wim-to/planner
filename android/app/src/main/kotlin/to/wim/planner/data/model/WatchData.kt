@@ -8,6 +8,7 @@ import to.wim.planner.watch.WatchItem
 import to.wim.planner.watch.ReminderRules
 import to.wim.planner.watch.WatchNotice
 import to.wim.planner.watch.WatchOption
+import to.wim.planner.watch.WatchRoutine
 import to.wim.planner.watch.WatchReminder
 import to.wim.planner.watch.WatchReminders
 import to.wim.planner.watch.WatchSnapshot
@@ -51,6 +52,8 @@ object WatchData {
         lang: String? = null,
         /** What the watch's own Filter leaves out ([to.wim.planner.watch.WatchFilter]); the running timer always stays. */
         scope: WidgetScope = WidgetScope(),
+        /** The Routines page ([routines]); null when Routines is not set up. */
+        routines: List<WatchRoutine>? = null,
     ): WatchSnapshot {
         val shownState = scope.state(st)
         val d = shownState.data
@@ -195,10 +198,16 @@ object WatchData {
             calendars = calendars(d.calendars, settings),
             filterCalendars = WidgetScope.calendars(d.calendars, settings).map { c -> WatchOption(c.id, c.name, settings.cal[c.id]?.color ?: c.color) },
             filterProjects = settings.projects.map { p -> WatchOption(p.id, p.name, p.color) },
+            routines = routines,
             targets = NewKinds.taskTargets(settings.projects).map { (p, src) ->
                 WatchTarget(p.id, src.key, p.name, src.title.takeIf { it.isNotBlank() && it != p.name }, p.color)
             },
         )
+    }
+
+    /** The watch's Routines page from the widget's rows ([Routines.widgetRows]), each with [Routines.rowDetail]. */
+    fun routines(rows: List<WidgetRoutine>, today: String, progress: (Int, Int) -> String): List<WatchRoutine> = rows.map { row ->
+        WatchRoutine(row.routine.key, row.routine.name, row.routine.icon, Routines.rowDetail(row, today, progress), row.finished, row.count != null)
     }
 
     /**

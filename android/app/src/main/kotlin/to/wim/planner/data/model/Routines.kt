@@ -594,6 +594,16 @@ object Routines {
         return rows.filter { !it.finished } + rows.filter { it.finished }
     }
 
+    /**
+     * A widget or watch row's second line: today's moments as "✓ 08:00  20:00" (✕ skipped, !
+     * missed; [today] for a moment without a time), a counted one as [progress] ("1 van 3").
+     */
+    fun rowDetail(row: WidgetRoutine, today: String, progress: (Int, Int) -> String): String =
+        row.count?.let { progress(it.done, it.target) } ?: row.states.joinToString("  ") { m ->
+            val mark = when (m.state) { "done" -> "✓ "; "skipped" -> "✕ "; "missed" -> "! "; else -> "" }
+            mark + (m.time ?: today)
+        }
+
     fun nextMoment(states: List<MomentState>): MomentState? =
         states.firstOrNull { it.state == "open" || it.state == "planned" } ?: states.firstOrNull { it.state == "missed" }
 

@@ -197,6 +197,14 @@ class RoutinesTest {
         assertEquals(WidgetLine.Kind.TASK, WidgetLine.of(out[1].second.single()))
     }
 
+    @Test fun `watch - rows with their second line in the phone's words`() {
+        val logs = listOf(done("r1", 14, "08:00"), done("r2", 14, count = 3))
+        val rows = Routines.widgetRows(Routines.overview(listOf(pills, water), logs, at(14, 9)))
+        val list = WatchData.routines(rows, "vandaag") { d, t -> "$d van $t" }
+        assertEquals(listOf("Pillen" to "✓ 08:00  20:00", "Water" to "3 van 8"), list.map { it.name to it.detail })
+        assertEquals(listOf(false, true), list.map { it.count })
+    }
+
     @Test fun `settings - the routines databases are read and written, a missing one stays missing`() {
         val s = SettingsCodec.decode(jsonOf("routines" to mapOf("acct" to "1", "db" to "d1", "log" to "l1", "dbTitle" to "Routines")))
         assertEquals(RoutinesConf("1", "d1", "l1", "Routines", ""), s.routines)
