@@ -11,6 +11,7 @@ import java.time.LocalDateTime
  * minutes), "steps" (at least [goal] on a day), "water" (each [ml] counts as one), "mindfulness" or
  * "sleep" (a session of at least [min] minutes).
  */
+@kotlinx.serialization.Serializable
 data class HcLink(
     val kind: String,
     val types: List<String> = emptyList(),

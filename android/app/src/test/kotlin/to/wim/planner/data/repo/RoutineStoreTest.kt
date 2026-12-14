@@ -46,7 +46,7 @@ class RoutineStoreTest {
         override suspend fun reload() { reloads++ }
     }
 
-    private fun store(backend: MemoryRoutines = MemoryRoutines(), calendar: RoutineCalendar? = FakeCalendar(zone), cats: Map<String, RoutineCat> = mapOf("" to RoutineCat(cal = "def@x", minutes = 20))): RoutineStore {
+    private fun store(backend: RoutineBackend = MemoryRoutines(), calendar: RoutineCalendar? = FakeCalendar(zone), cats: Map<String, RoutineCat> = mapOf("" to RoutineCat(cal = "def@x", minutes = 20))): RoutineStore {
         var settings = PlannerSettings(routines = RoutinesConf("0", "db", "log", cats = cats))
         return RoutineStore(
             backend,
@@ -62,6 +62,60 @@ class RoutineStoreTest {
     private suspend fun withRoutine(s: RoutineStore, r: Routine): Routine {
         s.load()
         return s.save(r)
+    }
+
+    /** Notion without a connection: reads fail, writes are answered by the offline queue (a `local-` id). */
+    private class OfflineRoutines(val inner: MemoryRoutines) : RoutineBackend by inner {
+        var writes = 0
+        override suspend fun query(acct: String, db: String, filter: kotlinx.serialization.json.JsonElement?, sorts: kotlinx.serialization.json.JsonElement?): List<JsonObject> = throw to.wim.planner.data.api.ApiException(null, 0, "offline")
+        override suspend fun props(acct: String, db: String): List<Pair<String, String>> = throw to.wim.planner.data.api.ApiException(null, 0, "offline")
+        override suspend fun create(acct: String, db: String, props: JsonObject): JsonObject {
+            writes++
+            return JsonObject(mapOf("id" to JsonPrimitive("local-${writes}")))
+        }
+    }
+
+    @Test fun `opens offline with the routines loaded last and ticks off without a read`() = runBlocking {
+        val notion = MemoryRoutines()
+        val first = store(notion)
+        val r = withRoutine(first, Routine(name = "Pillen", times = listOf("08:00", "20:00")))
+        first.tick(r, time = "20:00", pick = true)
+        val text = first.snapshot()!!
+        val offline = OfflineRoutines(notion)
+        val next = store(offline)
+        next.restore(text)
+        assertEquals(listOf("Pillen"), next.state.value.list.map { it.name })
+        assertEquals(listOf("20:00" to "done"), next.state.value.logs.map { it.time to it.state })
+        assertTrue(next.state.value.loaded)
+        assertTrue(next.state.value.cached)
+        // A load without a connection keeps what is shown.
+        next.load()
+        assertEquals(listOf("Pillen"), next.state.value.list.map { it.name })
+        assertTrue(next.state.value.error!!.offline)
+        // The column names came with the copy: the tick-off needs no read of Notion.
+        next.tick(next.state.value.list.single(), time = "08:00", pick = true)
+        assertEquals(1, offline.writes)
+        assertEquals(setOf("08:00" to "done", "20:00" to "done"), next.state.value.logs.map { it.time to it.state }.toSet())
+        // The waiting tick-off stays when Notion answers again before it is sent.
+        val back = store(notion)
+        back.restore(next.snapshot())
+        back.load()
+        assertTrue(back.state.value.logs.any { it.id == "local-1" })
+        assertEquals(false, back.state.value.cached)
+    }
+
+    @Test fun `the offline copy of other databases is not shown`() = runBlocking {
+        val first = store()
+        withRoutine(first, Routine(name = "Pillen", times = listOf("08:00")))
+        val text = first.snapshot()!!.replace("\"db|log\"", "\"other|log\"")
+        val next = store()
+        next.restore(text)
+        assertTrue(next.state.value.list.isEmpty())
+        assertEquals(false, next.state.value.loaded)
+        next.restore("not json")
+        assertEquals(false, next.state.value.loaded)
+        // Nothing loaded yet: nothing to save (the copy on disk stays).
+        assertNull(store().snapshot())
     }
 
     private fun moments(s: RoutineStore, day: LocalDate) = Routines.calendarMoments(s.state.value.list, s.state.value.all, day, nowAt, s.state.value.series)

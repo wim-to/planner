@@ -5,6 +5,7 @@ import {
   routinesDbProps, logDbProps, isDue, momentsOn, periodRange, momentStates, countProgress, dayEntry, dayState, streak,
   rate, grid, overview, nextMoment, zoneOffset, calendarMoments, routineReminders, countBehind, countLeft, COUNT_REMIND_AT, planChanges, plannedAhead,
   normalizeSupply, stockDelta, usesPerDay, daysLeft, supplyLow, restocked, formatStock, supplyProps, supplyDbProps, hasSupplyColumns, SUPPLY_REMIND_AT,
+  packRoutinesCache, unpackRoutinesCache, keepWaitingLogs,
 } from './routines.js';
 
 process.env.TZ = 'Europe/Brussels';
@@ -426,4 +427,32 @@ test('the Planning card holds several moments: removed or cleared ones leave, ch
   ]);
   // Only busy/free changed on a timed moment: it moves to the same time with the new choice.
   assert.deepEqual(planChanges([start[0]], [{ ...start[0], free: true }]), [{ op: 'move', m: m1, when: start[0].when, free: true }]);
+});
+
+test('offline copy: the loaded routines of the same databases, without moments still being written', () => {
+  const routines = { list: [pills, { ...water, id: 'tmp-1' }], logs: [done('r1', 14, '08:00'), { ...done('r1', 14, '20:00'), id: 'tmp-2' }, { ...done('r2', 14), id: 'local-3' }], loaded: true };
+  const vocab = { key: 'x', db: { props: {} }, log: { log: {} } };
+  const packed = packRoutinesCache('db|log', routines, vocab, { hc: true });
+  assert.deepEqual(packed.list.map((r) => r.id), ['r1']);
+  assert.deepEqual(packed.logs.map((l) => l.id), ['r11408:00', 'local-3']);
+  const back = unpackRoutinesCache(JSON.parse(JSON.stringify(packed)), 'db|log');
+  assert.deepEqual(back.list, JSON.parse(JSON.stringify(packed.list)));
+  assert.deepEqual(back.logs.length, 2);
+  assert.deepEqual(back.vocab, vocab);
+  assert.deepEqual(back.columns, { hc: true });
+  // Other databases, nothing loaded yet or a broken copy: nothing.
+  assert.equal(unpackRoutinesCache(packed, 'db|other'), null);
+  assert.equal(packRoutinesCache('db|log', { ...routines, loaded: false }), null);
+  assert.equal(packRoutinesCache('', routines), null);
+  assert.equal(unpackRoutinesCache({ key: 'db|log', list: 'x', logs: [] }, 'db|log'), null);
+  assert.equal(unpackRoutinesCache(null, 'db|log'), null);
+  assert.equal(unpackRoutinesCache({ ...packed, vocab: { db: null } }, 'db|log').vocab, null);
+});
+
+test('a load keeps the tick-offs that wait in the offline queue', () => {
+  const loaded = [done('r1', 14, '08:00')];
+  const shown = [{ ...done('r1', 14, '20:00'), id: 'local-1' }, done('r1', 13, '08:00')];
+  const out = keepWaitingLogs(loaded, shown, (id) => id.startsWith('local-'));
+  assert.deepEqual(out.map((l) => l.id), ['local-1', 'r11408:00']);
+  assert.deepEqual(keepWaitingLogs(loaded, [], () => true), loaded);
 });

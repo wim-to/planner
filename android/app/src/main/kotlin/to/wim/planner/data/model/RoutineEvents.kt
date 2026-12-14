@@ -21,6 +21,7 @@ data class RoutinePlace(val cal: String?, val free: Boolean, val color: String?,
  * The Google Calendar event that holds a planned routine moment ([RoutineEvents.eventLogs]):
  * [minutes] null for a whole-day event, [series] the time of an "Altijd inplannen" series.
  */
+@kotlinx.serialization.Serializable
 data class RoutineEvent(val calId: String, val id: String, val minutes: Int?, val free: Boolean, val recurring: Boolean, val series: String? = null)
 
 /** A repeating event of "Altijd inplannen" to write: its fixed [id], [time], calendar and body. */
