@@ -4,6 +4,7 @@ import android.app.Application
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -76,6 +77,8 @@ class PlannerApp : Application() {
     /** Routines in the person's own Notion (docs/planner-spec.md, "Routines"). */
     lateinit var routines: RoutineStore
         private set
+
+    private val routinesCache by lazy { CacheFile(this, to.wim.planner.data.repo.DataFiles.ROUTINES) }
     lateinit var device: DevicePrefs
         private set
     lateinit var deviceCalendars: DeviceCalendarStore
@@ -110,6 +113,8 @@ class PlannerApp : Application() {
     suspend fun ensureStarted() = startLock.withLock {
         if (!started) {
             repository.start()
+            // The routines as loaded last, for the databases chosen in the settings just read.
+            routines.restore(routinesCache.read())
             started = true
             // A sign-out that Android ended halfway is finished first.
             if (device.get(DeviceKeys.SIGNING_OUT) == "1") finishSignOut()
@@ -134,6 +139,7 @@ class PlannerApp : Application() {
         accounts.disconnect(Service.GOOGLE, Accounts.MAIN)
         repository.clear()
         routines.clear()
+        routinesCache.write("")
         device.clearAccountKeys()
         device.set(DeviceKeys.SIGNING_OUT, null)
     }
@@ -225,6 +231,11 @@ class PlannerApp : Application() {
                 override suspend fun reload() = repository.routineReload()
             },
         )
+        // The offline copy of the routines, saved a second after they change ([RoutineStore.snapshot]).
+        appScope.launch {
+            @OptIn(kotlinx.coroutines.FlowPreview::class)
+            routines.state.debounce(1000).collect { routines.snapshot()?.let { routinesCache.write(it) } }
+        }
         // The routines see the planned moments the calendar loaded, and write missing series once.
         appScope.launch {
             repository.state.map { st -> st.data.eventsAhead.filter { it.routineId != null } }

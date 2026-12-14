@@ -68,7 +68,7 @@ const notifyTargets = new Map();
 // The reminder ids of each shown notification, so a "Blijven herinneren" repeat can replace it.
 const notifyParts = new Map();
 // The slices of the state kept in the offline copy (saved a second after they change).
-const CACHED = ['calendars', 'tasks', 'cu', 'events', 'entries', 'recent', 'togglEntries', 'schemas', 'timeStatusType'];
+const CACHED = ['calendars', 'tasks', 'cu', 'events', 'entries', 'recent', 'togglEntries', 'schemas', 'timeStatusType', 'routines'];
 // Toggl Track: per Toggl account the last load {key, at}, and each workspace's projects {at, list}
 // (by "<acct>:<wid>"), against Toggl's hourly limit (lib/toggl.js shouldLoad).
 const togglLast = new Map();
@@ -254,6 +254,8 @@ export const useStore = create((set, get) => {
         togglEntries: s.togglEntries,
         schemas: s.schemas,
         timeStatusType: s.timeStatusType,
+        // The routines and their log (Notion), with the names of their columns.
+        routines: s.routinesCache(),
         // The zone the all-day events were placed in: a start in another zone moves them back to their dates.
         zone: eventsZone,
         // Google's times as read last, so the next start shows Google tasks with their time at once.
@@ -577,6 +579,8 @@ export const useStore = create((set, get) => {
       docs.settings = createSyncDoc(docOpts('settings', 'settings', defaultSettings(), normalizeSettings, 'settings'));
       docs.planning = createSyncDoc(docOpts('planning', 'planning', emptyPlanning(), normalizePlanning, 'planning'));
       set({ settings: docs.settings.get(), planning: docs.planning.get() });
+      // The routines as loaded last, for the databases chosen in these settings.
+      get().restoreRoutines(cache.routines);
       platform.setTheme(get().settings.theme);
 
       // A sign-out that was cut short (the window closed in between) is finished first.

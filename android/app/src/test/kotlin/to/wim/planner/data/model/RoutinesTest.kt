@@ -469,4 +469,11 @@ class RoutinesTest {
         assertEquals(false, Routines.rowLate(row.copy(states = listOf(MomentState("08:00", "skipped"), MomentState("20:00", "open")))))
         assertEquals(false, Routines.rowLate(row.copy(finished = true)))
     }
+
+    @Test fun `a load keeps the tick-offs that wait in the offline queue`() {
+        val loaded = listOf(RoutineLog("p1", "r1", "2026-12-14", "08:00"))
+        val shown = listOf(RoutineLog("local-1", "r1", "2026-12-14", "20:00"), RoutineLog("p0", "r1", "2026-12-13", "08:00"))
+        assertEquals(listOf("local-1", "p1"), Routines.keepWaitingLogs(loaded, shown) { it.startsWith("local-") }.map { it.id })
+        assertEquals(loaded, Routines.keepWaitingLogs(loaded, emptyList()) { true })
+    }
 }

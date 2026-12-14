@@ -178,6 +178,11 @@ data class PlannerData(
     val gtt: GttCache? = null,
     /** The time zone the all-day events were placed in ([AllDayZone]); null in a copy from before. */
     val zone: String? = null,
+    /**
+     * The option lists that loaded last (opdrachten, people, related pages) by key, used when there
+     * is no connection, so a timer can be stopped offline (Windows: `planner.options`).
+     */
+    val options: Map<String, List<Pair<String, String>>> = emptyMap(),
 ) {
     /** The app's events plus the coming days outside its range (widgets, reminders). */
     val eventsAhead: List<CalEvent> get() = Agenda.withAhead(events, rangeFrom, rangeTo, ahead)
@@ -2587,7 +2592,18 @@ class PlannerRepository(
 
     private suspend fun cachedOptions(key: String, load: suspend () -> List<Pair<String, String>>): List<Pair<String, String>> {
         optionCache[key]?.takeIf { clock() - it.first < 5 * Dates.MINUTE }?.let { return it.second }
-        return load().also { optionCache[key] = clock() to it }
+        return lastKnownOptions(key, load).also { optionCache[key] = clock() to it }
+    }
+
+    /** [load], kept in the offline copy; without a connection the list that loaded last ([PlannerData.options]). */
+    private suspend fun lastKnownOptions(key: String, load: suspend () -> List<Pair<String, String>>): List<Pair<String, String>> {
+        val kept = _state.value.data.options[key]
+        val list = optionsOrKept(kept, load)
+        if (list !== kept && kept != list) {
+            _state.update { it.copy(data = it.data.copy(options = it.data.options + (key to list))) }
+            cache?.write(PlannerJson.encodeToString(PlannerData.serializer(), _state.value.data))
+        }
+        return list
     }
 
     /** What the timer forms show for a project's extra fields. */
@@ -3245,6 +3261,14 @@ class PlannerRepository(
          * else the one read last, so the fields still show offline, as they do at Stop and on Windows.
          * Null: neither, the form says the fields could not be loaded.
          */
+        /** [load]'s list; without a connection (no answer) the list [kept] from before, when there is one. */
+        internal suspend fun optionsOrKept(kept: List<Pair<String, String>>?, load: suspend () -> List<Pair<String, String>>): List<Pair<String, String>> = try {
+            load()
+        } catch (e: Exception) {
+            val offline = (e as? ApiException)?.offline == true || e is java.io.IOException
+            if (offline && kept != null) kept else throw e
+        }
+
         internal suspend fun extraSchema(cached: NotionSchema?, load: suspend () -> NotionSchema): NotionSchema? =
             runCatching { load() }.getOrNull() ?: cached
 

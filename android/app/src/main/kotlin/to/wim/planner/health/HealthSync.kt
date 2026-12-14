@@ -34,7 +34,8 @@ object HealthSync {
     suspend fun run(app: PlannerApp) = lock.withLock {
         val store = app.routines
         val state = store.state.value
-        if (!store.ready() || !state.loaded || state.error != null) return@withLock
+        // The offline copy may lack what another device ticked off since: only after a load.
+        if (!store.ready() || !state.loaded || state.cached || state.error != null) return@withLock
         if (HealthConnect.status(app) != HealthConnect.Status.AVAILABLE) return@withLock
         val today = store.now().toLocalDate()
         val linked = state.list.filter { it.hc != null && !it.paused && it.id != null }
@@ -79,7 +80,7 @@ object HealthSync {
     suspend fun backfill(app: PlannerApp, force: Boolean = false): Int? = lock.withLock {
         val store = app.routines
         val state = store.state.value
-        if (!store.ready() || !state.loaded || state.error != null || !app.foreground) return@withLock null
+        if (!store.ready() || !state.loaded || state.cached || state.error != null || !app.foreground) return@withLock null
         if (HealthConnect.status(app) != HealthConnect.Status.AVAILABLE) return@withLock null
         val today = store.now().toLocalDate()
         val done = (app.device.get(DeviceKeys.HC_BACKFILLED) ?: "").split(',').filter { it.isNotEmpty() }.toSet()
