@@ -1377,12 +1377,7 @@ private fun SeriesQuestion(
                 }
             }
         },
-        confirmButton = {
-            TextButton(
-                onClick = { onAnswer(picked, notifyOption && notify) },
-                colors = if (destructive) ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error) else ButtonDefaults.textButtonColors(),
-            ) { Text(confirm) }
-        },
+        confirmButton = { TextButton(onClick = { onAnswer(picked, notifyOption && notify) }, colors = if (destructive) ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error) else ButtonDefaults.textButtonColors()) { Text(confirm) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     )
 }
