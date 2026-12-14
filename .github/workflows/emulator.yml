@@ -9,6 +9,12 @@ name: Emulator tests
 
 on:
   workflow_dispatch:
+    inputs:
+      only:
+        description: "Run only one part (all, phone, watch or notifications)"
+        default: all
+        type: choice
+        options: [all, phone, watch, notifications]
 
 concurrency:
   group: emulator-${{ github.ref }}
@@ -20,6 +26,7 @@ permissions:
 jobs:
   flows:
     name: Android emulator
+    if: inputs.only == 'all' || inputs.only == 'phone'
     runs-on: ubuntu-latest
     # The walk-through alone takes about 35 minutes; the widget gallery adds a few.
     timeout-minutes: 60
@@ -88,6 +95,7 @@ jobs:
 
   wear:
     name: Wear OS emulator
+    if: inputs.only == 'all' || inputs.only == 'watch'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -145,3 +153,56 @@ jobs:
             commit -qm "Wear emulator, run $GITHUB_RUN_ID ($GITHUB_SHA)"
           git push -q -f "https://x-access-token:${TOKEN}@github.com/${REPO}" "$BRANCH"
           echo "Results: https://github.com/${REPO}/tree/${BRANCH}" >> "$GITHUB_STEP_SUMMARY"
+
+  notify:
+    name: Notifications on Android 17
+    if: inputs.only == 'all' || inputs.only == 'notifications'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Check out (full history, needed for git-describe versions)
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up JDK
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle (with caching)
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Build the debug APK
+        working-directory: android
+        run: ./gradlew assembleDebug
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      # Android 17 shows the app icon on a notification unless it asks for its own; bundles too.
+      - name: Show reminders on Android 17
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: "37.0"
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: false
+          script: bash android/scripts/notify-flows.sh "$(ls android/app/build/outputs/apk/debug/*.apk | head -1)" notify-out
+
+      - name: Summary
+        if: always()
+        run: cat notify-out/README.md >> "$GITHUB_STEP_SUMMARY" || true
+
+      - name: Upload the results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: notify-results
+          path: notify-out/
