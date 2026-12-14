@@ -531,6 +531,52 @@ object Routines {
         return out.sortedWith(compareBy<CalMoment> { it.time.orEmpty() }.thenBy { it.routine.name })
     }
 
+    /** "Blijven herinneren": again every [KEEP_EVERY_MIN] minutes, up to [KEEP_FOR_MIN] after the moment. */
+    const val KEEP_EVERY_MIN = 10
+    const val KEEP_FOR_MIN = 60
+
+    /** A routine reminder: at [at] (ms) for the moment at [time] on [day]. */
+    data class Due(val id: String, val at: Long, val routine: Routine, val day: String, val time: String)
+
+    /**
+     * The routine reminders due in [now, now + [horizonMs]), sorted by time: each moment with a
+     * time that is still open or planned (its own times on due days, and a moment planned at
+     * another time or day); with "Blijven herinneren" again every [KEEP_EVERY_MIN] minutes up to
+     * [KEEP_FOR_MIN] after it. Paused routines and routines without "Herinneren" never remind.
+     * Windows: lib/routines.js routineReminders.
+     */
+    fun reminders(routines: List<Routine>, logs: List<RoutineLog>, now: LocalDateTime, zone: ZoneId, horizonMs: Long = 24 * 3600_000L): List<Due> {
+        val start = now.atZone(zone).toInstant().toEpochMilli()
+        val end = start + horizonMs
+        val out = mutableListOf<Due>()
+        var day = now.toLocalDate()
+        while (day.atStartOfDay(zone).toInstant().toEpochMilli() < end) {
+            val key = day.toString()
+            for (r in routines) {
+                if (r.paused || !r.remind) continue
+                val times = LinkedHashMap<String, String>()
+                if (!r.isCount) {
+                    for (m in momentStates(r, day, logs, now)) {
+                        val time = m.log?.time ?: m.time
+                        if (time != null) times[time] = m.state
+                    }
+                }
+                for (c in calendarMoments(listOf(r), logs, day, now)) if (c.time != null && c.time !in times) times[c.time] = c.state
+                for ((time, state) in times) {
+                    if (state != "open" && state != "planned") continue
+                    val base = day.atTime(minutes(time) / 60, minutes(time) % 60).atZone(zone).toInstant().toEpochMilli()
+                    val repeats = if (r.keep) KEEP_FOR_MIN / KEEP_EVERY_MIN else 0
+                    for (k in 0..repeats) {
+                        val at = base + k * KEEP_EVERY_MIN * 60_000L
+                        if (at in start until end) out += Due("rt:${r.key}:$key:$time:$k", at, r, key, time)
+                    }
+                }
+            }
+            day = day.plusDays(1)
+        }
+        return out.sortedWith(compareBy<Due> { it.at }.thenBy { it.routine.name })
+    }
+
     /** The moment a tick-off now goes to: the first open or planned moment of today, else a missed one; null when all are done. */
     fun nextMoment(states: List<MomentState>): MomentState? =
         states.firstOrNull { it.state == "open" || it.state == "planned" } ?: states.firstOrNull { it.state == "missed" }

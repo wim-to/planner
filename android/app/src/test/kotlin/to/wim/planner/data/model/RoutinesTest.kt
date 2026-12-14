@@ -202,4 +202,33 @@ class RoutinesTest {
         assertEquals(listOf("missed"), Routines.calendarMoments(listOf(sport), logs, day(12), now).map { it.state })
         assertEquals(emptyList<CalMoment>(), Routines.calendarMoments(listOf(always.copy(paused = true)), emptyList(), day(14), now))
     }
+
+    @Test
+    fun `reminders - open and planned moments with a time, again every 10 minutes with Blijven herinneren`() {
+        val zone = ZoneId.of("Europe/Brussels")
+        val keep = Routines.normalize(Routine(id = "r5", name = "Medicatie", times = listOf("20:00"), keep = true))
+        val quiet = Routines.normalize(Routine(id = "r6", name = "Stil", times = listOf("10:00"), remind = false))
+        val plan = RoutineLog("p1", "r3", "2026-12-14", "18:00", "planned", 1)
+        val logs = listOf(done("r1", 14, "08:00"), plan)
+        val now = at(14, 9)
+        val list = Routines.reminders(listOf(pills, water, sport, keep, quiet, keep.copy(id = "r7", paused = true)), logs, now, zone)
+        val shown = list.map { "${it.routine.id} ${it.day} ${it.time} " + java.time.Instant.ofEpochMilli(it.at).atZone(zone).toLocalTime() }
+        assertEquals(
+            listOf(
+                "r3 2026-12-14 18:00 18:00",
+                "r5 2026-12-14 20:00 20:00",
+                "r1 2026-12-14 20:00 20:00",
+                "r5 2026-12-14 20:00 20:10",
+                "r5 2026-12-14 20:00 20:20",
+                "r5 2026-12-14 20:00 20:30",
+                "r5 2026-12-14 20:00 20:40",
+                "r5 2026-12-14 20:00 20:50",
+                "r5 2026-12-14 20:00 21:00",
+                "r1 2026-12-15 08:00 08:00",
+            ),
+            shown,
+        )
+        // Done: its reminders are gone once the list is built again.
+        assertTrue(Routines.reminders(listOf(keep), listOf(done("r5", 14, "20:00")), now, zone).none { it.day == "2026-12-14" })
+    }
 }

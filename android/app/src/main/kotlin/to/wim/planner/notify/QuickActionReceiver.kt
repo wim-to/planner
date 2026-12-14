@@ -21,6 +21,8 @@ import to.wim.planner.data.model.QuickAction
 import to.wim.planner.data.model.QuickActions
 import to.wim.planner.data.model.Reminder
 import to.wim.planner.data.model.ReminderKind
+import to.wim.planner.data.model.Reminders
+import to.wim.planner.data.model.Routines
 import to.wim.planner.data.model.Slots
 import to.wim.planner.data.model.WatchData
 import to.wim.planner.data.repo.Notice
@@ -127,6 +129,28 @@ class QuickActionReceiver : BroadcastReceiver() {
                 val bundle = Notifications.bundleKey(app, r.kind)
                 NotifyGroups.post({ Notifications.postSummary(app, r.kind, bundle, onWatch = true, onlyIfMissing = true) }) { Notifications.post(app, id, result(app, r, text, undo, bundle)) }
             }
+            ACTION_ROUTINE_DONE, ACTION_ROUTINE_SKIP -> {
+                // Gedaan / Overslaan: no question first (spec "Routines"); Later is the usual snooze.
+                NotificationManagerCompat.from(app).cancel(id)
+                val (key, day, time) = Reminders.routineMoment(r.id) ?: return
+                val store = app.routines
+                if (!store.ready()) return
+                if (!store.state.value.loaded || store.state.value.error != null) store.load()
+                val routine = store.state.value.list.firstOrNull { it.key == key } ?: return
+                val state = if (intent.action == ACTION_ROUTINE_DONE) "done" else "skipped"
+                val now = store.now()
+                val moment = Routines.calendarMoments(listOf(routine), store.state.value.logs, java.time.LocalDate.parse(day), now).firstOrNull { it.time == time }
+                val ok = runCatching {
+                    when {
+                        moment != null -> store.tickMoment(moment, state)
+                        day == now.toLocalDate().toString() -> store.tick(routine, state, time, pick = true)
+                        else -> null
+                    }
+                    true
+                }.getOrDefault(false)
+                if (!ok) show(app, r, problem = words.getString(R.string.notify_action_failed))
+                else Background.update(app)
+            }
             ACTION_START -> {
                 // A task's reminder starts a timer on the task; an event's the one its "Timer starten" fills in.
                 val event = r.target.startsWith("event:")
@@ -210,6 +234,8 @@ class QuickActionReceiver : BroadcastReceiver() {
         const val ACTION_START = "to.wim.planner.notify.START"
         const val ACTION_STOP = "to.wim.planner.notify.STOP"
         const val ACTION_UNDO = "to.wim.planner.notify.UNDO"
+        const val ACTION_ROUTINE_DONE = "to.wim.planner.notify.ROUTINE_DONE"
+        const val ACTION_ROUTINE_SKIP = "to.wim.planner.notify.ROUTINE_SKIP"
         const val EXTRA_REMINDER = "reminder"
         const val EXTRA_TOKEN = "token"
 
@@ -236,6 +262,8 @@ class QuickActionReceiver : BroadcastReceiver() {
             QuickAction.PLAN -> Notifications.openIntent(ctx, r.target, ("plan:" + r.id).hashCode(), cancel = r.id.hashCode())
             QuickAction.ROUTE -> location?.let { view(ctx, QuickActions.routeUrl(it), "route:" + r.id) }
             QuickAction.JOIN -> joinUrl?.let { view(ctx, it, "join:" + r.id) }
+            QuickAction.DONE -> pending(ctx, ACTION_ROUTINE_DONE, r)
+            QuickAction.SKIP -> pending(ctx, ACTION_ROUTINE_SKIP, r)
         }
 
         private fun view(ctx: Context, url: String, key: String): PendingIntent =
@@ -303,6 +331,7 @@ class QuickActionReceiver : BroadcastReceiver() {
                     }
                 }
                 r.kind == ReminderKind.LONG_RUNNING -> Notifications.Buttons(QuickActions.of(r.kind))
+                r.kind == ReminderKind.ROUTINE -> Notifications.Buttons(QuickActions.of(r.kind))
                 else -> Notifications.Buttons(emptyList())
             }
         }

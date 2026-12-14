@@ -5,6 +5,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import to.wim.planner.PlannerApp
 import to.wim.planner.R
@@ -12,6 +14,8 @@ import to.wim.planner.data.auth.Service
 import to.wim.planner.data.model.NewKinds
 import to.wim.planner.data.model.RefreshGate
 import to.wim.planner.data.model.Reminders
+import to.wim.planner.data.model.Routines
+import to.wim.planner.data.model.Dates
 import to.wim.planner.data.model.ScheduleInput
 import to.wim.planner.data.model.ClickUpHookTarget
 import to.wim.planner.data.model.ServiceHooks
@@ -48,6 +52,17 @@ object Background {
                     update(app)
                 }
         }
+        // Routines live apart from the calendar data: a change of a routine or its log reschedules too.
+        app.appScope.launch {
+            app.ensureStarted()
+            app.routines.state.map { it.list to it.logs }
+                .distinctUntilChanged()
+                .drop(1)
+                .collectLatest {
+                    delay(1000)
+                    update(app)
+                }
+        }
     }
 
     /** Reschedules the reminders, shows or hides the timer notification, refreshes the widgets. */
@@ -63,14 +78,19 @@ object Background {
         } else {
             emptyList()
         }
-        Alarms.schedule(app, reminders)
+        // Routines with Herinneren (spec "Routines"): from the loaded routines, kept apart from Google.
+        val routines = app.routines.state.value.takeIf { it.loaded && app.routines.ready() && Notifications.canShow(app) }
+        fun routineReminders(horizon: Long) = routines?.let {
+            Reminders.routines(Routines.reminders(it.list, it.logs, java.time.LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(now), zone), zone, horizon), zone)
+        }.orEmpty()
+        Alarms.schedule(app, (reminders + routineReminders(2 * Dates.DAY)).sortedBy { it.at })
         // The watch gets the coming days' reminders for its own alarms, so they also come while the
         // phone is out of reach (Wim, 2026-12-12).
         val ahead = if (app.accounts.isConnected(Service.GOOGLE) && Notifications.canShow(app)) {
             Reminders.build(ScheduleInput(d.calendars, d.events, d.tasks, d.entries), settings, now, zone, horizon = ReminderRules.HORIZON_MS)
         } else {
             emptyList()
-        }
+        } + routineReminders(ReminderRules.HORIZON_MS)
         WatchSync.reminders(app, WatchData.reminders(ahead, { Notifications.reminderText(app, it, now = it.at) }, now))
         val run = d.running
         Alarms.widgetHour(app, run?.start)
@@ -102,6 +122,7 @@ object Background {
         app.ensureStarted()
         if (!app.accounts.isConnected(Service.GOOGLE)) return
         app.repository.syncDocs()
+        if (!app.foreground && app.routines.ready()) app.routines.load()
         if (!app.foreground) {
             val (from, to) = app.repository.aheadWindow()
             app.repository.refresh(from, to, manual = toggl)

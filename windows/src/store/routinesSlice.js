@@ -15,7 +15,11 @@ export function routinesSlice(set, get, { N, toast, t, errText }) {
     const c = conf();
     return !!(c && c.db && c.log && accountConnected(get().accounts, 'notion', c.acct));
   };
-  const setLogs = (fn) => set((s) => ({ routines: { ...s.routines, logs: fn(s.routines.logs) } }));
+  // Every change of the log reschedules the reminders (a ticked moment no longer reminds).
+  const setLogs = (fn) => {
+    set((s) => ({ routines: { ...s.routines, logs: fn(s.routines.logs) } }));
+    get().scheduleNotifications?.();
+  };
   const setList = (fn) => set((s) => ({ routines: { ...s.routines, list: fn(s.routines.list) } }));
   const swapLog = (id, next) => setLogs((logs) => (next ? logs.map((l) => (l.id === id ? next : l)) : logs.filter((l) => l.id !== id)));
 
@@ -68,6 +72,7 @@ export function routinesSlice(set, get, { N, toast, t, errText }) {
         const list = pages.filter((p) => !p.archived).map(routineFromPage).filter((r) => r.name);
         const logs = logPages.filter((p) => !p.archived).map(logFromPage).filter(Boolean);
         set({ routines: { list, logs, loading: false, error: null, loaded: true } });
+        get().scheduleNotifications?.();
       } catch (e) {
         set((s) => ({ routines: { ...s.routines, loading: false, loaded: true, error: errText(e) } }));
       }

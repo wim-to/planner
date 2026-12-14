@@ -953,4 +953,5 @@
     <string name="routine_plan_all_day">Ganztägig</string>
     <string name="routine_side_none">Noch keine Routinen.</string>
     <string name="routine_side_tabs">Aufgaben oder Routinen</string>
+    <string name="notify_routine_text">Routine um %1$s</string>
 </resources>

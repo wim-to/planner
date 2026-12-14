@@ -232,6 +232,7 @@ export default {
   'notifyMsg.planning': 'Gepland om {time}',
   'notifyMsg.deadline': 'Deadline {time}',
   'notifyMsg.overdue': 'Gepland op {date}',
+  'notifyMsg.routine': 'Routine om {time}',
 
   'task.noPlanningProp': 'Deze Notion-database heeft geen datumveld voor de planning.',
   'task.deadline': 'Deadline',

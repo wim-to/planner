@@ -232,6 +232,7 @@ export default {
   'notifyMsg.planning': 'Planned at {time}',
   'notifyMsg.deadline': 'Due {time}',
   'notifyMsg.overdue': 'Planned for {date}',
+  'notifyMsg.routine': 'Routine at {time}',
 
   'task.noPlanningProp': 'This Notion database has no date property for planning.',
   'task.deadline': 'Deadline',

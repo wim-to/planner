@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   PROPS, LOG_PROPS, parseTimes, normalizeRoutine, routineFromPage, routineProps, logFromPage, logProps, missingProps,
   routinesDbProps, logDbProps, isDue, momentsOn, periodRange, momentStates, countProgress, dayEntry, dayState, streak,
-  rate, grid, overview, nextMoment, zoneOffset, calendarMoments,
+  rate, grid, overview, nextMoment, zoneOffset, calendarMoments, routineReminders,
 } from './routines.js';
 
 process.env.TZ = 'Europe/Brussels';
@@ -173,4 +173,28 @@ test('calendar: only planned moments, Altijd inplannen ones, and ones planned at
   ]);
   assert.deepEqual(calendarMoments([sport], logs, day(12), now).map((m) => m.state), ['missed']);
   assert.deepEqual(calendarMoments([{ ...always, paused: true }], [], day(14), now), []);
+});
+
+test('reminders: open and planned moments with a time, again every 10 minutes with Blijven herinneren', () => {
+  const keep = normalizeRoutine({ id: 'r5', name: 'Medicatie', times: ['20:00'], keep: true });
+  const quiet = normalizeRoutine({ id: 'r6', name: 'Stil', times: ['10:00'], remind: false });
+  const plan = { id: 'p1', routine: 'r3', day: '2026-12-14', time: '18:00', state: 'planned', count: 1 };
+  const logs = [done('r1', 14, '08:00'), plan];
+  const now = at('14T09:00');
+  const list = routineReminders([pills, water, sport, keep, quiet, { ...keep, id: 'r7', paused: true }], logs, now, 24 * 3600000);
+  const shown = list.map((r) => `${r.routine.id} ${r.day} ${r.time} ${new Date(r.at).toTimeString().slice(0, 5)}`);
+  assert.deepEqual(shown, [
+    'r3 2026-12-14 18:00 18:00',
+    'r5 2026-12-14 20:00 20:00',
+    'r1 2026-12-14 20:00 20:00',
+    'r5 2026-12-14 20:00 20:10',
+    'r5 2026-12-14 20:00 20:20',
+    'r5 2026-12-14 20:00 20:30',
+    'r5 2026-12-14 20:00 20:40',
+    'r5 2026-12-14 20:00 20:50',
+    'r5 2026-12-14 20:00 21:00',
+    'r1 2026-12-15 08:00 08:00',
+  ]);
+  // Done: its reminders are gone once the list is built again.
+  assert.equal(routineReminders([keep], [done('r5', 14, '20:00')], now, 24 * 3600000).filter((r) => r.day === '2026-12-14').length, 0);
 });
