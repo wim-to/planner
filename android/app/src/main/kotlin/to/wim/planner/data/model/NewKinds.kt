@@ -4,7 +4,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 /** What "+" can make: the one place to create anything (as "+" on Windows and the web). */
-enum class NewKind { EVENT, SLOT, TASK, TIMER, ROUTINE }
+enum class NewKind { EVENT, SLOT, TASK, ROUTINE, TIMER } // main tab order: Kalender, Taken, Routines, Tijd (Wim, 2026-12-14)
 
 object NewKinds {
     /**
