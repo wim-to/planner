@@ -13,18 +13,21 @@ import {
   CheckmarkCircle20Filled,
   Delete16Regular,
   Delete20Regular,
+  Edit16Regular,
   Dismiss16Regular,
   ErrorCircle16Regular,
   Heart16Filled,
   NextFrame20Regular,
+  Filter20Filled,
+  Filter20Regular,
 } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
-import { Field, IconButton, PanelActions, PanelForm, PlaceIcon, SidePanel, TimeInput, DateInput, TitleInput, fmtDate, useBusy, useFocusPlan, useLeaveGuard, useLocale, useT } from './ui.jsx';
+import { Field, IconButton, Segmented, PanelActions, PanelForm, PlaceIcon, SidePanel, TimeInput, DateInput, TitleInput, fmtDate, useBusy, useFocusPlan, useLeaveGuard, useLocale, useT } from './ui.jsx';
 import { Select } from './Select.jsx';
 import { FormCard } from './FormParts.jsx';
 import { HealthFields, LogSource } from './HealthFields.jsx';
 import { IconPicker, SetIcon, useUsedIcons } from './IconPicker.jsx';
-import { COUNT_REMIND_AT, DAY_NAMES, PERIODS, REPEATS, grid, missingProps, normalizeRoutine, overview, plannedAhead, rate, streak } from '../lib/routines.js';
+import { COUNT_REMIND_AT, DAY_NAMES, PERIODS, REPEATS, categorySections, daysLeft, formatStock, restocked, supplyLow, filterRoutines, grid, missingProps, normalizeRoutine, normalizeRoutinesFilter, overview, plannedAhead, rate, routineCategories, routinesFilterOn, streak } from '../lib/routines.js';
 import { parseYMD, ymd } from '../lib/dates.js';
 import { vocabFor } from '../lib/routineNames.js';
 import { resolveLang } from '../lib/language.js';
@@ -100,6 +103,7 @@ function TodayRow({ item }) {
               <Moment key={i} m={m} />
             ))}
           </span>
+          <LowSupply routine={r} />
         </span>
       </button>
       {next ? (
@@ -119,6 +123,19 @@ function TodayRow({ item }) {
         </span>
       )}
     </div>
+  );
+}
+
+/** "Bijna op: nog 5 pil(len)" under a routine whose supply is low. */
+function LowSupply({ routine: r }) {
+  const t = useT();
+  const locale = useLocale();
+  if (!supplyLow(r)) return null;
+  return (
+    <span className="routine-low ellipsis">
+      <ErrorCircle16Regular aria-hidden="true" />
+      {t('routines.supplyLow', { n: `${formatStock(r.supply.stock, locale)} ${r.supply.unit}`.trim() })}
+    </span>
   );
 }
 
@@ -152,6 +169,7 @@ function CountRow({ item }) {
               {auto.label}
             </span>
           )}
+          <LowSupply routine={r} />
         </span>
       </button>
       <span className="routine-acts">
@@ -225,12 +243,20 @@ export function RoutinesBoard() {
   useEffect(() => {
     if (ready && !state.loaded && !state.loading) load();
   }, [ready, state.loaded, state.loading, load]);
-  const ov = useMemo(() => overview(state.list, state.logs, new Date(now), weekStart), [state.list, state.logs, now, weekStart]);
+  const filter = useStore((s) => s.device.routinesFilter);
+  const group = useStore((s) => s.device.routinesGroup);
+  const shown = useMemo(() => filterRoutines(state.list, filter), [state.list, filter]);
+  const ov = useMemo(() => overview(shown, state.logs, new Date(now), weekStart), [shown, state.logs, now, weekStart]);
   const none = !state.list.length;
+  const filteredOut = !none && !shown.length;
+  const row = ({ kind, item }) =>
+    kind === 'today' ? <TodayRow key={item.routine.id} item={item} /> : kind === 'count' ? <CountRow key={item.routine.id} item={item} /> : <PausedRow key={item.id} routine={item} />;
   return (
     <div className="board-view">
       <div className="board-bar">
         <h2>{t('main.routines')}</h2>
+        <span className="grow bar-gap" />
+        {ready && <RoutineActions />}
       </div>
       <div className="board-body routines-body">
         {!ready ? (
@@ -260,7 +286,24 @@ export function RoutinesBoard() {
                 )}
               </div>
             )}
-            {!none && (
+            {filteredOut && (
+              <div className="empty">
+                <p>{t('routines.filtered')}</p>
+                <button type="button" className="btn" onClick={() => useStore.getState().setDevice({ routinesFilter: normalizeRoutinesFilter(null) })}>
+                  {t('filter.clear')}
+                </button>
+              </div>
+            )}
+            {!none && !filteredOut && group === 'category' && (
+              <div className="routines-cols">
+                {categorySections(ov).map((sec) => (
+                  <Section key={sec.category ?? '\u0000paused'} title={sec.category === null ? t('routines.paused') : sec.category || t('routines.noCategory')}>
+                    {sec.items.map(row)}
+                  </Section>
+                ))}
+              </div>
+            )}
+            {!none && !filteredOut && group !== 'category' && (
               <div className="routines-cols">
                 <Section title={t('routines.today')}>
                   {ov.today.length ? ov.today.map((x) => <TodayRow key={x.routine.id} item={x} />) : <p className="muted small routine-empty">{t('routines.noneToday')}</p>}
@@ -278,6 +321,105 @@ export function RoutinesBoard() {
   );
 }
 
+/** The Routines filter button, at the end of the Routines bar and beside the calendar (as Taken's). */
+export function RoutineActions() {
+  const t = useT();
+  const on = useStore((s) => routinesFilterOn(s.device.routinesFilter));
+  const title = t('filter.routines');
+  return (
+    <IconButton label={on ? t('filter.activeLabel', { title }) : title} className={`icon-btn${on ? ' has-dot' : ''}`} onClick={() => useStore.getState().openPanel({ type: 'routinesFilter' })}>
+      {on ? <Filter20Filled /> : <Filter20Regular />}
+    </IconButton>
+  );
+}
+
+/**
+ * The Routines filter (docs/planner-spec.md, "Routines", "Filter"), kept on this device: Groeperen,
+ * Gepauzeerd tonen and a checkbox per category. Wissen puts the filters back; the grouping stays.
+ */
+export function RoutinesFilterPanel({ onClose }) {
+  const t = useT();
+  const list = useStore((s) => s.routines.list);
+  const filter = useStore((s) => s.device.routinesFilter);
+  const group = useStore((s) => s.device.routinesGroup);
+  const setDevice = useStore((s) => s.setDevice);
+  const cats = routineCategories(list);
+  const withNone = list.some((r) => !r.category);
+  const toggle = (cat, show) => setDevice({ routinesFilter: { ...filter, hidden: show ? filter.hidden.filter((x) => x !== cat) : [...filter.hidden, cat] } });
+  return (
+    <SidePanel title={t('filter.routines')} onClose={onClose}>
+      <div className="field">
+        <span>{t('filter.group')}</span>
+        <div>
+          <Segmented
+            label={t('filter.group')}
+            value={group}
+            onChange={(v) => setDevice({ routinesGroup: v })}
+            options={[
+              ['period', t('filter.groupPeriod')],
+              ['category', t('filter.groupCategory')],
+            ]}
+          />
+        </div>
+      </div>
+      <label className="check">
+        <input type="checkbox" checked={filter.paused} onChange={(e) => setDevice({ routinesFilter: { ...filter, paused: e.target.checked } })} />
+        {t('routines.showPaused')}
+      </label>
+      {cats.length > 0 && (
+        <fieldset className="stack" style={{ border: 0, padding: 0, margin: 0, gap: 0 }}>
+          <legend className="section-title">{t('routines.categories')}</legend>
+          {cats.map((c) => (
+            <label key={c} className="check">
+              <input type="checkbox" checked={!filter.hidden.includes(c)} onChange={(e) => toggle(c, e.target.checked)} />
+              {c}
+            </label>
+          ))}
+          {withNone && (
+            <label className="check">
+              <input type="checkbox" checked={!filter.hidden.includes('')} onChange={(e) => toggle('', e.target.checked)} />
+              {t('routines.noCategory')}
+            </label>
+          )}
+        </fieldset>
+      )}
+      <PanelActions>
+        <button type="button" className="btn primary" onClick={onClose}>
+          {t('common.done')}
+        </button>
+        <button type="button" className="btn" disabled={!routinesFilterOn(filter)} onClick={() => setDevice({ routinesFilter: normalizeRoutinesFilter(null) })}>
+          {t('filter.reset')}
+        </button>
+      </PanelActions>
+    </SidePanel>
+  );
+}
+
+/** Categorie in a routine's form: one of the categories in use, none, or a new one typed in. */
+function CategoryField({ value, onChange }) {
+  const t = useT();
+  const list = useStore((s) => s.routines.list);
+  const cats = routineCategories(list);
+  const [typing, setTyping] = useState(false);
+  const NEW = '\u0000new';
+  const known = !value || cats.includes(value);
+  if (typing || !known)
+    return (
+      <Field label={t('routines.category')}>
+        <input className="input" value={value} autoFocus={typing} placeholder={t('routines.newCategory')} onChange={(e) => onChange(e.target.value)} onBlur={() => setTyping(false)} maxLength={100} />
+      </Field>
+    );
+  return (
+    <Field label={t('routines.category')}>
+      <Select
+        value={value || ''}
+        onChange={(v) => (v === NEW ? (onChange(''), setTyping(true)) : onChange(v))}
+        options={[['', t('routines.noCategory')], ...cats.map((c) => [c, c]), [NEW, t('routines.newCategory')]]}
+      />
+    </Field>
+  );
+}
+
 /** The fields of a routine. [value]/[onChange] hold the whole routine; the name can come from outside ("+"). */
 function RoutineFields({ value: r, onChange, name, onName }) {
   const used = useUsedIcons();
@@ -288,6 +430,7 @@ function RoutineFields({ value: r, onChange, name, onName }) {
   return (
     <>
       <TitleInput value={name} onChange={onName} label={t('routines.name')} placeholder={t('routines.name')} required autoFocus />
+      <CategoryField value={r.category || ''} onChange={(category) => set({ category })} />
       <FormCard title={t('routines.repeatTitle')}>
         <Field label={t('routines.repeatLabel')}>
           <Select value={r.repeat} onChange={(v) => set({ repeat: v, days: v === 'days' && !r.days.length ? [1, 2, 3, 4, 5] : r.days })} options={REPEATS.map((k) => [k, t(`routines.repeat.${k}`)])} />
@@ -347,6 +490,7 @@ function RoutineFields({ value: r, onChange, name, onName }) {
         </FormCard>
       )}
       <HealthFields value={r} onChange={onChange} />
+      <SupplyFields value={r} onChange={onChange} />
       <FormCard title={t('routines.remindTitle')}>
         <Switch label={t('routines.remind')} checked={r.remind} onChange={(v) => set({ remind: v })} />
         {r.repeat !== 'count' && <Switch label={t('routines.keep')} hint={t('routines.keepHint')} checked={r.keep} disabled={!r.remind} onChange={(v) => set({ keep: v })} />}
@@ -363,6 +507,88 @@ function RoutineFields({ value: r, onChange, name, onName }) {
   );
 }
 
+const NO_SUPPLY = { stock: '', unit: '', per: 1, pack: '', warnLeft: '', warnDays: '' };
+
+/** Voorraad: how much is left, its unit, what one tick-off uses (decimals), a pack and when to warn. */
+function SupplyFields({ value: r, onChange }) {
+  const t = useT();
+  const s = r.supply;
+  const set = (patch) => onChange({ ...r, supply: { ...s, ...patch } });
+  const warn = s ? (s.warnLeft !== '' && s.warnLeft != null ? 'left' : s.warnDays !== '' && s.warnDays != null ? 'days' : 'none') : 'none';
+  const numInput = (key, label, props = {}) => (
+    <Field label={label}>
+      <input className="input" type="number" inputMode="decimal" min={0} step="any" value={s[key] ?? ''} onChange={(e) => set({ [key]: e.target.value })} style={{ width: 110 }} {...props} />
+    </Field>
+  );
+  return (
+    <FormCard title={t('routines.supply')}>
+      <Switch label={t('routines.supplyOn')} checked={!!s} onChange={(on) => onChange({ ...r, supply: on ? { ...NO_SUPPLY } : null })} />
+      {s && (
+        <>
+          <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+            {numInput('stock', t('routines.stock'), { required: true })}
+            <Field label={t('routines.unit')}>
+              <input className="input" value={s.unit || ''} placeholder={t('routines.unitHint')} maxLength={40} onChange={(e) => set({ unit: e.target.value })} style={{ width: 140 }} />
+            </Field>
+          </div>
+          <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+            {numInput('per', t('routines.perUse'), { min: 0.01 })}
+            {numInput('pack', t('routines.pack'))}
+          </div>
+          <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+            <Field label={t('routines.warn')}>
+              <Select
+                value={warn}
+                onChange={(v) => set({ warnLeft: v === 'left' ? s.warnLeft || 10 : '', warnDays: v === 'days' ? s.warnDays || 7 : '' })}
+                options={[
+                  ['none', t('routines.warnNone')],
+                  ['left', t('routines.warnLeft')],
+                  ['days', t('routines.warnDays')],
+                ]}
+              />
+            </Field>
+            {warn === 'left' && numInput('warnLeft', t('routines.warnLeftN'))}
+            {warn === 'days' && numInput('warnDays', t('routines.warnDaysN'), { step: 1 })}
+          </div>
+        </>
+      )}
+    </FormCard>
+  );
+}
+
+/** A routine's supply on its page: what is left, about how many days that lasts, and Aangevuld. */
+function SupplyCard({ routine: r }) {
+  const t = useT();
+  const locale = useLocale();
+  const [busy, run] = useBusy();
+  if (!r.supply) return null;
+  const left = `${formatStock(r.supply.stock, locale)} ${r.supply.unit}`.trim();
+  const days = daysLeft(r);
+  const low = supplyLow(r);
+  return (
+    <FormCard title={t('routines.supply')}>
+      <div className="row" style={{ gap: 8, alignItems: 'center' }}>
+        <span className="grow">
+          <strong>{left}</strong>
+          {days != null && <span className="muted small"> · {t(days === 1 ? 'routines.daysLeftOne' : 'routines.daysLeft', { n: days })}</span>}
+          {low && (
+            <span className="routine-low">
+              <ErrorCircle16Regular aria-hidden="true" />
+              {t('routines.supplyLowShort')}
+            </span>
+          )}
+        </span>
+        {restocked(r) != null && (
+          <button type="button" className="btn small" disabled={busy} aria-busy={busy || undefined} onClick={() => run(() => useStore.getState().restockRoutine(r))}>
+            <Add16Regular />
+            {t('routines.restock', { n: formatStock(r.supply.pack, locale) })}
+          </button>
+        )}
+      </div>
+    </FormCard>
+  );
+}
+
 /** A switch row inside a form card. */
 export function Switch({ label, hint, checked, onChange, disabled }) {
   return (
@@ -376,10 +602,13 @@ export function Switch({ label, hint, checked, onChange, disabled }) {
   );
 }
 
-const valid = (r, name) => name.trim() && (r.repeat !== 'days' || r.days.length);
+const valid = (r, name) => name.trim() && (r.repeat !== 'days' || r.days.length) && (!r.supply || (r.supply.stock !== '' && Number.isFinite(Number(r.supply.stock))));
 
-/** "+" on Routine: a new routine (needs the Notion databases first). */
-export function NewRoutineForm({ title, onTitle, onDone, dirtyRef }) {
+/**
+ * "+" on Routine: a new routine (needs the Notion databases first). Made at a time picked in the
+ * calendar ([start], [allDay]: the whole day), it is planned there once made.
+ */
+export function NewRoutineForm({ title, onTitle, onDone, dirtyRef, start = null, allDay = false }) {
   const t = useT();
   const ready = useStore((s) => s.routinesReady());
   const [r, setR] = useState(() => normalizeRoutine({ times: ['08:00'] }));
@@ -396,6 +625,10 @@ export function NewRoutineForm({ title, onTitle, onDone, dirtyRef }) {
       const saved = await useStore.getState().saveRoutine({ ...r, name: title });
       if (saved) {
         useStore.getState().toast(t('routines.created', { name: saved.name }));
+        if (start) {
+          const at = new Date(start);
+          await useStore.getState().planRoutine(saved, at, allDay ? null : `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`);
+        }
         onDone();
       }
     });
@@ -547,7 +780,7 @@ function planStart(routine, moment) {
 
 /**
  * A routine's own panel (a click on it anywhere opens it, as a task's): its Planning card, what
- * happened lately, its fields, and Pauzeren / Verwijderen. `moment`: opened from that moment in the
+ * happened lately and Pauzeren; Bewerken opens its fields on a page of their own, with Verwijderen. `moment`: opened from that moment in the
  * calendar; `plan`: opened with the calendar button, the Planning card in view.
  */
 export function RoutinePanel({ id, moment = null, plan: focusPlan = false, onClose }) {
@@ -555,15 +788,16 @@ export function RoutinePanel({ id, moment = null, plan: focusPlan = false, onClo
   const routine = useStore((s) => s.routines.list.find((x) => x.id === id));
   const [r, setR] = useState(routine || null);
   const [name, setName] = useState(routine ? routine.name : '');
+  // The fields are on a page of their own, behind Bewerken (Wim, 2026-12-14).
+  const [editing, setEditing] = useState(false);
   const [start] = useState(() => planStart(routine, moment));
   const [plan, setPlan] = useState(start);
   const [busy, run] = useBusy();
   const planRef = useFocusPlan(focusPlan);
-  const fieldsDirty = !!routine && (name !== routine.name || JSON.stringify(normalizeRoutine({ ...r, name })) !== JSON.stringify(routine));
+  const fieldsDirty = editing && !!routine && (name !== routine.name || JSON.stringify(normalizeRoutine({ ...r, name })) !== JSON.stringify(routine));
   const planDirty = !!plan.day && (plan.day !== start.day || plan.allDay !== start.allDay || (!plan.allDay && plan.time !== start.time));
   const planOk = !plan.day || plan.allDay || !!plan.time;
-  const dirty = fieldsDirty || planDirty;
-  useLeaveGuard(() => dirty);
+  useLeaveGuard(() => fieldsDirty || planDirty);
   if (!routine || !r) {
     return (
       <SidePanel title={t('main.routines')} onClose={onClose}>
@@ -575,20 +809,27 @@ export function RoutinePanel({ id, moment = null, plan: focusPlan = false, onClo
     useStore.getState().clearLeaveGuard();
     onClose();
   };
-  const submit = (e) => {
+  const edit = () => {
+    setR(routine);
+    setName(routine.name);
+    setEditing(true);
+  };
+  const back = () => (fieldsDirty ? useStore.getState().leavePanel(() => setEditing(false)) : setEditing(false));
+  const savePlan = (e) => {
     e.preventDefault();
-    if (!valid(r, name) || !planOk) return;
+    if (!planDirty || !planOk) return;
     run(async () => {
-      if (fieldsDirty) {
-        const saved = await useStore.getState().saveRoutine({ ...r, name });
-        if (!saved) return;
-        if (!planDirty) useStore.getState().toast(t('routines.saved'));
-      }
-      if (planDirty) {
-        const now = useStore.getState().routines.list.find((x) => x.id === id) || routine;
-        if (!(await useStore.getState().dropRoutine({ routine: now, moment }, parseYMD(plan.day), plan.allDay ? null : plan.time))) return;
-      }
-      done();
+      if (await useStore.getState().dropRoutine({ routine, moment }, parseYMD(plan.day), plan.allDay ? null : plan.time)) done();
+    });
+  };
+  const saveFields = (e) => {
+    e.preventDefault();
+    if (!valid(r, name)) return;
+    run(async () => {
+      const saved = await useStore.getState().saveRoutine({ ...r, name });
+      if (!saved) return;
+      useStore.getState().toast(t('routines.saved'));
+      setEditing(false);
     });
   };
   const remove = async () => {
@@ -596,27 +837,48 @@ export function RoutinePanel({ id, moment = null, plan: focusPlan = false, onClo
     if (!ok) return;
     if (await useStore.getState().deleteRoutine(routine)) done();
   };
+  if (editing) {
+    return (
+      <SidePanel title={t('routines.editTitle')} onClose={onClose} onBack={back} backLabel={routine.name}>
+        <PanelForm id="routine-edit" onSubmit={saveFields}>
+          <RoutineFields value={r} onChange={setR} name={name} onName={setName} />
+          <PanelActions
+            danger={
+              <IconButton label={t('common.delete')} className="icon-btn danger" disabled={busy} onClick={remove}>
+                <Delete20Regular />
+              </IconButton>
+            }
+          >
+            <button type="submit" form="routine-edit" className="btn primary" disabled={busy || !fieldsDirty || !valid(r, name)} aria-busy={busy || undefined}>
+              {t('common.save')}
+            </button>
+            <button type="button" className="btn" disabled={busy} onClick={back}>
+              {t('common.cancel')}
+            </button>
+          </PanelActions>
+        </PanelForm>
+      </SidePanel>
+    );
+  }
   return (
     <SidePanel title={routine.name} onClose={onClose}>
-      {!routine.paused && (
-        <div ref={planRef}>
-          <RoutinePlanCard routine={routine} moment={moment} plan={plan} onPlan={setPlan} onDone={done} />
-        </div>
-      )}
-      <RoutineStats routine={routine} />
-      <PanelForm id="routine-edit" onSubmit={submit}>
-        <RoutineFields value={r} onChange={setR} name={name} onName={setName} />
-        <PanelActions
-          danger={
-            <IconButton label={t('common.delete')} className="icon-btn danger" disabled={busy} onClick={remove}>
-              <Delete20Regular />
-            </IconButton>
-          }
-        >
-          <button type="submit" form="routine-edit" className="btn primary" disabled={busy || !dirty || !valid(r, name) || !planOk} aria-busy={busy || undefined}>
+      <PanelForm id="routine-plan" onSubmit={savePlan}>
+        {!routine.paused && (
+          <div ref={planRef}>
+            <RoutinePlanCard routine={routine} moment={moment} plan={plan} onPlan={setPlan} onDone={done} />
+          </div>
+        )}
+        <SupplyCard routine={routine} />
+        <RoutineStats routine={routine} />
+        <PanelActions>
+          <button type="submit" form="routine-plan" className="btn primary" disabled={busy || !planDirty || !planOk} aria-busy={busy || undefined}>
             {t('common.save')}
           </button>
-          <button type="button" className="btn" disabled={busy} onClick={() => run(async () => (await useStore.getState().setRoutinePaused(routine, !routine.paused)) && setR((x) => ({ ...x, paused: !routine.paused })))}>
+          <button type="button" className="btn" disabled={busy} onClick={edit}>
+            <Edit16Regular />
+            {t('routines.edit')}
+          </button>
+          <button type="button" className="btn" disabled={busy} onClick={() => run(() => useStore.getState().setRoutinePaused(routine, !routine.paused))}>
             {t(routine.paused ? 'routines.resume' : 'routines.pause')}
           </button>
         </PanelActions>

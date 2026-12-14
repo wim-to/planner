@@ -65,7 +65,7 @@ object Notifications {
         ReminderKind.OVERDUE -> ctx.getString(R.string.notify_overdue_text, Format.dayMedium(Dates.dayOf(r.whenMs, java.time.ZoneId.systemDefault())))
         ReminderKind.DEADLINE -> ctx.getString(R.string.notify_deadline_text, if (r.allDay) Format.dayMedium(java.time.Instant.ofEpochMilli(r.whenMs).atZone(java.time.ZoneId.systemDefault()).toLocalDate()) else Format.time(r.whenMs))
         ReminderKind.LONG_RUNNING -> ctx.resources.getQuantityString(R.plurals.notify_long_running_text, r.hours, r.hours)
-        ReminderKind.ROUTINE -> if (to.wim.planner.data.model.Reminders.isCount(r)) ctx.getString(R.string.notify_routine_count, r.hours) else ctx.getString(R.string.notify_routine_text, Format.time(r.whenMs))
+        ReminderKind.ROUTINE -> if (to.wim.planner.data.model.Reminders.isSupply(r)) ctx.getString(R.string.notify_routine_supply, r.detail) else if (to.wim.planner.data.model.Reminders.isCount(r)) ctx.getString(R.string.notify_routine_count, r.hours) else ctx.getString(R.string.notify_routine_text, Format.time(r.whenMs))
         ReminderKind.BIRTHDAY -> {
             val zone = java.time.ZoneId.systemDefault()
             val days = java.time.temporal.ChronoUnit.DAYS.between(Dates.dayOf(now, zone), Dates.dayOf(r.whenMs, zone)).toInt()

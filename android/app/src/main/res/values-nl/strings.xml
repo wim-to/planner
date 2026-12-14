@@ -1036,4 +1036,37 @@
     <string name="hc_type_scuba_diving">Duiken</string>
     <string name="hc_type_paragliding">Paragliden</string>
     <string name="hc_type_other_workout">Andere training</string>
+    <string name="routine_category">Categorie</string>
+    <string name="routine_no_category">Geen categorie</string>
+    <string name="routine_new_category">Nieuwe categorie</string>
+    <string name="routine_categories">Categorieën</string>
+    <string name="routine_show_paused">Gepauzeerde routines tonen</string>
+    <string name="routine_filtered">Geen routines met deze filters.</string>
+    <string name="filter_routines">Routines filteren</string>
+    <string name="filter_group_period">Per periode</string>
+    <string name="filter_group_category">Per categorie</string>
+    <string name="routine_no_categories">Nog geen categorieën</string>
+    <string name="routine_edit_title">Routine bewerken</string>
+    <string name="routine_supply">Voorraad</string>
+    <string name="routine_supply_on">Voorraad bijhouden</string>
+    <string name="routine_stock">Voorraad</string>
+    <string name="routine_unit">Eenheid</string>
+    <string name="routine_unit_hint">pil(len)</string>
+    <string name="routine_per_use">Per keer</string>
+    <string name="routine_pack">Verpakking</string>
+    <string name="routine_warn">Waarschuwen</string>
+    <string name="routine_warn_none">Niet</string>
+    <string name="routine_warn_left">Bij een aantal</string>
+    <string name="routine_warn_days">Dagen op voorhand</string>
+    <string name="routine_warn_left_n">Bij nog</string>
+    <string name="routine_warn_days_n">Dagen</string>
+    <plurals name="routine_days_left">
+        <item quantity="one">± 1 dag</item>
+        <item quantity="other">± %1$d dagen</item>
+    </plurals>
+    <string name="routine_supply_low">Bijna op: nog %1$s</string>
+    <string name="routine_supply_low_short">Bijna op</string>
+    <string name="routine_restock">Aangevuld (+%1$s)</string>
+    <string name="routine_restocked_toast">%1$s aangevuld</string>
+    <string name="notify_routine_supply">Bijna op: nog %1$s</string>
 </resources>

@@ -7,7 +7,7 @@
 /** Each language's names. `props`: the routines database; `log`: the log database. */
 export const VOCABS = {
   nl: {
-    props: { name: 'Naam', icon: 'Icoon', times: 'Tijden', repeat: 'Herhalen', days: 'Dagen', every: 'Om de', from: 'Vanaf', count: 'Aantal', period: 'Periode', always: 'Altijd inplannen', remind: 'Herinneren', keep: 'Blijven herinneren', paused: 'Gepauzeerd', hc: 'Health Connect' },
+    props: { name: 'Naam', icon: 'Icoon', times: 'Tijden', repeat: 'Herhalen', days: 'Dagen', every: 'Om de', from: 'Vanaf', count: 'Aantal', period: 'Periode', always: 'Altijd inplannen', remind: 'Herinneren', keep: 'Blijven herinneren', paused: 'Gepauzeerd', hc: 'Health Connect', category: 'Categorie', stock: 'Voorraad', unit: 'Eenheid', per: 'Per keer', pack: 'Verpakking', warnLeft: 'Waarschuwen bij', warnDays: 'Waarschuwen dagen' },
     log: { name: 'Naam', routine: 'Routine', moment: 'Moment', status: 'Status', count: 'Aantal', hc: 'Health Connect' },
     repeat: { daily: 'Elke dag', days: 'Bepaalde dagen', every: 'Om de X dagen', count: 'X keer per periode' },
     period: { day: 'Dag', week: 'Week', month: 'Maand' },
@@ -15,7 +15,7 @@ export const VOCABS = {
     days: ['Ma', 'Di', 'Wo', 'Do', 'Vr', 'Za', 'Zo'],
   },
   en: {
-    props: { name: 'Name', icon: 'Icon', times: 'Times', repeat: 'Repeat', days: 'Days', every: 'Every', from: 'From', count: 'Count', period: 'Period', always: 'Always plan', remind: 'Remind', keep: 'Keep reminding', paused: 'Paused', hc: 'Health Connect' },
+    props: { name: 'Name', icon: 'Icon', times: 'Times', repeat: 'Repeat', days: 'Days', every: 'Every', from: 'From', count: 'Count', period: 'Period', always: 'Always plan', remind: 'Remind', keep: 'Keep reminding', paused: 'Paused', hc: 'Health Connect', category: 'Category', stock: 'Stock', unit: 'Unit', per: 'Per time', pack: 'Pack size', warnLeft: 'Warn at', warnDays: 'Warn days' },
     log: { name: 'Name', routine: 'Routine', moment: 'Moment', status: 'Status', count: 'Count', hc: 'Health Connect' },
     repeat: { daily: 'Every day', days: 'Certain days', every: 'Every X days', count: 'X times per period' },
     period: { day: 'Day', week: 'Week', month: 'Month' },
@@ -23,7 +23,7 @@ export const VOCABS = {
     days: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
   },
   fr: {
-    props: { name: 'Nom', icon: 'Icône', times: 'Heures', repeat: 'Répétition', days: 'Jours', every: 'Tous les', from: 'À partir du', count: 'Nombre de fois', period: 'Période', always: 'Toujours planifier', remind: 'Rappel', keep: 'Rappeler encore', paused: 'En pause', hc: 'Health Connect' },
+    props: { name: 'Nom', icon: 'Icône', times: 'Heures', repeat: 'Répétition', days: 'Jours', every: 'Tous les', from: 'À partir du', count: 'Nombre de fois', period: 'Période', always: 'Toujours planifier', remind: 'Rappel', keep: 'Rappeler encore', paused: 'En pause', hc: 'Health Connect', category: 'Catégorie', stock: 'Stock', unit: 'Unité', per: 'Par prise', pack: 'Conditionnement', warnLeft: 'Alerte à', warnDays: 'Alerte jours' },
     log: { name: 'Nom', routine: 'Routine', moment: 'Moment', status: 'Statut', count: 'Nombre', hc: 'Health Connect' },
     repeat: { daily: 'Tous les jours', days: 'Certains jours', every: 'Tous les X jours', count: 'X fois par période' },
     period: { day: 'Jour', week: 'Semaine', month: 'Mois' },
@@ -31,7 +31,7 @@ export const VOCABS = {
     days: ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'],
   },
   de: {
-    props: { name: 'Name', icon: 'Symbol', times: 'Uhrzeiten', repeat: 'Wiederholen', days: 'Tage', every: 'Alle', from: 'Ab', count: 'Anzahl', period: 'Zeitraum', always: 'Immer einplanen', remind: 'Erinnern', keep: 'Weiter erinnern', paused: 'Pausiert', hc: 'Health Connect' },
+    props: { name: 'Name', icon: 'Symbol', times: 'Uhrzeiten', repeat: 'Wiederholen', days: 'Tage', every: 'Alle', from: 'Ab', count: 'Anzahl', period: 'Zeitraum', always: 'Immer einplanen', remind: 'Erinnern', keep: 'Weiter erinnern', paused: 'Pausiert', hc: 'Health Connect', category: 'Kategorie', stock: 'Vorrat', unit: 'Einheit', per: 'Pro Mal', pack: 'Packungsgröße', warnLeft: 'Warnen bei', warnDays: 'Warnen Tage' },
     log: { name: 'Name', routine: 'Routine', moment: 'Zeitpunkt', status: 'Status', count: 'Anzahl', hc: 'Health Connect' },
     repeat: { daily: 'Jeden Tag', days: 'Bestimmte Tage', every: 'Alle X Tage', count: 'X-mal pro Zeitraum' },
     period: { day: 'Tag', week: 'Woche', month: 'Monat' },
@@ -39,7 +39,7 @@ export const VOCABS = {
     days: ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'],
   },
   es: {
-    props: { name: 'Nombre', icon: 'Icono', times: 'Horas', repeat: 'Repetir', days: 'Días', every: 'Cada', from: 'Desde', count: 'Veces', period: 'Periodo', always: 'Planificar siempre', remind: 'Recordar', keep: 'Seguir recordando', paused: 'En pausa', hc: 'Health Connect' },
+    props: { name: 'Nombre', icon: 'Icono', times: 'Horas', repeat: 'Repetir', days: 'Días', every: 'Cada', from: 'Desde', count: 'Veces', period: 'Periodo', always: 'Planificar siempre', remind: 'Recordar', keep: 'Seguir recordando', paused: 'En pausa', hc: 'Health Connect', category: 'Categoría', stock: 'Existencias', unit: 'Unidad', per: 'Por vez', pack: 'Envase', warnLeft: 'Avisar con', warnDays: 'Avisar días' },
     log: { name: 'Nombre', routine: 'Rutina', moment: 'Momento', status: 'Estado', count: 'Cantidad', hc: 'Health Connect' },
     repeat: { daily: 'Cada día', days: 'Ciertos días', every: 'Cada X días', count: 'X veces por periodo' },
     period: { day: 'Día', week: 'Semana', month: 'Mes' },
@@ -47,7 +47,7 @@ export const VOCABS = {
     days: ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'],
   },
   it: {
-    props: { name: 'Nome', icon: 'Icona', times: 'Orari', repeat: 'Ripeti', days: 'Giorni', every: 'Ogni', from: 'Dal', count: 'Volte', period: 'Periodo', always: 'Pianifica sempre', remind: 'Ricorda', keep: 'Continua a ricordare', paused: 'In pausa', hc: 'Health Connect' },
+    props: { name: 'Nome', icon: 'Icona', times: 'Orari', repeat: 'Ripeti', days: 'Giorni', every: 'Ogni', from: 'Dal', count: 'Volte', period: 'Periodo', always: 'Pianifica sempre', remind: 'Ricorda', keep: 'Continua a ricordare', paused: 'In pausa', hc: 'Health Connect', category: 'Categoria', stock: 'Scorta', unit: 'Unità', per: 'Per volta', pack: 'Confezione', warnLeft: 'Avvisa a', warnDays: 'Avvisa giorni' },
     log: { name: 'Nome', routine: 'Routine', moment: 'Momento', status: 'Stato', count: 'Quantità', hc: 'Health Connect' },
     repeat: { daily: 'Ogni giorno', days: 'Alcuni giorni', every: 'Ogni X giorni', count: 'X volte per periodo' },
     period: { day: 'Giorno', week: 'Settimana', month: 'Mese' },

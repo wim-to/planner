@@ -1,7 +1,7 @@
 // The side panel (a full-screen sheet on a phone): Afspraak, Tijdslot, Taak, Tijd, "+" (the one
 // place to make something new), Tonen, Zoeken and the stop of a timer. Every form is here: pop-ups
 // are only for yes / no / OK. Every drag in the calendar has a keyboard way here too (the Planning fields).
-import { NewRoutineForm, RoutinePanel } from "./Routines.jsx";
+import { NewRoutineForm, RoutinePanel, RoutinesFilterPanel } from "./Routines.jsx";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
     Add20Regular,
@@ -2642,8 +2642,8 @@ function NewPanel({
     const canTrack = useStore((s) =>
         canTrackTime(s.settings.projects, s.accounts),
     );
-    // Routine only from "+" itself: a time picked in the calendar is for something to plan.
-    const kinds = offeredKinds({ canTrack, allDay, routine: !start && !day });
+    // Routine too: at a time picked in the calendar the new routine is planned there.
+    const kinds = offeredKinds({ canTrack, allDay });
     const [kind, setKind] = useState(() => initialKind(asked, kinds));
     // The title (or a timer's description) is typed once: it stays when another kind is chosen.
     const [text, setText] = useState(
@@ -2717,6 +2717,8 @@ function NewPanel({
                 <NewRoutineForm
                     title={text}
                     onTitle={setText}
+                    start={start}
+                    allDay={allDay}
                     dirtyRef={formDirty}
                     onDone={onClose}
                 />
@@ -3481,6 +3483,7 @@ export function Panel() {
             />
         );
     if (panel.type === "filter") return <FilterPanel onClose={close} />;
+    if (panel.type === "routinesFilter") return <RoutinesFilterPanel onClose={close} />;
     // Taken's filter belongs to the tasks sidebar next to the calendar: it opens on top of it (Wim, 2026-12-04).
     if (panel.type === "tasksFilter")
         return (

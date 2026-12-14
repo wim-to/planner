@@ -14,7 +14,10 @@ const NL = VOCABS.nl;
 export const PROPS = NL.props;
 export const LOG_PROPS = NL.log;
 /** The columns a database may lack: added when first needed, never asked for when picking one. */
-const OPTIONAL = ['hc'];
+const OPTIONAL = ['hc', 'category', 'stock', 'unit', 'per', 'pack', 'warnLeft', 'warnDays'];
+
+/** The supply columns (Voorraad), added together the first time a routine gets a supply. */
+export const SUPPLY_KEYS = ['stock', 'unit', 'per', 'pack', 'warnLeft', 'warnDays'];
 
 export const REPEATS = ['daily', 'days', 'every', 'count'];
 export const PERIODS = ['day', 'week', 'month'];
@@ -75,8 +78,85 @@ export function normalizeRoutine(r = {}) {
     keep: !!r.keep,
     paused: !!r.paused,
     hc: normalizeLink(r.hc),
+    category: String(r.category || '').replace(/,/g, ' ').trim().slice(0, 100),
+    supply: normalizeSupply(r.supply),
   };
 }
+
+const num = (x) => (x === '' || x == null || !Number.isFinite(Number(x)) ? null : Math.round(Number(x) * 100) / 100);
+
+/**
+ * A routine's supply (Voorraad), or null when it keeps none: how much is left ([stock], may go
+ * below 0), its [unit] ("pil(len)"), how much one tick-off uses ([per], decimals allowed, default
+ * 1), a pack ([pack], what Aangevuld adds) and when to warn: at [warnLeft] left, or [warnDays]
+ * days before it runs out (one of the two, or neither).
+ */
+export function normalizeSupply(x) {
+  if (!x || num(x.stock) == null) return null;
+  const per = num(x.per);
+  const pack = num(x.pack);
+  const warnLeft = num(x.warnLeft);
+  const warnDays = num(x.warnDays);
+  return {
+    stock: num(x.stock),
+    unit: String(x.unit || '').trim().slice(0, 40),
+    per: per != null && per > 0 ? per : 1,
+    pack: pack != null && pack > 0 ? pack : null,
+    warnLeft: warnLeft != null && warnLeft >= 0 ? warnLeft : null,
+    warnDays: warnLeft == null && warnDays != null && warnDays >= 0 ? Math.round(warnDays) : null,
+  };
+}
+
+/** What a log entry used of the supply, in tick-offs: its count when done, else nothing. */
+const used = (entry) => (entry && entry.state === 'done' ? Math.max(1, Number(entry.count) || 1) : 0);
+
+/**
+ * How a log change ([before] -> [after], null for none) changes [routine]'s stock: a tick-off uses
+ * [per] for each count, undoing or skipping it gives that back. 0 without a supply, and 0 for an
+ * entry of a day before [today] ("yyyy-MM-dd"): past log entries never change the stock.
+ */
+export function stockDelta(routine, before, after, today) {
+  const s = routine && routine.supply;
+  if (!s) return 0;
+  const day = (after || before || {}).day;
+  if (today && day && day < today) return 0;
+  return Math.round((used(before) - used(after)) * s.per * 100) / 100;
+}
+
+/** How many tick-offs [r] expects a day on average (for "days left"). */
+export function usesPerDay(r) {
+  const perDay = Math.max(1, r.times.length);
+  if (r.repeat === 'count') return r.count / (r.period === 'week' ? 7 : r.period === 'month' ? 30 : 1);
+  if (r.repeat === 'days') return (perDay * r.days.length) / 7;
+  if (r.repeat === 'every') return perDay / r.every;
+  return perDay;
+}
+
+/** Whole days the supply of [r] lasts at its schedule; null without a supply. */
+export function daysLeft(r) {
+  if (!r.supply) return null;
+  const daily = usesPerDay(r) * r.supply.per;
+  return daily > 0 ? Math.max(0, Math.floor(r.supply.stock / daily)) : null;
+}
+
+/** Whether [r]'s supply is low: at or under its warning (count left or days left), or gone. */
+export function supplyLow(r) {
+  const s = r.supply;
+  if (!s) return false;
+  if (s.stock <= 0) return true;
+  if (s.warnLeft != null) return s.stock <= s.warnLeft;
+  if (s.warnDays != null) return daysLeft(r) <= s.warnDays;
+  return false;
+}
+
+/** The stock after Aangevuld: one pack more (nothing changes without a pack size). */
+export const restocked = (r) => (r.supply && r.supply.pack ? Math.round((r.supply.stock + r.supply.pack) * 100) / 100 : null);
+
+/** A stock as people write it: "6", "1.5" (no trailing zeros), in [locale]. */
+export const formatStock = (n, locale) => Number(n).toLocaleString(locale || undefined, { maximumFractionDigits: 2 });
+
+/** When a low supply reminds without a time of its own. */
+export const SUPPLY_REMIND_AT = '10:00';
 
 /** The names a routine or log page uses ([kind] "routines" or "log"), by its columns. */
 export const vocabOfPage = (kind, page) => detectVocab(kind, Object.keys(page?.properties || {}));
@@ -104,23 +184,37 @@ export function routineFromPage(page, v = vocabOfPage('routines', page)) {
     keep: !!p[P.keep]?.checkbox,
     paused: !!p[P.paused]?.checkbox,
     hc: parseLink(text(P.hc)),
+    category: p[P.category]?.select?.name || '',
+    supply: P.stock in p
+      ? { stock: p[P.stock]?.number, unit: text(P.unit), per: p[P.per]?.number, pack: p[P.pack]?.number, warnLeft: p[P.warnLeft]?.number, warnDays: p[P.warnDays]?.number }
+      : null,
   });
 }
 
 /** Whether a Notion page's database has the column "Health Connect" (every page lists all columns). */
 export const hasHcColumn = (page, v = NL) => !!page?.properties && v.props.hc in page.properties;
 
+/** Whether a routine page's database has the supply columns (Voorraad). */
+export const hasSupplyColumns = (page, v = NL) => !!page?.properties && SUPPLY_KEYS.every((k) => v.props[k] in page.properties);
+
+/** Whether a routine page's database has the column Categorie. */
+export const hasCategoryColumn = (page, v = NL) => !!page?.properties && v.props.category in page.properties;
+
 const rt = (s) => ({ rich_text: s ? [{ type: 'text', text: { content: s } }] : [] });
 
 /**
- * A routine's Notion properties (for a new page or an update). [hcColumn]: the database has the
- * column "Health Connect" (without it the link is left out, so a database without one still works).
+ * A routine's Notion properties (for a new page or an update). [columns]: which optional columns the
+ * database has, {hc, category} (true: only "Health Connect"); one it lacks is left out, so a
+ * database without them still works.
  */
-export function routineProps(routine, hcColumn = false, v = NL) {
+export function routineProps(routine, columns = false, v = NL) {
   const r = normalizeRoutine(routine);
   const P = v.props;
+  const has = typeof columns === 'object' && columns ? columns : { hc: !!columns };
   return {
-    ...(hcColumn ? { [P.hc]: rt(formatLink(r.hc)) } : {}),
+    ...(has.hc ? { [P.hc]: rt(formatLink(r.hc)) } : {}),
+    ...(has.category ? { [P.category]: { select: r.category ? { name: r.category } : null } } : {}),
+    ...(has.supply ? supplyProps(r.supply, v) : {}),
     [P.name]: { title: [{ type: 'text', text: { content: r.name } }] },
     [P.icon]: rt(r.icon),
     [P.times]: rt(r.repeat === 'count' ? r.times.slice(0, 1).join('') : r.times.join(', ')),
@@ -138,6 +232,26 @@ export function routineProps(routine, hcColumn = false, v = NL) {
 }
 
 const options = (names) => ({ options: Object.values(names).map((name) => ({ name })) });
+
+/** The supply columns of a routine (all empty without a supply); also Aangevuld and a tick-off's new stock. */
+export function supplyProps(supply, v = NL) {
+  const P = v.props;
+  const s = normalizeSupply(supply);
+  return {
+    [P.stock]: { number: s ? s.stock : null },
+    [P.unit]: rt(s ? s.unit : ''),
+    [P.per]: { number: s ? s.per : null },
+    [P.pack]: { number: s ? s.pack : null },
+    [P.warnLeft]: { number: s ? s.warnLeft : null },
+    [P.warnDays]: { number: s ? s.warnDays : null },
+  };
+}
+
+/** The supply columns of a routines database, to add when a routine first gets a supply. */
+export function supplyDbProps(v = NL) {
+  const P = v.props;
+  return { [P.stock]: { number: {} }, [P.unit]: { rich_text: {} }, [P.per]: { number: {} }, [P.pack]: { number: {} }, [P.warnLeft]: { number: {} }, [P.warnDays]: { number: {} } };
+}
 
 /** The properties of a new routines database ("Databases aanmaken in Notion"), named by [v]. */
 export function routinesDbProps(v = NL) {
@@ -157,6 +271,8 @@ export function routinesDbProps(v = NL) {
     [P.keep]: { checkbox: {} },
     [P.paused]: { checkbox: {} },
     [P.hc]: { rich_text: {} },
+    [P.category]: { select: { options: [] } },
+    ...supplyDbProps(v),
   };
 }
 
@@ -429,6 +545,48 @@ export function overview(routines, logs, now = new Date(), weekStart = 1) {
   return { today, day: counts.day.sort(byName), week: counts.week.sort(byName), month: counts.month.sort(byName), paused: paused.sort((a, b) => a.name.localeCompare(b.name)) };
 }
 
+/** The categories of [routines], sorted by name (routines without one are left out). */
+export function routineCategories(routines) {
+  return [...new Set(routines.map((r) => r.category).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+}
+
+/**
+ * The Routines filter (docs/planner-spec.md, "Routines", "Filter"), kept on the device:
+ * {hidden: the categories left out ("" = without one), paused: false hides paused routines}.
+ */
+export function normalizeRoutinesFilter(f) {
+  const hidden = Array.isArray(f?.hidden) ? [...new Set(f.hidden.filter((x) => typeof x === 'string'))] : [];
+  return { hidden, paused: f?.paused !== false };
+}
+
+/** Whether the filter leaves anything out (the filter button's mark; Wissen is enabled). */
+export const routinesFilterOn = (f) => !!f && ((f.hidden || []).length > 0 || f.paused === false);
+
+/** [routines] that the filter [f] shows. */
+export function filterRoutines(routines, f) {
+  const hidden = new Set(f?.hidden || []);
+  return routines.filter((r) => !hidden.has(r.category || '') && (f?.paused !== false || !r.paused));
+}
+
+/**
+ * The Routines tab grouped by category ([ov] from overview): one section per category by name, then
+ * routines without one, then Gepauzeerd. Each {category (null for Gepauzeerd), items: [{kind: today,
+ * count or paused, item}]}; within a section today's routines by time, then counted ones by name.
+ */
+export function categorySections(ov) {
+  const by = new Map();
+  const put = (cat, entry) => {
+    if (!by.has(cat)) by.set(cat, []);
+    by.get(cat).push(entry);
+  };
+  for (const x of ov.today) put(x.routine.category || '', { kind: 'today', item: x });
+  for (const x of [...ov.day, ...ov.week, ...ov.month]) put(x.routine.category || '', { kind: 'count', item: x });
+  const cats = [...by.keys()].sort((a, b) => (a === '' ? 1 : b === '' ? -1 : a.localeCompare(b)));
+  const out = cats.map((category) => ({ category, items: by.get(category) }));
+  if (ov.paused.length) out.push({ category: null, items: ov.paused.map((r) => ({ kind: 'paused', item: r })) });
+  return out;
+}
+
 /** The moment a tick-off now goes to: the first open, planned or missed moment of today, or null when all are done. */
 export function nextMoment(states) {
   return states.find((s) => s.state === 'open' || s.state === 'planned') || states.find((s) => s.state === 'missed') || null;
@@ -518,7 +676,8 @@ export const COUNT_REMIND_AT = '20:00';
  * KEEP_EVERY_MIN minutes up to KEEP_FOR_MIN after it. Paused routines, routines without
  * "Herinneren" and moments without a time never remind; once a moment is done or skipped the
  * rebuilt list leaves it out. A count routine reminds once (id ending :c, with [left]) on the
- * last day of its period when it is behind (countBehind). Android: Routines.reminders.
+ * last day of its period when it is behind (countBehind). A low supply (supplyLow) reminds once a
+ * day (id ending :s, [supply]), also without "Herinneren". Android: Routines.reminders.
  */
 export function routineReminders(routines, logs, now = new Date(), horizonMs = 24 * 3600000, weekStart = 1) {
   const start = now.getTime();
@@ -527,7 +686,15 @@ export function routineReminders(routines, logs, now = new Date(), horizonMs = 2
   for (let day = dayStart(now); day.getTime() < end; day = addDays(day, 1)) {
     const key = ymd(day);
     for (const r of routines) {
-      if (r.paused || !r.remind) continue;
+      if (r.paused) continue;
+      const id0 = String(r.id).replace(/-/g, '');
+      // A low supply: once a day, at the routine's first time (else SUPPLY_REMIND_AT), id ending :s.
+      if (supplyLow(r)) {
+        const time = (r.repeat !== 'count' && r.times[0]) || SUPPLY_REMIND_AT;
+        const at = new Date(day.getFullYear(), day.getMonth(), day.getDate(), Number(time.slice(0, 2)), Number(time.slice(3, 5))).getTime();
+        if (at >= start && at < end) out.push({ id: `rt:${id0}:${key}:${time}:s`, at, routine: r, day: key, time, supply: true });
+      }
+      if (!r.remind) continue;
       const times = new Map();
       if (r.repeat !== 'count') {
         for (const m of momentStates(r, day, logs, now)) {

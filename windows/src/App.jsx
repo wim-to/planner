@@ -23,7 +23,7 @@ import {
     Settings20Regular,
 } from "@fluentui/react-icons";
 import { useStore } from "./store/useStore.js";
-import { RoutinesBoard } from "./components/Routines.jsx";
+import { RoutineActions, RoutinesBoard } from "./components/Routines.jsx";
 import { parseYMD, periodTitle, shiftAnchor, viewRange } from "./lib/dates.js";
 import { SHORTCUTS, shortcutFor } from "./lib/commands.js";
 import { ONBOARDING_KEY, currentStep } from "./lib/onboarding.js";
@@ -775,7 +775,7 @@ function TasksHead({ children, onTab }) {
             ) : (
                 <h2 className="grow">{t("main.tasks")}</h2>
             )}
-            {tab === "tasks" && <TaskActions />}
+            {tab === "tasks" ? <TaskActions /> : <RoutineActions />}
             {children}
         </div>
     );

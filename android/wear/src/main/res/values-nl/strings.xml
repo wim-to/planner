@@ -104,6 +104,7 @@
     <string name="filter">Filter</string>
     <string name="filter_calendars">Agenda\'s</string>
     <string name="filter_projects">Projecten</string>
+    <string name="filter_categories">Routinecategorieën</string>
     <string name="filter_count">%1$d van %2$d zichtbaar</string>
     <string name="routines_off">Stel Routines in via Planner op je telefoon</string>
     <string name="routines_none_today">Vandaag niets te doen.</string>

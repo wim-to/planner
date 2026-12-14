@@ -349,6 +349,8 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     var settingsStart by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
     // The routine whose form is open: its id, or "" for a new one.
     var routineOpen by rememberSaveable { mutableStateOf<String?>(null) }
+    // A new routine made at a time picked in the calendar is planned there ("yyyy-MM-dd" + " HH:mm", or the day alone).
+    var routineNewAt by rememberSaveable { mutableStateOf<String?>(null) }
     // A routine moment's menu, and Inplannen… for a routine (and the moment it moves).
     // A routine opened from its moment in the calendar, or with a row's calendar button.
     var routineMoment by remember { mutableStateOf<CalMoment?>(null) }
@@ -472,6 +474,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 is Notice.RoutineTicked -> n.undo
                 is Notice.RoutineAutoTicked -> n.undo
                 is Notice.RoutinePlanned -> n.undo
+                is Notice.RoutineRestocked -> n.undo
                 else -> null
             }
             snackbar.currentSnackbarData?.dismiss()
@@ -535,9 +538,9 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     }
     // A Notion time database or Toggl Track, with its account connected.
     val canTime = NewKinds.canTrackTime(settings.projects, { connectedAcct(Service.NOTION, it) }, { connectedAcct(Service.TOGGL, it) })
-    // "+" itself also offers Routine; a time picked in the calendar never does.
-    val kinds = NewKinds.offered(canTime, routine = true)
-    val kindsAt = NewKinds.offered(canTime)
+    // Routine in "+" and at a time picked in the calendar, where the new routine is planned (Wim, 2026-12-14).
+    val kinds = NewKinds.offered(canTime)
+    val kindsAt = kinds
     // "+" (no time: the next hour, a timer starts now) or the choice at a time picked in the calendar.
     // [day]: the day "+" in Kalender makes it on, the one shown rather than today (Wim, 2026-12-09).
     val onNew = { kind: NewKind, at: Long?, day: LocalDate? ->
@@ -562,7 +565,13 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 else -> QuickAdd()
             }
             NewKind.TIMER -> if (NewKinds.timerStartsNow(at)) newTimer = true else timerAt = at
-            NewKind.ROUTINE -> if (vm.routinesReady()) routineOpen = "" else { settingsStart = SettingsPage.ROUTINES; showSettings = true }
+            NewKind.ROUTINE -> if (vm.routinesReady()) {
+                routineNewAt = at?.let { a -> Dates.dayOf(a, zone).toString() + if (allDay) "" else " " + Dates.minuteOfDay(a, zone).let { m -> "%02d:%02d".format(m / 60, m % 60) } }
+                routineOpen = ""
+            } else {
+                settingsStart = SettingsPage.ROUTINES
+                showSettings = true
+            }
         }
     }
     // Open tasks still waiting in Taken, for the count next to the sheet's title.
@@ -588,7 +597,11 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                         }
                     },
                     actions = {
-                        if (main != MainTab.ROUTINES) FilterButton(main == MainTab.TIME, view, settings) { panelFilter = if (main == MainTab.TIME) 1 else 0 }
+                        if (main == MainTab.ROUTINES) {
+                            if (vm.routinesReady()) to.wim.planner.ui.routines.RoutinesFilterButton(view.routinesFilter) { panelFilter = 3 }
+                        } else {
+                            FilterButton(main == MainTab.TIME, view, settings) { panelFilter = if (main == MainTab.TIME) 1 else 0 }
+                        }
                         if (offline || waiting > 0) OfflineIndicator(offline, waiting, state.data.onlineAt ?: state.data.updatedAt, vm::pullToRefresh)
                         IconButton(onClick = { search = true }) { Icon(Icons.Rounded.Search, stringResource(R.string.search)) }
                         SettingsButton { showSettings = true }
@@ -728,6 +741,13 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 if (withRoutines && sideTab == 1) {
                     Column(mod) {
                         tabs()
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 20.dp, end = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(stringResource(R.string.main_routines), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).semantics { heading() })
+                            to.wim.planner.ui.routines.RoutinesFilterButton(view.routinesFilter) { panelFilter = 3 }
+                        }
                         RoutinePlanList(
                             routinesNow.list, routinesNow.loaded, routinesNow.error?.let { it.detail ?: it.label }, drag,
                             onOpen = { r -> routineMoment = null; routinePlan = false; routineOpen = r.id },
@@ -735,6 +755,8 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                             onNew = { routineMoment = null; routinePlan = false; routineOpen = "" },
                             onRetry = vm::loadRoutines,
                             modifier = Modifier.weight(1f),
+                            filter = view.routinesFilter,
+                            onClearFilter = { vm.setRoutinesFilter(to.wim.planner.data.model.RoutinesFilter()) },
                         )
                     }
                 } else {
@@ -1013,7 +1035,9 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 },
             )
         }
-        if (tab == 2) {
+        if (tab == 3) {
+            to.wim.planner.ui.routines.RoutinesFilterSheet(vm, onDismiss = { panelFilter = null })
+        } else if (tab == 2) {
             CalendarFilterSheet(state.data.calendars, settings, view.calHidden, vm, onDismiss = { panelFilter = null })
         } else if (tab == 1) {
             // Tijd lists the projects that record time (a Notion time database or Toggl Track).
@@ -1076,9 +1100,10 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     routineOpen?.let { id ->
         RoutineDialog(
             vm, settings, id.ifEmpty { null },
-            onDismiss = { routineOpen = null; routineMoment = null; routinePlan = false },
+            onDismiss = { routineOpen = null; routineMoment = null; routinePlan = false; routineNewAt = null },
             moment = routineMoment?.takeIf { it.routine.id == id },
             planFirst = routinePlan,
+            newAt = routineNewAt.takeIf { id.isEmpty() },
         )
     }
     moveAsk?.let { (e, start, end) ->

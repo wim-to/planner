@@ -1057,4 +1057,37 @@
     <string name="hc_type_scuba_diving">Plongée</string>
     <string name="hc_type_paragliding">Parapente</string>
     <string name="hc_type_other_workout">Autre entraînement</string>
+    <string name="routine_category">Catégorie</string>
+    <string name="routine_no_category">Aucune catégorie</string>
+    <string name="routine_new_category">Nouvelle catégorie</string>
+    <string name="routine_categories">Catégories</string>
+    <string name="routine_show_paused">Afficher les routines en pause</string>
+    <string name="routine_filtered">Aucune routine avec ces filtres.</string>
+    <string name="filter_routines">Filtrer les routines</string>
+    <string name="filter_group_period">Par période</string>
+    <string name="filter_group_category">Par catégorie</string>
+    <string name="routine_no_categories">Aucune catégorie pour l’instant</string>
+    <string name="routine_edit_title">Modifier la routine</string>
+    <string name="routine_supply">Stock</string>
+    <string name="routine_supply_on">Suivre le stock</string>
+    <string name="routine_stock">Stock</string>
+    <string name="routine_unit">Unité</string>
+    <string name="routine_unit_hint">comprimé(s)</string>
+    <string name="routine_per_use">Par prise</string>
+    <string name="routine_pack">Conditionnement</string>
+    <string name="routine_warn">Alerte</string>
+    <string name="routine_warn_none">Jamais</string>
+    <string name="routine_warn_left">À une quantité</string>
+    <string name="routine_warn_days">Jours avant</string>
+    <string name="routine_warn_left_n">À</string>
+    <string name="routine_warn_days_n">Jours</string>
+    <plurals name="routine_days_left">
+        <item quantity="one">Environ %1$d jour</item>
+        <item quantity="other">Environ %1$d jours</item>
+    </plurals>
+    <string name="routine_supply_low">Presque épuisé : encore %1$s</string>
+    <string name="routine_supply_low_short">Presque épuisé</string>
+    <string name="routine_restock">Réapprovisionné (+%1$s)</string>
+    <string name="routine_restocked_toast">%1$s réapprovisionné</string>
+    <string name="notify_routine_supply">Presque épuisé : encore %1$s</string>
 </resources>

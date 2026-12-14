@@ -1057,4 +1057,37 @@
     <string name="hc_type_scuba_diving">Immersioni</string>
     <string name="hc_type_paragliding">Parapendio</string>
     <string name="hc_type_other_workout">Altro allenamento</string>
+    <string name="routine_category">Categoria</string>
+    <string name="routine_no_category">Nessuna categoria</string>
+    <string name="routine_new_category">Nuova categoria</string>
+    <string name="routine_categories">Categorie</string>
+    <string name="routine_show_paused">Mostra routine in pausa</string>
+    <string name="routine_filtered">Nessuna routine con questi filtri.</string>
+    <string name="filter_routines">Filtra routine</string>
+    <string name="filter_group_period">Per periodo</string>
+    <string name="filter_group_category">Per categoria</string>
+    <string name="routine_no_categories">Ancora nessuna categoria</string>
+    <string name="routine_edit_title">Modifica routine</string>
+    <string name="routine_supply">Scorta</string>
+    <string name="routine_supply_on">Tieni traccia della scorta</string>
+    <string name="routine_stock">Scorta</string>
+    <string name="routine_unit">Unità</string>
+    <string name="routine_unit_hint">compressa/e</string>
+    <string name="routine_per_use">Per volta</string>
+    <string name="routine_pack">Confezione</string>
+    <string name="routine_warn">Avvisa</string>
+    <string name="routine_warn_none">Mai</string>
+    <string name="routine_warn_left">A una quantità</string>
+    <string name="routine_warn_days">Giorni prima</string>
+    <string name="routine_warn_left_n">A</string>
+    <string name="routine_warn_days_n">Giorni</string>
+    <plurals name="routine_days_left">
+        <item quantity="one">Circa 1 giorno</item>
+        <item quantity="other">Circa %1$d giorni</item>
+    </plurals>
+    <string name="routine_supply_low">Quasi finito: ne restano %1$s</string>
+    <string name="routine_supply_low_short">Quasi finito</string>
+    <string name="routine_restock">Rifornito (+%1$s)</string>
+    <string name="routine_restocked_toast">%1$s rifornito</string>
+    <string name="notify_routine_supply">Quasi finito: ne restano %1$s</string>
 </resources>

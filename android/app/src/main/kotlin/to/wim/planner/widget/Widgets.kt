@@ -1496,10 +1496,16 @@ class RoutinesWidget : GlanceAppWidget() {
         val app = started(context)
         val store = app.routines
         if (store.ready() && !store.state.value.loaded) runCatching { store.load() }
+        val widgetId = GlanceAppWidgetManager(context).getAppWidgetId(id)
+        val start = deviceNow(app)
         provideContent {
             val st by store.state.collectAsState()
             val settings by app.repository.settings.collectAsState()
-            InAppLanguage(settings.lang) { RoutinesContent(st, store.ready(), store.now(), settings.weekStart) }
+            val device by app.device.values.collectAsState(start)
+            // This widget's own categories (as a Taken widget's own projects).
+            val scope = WidgetScope.decode(device[WidgetScope.key(widgetId)])
+            val shown = if (scope == null) st else st.copy(list = scope.routines(st.list))
+            InAppLanguage(settings.lang) { RoutinesContent(shown, store.ready(), store.now(), settings.weekStart) }
         }
     }
 }

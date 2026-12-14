@@ -7,9 +7,9 @@ import org.junit.Test
 
 class NewKindsTest {
     @Test
-    fun `a whole day offers only event and task`() {
-        assertEquals(listOf(NewKind.EVENT, NewKind.TASK), NewKinds.offered(canTime = true, allDay = true))
-        assertEquals(listOf(NewKind.EVENT, NewKind.TASK), NewKinds.offered(canTime = false, allDay = true))
+    fun `a whole day offers event, task and routine`() {
+        assertEquals(listOf(NewKind.EVENT, NewKind.TASK, NewKind.ROUTINE), NewKinds.offered(canTime = true, allDay = true))
+        assertEquals(listOf(NewKind.EVENT, NewKind.TASK, NewKind.ROUTINE), NewKinds.offered(canTime = false, allDay = true))
     }
 
     @Test
@@ -31,15 +31,13 @@ class NewKindsTest {
     }
 
     @Test
-    fun `plus offers event, slot, task and, with time tracking, timer`() {
-        assertEquals(listOf(NewKind.EVENT, NewKind.SLOT, NewKind.TASK, NewKind.TIMER), NewKinds.offered(canTime = true))
-        assertEquals(listOf(NewKind.EVENT, NewKind.SLOT, NewKind.TASK), NewKinds.offered(canTime = false))
+    fun `plus offers event, slot, task, routine and, with time tracking, timer`() {
+        assertEquals(listOf(NewKind.EVENT, NewKind.SLOT, NewKind.TASK, NewKind.TIMER, NewKind.ROUTINE), NewKinds.offered(canTime = true))
+        assertEquals(listOf(NewKind.EVENT, NewKind.SLOT, NewKind.TASK, NewKind.ROUTINE), NewKinds.offered(canTime = false))
     }
 
     @Test
-    fun `routine only from plus itself, never at a time picked in the calendar or on a whole day`() {
-        assertEquals(listOf(NewKind.EVENT, NewKind.SLOT, NewKind.TASK, NewKind.TIMER, NewKind.ROUTINE), NewKinds.offered(canTime = true, routine = true))
-        assertEquals(listOf(NewKind.EVENT, NewKind.TASK), NewKinds.offered(canTime = false, allDay = true, routine = true))
+    fun `a widget target names the routine kind`() {
         assertEquals(NewKind.ROUTINE, NewKinds.ofTarget("routine"))
     }
 

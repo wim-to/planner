@@ -21,6 +21,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.automirrored.outlined.Label
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Event
@@ -43,6 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -52,6 +58,7 @@ import to.wim.planner.ui.components.IconPicker
 import to.wim.planner.watch.IconSearch
 import to.wim.planner.data.model.PlannerSettings
 import to.wim.planner.data.model.Routine
+import to.wim.planner.data.model.Supply
 import to.wim.planner.data.model.Routines
 import to.wim.planner.ui.Format
 import to.wim.planner.ui.components.AddRow
@@ -73,12 +80,12 @@ import to.wim.planner.watch.RoutineIcons
 import java.time.LocalDate
 
 /** A new routine can be saved once it has a name, and "Bepaalde dagen" at least one day. */
-internal fun routineValid(r: Routine): Boolean = r.name.isNotBlank() && (r.repeat != "days" || r.days.isNotEmpty())
+internal fun routineValid(r: Routine): Boolean = r.name.isNotBlank() && (r.repeat != "days" || r.days.isNotEmpty()) && (r.supply == null || r.supply.stock.isFinite())
 
 /**
- * A routine's form, new ([id] null) or existing: as the PC's RoutinePanel / NewRoutineForm. An
- * existing one shows what happened lately first, and has Pauzeren / Hervatten and Verwijderen
- * (which asks first: the whole history goes too).
+ * A routine, as the PC's RoutinePanel / NewRoutineForm. An existing one opens on its planning card
+ * and history, with Pauzeren / Hervatten; the pencil opens its fields on a page of their own, with
+ * Verwijderen (which asks first: the whole history goes too). A new one ([id] null) opens on its fields.
  */
 @Composable
 fun RoutineDialog(
@@ -90,6 +97,8 @@ fun RoutineDialog(
     moment: CalMoment? = null,
     /** Opened with the calendar button: the planning picker opens at once. */
     planFirst: Boolean = false,
+    /** A new routine made at a time picked in the calendar: "yyyy-MM-dd HH:mm" (or the day alone), planned there once made. */
+    newAt: String? = null,
 ) {
     val state by vm.routines.collectAsState()
     val stored = id?.let { k -> state.list.firstOrNull { it.id == k } }
@@ -104,57 +113,76 @@ fun RoutineDialog(
         androidx.compose.runtime.LaunchedEffect(Unit) { onDismiss() }
         return
     }
-    val fieldsDirty = Routines.normalize(r) != Routines.normalize(start)
+    val fieldsDirty = Routines.normalize(r) != Routines.normalize(stored ?: start)
     val planDirty = plan.day != null && plan != planStart
-    val dirty = fieldsDirty || planDirty
-    FullScreenDialog(
-        title = "",
-        confirm = stringResource(if (id == null) R.string.action_create else R.string.action_save),
-        confirmEnabled = routineValid(r) && !saving && (id == null || dirty),
-        dirty = dirty,
-        saving = saving,
-        onDismiss = onDismiss,
-        onConfirm = {
-            // The day and time of the planning card are saved with Opslaan, as a task's planning.
-            val planIt = { routine: Routine ->
-                plan.day?.let { d -> if (planDirty) vm.dropRoutine(routine, moment, d, plan.start?.let { toHhmm(it) }) }
-            }
-            if (!fieldsDirty && stored != null) {
-                planIt(stored)
-                onDismiss()
-            } else {
-                saving = true
-                vm.saveRoutine(r.copy(name = r.name.trim())) { saved ->
-                    saving = false
-                    if (saved != null) {
-                        planIt(saved)
-                        onDismiss()
-                    }
+    // An existing routine opens on its planning and history; its fields are on a page of their own
+    // behind the pencil (Wim, 2026-12-14). A new one opens on its fields.
+    var editing by rememberSaveable(id) { mutableStateOf(id == null) }
+    val save: () -> Unit = {
+        saving = true
+        vm.saveRoutine(r.copy(name = r.name.trim())) { saved ->
+            saving = false
+            if (saved != null) {
+                if (stored == null) {
+                    newAt?.let { at -> runCatching { LocalDate.parse(at.take(10)) }.getOrNull()?.let { d -> vm.dropRoutine(saved, null, d, at.drop(11).ifEmpty { null }) } }
+                    onDismiss()
+                } else {
+                    editing = false
                 }
             }
-        },
-        onDelete = if (stored != null) ({ askDelete = true }) else null,
-        deleteLabel = stringResource(R.string.action_delete),
-        secondary = stored?.let { s ->
-            PanelAction(stringResource(if (s.paused) R.string.routine_resume else R.string.routine_pause), enabled = !saving) {
-                vm.setRoutinePaused(s, !s.paused)
-                r = r.copy(paused = !s.paused)
+        }
+    }
+    if (stored != null) {
+        FullScreenDialog(
+            title = stored.name,
+            confirm = stringResource(R.string.action_save),
+            confirmEnabled = planDirty && !saving,
+            dirty = planDirty,
+            saving = saving,
+            onDismiss = onDismiss,
+            onConfirm = {
+                // The day and time of the planning card are saved with Opslaan, as a task's planning.
+                plan.day?.let { d -> vm.dropRoutine(stored, moment, d, plan.start?.let { toHhmm(it) }) }
+                onDismiss()
+            },
+            actions = {
+                IconButton(onClick = { r = stored; editing = true }) { Icon(Icons.Outlined.Edit, stringResource(R.string.action_edit)) }
+            },
+            secondary = PanelAction(stringResource(if (stored.paused) R.string.routine_resume else R.string.routine_pause), enabled = !saving) {
+                vm.setRoutinePaused(stored, !stored.paused)
+            },
+        ) {
+            Column {
+                if (!stored.paused) RoutinePlanCard(vm, stored, moment, plan, { plan = it }, planFirst, onDismiss)
+                SupplyCard(vm, stored)
+                RoutineStats(vm, settings, stored)
             }
-        },
-    ) {
-        Column {
-            PlainField(
-                r.name,
-                { r = r.copy(name = it) },
-                requiredLabel(stringResource(R.string.routine_name)),
-                Modifier.fillMaxWidth().padding(horizontal = 32.dp),
-                style = MaterialTheme.typography.headlineSmall,
-            )
-            if (stored != null && !stored.paused) {
-                RoutinePlanCard(vm, stored, moment, plan, { plan = it }, planFirst, onDismiss)
+        }
+    }
+    if (editing) {
+        FullScreenDialog(
+            title = if (stored == null) "" else stringResource(R.string.routine_edit_title),
+            confirm = stringResource(if (stored == null) R.string.action_create else R.string.action_save),
+            confirmEnabled = routineValid(r) && !saving && (stored == null || fieldsDirty),
+            dirty = fieldsDirty,
+            saving = saving,
+            back = stored != null,
+            onDismiss = { if (stored == null) onDismiss() else { r = stored; editing = false } },
+            onConfirm = save,
+            onDelete = if (stored != null) ({ askDelete = true }) else null,
+            deleteLabel = stringResource(R.string.action_delete),
+        ) {
+            Column {
+                PlainField(
+                    r.name,
+                    { r = r.copy(name = it) },
+                    requiredLabel(stringResource(R.string.routine_name)),
+                    Modifier.fillMaxWidth().padding(horizontal = 32.dp),
+                    style = MaterialTheme.typography.headlineSmall,
+                )
+                CategoryRow(vm, r.category) { r = r.copy(category = it) }
+                RoutineFields(r, usedIcons(vm, settings)) { r = it }
             }
-            if (stored != null) RoutineStats(vm, settings, stored)
-            RoutineFields(r, usedIcons(vm, settings)) { r = it }
         }
     }
     if (askDelete && stored != null) {
@@ -344,6 +372,7 @@ private fun RoutineFields(r: Routine, used: List<String>, onChange: (Routine) ->
         }
     }
     HealthFields(r, onChange)
+    SupplyFields(r, onChange)
     SectionTitle(stringResource(R.string.routine_remind_title))
     TileGroup {
         SwitchRow(stringResource(R.string.routine_remind), r.remind, { onChange(r.copy(remind = it)) })
@@ -366,6 +395,98 @@ private fun RoutineFields(r: Routine, used: List<String>, onChange: (Routine) ->
         Tile { IconPicker(r.icon, { onChange(r.copy(icon = it)) }, used, stringResource(R.string.routine_icon), clearable = true) }
     }
     Spacer(Modifier.padding(bottom = 24.dp))
+}
+
+/** Voorraad: how much is left, its unit, what one tick-off uses (decimals), a pack and when to warn. As the PC's SupplyFields. */
+@Composable
+private fun SupplyFields(r: Routine, onChange: (Routine) -> Unit) {
+    val s = r.supply
+    fun set(next: Supply) = onChange(r.copy(supply = next))
+    SectionTitle(stringResource(R.string.routine_supply))
+    TileGroup {
+        SwitchRow(stringResource(R.string.routine_supply_on), s != null, { on -> onChange(r.copy(supply = if (on) Supply(stock = Double.NaN) else null)) })
+        if (s != null) {
+            Tile {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DecimalField(requiredLabel(stringResource(R.string.routine_stock)), s.stock.takeIf { it.isFinite() }, { set(s.copy(stock = it ?: Double.NaN)) }, Modifier.weight(1f))
+                    OutlinedTextField(
+                        s.unit,
+                        { set(s.copy(unit = it.take(40))) },
+                        label = { Text(stringResource(R.string.routine_unit)) },
+                        placeholder = { Text(stringResource(R.string.routine_unit_hint)) },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Spacer(Modifier.padding(top = 8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DecimalField(stringResource(R.string.routine_per_use), s.per, { set(s.copy(per = it ?: 1.0)) }, Modifier.weight(1f))
+                    DecimalField(stringResource(R.string.routine_pack), s.pack, { set(s.copy(pack = it)) }, Modifier.weight(1f))
+                }
+            }
+            val warn = when {
+                s.warnLeft != null -> "left"
+                s.warnDays != null -> "days"
+                else -> "none"
+            }
+            val warnNames = mapOf("none" to R.string.routine_warn_none, "left" to R.string.routine_warn_left, "days" to R.string.routine_warn_days)
+            ChoiceRow(
+                title = stringResource(R.string.routine_warn),
+                value = stringResource(warnNames.getValue(warn)),
+                options = warnNames.keys.toList(),
+                optionLabel = { stringResource(warnNames.getValue(it)) },
+                onChoose = { v -> set(s.copy(warnLeft = if (v == "left") s.warnLeft ?: 10.0 else null, warnDays = if (v == "days") s.warnDays ?: 7 else null)) },
+                selected = warn,
+            )
+            when (warn) {
+                "left" -> Tile { DecimalField(stringResource(R.string.routine_warn_left_n), s.warnLeft, { set(s.copy(warnLeft = it ?: 0.0)) }, Modifier.fillMaxWidth()) }
+                "days" -> Stepper(stringResource(R.string.routine_warn_days_n), s.warnDays ?: 7, 0..365) { set(s.copy(warnDays = it)) }
+            }
+        }
+    }
+}
+
+/** A number field that takes decimals ("1,5" or "1.5"); [onChange] gets null while it is empty or not a number. */
+@Composable
+private fun DecimalField(label: String, value: Double?, onChange: (Double?) -> Unit, modifier: Modifier = Modifier) {
+    var text by remember { mutableStateOf(value?.let { Routines.formatStock(it, java.util.Locale.ROOT).replace(",", "") } ?: "") }
+    OutlinedTextField(
+        text,
+        { t ->
+            text = t.filter { it.isDigit() || it == ',' || it == '.' }.take(10)
+            onChange(text.replace(',', '.').toDoubleOrNull())
+        },
+        label = { Text(label) },
+        singleLine = true,
+        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal),
+        modifier = modifier,
+    )
+}
+
+/** A routine's supply on its page: what is left, about how many days that lasts, and Aangevuld. As the PC's SupplyCard. */
+@Composable
+private fun SupplyCard(vm: PlannerViewModel, r: Routine) {
+    val s = r.supply ?: return
+    val days = Routines.daysLeft(r)
+    SectionTitle(stringResource(R.string.routine_supply))
+    TileGroup {
+        Tile {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(Routines.stockText(s, androidx.compose.ui.platform.LocalConfiguration.current.locales[0]), style = MaterialTheme.typography.titleMedium)
+                    if (days != null) Text(pluralStringResource(R.plurals.routine_days_left, days, days), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (Routines.supplyLow(r)) Text(stringResource(R.string.routine_supply_low_short), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+                }
+                if (s.pack != null) {
+                    OutlinedButton(onClick = { vm.restockRoutine(r) }) {
+                        Icon(Icons.Rounded.Add, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.routine_restock, Routines.formatStock(s.pack, androidx.compose.ui.platform.LocalConfiguration.current.locales[0])))
+                    }
+                }
+            }
+        }
+    }
 }
 
 /** A whole number with − and + (Om de … dagen, Aantal keer). */
@@ -497,5 +618,46 @@ private fun LogSource(l: to.wim.planner.data.model.RoutineLog) {
         } else {
             Text(stringResource(R.string.hc_self), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+    }
+}
+
+/** Marks "Nieuwe categorie" among the category choices. */
+private const val NEW_CATEGORY = "\u0000new"
+
+/**
+ * Categorie (optional), as the PC's CategoryField: none, one of the categories in use, or a new
+ * one typed in a small dialog.
+ */
+@Composable
+private fun CategoryRow(vm: PlannerViewModel, value: String, onChange: (String) -> Unit) {
+    val state by vm.routines.collectAsState()
+    val cats = remember(state.list, value) { (Routines.categories(state.list) + listOf(value)).filter { it.isNotEmpty() }.distinct().sortedWith(String.CASE_INSENSITIVE_ORDER) }
+    var typing by remember { mutableStateOf(false) }
+    val none = stringResource(R.string.routine_no_category)
+    val newLabel = stringResource(R.string.routine_new_category)
+    TileGroup {
+        ChoiceRow(
+            title = stringResource(R.string.routine_category),
+            value = value.ifEmpty { none },
+            options = listOf("") + cats + NEW_CATEGORY,
+            optionLabel = { when (it) { "" -> none; NEW_CATEGORY -> newLabel; else -> it } },
+            onChoose = { if (it == NEW_CATEGORY) typing = true else onChange(it) },
+            icon = Icons.AutoMirrored.Outlined.Label,
+            selected = value,
+        )
+    }
+    if (typing) {
+        var text by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { typing = false },
+            title = { Text(newLabel) },
+            text = {
+                OutlinedTextField(text, { text = it.replace(",", " ") }, label = { Text(stringResource(R.string.routine_category)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            },
+            confirmButton = {
+                TextButton(onClick = { onChange(text.trim().take(100)); typing = false }, enabled = text.isNotBlank()) { Text(stringResource(R.string.action_save)) }
+            },
+            dismissButton = { TextButton(onClick = { typing = false }) { Text(stringResource(R.string.action_cancel)) } },
+        )
     }
 }

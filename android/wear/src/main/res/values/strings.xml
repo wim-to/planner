@@ -106,6 +106,7 @@
     <string name="filter">Filter</string>
     <string name="filter_calendars">Calendars</string>
     <string name="filter_projects">Projects</string>
+    <string name="filter_categories">Routine categories</string>
     <string name="filter_count">%1$d of %2$d shown</string>
     <string name="routines_off">Set up Routines in Planner on your phone</string>
     <string name="routines_none_today">Nothing to do today.</string>

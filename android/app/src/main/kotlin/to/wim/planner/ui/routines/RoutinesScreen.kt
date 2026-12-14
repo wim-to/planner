@@ -23,6 +23,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material.icons.outlined.SkipNext
 import androidx.compose.material.icons.rounded.Add
@@ -49,6 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -63,6 +65,7 @@ import to.wim.planner.data.model.MomentState
 import to.wim.planner.data.model.PlannerSettings
 import to.wim.planner.data.model.Routine
 import to.wim.planner.data.model.Routines
+import to.wim.planner.data.model.RoutinesFilter
 import to.wim.planner.data.model.TodayRoutine
 import to.wim.planner.ui.Format
 import to.wim.planner.ui.components.LoadFailed
@@ -126,7 +129,10 @@ fun RoutinesBoard(vm: PlannerViewModel, settings: PlannerSettings, onSetup: () -
         }
         return
     }
-    val overview = remember(state.list, state.logs, now, settings.weekStart) { Routines.overview(state.list, state.logs, now, settings.weekStart) }
+    // The Routines filter (this device), as Taken's filter (docs/planner-spec.md, "Routines", "Filter").
+    val view by vm.view.collectAsState()
+    val shown = remember(state.list, view.routinesFilter) { Routines.filter(state.list, view.routinesFilter) }
+    val overview = remember(shown, state.logs, now, settings.weekStart) { Routines.overview(shown, state.logs, now, settings.weekStart) }
     val error = state.error
     when {
         state.list.isEmpty() && error != null -> Column(modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
@@ -139,6 +145,38 @@ fun RoutinesBoard(vm: PlannerViewModel, settings: PlannerSettings, onSetup: () -
                     Icon(Icons.Rounded.Add, null)
                     Spacer(Modifier.width(8.dp))
                     Text(stringResource(R.string.routine_new))
+                }
+            }
+        }
+        shown.isEmpty() -> Column(modifier.verticalScroll(rememberScrollState())) {
+            EmptyState(Icons.Outlined.FilterList, stringResource(R.string.routine_filtered)) {
+                OutlinedButton(onClick = { vm.setRoutinesFilter(RoutinesFilter()) }) { Text(stringResource(R.string.filter_clear)) }
+            }
+        }
+        view.routinesByCategory -> LazyColumn(modifier, contentPadding = PaddingValues(bottom = 88.dp)) {
+            if (error != null) {
+                item(key = "error") {
+                    LoadFailed(stringResource(R.string.routine_load_failed, error.detail ?: error.label), onRetry = vm::loadRoutines, modifier = Modifier.padding(16.dp))
+                }
+            }
+            Routines.categorySections(overview).forEach { sec ->
+                item(key = "cat-" + (sec.category ?: "\u0000paused")) {
+                    SectionTitle(
+                        when {
+                            sec.category == null -> stringResource(R.string.routine_paused)
+                            sec.category.isEmpty() -> stringResource(R.string.routine_no_category)
+                            else -> sec.category
+                        },
+                    )
+                    TileGroup {
+                        sec.items.forEach { x ->
+                            when (x) {
+                                is TodayRoutine -> TodayRow(x, onOpen, vm)
+                                is CountRoutine -> CountRow(x, onOpen, vm)
+                                is Routine -> PausedRow(x, onOpen, vm)
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -215,9 +253,27 @@ private fun RoutineRow(routine: Routine, done: Boolean, onOpen: (Routine) -> Uni
                     overflow = TextOverflow.Ellipsis,
                 )
                 under()
+                LowSupply(routine)
             }
         }
         actions()
+    }
+}
+
+/** "Bijna op: nog 5 pil(len)" under a routine whose supply is low. */
+@Composable
+internal fun LowSupply(r: Routine) {
+    val s = r.supply ?: return
+    if (!Routines.supplyLow(r)) return
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Icon(Icons.Outlined.ErrorOutline, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.error)
+        Text(
+            stringResource(R.string.routine_supply_low, Routines.stockText(s, androidx.compose.ui.platform.LocalConfiguration.current.locales[0])),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

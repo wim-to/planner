@@ -316,4 +316,112 @@ class RoutinesTest {
         assertEquals(pills to null, Routines.fromTarget("r1/2026-12-15/09:30", listOf(pills), emptyList(), at(14, 10)))
         assertNull(Routines.fromTarget("gone", listOf(pills), emptyList(), at(14, 10)))
     }
+
+    @Test fun `a category goes to Notion only when the database has the column, and back`() {
+        val r = Routines.normalize(Routine(id = "r1", name = "Pil", category = "  Medicatie "))
+        assertEquals("Medicatie", r.category)
+        assertFalse(Routines.props(r).containsKey("Categorie"))
+        val props = Routines.props(r, catColumn = true)
+        assertEquals("Medicatie", props.o("Categorie")!!.o("select")!!.s("name"))
+        assertEquals(kotlinx.serialization.json.JsonNull, Routines.props(r.copy(category = ""), catColumn = true).o("Categorie")!!["select"])
+        assertEquals("Medicatie", Routines.fromPage(jsonOf("id" to "r1", "properties" to asRead(props))).category)
+        assertEquals("", Routines.fromPage(jsonOf("id" to "r1", "properties" to JsonObject(emptyMap()))).category)
+    }
+
+    @Test fun `the Routines filter hides categories and paused routines, categories sort by name`() {
+        val list = listOf(
+            Routines.normalize(Routine(id = "a", name = "A", category = "Planten")),
+            Routines.normalize(Routine(id = "b", name = "B", category = "Medicatie")),
+            Routines.normalize(Routine(id = "c", name = "C")),
+            Routines.normalize(Routine(id = "d", name = "D", category = "Medicatie", paused = true)),
+        )
+        assertEquals(listOf("Medicatie", "Planten"), Routines.categories(list))
+        fun ids(f: RoutinesFilter) = Routines.filter(list, f).map { it.id }
+        assertEquals(listOf("a", "b", "c", "d"), ids(RoutinesFilter()))
+        assertEquals(listOf("a", "c"), ids(RoutinesFilter(hidden = setOf("Medicatie"))))
+        assertEquals(listOf("a", "b", "d"), ids(RoutinesFilter(hidden = setOf(""))))
+        assertEquals(listOf("a", "b", "c"), ids(RoutinesFilter(paused = false)))
+        assertFalse(RoutinesFilter().on)
+        assertNull(RoutinesFilter().encode())
+        val f = RoutinesFilter(setOf("Medicatie", ""), paused = false)
+        assertTrue(f.on)
+        assertEquals(f, RoutinesFilter.decode(f.encode()))
+        assertEquals(RoutinesFilter(), RoutinesFilter.decode(null))
+    }
+
+    @Test fun `grouped by category - categories by name, then without one, then paused`() {
+        val list = listOf(
+            Routines.normalize(Routine(id = "a", name = "Water", category = "Planten", repeat = "count", count = 2, period = "week")),
+            Routines.normalize(Routine(id = "b", name = "Pil", category = "Medicatie", times = listOf("08:00"))),
+            Routines.normalize(Routine(id = "c", name = "Backup", times = listOf("20:00"))),
+            Routines.normalize(Routine(id = "d", name = "Oud", paused = true)),
+        )
+        val secs = Routines.categorySections(Routines.overview(list, emptyList(), at(14, 7)))
+        assertEquals(listOf("Medicatie", "Planten", "", null), secs.map { it.category })
+        assertEquals(listOf(TodayRoutine::class, CountRoutine::class, TodayRoutine::class, Routine::class), secs.map { it.items.single()::class })
+    }
+
+    @Test fun `supply - decimals per tick-off, a pack, one warning (count left wins over days)`() {
+        assertNull(Routines.normalizeSupply(null))
+        assertNull(Routines.normalizeSupply(Supply(Double.NaN)))
+        assertEquals(Supply(111.0, "pil(len)", 1.5, 28.0, null, 7), Routines.normalizeSupply(Supply(111.0, " pil(len) ", 1.5, 28.0, null, 7)))
+        val s = Routines.normalizeSupply(Supply(5.0, per = 0.0, pack = -1.0, warnLeft = 3.0, warnDays = 7))!!
+        assertEquals(1.0, s.per, 0.0)
+        assertNull(s.pack)
+        assertEquals(3.0, s.warnLeft!!, 0.0)
+        assertNull(s.warnDays)
+    }
+
+    @Test fun `supply - a tick-off uses per for each count, undo or skip gives it back, past days never change it`() {
+        val sert = Routines.normalize(Routine(id = "s", name = "Sertraline", times = listOf("08:00"), supply = Supply(111.0, per = 1.5)))
+        val today = "2026-12-14"
+        val entry = RoutineLog("x", "s", today, "08:00", "done", 1)
+        assertEquals(-1.5, Routines.stockDelta(sert, null, entry, today), 0.0)
+        assertEquals(1.5, Routines.stockDelta(sert, entry, null, today), 0.0)
+        assertEquals(1.5, Routines.stockDelta(sert, entry, entry.copy(state = "skipped"), today), 0.0)
+        assertEquals(0.0, Routines.stockDelta(sert, null, entry.copy(state = "skipped"), today), 0.0)
+        assertEquals(-1.5, Routines.stockDelta(sert, entry.copy(count = 2), entry.copy(count = 3), today), 0.0)
+        assertEquals(0.0, Routines.stockDelta(sert, null, entry.copy(day = "2026-12-13"), today), 0.0)
+        assertEquals(0.0, Routines.stockDelta(pills, null, entry, today), 0.0)
+    }
+
+    @Test fun `supply - days left from the schedule, low at the warning or when gone, Aangevuld adds a pack`() {
+        fun r(supply: Supply?) = Routines.normalize(Routine(id = "x", name = "X", times = listOf("08:00", "20:00"), supply = supply))
+        assertEquals(2.0, Routines.usesPerDay(r(null)), 0.0)
+        assertEquals(3 / 7.0, Routines.usesPerDay(Routines.normalize(Routine(repeat = "count", count = 3, period = "week"))), 1e-9)
+        assertEquals(7, Routines.daysLeft(r(Supply(21.0, per = 1.5))))
+        assertNull(Routines.daysLeft(r(null)))
+        assertTrue(Routines.supplyLow(r(Supply(21.0, per = 1.5, warnDays = 7))))
+        assertFalse(Routines.supplyLow(r(Supply(30.0, per = 1.5, warnDays = 7))))
+        assertTrue(Routines.supplyLow(r(Supply(5.0, warnLeft = 5.0))))
+        assertFalse(Routines.supplyLow(r(Supply(6.0, warnLeft = 5.0))))
+        assertTrue(Routines.supplyLow(r(Supply(0.0))))
+        assertFalse(Routines.supplyLow(r(Supply(3.0))))
+        assertEquals(30.5, Routines.restocked(r(Supply(2.5, pack = 28.0)))!!, 0.0)
+        assertNull(Routines.restocked(r(Supply(2.5))))
+        assertEquals("1.5", Routines.formatStock(1.5, java.util.Locale.ENGLISH))
+        assertEquals("6", Routines.formatStock(6.0, java.util.Locale.forLanguageTag("nl")))
+    }
+
+    @Test fun `supply - Notion columns in the database language, read back from a page`() {
+        val db = Routines.supplyDbProps()
+        assertTrue(db.containsKey("Voorraad") && db.containsKey("Eenheid"))
+        val r = Routines.normalize(Routine(id = "p1", name = "Sertraline", times = listOf("08:00"), supply = Supply(111.0, "pil(len)", 1.5)))
+        val page = jsonOf("id" to "p1", "url" to "u", "properties" to asRead(Routines.props(r, supplyColumns = true)))
+        assertTrue(Routines.hasSupplyColumns(page))
+        assertEquals(r.copy(url = "u"), Routines.fromPage(page))
+        // Without the columns a routine keeps none.
+        assertNull(Routines.fromPage(jsonOf("id" to "p1", "properties" to asRead(Routines.props(r)))).supply)
+        fun schema(props: JsonObject) = props.map { (name, conf) -> name to (conf as JsonObject).keys.first() }
+        assertEquals(emptyList<String>(), Routines.missingProps(false, schema(Routines.routinesDbProps()).filter { it.first !in RoutineNames.NL.props.supply }))
+    }
+
+    @Test fun `supply - a low supply reminds once a day, at the first time, even without Herinneren`() {
+        val zone = ZoneId.of("Europe/Brussels")
+        val low = Routines.normalize(Routine(id = "l", name = "Low", times = listOf("08:00"), remind = false, supply = Supply(2.0, warnLeft = 5.0)))
+        val count = Routines.normalize(Routine(id = "c", name = "C", repeat = "count", count = 2, period = "day", remind = false, supply = Supply(0.0)))
+        val list = Routines.reminders(listOf(low, count, low.copy(id = "p", paused = true)), emptyList(), at(14, 7), zone).filter { it.supply }
+        assertEquals(listOf(listOf("l", "2026-12-14", "08:00"), listOf("c", "2026-12-14", Routines.SUPPLY_REMIND_AT)), list.map { listOf(it.routine.id, it.day, it.time) })
+        assertTrue(list.all { it.id.endsWith(":s") })
+    }
 }

@@ -112,6 +112,10 @@ data class ViewState(
     val tasksDates: TaskDateFilter = TaskDateFilter(),
     /** Taken's Niet ingepland / Alle toggle (this device only; [PanelTaskFilter.unplanned]). */
     val tasksUnplanned: Boolean = false,
+    /** The Routines filter (this device only): categories left out, paused routines shown. */
+    val routinesFilter: to.wim.planner.data.model.RoutinesFilter = to.wim.planner.data.model.RoutinesFilter(),
+    /** The Routines tab by period (false) or by category (this device only). */
+    val routinesByCategory: Boolean = false,
     /** Taken shows complete tasks too (of sources that load them; this device only, off by default). */
 ) {
     /** Every filter of Taken together. */
@@ -276,6 +280,8 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
                 timeCollapsed = PanelFilter.decode(device.get(KEY_TIME_COLLAPSED)),
                 tasksDates = TaskRange.decode(device.get(KEY_TASKS_DATES)),
                 tasksUnplanned = PanelFilter.scopeUnplanned(device.get(DeviceKeys.TASKS_SCOPE)),
+                routinesFilter = to.wim.planner.data.model.RoutinesFilter.decode(device.get(KEY_ROUTINES_FILTER)),
+                routinesByCategory = device.get(KEY_ROUTINES_GROUP) == "category",
                 dayView = CalView.of(device.get(KEY_DAY_VIEW)).takeIf(DayOpen::isDetail) ?: CalView.DAY,
             )
             if (accounts.isConnected(Service.GOOGLE)) {
@@ -493,6 +499,18 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { device.set(KEY_TASKS_GROUP, group.id) }
     }
 
+    /** The Routines filter (this device). */
+    fun setRoutinesFilter(f: to.wim.planner.data.model.RoutinesFilter) {
+        _view.value = _view.value.copy(routinesFilter = f)
+        viewModelScope.launch { device.set(KEY_ROUTINES_FILTER, f.encode()) }
+    }
+
+    /** The Routines tab by period or by category (this device). */
+    fun setRoutinesByCategory(on: Boolean) {
+        _view.value = _view.value.copy(routinesByCategory = on)
+        viewModelScope.launch { device.set(KEY_ROUTINES_GROUP, if (on) "category" else null) }
+    }
+
     /** Tijd per project or by date (this device, #170). */
     fun setTimeGroup(group: to.wim.planner.data.model.TimeGrouping) {
         _view.value = _view.value.copy(timeGroup = group)
@@ -596,6 +614,14 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     fun setRoutinePaused(r: Routine, paused: Boolean) {
         viewModelScope.launch {
             if (routineWrite { routineStore.save(r.copy(paused = paused)) } != null) _notices.emit(Notice.RoutinePaused(r.name, paused))
+        }
+    }
+
+    /** Aangevuld: one pack more in [r]'s supply, with Ongedaan maken. */
+    fun restockRoutine(r: Routine) {
+        viewModelScope.launch {
+            val undo = routineWrite { routineStore.restock(r) } ?: return@launch
+            _notices.emit(Notice.RoutineRestocked(r.name, undo = { routineWrite { undo() } }))
         }
     }
 
@@ -1429,6 +1455,8 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         private const val KEY_TIME_FILTER = DeviceKeys.TIME_FILTER
         private const val KEY_TASKS_GROUP = "tasks_group"
         private const val KEY_TIME_GROUP = "time_group"
+        private const val KEY_ROUTINES_FILTER = "routines_filter"
+        private const val KEY_ROUTINES_GROUP = "routines_group"
         private const val KEY_TIME_COLLAPSED = "time_collapsed"
         private const val KEY_TASKS_DATES = DeviceKeys.TASKS_DATES
         const val KEY_ANCHOR = "anchor"

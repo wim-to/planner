@@ -23,8 +23,20 @@ data class RoutineCols(
     val paused: String,
     /** Optional: the Health Connect link ([HealthLinks]). Added to the database when a routine first gets one. */
     val hc: String,
+    /** Optional: the routine's category (a select). Added to the database when a routine first gets one. */
+    val category: String,
+    /** Optional, the routine's supply (Voorraad): added to the database when a routine first gets one. */
+    val stock: String,
+    val unit: String,
+    val per: String,
+    val pack: String,
+    val warnLeft: String,
+    val warnDays: String,
 ) {
-    val all get() = listOf(name, icon, times, repeat, days, every, from, count, period, always, remind, keep, paused, hc)
+    val all get() = listOf(name, icon, times, repeat, days, every, from, count, period, always, remind, keep, paused, hc, category, stock, unit, per, pack, warnLeft, warnDays)
+
+    /** The supply columns. */
+    val supply get() = listOf(stock, unit, per, pack, warnLeft, warnDays)
 }
 
 data class LogCols(val name: String, val routine: String, val moment: String, val status: String, val count: String, val hc: String) {
@@ -44,7 +56,7 @@ object RoutineNames {
     /** Dutch first: the names before 2026-12-14 were Dutch only, so a tie reads as Dutch. */
     val VOCABS: Map<String, RoutineVocab> = linkedMapOf(
         "nl" to RoutineVocab(
-            props = RoutineCols("Naam", "Icoon", "Tijden", "Herhalen", "Dagen", "Om de", "Vanaf", "Aantal", "Periode", "Altijd inplannen", "Herinneren", "Blijven herinneren", "Gepauzeerd", "Health Connect"),
+            props = RoutineCols("Naam", "Icoon", "Tijden", "Herhalen", "Dagen", "Om de", "Vanaf", "Aantal", "Periode", "Altijd inplannen", "Herinneren", "Blijven herinneren", "Gepauzeerd", "Health Connect", "Categorie", "Voorraad", "Eenheid", "Per keer", "Verpakking", "Waarschuwen bij", "Waarschuwen dagen"),
             log = LogCols("Naam", "Routine", "Moment", "Status", "Aantal", "Health Connect"),
             repeat = mapOf("daily" to "Elke dag", "days" to "Bepaalde dagen", "every" to "Om de X dagen", "count" to "X keer per periode"),
             period = mapOf("day" to "Dag", "week" to "Week", "month" to "Maand"),
@@ -52,7 +64,7 @@ object RoutineNames {
             days = listOf("Ma", "Di", "Wo", "Do", "Vr", "Za", "Zo"),
         ),
         "en" to RoutineVocab(
-            props = RoutineCols("Name", "Icon", "Times", "Repeat", "Days", "Every", "From", "Count", "Period", "Always plan", "Remind", "Keep reminding", "Paused", "Health Connect"),
+            props = RoutineCols("Name", "Icon", "Times", "Repeat", "Days", "Every", "From", "Count", "Period", "Always plan", "Remind", "Keep reminding", "Paused", "Health Connect", "Category", "Stock", "Unit", "Per time", "Pack size", "Warn at", "Warn days"),
             log = LogCols("Name", "Routine", "Moment", "Status", "Count", "Health Connect"),
             repeat = mapOf("daily" to "Every day", "days" to "Certain days", "every" to "Every X days", "count" to "X times per period"),
             period = mapOf("day" to "Day", "week" to "Week", "month" to "Month"),
@@ -60,7 +72,7 @@ object RoutineNames {
             days = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"),
         ),
         "fr" to RoutineVocab(
-            props = RoutineCols("Nom", "Icône", "Heures", "Répétition", "Jours", "Tous les", "À partir du", "Nombre de fois", "Période", "Toujours planifier", "Rappel", "Rappeler encore", "En pause", "Health Connect"),
+            props = RoutineCols("Nom", "Icône", "Heures", "Répétition", "Jours", "Tous les", "À partir du", "Nombre de fois", "Période", "Toujours planifier", "Rappel", "Rappeler encore", "En pause", "Health Connect", "Catégorie", "Stock", "Unité", "Par prise", "Conditionnement", "Alerte à", "Alerte jours"),
             log = LogCols("Nom", "Routine", "Moment", "Statut", "Nombre", "Health Connect"),
             repeat = mapOf("daily" to "Tous les jours", "days" to "Certains jours", "every" to "Tous les X jours", "count" to "X fois par période"),
             period = mapOf("day" to "Jour", "week" to "Semaine", "month" to "Mois"),
@@ -68,7 +80,7 @@ object RoutineNames {
             days = listOf("Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"),
         ),
         "de" to RoutineVocab(
-            props = RoutineCols("Name", "Symbol", "Uhrzeiten", "Wiederholen", "Tage", "Alle", "Ab", "Anzahl", "Zeitraum", "Immer einplanen", "Erinnern", "Weiter erinnern", "Pausiert", "Health Connect"),
+            props = RoutineCols("Name", "Symbol", "Uhrzeiten", "Wiederholen", "Tage", "Alle", "Ab", "Anzahl", "Zeitraum", "Immer einplanen", "Erinnern", "Weiter erinnern", "Pausiert", "Health Connect", "Kategorie", "Vorrat", "Einheit", "Pro Mal", "Packungsgröße", "Warnen bei", "Warnen Tage"),
             log = LogCols("Name", "Routine", "Zeitpunkt", "Status", "Anzahl", "Health Connect"),
             repeat = mapOf("daily" to "Jeden Tag", "days" to "Bestimmte Tage", "every" to "Alle X Tage", "count" to "X-mal pro Zeitraum"),
             period = mapOf("day" to "Tag", "week" to "Woche", "month" to "Monat"),
@@ -76,7 +88,7 @@ object RoutineNames {
             days = listOf("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"),
         ),
         "es" to RoutineVocab(
-            props = RoutineCols("Nombre", "Icono", "Horas", "Repetir", "Días", "Cada", "Desde", "Veces", "Periodo", "Planificar siempre", "Recordar", "Seguir recordando", "En pausa", "Health Connect"),
+            props = RoutineCols("Nombre", "Icono", "Horas", "Repetir", "Días", "Cada", "Desde", "Veces", "Periodo", "Planificar siempre", "Recordar", "Seguir recordando", "En pausa", "Health Connect", "Categoría", "Existencias", "Unidad", "Por vez", "Envase", "Avisar con", "Avisar días"),
             log = LogCols("Nombre", "Rutina", "Momento", "Estado", "Cantidad", "Health Connect"),
             repeat = mapOf("daily" to "Cada día", "days" to "Ciertos días", "every" to "Cada X días", "count" to "X veces por periodo"),
             period = mapOf("day" to "Día", "week" to "Semana", "month" to "Mes"),
@@ -84,7 +96,7 @@ object RoutineNames {
             days = listOf("Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"),
         ),
         "it" to RoutineVocab(
-            props = RoutineCols("Nome", "Icona", "Orari", "Ripeti", "Giorni", "Ogni", "Dal", "Volte", "Periodo", "Pianifica sempre", "Ricorda", "Continua a ricordare", "In pausa", "Health Connect"),
+            props = RoutineCols("Nome", "Icona", "Orari", "Ripeti", "Giorni", "Ogni", "Dal", "Volte", "Periodo", "Pianifica sempre", "Ricorda", "Continua a ricordare", "In pausa", "Health Connect", "Categoria", "Scorta", "Unità", "Per volta", "Confezione", "Avvisa a", "Avvisa giorni"),
             log = LogCols("Nome", "Routine", "Momento", "Stato", "Quantità", "Health Connect"),
             repeat = mapOf("daily" to "Ogni giorno", "days" to "Alcuni giorni", "every" to "Ogni X giorni", "count" to "X volte per periodo"),
             period = mapOf("day" to "Giorno", "week" to "Settimana", "month" to "Mese"),

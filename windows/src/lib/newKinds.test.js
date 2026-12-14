@@ -4,11 +4,10 @@ import { NEW_KINDS, canTrackTime, newEventTransparency, newItemTransparency, plu
 
 test('"+" offers Afspraak, Tijdslot, Taak and, with time tracking, Timer', () => {
   assert.deepEqual(NEW_KINDS, ['event', 'slot', 'task', 'timer', 'routine']);
-  assert.deepEqual(offeredKinds({ canTrack: true }), ['event', 'slot', 'task', 'timer']);
-  assert.deepEqual(offeredKinds({ canTrack: false }), ['event', 'slot', 'task']);
-  // Routine only from "+" itself, never from a time or day picked in the calendar.
-  assert.deepEqual(offeredKinds({ canTrack: true, routine: true }), ['event', 'slot', 'task', 'timer', 'routine']);
-  assert.deepEqual(offeredKinds({ canTrack: false, allDay: true, routine: true }), ['event', 'task']);
+  assert.deepEqual(offeredKinds({ canTrack: true }), ['event', 'slot', 'task', 'timer', 'routine']);
+  assert.deepEqual(offeredKinds({ canTrack: false }), ['event', 'slot', 'task', 'routine']);
+  // Routine everywhere, also on a whole day: a new routine at a picked time is planned there.
+  assert.deepEqual(offeredKinds({ canTrack: false, allDay: true }), ['event', 'task', 'routine']);
 });
 
 test('the panel opens on the asked kind\'s tab when it is offered, else on Afspraak', () => {
@@ -136,8 +135,8 @@ test('the + row of a slot or event lists its tasks by deadline, then planning (W
 });
 
 test('a whole day offers only Afspraak and Taak', () => {
-  assert.deepEqual(offeredKinds({ canTrack: true, allDay: true }), ['event', 'task']);
-  assert.deepEqual(offeredKinds({ canTrack: false, allDay: true }), ['event', 'task']);
+  assert.deepEqual(offeredKinds({ canTrack: true, allDay: true }), ['event', 'task', 'routine']);
+  assert.deepEqual(offeredKinds({ canTrack: false, allDay: true }), ['event', 'task', 'routine']);
 });
 
 test('a new whole-day event starts free, a timed one busy', () => {
