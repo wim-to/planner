@@ -259,6 +259,7 @@
         <item quantity="other">%d bronnen</item>
     </plurals>
     <string name="settings_notifications">Meldingen</string>
+    <string name="calendar_view">Kalenderweergave</string>
     <string name="settings_display">Weergave</string>
     <string name="settings_backup">Back-up</string>
     <string name="settings_calendars_summary">%1$d van %2$d zichtbaar</string>

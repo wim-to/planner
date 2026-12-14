@@ -259,6 +259,7 @@
         <item quantity="other">%d sources</item>
     </plurals>
     <string name="settings_notifications">Notifications</string>
+    <string name="calendar_view">Calendar view</string>
     <string name="settings_display">Display</string>
     <string name="settings_backup">Backup</string>
     <string name="settings_calendars_summary">%1$d of %2$d shown</string>

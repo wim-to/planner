@@ -2668,3 +2668,13 @@ routine categories work; until then the rings are grey.
   Routines tab's Repeat icon in the status bar, on the phone and the watch (Wim). They stay in the
   tasks bundle: no third Android group (see the two-groups decision). Windows and the website show
   the app icon for every notification, as before.
+
+## 2026-12-14: Settings pages hold their own settings, per project in place
+
+- **What:** Tijdsloten (new, under Kalender), Takenbronnen and Tijdregistratie show every project
+  with that part of its settings on the page itself, changed in place, instead of a list of
+  projects that opened the project's page scrolled to a section. The calendar's own settings
+  (week start, default view, hours) moved from Weergave to a new Kalenderweergave page, and the two
+  time registration switches from Weergave to Tijdregistratie. Phone and PC/web alike.
+- **Why:** Wim found the jump into a project's page "terrible UX", and Weergave still held time and
+  calendar settings after the regroup. No synced-format change.

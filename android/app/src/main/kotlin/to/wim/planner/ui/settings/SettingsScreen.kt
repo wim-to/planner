@@ -7,6 +7,8 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.CalendarViewWeek
+import androidx.compose.material.icons.outlined.EventAvailable
+import androidx.compose.ui.semantics.heading
 import androidx.compose.material.icons.outlined.SmartToy
 import to.wim.planner.data.model.ClaudeConnector
 import android.app.Activity
@@ -208,10 +210,8 @@ fun SettingsScreen(
     val context = LocalContext.current
     val view by vm.view.collectAsState()
     var editing by rememberKept { mutableStateOf<Project?>(null) }
-    // The section the project's page opens at (from Agenda's, Takenbronnen or Tijdregistratie).
-    var editFocus by rememberSaveable { mutableStateOf<ProjectSection?>(null) }
-    val openProject = { p: Project, at: ProjectSection? -> editFocus = at; editing = p }
     var colorFor by rememberSaveable { mutableStateOf<String?>(null) }
+    val connected = { svc: Service -> accounts[svc]?.status == AccountStatus.CONNECTED }
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         uri ?: return@rememberLauncherForActivityResult
         runCatching { context.contentResolver.openOutputStream(uri)?.use { it.write(vm.repo.exportSettings().toByteArray()) } }
@@ -249,6 +249,8 @@ fun SettingsScreen(
             when (page) {
                 SettingsPage.ACCOUNTS -> R.string.settings_accounts
                 SettingsPage.CALENDARS -> R.string.settings_calendars
+                SettingsPage.CALENDAR_VIEW -> R.string.calendar_view
+                SettingsPage.SLOTS -> R.string.slots_section
                 SettingsPage.PROJECTS -> R.string.settings_projects
                 SettingsPage.SOURCES -> R.string.sources
                 SettingsPage.TIME -> R.string.time_tracking
@@ -319,12 +321,14 @@ fun SettingsScreen(
                         onImport = { import.launch(arrayOf("application/json", "text/plain")) },
                     )
                     SettingsPage.ACCOUNTS -> AccountsSection(vm, accounts, accountLists, onSignIn, onOpenGoogle = { googleAcct = it })
-                    SettingsPage.CALENDARS -> CalendarsPage(vm, settings, calendars, accountLists[Service.GOOGLE].orEmpty(), statusCals, onOpen = { calPage = it; page = SettingsPage.CALENDAR }, onProject = { openProject(it, ProjectSection.SLOTS) })
-                    SettingsPage.SOURCES -> ProjectLinks(settings, calendars, ProjectSection.SOURCES, heading = false) { openProject(it, ProjectSection.SOURCES) }
-                    SettingsPage.TIME -> ProjectLinks(settings, calendars, ProjectSection.TIME, heading = false) { openProject(it, ProjectSection.TIME) }
+                    SettingsPage.CALENDARS -> CalendarsPage(vm, settings, calendars, accountLists[Service.GOOGLE].orEmpty(), statusCals, onOpen = { calPage = it; page = SettingsPage.CALENDAR })
+                    SettingsPage.CALENDAR_VIEW -> CalendarViewPage(vm, settings)
+                    SettingsPage.SLOTS -> PerProject(settings) { p -> SlotFields(p.slotCal, p.slotFree, vm, onCal = { c -> vm.updateProject(p.id) { it.copy(slotCal = c) } }, onFree = { f -> vm.updateProject(p.id) { it.copy(slotFree = f) } }) }
+                    SettingsPage.SOURCES -> PerProject(settings) { p -> SourcesEditor(p.sources, vm, connected(Service.NOTION), connected(Service.CLICKUP), connected(Service.GOOGLE)) { list -> vm.updateProject(p.id) { it.copy(sources = list) } } }
+                    SettingsPage.TIME -> TimePage(vm, settings) { p -> TimeEditor(p, vm, connected(Service.NOTION), connected(Service.GOOGLE), connected(Service.TOGGL)) { np -> vm.updateProject(p.id) { it.copy(time = np.time, toggl = np.toggl) } } }
                     SettingsPage.CALENDAR -> Unit
                     SettingsPage.ORDER -> OrderPage(vm, settings, calendars, accountLists[Service.GOOGLE].orEmpty(), statusCals)
-                    SettingsPage.PROJECTS -> ProjectsPage(vm, settings, onEdit = { openProject(it, null) })
+                    SettingsPage.PROJECTS -> ProjectsPage(vm, settings, onEdit = { editing = it })
                     SettingsPage.ROUTINES -> to.wim.planner.ui.routines.RoutinesSettingsPage(vm, settings, onSignIn, onOpenHealth = { page = SettingsPage.HEALTH })
                     SettingsPage.HEALTH -> to.wim.planner.ui.routines.HealthSettingsPage(vm)
                     SettingsPage.NOTIFICATIONS -> NotifySection(settings, calendars, vm)
@@ -340,7 +344,6 @@ fun SettingsScreen(
             project = p,
             isNew = settings.projects.none { it.id == p.id },
             vm = vm,
-            focus = editFocus,
             notionConnected = accounts[Service.NOTION]?.status == AccountStatus.CONNECTED,
             clickUpConnected = accounts[Service.CLICKUP]?.status == AccountStatus.CONNECTED,
             googleConnected = accounts[Service.GOOGLE]?.status == AccountStatus.CONNECTED,
@@ -425,6 +428,18 @@ private fun SettingsHub(
             subtitle = if (all == 0) null else stringResource(R.string.settings_calendars_summary, shown, all),
             icon = Icons.Outlined.CalendarMonth,
             onClick = { onOpen(SettingsPage.CALENDARS) },
+        )
+        SettingRow(
+            title = stringResource(R.string.calendar_view),
+            subtitle = stringResource(viewName(settings.view)) + " \u00b7 " + java.time.DayOfWeek.of(settings.weekStart).getDisplayName(java.time.format.TextStyle.FULL, LocalConfiguration.current.locales[0]),
+            icon = Icons.Outlined.CalendarViewWeek,
+            onClick = { onOpen(SettingsPage.CALENDAR_VIEW) },
+        )
+        SettingRow(
+            title = stringResource(R.string.slots_section),
+            subtitle = SettingsOverview.slotCalendarNames(settings.projects, calendars).joinToString(", ").ifEmpty { null },
+            icon = Icons.Outlined.EventAvailable,
+            onClick = { onOpen(SettingsPage.SLOTS) },
         )
     }
     SectionTitle(stringResource(R.string.tasks))
@@ -527,7 +542,6 @@ private fun CalendarsPage(
     googleAccounts: List<AccountInfo>,
     statusCals: Set<String>,
     onOpen: (String) -> Unit,
-    onProject: (Project) -> Unit,
 ) {
     val setOn = { id: String, on: Boolean -> vm.updateSettings { s -> s.copy(cal = s.cal + (id to (s.cal[id] ?: CalendarPref()).copy(on = on))) } }
     val colorOf = { c: CalendarInfo -> hexColor(settings.cal[c.id]?.color ?: c.color) }
@@ -598,40 +612,48 @@ private fun CalendarsPage(
     group(stringResource(R.string.device_calendar_label).takeIf { googleCals.isNotEmpty() }, phoneCals)
     Spacer(Modifier.size(16.dp))
     TileGroup { DeviceCalendarsSwitch(vm) }
-    ProjectLinks(settings, calendars, ProjectSection.SLOTS, heading = true, onOpen = onProject)
 }
 
+/** Changes one project in the synced settings, right away (the pages that hold a part of each project). */
+private fun PlannerViewModel.updateProject(id: String, change: (Project) -> Project) =
+    updateSettings { s -> s.copy(projects = s.projects.map { if (it.id == id) change(it) else it }) }
+
 /**
- * The projects at the end of Agenda's and as Takenbronnen and Tijdregistratie: each opens its own
- * page at [section]; back returns here, where the page was (Wim, 2026-12-14).
+ * Every project under its own heading (its colour and name) with [content], its own settings for
+ * this page: Tijdsloten, Takenbronnen and Tijdregistratie change them right here, without opening
+ * the project (Wim, 2026-12-14).
  */
 @Composable
-private fun ProjectLinks(settings: PlannerSettings, calendars: List<CalendarInfo>, section: ProjectSection, heading: Boolean, onOpen: (Project) -> Unit) {
-    if (heading) SectionTitle(stringResource(R.string.settings_projects))
+private fun PerProject(settings: PlannerSettings, content: @Composable (Project) -> Unit) {
     if (settings.projects.isEmpty()) {
         Text(stringResource(R.string.settings_no_projects), Modifier.padding(horizontal = 32.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         return
     }
-    val res = LocalResources.current
-    TileGroup {
-        settings.projects.forEach { p ->
-            val subtitle = when (section) {
-                ProjectSection.SLOTS -> p.slotCal?.let { id ->
-                    (calendars.firstOrNull { it.id == id }?.name ?: id) + " \u00b7 " + stringResource(if (p.slotFree) R.string.availability_free else R.string.availability_busy)
-                } ?: stringResource(R.string.none)
-                ProjectSection.SOURCES -> p.sources.joinToString(", ") { it.title }.ifEmpty { stringResource(R.string.sources_none) }
-                ProjectSection.TIME -> p.time?.let { t -> listOf(Format.service(res, Service.NOTION), t.title).filter { it.isNotBlank() }.joinToString(" \u00b7 ") }
-                    ?: p.toggl?.let { Format.service(res, Service.TOGGL) }
-                    ?: stringResource(R.string.settings_time_none)
+    settings.projects.forEachIndexed { i, p ->
+        // Each project keeps its own open pickers and choices.
+        key(p.id) {
+            Row(
+                Modifier.fillMaxWidth().padding(start = 32.dp, end = 32.dp, top = if (i == 0) 8.dp else 24.dp, bottom = 8.dp).semantics(mergeDescendants = true) { heading() },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ColorDot(hexColor(p.color), size = 12)
+                Text(p.name.ifBlank { stringResource(R.string.no_title) }, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            SettingRow(
-                title = p.name.ifBlank { stringResource(R.string.no_title) },
-                subtitle = subtitle,
-                onClick = { onOpen(p) },
-                leading = { Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { ColorDot(hexColor(p.color), size = 20) } },
-            )
+            content(p)
         }
     }
+}
+
+/** Tijdregistratie: what the Time screen shows, then each project's time tracking (as on the PC). */
+@Composable
+private fun TimePage(vm: PlannerViewModel, settings: PlannerSettings, content: @Composable (Project) -> Unit) {
+    TileGroup {
+        SwitchRow(title = stringResource(R.string.show_notion_link), checked = settings.showNotionLink, onChange = { v -> vm.updateSettings { it.copy(showNotionLink = v) } })
+        SwitchRow(title = stringResource(R.string.show_archive_action), checked = settings.showArchiveAction, onChange = { v -> vm.updateSettings { it.copy(showArchiveAction = v) } })
+    }
+    Spacer(Modifier.size(16.dp))
+    PerProject(settings, content)
 }
 
 /** One row of [OrderPage]. */
@@ -964,7 +986,7 @@ private fun ProjectsPage(vm: PlannerViewModel, settings: PlannerSettings, onEdit
     }
 }
 
-/** Display: theme and colours, language and how dates and times read, and what the Time screen shows. */
+/** Display: theme and colours, language and how dates and times read, and the summary on top of the lists. */
 @Composable
 private fun DisplayPage(vm: PlannerViewModel, settings: PlannerSettings, dynamicColor: Boolean) {
     val theme = settings.theme.takeIf { it == "light" || it == "dark" } ?: "system"
@@ -1003,6 +1025,41 @@ private fun DisplayPage(vm: PlannerViewModel, settings: PlannerSettings, dynamic
             icon = Icons.Outlined.Language,
             selected = lang,
         )
+        ChoiceRow(
+            title = stringResource(R.string.date_format),
+            value = settings.dateFormat,
+            options = DisplayFormat.DATE_FORMATS,
+            optionLabel = { it },
+            onChoose = { f -> vm.updateSettings { it.copy(dateFormat = f) } },
+            icon = Icons.Outlined.Event,
+            selected = settings.dateFormat,
+        )
+        Tile {
+            // Led by an icon as the rows above it, so the names line up.
+            Row(Modifier.padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.Schedule, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.time_format), style = MaterialTheme.typography.titleMedium)
+            }
+            ConnectedChoice(
+                options = DisplayFormat.TIME_FORMATS,
+                selected = settings.timeFormat,
+                optionLabel = { stringResource(if (it == "12h") R.string.time_12h else R.string.time_24h) },
+                onChoose = { f -> vm.updateSettings { it.copy(timeFormat = f) } },
+            )
+        }
+    }
+
+    // Overzicht bovenaan: the summary on top of Routines, Taken and Tijd (as on the PC).
+    TileGroup {
+        SwitchRow(title = stringResource(R.string.settings_show_stats), checked = settings.showStats, onChange = { v -> vm.updateSettings { it.copy(showStats = v) } })
+    }
+
+}
+
+/** Kalenderweergave: the first day of the week, the view a new device opens in and the grid's first hour. */
+@Composable
+private fun CalendarViewPage(vm: PlannerViewModel, settings: PlannerSettings) {
+    TileGroup {
         val locale = LocalConfiguration.current.locales[0]
         ChoiceRow(
             title = stringResource(R.string.week_start),
@@ -1039,40 +1096,6 @@ private fun DisplayPage(vm: PlannerViewModel, settings: PlannerSettings, dynamic
             icon = Icons.Outlined.WbTwilight,
             selected = settings.hoursFrom,
         )
-        ChoiceRow(
-            title = stringResource(R.string.date_format),
-            value = settings.dateFormat,
-            options = DisplayFormat.DATE_FORMATS,
-            optionLabel = { it },
-            onChoose = { f -> vm.updateSettings { it.copy(dateFormat = f) } },
-            icon = Icons.Outlined.Event,
-            selected = settings.dateFormat,
-        )
-        Tile {
-            // Led by an icon as the rows above it, so the names line up.
-            Row(Modifier.padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.Schedule, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(stringResource(R.string.time_format), style = MaterialTheme.typography.titleMedium)
-            }
-            ConnectedChoice(
-                options = DisplayFormat.TIME_FORMATS,
-                selected = settings.timeFormat,
-                optionLabel = { stringResource(if (it == "12h") R.string.time_12h else R.string.time_24h) },
-                onChoose = { f -> vm.updateSettings { it.copy(timeFormat = f) } },
-            )
-        }
-    }
-
-    // Overzicht bovenaan: the summary on top of Routines, Taken and Tijd (as on the PC).
-    TileGroup {
-        SwitchRow(title = stringResource(R.string.settings_show_stats), checked = settings.showStats, onChange = { v -> vm.updateSettings { it.copy(showStats = v) } })
-    }
-
-    // "Tijdregistratie": its own heading in the display section, as on the PC.
-    SectionTitle(stringResource(R.string.time_tracking))
-    TileGroup {
-        SwitchRow(title = stringResource(R.string.show_notion_link), checked = settings.showNotionLink, onChange = { v -> vm.updateSettings { it.copy(showNotionLink = v) } })
-        SwitchRow(title = stringResource(R.string.show_archive_action), checked = settings.showArchiveAction, onChange = { v -> vm.updateSettings { it.copy(showArchiveAction = v) } })
     }
 }
 

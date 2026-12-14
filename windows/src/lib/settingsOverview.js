@@ -35,3 +35,9 @@ export function routineCategories(list) {
   const cats = [...new Set((list || []).map((r) => r.category || ''))];
   return cats.sort((a, b) => (a === '') - (b === '') || a.toLowerCase().localeCompare(b.toLowerCase()));
 }
+
+/** The calendars the projects' time slots are saved in, by name, each once, in project order. Android: SettingsOverview.slotCalendarNames. */
+export function slotCalendarNames(projects, calendars) {
+  const names = (projects || []).filter((p) => p.slotCal).map((p) => ((calendars || []).find((c) => c.id === p.slotCal) || {}).name || p.slotCal);
+  return [...new Set(names)];
+}
