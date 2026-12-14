@@ -104,6 +104,7 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_ACTION = "action"
         const val SCREEN_CALENDAR = "calendar"
         const val SCREEN_TASKS = "tasks"
+        const val SCREEN_ROUTINES = "routines"
         const val SCREEN_TIME = "time"
         const val SCREEN_TIMER = "timer"
         const val SCREEN_START = "start"

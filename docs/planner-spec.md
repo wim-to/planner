@@ -1448,7 +1448,7 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
     notification in the Taken bundle. Buttons (Android): tasks Alles voltooien (when every task can
     be completed; asks "3 taken voltooien?" first) and Morgen, with one Ongedaan maken for all;
     routines Alles gedaan, Later, Alles overslaan. A tap opens the Taken or Routines tab (the
-    watch: its Taken page). The watch gets the same combined reminders. `notify.js`
+    watch: its Taken or Routines page). The watch gets the same combined reminders. `notify.js`
     combineSchedule, Android `Reminders.combine`.
   - **Tijdregistratie**: as Time Tracker: an ongoing notification while a timer runs, with the
     project as its title and the description on the line under it (without a project the
@@ -1689,7 +1689,7 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   lost its data); the running
   timer ticks via Chronometer-style text, not by refreshing every second.
 - **Wear OS watch app** (Wim, 2026-12-06: mockups approved, "Ziet er goed uit"): Kalender, Taken,
-  Tijd and Routines as four swiped pages (Routines added 2026-12-14: today's routines and the
+  Routines and Tijd as four swiped pages, in the phone's tab order (Routines added 2026-12-14: today's routines and the
   counted ones with the phone's second line; a tap on one not finished is Gedaan or +1 at once, as
   the phone's button; without Routines set up it asks to set it up on the phone); a task's detail with Voltooien and Starten; an appointment's or
   slot's detail, read only, with what the phone's event screen shows (Wim, 2026-12-09): its project,

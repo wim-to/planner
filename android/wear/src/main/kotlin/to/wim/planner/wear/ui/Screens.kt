@@ -372,7 +372,7 @@ private fun newButton(show: Boolean, description: Int, onClick: () -> Unit): (@C
         }
     }
 
-/** Kalender, Taken, Tijd and Routines as four pages, swiped as the phone's tabs (Routines last, Wim 2026-12-14). */
+/** Kalender, Taken, Routines and Tijd as four pages, in the order of the phone's tabs (Wim, 2026-12-14). */
 @Composable
 fun HomePager(snapshot: WatchSnapshot?, page: MutableIntState, notifications: NotificationsPrompt, open: (String) -> Unit) {
     val pager = rememberPagerState(initialPage = page.intValue) { 4 }
@@ -383,8 +383,8 @@ fun HomePager(snapshot: WatchSnapshot?, page: MutableIntState, notifications: No
             when (index) {
                 0 -> CalendarPage(snapshot, notifications, open)
                 1 -> TasksPage(snapshot, open)
-                2 -> TimePage(snapshot, open)
-                else -> RoutinesPage(snapshot, open)
+                2 -> RoutinesPage(snapshot, open)
+                else -> TimePage(snapshot, open)
             }
         }
     }
