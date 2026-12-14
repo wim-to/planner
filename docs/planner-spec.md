@@ -695,7 +695,7 @@ running entries as stopped (Toggl stops them itself).
   The chosen tab is kept on the device. Task rows show a drag handle.
 - **Routines** (Wim, 2026-12-13/14; mockups and review in project files `routines/`). Things done
   again and again (medication, vitamins, plants, a backup), never shown among tasks. Stored only in
-  the person's own Notion, in two databases chosen or made under Instellingen › Routines (the
+  the person's own Notion, in two databases Planner makes under Instellingen › Routines (the
   `routines` setting): the routines (properties `Naam` title, `Icoon` (a key of the icon set), `Tijden` text "08:00, 20:00",
   `Herhalen` select Elke dag / Bepaalde dagen / Om de X dagen / X keer per periode, `Dagen`
   multi-select Ma…Zo, `Om de` number, `Vanaf` date, `Aantal` number, `Periode` select Dag / Week /
@@ -705,10 +705,12 @@ running entries as stopped (Toggl stops them itself).
   rich-text column `Health Connect` (see "Automatisch afvinken" below); it is never required. These
   are the Dutch names; every app language has its own (Wim, 2026-12-14; `lib/routineNames.js`,
   Android `RoutineNames.kt`, the same table, a test compares them). "Databases aanmaken in Notion"
-  makes both under a page the connection can see, named in the app's language. A database is read
+  (the main way, Wim 2026-12-14) makes both under a page the connection can see, named in the app's
+  language, after a question naming that page. "Bestaande database koppelen" is only for recovery
+  (pointing the app at its databases again after something broke). A database is read
   and written in the language its columns are in (the language with the most of its columns; Dutch
   on a tie), so one made in Dutch keeps working in an English app; option and day names are read in
-  any language. A chosen database that lacks a column is refused with the missing names, in its
+  any language. A linked database that lacks a column is refused (not linked) with the missing names, in its
   own language. Notion's API can't rename options, so existing databases are never translated.
   One log page per moment done, skipped or planned; a "X keer per …" routine keeps one log page per
   day with `Aantal` (each +1 adds one). Missed moments are never stored: a moment is missed on a
@@ -748,7 +750,8 @@ running entries as stopped (Toggl stops them itself).
   notification, the watch, the widget and Health Connect) take Per keer off for each count;
   Ongedaan maken, Overslaan and undoing give it back; a log entry of a day before today never
   changes it. The routine's page shows what is left, "± N dagen" and **Aangevuld (+pack)** (adds
-  one pack, toast with Ongedaan maken); a low supply shows "Bijna op: nog N" in red under the
+  one pack, toast with Ongedaan maken) and **Ander aantal** (a number of its own, decimals allowed,
+Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   routine on the Routines tab, and reminds once a day (at its first time, else 10:00; also without
   Herinneren; phone and watch, PC/web per the notification rules), with no buttons. Stored in six
   optional number/text columns of the routines database in its own language (Voorraad, Eenheid,
@@ -764,7 +767,13 @@ running entries as stopped (Toggl stops them itself).
   a segmented button **Taken | Routines** once Routines is set up (Wim, 2026-12-14: no tabs). A
   tap on either side opens the folded bottom sheet (phone) or dock (narrow website). The
   Routines side lists every active routine as a card like a task's (drag handle, icon, name, how
-  often); a routine dragged from there onto the grid is planned at that time (a new log page
+  often), in sections that follow the Routines grouping (Wim, 2026-12-14): per period (Vandaag,
+  Per dag, Deze week, Deze maand, Niet vandaag) or per category. Above them **Niet ingepland /
+  Alle** (this device, as Taken's): Niet ingepland hides a routine already planned in its current
+  period (a moment in the calendar today, "Altijd inplannen" included; for "X keer per …" a page
+  Ingepland in its day, week or month). On PC/web the Routines tab shows its sections as columns,
+  as Taken's deadline columns, and choosing another main tab closes the open side panel (a form
+  with unsaved changes asks first); a routine dragged from there onto the grid is planned at that time (a new log page
   Ingepland), onto a day (the all-day row, a month day, a Planning day) for that day without a
   time. A moment in the calendar drags to another time or day, and back onto the Routines side to
   leave the calendar. **Routines work as tasks** (Wim, 2026-12-14): a click or tap on a routine,
@@ -782,7 +791,8 @@ running entries as stopped (Toggl stops them itself).
   planned page goes. Planned moments live only in the Notion log, never in Google Calendar.
   **Reminders** (Wim, 2026-12-13/14): a routine with Herinneren reminds at each of its times
   that is still open or planned (and at a moment planned at another time or day), with Blijven
-  herinneren again every 10 minutes for up to an hour, until it is done or skipped. On the phone
+  herinneren again every 30 minutes for the rest of the day (Wim, 2026-12-14; until midnight, or
+  until the routine's next open moment that day takes over), until it is done or skipped. On the phone
   the notification (in the tasks group) has **Gedaan**, **Later** (15 minutes, like every snooze)
   and **Overslaan**, without a question first; a tap opens the routine, as a task's reminder opens
   the task. The watch shows the

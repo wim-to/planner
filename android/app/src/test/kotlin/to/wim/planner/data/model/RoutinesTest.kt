@@ -232,7 +232,7 @@ class RoutinesTest {
     }
 
     @Test
-    fun `reminders - open and planned moments with a time, again every 10 minutes with Blijven herinneren`() {
+    fun `reminders - open and planned moments with a time, again every 30 minutes for the rest of the day with Blijven herinneren`() {
         val zone = ZoneId.of("Europe/Brussels")
         val keep = Routines.normalize(Routine(id = "r5", name = "Medicatie", times = listOf("20:00"), keep = true))
         val quiet = Routines.normalize(Routine(id = "r6", name = "Stil", times = listOf("10:00"), remind = false))
@@ -247,18 +247,30 @@ class RoutinesTest {
                 "r5 2026-12-14 20:00 20:00",
                 "r1 2026-12-14 20:00 20:00",
                 "r2 2026-12-14 20:00 20:00",
-                "r5 2026-12-14 20:00 20:10",
-                "r5 2026-12-14 20:00 20:20",
                 "r5 2026-12-14 20:00 20:30",
-                "r5 2026-12-14 20:00 20:40",
-                "r5 2026-12-14 20:00 20:50",
                 "r5 2026-12-14 20:00 21:00",
+                "r5 2026-12-14 20:00 21:30",
+                "r5 2026-12-14 20:00 22:00",
+                "r5 2026-12-14 20:00 22:30",
+                "r5 2026-12-14 20:00 23:00",
+                "r5 2026-12-14 20:00 23:30",
                 "r1 2026-12-15 08:00 08:00",
             ),
             shown,
         )
         // Done: its reminders are gone once the list is built again.
         assertTrue(Routines.reminders(listOf(keep), listOf(done("r5", 14, "20:00")), now, zone).none { it.day == "2026-12-14" })
+    }
+
+    @Test
+    fun `Blijven herinneren - an open moment repeats until the next open moment of the day takes over`() {
+        val zone = ZoneId.of("Europe/Brussels")
+        val twice = Routines.normalize(Routine(id = "r8", name = "Pillen", times = listOf("21:00", "22:00"), keep = true))
+        fun shown(logs: List<RoutineLog>) = Routines.reminders(listOf(twice), logs, at(14, 20), zone, 6 * 3_600_000L)
+            .map { "${it.time} " + java.time.Instant.ofEpochMilli(it.at).atZone(zone).toLocalTime() }
+        // 22:00 is done, so 21:00 keeps reminding until midnight.
+        assertEquals(listOf("21:00 21:00", "21:00 21:30", "21:00 22:00", "21:00 22:30", "21:00 23:00", "21:00 23:30"), shown(listOf(done("r8", 14, "22:00"))))
+        assertEquals(listOf("21:00 21:00", "21:00 21:30", "22:00 22:00", "22:00 22:30", "22:00 23:00", "22:00 23:30"), shown(emptyList()))
     }
 
     @Test fun `count routines - one reminder on the last day of the period, only when behind`() {
@@ -423,5 +435,30 @@ class RoutinesTest {
         val list = Routines.reminders(listOf(low, count, low.copy(id = "p", paused = true)), emptyList(), at(14, 7), zone).filter { it.supply }
         assertEquals(listOf(listOf("l", "2026-12-14", "08:00"), listOf("c", "2026-12-14", Routines.SUPPLY_REMIND_AT)), list.map { listOf(it.routine.id, it.day, it.time) })
         assertTrue(list.all { it.id.endsWith(":s") })
+    }
+
+    @Test
+    fun `planSections - the routines beside the calendar follow the grouping`() {
+        val plants = Routines.normalize(Routine(id = "r9", name = "Planten", times = listOf("18:00"), repeat = "days", days = listOf(3), category = "Huis"))
+        val vit = Routines.normalize(Routine(id = "r10", name = "Vitamines", times = listOf("09:00"), category = "Gezondheid"))
+        val off = Routines.normalize(Routine(id = "r11", name = "Weg", times = listOf("10:00"), paused = true))
+        val list = listOf(pills, water, sport, plants, vit, off)
+        val now = at(14, 7) // a Monday: Planten (Wednesday) is not due today
+        fun show(secs: List<PlanSection>) = secs.map { s -> (if (s.kind == "category") s.category!!.ifEmpty { "-" } else s.kind) + ": " + s.routines.joinToString(", ") { it.name } }
+        assertEquals(listOf("today: Pillen, Vitamines", "day: Water", "week: Sporten", "other: Planten"), show(Routines.planSections(list, emptyList(), false, now)))
+        assertEquals(listOf("Gezondheid: Vitamines", "Huis: Planten", "-: Pillen, Sporten, Water"), show(Routines.planSections(list, emptyList(), true, now)))
+    }
+
+    @Test
+    fun `plannedNow - planned in the current period`() {
+        val now = at(14, 7)
+        fun plan(routine: String, d: Int, time: String? = "10:00") = RoutineLog("p$routine$d", routine, "2026-12-$d", time, "planned", 1)
+        assertEquals(false, Routines.plannedNow(pills, emptyList(), now))
+        assertEquals(true, Routines.plannedNow(pills, listOf(plan("r1", 14)), now))
+        assertEquals(false, Routines.plannedNow(pills, listOf(plan("r1", 15)), now))
+        assertEquals(true, Routines.plannedNow(pills.copy(always = true), emptyList(), now))
+        // Sporten (per week, Monday 14 to Sunday 20): a page Ingepland on Friday counts this week.
+        assertEquals(true, Routines.plannedNow(sport, listOf(plan("r3", 18, null)), now))
+        assertEquals(false, Routines.plannedNow(sport, listOf(plan("r3", 21, null)), now))
     }
 }

@@ -32,7 +32,7 @@ class NewKindsTest {
 
     @Test
     fun `plus offers event, slot, task, routine and, with time tracking, timer`() {
-        assertEquals(listOf(NewKind.EVENT, NewKind.SLOT, NewKind.TASK, NewKind.TIMER, NewKind.ROUTINE), NewKinds.offered(canTime = true))
+        assertEquals(listOf(NewKind.EVENT, NewKind.SLOT, NewKind.TASK, NewKind.ROUTINE, NewKind.TIMER), NewKinds.offered(canTime = true))
         assertEquals(listOf(NewKind.EVENT, NewKind.SLOT, NewKind.TASK, NewKind.ROUTINE), NewKinds.offered(canTime = false))
     }
 

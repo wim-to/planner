@@ -212,7 +212,7 @@ switch on Android 12+ (device-only, off by default).
   are Title Small with the number of open tasks. Loading shows still placeholder rows; no
   projects or no open tasks show the empty state (`EmptyState`).
 - The + button, the one way to make something new, opens a menu of extended FABs over a scrim
-  (Afspraak, Tijdslot, Taak, Timer, each with its icon); it closes with back, a tap outside or
+  (Afspraak, Tijdslot, Taak, Routine, Timer, in the order of the main tabs, each with its icon); it closes with back, a tap outside or
   the button itself (which turns into a close button). A tap on a free time in the calendar
   opens the same choice in a bottom sheet, at that time. No other "new task" or "new timer"
   buttons (Taken, the Tijd screen and the top bar have none). While Taken is pulled up, + rides on

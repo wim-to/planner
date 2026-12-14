@@ -3788,15 +3788,6 @@ fieldset > legend.section-title {
 }
 
 /* Routines (components/Routines.jsx): list rows, not cards (docs/design.md, "Routines"). */
-.routines-body {
-    padding: 12px 16px 24px;
-}
-.routines-cols {
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-    max-width: 720px;
-}
 .routine-section {
     display: flex;
     flex-direction: column;
@@ -4138,7 +4129,11 @@ fieldset > legend.section-title {
 .sched-item.routine-chip .sched-when {
     margin-left: auto;
 }
-.routine-plan-list {
+.routine-scope {
+    display: flex;
+    margin-bottom: 10px;
+}
+.routine-plan-list ul {
     list-style: none;
     margin: 0;
     padding: 0;

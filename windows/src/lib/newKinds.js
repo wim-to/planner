@@ -1,12 +1,12 @@
-// The "+" panel: the one place to make something new (Afspraak, Tijdslot, Taak, Timer, Routine).
+// The "+" panel: the one place to make something new (Afspraak, Tijdslot, Taak, Routine, Timer).
 
 import { accountConnected, acctOf, sourceConnected } from './settings.js';
 import { offsetISO } from './dates.js';
 import { sourceDateModel } from './taskDates.js';
 import { sortTasks } from './taskOrder.js';
 
-/** Every kind, in the order the "+" panel shows them. */
-export const NEW_KINDS = ['event', 'slot', 'task', 'timer', 'routine'];
+/** Every kind, in the order the "+" panel shows them: the order of the main tabs (Kalender, Taken, Routines, Tijd; Wim, 2026-12-14). */
+export const NEW_KINDS = ['event', 'slot', 'task', 'routine', 'timer'];
 
 /**
  * The kinds "+" offers: Timer only when time tracking is set up (Notion connected, a project with time).

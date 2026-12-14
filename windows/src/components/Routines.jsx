@@ -6,9 +6,9 @@ import {
   Add16Regular,
   CalendarCancel16Regular,
   Add20Regular,
+  ArrowSwap16Regular,
   ArrowRepeatAll20Regular,
   ArrowRepeatAll24Regular,
-  ArrowSwap16Regular,
   Checkmark16Regular,
   CheckmarkCircle20Filled,
   Delete16Regular,
@@ -20,6 +20,7 @@ import {
   NextFrame20Regular,
   Filter20Filled,
   Filter20Regular,
+  Open16Regular,
 } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
 import { Field, IconButton, Segmented, PanelActions, PanelForm, PlaceIcon, SidePanel, TimeInput, DateInput, TitleInput, fmtDate, useBusy, useFocusPlan, useLeaveGuard, useLocale, useT } from './ui.jsx';
@@ -27,10 +28,13 @@ import { Select } from './Select.jsx';
 import { FormCard } from './FormParts.jsx';
 import { HealthFields, LogSource } from './HealthFields.jsx';
 import { IconPicker, SetIcon, useUsedIcons } from './IconPicker.jsx';
-import { COUNT_REMIND_AT, DAY_NAMES, PERIODS, REPEATS, categorySections, daysLeft, formatStock, restocked, supplyLow, filterRoutines, grid, missingProps, normalizeRoutine, normalizeRoutinesFilter, overview, plannedAhead, rate, routineCategories, routinesFilterOn, streak } from '../lib/routines.js';
-import { parseYMD, ymd } from '../lib/dates.js';
 import { vocabFor } from '../lib/routineNames.js';
 import { resolveLang } from '../lib/language.js';
+import { COUNT_REMIND_AT, DAY_NAMES, PERIODS, REPEATS, categorySections, daysLeft, formatStock, restocked, supplyLow, filterRoutines, grid, missingProps, normalizeRoutine, normalizeRoutinesFilter, overview, plannedAhead, rate, routineCategories, routinesFilterOn, streak } from '../lib/routines.js';
+import { parseYMD, ymd } from '../lib/dates.js';
+
+/** A routine's own Notion page. */
+const notionUrl = (id) => `https://www.notion.so/${String(id).replace(/-/g, '')}`;
 
 /** A routine's icon (the repeat arrows when it has none). */
 export function RoutineIcon({ name, size = 20 }) {
@@ -205,10 +209,11 @@ function PausedRow({ routine: r }) {
   );
 }
 
+/** A column of the Routines tab, as Taken's deadline columns (Wim, 2026-12-14). */
 function Section({ title, children }) {
   return (
-    <section className="routine-section">
-      <h3 className="section-title">{title}</h3>
+    <section className="bucket routine-section" aria-label={title}>
+      <h3>{title}</h3>
       <div className="routine-list">{children}</div>
     </section>
   );
@@ -258,7 +263,7 @@ export function RoutinesBoard() {
         <span className="grow bar-gap" />
         {ready && <RoutineActions />}
       </div>
-      <div className="board-body routines-body">
+      <div className="board-body">
         {!ready ? (
           <RoutinesSetup />
         ) : (
@@ -295,7 +300,7 @@ export function RoutinesBoard() {
               </div>
             )}
             {!none && !filteredOut && group === 'category' && (
-              <div className="routines-cols">
+              <div className="cols">
                 {categorySections(ov).map((sec) => (
                   <Section key={sec.category ?? '\u0000paused'} title={sec.category === null ? t('routines.paused') : sec.category || t('routines.noCategory')}>
                     {sec.items.map(row)}
@@ -304,7 +309,7 @@ export function RoutinesBoard() {
               </div>
             )}
             {!none && !filteredOut && group !== 'category' && (
-              <div className="routines-cols">
+              <div className="cols">
                 <Section title={t('routines.today')}>
                   {ov.today.length ? ov.today.map((x) => <TodayRow key={x.routine.id} item={x} />) : <p className="muted small routine-empty">{t('routines.noneToday')}</p>}
                 </Section>
@@ -561,8 +566,15 @@ function SupplyCard({ routine: r }) {
   const t = useT();
   const locale = useLocale();
   const [busy, run] = useBusy();
+  // Ander aantal: a number of its own instead of one pack (Wim, 2026-12-14).
+  const [other, setOther] = useState(null);
   if (!r.supply) return null;
   const left = `${formatStock(r.supply.stock, locale)} ${r.supply.unit}`.trim();
+  const amount = other == null ? null : Number(String(other).replace(',', '.'));
+  const addOther = () =>
+    run(async () => {
+      if (await useStore.getState().restockRoutine(r, amount)) setOther(null);
+    });
   const days = daysLeft(r);
   const low = supplyLow(r);
   return (
@@ -584,7 +596,33 @@ function SupplyCard({ routine: r }) {
             {t('routines.restock', { n: formatStock(r.supply.pack, locale) })}
           </button>
         )}
+        {other == null && (
+          <button type="button" className="btn small" disabled={busy} onClick={() => setOther('')}>
+            {t('routines.restockOther')}
+          </button>
+        )}
       </div>
+      {other != null && (
+        <form
+          className="row"
+          style={{ gap: 8, alignItems: 'flex-end', marginTop: 8 }}
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (amount > 0) addOther();
+          }}
+        >
+          <label className="field grow">
+            <span>{t('routines.restockAmount')}</span>
+            <input type="text" inputMode="decimal" value={other} onChange={(e) => setOther(e.target.value.replace(/[^0-9.,]/g, '').slice(0, 10))} />
+          </label>
+          <button type="button" className="btn small" onClick={() => setOther(null)}>
+            {t('common.cancel')}
+          </button>
+          <button type="submit" className="btn small primary" disabled={busy || !(amount > 0)} aria-busy={busy || undefined}>
+            {t('routines.restockAdd')}
+          </button>
+        </form>
+      )}
     </FormCard>
   );
 }
@@ -870,7 +908,14 @@ export function RoutinePanel({ id, moment = null, plan: focusPlan = false, onClo
         )}
         <SupplyCard routine={routine} />
         <RoutineStats routine={routine} />
-        <PanelActions>
+        <PanelActions
+          more={
+            // Openen in Notion, as on a task (Wim, 2026-12-14).
+            <IconButton label={t('task.openNotion')} onClick={() => useStore.getState().platform.openExternal(notionUrl(routine.id))}>
+              <Open16Regular />
+            </IconButton>
+          }
+        >
           <button type="submit" form="routine-plan" className="btn primary" disabled={busy || !planDirty || !planOk} aria-busy={busy || undefined}>
             {t('common.save')}
           </button>
@@ -951,6 +996,10 @@ export function RoutinesSettings({ NotionPicker }) {
       </div>
     );
   }
+  const linked = !!(conf && conf.db && conf.log);
+  const partial = !!(conf && (conf.db || conf.log));
+  // Planner makes its own databases (Wim, 2026-12-14). Linking an existing one stays for recovery
+  // (re-point after something broke), and only when its columns are recognised in any language.
   const pick = async (kind, db) => {
     setPicker(null);
     const { notionSchema, toast, setRoutinesDb } = useStore.getState();
@@ -966,6 +1015,15 @@ export function RoutinesSettings({ NotionPicker }) {
       toast(t('toast.saveFailed', { error: e.message || String(e) }), 'error');
     }
   };
+  const create = async (p) => {
+    setPicker(null);
+    const { ask, createRoutineDbs, toast } = useStore.getState();
+    const ok = await ask({ title: t('routines.createQ', { page: p.title }), options: [{ value: true, label: t('routines.createOk'), primary: true }], cancel: true });
+    if (!ok) return;
+    run(async () => {
+      if (await createRoutineDbs(p.acct, p.id)) toast(t('routines.createdDbs'));
+    });
+  };
   const row = (kind, title, label) => (
     <div className="card-s" style={{ padding: 10, gap: 8 }}>
       <div className="row">
@@ -980,34 +1038,32 @@ export function RoutinesSettings({ NotionPicker }) {
       </div>
     </div>
   );
+  const rows = linked || partial || picker === 'rows' || picker === 'routines' || picker === 'log';
   return (
     <div className="stack">
-      {row('routines', conf && conf.db ? conf.dbTitle : '', t('routines.dbLabel'))}
-      {row('log', conf && conf.log ? conf.logTitle : '', t('routines.logLabel'))}
+      {rows && row('routines', conf && conf.db ? conf.dbTitle : '', t('routines.dbLabel'))}
+      {rows && row('log', conf && conf.log ? conf.logTitle : '', t('routines.logLabel'))}
       <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-        <button type="button" className="btn small" disabled={busy} aria-busy={busy || undefined} onClick={() => setPicker('page')}>
-          <Add16Regular />
-          {t('routines.create')}
-        </button>
-        {conf && (conf.db || conf.log) && (
+        {!linked && (
+          <button type="button" className="btn primary small" disabled={busy} aria-busy={busy || undefined} onClick={() => setPicker('page')}>
+            <Add16Regular />
+            {t('routines.create')}
+          </button>
+        )}
+        {!rows && (
+          <button type="button" className="btn small" onClick={() => setPicker('rows')}>
+            {t('routines.linkExisting')}
+          </button>
+        )}
+        {partial && (
           <button type="button" className="btn small" onClick={() => useStore.getState().updateSettings((s) => ({ ...s, routines: null }))}>
             {t('account.disconnect')}
           </button>
         )}
       </div>
-      {picker === 'routines' && <NotionPicker title={t('routines.chooseDb')} onClose={() => setPicker(null)} onPick={(db) => pick('routines', db)} />}
-      {picker === 'log' && <NotionPicker title={t('routines.chooseLog')} onClose={() => setPicker(null)} onPick={(db) => pick('log', db)} />}
-      {picker === 'page' && (
-        <PagePicker
-          onClose={() => setPicker(null)}
-          onPick={(p) => {
-            setPicker(null);
-            run(async () => {
-              if (await useStore.getState().createRoutineDbs(p.acct, p.id)) useStore.getState().toast(t('routines.createdDbs'));
-            });
-          }}
-        />
-      )}
+      {picker === 'routines' && <NotionPicker title={t('routines.chooseDb')} onClose={() => setPicker('rows')} onPick={(db) => pick('routines', db)} />}
+      {picker === 'log' && <NotionPicker title={t('routines.chooseLog')} onClose={() => setPicker('rows')} onPick={(db) => pick('log', db)} />}
+      {picker === 'page' && <PagePicker onClose={() => setPicker(null)} onPick={create} />}
     </div>
   );
 }

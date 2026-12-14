@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  PROPS, LOG_PROPS, categorySections, filterRoutines, normalizeRoutinesFilter, routineCategories, routinesFilterOn, parseTimes, normalizeRoutine, routineFromPage, routineProps, logFromPage, logProps, missingProps,
+  PROPS, LOG_PROPS, categorySections, planSections, plannedNow, filterRoutines, normalizeRoutinesFilter, routineCategories, routinesFilterOn, parseTimes, normalizeRoutine, routineFromPage, routineProps, logFromPage, logProps, missingProps,
   routinesDbProps, logDbProps, isDue, momentsOn, periodRange, momentStates, countProgress, dayEntry, dayState, streak,
   rate, grid, overview, nextMoment, zoneOffset, calendarMoments, routineReminders, countBehind, countLeft, COUNT_REMIND_AT, plannedAhead,
   normalizeSupply, stockDelta, usesPerDay, daysLeft, supplyLow, restocked, formatStock, supplyProps, supplyDbProps, hasSupplyColumns, SUPPLY_REMIND_AT,
@@ -177,7 +177,7 @@ test('calendar: only planned moments, Altijd inplannen ones, and ones planned at
   assert.deepEqual(calendarMoments([{ ...always, paused: true }], [], day(14), now), []);
 });
 
-test('reminders: open and planned moments with a time, again every 10 minutes with Blijven herinneren', () => {
+test('reminders: open and planned moments with a time, again every 30 minutes for the rest of the day with Blijven herinneren', () => {
   const keep = normalizeRoutine({ id: 'r5', name: 'Medicatie', times: ['20:00'], keep: true });
   const quiet = normalizeRoutine({ id: 'r6', name: 'Stil', times: ['10:00'], remind: false });
   const plan = { id: 'p1', routine: 'r3', day: '2026-12-14', time: '18:00', state: 'planned', count: 1 };
@@ -190,12 +190,13 @@ test('reminders: open and planned moments with a time, again every 10 minutes wi
     'r5 2026-12-14 20:00 20:00',
     'r1 2026-12-14 20:00 20:00',
     'r2 2026-12-14 20:00 20:00',
-    'r5 2026-12-14 20:00 20:10',
-    'r5 2026-12-14 20:00 20:20',
     'r5 2026-12-14 20:00 20:30',
-    'r5 2026-12-14 20:00 20:40',
-    'r5 2026-12-14 20:00 20:50',
     'r5 2026-12-14 20:00 21:00',
+    'r5 2026-12-14 20:00 21:30',
+    'r5 2026-12-14 20:00 22:00',
+    'r5 2026-12-14 20:00 22:30',
+    'r5 2026-12-14 20:00 23:00',
+    'r5 2026-12-14 20:00 23:30',
     'r1 2026-12-15 08:00 08:00',
   ]);
   // Done: its reminders are gone once the list is built again.
@@ -339,4 +340,36 @@ test('supply: a low supply reminds once a day, at the first time, even without H
     ['l', '2026-12-14', '08:00', true],
     ['c', '2026-12-14', SUPPLY_REMIND_AT, true],
   ]);
+});
+
+test('Blijven herinneren: an open moment repeats until the next open moment of the day takes over', () => {
+  const twice = normalizeRoutine({ id: 'r8', name: 'Pillen', times: ['21:00', '22:00'], keep: true });
+  const list = routineReminders([twice], [done('r8', 14, '22:00')], at('14T20:00'), 6 * 3600000);
+  // 22:00 is done, so 21:00 keeps reminding until midnight.
+  assert.deepEqual(list.map((r) => `${r.time} ${new Date(r.at).toTimeString().slice(0, 5)}`), ['21:00 21:00', '21:00 21:30', '21:00 22:00', '21:00 22:30', '21:00 23:00', '21:00 23:30']);
+  const open = routineReminders([twice], [], at('14T20:00'), 6 * 3600000);
+  assert.deepEqual(open.map((r) => `${r.time} ${new Date(r.at).toTimeString().slice(0, 5)}`), ['21:00 21:00', '21:00 21:30', '22:00 22:00', '22:00 22:30', '22:00 23:00', '22:00 23:30']);
+});
+
+test('planSections: the routines beside the calendar follow the grouping', () => {
+  const plants = normalizeRoutine({ id: 'r9', name: 'Planten', times: ['18:00'], repeat: 'days', days: [3], category: 'Huis' });
+  const vit = normalizeRoutine({ id: 'r10', name: 'Vitamines', times: ['09:00'], category: 'Gezondheid' });
+  const off = normalizeRoutine({ id: 'r11', name: 'Weg', times: ['10:00'], paused: true });
+  const list = [pills, water, sport, plants, vit, off];
+  const now = at('14T07:00'); // a Monday: Planten (Wednesday) is not due today
+  const show = (secs) => secs.map((s) => `${s.kind === 'category' ? s.category || '-' : s.kind}: ${s.routines.map((r) => r.name).join(', ')}`);
+  assert.deepEqual(show(planSections(list, [], 'period', now)), ['today: Pillen, Vitamines', 'day: Water', 'week: Sporten', 'other: Planten']);
+  assert.deepEqual(show(planSections(list, [], 'category', now)), ['Gezondheid: Vitamines', 'Huis: Planten', '-: Pillen, Sporten, Water']);
+});
+
+test('plannedNow: planned in the current period (Niet ingepland beside the calendar)', () => {
+  const now = at('14T07:00');
+  const plan = (routine, d, time = '10:00') => ({ id: `p${routine}${d}`, routine, day: `2026-12-${d}`, time, state: 'planned', count: 1 });
+  assert.equal(plannedNow(pills, [], now), false);
+  assert.equal(plannedNow(pills, [plan('r1', 14)], now), true);
+  assert.equal(plannedNow(pills, [plan('r1', 15)], now), false);
+  assert.equal(plannedNow({ ...pills, always: true }, [], now), true);
+  // Sporten (per week, Monday 14 to Sunday 20): a page Ingepland on Friday counts this week.
+  assert.equal(plannedNow(sport, [plan('r3', 18, null)], now), true);
+  assert.equal(plannedNow(sport, [plan('r3', 21, null)], now), false);
 });
