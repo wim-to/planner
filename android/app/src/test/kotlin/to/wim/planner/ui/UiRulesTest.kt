@@ -48,6 +48,18 @@ class UiRulesTest {
     }
 
     @Test
+    fun `a choice of two is connected buttons, not a drop-down`() {
+        // "Two or three options": Bezet / Beschikbaar and other yes-or-no choices are ConnectedChoice
+        // or ConnectedRow, never a ChoiceRow or ChoiceField over listOf(false, true) (audit 2026-12-14).
+        val found = kt(listOf(ui)).flatMap { f ->
+            val text = f.readText()
+            Regex("""\b(ChoiceRow|ChoiceField)\((?:(?!\n\s*\)).)*?options = listOf\((false, true|true, false|TaskSource\.DEADLINE, TaskSource\.PLANNING)\)""", RegexOption.DOT_MATCHES_ALL)
+                .findAll(text).map { "${f.path.substringAfter("src/main/")}:${text.substring(0, it.range.first).count { c -> c == '\n' } + 1}" }.toList()
+        }
+        assertNone("A choice of two is a drop-down; use ConnectedRow or ConnectedChoice", found)
+    }
+
+    @Test
     fun `forms have no boxed text fields`() {
         // Title = PlainField as the heading; other text = PlainField in a FormRow or SheetRow.
         assertNone("A form uses an outlined or filled text field", hits(kt(forms), Regex("""\b(Outlined)?TextField\(""")))

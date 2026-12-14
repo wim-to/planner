@@ -300,6 +300,12 @@ function Bucket({ b, plan = false }) {
                     />
                 )}
                 {bucketTitle(b, t)}
+                {/* The number of tasks in it, as the phone's group headers show (audit 2026-12-14). */}
+                {b.tasks.length > 0 && (
+                    <span className="count" aria-hidden="true">
+                        {b.tasks.length}
+                    </span>
+                )}
             </h3>
             {b.tasks.map((task) => (
                 <TaskCard key={task.key} task={task} plan={plan} />

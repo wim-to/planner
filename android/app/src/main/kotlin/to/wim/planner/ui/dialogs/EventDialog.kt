@@ -1479,7 +1479,7 @@ fun TaskPicker(model: CalendarModel, tasks: List<Task>, onPick: (Task) -> Unit, 
 
 /** Busy or free: a choice of two, so the connected buttons, as Tonen als on the PC. */
 @Composable
-private fun AvailabilityRow(free: Boolean, canEdit: Boolean, onChoose: (Boolean) -> Unit) {
+internal fun AvailabilityRow(free: Boolean, canEdit: Boolean, onChoose: (Boolean) -> Unit) {
     FormRow(Icons.Outlined.WorkOutline) {
         if (canEdit) {
             ConnectedChoice(

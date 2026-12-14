@@ -1,5 +1,7 @@
 package to.wim.planner.ui.settings
 
+import to.wim.planner.ui.components.ConnectedChoice
+import to.wim.planner.ui.components.ConnectedRow
 import to.wim.planner.ui.components.PanelAction
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.ui.graphics.Color
@@ -220,9 +222,8 @@ fun SlotFields(slotCal: String?, slotFree: Boolean, vm: PlannerViewModel, onCal:
             onChoose = { onCal(it?.id) },
             selected = chosen,
         )
-        ChoiceRow(
+        ConnectedRow(
             title = stringResource(R.string.slot_show_as),
-            value = stringResource(if (slotFree) R.string.availability_free else R.string.availability_busy),
             options = listOf(false, true),
             optionLabel = { stringResource(if (it) R.string.availability_free else R.string.availability_busy) },
             onChoose = onFree,
@@ -629,14 +630,16 @@ private fun SourceHint(text: Int) {
 /** ClickUp and Google Tasks have one date: the user says whether it is the deadline or the planning. */
 @Composable
 private fun DateIsField(dateIs: String, onChange: (String) -> Unit) {
-    ChoiceField(
-        label = stringResource(R.string.source_date_is),
-        value = stringResource(if (dateIs == TaskSource.PLANNING) R.string.source_date_is_planning else R.string.source_date_is_deadline),
-        options = listOf(TaskSource.DEADLINE, TaskSource.PLANNING),
-        optionLabel = { stringResource(if (it == TaskSource.PLANNING) R.string.source_date_is_planning else R.string.source_date_is_deadline) },
-        onChoose = onChange,
-        contentPadding = CardField,
-    )
+    // Two options: the connected buttons, never a drop-down (docs/ui-rules.md).
+    Column(Modifier.padding(CardField)) {
+        Text(stringResource(R.string.source_date_is), Modifier.padding(bottom = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        ConnectedChoice(
+            options = listOf(TaskSource.DEADLINE, TaskSource.PLANNING),
+            selected = dateIs,
+            optionLabel = { stringResource(if (it == TaskSource.PLANNING) R.string.source_date_is_planning else R.string.source_date_is_deadline) },
+            onChoose = onChange,
+        )
+    }
     SourceHint(if (dateIs == TaskSource.PLANNING) R.string.source_dates_planning_only else R.string.source_dates_deadline_only)
 }
 

@@ -2753,6 +2753,21 @@ routine categories work; until then the rings are grey.
   it. A bundle with only routines in it gets the Routines summary (channel, icon and name) instead of
   Taken (`NotifyGroups.routinesOnly`); still one tasks bundle, no third group (Wim).
 
+
+## 2026-12-14: App-wide consistency audit
+
+- **What:** Wim asked for a full UX/UI audit of every tab on every platform. Fixed on phone, PC and
+  website: every choice of two or three options (Bezet / Beschikbaar in a project's Tijdsloten and a
+  routine category, the routine's own planning, Per dag / week / maand, Waarschuwen, "De datum is",
+  24 / 12 uur) is now connected buttons or a segmented control, as the UI rules already said, and a
+  rule test on each app keeps it so; a routine's panel on the PC shows its category with its colour,
+  as a task's project and as the phone already did; labels that were question words ("Hoe vaak",
+  "Wie", "Wat telt", "Wat Planner mag lezen") name their field; help text no longer says where
+  routines are kept, and "Altijd inplannen" no longer says "alleen in Planner" (they are Google
+  Calendar events since the routines-in-Calendar change); Taken's groups on the PC and website show
+  their number of tasks, as on the phone; a routine row's hover covers the whole row.
+- **Why:** Wim kept finding these himself. Checked against `docs/ui-rules.md` screen by screen.
+
 ## 2026-12-14: The calendar's views as a row of buttons on a phone
 
 - **What:** on an Android phone and the website under 600 px, Dag, 3 dagen, Week, Maand and
