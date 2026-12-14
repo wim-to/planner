@@ -134,6 +134,14 @@
                     android:pathPrefix="/planner/action"
                     android:scheme="wear" />
             </intent-filter>
+            <!-- What the watch's Filter leaves out (WatchFilter). -->
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.DATA_CHANGED" />
+                <data
+                    android:host="*"
+                    android:path="/planner/filter"
+                    android:scheme="wear" />
+            </intent-filter>
         </service>
         <service
             android:name=".notify.RefreshJob"

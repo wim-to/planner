@@ -107,6 +107,7 @@ class MainActivity : ComponentActivity() {
         const val SCREEN_TIME = "time"
         const val SCREEN_TIMER = "timer"
         const val SCREEN_START = "start"
+        const val SCREEN_FILTER = "filter"
         const val ACTION_STOP = "stop"
         /** A reminder's target ([WatchView.noticeScreen]), worked out when it opens. */
         const val NOTICE = "notice:"

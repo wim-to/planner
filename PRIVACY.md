@@ -99,7 +99,8 @@ sign-in.
   (start or stop a timer, tick off a task, answer an invitation, a new appointment or task with what you said or typed
   for its title) goes back to the phone the same way, and the phone does the change at the service.
   For a new appointment or task the phone also sends the names of the calendars and task lists it
-  can go in. Nothing goes through Planner's server or any other server for this.
+  can go in. The watch's Filter (the calendars and projects it leaves out, as their ids) goes to
+  the phone the same way, and the phone sends their names and colours for that list. Nothing goes through Planner's server or any other server for this.
 - **Stored on the watch:** a copy of what the phone last sent (also the coming reminders), so the watch shows it at once, and
   the calendar and task list you chose last for something new. It is
   never backed up or transferred, and uninstalling the watch app deletes it.

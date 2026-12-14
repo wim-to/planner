@@ -443,6 +443,7 @@ private fun CalendarPage(snapshot: WatchSnapshot?, notifications: NotificationsP
                 }
             }
         }
+        filterButton(snapshot, open)
     }
 }
 
@@ -517,6 +518,7 @@ private fun TasksPage(snapshot: WatchSnapshot?, open: (String) -> Unit) {
                 item { TaskButton(task) { open(Routes.task(task.id)) } }
             }
         }
+        filterButton(snapshot, open)
     }
 }
 

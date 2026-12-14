@@ -2488,3 +2488,13 @@ watch's capability alone, since that can't tell a watch that has the reminder fr
 came back; and relying on Android's notification bridging, which only delivers when connected.
 What the watch can't know while away (an event moved or added on another device) shows as it was
 last sent; the phone fixes it at the next connection.
+
+## 2026-12-14: Filter on the watch, set on the watch
+
+Wim asked for filters on the watch "like we already have for widgets on phone". A first proposal
+put the choice in the phone's Settings; Wim asked "Why not only on the watch?", so the switches are
+on the watch (a Filter button at the foot of Kalender and Taken). The phone still does the
+filtering: the watch puts its choice on the Data Layer (`/planner/filter`) and the phone leaves
+those calendars and projects out before it builds the snapshot, because the snapshot holds a fixed
+number of tasks and hidden ones would take their places. The same rules as a widget's choice
+(`WidgetScope`), except that the running timer always stays.

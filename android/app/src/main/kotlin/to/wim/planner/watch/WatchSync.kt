@@ -13,6 +13,7 @@ import to.wim.planner.PlannerApp
 import to.wim.planner.data.auth.Service
 import to.wim.planner.data.model.AppLanguage
 import to.wim.planner.data.model.WatchData
+import to.wim.planner.data.model.WidgetScope
 import to.wim.planner.viewmodel.PanelFilter
 import java.time.ZoneId
 import java.util.Locale
@@ -39,12 +40,46 @@ object WatchSync {
             signedIn = app.accounts.isConnected(Service.GOOGLE),
             canComplete = repo::canComplete,
             lang = AppLanguage.locale(repo.settings.value.lang, Locale.getDefault()).toLanguageTag(),
+            scope = WidgetScope.of(filter(app)),
         )
         if (!force && WatchData.same(last, snapshot)) return
         val request = PutDataRequest.create(WatchCodec.SNAPSHOT_PATH).setData(WatchCodec.encode(snapshot)).setUrgent()
         // A phone without Google Play services, or no watch at all: the watch app simply has nothing new.
         if (runCatching { Wearable.getDataClient(app).putDataItem(request).await() }.isSuccess) last = snapshot
     }
+
+    @Volatile private var watchFilter: WatchFilter? = null
+    @Volatile private var filterLoaded = false
+
+    /** The watch changed its Filter ([WatchCodec.FILTER_PATH]): keep it for the next snapshot. */
+    fun filterChanged(filter: WatchFilter?) {
+        watchFilter = filter
+        filterLoaded = true
+    }
+
+    /**
+     * What the watch leaves out: read from the Data Layer once (it stays there, also while the watch
+     * is out of reach), then kept up to date by [filterChanged]. Null: the watch shows everything.
+     */
+    private suspend fun filter(context: Context): WatchFilter? {
+        if (filterLoaded) return watchFilter
+        val read = withTimeoutOrNull(FILTER_TIMEOUT_MS) {
+            runCatching {
+                val uri = Uri.Builder().scheme(PutDataRequest.WEAR_URI_SCHEME).path(WatchCodec.FILTER_PATH).build()
+                val items = Wearable.getDataClient(context).getDataItems(uri).await()
+                try {
+                    items.firstNotNullOfOrNull { item -> item.data?.let { WatchCodec.filter(it) } }
+                } finally {
+                    items.release()
+                }
+            }
+        }
+        // Play services answered (with or without a filter): no need to ask again until the watch changes it.
+        if (read != null && read.isSuccess) filterChanged(read.getOrNull())
+        return read?.getOrNull()
+    }
+
+    private const val FILTER_TIMEOUT_MS = 2_000L
 
     @Volatile private var lastReminders: WatchReminders? = null
 

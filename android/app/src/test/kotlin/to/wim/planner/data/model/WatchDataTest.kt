@@ -11,6 +11,7 @@ import to.wim.planner.data.repo.PlannerData
 import to.wim.planner.data.repo.PlannerState
 import to.wim.planner.watch.WatchAction
 import to.wim.planner.watch.WatchCodec
+import to.wim.planner.watch.WatchFilter
 import to.wim.planner.watch.WatchItem
 import to.wim.planner.watch.WatchNotice
 import to.wim.planner.watch.WatchResult
@@ -32,6 +33,49 @@ class WatchDataTest {
 
     private fun build(data: PlannerData, now: Long = at("10:00"), canComplete: (Task) -> Boolean = { true }) =
         WatchData.build(PlannerState(data = data), settings, PanelTaskFilter(), now, zone, signedIn = true, canComplete = canComplete)
+
+    @Test
+    fun `the watch's Filter leaves out its calendars and projects, but never the running timer`() {
+        val werk = CalendarInfo("werk", "Werk", color = "#7986CB")
+        val feest = CalendarInfo("feest", "Feestdagen", color = "#8E24AA")
+        val data = PlannerData(
+            calendars = listOf(werk, feest),
+            events = listOf(
+                CalEvent("werk", "e1", "Overleg", start = at("11:00"), end = at("12:00")),
+                CalEvent("feest", "e2", "Feest", start = at("13:00"), end = at("14:00")),
+            ),
+            tasks = listOf(task("klant", deadline = "2026-12-07"), task("prive", project = "q", deadline = "2026-12-07")),
+            entries = listOf(
+                TimeEntry("run", "q", "Lezen", at("09:30"), running = true),
+                TimeEntry("done", "q", "Mails", at("08:00"), at("09:00")),
+            ),
+        )
+        val filter = WatchFilter().withCal("feest", false).withProject("q", false)
+        val snap = WatchData.build(PlannerState(data = data), settings, PanelTaskFilter(), at("10:00"), zone, signedIn = true, canComplete = { true }, scope = WidgetScope.of(filter))
+        assertEquals(listOf("Overleg"), snap.days.flatMap { d -> d.items.map { it.title } })
+        assertEquals(listOf("klant"), snap.groups.flatMap { it.ids })
+        assertEquals(0L, snap.workedMinutes)
+        assertEquals("run", snap.running?.entryId)
+        // Everything stays in Filter's lists, so it can be switched on again.
+        assertEquals(setOf("werk", "feest"), snap.filterCalendars.map { it.id }.toSet())
+        assertEquals(listOf("p", "q"), snap.filterProjects.map { it.id })
+        assertEquals(2 to 4, filter.count(snap))
+        val all = build(data)
+        assertEquals(2, all.days.sumOf { it.items.size })
+        assertEquals(60L, all.workedMinutes)
+    }
+
+    @Test
+    fun `the watch's Filter goes to the phone and back unchanged`() {
+        val f = WatchFilter().withCal("b", false).withCal("a", false).withProject("p", false).withProject("p", false)
+        assertEquals(listOf("a", "b"), f.hiddenCals)
+        assertEquals(listOf("p"), f.hiddenProjects)
+        assertEquals(f, WatchCodec.filter(WatchCodec.encode(f)))
+        assertEquals(WatchFilter(), f.withCal("a", true).withCal("b", true).withProject("p", true))
+        assertNull(WatchCodec.filter("nee".toByteArray()))
+        assertEquals(WidgetScope(setOf("a", "b"), setOf("p")), WidgetScope.of(f))
+        assertEquals(WidgetScope(), WidgetScope.of(null))
+    }
 
     @Test
     fun `an event starts a timer from the watch only for a project with a Notion time database`() {
