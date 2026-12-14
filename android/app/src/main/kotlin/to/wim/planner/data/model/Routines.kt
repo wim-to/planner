@@ -112,45 +112,29 @@ data class RoutinesConf(
  * its count). Missed moments are never stored: they follow from the rules.
  */
 object Routines {
-    /** The property names of the routines database (fixed, whatever the app's language). */
+    /** The names in Dutch (the language of the first databases); every function takes the names a database uses ([RoutineNames]). */
+    private val NL = RoutineNames.NL
+
+    /** The Dutch column names, for the demo and tests. */
     object Props {
-        const val NAME = "Naam"
-        const val ICON = "Icoon"
-        const val TIMES = "Tijden"
-        const val REPEAT = "Herhalen"
-        const val DAYS = "Dagen"
-        const val EVERY = "Om de"
-        const val FROM = "Vanaf"
-        const val COUNT = "Aantal"
-        const val PERIOD = "Periode"
-        const val ALWAYS = "Altijd inplannen"
-        const val REMIND = "Herinneren"
-        const val KEEP = "Blijven herinneren"
-        const val PAUSED = "Gepauzeerd"
-
-        /** Optional: the Health Connect link ([HealthLinks]). Added to the database when a routine first gets one. */
-        const val HC = "Health Connect"
+        val NAME = RoutineNames.NL.props.name
+        val TIMES = RoutineNames.NL.props.times
+        val PERIOD = RoutineNames.NL.props.period
+        val KEEP = RoutineNames.NL.props.keep
+        val HC = RoutineNames.NL.props.hc
     }
 
-    /** The property names of the log database. */
     object LogProps {
-        const val NAME = "Naam"
-        const val ROUTINE = "Routine"
-        const val MOMENT = "Moment"
-        const val STATUS = "Status"
-        const val COUNT = "Aantal"
-        const val HC = "Health Connect"
+        val NAME = RoutineNames.NL.log.name
+        val ROUTINE = RoutineNames.NL.log.routine
+        val MOMENT = RoutineNames.NL.log.moment
+        val STATUS = RoutineNames.NL.log.status
+        val COUNT = RoutineNames.NL.log.count
+        val HC = RoutineNames.NL.log.hc
     }
-
-    /** The properties a database may lack: added when first needed, never asked for when picking one. */
-    private val OPTIONAL = setOf(Props.HC)
 
     val REPEATS = listOf("daily", "days", "every", "count")
     val PERIODS = listOf("day", "week", "month")
-    val REPEAT_NAMES = mapOf("daily" to "Elke dag", "days" to "Bepaalde dagen", "every" to "Om de X dagen", "count" to "X keer per periode")
-    val PERIOD_NAMES = mapOf("day" to "Dag", "week" to "Week", "month" to "Maand")
-    val STATE_NAMES = mapOf("done" to "Gedaan", "planned" to "Ingepland", "skipped" to "Overgeslagen")
-    val DAY_NAMES = listOf("Ma", "Di", "Wo", "Do", "Vr", "Za", "Zo")
 
     /** A moment counts as missed this long after its time (when no later moment came first). */
     const val MISSED_AFTER_MIN = 60
@@ -160,8 +144,6 @@ object Routines {
 
     private val TIME = Regex("(\\d{1,2})[:.h](\\d{2})")
     private val YMD = Regex("^\\d{4}-\\d{2}-\\d{2}$")
-
-    private fun keyOf(names: Map<String, String>, name: String?, fallback: String) = names.entries.firstOrNull { it.value == name }?.key ?: fallback
 
     /** "8:00, 20:00 07:30" → ["07:30", "08:00", "20:00"]: valid times only, sorted, no doubles. */
     fun parseTimes(text: String?): List<String> = TIME.findAll(text.orEmpty()).mapNotNull { m ->
@@ -191,35 +173,39 @@ object Routines {
 
     private fun plain(rich: List<JsonElement>) = rich.joinToString("") { (it as? JsonObject).s("plain_text") ?: (it as? JsonObject).o("text").s("content").orEmpty() }
 
-    /** A routine from its Notion page. */
-    fun fromPage(page: JsonObject): Routine {
+    /** The names a routine ([log] false) or log page uses, by its columns. */
+    fun vocabOf(log: Boolean, page: JsonObject): RoutineVocab = RoutineNames.detect(log, page.o("properties")?.keys.orEmpty())
+
+    /** A routine from its Notion page; [v] the names its database uses (found from the page when left out). */
+    fun fromPage(page: JsonObject, v: RoutineVocab = vocabOf(false, page)): Routine {
         val p = page.o("properties")
+        val c = v.props
         fun text(name: String) = plain(p.o(name).a("rich_text"))
-        val days = p.o(Props.DAYS).a("multi_select").mapNotNull { DAY_NAMES.indexOf((it as? JsonObject).s("name")).takeIf { i -> i >= 0 }?.plus(1) }
+        val days = p.o(c.days).a("multi_select").map { RoutineNames.dayNumber((it as? JsonObject).s("name")) }.filter { it > 0 }
         return normalize(
             Routine(
                 id = page.s("id"),
                 url = page.s("url").orEmpty(),
-                name = plain(p.o(Props.NAME).a("title")),
-                icon = text(Props.ICON),
-                times = parseTimes(text(Props.TIMES)),
-                repeat = keyOf(REPEAT_NAMES, p.o(Props.REPEAT).o("select").s("name"), "daily"),
+                name = plain(p.o(c.name).a("title")),
+                icon = text(c.icon),
+                times = parseTimes(text(c.times)),
+                repeat = RoutineNames.optionKey({ it.repeat }, p.o(c.repeat).o("select").s("name"), "daily"),
                 days = days,
-                every = p.o(Props.EVERY).i("number") ?: 2,
-                from = p.o(Props.FROM).o("date").s("start")?.take(10),
-                count = p.o(Props.COUNT).i("number") ?: 1,
-                period = keyOf(PERIOD_NAMES, p.o(Props.PERIOD).o("select").s("name"), "day"),
-                always = p.o(Props.ALWAYS).b("checkbox") ?: false,
-                remind = if (p.o(Props.REMIND) != null) p.o(Props.REMIND).b("checkbox") ?: false else true,
-                keep = p.o(Props.KEEP).b("checkbox") ?: false,
-                paused = p.o(Props.PAUSED).b("checkbox") ?: false,
-                hc = HealthLinks.parse(text(Props.HC)),
+                every = p.o(c.every).i("number") ?: 2,
+                from = p.o(c.from).o("date").s("start")?.take(10),
+                count = p.o(c.count).i("number") ?: 1,
+                period = RoutineNames.optionKey({ it.period }, p.o(c.period).o("select").s("name"), "day"),
+                always = p.o(c.always).b("checkbox") ?: false,
+                remind = if (p.o(c.remind) != null) p.o(c.remind).b("checkbox") ?: false else true,
+                keep = p.o(c.keep).b("checkbox") ?: false,
+                paused = p.o(c.paused).b("checkbox") ?: false,
+                hc = HealthLinks.parse(text(c.hc)),
             ),
         )
     }
 
-    /** Whether a Notion page's database has the column "Health Connect" (every page lists all columns). */
-    fun hasHcColumn(page: JsonObject): Boolean = page.o("properties")?.containsKey(Props.HC) == true
+    /** Whether a Notion page's database has the column "Health Connect" (every page lists all columns; the name is the same in every language). */
+    fun hasHcColumn(page: JsonObject): Boolean = page.o("properties")?.containsKey(NL.props.hc) == true
 
     private fun rt(s: String): JsonObject = jsonOf("rich_text" to if (s.isEmpty()) emptyList<Any>() else listOf(mapOf("type" to "text", "text" to mapOf("content" to s))))
 
@@ -231,76 +217,89 @@ object Routines {
      * A routine's Notion properties (for a new page or an update). [hcColumn]: the database has the
      * column "Health Connect" (without it the link is left out, so a database without one still works).
      */
-    fun props(routine: Routine, hcColumn: Boolean = false): JsonObject {
+    fun props(routine: Routine, hcColumn: Boolean = false, v: RoutineVocab = NL): JsonObject {
         val r = normalize(routine)
+        val c = v.props
         return JsonObject(
-            (if (hcColumn) mapOf(Props.HC to rt(HealthLinks.format(r.hc))) else emptyMap()) + mapOf(
-                Props.NAME to title(r.name),
-                Props.ICON to rt(r.icon),
-                Props.TIMES to rt(if (r.isCount) r.times.take(1).joinToString("") else r.times.joinToString(", ")),
-                Props.REPEAT to select(REPEAT_NAMES[r.repeat]),
-                Props.DAYS to jsonOf("multi_select" to (if (r.repeat == "days") r.days.map { mapOf("name" to DAY_NAMES[it - 1]) } else emptyList())),
-                Props.EVERY to jsonOf("number" to if (r.repeat == "every") r.every else null),
-                Props.FROM to jsonOf("date" to if (r.repeat == "every" && r.from != null) mapOf("start" to r.from) else null),
-                Props.COUNT to jsonOf("number" to if (r.isCount) r.count else null),
-                Props.PERIOD to select(if (r.isCount) PERIOD_NAMES[r.period] else null),
-                Props.ALWAYS to jsonOf("checkbox" to r.always),
-                Props.REMIND to jsonOf("checkbox" to r.remind),
-                Props.KEEP to jsonOf("checkbox" to r.keep),
-                Props.PAUSED to jsonOf("checkbox" to r.paused),
+            (if (hcColumn) mapOf(c.hc to rt(HealthLinks.format(r.hc))) else emptyMap()) + mapOf(
+                c.name to title(r.name),
+                c.icon to rt(r.icon),
+                c.times to rt(if (r.isCount) r.times.take(1).joinToString("") else r.times.joinToString(", ")),
+                c.repeat to select(v.repeat[r.repeat]),
+                c.days to jsonOf("multi_select" to (if (r.repeat == "days") r.days.map { mapOf("name" to v.days[it - 1]) } else emptyList())),
+                c.every to jsonOf("number" to if (r.repeat == "every") r.every else null),
+                c.from to jsonOf("date" to if (r.repeat == "every" && r.from != null) mapOf("start" to r.from) else null),
+                c.count to jsonOf("number" to if (r.isCount) r.count else null),
+                c.period to select(if (r.isCount) v.period[r.period] else null),
+                c.always to jsonOf("checkbox" to r.always),
+                c.remind to jsonOf("checkbox" to r.remind),
+                c.keep to jsonOf("checkbox" to r.keep),
+                c.paused to jsonOf("checkbox" to r.paused),
             ),
         )
     }
 
     private fun options(names: Collection<String>) = jsonOf("options" to names.map { mapOf("name" to it) })
 
-    /** The properties of a new routines database ("Databases aanmaken in Notion"). */
-    fun routinesDbProps(): JsonObject = JsonObject(
-        linkedMapOf(
-            Props.NAME to jsonOf("title" to emptyMap<String, Any>()),
-            Props.ICON to jsonOf("rich_text" to emptyMap<String, Any>()),
-            Props.TIMES to jsonOf("rich_text" to emptyMap<String, Any>()),
-            Props.REPEAT to jsonOf("select" to options(REPEAT_NAMES.values)),
-            Props.DAYS to jsonOf("multi_select" to options(DAY_NAMES)),
-            Props.EVERY to jsonOf("number" to emptyMap<String, Any>()),
-            Props.FROM to jsonOf("date" to emptyMap<String, Any>()),
-            Props.COUNT to jsonOf("number" to emptyMap<String, Any>()),
-            Props.PERIOD to jsonOf("select" to options(PERIOD_NAMES.values)),
-            Props.ALWAYS to jsonOf("checkbox" to emptyMap<String, Any>()),
-            Props.REMIND to jsonOf("checkbox" to emptyMap<String, Any>()),
-            Props.KEEP to jsonOf("checkbox" to emptyMap<String, Any>()),
-            Props.PAUSED to jsonOf("checkbox" to emptyMap<String, Any>()),
-            Props.HC to jsonOf("rich_text" to emptyMap<String, Any>()),
-        ),
-    )
+    /** The properties of a new routines database ("Databases aanmaken in Notion"), named by [v]. */
+    fun routinesDbProps(v: RoutineVocab = NL): JsonObject {
+        val c = v.props
+        return JsonObject(
+            linkedMapOf(
+                c.name to jsonOf("title" to emptyMap<String, Any>()),
+                c.icon to jsonOf("rich_text" to emptyMap<String, Any>()),
+                c.times to jsonOf("rich_text" to emptyMap<String, Any>()),
+                c.repeat to jsonOf("select" to options(v.repeat.values)),
+                c.days to jsonOf("multi_select" to options(v.days)),
+                c.every to jsonOf("number" to emptyMap<String, Any>()),
+                c.from to jsonOf("date" to emptyMap<String, Any>()),
+                c.count to jsonOf("number" to emptyMap<String, Any>()),
+                c.period to jsonOf("select" to options(v.period.values)),
+                c.always to jsonOf("checkbox" to emptyMap<String, Any>()),
+                c.remind to jsonOf("checkbox" to emptyMap<String, Any>()),
+                c.keep to jsonOf("checkbox" to emptyMap<String, Any>()),
+                c.paused to jsonOf("checkbox" to emptyMap<String, Any>()),
+                c.hc to jsonOf("rich_text" to emptyMap<String, Any>()),
+            ),
+        )
+    }
 
     /** The properties of a new log database, related to the routines database. */
-    fun logDbProps(routinesDbId: String): JsonObject = JsonObject(
-        linkedMapOf(
-            LogProps.NAME to jsonOf("title" to emptyMap<String, Any>()),
-            LogProps.ROUTINE to jsonOf("relation" to mapOf("database_id" to routinesDbId, "single_property" to emptyMap<String, Any>())),
-            LogProps.MOMENT to jsonOf("date" to emptyMap<String, Any>()),
-            LogProps.STATUS to jsonOf("select" to options(STATE_NAMES.values)),
-            LogProps.COUNT to jsonOf("number" to emptyMap<String, Any>()),
-            LogProps.HC to jsonOf("rich_text" to emptyMap<String, Any>()),
-        ),
-    )
+    fun logDbProps(routinesDbId: String, v: RoutineVocab = NL): JsonObject {
+        val c = v.log
+        return JsonObject(
+            linkedMapOf(
+                c.name to jsonOf("title" to emptyMap<String, Any>()),
+                c.routine to jsonOf("relation" to mapOf("database_id" to routinesDbId, "single_property" to emptyMap<String, Any>())),
+                c.moment to jsonOf("date" to emptyMap<String, Any>()),
+                c.status to jsonOf("select" to options(v.state.values)),
+                c.count to jsonOf("number" to emptyMap<String, Any>()),
+                c.hc to jsonOf("rich_text" to emptyMap<String, Any>()),
+            ),
+        )
+    }
 
-    /** What a picked database lacks to work as the routines ([log] false) or log database: missing property names. */
-    fun missingProps(log: Boolean, props: List<Pair<String, String>>): List<String> {
-        val want = if (log) logDbProps("x") else routinesDbProps()
+    /**
+     * What a picked database lacks to work as the routines ([log] false) or log database: the missing
+     * property names, in the language its columns are in ([fallback] when none match).
+     */
+    fun missingProps(log: Boolean, props: List<Pair<String, String>>, fallback: RoutineVocab = NL): List<String> {
+        val v = RoutineNames.detect(log, props.map { it.first }, fallback)
+        val want = if (log) logDbProps("x", v) else routinesDbProps(v)
+        val optional = setOf(if (log) v.log.hc else v.props.hc)
         val have = props.toMap()
-        return want.entries.filter { it.key !in OPTIONAL }.filter { (name, conf) ->
+        return want.entries.filter { it.key !in optional }.filter { (name, conf) ->
             val type = (conf as JsonObject).keys.first()
             if (type == "title") props.none { it.second == "title" } else have[name] != type
         }.map { it.key }
     }
 
     /** A log entry from its Notion page; null when it names no routine or day. */
-    fun logFromPage(page: JsonObject): RoutineLog? {
+    fun logFromPage(page: JsonObject, v: RoutineVocab = vocabOf(true, page)): RoutineLog? {
         val p = page.o("properties")
-        val routine = (p.o(LogProps.ROUTINE).a("relation").firstOrNull() as? JsonObject).s("id") ?: return null
-        val start = p.o(LogProps.MOMENT).o("date").s("start").orEmpty()
+        val c = v.log
+        val routine = (p.o(c.routine).a("relation").firstOrNull() as? JsonObject).s("id") ?: return null
+        val start = p.o(c.moment).o("date").s("start").orEmpty()
         if (!Regex("^\\d{4}-\\d{2}-\\d{2}").containsMatchIn(start)) return null
         val time = Regex("T(\\d{2}:\\d{2})").find(start)?.groupValues?.get(1)
         return RoutineLog(
@@ -308,38 +307,39 @@ object Routines {
             routine = routine.replace("-", ""),
             day = start.take(10),
             time = time,
-            state = keyOf(STATE_NAMES, p.o(LogProps.STATUS).o("select").s("name"), "done"),
-            count = (p.o(LogProps.COUNT).i("number") ?: 1).coerceIn(0, 999),
+            state = RoutineNames.optionKey({ it.state }, p.o(c.status).o("select").s("name"), "done"),
+            count = (p.o(c.count).i("number") ?: 1).coerceIn(0, 999),
         ).let { log ->
             // A tick from Health Connect: its ids and what counted (the page's name).
-            val hc = HealthLinks.parseIds(plain(p.o(LogProps.HC).a("rich_text")))
-            if (hc.isEmpty()) log else log.copy(hc = hc, label = plain(p.o(LogProps.NAME).a("title")))
+            val hc = HealthLinks.parseIds(plain(p.o(c.hc).a("rich_text")))
+            if (hc.isEmpty()) log else log.copy(hc = hc, label = plain(p.o(c.name).a("title")))
         }
     }
 
-    /** A log page's properties; [offset] is the moment's zone offset ("+01:00"), so Notion shows the person's own time. */
-    fun logProps(routine: Routine, entry: RoutineLog, offset: String = "+00:00"): JsonObject {
+    /** A log page's properties; [offset] is the moment's zone offset ("+01:00"), so Notion shows the person's own time; [v] the log database's names. */
+    fun logProps(routine: Routine, entry: RoutineLog, offset: String = "+00:00", v: RoutineVocab = NL): JsonObject {
+        val c = v.log
         val start = if (entry.time != null) "${entry.day}T${entry.time}:00$offset" else entry.day
         return JsonObject(
             // A tick from Health Connect is named after what counted ("Hardlopen, 32 min").
-            (if (entry.hc.isNotEmpty()) mapOf(LogProps.HC to rt(HealthLinks.formatIds(entry.hc))) else emptyMap()) + mapOf(
-                LogProps.NAME to title(entry.label.takeIf { entry.hc.isNotEmpty() && it.isNotEmpty() } ?: routine.name),
-                LogProps.ROUTINE to jsonOf("relation" to listOf(mapOf("id" to routine.id))),
-                LogProps.MOMENT to jsonOf("date" to mapOf("start" to start)),
-                LogProps.STATUS to select(STATE_NAMES[entry.state] ?: STATE_NAMES["done"]),
-                LogProps.COUNT to jsonOf("number" to entry.count),
+            (if (entry.hc.isNotEmpty()) mapOf(c.hc to rt(HealthLinks.formatIds(entry.hc))) else emptyMap()) + mapOf(
+                c.name to title(entry.label.takeIf { entry.hc.isNotEmpty() && it.isNotEmpty() } ?: routine.name),
+                c.routine to jsonOf("relation" to listOf(mapOf("id" to routine.id))),
+                c.moment to jsonOf("date" to mapOf("start" to start)),
+                c.status to select(v.state[entry.state] ?: v.state["done"]),
+                c.count to jsonOf("number" to entry.count),
             ),
         )
     }
 
     /** The log query's filter from [fromDay] on. */
-    fun logFilter(fromDay: String): JsonElement = jsonOf("property" to LogProps.MOMENT, "date" to mapOf("on_or_after" to fromDay))
+    fun logFilter(fromDay: String, v: RoutineVocab = NL): JsonElement = jsonOf("property" to v.log.moment, "date" to mapOf("on_or_after" to fromDay))
 
     /** The log query's order: newest first. */
-    val logSorts: JsonElement = JsonArray(listOf(jsonOf("property" to LogProps.MOMENT, "direction" to "descending")))
+    fun logSorts(v: RoutineVocab = NL): JsonElement = JsonArray(listOf(jsonOf("property" to v.log.moment, "direction" to "descending")))
 
     /** The filter for every log page of one routine (to delete its history). */
-    fun routineLogFilter(routineId: String): JsonElement = jsonOf("property" to LogProps.ROUTINE, "relation" to mapOf("contains" to routineId))
+    fun routineLogFilter(routineId: String, v: RoutineVocab = NL): JsonElement = jsonOf("property" to v.log.routine, "relation" to mapOf("contains" to routineId))
 
     private fun sameId(a: String?, b: String?) = a.orEmpty().replace("-", "") == b.orEmpty().replace("-", "")
 

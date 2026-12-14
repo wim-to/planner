@@ -2,8 +2,10 @@
 // Notion databases chosen under Instellingen › Routines. The rules (what is due, done, missed) are
 // in lib/routines.js; here are only the reads and writes, each shown at once and undone on failure.
 import { accountConnected } from '../lib/settings.js';
+import { resolveLang } from '../lib/language.js';
+import { detectVocab, vocabFor } from '../lib/routineNames.js';
 import { addDays, ymd } from '../lib/dates.js';
-import { LOG_DAYS, LOG_PROPS, PROPS, hasHcColumn, countProgress, dayEntry, logDbProps, logFromPage, logProps, logQuery, momentStates, nextMoment, normalizeRoutine, routineFromPage, routineProps, routinesDbProps, zoneOffset } from '../lib/routines.js';
+import { LOG_DAYS, hasHcColumn, routineLogQuery, countProgress, dayEntry, logDbProps, logFromPage, logProps, logQuery, momentStates, nextMoment, normalizeRoutine, routineFromPage, routineProps, routinesDbProps, zoneOffset } from '../lib/routines.js';
 
 const EMPTY = { list: [], logs: [], loading: false, error: null, loaded: false };
 const tempId = () => `tmp-${Math.random().toString(36).slice(2)}`;
@@ -23,9 +25,23 @@ export function routinesSlice(set, get, { N, toast, t, errText }) {
   const setList = (fn) => set((s) => ({ routines: { ...s.routines, list: fn(s.routines.list) } }));
   // Whether each database has the optional column "Health Connect" (seen on its pages, or added).
   let hcColumn = { db: false, log: false };
+  // The names each database uses (lib/routineNames.js), read from its columns once per database.
+  let vocab = { key: '', db: null, log: null };
+  const appVocab = () => vocabFor(resolveLang(get().settings.lang));
+  const names = async (n, c) => {
+    const key = `${c.db}|${c.log}`;
+    if (vocab.key !== key) {
+      const [db, log] = await Promise.all([n.columns(c.db), n.columns(c.log)]);
+      const fallback = appVocab();
+      const dbV = detectVocab('routines', db, fallback);
+      vocab = { key, db: dbV, log: detectVocab('log', log, dbV) };
+    }
+    return vocab;
+  };
   const ensureHcColumn = async (n, c) => {
     if (hcColumn.db) return;
-    await n.addProps(c.db, { [PROPS.hc]: { rich_text: {} } });
+    const v = await names(n, c);
+    await n.addProps(c.db, { [v.db.props.hc]: { rich_text: {} } });
     hcColumn = { ...hcColumn, db: true };
   };
   const swapLog = (id, next) => setLogs((logs) => (next ? logs.map((l) => (l.id === id ? next : l)) : logs.filter((l) => l.id !== id)));
@@ -40,9 +56,10 @@ export function routinesSlice(set, get, { N, toast, t, errText }) {
     else swapLog(id, null);
     try {
       const offset = zoneOffset(new Date(`${(after || before).day}T12:00:00`));
-      if (before && after) await n.update(id, logProps(routine, after, offset));
+      const v = (await names(n, c)).log;
+      if (before && after) await n.update(id, logProps(routine, after, offset, v));
       else if (after) {
-        const page = await n.create(c.log, logProps(routine, after, offset));
+        const page = await n.create(c.log, logProps(routine, after, offset, v));
         swapLog(id, { ...after, id: page.id });
         return page.id;
       } else await n.archive(id);
@@ -75,10 +92,11 @@ export function routinesSlice(set, get, { N, toast, t, errText }) {
       set((s) => ({ routines: { ...s.routines, loading: true, error: null } }));
       try {
         const n = N(c.acct);
-        const [pages, logPages] = await Promise.all([n.queryAll(c.db, {}), n.queryAll(c.log, logQuery(ymd(addDays(new Date(), -LOG_DAYS))))]);
-        hcColumn = { db: pages.some(hasHcColumn), log: logPages.some(hasHcColumn) };
-        const list = pages.filter((p) => !p.archived).map(routineFromPage).filter((r) => r.name);
-        const logs = logPages.filter((p) => !p.archived).map(logFromPage).filter(Boolean);
+        const v = await names(n, c);
+        const [pages, logPages] = await Promise.all([n.queryAll(c.db, {}), n.queryAll(c.log, logQuery(ymd(addDays(new Date(), -LOG_DAYS)), v.log))]);
+        hcColumn = { db: pages.some((p) => hasHcColumn(p, v.db)), log: logPages.some((p) => hasHcColumn(p, v.log)) };
+        const list = pages.filter((p) => !p.archived).map((p) => routineFromPage(p, v.db)).filter((r) => r.name);
+        const logs = logPages.filter((p) => !p.archived).map((p) => logFromPage(p, v.log)).filter(Boolean);
         set({ routines: { list, logs, loading: false, error: null, loaded: true } });
         get().scheduleNotifications?.();
       } catch (e) {
@@ -97,14 +115,14 @@ export function routinesSlice(set, get, { N, toast, t, errText }) {
           const before = get().routines.list.find((x) => x.id === r.id);
           setList((list) => list.map((x) => (x.id === r.id ? r : x)));
           try {
-            await n.update(r.id, routineProps(r, hcColumn.db));
+            await n.update(r.id, routineProps(r, hcColumn.db, (await names(n, c)).db));
           } catch (e) {
             if (before) setList((list) => list.map((x) => (x.id === r.id ? before : x)));
             throw e;
           }
           return r;
         }
-        const page = await n.create(c.db, routineProps(r, hcColumn.db));
+        const page = await n.create(c.db, routineProps(r, hcColumn.db, (await names(n, c)).db));
         const saved = { ...r, id: page.id, url: page.url || '' };
         setList((list) => [...list, saved]);
         return saved;
@@ -129,7 +147,7 @@ export function routinesSlice(set, get, { N, toast, t, errText }) {
       const logs = get().routines.logs;
       set((s) => ({ routines: { ...s.routines, list: s.routines.list.filter((x) => x.id !== routine.id), logs: s.routines.logs.filter((l) => l.routine !== routine.id.replace(/-/g, '')) } }));
       try {
-        const pages = await n.queryAll(c.log, { filter: { property: LOG_PROPS.routine, relation: { contains: routine.id } } });
+        const pages = await n.queryAll(c.log, routineLogQuery(routine.id, (await names(n, c)).log));
         for (const p of pages) if (!p.archived) await n.archive(p.id);
         await n.archive(routine.id);
         toast(t('routines.deleted', { name: routine.name }));
@@ -247,8 +265,10 @@ export function routinesSlice(set, get, { N, toast, t, errText }) {
     async createRoutineDbs(acct, parentId) {
       const n = N(acct);
       try {
-        const db = await n.createDatabase(parentId, t('routines.createdTitle'), routinesDbProps());
-        const log = await n.createDatabase(parentId, t('routines.createdLogTitle'), logDbProps(db.id));
+        // Made in the app's language (lib/routineNames.js).
+        const v = appVocab();
+        const db = await n.createDatabase(parentId, t('routines.createdTitle'), routinesDbProps(v));
+        const log = await n.createDatabase(parentId, t('routines.createdLogTitle'), logDbProps(db.id, v));
         get().updateSettings((s) => ({ ...s, routines: { acct, db: db.id, log: log.id, dbTitle: db.title, logTitle: log.title } }));
         await get().loadRoutines();
         return true;

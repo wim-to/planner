@@ -26,6 +26,8 @@ import { HealthFields, LogSource } from './HealthFields.jsx';
 import { IconPicker, SetIcon, useUsedIcons } from './IconPicker.jsx';
 import { COUNT_REMIND_AT, DAY_NAMES, PERIODS, REPEATS, grid, missingProps, normalizeRoutine, overview, plannedAhead, rate, streak } from '../lib/routines.js';
 import { parseYMD, ymd } from '../lib/dates.js';
+import { vocabFor } from '../lib/routineNames.js';
+import { resolveLang } from '../lib/language.js';
 
 /** A routine's icon (the repeat arrows when it has none). */
 export function RoutineIcon({ name, size = 20 }) {
@@ -692,7 +694,7 @@ export function RoutinesSettings({ NotionPicker }) {
     const { notionSchema, toast, setRoutinesDb } = useStore.getState();
     try {
       const schema = await notionSchema(db.id, db.acct);
-      const missing = missingProps(kind, schema);
+      const missing = missingProps(kind, schema, vocabFor(resolveLang(useStore.getState().settings.lang)));
       if (missing.length) {
         toast(t('routines.missing', { name: db.title, props: missing.join(', ') }), 'error');
         return;

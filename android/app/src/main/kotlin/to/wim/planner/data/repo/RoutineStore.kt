@@ -10,6 +10,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import to.wim.planner.data.api.ApiException
 import to.wim.planner.data.api.DatabaseHit
 import to.wim.planner.data.api.NotionClient
+import to.wim.planner.data.model.AppLanguage
 import to.wim.planner.data.model.CalMoment
 import to.wim.planner.data.model.HcUnit
 import to.wim.planner.data.model.HealthLinks
@@ -18,6 +19,7 @@ import to.wim.planner.data.model.PlannerSettings
 import to.wim.planner.data.model.Routine
 import to.wim.planner.data.model.RoutineLog
 import to.wim.planner.data.model.Routines
+import to.wim.planner.data.model.RoutineNames
 import to.wim.planner.data.model.RoutinesConf
 import to.wim.planner.data.model.a
 import to.wim.planner.data.model.b
@@ -26,6 +28,7 @@ import to.wim.planner.data.model.s
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
+import java.util.Locale
 
 /** Where routines are read from and written to: the person's own Notion ([NotionRoutines]) or the demo's memory. */
 interface RoutineBackend {
@@ -91,12 +94,13 @@ class MemoryRoutines(private val parents: List<DatabaseHit> = listOf(DatabaseHit
 
     override suspend fun query(acct: String, db: String, filter: JsonElement?, sorts: JsonElement?): List<JsonObject> {
         val f = filter as? JsonObject
+        val prop = f.s("property").orEmpty()
         val after = f.o("date").s("on_or_after")
         val contains = f.o("relation").s("contains")?.replace("-", "")
         return pages.values.filter { it.first == db }.map { it.second }.filter { page ->
             val p = page.o("properties")
-            (after == null || p.o(Routines.LogProps.MOMENT).o("date").s("start").orEmpty().take(10) >= after) &&
-                (contains == null || p.o(Routines.LogProps.ROUTINE).a("relation").any { (it as? JsonObject).s("id")?.replace("-", "") == contains })
+            (after == null || p.o(prop).o("date").s("start").orEmpty().take(10) >= after) &&
+                (contains == null || p.o(prop).a("relation").any { (it as? JsonObject).s("id")?.replace("-", "") == contains })
         }
     }
 
@@ -172,10 +176,27 @@ class RoutineStore(
     private var hcColumn = false
     private var hcLogColumn = false
 
+    /** The names each database uses ([RoutineNames]), read from its columns once per pair of databases. */
+    private var vocabKey = ""
+    private var dbVocab = RoutineNames.NL
+    private var logVocab = RoutineNames.NL
+
+    private fun appVocab() = RoutineNames.forLang(AppLanguage.resolve(settings().lang, Locale.getDefault()))
+
+    private suspend fun names(c: RoutinesConf) {
+        val key = "${c.db}|${c.log}"
+        if (key == vocabKey) return
+        val db = RoutineNames.detect(false, backend.props(c.acct, c.db!!).map { it.first }, appVocab())
+        logVocab = RoutineNames.detect(true, backend.props(c.acct, c.log!!).map { it.first }, db)
+        dbVocab = db
+        vocabKey = key
+    }
+
     private suspend fun ensureHcColumn(log: Boolean) {
         val c = conf() ?: return
         if (if (log) hcLogColumn else hcColumn) return
-        val hc = JsonObject(mapOf(Routines.Props.HC to jsonOf("rich_text" to emptyMap<String, Any>())))
+        names(c)
+        val hc = JsonObject(mapOf((if (log) logVocab.log.hc else dbVocab.props.hc) to jsonOf("rich_text" to emptyMap<String, Any>())))
         backend.addProps(c.acct, if (log) c.log!! else c.db!!, hc)
         if (log) hcLogColumn = true else hcColumn = true
     }
@@ -202,12 +223,13 @@ class RoutineStore(
         _state.update { it.copy(loading = true, error = null) }
         try {
             val from = now().toLocalDate().minusDays(Routines.LOG_DAYS).toString()
+            names(c)
             val pages = backend.query(c.acct, c.db!!, null, null)
-            val logPages = backend.query(c.acct, c.log!!, Routines.logFilter(from), Routines.logSorts)
+            val logPages = backend.query(c.acct, c.log!!, Routines.logFilter(from, logVocab), Routines.logSorts(logVocab))
             hcColumn = pages.any(Routines::hasHcColumn)
             hcLogColumn = logPages.any(Routines::hasHcColumn)
-            val list = pages.filter { it.b("archived") != true }.map(Routines::fromPage).filter { it.name.isNotEmpty() }
-            val logs = logPages.filter { it.b("archived") != true }.mapNotNull(Routines::logFromPage)
+            val list = pages.filter { it.b("archived") != true }.map { Routines.fromPage(it, dbVocab) }.filter { it.name.isNotEmpty() }
+            val logs = logPages.filter { it.b("archived") != true }.mapNotNull { Routines.logFromPage(it, logVocab) }
             _state.value = RoutinesState(list, logs, loading = false, error = null, loaded = true)
         } catch (e: Exception) {
             val api = e as? ApiException
@@ -232,10 +254,11 @@ class RoutineStore(
         try {
             val entry = after ?: before!!
             val offset = Routines.zoneOffset(LocalDate.parse(entry.day), zone())
+            names(c)
             when {
-                before != null && after != null -> backend.update(c.acct, id, Routines.logProps(routine, after, offset))
+                before != null && after != null -> backend.update(c.acct, id, Routines.logProps(routine, after, offset, logVocab))
                 after != null -> {
-                    val page = backend.create(c.acct, c.log!!, Routines.logProps(routine, after, offset))
+                    val page = backend.create(c.acct, c.log!!, Routines.logProps(routine, after, offset, logVocab))
                     val real = page.s("id") ?: id
                     swapLog(id, after.copy(id = real))
                     return real
@@ -258,18 +281,17 @@ class RoutineStore(
         val c = conf() ?: throw RoutineWriteException(IllegalStateException("routines not set up"))
         val r = Routines.normalize(input)
         val id = r.id
-        if (r.hc != null) {
-            try {
-                ensureHcColumn(log = false)
-            } catch (e: Exception) {
-                throw RoutineWriteException(e)
-            }
+        try {
+            names(c)
+            if (r.hc != null) ensureHcColumn(log = false)
+        } catch (e: Exception) {
+            throw RoutineWriteException(e)
         }
         if (id != null) {
             val before = _state.value.list.firstOrNull { it.id == id }
             setList { list -> list.map { if (it.id == id) r else it } }
             try {
-                backend.update(c.acct, id, Routines.props(r, hcColumn))
+                backend.update(c.acct, id, Routines.props(r, hcColumn, dbVocab))
             } catch (e: Exception) {
                 if (before != null) setList { list -> list.map { if (it.id == id) before else it } }
                 throw RoutineWriteException(e)
@@ -277,7 +299,7 @@ class RoutineStore(
             return r
         }
         val page = try {
-            backend.create(c.acct, c.db!!, Routines.props(r, hcColumn))
+            backend.create(c.acct, c.db!!, Routines.props(r, hcColumn, dbVocab))
         } catch (e: Exception) {
             throw RoutineWriteException(e)
         }
@@ -293,7 +315,8 @@ class RoutineStore(
         val before = _state.value
         _state.update { s -> s.copy(list = s.list.filter { it.id != id }, logs = s.logs.filter { it.routine != routine.key }) }
         try {
-            for (p in backend.query(c.acct, c.log!!, Routines.routineLogFilter(id), null)) {
+            names(c)
+            for (p in backend.query(c.acct, c.log!!, Routines.routineLogFilter(id, logVocab), null)) {
                 if (p.b("archived") != true) backend.archive(c.acct, p.s("id") ?: continue)
             }
             backend.archive(c.acct, id)
@@ -429,13 +452,15 @@ class RoutineStore(
     suspend fun databases(acct: String, query: String): List<DatabaseHit> = backend.searchDatabases(acct, query)
 
     /** The properties database [db] lacks to be the log ([log] true) or the routines database; empty when it fits. */
-    suspend fun missing(acct: String, db: String, log: Boolean): List<String> = Routines.missingProps(log, backend.props(acct, db))
+    suspend fun missing(acct: String, db: String, log: Boolean): List<String> = Routines.missingProps(log, backend.props(acct, db), appVocab())
 
     /** "Databases aanmaken in Notion": both databases under page [parent] of account [acct], then chosen. Throws [RoutineWriteException]. */
     suspend fun createDatabases(acct: String, parent: String, title: String, logTitle: String) {
         try {
-            val db = backend.createDatabase(acct, parent, title, Routines.routinesDbProps())
-            val log = backend.createDatabase(acct, parent, logTitle, Routines.logDbProps(db.id))
+            // Made in the app's language ([RoutineNames]).
+            val v = appVocab()
+            val db = backend.createDatabase(acct, parent, title, Routines.routinesDbProps(v))
+            val log = backend.createDatabase(acct, parent, logTitle, Routines.logDbProps(db.id, v))
             updateSettings { it.copy(routines = RoutinesConf(acct, db.id, log.id, db.title, log.title)) }
         } catch (e: Exception) {
             throw RoutineWriteException(e)
