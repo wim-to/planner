@@ -291,7 +291,8 @@ function sameText(a, b) {
  */
 async function handleNotion(request, env, fetchImpl, now) {
   if (request.method === 'GET') {
-    const code = await env.SYNC.get(NOTION_CODE_KEY);
+    // Only during setup: once the secret is in Cloudflare, the code is never shown again.
+    const code = env.NOTION_WEBHOOK_SECRET ? null : await env.SYNC.get(NOTION_CODE_KEY);
     return new Response(code || '', {
       status: code ? 200 : 404,
       headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' },
@@ -310,6 +311,9 @@ async function handleNotion(request, env, fetchImpl, now) {
   const code = body.verification_token;
   if (typeof code === 'string' && !body.type) {
     if (code.length > 200) return json(400, { error: 'invalid_request' });
+    // Set up already, or a code is waiting to be read: a new one is not taken (nobody can replace
+    // the real one, and repeated requests write nothing).
+    if (env.NOTION_WEBHOOK_SECRET || (await env.SYNC.get(NOTION_CODE_KEY))) return json(409, { error: 'already_set' });
     await env.SYNC.put(NOTION_CODE_KEY, code, { expirationTtl: NOTION_CODE_TTL_S });
     return json(200, { ok: true });
   }
