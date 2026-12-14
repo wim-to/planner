@@ -200,6 +200,22 @@ jobs:
         if: always()
         run: cat notify-out/README.md >> "$GITHUB_STEP_SUMMARY" || true
 
+      - name: Publish the results to a branch
+        if: always()
+        env:
+          TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BRANCH: emulator-results/notify/${{ github.ref_name }}
+        run: |
+          cd notify-out
+          git init -q
+          git checkout -q -b "$BRANCH"
+          git add .
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -qm "Notification tests, run $GITHUB_RUN_ID ($GITHUB_SHA)"
+          git push -q -f "https://x-access-token:${TOKEN}@github.com/${REPO}" "$BRANCH"
+          echo "Results: https://github.com/${REPO}/tree/${BRANCH}" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Upload the results
         if: always()
         uses: actions/upload-artifact@v7
