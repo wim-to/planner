@@ -894,7 +894,6 @@
     <string name="routine_created_log_title">Routines log</string>
     <string name="routine_created_dbs">Databases made in Notion</string>
     <string name="routine_missing">%1$s lacks these properties: %2$s</string>
-    <string name="routine_storage_hint">Only in your own Notion, never in Google Calendar, ClickUp or Toggl.</string>
     <string name="routine_empty_title">No routines yet</string>
     <string name="routine_none">Make one for something you do regularly, like medication or watering the plants.</string>
     <string name="routine_less">Decrease %1$s</string>

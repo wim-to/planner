@@ -715,9 +715,6 @@ export function RoutinesSettings({ NotionPicker }) {
           </button>
         )}
       </div>
-      <p className="muted small" style={{ margin: 0 }}>
-        {t('routines.storageHint')}
-      </p>
       {picker === 'routines' && <NotionPicker title={t('routines.chooseDb')} onClose={() => setPicker(null)} onPick={(db) => pick('routines', db)} />}
       {picker === 'log' && <NotionPicker title={t('routines.chooseLog')} onClose={() => setPicker(null)} onPick={(db) => pick('log', db)} />}
       {picker === 'page' && (

@@ -62,6 +62,7 @@ every screen alike (fields, titles, choices, buttons, words) are in `docs/ui-rul
   PC), the chosen one tinted in the calendar's colour on a 16% wash of it. Above that, a
   "Voorbeeld" card holds a small sample day in the calendar's colour (outlined, 12dp corners) that
   shows what the switches do, instead of help text under them (Wim, 2026-12-12).
+- No help text that says where something is stored or which services it never goes to ("Alleen in je eigen Notion, nooit in …"), on any platform (Wim, 2026-12-14, after asking more than once). That belongs in PRIVACY.md, not on a screen.
 - The Windows app is described in its own section below. Its timer follows the same order in Fluent
   terms (Subtitle workspace title as a drop-down button, the time in Title Large on a card with
   Start or Stop as the card's action, a card with every field; presets made and edited from
