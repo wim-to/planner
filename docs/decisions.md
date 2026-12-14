@@ -2545,6 +2545,19 @@ stays quiet. The time is stored as the routine's only time in the Notion "Tijden
 new property is needed. On the phone the notification has +1 and Later (no Overslaan: a count has
 no single moment to skip).
 
+## 2026-12-14: Routines behave as tasks
+
+Wim found that a tap on a routine next to the calendar opened a planning sheet while a tap on a
+task opened its details. Now a tap on a routine anywhere (calendar, side panel, Routines tab,
+widget, notification, watch) opens its details, which start with a Planning card as a task's; the
+calendar moment's Gedaan / Overslaan / Uit de kalender moved into that card and the moment menu,
+the Inplannen… panel and the phone's moment sheet are gone. Quick planning without dragging is a
+calendar button on every task and routine card next to the calendar. Taken | Routines there is a
+segmented button instead of tabs, and the Routines side got the app's empty, loading and error
+states. Rule for new features: check every interaction against the closest existing feature
+(tasks) on every platform before merging.
+
+
 ## 2026-12-14: Widgets in one column
 
 Wim: "I'd like to remove two column from widgets". Planning no longer runs on into a second column

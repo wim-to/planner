@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   PROPS, LOG_PROPS, parseTimes, normalizeRoutine, routineFromPage, routineProps, logFromPage, logProps, missingProps,
   routinesDbProps, logDbProps, isDue, momentsOn, periodRange, momentStates, countProgress, dayEntry, dayState, streak,
-  rate, grid, overview, nextMoment, zoneOffset, calendarMoments, routineReminders, countBehind, countLeft, COUNT_REMIND_AT,
+  rate, grid, overview, nextMoment, zoneOffset, calendarMoments, routineReminders, countBehind, countLeft, COUNT_REMIND_AT, plannedAhead,
 } from './routines.js';
 
 process.env.TZ = 'Europe/Brussels';
@@ -221,4 +221,15 @@ test('count routines: one reminder on the last day of the period, only when behi
   assert.equal(countBehind(month, day(31), []), '20:00');
   const list = routineReminders([sport], [], at('20T09:00'), 24 * 3600000);
   assert.deepEqual(list.map((r) => [r.id, r.count, r.left]), [['rt:r3:2026-12-20:20:00:c', true, 3]]);
+});
+
+test("a routine's Planning card lists its planned moments from today, soonest first, at most five", () => {
+  const plan = (d, time, routine = 'r1', state = 'planned') => ({ id: `p${d}${time}${routine}`, routine, day: `2026-12-${String(d).padStart(2, '0')}`, time, state, count: 1 });
+  const logs = [plan(16, '09:00'), plan(13, '09:00'), plan(14, null), plan(14, '07:00'), plan(15, '08:00', 'r2'), plan(15, '08:00', 'r1', 'done'), plan(17, null), plan(18, null), plan(19, null)];
+  const list = plannedAhead(pills, logs, at('14T10:00'));
+  assert.deepEqual(list.map((m) => [m.day, m.time]), [['2026-12-14', null], ['2026-12-14', '07:00'], ['2026-12-16', '09:00'], ['2026-12-17', null], ['2026-12-18', null]]);
+  assert.equal(list[0].state, 'planned');
+  assert.equal(list[0].routine, pills);
+  assert.equal(list[0].log.id, 'p14nullr1');
+  assert.equal(plannedAhead(pills, logs, at('14T10:00'), 1).length, 1);
 });

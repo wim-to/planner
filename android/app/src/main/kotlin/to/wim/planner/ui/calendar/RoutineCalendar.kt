@@ -6,47 +6,44 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.EventBusy
-import androidx.compose.material.icons.outlined.OpenInNew
-import androidx.compose.material.icons.outlined.Schedule
-import androidx.compose.material.icons.outlined.SkipNext
+import androidx.compose.material.icons.outlined.EditCalendar
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.PauseCircle
+import androidx.compose.material.icons.outlined.Repeat
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DragIndicator
 import androidx.compose.material.icons.rounded.PriorityHigh
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.stringResource
@@ -59,23 +56,20 @@ import androidx.compose.ui.unit.dp
 import to.wim.planner.R
 import to.wim.planner.data.model.CalMoment
 import to.wim.planner.data.model.Routine
-import to.wim.planner.ui.Format
-import to.wim.planner.ui.components.DateText
-import to.wim.planner.ui.components.InputSheet
-import to.wim.planner.ui.components.PanelAction
-import to.wim.planner.ui.components.SwitchRow
-import to.wim.planner.ui.components.TimeText
 import to.wim.planner.ui.drag.DragController
 import to.wim.planner.ui.drag.DragItem
 import to.wim.planner.ui.drag.DropHit
 import to.wim.planner.ui.drag.dragSource
+import to.wim.planner.ui.routines.repeatText
 import to.wim.planner.ui.routines.stateName
+import to.wim.planner.ui.theme.EmptyState
+import to.wim.planner.ui.theme.tileShape
 import to.wim.planner.watch.RoutineIcons
-import java.time.LocalDate
 
 /**
- * What a tap on a routine moment in the calendar does (MainScreen opens its menu sheet). A
- * CompositionLocal, so every view draws moments without passing the callback through each layer.
+ * What a tap on a routine moment in the calendar does: MainScreen opens the routine with that moment
+ * in its planning card, as a task's tap opens the task. A CompositionLocal, so every view draws
+ * moments without passing the callback through each layer.
  */
 val LocalRoutineMoment = staticCompositionLocalOf<(CalMoment) -> Unit> { {} }
 
@@ -152,88 +146,24 @@ fun RoutineScheduleRow(m: CalMoment, drag: DragController?) {
 }
 
 /**
- * The menu of a moment: Gedaan, Overslaan, Inplannen…, Uit de kalender, Routine openen. It is the
- * way to plan without dragging. Windows: RoutineCalendar.jsx useMomentMenu.
+ * The Routines side of the calendar's sheet: every active routine, as a row like a task's. A tap
+ * opens the routine, the calendar button opens it with its planning picker, holding drags it into
+ * the calendar. A moment dragged back here leaves the calendar. Until the routines have loaded, a
+ * spinner; a failed load says so with Opnieuw proberen; none at all, the empty state of the Routines
+ * tab. Windows: RoutinePlanList.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun RoutineMomentSheet(
-    m: CalMoment,
-    onTick: (String) -> Unit,
-    onPlan: () -> Unit,
-    onUnplan: () -> Unit,
-    onOpenRoutine: () -> Unit,
-    onDismiss: () -> Unit,
+fun RoutinePlanList(
+    routines: List<Routine>,
+    loaded: Boolean,
+    error: String?,
+    drag: DragController,
+    onOpen: (Routine) -> Unit,
+    onPlan: (Routine) -> Unit,
+    onNew: () -> Unit,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.navigationBarsPadding().padding(bottom = 8.dp)) {
-            Text(
-                m.routine.name,
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
-            )
-            val day = LocalDate.parse(m.day)
-            Text(
-                Format.dayMedium(day) + " · " + (m.time ?: stringResource(R.string.all_day)) + " · " + stringResource(stateName(m.state)),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp),
-            )
-            val row = @Composable { icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, action: () -> Unit ->
-                ListItem(
-                    headlineContent = { Text(label) },
-                    leadingContent = { Icon(icon, null) },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    modifier = Modifier.clickable(role = Role.Button) { onDismiss(); action() },
-                )
-            }
-            if (m.state != "done") row(Icons.Rounded.Check, stringResource(R.string.routine_done)) { onTick("done") }
-            if (m.state != "skipped" && !(m.routine.isCount && m.routine.period == "day")) row(Icons.Outlined.SkipNext, stringResource(R.string.routine_skip)) { onTick("skipped") }
-            row(Icons.Outlined.Schedule, stringResource(R.string.routine_plan), onPlan)
-            if (m.log?.state == "planned") row(Icons.Outlined.EventBusy, stringResource(R.string.routine_unplan), onUnplan)
-            row(Icons.Outlined.OpenInNew, stringResource(R.string.routine_open), onOpenRoutine)
-        }
-    }
-}
-
-/** Inplannen…: a day, Hele dag and a time; Opslaan plans it (or moves [moment]). */
-@Composable
-fun RoutinePlanSheet(routine: Routine, moment: CalMoment?, today: LocalDate, onSave: (LocalDate, String?) -> Unit, onDismiss: () -> Unit) {
-    val first = moment?.time ?: routine.times.firstOrNull()
-    var day by rememberSaveable { mutableStateOf((moment?.day?.let(LocalDate::parse) ?: today).toString()) }
-    var allDay by rememberSaveable { mutableStateOf(moment != null && moment.time == null || moment == null && first == null) }
-    var minute by rememberSaveable { mutableIntStateOf(first?.let { to.wim.planner.data.model.Routines.minutes(it) } ?: (9 * 60)) }
-    val dayLabel = stringResource(R.string.routine_plan_day)
-    val timeLabel = stringResource(R.string.routine_time)
-    InputSheet(
-        title = stringResource(R.string.routine_plan_title, routine.name),
-        onDismiss = onDismiss,
-        primary = PanelAction(stringResource(R.string.action_save)) {
-            onSave(LocalDate.parse(day), if (allDay) null else "%02d:%02d".format(minute / 60, minute % 60))
-            onDismiss()
-        },
-    ) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(dayLabel, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-            val d = LocalDate.parse(day)
-            DateText(dayLabel, d, Format.dayMedium(d), { day = it.toString() }, end = true)
-        }
-        SwitchRow(stringResource(R.string.routine_plan_all_day), allDay, { allDay = it })
-        if (!allDay) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(timeLabel, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                TimeText(timeLabel, minute, { minute = it })
-            }
-        }
-    }
-}
-
-/**
- * The Routines side of the calendar's sheet: every active routine, held to drag into the calendar
- * or tapped to plan it. A moment dragged back here leaves the calendar. Windows: RoutinePlanList.
- */
-@Composable
-fun RoutinePlanList(routines: List<Routine>, drag: DragController, onPlan: (Routine) -> Unit, onNew: () -> Unit, modifier: Modifier = Modifier) {
     val coords = remember { arrayOfNulls<LayoutCoordinates>(1) }
     DisposableEffect(drag) {
         drag.register("routines") { p ->
@@ -249,23 +179,53 @@ fun RoutinePlanList(routines: List<Routine>, drag: DragController, onPlan: (Rout
         modifier.onGloballyPositioned { coords[0] = it }
             .then(if (dropping) Modifier.dashedBorder(MaterialTheme.colorScheme.outline, 12.dp) else Modifier),
     ) {
-        if (active.isEmpty()) {
-            Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(R.string.routine_side_none), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                TextButton(onClick = onNew) { Text(stringResource(R.string.routine_new)) }
+        when {
+            active.isNotEmpty() -> LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(vertical = 4.dp)) {
+                itemsIndexed(active, key = { _, r -> r.id.orEmpty() }) { i, r ->
+                    RoutineRow(r, drag, tileShape(i, active.size), onOpen, onPlan)
+                }
             }
-        } else {
-            LazyColumn(Modifier.fillMaxWidth()) {
-                items(active, key = { it.id.orEmpty() }) { r ->
-                    ListItem(
-                        headlineContent = { Text(r.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        supportingContent = r.times.takeIf { it.isNotEmpty() }?.let { t -> { Text(t.joinToString(" · ")) } },
-                        leadingContent = { Icon(RoutineIcons.of(r.icon), null) },
-                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                        modifier = Modifier.clickable(role = Role.Button) { onPlan(r) }.dragSource(drag) { DragItem.RoutineItem(r, null) },
-                    )
+            error != null -> Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                EmptyState(Icons.Outlined.ErrorOutline, stringResource(R.string.routine_load_failed, error)) {
+                    Button(onClick = onRetry) { Text(stringResource(R.string.action_retry)) }
+                }
+            }
+            !loaded -> Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            routines.isNotEmpty() -> Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                EmptyState(Icons.Outlined.PauseCircle, stringResource(R.string.routine_side_all_paused))
+            }
+            else -> Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                EmptyState(Icons.Outlined.Repeat, stringResource(R.string.routine_empty_title), body = stringResource(R.string.routine_none)) {
+                    Button(onClick = onNew) {
+                        Icon(Icons.Rounded.Add, null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.routine_new))
+                    }
                 }
             }
         }
+    }
+}
+
+/** One routine in the sheet, as a task's row: drag handle, icon, name and how often, the calendar button. */
+@Composable
+private fun RoutineRow(r: Routine, drag: DragController, shape: Shape, onOpen: (Routine) -> Unit, onPlan: (Routine) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 1.dp).clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHigh).heightIn(min = 64.dp)
+            .clickable { onOpen(r) }
+            .dragSource(drag) { DragItem.RoutineItem(r, null) }
+            .padding(start = 4.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Rounded.DragIndicator, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.outline)
+        Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+            Icon(RoutineIcons.of(r.icon), null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Spacer(Modifier.width(6.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(r.name, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(repeatText(r), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        IconButton(onClick = { onPlan(r) }) { Icon(Icons.Outlined.EditCalendar, stringResource(R.string.plan_for, r.name)) }
     }
 }

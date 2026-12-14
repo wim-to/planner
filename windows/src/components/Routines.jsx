@@ -4,6 +4,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   Add16Regular,
+  CalendarCancel16Regular,
   Add20Regular,
   ArrowRepeatAll20Regular,
   ArrowRepeatAll24Regular,
@@ -17,11 +18,11 @@ import {
   NextFrame20Regular,
 } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
-import { Field, IconButton, PanelActions, PanelForm, PlaceIcon, SidePanel, TimeInput, DateInput, TitleInput, fmtDate, useBusy, useLeaveGuard, useLocale, useT } from './ui.jsx';
+import { Field, IconButton, PanelActions, PanelForm, PlaceIcon, SidePanel, TimeInput, DateInput, TitleInput, fmtDate, useBusy, useFocusPlan, useLeaveGuard, useLocale, useT } from './ui.jsx';
 import { Select } from './Select.jsx';
 import { FormCard } from './FormParts.jsx';
 import { IconPicker, SetIcon, useUsedIcons } from './IconPicker.jsx';
-import { COUNT_REMIND_AT, DAY_NAMES, PERIODS, REPEATS, grid, missingProps, normalizeRoutine, overview, rate, streak } from '../lib/routines.js';
+import { COUNT_REMIND_AT, DAY_NAMES, PERIODS, REPEATS, grid, missingProps, normalizeRoutine, overview, plannedAhead, rate, streak } from '../lib/routines.js';
 import { parseYMD, ymd } from '../lib/dates.js';
 
 /** A routine's icon (the repeat arrows when it has none). */
@@ -445,14 +446,105 @@ function RoutineStats({ routine: r }) {
   );
 }
 
-/** A routine's own panel: what happened lately, its fields, and Pauzeren / Verwijderen. */
-export function RoutinePanel({ id, onClose }) {
+/**
+ * A routine's Planning card, as a task's: with `moment` (opened from the calendar) that moment, its
+ * state and Gedaan / Overslaan / Uit de kalender, and the day and time to move it to; without one the
+ * moments planned from today (each with Uit de kalender) and a day and time to plan a new one. The
+ * day and time are saved with the panel's Opslaan.
+ */
+function RoutinePlanCard({ routine, moment, plan, onPlan, onDone }) {
+  const t = useT();
+  const locale = useLocale();
+  const logs = useStore((s) => s.routines.logs);
+  const now = useStore((s) => s.now);
+  const [busy, run] = useBusy();
+  const ahead = useMemo(() => (moment ? [] : plannedAhead(routine, logs, new Date(now))), [moment, routine, logs, now]);
+  const s = useStore.getState;
+  const when = (m) => `${fmtDate(parseYMD(m.day), locale)} · ${m.time || t('routines.planAllDay')}`;
+  const isDone = !!moment && (moment.state === 'done' || moment.state === 'skipped');
+  const act = (fn) => run(async () => (await fn()) && onDone());
+  return (
+    <FormCard title={t('task.planning')}>
+      {moment && (
+        <>
+          <p className="routine-plan-state">
+            <span className="grow">{when(moment)}</span>
+            <span className={`routine-state is-${moment.state}`}>{t(`routines.state.${moment.state}`)}</span>
+          </p>
+          <div className="row">
+            {!isDone && (
+              <button type="button" className="btn small" disabled={busy} onClick={() => act(() => s().tickMoment(moment, 'done'))}>
+                <Checkmark16Regular />
+                {t('routines.done')}
+              </button>
+            )}
+            {!isDone && !(routine.repeat === 'count' && routine.period === 'day') && (
+              <button type="button" className="btn small" disabled={busy} onClick={() => act(() => s().tickMoment(moment, 'skipped'))}>
+                <Dismiss16Regular />
+                {t('routines.skip')}
+              </button>
+            )}
+            {moment.log && moment.log.state === 'planned' && (
+              <button type="button" className="btn small" disabled={busy} onClick={() => act(() => s().unplanRoutine(moment))}>
+                <CalendarCancel16Regular />
+                {t('routines.unplan')}
+              </button>
+            )}
+          </div>
+        </>
+      )}
+      {ahead.length > 0 && (
+        <ul className="routine-ahead" aria-label={t('routines.plannedList')}>
+          {ahead.map((m) => (
+            <li key={m.id}>
+              <span className="grow">{when(m)}</span>
+              <IconButton label={t('routines.unplanAt', { when: when(m) })} disabled={busy} onClick={() => run(() => s().unplanRoutine(m))}>
+                <Dismiss16Regular />
+              </IconButton>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="grid2">
+        <Field label={t('routines.planDay')}>
+          <DateInput value={plan.day} onChange={(v) => onPlan({ ...plan, day: v || '' })} />
+        </Field>
+        {!plan.allDay && (
+          <Field label={t('routines.time')}>
+            <TimeInput value={plan.time} onChange={(v) => onPlan({ ...plan, time: v })} />
+          </Field>
+        )}
+      </div>
+      <Switch label={t('routines.planAllDay')} checked={plan.allDay} onChange={(v) => onPlan({ ...plan, allDay: v })} />
+    </FormCard>
+  );
+}
+
+/** Where a routine's Planning card starts: the moment's day and time, or no day and its first time. */
+function planStart(routine, moment) {
+  const first = (routine && routine.times && routine.times[0]) || '09:00';
+  if (moment) return { day: moment.day, time: moment.time || first, allDay: !moment.time };
+  return { day: '', time: first, allDay: false };
+}
+
+/**
+ * A routine's own panel (a click on it anywhere opens it, as a task's): its Planning card, what
+ * happened lately, its fields, and Pauzeren / Verwijderen. `moment`: opened from that moment in the
+ * calendar; `plan`: opened with the calendar button, the Planning card in view.
+ */
+export function RoutinePanel({ id, moment = null, plan: focusPlan = false, onClose }) {
   const t = useT();
   const routine = useStore((s) => s.routines.list.find((x) => x.id === id));
   const [r, setR] = useState(routine || null);
   const [name, setName] = useState(routine ? routine.name : '');
+  const [start] = useState(() => planStart(routine, moment));
+  const [plan, setPlan] = useState(start);
   const [busy, run] = useBusy();
-  const dirty = !!routine && (name !== routine.name || JSON.stringify(normalizeRoutine({ ...r, name })) !== JSON.stringify(routine));
+  const planRef = useFocusPlan(focusPlan);
+  const fieldsDirty = !!routine && (name !== routine.name || JSON.stringify(normalizeRoutine({ ...r, name })) !== JSON.stringify(routine));
+  const planDirty = !!plan.day && (plan.day !== start.day || plan.allDay !== start.allDay || (!plan.allDay && plan.time !== start.time));
+  const planOk = !plan.day || plan.allDay || !!plan.time;
+  const dirty = fieldsDirty || planDirty;
   useLeaveGuard(() => dirty);
   if (!routine || !r) {
     return (
@@ -461,28 +553,38 @@ export function RoutinePanel({ id, onClose }) {
       </SidePanel>
     );
   }
+  const done = () => {
+    useStore.getState().clearLeaveGuard();
+    onClose();
+  };
   const submit = (e) => {
     e.preventDefault();
-    if (!valid(r, name)) return;
+    if (!valid(r, name) || !planOk) return;
     run(async () => {
-      const saved = await useStore.getState().saveRoutine({ ...r, name });
-      if (saved) {
-        useStore.getState().toast(t('routines.saved'));
-        useStore.getState().clearLeaveGuard();
-        onClose();
+      if (fieldsDirty) {
+        const saved = await useStore.getState().saveRoutine({ ...r, name });
+        if (!saved) return;
+        if (!planDirty) useStore.getState().toast(t('routines.saved'));
       }
+      if (planDirty) {
+        const now = useStore.getState().routines.list.find((x) => x.id === id) || routine;
+        if (!(await useStore.getState().dropRoutine({ routine: now, moment }, parseYMD(plan.day), plan.allDay ? null : plan.time))) return;
+      }
+      done();
     });
   };
   const remove = async () => {
     const ok = await useStore.getState().ask({ title: t('routines.deleteQ', { name: routine.name }), body: t('routines.deleteBody'), options: [{ value: true, label: t('common.delete'), danger: true }], cancel: true });
     if (!ok) return;
-    if (await useStore.getState().deleteRoutine(routine)) {
-      useStore.getState().clearLeaveGuard();
-      onClose();
-    }
+    if (await useStore.getState().deleteRoutine(routine)) done();
   };
   return (
     <SidePanel title={routine.name} onClose={onClose}>
+      {!routine.paused && (
+        <div ref={planRef}>
+          <RoutinePlanCard routine={routine} moment={moment} plan={plan} onPlan={setPlan} onDone={done} />
+        </div>
+      )}
       <RoutineStats routine={routine} />
       <PanelForm id="routine-edit" onSubmit={submit}>
         <RoutineFields value={r} onChange={setR} name={name} onName={setName} />
@@ -493,7 +595,7 @@ export function RoutinePanel({ id, onClose }) {
             </IconButton>
           }
         >
-          <button type="submit" form="routine-edit" className="btn primary" disabled={busy || !dirty || !valid(r, name)} aria-busy={busy || undefined}>
+          <button type="submit" form="routine-edit" className="btn primary" disabled={busy || !dirty || !valid(r, name) || !planOk} aria-busy={busy || undefined}>
             {t('common.save')}
           </button>
           <button type="button" className="btn" disabled={busy} onClick={() => run(async () => (await useStore.getState().setRoutinePaused(routine, !routine.paused)) && setR((x) => ({ ...x, paused: !routine.paused })))}>
@@ -613,9 +715,6 @@ export function RoutinesSettings({ NotionPicker }) {
           </button>
         )}
       </div>
-      <p className="muted small" style={{ margin: 0 }}>
-        {t('routines.storageHint')}
-      </p>
       {picker === 'routines' && <NotionPicker title={t('routines.chooseDb')} onClose={() => setPicker(null)} onPick={(db) => pick('routines', db)} />}
       {picker === 'log' && <NotionPicker title={t('routines.chooseLog')} onClose={() => setPicker(null)} onPick={(db) => pick('log', db)} />}
       {picker === 'page' && (

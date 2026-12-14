@@ -454,6 +454,20 @@ export function calendarMoments(routines, logs, day, now = new Date()) {
   return out.sort((a, b) => (a.time || '').localeCompare(b.time || '') || a.routine.name.localeCompare(b.routine.name));
 }
 
+/**
+ * The moments of `routine` planned from today on (log pages in state Ingepland), soonest first and at
+ * most `max`: the list in a routine's Planning card, each with Uit de kalender.
+ */
+export function plannedAhead(routine, logs, now = new Date(), max = 5) {
+  const id = String(routine.id).replace(/-/g, '');
+  const today = ymd(now);
+  return logs
+    .filter((l) => l.routine === id && l.state === 'planned' && l.day >= today)
+    .sort((a, b) => a.day.localeCompare(b.day) || (a.time || '').localeCompare(b.time || ''))
+    .slice(0, max)
+    .map((l) => ({ id: `rt:${l.id}`, day: l.day, routine, time: l.time || null, state: 'planned', log: l }));
+}
+
 /** "Blijven herinneren": again every KEEP_EVERY_MIN minutes, up to KEEP_FOR_MIN after the moment. */
 export const KEEP_EVERY_MIN = 10;
 export const KEEP_FOR_MIN = 60;

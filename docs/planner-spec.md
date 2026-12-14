@@ -725,21 +725,30 @@ running entries as stopped (Toggl stops them itself).
   Planning list); a symbol beside the name says done (check), skipped (cross) or missed (!), so
   the state never rests on colour alone; done and skipped ones fade. A planned page on a past day
   is missed. Planning: the panel next to the calendar (PC/web; the bottom sheet on the phone) has
-  two tabs, **Taken** and **Routines**, once Routines is set up; a routine dragged from there onto
-  the grid is planned at that time (a new log page Ingepland), onto a day (the all-day row, a
-  month day, a Planning day) for that day without a time. A moment in the calendar drags to
-  another time or day, and back onto the Routines tab to leave the calendar. A click (Enter,
-  right-click, Shift+F10) opens its menu: **Gedaan**, **Overslaan** (not for a per-day count
-  routine), **Inplannen…** (a panel with day, Hele dag and time, so nothing needs dragging),
-  **Uit de kalender** (only a page still Ingepland; it is archived) and **Routine openen**. A
-  row on the Routines tab has Inplannen… and Routine openen. Each change shows a toast with
+  a segmented button **Taken | Routines** once Routines is set up (Wim, 2026-12-14: no tabs). The
+  Routines side lists every active routine as a card like a task's (drag handle, icon, name, how
+  often); a routine dragged from there onto the grid is planned at that time (a new log page
+  Ingepland), onto a day (the all-day row, a month day, a Planning day) for that day without a
+  time. A moment in the calendar drags to another time or day, and back onto the Routines side to
+  leave the calendar. **Routines work as tasks** (Wim, 2026-12-14): a click or tap on a routine,
+  anywhere (calendar moment, side list, Routines tab, widget, watch), opens its details, never a
+  menu or a planning sheet; there is no right-click menu, as on a task. A routine's details start
+  with a **Planning** card, as a task's: opened from a calendar moment it shows that moment's day,
+  time and state with **Gedaan**, **Overslaan** (not for a per-day count routine) and **Uit de
+  kalender** (only a page still Ingepland), and its day and time to move it; opened elsewhere it
+  lists the moments planned from today (each with Uit de kalender) and a day and time to plan a
+  new one. The day and time are saved with Opslaan. Every task card and routine card next to the
+  calendar has a **calendar button** (Inplannen): it opens the details at the Planning card (the
+  phone opens its day and time picker at once). Empty, loading and failed states of the Routines
+  side use the app's empty state (icon, text, button). Each change shows a toast with
   Ongedaan maken. A per-day count routine ticked in the calendar adds one to its day and its
   planned page goes. Planned moments live only in the Notion log, never in Google Calendar.
   **Reminders** (Wim, 2026-12-13/14): a routine with Herinneren reminds at each of its times
   that is still open or planned (and at a moment planned at another time or day), with Blijven
   herinneren again every 10 minutes for up to an hour, until it is done or skipped. On the phone
   the notification (in the tasks group) has **Gedaan**, **Later** (15 minutes, like every snooze)
-  and **Overslaan**, without a question first; a tap opens the Routines tab. The watch shows the
+  and **Overslaan**, without a question first; a tap opens the routine, as a task's reminder opens
+  the task. The watch shows the
   same reminder from the phone's list (no buttons, like the watch's other reminders). Windows and
   the website show it as their usual notification ("Routine om 08:00"; no buttons, as for the
   other kinds there). A "X keer per …" routine (Wim, 2026-12-14) reminds once, only when it is behind: on the last day of its period (every day for "per dag", the week's last day by the first-day-of-week setting, the month's last day) at "Herinneren om" (default 20:00, kept as its only time in Tijden), saying "Nog 3 te gaan", with +1 and Later on the phone. Rules: `routineReminders` in
@@ -1492,7 +1501,9 @@ running entries as stopped (Toggl stops them itself).
      `Routines.widgetRows`.
   Planned routine moments (the ones the calendar shows) are also in Planning, Agenda en taken
   and Dag: a one-line row with the routine's icon and time like a task, neutral (no colour), and
-  a whole-day one with the all-day items; a tap opens the Routines tab (`Agenda.withRoutines`).
+  a whole-day one with the all-day items; a tap opens the routine with that moment, as a task row
+  opens its task (`Agenda.withRoutines`, `Routines.openTarget`). A row of the Routines widget opens
+  its routine too.
   Colours (Wim, 2026-12-03): on Android 12 and later the phone's Material You colours, from the
   wallpaper; before that the app's palette. Light or dark follows the app's theme setting
   (Systeem follows the phone and switches with it at once, the running timer's text too).

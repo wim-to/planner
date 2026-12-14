@@ -1,16 +1,23 @@
 // Routines in the calendar (docs/planner-spec.md, "Routines"): only planned moments show there, as a
-// one-row block (with a time) or a chip (the whole day). A click or right-click opens the menu
-// (Gedaan, Overslaan, Inplannen…, Uit de kalender, Routine openen); a block drags to another time or
-// day. The side panel's Routines tab lists the routines to drag on (or Inplannen… without dragging).
-import { useMemo, useRef, useState } from 'react';
-import { Checkmark16Regular, Dismiss16Regular, ErrorCircle16Regular } from '@fluentui/react-icons';
+// one-row block (with a time) or a chip (the whole day). As a task: a click opens the routine (with
+// the moment in its Planning card) and a drag moves it. The side panel's Routines tab lists the
+// routines as cards, to drag on or to plan with the calendar button.
+import { useMemo } from 'react';
+import {
+  Add20Regular,
+  ArrowRepeatAll24Regular,
+  CalendarAdd20Regular,
+  Checkmark16Regular,
+  Dismiss16Regular,
+  ErrorCircle16Regular,
+  ErrorCircle24Regular,
+  ReOrderDotsVertical16Regular,
+} from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
 import { startDrag, useDropTarget } from '../dnd.js';
 import { isKeyboardClick } from '../lib/uiHelpers.js';
-import { parseYMD, ymd } from '../lib/dates.js';
-import { BlockMenu } from './BlockMenu.jsx';
-import { RoutineIcon, Switch, useRepeatText } from './Routines.jsx';
-import { DateInput, Field, PanelActions, PanelForm, SidePanel, TimeInput, useBusy, useT } from './ui.jsx';
+import { RoutineIcon, useRepeatText } from './Routines.jsx';
+import { IconButton, useBusy, useT } from './ui.jsx';
 
 /** The neutral colour of a routine in the calendar: it belongs to no project or calendar. */
 export const ROUTINE_COLOR = 'var(--text-2)';
@@ -30,21 +37,9 @@ function StateMark({ state }) {
   );
 }
 
-/** The menu of a calendar moment `m` (lib/routines.js calendarMoments). */
-function useMomentMenu(m) {
-  const t = useT();
-  const s = useStore.getState;
-  const done = DONE.has(m.state);
-  const items = [];
-  if (!done) {
-    items.push({ id: 'done', label: t('routines.done'), run: () => s().tickMoment(m, 'done') });
-    if (!(m.routine.repeat === 'count' && m.routine.period === 'day'))
-      items.push({ id: 'skip', label: t('routines.skip'), run: () => s().tickMoment(m, 'skipped') });
-  }
-  items.push({ id: 'plan', label: t('routines.plan'), run: () => s().openPanel({ type: 'routinePlan', id: m.routine.id, moment: m }) });
-  if (m.log && m.log.state === 'planned') items.push({ id: 'unplan', label: t('routines.unplan'), run: () => s().unplanRoutine(m) });
-  items.push({ id: 'open', label: t('routines.openRoutine'), run: () => s().openPanel({ type: 'routine', id: m.routine.id }) });
-  return items;
+/** Opens the routine of moment `m` with that moment in its Planning card (as a task opens its panel). */
+function openMoment(m) {
+  useStore.getState().openPanel({ type: 'routine', id: m.routine.id, moment: m });
 }
 
 /** What a routine block says to a screen reader and on hover. */
@@ -52,38 +47,23 @@ function momentLabel(m, t) {
   return `${m.routine.name}, ${m.time || t('routines.planAllDay')}, ${t(`routines.state.${m.state}`)}`;
 }
 
-/** A routine moment in the time grid of the Week and Dag views. */
+/** A routine moment in the time grid of the Week and Dag views: a click opens the routine, a drag moves it. */
 export function RoutineBlock({ block, hourH, rowH }) {
   const t = useT();
   const m = block.moment;
-  const items = useMomentMenu(m);
-  const [menu, setMenu] = useState(null);
-  const ref = useRef(null);
-  const openRef = useRef(null);
   const width = 100 / block.cols;
-  const label = momentLabel(m, t);
-  const openMenu = (x, y) => setMenu({ x, y });
   const onPointerDown = (e) => {
+    e.stopPropagation();
     if (e.button !== 0 && e.pointerType === 'mouse') return;
     const rect = e.currentTarget.getBoundingClientRect();
-    const x = e.clientX;
-    const y = e.clientY;
     startDrag(
       e,
       { type: 'routine', routine: m.routine, moment: m, offset: ((e.clientY - rect.top) / hourH) * 60 },
-      { label: m.routine.name, onClick: () => openMenu(x, y), source: e.currentTarget },
+      { label: m.routine.name, onClick: () => openMoment(m), source: e.currentTarget },
     );
-  };
-  const onKey = (e) => {
-    if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) {
-      e.preventDefault();
-      const r = ref.current.getBoundingClientRect();
-      openMenu(r.left + 8, r.top + 8);
-    }
   };
   return (
     <div
-      ref={ref}
       className={`block routine-block ${DONE.has(m.state) ? 'past' : ''} ${m.state === 'missed' ? 'missed' : ''}`}
       style={{
         top: (block.start / 60) * hourH,
@@ -93,37 +73,8 @@ export function RoutineBlock({ block, hourH, rowH }) {
         '--c': ROUTINE_COLOR,
       }}
       onPointerDown={onPointerDown}
-      onContextMenu={(e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        openMenu(e.clientX, e.clientY);
-      }}
     >
-      {menu && (
-        <BlockMenu
-          at={menu}
-          items={items}
-          label={m.routine.name}
-          onClose={(back) => {
-            setMenu(null);
-            if (back) openRef.current?.focus();
-          }}
-        />
-      )}
-      <button
-        type="button"
-        ref={openRef}
-        className="block-open"
-        aria-label={label}
-        aria-haspopup="menu"
-        aria-keyshortcuts="Shift+F10"
-        onClick={(e) => {
-          if (!isKeyboardClick(e)) return;
-          const r = ref.current.getBoundingClientRect();
-          openMenu(r.left + 8, r.top + 8);
-        }}
-        onKeyDown={onKey}
-      >
+      <button type="button" className="block-open" aria-label={momentLabel(m, t)} onClick={(e) => isKeyboardClick(e) && openMoment(m)}>
         <span className="bt">
           <span className="rt-icon" aria-hidden="true">
             <RoutineIcon name={m.routine.icon} size={14} />
@@ -138,92 +89,84 @@ export function RoutineBlock({ block, hourH, rowH }) {
 
 /**
  * A routine moment as a chip: the all-day row, the month and the Planning list. `when` is shown after
- * the name in the Planning list.
+ * the name in the Planning list. A click opens the routine, a drag moves the moment.
  */
 export function RoutineChip({ block, className = 'chip-ev', when = null, drag = true }) {
   const t = useT();
   const m = block.moment;
-  const items = useMomentMenu(m);
-  const [menu, setMenu] = useState(null);
-  const ref = useRef(null);
-  const openMenu = (x, y) => setMenu({ x, y });
-  const openHere = () => {
-    const r = ref.current.getBoundingClientRect();
-    openMenu(r.left + 8, r.bottom);
-  };
   return (
-    <>
-      <button
-        type="button"
-        ref={ref}
-        className={`${className} routine-chip${DONE.has(m.state) ? ' past' : ''}`}
-        style={{ '--c': ROUTINE_COLOR }}
-        aria-label={momentLabel(m, t)}
-        aria-haspopup="menu"
-        onPointerDown={(e) => {
-          if (!drag) return;
-          const x = e.clientX;
-          const y = e.clientY;
-          startDrag(e, { type: 'routine', routine: m.routine, moment: m, offset: 0 }, { label: m.routine.name, onClick: () => openMenu(x, y), source: e.currentTarget });
-        }}
-        onClick={(e) => (!drag || isKeyboardClick(e)) && openHere()}
-        onContextMenu={(e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          openMenu(e.clientX, e.clientY);
-        }}
-        onKeyDown={(e) => {
-          if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) {
-            e.preventDefault();
-            openHere();
-          }
-        }}
-      >
-        <span className="rt-icon" aria-hidden="true">
-          <RoutineIcon name={m.routine.icon} size={14} />
-        </span>
-        <span className="ellipsis">{m.routine.name}</span>
-        <StateMark state={m.state} />
-        {when && <span className="sched-when">{when}</span>}
-      </button>
-      {menu && (
-        <BlockMenu
-          at={menu}
-          items={items}
-          label={m.routine.name}
-          onClose={(back) => {
-            setMenu(null);
-            if (back) ref.current?.focus();
-          }}
-        />
-      )}
-    </>
+    <button
+      type="button"
+      className={`${className} routine-chip${DONE.has(m.state) ? ' past' : ''}`}
+      style={{ '--c': ROUTINE_COLOR }}
+      aria-label={momentLabel(m, t)}
+      onPointerDown={(e) => {
+        if (!drag) return;
+        startDrag(e, { type: 'routine', routine: m.routine, moment: m, offset: 0 }, { label: m.routine.name, onClick: () => openMoment(m), source: e.currentTarget });
+      }}
+      onClick={(e) => (!drag || isKeyboardClick(e)) && openMoment(m)}
+    >
+      <span className="rt-icon" aria-hidden="true">
+        <RoutineIcon name={m.routine.icon} size={14} />
+      </span>
+      <span className="ellipsis">{m.routine.name}</span>
+      <StateMark state={m.state} />
+      {when && <span className="sched-when">{when}</span>}
+    </button>
   );
 }
 
 /**
- * The side panel's Routines tab: every routine that isn't paused, to drag onto the calendar, with
- * Inplannen… for the keyboard and a right-click. A planned moment dropped here leaves the calendar.
+ * The side panel's Routines tab: every routine that isn't paused, as cards like the tasks beside it.
+ * A click opens the routine, the calendar button opens it at its Planning card, a drag plans it. A
+ * planned moment dropped here leaves the calendar.
  */
 export function RoutinePlanList() {
   const t = useT();
   const list = useStore((s) => s.routines.list);
   const loaded = useStore((s) => s.routines.loaded);
+  const error = useStore((s) => s.routines.error);
+  const [busy, run] = useBusy();
   const repeatText = useRepeatText();
   const active = useMemo(() => list.filter((r) => !r.paused).sort((a, b) => a.name.localeCompare(b.name)), [list]);
   const drop = useDropTarget({
     accepts: (p) => p.type === 'routine' && !!p.moment && p.moment.log && p.moment.log.state === 'planned',
     onDrop: (_pt, p) => useStore.getState().unplanRoutine(p.moment),
   });
-  if (loaded && !active.length)
+  if (!active.length) {
+    if (error)
+      return (
+        <div className="empty">
+          <span className="empty-icon" aria-hidden="true">
+            <ErrorCircle24Regular />
+          </span>
+          <p>{t('routines.loadFailed', { error })}</p>
+          <button type="button" className="btn" disabled={busy} aria-busy={busy || undefined} onClick={() => run(() => useStore.getState().loadRoutines())}>
+            {t('common.retry')}
+          </button>
+        </div>
+      );
+    if (!loaded)
+      return (
+        <p className="empty" role="status">
+          {t('common.loading')}
+        </p>
+      );
     return (
-      <div className="routine-plan-empty">
-        <p className="muted">{t('routines.sideNone')}</p>
-        <button type="button" className="btn" onClick={() => useStore.getState().openPanel({ type: 'new', kind: 'routine' })}>
-          {t('routines.new')}
-        </button>
+      <div className="empty">
+        <span className="empty-icon" aria-hidden="true">
+          <ArrowRepeatAll24Regular />
+        </span>
+        <p>{t(list.length ? 'routines.sideAllPaused' : 'routines.none')}</p>
+        {!list.length && (
+          <button type="button" className="btn" onClick={() => useStore.getState().openPanel({ type: 'new', kind: 'routine' })}>
+            <Add20Regular />
+            {t('routines.new')}
+          </button>
+        )}
       </div>
     );
+  }
   return (
     <ul className="routine-plan-list" ref={drop} aria-label={t('main.routines')}>
       {active.map((r) => (
@@ -233,111 +176,30 @@ export function RoutinePlanList() {
   );
 }
 
+/** One routine in the side panel, as a task card: grip, name, how often, and Inplannen. */
 function RoutinePlanRow({ routine: r, sub }) {
   const t = useT();
-  const [menu, setMenu] = useState(null);
-  const ref = useRef(null);
-  const s = useStore.getState;
-  const items = [
-    { id: 'plan', label: t('routines.plan'), run: () => s().openPanel({ type: 'routinePlan', id: r.id }) },
-    { id: 'open', label: t('routines.openRoutine'), run: () => s().openPanel({ type: 'routine', id: r.id }) },
-  ];
-  const openHere = () => {
-    const b = ref.current.getBoundingClientRect();
-    setMenu({ x: b.left + 8, y: b.bottom });
-  };
+  const open = () => useStore.getState().openPanel({ type: 'routine', id: r.id });
+  const drag = (e) => startDrag(e, { type: 'routine', routine: r, moment: null, offset: 0 }, { label: r.name, onClick: open, source: e.currentTarget.closest('.card') });
   return (
-    <li className="routine-plan-row">
-      <button
-        type="button"
-        ref={ref}
-        className="routine-open"
-        aria-haspopup="menu"
-        onPointerDown={(e) => {
-          const x = e.clientX;
-          const y = e.clientY;
-          startDrag(e, { type: 'routine', routine: r, moment: null, offset: 0 }, { label: r.name, onClick: () => setMenu({ x, y }), source: e.currentTarget });
-        }}
-        onClick={(e) => isKeyboardClick(e) && openHere()}
-        onContextMenu={(e) => {
-          e.preventDefault();
-          setMenu({ x: e.clientX, y: e.clientY });
-        }}
-        onKeyDown={(e) => {
-          if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) {
-            e.preventDefault();
-            openHere();
-          }
-        }}
-      >
-        <span className="routine-icon">
-          <RoutineIcon name={r.icon} />
-        </span>
-        <span className="routine-text">
-          <span className="routine-name ellipsis">{r.name}</span>
-          <span className="muted ellipsis">{sub}</span>
-        </span>
+    <li className="card routine-card" style={{ '--c': ROUTINE_COLOR }}>
+      <span className="grip" aria-hidden="true" onPointerDown={drag}>
+        <ReOrderDotsVertical16Regular />
+      </span>
+      <span className="rt-icon routine-card-icon" aria-hidden="true">
+        <RoutineIcon name={r.icon} size={20} />
+      </span>
+      <button type="button" className="body" onPointerDown={drag} onClick={(e) => isKeyboardClick(e) && open()}>
+        <div className="ttl">{r.name}</div>
+        <div className="meta">
+          <span>{sub}</span>
+        </div>
       </button>
-      {menu && (
-        <BlockMenu
-          at={menu}
-          items={items}
-          label={r.name}
-          onClose={(back) => {
-            setMenu(null);
-            if (back) ref.current?.focus();
-          }}
-        />
-      )}
+      <div className="acts">
+        <IconButton label={t('plan.for', { title: r.name })} onClick={() => useStore.getState().openPanel({ type: 'routine', id: r.id, plan: true })}>
+          <CalendarAdd20Regular />
+        </IconButton>
+      </div>
     </li>
-  );
-}
-
-/**
- * Inplannen…: a day and a time (or the whole day) for routine `id`, without dragging. With `moment`
- * (a moment already in the calendar) it moves that one.
- */
-export function RoutinePlanPanel({ id, moment, onClose }) {
-  const t = useT();
-  const routine = useStore((s) => s.routines.list.find((x) => x.id === id));
-  const [day, setDay] = useState(moment ? moment.day : ymd(new Date()));
-  const [time, setTime] = useState(moment ? moment.time || '' : (routine && routine.times && routine.times[0]) || '09:00');
-  const [allDay, setAllDay] = useState(moment ? !moment.time : false);
-  const [busy, run] = useBusy();
-  if (!routine)
-    return (
-      <SidePanel title={t('main.routines')} onClose={onClose}>
-        <p className="muted">{t('routines.gone')}</p>
-      </SidePanel>
-    );
-  const ok = !!day && (allDay || !!time);
-  const submit = (e) => {
-    e.preventDefault();
-    if (!ok) return;
-    run(async () => {
-      const at = parseYMD(day);
-      const p = { routine, moment: moment || null };
-      if (await useStore.getState().dropRoutine(p, at, allDay ? null : time)) onClose();
-    });
-  };
-  return (
-    <SidePanel title={t('routines.planTitle', { name: routine.name })} onClose={onClose}>
-      <PanelForm id="routine-plan" onSubmit={submit}>
-        <Field label={t('routines.planDay')}>
-          <DateInput value={day} onChange={(v) => setDay(v || '')} />
-        </Field>
-        <Switch label={t('routines.planAllDay')} checked={allDay} onChange={setAllDay} />
-        {!allDay && (
-          <Field label={t('routines.time')}>
-            <TimeInput value={time} onChange={setTime} />
-          </Field>
-        )}
-        <PanelActions>
-          <button type="submit" form="routine-plan" className="btn primary" disabled={busy || !ok} aria-busy={busy || undefined}>
-            {t('common.save')}
-          </button>
-        </PanelActions>
-      </PanelForm>
-    </SidePanel>
   );
 }

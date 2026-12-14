@@ -391,7 +391,7 @@ private fun splitLabels(days: List<Pair<LocalDate, List<AgendaItem>>>, today: Lo
     return rest to labels
 }
 
-private fun targetOf(a: AgendaItem): String = a.event?.let { "event:${it.key}" } ?: a.task?.let { "task:${it.id}" } ?: a.routine?.let { "tab:routines" } ?: ""
+private fun targetOf(a: AgendaItem): String = a.event?.let { "event:${it.key}" } ?: a.task?.let { "task:${it.id}" } ?: a.routine?.let { Routines.openTarget(it.routine, it) } ?: ""
 
 /** [list] with the planned routine moments of [count] days ([Agenda.withRoutines]) when Routines is set up and loaded. */
 private fun withRoutines(list: List<Pair<LocalDate, List<AgendaItem>>>, routines: RoutinesState?, now: Long, count: Int = PLANNING_DAYS): List<Pair<LocalDate, List<AgendaItem>>> =
@@ -1526,7 +1526,7 @@ internal fun RoutinesContent(st: RoutinesState, ready: Boolean, now: java.time.L
                     val ids = WidgetData.ListIds()
                     val rowIds = rows.map { ids.id("routine:${it.routine.key}") }
                     LazyColumn {
-                        items(rows.size, itemId = { rowIds[it] }) { i -> RoutineWidgetRow(rows[i], open) }
+                        items(rows.size, itemId = { rowIds[it] }) { i -> RoutineWidgetRow(rows[i], Widgets.open(ctx, Routines.openTarget(rows[i].routine))) }
                     }
                 }
             }

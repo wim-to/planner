@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Contrast
+import androidx.compose.material.icons.outlined.EditCalendar
 import androidx.compose.material.icons.outlined.EventAvailable
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.FolderOpen
@@ -116,6 +117,10 @@ fun TasksPanel(
     canComplete: (Task) -> Boolean = { false },
     /** The statuses "Taak voltooien?" asks to choose from (a Notion database without "Status bij voltooien"). */
     completeChoices: (Task) -> List<String> = { emptyList() },
+    /** The calendar button next to the calendar: opens the task with its planning picker; null: none. */
+    onPlan: ((Task) -> Unit)? = null,
+    /** Whether Planner can change a task's planning (no calendar button where it can't). */
+    canPlan: (Task) -> Boolean = { true },
 ) {
     val res = LocalResources.current
     val zone = model.zone
@@ -148,7 +153,7 @@ fun TasksPanel(
                         stickyHeader(key = "p:${g.projectId}") {
                             GroupHeader(g.project?.name ?: noProject, g.tasks.size, late = false, color = containerColor, dot = hexColor(g.project?.color))
                         }
-                        itemsIndexed(g.tasks, key = { _, t -> "t:${t.id}" }) { i, t -> TaskRow(t, model, drag, onOpenTask, onPlay, draggable, tileColor, tileShape(i, g.tasks.size), onComplete.takeIf { canComplete(t) }, completeChoices) }
+                        itemsIndexed(g.tasks, key = { _, t -> "t:${t.id}" }) { i, t -> TaskRow(t, model, drag, onOpenTask, onPlay, draggable, tileColor, tileShape(i, g.tasks.size), onComplete.takeIf { canComplete(t) }, completeChoices, onPlan?.takeIf { canPlan(t) }) }
                     }
                 }
                 else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottomSpace)) {
@@ -157,7 +162,7 @@ fun TasksPanel(
                         stickyHeader(key = "h:$key") {
                             GroupHeader(Format.group(res, g.group), g.open.size, late = g.group == DeadlineGroup.Late, color = containerColor)
                         }
-                        itemsIndexed(g.open, key = { _, t -> "t:${t.id}" }) { i, t -> TaskRow(t, model, drag, onOpenTask, onPlay, draggable, tileColor, tileShape(i, g.open.size), onComplete.takeIf { canComplete(t) }, completeChoices) }
+                        itemsIndexed(g.open, key = { _, t -> "t:${t.id}" }) { i, t -> TaskRow(t, model, drag, onOpenTask, onPlay, draggable, tileColor, tileShape(i, g.open.size), onComplete.takeIf { canComplete(t) }, completeChoices, onPlan?.takeIf { canPlan(t) }) }
                     }
                 }
             }
@@ -281,6 +286,8 @@ fun TaskRow(
     /** The status circle ticks the task off, after "Taak voltooien?" (Wim, 2026-12-06). */
     onComplete: ((Task, String?) -> Unit)? = null,
     completeChoices: (Task) -> List<String> = { emptyList() },
+    /** The calendar button (Inplannen): opens the task with its planning picker, as a routine's row. */
+    onPlan: ((Task) -> Unit)? = null,
 ) {
     val project = model.settings.project(t.projectId)
     var askComplete by remember { mutableStateOf(false) }
@@ -292,7 +299,7 @@ fun TaskRow(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 1.dp).clip(shape).background(tileColor).heightIn(min = 64.dp)
             .clickable { onOpenTask(t) }
             .then(if (draggable) Modifier.dragSource(drag) { DragItem.TaskItem(t, model.state.membership.hostOf[t.id]) } else Modifier)
-            .padding(start = 4.dp, end = if (playable) 8.dp else 16.dp, top = 8.dp, bottom = 8.dp),
+            .padding(start = 4.dp, end = if (playable || onPlan != null) 8.dp else 16.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // Shows the row can be dragged (press and hold) onto the calendar.
@@ -331,6 +338,9 @@ fun TaskRow(
                     }
                 }
             }
+        }
+        if (onPlan != null) {
+            IconButton(onClick = { onPlan(t) }) { Icon(Icons.Outlined.EditCalendar, stringResource(R.string.plan_for, t.title)) }
         }
         if (playable) {
             // The same plain icon button as Start on a Tijd row (docs/ui-rules.md).

@@ -246,6 +246,22 @@ export function useLayer(close, active = true) {
     );
 }
 
+/**
+ * With `on`, the element of the returned ref (a panel's Planning card) scrolls into view once and its
+ * first field gets the focus: how the calendar button (Inplannen) opens a task or a routine.
+ */
+export function useFocusPlan(on) {
+    const ref = useRef(null);
+    useEffect(() => {
+        if (!on || !ref.current) return;
+        const el = ref.current;
+        el.scrollIntoView({ block: "start" });
+        const field = el.querySelector("input, select, button");
+        if (field) field.focus({ preventScroll: true });
+    }, [on]);
+    return ref;
+}
+
 /** Runs one action at a time: `[busy, run]`. A second click while the first is still pending does nothing. */
 export function useBusy() {
     const [busy, setBusy] = useState(false);
