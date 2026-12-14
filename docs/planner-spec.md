@@ -1459,13 +1459,11 @@ running entries as stopped (Toggl stops them itself).
      sheet, then that form (Wim, 2026-12-05; on every widget with a "+"); tap a day heading to open
      that day. An event shows its time with its place or "Videogesprek", and the tasks in a slot or
      meeting a line each under it; the event going on now sits in a tonal block marked "Nu" (no
-     countdown that goes stale). Narrower than 260dp it is one list that scrolls; from 260dp the
-     list runs on from the left column into the right one like newspaper columns, with only what
-     fits and no scrolling (Wim, 2026-12-05). A day that continues in the right column just
-     continues there, without its heading again, and no line separates the columns.
+     countdown that goes stale). One list that scrolls at every width (Wim, 2026-12-14: no two
+     columns).
   2. **Agenda en taken**: the same coming days and the open tasks that are overdue or due today,
-     with a count and the play button. Narrower than 260dp one list that scrolls, the tasks under
-     the days; from 260dp agenda left and tasks right, each showing what fits (Wim, 2026-12-05).
+     with a count and the play button: one list that scrolls, the tasks under the days, at every
+     width (Wim, 2026-12-14: no two columns).
   3. **Taken**: deadline-ordered list (Te laat, Vandaag, Morgen, …) like the Taken panel, with
      Taken's filters, a count per group (Te laat in the error colour) and in the title; each task
      shows its project and deadline. Play (round) starts a timer, or opens the app to switch when

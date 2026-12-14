@@ -2523,3 +2523,10 @@ filtering: the watch puts its choice on the Data Layer (`/planner/filter`) and t
 those calendars and projects out before it builds the snapshot, because the snapshot holds a fixed
 number of tasks and hidden ones would take their places. The same rules as a widget's choice
 (`WidgetScope`), except that the running timer always stays.
+
+## 2026-12-14: Widgets in one column
+
+Wim: "I'd like to remove two column from widgets". Planning no longer runs on into a second column
+from 260dp wide, and Agenda en taken no longer puts the agenda and the tasks side by side: both are
+one list that scrolls at every width, Agenda en taken with the due tasks under the days, as they
+already were when narrow. No setting, data, host or dependency changes.
