@@ -164,6 +164,12 @@ Windows app and website (one React UI, `windows/src/`) follow Fluent 2:
   What is typed is taken when it is complete, on Enter or on leaving the field; anything that is
   not a date or time falls back to the last value.
 - An empty screen shows an icon in a round surface above its one line and its one way out.
+- Routines (2026-12-14, UX review): list rows in one framed list per section (Vandaag, Per dag,
+  Deze week, Deze maand, Gepauzeerd), never a card per routine. A row: icon in a round surface,
+  name, today's moments as small labels (done green with a tick, missed red, skipped struck
+  through) or a progress bar with "1 van 3", and its action at the end (Gedaan, +1, Hervatten;
+  Overslaan as an icon button). The whole row except the action opens the routine's panel.
+  Weekdays of "Bepaalde dagen" are toggle buttons in a row; the icon is picked from a grid.
 - The desktop stays Fluent. What it shares with the phone is the structure (Settings as pages
   with the same summaries, switches for on and off, the same order of fields), not Material's
   shapes or colours.

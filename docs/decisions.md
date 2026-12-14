@@ -2488,3 +2488,13 @@ watch's capability alone, since that can't tell a watch that has the reminder fr
 came back; and relying on Android's notification bridging, which only delivers when connected.
 What the watch can't know while away (an event moved or added on another device) shows as it was
 last sent; the phone fixes it at the next connection.
+
+## 2026-12-14: Routines are stored in the person's own Notion
+Routines (medication, vitamins, plants, a backup) and their log live in two Notion databases the
+person chooses or lets Planner make (Instellingen › Routines), not on Planner's server (Wim,
+2026-12-14: no Cloudflare free-plan write limits over time, no lock-in). The synced settings only
+name the two databases (`routines`). One log page per moment done, skipped or planned; a
+"X keer per dag/week/maand" routine keeps one log page per day with a count (Wim approved).
+Missed moments are worked out, never stored. Property and option names are fixed Dutch names, so
+every app reads the same databases whatever its language. Rejected: Cloudflare KV documents (the
+first plan), and a Project field on a routine (Wim: skip for now).

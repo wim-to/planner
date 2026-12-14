@@ -51,6 +51,7 @@ import { noteBody, noteFields, noteGuests, noteProperties, notesOfProject, notes
 import { POLL_MS, pollTick } from '../lib/poll.js';
 import { normalizePeriod, normalizeTimeGroup, periodQuery, periodRange, togglFrom } from '../lib/timePeriod.js';
 import { dayOpenTarget, isDetail } from '../lib/dayOpen.js';
+import { routinesSlice } from './routinesSlice.js';
 
 let docs = { settings: null, planning: null };
 let api = null;
@@ -112,8 +113,8 @@ const freshAttendees = async (calId, id) => {
 const rawErrText = (e) => (e && e.message) || String(e);
 const SERVICE_NAMES = ['google', 'notion', 'clickup', 'toggl'];
 const DEVICE_KEY = 'planner.device';
-/** The tabs of the top bar: Kalender, Taken and Tijd. */
-export const MAIN_TABS = ['calendar', 'tasks', 'time'];
+/** The tabs of the top bar: Kalender, Taken, Routines and Tijd. */
+export const MAIN_TABS = ['calendar', 'tasks', 'routines', 'time'];
 // Planning: four weeks at first, four more each time it is scrolled to either end (endless in
 // practice: ten years at most, so a stuck observer can't load without end).
 const SCHEDULE_DAYS = 28;
@@ -427,6 +428,7 @@ export const useStore = create((set, get) => {
     lastOnline: null,
     pending: 0,
     toast,
+    ...routinesSlice(set, get, { N, toast, t, errText }),
 
     /** Every answer (or none) of a service: online state; back online sends the waiting writes and refreshes. */
     netResult(ok) {
@@ -677,7 +679,7 @@ export const useStore = create((set, get) => {
       if (!get().accounts.google.connected) return;
       await get().flushOutbox();
       await Promise.all([docs.settings.pull(), docs.planning.pull()]);
-      await Promise.all([get().loadTime({ fresh }), get().loadRecent(), get().loadEvents({ quiet: true, fresh })]);
+      await Promise.all([get().loadTime({ fresh }), get().loadRecent(), get().loadEvents({ quiet: true, fresh }), get().loadRoutines()]);
       get().scheduleNotifications();
     },
     /** The refresh button: the sign-ins from the server again, then calendars, events, tasks, time entries and Recent. */
@@ -685,7 +687,7 @@ export const useStore = create((set, get) => {
       if (!get().accounts.google.connected) return;
       await get().syncAccounts();
       await get().loadCalendars();
-      await Promise.all([get().poll({ fresh: true }), get().loadTasks({ fresh: true }), get().loadToggl({ force: true })]);
+      await Promise.all([get().poll({ fresh: true }), get().loadTasks({ fresh: true }), get().loadToggl({ force: true }), get().loadRoutines()]);
     },
 
     async refreshAll({ quiet = false } = {}) {
@@ -694,7 +696,7 @@ export const useStore = create((set, get) => {
       if (quiet) await Promise.all([docs.settings.pull(), docs.planning.pull(), get().syncAccounts()]);
       // The calendar list too: a colour or name changed in Google shows without a restart.
       await get().loadCalendars();
-      await Promise.all([get().loadEvents({ quiet, fresh: true }), get().loadTasks(), get().loadTime({ fresh: true }), get().loadRecent()]);
+      await Promise.all([get().loadEvents({ quiet, fresh: true }), get().loadTasks(), get().loadTime({ fresh: true }), get().loadRecent(), get().loadRoutines()]);
       await get().reconcileMeetings();
       get().scheduleNotifications();
     },
@@ -841,6 +843,7 @@ export const useStore = create((set, get) => {
         activeTimerId: null,
         panel: null,
         undoEntry: null,
+        routines: { list: [], logs: [], loading: false, error: null, loaded: false },
       });
     },
     sourceOf(sid) {
@@ -2584,6 +2587,7 @@ export const useStore = create((set, get) => {
       if (!MAIN_TABS.includes(main)) return;
       get().setDevice({ main });
       if (main === 'time') get().loadTimeBoard();
+      if (main === 'routines' && !get().routines.loading) get().loadRoutines();
     },
     /** ▶ on an entry: a new timer with the same project, description, task, opdracht and extra values. */
     restartEntry(entry) {

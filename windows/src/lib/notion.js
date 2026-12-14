@@ -200,6 +200,16 @@ export function createNotion(request, { now = Date.now, cache = viewCache } = {}
       const data = await n({ method: 'POST', path: 'search', body: { query, filter: { property: 'object', value: 'database' }, page_size: 50 } });
       return (data.results || []).map((db) => ({ id: db.id, title: plain(db.title) || 'Untitled' }));
     },
+    /** Pages the connection can reach, to hold new databases ("Databases aanmaken in Notion"). */
+    async searchPages(query = '') {
+      const data = await n({ method: 'POST', path: 'search', body: { query, filter: { property: 'object', value: 'page' }, page_size: 50 } });
+      return (data.results || []).filter((pg) => !pg.archived && pg.parent?.type !== 'database_id').map((pg) => ({ id: pg.id, title: pageTitle(pg) || 'Untitled' }));
+    },
+    /** A new database under the page [parentId]: {id, title}. */
+    async createDatabase(parentId, title, properties) {
+      const db = await n({ method: 'POST', path: 'databases', body: { parent: { type: 'page_id', page_id: parentId }, title: [{ type: 'text', text: { content: title } }], properties } });
+      return { id: db.id, title: plain(db.title) || title };
+    },
     /** The schema, its properties in the order of the database's first view (as in Notion) when Notion gives it. */
     async schema(dbId) {
       const schema = parseSchema(await n({ path: `databases/${dbId}` }));
