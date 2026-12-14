@@ -881,6 +881,8 @@ export default {
   'routines.thisWeek': 'Deze week',
   'routines.thisMonth': 'Deze maand',
   'routines.paused': 'Gepauzeerd',
+  'routines.edit': 'Bewerken',
+  'routines.editTitle': 'Routine bewerken',
   'routines.category': 'Categorie',
   'routines.noCategory': 'Geen categorie',
   'routines.newCategory': 'Nieuwe categorie',

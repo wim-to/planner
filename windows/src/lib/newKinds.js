@@ -10,11 +10,11 @@ export const NEW_KINDS = ['event', 'slot', 'task', 'timer', 'routine'];
 
 /**
  * The kinds "+" offers: Timer only when time tracking is set up (Notion connected, a project with time).
- * For a whole day (a click on the all-day row) only Afspraak and Taak: a time slot and a timer need times.
- * Routine only from "+" itself (not from a time picked in the calendar): [routine] is true then.
+ * For a whole day (a click on the all-day row) only Afspraak, Taak and Routine: a time slot and a timer
+ * need times. Routine also at a time picked in the calendar: the new routine is planned there (Wim, 2026-12-14).
  */
-export function offeredKinds({ canTrack, allDay = false, routine = false }) {
-  return NEW_KINDS.filter((k) => (k !== 'timer' || canTrack) && (k !== 'routine' || routine) && (!allDay || k === 'event' || k === 'task'));
+export function offeredKinds({ canTrack, allDay = false }) {
+  return NEW_KINDS.filter((k) => (k !== 'timer' || canTrack) && (!allDay || k === 'event' || k === 'task' || k === 'routine'));
 }
 
 /** Google's busy/free for a new event: a whole day starts free ("transparent"), as in Google Calendar (Wim, 2026-12-09). */

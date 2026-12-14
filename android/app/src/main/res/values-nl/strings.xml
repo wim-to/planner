@@ -1044,4 +1044,5 @@
     <string name="filter_group_period">Per periode</string>
     <string name="filter_group_category">Per categorie</string>
     <string name="routine_no_categories">Nog geen categorieën</string>
+    <string name="routine_edit_title">Routine bewerken</string>
 </resources>

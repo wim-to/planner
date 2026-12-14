@@ -2642,8 +2642,8 @@ function NewPanel({
     const canTrack = useStore((s) =>
         canTrackTime(s.settings.projects, s.accounts),
     );
-    // Routine only from "+" itself: a time picked in the calendar is for something to plan.
-    const kinds = offeredKinds({ canTrack, allDay, routine: !start && !day });
+    // Routine too: at a time picked in the calendar the new routine is planned there.
+    const kinds = offeredKinds({ canTrack, allDay });
     const [kind, setKind] = useState(() => initialKind(asked, kinds));
     // The title (or a timer's description) is typed once: it stays when another kind is chosen.
     const [text, setText] = useState(
@@ -2717,6 +2717,8 @@ function NewPanel({
                 <NewRoutineForm
                     title={text}
                     onTitle={setText}
+                    start={start}
+                    allDay={allDay}
                     dirtyRef={formDirty}
                     onDone={onClose}
                 />

@@ -13,6 +13,7 @@ import {
   CheckmarkCircle20Filled,
   Delete16Regular,
   Delete20Regular,
+  Edit16Regular,
   Dismiss16Regular,
   ErrorCircle16Regular,
   Heart16Filled,
@@ -505,8 +506,11 @@ export function Switch({ label, hint, checked, onChange, disabled }) {
 
 const valid = (r, name) => name.trim() && (r.repeat !== 'days' || r.days.length);
 
-/** "+" on Routine: a new routine (needs the Notion databases first). */
-export function NewRoutineForm({ title, onTitle, onDone, dirtyRef }) {
+/**
+ * "+" on Routine: a new routine (needs the Notion databases first). Made at a time picked in the
+ * calendar ([start], [allDay]: the whole day), it is planned there once made.
+ */
+export function NewRoutineForm({ title, onTitle, onDone, dirtyRef, start = null, allDay = false }) {
   const t = useT();
   const ready = useStore((s) => s.routinesReady());
   const [r, setR] = useState(() => normalizeRoutine({ times: ['08:00'] }));
@@ -523,6 +527,10 @@ export function NewRoutineForm({ title, onTitle, onDone, dirtyRef }) {
       const saved = await useStore.getState().saveRoutine({ ...r, name: title });
       if (saved) {
         useStore.getState().toast(t('routines.created', { name: saved.name }));
+        if (start) {
+          const at = new Date(start);
+          await useStore.getState().planRoutine(saved, at, allDay ? null : `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`);
+        }
         onDone();
       }
     });
@@ -674,7 +682,7 @@ function planStart(routine, moment) {
 
 /**
  * A routine's own panel (a click on it anywhere opens it, as a task's): its Planning card, what
- * happened lately, its fields, and Pauzeren / Verwijderen. `moment`: opened from that moment in the
+ * happened lately and Pauzeren; Bewerken opens its fields on a page of their own, with Verwijderen. `moment`: opened from that moment in the
  * calendar; `plan`: opened with the calendar button, the Planning card in view.
  */
 export function RoutinePanel({ id, moment = null, plan: focusPlan = false, onClose }) {
@@ -682,15 +690,16 @@ export function RoutinePanel({ id, moment = null, plan: focusPlan = false, onClo
   const routine = useStore((s) => s.routines.list.find((x) => x.id === id));
   const [r, setR] = useState(routine || null);
   const [name, setName] = useState(routine ? routine.name : '');
+  // The fields are on a page of their own, behind Bewerken (Wim, 2026-12-14).
+  const [editing, setEditing] = useState(false);
   const [start] = useState(() => planStart(routine, moment));
   const [plan, setPlan] = useState(start);
   const [busy, run] = useBusy();
   const planRef = useFocusPlan(focusPlan);
-  const fieldsDirty = !!routine && (name !== routine.name || JSON.stringify(normalizeRoutine({ ...r, name })) !== JSON.stringify(routine));
+  const fieldsDirty = editing && !!routine && (name !== routine.name || JSON.stringify(normalizeRoutine({ ...r, name })) !== JSON.stringify(routine));
   const planDirty = !!plan.day && (plan.day !== start.day || plan.allDay !== start.allDay || (!plan.allDay && plan.time !== start.time));
   const planOk = !plan.day || plan.allDay || !!plan.time;
-  const dirty = fieldsDirty || planDirty;
-  useLeaveGuard(() => dirty);
+  useLeaveGuard(() => fieldsDirty || planDirty);
   if (!routine || !r) {
     return (
       <SidePanel title={t('main.routines')} onClose={onClose}>
@@ -702,20 +711,27 @@ export function RoutinePanel({ id, moment = null, plan: focusPlan = false, onClo
     useStore.getState().clearLeaveGuard();
     onClose();
   };
-  const submit = (e) => {
+  const edit = () => {
+    setR(routine);
+    setName(routine.name);
+    setEditing(true);
+  };
+  const back = () => (fieldsDirty ? useStore.getState().leavePanel(() => setEditing(false)) : setEditing(false));
+  const savePlan = (e) => {
     e.preventDefault();
-    if (!valid(r, name) || !planOk) return;
+    if (!planDirty || !planOk) return;
     run(async () => {
-      if (fieldsDirty) {
-        const saved = await useStore.getState().saveRoutine({ ...r, name });
-        if (!saved) return;
-        if (!planDirty) useStore.getState().toast(t('routines.saved'));
-      }
-      if (planDirty) {
-        const now = useStore.getState().routines.list.find((x) => x.id === id) || routine;
-        if (!(await useStore.getState().dropRoutine({ routine: now, moment }, parseYMD(plan.day), plan.allDay ? null : plan.time))) return;
-      }
-      done();
+      if (await useStore.getState().dropRoutine({ routine, moment }, parseYMD(plan.day), plan.allDay ? null : plan.time)) done();
+    });
+  };
+  const saveFields = (e) => {
+    e.preventDefault();
+    if (!valid(r, name)) return;
+    run(async () => {
+      const saved = await useStore.getState().saveRoutine({ ...r, name });
+      if (!saved) return;
+      useStore.getState().toast(t('routines.saved'));
+      setEditing(false);
     });
   };
   const remove = async () => {
@@ -723,27 +739,47 @@ export function RoutinePanel({ id, moment = null, plan: focusPlan = false, onClo
     if (!ok) return;
     if (await useStore.getState().deleteRoutine(routine)) done();
   };
+  if (editing) {
+    return (
+      <SidePanel title={t('routines.editTitle')} onClose={onClose} onBack={back} backLabel={routine.name}>
+        <PanelForm id="routine-edit" onSubmit={saveFields}>
+          <RoutineFields value={r} onChange={setR} name={name} onName={setName} />
+          <PanelActions
+            danger={
+              <IconButton label={t('common.delete')} className="icon-btn danger" disabled={busy} onClick={remove}>
+                <Delete20Regular />
+              </IconButton>
+            }
+          >
+            <button type="submit" form="routine-edit" className="btn primary" disabled={busy || !fieldsDirty || !valid(r, name)} aria-busy={busy || undefined}>
+              {t('common.save')}
+            </button>
+            <button type="button" className="btn" disabled={busy} onClick={back}>
+              {t('common.cancel')}
+            </button>
+          </PanelActions>
+        </PanelForm>
+      </SidePanel>
+    );
+  }
   return (
     <SidePanel title={routine.name} onClose={onClose}>
-      {!routine.paused && (
-        <div ref={planRef}>
-          <RoutinePlanCard routine={routine} moment={moment} plan={plan} onPlan={setPlan} onDone={done} />
-        </div>
-      )}
-      <RoutineStats routine={routine} />
-      <PanelForm id="routine-edit" onSubmit={submit}>
-        <RoutineFields value={r} onChange={setR} name={name} onName={setName} />
-        <PanelActions
-          danger={
-            <IconButton label={t('common.delete')} className="icon-btn danger" disabled={busy} onClick={remove}>
-              <Delete20Regular />
-            </IconButton>
-          }
-        >
-          <button type="submit" form="routine-edit" className="btn primary" disabled={busy || !dirty || !valid(r, name) || !planOk} aria-busy={busy || undefined}>
+      <PanelForm id="routine-plan" onSubmit={savePlan}>
+        {!routine.paused && (
+          <div ref={planRef}>
+            <RoutinePlanCard routine={routine} moment={moment} plan={plan} onPlan={setPlan} onDone={done} />
+          </div>
+        )}
+        <RoutineStats routine={routine} />
+        <PanelActions>
+          <button type="submit" form="routine-plan" className="btn primary" disabled={busy || !planDirty || !planOk} aria-busy={busy || undefined}>
             {t('common.save')}
           </button>
-          <button type="button" className="btn" disabled={busy} onClick={() => run(async () => (await useStore.getState().setRoutinePaused(routine, !routine.paused)) && setR((x) => ({ ...x, paused: !routine.paused })))}>
+          <button type="button" className="btn" disabled={busy} onClick={edit}>
+            <Edit16Regular />
+            {t('routines.edit')}
+          </button>
+          <button type="button" className="btn" disabled={busy} onClick={() => run(() => useStore.getState().setRoutinePaused(routine, !routine.paused))}>
             {t(routine.paused ? 'routines.resume' : 'routines.pause')}
           </button>
         </PanelActions>

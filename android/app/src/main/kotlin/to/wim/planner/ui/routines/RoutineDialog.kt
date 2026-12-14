@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.automirrored.outlined.Label
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
@@ -80,9 +81,9 @@ import java.time.LocalDate
 internal fun routineValid(r: Routine): Boolean = r.name.isNotBlank() && (r.repeat != "days" || r.days.isNotEmpty())
 
 /**
- * A routine's form, new ([id] null) or existing: as the PC's RoutinePanel / NewRoutineForm. An
- * existing one shows what happened lately first, and has Pauzeren / Hervatten and Verwijderen
- * (which asks first: the whole history goes too).
+ * A routine, as the PC's RoutinePanel / NewRoutineForm. An existing one opens on its planning card
+ * and history, with Pauzeren / Hervatten; the pencil opens its fields on a page of their own, with
+ * Verwijderen (which asks first: the whole history goes too). A new one ([id] null) opens on its fields.
  */
 @Composable
 fun RoutineDialog(
@@ -94,6 +95,8 @@ fun RoutineDialog(
     moment: CalMoment? = null,
     /** Opened with the calendar button: the planning picker opens at once. */
     planFirst: Boolean = false,
+    /** A new routine made at a time picked in the calendar: "yyyy-MM-dd HH:mm" (or the day alone), planned there once made. */
+    newAt: String? = null,
 ) {
     val state by vm.routines.collectAsState()
     val stored = id?.let { k -> state.list.firstOrNull { it.id == k } }
@@ -108,58 +111,75 @@ fun RoutineDialog(
         androidx.compose.runtime.LaunchedEffect(Unit) { onDismiss() }
         return
     }
-    val fieldsDirty = Routines.normalize(r) != Routines.normalize(start)
+    val fieldsDirty = Routines.normalize(r) != Routines.normalize(stored ?: start)
     val planDirty = plan.day != null && plan != planStart
-    val dirty = fieldsDirty || planDirty
-    FullScreenDialog(
-        title = "",
-        confirm = stringResource(if (id == null) R.string.action_create else R.string.action_save),
-        confirmEnabled = routineValid(r) && !saving && (id == null || dirty),
-        dirty = dirty,
-        saving = saving,
-        onDismiss = onDismiss,
-        onConfirm = {
-            // The day and time of the planning card are saved with Opslaan, as a task's planning.
-            val planIt = { routine: Routine ->
-                plan.day?.let { d -> if (planDirty) vm.dropRoutine(routine, moment, d, plan.start?.let { toHhmm(it) }) }
-            }
-            if (!fieldsDirty && stored != null) {
-                planIt(stored)
-                onDismiss()
-            } else {
-                saving = true
-                vm.saveRoutine(r.copy(name = r.name.trim())) { saved ->
-                    saving = false
-                    if (saved != null) {
-                        planIt(saved)
-                        onDismiss()
-                    }
+    // An existing routine opens on its planning and history; its fields are on a page of their own
+    // behind the pencil (Wim, 2026-12-14). A new one opens on its fields.
+    var editing by rememberSaveable(id) { mutableStateOf(id == null) }
+    val save: () -> Unit = {
+        saving = true
+        vm.saveRoutine(r.copy(name = r.name.trim())) { saved ->
+            saving = false
+            if (saved != null) {
+                if (stored == null) {
+                    newAt?.let { at -> runCatching { LocalDate.parse(at.take(10)) }.getOrNull()?.let { d -> vm.dropRoutine(saved, null, d, at.drop(11).ifEmpty { null }) } }
+                    onDismiss()
+                } else {
+                    editing = false
                 }
             }
-        },
-        onDelete = if (stored != null) ({ askDelete = true }) else null,
-        deleteLabel = stringResource(R.string.action_delete),
-        secondary = stored?.let { s ->
-            PanelAction(stringResource(if (s.paused) R.string.routine_resume else R.string.routine_pause), enabled = !saving) {
-                vm.setRoutinePaused(s, !s.paused)
-                r = r.copy(paused = !s.paused)
+        }
+    }
+    if (stored != null) {
+        FullScreenDialog(
+            title = stored.name,
+            confirm = stringResource(R.string.action_save),
+            confirmEnabled = planDirty && !saving,
+            dirty = planDirty,
+            saving = saving,
+            onDismiss = onDismiss,
+            onConfirm = {
+                // The day and time of the planning card are saved with Opslaan, as a task's planning.
+                plan.day?.let { d -> vm.dropRoutine(stored, moment, d, plan.start?.let { toHhmm(it) }) }
+                onDismiss()
+            },
+            actions = {
+                IconButton(onClick = { r = stored; editing = true }) { Icon(Icons.Outlined.Edit, stringResource(R.string.action_edit)) }
+            },
+            secondary = PanelAction(stringResource(if (stored.paused) R.string.routine_resume else R.string.routine_pause), enabled = !saving) {
+                vm.setRoutinePaused(stored, !stored.paused)
+            },
+        ) {
+            Column {
+                if (!stored.paused) RoutinePlanCard(vm, stored, moment, plan, { plan = it }, planFirst, onDismiss)
+                RoutineStats(vm, settings, stored)
             }
-        },
-    ) {
-        Column {
-            PlainField(
-                r.name,
-                { r = r.copy(name = it) },
-                requiredLabel(stringResource(R.string.routine_name)),
-                Modifier.fillMaxWidth().padding(horizontal = 32.dp),
-                style = MaterialTheme.typography.headlineSmall,
-            )
-            CategoryRow(vm, r.category) { r = r.copy(category = it) }
-            if (stored != null && !stored.paused) {
-                RoutinePlanCard(vm, stored, moment, plan, { plan = it }, planFirst, onDismiss)
+        }
+    }
+    if (editing) {
+        FullScreenDialog(
+            title = if (stored == null) "" else stringResource(R.string.routine_edit_title),
+            confirm = stringResource(if (stored == null) R.string.action_create else R.string.action_save),
+            confirmEnabled = routineValid(r) && !saving && (stored == null || fieldsDirty),
+            dirty = fieldsDirty,
+            saving = saving,
+            back = stored != null,
+            onDismiss = { if (stored == null) onDismiss() else { r = stored; editing = false } },
+            onConfirm = save,
+            onDelete = if (stored != null) ({ askDelete = true }) else null,
+            deleteLabel = stringResource(R.string.action_delete),
+        ) {
+            Column {
+                PlainField(
+                    r.name,
+                    { r = r.copy(name = it) },
+                    requiredLabel(stringResource(R.string.routine_name)),
+                    Modifier.fillMaxWidth().padding(horizontal = 32.dp),
+                    style = MaterialTheme.typography.headlineSmall,
+                )
+                CategoryRow(vm, r.category) { r = r.copy(category = it) }
+                RoutineFields(r, usedIcons(vm, settings)) { r = it }
             }
-            if (stored != null) RoutineStats(vm, settings, stored)
-            RoutineFields(r, usedIcons(vm, settings)) { r = it }
         }
     }
     if (askDelete && stored != null) {

@@ -881,6 +881,8 @@ export default {
   'routines.thisWeek': 'This week',
   'routines.thisMonth': 'This month',
   'routines.paused': 'Paused',
+  'routines.edit': 'Edit',
+  'routines.editTitle': 'Edit routine',
   'routines.category': 'Category',
   'routines.noCategory': 'No category',
   'routines.newCategory': 'New category',

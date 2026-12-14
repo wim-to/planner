@@ -719,10 +719,16 @@ running entries as stopped (Toggl stops them itself).
   week starts on `weekStart`) and **Gepauzeerd** (Hervatten). Gedaan, +1 and Overslaan never ask:
   a toast with Ongedaan maken. A routine's panel shows the streak (due days, or periods, fully
   done in a row; today counts once done and never breaks it; skipped days neither break nor add),
-  the share done in the last 30 days (today left out), a 4-week grid and the last entries, then
-  its fields; Pauzeren keeps the history, Verwijderen asks first (red) and archives the routine
-  and every log page. "+" offers Routine as a fifth kind (only from "+" itself, not from a time
-  picked in the calendar); on the Routines tab "+" opens on it. Rules: Windows/web
+  the share done in the last 30 days (today left out), a 4-week grid and the last entries, with
+  Pauzeren / Hervatten (Pauzeren keeps the history). Its fields are not on that screen (Wim,
+  2026-12-14: "the main screen is only planning and history"): **Bewerken** (the pencil in the
+  phone's top bar, a button in the PC/web panel) opens them on a page of their own with Opslaan,
+  and Verwijderen there asks first (red) and archives the routine and every log page. Unlike a
+  task, whose panel is its form, a routine's panel is for planning it. A routine can be planned
+  any number of times: every drag onto the calendar and every Opslaan in the Planning card adds a
+  moment. "+" offers Routine as a fifth kind, also at a time picked in the calendar or on the
+  all-day row (Wim, 2026-12-14): the new routine is then planned there once made; on the Routines
+  tab "+" opens on it. The PC and website show it as a fifth tab in Nieuw. Rules: Windows/web
   `lib/routines.js`, Android `Routines.kt`, with the same cases tested in both.
   **Categories and filter** (Wim, 2026-12-14: "categories, and filters like tasks"): a routine
   has an optional **Categorie** (pick one in use, none, or type a new one; a Notion select column
