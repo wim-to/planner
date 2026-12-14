@@ -4,6 +4,7 @@ import {
   PROPS, LOG_PROPS, categorySections, filterRoutines, normalizeRoutinesFilter, routineCategories, routinesFilterOn, parseTimes, normalizeRoutine, routineFromPage, routineProps, logFromPage, logProps, missingProps,
   routinesDbProps, logDbProps, isDue, momentsOn, periodRange, momentStates, countProgress, dayEntry, dayState, streak,
   rate, grid, overview, nextMoment, zoneOffset, calendarMoments, routineReminders, countBehind, countLeft, COUNT_REMIND_AT, plannedAhead,
+  normalizeSupply, stockDelta, usesPerDay, daysLeft, supplyLow, restocked, formatStock, supplyProps, supplyDbProps, hasSupplyColumns, SUPPLY_REMIND_AT,
 } from './routines.js';
 
 process.env.TZ = 'Europe/Brussels';
@@ -274,4 +275,68 @@ test('grouped by category: categories by name, then without one, then paused', (
   const secs = categorySections(overview(list, [], now));
   assert.deepEqual(secs.map((s) => s.category), ['Medicatie', 'Planten', '', null]);
   assert.deepEqual(secs.map((s) => s.items.map((x) => x.kind)), [['today'], ['count'], ['today'], ['paused']]);
+});
+
+test('supply: decimals per tick-off, a pack, one warning (count left wins over days)', () => {
+  assert.equal(normalizeSupply(null), null);
+  assert.equal(normalizeSupply({ stock: '' }), null);
+  assert.deepEqual(normalizeSupply({ stock: '111', unit: ' pil(len) ', per: '1.5', pack: '28', warnLeft: '', warnDays: '7' }), { stock: 111, unit: 'pil(len)', per: 1.5, pack: 28, warnLeft: null, warnDays: 7 });
+  const s = normalizeSupply({ stock: 5, per: 0, pack: -1, warnLeft: 3, warnDays: 7 });
+  assert.equal(s.per, 1);
+  assert.equal(s.pack, null);
+  assert.equal(s.warnLeft, 3);
+  assert.equal(s.warnDays, null);
+});
+
+test('supply: a tick-off uses [per] for each count, undo or skip gives it back, past days never change it', () => {
+  const sert = normalizeRoutine({ id: 's', name: 'Sertraline', times: ['08:00'], supply: { stock: 111, per: 1.5 } });
+  const today = '2026-12-14';
+  const entry = { day: today, time: '08:00', state: 'done', count: 1 };
+  assert.equal(stockDelta(sert, null, entry, today), -1.5);
+  assert.equal(stockDelta(sert, entry, null, today), 1.5);
+  assert.equal(stockDelta(sert, entry, { ...entry, state: 'skipped' }, today), 1.5);
+  assert.equal(stockDelta(sert, null, { ...entry, state: 'skipped' }, today), 0);
+  assert.equal(stockDelta(sert, { ...entry, count: 2 }, { ...entry, count: 3 }, today), -1.5);
+  assert.equal(stockDelta(sert, null, { ...entry, day: '2026-12-13' }, today), 0);
+  assert.equal(stockDelta(pills, null, entry, today), 0);
+});
+
+test('supply: days left from the schedule, low at the warning or when gone, Aangevuld adds a pack', () => {
+  const r = (supply, extra = {}) => normalizeRoutine({ id: 'x', name: 'X', times: ['08:00', '20:00'], supply, ...extra });
+  assert.equal(usesPerDay(r(null)), 2);
+  assert.equal(usesPerDay(normalizeRoutine({ repeat: 'count', count: 3, period: 'week' })), 3 / 7);
+  assert.equal(daysLeft(r({ stock: 21, per: 1.5 })), 7);
+  assert.equal(daysLeft(r(null)), null);
+  assert.equal(supplyLow(r({ stock: 21, per: 1.5, warnDays: 7 })), true);
+  assert.equal(supplyLow(r({ stock: 30, per: 1.5, warnDays: 7 })), false);
+  assert.equal(supplyLow(r({ stock: 5, warnLeft: 5 })), true);
+  assert.equal(supplyLow(r({ stock: 6, warnLeft: 5 })), false);
+  assert.equal(supplyLow(r({ stock: 0 })), true);
+  assert.equal(supplyLow(r({ stock: 3 })), false);
+  assert.equal(restocked(r({ stock: 2.5, pack: 28 })), 30.5);
+  assert.equal(restocked(r({ stock: 2.5 })), null);
+  assert.equal(formatStock(1.5, 'en'), '1.5');
+  assert.equal(formatStock(6, 'nl'), '6');
+});
+
+test('supply: Notion columns in the database language, read back from a page', () => {
+  const db = supplyDbProps();
+  assert.ok(db.Voorraad && db.Eenheid);
+  const props = supplyProps({ stock: 111, unit: 'pil(len)', per: 1.5, pack: null });
+  assert.equal(props.Voorraad.number, 111);
+  const page = { id: 'p', properties: { ...routineProps(normalizeRoutine({ name: 'Sertraline', times: ['08:00'] })), ...props } };
+  assert.equal(hasSupplyColumns(page), true);
+  const back = routineFromPage(page);
+  assert.equal(back.supply.stock, 111);
+  assert.equal(back.supply.per, 1.5);
+});
+
+test('supply: a low supply reminds once a day, at the first time, even without Herinneren', () => {
+  const low = normalizeRoutine({ id: 'l', name: 'Low', times: ['08:00'], remind: false, supply: { stock: 2, warnLeft: 5 } });
+  const count = normalizeRoutine({ id: 'c', name: 'C', repeat: 'count', count: 2, period: 'day', remind: false, supply: { stock: 0 } });
+  const list = routineReminders([low, count, { ...low, id: 'p', paused: true }], [], at('14T07:00'), 24 * 3600000).filter((r) => r.supply);
+  assert.deepEqual(list.map((r) => [r.routine.id, r.day, r.time, r.id.endsWith(':s')]), [
+    ['l', '2026-12-14', '08:00', true],
+    ['c', '2026-12-14', SUPPLY_REMIND_AT, true],
+  ]);
 });

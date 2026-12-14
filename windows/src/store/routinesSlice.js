@@ -5,7 +5,7 @@ import { accountConnected } from '../lib/settings.js';
 import { resolveLang } from '../lib/language.js';
 import { detectVocab, vocabFor } from '../lib/routineNames.js';
 import { addDays, ymd } from '../lib/dates.js';
-import { LOG_DAYS, hasHcColumn, routineLogQuery, countProgress, dayEntry, logDbProps, logFromPage, logProps, logQuery, momentStates, nextMoment, normalizeRoutine, routineFromPage, routineProps, routinesDbProps, zoneOffset } from '../lib/routines.js';
+import { LOG_DAYS, SUPPLY_KEYS, hasHcColumn, restocked, stockDelta, supplyDbProps, routineLogQuery, countProgress, dayEntry, logDbProps, logFromPage, logProps, logQuery, momentStates, nextMoment, normalizeRoutine, routineFromPage, routineProps, routinesDbProps, zoneOffset } from '../lib/routines.js';
 
 const EMPTY = { list: [], logs: [], loading: false, error: null, loaded: false };
 const tempId = () => `tmp-${Math.random().toString(36).slice(2)}`;
@@ -36,6 +36,7 @@ export function routinesSlice(set, get, { N, toast, t, errText }) {
       const dbV = detectVocab('routines', db, fallback);
       vocab = { key, db: dbV, log: detectVocab('log', log, dbV) };
       catColumn = db.includes(dbV.props.category);
+      supplyColumns = SUPPLY_KEYS.every((k) => db.includes(dbV.props[k]));
     }
     return vocab;
   };
@@ -47,7 +48,41 @@ export function routinesSlice(set, get, { N, toast, t, errText }) {
     await n.addProps(c.db, { [v.db.props.category]: { select: { options: [] } } });
     catColumn = true;
   };
-  const columns = () => ({ hc: hcColumn.db, category: catColumn });
+  // Whether it has the supply columns (Voorraad), added together with the first supply.
+  let supplyColumns = false;
+  const ensureSupplyColumns = async (n, c) => {
+    const v = await names(n, c);
+    if (supplyColumns) return;
+    await n.addProps(c.db, supplyDbProps(v.db));
+    supplyColumns = true;
+  };
+  const columns = () => ({ hc: hcColumn.db, category: catColumn, supply: supplyColumns });
+  /** Sets [routine]'s stock to [stock] (shown at once, back on failure); true when it was written. */
+  const writeStock = async (routine, stock) => {
+    const c = conf();
+    const n = N(c.acct);
+    const now = get().routines.list.find((x) => x.id === routine.id);
+    if (!now || !now.supply) return false;
+    const old = now.supply.stock;
+    const put = (value) => setList((list) => list.map((x) => (x.id === routine.id && x.supply ? { ...x, supply: { ...x.supply, stock: value } } : x)));
+    put(stock);
+    get().scheduleNotifications?.();
+    try {
+      const v = (await names(n, c)).db;
+      await n.update(routine.id, { [v.props.stock]: { number: stock } });
+      return true;
+    } catch (e) {
+      put(old);
+      toast(t('toast.saveFailed', { error: errText(e) }), 'error');
+      return false;
+    }
+  };
+  /** A tick-off uses some of the supply, undoing or skipping it gives that back (lib/routines.js stockDelta). */
+  const spendStock = async (routine, before, after) => {
+    const now = get().routines.list.find((x) => x.id === routine.id) || routine;
+    const delta = stockDelta(now, before, after, ymd(new Date()));
+    if (delta) await writeStock(now, Math.round((now.supply.stock + delta) * 100) / 100);
+  };
   const ensureHcColumn = async (n, c) => {
     if (hcColumn.db) return;
     const v = await names(n, c);
@@ -67,13 +102,15 @@ export function routinesSlice(set, get, { N, toast, t, errText }) {
     try {
       const offset = zoneOffset(new Date(`${(after || before).day}T12:00:00`));
       const v = (await names(n, c)).log;
+      let saved = id;
       if (before && after) await n.update(id, logProps(routine, after, offset, v));
       else if (after) {
         const page = await n.create(c.log, logProps(routine, after, offset, v));
         swapLog(id, { ...after, id: page.id });
-        return page.id;
+        saved = page.id;
       } else await n.archive(id);
-      return id;
+      await spendStock(routine, before, after);
+      return saved;
     } catch (e) {
       if (before && after) swapLog(id, before);
       else if (after) swapLog(id, null);
@@ -123,6 +160,7 @@ export function routinesSlice(set, get, { N, toast, t, errText }) {
         const v = (await names(n, c)).db;
         if (r.hc) await ensureHcColumn(n, c);
         if (r.category) await ensureCatColumn(n, c);
+        if (r.supply) await ensureSupplyColumns(n, c);
         if (r.id) {
           const before = get().routines.list.find((x) => x.id === r.id);
           setList((list) => list.map((x) => (x.id === r.id ? r : x)));
@@ -142,6 +180,17 @@ export function routinesSlice(set, get, { N, toast, t, errText }) {
         toast(t('toast.saveFailed', { error: errText(e) }), 'error');
         return null;
       }
+    },
+
+    /** Aangevuld: one pack more in [routine]'s supply, with Ongedaan maken. */
+    async restockRoutine(routine0) {
+      const routine = get().routines.list.find((x) => x.id === routine0.id) || routine0;
+      const next = restocked(routine);
+      if (next == null) return false;
+      const old = routine.supply.stock;
+      if (!(await writeStock(routine, next))) return false;
+      get().pushUndo(t('routines.restockedToast', { name: routine.name }), () => writeStock(routine, old));
+      return true;
     },
 
     /** Pauses or resumes a routine (its history stays). */

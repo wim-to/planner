@@ -27,7 +27,7 @@ import { Select } from './Select.jsx';
 import { FormCard } from './FormParts.jsx';
 import { HealthFields, LogSource } from './HealthFields.jsx';
 import { IconPicker, SetIcon, useUsedIcons } from './IconPicker.jsx';
-import { COUNT_REMIND_AT, DAY_NAMES, PERIODS, REPEATS, categorySections, filterRoutines, grid, missingProps, normalizeRoutine, normalizeRoutinesFilter, overview, plannedAhead, rate, routineCategories, routinesFilterOn, streak } from '../lib/routines.js';
+import { COUNT_REMIND_AT, DAY_NAMES, PERIODS, REPEATS, categorySections, daysLeft, formatStock, restocked, supplyLow, filterRoutines, grid, missingProps, normalizeRoutine, normalizeRoutinesFilter, overview, plannedAhead, rate, routineCategories, routinesFilterOn, streak } from '../lib/routines.js';
 import { parseYMD, ymd } from '../lib/dates.js';
 import { vocabFor } from '../lib/routineNames.js';
 import { resolveLang } from '../lib/language.js';
@@ -103,6 +103,7 @@ function TodayRow({ item }) {
               <Moment key={i} m={m} />
             ))}
           </span>
+          <LowSupply routine={r} />
         </span>
       </button>
       {next ? (
@@ -122,6 +123,19 @@ function TodayRow({ item }) {
         </span>
       )}
     </div>
+  );
+}
+
+/** "Bijna op: nog 5 pil(len)" under a routine whose supply is low. */
+function LowSupply({ routine: r }) {
+  const t = useT();
+  const locale = useLocale();
+  if (!supplyLow(r)) return null;
+  return (
+    <span className="routine-low ellipsis">
+      <ErrorCircle16Regular aria-hidden="true" />
+      {t('routines.supplyLow', { n: `${formatStock(r.supply.stock, locale)} ${r.supply.unit}`.trim() })}
+    </span>
   );
 }
 
@@ -155,6 +169,7 @@ function CountRow({ item }) {
               {auto.label}
             </span>
           )}
+          <LowSupply routine={r} />
         </span>
       </button>
       <span className="routine-acts">
@@ -475,6 +490,7 @@ function RoutineFields({ value: r, onChange, name, onName }) {
         </FormCard>
       )}
       <HealthFields value={r} onChange={onChange} />
+      <SupplyFields value={r} onChange={onChange} />
       <FormCard title={t('routines.remindTitle')}>
         <Switch label={t('routines.remind')} checked={r.remind} onChange={(v) => set({ remind: v })} />
         {r.repeat !== 'count' && <Switch label={t('routines.keep')} hint={t('routines.keepHint')} checked={r.keep} disabled={!r.remind} onChange={(v) => set({ keep: v })} />}
@@ -491,6 +507,88 @@ function RoutineFields({ value: r, onChange, name, onName }) {
   );
 }
 
+const NO_SUPPLY = { stock: '', unit: '', per: 1, pack: '', warnLeft: '', warnDays: '' };
+
+/** Voorraad: how much is left, its unit, what one tick-off uses (decimals), a pack and when to warn. */
+function SupplyFields({ value: r, onChange }) {
+  const t = useT();
+  const s = r.supply;
+  const set = (patch) => onChange({ ...r, supply: { ...s, ...patch } });
+  const warn = s ? (s.warnLeft !== '' && s.warnLeft != null ? 'left' : s.warnDays !== '' && s.warnDays != null ? 'days' : 'none') : 'none';
+  const numInput = (key, label, props = {}) => (
+    <Field label={label}>
+      <input className="input" type="number" inputMode="decimal" min={0} step="any" value={s[key] ?? ''} onChange={(e) => set({ [key]: e.target.value })} style={{ width: 110 }} {...props} />
+    </Field>
+  );
+  return (
+    <FormCard title={t('routines.supply')}>
+      <Switch label={t('routines.supplyOn')} checked={!!s} onChange={(on) => onChange({ ...r, supply: on ? { ...NO_SUPPLY } : null })} />
+      {s && (
+        <>
+          <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+            {numInput('stock', t('routines.stock'), { required: true })}
+            <Field label={t('routines.unit')}>
+              <input className="input" value={s.unit || ''} placeholder={t('routines.unitHint')} maxLength={40} onChange={(e) => set({ unit: e.target.value })} style={{ width: 140 }} />
+            </Field>
+          </div>
+          <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+            {numInput('per', t('routines.perUse'), { min: 0.01 })}
+            {numInput('pack', t('routines.pack'))}
+          </div>
+          <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+            <Field label={t('routines.warn')}>
+              <Select
+                value={warn}
+                onChange={(v) => set({ warnLeft: v === 'left' ? s.warnLeft || 10 : '', warnDays: v === 'days' ? s.warnDays || 7 : '' })}
+                options={[
+                  ['none', t('routines.warnNone')],
+                  ['left', t('routines.warnLeft')],
+                  ['days', t('routines.warnDays')],
+                ]}
+              />
+            </Field>
+            {warn === 'left' && numInput('warnLeft', t('routines.warnLeftN'))}
+            {warn === 'days' && numInput('warnDays', t('routines.warnDaysN'), { step: 1 })}
+          </div>
+        </>
+      )}
+    </FormCard>
+  );
+}
+
+/** A routine's supply on its page: what is left, about how many days that lasts, and Aangevuld. */
+function SupplyCard({ routine: r }) {
+  const t = useT();
+  const locale = useLocale();
+  const [busy, run] = useBusy();
+  if (!r.supply) return null;
+  const left = `${formatStock(r.supply.stock, locale)} ${r.supply.unit}`.trim();
+  const days = daysLeft(r);
+  const low = supplyLow(r);
+  return (
+    <FormCard title={t('routines.supply')}>
+      <div className="row" style={{ gap: 8, alignItems: 'center' }}>
+        <span className="grow">
+          <strong>{left}</strong>
+          {days != null && <span className="muted small"> · {t('routines.daysLeft', { n: days })}</span>}
+          {low && (
+            <span className="routine-low">
+              <ErrorCircle16Regular aria-hidden="true" />
+              {t('routines.supplyLowShort')}
+            </span>
+          )}
+        </span>
+        {restocked(r) != null && (
+          <button type="button" className="btn small" disabled={busy} aria-busy={busy || undefined} onClick={() => run(() => useStore.getState().restockRoutine(r))}>
+            <Add16Regular />
+            {t('routines.restock', { n: formatStock(r.supply.pack, locale) })}
+          </button>
+        )}
+      </div>
+    </FormCard>
+  );
+}
+
 /** A switch row inside a form card. */
 export function Switch({ label, hint, checked, onChange, disabled }) {
   return (
@@ -504,7 +602,7 @@ export function Switch({ label, hint, checked, onChange, disabled }) {
   );
 }
 
-const valid = (r, name) => name.trim() && (r.repeat !== 'days' || r.days.length);
+const valid = (r, name) => name.trim() && (r.repeat !== 'days' || r.days.length) && (!r.supply || (r.supply.stock !== '' && Number.isFinite(Number(r.supply.stock))));
 
 /**
  * "+" on Routine: a new routine (needs the Notion databases first). Made at a time picked in the
@@ -770,6 +868,7 @@ export function RoutinePanel({ id, moment = null, plan: focusPlan = false, onClo
             <RoutinePlanCard routine={routine} moment={moment} plan={plan} onPlan={setPlan} onDone={done} />
           </div>
         )}
+        <SupplyCard routine={routine} />
         <RoutineStats routine={routine} />
         <PanelActions>
           <button type="submit" form="routine-plan" className="btn primary" disabled={busy || !planDirty || !planOk} aria-busy={busy || undefined}>
