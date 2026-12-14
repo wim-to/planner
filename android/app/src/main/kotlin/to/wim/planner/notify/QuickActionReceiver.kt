@@ -264,6 +264,8 @@ class QuickActionReceiver : BroadcastReceiver() {
             QuickAction.JOIN -> joinUrl?.let { view(ctx, it, "join:" + r.id) }
             QuickAction.DONE -> pending(ctx, ACTION_ROUTINE_DONE, r)
             QuickAction.SKIP -> pending(ctx, ACTION_ROUTINE_SKIP, r)
+            // +1 on a count routine: the same tick-off, which adds one to today's count.
+            QuickAction.ADD -> pending(ctx, ACTION_ROUTINE_DONE, r)
         }
 
         private fun view(ctx: Context, url: String, key: String): PendingIntent =
@@ -331,7 +333,7 @@ class QuickActionReceiver : BroadcastReceiver() {
                     }
                 }
                 r.kind == ReminderKind.LONG_RUNNING -> Notifications.Buttons(QuickActions.of(r.kind))
-                r.kind == ReminderKind.ROUTINE -> Notifications.Buttons(QuickActions.of(r.kind))
+                r.kind == ReminderKind.ROUTINE -> Notifications.Buttons(QuickActions.of(r.kind, count = Reminders.isCount(r)))
                 else -> Notifications.Buttons(emptyList())
             }
         }

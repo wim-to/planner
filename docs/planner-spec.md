@@ -742,7 +742,7 @@ running entries as stopped (Toggl stops them itself).
   and **Overslaan**, without a question first; a tap opens the Routines tab. The watch shows the
   same reminder from the phone's list (no buttons, like the watch's other reminders). Windows and
   the website show it as their usual notification ("Routine om 08:00"; no buttons, as for the
-  other kinds there). A "X keer per …" routine does not remind yet. Rules: `routineReminders` in
+  other kinds there). A "X keer per …" routine (Wim, 2026-12-14) reminds once, only when it is behind: on the last day of its period (every day for "per dag", the week's last day by the first-day-of-week setting, the month's last day) at "Herinneren om" (default 20:00, kept as its only time in Tijden), saying "Nog 3 te gaan", with +1 and Later on the phone. Rules: `routineReminders` in
   `lib/routines.js`, `Routines.reminders` in Android, tested alike.
 - **Plan by dragging** a task onto the calendar (creates the planning), into a slot (adds to it),
   onto any other timed event (links it to that event through the `planning` document, as a meeting;

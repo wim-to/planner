@@ -17,6 +17,7 @@ data class Reminder(
     val allDay: Boolean,
     /** "event:<cal|id>", "task:<id>", "time:<entry id>" or "tab:routines" (a routine: [id] names its moment). */
     val target: String,
+    /** A long-running timer's hours; for a count routine's reminder the number still to go. */
     val hours: Int = 0,
 )
 
@@ -133,14 +134,18 @@ object Reminders {
     /** Off for a calendar switched off under Settings › Notifications (spec section 3, `cal.<id>.notify`). */
     /**
      * [Routines.reminders] as reminders: the routine's name, "Routine om 20:00" and the buttons
-     * Gedaan, Snooze and Overslaan. The id holds the routine and its moment ([routineMoment]).
+     * Gedaan, Snooze and Overslaan. The id holds the routine and its moment ([routineMoment]). A
+     * count routine that is behind ([isCount]) says how many are left (in [Reminder.hours]) and has +1 and Snooze.
      */
     fun routines(list: List<Routines.Due>, zone: ZoneId): List<Reminder> = list.map { d ->
         val whenMs = Dates.at(java.time.LocalDate.parse(d.day), Routines.minutes(d.time), zone)
-        Reminder(d.id, d.at, ReminderKind.ROUTINE, d.routine.name, whenMs, false, "tab:routines")
+        Reminder(d.id, d.at, ReminderKind.ROUTINE, d.routine.name, whenMs, false, "tab:routines", if (d.count) d.left else 0)
     }
 
-    /** The routine key, day and time a routine reminder's [id] ("rt:<key>:<day>:<time>:<n>") is about. */
+    /** A count routine's "behind" reminder (its id ends in ":c"). */
+    fun isCount(r: Reminder): Boolean = r.kind == ReminderKind.ROUTINE && r.id.endsWith(":c")
+
+    /** The routine key, day and time a routine reminder's [id] ("rt:<key>:<day>:<time>:<n>", or ":c" for a count routine) is about. */
     fun routineMoment(id: String): Triple<String, String, String>? {
         val p = id.split(':')
         if (p.size != 6 || p[0] != "rt") return null

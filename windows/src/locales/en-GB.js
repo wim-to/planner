@@ -232,6 +232,7 @@ export default {
   'notifyMsg.planning': 'Planned at {time}',
   'notifyMsg.deadline': 'Due {time}',
   'notifyMsg.overdue': 'Planned for {date}',
+  'notifyMsg.routineCount': '{n} to go',
   'notifyMsg.routine': 'Routine at {time}',
 
   'task.noPlanningProp': 'This Notion database has no date property for planning.',
@@ -995,4 +996,6 @@ export default {
   'icons.group.work': 'Work & money',
   'icons.group.leisure': 'Leisure & travel',
   'icons.group.symbols': 'Symbols',
+  'routines.remindAt': 'Remind at',
+  'routines.remindAtHint': 'Only when you are behind, on the last day of the period.',
 };

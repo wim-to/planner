@@ -215,7 +215,7 @@ object Routines {
             mapOf(
                 Props.NAME to title(r.name),
                 Props.ICON to rt(r.icon),
-                Props.TIMES to rt(if (r.isCount) "" else r.times.joinToString(", ")),
+                Props.TIMES to rt(if (r.isCount) r.times.take(1).joinToString("") else r.times.joinToString(", ")),
                 Props.REPEAT to select(REPEAT_NAMES[r.repeat]),
                 Props.DAYS to jsonOf("multi_select" to (if (r.repeat == "days") r.days.map { mapOf("name" to DAY_NAMES[it - 1]) } else emptyList())),
                 Props.EVERY to jsonOf("number" to if (r.repeat == "every") r.every else null),
@@ -535,17 +535,35 @@ object Routines {
     const val KEEP_EVERY_MIN = 10
     const val KEEP_FOR_MIN = 60
 
-    /** A routine reminder: at [at] (ms) for the moment at [time] on [day]. */
-    data class Due(val id: String, val at: Long, val routine: Routine, val day: String, val time: String)
+    /** A routine reminder: at [at] (ms) for the moment at [time] on [day]; [count]: a count routine that is behind, [left] still to go. */
+    data class Due(val id: String, val at: Long, val routine: Routine, val day: String, val time: String, val count: Boolean = false, val left: Int = 0)
+
+    /** When a count routine reminds without a time of its own. */
+    const val COUNT_REMIND_AT = "20:00"
+
+    /** The time a count routine with a reminder reminds on [day] (the last day of its period) when it is still behind; else null. Windows: countBehind. */
+    fun countBehind(r: Routine, day: LocalDate, logs: List<RoutineLog>, weekStart: Int = 1): String? {
+        if (!r.isCount || !r.remind || r.paused) return null
+        val p = countProgress(r, day, logs, weekStart)
+        if (LocalDate.parse(p.to).minusDays(1) != day || p.done >= p.target) return null
+        return r.times.firstOrNull() ?: COUNT_REMIND_AT
+    }
+
+    /** How many a count routine still needs in the period that holds [day]. Windows: countLeft. */
+    fun countLeft(r: Routine, day: LocalDate, logs: List<RoutineLog>, weekStart: Int = 1): Int {
+        val p = countProgress(r, day, logs, weekStart)
+        return (p.target - p.done).coerceAtLeast(0)
+    }
 
     /**
      * The routine reminders due in [now, now + [horizonMs]), sorted by time: each moment with a
      * time that is still open or planned (its own times on due days, and a moment planned at
      * another time or day); with "Blijven herinneren" again every [KEEP_EVERY_MIN] minutes up to
-     * [KEEP_FOR_MIN] after it. Paused routines and routines without "Herinneren" never remind.
-     * Windows: lib/routines.js routineReminders.
+     * [KEEP_FOR_MIN] after it. Paused routines and routines without "Herinneren" never remind. A
+     * count routine reminds once (id ending ":c") on the last day of its period when it is behind
+     * ([countBehind]). Windows: lib/routines.js routineReminders.
      */
-    fun reminders(routines: List<Routine>, logs: List<RoutineLog>, now: LocalDateTime, zone: ZoneId, horizonMs: Long = 24 * 3600_000L): List<Due> {
+    fun reminders(routines: List<Routine>, logs: List<RoutineLog>, now: LocalDateTime, zone: ZoneId, horizonMs: Long = 24 * 3600_000L, weekStart: Int = 1): List<Due> {
         val start = now.atZone(zone).toInstant().toEpochMilli()
         val end = start + horizonMs
         val out = mutableListOf<Due>()
@@ -562,6 +580,10 @@ object Routines {
                     }
                 }
                 for (c in calendarMoments(listOf(r), logs, day, now)) if (c.time != null && c.time !in times) times[c.time] = c.state
+                countBehind(r, day, logs, weekStart)?.let { behind ->
+                    val at = day.atTime(minutes(behind) / 60, minutes(behind) % 60).atZone(zone).toInstant().toEpochMilli()
+                    if (at in start until end) out += Due("rt:${r.key}:$key:$behind:c", at, r, key, behind, count = true, left = countLeft(r, day, logs, weekStart))
+                }
                 for ((time, state) in times) {
                     if (state != "open" && state != "planned") continue
                     val base = day.atTime(minutes(time) / 60, minutes(time) % 60).atZone(zone).toInstant().toEpochMilli()

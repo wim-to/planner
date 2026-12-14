@@ -870,6 +870,8 @@
     <string name="routine_always_hint">Compare nel calendario al suo orario ogni volta, solo in Planner.</string>
     <string name="routine_remind_title">Promemoria</string>
     <string name="routine_remind">Ricordamelo</string>
+    <string name="routine_remind_at">Ricorda alle</string>
+    <string name="routine_remind_at_hint">Solo se sei indietro, l’ultimo giorno del periodo.</string>
     <string name="routine_keep">Continua a ricordare</string>
     <string name="routine_keep_hint">Di nuovo ogni 10 minuti, fino a un’ora.</string>
     <string name="routine_icon">Icona</string>
@@ -927,6 +929,7 @@
     <string name="routine_side_none">Ancora nessuna routine.</string>
     <string name="routine_side_tabs">Attività o routine</string>
     <string name="notify_routine_text">Routine alle %1$s</string>
+    <string name="notify_routine_count">Ancora %1$d</string>
     <string name="widget_routines_name">Routine</string>
     <string name="widget_routines_description">Le routine di oggi, da spuntare con un tocco</string>
     <string name="icons_search">Cerca icone</string>

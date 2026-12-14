@@ -121,7 +121,7 @@ export function routineProps(routine) {
   return {
     [PROPS.name]: { title: [{ type: 'text', text: { content: r.name } }] },
     [PROPS.icon]: rt(r.icon),
-    [PROPS.times]: rt(r.repeat === 'count' ? '' : r.times.join(', ')),
+    [PROPS.times]: rt(r.repeat === 'count' ? r.times.slice(0, 1).join('') : r.times.join(', ')),
     [PROPS.repeat]: { select: { name: REPEAT_NAMES[r.repeat] } },
     [PROPS.days]: { multi_select: r.repeat === 'days' ? r.days.map((d) => ({ name: DAY_NAMES[d - 1] })) : [] },
     [PROPS.every]: { number: r.repeat === 'every' ? r.every : null },
@@ -458,15 +458,33 @@ export function calendarMoments(routines, logs, day, now = new Date()) {
 export const KEEP_EVERY_MIN = 10;
 export const KEEP_FOR_MIN = 60;
 
+/** The time a count routine with a reminder reminds on [day] (the last day of its period) when it is still behind; else null. */
+export function countBehind(r, day, logs, weekStart = 1) {
+  if (r.repeat !== 'count' || !r.remind || r.paused) return null;
+  const p = countProgress(r, day, logs, weekStart);
+  if (ymd(addDays(parseYmd(p.to), -1)) !== ymd(day) || p.done >= p.target) return null;
+  return r.times[0] || COUNT_REMIND_AT;
+}
+
+/** How many a count routine still needs in the period that holds [day]. */
+export const countLeft = (r, day, logs, weekStart = 1) => {
+  const p = countProgress(r, day, logs, weekStart);
+  return Math.max(0, p.target - p.done);
+};
+
+/** When a count routine reminds without a time of its own. */
+export const COUNT_REMIND_AT = '20:00';
+
 /**
  * The routine reminders due in [now, now + horizonMs): [{id, at, routine, day, time}], sorted by
  * [at]. A reminder comes at each moment with a time that is still open or planned (its own times
  * on the days it is due, and a moment planned at another time or day); with [keep] again every
  * KEEP_EVERY_MIN minutes up to KEEP_FOR_MIN after it. Paused routines, routines without
  * "Herinneren" and moments without a time never remind; once a moment is done or skipped the
- * rebuilt list leaves it out. Android: Routines.reminders.
+ * rebuilt list leaves it out. A count routine reminds once (id ending :c, with [left]) on the
+ * last day of its period when it is behind (countBehind). Android: Routines.reminders.
  */
-export function routineReminders(routines, logs, now = new Date(), horizonMs = 24 * 3600000) {
+export function routineReminders(routines, logs, now = new Date(), horizonMs = 24 * 3600000, weekStart = 1) {
   const start = now.getTime();
   const end = start + horizonMs;
   const out = [];
@@ -483,6 +501,12 @@ export function routineReminders(routines, logs, now = new Date(), horizonMs = 2
       }
       for (const c of calendarMoments([r], logs, day, now)) if (c.time && !times.has(c.time)) times.set(c.time, c.state);
       const id = String(r.id).replace(/-/g, '');
+      // A count routine: once, on the period's last day at its time, only when it is behind then.
+      const behind = countBehind(r, day, logs, weekStart);
+      if (behind) {
+        const at = new Date(day.getFullYear(), day.getMonth(), day.getDate(), Number(behind.slice(0, 2)), Number(behind.slice(3, 5))).getTime();
+        if (at >= start && at < end) out.push({ id: `rt:${id}:${key}:${behind}:c`, at, routine: r, day: key, time: behind, count: true, left: countLeft(r, day, logs, weekStart) });
+      }
       for (const [time, state] of times) {
         if (state !== 'open' && state !== 'planned') continue;
         const base = new Date(day.getFullYear(), day.getMonth(), day.getDate(), Number(time.slice(0, 2)), Number(time.slice(3, 5))).getTime();

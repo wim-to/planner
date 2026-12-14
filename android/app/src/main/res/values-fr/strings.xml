@@ -870,6 +870,8 @@
     <string name="routine_always_hint">Apparaît à son heure dans votre calendrier à chaque fois, dans Planner uniquement.</string>
     <string name="routine_remind_title">Rappel</string>
     <string name="routine_remind">Me le rappeler</string>
+    <string name="routine_remind_at">Rappeler à</string>
+    <string name="routine_remind_at_hint">Uniquement si vous êtes en retard, le dernier jour de la période.</string>
     <string name="routine_keep">Rappeler encore</string>
     <string name="routine_keep_hint">À nouveau toutes les 10 minutes, pendant une heure au plus.</string>
     <string name="routine_icon">Icône</string>
@@ -927,6 +929,7 @@
     <string name="routine_side_none">Aucune routine pour l’instant.</string>
     <string name="routine_side_tabs">Tâches ou routines</string>
     <string name="notify_routine_text">Routine à %1$s</string>
+    <string name="notify_routine_count">Encore %1$d</string>
     <string name="widget_routines_name">Routines</string>
     <string name="widget_routines_description">Les routines du jour, à cocher d’un geste</string>
     <string name="icons_search">Rechercher une icône</string>

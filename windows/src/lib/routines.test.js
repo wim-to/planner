@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   PROPS, LOG_PROPS, parseTimes, normalizeRoutine, routineFromPage, routineProps, logFromPage, logProps, missingProps,
   routinesDbProps, logDbProps, isDue, momentsOn, periodRange, momentStates, countProgress, dayEntry, dayState, streak,
-  rate, grid, overview, nextMoment, zoneOffset, calendarMoments, routineReminders,
+  rate, grid, overview, nextMoment, zoneOffset, calendarMoments, routineReminders, countBehind, countLeft, COUNT_REMIND_AT,
 } from './routines.js';
 
 process.env.TZ = 'Europe/Brussels';
@@ -39,7 +39,8 @@ test('a routine survives the trip to Notion properties and back', () => {
   }
   assert.deepEqual(routineFromPage(page), { ...r, url: 'u' });
   const count = normalizeRoutine({ id: 'p2', name: 'Sport', repeat: 'count', count: 3, period: 'week', times: ['08:00'] });
-  assert.equal(routineProps(count)[PROPS.times].rich_text.length, 0);
+  // A count routine keeps only its reminder time.
+  assert.deepEqual(routineProps(count)[PROPS.times].rich_text.map((x) => x.text.content), ['08:00']);
   assert.deepEqual(routineProps(count)[PROPS.period], { select: { name: 'Week' } });
 });
 
@@ -187,6 +188,7 @@ test('reminders: open and planned moments with a time, again every 10 minutes wi
     'r3 2026-12-14 18:00 18:00',
     'r5 2026-12-14 20:00 20:00',
     'r1 2026-12-14 20:00 20:00',
+    'r2 2026-12-14 20:00 20:00',
     'r5 2026-12-14 20:00 20:10',
     'r5 2026-12-14 20:00 20:20',
     'r5 2026-12-14 20:00 20:30',
@@ -197,4 +199,26 @@ test('reminders: open and planned moments with a time, again every 10 minutes wi
   ]);
   // Done: its reminders are gone once the list is built again.
   assert.equal(routineReminders([keep], [done('r5', 14, '20:00')], now, 24 * 3600000).filter((r) => r.day === '2026-12-14').length, 0);
+});
+
+test('count routines: one reminder on the last day of the period, only when behind', () => {
+  // 2026-12-14 is a Monday; the week (from Monday) ends on Sunday 20 December.
+  assert.equal(COUNT_REMIND_AT, '20:00');
+  assert.equal(countBehind(water, day(14), [done('r2', 14, null, 2)]), '20:00');
+  assert.equal(countLeft(water, day(14), [done('r2', 14, null, 2)]), 6);
+  assert.equal(countBehind(water, day(14), [done('r2', 14, null, 8)]), null);
+  assert.equal(countBehind({ ...water, remind: false }, day(14), []), null);
+  assert.equal(countBehind({ ...water, paused: true }, day(14), []), null);
+  assert.equal(countBehind({ ...water, times: ['21:30'] }, day(14), []), '21:30');
+  assert.equal(countBehind(sport, day(14), []), null);
+  assert.equal(countBehind(sport, day(20), [done('r3', 15)]), '20:00');
+  assert.equal(countLeft(sport, day(20), [done('r3', 15)]), 2);
+  // Week starting on Sunday: Saturday is its last day.
+  assert.equal(countBehind(sport, day(19), [], 7), '20:00');
+  assert.equal(countBehind(sport, day(20), [], 7), null);
+  const month = normalizeRoutine({ id: 'r8', name: 'Bellen', repeat: 'count', count: 2, period: 'month' });
+  assert.equal(countBehind(month, day(30), []), null);
+  assert.equal(countBehind(month, day(31), []), '20:00');
+  const list = routineReminders([sport], [], at('20T09:00'), 24 * 3600000);
+  assert.deepEqual(list.map((r) => [r.id, r.count, r.left]), [['rt:r3:2026-12-20:20:00:c', true, 3]]);
 });

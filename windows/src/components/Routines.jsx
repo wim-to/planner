@@ -21,7 +21,7 @@ import { Field, IconButton, PanelActions, PanelForm, PlaceIcon, SidePanel, TimeI
 import { Select } from './Select.jsx';
 import { FormCard } from './FormParts.jsx';
 import { IconPicker, SetIcon, useUsedIcons } from './IconPicker.jsx';
-import { DAY_NAMES, PERIODS, REPEATS, grid, missingProps, normalizeRoutine, overview, rate, streak } from '../lib/routines.js';
+import { COUNT_REMIND_AT, DAY_NAMES, PERIODS, REPEATS, grid, missingProps, normalizeRoutine, overview, rate, streak } from '../lib/routines.js';
 import { parseYMD, ymd } from '../lib/dates.js';
 
 /** A routine's icon (the repeat arrows when it has none). */
@@ -334,6 +334,11 @@ function RoutineFields({ value: r, onChange, name, onName }) {
       <FormCard title={t('routines.remindTitle')}>
         <Switch label={t('routines.remind')} checked={r.remind} onChange={(v) => set({ remind: v })} />
         {r.repeat !== 'count' && <Switch label={t('routines.keep')} hint={t('routines.keepHint')} checked={r.keep} disabled={!r.remind} onChange={(v) => set({ keep: v })} />}
+        {r.repeat === 'count' && r.remind && (
+          <Field label={t('routines.remindAt')} hint={t('routines.remindAtHint')}>
+            <TimeInput value={times[0] || COUNT_REMIND_AT} onChange={(v) => set({ times: [v] })} />
+          </Field>
+        )}
       </FormCard>
       <FormCard title={t('routines.icon')}>
         <IconPicker value={r.icon} onChange={(icon) => set({ icon })} used={used} label={t('routines.icon')} clearable />

@@ -212,6 +212,16 @@ private fun RoutineFields(r: Routine, used: List<String>, onChange: (Routine) ->
         if (r.repeat != "count") {
             SwitchRow(stringResource(R.string.routine_keep), r.keep, { onChange(r.copy(keep = it)) }, subtitle = stringResource(R.string.routine_keep_hint), enabled = r.remind)
         }
+        if (r.repeat == "count" && r.remind) {
+            // One reminder, only when behind on the period's last day (Routines.countBehind).
+            FormRow(Icons.Outlined.Schedule) {
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.routine_remind_at), style = MaterialTheme.typography.bodyLarge)
+                    Text(stringResource(R.string.routine_remind_at_hint), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                TimeText(stringResource(R.string.routine_remind_at), toMinute(r.times.firstOrNull() ?: Routines.COUNT_REMIND_AT), { m -> onChange(r.copy(times = listOf(toHhmm(m)))) })
+            }
+        }
     }
     SectionTitle(stringResource(R.string.routine_icon))
     TileGroup {

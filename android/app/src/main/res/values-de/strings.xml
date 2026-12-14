@@ -849,6 +849,8 @@
     <string name="routine_always_hint">Steht jedes Mal zu seiner Zeit in deinem Kalender, nur in Planner.</string>
     <string name="routine_remind_title">Erinnerung</string>
     <string name="routine_remind">Erinnern</string>
+    <string name="routine_remind_at">Erinnern um</string>
+    <string name="routine_remind_at_hint">Nur wenn du im Rückstand bist, am letzten Tag des Zeitraums.</string>
     <string name="routine_keep">Weiter erinnern</string>
     <string name="routine_keep_hint">Alle 10 Minuten erneut, bis zu einer Stunde.</string>
     <string name="routine_icon">Symbol</string>
@@ -906,6 +908,7 @@
     <string name="routine_side_none">Noch keine Routinen.</string>
     <string name="routine_side_tabs">Aufgaben oder Routinen</string>
     <string name="notify_routine_text">Routine um %1$s</string>
+    <string name="notify_routine_count">Noch %1$d</string>
     <string name="widget_routines_name">Routinen</string>
     <string name="widget_routines_description">Die Routinen von heute, mit einem Tippen abhaken</string>
     <string name="icons_search">Symbole suchen</string>

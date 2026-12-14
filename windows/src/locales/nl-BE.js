@@ -232,6 +232,7 @@ export default {
   'notifyMsg.planning': 'Gepland om {time}',
   'notifyMsg.deadline': 'Deadline {time}',
   'notifyMsg.overdue': 'Gepland op {date}',
+  'notifyMsg.routineCount': 'Nog {n} te gaan',
   'notifyMsg.routine': 'Routine om {time}',
 
   'task.noPlanningProp': 'Deze Notion-database heeft geen datumveld voor de planning.',
@@ -995,4 +996,6 @@ export default {
   'icons.group.work': 'Werk & geld',
   'icons.group.leisure': 'Vrije tijd & reizen',
   'icons.group.symbols': 'Symbolen',
+  'routines.remindAt': 'Herinneren om',
+  'routines.remindAtHint': 'Alleen als je achterloopt, op de laatste dag van de periode.',
 };

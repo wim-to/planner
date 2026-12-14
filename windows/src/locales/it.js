@@ -232,6 +232,7 @@ export default {
   'notifyMsg.planning': 'Pianificato alle {time}',
   'notifyMsg.deadline': 'Scadenza {time}',
   'notifyMsg.overdue': 'Pianificato per {date}',
+  'notifyMsg.routineCount': 'Ancora {n}',
   'notifyMsg.routine': 'Routine alle {time}',
 
   'task.noPlanningProp': 'Questo database Notion non ha una proprietà data per la pianificazione.',
@@ -995,4 +996,6 @@ export default {
   'icons.group.work': 'Lavoro e soldi',
   'icons.group.leisure': 'Tempo libero e viaggi',
   'icons.group.symbols': 'Simboli',
+  'routines.remindAt': 'Ricorda alle',
+  'routines.remindAtHint': 'Solo se sei indietro, l’ultimo giorno del periodo.',
 };

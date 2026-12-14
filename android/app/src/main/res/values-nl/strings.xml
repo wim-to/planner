@@ -849,6 +849,8 @@
     <string name="routine_always_hint">Staat elke keer op zijn tijd in je kalender, alleen in Planner.</string>
     <string name="routine_remind_title">Herinnering</string>
     <string name="routine_remind">Herinneren</string>
+    <string name="routine_remind_at">Herinneren om</string>
+    <string name="routine_remind_at_hint">Alleen als je achterloopt, op de laatste dag van de periode.</string>
     <string name="routine_keep">Blijven herinneren</string>
     <string name="routine_keep_hint">Elke 10 minuten opnieuw, tot een uur lang.</string>
     <string name="routine_icon">Icoon</string>
@@ -906,6 +908,7 @@
     <string name="routine_side_none">Nog geen routines.</string>
     <string name="routine_side_tabs">Taken of routines</string>
     <string name="notify_routine_text">Routine om %1$s</string>
+    <string name="notify_routine_count">Nog %1$d te gaan</string>
     <string name="widget_routines_name">Routines</string>
     <string name="widget_routines_description">Routines van vandaag, afvinken met één tik</string>
     <string name="icons_search">Zoek een icoon</string>

@@ -850,6 +850,9 @@
     <string name="routine_always_hint">Shows in your calendar at its time every time, in Planner only.</string>
     <string name="routine_remind_title">Reminder</string>
     <string name="routine_remind">Remind me</string>
+    <string name="routine_remind_at">Remind at</string>
+    <string name="routine_remind_at_hint">Only when you are behind, on the last day of the period.</string>
+    <string name="routine_plus_one" translatable="false">+1</string>
     <string name="routine_keep">Keep reminding</string>
     <string name="routine_keep_hint">Again every 10 minutes, for up to an hour.</string>
     <string name="routine_icon">Icon</string>
@@ -907,6 +910,7 @@
     <string name="routine_side_none">No routines yet.</string>
     <string name="routine_side_tabs">Tasks or routines</string>
     <string name="notify_routine_text">Routine at %1$s</string>
+    <string name="notify_routine_count">%1$d to go</string>
     <string name="widget_routines_name">Routines</string>
     <string name="widget_routines_description">Today\'s routines, ticked off in one tap</string>
     <string name="icons_search">Search icons</string>

@@ -2536,3 +2536,11 @@ date. Widgets now draw compact calendars' icons as bitmaps from the same Materia
 24 `ic_w_c_*` drawables are gone. The picker's "Recent" from the mockup became "In gebruik" (the
 icons already used), so nothing new is stored on a device and every device shows the same.
 
+
+## 2026-12-14: "X keer per …" routines remind only when behind
+
+Wim asked for reminders on count routines. They get one reminder per period, on its last day at a
+time you pick (default 20:00), and only when the target isn't met yet, so a routine that is on track
+stays quiet. The time is stored as the routine's only time in the Notion "Tijden" property, so no
+new property is needed. On the phone the notification has +1 and Later (no Overslaan: a count has
+no single moment to skip).
