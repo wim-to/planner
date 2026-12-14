@@ -82,7 +82,7 @@
         Dagen: { id: 'da', type: 'multi_select', multi_select: opts3(['Ma', 'Di', 'Wo', 'Do', 'Vr', 'Za', 'Zo']) },
         'Om de': { id: 'od', type: 'number', number: {} }, Vanaf: { id: 'va', type: 'date', date: {} }, Aantal: { id: 'aa', type: 'number', number: {} },
         Periode: { id: 'pe', type: 'select', select: opts3(['Dag', 'Week', 'Maand']) },
-        'Altijd inplannen': { id: 'al', type: 'checkbox', checkbox: {} }, Herinneren: { id: 'hr', type: 'checkbox', checkbox: {} }, 'Blijven herinneren': { id: 'bh', type: 'checkbox', checkbox: {} }, Gepauzeerd: { id: 'gp', type: 'checkbox', checkbox: {} },
+        'Altijd inplannen': { id: 'al', type: 'checkbox', checkbox: {} }, Herinneren: { id: 'hr', type: 'checkbox', checkbox: {} }, 'Blijven herinneren': { id: 'bh', type: 'checkbox', checkbox: {} }, Gepauzeerd: { id: 'gp', type: 'checkbox', checkbox: {} }, Categorie: { id: 'ca', type: 'select', select: { options: [{ id: 'Gezondheid', name: 'Gezondheid', color: 'default' }, { id: 'Huis', name: 'Huis', color: 'default' }] } },
       },
     };
   }
@@ -132,7 +132,7 @@
           { id: 'p3', name: 'Administratie met een heel lange projectnaam', color: '#7B1FA2', sources: [{ type: 'notion', db: DB3, title: 'Admin', planning: 'Planning', deadline: 'Deadline', manual: true }] },
         ],
         groupByProject: false,
-        routines: { acct: '0', db: RDB, log: LDB, dbTitle: 'Routines', logTitle: 'Routines-logboek' },
+        routines: { acct: '0', db: RDB, log: LDB, dbTitle: 'Routines', logTitle: 'Routines-logboek', colors: { Gezondheid: '#0B8043', Huis: '#F4511E' } },
       },
     };
     db.docs.planning = { updatedAt: Date.now(), data: { v: 1, cu: { 'cu:abc8': { ps: ymd(addDays(t, 1)) } } } };
@@ -189,6 +189,10 @@
       task(5, 'Belastingaangifte', DB3, { dl: ymd(addDays(t, 5)), status: 'Bezig', color: 'blue' }),
       task(9, 'Archief opruimen', DB3),
       task(10, 'Backup controleren', DB3, { ps: iso(addDays(t, 2), 15), pe: iso(addDays(t, 2), 16) }),
+      // Done ones, for the summary on top of Taken ("Overzicht bovenaan").
+      task(11, 'Offerte Vandenberghe versturen', DB1, { dl: ymd(t), status: 'Klaar', color: 'green' }),
+      task(12, 'Btw-aangifte', DB3, { dl: ymd(addDays(t, -9)), status: 'Klaar', color: 'green' }),
+      task(13, 'Kast opruimen', DB3, { status: 'Klaar', color: 'green' }),
     ];
     for (const p of pages) db.pages[p.id] = p;
     // Time entries (Android: entries + recent).
@@ -208,16 +212,17 @@
     ]) db.pages[e.id] = e;
     // ClickUp tasks.
     const cu = (n, name, due = null, status = 'to do', type = 'open', color = '#87909e') => ({ id: `abc${n}`, name, url: `https://app.clickup.com/t/abc${n}`, status: { status, color, type }, due_date: due ? String(at(due, 4).getTime()) : null, list: { id: 'l1', name: 'Sprint' }, assignees: [{ id: 1, username: 'Wim' }], tags: [], priority: null, date_updated: String(Date.now()) });
-    for (const c of [cu(6, 'Homepage ontwerp', addDays(t, 1)), cu(7, 'Contactformulier testen'), cu(8, 'SEO-check')]) db.cuTasks[c.id] = c;
+    const closed = { ...cu(14, 'Logo aanleveren', addDays(t, -1), 'complete', 'closed', '#6bc950'), date_done: String(at(t, 9).getTime()) };
+    for (const c of [cu(6, 'Homepage ontwerp', addDays(t, 1)), cu(7, 'Contactformulier testen'), cu(8, 'SEO-check'), closed]) db.cuTasks[c.id] = c;
     // Routines and the last days of their log.
     const routine = (n, name, icon, props) => {
       const id = `rt${n}`.padEnd(32, '0');
-      db.pages[id] = { object: 'page', id, url: `https://www.notion.so/${id}`, parent: { type: 'database_id', database_id: RDB }, created_time: new Date().toISOString(), last_edited_time: new Date().toISOString(), archived: false, properties: { Naam: v.title(name), Icoon: v.text(icon), Tijden: v.text(props.times || ''), Herhalen: v.select(props.repeat || 'Elke dag'), Dagen: { type: 'multi_select', multi_select: (props.days || []).map((d) => ({ id: d, name: d, color: 'default' })) }, 'Om de': { type: 'number', number: null }, Vanaf: v.date(null), Aantal: { type: 'number', number: props.count ?? null }, Periode: v.select(props.period || null), 'Altijd inplannen': v.check(false), Herinneren: v.check(true), 'Blijven herinneren': v.check(!!props.keep), Gepauzeerd: v.check(!!props.paused) } };
+      db.pages[id] = { object: 'page', id, url: `https://www.notion.so/${id}`, parent: { type: 'database_id', database_id: RDB }, created_time: new Date().toISOString(), last_edited_time: new Date().toISOString(), archived: false, properties: { Naam: v.title(name), Icoon: v.text(icon), Tijden: v.text(props.times || ''), Herhalen: v.select(props.repeat || 'Elke dag'), Dagen: { type: 'multi_select', multi_select: (props.days || []).map((d) => ({ id: d, name: d, color: 'default' })) }, 'Om de': { type: 'number', number: null }, Vanaf: v.date(null), Aantal: { type: 'number', number: props.count ?? null }, Periode: v.select(props.period || null), 'Altijd inplannen': v.check(false), Herinneren: v.check(true), 'Blijven herinneren': v.check(!!props.keep), Gepauzeerd: v.check(!!props.paused), Categorie: v.select(props.category || null) } };
       return id;
     };
-    const med = routine(1, 'Medicatie', 'pill', { times: '08:00, 20:00', keep: true });
-    const vit = routine(2, 'Vitamine D', 'drop', { times: '08:00' });
-    const plant = routine(3, 'Planten water geven', 'plant', { times: '18:00', repeat: 'Bepaalde dagen', days: ['Wo', 'Za'] });
+    const med = routine(1, 'Medicatie', 'pill', { times: '08:00, 20:00', keep: true, category: 'Gezondheid' });
+    const vit = routine(2, 'Vitamine D', 'drop', { times: '08:00', category: 'Gezondheid' });
+    const plant = routine(3, 'Planten water geven', 'plant', { times: '18:00', repeat: 'Bepaalde dagen', days: ['Wo', 'Za'], category: 'Huis' });
     const water = routine(4, 'Glas water', 'food', { repeat: 'X keer per periode', count: 6, period: 'Dag' });
     const sport = routine(5, 'Sporten', 'fitness', { repeat: 'X keer per periode', count: 3, period: 'Week' });
     routine(6, 'Back-up controleren', 'save', { times: '09:00', paused: true });

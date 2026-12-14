@@ -74,6 +74,7 @@ export function defaultSettings() {
     timeFormat: TIME_FORMATS[0],
     showNotionLink: true,
     showArchiveAction: true,
+    showStats: true,
   };
 }
 
@@ -216,6 +217,8 @@ export function normalizeSettings(input) {
   out.timeFormat = TIME_FORMATS.includes(x.timeFormat) ? x.timeFormat : d.timeFormat;
   out.showNotionLink = x.showNotionLink !== false;
   out.showArchiveAction = x.showArchiveAction !== false;
+  // The summary strip on top of Routines, Taken and Tijd (Weergave › Overzicht bovenaan, lib/stats.js).
+  out.showStats = x.showStats !== false;
   // The order of the Compact list (the day line's icons, lib/dayLabels.js): entry keys.
   if ('compactOrder' in x) out.compactOrder = Array.isArray(x.compactOrder) ? x.compactOrder.filter((k) => typeof k === 'string') : [];
   // The user's order of the calendars (Settings › Agenda's › Volgorde, lib/calendars.js): ids.
@@ -226,11 +229,16 @@ export function normalizeSettings(input) {
   return out;
 }
 
-/** Settings' `routines`: {acct, db, log, dbTitle, logTitle} with the ids as strings, or null when unset. */
+/**
+ * Settings' `routines`: {acct, db, log, dbTitle, logTitle, colors} with the ids as strings, or null
+ * when unset. `colors`: category name -> colour from the project palette (Wim, 2026-12-14), only valid ones.
+ */
 export function normalizeRoutinesConf(r) {
   if (!r || typeof r !== 'object') return null;
   const str = (v) => (typeof v === 'string' && v ? v : null);
   const out = { acct: str(r.acct) || '0', db: str(r.db), log: str(r.log), dbTitle: str(r.dbTitle) || '', logTitle: str(r.logTitle) || '' };
+  const colors = r.colors && typeof r.colors === 'object' && !Array.isArray(r.colors) ? Object.entries(r.colors).filter(([k, v]) => k && isHex(v)) : [];
+  if (colors.length) out.colors = Object.fromEntries(colors);
   return out.db || out.log ? out : null;
 }
 

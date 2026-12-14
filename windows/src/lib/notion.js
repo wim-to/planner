@@ -112,6 +112,8 @@ export function taskFromPage(page, { schema, fields, projectId, status }) {
     ps: plan?.start || null,
     pe: plan?.end || null,
     deadline: dl?.start || null,
+    // When it was last changed: when a done Notion task without a deadline counts (lib/stats.js).
+    edited: page.last_edited_time || null,
     status: statusProp ? { name: statusProp.name, color: statusProp.color || 'default' } : null,
     done: !!(statusProp && status.done.includes(statusProp.name)),
     planningProp: fields.planning,
@@ -152,6 +154,29 @@ export function taskFilter(source, schema, status, meId, now = new Date()) {
   }
   const and = [...open, ...mine];
   return and.length ? { and } : undefined;
+}
+
+/**
+ * The query filter for a source's done tasks since [since] (the summary strip, lib/stats.js): done,
+ * with the deadline from that day on, or without a deadline and changed since then. Notion has no
+ * done date of its own, so a done task counts at its deadline (Wim, 2026-12-14). One branch per done
+ * status keeps the filter two levels deep, as Notion allows. Null when the database has no done status.
+ */
+export function doneFilter(source, schema, status, meId, since, deadlineProp = null) {
+  if (!status || !status.done.length) return null;
+  const who = source.mine && meId ? assigneeProp(source, schema) : null;
+  const mine = who ? [{ property: who, people: { contains: meId } }] : [];
+  const day = since.toISOString().slice(0, 10);
+  const edited = { timestamp: 'last_edited_time', last_edited_time: { on_or_after: since.toISOString() } };
+  const branches = [];
+  for (const name of status.done) {
+    const isDone = { property: status.name, status: { equals: name } };
+    if (deadlineProp) {
+      branches.push({ and: [isDone, { property: deadlineProp, date: { on_or_after: day } }, ...mine] });
+      branches.push({ and: [isDone, { property: deadlineProp, date: { is_empty: true } }, edited, ...mine] });
+    } else branches.push({ and: [isDone, edited, ...mine] });
+  }
+  return branches.length === 1 ? branches[0] : { or: branches };
 }
 
 export function createNotion(request, { now = Date.now, cache = viewCache } = {}) {
@@ -230,6 +255,15 @@ export function createNotion(request, { now = Date.now, cache = viewCache } = {}
       const status = statusInfo(schema);
       const filter = taskFilter(source, schema, status, meId);
       const pages = await queryAll(schema.id, filter ? { filter } : {});
+      return pages.filter((pg) => !pg.archived).map((pg) => taskFromPage(pg, { schema, fields, projectId, status }));
+    },
+    /** The source's done tasks since [since] (Date), for the summary strip. */
+    async doneTasks(source, schema, projectId, meId, since) {
+      const fields = sourceFields(source, dateProps(schema));
+      const status = statusInfo(schema);
+      const filter = doneFilter(source, schema, status, meId, since, fields.deadline);
+      if (!filter) return [];
+      const pages = await queryAll(schema.id, { filter }, 10);
       return pages.filter((pg) => !pg.archived).map((pg) => taskFromPage(pg, { schema, fields, projectId, status }));
     },
     /** Pages of a related database that are not complete (for the opdracht picker). */
