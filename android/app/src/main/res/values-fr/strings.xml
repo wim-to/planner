@@ -913,7 +913,6 @@
     <string name="routine_created_log_title">Journal des routines</string>
     <string name="routine_created_dbs">Bases créées dans Notion</string>
     <string name="routine_missing">Il manque ces propriétés à %1$s : %2$s</string>
-    <string name="routine_storage_hint">Uniquement dans votre propre Notion, jamais dans Google Agenda, ClickUp ou Toggl.</string>
     <string name="routine_empty_title">Aucune routine pour l’instant</string>
     <string name="routine_none">Créez-en une pour une chose que vous faites régulièrement, comme un médicament ou l’arrosage des plantes.</string>
     <string name="routine_less">Diminuer %1$s</string>

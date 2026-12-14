@@ -892,7 +892,6 @@
     <string name="routine_created_log_title">Routines-logboek</string>
     <string name="routine_created_dbs">Databases gemaakt in Notion</string>
     <string name="routine_missing">%1$s mist deze eigenschappen: %2$s</string>
-    <string name="routine_storage_hint">Alleen in je eigen Notion, nooit in Google Agenda, ClickUp of Toggl.</string>
     <string name="routine_empty_title">Nog geen routines</string>
     <string name="routine_none">Maak er een voor iets dat je geregeld doet, zoals medicatie of planten water geven.</string>
     <string name="routine_less">%1$s verlagen</string>
