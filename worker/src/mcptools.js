@@ -8,6 +8,7 @@
 import { storageKey } from './sync.js';
 import { serviceAccounts, serviceToken } from './tokens.js';
 import { notifyTimer } from './push.js';
+import { routineTools } from './mcproutines.js';
 
 export const CALENDAR_API = 'https://www.googleapis.com/calendar/v3/';
 export const TASKS_API = 'https://www.googleapis.com/tasks/v1/';
@@ -962,6 +963,7 @@ export const TOOLS = [
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
     run: stopTimer,
   },
+  ...routineTools({ ToolError }),
 ];
 
 /** The tool list as MCP's tools/list gives it (without the code). */

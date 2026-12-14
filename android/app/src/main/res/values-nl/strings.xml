@@ -803,6 +803,8 @@
     <string name="routine_per_day">Per dag</string>
     <string name="routine_this_week">Deze week</string>
     <string name="routine_this_month">Deze maand</string>
+    <string name="routine_not_today">Niet vandaag</string>
+    <string name="routine_all_planned">Alle routines zijn ingepland.</string>
     <string name="routine_paused">Gepauzeerd</string>
     <string name="routine_none_today">Vandaag niets te doen.</string>
     <string name="routine_new">Nieuwe routine</string>
@@ -854,7 +856,7 @@
     <string name="routine_remind_at">Herinneren om</string>
     <string name="routine_remind_at_hint">Alleen als je achterloopt, op de laatste dag van de periode.</string>
     <string name="routine_keep">Blijven herinneren</string>
-    <string name="routine_keep_hint">Elke 10 minuten opnieuw, tot een uur lang.</string>
+    <string name="routine_keep_hint">Elke 30 minuten opnieuw, de rest van de dag.</string>
     <string name="routine_icon">Icoon</string>
     <string name="routine_history">Geschiedenis</string>
     <string name="routine_streak_day">dagen op rij</string>
@@ -1067,6 +1069,9 @@
     <string name="routine_supply_low">Bijna op: nog %1$s</string>
     <string name="routine_supply_low_short">Bijna op</string>
     <string name="routine_restock">Aangevuld (+%1$s)</string>
+    <string name="routine_restock_other">Ander aantal</string>
+    <string name="routine_restock_amount">Aantal erbij</string>
+    <string name="routine_restock_add">Toevoegen</string>
     <string name="routine_restocked_toast">%1$s aangevuld</string>
     <string name="notify_routine_supply">Bijna op: nog %1$s</string>
 </resources>

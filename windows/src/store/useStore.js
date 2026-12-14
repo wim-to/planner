@@ -173,7 +173,7 @@ function readDevice(storage) {
   const ids = (x) => (Array.isArray(x) ? x.filter((v) => typeof v === 'string') : []);
   // main: the tab of the top bar (Kalender, Taken, Tijd); timePeriod: the period the Tijd tab shows.
   // Planner always opens on Kalender, on today (Wim, 2026-12-04), whatever was shown when it closed.
-  return { main: 'calendar', view: d.view || null, dayView: d.dayView === 'schedule' ? 'schedule' : 'day', anchor: ymd(new Date()), dockOpen: d.dockOpen !== false, tasksHidden: ids(d.tasksHidden), timeHidden: ids(d.timeHidden), calHidden: ids(d.calHidden), timeGroup: normalizeTimeGroup(d.timeGroup), timeCollapsed: ids(d.timeCollapsed), timePeriod: normalizePeriod(d.timePeriod), tasksFilter: normalizeFilter(d.tasksFilter), timeFilter: normalizeFilter(d.timeFilter), tasksGroup: d.tasksGroup === 'project' ? 'project' : 'deadline', tasksDates: normalizeDates(d.tasksDates), tasksScope: normalizeScope(d.tasksScope), timeInvoiced: d.timeInvoiced !== false, routinesFilter: normalizeRoutinesFilter(d.routinesFilter), routinesGroup: d.routinesGroup === 'category' ? 'category' : 'period' };
+  return { main: 'calendar', view: d.view || null, dayView: d.dayView === 'schedule' ? 'schedule' : 'day', anchor: ymd(new Date()), dockOpen: d.dockOpen !== false, tasksHidden: ids(d.tasksHidden), timeHidden: ids(d.timeHidden), calHidden: ids(d.calHidden), timeGroup: normalizeTimeGroup(d.timeGroup), timeCollapsed: ids(d.timeCollapsed), timePeriod: normalizePeriod(d.timePeriod), tasksFilter: normalizeFilter(d.tasksFilter), timeFilter: normalizeFilter(d.timeFilter), tasksGroup: d.tasksGroup === 'project' ? 'project' : 'deadline', tasksDates: normalizeDates(d.tasksDates), tasksScope: normalizeScope(d.tasksScope), timeInvoiced: d.timeInvoiced !== false, routinesFilter: normalizeRoutinesFilter(d.routinesFilter), routinesGroup: d.routinesGroup === 'category' ? 'category' : 'period', routinesScope: normalizeScope(d.routinesScope) };
 }
 
 export const useStore = create((set, get) => {
@@ -231,7 +231,7 @@ export const useStore = create((set, get) => {
   };
   const saveDevice = () => {
     const s = get();
-    s.platform?.storage.set(DEVICE_KEY, { main: s.device.main, view: s.device.view, dayView: s.device.dayView, anchor: s.device.anchor, dockOpen: s.device.dockOpen, tasksHidden: s.device.tasksHidden, timeHidden: s.device.timeHidden, calHidden: s.device.calHidden, timeGroup: s.device.timeGroup, timeCollapsed: s.device.timeCollapsed, timePeriod: s.device.timePeriod, tasksFilter: s.device.tasksFilter, timeFilter: s.device.timeFilter, tasksGroup: s.device.tasksGroup, tasksDates: s.device.tasksDates, tasksScope: s.device.tasksScope, timeInvoiced: s.device.timeInvoiced, routinesFilter: s.device.routinesFilter, routinesGroup: s.device.routinesGroup });
+    s.platform?.storage.set(DEVICE_KEY, { main: s.device.main, view: s.device.view, dayView: s.device.dayView, anchor: s.device.anchor, dockOpen: s.device.dockOpen, tasksHidden: s.device.tasksHidden, timeHidden: s.device.timeHidden, calHidden: s.device.calHidden, timeGroup: s.device.timeGroup, timeCollapsed: s.device.timeCollapsed, timePeriod: s.device.timePeriod, tasksFilter: s.device.tasksFilter, timeFilter: s.device.timeFilter, tasksGroup: s.device.tasksGroup, tasksDates: s.device.tasksDates, tasksScope: s.device.tasksScope, timeInvoiced: s.device.timeInvoiced, routinesFilter: s.device.routinesFilter, routinesGroup: s.device.routinesGroup, routinesScope: s.device.routinesScope });
   };
   // The offline copy: everything needed to open and work without a connection.
   const saveCache = () => {
@@ -374,7 +374,7 @@ export const useStore = create((set, get) => {
     settings: defaultSettings(),
     planning: emptyPlanning(),
     syncStatus: 'saved',
-    device: { main: 'calendar', view: null, anchor: ymd(new Date()), dockOpen: true, tasksHidden: [], timeHidden: [], calHidden: [], timeGroup: 'project', timeCollapsed: [], timePeriod: { kind: 'week' }, tasksFilter: {}, timeFilter: {}, tasksGroup: 'deadline', tasksDates: normalizeDates(null), tasksScope: 'all', timeInvoiced: true, routinesFilter: normalizeRoutinesFilter(null), routinesGroup: 'period' },
+    device: { main: 'calendar', view: null, anchor: ymd(new Date()), dockOpen: true, tasksHidden: [], timeHidden: [], calHidden: [], timeGroup: 'project', timeCollapsed: [], timePeriod: { kind: 'week' }, tasksFilter: {}, timeFilter: {}, tasksGroup: 'deadline', tasksDates: normalizeDates(null), tasksScope: 'all', timeInvoiced: true, routinesFilter: normalizeRoutinesFilter(null), routinesGroup: 'period', routinesScope: 'all' },
     accounts: { google: { connected: false }, notion: { connected: false }, clickup: { connected: false }, toggl: { connected: false }, list: { google: [], notion: [], clickup: [], toggl: [] } },
     signingIn: null,
     calendars: [],
@@ -612,10 +612,10 @@ export const useStore = create((set, get) => {
         const running = get().running();
         // A stop that needs input (required fields) opens the stop dialog in the window.
         if (action === 'stop' && running) get().stopTimer(running);
+        if (action === 'tasks') get().setMain('tasks');
         const panel = launchPanel(action);
         // A form with unsaved changes asks first, as any other panel that replaces it.
         if (panel) get().openPanel(panel);
-        if (action === 'tasks') get().setMain('tasks');
       };
       platform.onTrayAction(windowAction);
       // Started from the jump list: forms open at once, a stop waits until the timer is loaded.
@@ -2589,6 +2589,14 @@ export const useStore = create((set, get) => {
     /** A tab of the top bar; Tijd loads its period when opened. */
     setMain(main) {
       if (!MAIN_TABS.includes(main)) return;
+      // Another tab closes the open side panel (Wim, 2026-12-14); unsaved changes ask first.
+      if (get().panel && main !== get().device.main) {
+        leaveWith(leaveGuard, askDiscard, () => {
+          set({ panel: null });
+          get().setMain(main);
+        });
+        return;
+      }
       get().setDevice({ main });
       if (main === 'time') get().loadTimeBoard();
       if (main === 'routines' && !get().routines.loading) get().loadRoutines();

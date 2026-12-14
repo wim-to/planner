@@ -748,7 +748,8 @@ running entries as stopped (Toggl stops them itself).
   notification, the watch, the widget and Health Connect) take Per keer off for each count;
   Ongedaan maken, Overslaan and undoing give it back; a log entry of a day before today never
   changes it. The routine's page shows what is left, "± N dagen" and **Aangevuld (+pack)** (adds
-  one pack, toast with Ongedaan maken); a low supply shows "Bijna op: nog N" in red under the
+  one pack, toast with Ongedaan maken) and **Ander aantal** (a number of its own, decimals allowed,
+Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   routine on the Routines tab, and reminds once a day (at its first time, else 10:00; also without
   Herinneren; phone and watch, PC/web per the notification rules), with no buttons. Stored in six
   optional number/text columns of the routines database in its own language (Voorraad, Eenheid,
@@ -764,7 +765,13 @@ running entries as stopped (Toggl stops them itself).
   a segmented button **Taken | Routines** once Routines is set up (Wim, 2026-12-14: no tabs). A
   tap on either side opens the folded bottom sheet (phone) or dock (narrow website). The
   Routines side lists every active routine as a card like a task's (drag handle, icon, name, how
-  often); a routine dragged from there onto the grid is planned at that time (a new log page
+  often), in sections that follow the Routines grouping (Wim, 2026-12-14): per period (Vandaag,
+  Per dag, Deze week, Deze maand, Niet vandaag) or per category. Above them **Niet ingepland /
+  Alle** (this device, as Taken's): Niet ingepland hides a routine already planned in its current
+  period (a moment in the calendar today, "Altijd inplannen" included; for "X keer per …" a page
+  Ingepland in its day, week or month). On PC/web the Routines tab shows its sections as columns,
+  as Taken's deadline columns, and choosing another main tab closes the open side panel (a form
+  with unsaved changes asks first); a routine dragged from there onto the grid is planned at that time (a new log page
   Ingepland), onto a day (the all-day row, a month day, a Planning day) for that day without a
   time. A moment in the calendar drags to another time or day, and back onto the Routines side to
   leave the calendar. **Routines work as tasks** (Wim, 2026-12-14): a click or tap on a routine,
@@ -782,7 +789,8 @@ running entries as stopped (Toggl stops them itself).
   planned page goes. Planned moments live only in the Notion log, never in Google Calendar.
   **Reminders** (Wim, 2026-12-13/14): a routine with Herinneren reminds at each of its times
   that is still open or planned (and at a moment planned at another time or day), with Blijven
-  herinneren again every 10 minutes for up to an hour, until it is done or skipped. On the phone
+  herinneren again every 30 minutes for the rest of the day (Wim, 2026-12-14; until midnight, or
+  until the routine's next open moment that day takes over), until it is done or skipped. On the phone
   the notification (in the tasks group) has **Gedaan**, **Later** (15 minutes, like every snooze)
   and **Overslaan**, without a question first; a tap opens the routine, as a task's reminder opens
   the task. The watch shows the

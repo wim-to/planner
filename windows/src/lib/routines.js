@@ -150,7 +150,8 @@ export function supplyLow(r) {
 }
 
 /** The stock after Aangevuld: one pack more (nothing changes without a pack size). */
-export const restocked = (r) => (r.supply && r.supply.pack ? Math.round((r.supply.stock + r.supply.pack) * 100) / 100 : null);
+/** The stock after adding [amount] (default one pack, Aangevuld); null without a supply or a positive amount. */
+export const restocked = (r, amount = r.supply && r.supply.pack) => (r.supply && amount > 0 ? Math.round((r.supply.stock + amount) * 100) / 100 : null);
 
 /** A stock as people write it: "6", "1.5" (no trailing zeros), in [locale]. */
 export const formatStock = (n, locale) => Number(n).toLocaleString(locale || undefined, { maximumFractionDigits: 2 });
@@ -587,6 +588,52 @@ export function categorySections(ov) {
   return out;
 }
 
+/**
+ * Whether [r] is already planned in its current period (Niet ingepland / Alle beside the calendar,
+ * Wim 2026-12-14): a fixed-moment routine when the calendar shows one of its moments today
+ * (calendarMoments, so "Altijd inplannen" counts), a count routine when a log page Ingepland lies
+ * in the period that holds today. Android: Routines.plannedNow.
+ */
+export function plannedNow(r, logs, now = new Date(), weekStart = 1) {
+  if (r.repeat === 'count') {
+    const [from, to] = periodRange(r.period, now, weekStart);
+    return logs.some((l) => sameId(l.routine, r.id) && l.state === 'planned' && l.day >= from && l.day < to);
+  }
+  return calendarMoments([r], logs, now, now).length > 0;
+}
+
+/**
+ * The routines beside the calendar (side panel / bottom sheet) as sections, following the Routines
+ * grouping (device.routinesGroup): per category ({kind: 'category', category}, by name, "" last),
+ * or per period: Vandaag (due today, by first time), Per dag, Deze week, Deze maand, then the rest
+ * (kind 'other', "Niet vandaag"). Paused routines are left out; empty sections too. Each section's
+ * routines are by name unless said otherwise. Android: Routines.planSections.
+ */
+export function planSections(routines, logs, group = 'period', now = new Date(), weekStart = 1) {
+  const active = routines.filter((r) => !r.paused);
+  const byName = (a, b) => a.name.localeCompare(b.name);
+  if (group === 'category') {
+    const by = new Map();
+    for (const r of active) {
+      const c = r.category || '';
+      if (!by.has(c)) by.set(c, []);
+      by.get(c).push(r);
+    }
+    return [...by.keys()]
+      .sort((a, b) => (a === '' ? 1 : b === '' ? -1 : a.localeCompare(b)))
+      .map((category) => ({ kind: 'category', category, routines: by.get(category).sort(byName) }));
+  }
+  const ov = overview(active, logs, now, weekStart);
+  const today = new Set(ov.today.map((x) => x.routine.id));
+  return [
+    { kind: 'today', routines: ov.today.map((x) => x.routine) },
+    { kind: 'day', routines: ov.day.map((x) => x.routine) },
+    { kind: 'week', routines: ov.week.map((x) => x.routine) },
+    { kind: 'month', routines: ov.month.map((x) => x.routine) },
+    { kind: 'other', routines: active.filter((r) => r.repeat !== 'count' && !today.has(r.id)).sort(byName) },
+  ].filter((s) => s.routines.length);
+}
+
 /** The moment a tick-off now goes to: the first open, planned or missed moment of today, or null when all are done. */
 export function nextMoment(states) {
   return states.find((s) => s.state === 'open' || s.state === 'planned') || states.find((s) => s.state === 'missed') || null;
@@ -648,9 +695,11 @@ export function plannedAhead(routine, logs, now = new Date(), max = 5) {
     .map((l) => ({ id: `rt:${l.id}`, day: l.day, routine, time: l.time || null, state: 'planned', log: l }));
 }
 
-/** "Blijven herinneren": again every KEEP_EVERY_MIN minutes, up to KEEP_FOR_MIN after the moment. */
-export const KEEP_EVERY_MIN = 10;
-export const KEEP_FOR_MIN = 60;
+/**
+ * "Blijven herinneren": again every KEEP_EVERY_MIN minutes for the rest of the day, until the
+ * routine's next open or planned moment that day takes over (Wim, 2026-12-14).
+ */
+export const KEEP_EVERY_MIN = 30;
 
 /** The time a count routine with a reminder reminds on [day] (the last day of its period) when it is still behind; else null. */
 export function countBehind(r, day, logs, weekStart = 1) {
@@ -673,7 +722,7 @@ export const COUNT_REMIND_AT = '20:00';
  * The routine reminders due in [now, now + horizonMs): [{id, at, routine, day, time}], sorted by
  * [at]. A reminder comes at each moment with a time that is still open or planned (its own times
  * on the days it is due, and a moment planned at another time or day); with [keep] again every
- * KEEP_EVERY_MIN minutes up to KEEP_FOR_MIN after it. Paused routines, routines without
+ * KEEP_EVERY_MIN minutes for the rest of the day, until its next open or planned moment. Paused routines, routines without
  * "Herinneren" and moments without a time never remind; once a moment is done or skipped the
  * rebuilt list leaves it out. A count routine reminds once (id ending :c, with [left]) on the
  * last day of its period when it is behind (countBehind). A low supply (supplyLow) reminds once a
@@ -710,15 +759,16 @@ export function routineReminders(routines, logs, now = new Date(), horizonMs = 2
         const at = new Date(day.getFullYear(), day.getMonth(), day.getDate(), Number(behind.slice(0, 2)), Number(behind.slice(3, 5))).getTime();
         if (at >= start && at < end) out.push({ id: `rt:${id}:${key}:${behind}:c`, at, routine: r, day: key, time: behind, count: true, left: countLeft(r, day, logs, weekStart) });
       }
-      for (const [time, state] of times) {
-        if (state !== 'open' && state !== 'planned') continue;
+      const open = [...times].filter(([, state]) => state === 'open' || state === 'planned').map(([time]) => time).sort();
+      const midnight = addDays(day, 1).getTime();
+      open.forEach((time, i) => {
         const base = new Date(day.getFullYear(), day.getMonth(), day.getDate(), Number(time.slice(0, 2)), Number(time.slice(3, 5))).getTime();
-        const repeats = r.keep ? KEEP_FOR_MIN / KEEP_EVERY_MIN : 0;
-        for (let k = 0; k <= repeats; k++) {
-          const at = base + k * KEEP_EVERY_MIN * 60000;
+        const next = open[i + 1];
+        const stop = next ? new Date(day.getFullYear(), day.getMonth(), day.getDate(), Number(next.slice(0, 2)), Number(next.slice(3, 5))).getTime() : midnight;
+        for (let k = 0, at = base; k === 0 || (r.keep && at < stop); k++, at = base + k * KEEP_EVERY_MIN * 60000) {
           if (at >= start && at < end) out.push({ id: `rt:${id}:${key}:${time}:${k}`, at, routine: r, day: key, time });
         }
-      }
+      });
     }
   }
   return out.sort((a, b) => a.at - b.at || a.routine.name.localeCompare(b.routine.name));

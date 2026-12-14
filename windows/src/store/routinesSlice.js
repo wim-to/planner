@@ -183,9 +183,10 @@ export function routinesSlice(set, get, { N, toast, t, errText }) {
     },
 
     /** Aangevuld: one pack more in [routine]'s supply, with Ongedaan maken. */
-    async restockRoutine(routine0) {
+    /** Adds [amount] (default one pack) to a routine's stock, with Ongedaan maken. */
+    async restockRoutine(routine0, amount) {
       const routine = get().routines.list.find((x) => x.id === routine0.id) || routine0;
-      const next = restocked(routine);
+      const next = amount == null ? restocked(routine) : restocked(routine, amount);
       if (next == null) return false;
       const old = routine.supply.stock;
       if (!(await writeStock(routine, next))) return false;

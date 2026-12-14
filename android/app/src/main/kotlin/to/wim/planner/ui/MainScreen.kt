@@ -757,6 +757,12 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                             modifier = Modifier.weight(1f),
                             filter = view.routinesFilter,
                             onClearFilter = { vm.setRoutinesFilter(to.wim.planner.data.model.RoutinesFilter()) },
+                            logs = routinesNow.logs,
+                            byCategory = view.routinesByCategory,
+                            now = remember(model.now / 3_600_000) { vm.routineNow() },
+                            weekStart = settings.weekStart,
+                            unplanned = view.routinesUnplanned,
+                            onUnplanned = vm::setRoutinesUnplanned,
                         )
                     }
                 } else {

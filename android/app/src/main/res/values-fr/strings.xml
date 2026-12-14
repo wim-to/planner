@@ -824,6 +824,8 @@
     <string name="routine_per_day">Par jour</string>
     <string name="routine_this_week">Cette semaine</string>
     <string name="routine_this_month">Ce mois-ci</string>
+    <string name="routine_not_today">Pas aujourd’hui</string>
+    <string name="routine_all_planned">Toutes les routines sont planifiées.</string>
     <string name="routine_paused">En pause</string>
     <string name="routine_none_today">Rien à faire aujourd’hui.</string>
     <string name="routine_new">Nouvelle routine</string>
@@ -875,7 +877,7 @@
     <string name="routine_remind_at">Rappeler à</string>
     <string name="routine_remind_at_hint">Uniquement si vous êtes en retard, le dernier jour de la période.</string>
     <string name="routine_keep">Rappeler encore</string>
-    <string name="routine_keep_hint">À nouveau toutes les 10 minutes, pendant une heure au plus.</string>
+    <string name="routine_keep_hint">À nouveau toutes les 30 minutes, jusqu’à la fin de la journée.</string>
     <string name="routine_icon">Icône</string>
     <string name="routine_history">Historique</string>
     <string name="routine_streak_day">jours d’affilée</string>
@@ -1088,6 +1090,9 @@
     <string name="routine_supply_low">Presque épuisé : encore %1$s</string>
     <string name="routine_supply_low_short">Presque épuisé</string>
     <string name="routine_restock">Réapprovisionné (+%1$s)</string>
+    <string name="routine_restock_other">Autre quantité</string>
+    <string name="routine_restock_amount">Quantité à ajouter</string>
+    <string name="routine_restock_add">Ajouter</string>
     <string name="routine_restocked_toast">%1$s réapprovisionné</string>
     <string name="notify_routine_supply">Presque épuisé : encore %1$s</string>
 </resources>

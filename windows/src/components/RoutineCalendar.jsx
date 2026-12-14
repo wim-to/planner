@@ -16,9 +16,10 @@ import {
 import { useStore } from '../store/useStore.js';
 import { startDrag, useDropTarget } from '../dnd.js';
 import { isKeyboardClick } from '../lib/uiHelpers.js';
-import { filterRoutines, normalizeRoutinesFilter, routinesFilterOn } from '../lib/routines.js';
+import { filterRoutines, normalizeRoutinesFilter, planSections, plannedNow, routinesFilterOn } from '../lib/routines.js';
+import { TASK_SCOPES } from '../lib/taskRange.js';
 import { RoutineIcon, useRepeatText } from './Routines.jsx';
-import { IconButton, useBusy, useT } from './ui.jsx';
+import { IconButton, Segmented, useBusy, useT } from './ui.jsx';
 
 /** The neutral colour of a routine in the calendar: it belongs to no project or calendar. */
 export const ROUTINE_COLOR = 'var(--text-2)';
@@ -122,6 +123,8 @@ export function RoutineChip({ block, className = 'chip-ev', when = null, drag = 
  * A click opens the routine, the calendar button opens it at its Planning card, a drag plans it. A
  * planned moment dropped here leaves the calendar.
  */
+const SECTION_TITLE = { today: 'routines.today', day: 'routines.perDay', week: 'routines.thisWeek', month: 'routines.thisMonth', other: 'routines.notToday' };
+
 export function RoutinePlanList() {
   const t = useT();
   const list = useStore((s) => s.routines.list);
@@ -130,8 +133,20 @@ export function RoutinePlanList() {
   const [busy, run] = useBusy();
   const repeatText = useRepeatText();
   const filter = useStore((s) => s.device.routinesFilter);
-  // The Routines filter applies here too, as Taken's filter does to the tasks beside the calendar.
-  const active = useMemo(() => filterRoutines(list, filter).filter((r) => !r.paused).sort((a, b) => a.name.localeCompare(b.name)), [list, filter]);
+  const group = useStore((s) => s.device.routinesGroup);
+  const logs = useStore((s) => s.routines.logs);
+  const weekStart = useStore((s) => s.settings.weekStart);
+  // Re-sort once an hour (today moves on), not on every clock tick.
+  const hour = useStore((s) => Math.floor(s.now / 3600000));
+  // The Routines filter and grouping apply here too, as Taken's do to the tasks beside the calendar.
+  const scope = useStore((s) => s.device.routinesScope);
+  const active = useMemo(() => filterRoutines(list, filter).filter((r) => !r.paused), [list, filter]);
+  // Niet ingepland: only the routines not planned yet in their current period (Wim, 2026-12-14).
+  const sections = useMemo(() => {
+    const now = new Date(hour * 3600000);
+    const shown = scope === 'unplanned' ? active.filter((r) => !plannedNow(r, logs, now, weekStart)) : active;
+    return planSections(shown, logs, group, now, weekStart);
+  }, [active, logs, group, hour, weekStart, scope]);
   const filteredOut = !active.length && list.some((r) => !r.paused) && routinesFilterOn(filter);
   const drop = useDropTarget({
     accepts: (p) => p.type === 'routine' && !!p.moment && p.moment.log && p.moment.log.state === 'planned',
@@ -181,11 +196,30 @@ export function RoutinePlanList() {
     );
   }
   return (
-    <ul className="routine-plan-list" ref={drop} aria-label={t('main.routines')}>
-      {active.map((r) => (
-        <RoutinePlanRow key={r.id} routine={r} sub={r.category ? `${repeatText(r)} · ${r.category}` : repeatText(r)} />
-      ))}
-    </ul>
+    <div className="routine-plan-list" ref={drop}>
+      <div className="routine-scope">
+        <Segmented
+          label={t('filter.datePlanning')}
+          value={scope}
+          onChange={(v) => useStore.getState().setDevice({ routinesScope: v })}
+          options={TASK_SCOPES.map((v) => [v, t(`tasks.scope.${v}`)])}
+        />
+      </div>
+      {!sections.length && <p className="empty">{t('routines.allPlanned')}</p>}
+      {sections.map((sec) => {
+        const title = sec.kind === 'category' ? sec.category || t('routines.noCategory') : t(SECTION_TITLE[sec.kind]);
+        return (
+          <section key={sec.kind === 'category' ? `c:${sec.category}` : sec.kind} className="bucket" aria-label={title}>
+            <h3>{title}</h3>
+            <ul>
+              {sec.routines.map((r) => (
+                <RoutinePlanRow key={r.id} routine={r} sub={r.category && group !== 'category' ? `${repeatText(r)} · ${r.category}` : repeatText(r)} />
+              ))}
+            </ul>
+          </section>
+        );
+      })}
+    </div>
   );
 }
 
