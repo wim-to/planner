@@ -18,7 +18,7 @@
     <string name="action_new">New</string>
     <string name="action_next">Next</string>
     <string name="action_ok">OK</string>
-    <string name="action_retry">Try again</string>
+    <string name="action_retry">Retry</string>
     <string name="action_save">Save</string>
     <string name="discard_title">Discard changes?</string>
     <string name="discard_confirm">Discard</string>
@@ -112,10 +112,10 @@
     <string name="remove_from_meeting">Remove from event</string>
     <string name="delete_event_title">Delete this event?</string>
     <string name="delete_notify_guests">Email the guests</string>
-    <string name="notify_guests_title">Notify guests?</string>
+    <string name="notify_guests_title">Email the guests?</string>
     <string name="notify_guests_body">This event has guests. Should Google send them an email about the change?</string>
-    <string name="notify_guests_yes">Notify</string>
-    <string name="notify_guests_no">Don\'t notify</string>
+    <string name="notify_guests_yes">Email</string>
+    <string name="notify_guests_no">Don’t email</string>
     <string name="guests_add">Add guests</string>
     <string name="guests_contacts_reauth">Sign in to Google again to suggest your contacts.</string>
     <string name="guest_remove">Remove %1$s</string>
@@ -138,7 +138,7 @@
     <string name="tasks_scope_unplanned">Unplanned</string>
     <string name="tasks_scope_all">All</string>
     <string name="tasks_no_projects">No projects yet. Add one in Settings.</string>
-    <string name="tasks_no_source">No task source yet. Link a Notion database or ClickUp list to a project.</string>
+    <string name="tasks_no_source">Add a Notion database, ClickUp list or Google Tasks list to a project to see your tasks here.</string>
     <string name="tasks_setup">Set up projects</string>
     <string name="tasks_error">Could not load tasks</string>
     <string name="drop_to_tasks">Drop here to take it out of the calendar</string>
@@ -163,7 +163,7 @@
     <string name="open_in_notion">Open in Notion</string>
     <string name="open_in_clickup">Open in ClickUp</string>
     <string name="quick_add_task">New task</string>
-    <string name="quick_add_no_source">Add a Notion database or a ClickUp list to a project first.</string>
+    <string name="quick_add_no_source">First add a Notion database, ClickUp list or Google Tasks list to a project.</string>
 
     <!-- Time tracking -->
     <string name="time_logged">%1$s logged</string>
@@ -195,7 +195,7 @@
     <string name="notice_moved">Event moved</string>
     <string name="notice_no_planning">This project has no planning field set up.</string>
     <string name="notice_no_slot_calendar">This project has no calendar for time slots yet. Choose one in Settings › Projects.</string>
-    <string name="notice_organizer_only">Only the organiser can change this event.</string>
+    <string name="notice_organizer_only">Only the organizer can change this event.</string>
     <string name="notice_planned">%1$s planned on %2$s</string>
     <string name="notice_read_only">This calendar is read-only.</string>
     <string name="notice_responded">Answer sent</string>
@@ -260,7 +260,7 @@
     </plurals>
     <string name="settings_notifications">Notifications</string>
     <string name="calendar_view">Calendar view</string>
-    <string name="settings_display">Display</string>
+    <string name="settings_display">Appearance</string>
     <string name="settings_backup">Backup</string>
     <string name="settings_calendars_summary">%1$d of %2$d shown</string>
     <string name="settings_language_time">Language and time</string>
@@ -286,12 +286,12 @@
     <string name="sources_none">No sources yet.</string>
     <string name="sources_connect_first">Connect Notion or ClickUp first.</string>
     <string name="source_add_notion">Add Notion database</string>
-    <string name="source_add_clickup">Add ClickUp location</string>
+    <string name="source_add_clickup">Add ClickUp</string>
     <string name="source_remove">Remove source</string>
     <string name="source_mine">Only tasks assigned to me</string>
-    <string name="source_open_only">Only incomplete tasks</string>
-    <string name="field_planning_property">Planning field</string>
-    <string name="field_deadline_property">Deadline field</string>
+    <string name="source_open_only">Only open tasks</string>
+    <string name="field_planning_property">Planning</string>
+    <string name="field_deadline_property">Deadline</string>
     <string name="pick_database">Choose a database</string>
     <string name="databases_none">No databases found. Share one with the Planner connection in Notion.</string>
     <string name="clickup_empty">Nothing here.</string>
@@ -301,17 +301,17 @@
     <string name="level_folder">Folder</string>
     <string name="level_list">List</string>
     <string name="time_tracking">Time tracking</string>
-    <string name="time_tracking_remove">Remove time tracking</string>
+    <string name="time_tracking_remove">Turn off time tracking</string>
     <string name="time_database">Time entries database</string>
-    <string name="time_date_prop">Date field</string>
-    <string name="time_status_prop">Status field</string>
-    <string name="time_running_option">Status while the timer runs</string>
+    <string name="time_date_prop">Date</string>
+    <string name="time_status_prop">Status</string>
+    <string name="time_running_option">Status while running</string>
     <string name="time_done_option">Status after stopping</string>
     <string name="time_invoiced_option">Status when invoiced</string>
-    <string name="time_invoice_on_stop">Mark completed entries as invoiced</string>
-    <string name="time_task_relation">Task relation</string>
+    <string name="time_invoice_on_stop">Invoice entries when stopped</string>
+    <string name="time_task_relation">Link to the task</string>
     <string name="time_description_required">Title required</string>
-    <string name="time_rounding">Round to</string>
+    <string name="time_rounding">Rounding</string>
     <string name="time_incomplete">Choose the database, the date field and the status field.</string>
     <string name="theme">Theme</string>
     <string name="theme_system">System</string>
@@ -361,8 +361,8 @@
     <string name="notify_planning">Notify at planned time</string>
     <string name="notify_deadline">Notify at deadline</string>
     <string name="notify_lead">Before</string>
-    <string name="notify_all_day_at">Notify for all-day items at</string>
-    <string name="notify_long_running">Remind after</string>
+    <string name="notify_all_day_at">All-day items at</string>
+    <string name="notify_long_running">Long-running timer after</string>
     <string name="calendar_birthdays">Birthdays</string>
     <string name="notify_birthdays">Notify on birthdays</string>
     <string name="birthday_on_the_day">On the day</string>
@@ -386,17 +386,17 @@
 
     <!-- Onboarding -->
     <string name="onboarding_welcome">Welcome to Planner</string>
-    <string name="onboarding_welcome_body">Planner puts your Notion and ClickUp tasks into your Google Calendar and tracks your time in Notion. Start with your Google account.</string>
+    <string name="onboarding_welcome_body">Planner puts your tasks from Notion, ClickUp and Google Tasks into your Google Calendar and tracks your time in Notion or Toggl Track. Start with your Google account.</string>
     <string name="onboarding_google">Sign in with Google</string>
     <string name="onboarding_returning">Used Planner before? Sign in with the same Google account: your settings come along and these steps are skipped.</string>
     <string name="onboarding_connect">Connect %1$s</string>
     <string name="onboarding_connected">%1$s connected</string>
-    <string name="onboarding_calendars">Which calendars?</string>
+    <string name="onboarding_calendars">Your calendars</string>
     <string name="onboarding_calendars_body">Choose the calendars to show. You can change this later.</string>
-    <string name="onboarding_sources">Where are your tasks?</string>
-    <string name="onboarding_sources_body">Connect Notion, ClickUp or both. You can skip this.</string>
+    <string name="onboarding_sources">Your tasks</string>
+    <string name="onboarding_sources_body">Connect Notion, ClickUp or both. Google Tasks already works with your Google account. You can also do this later.</string>
     <string name="onboarding_project">Your first project</string>
-    <string name="onboarding_project_body">A project groups tasks from Notion or ClickUp under one name and color.</string>
+    <string name="onboarding_project_body">A project groups task sources and gets a color in the calendar.</string>
 
     <!-- Widgets -->
     <string name="widget_tasks_name">Tasks</string>
@@ -468,7 +468,7 @@
     <string name="timer_needs_description">Add a title in the app to stop this timer.</string>
     <string name="event_add">Add event</string>
     <string name="time_db_change">Other database</string>
-    <string name="time_not_time_db">%1$s has no date and status field, so it cannot hold time entries.</string>
+    <string name="time_not_time_db">“%1$s” has no date and status property, so it cannot track time.</string>
     <plurals name="month_more">
         <item quantity="one">+%1$d more</item>
         <item quantity="other">+%1$d more</item>
@@ -532,13 +532,13 @@
     <string name="time_format">Time format</string>
     <string name="time_24h">24-hour</string>
     <string name="time_12h">12-hour</string>
-    <string name="show_notion_link">Show \"Open in Notion\" on time entries</string>
+    <string name="show_notion_link">Show “Open in Notion” on time entries</string>
     <string name="show_archive_action">Show the delete button on time entries</string>
     <string name="dynamic_color">Dynamic color</string>
-    <string name="dynamic_color_help">Use colors from your wallpaper (this device only)</string>
+    <string name="dynamic_color_help">Use colors from your wallpaper</string>
     <string name="action_choose_pages">Choose pages</string>
     <string name="opdracht_later">Choose when stopping</string>
-    <string name="drag_to_reorder">Drag to reorder</string>
+    <string name="drag_to_reorder">Reorder</string>
     <string name="place_toggl">Toggl Track</string>
     <string name="error_toggl_rate_limited">Toggl is not taking new requests for a moment. Try again in a few minutes.</string>
     <string name="time_tracking_notion">Notion database</string>
@@ -559,7 +559,7 @@
     <string name="account_main">Main account</string>
     <string name="action_sign_out">Sign out</string>
     <string name="sign_out_title">Sign out of Planner?</string>
-    <string name="sign_out_body">You go back to the start screen. Your tasks and events stay in Google, Notion and ClickUp.</string>
+    <string name="sign_out_body">You go back to the start screen. Your tasks and events stay in their own service.</string>
     <string name="account_add">Add account</string>
     <string name="account_disconnect_title">Disconnect %1$s?</string>
     <string name="account_disconnect_text">This account is disconnected on all your devices. Projects that use it no longer load it.</string>
@@ -608,18 +608,18 @@
     <string name="period_all">All</string>
     <string name="period_label">Period</string>
     <string name="period_custom">Custom</string>
-    <string name="period_from">From</string>
-    <string name="period_to">To</string>
+    <string name="period_from">Start</string>
+    <string name="period_to">End</string>
     <string name="period_none">No entries in this period</string>
     <string name="time_now">now</string>
-    <string name="time_not_set_up">Connect Notion and choose a time-tracking database for a project.</string>
+    <string name="time_not_set_up">Choose a Notion database or Toggl Track for a project to track your time.</string>
     <string name="time_not_set_up_title">No time tracking yet</string>
-    <string name="time_open_settings">Go to settings</string>
+    <string name="time_open_settings">Open settings</string>
     <string name="filter_projects">Projects</string>
     <string name="filter_group">Group</string>
-    <string name="filter_group_deadline">By deadline</string>
-    <string name="filter_group_project">By project</string>
-    <string name="filter_group_date">By date</string>
+    <string name="filter_group_deadline">Deadline</string>
+    <string name="filter_group_project">Project</string>
+    <string name="filter_group_date">Date</string>
     <string name="time_bucket_today">Today</string>
     <string name="time_bucket_yesterday">Yesterday</string>
     <string name="time_bucket_earlier_this_week">Earlier this week</string>
@@ -633,7 +633,7 @@
     <string name="filter_dates">Date</string>
     <string name="filter_date_deadline">Deadline</string>
     <string name="filter_date_planning">Planned</string>
-    <string name="filter_range_overdue">Past</string>
+    <string name="filter_range_overdue">Overdue</string>
     <string name="filter_range_none">No date</string>
     <string name="facet_src">Source</string>
     <string name="facet_status">Status</string>
@@ -651,7 +651,7 @@
     <string name="source_date_is_deadline">The deadline</string>
     <string name="source_date_is_planning">The planning</string>
     <string name="source_dates_none">Without a date property Planner can\'t plan or sort these tasks.</string>
-    <string name="source_dates_deadline_only">Planner keeps the planning itself. The tasks show in Tasks by their deadline.</string>
+    <string name="source_dates_deadline_only">The tasks show in Tasks by their deadline.</string>
     <string name="source_dates_planning_only">The date is the planning: these tasks show in the calendar only, not in Tasks or the sidebar.</string>
     <!-- Google Tasks times (data/model/GtaskTimes.kt) -->
     <string name="gtt_title">Google Tasks (advanced)</string>
@@ -776,6 +776,8 @@
     <string name="notify_complete_in_app">Open the task to choose which status a finished task gets.</string>
     <string name="deadline_today">Today</string>
     <string name="deadline_tomorrow">Tomorrow</string>
+    <string name="deadline_today_row">today</string>
+    <string name="deadline_tomorrow_row">tomorrow</string>
     <plurals name="deadline_late_days">
         <item quantity="one">%1$d day late</item>
         <item quantity="other">%1$d days late</item>
@@ -1060,8 +1062,8 @@
     <string name="routine_show_paused">Show paused routines</string>
     <string name="routine_filtered">No routines with these filters.</string>
     <string name="filter_routines">Filter routines</string>
-    <string name="filter_group_period">By period</string>
-    <string name="filter_group_category">By category</string>
+    <string name="filter_group_period">Period</string>
+    <string name="filter_group_category">Category</string>
     <string name="routine_no_categories">No categories yet</string>
     <string name="routine_edit_title">Edit routine</string>
     <string name="routine_supply">Stock</string>
@@ -1092,7 +1094,7 @@
     <string name="routine_no_calendar">This category has no calendar yet. Choose one in Settings › Routines.</string>
     <string name="routine_toast_open">%1$s to do again</string>
     <string name="routine_cat_cal">Calendar</string>
-    <string name="routine_cat_cal_default">As No category</string>
+    <string name="routine_cat_cal_default">Default</string>
     <string name="routine_duration">Duration (minutes)</string>
     <!-- Reminders of the same moment, combined per project or routine category. -->
     <plurals name="notify_group_tasks">

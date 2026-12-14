@@ -446,7 +446,9 @@ function Accounts() {
                   ) : (
                     <span className="grow">
                       <strong className="ellipsis" style={{ display: 'block' }}>{google ? primary || t('account.connected') : t(accounts.google?.expired ? 'account.expired' : 'account.notConnected')}</strong>
-                      <span className={`small ${!google && accounts.google?.expired ? 'text-danger' : 'muted'}`}>{google ? t('account.main') : signingIn === 'google' ? t('settings.signingIn') : t('account.mainHint')}</span>
+                      {(google || signingIn === 'google') && (
+                        <span className="small muted">{google ? t('account.main') : t('settings.signingIn')}</span>
+                      )}
                     </span>
                   )}
                   {google ? (
