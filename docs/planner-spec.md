@@ -96,6 +96,7 @@ height, panel widths, the Google sign-in) is NOT in the synced document. Setting
   view: "day"|"3day"|"week"|"month", cal: { <calendarId>: {on: bool, color: "#hex"|null, notify?: false, compact?: bool, icon?: "cake"|"flag"|…, away?: false, location?: false} },
   compactOrder?: ["<calendarId>", "<calendarId>::away", "<calendarId>::location", …],
   calOrder?: ["<calendarId>", …],      // the user's order of the ordinary calendars (2026-12-12)
+  routines?: {acct, db, log, dbTitle, logTitle}|null,  // the Notion databases of Routines (2026-12-14)
   slotCal: <calendarId>|null,            // before 2026-12-08: the one calendar for time slots (kept for older apps)
   projects: [ { id, name, color: "#hex", hidden: bool, notify?: false,
      slotCal: <calendarId>|null,         // where this project's time slots are saved (2026-12-08)
@@ -135,6 +136,9 @@ save; the top-level key is kept as it was for older apps. A project without a sl
 no time slot: the slot forms say "This project has no calendar for time slots yet" and two of its
 tasks dropped together stay two planned tasks. `hidden` is no longer read (the calendar filter has
 no projects since 2026-12-08); apps keep the key.
+`routines` (Wim, 2026-12-14): the Notion account (`acct`) and the two databases of Routines, the
+routines (`db`) and their log (`log`), with their titles; absent or null when Routines is not set
+up. Routines and their log are never in the settings or planning documents (see "Routines").
 `weekStart` is the first day of the week: 0 = Sunday, 1 = Monday (the default) … 6 = Saturday. Every
 app writes these numbers; a reader takes 7 as Sunday (Android wrote Sunday that way before
 2026-12-03) and anything else as Monday. Settings offers every weekday on Windows, the website and
@@ -678,14 +682,42 @@ running entries as stopped (Toggl stops them itself).
   shows instead of one per source, always with one "Opnieuw proberen"; a source that needs a new
   sign-in keeps its own line. Android shows what went wrong with a retry button where a list or
   form failed to load.
-- **Main tabs** (Wim, 2026-12-03, every platform): **Kalender**, **Taken** and **Tijd**, in the
+- **Main tabs** (Wim, 2026-12-03, every platform): **Kalender**, **Taken**, **Routines** (Wim,
+  2026-12-14, see "Routines") and **Tijd**, in the
   top bar (Windows/web) or a bottom navigation bar (Android phone; navigation rail on a tablet).
+  The website under 600 px wide (a phone's browser) shows them as the same bottom bar with icon
+  and label instead of label-less icons in the top bar (2026-12-14, UX review).
   Date navigation (Vandaag, arrows, the period title), the view switch and the Agenda filter show
   only on Kalender, in the calendar's own toolbar inside its frame (Windows/web, Wim 2026-12-03; search stays in the top bar).
   Kalender has a side panel (Windows/web ≥900
   px) or bottom sheet (Android phone) with the tasks only; Taken is the full task board; Tijd is
   the time board. The running timer chip shows in the top bar (Android: the timer bar) on every tab.
   The chosen tab is kept on the device. Task rows show a drag handle.
+- **Routines** (Wim, 2026-12-13/14; mockups and review in project files `routines/`). Things done
+  again and again (medication, vitamins, plants, a backup), never shown among tasks. Stored only in
+  the person's own Notion, in two databases chosen or made under Instellingen › Routines (the
+  `routines` setting): the routines (properties `Naam` title, `Icoon`, `Tijden` text "08:00, 20:00",
+  `Herhalen` select Elke dag / Bepaalde dagen / Om de X dagen / X keer per periode, `Dagen`
+  multi-select Ma…Zo, `Om de` number, `Vanaf` date, `Aantal` number, `Periode` select Dag / Week /
+  Maand, `Altijd inplannen`, `Herinneren`, `Blijven herinneren`, `Gepauzeerd` checkboxes) and the
+  log (`Naam` title, `Routine` relation, `Moment` date with time when the moment has one, `Status`
+  select Gedaan / Ingepland / Overgeslagen, `Aantal` number). The names are fixed, whatever the
+  app's language; a chosen database that lacks one is refused with the missing names.
+  "Databases aanmaken in Notion" makes both under a page the connection can see.
+  One log page per moment done, skipped or planned; a "X keer per …" routine keeps one log page per
+  day with `Aantal` (each +1 adds one). Missed moments are never stored: a moment is missed on a
+  past day, or 60 minutes after its time, or once the next moment of the day has come.
+  The Routines tab: **Vandaag** (today's routines with fixed moments, by first time; each moment a
+  small label with its state; **Gedaan** and **Overslaan** act on the next open moment), **Per
+  dag**, **Deze week**, **Deze maand** (the counted routines with a bar and "1 van 3", and +1; the
+  week starts on `weekStart`) and **Gepauzeerd** (Hervatten). Gedaan, +1 and Overslaan never ask:
+  a toast with Ongedaan maken. A routine's panel shows the streak (due days, or periods, fully
+  done in a row; today counts once done and never breaks it; skipped days neither break nor add),
+  the share done in the last 30 days (today left out), a 4-week grid and the last entries, then
+  its fields; Pauzeren keeps the history, Verwijderen asks first (red) and archives the routine
+  and every log page. "+" offers Routine as a fifth kind (only from "+" itself, not from a time
+  picked in the calendar); on the Routines tab "+" opens on it. Rules: Windows/web
+  `lib/routines.js`, Android `Routines.kt`, with the same cases tested in both.
 - **Plan by dragging** a task onto the calendar (creates the planning), into a slot (adds to it),
   onto any other timed event (links it to that event through the `planning` document, as a meeting;
   Wim, 2026-12-02: not only meetings and slots), onto the all-day row (planned
@@ -1461,7 +1493,7 @@ running entries as stopped (Toggl stops them itself).
   Wear OS), with the project as its title, the task and "Gestart om 10:15" under it and a Stop button
   (2026-12-10); a tap opens the timer screen. Stop asks "Timer stoppen?" first, on the timer screen,
   from the tile and from the notification, so a touch by accident doesn't stop it (Wim, 2026-12-09). Then the phone checks the timer's fields with Notion itself (they may have been filled in on another device, and a timer message from the PC or website carries no extra fields) and only answers "Rond af op je telefoon" when a required field is really empty (2026-12-11). The phone's reminders show on the watch as the watch app's own notifications: a tap opens
-  the appointment or task in the watch app (Wim, 2026-12-07); swiping one away clears it on both. They also come while the phone is out of reach (Wim, 2026-12-12): the phone hands the watch the coming four days' reminders with their text, the watch sets its own alarm for each and shows it at its time; when the phone's copy comes too, only the first shows (a snooze from the phone 15 minutes later shows again). The phone keeps its notification of a reminder the watch has its own alarm for off the watch, so it doesn't arrive a second time when they meet again. With notifications off on the watch it sets no alarms and the phone's own come through as before. Ticking off asks for confirmation, as everywhere (Wim, 2026-12-06). The watch only shows
+  the appointment or task in the watch app (Wim, 2026-12-07); swiping one away clears it on both. They also come while the phone is out of reach (Wim, 2026-12-12): the phone hands the watch the coming four days' reminders with their text, the watch sets its own alarm for each and shows it at its time; when the phone's copy comes too, only the first shows (a snooze from the phone 15 minutes later shows again). A reminder whose moment has come stays on the watch for up to an hour until it has shown, also when the phone's next list (which no longer holds it) arrives first, and when one of the watch's alarms goes off every other reminder due by then that hasn't shown comes with it: the watch may hold its alarms back while it sleeps (Wim, 2026-12-14, a birthday that showed only on the phone). The phone keeps its notification of a reminder the watch has its own alarm for off the watch, so it doesn't arrive a second time when they meet again. With notifications off on the watch it sets no alarms and the phone's own come through as before. Ticking off asks for confirmation, as everywhere (Wim, 2026-12-06). The watch only shows
   what Planner on the phone sends and asks the phone to make changes; it has no sign-in and no
   network of its own. Dark only, Planner's blue, Material 3 Expressive for Wear OS (round screens).
   An invitation's page on the watch has Ja / Nee / Misschien (your answer chosen); a tap asks

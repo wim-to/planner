@@ -223,3 +223,10 @@ test('a new project gets a colour no project has yet', () => {
   assert.equal(nextProjectColor([{ color: '#8E24AA' }]), '#039BE5');
   assert.equal(nextProjectColor(PROJECT_COLORS.map((color) => ({ color }))), '#039BE5');
 });
+
+test('routines settings keep the account and the two databases; anything else is dropped', async () => {
+  const { normalizeSettings } = await import('./settings.js');
+  assert.deepEqual(normalizeSettings({ routines: { acct: '1', db: 'a', log: 'b', dbTitle: 'R', extra: 1 } }).routines, { acct: '1', db: 'a', log: 'b', dbTitle: 'R', logTitle: '' });
+  assert.equal(normalizeSettings({ routines: { acct: '1' } }).routines, null);
+  assert.equal('routines' in normalizeSettings({}), false);
+});

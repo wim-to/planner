@@ -40,11 +40,31 @@ class WatchRemindersTest {
         assertFalse(WatchData.same(out, WatchData.reminders(many.drop(1), { "" }, now)))
     }
 
+    private fun w(id: String, at: Long) = WatchReminder(at, WatchNotice(id, WatchNotice.BIRTHDAY, "T", "Vandaag", at, target = "event:c|$id"))
+
     @Test
-    fun `the watch sets alarms only for what is still ahead`() {
-        val n = WatchNotice("x", WatchNotice.EVENT, "T", "", now, target = "event:c|x")
-        val list = listOf(WatchReminder(now + 2 * min, n.copy(id = "late")), WatchReminder(now - min, n.copy(id = "gone")), WatchReminder(now + min, n))
-        assertEquals(listOf("x", "late"), ReminderRules.due(list, now).map { it.notice.id })
+    fun `the watch sets alarms for what is ahead and for what is due but not shown yet`() {
+        val list = listOf(w("late", now + 2 * min), w("shown", now - min), w("x", now + min), w("held", now - 5 * min), w("old", now - 2 * 60 * min))
+        val shown = mapOf("shown" to now - min)
+        assertEquals(listOf("held", "x", "late"), ReminderRules.due(list, now) { shown[it] }.map { it.notice.id })
+    }
+
+    @Test
+    fun `a newer list from the phone keeps a due reminder the watch held back`() {
+        // The birthday was due at 8:00; the watch's alarm hadn't gone off when the phone's next list
+        // (without it, its moment had passed) came at 8:03 (Wim, 2026-12-14).
+        val stored = listOf(w("birthday", now - 3 * min), w("old", now - 2 * 60 * min), w("next", now + 60 * min))
+        val incoming = listOf(w("next", now + 60 * min), w("later", now + 90 * min))
+        val merged = ReminderRules.merge(stored, incoming, now)
+        assertEquals(listOf("next", "later", "birthday"), merged.map { it.notice.id })
+        assertEquals(listOf("birthday", "next", "later"), ReminderRules.due(merged, now) { null }.map { it.notice.id })
+    }
+
+    @Test
+    fun `one alarm going off shows every due reminder that was held back, once`() {
+        val list = listOf(w("a", now - 9 * min), w("b", now), w("shown", now - min), w("ahead", now + min), w("old", now - 2 * 60 * min))
+        val shown = mapOf("shown" to now - min)
+        assertEquals(listOf("a", "b"), ReminderRules.toShow(list, now) { shown[it] }.map { it.notice.id })
     }
 
     @Test

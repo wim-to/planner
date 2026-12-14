@@ -220,7 +220,18 @@ export function normalizeSettings(input) {
   if ('compactOrder' in x) out.compactOrder = Array.isArray(x.compactOrder) ? x.compactOrder.filter((k) => typeof k === 'string') : [];
   // The user's order of the calendars (Settings › Agenda's › Volgorde, lib/calendars.js): ids.
   if ('calOrder' in x) out.calOrder = Array.isArray(x.calOrder) ? x.calOrder.filter((k) => typeof k === 'string') : [];
+  // Routines (lib/routines.js): the Notion account and the two databases; nothing else about them is
+  // kept here, the routines and their log live in Notion.
+  if ('routines' in x) out.routines = normalizeRoutinesConf(x.routines);
   return out;
+}
+
+/** Settings' `routines`: {acct, db, log, dbTitle, logTitle} with the ids as strings, or null when unset. */
+export function normalizeRoutinesConf(r) {
+  if (!r || typeof r !== 'object') return null;
+  const str = (v) => (typeof v === 'string' && v ? v : null);
+  const out = { acct: str(r.acct) || '0', db: str(r.db), log: str(r.log), dbTitle: str(r.dbTitle) || '', logTitle: str(r.logTitle) || '' };
+  return out.db || out.log ? out : null;
 }
 
 const PLAN_RE = /plan|gepland|inplan|schedul|werkdatum|do date/i;

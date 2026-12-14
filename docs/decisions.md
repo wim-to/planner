@@ -2503,3 +2503,13 @@ reminder never arrives in a group without one, and every new bundle gets a group
 tag of its own (`planner.tasks:<time>`): Android remembers a summary it took away by its id and tag
 and silently drops it whenever the app posts it again. The emulator job "Notifications on Android 17"
 checks both cases.
+
+## 2026-12-14: Routines are stored in the person's own Notion
+Routines (medication, vitamins, plants, a backup) and their log live in two Notion databases the
+person chooses or lets Planner make (Instellingen › Routines), not on Planner's server (Wim,
+2026-12-14: no Cloudflare free-plan write limits over time, no lock-in). The synced settings only
+name the two databases (`routines`). One log page per moment done, skipped or planned; a
+"X keer per dag/week/maand" routine keeps one log page per day with a count (Wim approved).
+Missed moments are worked out, never stored. Property and option names are fixed Dutch names, so
+every app reads the same databases whatever its language. Rejected: Cloudflare KV documents (the
+first plan), and a Project field on a routine (Wim: skip for now).
