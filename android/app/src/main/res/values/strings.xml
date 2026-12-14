@@ -1079,4 +1079,9 @@
     <string name="routine_restock_add">Add</string>
     <string name="routine_restocked_toast">%1$s restocked</string>
     <string name="notify_routine_supply">Running low: %1$s left</string>
+    <string name="routine_no_calendar">This category has no calendar yet. Choose one in Settings › Routines.</string>
+    <string name="routine_toast_open">%1$s to do again</string>
+    <string name="routine_cat_cal">Calendar</string>
+    <string name="routine_cat_cal_default">As No category</string>
+    <string name="routine_duration">Duration (minutes)</string>
 </resources>

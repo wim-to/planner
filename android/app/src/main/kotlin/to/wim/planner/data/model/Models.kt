@@ -84,6 +84,9 @@ data class CalEvent(
     val placeLabel: String = "",
     /** A birthday's contact ("people/c123"), for its age ([Birthdays]); null for other events. */
     val birthdayContact: String? = null,
+    /** A planned routine: its Notion page id (without dashes), and the time of an "Altijd inplannen" series ([RoutineEvents]). */
+    val routineId: String? = null,
+    val routineAt: String? = null,
 ) {
     val key: String get() = "$calendarId|$id"
 

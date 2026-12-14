@@ -163,6 +163,8 @@ export function seriesEvents(r, conf, today, tz) {
         end: { dateTime: `${endDay}T${endAt}:00`, timeZone: tz },
         recurrence: [rule],
         transparency: place.free ? 'transparent' : 'opaque',
+        // The routine reminds itself (Herinneren): no calendar reminders on top.
+        reminders: { useDefault: false, overrides: [] },
         extendedProperties: { private: { [ROUTINE_PROP]: hex(r.id), [SERIES_PROP]: time } },
       },
     };

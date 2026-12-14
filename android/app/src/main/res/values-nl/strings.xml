@@ -1077,4 +1077,9 @@
     <string name="routine_restock_add">Toevoegen</string>
     <string name="routine_restocked_toast">%1$s aangevuld</string>
     <string name="notify_routine_supply">Bijna op: nog %1$s</string>
+    <string name="routine_no_calendar">Deze categorie heeft nog geen agenda. Kies er een in Instellingen › Routines.</string>
+    <string name="routine_toast_open">%1$s weer te doen</string>
+    <string name="routine_cat_cal">Agenda</string>
+    <string name="routine_cat_cal_default">Zoals Geen categorie</string>
+    <string name="routine_duration">Duur (minuten)</string>
 </resources>

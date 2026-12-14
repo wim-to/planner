@@ -1,0 +1,207 @@
+package to.wim.planner.data.model
+
+import kotlinx.serialization.json.JsonObject
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.ZoneId
+
+/**
+ * A routine category's settings (settings `routines.cats`, a category works like a light project):
+ * the calendar its planned routines go in ([cal]), whether they start as free, its colour
+ * ("#rrggbb") and the length of a planned moment ([minutes]).
+ */
+data class RoutineCat(val cal: String? = null, val free: Boolean = false, val color: String? = null, val minutes: Int? = null)
+
+/** Where and how a routine is planned ([RoutineEvents.place]). */
+data class RoutinePlace(val cal: String?, val free: Boolean, val color: String?, val minutes: Int)
+
+/**
+ * The Google Calendar event that holds a planned routine moment ([RoutineEvents.eventLogs]):
+ * [minutes] null for a whole-day event, [series] the time of an "Altijd inplannen" series.
+ */
+data class RoutineEvent(val calId: String, val id: String, val minutes: Int?, val free: Boolean, val recurring: Boolean, val series: String? = null)
+
+/** A repeating event of "Altijd inplannen" to write: its fixed [id], [time], calendar and body. */
+data class SeriesEvent(val id: String, val time: String, val cal: String, val body: JsonObject)
+
+/** The series to write and the ones to delete ([RoutineEvents.seriesChanges]). */
+data class SeriesChanges(val write: List<SeriesEvent>, val remove: List<Pair<String, String>>)
+
+/**
+ * Routines in Google Calendar (docs/planner-spec.md, "Routines", Wim 2026-12-14): a planned routine
+ * is a Google Calendar event in the calendar of its category; "Altijd inplannen" is a repeating
+ * event per time. Done and skipped stay log pages in Notion. The same rules as the web app's
+ * lib/routineEvents.js (twin tests in RoutineEventsTest).
+ */
+object RoutineEvents {
+    /** How long a planned routine lasts when neither it nor its category says (minutes). */
+    const val DEFAULT_MIN = 15
+
+    /** The event's private property that names its routine (the Notion page id without dashes). */
+    const val ROUTINE_PROP = "plannerRoutine"
+
+    /** Set on the repeating events of "Altijd inplannen": the routine's time ("HH:MM"). */
+    const val SERIES_PROP = "plannerRoutineAt"
+
+    private val NO_REMINDERS = mapOf("useDefault" to false, "overrides" to emptyList<Any>())
+
+    private val COLOR = Regex("^#[0-9a-fA-F]{6}$")
+
+    private fun hex(id: String?) = id.orEmpty().replace("-", "").lowercase()
+
+    /** Settings' `routines.cats` as stored, anything invalid dropped. */
+    fun decodeCats(o: JsonObject?): Map<String, RoutineCat> {
+        val out = linkedMapOf<String, RoutineCat>()
+        for ((name, v) in o.orEmpty()) {
+            val c = v as? JsonObject ?: continue
+            val minutes = c.d("minutes")?.let { Math.round(it).toInt() }?.takeIf { it in 1..1440 }
+            out[name.trim()] = RoutineCat(
+                cal = c.s("cal")?.takeIf { it.isNotEmpty() },
+                free = c.b("free") == true,
+                color = c.s("color")?.takeIf { COLOR.matches(it) }?.lowercase(),
+                minutes = minutes,
+            )
+        }
+        return out
+    }
+
+    private fun JsonObject.d(key: String): Double? = (this[key] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toDoubleOrNull()
+
+    fun encodeCats(cats: Map<String, RoutineCat>): JsonObject = JsonObject(
+        cats.mapValues { (_, c) -> jsonOf("cal" to c.cal, "free" to c.free, "color" to c.color, "minutes" to c.minutes) },
+    )
+
+    /** A category's own settings (none set: all empty). */
+    fun cat(cats: Map<String, RoutineCat>, category: String?): RoutineCat = cats[category.orEmpty()] ?: RoutineCat()
+
+    /**
+     * Where and how [r] is planned: its category's calendar, else the one of Zonder categorie (""),
+     * busy or free as the category that gave the calendar says, the category's colour and the length:
+     * the routine's own, else its category's, else the default's, else [DEFAULT_MIN].
+     */
+    fun place(r: Routine?, cats: Map<String, RoutineCat>): RoutinePlace {
+        val c = cat(cats, r?.category)
+        val def = cat(cats, "")
+        val own = c.cal != null
+        return RoutinePlace(
+            cal = c.cal ?: def.cal,
+            free = if (own) c.free else def.free,
+            color = c.color,
+            minutes = r?.minutes ?: c.minutes ?: def.minutes ?: DEFAULT_MIN,
+        )
+    }
+
+    /** The calendars routines are planned in: loaded and shown like a project's time slot calendar. */
+    fun calendars(cats: Map<String, RoutineCat>): Set<String> = cats.values.mapNotNull { it.cal }.toSet()
+
+    private fun hm(t: LocalTime) = "%02d:%02d".format(t.hour, t.minute)
+
+    /** The planned moments that events hold, as log entries of state Ingepland (id "ev:<calId>|<eventId>"). */
+    fun eventLogs(events: List<CalEvent>, zone: ZoneId): List<RoutineLog> = events.mapNotNull { ev ->
+        val rid = ev.routineId ?: return@mapNotNull null
+        val start = LocalDateTime.ofInstant(Instant.ofEpochMilli(ev.start), zone)
+        RoutineLog(
+            id = "ev:${ev.calendarId}|${ev.id}",
+            routine = hex(rid),
+            day = (ev.startDate ?: start.toLocalDate().toString()).take(10),
+            time = if (ev.allDay) null else hm(start.toLocalTime()),
+            state = "planned",
+            count = 1,
+            event = RoutineEvent(ev.calendarId, ev.id, if (ev.allDay) null else maxOf(1, ((ev.end - ev.start) / 60000).toInt()), ev.free, ev.recurringEventId != null, ev.routineAt),
+        )
+    }
+
+    /** Whether a log entry is a planned moment held by an event (not a Notion page). */
+    fun isEventLog(l: RoutineLog?): Boolean = l != null && l.id.startsWith("ev:")
+
+    /**
+     * The Notion log with the planned moments of [entries] ([eventLogs]) in it: an event at a moment
+     * that already has a page done or skipped gives that page its event; any other is planned.
+     */
+    fun withEventLogs(logs: List<RoutineLog>, entries: List<RoutineLog>): List<RoutineLog> {
+        if (entries.isEmpty()) return logs
+        val out = logs.toMutableList()
+        for (e in entries) {
+            val i = out.indexOfFirst { !isEventLog(it) && it.event == null && it.routine == e.routine && it.day == e.day && it.time == e.time && it.state != "planned" }
+            if (i >= 0) out[i] = out[i].copy(event = e.event) else out += e
+        }
+        return out
+    }
+
+    /** Routines whose "Altijd inplannen" moments are repeating events (they have a calendar). */
+    fun seriesRoutines(routines: List<Routine>, cats: Map<String, RoutineCat>): Set<String> =
+        routines.filter { it.always && !it.paused && place(it, cats).cal != null }.map { hex(it.id) }.toSet()
+
+    /** The id of the repeating event of [r] at [time]: fixed, so every device writes the same one. */
+    fun seriesId(r: Routine, time: String) = "rt${hex(r.id)}${time.replace(":", "")}"
+
+    private val BYDAY = listOf("MO", "TU", "WE", "TH", "FR", "SA", "SU")
+
+    /** The repeat rule of [r]'s "Altijd inplannen" events (RFC 5545), or null for a count routine. */
+    fun seriesRule(r: Routine): String? = when (r.repeat) {
+        "daily" -> "RRULE:FREQ=DAILY"
+        "days" -> "RRULE:FREQ=WEEKLY;BYDAY=" + r.days.joinToString(",") { BYDAY[it - 1] }
+        "every" -> "RRULE:FREQ=DAILY;INTERVAL=${r.every}"
+        else -> null
+    }
+
+    /** The first day from [today] on that [r] is due, within a year; null when none. */
+    fun seriesStartDay(r: Routine, today: LocalDate): LocalDate? =
+        (0L until 366L).map { today.plusDays(it) }.firstOrNull { Routines.isDue(r.copy(paused = false), it) }
+
+    /** The repeating events [r] should have (one per time): none when paused, not always, without times or calendar. */
+    fun seriesEvents(r: Routine, cats: Map<String, RoutineCat>, today: LocalDate, zone: ZoneId): List<SeriesEvent> {
+        val place = place(r, cats)
+        val rule = seriesRule(r)
+        val cal = place.cal
+        if (!r.always || r.paused || cal == null || rule == null || r.times.isEmpty()) return emptyList()
+        val day = seriesStartDay(r, today) ?: return emptyList()
+        return r.times.map { time ->
+            val start = day.atTime(LocalTime.parse(time))
+            val end = start.plusMinutes(place.minutes.toLong())
+            SeriesEvent(
+                id = seriesId(r, time),
+                time = time,
+                cal = cal,
+                body = jsonOf(
+                    "summary" to r.name,
+                    "start" to mapOf("dateTime" to start.toString().let { if (it.length == 16) "$it:00" else it }, "timeZone" to zone.id),
+                    "end" to mapOf("dateTime" to end.toString().let { if (it.length == 16) "$it:00" else it }, "timeZone" to zone.id),
+                    "recurrence" to listOf(rule),
+                    "transparency" to if (place.free) "transparent" else "opaque",
+                    // The routine reminds itself (Herinneren): no calendar reminders on top.
+                    "reminders" to NO_REMINDERS,
+                    "extendedProperties" to mapOf("private" to mapOf(ROUTINE_PROP to hex(r.id), SERIES_PROP to time)),
+                ),
+            )
+        }
+    }
+
+    /**
+     * What changes in Google when [before] becomes [after] (either null: made or deleted): the series
+     * to write and the ones to delete (calendar, id). [catsBefore]: the settings before.
+     */
+    fun seriesChanges(before: Routine?, after: Routine?, cats: Map<String, RoutineCat>, today: LocalDate, zone: ZoneId, catsBefore: Map<String, RoutineCat> = cats): SeriesChanges {
+        val want = after?.let { seriesEvents(it, cats, today, zone) }.orEmpty()
+        val had = before?.let { seriesEvents(it.copy(paused = false, always = true), catsBefore, today, zone) }.orEmpty()
+        val keep = want.map { "${it.cal}|${it.id}" }.toSet()
+        return SeriesChanges(want, had.filter { "${it.cal}|${it.id}" !in keep }.map { it.cal to it.id })
+    }
+
+    /** The body of a single planned moment of [r] on [day] at [time] (null: the whole day) for [minutes]. */
+    fun momentEvent(r: Routine, place: RoutinePlace, day: LocalDate, time: String?, minutes: Int? = null, free: Boolean = place.free, zone: ZoneId): JsonObject {
+        val base = mapOf(
+            "summary" to r.name,
+            "reminders" to NO_REMINDERS,
+            "transparency" to if (free) "transparent" else "opaque",
+            "extendedProperties" to mapOf("private" to mapOf(ROUTINE_PROP to hex(r.id))),
+        )
+        if (time == null) return jsonOf(*(base + mapOf("start" to mapOf("date" to day.toString()), "end" to mapOf("date" to day.plusDays(1).toString()))).toList().toTypedArray())
+        val start = day.atTime(LocalTime.parse(time)).atZone(zone)
+        val end = start.plusMinutes((minutes ?: place.minutes).toLong())
+        val ms = { z: java.time.ZonedDateTime -> Dates.offsetIso(z.toInstant().toEpochMilli(), zone) }
+        return jsonOf(*(base + mapOf("start" to mapOf("dateTime" to ms(start), "timeZone" to zone.id), "end" to mapOf("dateTime" to ms(end), "timeZone" to zone.id))).toList().toTypedArray())
+    }
+}

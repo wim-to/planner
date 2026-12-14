@@ -1098,4 +1098,9 @@
     <string name="routine_restock_add">Ajouter</string>
     <string name="routine_restocked_toast">%1$s réapprovisionné</string>
     <string name="notify_routine_supply">Presque épuisé : encore %1$s</string>
+    <string name="routine_no_calendar">Cette catégorie n’a pas encore d’agenda. Choisissez-en un dans Paramètres › Routines.</string>
+    <string name="routine_toast_open">%1$s à refaire</string>
+    <string name="routine_cat_cal">Agenda</string>
+    <string name="routine_cat_cal_default">Comme Sans catégorie</string>
+    <string name="routine_duration">Durée (minutes)</string>
 </resources>

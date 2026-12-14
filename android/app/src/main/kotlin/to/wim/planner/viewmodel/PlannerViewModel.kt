@@ -593,6 +593,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     fun loadRoutines() {
         viewModelScope.launch {
             routineStore.load()
+            runCatching { routineStore.ensureSeries() }
             syncHealth()
         }
     }
@@ -649,28 +650,45 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Inplannen: [r] in the calendar on [day] at [time] ("HH:MM", null: the whole day). */
-    fun planRoutine(r: Routine, day: LocalDate, time: String?) {
+    /** Where and how [r] is planned: its category's calendar, busy or free and length. */
+    fun routinePlace(r: Routine) = routineStore.place(r)
+
+    /** A failed write of a planned moment: Google's message when it was Google, else Notion's. */
+    private suspend fun <T> routineCalWrite(block: suspend () -> T): T? = try {
+        block()
+    } catch (e: RoutineWriteException) {
+        _notices.emit(Notice.WriteFailed(if (e.google) Service.GOOGLE else Service.NOTION, e.offline, e.message))
+        null
+    }
+
+    /**
+     * Inplannen: [r] in the calendar on [day] at [time] ("HH:MM", null: the whole day), an event in
+     * its category's calendar for [minutes] (null: its length), busy or [free]. Without a calendar
+     * nothing is planned and the person is told where to choose one.
+     */
+    fun planRoutine(r: Routine, day: LocalDate, time: String?, minutes: Int? = null, free: Boolean? = null) {
         viewModelScope.launch {
-            val undo = routineWrite { routineStore.plan(r, day, time) } ?: return@launch
-            _notices.emit(Notice.RoutinePlanned(r.name, undo = { routineWrite { undo() } }))
+            if (routineStore.place(r).cal == null) return@launch _notices.emit(Notice.NoRoutineCalendar)
+            val undo = routineCalWrite { routineStore.plan(r, day, time, minutes, free) } ?: return@launch
+            _notices.emit(Notice.RoutinePlanned(r.name, undo = { routineCalWrite { undo() } }))
         }
     }
 
     /** A routine dropped on the calendar: [m] (a moment already there) moves, else [r] is planned. */
-    fun dropRoutine(r: Routine, m: CalMoment?, day: LocalDate, time: String?) {
-        if (m == null) return planRoutine(r, day, time)
+    fun dropRoutine(r: Routine, m: CalMoment?, day: LocalDate, time: String?, minutes: Int? = null, free: Boolean? = null) {
+        if (m == null) return planRoutine(r, day, time, minutes, free)
         viewModelScope.launch {
-            val undo = routineWrite { routineStore.move(m, day, time) } ?: return@launch
-            _notices.emit(Notice.RoutinePlanned(r.name, undo = { routineWrite { undo() } }))
+            if (m.log?.event == null && routineStore.place(r).cal == null) return@launch _notices.emit(Notice.NoRoutineCalendar)
+            val undo = routineCalWrite { routineStore.move(m, day, time, minutes, free) } ?: return@launch
+            _notices.emit(Notice.RoutinePlanned(r.name, undo = { routineCalWrite { undo() } }))
         }
     }
 
-    /** Uit de kalender: a planned moment leaves the calendar. */
+    /** Uit de kalender: a planned moment leaves the calendar (its event is deleted). */
     fun unplanRoutine(m: CalMoment) {
         viewModelScope.launch {
-            val undo = routineWrite { routineStore.unplan(m) } ?: return@launch
-            _notices.emit(Notice.RoutinePlanned(m.routine.name, unplanned = true, undo = { routineWrite { undo() } }))
+            val undo = routineCalWrite { routineStore.unplan(m) } ?: return@launch
+            _notices.emit(Notice.RoutinePlanned(m.routine.name, unplanned = true, undo = { routineCalWrite { undo() } }))
         }
     }
 
@@ -680,6 +698,23 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
             val undo = routineWrite { routineStore.tickMoment(m, state) } ?: return@launch
             _notices.emit(Notice.RoutineTicked(m.routine.name, state == "skipped", { routineWrite { undo() } }))
         }
+    }
+
+    /**
+     * The routine screen's status (as a task's): Gedaan, Overgeslagen or Nog te doen ("open") for
+     * moment [m]; without a moment, the moment now.
+     */
+    fun setRoutineState(r: Routine, m: CalMoment?, state: String) {
+        viewModelScope.launch {
+            val undo = routineWrite { routineStore.setState(r, m, state) } ?: return@launch
+            val wrapped: suspend () -> Unit = { routineWrite { undo() } }
+            _notices.emit(if (state == "open") Notice.RoutineReopened(r.name, wrapped) else Notice.RoutineTicked(r.name, state == "skipped", wrapped))
+        }
+    }
+
+    /** A routine category's calendar, busy or free, colour and length ("" = Geen categorie). */
+    fun setRoutineCat(name: String, cat: to.wim.planner.data.model.RoutineCat) {
+        viewModelScope.launch { routineCalWrite { routineStore.setCat(name, cat) } }
     }
 
     /** Notion pages of account [acct] to hold new routines databases. */

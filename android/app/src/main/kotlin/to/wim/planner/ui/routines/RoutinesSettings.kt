@@ -31,6 +31,18 @@ import to.wim.planner.ui.components.Place
 import to.wim.planner.ui.components.PlaceIcon
 import to.wim.planner.ui.components.SettingRow
 import to.wim.planner.ui.components.TileGroup
+import to.wim.planner.ui.components.Tile
+import to.wim.planner.ui.components.ChoiceRow
+import to.wim.planner.ui.components.ColorDot
+import to.wim.planner.ui.components.SectionTitle
+import to.wim.planner.ui.components.hexColor
+import to.wim.planner.ui.settings.ColorPicker
+import to.wim.planner.data.model.RoutineCat
+import to.wim.planner.data.model.RoutineEvents
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.text.input.KeyboardType
 import to.wim.planner.ui.settings.DatabasePicker
 import to.wim.planner.viewmodel.PlannerViewModel
 
@@ -84,6 +96,10 @@ fun RoutinesSettingsPage(vm: PlannerViewModel, settings: PlannerSettings, onSign
         Spacer(Modifier.padding(top = 16.dp))
     }
     TileGroup { HealthSettingsRow(onOpenHealth) }
+    if (linked) {
+        Spacer(Modifier.padding(top = 16.dp))
+        RoutineCategories(vm, settings)
+    }
     Spacer(Modifier.padding(top = 16.dp))
     TileGroup {
         if (!linked) SettingRow(title = stringResource(R.string.routine_create), icon = Icons.Rounded.Add, enabled = !busy, onClick = { picker = "page" })
@@ -137,5 +153,71 @@ fun RoutinesSettingsPage(vm: PlannerViewModel, settings: PlannerSettings, onSign
                 target = hit to acct
             },
         )
+    }
+}
+
+/**
+ * Instellingen › Routines › Categorieën (Wim, 2026-12-14): a category works like a light project:
+ * the calendar its planned routines go in, busy or free, its colour and how long a moment lasts.
+ * "Geen categorie" holds the default for routines without a category (and categories without a
+ * calendar). Windows: Routines.jsx RoutineCats.
+ */
+@Composable
+private fun RoutineCategories(vm: PlannerViewModel, settings: PlannerSettings) {
+    val state by vm.routines.collectAsState()
+    val cats = settings.routines?.cats.orEmpty()
+    val calendars = to.wim.planner.data.model.CalendarOrder.sort(
+        vm.state.collectAsState().value.data.calendars.filter { it.writable && !it.birthdays && !to.wim.planner.data.model.DeviceCalendars.isDevice(it.id) },
+        settings,
+    )
+    var pickColor by remember { mutableStateOf<String?>(null) }
+    val names = remember(state.list) { to.wim.planner.data.model.Routines.categories(state.list).filter { it.isNotEmpty() } + "" }
+    SectionTitle(stringResource(R.string.routine_categories))
+    names.forEach { name ->
+        val c = cats[name] ?: RoutineCat()
+        val none = stringResource(if (name.isEmpty()) R.string.none else R.string.routine_cat_cal_default)
+        TileGroup(Modifier.padding(bottom = 8.dp)) {
+            if (name.isNotEmpty()) {
+                SettingRow(title = name, onClick = { pickColor = name }) { ColorDot(hexColor(c.color), size = 24) }
+            } else {
+                SettingRow(title = stringResource(R.string.routine_no_category))
+            }
+            val chosen = calendars.firstOrNull { it.id == c.cal }
+            ChoiceRow(
+                title = stringResource(R.string.routine_cat_cal),
+                value = chosen?.name ?: c.cal ?: none,
+                options = listOf<to.wim.planner.data.model.CalendarInfo?>(null) + calendars,
+                optionLabel = { it?.name ?: none },
+                onChoose = { vm.setRoutineCat(name, c.copy(cal = it?.id)) },
+                selected = chosen,
+            )
+            ChoiceRow(
+                title = stringResource(R.string.slot_show_as),
+                value = stringResource(if (c.free) R.string.availability_free else R.string.availability_busy),
+                options = listOf(false, true),
+                optionLabel = { stringResource(if (it) R.string.availability_free else R.string.availability_busy) },
+                onChoose = { vm.setRoutineCat(name, c.copy(free = it)) },
+                selected = c.free,
+            )
+            Tile {
+                var text by remember(name, c.minutes) { mutableStateOf(c.minutes?.toString().orEmpty()) }
+                OutlinedTextField(
+                    text,
+                    { v ->
+                        text = v.filter(Char::isDigit).take(4)
+                        vm.setRoutineCat(name, c.copy(minutes = text.toIntOrNull()?.takeIf { it > 0 }?.coerceAtMost(1440)))
+                    },
+                    label = { Text(stringResource(R.string.routine_duration)) },
+                    placeholder = { Text(((if (name.isEmpty()) null else cats[""]?.minutes) ?: RoutineEvents.DEFAULT_MIN).toString()) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
+    pickColor?.let { name ->
+        val c = cats[name] ?: RoutineCat()
+        ColorPicker(c.color ?: "#039be5", onPick = { picked -> picked?.let { vm.setRoutineCat(name, c.copy(color = it)) }; pickColor = null }, onDismiss = { pickColor = null }, allowDefault = false)
     }
 }

@@ -193,7 +193,7 @@ export function routinesSlice(set, get, { N, toast, t, errText, google }) {
       return null;
     }
     const b = momentEvent(r, place, day, time, minutes, free);
-    return { calId: place.cal, title: b.summary, start: b.start, end: b.end, allDay: b.allDay, transparency: b.transparency, extendedProperties: b.extendedProperties, colorId: place.color ? nearestEventColor(place.color) : undefined };
+    return { calId: place.cal, title: b.summary, start: b.start, end: b.end, allDay: b.allDay, transparency: b.transparency, extendedProperties: b.extendedProperties, reminders: [], colorId: place.color ? nearestEventColor(place.color) : undefined };
   };
   // The log with the planned moments of the loaded events in it, kept while neither changes.
   let merged = { logs: null, events: null, out: [] };

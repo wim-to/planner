@@ -132,7 +132,7 @@ fun RoutinesBoard(vm: PlannerViewModel, settings: PlannerSettings, onSetup: () -
     // The Routines filter (this device), as Taken's filter (docs/planner-spec.md, "Routines", "Filter").
     val view by vm.view.collectAsState()
     val shown = remember(state.list, view.routinesFilter) { Routines.filter(state.list, view.routinesFilter) }
-    val overview = remember(shown, state.logs, now, settings.weekStart) { Routines.overview(shown, state.logs, now, settings.weekStart) }
+    val overview = remember(shown, state.all, now, settings.weekStart) { Routines.overview(shown, state.all, now, settings.weekStart) }
     val error = state.error
     when {
         state.list.isEmpty() && error != null -> Column(modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {

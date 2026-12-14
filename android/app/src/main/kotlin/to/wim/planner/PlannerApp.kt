@@ -214,7 +214,26 @@ class PlannerApp : Application() {
             settings = { repository.settings.value },
             updateSettings = repository::updateSettings,
             connected = { acct -> accounts.isConnected(Service.NOTION, acct) },
+            // Planned moments are events in the category's Google Calendar ([RoutineEvents]).
+            calendar = object : to.wim.planner.data.repo.RoutineCalendar {
+                override suspend fun insert(cal: String, body: kotlinx.serialization.json.JsonObject, series: Boolean) = repository.putRoutineEvent(cal, body, series)
+
+                override suspend fun patch(cal: String, id: String, body: kotlinx.serialization.json.JsonObject) = repository.patchRoutineEvent(cal, id, body)
+
+                override suspend fun delete(cal: String, id: String) = repository.deleteRoutineEvent(cal, id)
+
+                override suspend fun reload() = repository.routineReload()
+            },
         )
+        // The routines see the planned moments the calendar loaded, and write missing series once.
+        appScope.launch {
+            repository.state.map { st -> st.data.eventsAhead.filter { it.routineId != null } }
+                .distinctUntilChanged()
+                .collect { evs ->
+                    routines.setEvents(evs)
+                    routines.ensureSeries()
+                }
+        }
         val watchApi = CalendarWatchApi(googleCaller, GoogleCalendarClient(googleCaller))
         calendarWatcher = if (demo == null) CalendarWatcher(watchApi, DeviceWatchStore(device)) else null
         // Its own ClickUp caller: webhook calls never go through the outbox.

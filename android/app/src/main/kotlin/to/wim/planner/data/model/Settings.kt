@@ -53,6 +53,9 @@ data class PlannerSettings(
     /** The calendars the projects keep their time slots in (several projects may share one). */
     val slotCalendars: Set<String> get() = projects.mapNotNull { it.slotCal }.toSet()
 
+    /** The calendars Planner writes in on its own: every time slot calendar and every routine category's calendar (always loaded). */
+    val plannerCalendars: Set<String> get() = slotCalendars + RoutineEvents.calendars(routines?.cats.orEmpty())
+
     /** The type an extra field of a project's time database was chosen with (for the filters), or null. */
     fun extraType(projectId: String, name: String): String? = project(projectId)?.time?.extraProps?.firstOrNull { it.propName == name }?.type
 

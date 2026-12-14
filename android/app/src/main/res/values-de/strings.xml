@@ -1077,4 +1077,9 @@
     <string name="routine_restock_add">Hinzufügen</string>
     <string name="routine_restocked_toast">%1$s aufgefüllt</string>
     <string name="notify_routine_supply">Fast leer: noch %1$s</string>
+    <string name="routine_no_calendar">Diese Kategorie hat noch keinen Kalender. Wähle einen unter Einstellungen › Routinen.</string>
+    <string name="routine_toast_open">%1$s wieder offen</string>
+    <string name="routine_cat_cal">Kalender</string>
+    <string name="routine_cat_cal_default">Wie Keine Kategorie</string>
+    <string name="routine_duration">Dauer (Minuten)</string>
 </resources>

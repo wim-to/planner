@@ -1057,7 +1057,7 @@ private fun themeLabel(t: String) = when (t) {
 private fun NotifySection(settings: PlannerSettings, calendars: List<CalendarInfo>, vm: PlannerViewModel) {
     val n = settings.notify
     // Calendars on in Settings (and the projects' time slot calendars), each with its own switch (#176, synced).
-    val shown = calendars.filter { settings.cal[it.id]?.on != false || it.id in settings.slotCalendars }
+    val shown = calendars.filter { settings.cal[it.id]?.on != false || it.id in settings.plannerCalendars }
     val birthdayCals = shown.filter { it.birthdays }
     val eventCals = shown.filter { !it.birthdays }
     val birthdaysShown = birthdayCals.isNotEmpty()
