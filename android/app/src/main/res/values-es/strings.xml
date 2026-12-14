@@ -975,4 +975,6 @@
     <string name="routine_side_none">Aún no hay rutinas.</string>
     <string name="routine_side_tabs">Tareas o rutinas</string>
     <string name="notify_routine_text">Rutina a las %1$s</string>
+    <string name="widget_routines_name">Rutinas</string>
+    <string name="widget_routines_description">Las rutinas de hoy, márcalas con un toque</string>
 </resources>

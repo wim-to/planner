@@ -1432,7 +1432,7 @@ running entries as stopped (Toggl stops them itself).
 - **Android widgets** (Wim, 2026-11-28: as many as useful; Jetpack Glance, M3, dynamic colour,
   resizable, light/dark, all text translated, tap opens the right screen):
   The set (Wim, 2026-12-06: "show as much information as possible", Material 3 Expressive; the
-  mockups were approved in full) is eight widgets. A task row in Taken, Planning and Agenda en
+  mockups were approved in full) is eight widgets, nine with Routines (2026-12-14). A task row in Taken, Planning and Agenda en
   taken starts with a small circle in its project's colour, the same for every task: it tells a
   task from an event (a colour bar is only ever an event's) and does nothing of its own (Wim,
   2026-12-06: "waarom zien deze taken er niet hetzelfde uit?" and "het hoeft niks te doen"); tapping
@@ -1485,6 +1485,15 @@ running entries as stopped (Toggl stops them itself).
      per day of this week; a day whose time isn't loaded stays empty rather than showing zero.
   8. **Maand**: this month as a grid, today in a filled circle, a ring on days with a deadline and
      a dot per item; large enough (360×330dp), the first titles instead of dots.
+  9. **Routines** (Wim, 2026-12-13/14): today's routines and the counted ones ("1 van 3"), with
+     the routine's icon; the ones with something left first, with the count in the title. Each
+     row has one 48dp button: Gedaan (the next moment of today) or +1; a finished one shows a
+     check. A row or the title opens the Routines tab, "+" a new routine. Not set up: "Verbind
+     met Notion" text that opens the app. No choice of calendars or projects. Rules:
+     `Routines.widgetRows`.
+  Planned routine moments (the ones the calendar shows) are also in Planning, Agenda en taken
+  and Dag: a one-line row with the routine's icon and time like a task, neutral (no colour), and
+  a whole-day one with the all-day items; a tap opens the Routines tab (`Agenda.withRoutines`).
   Colours (Wim, 2026-12-03): on Android 12 and later the phone's Material You colours, from the
   wallpaper; before that the app's palette. Light or dark follows the app's theme setting
   (Systeem follows the phone and switches with it at once, the running timer's text too).

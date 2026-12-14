@@ -21,6 +21,8 @@ data class AgendaItem(
      * in the error colour where the time would be.
      */
     val overdue: Boolean = false,
+    /** A planned routine moment (docs/planner-spec.md, "Routines"): neutral, with the routine's icon. */
+    val routine: CalMoment? = null,
     /** On the day line instead of in the list ([DayLabels]): an all-day event of a compact calendar, a whole day away or a working location. */
     val label: DayLabels.Kind? = null,
     /**
@@ -179,6 +181,40 @@ object Agenda {
             val items = day(d, input, membership, settings, zone, today).filter { stillShown(it, now) && (i == 0 || it.start >= Dates.startOfDay(d, zone) || it.allDay || it.label != null) }
             if (items.isEmpty()) null else d to items
         }
+    }
+
+    /**
+     * [days] (as [upcoming]) with the routine moments the calendar shows ([Routines.calendarMoments])
+     * of each of the [count] days from today put in by time, so a day with only a routine shows too.
+     */
+    fun withRoutines(
+        days: List<Pair<LocalDate, List<AgendaItem>>>,
+        count: Int,
+        routines: List<Routine>,
+        logs: List<RoutineLog>,
+        now: java.time.LocalDateTime,
+        zone: ZoneId,
+    ): List<Pair<LocalDate, List<AgendaItem>>> {
+        if (routines.isEmpty()) return days
+        val byDay = days.toMap()
+        val today = now.toLocalDate()
+        return (0 until count).mapNotNull { i ->
+            val d = today.plusDays(i.toLong())
+            val moments = Routines.calendarMoments(routines, logs, d, now).map { routineItem(it, zone) }
+            val items = byDay[d].orEmpty()
+            if (moments.isEmpty()) return@mapNotNull if (items.isEmpty()) null else d to items
+            val overdue = items.filter { it.overdue }
+            d to overdue + (items - overdue.toSet() + moments).sortedWith(compareBy({ !it.allDay }, { it.start }, { it.title.lowercase() }))
+        }
+    }
+
+    /** A routine moment as an agenda item: half an hour at its time, or the whole day without one. */
+    fun routineItem(m: CalMoment, zone: ZoneId): AgendaItem {
+        val day = LocalDate.parse(m.day)
+        val dayStart = Dates.startOfDay(day, zone)
+        val start = m.time?.let { Dates.at(day, Routines.minutes(it), zone) } ?: dayStart
+        val end = if (m.time != null) start + 30 * Dates.MINUTE else Dates.startOfDay(day.plusDays(1), zone)
+        return AgendaItem("routine:${m.id}", m.routine.name, start, end, m.time == null, null, routine = m)
     }
 
     /**
