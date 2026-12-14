@@ -74,6 +74,7 @@ export function defaultSettings() {
     timeFormat: TIME_FORMATS[0],
     showNotionLink: true,
     showArchiveAction: true,
+    showStats: true,
   };
 }
 
@@ -216,6 +217,8 @@ export function normalizeSettings(input) {
   out.timeFormat = TIME_FORMATS.includes(x.timeFormat) ? x.timeFormat : d.timeFormat;
   out.showNotionLink = x.showNotionLink !== false;
   out.showArchiveAction = x.showArchiveAction !== false;
+  // The summary strip on top of Routines, Taken and Tijd (Weergave › Overzicht bovenaan, lib/stats.js).
+  out.showStats = x.showStats !== false;
   // The order of the Compact list (the day line's icons, lib/dayLabels.js): entry keys.
   if ('compactOrder' in x) out.compactOrder = Array.isArray(x.compactOrder) ? x.compactOrder.filter((k) => typeof k === 'string') : [];
   // The user's order of the calendars (Settings › Agenda's › Volgorde, lib/calendars.js): ids.

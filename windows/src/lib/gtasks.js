@@ -61,6 +61,8 @@ export function taskFromGoogleTasks(t, { projectId, listId, listName = '', plans
     gDeadline: deadlineFromGoogle(t.deadline),
     status: null,
     done: t.status === 'completed' || !!t.deleted,
+    // When it was completed (RFC 3339), for the summary strip (lib/stats.js).
+    doneAt: t.completed || null,
     parent: t.parent || null,
     // Only Google's sync service shows it (gtasktimes.js googleOnlyTasks): the Tasks API can't change it.
     ...(t.gOnly ? { gOnly: true } : {}),
@@ -83,6 +85,8 @@ export function createGoogleTasks(request) {
   return {
     lists: async () => (await paged('users/@me/lists', {})).map((l) => ({ id: l.id, name: l.title || '' })),
     /** The tasks of a list: open ones only, or (`openOnly` false) completed ones too. */
+    /** The tasks of a list completed since [since] (Date), for the summary strip. */
+    doneTasks: (listId, since) => paged(`lists/${enc(listId)}/tasks`, { showCompleted: true, showHidden: true, completedMin: since.toISOString() }),
     tasks: (listId, openOnly = true) => paged(`lists/${enc(listId)}/tasks`, openOnly ? { showCompleted: false, showHidden: false } : { showCompleted: true, showHidden: true }),
     create: (listId, body) => c({ method: 'POST', path: `lists/${enc(listId)}/tasks`, body }),
     patch: (listId, id, body) => c({ method: 'PATCH', path: `lists/${enc(listId)}/tasks/${enc(id)}`, body }),

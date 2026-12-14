@@ -1791,6 +1791,7 @@ function Display() {
           <Select value={s.timeFormat} onChange={(v) => set({ timeFormat: v })} options={[['24h', t('settings.time24')], ['12h', t('settings.time12')]]} />
         </Field>
       </div>
+      <Toggle label={t('settings.showStats')} checked={s.showStats} onChange={(v) => set({ showStats: v })} />
       <h3>{t('notifySet.time')}</h3>
       <Toggle label={t('settings.showNotionLink')} checked={s.showNotionLink} onChange={(v) => set({ showNotionLink: v })} />
       <Toggle label={t('settings.showArchiveAction')} checked={s.showArchiveAction} onChange={(v) => set({ showArchiveAction: v })} />

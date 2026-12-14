@@ -69,6 +69,14 @@ import to.wim.planner.data.model.RoutinesFilter
 import to.wim.planner.data.model.TodayRoutine
 import to.wim.planner.ui.Format
 import to.wim.planner.ui.components.LoadFailed
+import to.wim.planner.ui.components.StatsCompare
+import to.wim.planner.ui.components.StatsRing
+import to.wim.planner.ui.components.StatsRings
+import to.wim.planner.ui.components.StatsStrip
+import to.wim.planner.ui.components.STATS_GREY
+import to.wim.planner.ui.components.statsPeriodName
+import to.wim.planner.data.model.RoutineLog
+import to.wim.planner.data.model.Stats
 import to.wim.planner.ui.components.SectionTitle
 import to.wim.planner.ui.components.TileGroup
 import to.wim.planner.ui.components.tile
@@ -159,6 +167,7 @@ fun RoutinesBoard(vm: PlannerViewModel, settings: PlannerSettings, onSetup: () -
                     LoadFailed(stringResource(R.string.routine_load_failed, error.detail ?: error.label), onRetry = vm::loadRoutines, modifier = Modifier.padding(16.dp))
                 }
             }
+            item(key = "stats") { RoutinesOverview(vm, settings, shown, state.logs, now) }
             Routines.categorySections(overview).forEach { sec ->
                 item(key = "cat-" + (sec.category ?: "\u0000paused")) {
                     SectionTitle(
@@ -186,6 +195,7 @@ fun RoutinesBoard(vm: PlannerViewModel, settings: PlannerSettings, onSetup: () -
                     LoadFailed(stringResource(R.string.routine_load_failed, error.detail ?: error.label), onRetry = vm::loadRoutines, modifier = Modifier.padding(16.dp))
                 }
             }
+            item(key = "stats") { RoutinesOverview(vm, settings, shown, state.logs, now) }
             item(key = "today") {
                 SectionTitle(stringResource(R.string.routine_today))
                 if (overview.today.isEmpty()) {
@@ -206,6 +216,44 @@ fun RoutinesBoard(vm: PlannerViewModel, settings: PlannerSettings, onSetup: () -
                 item(key = "paused") {
                     SectionTitle(stringResource(R.string.routine_paused))
                     TileGroup { overview.paused.forEach { PausedRow(it, onOpen, vm) } }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * The summary on top of the tab (docs/planner-spec.md, "Overzicht bovenaan"): the share done in the
+ * filter's period, compared with the stretch before, and a ring per category; a ring's tap shows only
+ * that category, a second tap all of them. Windows: RoutinesOverview.
+ */
+@Composable
+private fun RoutinesOverview(vm: PlannerViewModel, settings: PlannerSettings, shown: List<Routine>, logs: List<RoutineLog>, now: java.time.LocalDateTime) {
+    if (!settings.showStats) return
+    val view by vm.view.collectAsState()
+    val all by vm.routines.collectAsState()
+    val period = Stats.of(view.routinesPeriod)
+    val s = remember(shown, logs, period, now, settings.weekStart) { Stats.routines(shown, logs, Stats.window(period, now, settings.weekStart), now, settings.weekStart) }
+    val value = s.value ?: return
+    val cats = remember(all.list) { all.list.map { it.category }.distinct() }
+    val filter = view.routinesFilter
+    val visible = cats.filter { it !in filter.hidden }
+    StatsStrip(
+        statsPeriodName(period.kind),
+        "$value%",
+        stringResource(R.string.stats_done),
+        compare = { StatsCompare(value.toLong(), s.prev?.toLong(), period.kind) { "$it%" } },
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+    ) {
+        if (s.parts.size > 1 || s.parts.any { it.key.isNotEmpty() }) {
+            StatsRings {
+                s.parts.forEach { p ->
+                    StatsRing(
+                        p.value.toInt(),
+                        STATS_GREY,
+                        p.key.ifEmpty { stringResource(R.string.routine_no_category) },
+                        on = visible.size == 1 && visible[0] == p.key,
+                    ) { vm.setRoutinesFilter(filter.copy(hidden = Stats.pickOne(cats, filter.hidden, p.key).toSet())) }
                 }
             }
         }

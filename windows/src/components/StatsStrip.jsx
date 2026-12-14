@@ -1,0 +1,230 @@
+// The summary strip on top of Routines, Taken and Tijd (lib/stats.js; spec section 6, "Overzicht
+// bovenaan"): one number for the period of the tab's filter, how it compares with the stretch
+// before, and a breakdown per category or project. A tap on a part filters the tab to it; a second
+// tap shows everything again. Off with Weergave › Overzicht bovenaan.
+import { useEffect, useMemo } from 'react';
+import { ArrowDown12Regular, ArrowUp12Regular, Clock16Regular, ReceiptMoney16Regular } from '@fluentui/react-icons';
+import { useStore } from '../store/useStore.js';
+import { useDuration, useT } from './ui.jsx';
+import { invoicingUsed } from '../lib/timeTracking.js';
+import { doneSince, routineStats, statsWindow, taskPeriod, taskStats, timeStats } from '../lib/stats.js';
+
+const GREY = '#8e8e93';
+
+function Compare({ value, prev, kind, fmt }) {
+  const t = useT();
+  if (prev == null || value == null) return null;
+  const when = t(`stats.prev.${kind}`);
+  const diff = value - prev;
+  if (!diff) return <span className="stats-cmp">{t('stats.same', { when })}</span>;
+  return (
+    <span className="stats-cmp">
+      {diff > 0 ? <ArrowUp12Regular aria-hidden="true" /> : <ArrowDown12Regular aria-hidden="true" />}
+      {t(diff > 0 ? 'stats.more' : 'stats.less', { n: fmt(Math.abs(diff)), when })}
+    </span>
+  );
+}
+
+/** One bar split per part, with the legend under it; a part's tap filters the tab to it. */
+function Parts({ parts, fmt, nameOf, colorOf, onPick, picked }) {
+  const t = useT();
+  const total = parts.reduce((n, p) => n + p.value, 0);
+  if (!total) return null;
+  return (
+    <div className="stats-parts">
+      <div className="stats-bar" aria-hidden="true">
+        {parts.map((p) => (
+          <span key={p.key} style={{ flex: p.value / total, background: p.key === 'other' ? GREY : colorOf(p.key) || GREY }} />
+        ))}
+      </div>
+      <ul className="stats-legend">
+        {parts.map((p) => {
+          const name = p.key === 'other' ? t('stats.other') : nameOf(p.key);
+          const can = p.key !== 'other' && onPick;
+          return (
+            <li key={p.key}>
+              <button type="button" className={`stats-part${picked === p.key ? ' on' : ''}`} disabled={!can} aria-pressed={can ? picked === p.key : undefined} onClick={() => can && onPick(p.key)}>
+                <span className="dot" style={{ background: p.key === 'other' ? GREY : colorOf(p.key) || GREY }} aria-hidden="true" />
+                <span className="grow ellipsis">{name}</span>
+                <span className="stats-val">{fmt(p.value)}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+function Ring({ value, color, label, onPick, on }) {
+  const r = 18;
+  const c = 2 * Math.PI * r;
+  return (
+    <button type="button" className={`stats-ring${on ? ' on' : ''}`} onClick={onPick} aria-pressed={on} aria-label={`${label}: ${value}%`}>
+      <svg width="46" height="46" viewBox="0 0 46 46" aria-hidden="true">
+        <circle cx="23" cy="23" r={r} fill="none" stroke="var(--surface-3)" strokeWidth="5" />
+        <circle cx="23" cy="23" r={r} fill="none" stroke={color} strokeWidth="5" strokeLinecap="round" strokeDasharray={`${(c * value) / 100} ${c}`} transform="rotate(-90 23 23)" />
+        <text x="23" y="24" textAnchor="middle" dominantBaseline="middle" fontSize="11" fontWeight="600" fill="currentColor">
+          {value}%
+        </text>
+      </svg>
+      <span className="ellipsis">{label}</span>
+    </button>
+  );
+}
+
+function Strip({ label, period, value, unit, children, compare, side }) {
+  return (
+    <section className="stats-strip" aria-label={label}>
+      <div className="stats-head">
+        <span className="stats-period">{period}</span>
+        <div className="stats-big">
+          <strong>{value}</strong>
+          {unit && <span>{unit}</span>}
+        </div>
+        {compare}
+        {side}
+      </div>
+      <div className="stats-body">{children}</div>
+    </section>
+  );
+}
+
+const periodName = (t, period) => (period.kind === 'day' ? t('stats.today') : t(`period.${period.kind}`));
+
+/** Only one project left shown: tapping it again shows them all. */
+const pickOne = (ids, hidden, key) => {
+  const others = ids.filter((id) => id !== key);
+  const only = others.length && others.every((id) => hidden.includes(id)) && !hidden.includes(key);
+  return only ? [] : others;
+};
+
+export function TimeStats({ entries }) {
+  const t = useT();
+  const dur = useDuration();
+  const on = useStore((s) => s.settings.showStats);
+  const projects = useStore((s) => s.settings.projects);
+  const period = useStore((s) => s.device.timePeriod);
+  const weekStart = useStore((s) => s.settings.weekStart);
+  const hidden = useStore((s) => s.device.timeHidden);
+  const now = useStore((s) => s.now);
+  const s = useMemo(() => timeStats(entries, projects, statsWindow(period, new Date(now), weekStart), new Date(now)), [entries, projects, period, weekStart, now]);
+  if (!on || (!s.value && !s.prev)) return null;
+  const byId = (id) => projects.find((p) => p.id === id);
+  const ids = projects.map((p) => p.id);
+  const shown = ids.filter((id) => !hidden.includes(id));
+  const picked = shown.length === 1 ? shown[0] : null;
+  return (
+    <Strip
+      label={t('stats.label')}
+      period={periodName(t, period)}
+      value={dur(s.value)}
+      compare={<Compare value={Math.round(s.value)} prev={s.prev == null ? null : Math.round(s.prev)} kind={period.kind} fmt={dur} />}
+      side={
+        invoicingUsed(projects) && s.value > 0 ? (
+          <span className="stats-side">
+            <ReceiptMoney16Regular aria-hidden="true" />
+            {t('stats.invoiced', { a: dur(s.invoiced), b: dur(s.value - s.invoiced) })}
+          </span>
+        ) : null
+      }
+    >
+      <Parts
+        parts={s.parts}
+        fmt={dur}
+        nameOf={(k) => byId(k)?.name || t('slot.noProject')}
+        colorOf={(k) => byId(k)?.color}
+        picked={picked}
+        onPick={(k) => k && useStore.getState().setDevice({ timeHidden: pickOne(ids, hidden, k) })}
+      />
+    </Strip>
+  );
+}
+
+export function TaskStats() {
+  const t = useT();
+  const on = useStore((s) => s.settings.showStats);
+  const projects = useStore((s) => s.settings.projects);
+  const dates = useStore((s) => s.device.tasksDates);
+  const weekStart = useStore((s) => s.settings.weekStart);
+  const hidden = useStore((s) => s.device.tasksHidden);
+  const now = useStore((s) => s.now);
+  const done = useStore((s) => s.doneTasks.list);
+  const tasks = useStore((s) => s.tasks);
+  const period = useMemo(() => taskPeriod(dates), [dates]);
+  const win = useMemo(() => statsWindow(period, new Date(now), weekStart), [period, now, weekStart]);
+  const since = doneSince(win).getTime();
+  useEffect(() => {
+    if (on) useStore.getState().loadDoneTasks(new Date(since));
+  }, [on, since]);
+  const s = useMemo(() => {
+    // What Taken itself has now wins: a task ticked off and back again here is open.
+    const loaded = new Map(Object.values(tasks).flatMap((x) => x.list).map((x) => [x.key, x]));
+    const list = done.map((x) => (loaded.has(x.key) && !loaded.get(x.key).done ? null : x)).filter(Boolean);
+    const visible = list.filter((x) => !hidden.includes(x.projectId));
+    return taskStats(visible, projects, win, new Date(now));
+  }, [done, tasks, hidden, projects, win, now]);
+  if (!on || (!s.value && !s.prev)) return null;
+  const byId = (id) => projects.find((p) => p.id === id);
+  const ids = projects.map((p) => p.id);
+  const shown = ids.filter((id) => !hidden.includes(id));
+  return (
+    <Strip
+      label={t('stats.label')}
+      period={periodName(t, period)}
+      value={s.value}
+      unit={t('stats.finished')}
+      compare={<Compare value={s.value} prev={s.prev} kind={period.kind} fmt={String} />}
+      side={
+        s.onTime + s.late > 0 ? (
+          <span className="stats-side">
+            <Clock16Regular aria-hidden="true" />
+            {t('stats.onTime', { n: s.onTime })}
+            {s.late > 0 && (
+              <>
+                {' · '}
+                <span className="stats-late">{t('stats.late', { n: s.late })}</span>
+              </>
+            )}
+          </span>
+        ) : null
+      }
+    >
+      <Parts
+        parts={s.parts}
+        fmt={String}
+        nameOf={(k) => byId(k)?.name || t('slot.noProject')}
+        colorOf={(k) => byId(k)?.color}
+        picked={shown.length === 1 ? shown[0] : null}
+        onPick={(k) => k && useStore.getState().setDevice({ tasksHidden: pickOne(ids, hidden, k) })}
+      />
+    </Strip>
+  );
+}
+
+export function RoutinesOverview({ routines }) {
+  const t = useT();
+  const on = useStore((s) => s.settings.showStats);
+  const logs = useStore((s) => s.routines.logs);
+  const period = useStore((s) => s.device.routinesPeriod);
+  const filter = useStore((s) => s.device.routinesFilter);
+  const weekStart = useStore((s) => s.settings.weekStart);
+  const now = useStore((s) => s.now);
+  const list = useStore((s) => s.routines.list);
+  const s = useMemo(() => routineStats(routines, logs, statsWindow(period, new Date(now), weekStart), new Date(now), weekStart), [routines, logs, period, now, weekStart]);
+  if (!on || s.value == null) return null;
+  const all = [...new Set(list.map((r) => r.category || ''))];
+  const shown = all.filter((c) => !filter.hidden.includes(c));
+  const pick = (k) => useStore.getState().setDevice({ routinesFilter: { ...filter, hidden: pickOne(all, filter.hidden, k) } });
+  return (
+    <Strip label={t('stats.label')} period={periodName(t, period)} value={`${s.value}%`} unit={t('stats.done')} compare={<Compare value={s.value} prev={s.prev} kind={period.kind} fmt={(n) => `${n}%`} />}>
+      {s.parts.length > 1 || s.parts.some((p) => p.key) ? (
+        <div className="stats-rings">
+          {s.parts.map((p) => (
+            <Ring key={p.key} value={p.value} color={GREY} label={p.key || t('routines.noCategory')} on={shown.length === 1 && shown[0] === p.key} onPick={() => pick(p.key)} />
+          ))}
+        </div>
+      ) : null}
+    </Strip>
+  );
+}

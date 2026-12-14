@@ -1,6 +1,7 @@
 // Tijd: the timer in the top bar, the Tijd tab (a column per project for a chosen period), the
 // mini timer's list (running timers and recent entries), the new-timer form (shown by "+" and the
 // Tijd tab) and the stop panel when Notion needs an opdracht or a description first.
+import { TimeStats } from './StatsStrip.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowClockwise20Regular, ChevronDown16Regular, ChevronUp16Regular, Delete16Regular, Delete20Regular, ErrorCircle16Regular, Filter20Filled, Filter20Regular, Filter24Regular, FullScreenMaximize20Regular, Open16Regular, Play16Filled, Stop16Filled, Timer24Regular } from '@fluentui/react-icons';
 import { LAST_TIME_PROJECT_KEY, useStore } from '../store/useStore.js';
@@ -418,6 +419,7 @@ export function TimeBoard() {
         <TimeErrors errors={errors} total={tracked.length} onRetry={() => Promise.all([useStore.getState().loadTime({ fresh: true }), loadTimeBoard({ force: true })])} />
         {/* More than one timer runs: "Lopende timers" on top, as on the phone and in the mini timer. */}
         <RunningTimers />
+        {state !== 'setup' && <TimeStats entries={merged} />}
         {state === 'setup' ? (
           <TimeSetupHint />
         ) : state === 'filtered' ? (

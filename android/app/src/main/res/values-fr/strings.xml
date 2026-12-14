@@ -1098,4 +1098,21 @@
     <string name="routine_restock_add">Ajouter</string>
     <string name="routine_restocked_toast">%1$s réapprovisionné</string>
     <string name="notify_routine_supply">Presque épuisé : encore %1$s</string>
+    <!-- The summary on top of Routines, Taken and Tijd (Stats) -->
+    <string name="stats_label">Aperçu</string>
+    <string name="stats_prev_day">la veille</string>
+    <string name="stats_prev_week">la semaine dernière</string>
+    <string name="stats_prev_month">le mois dernier</string>
+    <string name="stats_prev_custom">la période précédente</string>
+    <string name="stats_more">%1$s de plus que %2$s</string>
+    <string name="stats_less">%1$s de moins que %2$s</string>
+    <string name="stats_same">Autant que %1$s</string>
+    <string name="stats_other">Autres</string>
+    <string name="stats_today">Aujourd’hui</string>
+    <string name="stats_finished">terminées</string>
+    <string name="stats_done">réalisé</string>
+    <string name="stats_invoiced">%1$s facturé · %2$s pas encore</string>
+    <string name="stats_on_time">%1$d à temps</string>
+    <string name="stats_late">%1$d après l’échéance</string>
+    <string name="settings_show_stats">Aperçu en haut</string>
 </resources>
