@@ -259,4 +259,27 @@ class ApiClientsTest {
         val at = LocalDate.parse("2026-11-30").atTime(14, 30).atZone(ny).toInstant().toEpochMilli()
         assertEquals("""{"due_date":$at,"due_date_time":true}""", ClickUpClient.dueFields(LocalDate.parse("2026-11-30"), ny, 14 * 60 + 30).toString())
     }
+
+    @Test
+    fun `routines - pages to hold databases leave rows out, a new database goes under the page`() = runBlocking {
+        val store = MemoryTokenStore().apply { save(Service.NOTION, StoredAccount("nt", null, null)) }
+        val bodies = mutableListOf<String?>()
+        val http = FakeHttp { _, url, _, body ->
+            bodies += body
+            if (url.endsWith("/search")) {
+                HttpResponse(200, """{"results":[
+                  {"object":"page","id":"p1","parent":{"type":"workspace"},"properties":{"title":{"type":"title","title":[{"plain_text":"Thuis"}]}}},
+                  {"object":"page","id":"p2","parent":{"type":"database_id"},"properties":{}},
+                  {"object":"page","id":"p3","archived":true,"parent":{"type":"page_id"},"properties":{}}]}""")
+            } else {
+                HttpResponse(200, """{"object":"database","id":"db1"}""")
+            }
+        }
+        val client = NotionClient(ServiceCaller(http, Accounts(store, FakeAuthApi()), Service.NOTION))
+        assertEquals(listOf(DatabaseHit("p1", "Thuis")), client.searchPages("th"))
+        assertTrue(bodies[0]!!.contains("\"value\":\"page\""))
+        assertEquals(DatabaseHit("db1", "Routines"), client.createDatabase("aa-bb", "Routines", JsonObject(emptyMap())))
+        assertTrue(http.requests[1].startsWith("POST https://api.notion.com/v1/databases "))
+        assertTrue(bodies[1]!!.contains("\"page_id\":\"aabb\""))
+    }
 }

@@ -820,7 +820,15 @@ private fun AccountHeading(label: String) {
  * (grouped per account when there are several). [onPick] gets the database and its account.
  */
 @Composable
-fun DatabasePicker(vm: PlannerViewModel, onPick: (DatabaseHit, String) -> Unit, onDismiss: () -> Unit) {
+fun DatabasePicker(
+    vm: PlannerViewModel,
+    onPick: (DatabaseHit, String) -> Unit,
+    onDismiss: () -> Unit,
+    title: String = stringResource(R.string.pick_database),
+    empty: String = stringResource(R.string.databases_none),
+    /** What is searched: the account's databases, or (Routines) the pages that can hold new ones. */
+    search: suspend (String, String) -> List<DatabaseHit> = { q, acct -> vm.repo.searchDatabases(q, acct) },
+) {
     val accounts = pickerAccounts(vm, Service.NOTION)
     var query by remember { mutableStateOf("") }
     var hits by remember { mutableStateOf<List<Pair<AccountInfo, List<DatabaseHit>>>?>(null) }
@@ -828,11 +836,11 @@ fun DatabasePicker(vm: PlannerViewModel, onPick: (DatabaseHit, String) -> Unit, 
     var attempt by remember { mutableIntStateOf(0) }
     LaunchedEffect(query, accounts, attempt) {
         kotlinx.coroutines.delay(300)
-        runCatching { accounts.map { a -> a to vm.repo.searchDatabases(query, a.acct) } }
+        runCatching { accounts.map { a -> a to search(query, a.acct) } }
             .onSuccess { hits = it; failed = false }.onFailure { failed = true }
     }
     InputSheet(
-        title = stringResource(R.string.pick_database),
+        title = title,
         onDismiss = onDismiss,
     ) {
         OutlinedTextField(query, { query = it }, label = { Text(stringResource(R.string.search)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -840,7 +848,7 @@ fun DatabasePicker(vm: PlannerViewModel, onPick: (DatabaseHit, String) -> Unit, 
         when {
             failed -> LoadFailed(stringResource(R.string.load_failed), onRetry = { failed = false; attempt++ })
             groups == null -> Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-            groups.all { it.second.isEmpty() } -> Text(stringResource(R.string.databases_none), Modifier.padding(top = 12.dp))
+            groups.all { it.second.isEmpty() } -> Text(empty, Modifier.padding(top = 12.dp))
             else -> LazyColumn(Modifier.heightIn(max = 360.dp)) {
                 groups.filter { it.second.isNotEmpty() }.forEach { (a, list) ->
                     if (groups.size > 1) item { AccountHeading(a.label ?: a.acct) }

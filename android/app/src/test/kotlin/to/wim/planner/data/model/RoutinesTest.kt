@@ -1,0 +1,188 @@
+package to.wim.planner.data.model
+
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
+
+/** Twins of the web app's lib/routines.test.js. */
+class RoutinesTest {
+    private fun at(d: Int, h: Int, m: Int = 0) = LocalDateTime.of(2026, 12, d, h, m)
+    private fun day(d: Int) = LocalDate.of(2026, 12, d)
+    private val pills = Routines.normalize(Routine(id = "r1", name = "Pillen", times = listOf("08:00", "20:00")))
+    private val water = Routines.normalize(Routine(id = "r2", name = "Water", repeat = "count", count = 8, period = "day"))
+    private val sport = Routines.normalize(Routine(id = "r3", name = "Sporten", repeat = "count", count = 3, period = "week"))
+    private fun done(routine: String, d: Int, time: String? = null, count: Int = 1, state: String = "done") =
+        RoutineLog("$routine$d$time", routine, "2026-12-%02d".format(d), time, state, count)
+
+    @Test fun `times - valid ones only, sorted, without doubles`() {
+        assertEquals(listOf("07:30", "08:00", "20:00"), Routines.parseTimes("20:00, 8:00 8.00 25:00 07h30"))
+        assertEquals(emptyList<String>(), Routines.parseTimes(""))
+    }
+
+    @Test fun `a routine is normalized`() {
+        assertEquals("daily", Routines.normalize(Routine(repeat = "x")).repeat)
+        assertEquals((1..7).toList(), Routines.normalize(Routine(repeat = "days")).days)
+        assertEquals(99, Routines.normalize(Routine(repeat = "count", count = 500)).count)
+        assertEquals(2, Routines.normalize(Routine(repeat = "every", every = 1)).every)
+        assertFalse(Routines.normalize(Routine(repeat = "count", always = true)).always)
+        assertTrue(Routines.normalize(Routine()).remind)
+    }
+
+    /** Turns written properties into what Notion reads back (rich text and titles get plain_text). */
+    private fun asRead(props: JsonObject): JsonObject = JsonObject(
+        props.mapValues { (_, v) ->
+            val o = v as JsonObject
+            val type = o.keys.first()
+            val value = o.getValue(type)
+            if (type == "title" || type == "rich_text") {
+                JsonObject(mapOf(type to JsonArray((value as JsonArray).map { JsonObject(mapOf("plain_text" to JsonPrimitive((it as JsonObject).o("text").s("content")))) })))
+            } else {
+                o
+            }
+        },
+    )
+
+    @Test fun `a routine survives the trip to Notion properties and back`() {
+        val r = Routines.normalize(Routine(id = "p1", name = "Planten", icon = "leaf", times = listOf("18:00"), repeat = "days", days = listOf(3, 6), always = true, keep = true))
+        val page = jsonOf("id" to "p1", "url" to "u", "properties" to asRead(Routines.props(r)))
+        assertEquals(r.copy(url = "u"), Routines.fromPage(page))
+        val count = Routines.normalize(Routine(id = "p2", name = "Sport", repeat = "count", count = 3, period = "week", times = listOf("08:00")))
+        assertEquals(0, Routines.props(count).o(Routines.Props.TIMES).a("rich_text").size)
+        assertEquals("Week", Routines.props(count).o(Routines.Props.PERIOD).o("select").s("name"))
+    }
+
+    @Test fun `a picked database names the properties it lacks`() {
+        fun schema(props: JsonObject) = props.map { (name, conf) -> name to (conf as JsonObject).keys.first() }
+        assertEquals(emptyList<String>(), Routines.missingProps(false, schema(Routines.routinesDbProps())))
+        assertEquals(emptyList<String>(), Routines.missingProps(true, schema(Routines.logDbProps("x"))))
+        val less = schema(Routines.routinesDbProps()).filter { it.first != Routines.Props.KEEP }.map { if (it.first == Routines.Props.NAME) "Title" to it.second else it }
+        assertEquals(listOf(Routines.Props.KEEP), Routines.missingProps(false, less))
+    }
+
+    @Test fun `log pages - relation, day, time, state and count, a page without routine is left out`() {
+        val props = Routines.logProps(Routine(id = "ab-cd", name = "Pillen"), RoutineLog("", "", "2026-12-14", "08:00", "skipped", 1), "+01:00")
+        assertEquals("2026-12-14T08:00:00+01:00", props.o(Routines.LogProps.MOMENT).o("date").s("start"))
+        val page = jsonOf(
+            "id" to "l1",
+            "properties" to mapOf(
+                Routines.LogProps.ROUTINE to mapOf("relation" to listOf(mapOf("id" to "ab-cd"))),
+                Routines.LogProps.MOMENT to mapOf("date" to mapOf("start" to "2026-12-14T08:00:00.000+01:00")),
+                Routines.LogProps.STATUS to mapOf("select" to mapOf("name" to "Overgeslagen")),
+                Routines.LogProps.COUNT to mapOf("number" to 1),
+            ),
+        )
+        assertEquals(RoutineLog("l1", "abcd", "2026-12-14", "08:00", "skipped", 1), Routines.logFromPage(page))
+        assertNull(Routines.logFromPage(jsonOf("id" to "x", "properties" to emptyMap<String, Any>())))
+    }
+
+    @Test fun `due days - every day, chosen weekdays, every n days from a start, paused and count never`() {
+        assertTrue(Routines.isDue(pills, day(14)))
+        val wd = Routines.normalize(Routine(repeat = "days", days = listOf(1, 3)))
+        assertTrue(Routines.isDue(wd, day(14)))
+        assertFalse(Routines.isDue(wd, day(15)))
+        val every = Routines.normalize(Routine(repeat = "every", every = 3, from = "2026-12-10"))
+        assertTrue(Routines.isDue(every, day(13)))
+        assertFalse(Routines.isDue(every, day(14)))
+        assertFalse(Routines.isDue(every, day(9)))
+        assertFalse(Routines.isDue(pills.copy(paused = true), day(14)))
+        assertEquals(emptyList<String?>(), Routines.momentsOn(water, day(14)))
+        assertEquals(listOf<String?>(null), Routines.momentsOn(Routines.normalize(Routine()), day(14)))
+    }
+
+    @Test fun `periods follow the first day of the week`() {
+        assertEquals("2026-12-14" to "2026-12-21", Routines.periodRange("week", day(16), 1))
+        assertEquals("2026-12-13" to "2026-12-20", Routines.periodRange("week", day(16), 7))
+        assertEquals("2026-12-01" to "2027-01-01", Routines.periodRange("month", day(16)))
+        assertEquals("2026-12-16" to "2026-12-17", Routines.periodRange("day", day(16)))
+    }
+
+    private fun states(r: Routine, d: Int, logs: List<RoutineLog>, now: LocalDateTime) = Routines.momentStates(r, day(d), logs, now).map { it.state }
+
+    @Test fun `moment states - done by time, open, missed an hour later or when the next moment came`() {
+        assertEquals(listOf("done", "open"), states(pills, 14, listOf(done("r1", 14, "08:00")), at(14, 10)))
+        assertEquals(listOf("missed", "open"), states(pills, 14, emptyList(), at(14, 9, 1)))
+        assertEquals(listOf("open", "open"), states(pills, 14, emptyList(), at(14, 8, 59)))
+        assertEquals(listOf("missed", "missed"), states(pills, 13, emptyList(), at(14, 7)))
+        assertEquals(listOf("done", "done"), states(pills, 14, listOf(done("r1", 14, "20:00"), done("r1", 14, "12:00")), at(14, 21)))
+        assertEquals("planned", Routines.momentStates(pills, day(14), listOf(done("r1", 14, "08:00", state = "planned")), at(14, 7)).first().state)
+    }
+
+    @Test fun `count routines - progress in the period, the day page a +1 adds to`() {
+        val logs = listOf(done("r3", 14), done("r3", 16), done("r3", 13, count = 2), done("r2", 14, count = 5))
+        assertEquals(CountProgress(2, 3, "2026-12-14", "2026-12-21"), Routines.countProgress(sport, day(16), logs, 1))
+        assertEquals(5, Routines.countProgress(water, day(14), logs).done)
+        assertEquals(5, Routines.dayEntry(water, day(14), logs)!!.count)
+        assertNull(Routines.dayEntry(water, day(15), logs))
+    }
+
+    @Test fun `day states and streaks - today does not break it, a skipped day neither breaks nor adds`() {
+        val logs = mutableListOf<RoutineLog>()
+        listOf(12, 13).forEach { logs += done("r1", it, "08:00"); logs += done("r1", it, "20:00") }
+        logs += done("r1", 11, "08:00", state = "skipped")
+        logs += done("r1", 11, "20:00", state = "skipped")
+        logs += done("r1", 10, "08:00")
+        logs += done("r1", 10, "20:00")
+        assertEquals("done", Routines.dayState(pills, day(13), logs, at(14, 10)))
+        assertEquals("skipped", Routines.dayState(pills, day(11), logs, at(14, 10)))
+        assertEquals("future", Routines.dayState(pills, day(15), logs, at(14, 10)))
+        assertEquals("missed", Routines.dayState(pills, day(9), logs, at(14, 10)))
+        assertEquals(3, Routines.streak(pills, logs, at(14, 7)))
+        logs += done("r1", 14, "08:00")
+        logs += done("r1", 14, "20:00")
+        assertEquals(4, Routines.streak(pills, logs, at(14, 21)))
+    }
+
+    @Test fun `count streak counts whole periods, the running one only once reached`() {
+        val logs = mutableListOf(done("r3", 8, count = 3), done("r3", 1), done("r3", 2, count = 2), done("r3", 14))
+        assertEquals(2, Routines.streak(sport, logs, at(16, 10)))
+        logs += done("r3", 15, count = 2)
+        assertEquals(3, Routines.streak(sport, logs, at(16, 10)))
+    }
+
+    @Test fun `rate over the last days leaves today and skipped moments out`() {
+        val logs = listOf(done("r1", 13, "08:00"), done("r1", 13, "20:00"), done("r1", 12, "08:00"), done("r1", 12, "20:00", state = "skipped"))
+        assertEquals(3 to 5, Routines.rate(pills, logs, at(14, 10), 3))
+        val s = Routines.rate(sport, listOf(done("r3", 8, count = 3)), at(16, 10), 30)
+        assertEquals(1, s.first)
+        assertTrue(s.second >= 3)
+    }
+
+    @Test fun `grid - 28 days, oldest first, ending today`() {
+        val g = Routines.grid(pills, listOf(done("r1", 14, "08:00")), at(14, 10))
+        assertEquals(28, g.size)
+        assertEquals("2026-12-14", g[27].day)
+        assertEquals("open", g[27].state)
+        assertEquals("missed", g[26].state)
+        assertEquals("done", Routines.grid(water, listOf(done("r2", 14, count = 3)), at(14, 10))[27].state)
+    }
+
+    @Test fun `overview - today by first time, counts by period, paused apart, next moment to tick`() {
+        val late = Routines.normalize(Routine(id = "r4", name = "Backup", times = listOf("21:00")))
+        val anytime = Routines.normalize(Routine(id = "r5", name = "Lezen"))
+        val off = Routines.normalize(Routine(id = "r6", name = "Oud", paused = true))
+        val o = Routines.overview(listOf(late, sport, pills, water, anytime, off), emptyList(), at(14, 10))
+        assertEquals(listOf("Pillen", "Backup", "Lezen"), o.today.map { it.routine.name })
+        assertEquals(listOf("Water"), o.day.map { it.routine.name })
+        assertEquals(listOf("Sporten"), o.week.map { it.routine.name })
+        assertEquals(listOf("Oud"), o.paused.map { it.name })
+        assertEquals("20:00", Routines.nextMoment(o.today[0].states)!!.time)
+        assertNull(Routines.nextMoment(listOf(MomentState("08:00", "done"))))
+        assertEquals("+01:00", Routines.zoneOffset(day(14), ZoneId.of("Europe/Brussels")))
+    }
+
+    @Test fun `settings - the routines databases are read and written, a missing one stays missing`() {
+        val s = SettingsCodec.decode(jsonOf("routines" to mapOf("acct" to "1", "db" to "d1", "log" to "l1", "dbTitle" to "Routines")))
+        assertEquals(RoutinesConf("1", "d1", "l1", "Routines", ""), s.routines)
+        assertEquals("l1", SettingsCodec.encode(s).o("routines").s("log"))
+        assertFalse(SettingsCodec.encode(SettingsCodec.decode(jsonOf())).containsKey("routines"))
+        assertNull(SettingsCodec.decode(jsonOf("routines" to mapOf("acct" to "1"))).routines)
+    }
+}

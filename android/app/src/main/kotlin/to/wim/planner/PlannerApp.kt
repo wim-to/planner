@@ -48,6 +48,8 @@ import to.wim.planner.data.repo.DocApi
 import to.wim.planner.data.repo.DocSyncer
 import to.wim.planner.data.repo.EncryptedTokenStore
 import to.wim.planner.data.repo.PlannerRepository
+import to.wim.planner.data.repo.NotionRoutines
+import to.wim.planner.data.repo.RoutineStore
 import to.wim.planner.demo.DemoSetup
 import to.wim.planner.data.repo.OutboxFile
 import to.wim.planner.data.repo.PushRegistrar
@@ -70,6 +72,9 @@ class PlannerApp : Application() {
     lateinit var accounts: Accounts
         private set
     lateinit var repository: PlannerRepository
+
+    /** Routines in the person's own Notion (docs/planner-spec.md, "Routines"). */
+    lateinit var routines: RoutineStore
         private set
     lateinit var device: DevicePrefs
         private set
@@ -128,6 +133,7 @@ class PlannerApp : Application() {
     private suspend fun finishSignOut() {
         accounts.disconnect(Service.GOOGLE, Accounts.MAIN)
         repository.clear()
+        routines.clear()
         device.clearAccountKeys()
         device.set(DeviceKeys.SIGNING_OUT, null)
     }
@@ -202,6 +208,12 @@ class PlannerApp : Application() {
             contactsClient = GoogleContactsClient(googleCaller),
             gtaskTimesClient = if (demo == null) GtaskTimesClient(googleCaller) else null,
             placesClient = if (demo == null) PlacesClient(googleCaller) else null,
+        )
+        routines = RoutineStore(
+            backend = demo?.server?.routines ?: NotionRoutines(NotionClient(notionCaller)),
+            settings = { repository.settings.value },
+            updateSettings = repository::updateSettings,
+            connected = { acct -> accounts.isConnected(Service.NOTION, acct) },
         )
         val watchApi = CalendarWatchApi(googleCaller, GoogleCalendarClient(googleCaller))
         calendarWatcher = if (demo == null) CalendarWatcher(watchApi, DeviceWatchStore(device)) else null

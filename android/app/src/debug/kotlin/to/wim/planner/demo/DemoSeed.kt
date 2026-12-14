@@ -20,7 +20,13 @@ import to.wim.planner.data.model.SourceKind
 import to.wim.planner.data.model.Task
 import to.wim.planner.data.model.TimeConfig
 import to.wim.planner.data.model.TimeEntry
+import to.wim.planner.data.repo.MemoryRoutines
 import to.wim.planner.data.repo.PlannerData
+import to.wim.planner.data.model.Routine
+import to.wim.planner.data.model.RoutineLog
+import to.wim.planner.data.model.Routines
+import to.wim.planner.data.model.RoutinesConf
+import to.wim.planner.data.model.s
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.ZoneId
@@ -66,7 +72,47 @@ class DemoSeed(
             Project("p2", "Website herwerken", "#B5531C", slotCal = SLOTS, sources = listOf(ClickUpSource("list", "l1", "Sprint", team = "t1"))),
             Project("p3", "Administratie met een heel lange projectnaam", "#7B1FA2", sources = listOf(NotionSource("db3", "Admin", "Planning", "Deadline"))),
         ),
+        routines = RoutinesConf("0", ROUTINES_DB, ROUTINES_LOG, "Routines", "Routines log"),
     )
+
+    /**
+     * The demo's routines (Settings › Routines points at their two databases): medication twice a
+     * day, vitamin D, plants on Wednesday and Saturday, water 8 times a day, sport 3 times a week and
+     * a paused one, with three weeks of log (a missed evening and a skipped day among them).
+     */
+    fun routines(): MemoryRoutines {
+        val m = MemoryRoutines()
+        m.databases[ROUTINES_DB] = "Routines" to Routines.routinesDbProps()
+        m.databases[ROUTINES_LOG] = "Routines log" to Routines.logDbProps(ROUTINES_DB)
+        if (empty) return m
+        val list = listOf(
+            Routine(name = "Medicatie", icon = "pill", times = listOf("08:00", "20:00"), keep = true),
+            Routine(name = "Vitamine D", icon = "health", times = listOf("08:00")),
+            Routine(name = "Planten water geven", icon = "plant", times = listOf("18:00"), repeat = "days", days = listOf(3, 6), always = true),
+            Routine(name = "Glas water", icon = "drop", repeat = "count", count = 8, period = "day"),
+            Routine(name = "Sporten", icon = "fitness", repeat = "count", count = 3, period = "week"),
+            Routine(name = "Back-up controleren", icon = "save", times = listOf("09:00"), repeat = "every", every = 7, from = today.toString(), paused = true),
+        ).map { r -> Routines.normalize(r).let { it.copy(id = m.add(ROUTINES_DB, Routines.props(it)).s("id")) } }
+        val (meds, vitD, plants, water, sport) = list
+        fun log(r: Routine, d: LocalDate, time: String?, state: String = "done", count: Int = 1) {
+            m.add(ROUTINES_LOG, Routines.logProps(r, RoutineLog("", r.key, d.toString(), time, state, count), Routines.zoneOffset(d, zone)))
+        }
+        for (i in 1..20L) {
+            val d = today.minusDays(i)
+            when (i) {
+                9L -> { log(meds, d, "08:00", "skipped"); log(meds, d, "20:00", "skipped") }
+                5L -> log(meds, d, "08:00")
+                else -> { log(meds, d, "08:00"); log(meds, d, "20:00") }
+            }
+            if (i != 3L && i != 11L) log(vitD, d, "08:00")
+            if (Routines.isDue(plants, d) && i != 4L) log(plants, d, "18:00")
+            log(water, d, null, count = 5 + (i % 4).toInt())
+            if (d.dayOfWeek.value in setOf(1, 3, 5)) log(sport, d, null)
+        }
+        log(meds, today, "08:00")
+        log(water, today, null, count = 3)
+        return m
+    }
 
     fun data(): PlannerData {
         val calendars = listOf(
@@ -241,6 +287,8 @@ class DemoSeed(
         const val TEAM = "team"
         const val HOLIDAYS = "feestdagen"
         const val SLOTS = "slots"
+        const val ROUTINES_DB = "r0000000000000000000000000000001"
+        const val ROUTINES_LOG = "r0000000000000000000000000000002"
         private const val TIME_URL = "https://www.notion.so/tijd"
 
         /** A Notion page id as Planner keeps it: 32 lowercase hex characters. */

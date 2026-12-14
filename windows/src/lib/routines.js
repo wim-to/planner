@@ -2,7 +2,7 @@
 // plants, a backup). Stored in the person's own Notion, in two databases: the routines and their
 // log (one page per moment done, planned or skipped; a "X keer per dag/week/maand" routine keeps one
 // log page per day with its count). Missed moments are never stored: they follow from the rules.
-// The same rules are in android/shared/.../Routines.kt; every case here has a twin test there.
+// The same rules are in android/app/.../data/model/Routines.kt; every case here has a twin test in RoutinesTest.kt.
 
 import { ymd } from './dates.js';
 

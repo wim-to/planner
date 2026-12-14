@@ -134,6 +134,19 @@ sealed interface Notice {
 
     data class SignedIn(val service: Service) : Notice
 
+    /** A routine's moment was ticked off ([skipped]: skipped); [undo] puts it back. */
+    data class RoutineTicked(val name: String, val skipped: Boolean, val undo: (suspend () -> Unit)? = null) : Notice
+
+    data class RoutinePaused(val name: String, val paused: Boolean) : Notice
+
+    data class RoutineDeleted(val name: String) : Notice
+
+    /** A database chosen for routines lacks properties ([props], comma separated). */
+    data class RoutinesMissing(val name: String, val props: String) : Notice
+
+    /** Instellingen › Routines made the two databases in Notion. */
+    data object RoutineDbsCreated : Notice
+
     data class SignInExpired(val service: Service) : Notice
 }
 

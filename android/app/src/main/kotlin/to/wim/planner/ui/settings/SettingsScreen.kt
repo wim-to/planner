@@ -38,6 +38,7 @@ import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material.icons.outlined.WbTwilight
@@ -196,6 +197,8 @@ fun SettingsScreen(
     onDismiss: () -> Unit,
     /** The calendars with an out of office or working location among the loaded events ([DayLabels.typeCalendars]). */
     statusCals: Set<String> = emptySet(),
+    /** The page to open on (the Routines tab's setup opens Routines). */
+    start: SettingsPage? = null,
 ) {
     val accountLists by vm.accountLists.collectAsState()
     val context = LocalContext.current
@@ -227,7 +230,7 @@ fun SettingsScreen(
         )
     }
 
-    var page by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
+    var page by rememberSaveable { mutableStateOf(start) }
     // The calendar whose own page is open (SettingsPage.CALENDAR).
     var calPage by rememberSaveable { mutableStateOf<String?>(null) }
     // A Google account's own page inside Accounts (Google Tasks, advanced): its acct.
@@ -240,6 +243,7 @@ fun SettingsScreen(
                 SettingsPage.ACCOUNTS -> R.string.settings_accounts
                 SettingsPage.CALENDARS -> R.string.settings_calendars
                 SettingsPage.PROJECTS -> R.string.settings_projects
+                SettingsPage.ROUTINES -> R.string.main_routines
                 SettingsPage.NOTIFICATIONS -> R.string.settings_notifications
                 SettingsPage.DISPLAY -> R.string.settings_display
                 SettingsPage.CLAUDE -> R.string.claude_title
@@ -308,6 +312,7 @@ fun SettingsScreen(
                     SettingsPage.CALENDAR -> Unit
                     SettingsPage.ORDER -> OrderPage(vm, settings, calendars, accountLists[Service.GOOGLE].orEmpty(), statusCals)
                     SettingsPage.PROJECTS -> ProjectsPage(vm, settings, onEdit = { editing = it })
+                    SettingsPage.ROUTINES -> to.wim.planner.ui.routines.RoutinesSettingsPage(vm, settings, onSignIn)
                     SettingsPage.NOTIFICATIONS -> NotifySection(settings, calendars, vm)
                     SettingsPage.DISPLAY -> DisplayPage(vm, settings, view.dynamicColor)
                     SettingsPage.CLAUDE -> ClaudePage()
@@ -395,6 +400,12 @@ private fun SettingsHub(
             },
             icon = Icons.Outlined.Folder,
             onClick = { onOpen(SettingsPage.PROJECTS) },
+        )
+        SettingRow(
+            title = stringResource(R.string.main_routines),
+            subtitle = stringResource(if (settings.routines?.ready == true) R.string.routine_connected else R.string.off),
+            icon = Icons.Outlined.Repeat,
+            onClick = { onOpen(SettingsPage.ROUTINES) },
         )
         SettingRow(
             title = stringResource(R.string.settings_notifications),
