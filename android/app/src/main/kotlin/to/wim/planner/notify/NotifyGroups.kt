@@ -4,22 +4,27 @@ import to.wim.planner.data.model.ReminderKind
 
 /**
  * Which bundle a reminder goes in (Wim, 2026-12-07, issue #175): Android bundles an app's
- * notifications into one stack, so events and tasks ended up together. Each kind gets its own
- * group, with a summary of its own, so the shade keeps them apart.
+ * notifications into one stack, so events and tasks ended up together. The calendar (events and
+ * birthdays) and tasks (with the long-running timer) each get a group with a summary of its own,
+ * so the shade keeps them apart, each with its own icon.
+ *
+ * Never more than two groups (2026-12-14): Android 16 and later take apart an app's groups once
+ * three or more of them hold only one or two notifications each ("sparse groups") and put them all
+ * in one bundle of its own, with the app icon, and it doesn't take the summaries back until those
+ * notifications are gone. With four groups (events, birthdays, tasks, timer) one of each was enough.
  */
 object NotifyGroups {
     enum class Group(val key: String, val summaryId: Int) {
         EVENTS("planner.events", 0x5ee1),
-        BIRTHDAYS("planner.birthdays", 0x5ee2),
         TASKS("planner.tasks", 0x5ee3),
-        TIMER("planner.timer_alerts", 0x5ee4),
     }
 
+    /** Android 16+ force-groups an app's groups from this many sparse ones on (GroupHelper). */
+    const val ANDROID_SPARSE_GROUPS = 3
+
     fun of(kind: ReminderKind): Group = when (kind) {
-        ReminderKind.EVENT -> Group.EVENTS
-        ReminderKind.BIRTHDAY -> Group.BIRTHDAYS
-        ReminderKind.PLANNING, ReminderKind.OVERDUE, ReminderKind.DEADLINE -> Group.TASKS
-        ReminderKind.LONG_RUNNING -> Group.TIMER
+        ReminderKind.EVENT, ReminderKind.BIRTHDAY -> Group.EVENTS
+        ReminderKind.PLANNING, ReminderKind.OVERDUE, ReminderKind.DEADLINE, ReminderKind.LONG_RUNNING -> Group.TASKS
     }
 
     /**

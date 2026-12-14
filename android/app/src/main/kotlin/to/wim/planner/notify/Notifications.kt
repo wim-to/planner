@@ -141,9 +141,7 @@ object Notifications {
         val ctx = context.inAppLanguage()
         val (channel, icon, label) = when (group) {
             NotifyGroups.Group.EVENTS -> Triple(CH_EVENTS, R.drawable.ic_notify_event, R.string.channel_events)
-            NotifyGroups.Group.BIRTHDAYS -> Triple(CH_EVENTS, R.drawable.ic_notify_event, R.string.calendar_birthdays)
             NotifyGroups.Group.TASKS -> Triple(CH_TASKS, R.drawable.ic_notify_task, R.string.channel_tasks)
-            NotifyGroups.Group.TIMER -> Triple(CH_TIMER_ALERT, R.drawable.ic_notify_timer, R.string.channel_timer_alert)
         }
         val summary = NotificationCompat.Builder(ctx, channel)
             .setSmallIcon(icon)

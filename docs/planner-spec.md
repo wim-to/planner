@@ -1264,13 +1264,15 @@ running entries as stopped (Toggl stops them itself).
     birthday notifications; a project switched off gives none for its tasks (planning, deadline) or
     its long-running timer. Stored as `notify: false` on `cal.<id>` and on the project, written only
     when off (a missing key means on, so older apps and documents are unaffected).
-  - Android keeps each kind in its own bundle (Wim, 2026-12-07, #175): events, birthdays, tasks
-    (planning and deadline) and the long-running timer each have their own group and summary, so
-    the shade never stacks events and tasks together (`notify/NotifyGroups.kt`). The summary is
-    posted before every notification of its bundle, also a quick action's question or answer:
-    once the last one of a kind was cleared Android removes the summary too, and a notification
-    that then arrives without one goes into Android's own "Planner" bundle with the app icon
-    instead of the kind's icon (Android 16 and later, Wim, 2026-12-14).
+  - Android keeps the calendar and tasks in their own bundles (Wim, 2026-12-07, #175): events and
+    birthdays share the calendar bundle, tasks (planning and deadline) and the long-running timer
+    the tasks bundle, each with its own group and summary, so the shade never stacks events and
+    tasks together (`notify/NotifyGroups.kt`). Never more than two groups (2026-12-14): Android 16
+    and later take apart an app's groups once three of them hold only one or two notifications
+    each and put them in one bundle of their own with the app icon instead of the kind's icon.
+    The summary is posted before every notification of its bundle, also a quick action's question
+    or answer: once the last one of a kind was cleared Android removes the summary too, and a
+    notification that then arrives without one also goes into Android's own bundle.
   - Tapping a notification opens the event/task panel. Notifications are scheduled from the
     cached data and rescheduled after every refresh (Android: a periodic background refresh,
     ~30 min, plus on boot; exact alarms where allowed, else inexact). Settings are in the synced

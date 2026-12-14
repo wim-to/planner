@@ -2,6 +2,7 @@ package to.wim.planner.notify
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import to.wim.planner.data.model.ReminderKind
 
@@ -10,8 +11,20 @@ class NotifyGroupsTest {
     fun eventsAndTasksNeverShareABundle() {
         assertNotEquals(NotifyGroups.of(ReminderKind.EVENT), NotifyGroups.of(ReminderKind.PLANNING))
         assertNotEquals(NotifyGroups.of(ReminderKind.EVENT), NotifyGroups.of(ReminderKind.DEADLINE))
-        assertNotEquals(NotifyGroups.of(ReminderKind.EVENT), NotifyGroups.of(ReminderKind.BIRTHDAY))
-        assertNotEquals(NotifyGroups.of(ReminderKind.PLANNING), NotifyGroups.of(ReminderKind.LONG_RUNNING))
+        assertNotEquals(NotifyGroups.of(ReminderKind.BIRTHDAY), NotifyGroups.of(ReminderKind.LONG_RUNNING))
+    }
+
+    @Test
+    fun fewerGroupsThanAndroidTakesApart() {
+        // One notification of every kind must never make Android bundle them itself (app icon).
+        val used = ReminderKind.entries.map { NotifyGroups.of(it) }.toSet()
+        assertTrue(used.size < NotifyGroups.ANDROID_SPARSE_GROUPS)
+    }
+
+    @Test
+    fun birthdaysGoWithEventsAndTheTimerWithTasks() {
+        assertEquals(NotifyGroups.Group.EVENTS, NotifyGroups.of(ReminderKind.BIRTHDAY))
+        assertEquals(NotifyGroups.Group.TASKS, NotifyGroups.of(ReminderKind.LONG_RUNNING))
     }
 
     @Test
