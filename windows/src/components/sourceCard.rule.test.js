@@ -27,9 +27,10 @@ test('only SourceCard draws the card', () => {
   assert.equal(outside.includes('className="card-s" style={{ padding: 10'), false, 'use <SourceCard>');
 });
 
-test('time tracking has its own heading, as task sources do', () => {
-  assert.match(settings, /<h3>\{t\('settings\.sources'\)\}<\/h3>/);
-  assert.match(settings, /<h3>\{t\('settings\.timeTracking'\)\}<\/h3>\s*<TimeTracking /);
+test('time tracking has its own heading, as task sources do (each part its own page, titled by its name)', () => {
+  assert.match(settings, /PART_TITLES = \{ slots: 'settings\.slots', sources: 'settings\.sources', time: 'settings\.timeTracking' \}/);
+  assert.match(body(settings, 'PartPage'), /<TimeTracking /);
+  assert.match(body(settings, 'PartPage'), /<ProjectSources /);
 });
 
 test('the rule sees a function without the card', () => {

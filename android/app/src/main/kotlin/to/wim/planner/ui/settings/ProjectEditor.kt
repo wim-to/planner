@@ -139,9 +139,7 @@ fun ProjectEditor(
     var pickColor by rememberSaveable { mutableStateOf(false) }
     // The meeting notes database (MeetingNotes, Wim 2026-12-10).
     var notes by rememberKept { mutableStateOf(project.notes) }
-    var pickNotesDb by rememberSaveable { mutableStateOf(false) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
 
     FullScreenDialog(
         title = stringResource(if (isNew) R.string.project_new else R.string.project_edit),
@@ -169,24 +167,7 @@ fun ProjectEditor(
 
         // An event of this project links a note from this database or makes a new one.
         SectionTitle(stringResource(R.string.notes_title))
-        val n = notes
-        if (n != null) {
-            NotesConfigEditor(n, vm, notionConnected, onChange = { notes = it }, onPickDb = { pickNotesDb = true }, onRemove = { notes = null })
-        } else {
-            FlowRow(Modifier.padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                AddButton(stringResource(R.string.notes_choose), enabled = notionConnected) { pickNotesDb = true }
-            }
-        }
-    }
-    if (pickNotesDb) {
-        DatabasePicker(vm, onPick = { db, acct ->
-            pickNotesDb = false
-            // The date and attendees fields are guessed from the database; each can be changed below.
-            scope.launch {
-                val sc = runCatching { vm.repo.schema(db.id, acct) }.getOrNull()
-                notes = if (sc != null) MeetingNotes.detect(db.id, db.title, sc, stored(acct)) else NotesConfig(db = db.id, dbTitle = db.title, acct = stored(acct))
-            }
-        }, onDismiss = { pickNotesDb = false })
+        NotesEditor(notes, vm, notionConnected) { notes = it }
     }
 
     if (pickColor) ColorPicker(color, onPick = { c -> c?.let { color = it }; pickColor = false }, onDismiss = { pickColor = false }, allowDefault = false)
@@ -195,9 +176,33 @@ fun ProjectEditor(
     }
 }
 
+/** A project's meeting notes database, or the button to choose one. On the project's own page. */
+@Composable
+fun NotesEditor(notes: NotesConfig?, vm: PlannerViewModel, notionConnected: Boolean, onChange: (NotesConfig?) -> Unit) {
+    var pickNotesDb by rememberSaveable { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    if (notes != null) {
+        NotesConfigEditor(notes, vm, notionConnected, onChange = onChange, onPickDb = { pickNotesDb = true }, onRemove = { onChange(null) })
+    } else {
+        FlowRow(Modifier.padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            AddButton(stringResource(R.string.notes_choose), enabled = notionConnected) { pickNotesDb = true }
+        }
+    }
+    if (pickNotesDb) {
+        DatabasePicker(vm, onPick = { db, acct ->
+            pickNotesDb = false
+            // The date and attendees fields are guessed from the database; each can be changed below.
+            scope.launch {
+                val sc = runCatching { vm.repo.schema(db.id, acct) }.getOrNull()
+                onChange(if (sc != null) MeetingNotes.detect(db.id, db.title, sc, stored(acct)) else NotesConfig(db = db.id, dbTitle = db.title, acct = stored(acct)))
+            }
+        }, onDismiss = { pickNotesDb = false })
+    }
+}
+
 /**
  * A project's time slot calendar and whether its slots show as busy or free. On the project's own
- * page and, per project, on Tijdsloten in Settings (Wim, 2026-12-14).
+ * Tijdsloten page in Settings and in the new-project form (Wim, 2026-12-14).
  */
 @Composable
 fun SlotFields(slotCal: String?, slotFree: Boolean, vm: PlannerViewModel, onCal: (String?) -> Unit, onFree: (Boolean) -> Unit) {
@@ -228,7 +233,7 @@ fun SlotFields(slotCal: String?, slotFree: Boolean, vm: PlannerViewModel, onCal:
 
 /**
  * A project's task sources, each in its own card, and the buttons to add one. On the project's own
- * page and, per project, on Takenbronnen in Settings (Wim, 2026-12-14).
+ * Takenbronnen page in Settings and in the new-project form (Wim, 2026-12-14).
  */
 @Composable
 fun SourcesEditor(
@@ -280,8 +285,8 @@ fun SourcesEditor(
 
 /**
  * Where a project's time goes: a Notion database or Toggl Track, or the buttons to choose one
- * ([tracking]'s time and toggl). On the project's own page and, per project, on Tijdregistratie in
- * Settings (Wim, 2026-12-14).
+ * ([tracking]'s time and toggl). On the project's own Tijdregistratie page in
+ * Settings and in the new-project form (Wim, 2026-12-14).
  */
 @Composable
 fun TimeEditor(
