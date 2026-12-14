@@ -1,5 +1,5 @@
 #!/bin/bash
-# Notification icons on Android 17 (docs/testing.md, "Emulator tests"): installs the debug APK on a
+# Notification icons on Android 17 and later (docs/testing.md, "Emulator tests"): installs the debug APK on a
 # running Android 17 emulator, shows several reminders of each kind the way the alarm does (so
 # Android bundles them) and keeps screenshots of the shade, collapsed and expanded, plus what
 # Android says about each notification (group, icon, extras). Run from the repository root with

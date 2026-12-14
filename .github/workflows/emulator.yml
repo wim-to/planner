@@ -155,10 +155,19 @@ jobs:
           echo "Results: https://github.com/${REPO}/tree/${BRANCH}" >> "$GITHUB_STEP_SUMMARY"
 
   notify:
-    name: Notifications on Android 17
+    name: Notifications on Android ${{ matrix.api }}
     if: inputs.only == 'all' || inputs.only == 'notifications'
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Android 17 and its latest quarterly update (only a 16 KB page image exists for that).
+          - api: "37.0"
+            target: google_apis
+          - api: "37.2"
+            target: google_apis_ps16k
     steps:
       - name: Check out (full history, needed for git-describe versions)
         uses: actions/checkout@v7
@@ -186,11 +195,11 @@ jobs:
           sudo udevadm trigger --name-match=kvm
 
       # Android 17 shows the app icon on a notification unless it asks for its own; bundles too.
-      - name: Show reminders on Android 17
+      - name: Show reminders on Android ${{ matrix.api }}
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: "37.0"
-          target: google_apis
+          api-level: ${{ matrix.api }}
+          target: ${{ matrix.target }}
           arch: x86_64
           profile: pixel_6
           disable-animations: false
@@ -205,7 +214,7 @@ jobs:
         env:
           TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          BRANCH: emulator-results/notify/${{ github.ref_name }}
+          BRANCH: emulator-results/notify/${{ matrix.api }}/${{ github.ref_name }}
         run: |
           cd notify-out
           git init -q
@@ -220,5 +229,5 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: notify-results
+          name: notify-results-${{ matrix.api }}
           path: notify-out/
