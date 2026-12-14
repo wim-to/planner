@@ -254,6 +254,14 @@
     <string name="settings_accounts">Account</string>
     <string name="settings_calendars">Calendari</string>
     <string name="settings_projects">Progetti</string>
+    <string name="settings_general">Generali</string>
+    <string name="settings_time_none">Nessun monitoraggio del tempo</string>
+    <string name="settings_no_projects">Ancora nessun progetto</string>
+    <plurals name="settings_source_count">
+        <item quantity="many">%d fonti</item>
+        <item quantity="one">%d fonte</item>
+        <item quantity="other">%d fonti</item>
+    </plurals>
     <string name="settings_notifications">Notifiche</string>
     <string name="settings_display">Aspetto</string>
     <string name="settings_backup">Backup</string>

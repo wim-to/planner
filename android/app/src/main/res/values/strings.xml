@@ -251,6 +251,13 @@
     <string name="settings_accounts">Accounts</string>
     <string name="settings_calendars">Calendars</string>
     <string name="settings_projects">Projects</string>
+    <string name="settings_general">General</string>
+    <string name="settings_time_none">No time tracking</string>
+    <string name="settings_no_projects">No projects yet</string>
+    <plurals name="settings_source_count">
+        <item quantity="one">%d source</item>
+        <item quantity="other">%d sources</item>
+    </plurals>
     <string name="settings_notifications">Notifications</string>
     <string name="settings_display">Display</string>
     <string name="settings_backup">Backup</string>

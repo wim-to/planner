@@ -35,6 +35,8 @@ import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.DateRange
 import androidx.compose.material.icons.outlined.Event
 import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material.icons.automirrored.outlined.ListAlt
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Palette
@@ -206,6 +208,9 @@ fun SettingsScreen(
     val context = LocalContext.current
     val view by vm.view.collectAsState()
     var editing by rememberKept { mutableStateOf<Project?>(null) }
+    // The section the project's page opens at (from Agenda's, Takenbronnen or Tijdregistratie).
+    var editFocus by rememberSaveable { mutableStateOf<ProjectSection?>(null) }
+    val openProject = { p: Project, at: ProjectSection? -> editFocus = at; editing = p }
     var colorFor by rememberSaveable { mutableStateOf<String?>(null) }
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         uri ?: return@rememberLauncherForActivityResult
@@ -245,6 +250,8 @@ fun SettingsScreen(
                 SettingsPage.ACCOUNTS -> R.string.settings_accounts
                 SettingsPage.CALENDARS -> R.string.settings_calendars
                 SettingsPage.PROJECTS -> R.string.settings_projects
+                SettingsPage.SOURCES -> R.string.sources
+                SettingsPage.TIME -> R.string.time_tracking
                 SettingsPage.ROUTINES -> R.string.main_routines
                 SettingsPage.HEALTH -> R.string.hc_source
                 SettingsPage.NOTIFICATIONS -> R.string.settings_notifications
@@ -312,10 +319,12 @@ fun SettingsScreen(
                         onImport = { import.launch(arrayOf("application/json", "text/plain")) },
                     )
                     SettingsPage.ACCOUNTS -> AccountsSection(vm, accounts, accountLists, onSignIn, onOpenGoogle = { googleAcct = it })
-                    SettingsPage.CALENDARS -> CalendarsPage(vm, settings, calendars, accountLists[Service.GOOGLE].orEmpty(), statusCals, onOpen = { calPage = it; page = SettingsPage.CALENDAR })
+                    SettingsPage.CALENDARS -> CalendarsPage(vm, settings, calendars, accountLists[Service.GOOGLE].orEmpty(), statusCals, onOpen = { calPage = it; page = SettingsPage.CALENDAR }, onProject = { openProject(it, ProjectSection.SLOTS) })
+                    SettingsPage.SOURCES -> ProjectLinks(settings, calendars, ProjectSection.SOURCES, heading = false) { openProject(it, ProjectSection.SOURCES) }
+                    SettingsPage.TIME -> ProjectLinks(settings, calendars, ProjectSection.TIME, heading = false) { openProject(it, ProjectSection.TIME) }
                     SettingsPage.CALENDAR -> Unit
                     SettingsPage.ORDER -> OrderPage(vm, settings, calendars, accountLists[Service.GOOGLE].orEmpty(), statusCals)
-                    SettingsPage.PROJECTS -> ProjectsPage(vm, settings, onEdit = { editing = it })
+                    SettingsPage.PROJECTS -> ProjectsPage(vm, settings, onEdit = { openProject(it, null) })
                     SettingsPage.ROUTINES -> to.wim.planner.ui.routines.RoutinesSettingsPage(vm, settings, onSignIn, onOpenHealth = { page = SettingsPage.HEALTH })
                     SettingsPage.HEALTH -> to.wim.planner.ui.routines.HealthSettingsPage(vm)
                     SettingsPage.NOTIFICATIONS -> NotifySection(settings, calendars, vm)
@@ -331,6 +340,7 @@ fun SettingsScreen(
             project = p,
             isNew = settings.projects.none { it.id == p.id },
             vm = vm,
+            focus = editFocus,
             notionConnected = accounts[Service.NOTION]?.status == AccountStatus.CONNECTED,
             clickUpConnected = accounts[Service.CLICKUP]?.status == AccountStatus.CONNECTED,
             googleConnected = accounts[Service.GOOGLE]?.status == AccountStatus.CONNECTED,
@@ -383,6 +393,9 @@ private fun SettingsHub(
     }
     val theme = stringResource(themeLabel(settings.theme.takeIf { it == "light" || it == "dark" } ?: "system"))
     val language = AppLanguage.NAMES[AppLanguage.normalize(settings.lang)]
+    val sourceCount = SettingsOverview.sourceCount(settings.projects)
+    val timeServices = SettingsOverview.timeServices(settings.projects)
+    // Grouped like the main tabs, after Accounts and Projecten (Wim, 2026-12-14); a project stays one page.
     TileGroup {
         SettingRow(
             title = stringResource(R.string.settings_accounts),
@@ -390,12 +403,9 @@ private fun SettingsHub(
             icon = Icons.Outlined.Person,
             onClick = { onOpen(SettingsPage.ACCOUNTS) },
         )
-        SettingRow(
-            title = stringResource(R.string.settings_calendars),
-            subtitle = if (all == 0) null else stringResource(R.string.settings_calendars_summary, shown, all),
-            icon = Icons.Outlined.CalendarMonth,
-            onClick = { onOpen(SettingsPage.CALENDARS) },
-        )
+    }
+    SectionTitle(stringResource(R.string.settings_projects))
+    TileGroup {
         SettingRow(
             title = stringResource(R.string.settings_projects),
             subtitle = when {
@@ -406,12 +416,45 @@ private fun SettingsHub(
             icon = Icons.Outlined.Folder,
             onClick = { onOpen(SettingsPage.PROJECTS) },
         )
+    }
+    SectionTitle(stringResource(R.string.main_calendar))
+    TileGroup {
+        SettingRow(
+            title = stringResource(R.string.settings_calendars),
+            subtitle = if (all == 0) null else stringResource(R.string.settings_calendars_summary, shown, all),
+            icon = Icons.Outlined.CalendarMonth,
+            onClick = { onOpen(SettingsPage.CALENDARS) },
+        )
+    }
+    SectionTitle(stringResource(R.string.tasks))
+    TileGroup {
+        SettingRow(
+            title = stringResource(R.string.sources),
+            subtitle = if (sourceCount == 0) null else pluralStringResource(R.plurals.settings_source_count, sourceCount, sourceCount),
+            icon = Icons.AutoMirrored.Outlined.ListAlt,
+            onClick = { onOpen(SettingsPage.SOURCES) },
+        )
+    }
+    SectionTitle(stringResource(R.string.main_routines))
+    TileGroup {
         SettingRow(
             title = stringResource(R.string.main_routines),
             subtitle = stringResource(if (settings.routines?.ready == true) R.string.routine_connected else R.string.off),
             icon = Icons.Outlined.Repeat,
             onClick = { onOpen(SettingsPage.ROUTINES) },
         )
+    }
+    SectionTitle(stringResource(R.string.time))
+    TileGroup {
+        SettingRow(
+            title = stringResource(R.string.time_tracking),
+            subtitle = timeServices.joinToString(", ") { Format.service(res, it) }.ifEmpty { null },
+            icon = Icons.Outlined.Timer,
+            onClick = { onOpen(SettingsPage.TIME) },
+        )
+    }
+    SectionTitle(stringResource(R.string.settings_general))
+    TileGroup {
         SettingRow(
             title = stringResource(R.string.settings_notifications),
             subtitle = if (notify.isEmpty()) stringResource(R.string.off) else notify.joinToString(", "),
@@ -483,6 +526,7 @@ private fun CalendarsPage(
     googleAccounts: List<AccountInfo>,
     statusCals: Set<String>,
     onOpen: (String) -> Unit,
+    onProject: (Project) -> Unit,
 ) {
     val setOn = { id: String, on: Boolean -> vm.updateSettings { s -> s.copy(cal = s.cal + (id to (s.cal[id] ?: CalendarPref()).copy(on = on))) } }
     val colorOf = { c: CalendarInfo -> hexColor(settings.cal[c.id]?.color ?: c.color) }
@@ -553,6 +597,40 @@ private fun CalendarsPage(
     group(stringResource(R.string.device_calendar_label).takeIf { googleCals.isNotEmpty() }, phoneCals)
     Spacer(Modifier.size(16.dp))
     TileGroup { DeviceCalendarsSwitch(vm) }
+    ProjectLinks(settings, calendars, ProjectSection.SLOTS, heading = true, onOpen = onProject)
+}
+
+/**
+ * The projects at the end of Agenda's and as Takenbronnen and Tijdregistratie: each opens its own
+ * page at [section]; back returns here, where the page was (Wim, 2026-12-14).
+ */
+@Composable
+private fun ProjectLinks(settings: PlannerSettings, calendars: List<CalendarInfo>, section: ProjectSection, heading: Boolean, onOpen: (Project) -> Unit) {
+    if (heading) SectionTitle(stringResource(R.string.settings_projects))
+    if (settings.projects.isEmpty()) {
+        Text(stringResource(R.string.settings_no_projects), Modifier.padding(horizontal = 32.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        return
+    }
+    val res = LocalResources.current
+    TileGroup {
+        settings.projects.forEach { p ->
+            val subtitle = when (section) {
+                ProjectSection.SLOTS -> p.slotCal?.let { id ->
+                    (calendars.firstOrNull { it.id == id }?.name ?: id) + " \u00b7 " + stringResource(if (p.slotFree) R.string.availability_free else R.string.availability_busy)
+                } ?: stringResource(R.string.none)
+                ProjectSection.SOURCES -> p.sources.joinToString(", ") { it.title }.ifEmpty { stringResource(R.string.sources_none) }
+                ProjectSection.TIME -> p.time?.let { t -> listOf(Format.service(res, Service.NOTION), t.title).filter { it.isNotBlank() }.joinToString(" \u00b7 ") }
+                    ?: p.toggl?.let { Format.service(res, Service.TOGGL) }
+                    ?: stringResource(R.string.settings_time_none)
+            }
+            SettingRow(
+                title = p.name.ifBlank { stringResource(R.string.no_title) },
+                subtitle = subtitle,
+                onClick = { onOpen(p) },
+                leading = { Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { ColorDot(hexColor(p.color), size = 20) } },
+            )
+        }
+    }
 }
 
 /** One row of [OrderPage]. */

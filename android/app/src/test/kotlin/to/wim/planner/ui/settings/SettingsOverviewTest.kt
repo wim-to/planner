@@ -54,4 +54,18 @@ class SettingsOverviewTest {
         assertEquals(listOf(NotifyPart.DEADLINE), SettingsOverview.notifyParts(NotifySettings(events = false, taskPlanning = false)))
         assertEquals(emptyList<NotifyPart>(), SettingsOverview.notifyParts(NotifySettings(events = false, taskPlanning = false, taskDeadline = false)))
     }
+
+    @Test
+    fun `Takenbronnen counts every source, Tijdregistratie names where the time goes`() {
+        val time = to.wim.planner.data.model.TimeConfig(db = "t", title = "Naam", date = "Datum", status = "Status", running = "Bezig", done = "Klaar")
+        val toggl = to.wim.planner.data.model.TogglConfig(1, "W", "workspace")
+        val projects = listOf(
+            Project(id = "a", name = "A", color = "#000000", sources = listOf(to.wim.planner.data.model.NotionSource("db1", "Taken"), to.wim.planner.data.model.NotionSource("db2", "Bugs"))),
+            Project(id = "b", name = "B", color = "#000000", toggl = toggl),
+        )
+        assertEquals(2, SettingsOverview.sourceCount(projects))
+        assertEquals(listOf(Service.TOGGL), SettingsOverview.timeServices(projects))
+        assertEquals(listOf(Service.NOTION, Service.TOGGL), SettingsOverview.timeServices(projects + Project(id = "c", name = "C", color = "#000000", time = time)))
+        assertEquals(emptyList<Service>(), SettingsOverview.timeServices(emptyList()))
+    }
 }

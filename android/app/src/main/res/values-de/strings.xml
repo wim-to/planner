@@ -251,6 +251,13 @@
     <string name="settings_accounts">Konten</string>
     <string name="settings_calendars">Kalender</string>
     <string name="settings_projects">Projekte</string>
+    <string name="settings_general">Allgemein</string>
+    <string name="settings_time_none">Keine Zeiterfassung</string>
+    <string name="settings_no_projects">Noch keine Projekte</string>
+    <plurals name="settings_source_count">
+        <item quantity="one">%d Quelle</item>
+        <item quantity="other">%d Quellen</item>
+    </plurals>
     <string name="settings_notifications">Benachrichtigungen</string>
     <string name="settings_display">Darstellung</string>
     <string name="settings_backup">Sicherung</string>
