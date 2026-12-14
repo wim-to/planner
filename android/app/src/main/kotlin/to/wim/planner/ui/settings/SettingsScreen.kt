@@ -372,12 +372,13 @@ private fun SettingsHub(
     val connected = SettingsOverview.connected(accounts, accountLists)
     val (shown, all) = SettingsOverview.calendarsShown(calendars, settings.cal)
     val (names, more) = SettingsOverview.projectNames(settings.projects)
-    val notify = SettingsOverview.notifyParts(settings.notify).map {
+    val notify = SettingsOverview.notifyParts(settings.notify, routines = settings.routines?.ready == true).map {
         stringResource(
             when (it) {
                 SettingsOverview.NotifyPart.EVENTS -> R.string.events
                 SettingsOverview.NotifyPart.PLANNING -> R.string.planning
                 SettingsOverview.NotifyPart.DEADLINE -> R.string.field_deadline
+                SettingsOverview.NotifyPart.ROUTINES -> R.string.main_routines
             },
         )
     }
@@ -1144,6 +1145,30 @@ private fun NotifySection(settings: PlannerSettings, calendars: List<CalendarInf
                     onChange = { on -> vm.updateSettings { s -> s.copy(projects = s.projects.map { if (it.id == p.id) it.copy(notify = on) else it }) } },
                     leading = { Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { ColorDot(hexColor(p.color), size = 20) } },
                 )
+            }
+        }
+    }
+    // Routines (Wim, 2026-12-14): all of them, the low supply, and a switch per category.
+    if (settings.routines?.ready == true) {
+        val routines by vm.routines.collectAsState()
+        val categories = SettingsOverview.routineCategories(routines.list)
+        SectionTitle(stringResource(R.string.main_routines))
+        TileGroup {
+            SwitchRow(title = stringResource(R.string.notify_routines), checked = n.routines, onChange = { v -> set { it.copy(routines = v) } })
+            if (n.routines) {
+                SwitchRow(title = stringResource(R.string.notify_routines_supply), checked = n.routineSupply, onChange = { v -> set { it.copy(routineSupply = v) } })
+            }
+        }
+        if (n.routines && categories.size > 1) {
+            Spacer(Modifier.size(8.dp))
+            TileGroup {
+                categories.forEach { c ->
+                    SwitchRow(
+                        title = c.ifEmpty { stringResource(R.string.routine_no_category) },
+                        checked = c !in n.routinesMuted,
+                        onChange = { on -> set { it.copy(routinesMuted = if (on) it.routinesMuted - c else (it.routinesMuted + c).distinct()) } },
+                    )
+                }
             }
         }
     }

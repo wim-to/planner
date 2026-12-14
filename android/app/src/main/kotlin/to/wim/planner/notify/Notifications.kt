@@ -60,7 +60,28 @@ object Notifications {
         return reminderTextIn(ctx, r, now)
     }
 
-    private fun reminderTextIn(ctx: Context, r: Reminder, now: Long = System.currentTimeMillis()): String = when (r.kind) {
+    /**
+     * The title of [r]'s notification: its own, or for reminders of the same moment combined
+     * ([to.wim.planner.data.model.Reminders.combine]) how many with the project or category: "3 taken · Werk".
+     */
+    fun reminderTitle(context: Context, r: Reminder): String {
+        if (!r.combined) return r.title
+        val res = context.inAppLanguage().resources
+        val n = r.parts.size
+        return when {
+            !r.routinesGroup -> res.getQuantityString(R.plurals.notify_group_tasks, n, n, r.title)
+            r.title.isBlank() -> res.getQuantityString(R.plurals.notify_group_routines_plain, n, n)
+            else -> res.getQuantityString(R.plurals.notify_group_routines, n, n, r.title)
+        }
+    }
+
+    /** A combined reminder's lines: each part's title with what its own notification says. */
+    private fun lines(ctx: Context, r: Reminder, now: Long): List<String> =
+        r.parts.map { p -> "${p.title.ifBlank { ctx.getString(R.string.no_title) }} · ${reminderTextIn(ctx, p, now)}" }
+
+    private fun reminderTextIn(ctx: Context, r: Reminder, now: Long = System.currentTimeMillis()): String = if (r.combined) {
+        r.parts.joinToString(", ") { it.title.ifBlank { ctx.getString(R.string.no_title) } }
+    } else when (r.kind) {
         ReminderKind.EVENT, ReminderKind.PLANNING -> if (r.allDay) ctx.getString(R.string.all_day) else Format.time(r.whenMs)
         ReminderKind.OVERDUE -> ctx.getString(R.string.notify_overdue_text, Format.dayMedium(Dates.dayOf(r.whenMs, java.time.ZoneId.systemDefault())))
         ReminderKind.DEADLINE -> ctx.getString(R.string.notify_deadline_text, if (r.allDay) Format.dayMedium(java.time.Instant.ofEpochMilli(r.whenMs).atZone(java.time.ZoneId.systemDefault()).toLocalDate()) else Format.time(r.whenMs))
@@ -109,8 +130,15 @@ object Notifications {
             .setSmallIcon(icon)
             .ownIcon()
             .setGroup(bundle)
-            .setContentTitle(r.title.ifBlank { ctx.getString(R.string.no_title) })
+            .setContentTitle(reminderTitle(ctx, r).ifBlank { ctx.getString(R.string.no_title) })
             .setContentText(text)
+            .apply {
+                // Combined: one line per task or routine when expanded.
+                if (r.combined && problem == null) {
+                    setStyle(NotificationCompat.InboxStyle().also { s -> lines(ctx, r, System.currentTimeMillis()).forEach { s.addLine(it) } })
+                    setNumber(r.parts.size)
+                }
+            }
             .setWhen(r.whenMs)
             .setShowWhen(r.kind != ReminderKind.LONG_RUNNING && r.kind != ReminderKind.BIRTHDAY)
             .setCategory(if (r.kind == ReminderKind.EVENT) NotificationCompat.CATEGORY_EVENT else NotificationCompat.CATEGORY_REMINDER)
@@ -124,7 +152,7 @@ object Notifications {
             .apply {
                 for (a in actions.actions) {
                     val pi = QuickActionReceiver.intentFor(ctx, a, r, actions.location, actions.joinUrl) ?: continue
-                    addAction(0, ctx.getString(label(a)), pi)
+                    addAction(0, ctx.getString(label(a, r.combined)), pi)
                 }
             }
             .build()
@@ -173,7 +201,11 @@ object Notifications {
         return runCatching { nm.activeNotifications.any { it.id == id && it.tag == tag } }.getOrDefault(false)
     }
 
-    private fun label(a: QuickAction): Int = when (a) {
+    /** A button's label; on a combined reminder ([all]) Voltooien, Gedaan and Overslaan are for all of them. */
+    private fun label(a: QuickAction, all: Boolean = false): Int = when (a) {
+        QuickAction.COMPLETE if all -> R.string.action_complete_all
+        QuickAction.DONE if all -> R.string.action_done_all
+        QuickAction.SKIP if all -> R.string.action_skip_all
         QuickAction.JOIN -> R.string.join_call
         QuickAction.ROUTE -> R.string.action_route
         QuickAction.SNOOZE -> R.string.action_snooze

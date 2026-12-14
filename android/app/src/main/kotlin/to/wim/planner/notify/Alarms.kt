@@ -157,12 +157,27 @@ object Alarms {
     /** The refresh-soon job's extra: Toggl time changed, so ask Toggl at once. */
     const val EXTRA_TOGGL = "toggl"
 
-    fun encode(r: Reminder): String = PlannerJson.encodeToString(Stored.serializer(), Stored(r.id, r.at, r.kind.name, r.title, r.whenMs, r.allDay, r.target, r.hours, r.detail))
+    fun encode(r: Reminder): String = PlannerJson.encodeToString(Stored.serializer(), stored(r))
 
-    fun decode(s: String?): Reminder? = s?.let { runCatching { PlannerJson.decodeFromString(Stored.serializer(), it) }.getOrNull() }?.let {
-        Reminder(it.id, it.at, runCatching { ReminderKind.valueOf(it.kind) }.getOrDefault(ReminderKind.EVENT), it.title, it.whenMs, it.allDay, it.target, it.hours, it.detail)
-    }
+    fun decode(s: String?): Reminder? = s?.let { runCatching { PlannerJson.decodeFromString(Stored.serializer(), it) }.getOrNull() }?.let(::reminder)
+
+    private fun stored(r: Reminder): Stored = Stored(r.id, r.at, r.kind.name, r.title, r.whenMs, r.allDay, r.target, r.hours, r.detail, r.group, r.parts.map(::stored))
+
+    private fun reminder(it: Stored): Reminder =
+        Reminder(it.id, it.at, runCatching { ReminderKind.valueOf(it.kind) }.getOrDefault(ReminderKind.EVENT), it.title, it.whenMs, it.allDay, it.target, it.hours, it.detail, it.group, it.parts.map(::reminder))
 
     @kotlinx.serialization.Serializable
-    private data class Stored(val id: String, val at: Long, val kind: String, val title: String, val whenMs: Long, val allDay: Boolean, val target: String, val hours: Int, val detail: String = "")
+    private data class Stored(
+        val id: String,
+        val at: Long,
+        val kind: String,
+        val title: String,
+        val whenMs: Long,
+        val allDay: Boolean,
+        val target: String,
+        val hours: Int,
+        val detail: String = "",
+        val group: String = "",
+        val parts: List<Stored> = emptyList(),
+    )
 }

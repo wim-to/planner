@@ -1098,4 +1098,40 @@
     <string name="routine_restock_add">Aggiungi</string>
     <string name="routine_restocked_toast">%1$s rifornito</string>
     <string name="notify_routine_supply">Quasi finito: ne restano %1$s</string>
+    <!-- Reminders of the same moment, combined per project or routine category. -->
+    <plurals name="notify_group_tasks">
+        <item quantity="one">%1$d attività · %2$s</item>
+        <item quantity="other">%1$d attività · %2$s</item>
+        <item quantity="many">%1$d attività · %2$s</item>
+    </plurals>
+    <plurals name="notify_group_routines">
+        <item quantity="one">%1$d routine · %2$s</item>
+        <item quantity="other">%1$d routine · %2$s</item>
+        <item quantity="many">%1$d routine · %2$s</item>
+    </plurals>
+    <plurals name="notify_group_routines_plain">
+        <item quantity="one">%d routine</item>
+        <item quantity="other">%d routine</item>
+        <item quantity="many">%d routine</item>
+    </plurals>
+    <string name="action_done_all">Tutto fatto</string>
+    <string name="action_skip_all">Salta tutto</string>
+    <string name="action_complete_all">Completa tutto</string>
+    <plurals name="task_complete_all_title">
+        <item quantity="one">Completare %d attività?</item>
+        <item quantity="other">Completare %d attività?</item>
+        <item quantity="many">Completare %d attività?</item>
+    </plurals>
+    <plurals name="notice_tasks_completed">
+        <item quantity="one">%d attività completata</item>
+        <item quantity="other">%d attività completate</item>
+        <item quantity="many">%d attività completate</item>
+    </plurals>
+    <plurals name="notice_tasks_tomorrow">
+        <item quantity="one">%d attività spostata a domani</item>
+        <item quantity="other">%d attività spostate a domani</item>
+        <item quantity="many">%d attività spostate a domani</item>
+    </plurals>
+    <string name="notify_routines">Notifica per le routine</string>
+    <string name="notify_routines_supply">Notifica quando quasi finito</string>
 </resources>

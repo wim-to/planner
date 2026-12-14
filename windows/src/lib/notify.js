@@ -14,7 +14,7 @@ export const defaultBirthdayAlert = () => ({ days: 0, time: '09:00' });
 const MIN = 60000;
 
 export function defaultNotify() {
-  return { birthdays: true, birthdayAlerts: [defaultBirthdayAlert()], events: true, taskPlanning: true, taskDeadline: true, lead: 15, allDayTime: '09:00', longRunningHours: 8 };
+  return { birthdays: true, birthdayAlerts: [defaultBirthdayAlert()], events: true, taskPlanning: true, taskDeadline: true, lead: 15, allDayTime: '09:00', longRunningHours: 8, routines: true, routineSupply: true, routinesMuted: [] };
 }
 
 const isTime = (v) => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
@@ -56,7 +56,70 @@ export function normalizeNotify(n) {
     lead: LEADS.includes(x.lead) ? x.lead : d.lead,
     allDayTime: isTime(x.allDayTime) ? x.allDayTime : d.allDayTime,
     longRunningHours: LONG_RUNNING.includes(x.longRunningHours) ? x.longRunningHours : d.longRunningHours,
+    routines: x.routines !== false,
+    routineSupply: x.routineSupply !== false,
+    routinesMuted: [...new Set((Array.isArray(x.routinesMuted) ? x.routinesMuted : []).filter((c) => typeof c === 'string'))],
   };
+}
+
+/**
+ * A routine reminder ({routine, supply}) under Settings › Notifications › Routines (synced): all of
+ * them, the low supply, a category (`routinesMuted`, '' for routines without one). Android: Reminders.routines.
+ */
+export function routineNotifyOn(notify, r) {
+  const n = normalizeNotify(notify);
+  return n.routines && !n.routinesMuted.includes(r.routine?.category || '') && (!r.supply || n.routineSupply);
+}
+
+const TASK_KINDS = ['planning', 'overdue', 'deadline'];
+
+/**
+ * Reminders of the same moment as one notification (Wim, 2026-12-14): tasks of the same project
+ * (planning, overdue and deadline) and routines of the same category (also all without one). A
+ * count routine's and a low supply's reminder stay apart, as do events, birthdays and timers. The
+ * combined item: {id: 'grp:<t|r>:<at>:<group>', kind: 'tasks' | 'routines', title: the project's name
+ * (`projectName`) or the category, parts}. The same rules as Android's Reminders.combine.
+ */
+export function combineSchedule(items, projectName = () => '') {
+  const family = (it) => {
+    if (TASK_KINDS.includes(it.kind) && it.group) return 't';
+    if (it.kind === 'routine') return 'r';
+    return null;
+  };
+  const keyOf = (it) => {
+    const f = family(it);
+    return f ? `${f}\u0000${it.at}\u0000${it.group || ''}` : null;
+  };
+  const groups = new Map();
+  for (const it of items) {
+    const k = keyOf(it);
+    if (k) groups.set(k, [...(groups.get(k) || []), it]);
+  }
+  const out = [];
+  const done = new Set();
+  for (const it of items) {
+    const k = keyOf(it);
+    const parts = k ? groups.get(k) : null;
+    if (!parts || parts.length < 2) {
+      out.push(it);
+      continue;
+    }
+    if (done.has(k)) continue;
+    done.add(k);
+    const tasks = family(it) === 't';
+    const group = it.group || '';
+    out.push({
+      id: `grp:${tasks ? 't' : 'r'}:${it.at}:${group}`,
+      at: it.at,
+      kind: tasks ? 'tasks' : 'routines',
+      title: tasks ? projectName(group) || '' : group,
+      group,
+      when: Math.min(...parts.map((p) => p.when ?? p.at)),
+      parts,
+      target: { type: 'main', main: tasks ? 'tasks' : 'routines' },
+    });
+  }
+  return out;
 }
 
 /** Popup reminder minutes of an event: its own overrides, or its calendar's defaults. */
@@ -144,10 +207,10 @@ export function buildSchedule({ events = [], tasks = [], entries = [], calendars
     if (task.done || !projectNotify(task.projectId)) continue;
     if (n.taskPlanning && task.ps) {
       const tt = taskTimes(task);
-      if (tt) add({ id: `plan:${task.key}:${task.ps}`, at: tt.allDay ? allDayMoment(tt.start, n.allDayTime, n.lead) : new Date(tt.start.getTime() - n.lead * MIN), kind: 'planning', title: task.title, when: tt.start.getTime(), allDay: tt.allDay, target: { type: 'task', key: task.key } });
+      if (tt) add({ id: `plan:${task.key}:${task.ps}`, at: tt.allDay ? allDayMoment(tt.start, n.allDayTime, n.lead) : new Date(tt.start.getTime() - n.lead * MIN), kind: 'planning', title: task.title, when: tt.start.getTime(), allDay: tt.allDay, group: task.projectId, target: { type: 'task', key: task.key } });
       if (tt) {
         for (let day = dayStart(new Date(now)); day.getTime() < end; day = addDays(day, 1)) {
-          if (carriesOver(task, day)) add({ id: `late:${task.key}:${task.ps}:${ymd(day)}`, at: allDayMoment(day, n.allDayTime, 0), kind: 'overdue', title: task.title, when: tt.start.getTime(), allDay: tt.allDay, target: { type: 'task', key: task.key } });
+          if (carriesOver(task, day)) add({ id: `late:${task.key}:${task.ps}:${ymd(day)}`, at: allDayMoment(day, n.allDayTime, 0), kind: 'overdue', title: task.title, when: tt.start.getTime(), allDay: tt.allDay, group: task.projectId, target: { type: 'task', key: task.key } });
         }
       }
     }
@@ -155,7 +218,7 @@ export function buildSchedule({ events = [], tasks = [], entries = [], calendars
       const d = parseAny(task.deadline);
       if (d && !Number.isNaN(d.getTime())) {
         const allDay = isDateOnly(task.deadline);
-        add({ id: `due:${task.key}:${task.deadline}`, at: allDay ? allDayMoment(d, n.allDayTime, n.lead) : new Date(d.getTime() - n.lead * MIN), kind: 'deadline', title: task.title, when: d.getTime(), allDay, target: { type: 'task', key: task.key } });
+        add({ id: `due:${task.key}:${task.deadline}`, at: allDay ? allDayMoment(d, n.allDayTime, n.lead) : new Date(d.getTime() - n.lead * MIN), kind: 'deadline', title: task.title, when: d.getTime(), allDay, group: task.projectId, target: { type: 'task', key: task.key } });
       }
     }
   }

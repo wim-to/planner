@@ -1098,4 +1098,40 @@
     <string name="routine_restock_add">Añadir</string>
     <string name="routine_restocked_toast">%1$s repuesto</string>
     <string name="notify_routine_supply">Casi agotado: quedan %1$s</string>
+    <!-- Reminders of the same moment, combined per project or routine category. -->
+    <plurals name="notify_group_tasks">
+        <item quantity="one">%1$d tarea · %2$s</item>
+        <item quantity="other">%1$d tareas · %2$s</item>
+        <item quantity="many">%1$d tareas · %2$s</item>
+    </plurals>
+    <plurals name="notify_group_routines">
+        <item quantity="one">%1$d rutina · %2$s</item>
+        <item quantity="other">%1$d rutinas · %2$s</item>
+        <item quantity="many">%1$d rutinas · %2$s</item>
+    </plurals>
+    <plurals name="notify_group_routines_plain">
+        <item quantity="one">%d rutina</item>
+        <item quantity="other">%d rutinas</item>
+        <item quantity="many">%d rutinas</item>
+    </plurals>
+    <string name="action_done_all">Todo hecho</string>
+    <string name="action_skip_all">Omitir todo</string>
+    <string name="action_complete_all">Completar todo</string>
+    <plurals name="task_complete_all_title">
+        <item quantity="one">¿Completar %d tarea?</item>
+        <item quantity="other">¿Completar %d tareas?</item>
+        <item quantity="many">¿Completar %d tareas?</item>
+    </plurals>
+    <plurals name="notice_tasks_completed">
+        <item quantity="one">%d tarea completada</item>
+        <item quantity="other">%d tareas completadas</item>
+        <item quantity="many">%d tareas completadas</item>
+    </plurals>
+    <plurals name="notice_tasks_tomorrow">
+        <item quantity="one">%d tarea movida a mañana</item>
+        <item quantity="other">%d tareas movidas a mañana</item>
+        <item quantity="many">%d tareas movidas a mañana</item>
+    </plurals>
+    <string name="notify_routines">Aviso de rutinas</string>
+    <string name="notify_routines_supply">Aviso cuando casi se agote</string>
 </resources>

@@ -1098,4 +1098,40 @@
     <string name="routine_restock_add">Ajouter</string>
     <string name="routine_restocked_toast">%1$s réapprovisionné</string>
     <string name="notify_routine_supply">Presque épuisé : encore %1$s</string>
+    <!-- Reminders of the same moment, combined per project or routine category. -->
+    <plurals name="notify_group_tasks">
+        <item quantity="one">%1$d tâche · %2$s</item>
+        <item quantity="other">%1$d tâches · %2$s</item>
+        <item quantity="many">%1$d tâches · %2$s</item>
+    </plurals>
+    <plurals name="notify_group_routines">
+        <item quantity="one">%1$d routine · %2$s</item>
+        <item quantity="other">%1$d routines · %2$s</item>
+        <item quantity="many">%1$d routines · %2$s</item>
+    </plurals>
+    <plurals name="notify_group_routines_plain">
+        <item quantity="one">%d routine</item>
+        <item quantity="other">%d routines</item>
+        <item quantity="many">%d routines</item>
+    </plurals>
+    <string name="action_done_all">Tout fait</string>
+    <string name="action_skip_all">Tout passer</string>
+    <string name="action_complete_all">Tout terminer</string>
+    <plurals name="task_complete_all_title">
+        <item quantity="one">Terminer %d tâche ?</item>
+        <item quantity="other">Terminer %d tâches ?</item>
+        <item quantity="many">Terminer %d tâches ?</item>
+    </plurals>
+    <plurals name="notice_tasks_completed">
+        <item quantity="one">%d tâche terminée</item>
+        <item quantity="other">%d tâches terminées</item>
+        <item quantity="many">%d tâches terminées</item>
+    </plurals>
+    <plurals name="notice_tasks_tomorrow">
+        <item quantity="one">%d tâche reportée à demain</item>
+        <item quantity="other">%d tâches reportées à demain</item>
+        <item quantity="many">%d tâches reportées à demain</item>
+    </plurals>
+    <string name="notify_routines">Notification pour les routines</string>
+    <string name="notify_routines_supply">Notification quand presque épuisé</string>
 </resources>

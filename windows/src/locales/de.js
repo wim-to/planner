@@ -236,6 +236,9 @@ export default {
   'notifyMsg.routineCount': 'Noch {n}',
   'notifyMsg.routineSupply': 'Fast leer: noch {n}',
   'notifyMsg.routine': 'Routine um {time}',
+  'notifyMsg.groupTasks': '{n} Aufgaben · {name}',
+  'notifyMsg.groupRoutines': '{n} Routinen · {name}',
+  'notifyMsg.groupRoutinesPlain': '{n} Routinen',
 
   'task.noPlanningProp': 'Diese Notion-Datenbank hat keine Datumseigenschaft für die Planung.',
   'task.deadline': 'Fälligkeit',
@@ -665,6 +668,8 @@ export default {
   'clickup.empty': 'Nichts gefunden.',
 
   'notifySet.title': 'Benachrichtigungen',
+  'notifySet.routinesSwitch': 'Benachrichtigung bei Routinen',
+  'notifySet.routineSupply': 'Benachrichtigung bei fast leer',
   'notifySet.birthdays': 'Geburtstage',
   'notifySet.birthdaysSwitch': 'Benachrichtigung bei Geburtstagen',
   'notifySet.birthdayWhen': 'Vorher',

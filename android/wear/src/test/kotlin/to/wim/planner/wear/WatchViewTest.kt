@@ -151,6 +151,7 @@ class WatchViewTest {
         assertEquals("item/cal|e1", WatchView.noticeScreen("event:cal|e1", s))
         assertEquals(MainActivity.SCREEN_CALENDAR, WatchView.noticeScreen("event:cal|old", s))
         assertEquals("task/t1", WatchView.noticeScreen("task:t1", s))
+        assertEquals(MainActivity.SCREEN_TASKS, WatchView.noticeScreen("tab:routines", s))
         assertEquals(MainActivity.SCREEN_TASKS, WatchView.noticeScreen("task:t2", s))
         assertEquals(MainActivity.SCREEN_TIMER, WatchView.noticeScreen("time:e1", s))
         assertEquals(MainActivity.SCREEN_TIME, WatchView.noticeScreen("time:e0", s))

@@ -84,6 +84,12 @@ data class NotifySettings(
     val lead: Int = 15,
     val allDayTime: String = "09:00",
     val longRunningHours: Int = 8,
+    /** Routines with Herinneren remind (spec "Routines"); off: none of them, the low supply included. */
+    val routines: Boolean = true,
+    /** A routine's low supply reminds (once a day). */
+    val routineSupply: Boolean = true,
+    /** Routine categories that don't remind ("" for routines without one), as projects' own switch. */
+    val routinesMuted: List<String> = emptyList(),
     val raw: JsonObject = JsonObject(emptyMap()),
 ) {
     /** Minute of the day of [allDayTime]. */
@@ -342,6 +348,9 @@ object SettingsCodec {
             lead = n.i("lead")?.takeIf { it in NotifySettings.LEADS } ?: 15,
             allDayTime = n.s("allDayTime")?.takeIf(NotifySettings::isTime) ?: "09:00",
             longRunningHours = n.i("longRunningHours")?.takeIf { it in NotifySettings.LONG_RUNNING } ?: 8,
+            routines = n.b("routines") ?: true,
+            routineSupply = n.b("routineSupply") ?: true,
+            routinesMuted = n.a("routinesMuted").mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }.distinct(),
             raw = n,
         )
     }
@@ -357,6 +366,9 @@ object SettingsCodec {
             "lead" to JsonPrimitive(n.lead),
             "allDayTime" to JsonPrimitive(n.allDayTime),
             "longRunningHours" to JsonPrimitive(n.longRunningHours),
+            "routines" to JsonPrimitive(n.routines),
+            "routineSupply" to JsonPrimitive(n.routineSupply),
+            "routinesMuted" to JsonArray(n.routinesMuted.map { JsonPrimitive(it) }),
         ),
     )
 

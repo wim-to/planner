@@ -236,6 +236,9 @@ export default {
   'notifyMsg.routineCount': 'Faltan {n}',
   'notifyMsg.routineSupply': 'Casi agotado: quedan {n}',
   'notifyMsg.routine': 'Rutina a las {time}',
+  'notifyMsg.groupTasks': '{n} tareas · {name}',
+  'notifyMsg.groupRoutines': '{n} rutinas · {name}',
+  'notifyMsg.groupRoutinesPlain': '{n} rutinas',
 
   'task.noPlanningProp': 'Esta base de datos de Notion no tiene una propiedad de fecha para la planificación.',
   'task.deadline': 'Fecha límite',
@@ -665,6 +668,8 @@ export default {
   'clickup.empty': 'No se ha encontrado nada.',
 
   'notifySet.title': 'Notificaciones',
+  'notifySet.routinesSwitch': 'Aviso de rutinas',
+  'notifySet.routineSupply': 'Aviso cuando casi se agote',
   'notifySet.birthdays': 'Cumpleaños',
   'notifySet.birthdaysSwitch': 'Aviso de cumpleaños',
   'notifySet.birthdayWhen': 'Antes',

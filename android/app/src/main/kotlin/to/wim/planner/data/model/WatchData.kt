@@ -294,17 +294,17 @@ object WatchData {
      * The coming reminders for the watch's own alarms (Wim, 2026-12-12): those still ahead of [now],
      * soonest first, each with the [text] its notification will show.
      */
-    fun reminders(list: List<Reminder>, text: (Reminder) -> String, now: Long): WatchReminders = WatchReminders(
+    fun reminders(list: List<Reminder>, text: (Reminder) -> String, now: Long, title: (Reminder) -> String = { it.title }): WatchReminders = WatchReminders(
         at = now,
         list = list.filter { it.at > now }.distinctBy { it.id }.sortedBy { it.at }.take(ReminderRules.MAX)
-            .map { WatchReminder(it.at, notice(it, text(it))) },
+            .map { WatchReminder(it.at, notice(it, text(it), title(it))) },
     )
 
     /** The same reminders apart from when they were built: nothing to send again. */
     fun same(a: WatchReminders?, b: WatchReminders): Boolean = a != null && a.copy(at = 0) == b.copy(at = 0)
 
-    /** [r] for the watch to show as its own notification, with the [text] the phone's notification shows. */
-    fun notice(r: Reminder, text: String): WatchNotice = WatchNotice(
+    /** [r] for the watch to show as its own notification, with the [text] and [title] the phone's notification shows. */
+    fun notice(r: Reminder, text: String, title: String = r.title): WatchNotice = WatchNotice(
         id = r.id,
         kind = when (r.kind) {
             ReminderKind.EVENT -> WatchNotice.EVENT
@@ -312,7 +312,7 @@ object WatchData {
             ReminderKind.PLANNING, ReminderKind.OVERDUE, ReminderKind.DEADLINE, ReminderKind.ROUTINE -> WatchNotice.TASK
             ReminderKind.LONG_RUNNING -> WatchNotice.TIMER
         },
-        title = r.title,
+        title = title,
         text = text,
         whenMs = r.whenMs,
         showWhen = r.kind != ReminderKind.LONG_RUNNING && r.kind != ReminderKind.BIRTHDAY,

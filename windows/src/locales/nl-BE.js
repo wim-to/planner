@@ -236,6 +236,9 @@ export default {
   'notifyMsg.routineCount': 'Nog {n} te gaan',
   'notifyMsg.routineSupply': 'Bijna op: nog {n}',
   'notifyMsg.routine': 'Routine om {time}',
+  'notifyMsg.groupTasks': '{n} taken · {name}',
+  'notifyMsg.groupRoutines': '{n} routines · {name}',
+  'notifyMsg.groupRoutinesPlain': '{n} routines',
 
   'task.noPlanningProp': 'Deze Notion-database heeft geen datumveld voor de planning.',
   'task.deadline': 'Deadline',
@@ -665,6 +668,8 @@ export default {
   'clickup.empty': 'Niets gevonden.',
 
   'notifySet.title': 'Meldingen',
+  'notifySet.routinesSwitch': 'Melding bij routines',
+  'notifySet.routineSupply': 'Melding bij bijna op',
   'notifySet.birthdays': 'Verjaardagen',
   'notifySet.birthdaysSwitch': 'Melding bij verjaardagen',
   'notifySet.birthdayWhen': 'Vooraf',
