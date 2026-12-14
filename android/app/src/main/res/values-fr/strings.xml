@@ -655,7 +655,7 @@
     <string name="facet_no">Non</string>
     <string name="extra_default">Valeur par défaut</string>
     <string name="extra_default_on">Coché par défaut</string>
-    <string name="source_assignee_prop">Qui (propriété personne)</string>
+    <string name="source_assignee_prop">Assigné (propriété personne)</string>
     <string name="source_date_is">La date est</string>
     <string name="source_date_is_deadline">L’échéance</string>
     <string name="source_date_is_planning">La planification</string>
@@ -832,7 +832,7 @@
     <string name="routine_paused">En pause</string>
     <string name="routine_none_today">Rien à faire aujourd’hui.</string>
     <string name="routine_new">Nouvelle routine</string>
-    <string name="routine_no_notion">Les routines sont enregistrées dans votre propre Notion. Connectez Notion et choisissez ou créez les bases de données dans les paramètres.</string>
+    <string name="routine_no_notion">Connectez Notion et choisissez ou créez les bases de données de vos routines dans les paramètres.</string>
     <string name="routine_no_dbs">Choisissez ou créez dans les paramètres les deux bases Notion de vos routines.</string>
     <string name="routine_load_failed">Impossible de charger les routines : %1$s</string>
     <string name="routine_done">Fait</string>
@@ -876,7 +876,7 @@
     <string name="routine_remove_moment">Retirer le moment</string>
     <string name="routine_no_times">Sans heure : une fois dans la journée.</string>
     <string name="routine_always">Toujours planifier</string>
-    <string name="routine_always_hint">Apparaît à son heure dans votre calendrier à chaque fois, dans Planner uniquement.</string>
+    <string name="routine_always_hint">Apparaît à son heure dans votre calendrier à chaque fois.</string>
     <string name="routine_remind_title">Rappel</string>
     <string name="routine_remind">Me le rappeler</string>
     <string name="routine_remind_at">Rappeler à</string>
@@ -908,7 +908,7 @@
     <string name="routine_day_state_missed">Manqué</string>
     <string name="routine_day_state_open">À faire</string>
     <string name="routine_connect_notion">Connexion à Notion</string>
-    <string name="routine_need_notion">Les routines et ce que vous en faites sont enregistrés dans votre propre Notion, dans deux bases de données.</string>
+    <string name="routine_need_notion">Les routines utilisent deux bases de données Notion : vos routines et ce que vous en faites.</string>
     <string name="routine_connected">Connecté à Notion</string>
     <string name="routine_db_label">Routines</string>
     <string name="routine_log_label">Journal</string>
@@ -955,7 +955,7 @@
     <string name="icons_group_symbols">Symboles</string>
     <string name="hc_title">Cocher automatiquement</string>
     <string name="hc_switch">Via Health Connect</string>
-    <string name="hc_what">Ce qui compte</string>
+    <string name="hc_what">Type</string>
     <string name="hc_kind_exercise">Entraînements</string>
     <string name="hc_kind_steps">Pas</string>
     <string name="hc_kind_water">Eau</string>
@@ -989,7 +989,7 @@
     <string name="hc_update">Mettre à jour Health Connect</string>
     <string name="hc_connected">Connecté</string>
     <string name="hc_not_connected">Non connecté</string>
-    <string name="hc_what_read">Ce que Planner peut lire</string>
+    <string name="hc_what_read">Accès en lecture</string>
     <string name="hc_allowed">Autorisé</string>
     <string name="hc_not_asked">Non demandé</string>
     <string name="hc_background">En arrière-plan</string>

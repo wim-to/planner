@@ -645,7 +645,7 @@
     <string name="facet_no">Nee</string>
     <string name="extra_default">Standaardwaarde</string>
     <string name="extra_default_on">Standaard aangevinkt</string>
-    <string name="source_assignee_prop">Wie (persoon-eigenschap)</string>
+    <string name="source_assignee_prop">Toegewezen (persoon-eigenschap)</string>
     <string name="source_date_is">De datum is</string>
     <string name="source_date_is_deadline">De deadline</string>
     <string name="source_date_is_planning">De planning</string>
@@ -810,7 +810,7 @@
     <string name="routine_paused">Gepauzeerd</string>
     <string name="routine_none_today">Vandaag niets te doen.</string>
     <string name="routine_new">Nieuwe routine</string>
-    <string name="routine_no_notion">Routines worden in je eigen Notion bewaard. Verbind Notion en kies of maak de databases in de instellingen.</string>
+    <string name="routine_no_notion">Verbind Notion en kies of maak de databases voor je routines in de instellingen.</string>
     <string name="routine_no_dbs">Kies of maak in de instellingen de twee Notion-databases voor je routines.</string>
     <string name="routine_load_failed">Routines laden lukte niet: %1$s</string>
     <string name="routine_done">Gedaan</string>
@@ -829,7 +829,7 @@
     <string name="routine_delete_body">De hele geschiedenis gaat ook weg, ook in Notion. Wil je ze bewaren, pauzeer de routine dan.</string>
     <string name="routine_name">Naam</string>
     <string name="routine_repeat_title">Herhalen</string>
-    <string name="routine_repeat_label">Hoe vaak</string>
+    <string name="routine_repeat_label">Frequentie</string>
     <string name="routine_repeat_daily">Elke dag</string>
     <string name="routine_repeat_days">Bepaalde dagen</string>
     <string name="routine_repeat_every">Om de X dagen</string>
@@ -854,7 +854,7 @@
     <string name="routine_remove_moment">Moment weghalen</string>
     <string name="routine_no_times">Zonder tijd: één keer op de dag.</string>
     <string name="routine_always">Altijd inplannen</string>
-    <string name="routine_always_hint">Staat elke keer op zijn tijd in je kalender, alleen in Planner.</string>
+    <string name="routine_always_hint">Staat elke keer op zijn tijd in je kalender.</string>
     <string name="routine_remind_title">Herinnering</string>
     <string name="routine_remind">Herinneren</string>
     <string name="routine_remind_at">Herinneren om</string>
@@ -886,7 +886,7 @@
     <string name="routine_day_state_missed">Gemist</string>
     <string name="routine_day_state_open">Nog te doen</string>
     <string name="routine_connect_notion">Verbind met Notion</string>
-    <string name="routine_need_notion">Routines en wat je ermee doet worden in je eigen Notion bewaard, in twee databases.</string>
+    <string name="routine_need_notion">Routines gebruiken twee Notion-databases: je routines en wat je ermee doet.</string>
     <string name="routine_connected">Verbonden met Notion</string>
     <string name="routine_db_label">Routines</string>
     <string name="routine_log_label">Logboek</string>
@@ -933,7 +933,7 @@
     <string name="icons_group_symbols">Symbolen</string>
     <string name="hc_title">Automatisch afvinken</string>
     <string name="hc_switch">Via Health Connect</string>
-    <string name="hc_what">Wat telt</string>
+    <string name="hc_what">Soort</string>
     <string name="hc_kind_exercise">Trainingen</string>
     <string name="hc_kind_steps">Stappen</string>
     <string name="hc_kind_water">Water</string>
@@ -967,7 +967,7 @@
     <string name="hc_update">Health Connect bijwerken</string>
     <string name="hc_connected">Verbonden</string>
     <string name="hc_not_connected">Niet verbonden</string>
-    <string name="hc_what_read">Wat Planner mag lezen</string>
+    <string name="hc_what_read">Leestoegang</string>
     <string name="hc_allowed">Toegestaan</string>
     <string name="hc_not_asked">Niet gevraagd</string>
     <string name="hc_background">Op de achtergrond</string>
