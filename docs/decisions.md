@@ -2557,6 +2557,15 @@ segmented button instead of tabs, and the Routines side got the app's empty, loa
 states. Rule for new features: check every interaction against the closest existing feature
 (tasks) on every platform before merging.
 
+
+## 2026-12-14: Widgets in one column
+
+Wim: "I'd like to remove two column from widgets". Planning no longer runs on into a second column
+from 260dp wide: it is one list that scrolls at every width. Agenda en taken keeps the agenda and
+the due tasks side by side from 260dp, but each column now scrolls on its own instead of showing
+only what fits (Wim: "Put agenda en taken back, and make the columns scrollable"). No setting,
+data, host or dependency changes.
+
 ## 2026-12-14: Health Connect for routines (Android)
 
 Wim approved linking routines to Android Health Connect ("Automatisch afvinken", mockups 24/25) and

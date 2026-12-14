@@ -80,7 +80,6 @@ import to.wim.planner.data.model.DeadlineGroup
 import to.wim.planner.data.model.NewKinds
 import to.wim.planner.data.model.Planning
 import to.wim.planner.data.model.PanelTaskFilter
-import to.wim.planner.data.model.PlanningColumns
 import to.wim.planner.data.model.PlannerSettings
 import to.wim.planner.data.model.ScheduleInput
 import to.wim.planner.data.model.Task
@@ -668,10 +667,10 @@ private fun InnerTasks(a: AgendaItem, settings: PlannerSettings) {
 
 /** Days with their items under a heading each (today without one), or a line saying nothing is planned. */
 @Composable
-private fun DayList(days: List<Pair<LocalDate, List<AgendaItem>>>, today: LocalDate, now: Long, settings: PlannerSettings, labels: Map<LocalDate, List<DayLabels.Group<AgendaItem>>> = emptyMap(), tail: (androidx.glance.appwidget.lazy.LazyListScope.(WidgetData.ListIds) -> Unit)? = null) {
+private fun DayList(days: List<Pair<LocalDate, List<AgendaItem>>>, today: LocalDate, now: Long, settings: PlannerSettings, labels: Map<LocalDate, List<DayLabels.Group<AgendaItem>>> = emptyMap(), modifier: GlanceModifier = GlanceModifier, tail: (androidx.glance.appwidget.lazy.LazyListScope.(WidgetData.ListIds) -> Unit)? = null) {
     val ctx = LocalContext.current
     val ids = WidgetData.ListIds()
-    LazyColumn {
+    LazyColumn(modifier) {
         if (days.isEmpty()) item(ids.id("empty")) { Muted(ctx.getString(R.string.widget_planning_empty)) }
         days.forEachIndexed { i, (d, items) ->
             if (d != today) item(ids.id("day:$d")) { DayHeading(d, today, i == 0, labels[d].orEmpty()) }
@@ -679,17 +678,6 @@ private fun DayList(days: List<Pair<LocalDate, List<AgendaItem>>>, today: LocalD
             items(items.size, itemId = { rowIds[it] }) { j -> AgendaLine(items[j], now, settings) }
         }
         tail?.invoke(this, ids)
-    }
-}
-
-/** One column of [PlanningColumns.flow]: day headings and agenda lines, nothing scrolls. */
-@Composable
-private fun FlowLines(lines: List<PlanningColumns.Line>, today: LocalDate, now: Long, settings: PlannerSettings, labels: Map<LocalDate, List<DayLabels.Group<AgendaItem>>> = emptyMap()) {
-    Chunked(lines.size) { i ->
-        when (val line = lines[i]) {
-            is PlanningColumns.Line.Heading -> DayHeading(line.day, today, i == 0, labels[line.day].orEmpty())
-            is PlanningColumns.Line.Item -> AgendaLine(line.item, now, settings)
-        }
     }
 }
 
@@ -737,8 +725,7 @@ private fun DueHeading(top: Boolean, count: Int) {
 
 /**
  * The coming two weeks day by day (Wim, 2026-12-06: takes over Vandaag and Planning in twee
- * kolommen). Narrow, one list that scrolls; from [PlanningColumns.TWO_COLUMNS_MIN_WIDTH_DP] wide,
- * one list running on into a second column, showing what fits without scrolling.
+ * kolommen), one list that scrolls at every width (Wim, 2026-12-14: no two columns).
  */
 class PlanningWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Exact
@@ -768,27 +755,11 @@ internal fun PlanningContent(st: PlannerState, settings: PlannerSettings, now: L
         today,
         settings,
     )
-    val size = LocalSize.current
-    val two = PlanningColumns.twoColumns(size.width.value)
     Frame {
         Column(GlanceModifier.fillMaxSize()) {
             Header(dayTitle(today), Widgets.open(ctx, "new:${NewKinds.CHOOSE}"), ctx.getString(R.string.action_new), labels = labels[today].orEmpty(), labelDay = today)
             Spacer(GlanceModifier.height(6.dp))
-            if (!two) {
-                DayList(days, today, now, settings, labels)
-            } else if (days.isEmpty()) {
-                Muted(ctx.getString(R.string.widget_planning_empty))
-            } else {
-                // The frame's padding (2 × 12), the header (40) and the space under it (6).
-                val room = size.height.value - 70f
-                val flow = PlanningColumns.flow(days, 2, room, ctx.resources.configuration.fontScale, noHeading = today, now = now)
-                Row(GlanceModifier.fillMaxSize()) {
-                    flow.forEachIndexed { c, lines ->
-                        if (c > 0) Spacer(GlanceModifier.width(16.dp))
-                        Column(GlanceModifier.defaultWeight().fillMaxHeight()) { FlowLines(lines, today, now, settings, labels) }
-                    }
-                }
-            }
+            DayList(days, today, now, settings, labels)
         }
     }
 }
@@ -798,7 +769,7 @@ internal fun PlanningContent(st: PlannerState, settings: PlannerSettings, now: L
 /**
  * The coming days and the tasks due today or overdue (Wim, 2026-12-06: takes over Agenda naast
  * taken). Narrow, one list with the tasks under the days; wide, agenda left and tasks right, each
- * showing what fits.
+ * column scrolling on its own (Wim, 2026-12-14).
  */
 class OverviewWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Exact
@@ -831,12 +802,11 @@ internal fun OverviewContent(st: PlannerState, settings: PlannerSettings, now: L
     val due = dueTasks(st, settings, today)
     val run = st.data.running
     val count = due.sumOf { it.open.size }
-    val size = LocalSize.current
     Frame {
         Column(GlanceModifier.fillMaxSize()) {
             Header(dayTitle(today), Widgets.open(ctx, "new:${NewKinds.CHOOSE}"), ctx.getString(R.string.action_new), labels = labels[today].orEmpty(), labelDay = today)
             Spacer(GlanceModifier.height(6.dp))
-            if (!PlanningColumns.twoColumns(size.width.value)) {
+            if (!WidgetData.sideBySide(LocalSize.current.width.value)) {
                 DayList(days, today, now, settings, labels) { ids ->
                     item(ids.id("due")) { DueHeading(top = false, count = count) }
                     if (due.isEmpty()) item(ids.id("due:none")) { Muted(ctx.getString(R.string.widget_no_due)) }
@@ -847,27 +817,19 @@ internal fun OverviewContent(st: PlannerState, settings: PlannerSettings, now: L
                     }
                 }
             } else {
-                val room = size.height.value - 70f
-                val fontScale = ctx.resources.configuration.fontScale
-                val agenda = PlanningColumns.flow(days, 1, room, fontScale, noHeading = today, now = now).first()
+                // Agenda left and tasks right, each column scrolling on its own (Wim, 2026-12-14).
                 Row(GlanceModifier.fillMaxSize()) {
-                    Column(GlanceModifier.defaultWeight().fillMaxHeight()) {
-                        if (days.isEmpty()) Muted(ctx.getString(R.string.widget_planning_empty)) else FlowLines(agenda, today, now, settings, labels)
-                    }
+                    DayList(days, today, now, settings, labels, GlanceModifier.defaultWeight().fillMaxHeight())
                     Spacer(GlanceModifier.width(16.dp))
                     Column(GlanceModifier.defaultWeight().fillMaxHeight()) {
                         DueHeading(top = true, count = count)
-                        if (due.isEmpty()) Muted(ctx.getString(R.string.widget_no_due))
-                        // Group heads (24) and rows, as many as fit.
-                        val rows = due.flatMap { g -> listOf<Pair<Task?, DeadlineGroup>>(null to g.group) + g.open.map { it to g.group } }
-                        val heights = rows.map { (t, _) -> if (t == null) 24f else PlanningColumns.dueHeight(settings.project(t.projectId)?.time?.ready == true, fontScale) }
-                        val shown = rows.take(PlanningColumns.fitting(heights, room - 20f * maxOf(1f, fontScale))).let { r -> if (r.lastOrNull()?.first == null) r.dropLast(1) else r }
-                        Chunked(shown.size) { i ->
-                            val (t, group) = shown[i]
-                            if (t == null) {
-                                GroupHead(Format.group(ctx.resources, group), due.first { it.group == group }.open.size, group == DeadlineGroup.Late, top = false)
-                            } else {
-                                TaskRow(t, settings, run)
+                        val ids = WidgetData.ListIds()
+                        LazyColumn(GlanceModifier.fillMaxSize()) {
+                            if (due.isEmpty()) item(ids.id("due:none")) { Muted(ctx.getString(R.string.widget_no_due)) }
+                            due.forEach { g ->
+                                item(ids.id("group:${g.group}")) { GroupHead(Format.group(ctx.resources, g.group), g.open.size, g.group == DeadlineGroup.Late, top = false) }
+                                val rowIds = g.open.map { ids.id("task:${it.id}") }
+                                items(g.open.size, itemId = { rowIds[it] }) { j -> TaskRow(g.open[j], settings, run) }
                             }
                         }
                     }

@@ -158,4 +158,11 @@ class WidgetDataTest {
         assertTrue(one != two)
         assertTrue(two >= 0)
     }
+
+    @Test
+    fun `agenda en taken goes side by side from 260 dp wide`() {
+        assertFalse(WidgetData.sideBySide(259f))
+        assertTrue(WidgetData.sideBySide(260f))
+        assertTrue(WidgetData.sideBySide(400f))
+    }
 }
