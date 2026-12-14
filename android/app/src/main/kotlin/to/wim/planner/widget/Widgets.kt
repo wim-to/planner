@@ -162,18 +162,7 @@ object Widgets {
 private val zone: ZoneId get() = ZoneId.systemDefault()
 
 /** [st] with only what the widget's own choice shows ([WidgetScope], #173); all of it when it has none. */
-private fun scoped(st: PlannerState, scope: WidgetScope?): PlannerState {
-    if (scope == null) return st
-    val d = st.data
-    val data = d.copy(
-        events = scope.events(d.events),
-        ahead = scope.events(d.ahead),
-        tasks = scope.tasks(d.tasks),
-        entries = scope.entries(d.entries),
-        recent = scope.entries(d.recent),
-    )
-    return st.copy(data = data, toggl = scope.entries(st.toggl))
-}
+private fun scoped(st: PlannerState, scope: WidgetScope?): PlannerState = scope?.state(st) ?: st
 
 private fun input(s: PlannerState) = ScheduleInput(s.data.calendars, s.data.events, s.data.tasks, s.data.entries)
 

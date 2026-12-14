@@ -41,7 +41,45 @@ data class WatchSnapshot(
     val calendars: List<WatchCalendar> = emptyList(),
     /** Where a new task made on the watch can go, in the order the phone's new-task form lists them. */
     val targets: List<WatchTarget> = emptyList(),
+    /** What the watch's Filter can leave out: the calendars a widget can show, in the phone's order. */
+    val filterCalendars: List<WatchOption> = emptyList(),
+    /** What the watch's Filter can leave out: the projects, in the phone's order. */
+    val filterProjects: List<WatchOption> = emptyList(),
 )
+
+/** A calendar or a project in the watch's Filter. */
+@Serializable
+data class WatchOption(
+    val id: String,
+    val name: String,
+    /** #rrggbb */
+    val color: String? = null,
+)
+
+/**
+ * What the watch leaves out (Wim, 2026-12-14): its own calendars and projects, chosen on the watch
+ * like a widget's on the phone. The watch puts it on the Data Layer ([WatchCodec.FILTER_PATH]); the
+ * phone leaves those out before it builds the snapshot, so the watch's lists, tiles and complications
+ * all follow it and the few places the snapshot holds go to what is shown. A running timer always
+ * stays.
+ */
+@Serializable
+data class WatchFilter(val hiddenCals: List<String> = emptyList(), val hiddenProjects: List<String> = emptyList()) {
+    fun calShown(id: String) = id !in hiddenCals
+
+    fun projectShown(id: String) = id !in hiddenProjects
+
+    fun withCal(id: String, shown: Boolean) = copy(hiddenCals = (if (shown) hiddenCals - id else hiddenCals + id).distinct().sorted())
+
+    fun withProject(id: String, shown: Boolean) = copy(hiddenProjects = (if (shown) hiddenProjects - id else hiddenProjects + id).distinct().sorted())
+
+    /** How many of the snapshot's calendars and projects are shown, and how many there are. */
+    fun count(snapshot: WatchSnapshot): Pair<Int, Int> {
+        val total = snapshot.filterCalendars.size + snapshot.filterProjects.size
+        val shown = snapshot.filterCalendars.count { calShown(it.id) } + snapshot.filterProjects.count { projectShown(it.id) }
+        return shown to total
+    }
+}
 
 /** A calendar a new appointment from the watch can go in. */
 @Serializable
@@ -397,6 +435,8 @@ object WatchCodec {
     const val REMINDERS_PATH = "/planner/reminders"
     /** A DataItem from the watch: the reminders it has its own alarm for ([WatchScheduled]). */
     const val SCHEDULED_PATH = "/planner/scheduled"
+    /** A DataItem from the watch: what it leaves out ([WatchFilter]). */
+    const val FILTER_PATH = "/planner/filter"
     /** What the phone app declares (res/values/wear.xml), so the watch can find it. */
     const val PHONE_CAPABILITY = "planner_phone"
     /**
@@ -417,6 +457,7 @@ object WatchCodec {
     fun encode(n: WatchNotice): ByteArray = json.encodeToString(WatchNotice.serializer(), n).toByteArray()
     fun encode(r: WatchReminders): ByteArray = json.encodeToString(WatchReminders.serializer(), r).toByteArray()
     fun encode(s: WatchScheduled): ByteArray = json.encodeToString(WatchScheduled.serializer(), s).toByteArray()
+    fun encode(f: WatchFilter): ByteArray = json.encodeToString(WatchFilter.serializer(), f).toByteArray()
 
     /** Null for bytes that are not a snapshot (an older or newer app writes the same path). */
     fun snapshot(bytes: ByteArray): WatchSnapshot? = runCatching { json.decodeFromString(WatchSnapshot.serializer(), bytes.decodeToString()) }.getOrNull()
@@ -426,6 +467,7 @@ object WatchCodec {
     fun dismissalId(reminderId: String) = "planner.reminder.$reminderId"
 
     fun reminders(bytes: ByteArray): WatchReminders? = runCatching { json.decodeFromString(WatchReminders.serializer(), bytes.decodeToString()) }.getOrNull()
+    fun filter(bytes: ByteArray): WatchFilter? = runCatching { json.decodeFromString(WatchFilter.serializer(), bytes.decodeToString()) }.getOrNull()
     fun scheduled(bytes: ByteArray): WatchScheduled? = runCatching { json.decodeFromString(WatchScheduled.serializer(), bytes.decodeToString()) }.getOrNull()
 
     fun notice(bytes: ByteArray): WatchNotice? = runCatching { json.decodeFromString(WatchNotice.serializer(), bytes.decodeToString()) }.getOrNull()

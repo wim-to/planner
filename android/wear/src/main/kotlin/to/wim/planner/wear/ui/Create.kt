@@ -141,7 +141,7 @@ private fun RowIcon(icon: ImageVector) {
 
 /** A colour dot the size of a row's icon. */
 @Composable
-private fun DotIcon(hex: String?) {
+internal fun DotIcon(hex: String?) {
     Box(Modifier.size(ButtonDefaults.IconSize), contentAlignment = Alignment.Center) { Dot(hex, size = 12) }
 }
 

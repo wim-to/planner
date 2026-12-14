@@ -143,6 +143,7 @@ object Routes {
     const val PICK_LENGTH = "pick/length"
     const val PICK_CALENDAR = "pick/calendar"
     const val PICK_TARGET = "pick/target"
+    const val FILTER = "filter"
     fun task(id: String) = "task/${android.net.Uri.encode(id)}"
     fun item(key: String) = "item/${android.net.Uri.encode(key)}"
 }
@@ -177,6 +178,7 @@ fun PlannerWearApp(request: MutableState<MainActivity.Opened?>, notifications: N
                 screen == MainActivity.SCREEN_TIME -> page.intValue = 2
                 screen == MainActivity.SCREEN_TIMER -> nav.navigate(Routes.TIMER)
                 screen == MainActivity.SCREEN_START -> nav.navigate(Routes.START)
+                screen == MainActivity.SCREEN_FILTER -> nav.navigate(Routes.FILTER)
                 screen.startsWith("task/") -> { page.intValue = 1; nav.navigate(Routes.task(screen.removePrefix("task/"))) }
                 screen.startsWith("item/") -> { page.intValue = 0; nav.navigate(Routes.item(screen.removePrefix("item/"))) }
             }
@@ -228,6 +230,7 @@ fun PlannerWearApp(request: MutableState<MainActivity.Opened?>, notifications: N
                 composable(Routes.PICK_LENGTH) { PickLengthScreen(draft, back) }
                 composable(Routes.PICK_CALENDAR) { PickCalendarScreen(snapshot, draft, back) }
                 composable(Routes.PICK_TARGET) { PickTargetScreen(snapshot, draft, back) }
+                composable(Routes.FILTER) { FilterScreen(snapshot) }
             }
         }
 

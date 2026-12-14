@@ -7,6 +7,7 @@ import to.wim.planner.watch.WatchGroup
 import to.wim.planner.watch.WatchItem
 import to.wim.planner.watch.ReminderRules
 import to.wim.planner.watch.WatchNotice
+import to.wim.planner.watch.WatchOption
 import to.wim.planner.watch.WatchReminder
 import to.wim.planner.watch.WatchReminders
 import to.wim.planner.watch.WatchSnapshot
@@ -48,8 +49,11 @@ object WatchData {
         canComplete: (Task) -> Boolean,
         /** The language the phone's screens use ([AppLanguage.locale] as a tag), so the watch reads the same. */
         lang: String? = null,
+        /** What the watch's own Filter leaves out ([to.wim.planner.watch.WatchFilter]); the running timer always stays. */
+        scope: WidgetScope = WidgetScope(),
     ): WatchSnapshot {
-        val d = st.data
+        val shownState = scope.state(st)
+        val d = shownState.data
         val today = Dates.dayOf(now, zone)
         val input = ScheduleInput(d.calendars, d.events, d.tasks, d.entries)
         val days = Agenda.upcoming(now, DAYS, input, st.membership, settings, zone)
@@ -87,11 +91,12 @@ object WatchData {
                 if (open.isEmpty()) null else g.group to open
             }
 
-        val byId = d.tasks.associateBy { it.id }
+        val byId = st.data.tasks.associateBy { it.id }
         val dayTasks = days.flatMap { (_, items) -> items.flatMap { listOfNotNull(it.task) + it.tasks } }
         val shown = (groups.flatMap { it.second } + dayTasks).distinctBy { it.id }
 
-        val run = d.running
+        // The running timer always stays, whatever the watch's Filter leaves out.
+        val run = st.data.running
         val runTask = run?.taskIds?.firstOrNull()?.let { byId[it] }
         val timer = run?.let { r ->
             val p = settings.project(r.projectId)
@@ -106,7 +111,7 @@ object WatchData {
             )
         }
 
-        val all = (d.entries + st.toggl).distinctBy { it.id }
+        val all = (d.entries + shownState.toggl).distinctBy { it.id }
         val worked = WidgetData.worked(all.filter { !it.running }, today, now, zone).sumOf { (it.to - it.from).toLong() }
         val week = weekMinutes(all, st.data.rangeFrom, st.data.rangeTo, today, settings.weekStart, now, zone)
         val dayStart = Dates.startOfDay(today, zone)
@@ -188,6 +193,8 @@ object WatchData {
             lang = lang,
             timeFormat = settings.timeFormat,
             calendars = calendars(d.calendars, settings),
+            filterCalendars = WidgetScope.calendars(d.calendars, settings).map { c -> WatchOption(c.id, c.name, settings.cal[c.id]?.color ?: c.color) },
+            filterProjects = settings.projects.map { p -> WatchOption(p.id, p.name, p.color) },
             targets = NewKinds.taskTargets(settings.projects).map { (p, src) ->
                 WatchTarget(p.id, src.key, p.name, src.title.takeIf { it.isNotBlank() && it != p.name }, p.color)
             },

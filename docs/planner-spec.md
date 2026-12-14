@@ -1505,6 +1505,14 @@ running entries as stopped (Toggl stops them itself).
   defaults) and confirms. Time slots, places, guests and other fields stay on the phone. A task's
   detail also shows the deadline's time, its people and its notes (Google Tasks, at most 300
   characters); a planned task whose day has passed shows that day in red on today, as on the phone.
+  **Filter** on the watch (Wim, 2026-12-14: "We need filters on watch, like we already have for
+  widgets on phone"; set on the watch only): a Filter button at the foot of Kalender and Taken, with
+  "6 van 8 zichtbaar", opens one list of switches: Agenda's (the calendars a widget can show, in the
+  phone's order) and Projecten. What is off leaves the whole watch: its appointments and slots, its
+  tasks and logged time, also on the tiles and complications; the running timer always stays and
+  reminders don't change. The choice is kept on the watch and handed to the phone over the Data
+  Layer, also later when they meet again; the phone leaves those out before it builds what it sends,
+  so the watch's limited lists go to what is shown.
 - **Calendars on this phone** (Android only; Wim, 2026-11-29: "lokale agendaopslag, zonder risico
   op conflicten met de Google cloud"): a switch in Settings, Agenda's. Planner then reads the
   phone's calendars (Calendar Provider, `READ_CALENDAR`) and shows those Google doesn't already give

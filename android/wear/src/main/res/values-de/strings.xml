@@ -100,4 +100,9 @@
     <string name="kind_location">Arbeitsort</string>
     <!-- An appointment's place, tapped on its screen. -->
     <string name="open_maps">In Google Maps öffnen</string>
+    <!-- The watch's own Filter: which calendars and projects it shows. -->
+    <string name="filter">Filter</string>
+    <string name="filter_calendars">Kalender</string>
+    <string name="filter_projects">Projekte</string>
+    <string name="filter_count">%1$d von %2$d sichtbar</string>
 </resources>

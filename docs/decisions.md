@@ -2498,3 +2498,13 @@ name the two databases (`routines`). One log page per moment done, skipped or pl
 Missed moments are worked out, never stored. Property and option names are fixed Dutch names, so
 every app reads the same databases whatever its language. Rejected: Cloudflare KV documents (the
 first plan), and a Project field on a routine (Wim: skip for now).
+
+## 2026-12-14: Filter on the watch, set on the watch
+
+Wim asked for filters on the watch "like we already have for widgets on phone". A first proposal
+put the choice in the phone's Settings; Wim asked "Why not only on the watch?", so the switches are
+on the watch (a Filter button at the foot of Kalender and Taken). The phone still does the
+filtering: the watch puts its choice on the Data Layer (`/planner/filter`) and the phone leaves
+those calendars and projects out before it builds the snapshot, because the snapshot holds a fixed
+number of tasks and hidden ones would take their places. The same rules as a widget's choice
+(`WidgetScope`), except that the running timer always stays.
