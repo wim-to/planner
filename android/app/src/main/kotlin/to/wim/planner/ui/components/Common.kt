@@ -1219,7 +1219,16 @@ fun <T> ChoiceRow(
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun <T> ConnectedChoice(options: List<T>, selected: T, optionLabel: @Composable (T) -> String, onChoose: (T) -> Unit, modifier: Modifier = Modifier, fill: Boolean = true) {
+fun <T> ConnectedChoice(
+    options: List<T>,
+    selected: T,
+    optionLabel: @Composable (T) -> String,
+    onChoose: (T) -> Unit,
+    modifier: Modifier = Modifier,
+    fill: Boolean = true,
+    /** A tap on the option that is already chosen (the calendar sheet opens on it). */
+    onReselect: ((T) -> Unit)? = null,
+) {
     val labels = options.map { optionLabel(it) }
     val style = MaterialTheme.typography.labelLarge
     val measurer = androidx.compose.ui.text.rememberTextMeasurer()
@@ -1245,7 +1254,7 @@ fun <T> ConnectedChoice(options: List<T>, selected: T, optionLabel: @Composable 
                 val on = o == selected
                 ToggleButton(
                     checked = on,
-                    onCheckedChange = { if (!on) onChoose(o) },
+                    onCheckedChange = { if (!on) onChoose(o) else onReselect?.invoke(o) },
                     modifier = if (fill) Modifier.weight(1f) else Modifier,
                     colors = connectedChoiceColors(),
                     shapes = when (i) {
