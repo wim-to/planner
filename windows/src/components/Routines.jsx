@@ -6,9 +6,9 @@ import {
   Add16Regular,
   CalendarCancel16Regular,
   Add20Regular,
+  ArrowSwap16Regular,
   ArrowRepeatAll20Regular,
   ArrowRepeatAll24Regular,
-  ArrowSwap16Regular,
   Checkmark16Regular,
   CheckmarkCircle20Filled,
   Delete16Regular,
@@ -28,10 +28,10 @@ import { Select } from './Select.jsx';
 import { FormCard } from './FormParts.jsx';
 import { HealthFields, LogSource } from './HealthFields.jsx';
 import { IconPicker, SetIcon, useUsedIcons } from './IconPicker.jsx';
-import { COUNT_REMIND_AT, DAY_NAMES, PERIODS, REPEATS, categorySections, daysLeft, formatStock, restocked, supplyLow, filterRoutines, grid, missingProps, normalizeRoutine, normalizeRoutinesFilter, overview, plannedAhead, rate, routineCategories, routinesFilterOn, streak } from '../lib/routines.js';
-import { parseYMD, ymd } from '../lib/dates.js';
 import { vocabFor } from '../lib/routineNames.js';
 import { resolveLang } from '../lib/language.js';
+import { COUNT_REMIND_AT, DAY_NAMES, PERIODS, REPEATS, categorySections, daysLeft, formatStock, restocked, supplyLow, filterRoutines, grid, missingProps, normalizeRoutine, normalizeRoutinesFilter, overview, plannedAhead, rate, routineCategories, routinesFilterOn, streak } from '../lib/routines.js';
+import { parseYMD, ymd } from '../lib/dates.js';
 
 /** A routine's own Notion page. */
 const notionUrl = (id) => `https://www.notion.so/${String(id).replace(/-/g, '')}`;
@@ -996,6 +996,10 @@ export function RoutinesSettings({ NotionPicker }) {
       </div>
     );
   }
+  const linked = !!(conf && conf.db && conf.log);
+  const partial = !!(conf && (conf.db || conf.log));
+  // Planner makes its own databases (Wim, 2026-12-14). Linking an existing one stays for recovery
+  // (re-point after something broke), and only when its columns are recognised in any language.
   const pick = async (kind, db) => {
     setPicker(null);
     const { notionSchema, toast, setRoutinesDb } = useStore.getState();
@@ -1011,6 +1015,15 @@ export function RoutinesSettings({ NotionPicker }) {
       toast(t('toast.saveFailed', { error: e.message || String(e) }), 'error');
     }
   };
+  const create = async (p) => {
+    setPicker(null);
+    const { ask, createRoutineDbs, toast } = useStore.getState();
+    const ok = await ask({ title: t('routines.createQ', { page: p.title }), options: [{ value: true, label: t('routines.createOk'), primary: true }], cancel: true });
+    if (!ok) return;
+    run(async () => {
+      if (await createRoutineDbs(p.acct, p.id)) toast(t('routines.createdDbs'));
+    });
+  };
   const row = (kind, title, label) => (
     <div className="card-s" style={{ padding: 10, gap: 8 }}>
       <div className="row">
@@ -1025,34 +1038,32 @@ export function RoutinesSettings({ NotionPicker }) {
       </div>
     </div>
   );
+  const rows = linked || partial || picker === 'rows' || picker === 'routines' || picker === 'log';
   return (
     <div className="stack">
-      {row('routines', conf && conf.db ? conf.dbTitle : '', t('routines.dbLabel'))}
-      {row('log', conf && conf.log ? conf.logTitle : '', t('routines.logLabel'))}
+      {rows && row('routines', conf && conf.db ? conf.dbTitle : '', t('routines.dbLabel'))}
+      {rows && row('log', conf && conf.log ? conf.logTitle : '', t('routines.logLabel'))}
       <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-        <button type="button" className="btn small" disabled={busy} aria-busy={busy || undefined} onClick={() => setPicker('page')}>
-          <Add16Regular />
-          {t('routines.create')}
-        </button>
-        {conf && (conf.db || conf.log) && (
+        {!linked && (
+          <button type="button" className="btn primary small" disabled={busy} aria-busy={busy || undefined} onClick={() => setPicker('page')}>
+            <Add16Regular />
+            {t('routines.create')}
+          </button>
+        )}
+        {!rows && (
+          <button type="button" className="btn small" onClick={() => setPicker('rows')}>
+            {t('routines.linkExisting')}
+          </button>
+        )}
+        {partial && (
           <button type="button" className="btn small" onClick={() => useStore.getState().updateSettings((s) => ({ ...s, routines: null }))}>
             {t('account.disconnect')}
           </button>
         )}
       </div>
-      {picker === 'routines' && <NotionPicker title={t('routines.chooseDb')} onClose={() => setPicker(null)} onPick={(db) => pick('routines', db)} />}
-      {picker === 'log' && <NotionPicker title={t('routines.chooseLog')} onClose={() => setPicker(null)} onPick={(db) => pick('log', db)} />}
-      {picker === 'page' && (
-        <PagePicker
-          onClose={() => setPicker(null)}
-          onPick={(p) => {
-            setPicker(null);
-            run(async () => {
-              if (await useStore.getState().createRoutineDbs(p.acct, p.id)) useStore.getState().toast(t('routines.createdDbs'));
-            });
-          }}
-        />
-      )}
+      {picker === 'routines' && <NotionPicker title={t('routines.chooseDb')} onClose={() => setPicker('rows')} onPick={(db) => pick('routines', db)} />}
+      {picker === 'log' && <NotionPicker title={t('routines.chooseLog')} onClose={() => setPicker('rows')} onPick={(db) => pick('log', db)} />}
+      {picker === 'page' && <PagePicker onClose={() => setPicker(null)} onPick={create} />}
     </div>
   );
 }

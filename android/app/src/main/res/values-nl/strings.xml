@@ -890,6 +890,9 @@
     <string name="routine_choose_db">Routinesdatabase kiezen</string>
     <string name="routine_choose_log">Logboekdatabase kiezen</string>
     <string name="routine_create">Databases aanmaken in Notion</string>
+    <string name="routine_create_q">Routines en Routines-logboek aanmaken in “%1$s”?</string>
+    <string name="routine_create_ok">Aanmaken</string>
+    <string name="routine_link_existing">Bestaande database koppelen</string>
     <string name="routine_create_in">Pagina voor de databases</string>
     <string name="routine_pages_none">Geen pagina’s gevonden. Deel een pagina in Notion met de verbinding “Planner”.</string>
     <string name="routine_created_title">Routines</string>

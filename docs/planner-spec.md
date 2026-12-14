@@ -695,7 +695,7 @@ running entries as stopped (Toggl stops them itself).
   The chosen tab is kept on the device. Task rows show a drag handle.
 - **Routines** (Wim, 2026-12-13/14; mockups and review in project files `routines/`). Things done
   again and again (medication, vitamins, plants, a backup), never shown among tasks. Stored only in
-  the person's own Notion, in two databases chosen or made under Instellingen › Routines (the
+  the person's own Notion, in two databases Planner makes under Instellingen › Routines (the
   `routines` setting): the routines (properties `Naam` title, `Icoon` (a key of the icon set), `Tijden` text "08:00, 20:00",
   `Herhalen` select Elke dag / Bepaalde dagen / Om de X dagen / X keer per periode, `Dagen`
   multi-select Ma…Zo, `Om de` number, `Vanaf` date, `Aantal` number, `Periode` select Dag / Week /
@@ -705,10 +705,12 @@ running entries as stopped (Toggl stops them itself).
   rich-text column `Health Connect` (see "Automatisch afvinken" below); it is never required. These
   are the Dutch names; every app language has its own (Wim, 2026-12-14; `lib/routineNames.js`,
   Android `RoutineNames.kt`, the same table, a test compares them). "Databases aanmaken in Notion"
-  makes both under a page the connection can see, named in the app's language. A database is read
+  (the main way, Wim 2026-12-14) makes both under a page the connection can see, named in the app's
+  language, after a question naming that page. "Bestaande database koppelen" is only for recovery
+  (pointing the app at its databases again after something broke). A database is read
   and written in the language its columns are in (the language with the most of its columns; Dutch
   on a tie), so one made in Dutch keeps working in an English app; option and day names are read in
-  any language. A chosen database that lacks a column is refused with the missing names, in its
+  any language. A linked database that lacks a column is refused (not linked) with the missing names, in its
   own language. Notion's API can't rename options, so existing databases are never translated.
   One log page per moment done, skipped or planned; a "X keer per …" routine keeps one log page per
   day with `Aantal` (each +1 adds one). Missed moments are never stored: a moment is missed on a

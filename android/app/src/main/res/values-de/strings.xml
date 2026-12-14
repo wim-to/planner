@@ -890,6 +890,9 @@
     <string name="routine_choose_db">Routinen-Datenbank wählen</string>
     <string name="routine_choose_log">Protokoll-Datenbank wählen</string>
     <string name="routine_create">Datenbanken in Notion erstellen</string>
+    <string name="routine_create_q">Routinen und Routinen-Protokoll in „%1$s“ erstellen?</string>
+    <string name="routine_create_ok">Erstellen</string>
+    <string name="routine_link_existing">Vorhandene Datenbank verknüpfen</string>
     <string name="routine_create_in">Seite für die Datenbanken</string>
     <string name="routine_pages_none">Keine Seiten gefunden. Teile in Notion eine Seite mit der Verbindung „Planner“.</string>
     <string name="routine_created_title">Routinen</string>

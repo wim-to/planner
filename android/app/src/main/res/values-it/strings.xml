@@ -911,6 +911,9 @@
     <string name="routine_choose_db">Scegli database delle routine</string>
     <string name="routine_choose_log">Scegli database del registro</string>
     <string name="routine_create">Crea database in Notion</string>
+    <string name="routine_create_q">Creare Routine e Registro delle routine in «%1$s»?</string>
+    <string name="routine_create_ok">Crea</string>
+    <string name="routine_link_existing">Collega database esistente</string>
     <string name="routine_create_in">Pagina per i database</string>
     <string name="routine_pages_none">Nessuna pagina trovata. Condividi una pagina in Notion con la connessione “Planner”.</string>
     <string name="routine_created_title">Routine</string>

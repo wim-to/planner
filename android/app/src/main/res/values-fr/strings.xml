@@ -911,6 +911,9 @@
     <string name="routine_choose_db">Choisir la base des routines</string>
     <string name="routine_choose_log">Choisir la base du journal</string>
     <string name="routine_create">Créer les bases dans Notion</string>
+    <string name="routine_create_q">Créer Routines et Journal des routines dans « %1$s » ?</string>
+    <string name="routine_create_ok">Créer</string>
+    <string name="routine_link_existing">Lier une base existante</string>
     <string name="routine_create_in">Page pour les bases</string>
     <string name="routine_pages_none">Aucune page trouvée. Partagez une page dans Notion avec la connexion « Planner ».</string>
     <string name="routine_created_title">Routines</string>

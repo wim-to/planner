@@ -892,6 +892,9 @@
     <string name="routine_choose_db">Choose routines database</string>
     <string name="routine_choose_log">Choose log database</string>
     <string name="routine_create">Make databases in Notion</string>
+    <string name="routine_create_q">Make Routines and Routines log in “%1$s”?</string>
+    <string name="routine_create_ok">Make</string>
+    <string name="routine_link_existing">Link existing database</string>
     <string name="routine_create_in">Page for the databases</string>
     <string name="routine_pages_none">No pages found. Share a page in Notion with the “Planner” connection.</string>
     <string name="routine_created_title">Routines</string>
