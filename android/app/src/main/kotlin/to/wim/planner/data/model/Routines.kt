@@ -66,6 +66,12 @@ data class TodayRoutine(val routine: Routine, val states: List<MomentState>)
 /** A count routine with its progress in the period of today. */
 data class CountRoutine(val routine: Routine, val progress: CountProgress)
 
+/**
+ * A row of the Routines widget: a routine of today with its moments, or a counted one with its
+ * [count]; [finished] when nothing is left to do for it now.
+ */
+data class WidgetRoutine(val routine: Routine, val states: List<MomentState> = emptyList(), val count: CountProgress? = null, val finished: Boolean = false)
+
 /** What the Routines tab shows. */
 data class RoutineOverview(
     val today: List<TodayRoutine> = emptyList(),
@@ -578,6 +584,16 @@ object Routines {
     }
 
     /** The moment a tick-off now goes to: the first open or planned moment of today, else a missed one; null when all are done. */
+    /**
+     * The rows of the Routines widget from [o]: today's routines, then the counted ones of the day,
+     * week and month, each in the tab's order; the ones with something left to do first.
+     */
+    fun widgetRows(o: RoutineOverview): List<WidgetRoutine> {
+        val rows = o.today.map { t -> WidgetRoutine(t.routine, t.states, finished = t.states.all { it.state == "done" || it.state == "skipped" }) } +
+            (o.day + o.week + o.month).map { c -> WidgetRoutine(c.routine, count = c.progress, finished = c.progress.done >= c.progress.target) }
+        return rows.filter { !it.finished } + rows.filter { it.finished }
+    }
+
     fun nextMoment(states: List<MomentState>): MomentState? =
         states.firstOrNull { it.state == "open" || it.state == "planned" } ?: states.firstOrNull { it.state == "missed" }
 

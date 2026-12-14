@@ -955,4 +955,6 @@
     <string name="routine_side_none">No routines yet.</string>
     <string name="routine_side_tabs">Tasks or routines</string>
     <string name="notify_routine_text">Routine at %1$s</string>
+    <string name="widget_routines_name">Routines</string>
+    <string name="widget_routines_description">Today\'s routines, ticked off in one tap</string>
 </resources>

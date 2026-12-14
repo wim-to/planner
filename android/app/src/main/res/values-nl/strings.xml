@@ -954,4 +954,6 @@
     <string name="routine_side_none">Nog geen routines.</string>
     <string name="routine_side_tabs">Taken of routines</string>
     <string name="notify_routine_text">Routine om %1$s</string>
+    <string name="widget_routines_name">Routines</string>
+    <string name="widget_routines_description">Routines van vandaag, afvinken met één tik</string>
 </resources>
