@@ -185,6 +185,18 @@ class RoutinesTest {
         assertEquals(CountProgress(8, 8, "2026-12-14", "2026-12-15"), rows[2].count)
     }
 
+    @Test fun `widgets - planned moments go in by time, a day with only a routine shows too`() {
+        val zone = ZoneId.of("Europe/Brussels")
+        val plan = listOf(RoutineLog("p1", "r3", "2026-12-14", "18:00", "planned", 1), RoutineLog("p2", "r3", "2026-12-16", null, "planned", 1))
+        val ev = AgendaItem("e1", "Overleg", Dates.at(day(14), 17 * 60, zone), Dates.at(day(14), 19 * 60, zone), false, "#123456")
+        val out = Agenda.withRoutines(listOf(day(14) to listOf(ev)), 3, listOf(sport), plan, at(14, 9), zone)
+        assertEquals(listOf(day(14), day(16)), out.map { it.first })
+        assertEquals(listOf("Overleg", "Sporten"), out[0].second.map { it.title })
+        assertEquals(Dates.at(day(14), 18 * 60, zone), out[0].second[1].start)
+        assertTrue(out[1].second.single().allDay)
+        assertEquals(WidgetLine.Kind.TASK, WidgetLine.of(out[1].second.single()))
+    }
+
     @Test fun `settings - the routines databases are read and written, a missing one stays missing`() {
         val s = SettingsCodec.decode(jsonOf("routines" to mapOf("acct" to "1", "db" to "d1", "log" to "l1", "dbTitle" to "Routines")))
         assertEquals(RoutinesConf("1", "d1", "l1", "Routines", ""), s.routines)

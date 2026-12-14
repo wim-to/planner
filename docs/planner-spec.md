@@ -1491,6 +1491,9 @@ running entries as stopped (Toggl stops them itself).
      check. A row or the title opens the Routines tab, "+" a new routine. Not set up: "Verbind
      met Notion" text that opens the app. No choice of calendars or projects. Rules:
      `Routines.widgetRows`.
+  Planned routine moments (the ones the calendar shows) are also in Planning, Agenda en taken
+  and Dag: a one-line row with the routine's icon and time like a task, neutral (no colour), and
+  a whole-day one with the all-day items; a tap opens the Routines tab (`Agenda.withRoutines`).
   Colours (Wim, 2026-12-03): on Android 12 and later the phone's Material You colours, from the
   wallpaper; before that the app's palette. Light or dark follows the app's theme setting
   (Systeem follows the phone and switches with it at once, the running timer's text too).
