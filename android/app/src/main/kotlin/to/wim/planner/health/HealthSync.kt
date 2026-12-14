@@ -69,6 +69,46 @@ object HealthSync {
         save()
     }
 
+    /**
+     * Geschiedenis ophalen: ticks routines off for what Health Connect logged before the regular run's
+     * window (yesterday and today), as far back as the log Planner reads ([HealthLinks.backfillFrom]):
+     * once per linked routine when it is first seen, and again for all with [force] (the button on
+     * the Health Connect page). Every unit counts once (the log's ids); past days never use the supply.
+     * Returns how many ticks it made; null when it could not read.
+     */
+    suspend fun backfill(app: PlannerApp, force: Boolean = false): Int? = lock.withLock {
+        val store = app.routines
+        val state = store.state.value
+        if (!store.ready() || !state.loaded || state.error != null || !app.foreground) return@withLock null
+        if (HealthConnect.status(app) != HealthConnect.Status.AVAILABLE) return@withLock null
+        val today = store.now().toLocalDate()
+        val done = (app.device.get(DeviceKeys.HC_BACKFILLED) ?: "").split(',').filter { it.isNotEmpty() }.toSet()
+        val linked = state.list.filter { it.hc != null && !it.paused && it.id != null && (force || it.key !in done) }
+        if (linked.isEmpty()) return@withLock 0
+        val granted = HealthConnect.granted(app)
+        val from = HealthLinks.backfillFrom(today, HealthConnect.HISTORY in granted)
+        val data = try {
+            HealthConnect.read(app, linked.mapNotNull { it.hc?.kind }.toSet(), granted, from, ZoneId.systemDefault())
+        } catch (e: Exception) {
+            return@withLock null
+        }
+        var ticks = 0
+        val finished = done.toMutableSet()
+        for (r in linked) {
+            val link = r.hc ?: continue
+            val counted = HealthLinks.counted(r, store.state.value.logs)
+            val units = HealthLinks.units(link, data, HealthLinks.backfillDays(from, today)).filter { it.key !in counted }
+            try {
+                ticks += store.autoTick(r, units) { label(app, it) }.size
+                finished += r.key
+            } catch (e: RoutineWriteException) {
+                break
+            }
+        }
+        app.device.set(DeviceKeys.HC_BACKFILLED, finished.joinToString(","))
+        ticks
+    }
+
     /** What a tick is named after, in the app's language ("Hardlopen, 32 min", "10.412 stappen"). */
     fun label(ctx: Context, u: HcUnit): String {
         val n = NumberFormat.getIntegerInstance()

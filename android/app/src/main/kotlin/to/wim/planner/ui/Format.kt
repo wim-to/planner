@@ -260,6 +260,11 @@ object Format {
         is Notice.SignedIn -> res.getString(R.string.notice_signed_in, service(res, n.service))
         is Notice.RoutineTicked -> res.getString(if (n.skipped) R.string.routine_toast_skipped else R.string.routine_toast_done, n.name)
         is Notice.HealthDisconnected -> res.getString(R.string.hc_disconnected)
+        is Notice.HealthHistory -> when (n.count) {
+            null -> res.getString(R.string.hc_history_failed)
+            0 -> res.getString(R.string.hc_history_none)
+            else -> res.getString(R.string.hc_history_done, n.count)
+        }
         is Notice.RoutineAutoTicked -> res.getString(if (n.count) R.string.routine_toast_auto_count else R.string.routine_toast_auto_done, n.name, n.label)
         is Notice.RoutinePlanned -> res.getString(if (n.unplanned) R.string.routine_unplanned_toast else R.string.routine_planned_toast, n.name)
         Notice.NoRoutineCalendar -> res.getString(R.string.routine_no_calendar)

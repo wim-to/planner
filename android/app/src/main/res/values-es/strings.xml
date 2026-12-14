@@ -993,6 +993,11 @@
     <string name="hc_not_yet">Aún no conectado</string>
     <string name="hc_connect_text">Las rutinas vinculadas se marcan solas en cuanto Planner pueda leer Health Connect.</string>
     <string name="hc_connect">Conectar con Health Connect</string>
+    <string name="hc_history">Datos anteriores</string>
+    <string name="hc_history_fetch">Obtener historial</string>
+    <string name="hc_history_none">No hay actividad anterior que marcar</string>
+    <string name="hc_history_done">%1$d marcados de la actividad anterior</string>
+    <string name="hc_history_failed">No se pudo leer Health Connect</string>
     <string name="hc_disconnected">Desconectado de Health Connect</string>
     <string name="hc_label_minutes">%1$s, %2$d min</string>
     <string name="hc_label_sleep">Sueño, %1$d h %2$d min</string>

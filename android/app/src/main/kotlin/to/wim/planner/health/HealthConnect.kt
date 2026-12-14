@@ -57,9 +57,14 @@ object HealthConnect {
     /** Reading while Planner is not on screen (the refresh about every 15 minutes). */
     const val BACKGROUND = HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND
 
-    /** What to ask for [kinds]: their read permissions and, where Health Connect has it, reading in the background. */
+    /** Reading what was logged more than 30 days before Planner first got a permission ("Geschiedenis ophalen"). */
+    const val HISTORY = HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY
+
+    /** What to ask for [kinds]: their read permissions and, where Health Connect has them, reading in the background and the history. */
     fun permissionsFor(ctx: Context, kinds: Collection<String>): Set<String> =
-        kinds.filter { it in RECORDS && supports(ctx, it) }.map(::permission).toSet() + (if (backgroundSupported(ctx)) setOf(BACKGROUND) else emptySet())
+        kinds.filter { it in RECORDS && supports(ctx, it) }.map(::permission).toSet() +
+            (if (backgroundSupported(ctx)) setOf(BACKGROUND) else emptySet()) +
+            (if (historySupported(ctx)) setOf(HISTORY) else emptySet())
 
     /** The permissions Planner has; empty when Health Connect is not there. */
     suspend fun granted(ctx: Context): Set<String> =
@@ -69,6 +74,8 @@ object HealthConnect {
         status(ctx) == Status.AVAILABLE && runCatching { client(ctx).features.getFeatureStatus(f) == HealthConnectFeatures.FEATURE_STATUS_AVAILABLE }.getOrDefault(false)
 
     fun backgroundSupported(ctx: Context): Boolean = feature(ctx, HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_IN_BACKGROUND)
+
+    fun historySupported(ctx: Context): Boolean = feature(ctx, HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_HISTORY)
 
     /** Mindfulness sessions are newer than the rest: only where this phone's Health Connect has them. */
     fun supports(ctx: Context, kind: String): Boolean = kind != "mindfulness" || feature(ctx, HealthConnectFeatures.FEATURE_MINDFULNESS_SESSION)

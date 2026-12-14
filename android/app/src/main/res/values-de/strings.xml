@@ -972,6 +972,11 @@
     <string name="hc_not_yet">Noch nicht verbunden</string>
     <string name="hc_connect_text">Verknüpfte Routinen haken sich selbst ab, sobald Planner Health Connect lesen darf.</string>
     <string name="hc_connect">Mit Health Connect verbinden</string>
+    <string name="hc_history">Frühere Daten</string>
+    <string name="hc_history_fetch">Verlauf abrufen</string>
+    <string name="hc_history_none">Keine frühere Aktivität zum Abhaken</string>
+    <string name="hc_history_done">%1$d aus früherer Aktivität abgehakt</string>
+    <string name="hc_history_failed">Health Connect konnte nicht gelesen werden</string>
     <string name="hc_disconnected">Verbindung zu Health Connect getrennt</string>
     <string name="hc_label_minutes">%1$s, %2$d Min.</string>
     <string name="hc_label_sleep">Schlaf, %1$d Std. %2$d Min.</string>

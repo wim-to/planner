@@ -614,7 +614,15 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Ticks linked routines off for what Health Connect logged (health/HealthSync.kt). */
     fun syncHealth() {
-        viewModelScope.launch { HealthSync.run(container) }
+        viewModelScope.launch {
+            HealthSync.run(container)
+            HealthSync.backfill(container)
+        }
+    }
+
+    /** Geschiedenis ophalen: ticks off what Health Connect logged before yesterday; [done] gets the number of ticks (null: not read). */
+    fun fetchHealthHistory(done: (Int?) -> Unit) {
+        viewModelScope.launch { done(HealthSync.backfill(container, force = true)) }
     }
 
     /** Runs a routine write; a failure shows the app's "not saved" message (the change was put back). */
@@ -630,7 +638,10 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val saved = routineWrite { routineStore.save(r) }
             done(saved)
-            if (saved?.hc != null) HealthSync.run(container)
+            if (saved?.hc != null) {
+                HealthSync.run(container)
+                HealthSync.backfill(container)
+            }
         }
     }
 

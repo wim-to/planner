@@ -993,6 +993,11 @@
     <string name="hc_not_yet">Pas encore connecté</string>
     <string name="hc_connect_text">Les routines liées se cochent d’elles-mêmes dès que Planner peut lire Health Connect.</string>
     <string name="hc_connect">Connexion à Health Connect</string>
+    <string name="hc_history">Données antérieures</string>
+    <string name="hc_history_fetch">Récupérer l’historique</string>
+    <string name="hc_history_none">Aucune activité antérieure à cocher</string>
+    <string name="hc_history_done">%1$d cochés d’après l’activité antérieure</string>
+    <string name="hc_history_failed">Impossible de lire Health Connect</string>
     <string name="hc_disconnected">Déconnecté de Health Connect</string>
     <string name="hc_label_minutes">%1$s, %2$d min</string>
     <string name="hc_label_sleep">Sommeil, %1$d h %2$d min</string>

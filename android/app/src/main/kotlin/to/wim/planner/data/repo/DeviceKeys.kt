@@ -30,10 +30,13 @@ object DeviceKeys {
     /** What Health Connect already ticked off per routine on this phone ([to.wim.planner.data.model.HealthLedger]). */
     const val HC_LEDGER = "hc_ledger"
 
+    /** The routines whose Health Connect history was ticked off once on this phone (comma-separated keys). */
+    const val HC_BACKFILLED = "hc_backfilled"
+
     /** Set while a sign-out of the main account runs, so a start after an interruption finishes it. */
     const val SIGNING_OUT = "signing_out"
 
-    private val exact = setOf(TASKS_HIDDEN, TIME_HIDDEN, CAL_HIDDEN, TASKS_FILTER, TIME_FILTER, LAST_PROJECT, CALENDAR_WATCH, SERVICE_HOOKS, HC_LEDGER)
+    private val exact = setOf(TASKS_HIDDEN, TIME_HIDDEN, CAL_HIDDEN, TASKS_FILTER, TIME_FILTER, LAST_PROJECT, CALENDAR_WATCH, SERVICE_HOOKS, HC_LEDGER, HC_BACKFILLED)
 
     /** Each widget's own calendars and projects ([to.wim.planner.data.model.WidgetScope]): they point into the account too. */
     fun accountBound(key: String): Boolean = key in exact || key.startsWith(OPDRACHT) || key.startsWith(to.wim.planner.data.model.WidgetScope.PREFIX)

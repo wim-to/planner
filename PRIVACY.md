@@ -95,7 +95,7 @@ Permissions:
 - **Alarms and reminders** (`SCHEDULE_EXACT_ALARM`): so reminders come on the minute. Without it they can be a few minutes late.
 - **Run at startup** (`RECEIVE_BOOT_COMPLETED`): to schedule the reminders and the background refresh again after the phone restarts.
 - **Calendar** (`READ_CALENDAR`, read only): asked only when you turn on "Calendars on this phone". You can refuse it; Planner then shows only your Google calendars.
-- **Health Connect, read only** (`android.permission.health.READ_EXERCISE`, `READ_STEPS`, `READ_HYDRATION`, `READ_MINDFULNESS`, `READ_SLEEP` and `READ_HEALTH_DATA_IN_BACKGROUND`): asked only for the kind a routine is linked to, when you link it (see *Health Connect* above). Reading in the background lets routines tick off without opening Planner. You can refuse any of them.
+- **Health Connect, read only** (`android.permission.health.READ_EXERCISE`, `READ_STEPS`, `READ_HYDRATION`, `READ_MINDFULNESS`, `READ_SLEEP`, `READ_HEALTH_DATA_IN_BACKGROUND` and `READ_HEALTH_DATA_HISTORY`): asked only for the kind a routine is linked to, when you link it (see *Health Connect* above). Reading in the background lets routines tick off without opening Planner. Reading the history lets *Get history* tick off what you logged up to 120 days back, once when you link a routine or when you tap it; without it Planner reads the last 30 days. What it ticks off goes to your Notion routines log like any tick. You can refuse any of them.
 
 ## Wear OS watch (optional)
 

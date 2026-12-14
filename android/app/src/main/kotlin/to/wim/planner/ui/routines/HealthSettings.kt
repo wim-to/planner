@@ -7,6 +7,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.LinkOff
 import androidx.compose.material.icons.outlined.MonitorHeart
 import androidx.compose.material.icons.outlined.OpenInNew
@@ -16,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -47,7 +49,7 @@ internal fun HealthSettingsRow(onOpen: () -> Unit) {
         subtitle = when {
             status == HealthConnect.Status.UNAVAILABLE -> stringResource(R.string.hc_unavailable)
             status == HealthConnect.Status.UPDATE -> stringResource(R.string.hc_update_needed)
-            granted.any { it != HealthConnect.BACKGROUND } -> stringResource(R.string.hc_connected)
+            granted.any { it != HealthConnect.BACKGROUND && it != HealthConnect.HISTORY } -> stringResource(R.string.hc_connected)
             else -> stringResource(R.string.hc_not_connected)
         },
         icon = Icons.Outlined.MonitorHeart,
@@ -65,6 +67,7 @@ fun HealthSettingsPage(vm: PlannerViewModel) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var refresh by remember { mutableIntStateOf(0) }
+    var fetching by remember { mutableStateOf(false) }
     val status = remember(refresh) { HealthConnect.status(ctx) }
     val granted by produceState(emptySet<String>(), refresh) { value = runCatching { HealthConnect.granted(ctx) }.getOrDefault(emptySet()) }
     val routines by vm.routines.collectAsState()
@@ -115,9 +118,27 @@ fun HealthSettingsPage(vm: PlannerViewModel) {
                 subtitle = stringResource(if (HealthConnect.BACKGROUND in granted) R.string.hc_allowed else R.string.hc_not_asked),
             )
         }
+        if (HealthConnect.historySupported(ctx)) {
+            SettingRow(
+                title = stringResource(R.string.hc_history),
+                subtitle = stringResource(if (HealthConnect.HISTORY in granted) R.string.hc_allowed else R.string.hc_not_asked),
+            )
+        }
     }
     Spacer(Modifier.padding(top = 16.dp))
     TileGroup {
+        SettingRow(
+            title = stringResource(R.string.hc_history_fetch),
+            icon = Icons.Outlined.History,
+            enabled = !fetching,
+            onClick = {
+                fetching = true
+                vm.fetchHealthHistory { n ->
+                    fetching = false
+                    vm.emit(Notice.HealthHistory(n))
+                }
+            },
+        )
         SettingRow(
             title = stringResource(R.string.hc_open),
             icon = Icons.Outlined.OpenInNew,
