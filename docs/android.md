@@ -146,6 +146,7 @@ Every widget shows the coming days whatever the app has open (see "The coming da
 | Device-only state: view, date, main tab, Tijd period, Taken/Tijd filters and grouping, the planning document, remembered choices, the push token the server has, Dynamische kleuren | DataStore `planner_device` | No |
 | Sign-ins (the main Google account; for the other accounts only the access token, the server keeps the rest). Keys `<service>_*` for the main Google account and account `0`, `<service>:<acct>_*` for the others, the list in `<service>_accts`, disconnects still to send in `<service>_unlink` | EncryptedSharedPreferences `planner_tokens` | No |
 | Last loaded data (offline copy, with Recent and the timer chosen with "Hier verdergaan") | One JSON file in the no-backup folder | No |
+| Last loaded routines and their log, with the names of their Notion columns (offline copy) | `planner_routines.json` in the no-backup folder | No |
 | Changes made offline that wait to be sent (outbox) | `planner_outbox.json` in the no-backup folder | No |
 | "Calendars on this phone" switch | DataStore `planner_device` | No |
 | Scheduled reminder ids | SharedPreferences `planner_alarms` | No |

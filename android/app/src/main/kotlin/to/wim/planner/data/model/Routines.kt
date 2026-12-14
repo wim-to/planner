@@ -1,6 +1,7 @@
 package to.wim.planner.data.model
 
 import to.wim.planner.watch.IconSearch
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -17,6 +18,7 @@ import java.time.temporal.ChronoUnit
  * "daily", "days" ([days], ISO 1 = Monday), "every" ([every] days from [from]) or "count" ([count]
  * times per [period]: "day", "week" or "month", without fixed [times]).
  */
+@Serializable
 data class Routine(
     val id: String? = null,
     val url: String = "",
@@ -54,6 +56,7 @@ data class Routine(
  * adds) and when to warn: at [warnLeft] left, or [warnDays] days before it runs out (one of the two,
  * or neither). Windows: lib/routines.js normalizeSupply.
  */
+@Serializable
 data class Supply(
     val stock: Double,
     val unit: String = "",
@@ -67,6 +70,7 @@ data class Supply(
  * One log page: [state] "done", "planned" or "skipped"; [time] "HH:MM" or null; [routine] without
  * dashes. A tick from Health Connect has the ids of what counted ([hc]) and is named after it ([label]).
  */
+@Serializable
 data class RoutineLog(
     val id: String,
     val routine: String,
@@ -78,6 +82,26 @@ data class RoutineLog(
     val label: String = "",
     /** The Google Calendar event that holds this moment ([RoutineEvents.eventLogs]); null for a plain Notion page. */
     val event: RoutineEvent? = null,
+)
+
+/**
+ * The routines in the offline copy (spec section 6, "Offline"): the last loaded [list] and [logs] of
+ * the databases [key] ("<db>|<log>"), the languages their column names are in ([RoutineNames.VOCABS]
+ * keys) and which optional columns they have, so Planner opens with them and a tick-off works
+ * without a read first. Windows: lib/routines.js packRoutinesCache.
+ */
+@Serializable
+data class RoutinesCache(
+    val key: String,
+    val list: List<Routine> = emptyList(),
+    val logs: List<RoutineLog> = emptyList(),
+    val dbLang: String? = null,
+    val logLang: String? = null,
+    val hc: Boolean = false,
+    val hcLog: Boolean = false,
+    val category: Boolean = false,
+    val supply: Boolean = false,
+    val minutes: Boolean = false,
 )
 
 /** A moment of a day with its state: done, skipped, planned, missed or open. */
@@ -164,6 +188,15 @@ data class RoutinesConf(
  * its count). Missed moments are never stored: they follow from the rules.
  */
 object Routines {
+    /**
+     * The log after a load: Notion's [loaded] pages, plus the entries of [shown] that wait in the
+     * offline queue ([waiting]: a `local-` id), so a load never undoes a tick-off made offline.
+     */
+    fun keepWaitingLogs(loaded: List<RoutineLog>, shown: List<RoutineLog>, waiting: (String) -> Boolean): List<RoutineLog> {
+        val have = loaded.map { it.id }.toSet()
+        return shown.filter { waiting(it.id) && it.id !in have } + loaded
+    }
+
     /** The names in Dutch (the language of the first databases); every function takes the names a database uses ([RoutineNames]). */
     private val NL = RoutineNames.NL
 

@@ -1875,7 +1875,11 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   het mogelijke"). Same rules on Windows, the website and Android:
   - **Reading:** each device keeps a copy of what it last loaded (calendars, events, tasks, the
     Notion schemas, time entries, Recent, Toggl entries, the ClickUp user, the option lists of
-    opdrachten, people and related pages) and opens from it; a load that fails keeps what is shown.
+    opdrachten, people and related pages, and since 2026-12-14 the routines and their log with the
+    names of their Notion columns, only for the two databases chosen when they were saved) and
+    opens from it; a load that fails keeps what is shown. So routines, their reminders and widgets
+    show at once and offline, and a tick-off made offline waits in the queue (no read of Notion's
+    columns first); a load keeps a tick-off that still waits.
   - **Writing:** a write to an item (create, change or delete of an event, a Google task, a Notion
     page or a ClickUp task) that gets no answer waits in a queue on the device (the "outbox",
     `windows/src/lib/outbox.js`, `android/…/data/model/Outbox.kt`) and the app goes on as if it

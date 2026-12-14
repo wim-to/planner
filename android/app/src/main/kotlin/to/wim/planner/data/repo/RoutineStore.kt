@@ -25,6 +25,9 @@ import to.wim.planner.data.model.RoutineLog
 import to.wim.planner.data.model.Routines
 import to.wim.planner.data.model.RoutineNames
 import to.wim.planner.data.model.RoutinesConf
+import to.wim.planner.data.model.RoutinesCache
+import to.wim.planner.data.model.Outbox
+import to.wim.planner.data.model.PlannerJson
 import to.wim.planner.data.model.a
 import to.wim.planner.data.model.b
 import to.wim.planner.data.model.o
@@ -171,6 +174,8 @@ data class RoutinesState(
     val events: List<RoutineLog> = emptyList(),
     /** The categories' settings (settings `routines.cats`). */
     val cats: Map<String, RoutineCat> = emptyMap(),
+    /** Shown from the offline copy ([RoutineStore.restore]) and not loaded from Notion since. */
+    val cached: Boolean = false,
 ) {
     /** The log with the planned moments of Google Calendar in it: what every rule reads. */
     val all: List<RoutineLog> by lazy { RoutineEvents.withEventLogs(logs, events) }
@@ -318,13 +323,68 @@ class RoutineStore(
 
     private fun swapLog(id: String, next: RoutineLog?) = setLogs { logs -> if (next == null) logs.filter { it.id != id } else logs.map { if (it.id == id) next else it } }
 
+    /** The databases the routines shown come from ("<db>|<log>"); "" while none are chosen. */
+    private fun dbKey(): String = conf()?.takeIf { it.db != null && it.log != null }?.let { "${it.db}|${it.log}" }.orEmpty()
+
+    private var shownKey = ""
+
+    /**
+     * The routines for the offline copy ([RoutinesCache], JSON), or null while nothing of the
+     * databases chosen now is loaded. Moments still being written (a `tmp-` id) are left out.
+     */
+    fun snapshot(): String? {
+        val key = dbKey()
+        val s = _state.value
+        if (key.isEmpty() || key != shownKey || !s.loaded) return null
+        fun real(id: String?) = id?.startsWith("tmp-") != true
+        val vocab = key == vocabKey
+        val cache = RoutinesCache(
+            key = key,
+            list = s.list.filter { real(it.id) },
+            logs = s.logs.filter { real(it.id) },
+            dbLang = if (vocab) RoutineNames.VOCABS.entries.firstOrNull { it.value == dbVocab }?.key else null,
+            logLang = if (vocab) RoutineNames.VOCABS.entries.firstOrNull { it.value == logVocab }?.key else null,
+            hc = hcColumn,
+            hcLog = hcLogColumn,
+            category = catColumn,
+            supply = supplyColumns,
+            minutes = minutesColumn,
+        )
+        return PlannerJson.encodeToString(RoutinesCache.serializer(), cache)
+    }
+
+    /** Opens with the routines of the offline copy [text] ([snapshot]), when they are of the databases chosen now. */
+    fun restore(text: String?) {
+        if (text.isNullOrEmpty() || _state.value.loaded) return
+        val c = runCatching { PlannerJson.decodeFromString(RoutinesCache.serializer(), text) }.getOrNull() ?: return
+        val key = dbKey()
+        if (key.isEmpty() || c.key != key) return
+        val db = c.dbLang?.let { RoutineNames.VOCABS[it] }
+        val log = c.logLang?.let { RoutineNames.VOCABS[it] }
+        if (db != null && log != null) {
+            dbVocab = db
+            logVocab = log
+            hcColumn = c.hc
+            hcLogColumn = c.hcLog
+            catColumn = c.category
+            supplyColumns = c.supply
+            minutesColumn = c.minutes
+            vocabKey = key
+        }
+        shownKey = key
+        _state.update { it.copy(list = c.list, logs = c.logs, loading = false, error = null, loaded = true, cats = conf()?.cats.orEmpty(), cached = true) }
+    }
+
     suspend fun load() {
         val c = conf()
         if (c == null || !ready()) {
             _state.value = RoutinesState(loaded = true)
             return
         }
-        _state.update { it.copy(loading = true, error = null) }
+        val key = dbKey()
+        // Other databases than the ones shown: what is shown goes.
+        if (key != shownKey) _state.update { RoutinesState(loading = true, events = it.events) } else _state.update { it.copy(loading = true, error = null) }
+        shownKey = key
         try {
             val from = now().toLocalDate().minusDays(Routines.LOG_DAYS).toString()
             names(c)
@@ -333,8 +393,10 @@ class RoutineStore(
             hcColumn = pages.any(Routines::hasHcColumn)
             hcLogColumn = logPages.any(Routines::hasHcColumn)
             val list = pages.filter { it.b("archived") != true }.map { Routines.fromPage(it, dbVocab) }.filter { it.name.isNotEmpty() }
-            val logs = logPages.filter { it.b("archived") != true }.mapNotNull { Routines.logFromPage(it, logVocab) }
-            _state.update { RoutinesState(list, logs, loading = false, error = null, loaded = true, events = it.events, cats = c.cats) }
+            val loaded = logPages.filter { it.b("archived") != true }.mapNotNull { Routines.logFromPage(it, logVocab) }
+            if (dbKey() != key) return
+            // A tick-off that waits in the offline queue stays until it is sent.
+            _state.update { RoutinesState(list, Routines.keepWaitingLogs(loaded, it.logs) { id -> Outbox.isTempId(id) }, loading = false, error = null, loaded = true, events = it.events, cats = c.cats) }
         } catch (e: Exception) {
             val api = e as? ApiException
             _state.update { it.copy(loading = false, loaded = true, error = LoadError(null, "Notion", api?.offline == true, e.message)) }
@@ -343,6 +405,7 @@ class RoutineStore(
 
     /** Forgets everything (sign-out). */
     fun clear() {
+        shownKey = ""
         _state.value = RoutinesState()
     }
 

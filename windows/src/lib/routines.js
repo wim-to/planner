@@ -783,3 +783,31 @@ export function routineReminders(routines, logs, now = new Date(), horizonMs = 2
   }
   return out.sort((a, b) => a.at - b.at || a.routine.name.localeCompare(b.routine.name));
 }
+
+/**
+ * The routines in the offline copy (spec section 6, "Offline"): the last loaded routines and log of
+ * databases [key] ("<db>|<log>"), with the names their columns use ([vocab]) and which optional
+ * columns they have ([columns]), so the app opens with them and a tick-off works without a read
+ * first. Moments that are still being written (a `tmp-` id) are left out. Android: RoutineStore.snapshot.
+ */
+export function packRoutinesCache(key, routines, vocab, columns) {
+  if (!key || !routines || !routines.loaded) return null;
+  const real = (x) => !(typeof x.id === 'string' && x.id.startsWith('tmp-'));
+  return { key, list: routines.list.filter(real), logs: routines.logs.filter(real), vocab: vocab || null, columns: columns || {} };
+}
+
+/** The cached routines of databases [key] ({list, logs, vocab, columns}), or null when there are none for them. */
+export function unpackRoutinesCache(cache, key) {
+  if (!cache || typeof cache !== 'object' || !key || cache.key !== key) return null;
+  if (!Array.isArray(cache.list) || !Array.isArray(cache.logs)) return null;
+  return { list: cache.list, logs: cache.logs, vocab: cache.vocab && cache.vocab.db && cache.vocab.log ? cache.vocab : null, columns: cache.columns && typeof cache.columns === 'object' ? cache.columns : {} };
+}
+
+/**
+ * The log after a load: Notion's [loaded] pages, plus the entries of [shown] that wait in the
+ * offline queue ([waiting]: a `local-` id), so a load never undoes a tick-off made offline.
+ */
+export function keepWaitingLogs(loaded, shown, waiting) {
+  const have = new Set(loaded.map((l) => l.id));
+  return [...shown.filter((l) => waiting(l.id) && !have.has(l.id)), ...loaded];
+}
