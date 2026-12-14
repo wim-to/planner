@@ -12,6 +12,7 @@ import { asDates, createGoogle, isBirthdays, isNetworkError, isScopeError, toGoo
 import { isStatus, statusFixed, statusProps, statusTimes } from '../lib/statusEvents.js';
 import { accountKnown, createOutbox, isTempId, overlay, packDates, replaceId, unpackDates } from '../lib/outbox.js';
 import { createGoogleTasks, dueToGoogle, taskFromGoogleTasks } from '../lib/gtasks.js';
+import { doneSince, normalizeRoutinesPeriod, statsWindow } from '../lib/stats.js';
 import { createNotion, dateProps, dateValue, pageTitle, statusInfo, taskFromPage, withMeAssigned } from '../lib/notion.js';
 import { sourceDateModel, withDateModel } from '../lib/taskDates.js';
 import { linkedMap, missingLinked, normalizeFilter, notionFacets, pageKey } from '../lib/facets.js';
@@ -50,7 +51,7 @@ import { parseIcs, parseLink } from '../lib/calendarImport.js';
 import { newStyleFields, onlyStyle, styleFields } from '../lib/eventStyle.js';
 import { noteBody, noteFields, noteGuests, noteProperties, notesOfProject, notesQuery, peopleForGuests, rankNotes } from '../lib/meetingNotes.js';
 import { POLL_MS, pollTick } from '../lib/poll.js';
-import { normalizePeriod, normalizeTimeGroup, periodQuery, periodRange, togglFrom } from '../lib/timePeriod.js';
+import { normalizePeriod, normalizeTimeGroup, periodQuery, togglFrom } from '../lib/timePeriod.js';
 import { dayOpenTarget, isDetail } from '../lib/dayOpen.js';
 import { routinesSlice } from './routinesSlice.js';
 
@@ -173,7 +174,7 @@ function readDevice(storage) {
   const ids = (x) => (Array.isArray(x) ? x.filter((v) => typeof v === 'string') : []);
   // main: the tab of the top bar (Kalender, Taken, Tijd); timePeriod: the period the Tijd tab shows.
   // Planner always opens on Kalender, on today (Wim, 2026-12-04), whatever was shown when it closed.
-  return { main: 'calendar', view: d.view || null, dayView: d.dayView === 'schedule' ? 'schedule' : 'day', anchor: ymd(new Date()), dockOpen: d.dockOpen !== false, tasksHidden: ids(d.tasksHidden), timeHidden: ids(d.timeHidden), calHidden: ids(d.calHidden), timeGroup: normalizeTimeGroup(d.timeGroup), timeCollapsed: ids(d.timeCollapsed), timePeriod: normalizePeriod(d.timePeriod), tasksFilter: normalizeFilter(d.tasksFilter), timeFilter: normalizeFilter(d.timeFilter), tasksGroup: d.tasksGroup === 'project' ? 'project' : 'deadline', tasksDates: normalizeDates(d.tasksDates), tasksScope: normalizeScope(d.tasksScope), timeInvoiced: d.timeInvoiced !== false, routinesFilter: normalizeRoutinesFilter(d.routinesFilter), routinesGroup: d.routinesGroup === 'category' ? 'category' : 'period', routinesScope: normalizeScope(d.routinesScope) };
+  return { main: 'calendar', view: d.view || null, dayView: d.dayView === 'schedule' ? 'schedule' : 'day', anchor: ymd(new Date()), dockOpen: d.dockOpen !== false, tasksHidden: ids(d.tasksHidden), timeHidden: ids(d.timeHidden), calHidden: ids(d.calHidden), timeGroup: normalizeTimeGroup(d.timeGroup), timeCollapsed: ids(d.timeCollapsed), timePeriod: normalizePeriod(d.timePeriod), tasksFilter: normalizeFilter(d.tasksFilter), timeFilter: normalizeFilter(d.timeFilter), tasksGroup: d.tasksGroup === 'project' ? 'project' : 'deadline', tasksDates: normalizeDates(d.tasksDates), tasksScope: normalizeScope(d.tasksScope), timeInvoiced: d.timeInvoiced !== false, routinesFilter: normalizeRoutinesFilter(d.routinesFilter), routinesGroup: d.routinesGroup === 'category' ? 'category' : 'period', routinesScope: normalizeScope(d.routinesScope), routinesPeriod: normalizeRoutinesPeriod(d.routinesPeriod) };
 }
 
 export const useStore = create((set, get) => {
@@ -231,7 +232,7 @@ export const useStore = create((set, get) => {
   };
   const saveDevice = () => {
     const s = get();
-    s.platform?.storage.set(DEVICE_KEY, { main: s.device.main, view: s.device.view, dayView: s.device.dayView, anchor: s.device.anchor, dockOpen: s.device.dockOpen, tasksHidden: s.device.tasksHidden, timeHidden: s.device.timeHidden, calHidden: s.device.calHidden, timeGroup: s.device.timeGroup, timeCollapsed: s.device.timeCollapsed, timePeriod: s.device.timePeriod, tasksFilter: s.device.tasksFilter, timeFilter: s.device.timeFilter, tasksGroup: s.device.tasksGroup, tasksDates: s.device.tasksDates, tasksScope: s.device.tasksScope, timeInvoiced: s.device.timeInvoiced, routinesFilter: s.device.routinesFilter, routinesGroup: s.device.routinesGroup, routinesScope: s.device.routinesScope });
+    s.platform?.storage.set(DEVICE_KEY, { main: s.device.main, view: s.device.view, dayView: s.device.dayView, anchor: s.device.anchor, dockOpen: s.device.dockOpen, tasksHidden: s.device.tasksHidden, timeHidden: s.device.timeHidden, calHidden: s.device.calHidden, timeGroup: s.device.timeGroup, timeCollapsed: s.device.timeCollapsed, timePeriod: s.device.timePeriod, tasksFilter: s.device.tasksFilter, timeFilter: s.device.timeFilter, tasksGroup: s.device.tasksGroup, tasksDates: s.device.tasksDates, tasksScope: s.device.tasksScope, timeInvoiced: s.device.timeInvoiced, routinesFilter: s.device.routinesFilter, routinesGroup: s.device.routinesGroup, routinesScope: s.device.routinesScope, routinesPeriod: s.device.routinesPeriod });
   };
   // The offline copy: everything needed to open and work without a connection.
   const saveCache = () => {
@@ -374,7 +375,7 @@ export const useStore = create((set, get) => {
     settings: defaultSettings(),
     planning: emptyPlanning(),
     syncStatus: 'saved',
-    device: { main: 'calendar', view: null, anchor: ymd(new Date()), dockOpen: true, tasksHidden: [], timeHidden: [], calHidden: [], timeGroup: 'project', timeCollapsed: [], timePeriod: { kind: 'week' }, tasksFilter: {}, timeFilter: {}, tasksGroup: 'deadline', tasksDates: normalizeDates(null), tasksScope: 'all', timeInvoiced: true, routinesFilter: normalizeRoutinesFilter(null), routinesGroup: 'period', routinesScope: 'all' },
+    device: { main: 'calendar', view: null, anchor: ymd(new Date()), dockOpen: true, tasksHidden: [], timeHidden: [], calHidden: [], timeGroup: 'project', timeCollapsed: [], timePeriod: { kind: 'week' }, tasksFilter: {}, timeFilter: {}, tasksGroup: 'deadline', tasksDates: normalizeDates(null), tasksScope: 'all', timeInvoiced: true, routinesFilter: normalizeRoutinesFilter(null), routinesGroup: 'period', routinesScope: 'all', routinesPeriod: { kind: 'week' } },
     accounts: { google: { connected: false }, notion: { connected: false }, clickup: { connected: false }, toggl: { connected: false }, list: { google: [], notion: [], clickup: [], toggl: [] } },
     signingIn: null,
     calendars: [],
@@ -390,6 +391,9 @@ export const useStore = create((set, get) => {
     /** Google Tasks times: the server's answer ({connected, email, tasks}), null before the first read. */
     gtaskTimes: null,
     tasks: {},
+    // The done tasks of the summary strip on Taken (lib/stats.js), since `since` (ms): loaded apart
+    // from Taken's own tasks, which are only the open ones unless a source asks for more.
+    doneTasks: { key: null, list: [], loading: false },
     schemas: {},
     // ClickUp's user and workspaces per ClickUp account: {<acct>: {user, teams}}.
     cu: {},
@@ -1464,6 +1468,43 @@ export const useStore = create((set, get) => {
     },
     allTasks,
     findTask,
+    /**
+     * The done tasks since [since] (Date) of every source, for Taken's summary strip: Notion by
+     * deadline (or last change), ClickUp by last change, Google Tasks by completion. A source that
+     * fails keeps what it had; `force` loads again even for the same day.
+     */
+    async loadDoneTasks(since, { force = false } = {}) {
+      const { settings, accounts } = get();
+      const key = since.getTime();
+      if (!force && get().doneTasks.key === key && (get().doneTasks.loading || get().doneTasks.list.length)) return;
+      set((s) => ({ doneTasks: { key, list: s.doneTasks.key === key ? s.doneTasks.list : [], loading: true } }));
+      const lists = await Promise.all(
+        settings.projects.flatMap((p) =>
+          p.sources.map(async (src) => {
+            if (!accounts[sourceAccount(src)]?.connected || !sourceConnected(accounts, src)) return [];
+            const acct = src.type === 'gtasks' ? googleAcctOf(src) : acctOf(src);
+            try {
+              if (src.type === 'notion') {
+                const schema = await get().schemaFor(src.db, false, acct);
+                const meId = src.mine ? await notionMe(acct) : null;
+                return await N(acct).doneTasks(src, schema, p.id, meId, since);
+              }
+              if (src.type === 'gtasks') {
+                const raw = await GT(acct).doneTasks(src.id, since);
+                return raw.map((x) => taskFromGoogleTasks(x, { projectId: p.id, listId: src.id, listName: src.title, plans: {} })).filter((x) => x.done && x.doneAt);
+              }
+              const { user, teams } = await get().ensureClickUp(acct);
+              const raw = await CU(acct).doneTasks(src, { userId: user.id, teams }, since);
+              return raw.map((x) => taskFromClickUp(x, { projectId: p.id, plans: {}, tz: user.timezone })).filter((x) => x.done);
+            } catch {
+              return get().doneTasks.list.filter((x) => x.projectId === p.id && x.src === src.type);
+            }
+          }),
+        ),
+      );
+      if (get().doneTasks.key !== key) return;
+      set((s) => ({ doneTasks: { key, list: [...lists.flat(), ...s.doneTasks.list.filter((x) => x.justDone)], loading: false } }));
+    },
     /** The Google Tasks tasks only Google's sync service shows, again after reading Google's times. */
     applyGoogleOnly() {
       const plans = get().planning.plans;
@@ -1730,6 +1771,9 @@ export const useStore = create((set, get) => {
               }
             });
         }
+        // Taken's summary strip counts it at once (a Notion task still at its deadline, lib/stats.js).
+        const now = new Date();
+        set((s) => ({ doneTasks: { ...s.doneTasks, list: [...s.doneTasks.list.filter((x) => x.key !== task.key), { ...task, done: true, justDone: true, doneAt: task.src === 'notion' ? null : String(now.getTime()), edited: now.toISOString() }] } }));
         saveCache();
         return true;
       } catch (e) {
@@ -2460,7 +2504,10 @@ export const useStore = create((set, get) => {
      */
     async loadTimeBoard({ force = false } = {}) {
       const s = get();
-      const { from, to } = periodRange(s.device.timePeriod, new Date(), s.settings.weekStart);
+      // From the stretch before the period on: the summary strip compares with it (lib/stats.js).
+      const win = statsWindow(s.device.timePeriod, new Date(), s.settings.weekStart);
+      const { to } = win;
+      const from = doneSince(win);
       const key = `${from.getTime()}-${to.getTime()}`;
       const sameKey = s.timeBoard.key === key;
       set((x) => ({ timeBoard: { ...x.timeBoard, key, loading: true, entries: sameKey ? x.timeBoard.entries : [], errors: sameKey ? x.timeBoard.errors : {} } }));

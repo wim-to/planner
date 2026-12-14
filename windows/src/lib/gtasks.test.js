@@ -101,3 +101,14 @@ test('a repeating task only the sync service shows opens Google Tasks itself', (
   const a = taskFromGoogleTasks({ id: 't1', status: 'needsAction' }, { projectId: 'p', listId: 'L', plans: {} });
   assert.equal(a.url, 'https://tasks.google.com/task/t1');
 });
+
+test('done tasks (the summary on top of Taken): completed since the day, with their completion time', async () => {
+  const since = new Date('2026-12-07T00:00:00+01:00');
+  const { request, calls } = fake([{ status: 200, data: { items: [{ id: 't1', status: 'completed', completed: '2026-12-09T10:00:00.000Z' }] } }]);
+  const raw = await createGoogleTasks(request).doneTasks('L1', since);
+  assert.equal(calls[0].query.completedMin, since.toISOString());
+  assert.equal(calls[0].query.showCompleted, true);
+  assert.equal(calls[0].query.showHidden, true);
+  const task = taskFromGoogleTasks(raw[0], { projectId: 'p', listId: 'L1', plans: {} });
+  assert.equal(task.doneAt, '2026-12-09T10:00:00.000Z');
+});

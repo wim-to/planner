@@ -985,6 +985,11 @@ private fun DisplayPage(vm: PlannerViewModel, settings: PlannerSettings, dynamic
         }
     }
 
+    // Overzicht bovenaan: the summary on top of Routines, Taken and Tijd (as on the PC).
+    TileGroup {
+        SwitchRow(title = stringResource(R.string.settings_show_stats), checked = settings.showStats, onChange = { v -> vm.updateSettings { it.copy(showStats = v) } })
+    }
+
     // "Tijdregistratie": its own heading in the display section, as on the PC.
     SectionTitle(stringResource(R.string.time_tracking))
     TileGroup {
