@@ -124,6 +124,8 @@ data class ViewState(
     val routinesPeriod: TimePeriod = TimePeriod(),
     /** Niet ingepland beside the calendar: only routines not planned yet in their current period. */
     val routinesUnplanned: Boolean = false,
+    /** The hour grid's vertical zoom in Dag, 3 dagen and Week ([to.wim.planner.ui.calendar.GridZoom], this device only). */
+    val gridZoom: Float = 1f,
     /** Taken shows complete tasks too (of sources that load them; this device only, off by default). */
 ) {
     /** Every filter of Taken together. */
@@ -297,6 +299,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
                 routinesByCategory = device.get(KEY_ROUTINES_GROUP) == "category",
                 routinesPeriod = TimePeriods.decode(device.get(KEY_ROUTINES_PERIOD)),
                 routinesUnplanned = device.get(KEY_ROUTINES_SCOPE) == "unplanned",
+                gridZoom = to.wim.planner.ui.calendar.GridZoom.decode(device.get(KEY_GRID_ZOOM)),
                 dayView = CalView.of(device.get(KEY_DAY_VIEW)).takeIf(DayOpen::isDetail) ?: CalView.DAY,
             )
             if (accounts.isConnected(Service.GOOGLE)) {
@@ -506,6 +509,13 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     fun setTimeInvoiced(show: Boolean) {
         _view.value = _view.value.copy(timeInvoiced = show)
         viewModelScope.launch { device.set(DeviceKeys.TIME_INVOICED, if (show) null else "0") }
+    }
+
+    /** The hour grid's zoom, set by a pinch or Reset zoom (this device; one level for Dag, 3 dagen and Week). */
+    fun setGridZoom(zoom: Float) {
+        val z = to.wim.planner.ui.calendar.GridZoom.clamp(zoom)
+        _view.value = _view.value.copy(gridZoom = z)
+        viewModelScope.launch { device.set(KEY_GRID_ZOOM, to.wim.planner.ui.calendar.GridZoom.encode(z)) }
     }
 
     /** Taken by deadline or per project (this device). */
@@ -1582,6 +1592,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         private const val KEY_ROUTINES_GROUP = "routines_group"
         private const val KEY_ROUTINES_PERIOD = "routines_period"
         private const val KEY_ROUTINES_SCOPE = "routines_scope"
+        private const val KEY_GRID_ZOOM = "grid_zoom"
         private const val KEY_TIME_COLLAPSED = "time_collapsed"
         private const val KEY_TASKS_COLLAPSED = "tasks_collapsed"
         private const val KEY_ROUTINES_COLLAPSED = "routines_collapsed"

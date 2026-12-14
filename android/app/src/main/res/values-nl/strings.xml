@@ -585,6 +585,7 @@
     <string name="more_actions">Meer acties</string>
     <string name="filter_calendar">Agenda</string>
     <string name="view_label">Weergave</string>
+    <string name="reset_zoom">Zoom herstellen</string>
     <string name="filter_active">filter aan</string>
     <string name="slot_merge_hint">Samen in een tijdslot</string>
     <string name="notice_merged">In een tijdslot gezet</string>

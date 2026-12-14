@@ -962,6 +962,10 @@ body.dragging-task .allday .cell {
     min-height: 0;
     scrollbar-gutter: stable;
 }
+/* A two-finger pinch zooms the hours (Calendar.jsx, useGridZoom), not the page. */
+.cal-grid .scroller {
+    touch-action: pan-x pan-y;
+}
 /* The day header and all-day row keep the same gutter as the scrolling grid below, so their columns line up. */
 .grid-head.gutter,
 .allday {

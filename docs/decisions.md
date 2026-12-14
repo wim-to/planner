@@ -2780,3 +2780,14 @@ routine categories work; until then the rings are grey.
   with the Taken sheet's peek and the navigation bar it took too much room, and Material advises
   against a toolbar next to a navigation bar; Wim chose the row at the top.
 
+## 2026-12-14: vertical zoom of the hour grid, without a zoom button
+
+- **What:** Dag, 3 dagen and Week zoom in height: a pinch on the phone, Ctrl + scroll or a trackpad
+  pinch on the PC and website (and a two-finger pinch on a touch screen there). One level for the
+  three views, per device (Android `grid_zoom` in the device DataStore, the PC's device storage
+  `gridZoom`), never synced. Limits and the scroll that keeps the time under the fingers are shared
+  rules (`GridZoom.kt` / `lib/gridZoom.js`).
+- **Why no button:** as Google Calendar, the gesture is the control (Wim agreed). Neither app has a
+  ⋮ menu, so "Reset zoom" is a small button that only appears while zoomed, beside the views: at
+  the end of the phone's view row, beside the view switch on the PC, website and a wide Android
+  screen.

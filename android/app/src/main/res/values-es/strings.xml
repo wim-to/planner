@@ -595,6 +595,7 @@
     <string name="more_actions">Más acciones</string>
     <string name="filter_calendar">Calendario</string>
     <string name="view_label">Vista</string>
+    <string name="reset_zoom">Restablecer zoom</string>
     <string name="filter_active">filtro activo</string>
     <string name="slot_merge_hint">Juntar en una franja</string>
     <string name="notice_merged">Puesto en una franja</string>

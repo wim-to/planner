@@ -9,6 +9,8 @@ import to.wim.planner.data.model.CalMoment
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.outlined.Repeat
+import androidx.compose.material.icons.outlined.FitScreen
+import to.wim.planner.ui.calendar.GridZoom
 import to.wim.planner.ui.settings.SettingsPage
 import to.wim.planner.ui.routines.RoutineDialog
 import to.wim.planner.ui.routines.RoutinesBoard
@@ -618,6 +620,9 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             // (a phone shows four, five with the offline sign; a wide window has its own layout).
             val barIcons = if (offline || waiting > 0) 5 else 4
             val shortTitle = narrow || (!wide && Format.titleNeedsShort(Format.monthTitle(view.anchor, today), maxWidth.value, barIcons))
+            // Reset zoom shows only while Dag, 3 dagen or Week is pinched away from the normal height.
+            val zoomed = view.view in TIMED_VIEWS && GridZoom.isZoomed(view.gridZoom)
+            val resetZoom = { vm.setGridZoom(1f) }
             val calendarBar: @Composable () -> Unit = {
                 TopAppBar(
                     title = {
@@ -639,7 +644,12 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                     },
                     actions = {
                         // A phone has the views as a row under this bar (calendarTop); the filter keeps its own icon.
-                        if (wide) ViewSwitch(view.view, vm::setView, Modifier.padding(end = 8.dp))
+                        // Reset zoom only while Dag, 3 dagen or Week is pinched away from the normal height,
+                        // beside the views (as on the PC).
+                        if (wide) {
+                            ViewSwitch(view.view, vm::setView, Modifier.padding(end = 8.dp))
+                            if (zoomed) IconButton(onClick = resetZoom) { Icon(Icons.Outlined.FitScreen, stringResource(R.string.reset_zoom)) }
+                        }
                         CalendarFilterButton(state.data.calendars, settings, view.calHidden) { panelFilter = 2 }
                         if (offline || waiting > 0) OfflineIndicator(offline, waiting, state.data.onlineAt ?: state.data.updatedAt, vm::pullToRefresh)
                         IconButton(onClick = vm::today) { Icon(Icons.Rounded.Today, stringResource(R.string.today)) }
@@ -664,15 +674,18 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                             enter = expandVertically() + fadeIn(),
                             exit = shrinkVertically() + fadeOut(),
                         ) {
-                            LabelOrIconChoice(
-                                options = VIEWS,
-                                selected = VIEWS.firstOrNull { it.view == view.view } ?: VIEWS[2],
-                                optionLabel = { stringResource(it.label) },
-                                optionIcon = { o, on -> if (on) o.selectedIcon else o.icon },
-                                onChoose = { vm.setView(it.view) },
-                                groupLabel = stringResource(R.string.view_label),
-                                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
-                            )
+                            Row(Modifier.padding(start = 16.dp, end = if (zoomed) 4.dp else 16.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                LabelOrIconChoice(
+                                    options = VIEWS,
+                                    selected = VIEWS.firstOrNull { it.view == view.view } ?: VIEWS[2],
+                                    optionLabel = { stringResource(it.label) },
+                                    optionIcon = { o, on -> if (on) o.selectedIcon else o.icon },
+                                    onChoose = { vm.setView(it.view) },
+                                    groupLabel = stringResource(R.string.view_label),
+                                    modifier = Modifier.weight(1f),
+                                )
+                                if (zoomed) IconButton(onClick = resetZoom) { Icon(Icons.Outlined.FitScreen, stringResource(R.string.reset_zoom)) }
+                            }
                         }
                     }
                 }
@@ -724,6 +737,8 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                                 onShift = vm::shiftDays,
                                 byDay = view.view == CalView.THREE_DAYS,
                                 modifier = Modifier.fillMaxSize(),
+                                zoom = view.gridZoom,
+                                onZoom = vm::setGridZoom,
                             )
                         }
                     }
@@ -1220,6 +1235,9 @@ private fun CancelZone(drag: DragController, modifier: Modifier = Modifier) {
 private fun SettingsButton(onClick: () -> Unit) {
     IconButton(onClick = onClick) { Icon(Icons.Outlined.Settings, stringResource(R.string.settings)) }
 }
+
+/** The views with an hour grid, which a pinch zooms. */
+private val TIMED_VIEWS = setOf(CalView.DAY, CalView.THREE_DAYS, CalView.WEEK)
 
 /** Which calendars and projects the calendar shows, with a dot while some are hidden (as Taken's and Tijd's filter). */
 @Composable

@@ -89,6 +89,7 @@ import { hourLabel } from "../lib/format.js";
 import { defaultView } from "../lib/settings.js";
 import { linesThatFit, weekLayout } from "../lib/monthCells.js";
 import { createLongPress, weekColumn } from "../lib/longPress.js";
+import { anchorScroll, clampZoom, wheelFactor, zoomedHour } from "../lib/gridZoom.js";
 import {
     bandPart,
     monthsThatFit,
@@ -354,6 +355,92 @@ function useHourHeight(scroller, hours) {
     return h;
 }
 
+/**
+ * Vertical zoom of the hour grid: Ctrl + scroll and a trackpad pinch (both arrive as a wheel
+ * event with Ctrl), Safari's pinch (gesture events) and a two-finger pinch on a touch screen. The
+ * time under the pointer stays where it is: the returned ref holds that time until the grid has
+ * its new height. One level for Dag, 3 dagen and Week, this device only (Wim, 2026-12-14).
+ */
+function useGridZoom(scroller, hourH) {
+    const anchor = useRef(null);
+    const hour = useRef(hourH);
+    hour.current = hourH;
+    useEffect(() => {
+        const el = scroller.current;
+        if (!el) return;
+        const zoomBy = (factor, clientY) => {
+            const { device, setGridZoom } = useStore.getState();
+            const next = clampZoom(device.gridZoom * factor);
+            if (next === device.gridZoom) return;
+            const focus = clientY - el.getBoundingClientRect().top;
+            anchor.current = { scroll: el.scrollTop, focus, hour: hour.current };
+            setGridZoom(next);
+        };
+        const onWheel = (e) => {
+            if (!e.ctrlKey) return;
+            // Not the page's own zoom: the grid's.
+            e.preventDefault();
+            zoomBy(wheelFactor(e.deltaY, e.deltaMode), e.clientY);
+        };
+        let gesture = 1;
+        const onGestureStart = (e) => {
+            e.preventDefault();
+            gesture = 1;
+        };
+        const onGestureChange = (e) => {
+            e.preventDefault();
+            zoomBy(e.scale / gesture, e.clientY);
+            gesture = e.scale;
+        };
+        // Two fingers on a touch screen (the grid's touch-action leaves the pinch to the page).
+        const touches = new Map();
+        let spread = 0;
+        const gap = () => {
+            const [a, b] = [...touches.values()];
+            return Math.abs(a.y - b.y) + Math.abs(a.x - b.x) / 4;
+        };
+        const middle = () => {
+            const [a, b] = [...touches.values()];
+            return (a.y + b.y) / 2;
+        };
+        const onDown = (e) => {
+            if (e.pointerType !== "touch") return;
+            touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+            if (touches.size === 2) spread = gap();
+        };
+        const onMove = (e) => {
+            if (!touches.has(e.pointerId)) return;
+            touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+            if (touches.size !== 2) return;
+            // The move still reaches what lies under the fingers: it ends a long press there.
+            const now = gap();
+            if (spread > 20 && now > 20) zoomBy(now / spread, middle());
+            spread = now;
+        };
+        const onUp = (e) => {
+            touches.delete(e.pointerId);
+            spread = touches.size === 2 ? gap() : 0;
+        };
+        el.addEventListener("wheel", onWheel, { passive: false });
+        el.addEventListener("gesturestart", onGestureStart);
+        el.addEventListener("gesturechange", onGestureChange);
+        el.addEventListener("pointerdown", onDown, true);
+        el.addEventListener("pointermove", onMove, true);
+        el.addEventListener("pointerup", onUp, true);
+        el.addEventListener("pointercancel", onUp, true);
+        return () => {
+            el.removeEventListener("wheel", onWheel);
+            el.removeEventListener("gesturestart", onGestureStart);
+            el.removeEventListener("gesturechange", onGestureChange);
+            el.removeEventListener("pointerdown", onDown, true);
+            el.removeEventListener("pointermove", onMove, true);
+            el.removeEventListener("pointerup", onUp, true);
+            el.removeEventListener("pointercancel", onUp, true);
+        };
+    }, [scroller]);
+    return anchor;
+}
+
 function TimeGrid({ days }) {
     const t = useT();
     const hours = useStore((s) => s.settings.hours);
@@ -389,7 +476,10 @@ function TimeGrid({ days }) {
             moment: true,
         });
     };
-    const hourH = useHourHeight(scroller, hours);
+    // The height that fits the day range, times this device's zoom (Ctrl + scroll, a pinch).
+    const zoom = useStore((s) => s.device.gridZoom);
+    const hourH = zoomedHour(useHourHeight(scroller, hours), zoom);
+    const anchor = useGridZoom(scroller, hourH);
     const cols = `56px repeat(${days.length}, minmax(0, 1fr))`;
     const totals = useMemo(
         () => totalsByDay(entries, new Date(now), ymd),
@@ -412,10 +502,16 @@ function TimeGrid({ days }) {
     }, [blocks]);
     const today = new Date(now);
 
-    useEffect(() => {
-        if (scroller.current)
-            scroller.current.scrollTop = Math.max(0, hours.from * hourH - 10);
-    }, [hours.from, hourH, days.length]);
+    // Opens at the start of the day range; a zoom keeps the time under the pointer instead.
+    useLayoutEffect(() => {
+        const el = scroller.current;
+        if (!el) return;
+        const a = anchor.current;
+        anchor.current = null;
+        el.scrollTop = a
+            ? anchorScroll(a.scroll, a.focus, a.hour, hourH)
+            : Math.max(0, hours.from * hourH - 10);
+    }, [hours.from, hourH, days.length, anchor]);
 
     return (
         <div

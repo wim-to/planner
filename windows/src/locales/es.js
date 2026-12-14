@@ -38,6 +38,7 @@ export default {
   'view.week': 'Semana',
   'view.month': 'Mes',
   'view.schedule': 'Agenda',
+  'view.resetZoom': 'Restablecer zoom',
   'cal.nothingPlanned': 'Nada previsto',
   'view.today': 'Hoy',
   'view.prev': 'Anterior',

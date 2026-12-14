@@ -26,7 +26,9 @@ import {
     PictureInPicture20Regular,
     Search20Regular,
     Settings20Regular,
+    ZoomFit20Regular,
 } from "@fluentui/react-icons";
+import { isZoomed } from "./lib/gridZoom.js";
 import { useStore } from "./store/useStore.js";
 import { RoutineActions, RoutinesBoard } from "./components/Routines.jsx";
 import { parseYMD, periodTitle, shiftAnchor, viewRange } from "./lib/dates.js";
@@ -495,6 +497,27 @@ function ViewSwitch() {
     );
 }
 
+/** Back to the normal hour height, only while Dag, 3 dagen or Week is zoomed (Ctrl + scroll, a pinch). */
+function ResetZoom() {
+    const t = useT();
+    const shown = useStore((s) => {
+        const view =
+            s.device.view || defaultView(s.settings.view, window.innerWidth);
+        return TIMED_VIEWS.includes(view) && isZoomed(s.device.gridZoom);
+    });
+    if (!shown) return null;
+    return (
+        <IconButton
+            label={t("view.resetZoom")}
+            onClick={() => useStore.getState().setGridZoom(1)}
+        >
+            <ZoomFit20Regular />
+        </IconButton>
+    );
+}
+
+const TIMED_VIEWS = ["day", "3day", "week"];
+
 const VIEW_ICONS = {
     day: CalendarDay20Regular,
     "3day": Calendar3Day20Regular,
@@ -610,6 +633,7 @@ function CalendarHead() {
                 )}
             </span>
             <ViewSwitch />
+            <ResetZoom />
             {google && (
                 <IconButton
                     label={
