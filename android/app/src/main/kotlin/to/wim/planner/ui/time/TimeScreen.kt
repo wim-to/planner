@@ -83,7 +83,10 @@ import to.wim.planner.ui.components.StatsCompare
 import to.wim.planner.ui.components.StatsParts
 import to.wim.planner.ui.components.StatsSide
 import to.wim.planner.ui.components.StatsStrip
-import to.wim.planner.ui.components.statsPeriodName
+import to.wim.planner.ui.components.statsPeriodDays
+import to.wim.planner.ui.components.statsPeriodText
+import to.wim.planner.ui.tasks.TabButtons
+import to.wim.planner.ui.tasks.InvoiceScopeToggle
 import to.wim.planner.data.model.Stats
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import to.wim.planner.ui.dialogs.DeleteEntryConfirm
@@ -97,7 +100,7 @@ import to.wim.planner.viewmodel.ViewState
  * and the period. "Lopende timers" shows on top when more than one runs (stop, continue here).
  */
 @Composable
-fun TimeBoard(model: CalendarModel, vm: PlannerViewModel, view: ViewState, onOpenEntry: (TimeEntry) -> Unit, onSetup: () -> Unit, modifier: Modifier = Modifier) {
+fun TimeBoard(model: CalendarModel, vm: PlannerViewModel, view: ViewState, onOpenEntry: (TimeEntry) -> Unit, onSetup: () -> Unit, onFilter: () -> Unit = {}, modifier: Modifier = Modifier) {
     val res = LocalResources.current
     val board by vm.timeBoard.collectAsState()
     val settings = model.settings
@@ -133,8 +136,11 @@ fun TimeBoard(model: CalendarModel, vm: PlannerViewModel, view: ViewState, onOpe
         return
     }
     LazyColumn(modifier, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 88.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // The two rows of buttons on every tab (Wim, 2026-12-14): the period and, with invoicing, Niet gefactureerd / Alle.
         item(key = "period") {
-            PeriodBar(view.timePeriod, firstDay, endDay.minusDays(1), Format.duration(result.total, hour), vm::setTimePeriod)
+            TabButtons(view.timePeriod.kind, { vm.setTimePeriod(TimePeriod(it)) }, Modifier.padding(top = 8.dp)) {
+                if (TimeTracking.invoicingUsed(settings.projects)) InvoiceScopeToggle(view.timeInvoiced, vm::setTimeInvoiced, fill = false)
+            }
         }
         val errors = board.errors.values.toList()
         if (errors.isNotEmpty()) {
@@ -146,7 +152,7 @@ fun TimeBoard(model: CalendarModel, vm: PlannerViewModel, view: ViewState, onOpe
         if (running.size > 1) {
             item(key = "running") { RunningTimers(model, vm, running, onDelete = { confirmDelete = it }) }
         }
-        if (settings.showStats) item(key = "stats") { TimeOverview(model, vm, view, merged, hour) }
+        if (settings.showStats) item(key = "stats") { TimeOverview(model, vm, view, merged, hour, onFilter) }
 
         items(result.columns, key = { it.key }) { c ->
             ProjectBlock(c, model, vm, board.loading, hour, collapsed = c.key in view.timeCollapsed, onOpenEntry, onDelete = { confirmDelete = it })
@@ -165,38 +171,6 @@ fun TimeBoard(model: CalendarModel, vm: PlannerViewModel, view: ViewState, onOpe
         } else {
             DeleteEntryConfirm(e, onConfirm = { confirmDelete = null; vm.deleteEntry(e) {} }, onDismiss = { confirmDelete = null })
         }
-    }
-}
-
-/**
- * The grand total, the days it covers and the toggles Deze week, Deze maand, Altijd (Wim, 2026-12-06).
- * Aangepast, two chosen days, is set in Tijd's filter; then no toggle is on.
- */
-@Composable
-private fun PeriodBar(period: TimePeriod, first: java.time.LocalDate, last: java.time.LocalDate, total: String, onChange: (TimePeriod) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        // The total leads: it is what this screen is opened for. The days it covers sit under it.
-        val totalLabel = stringResource(R.string.period_total)
-        Column(Modifier.padding(start = 16.dp, top = 8.dp)) {
-            Text(
-                total,
-                style = MaterialTheme.typography.displaySmall.copy(fontFeatureSettings = "tnum"),
-                modifier = Modifier.semantics { contentDescription = "$totalLabel: $total" },
-            )
-            if (period.kind != TimePeriod.Kind.ALL) {
-                Text(
-                    Format.dayMedium(first) + " – " + Format.dayMedium(last),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-        ConnectedChoice(
-            options = TimePeriods.QUICK,
-            selected = period.kind,
-            optionLabel = { stringResource(periodLabel(it)) },
-            onChoose = { onChange(TimePeriod(it)) },
-        )
     }
 }
 
@@ -372,30 +346,32 @@ private fun RunningTimers(model: CalendarModel, vm: PlannerViewModel, running: L
 }
 
 /**
- * The summary on top of Tijd (docs/planner-spec.md, "Overzicht bovenaan"): the hours of the
- * period, compared with the same stretch before, invoiced against not yet (only with invoicing
- * set up) and a bar per project; a project's tap shows only that project. Windows: TimeStats.
+ * The summary on top of Tijd (docs/planner-spec.md, "Overzicht bovenaan"; Wim, 2026-12-14): the time
+ * of exactly the list under it in the filter's period (tapping the period opens the filter,
+ * [onFilter]), compared with the same stretch before, invoiced against not yet (with invoicing, when
+ * the list shows all) and a bar per project; a project's tap shows only that project. Windows: TimeStats.
  */
 @Composable
-private fun TimeOverview(model: CalendarModel, vm: PlannerViewModel, view: ViewState, entries: List<TimeEntry>, hour: String) {
+private fun TimeOverview(model: CalendarModel, vm: PlannerViewModel, view: ViewState, entries: List<TimeEntry>, hour: String, onFilter: () -> Unit) {
     val settings = model.settings
-    val period = Stats.of(view.timePeriod)
+    val period = view.timePeriod
     val now = model.now
-    val s = remember(entries, settings.projects, period, now, settings.weekStart) {
+    val s = remember(entries, view.timeHidden, settings.projects, period, now, settings.weekStart) {
         val at = java.time.LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(now), model.zone)
-        Stats.time(entries, settings.projects, Stats.window(period, at, settings.weekStart), now, model.zone)
+        Stats.time(entries.filter { it.projectId !in view.timeHidden }, settings.projects, Stats.window(period, at, settings.weekStart), now, model.zone)
     }
-    if (s.value == 0L && (s.prev ?: 0L) == 0L) return
-    val dur = { m: Long -> Stats.hm(m) }
+    val dur = { m: Long -> Format.duration(m, hour) }
     val ids = settings.projects.map { it.id }
     val shown = ids.filter { it !in view.timeHidden }
     val noProject = stringResource(R.string.time_no_project)
+    val today = Dates.dayOf(now, model.zone)
     StatsStrip(
-        statsPeriodName(period.kind),
-        Stats.hoursBig(s.value),
-        stringResource(R.string.stats_hours),
+        statsPeriodText(stringResource(periodLabel(period.kind)), statsPeriodDays(period, today, settings.weekStart)),
+        onFilter,
+        dur(s.value),
+        null,
         compare = { StatsCompare(s.value, s.prev, period.kind, dur) },
-        side = if (TimeTracking.invoicingUsed(settings.projects) && s.value > 0) {
+        side = if (TimeTracking.invoicingUsed(settings.projects) && view.timeInvoiced && s.value > 0) {
             { StatsSide(stringResource(R.string.stats_invoiced, dur(s.invoiced), dur(s.value - s.invoiced)), icon = Icons.AutoMirrored.Outlined.ReceiptLong) }
         } else {
             null
@@ -403,7 +379,7 @@ private fun TimeOverview(model: CalendarModel, vm: PlannerViewModel, view: ViewS
     ) {
         StatsParts(
             s.parts,
-            dur,
+            { dur(it.value) },
             nameOf = { k -> settings.projects.firstOrNull { it.id == k }?.name ?: noProject },
             colorOf = { k -> settings.projects.firstOrNull { it.id == k }?.color?.let { hexColor(it) } },
             picked = shown.singleOrNull(),

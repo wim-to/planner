@@ -6,26 +6,22 @@ import { addDays, dayStart, parseAny, parseYMD, ymd } from './dates.js';
 import { normalizePeriod, periodRange } from './timePeriod.js';
 import { entryMinutes } from './timeGroups.js';
 import { momentStates, countProgress, isDue } from './routines.js';
+import { datesOn, normalizeDates, passesDates, rangeDays, stillToPlan } from './taskRange.js';
 
 /** At most this many parts in a breakdown; more fold the smallest into "Overig". */
 export const STATS_MAX = 5;
 
-/** Taken's date filter range -> the strip's period (Taken has no period of its own). */
+/** Taken's date filter range -> the strip's period name (overdue and none are Taken's own). */
+const TASK_RANGE_KIND = { today: 'day', lastWeek: 'lastWeek', thisWeek: 'week', nextWeek: 'nextWeek', thisMonth: 'month', custom: 'custom', any: 'all', overdue: 'overdue', none: 'none' };
 export function taskPeriod(dates) {
   const d = dates && typeof dates === 'object' ? dates : {};
-  if (d.range === 'today') return { kind: 'day' };
-  if (d.range === 'thisMonth') return { kind: 'month' };
-  if (d.range === 'custom' && d.from && d.to) return { kind: 'custom', from: d.from, to: d.to };
-  return { kind: 'week' };
+  const kind = TASK_RANGE_KIND[d.range] || 'all';
+  if (kind === 'custom') return d.from && d.to ? { kind, from: d.from, to: d.to } : { kind: 'all' };
+  return { kind };
 }
 
-/** A Routines period as stored on this device: week (default), month or custom with two days. */
-export function normalizeRoutinesPeriod(p) {
-  const x = p && typeof p === 'object' ? p : {};
-  const day = (s) => (typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : null);
-  if (x.kind === 'custom' && day(x.from) && day(x.to)) return x.from <= x.to ? { kind: 'custom', from: x.from, to: x.to } : { kind: 'custom', from: x.to, to: x.from };
-  return { kind: x.kind === 'month' ? 'month' : 'week' };
-}
+/** A Routines period as stored on this device: the same periods as Tijd and Taken (Wim, 2026-12-14). */
+export const normalizeRoutinesPeriod = normalizePeriod;
 
 /**
  * The strip's window: the period [from, to) and the stretch of the period before that it is compared
@@ -34,14 +30,10 @@ export function normalizeRoutinesPeriod(p) {
  * `all` has nothing before it: prevFrom null.
  */
 export function statsWindow(period, now = new Date(), weekStart = 1) {
-  const kind = period && period.kind === 'day' ? 'day' : normalizePeriod(period).kind;
-  let from;
-  let to;
-  if (kind === 'day') {
-    from = dayStart(now);
-    to = addDays(from, 1);
-  } else ({ from, to } = periodRange(period, now, weekStart));
-  if (kind === 'all') return { from, to, prevFrom: null, prevTo: null };
+  const kind = normalizePeriod(period).kind;
+  const { from, to } = periodRange(period, now, weekStart);
+  // Alle and Volgende week have nothing before them to compare with.
+  if (kind === 'all' || kind === 'nextWeek') return { from, to, prevFrom: null, prevTo: null };
   const prevFrom =
     kind === 'day' ? addDays(from, -1)
     : kind === 'month' ? new Date(from.getFullYear(), from.getMonth() - 1, 1)
@@ -90,54 +82,54 @@ export function timeStats(entries, projects, win, now = new Date()) {
   return { value: minutes, prev: win.prevFrom ? prev : null, invoiced, parts };
 }
 
-/** The moment a done task counts in: ClickUp's and Google's own done time, else (Notion) its deadline, else its last change. */
-export function doneAt(task) {
-  const raw = task.doneAt || task.deadline || task.edited;
-  if (!raw) return null;
-  const d = typeof raw === 'number' || /^\d+$/.test(String(raw)) ? new Date(Number(raw)) : parseAny(String(raw));
-  return d && !Number.isNaN(d.getTime()) ? d : null;
-}
-
 /**
- * Whether a done task was finished on time: null when that is unknown (no deadline, or no time at
- * all), else done on or before the deadline's day. Notion keeps no done time: its last edit stands
- * in for it here (a done page edited after its deadline's day counts as late).
+ * Taken (Wim, 2026-12-14): a summary of exactly the list Taken shows, in the period of its date
+ * filter. `open` = the open tasks the list shows (all its filters applied). Done tasks count only for
+ * a period with bounds (not Alle, Achterstallig or Zonder datum): those that pass the same date
+ * filter. Late = open with a deadline before today; planned = open with a planning today or later.
  */
-export function onTime(task) {
-  const real = task.doneAt || task.edited;
-  if (!task.deadline || !real) return null;
-  const done = doneAt({ doneAt: real });
-  const dl = parseAny(String(task.deadline));
-  if (!done || !dl) return null;
-  return ymd(done) <= ymd(dl);
+export function taskOverview(open, done, projects, dates, now = new Date(), weekStart = 1) {
+  const today = dayStart(now);
+  const late = open.filter((x) => {
+    const d = x.deadline && parseAny(String(x.deadline));
+    return d && !Number.isNaN(d.getTime()) && dayStart(d) < today;
+  }).length;
+  const planned = open.filter((x) => !stillToPlan(x, now)).length;
+  const df = normalizeDates(dates);
+  const bounded = datesOn(df) && df.range !== 'overdue' && df.range !== 'none';
+  let finished = null;
+  if (bounded) {
+    const seen = new Set(open.map((x) => x.key));
+    finished = 0;
+    for (const x of done) {
+      if (!x.done || seen.has(x.key)) continue;
+      seen.add(x.key);
+      if (passesDates(x, df, now, weekStart)) finished += 1;
+    }
+  }
+  const per = new Map();
+  for (const x of open) {
+    const key = projects.some((p) => p.id === x.projectId) ? x.projectId : '';
+    per.set(key, (per.get(key) || 0) + 1);
+  }
+  return {
+    value: open.length,
+    done: finished,
+    total: finished == null ? null : open.length + finished,
+    late,
+    planned,
+    unplanned: open.length - planned,
+    parts: foldParts([...per].map(([key, value]) => ({ key, value }))),
+  };
 }
 
-/** Taken: tasks done in the period, in the stretch before, on time and late, and the parts per project. */
-export function taskStats(done, projects, win, now = new Date()) {
-  const end = new Date(Math.min(win.to.getTime(), now.getTime() + 1));
-  let value = 0;
-  let prev = 0;
-  let early = 0;
-  let late = 0;
-  const per = new Map();
-  const seen = new Set();
-  for (const task of done) {
-    if (!task.done || seen.has(task.key)) continue;
-    seen.add(task.key);
-    const at = doneAt(task);
-    // A Notion deadline is a day: it counts once that day has begun, even later in the period.
-    const day = at && task.src === 'notion' && !task.doneAt ? dayStart(at) : at;
-    const inside = task.src === 'notion' && !task.doneAt ? inWin(day, win.from, win.to) && day <= now : inWin(at, win.from, end);
-    if (inside) {
-      value += 1;
-      const ok = onTime(task);
-      if (ok === true) early += 1;
-      if (ok === false) late += 1;
-      const key = projects.some((p) => p.id === task.projectId) ? task.projectId : '';
-      per.set(key, (per.get(key) || 0) + 1);
-    } else if (win.prevFrom && inWin(day, win.prevFrom, win.prevTo)) prev += 1;
-  }
-  return { value, prev: win.prevFrom ? prev : null, onTime: early, late, parts: foldParts([...per].map(([key, value]) => ({ key, value }))) };
+/** The first day Taken's done tasks are asked from: the date filter's first day, or two weeks back when earlier. */
+export function taskDoneSince(dates, now = new Date(), weekStart = 1) {
+  const df = normalizeDates(dates);
+  const back = addDays(dayStart(now), -14);
+  if (df.range === 'custom' && df.from) return new Date(Math.min(parseYMD(df.from).getTime(), back.getTime()));
+  const r = rangeDays(df.range, now, weekStart);
+  return r && r[0].getTime() > 0 ? new Date(Math.min(r[0].getTime(), back.getTime())) : back;
 }
 
 /**
@@ -183,8 +175,11 @@ const pct = (d, t) => (t ? Math.round((d / t) * 100) : null);
  */
 export function routineStats(routines, logs, win, now = new Date(), weekStart = 1) {
   const active = routines.filter((r) => !r.paused);
+  // Alle: from the first logged day on (at most a year back), not from the year 2000.
+  const first = logs.reduce((m, l) => (l.day && l.day < m ? l.day : m), ymd(now));
+  const floor = new Date(Math.max(parseYMD(first).getTime(), addDays(dayStart(now), -366).getTime()));
   const sum = (a, b, list = active) => list.reduce((acc, r) => {
-    const s = routineShare(r, logs, dayStart(a), dayStart(b), now, weekStart);
+    const s = routineShare(r, logs, dayStart(a < floor && !win.prevFrom ? floor : a), dayStart(b), now, weekStart);
     return { done: acc.done + s.done, total: acc.total + s.total };
   }, { done: 0, total: 0 });
   const cur = sum(win.from, win.to);
@@ -193,24 +188,22 @@ export function routineStats(routines, logs, win, now = new Date(), weekStart = 
   const before = win.prevFrom ? sum(win.prevFrom, prevEnd, active) : null;
   const cats = new Map();
   for (const r of active) cats.set(r.category || '', [...(cats.get(r.category || '') || []), r]);
+  // A bar per category like Taken's and Tijd's (Wim, 2026-12-14): its size = moments done; the
+  // legend shows "done of total". More than five fold the smallest into Overig.
   const parts = [...cats]
-    .map(([key, list]) => {
-      const s = sum(win.from, win.to, list);
-      return { key, value: pct(s.done, s.total), total: s.total, done: s.done };
-    })
+    .map(([key, list]) => ({ key, ...sum(win.from, win.to, list) }))
     .filter((p) => p.total > 0)
-    .sort((a, b) => b.total - a.total || String(a.key).localeCompare(String(b.key)));
-  // At most four rings: more categories fold the smallest into Overig (mockup 7).
-  const rest = parts.length > 4 ? parts.slice(3) : [];
-  const shown = (rest.length ? parts.slice(0, 3) : parts).map(({ done: _done, ...p }) => p);
+    .sort((a, b) => b.done - a.done || b.total - a.total || String(a.key).localeCompare(String(b.key)));
+  const rest = parts.length > STATS_MAX ? parts.slice(STATS_MAX - 1) : [];
+  const shown = (rest.length ? parts.slice(0, STATS_MAX - 1) : parts).map((p) => ({ key: p.key, value: p.done, done: p.done, total: p.total }));
   if (rest.length) {
     const done = rest.reduce((n, p) => n + p.done, 0);
     const total = rest.reduce((n, p) => n + p.total, 0);
-    shown.push({ key: 'other', value: pct(done, total), total, keys: rest.map((p) => p.key) });
+    shown.push({ key: 'other', value: done, done, total, keys: rest.map((p) => p.key) });
   }
-  return { value: pct(cur.done, cur.total), prev: before ? pct(before.done, before.total) : null, parts: shown };
+  return { value: pct(cur.done, cur.total), prev: before ? pct(before.done, before.total) : null, done: cur.done, total: cur.total, parts: shown };
 }
 
-/** The window as days for the Notion/ClickUp/Google queries of done tasks: from the stretch before (or the period) on. */
+/** The window as days for the time queries: from the stretch before (or the period) on. */
 export const doneSince = (win) => win.prevFrom || win.from;
 

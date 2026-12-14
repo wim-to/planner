@@ -51,13 +51,17 @@ test("Wissen works only while a filter is on", () => {
     assert.deepEqual(resetPatch("time"), {
         timeHidden: [],
         timeFilter: {},
-        timeInvoiced: true,
         timePeriod: { kind: "week" },
     });
-    // Invoiced entries left out of Tijd light the filter mark.
-    assert.equal(timeChanged({ timeHidden: [], timeFilter: {}, timeInvoiced: false }), true);
-    assert.equal(timeChanged({ timeHidden: [], timeFilter: {}, timeInvoiced: true }), false);
+    // Niet gefactureerd is a button on Tijd's bar (2026-12-14): no filter mark, Wissen keeps it.
+    assert.equal(timeChanged({ timeHidden: [], timeFilter: {}, timeInvoiced: false }), false);
     assert.equal(tasksChanged(resetPatch("tasks")), false);
+    // Taken's bar buttons (Deze week, Deze maand, Alle) light no mark and Wissen keeps them.
+    const week = { field: "deadline", range: "thisWeek" };
+    assert.equal(tasksChanged({ tasksHidden: [], tasksFilter: {}, tasksDates: week }), false);
+    assert.equal(resetPatch("tasks", week).tasksDates.range, "thisWeek");
+    assert.equal(resetPatch("tasks", { field: "planning", range: "nextWeek" }).tasksDates.range, "any");
+    assert.equal(tasksChanged({ tasksHidden: [], tasksFilter: {}, tasksDates: { field: "planning", range: "any" } }), true);
 });
 
 test("the calendar filter has no projects: a project hidden before lights no filter mark", () => {

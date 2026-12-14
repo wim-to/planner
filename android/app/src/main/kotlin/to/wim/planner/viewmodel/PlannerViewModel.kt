@@ -290,7 +290,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
                 tasksUnplanned = PanelFilter.scopeUnplanned(device.get(DeviceKeys.TASKS_SCOPE)),
                 routinesFilter = to.wim.planner.data.model.RoutinesFilter.decode(device.get(KEY_ROUTINES_FILTER)),
                 routinesByCategory = device.get(KEY_ROUTINES_GROUP) == "category",
-                routinesPeriod = Stats.routinesPeriod(TimePeriods.decode(device.get(KEY_ROUTINES_PERIOD))),
+                routinesPeriod = TimePeriods.decode(device.get(KEY_ROUTINES_PERIOD)),
                 routinesUnplanned = device.get(KEY_ROUTINES_SCOPE) == "unplanned",
                 dayView = CalView.of(device.get(KEY_DAY_VIEW)).takeIf(DayOpen::isDetail) ?: CalView.DAY,
             )
@@ -523,12 +523,12 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
 
     /** The period of the summary on top of Routines (this device). */
     fun setRoutinesPeriod(p: TimePeriod) {
-        val n = Stats.routinesPeriod(p)
+        val n = TimePeriods.normalize(p)
         _view.value = _view.value.copy(routinesPeriod = n)
         viewModelScope.launch { device.set(KEY_ROUTINES_PERIOD, TimePeriods.encode(n)) }
     }
 
-    /** Niet ingepland / Alle in the routines beside the calendar (this device). */
+    /** Niet ingepland / Alle on the Routines tab, also applied beside the calendar (this device). */
     fun setRoutinesUnplanned(on: Boolean) {
         _view.value = _view.value.copy(routinesUnplanned = on)
         viewModelScope.launch { device.set(KEY_ROUTINES_SCOPE, if (on) "unplanned" else null) }
@@ -563,14 +563,13 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     fun resetTasksFilters() {
         setTasksHidden(emptySet())
         setTasksFilter(emptyMap())
-        setTasksDates(TaskDateFilter())
+        setTasksDates(PanelFilter.resetDates(_view.value.tasksDates))
     }
 
-    /** Tijd's Wissen: projects, properties, invoiced entries and an Aangepast period back at their start; the bar's toggle stays. */
+    /** Tijd's Wissen: projects, properties and a period beyond the bar's buttons back at their start; the bar's buttons stay. */
     fun resetTimeFilters() {
         setTimeHidden(emptySet())
         setTimeFilter(emptyMap())
-        setTimeInvoiced(true)
         if (TimePeriods.changed(_view.value.timePeriod)) setTimePeriod(TimePeriod())
     }
 
@@ -794,7 +793,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         timeBoardJob?.cancel()
         timeBoardJob = viewModelScope.launch {
             // From the stretch before the period on: the summary on top compares with it ([Stats]); Tijd's blocks show only the period.
-            val win = Stats.window(Stats.of(_view.value.timePeriod), java.time.LocalDateTime.now(zone), settings.value.weekStart)
+            val win = Stats.window(_view.value.timePeriod, java.time.LocalDateTime.now(zone), settings.value.weekStart)
             val loadFrom = minOf(from, Dates.startOfDay(Stats.since(win).toLocalDate(), zone))
             val load: suspend () -> PeriodLoad = { repo.loadPeriod(loadFrom, to, if (same) old.entries else emptyList(), force) }
             val r = if (pulled) shown(load) else load()
