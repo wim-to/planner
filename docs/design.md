@@ -236,6 +236,8 @@ switch on Android 12+ (device-only, off by default).
 - Pop-ups (AlertDialog) only for a yes / no / OK question; input goes in a bottom sheet or a
   full-screen form. Every bottom sheet is the one `InputSheet` (`ui/components/Common.kt`): a
   Title Large heading, the fields 8dp apart with 24dp side margins, then its `PanelActions`.
+- A main action that can't be used yet (`btn primary` disabled, e.g. Opslaan before a change) is
+  grey on Windows and the web too, not a faded blue (2026-12-14, UX review).
 - Panel buttons (Wim, 2026-12-05: "zeker die buttons is echt de absolute basics"): every bottom
   sheet and full-screen form ends with the one `PanelActions` row (`ui/components/Common.kt`), on
   the right: delete or discard outlined in the error colour, then the way out or secondary action

@@ -680,6 +680,8 @@ running entries as stopped (Toggl stops them itself).
   form failed to load.
 - **Main tabs** (Wim, 2026-12-03, every platform): **Kalender**, **Taken** and **Tijd**, in the
   top bar (Windows/web) or a bottom navigation bar (Android phone; navigation rail on a tablet).
+  The website under 600 px wide (a phone's browser) shows them as the same bottom bar with icon
+  and label instead of label-less icons in the top bar (2026-12-14, UX review).
   Date navigation (Vandaag, arrows, the period title), the view switch and the Agenda filter show
   only on Kalender, in the calendar's own toolbar inside its frame (Windows/web, Wim 2026-12-03; search stays in the top bar).
   Kalender has a side panel (Windows/web ≥900
