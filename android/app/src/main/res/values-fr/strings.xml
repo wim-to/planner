@@ -111,6 +111,7 @@
     <string name="meeting_link_task">Lier une tâche</string>
     <string name="remove_from_meeting">Retirer de l’événement</string>
     <string name="delete_event_title">Supprimer cet événement ?</string>
+    <string name="delete_notify_guests">Envoyer un e-mail aux invités</string>
     <string name="notify_guests_title">Prévenir les invités ?</string>
     <string name="notify_guests_body">Cet événement a des invités. Google doit-il leur envoyer un e-mail au sujet de la modification ?</string>
     <string name="notify_guests_yes">Prévenir</string>
@@ -122,7 +123,8 @@
     <string name="invite_guests_title">Envoyer un e-mail aux invités ?</string>
     <string name="invite_guests_body_new">Google doit-il envoyer une invitation par e-mail aux invités ?</string>
     <string name="invite_guests_body_changed">Vous avez ajouté ou retiré des invités. Google doit-il leur envoyer un e-mail (une invitation aux nouveaux invités, une annulation aux invités retirés) ?</string>
-    <string name="scope_title">Événement récurrent</string>
+    <string name="scope_edit_title">Modifier l’événement récurrent</string>
+    <string name="scope_delete_title">Supprimer l’événement récurrent</string>
     <string name="scope_this">Cet événement</string>
     <string name="scope_following">Cet événement et les suivants</string>
     <string name="scope_all">Tous les événements</string>

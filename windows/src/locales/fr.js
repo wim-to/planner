@@ -5,6 +5,7 @@ export default {
   'discard.title': 'Abandonner les modifications ?',
   'discard.confirm': 'Abandonner',
   'discard.keep': 'Continuer la modification',
+  'common.ok': 'OK',
   'common.done': 'OK',
   'common.delete': 'Supprimer',
   'common.save': 'Enregistrer',
@@ -125,7 +126,7 @@ export default {
   'recurring.seriesGone': 'La série n’existe plus dans Google Agenda.',
 
   'event.deleteTitle': 'Supprimer l’événement ?',
-  'event.deleteGuests': 'Les invités ne seront pas prévenus. Informez-les vous-même si nécessaire.',
+  'event.deleteNotify': 'Envoyer un e-mail aux invités',
   'event.deleteBody': '« {title} » sera retiré de Google Agenda.',
   'event.untitled': '(sans titre)',
   'event.title': 'Événement',

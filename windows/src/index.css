@@ -4186,3 +4186,32 @@ fieldset > legend.section-title {
 .routine-text > .routine-low {
     margin-left: 0;
 }
+/* A question's list of choices (Material's dialog with radio buttons): one 40 px row per answer. */
+.dialog .radio-list {
+    display: flex;
+    flex-direction: column;
+    margin: -4px 0;
+}
+.dialog .radio-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 40px;
+    padding: 0 4px;
+    border-radius: var(--r-s);
+    cursor: pointer;
+}
+.dialog .radio-row:hover {
+    background: var(--surface-2);
+}
+.dialog .radio-row input {
+    margin: 0;
+    width: 18px;
+    height: 18px;
+    accent-color: var(--accent-strong);
+}
+@media (pointer: coarse) {
+    .dialog .radio-row {
+        min-height: 44px;
+    }
+}

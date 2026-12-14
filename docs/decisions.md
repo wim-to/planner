@@ -2583,3 +2583,21 @@ databases keep working and are never refused for lacking them. What counted is a
 phone (device-only, account-bound `hc_ledger`, 7 days) so an undone tick never counts again.
 Publishing needs Google Play's health apps declaration in the Play Console (Wim).
 
+## 2026-12-14: questions follow Material's dialog (Wim: "is de popup voor het verwijderen van een reeks material 3 proof?")
+
+A review of every question on the phone, the watch, the PC and the website against Material 3's
+dialog guidance. The "Deze afspraak / Deze en volgende / Alle afspraken" question was not: on the
+phone it was a column of three text buttons with Annuleren under them and the same headline
+("Terugkerende afspraak") for editing and deleting; on the PC three buttons in a row; and on
+neither had deleting a red button, which spec 4.4 asks for before something that can't be put
+back. It is now Material's dialog with a list of choices on both, as Google Calendar asks it: the
+headline names the action, a radio list starting at "Deze afspraak", Annuleren and one answer
+(Verwijderen in the error colour, else OK). The PC's Voltooien question that picks a Notion status
+used a button per status; it now uses the same radio list as the phone. Deleting an event with
+guests asked two questions on the phone (delete? then tell the guests?) and could not tell them at
+all on the PC. Both now ask one question with a "Gasten mailen" checkbox, off at first (Wim: guests
+should still be notifiable); when it is on, Google emails them the cancellation. The other questions
+already matched (headline, supporting text, text buttons on the right with the answer last, red for
+what can't be put back; the watch uses Wear Material 3's own dialog). The desktop keeps its Fluent 2
+look (see Windows app section of docs/design.md) with the same structure. No data, network or
+dependency changes.
