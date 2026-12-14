@@ -8,7 +8,6 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
-import androidx.core.app.NotificationManagerCompat
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -47,7 +46,7 @@ class QuickActionReceiver : BroadcastReceiver() {
         val id = r.id.hashCode()
         when (intent.action) {
             ACTION_SNOOZE -> {
-                NotificationManagerCompat.from(app).cancel(id)
+                Notifications.cancelReminder(app, id)
                 snooze(app, r)
                 return
             }
@@ -88,18 +87,18 @@ class QuickActionReceiver : BroadcastReceiver() {
         when (intent.action) {
             ACTION_UNDO -> {
                 val undo = undos.remove(intent.getStringExtra(EXTRA_TOKEN)) ?: return
-                NotificationManagerCompat.from(app).cancel(id)
+                Notifications.cancelReminder(app, id)
                 runCatching { undo() }
             }
             ACTION_STOP -> {
                 val entryId = r.target.removePrefix("time:")
-                NotificationManagerCompat.from(app).cancel(id)
+                Notifications.cancelReminder(app, id)
                 Background.stopTimer(app, entryId)
             }
             ACTION_COMPLETE, ACTION_TOMORROW -> if (r.combined) runAll(app, r, intent.action == ACTION_COMPLETE) else {
                 val task = repo.state.value.data.tasks.firstOrNull { "task:${it.id}" == r.target }
                 if (task == null) {
-                    NotificationManagerCompat.from(app).cancel(id)
+                    Notifications.cancelReminder(app, id)
                     return
                 }
                 // A Notion database without "Status bij voltooien" and several done statuses: the app asks which.
@@ -132,7 +131,7 @@ class QuickActionReceiver : BroadcastReceiver() {
             ACTION_ROUTINE_DONE, ACTION_ROUTINE_SKIP -> {
                 // Gedaan / Overslaan: no question first (spec "Routines"); Later is the usual snooze.
                 // Combined (Alles gedaan / Alles overslaan): each routine of the moment.
-                NotificationManagerCompat.from(app).cancel(id)
+                Notifications.cancelReminder(app, id)
                 val store = app.routines
                 if (!store.ready()) return
                 if (!store.state.value.loaded || store.state.value.error != null) store.load()
@@ -155,7 +154,7 @@ class QuickActionReceiver : BroadcastReceiver() {
                     ),
                 )
                 when {
-                    result.ok -> NotificationManagerCompat.from(app).cancel(id)
+                    result.ok -> Notifications.cancelReminder(app, id)
                     // A description, task or field only the app can fill in: open the task or event there.
                     result.problem == WatchResult.ON_PHONE -> show(app, r, problem = words.getString(if (event) R.string.notify_start_event_in_app else R.string.notify_start_in_app))
                     else -> show(app, r, problem = words.getString(R.string.notify_action_failed))
@@ -192,7 +191,7 @@ class QuickActionReceiver : BroadcastReceiver() {
         val id = r.id.hashCode()
         val tasks = r.parts.map { it.target }.distinct().mapNotNull { t -> repo.state.value.data.tasks.firstOrNull { "task:${it.id}" == t } }
         if (tasks.isEmpty()) {
-            NotificationManagerCompat.from(app).cancel(id)
+            Notifications.cancelReminder(app, id)
             return
         }
         if (complete && tasks.any { repo.completeChoices(it).isNotEmpty() }) {
