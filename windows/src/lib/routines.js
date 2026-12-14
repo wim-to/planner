@@ -787,6 +787,28 @@ export function plannedAhead(routine, logs, now = new Date(), max = 5) {
 }
 
 /**
+ * What Opslaan does with a routine's Planning card, which holds every moment planned from today
+ * (Wim, 2026-12-14: an "X keer per …" routine is planned more than once). `start`: the planned
+ * moments the card showed; `entries`: its rows now, each `{ m, when: { day, start, end }, free }`
+ * with `m` null for a row added with Moment toevoegen. A moment whose row is gone or has no day
+ * leaves the calendar, a changed one moves, an added row with a day is planned; busy or free only
+ * counts for a moment with a time. Android: Routines.planChanges.
+ */
+export function planChanges(start, entries) {
+  const when = (e) => `${e.when.day || ''}|${e.when.start || ''}|${e.when.end || ''}`;
+  const same = (a, b) => when(a) === when(b) && (!b.when.start || !!a.free === !!b.free);
+  const ops = [];
+  for (const s of start) {
+    if (!s.m) continue;
+    const e = entries.find((x) => x.m && x.m.id === s.m.id);
+    if (!e || !e.when.day) ops.push({ op: 'unplan', m: s.m });
+    else if (!same(s, e)) ops.push({ op: 'move', m: s.m, when: e.when, free: !!e.free });
+  }
+  for (const e of entries) if (!e.m && e.when.day) ops.push({ op: 'plan', when: e.when, free: !!e.free });
+  return ops;
+}
+
+/**
  * "Blijven herinneren": again every KEEP_EVERY_MIN minutes for the rest of the day, until the
  * routine's next open or planned moment that day takes over (Wim, 2026-12-14).
  */

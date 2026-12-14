@@ -158,6 +158,12 @@ data class RoutineOverview(
 data class GridDay(val day: String, val state: String)
 
 /** The routines and log databases of Settings › Routines (synced settings key `routines`, spec section 3). */
+/** A row of a routine's Planning card: the planned moment it shows ([m] null for a row added with Moment toevoegen), its planning and busy or free. */
+data class RoutinePlanRow(val key: String, val m: CalMoment?, val plan: PlanFields, val free: Boolean)
+
+/** What Opslaan does for one row ([Routines.planChanges]): [op] "unplan", "move" or "plan". */
+data class RoutinePlanChange(val op: String, val m: CalMoment?, val plan: PlanFields? = null, val free: Boolean = false)
+
 data class RoutinesConf(
     val acct: String = "0",
     val db: String? = null,
@@ -853,6 +859,28 @@ object Routines {
             }
         }
         return out.sortedWith(compareBy<CalMoment> { it.time.orEmpty() }.thenBy { it.routine.name })
+    }
+
+    /**
+     * What Opslaan does with a routine's Planning card, which holds every moment planned from today
+     * (Wim, 2026-12-14: an "X keer per …" routine is planned more than once). [start]: the rows the
+     * card showed; [rows]: its rows now. A moment whose row is gone or has no day leaves the
+     * calendar, a changed one moves, an added row with a day is planned; busy or free only counts for
+     * a moment with a time. Windows: planChanges.
+     */
+    fun planChanges(start: List<RoutinePlanRow>, rows: List<RoutinePlanRow>): List<RoutinePlanChange> {
+        fun same(a: RoutinePlanRow, b: RoutinePlanRow) = a.plan == b.plan && (b.plan.start == null || a.free == b.free)
+        val out = mutableListOf<RoutinePlanChange>()
+        for (s in start) {
+            val m = s.m ?: continue
+            val e = rows.firstOrNull { it.m?.id == m.id }
+            when {
+                e == null || e.plan.day == null -> out += RoutinePlanChange("unplan", m)
+                !same(s, e) -> out += RoutinePlanChange("move", m, e.plan, e.free)
+            }
+        }
+        rows.filter { it.m == null && it.plan.day != null }.forEach { out += RoutinePlanChange("plan", null, it.plan, it.free) }
+        return out
     }
 
     /**

@@ -872,7 +872,7 @@ private fun RoutinesOrderPage(vm: PlannerViewModel, settings: PlannerSettings) {
         OrderList(
             group.routines.map { r ->
                 OrderItem(r.id ?: r.name, r.name, r.category.takeIf { group.category == null && it.isNotEmpty() }) {
-                    Icon(to.wim.planner.watch.RoutineIcons.of(r.icon), null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Icon(to.wim.planner.watch.RoutineIcons.of(r.icon), null, Modifier.size(24.dp), tint = to.wim.planner.ui.calendar.routineTint(r))
                 }
             },
         ) { from, target -> vm.updateSettings { s -> s.copy(routineOrder = to.wim.planner.data.model.Routines.orderIds(to.wim.planner.data.model.Routines.moveInGroups(groups, g, from, target))) } }

@@ -550,7 +550,7 @@ private fun AgendaLine(a: AgendaItem, now: Long, settings: PlannerSettings) {
         // A task (Wim, 2026-12-04): one small line, its start time first, no "Hele dag".
         WidgetLine.Kind.TASK -> Row(GlanceModifier.fillMaxWidth().clickable(Widgets.open(ctx, target)), verticalAlignment = Alignment.CenterVertically) {
             if (a.task != null) TaskMark(a.color)
-            a.routine?.let { RoutineMark(it) }
+            a.routine?.let { RoutineMark(it, settings) }
             if (a.overdue && a.task != null) {
                 // Planned before today and not done (Wim, 2026-12-08): its old day in the error
                 // colour where the time would be, no heading of its own and no slot (Wim, 2026-12-12).
@@ -621,13 +621,14 @@ private fun AgendaLine(a: AgendaItem, now: Long, settings: PlannerSettings) {
     }
 }
 
-/** A planned routine's icon before its time, neutral like the routine in the calendar. */
+/** A planned routine's icon before its time, in its category's colour (neutral without one), as in the calendar. */
 @Composable
-private fun RoutineMark(m: to.wim.planner.data.model.CalMoment) {
+private fun RoutineMark(m: to.wim.planner.data.model.CalMoment, settings: PlannerSettings) {
+    val cat = routineCatHex(m.routine, settings.routines?.cats.orEmpty())
     val ctx = LocalContext.current
     val px = (14 * ctx.resources.displayMetrics.density).toInt().coerceAtLeast(1)
     Box(GlanceModifier.width(TASK_MARK_SLOT).height(24.dp), contentAlignment = Alignment.CenterStart) {
-        Image(ImageProvider(IconBitmaps.of(RoutineIcons.of(m.routine.icon), px)), null, GlanceModifier.size(14.dp), colorFilter = ColorFilter.tint(GlanceTheme.colors.onSurfaceVariant))
+        Image(ImageProvider(IconBitmaps.of(RoutineIcons.of(m.routine.icon), px)), null, GlanceModifier.size(14.dp), colorFilter = ColorFilter.tint(if (cat != null) tint(cat) else GlanceTheme.colors.onSurfaceVariant))
     }
 }
 
@@ -1505,13 +1506,13 @@ class RoutinesWidget : GlanceAppWidget() {
             // This widget's own categories (as a Taken widget's own projects).
             val scope = WidgetScope.decode(device[WidgetScope.key(widgetId)])
             val shown = if (scope == null) st else st.copy(list = scope.routines(st.list))
-            InAppLanguage(settings.lang) { RoutinesContent(shown, store.ready(), store.now(), settings.weekStart, to.wim.planner.data.model.RoutineOrder.of(settings)) }
+            InAppLanguage(settings.lang) { RoutinesContent(shown, store.ready(), store.now(), settings.weekStart, to.wim.planner.data.model.RoutineOrder.of(settings), settings.routines?.cats.orEmpty()) }
         }
     }
 }
 
 @Composable
-internal fun RoutinesContent(st: RoutinesState, ready: Boolean, now: java.time.LocalDateTime, weekStart: Int, order: to.wim.planner.data.model.RoutineOrder = to.wim.planner.data.model.RoutineOrder()) {
+internal fun RoutinesContent(st: RoutinesState, ready: Boolean, now: java.time.LocalDateTime, weekStart: Int, order: to.wim.planner.data.model.RoutineOrder = to.wim.planner.data.model.RoutineOrder(), cats: Map<String, to.wim.planner.data.model.RoutineCat> = emptyMap()) {
     val ctx = LocalContext.current
     val open = Widgets.open(ctx, "tab:routines")
     val rows = if (ready) Routines.widgetRows(Routines.overview(st.list, st.all, now, weekStart, order)) else emptyList()
@@ -1532,7 +1533,7 @@ internal fun RoutinesContent(st: RoutinesState, ready: Boolean, now: java.time.L
                     val ids = WidgetData.ListIds()
                     val rowIds = rows.map { ids.id("routine:${it.routine.key}") }
                     LazyColumn {
-                        items(rows.size, itemId = { rowIds[it] }) { i -> RoutineWidgetRow(rows[i], Widgets.open(ctx, Routines.openTarget(rows[i].routine))) }
+                        items(rows.size, itemId = { rowIds[it] }) { i -> RoutineWidgetRow(rows[i], Widgets.open(ctx, Routines.openTarget(rows[i].routine)), routineCatHex(rows[i].routine, cats)) }
                     }
                 }
             }
@@ -1542,8 +1543,12 @@ internal fun RoutinesContent(st: RoutinesState, ready: Boolean, now: java.time.L
 
 private val ROUTINE = ActionParameters.Key<String>("routine")
 
+/** The colour of a routine's category as hex, or null (RoutineEvents.cat). */
+private fun routineCatHex(r: to.wim.planner.data.model.Routine, cats: Map<String, to.wim.planner.data.model.RoutineCat>): String? =
+    to.wim.planner.data.model.RoutineEvents.cat(cats, r.category).color
+
 @Composable
-private fun RoutineWidgetRow(row: WidgetRoutine, open: androidx.glance.action.Action) {
+private fun RoutineWidgetRow(row: WidgetRoutine, open: androidx.glance.action.Action, cat: String? = null) {
     val ctx = LocalContext.current
     val r = row.routine
     Row(GlanceModifier.fillMaxWidth().padding(vertical = 2.dp).clickable(open), verticalAlignment = Alignment.CenterVertically) {
@@ -1552,7 +1557,7 @@ private fun RoutineWidgetRow(row: WidgetRoutine, open: androidx.glance.action.Ac
             ImageProvider(IconBitmaps.of(RoutineIcons.of(r.icon), px)),
             null,
             GlanceModifier.size(32.dp).cornerRadius(16.dp).background(GlanceTheme.colors.secondaryContainer).padding(6.dp),
-            colorFilter = ColorFilter.tint(GlanceTheme.colors.onSecondaryContainer),
+            colorFilter = ColorFilter.tint(if (cat != null) tint(cat) else GlanceTheme.colors.onSecondaryContainer),
         )
         Spacer(GlanceModifier.width(10.dp))
         Column(GlanceModifier.defaultWeight()) {

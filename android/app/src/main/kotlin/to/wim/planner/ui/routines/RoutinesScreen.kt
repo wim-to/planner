@@ -276,14 +276,17 @@ private fun LazyListScope.countSection(key: String, title: Int, list: List<Count
     }
 }
 
-/** A routine's icon in a round tonal container (the repeat arrows when it has none). */
+/** A routine's icon in a round tonal container (the repeat arrows when it has none), in its category's colour. */
 @Composable
-fun RoutineBadge(icon: String, done: Boolean = false) {
-    Box(
-        Modifier.size(40.dp).clip(CircleShape).background(if (done) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.secondaryContainer),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(RoutineIcons.of(icon), null, tint = if (done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSecondaryContainer)
+fun RoutineBadge(routine: Routine, done: Boolean = false) {
+    val cat = to.wim.planner.ui.calendar.routineCatColor(routine)
+    val container = when {
+        done -> MaterialTheme.colorScheme.surfaceContainerHighest
+        cat != null -> androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.surfaceContainerHighest, cat, 0.18f)
+        else -> MaterialTheme.colorScheme.secondaryContainer
+    }
+    Box(Modifier.size(40.dp).clip(CircleShape).background(container), contentAlignment = Alignment.Center) {
+        Icon(RoutineIcons.of(routine.icon), null, tint = if (done) MaterialTheme.colorScheme.onSurfaceVariant else cat ?: MaterialTheme.colorScheme.onSecondaryContainer)
     }
 }
 
@@ -299,7 +302,7 @@ private fun RoutineRow(routine: Routine, done: Boolean, onOpen: (Routine) -> Uni
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            RoutineBadge(routine.icon, done)
+            RoutineBadge(routine, done)
             Column(Modifier.weight(1f)) {
                 Text(
                     routine.name,

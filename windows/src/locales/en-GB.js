@@ -1000,6 +1000,8 @@ export default {
   'routines.time': 'Time',
   'routines.addTime': 'Add time',
   'routines.removeTime': 'Remove time',
+  'routines.addMoment': 'Add moment',
+  'routines.removeMoment': 'Remove moment',
   'routines.noTimes': 'No time: once during the day.',
   'routines.always': 'Always plan',
   'routines.alwaysHint': 'Shows in your calendar at its time every time, in Planner only.',

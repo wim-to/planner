@@ -1000,6 +1000,8 @@ export default {
   'routines.time': 'Heure',
   'routines.addTime': 'Ajouter une heure',
   'routines.removeTime': 'Retirer l’heure',
+  'routines.addMoment': 'Ajouter un moment',
+  'routines.removeMoment': 'Retirer le moment',
   'routines.noTimes': 'Sans heure : une fois dans la journée.',
   'routines.always': 'Toujours planifier',
   'routines.alwaysHint': 'Apparaît à son heure dans votre calendrier à chaque fois, dans Planner uniquement.',

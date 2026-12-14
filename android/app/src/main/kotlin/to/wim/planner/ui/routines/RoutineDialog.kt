@@ -194,6 +194,22 @@ fun RoutineDialog(
 private fun panelMoment(r: Routine, moment: CalMoment?, logs: List<to.wim.planner.data.model.RoutineLog>, today: LocalDate): CalMoment? =
     moment ?: Routines.plannedAhead(r, logs, today, 1).firstOrNull()
 
+private var rowSeq = 0
+
+/** A new, empty row of the Planning card (Moment toevoegen), busy or free as the category says. Windows: emptyRow. */
+private fun emptyRow(free: Boolean) = to.wim.planner.data.model.RoutinePlanRow("new${++rowSeq}", null, PlanFields(null, null, null), free)
+
+/**
+ * The rows of a routine's Planning card: the moment it was opened from, then every moment planned
+ * from today, and an empty row when none is planned or the calendar button opened it ([another]).
+ * Windows: planRows.
+ */
+private fun planRows(r: Routine, moment: CalMoment?, logs: List<to.wim.planner.data.model.RoutineLog>, today: LocalDate, free: Boolean, another: Boolean): List<to.wim.planner.data.model.RoutinePlanRow> {
+    val moments = (listOfNotNull(moment) + Routines.plannedAhead(r, logs, today, 20)).distinctBy { it.id }
+    val rows = moments.map { m -> to.wim.planner.data.model.RoutinePlanRow(m.id, m, whenOf(m), m.log?.event?.free ?: free) }
+    return if (rows.isEmpty() || another) rows + emptyRow(free) else rows
+}
+
 /** The Planning fields of a moment (day, start and end as a task's). Windows: whenOf. */
 private fun whenOf(m: CalMoment?): PlanFields {
     if (m == null) return PlanFields(null, null, null)
@@ -235,16 +251,14 @@ private fun RoutinePanel(
     // What the screen shows when opened; the draft starts from it and Opslaan writes the difference.
     val startM = remember(stored.id, moment) { panelMoment(stored, moment, state.all, now.toLocalDate()) }
     val startState = remember(stored.id, moment) { stateOf(stored, startM, state.all, now) }
-    val startWhen = remember(stored.id, moment) { whenOf(startM) }
     val place = vm.routinePlace(stored)
-    val startFree = startM?.log?.event?.free ?: place.free
+    // The Planning card: the moment it was opened from and every one planned from today (Wim, 2026-12-14: several per routine).
+    val startRows = remember(stored.id, moment) { planRows(stored, moment, state.all, now.toLocalDate(), place.free, planFirst && moment == null) }
+    var rows by remember(stored.id, moment) { mutableStateOf(startRows) }
     var title by rememberSaveable(stored.id) { mutableStateOf(stored.name) }
     var st by rememberSaveable(stored.id, moment) { mutableStateOf(startState) }
-    var plan by remember(stored.id, moment) { mutableStateOf(startWhen) }
-    var free by rememberSaveable(stored.id, moment) { mutableStateOf(startFree) }
-    val whenChanged = plan != startWhen
-    val freeChanged = plan.day != null && plan.start != null && free != startFree && startM != null
-    val planDirty = whenChanged || freeChanged
+    val changes = Routines.planChanges(startRows, rows)
+    val planDirty = changes.isNotEmpty()
     val dirty = planDirty || st != startState || (title.isNotBlank() && title.trim() != stored.name)
     FullScreenDialog(
         title = "",
@@ -256,13 +270,14 @@ private fun RoutinePanel(
         onConfirm = {
             if (title.isNotBlank() && title.trim() != stored.name) vm.saveRoutine(stored.copy(name = title.trim()))
             if (st != startState) vm.setRoutineState(stored, startM, st)
-            if (planDirty) {
-                val d = plan.day
-                val minutes = if (plan.start != null && plan.end != null) (plan.end!! - plan.start!!).takeIf { it > 0 } else null
+            changes.forEach { c ->
+                val p = c.plan
+                val d = p?.day
+                val minutes = if (p?.start != null && p.end != null) (p.end - p.start).takeIf { it > 0 } else null
                 when {
-                    d == null -> startM?.let { vm.unplanRoutine(it) }
-                    startM != null -> vm.dropRoutine(stored, startM, d, plan.start?.let { toHhmm(it) }, minutes, free)
-                    else -> vm.planRoutine(stored, d, plan.start?.let { toHhmm(it) }, minutes, free)
+                    c.op == "unplan" || d == null -> c.m?.let { vm.unplanRoutine(it) }
+                    c.m != null -> vm.dropRoutine(stored, c.m, d, p.start?.let { toHhmm(it) }, minutes, c.free)
+                    else -> vm.planRoutine(stored, d, p.start?.let { toHhmm(it) }, minutes, c.free)
                 }
             }
             onDismiss()
@@ -313,34 +328,44 @@ private fun RoutinePanel(
             if (!stored.paused) {
                 SectionTitle(stringResource(R.string.task_planning))
                 TileGroup {
-                    FormRow(Icons.Outlined.EventAvailable) {
-                        WhenRow(
-                            stringResource(R.string.task_day),
-                            plan,
-                            empty = stringResource(R.string.not_planned),
-                            clearLabel = stringResource(R.string.action_delete),
-                            withStart = true,
-                            withEnd = true,
-                            noStart = stringResource(R.string.all_day),
-                            onPick = { plan = it },
-                            onClear = { plan = PlanFields(null, null, null) },
-                            modifier = Modifier.weight(1f),
-                            today = now.toLocalDate(),
-                            startOpen = planFirst,
-                        )
+                    rows.forEachIndexed { i, row ->
+                        FormRow(Icons.Outlined.EventAvailable) {
+                            WhenRow(
+                                stringResource(R.string.task_day),
+                                row.plan,
+                                empty = stringResource(R.string.not_planned),
+                                clearLabel = stringResource(R.string.action_delete),
+                                withStart = true,
+                                withEnd = true,
+                                noStart = stringResource(R.string.all_day),
+                                onPick = { p -> rows = rows.mapIndexed { j, x -> if (j == i) x.copy(plan = p) else x } },
+                                onClear = { rows = rows.mapIndexed { j, x -> if (j == i) x.copy(plan = PlanFields(null, null, null)) else x } },
+                                modifier = Modifier.weight(1f),
+                                today = now.toLocalDate(),
+                                startOpen = planFirst && i == rows.lastIndex && row.m == null,
+                            )
+                            if (rows.size > 1) {
+                                IconButton(onClick = { rows = rows.filterIndexed { j, _ -> j != i } }) {
+                                    Icon(Icons.Outlined.Delete, stringResource(R.string.routine_remove_moment))
+                                }
+                            }
+                        }
+                        if (row.plan.day != null && row.plan.start != null && place.cal != null) {
+                            ChoiceRow(
+                                title = stringResource(R.string.slot_show_as),
+                                value = stringResource(if (row.free) R.string.availability_free else R.string.availability_busy),
+                                options = listOf(false, true),
+                                optionLabel = { stringResource(if (it) R.string.availability_free else R.string.availability_busy) },
+                                onChoose = { f -> rows = rows.mapIndexed { j, x -> if (j == i) x.copy(free = f) else x } },
+                                selected = row.free,
+                            )
+                        }
                     }
-                    if (plan.day != null && place.cal == null) {
+                    if (rows.any { it.plan.day != null } && place.cal == null) {
                         Tile { Text(stringResource(R.string.routine_no_calendar), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
                     }
-                    if (plan.day != null && plan.start != null && place.cal != null) {
-                        ChoiceRow(
-                            title = stringResource(R.string.slot_show_as),
-                            value = stringResource(if (free) R.string.availability_free else R.string.availability_busy),
-                            options = listOf(false, true),
-                            optionLabel = { stringResource(if (it) R.string.availability_free else R.string.availability_busy) },
-                            onChoose = { free = it },
-                            selected = free,
-                        )
+                    if (rows.all { it.plan.day != null }) {
+                        AddRow(stringResource(R.string.routine_add_moment)) { rows = rows + emptyRow(place.free) }
                     }
                 }
             }

@@ -2703,3 +2703,15 @@ routine categories work; until then the rings are grey.
 - **Why:** Wim asked to sort routines himself and for one sorting UI for calendars, projects and
   routines.
 
+## 2026-12-14: Planned routines look like planned tasks; icons in the category colour; several moments per Planning card
+
+- **What:** a planned routine in the calendar (grid, all-day row, month, Planning list, widgets)
+  is drawn as a planned task, with its category's colour where a task has its project's and the
+  routine's icon where a task has the task icon. A routine's icon takes its category's colour
+  everywhere (phone, PC/web, widgets, watch; the watch gets the colour in `WatchRoutine.color`).
+  A routine's Planning card lists every moment planned from today, each editable and removable,
+  with Moment toevoegen; Opslaan applies the differences (`planChanges`, twins in both apps).
+  Reminders keep the app's notification colour, as task reminders do.
+- **Why:** Wim found the rounded routine pills out of place, wanted the category colour on the
+  icons, and could not plan an "X keer per …" routine more than once from its details.
+

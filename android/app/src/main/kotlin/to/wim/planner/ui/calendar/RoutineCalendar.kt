@@ -45,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -58,6 +59,9 @@ import androidx.compose.ui.unit.dp
 import to.wim.planner.ui.components.SectionTitle
 import to.wim.planner.R
 import to.wim.planner.data.model.CalMoment
+import to.wim.planner.data.model.RoutineCat
+import to.wim.planner.data.model.RoutineEvents
+import to.wim.planner.ui.components.hexColor
 import to.wim.planner.data.model.Routine
 import to.wim.planner.data.model.Routines
 import to.wim.planner.ui.drag.DragController
@@ -83,11 +87,28 @@ val LocalRoutineMoment = staticCompositionLocalOf<(CalMoment) -> Unit> { {} }
  * colour. Held, it drags to another time or day, or back to the Routines list. Windows:
  * components/RoutineCalendar.jsx RoutineBlock / RoutineChip.
  */
+/** The categories' settings ("" = Geen categorie), for the colour of a routine's icon and calendar items. */
+val LocalRoutineCats = staticCompositionLocalOf<Map<String, RoutineCat>> { emptyMap() }
+
+/** The colour of [r]'s category (Instellingen › Routines), or null when it has none. Windows: useRoutineColor. */
+@Composable
+fun routineCatColor(r: Routine): Color? = RoutineEvents.cat(LocalRoutineCats.current, r.category).color?.let { hexColor(it) }
+
+/** A routine's icon tint: its category's colour, else [fallback]. */
+@Composable
+fun routineTint(r: Routine, fallback: Color = MaterialTheme.colorScheme.onSurfaceVariant): Color = routineCatColor(r) ?: fallback
+
+/**
+ * A planned moment in the time grid, the all-day row and the month: drawn as a planned task's block
+ * (TaskBlock), its border in the category's colour (neutral without one) and the routine's icon in
+ * place of the task icon; one line with the time after the name.
+ */
 @Composable
 fun RoutineChip(m: CalMoment, drag: DragController, modifier: Modifier = Modifier, grab: ((Offset) -> Double)? = null, showTime: Boolean = false) {
     val open = LocalRoutineMoment.current
-    val shape = RoundedCornerShape(50)
+    val shape = RoundedCornerShape(BLOCK_RADIUS)
     val faded = m.state == "done" || m.state == "skipped"
+    val color = pastColor(routineCatColor(m.routine) ?: MaterialTheme.colorScheme.outline, faded)
     // Missed: the name in the error colour, as an overdue task (Wim, 2026-12-14: no "!").
     val text = when {
         m.state == "missed" -> MaterialTheme.colorScheme.error
@@ -96,14 +117,14 @@ fun RoutineChip(m: CalMoment, drag: DragController, modifier: Modifier = Modifie
     }
     val state = stringResource(stateName(m.state))
     Row(
-        modifier.clip(shape).background(MaterialTheme.colorScheme.surfaceContainerLowest).border(1.dp, MaterialTheme.colorScheme.outline, shape)
+        modifier.clip(shape).background(MaterialTheme.colorScheme.surfaceContainerLowest).border(1.5.dp, color, shape)
             .clickable(role = Role.Button) { open(m) }
             .dragSource(drag, grab) { DragItem.RoutineItem(m.routine, m) }
             .semantics { contentDescription = listOfNotNull(m.routine.name, m.time, state).joinToString(", ") }
-            .padding(horizontal = 6.dp),
+            .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(RoutineIcons.of(m.routine.icon), null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(12.dp))
+        Icon(RoutineIcons.of(m.routine.icon), null, tint = blockAccent(color), modifier = Modifier.size(12.dp))
         Spacer(Modifier.width(4.dp))
         Text(m.routine.name, style = MaterialTheme.typography.labelMedium, color = text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
         if (showTime && m.time != null) {
@@ -132,14 +153,16 @@ fun RoutineScheduleRow(m: CalMoment, drag: DragController?) {
     val open = LocalRoutineMoment.current
     val shape = RoundedCornerShape(BLOCK_RADIUS)
     val state = stringResource(stateName(m.state))
+    // As a planned task's item in the list (ScheduleItem): filled with the category's colour.
+    val color = pastColor(routineCatColor(m.routine) ?: MaterialTheme.colorScheme.outline, m.state == "done" || m.state == "skipped")
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(shape).border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(shape).background(blockFill(color))
             .clickable(role = Role.Button) { open(m) }
             .then(if (drag != null) Modifier.dragSource(drag) { DragItem.RoutineItem(m.routine, m) } else Modifier)
             .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(RoutineIcons.of(m.routine.icon), null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+        Icon(RoutineIcons.of(m.routine.icon), null, tint = blockAccent(color), modifier = Modifier.size(16.dp))
         Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f)) {
             Text(m.routine.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -269,7 +292,7 @@ private fun RoutineRow(r: Routine, drag: DragController, shape: Shape, onOpen: (
     ) {
         Icon(Icons.Rounded.DragIndicator, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.outline)
         Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
-            Icon(RoutineIcons.of(r.icon), null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Icon(RoutineIcons.of(r.icon), null, Modifier.size(20.dp), tint = routineTint(r))
         }
         Spacer(Modifier.width(6.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {

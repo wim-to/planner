@@ -204,6 +204,10 @@ class RoutinesTest {
         val list = WatchData.routines(rows, "vandaag") { d, t -> "$d van $t" }
         assertEquals(listOf("Pillen" to "✓ 08:00  20:00", "Water" to "3 van 8"), list.map { it.name to it.detail })
         assertEquals(listOf(false, true), list.map { it.count })
+        // The icon takes the category's colour (Wim, 2026-12-14); none without one.
+        val med = Routines.widgetRows(Routines.overview(listOf(pills.copy(category = "Medicatie"), water), logs, at(14, 9)))
+        val tinted = WatchData.routines(med, "vandaag", mapOf("Medicatie" to RoutineCat(color = "#e67c73"))) { d, t -> "$d van $t" }
+        assertEquals(listOf("#e67c73", null), tinted.map { it.color })
     }
 
     @Test fun `settings - the routines databases are read and written, a missing one stays missing`() {
@@ -507,5 +511,36 @@ class RoutinesTest {
         assertEquals(RoutineOrder(listOf("a", "b"), listOf("Huis", "Medicatie")), RoutineOrder.of(SettingsCodec.decode(SettingsCodec.encode(s))))
         assertFalse("routineOrder" in SettingsCodec.encode(PlannerSettings()))
         assertFalse("routineCatOrder" in SettingsCodec.encode(PlannerSettings()))
+    }
+
+    @Test fun `the Planning card holds several moments - removed or cleared ones leave, changed ones move, added ones are planned`() {
+        val d = { n: Int -> LocalDate.of(2026, 12, n) }
+        val m1 = CalMoment("rt:a", "2026-12-16", pills, "11:00", "planned", null)
+        val m2 = CalMoment("rt:b", "2026-12-18", pills, null, "planned", null)
+        val m3 = CalMoment("rt:c", "2026-12-19", pills, "09:00", "planned", null)
+        val start = listOf(
+            RoutinePlanRow("a", m1, PlanFields(d(16), 660, 750), false),
+            RoutinePlanRow("b", m2, PlanFields(d(18), null, null), false),
+            RoutinePlanRow("c", m3, PlanFields(d(19), 540, null), false),
+        )
+        // Nothing touched: nothing to do (free on a whole-day moment doesn't count).
+        assertEquals(emptyList<RoutinePlanChange>(), Routines.planChanges(start, start.mapIndexed { i, r -> if (i == 1) r.copy(free = true) else r }))
+        val ops = Routines.planChanges(start, listOf(
+            RoutinePlanRow("a", m1, PlanFields(d(17), 660, 750), false),
+            RoutinePlanRow("c", m3, PlanFields(null, null, null), false),
+            RoutinePlanRow("n1", null, PlanFields(d(20), 1080, 1140), true),
+            RoutinePlanRow("n2", null, PlanFields(null, null, null), false),
+        ))
+        assertEquals(
+            listOf(
+                RoutinePlanChange("move", m1, PlanFields(d(17), 660, 750), false),
+                RoutinePlanChange("unplan", m2),
+                RoutinePlanChange("unplan", m3),
+                RoutinePlanChange("plan", null, PlanFields(d(20), 1080, 1140), true),
+            ),
+            ops,
+        )
+        // Only busy/free changed on a timed moment: it moves to the same time with the new choice.
+        assertEquals(listOf(RoutinePlanChange("move", m1, start[0].plan, true)), Routines.planChanges(listOf(start[0]), listOf(start[0].copy(free = true))))
     }
 }

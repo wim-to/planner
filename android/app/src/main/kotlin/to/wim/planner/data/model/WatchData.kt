@@ -206,8 +206,11 @@ object WatchData {
     }
 
     /** The watch's Routines page from the widget's rows ([Routines.widgetRows]), each with [Routines.rowDetail]. */
-    fun routines(rows: List<WidgetRoutine>, today: String, progress: (Int, Int) -> String): List<WatchRoutine> = rows.map { row ->
-        WatchRoutine(row.routine.key, row.routine.name, row.routine.icon, Routines.rowDetail(row, today, progress), row.finished, row.count != null, late = Routines.rowLate(row))
+    fun routines(rows: List<WidgetRoutine>, today: String, cats: Map<String, RoutineCat> = emptyMap(), progress: (Int, Int) -> String): List<WatchRoutine> = rows.map { row ->
+        WatchRoutine(
+            row.routine.key, row.routine.name, row.routine.icon, Routines.rowDetail(row, today, progress), row.finished, row.count != null,
+            late = Routines.rowLate(row), color = RoutineEvents.cat(cats, row.routine.category).color,
+        )
     }
 
     /**

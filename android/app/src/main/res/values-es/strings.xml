@@ -879,6 +879,8 @@
     <string name="routine_time">Hora</string>
     <string name="routine_add_time">Añadir hora</string>
     <string name="routine_remove_time">Quitar hora</string>
+    <string name="routine_add_moment">Añadir momento</string>
+    <string name="routine_remove_moment">Quitar momento</string>
     <string name="routine_no_times">Sin hora: una vez durante el día.</string>
     <string name="routine_always">Planificar siempre</string>
     <string name="routine_always_hint">Aparece en tu calendario a su hora cada vez, solo en Planner.</string>

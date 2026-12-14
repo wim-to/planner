@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   PROPS, LOG_PROPS, categorySections, categoryRank, moveInGroups, orderGroups, routineRank, sortRoutines, withCategoryOrder, withRoutineOrder, planSections, plannedNow, filterRoutines, normalizeRoutinesFilter, routineCategories, routinesFilterOn, parseTimes, normalizeRoutine, routineFromPage, routineProps, logFromPage, logProps, missingProps,
   routinesDbProps, logDbProps, isDue, momentsOn, periodRange, momentStates, countProgress, dayEntry, dayState, streak,
-  rate, grid, overview, nextMoment, zoneOffset, calendarMoments, routineReminders, countBehind, countLeft, COUNT_REMIND_AT, plannedAhead,
+  rate, grid, overview, nextMoment, zoneOffset, calendarMoments, routineReminders, countBehind, countLeft, COUNT_REMIND_AT, planChanges, plannedAhead,
   normalizeSupply, stockDelta, usesPerDay, daysLeft, supplyLow, restocked, formatStock, supplyProps, supplyDbProps, hasSupplyColumns, SUPPLY_REMIND_AT,
 } from './routines.js';
 
@@ -399,4 +399,31 @@ test('plannedNow: planned in the current period (Niet ingepland beside the calen
   // Sporten (per week, Monday 14 to Sunday 20): a page Ingepland on Friday counts this week.
   assert.equal(plannedNow(sport, [plan('r3', 18, null)], now), true);
   assert.equal(plannedNow(sport, [plan('r3', 21, null)], now), false);
+});
+
+test('the Planning card holds several moments: removed or cleared ones leave, changed ones move, added ones are planned', () => {
+  const m1 = { id: 'rt:a', day: '2026-12-16', time: '11:00' };
+  const m2 = { id: 'rt:b', day: '2026-12-18', time: null };
+  const m3 = { id: 'rt:c', day: '2026-12-19', time: '09:00' };
+  const start = [
+    { m: m1, when: { day: '2026-12-16', start: '11:00', end: '12:30' }, free: false },
+    { m: m2, when: { day: '2026-12-18', start: '', end: '' }, free: false },
+    { m: m3, when: { day: '2026-12-19', start: '09:00', end: '' }, free: false },
+  ];
+  // Nothing touched: nothing to do (free on a whole-day moment doesn't count).
+  assert.deepEqual(planChanges(start, start.map((e, i) => (i === 1 ? { ...e, free: true } : e))), []);
+  const ops = planChanges(start, [
+    { m: m1, when: { day: '2026-12-17', start: '11:00', end: '12:30' }, free: false },
+    { m: m3, when: { day: '', start: '', end: '' }, free: false },
+    { m: null, when: { day: '2026-12-20', start: '18:00', end: '19:00' }, free: true },
+    { m: null, when: { day: '', start: '', end: '' }, free: false },
+  ]);
+  assert.deepEqual(ops, [
+    { op: 'move', m: m1, when: { day: '2026-12-17', start: '11:00', end: '12:30' }, free: false },
+    { op: 'unplan', m: m2 },
+    { op: 'unplan', m: m3 },
+    { op: 'plan', when: { day: '2026-12-20', start: '18:00', end: '19:00' }, free: true },
+  ]);
+  // Only busy/free changed on a timed moment: it moves to the same time with the new choice.
+  assert.deepEqual(planChanges([start[0]], [{ ...start[0], free: true }]), [{ op: 'move', m: m1, when: start[0].when, free: true }]);
 });
