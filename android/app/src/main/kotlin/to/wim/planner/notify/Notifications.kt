@@ -127,13 +127,23 @@ object Notifications {
                 }
             }
             .build()
-        if (!post(ctx, r.id.hashCode(), n)) return false
-        // The kind's own bundle (#175): without a summary Android stacks every kind together.
-        val label = when (group) {
-            NotifyGroups.Group.EVENTS -> R.string.channel_events
-            NotifyGroups.Group.BIRTHDAYS -> R.string.calendar_birthdays
-            NotifyGroups.Group.TASKS -> R.string.channel_tasks
-            NotifyGroups.Group.TIMER -> R.string.channel_timer_alert
+        return NotifyGroups.post({ postSummary(ctx, r.kind, onWatch) }) { post(ctx, r.id.hashCode(), n) }
+    }
+
+    /**
+     * The summary of [kind]'s own bundle (#175): without one Android stacks every kind together under
+     * the app icon. Posted before each notification of the bundle ([NotifyGroups.post]). [onlyIfMissing]:
+     * leaves a summary that is showing as it is (a quick action's answer, which stays on the phone).
+     */
+    fun postSummary(context: Context, kind: ReminderKind, onWatch: Boolean = false, onlyIfMissing: Boolean = false) {
+        val group = NotifyGroups.of(kind)
+        if (onlyIfMissing && isShowing(context, group.summaryId)) return
+        val ctx = context.inAppLanguage()
+        val (channel, icon, label) = when (group) {
+            NotifyGroups.Group.EVENTS -> Triple(CH_EVENTS, R.drawable.ic_notify_event, R.string.channel_events)
+            NotifyGroups.Group.BIRTHDAYS -> Triple(CH_EVENTS, R.drawable.ic_notify_event, R.string.calendar_birthdays)
+            NotifyGroups.Group.TASKS -> Triple(CH_TASKS, R.drawable.ic_notify_task, R.string.channel_tasks)
+            NotifyGroups.Group.TIMER -> Triple(CH_TIMER_ALERT, R.drawable.ic_notify_timer, R.string.channel_timer_alert)
         }
         val summary = NotificationCompat.Builder(ctx, channel)
             .setSmallIcon(icon)
@@ -147,7 +157,11 @@ object Notifications {
             .setLocalOnly(onWatch)
             .build()
         post(ctx, group.summaryId, summary)
-        return true
+    }
+
+    private fun isShowing(ctx: Context, id: Int): Boolean {
+        val nm = ctx.getSystemService(android.app.NotificationManager::class.java) ?: return false
+        return runCatching { nm.activeNotifications.any { it.id == id } }.getOrDefault(false)
     }
 
     private fun label(a: QuickAction): Int = when (a) {

@@ -1266,7 +1266,11 @@ running entries as stopped (Toggl stops them itself).
     when off (a missing key means on, so older apps and documents are unaffected).
   - Android keeps each kind in its own bundle (Wim, 2026-12-07, #175): events, birthdays, tasks
     (planning and deadline) and the long-running timer each have their own group and summary, so
-    the shade never stacks events and tasks together (`notify/NotifyGroups.kt`).
+    the shade never stacks events and tasks together (`notify/NotifyGroups.kt`). The summary is
+    posted before every notification of its bundle, also a quick action's question or answer:
+    once the last one of a kind was cleared Android removes the summary too, and a notification
+    that then arrives without one goes into Android's own "Planner" bundle with the app icon
+    instead of the kind's icon (Android 16 and later, Wim, 2026-12-14).
   - Tapping a notification opens the event/task panel. Notifications are scheduled from the
     cached data and rescheduled after every refresh (Android: a periodic background refresh,
     ~30 min, plus on boot; exact alarms where allowed, else inexact). Settings are in the synced

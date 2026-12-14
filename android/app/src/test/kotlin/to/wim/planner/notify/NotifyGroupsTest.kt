@@ -28,4 +28,18 @@ class NotifyGroupsTest {
         // A summary never takes the running timer's notification id.
         groups.forEach { assertNotEquals(Notifications.TIMER_ID, it.summaryId) }
     }
+
+    @Test
+    fun theSummaryComesBeforeTheNotification() {
+        // Android 16+ takes a child that arrives without its summary into its own bundle, with the app icon.
+        val order = mutableListOf<String>()
+        val shown = NotifyGroups.post({ order += "summary" }) { order += "child"; true }
+        assertEquals(listOf("summary", "child"), order)
+        assertEquals(true, shown)
+    }
+
+    @Test
+    fun saysWhenTheNotificationItselfFailed() {
+        assertEquals(false, NotifyGroups.post({}) { false })
+    }
 }

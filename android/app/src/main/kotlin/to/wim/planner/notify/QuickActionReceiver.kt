@@ -50,7 +50,8 @@ class QuickActionReceiver : BroadcastReceiver() {
                 return
             }
             ACTION_ASK_COMPLETE -> {
-                Notifications.post(app, id, ask(app, r, localOnly(app, id)))
+                val local = localOnly(app, id)
+                NotifyGroups.post({ Notifications.postSummary(app, r.kind, local, onlyIfMissing = true) }) { Notifications.post(app, id, ask(app, r, local)) }
                 return
             }
             ACTION_CANCEL -> {
@@ -122,7 +123,7 @@ class QuickActionReceiver : BroadcastReceiver() {
                     else -> null
                 }
                 val text = notice?.let { Format.notice(words.resources, it) } ?: words.getString(R.string.notice_task_completed)
-                Notifications.post(app, id, result(app, r, text, undo))
+                NotifyGroups.post({ Notifications.postSummary(app, r.kind, onWatch = true, onlyIfMissing = true) }) { Notifications.post(app, id, result(app, r, text, undo)) }
             }
             ACTION_START -> {
                 // A task's reminder starts a timer on the task; an event's the one its "Timer starten" fills in.
