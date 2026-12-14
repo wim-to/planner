@@ -45,6 +45,14 @@ object WidgetData {
     /** Logged time on a day, as minutes from midnight, for the strip beside the Dag timeline. */
     data class Worked(val projectId: String, val from: Int, val to: Int, val running: Boolean)
 
+    /**
+     * From this width (dp) Agenda en taken puts the agenda and the due tasks side by side, each
+     * column scrolling on its own (Wim, 2026-12-14); narrower, one list with the tasks under the days.
+     */
+    const val SIDE_BY_SIDE_MIN_WIDTH_DP = 260
+
+    fun sideBySide(widthDp: Float): Boolean = widthDp >= SIDE_BY_SIDE_MIN_WIDTH_DP
+
     /** The shortest a block is drawn (minutes), so a short meeting or a task without an end stays readable. */
     const val MIN_BLOCK_MINUTES = 20
 
