@@ -499,6 +499,10 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             is DragItem.TaskItem -> when (hit) {
                 is DropHit.Time -> vm.dropTask(item.task, hit.start, hit.hostKey, hit.index, hit.snapKey)
                 is DropHit.AllDay -> vm.planAllDay(item.task, hit.day)
+                is DropHit.Day -> {
+                    val at = if (vm.repo.planAccess(item.task) == to.wim.planner.data.model.GtaskTimes.Access.ALL) Planning.keepTimeOnDay(item.task, hit.day, zone) else null
+                    if (at != null) vm.dropTask(item.task, at, null, null) else vm.planAllDay(item.task, hit.day)
+                }
                 DropHit.Taken -> if (item.task.ps != null) vm.unplan(item.task)
                 DropHit.Routines, DropHit.Cancel, null -> {}
             }
@@ -508,6 +512,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                     vm.dropRoutine(item.routine, item.moment, at.toLocalDate(), "%02d:%02d".format(at.hour, at.minute))
                 }
                 is DropHit.AllDay -> vm.dropRoutine(item.routine, item.moment, hit.day, null)
+                is DropHit.Day -> vm.dropRoutine(item.routine, item.moment, hit.day, item.moment?.time)
                 DropHit.Routines -> item.moment?.let { vm.unplanRoutine(it) }
                 DropHit.Taken, DropHit.Cancel, null -> {}
             }
@@ -518,6 +523,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 val times = when (hit) {
                     is DropHit.Time -> hit.start to hit.start + (e.end - e.start)
                     is DropHit.AllDay -> if (e.allDay) EventMove.startOn(e, hit.day, zone) else EventMove.shiftDays(e, java.time.temporal.ChronoUnit.DAYS.between(Dates.dayOf(e.start, zone), hit.day), zone)
+                    is DropHit.Day -> if (e.allDay) EventMove.startOn(e, hit.day, zone) else EventMove.shiftDays(e, java.time.temporal.ChronoUnit.DAYS.between(Dates.dayOf(e.start, zone), hit.day), zone)
                     else -> null
                 }
                 if (times != null && times.first != e.start) {

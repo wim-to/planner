@@ -2732,6 +2732,19 @@ routine categories work; until then the rings are grey.
 - **Why:** Wim found the rounded routine pills out of place, wanted the category colour on the
   icons, and could not plan an "X keer per …" routine more than once from its details.
 
+## 2026-12-14: Dragging in Planning works as in Dag and Week
+
+- **What:** in the Planning list (phone, PC and website) tasks, routine moments and events you
+  may move are dragged as in Dag and Week: onto another day, onto a slot or meeting card (at the
+  row under the pointer; their own tasks drag out), back to Taken or Routines. The phone's
+  Planning took no drops at all before; the PC's planned every dropped task for the whole day and
+  its events and slot tasks didn't drag. Held near the top or bottom, the list scrolls on.
+- **Why a day keeps the time:** Planning has no hours to drop on. A task, routine or event planned
+  at a time keeps that time of day on the new day (a timed event already did); one without a time
+  gets the whole day, as in Maand. Rules: `keepTimeOnDay` (Windows `lib/planning.js`, Android
+  `Planning.keepTimeOnDay`), the new Android hit `DropHit.Day`.
+
+
 ## 2026-12-14: App-wide consistency audit
 
 - **What:** Wim asked for a full UX/UI audit of every tab on every platform. Fixed on phone, PC and

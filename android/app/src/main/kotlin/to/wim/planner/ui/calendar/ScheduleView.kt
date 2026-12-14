@@ -15,6 +15,19 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import to.wim.planner.data.model.ScheduleItemSize
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
+import to.wim.planner.data.model.EventMove
+import to.wim.planner.data.model.Slots
+import to.wim.planner.ui.drag.DragItem
+import to.wim.planner.ui.drag.DropHit
+import to.wim.planner.ui.drag.dragSource
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -71,6 +84,11 @@ import java.time.LocalDate
  * four earlier ones ([onStartReached], false when it can't yet) and the list keeps its place.
  * Each item is as high as its length asks ([ScheduleItemSize]). A day with nothing on it is left out (today always shows); a month heading starts
  * each new month. A tap on a date opens that day, a tap on an item opens it.
+ *
+ * Dragging works as in Dag and Week (Wim, 2026-12-14): a task, routine or event you may move goes
+ * to another day (one planned at a time keeps that time, [DropHit.Day]), back to Taken or Routines,
+ * and a task into a slot or meeting ([DropHit.Time] with its key). Held near the top or bottom
+ * edge, the list scrolls on. Windows: ScheduleList in components/Calendar.jsx.
  */
 @Composable
 fun ScheduleView(
@@ -83,7 +101,7 @@ fun ScheduleView(
     onStartReached: () -> Boolean,
     toToday: Int = 0,
     modifier: Modifier = Modifier,
-    /** Lets a routine moment be held and dragged back to the Routines list. */
+    /** Lets tasks, routines and events be held and dragged (null: nothing drags, nothing drops). */
     drag: DragController? = null,
 ) {
     val listState = rememberLazyListState()
@@ -125,7 +143,58 @@ fun ScheduleView(
             }
         }
     }
-    LazyColumn(modifier.nestedScroll(pull), state = listState, contentPadding = PaddingValues(top = 8.dp, bottom = 88.dp)) {
+    // Drop targets: where each day row and each slot or meeting (with its task rows) is on screen.
+    // A row scrolled out of the list is detached and takes nothing.
+    val zone = model.zone
+    val dayRows = remember { HashMap<LocalDate, LayoutCoordinates>() }
+    val hosts = remember { HashMap<String, Pair<CalEvent, LayoutCoordinates>>() }
+    val hostRows = remember { HashMap<String, MutableMap<Int, LayoutCoordinates>>() }
+    val area = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    if (drag != null) {
+        DisposableEffect(drag, model) {
+            drag.register("schedule") { p ->
+                val c = area[0]?.takeIf { it.isAttached } ?: return@register null
+                if (!c.boundsInWindow().contains(p)) return@register null
+                val task = (drag.item as? DragItem.TaskItem)?.task
+                if (task != null) {
+                    hosts.entries.firstOrNull { (key, h) ->
+                        val (e, hc) = h
+                        hc.isAttached && hc.boundsInWindow().contains(p) && model.takesTasks(e) && fits(model, e, task, key)
+                    }?.let { (key, h) ->
+                        // The row it goes before: as many task rows as lie above the finger.
+                        val rows = hostRows[key].orEmpty().entries.sortedBy { it.key }.map { it.value }.filter { it.isAttached }
+                        val index = rows.count { r -> r.boundsInWindow().center.y < p.y }
+                        return@register DropHit.Time(h.first.start, key, index)
+                    }
+                }
+                val day = dayRows.entries.firstOrNull { (_, rc) -> rc.isAttached && rc.boundsInWindow().contains(p) }?.key ?: return@register null
+                // An all-day event lands on the day it would start on, as far from the finger as where it was picked up.
+                DropHit.Day(if ((drag.item as? DragItem.EventItem)?.event?.allDay == true) EventMove.startDay(day, drag.grabMinutes) else day)
+            }
+            onDispose { drag.unregister("schedule") }
+        }
+        // Held near the top or bottom edge of the list, it scrolls on, so a later or earlier day can be reached.
+        val edge = with(LocalDensity.current) { 56.dp.toPx() }
+        val step = with(LocalDensity.current) { 12.dp.toPx() }
+        LaunchedEffect(drag.dragging) {
+            while (drag.dragging) {
+                withFrameNanos { }
+                val c = area[0]?.takeIf { it.isAttached } ?: continue
+                val b = c.boundsInWindow()
+                val y = drag.position.y
+                if (drag.position.x in b.left..b.right && drag.hit != DropHit.Taken && drag.hit != DropHit.Routines && drag.hit != DropHit.Cancel) {
+                    when {
+                        y in b.top..(b.top + edge) -> listState.scrollBy(-step)
+                        y in (b.bottom - edge)..b.bottom -> listState.scrollBy(step)
+                    }
+                }
+            }
+        }
+    }
+    val hitDay = (drag?.hit as? DropHit.Day)?.day
+    val hitHost = (drag?.hit as? DropHit.Time)?.hostKey
+    val reg = Registry(dayRows, hosts, hostRows, hitDay, hitHost)
+    LazyColumn(modifier.nestedScroll(pull).onGloballyPositioned { area[0] = it }, state = listState, contentPadding = PaddingValues(top = 8.dp, bottom = 88.dp)) {
         list.forEachIndexed { i, (d, items) ->
             // A month heading starts each new month, inside the day's row so every row keeps its day as key.
             val month = i == 0 || d.month != list[i - 1].first.month
@@ -139,7 +208,7 @@ fun ScheduleView(
                             modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = if (i == 0) 4.dp else 16.dp, bottom = 8.dp),
                         )
                     }
-                    ScheduleDay(d, d == today, d < today, items, model, onOpenDay, onOpenEvent, onOpenTask, drag)
+                    ScheduleDay(d, d == today, d < today, items, model, onOpenDay, onOpenEvent, onOpenTask, drag, reg)
                 }
             }
         }
@@ -157,8 +226,17 @@ private fun ScheduleDay(
     onOpenEvent: (CalEvent) -> Unit,
     onOpenTask: (Task) -> Unit,
     drag: DragController?,
+    reg: Registry,
 ) {
-    Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 16.dp, bottom = 12.dp), verticalAlignment = Alignment.Top) {
+    // The day under a dragged item is tinted, as a day in the month is.
+    val hovered = reg.hitDay == day
+    Row(
+        Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp, bottom = 8.dp).clip(RoundedCornerShape(12.dp))
+            .background(if (hovered) MaterialTheme.colorScheme.primary.copy(alpha = 0.10f) else Color.Transparent)
+            .onGloballyPositioned { reg.dayRows[day] = it }
+            .padding(start = 4.dp, end = 4.dp, top = 2.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
         // The date: weekday over the day number, today in a filled circle.
         Column(
             Modifier.width(56.dp).clip(RoundedCornerShape(12.dp)).clickable { onOpenDay(day) }
@@ -196,16 +274,32 @@ private fun ScheduleDay(
             val timed = moments.filter { it.time != null }.toMutableList()
             rest.forEach { a ->
                 if (!a.allDay) while (timed.isNotEmpty() && (model.momentStart(timed[0]) ?: 0L) < a.start) RoutineScheduleRow(timed.removeAt(0), drag)
-                ScheduleItem(a, model, onOpenEvent, onOpenTask)
+                ScheduleItem(a, day, model, onOpenEvent, onOpenTask, drag, reg)
             }
             timed.forEach { RoutineScheduleRow(it, drag) }
         }
     }
 }
 
+/** Where the Planning list's drop targets are, and what a drag is over now. */
+class Registry(
+    val dayRows: MutableMap<LocalDate, LayoutCoordinates>,
+    val hosts: MutableMap<String, Pair<CalEvent, LayoutCoordinates>>,
+    val hostRows: MutableMap<String, MutableMap<Int, LayoutCoordinates>>,
+    val hitDay: LocalDate?,
+    val hitHost: String?,
+)
+
+/** A slot only takes tasks of its own project (or any, without one), as in the day grid; a meeting takes any. */
+private fun fits(model: CalendarModel, e: CalEvent, task: Task, key: String): Boolean {
+    if (!model.isSlot(e)) return true
+    val project = Slots.parse(e.description, e.title, model.settings).projectId
+    return project == null || project == task.projectId || model.state.membership.hostOf[task.id] == key
+}
+
 /** One item as a card in its colour, like a block in the day view: title, time and the slot's or meeting's tasks. */
 @Composable
-private fun ScheduleItem(a: AgendaItem, model: CalendarModel, onOpenEvent: (CalEvent) -> Unit, onOpenTask: (Task) -> Unit) {
+private fun ScheduleItem(a: AgendaItem, day: LocalDate, model: CalendarModel, onOpenEvent: (CalEvent) -> Unit, onOpenTask: (Task) -> Unit, drag: DragController?, reg: Registry) {
     // An open task keeps its colour after its time, until it is ticked off (Wim, 2026-12-08).
     val past = Agenda.past(a, model.now, model.zone)
     val color = pastColor(hexColor(a.color), past)
@@ -216,9 +310,32 @@ private fun ScheduleItem(a: AgendaItem, model: CalendarModel, onOpenEvent: (CalE
         a.event?.guests?.isNotEmpty() == true -> Icons.Outlined.Groups
         else -> Icons.Outlined.Event
     }
+    val e = a.event
+    // The same rules as a block in the day grid: what may move, and which events take tasks.
+    val movable = drag != null && when {
+        a.task != null -> true
+        e != null -> EventMove.canDrag(e, model.data.calendars.firstOrNull { it.id == e.calendarId }?.writable == true)
+        else -> false
+    }
+    val takes = drag != null && e != null && model.takesTasks(e)
+    val primary = MaterialTheme.colorScheme.primary
+    // While a task is dragged, every slot or meeting that takes it is marked; the one under the finger stands out.
+    val outline = when {
+        takes && reg.hitHost == e!!.key -> Modifier.border(2.dp, primary, shape)
+        takes && drag!!.item is DragItem.TaskItem -> Modifier.border(1.5.dp, primary.copy(alpha = 0.7f), shape)
+        else -> Modifier
+    }
     Column(
         Modifier.fillMaxWidth().heightIn(min = maxOf(48, ScheduleItemSize.height(if (a.allDay) null else (a.end - a.start) / Dates.MINUTE)).dp).clip(shape).background(blockFill(color, if (a.slot) 0.45f else 1f))
+            .then(outline)
+            .then(if (takes) Modifier.onGloballyPositioned { reg.hosts[e!!.key] = e to it } else Modifier)
             .clickable { a.event?.let(onOpenEvent) ?: a.task?.let(onOpenTask) }
+            .then(
+                if (!movable) Modifier
+                else if (a.task != null) Modifier.dragSource(drag!!) { DragItem.TaskItem(a.task, null) }
+                // An all-day event of several days keeps how far into it it was picked up (the day of this row).
+                else Modifier.dragSource(drag!!, { _ -> if (e!!.allDay) EventMove.grabMinutes(e, day, 0f, 1f, 1, model.zone) else 0.0 }) { DragItem.EventItem(e!!) },
+            )
             .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.Center,
     ) {
@@ -254,10 +371,13 @@ private fun ScheduleItem(a: AgendaItem, model: CalendarModel, onOpenEvent: (CalE
                 modifier = Modifier.padding(start = 24.dp),
             )
         }
-        a.tasks.forEach { t ->
-            // A whole row of 48dp opens the task, not only its small text.
+        a.tasks.forEachIndexed { i, t ->
+            // A whole row of 48dp opens the task, not only its small text. In a slot or meeting that
+            // takes tasks it drags out, to another place in it or onto another one, as in the day grid.
+            val rowDrag = if (takes) Modifier.onGloballyPositioned { reg.hostRows.getOrPut(e!!.key) { HashMap() }[i] = it }
+                .dragSource(drag!!) { DragItem.TaskItem(t, e!!.key) } else Modifier
             Box(
-                Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) { onOpenTask(t) }.padding(start = 24.dp),
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) { onOpenTask(t) }.then(rowDrag).padding(start = 24.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
                 Text("· " + t.title, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)

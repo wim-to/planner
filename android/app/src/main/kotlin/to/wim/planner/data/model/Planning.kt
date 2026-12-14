@@ -62,6 +62,17 @@ object Planning {
     fun planOf(task: Task, zone: ZoneId): Plan? = planOf(task.ps, task.pe, zone)
 
     /**
+     * Where a task dropped on a whole day in Planning starts (Wim, 2026-12-14): Planning has no hours,
+     * so a task planned at a time keeps that time of day on [day]; null when it has no time (not
+     * planned, or for whole days), and it gets the whole day. Windows: keepTimeOnDay in lib/planning.js.
+     */
+    fun keepTimeOnDay(task: Task, day: LocalDate, zone: ZoneId): Long? {
+        val plan = planOf(task, zone)?.takeIf { !it.allDay } ?: return null
+        val at = java.time.Instant.ofEpochMilli(plan.start).atZone(zone)
+        return day.atTime(at.toLocalTime()).atZone(zone).toInstant().toEpochMilli()
+    }
+
+    /**
      * Niet ingepland on Taken (Wim, 2026-12-06): no planning, or one that ended before [today] (it has
      * to be planned again). The same rule as [inTaken] and Windows' lib/taskRange.js stillToPlan.
      */
