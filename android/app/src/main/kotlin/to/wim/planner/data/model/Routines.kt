@@ -917,14 +917,18 @@ object Routines {
     }
 
     /**
-     * A widget or watch row's second line: today's moments as "✓ 08:00  20:00" (✕ skipped, !
-     * missed; [today] for a moment without a time), a counted one as [progress] ("1 van 3").
+     * A widget or watch row's second line: today's moments as "✓ 08:00  20:00" (✕ skipped; [today]
+     * for a moment without a time), a counted one as [progress] ("1 van 3"). A missed moment has no
+     * mark: the line is drawn in the error colour ([rowLate]), as an overdue task's date (Wim, 2026-12-14).
      */
     fun rowDetail(row: WidgetRoutine, today: String, progress: (Int, Int) -> String): String =
         row.count?.let { progress(it.done, it.target) } ?: row.states.joinToString("  ") { m ->
-            val mark = when (m.state) { "done" -> "✓ "; "skipped" -> "✕ "; "missed" -> "! "; else -> "" }
+            val mark = when (m.state) { "done" -> "✓ "; "skipped" -> "✕ "; else -> "" }
             mark + (m.time ?: today)
         }
+
+    /** Whether a widget or watch row has a missed moment today: its second line is in the error colour. */
+    fun rowLate(row: WidgetRoutine): Boolean = row.count == null && !row.finished && row.states.any { it.state == "missed" }
 
     fun nextMoment(states: List<MomentState>): MomentState? =
         states.firstOrNull { it.state == "open" || it.state == "planned" } ?: states.firstOrNull { it.state == "missed" }

@@ -3989,6 +3989,7 @@ fieldset > legend.section-title {
 }
 .routine-grid .cell.is-missed {
     background: color-mix(in srgb, var(--danger) 35%, transparent);
+    border-color: var(--danger);
 }
 .routine-grid .cell.is-none,
 .routine-grid .cell.is-future {
@@ -4010,10 +4011,6 @@ fieldset > legend.section-title {
 .routine-grid .cell.is-partial::after {
     content: '½';
     color: var(--text);
-}
-.routine-grid .cell.is-missed::after {
-    content: '!';
-    color: var(--danger);
 }
 .routine-grid .cell.is-skipped {
     background: var(--surface-2);
@@ -4110,8 +4107,13 @@ fieldset > legend.section-title {
     border-radius: 999px;
     padding: 1px 8px;
 }
-.routine-block.missed {
+.routine-block.missed,
+.routine-chip.missed {
     border-color: var(--late-text);
+}
+.routine-block.missed .ellipsis,
+.routine-chip.missed .ellipsis {
+    color: var(--late-text);
 }
 .rt-icon {
     display: inline-flex;
@@ -4125,9 +4127,6 @@ fieldset > legend.section-title {
 }
 .rt-mark.is-done {
     color: var(--ok);
-}
-.rt-mark.is-missed {
-    color: var(--late-text);
 }
 .rt-mark.is-skipped {
     color: var(--text-2);

@@ -30,7 +30,6 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.PriorityHigh
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
@@ -445,16 +444,15 @@ internal fun GridCell(state: String, label: String) {
         "skipped" -> outline
         else -> androidx.compose.ui.graphics.Color.Transparent
     }
-    // A symbol too, so the grid never relies on colour alone (Windows: .routine-grid .cell::after).
+    // A symbol for done and skipped (Windows: .routine-grid .cell::after); missed has the error colour and border, no "!" (Wim, 2026-12-14).
     val mark = when (state) {
         "done" -> Icons.Rounded.Check to MaterialTheme.colorScheme.onPrimary
-        "missed" -> Icons.Rounded.PriorityHigh to MaterialTheme.colorScheme.error
         "skipped" -> Icons.Rounded.Close to MaterialTheme.colorScheme.onSurfaceVariant
         else -> null
     }
     Box(
         Modifier.size(20.dp).clip(MaterialTheme.shapes.extraSmall).background(if (state == "skipped") MaterialTheme.colorScheme.surfaceContainerHighest else fill)
-            .border(1.dp, if (state == "done") ok else outline, MaterialTheme.shapes.extraSmall)
+            .border(1.dp, when (state) { "done" -> ok; "missed" -> MaterialTheme.colorScheme.error; else -> outline }, MaterialTheme.shapes.extraSmall)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {

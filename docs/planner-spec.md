@@ -789,8 +789,10 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   in state Ingepland (from before 2026-12-14), a Google Calendar event of a routine, and every
   moment of an "Altijd inplannen" routine. They are neutral (no project or calendar colour): with a time a one-row pill with the
   routine's icon and name, without one in the all-day row (and as a chip in the month and the
-  Planning list); a symbol beside the name says done (check), skipped (cross) or missed (!), so
-  the state never rests on colour alone; done and skipped ones fade. A planned page on a past day
+  Planning list); a symbol beside the name says done (check) or skipped (cross);
+  a missed one has its name in the overdue colour, as an overdue task's date, without a symbol
+  (Wim, 2026-12-14: no "!", also not in the widget, on the watch or in the 4-week grid, where a
+  missed day has the error fill and border); done and skipped ones fade. A planned page on a past day
   is missed. Planning: the panel next to the calendar (PC/web; the bottom sheet on the phone) has
   a segmented button **Taken | Routines** once Routines is set up (Wim, 2026-12-14: no tabs). A
   tap on either side opens the folded bottom sheet (phone) or dock (narrow website). The

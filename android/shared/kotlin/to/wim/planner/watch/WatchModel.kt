@@ -64,6 +64,8 @@ data class WatchRoutine(
     val detail: String = "",
     val finished: Boolean = false,
     val count: Boolean = false,
+    /** A moment of today was missed: [detail] in the error colour, as an overdue task's date. */
+    val late: Boolean = false,
 )
 
 /** A calendar or a project in the watch's Filter. */

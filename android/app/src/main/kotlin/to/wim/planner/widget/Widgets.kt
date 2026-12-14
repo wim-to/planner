@@ -1558,7 +1558,7 @@ private fun RoutineWidgetRow(row: WidgetRoutine, open: androidx.glance.action.Ac
         Column(GlanceModifier.defaultWeight()) {
             Text(r.name, style = TextStyle(color = if (row.finished) GlanceTheme.colors.onSurfaceVariant else GlanceTheme.colors.onSurface, fontSize = 14.sp), maxLines = 1)
             val sub = Routines.rowDetail(row, ctx.getString(R.string.routine_today)) { done, target -> ctx.getString(R.string.routine_progress, done, target) }
-            if (sub.isNotEmpty()) Text(sub, style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 12.sp), maxLines = 1)
+            if (sub.isNotEmpty()) Text(sub, style = TextStyle(color = if (Routines.rowLate(row)) GlanceTheme.colors.error else GlanceTheme.colors.onSurfaceVariant, fontSize = 12.sp), maxLines = 1)
         }
         if (row.finished) {
             Box(GlanceModifier.size(MIN_TAP), contentAlignment = Alignment.Center) {

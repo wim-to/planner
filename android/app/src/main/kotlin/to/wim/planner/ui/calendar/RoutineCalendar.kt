@@ -31,7 +31,6 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DragIndicator
-import androidx.compose.material.icons.rounded.PriorityHigh
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -89,7 +88,12 @@ fun RoutineChip(m: CalMoment, drag: DragController, modifier: Modifier = Modifie
     val open = LocalRoutineMoment.current
     val shape = RoundedCornerShape(50)
     val faded = m.state == "done" || m.state == "skipped"
-    val text = if (faded) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
+    // Missed: the name in the error colour, as an overdue task (Wim, 2026-12-14: no "!").
+    val text = when {
+        m.state == "missed" -> MaterialTheme.colorScheme.error
+        faded -> MaterialTheme.colorScheme.onSurfaceVariant
+        else -> MaterialTheme.colorScheme.onSurface
+    }
     val state = stringResource(stateName(m.state))
     Row(
         modifier.clip(shape).background(MaterialTheme.colorScheme.surfaceContainerLowest).border(1.dp, MaterialTheme.colorScheme.outline, shape)
@@ -110,13 +114,12 @@ fun RoutineChip(m: CalMoment, drag: DragController, modifier: Modifier = Modifie
     }
 }
 
-/** Done: a check; skipped: a cross; missed: "!" in the error colour; planned and open: nothing. */
+/** Done: a check; skipped: a cross; missed, planned and open: nothing (missed is in the error colour, as an overdue task). */
 @Composable
 private fun StateMark(state: String) {
     val (icon, tint) = when (state) {
         "done" -> Icons.Rounded.Check to MaterialTheme.colorScheme.primary
         "skipped" -> Icons.Rounded.Close to MaterialTheme.colorScheme.onSurfaceVariant
-        "missed" -> Icons.Rounded.PriorityHigh to MaterialTheme.colorScheme.error
         else -> return
     }
     Spacer(Modifier.width(2.dp))
