@@ -3890,6 +3890,33 @@ fieldset > legend.section-title {
     background: transparent;
     border-style: dashed;
 }
+/* A symbol in each meaningful cell, so the grid never relies on colour alone. */
+.routine-grid .cell {
+    display: grid;
+    place-items: center;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1;
+}
+.routine-grid .cell.is-done::after {
+    content: '✓';
+    color: var(--surface);
+}
+.routine-grid .cell.is-partial::after {
+    content: '½';
+    color: var(--text);
+}
+.routine-grid .cell.is-missed::after {
+    content: '!';
+    color: var(--danger);
+}
+.routine-grid .cell.is-skipped {
+    background: var(--surface-2);
+}
+.routine-grid .cell.is-skipped::after {
+    content: '✕';
+    color: var(--text-2);
+}
 .routine-history {
     list-style: none;
     margin: 0;
