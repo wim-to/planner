@@ -31,7 +31,7 @@ import {
 import { isZoomed } from "./lib/gridZoom.js";
 import { useStore } from "./store/useStore.js";
 import { RoutineActions, RoutinesBoard } from "./components/Routines.jsx";
-import { parseYMD, periodTitle, shiftAnchor, viewRange } from "./lib/dates.js";
+import { parseYMD, periodTitle, shiftAnchor, todayInView, viewRange } from "./lib/dates.js";
 import { SHORTCUTS, shortcutFor } from "./lib/commands.js";
 import { ONBOARDING_KEY, currentStep } from "./lib/onboarding.js";
 import { intlLocale, resolveLang } from "./i18n.js";
@@ -406,25 +406,9 @@ function CalendarNav() {
     );
     const monthOpen = useStore((s) => s.monthOpen);
     const toggleMonth = useStore((s) => s.toggleMonth);
+    const shown = useTodayShown();
     return (
         <>
-            {phone ? (
-                // On a phone the top bar has room for two rows only: Vandaag is an icon there, as in Google Calendar.
-                <IconButton
-                    label={t("view.today")}
-                    onClick={() => setAnchor(new Date())}
-                >
-                    <CalendarToday20Regular />
-                </IconButton>
-            ) : (
-                <button
-                    type="button"
-                    className="btn"
-                    onClick={() => setAnchor(new Date())}
-                >
-                    {t("view.today")}
-                </button>
-            )}
             <IconButton
                 label={t("view.prev")}
                 onClick={() => setAnchor(shiftAnchor(view, a, -1))}
@@ -458,7 +442,53 @@ function CalendarNav() {
                     </button>
                 )}
             </h1>
+            {/* Vandaag only while today is out of view (Wim, 2026-12-15), after the period so the arrows and
+                the title never move. On a phone it floats at the bottom instead (TodayFab). */}
+            {!phone && !shown && (
+                <button
+                    type="button"
+                    className="btn today-btn"
+                    onClick={() => setAnchor(new Date())}
+                >
+                    <CalendarToday20Regular />
+                    {t("view.today")}
+                </button>
+            )}
         </>
+    );
+}
+
+/** Whether today is in view: the shown days or month, or Planning's own report of today's row on screen. */
+function useTodayShown() {
+    const view = useStore(
+        (s) => s.device.view || defaultView(s.settings.view, window.innerWidth),
+    );
+    const anchor = useStore((s) => s.device.anchor);
+    const weekStart = useStore((s) => s.settings.weekStart);
+    const now = useStore((s) => s.now);
+    const scheduleToday = useStore((s) => s.scheduleToday);
+    if (view === "schedule") return scheduleToday;
+    return todayInView(view, parseYMD(anchor), weekStart, new Date(now));
+}
+
+/**
+ * Vandaag on a phone-width window (Wim, 2026-12-15, as the phone app's small button beside "+"):
+ * floating at the bottom right of the calendar, only while today is out of view.
+ */
+function TodayFab() {
+    const t = useT();
+    const shown = useTodayShown();
+    const { setAnchor } = useStore.getState();
+    if (shown) return null;
+    return (
+        <button
+            type="button"
+            className="btn today-fab"
+            onClick={() => setAnchor(new Date())}
+        >
+            <CalendarToday20Regular />
+            {t("view.today")}
+        </button>
     );
 }
 
@@ -859,6 +889,7 @@ function Main() {
                 <CalendarHead />
                 {phone && <ViewRow />}
                 <Calendar />
+                {phone && <TodayFab />}
             </main>
             {wide ? <Sidebar /> : <Dock />}
         </div>

@@ -103,6 +103,8 @@ fun ScheduleView(
     modifier: Modifier = Modifier,
     /** Lets tasks, routines and events be held and dragged (null: nothing drags, nothing drops). */
     drag: DragController? = null,
+    /** Whether today's row is on screen, so Vandaag shows only while it is not. */
+    onTodayShown: (Boolean) -> Unit = {},
 ) {
     val listState = rememberLazyListState()
     // Near the end of the list, the next weeks are added (and loaded): it scrolls on without end.
@@ -121,6 +123,11 @@ fun ScheduleView(
             todayDone = toToday
         }
     }
+    // Today's row on screen or not (a list without today counts as not).
+    val todayRow = list.indexOfFirst { it.first == today }
+    val todayShown by remember(todayRow) { derivedStateOf { todayRow >= 0 && listState.layoutInfo.visibleItemsInfo.any { it.index == todayRow } } }
+    val reportToday by rememberUpdatedState(onTodayShown)
+    LaunchedEffect(todayShown) { reportToday(todayShown) }
     // Earlier weeks come in above; every row is keyed by its day, so the day at the top stays in
     // place. Asked at most once a second (a pull reports many scroll steps).
     var askedAt by remember { mutableLongStateOf(0L) }

@@ -625,7 +625,29 @@ textarea.input {
     flex: 0 1 auto;
     min-width: 0;
 }
+/* Vandaag: after the period on a wide window; floating at the bottom right on a phone-width one,
+   as the phone app's small button (40px, secondary container colour). */
+.today-btn {
+    flex: none;
+}
+.today-fab {
+    position: absolute;
+    right: 16px;
+    bottom: 16px;
+    z-index: 5;
+    min-height: 40px;
+    padding: 0 16px 0 12px;
+    gap: 8px;
+    border: none;
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--accent) 16%, var(--surface));
+    box-shadow: var(--shadow);
+}
+.today-fab:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--accent) 24%, var(--surface));
+}
 .cal-wrap {
+    position: relative;
     display: flex;
     flex-direction: column;
     min-width: 0;

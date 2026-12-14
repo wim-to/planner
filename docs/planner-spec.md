@@ -533,6 +533,9 @@ running entries as stopped (Toggl stops them itself).
   whichever was chosen last (device-only, Android `day_view`, Windows/web `dayView`); a date in
   Planning opens Dag. Back (Android) or the mouse's back button or Alt+Left (Windows/web) returns to
   the view and day it came from; choosing a view in the menu ends that.
+- **Vandaag only when today is out of view** (Wim, 2026-12-15, phone, PC and website): Dag on another
+  day, 3 dagen and Week without today, Maand on another month, Planning with today's row scrolled off
+  screen. Only the day counts: Week scrolled to the evening of this week keeps it hidden.
 - **Vandaag in Planning** (Wim, 2026-12-05): the list starts at today again and scrolls back to it,
   also when it already started at today and was only scrolled away.
 
