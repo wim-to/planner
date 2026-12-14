@@ -42,7 +42,7 @@ import { CONTACTS_TTL_MS, createContacts, mergeGuestLists } from '../lib/contact
 import { calendarAcct, eventCopyBody, mergeAccountCalendars, transferMode, withBusyTitles } from '../lib/calendars.js';
 import { deleteQuestion, endSeriesBefore, followingSeriesBody, hasCount, scopeQuestion, shiftSeriesTimes, splitRecurrence } from '../lib/recurring.js';
 import { formatStock, normalizeRoutinesFilter, routineReminders } from '../lib/routines.js';
-import { buildSchedule, calNotifyOn, combineSchedule, createNotifier, daysUntil, rememberTarget, normalizeNotify, projectNotifyOn, routineNotifyOn } from '../lib/notify.js';
+import { buildSchedule, calNotifyOn, combineSchedule, createNotifier, daysUntil, notificationParts, rememberTarget, replacedNotifications, normalizeNotify, projectNotifyOn, routineNotifyOn } from '../lib/notify.js';
 import { createTimerPush } from '../lib/timerPush.js';
 import { launchPanel, waitsForData } from '../lib/launchAction.js';
 import { createToggl, isTogglLimit, mapTogglEntries, replaceTogglEntry, shouldLoad, startBillable, startProjectId, togglEntryBody, togglStartBody, TOGGL_PROJECTS_MS } from '../lib/toggl.js';
@@ -65,6 +65,8 @@ const leaveGuard = createLeaveGuard();
 let notifier = null;
 let timerPush = null;
 const notifyTargets = new Map();
+// The reminder ids of each shown notification, so a "Blijven herinneren" repeat can replace it.
+const notifyParts = new Map();
 // The slices of the state kept in the offline copy (saved a second after they change).
 const CACHED = ['calendars', 'tasks', 'cu', 'events', 'entries', 'recent', 'togglEntries', 'schemas', 'timeStatusType'];
 // Toggl Track: per Toggl account the last load {key, at}, and each workspace's projects {at, list}
@@ -1348,11 +1350,16 @@ export const useStore = create((set, get) => {
         notifier = createNotifier({
           show: (item) => {
             rememberTarget(notifyTargets, item.id, item.target);
+            // "Blijven herinneren": the earlier notification of the same routine moment goes.
+            const parts = notificationParts(item);
+            const replaces = replacedNotifications(notifyParts, item.id, parts);
+            replaces.forEach((id) => notifyParts.delete(id));
+            rememberTarget(notifyParts, item.id, parts);
             // Several tasks of a project or routines of a category at the same moment: one notification.
             if (item.parts) {
               const n = item.parts.length;
               const title = item.kind === 'tasks' ? t('notifyMsg.groupTasks', { n, name: item.title }) : item.title ? t('notifyMsg.groupRoutines', { n, name: item.title }) : t('notifyMsg.groupRoutinesPlain', { n });
-              platform.notify({ id: item.id, title, body: item.parts.map((p) => p.title || t('event.untitled')).join(', ') });
+              platform.notify({ id: item.id, title, body: item.parts.map((p) => p.title || t('event.untitled')).join(', '), replaces });
               return;
             }
             const when = new Date(item.when || item.at);
@@ -1360,7 +1367,7 @@ export const useStore = create((set, get) => {
             const date = when.toLocaleDateString(intlLocale(get().settings.lang), { weekday: 'short', day: 'numeric', month: 'short' });
             const body = item.kind === 'longRunning' ? t('notifyMsg.longRunning', { n: item.hours }) : item.kind === 'birthday' ? birthdayText(when) : t(`notifyMsg.${item.kind}`, { time, date, n: item.left });
             rememberTarget(notifyTargets, item.id, item.target);
-            platform.notify({ id: item.id, title: item.title || t('event.untitled'), body });
+            platform.notify({ id: item.id, title: item.title || t('event.untitled'), body, replaces });
           },
         });
         platform.onNotificationClick((id) => {

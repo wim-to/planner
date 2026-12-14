@@ -15,12 +15,15 @@ import to.wim.planner.data.model.Reminder
 import to.wim.planner.data.model.ReminderKind
 import to.wim.planner.data.model.TimeEntry
 import to.wim.planner.ui.Format
+import to.wim.planner.watch.ReminderRules
 import to.wim.planner.watch.WatchCodec
 
 /** Channels and the notifications Planner shows (spec section 6, "Meldingen"). */
 object Notifications {
     const val CH_EVENTS = "events"
     const val CH_TASKS = "tasks"
+    /** Routines' own channel and icon (Wim, 2026-12-14); they stay in the tasks bundle ([NotifyGroups]). */
+    const val CH_ROUTINES = "routines"
     const val CH_TIMER = "timer"
     const val CH_TIMER_ALERT = "timer_alert"
     const val TIMER_ID = 1
@@ -32,6 +35,7 @@ object Notifications {
             listOf(
                 NotificationChannel(CH_EVENTS, ctx.getString(R.string.channel_events), NotificationManager.IMPORTANCE_HIGH),
                 NotificationChannel(CH_TASKS, ctx.getString(R.string.channel_tasks), NotificationManager.IMPORTANCE_HIGH),
+                NotificationChannel(CH_ROUTINES, ctx.getString(R.string.channel_routines), NotificationManager.IMPORTANCE_HIGH),
                 NotificationChannel(CH_TIMER, ctx.getString(R.string.channel_timer), NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) },
                 NotificationChannel(CH_TIMER_ALERT, ctx.getString(R.string.channel_timer_alert), NotificationManager.IMPORTANCE_DEFAULT),
             ),
@@ -40,6 +44,9 @@ object Notifications {
 
     /** The notification to take away when the app opens (a quick action that opens the app). */
     const val EXTRA_CANCEL = "cancel"
+
+    /** A reminder notification's extra: the reminder ids it is about ([to.wim.planner.data.model.Reminders.partIds]). */
+    const val EXTRA_PARTS = "to.wim.planner.parts"
 
     /** Opens the app at [target] ("event:<key>", "task:<id>", "time:<id>", "new:…"); [cancel]: a notification it clears. */
     fun openIntent(ctx: Context, target: String?, request: Int, cancel: Int? = null): PendingIntent {
@@ -117,12 +124,14 @@ object Notifications {
         val channel = when (r.kind) {
             ReminderKind.EVENT, ReminderKind.BIRTHDAY -> CH_EVENTS
             ReminderKind.LONG_RUNNING -> CH_TIMER_ALERT
+            ReminderKind.ROUTINE -> CH_ROUTINES
             else -> CH_TASKS
         }
-        // The status bar shows what it is about with the tab's icon: Kalender, Taken or Tijd.
+        // The status bar shows what it is about with the tab's icon: Kalender, Taken, Routines or Tijd.
         val icon = when (r.kind) {
             ReminderKind.EVENT, ReminderKind.BIRTHDAY -> R.drawable.ic_notify_event
             ReminderKind.LONG_RUNNING -> R.drawable.ic_notify_timer
+            ReminderKind.ROUTINE -> R.drawable.ic_notify_routine
             else -> R.drawable.ic_notify_task
         }
         val bundle = bundleKey(ctx, r.kind)
@@ -148,6 +157,8 @@ object Notifications {
             .setLocalOnly(onWatch)
             // With it, swiping one away clears both.
             .extend(NotificationCompat.WearableExtender().setDismissalId(WatchCodec.dismissalId(r.id)))
+            // What it reminds of, so a later "Blijven herinneren" reminder can take its place.
+            .addExtras(android.os.Bundle().apply { putStringArray(EXTRA_PARTS, to.wim.planner.data.model.Reminders.partIds(r).toTypedArray()) })
             .setSilent(quiet)
             .apply {
                 for (a in actions.actions) {
@@ -157,6 +168,24 @@ object Notifications {
             }
             .build()
         return NotifyGroups.post({ postSummary(ctx, r.kind, bundle, onWatch) }) { post(ctx, r.id.hashCode(), n) }
+            .also { if (it) clearReplaced(ctx, r.id.hashCode(), to.wim.planner.data.model.Reminders.partIds(r)) }
+    }
+
+    /**
+     * "Blijven herinneren" reminds of a routine again every 30 minutes: the notification of an earlier
+     * reminder of the same moment goes once the new one shows ([ReminderRules.replaces], Wim,
+     * 2026-12-14), so they don't pile up. Cleared after the new one is posted, so its bundle is
+     * never left without a notification (Android would then take its summary away).
+     */
+    private fun clearReplaced(ctx: Context, id: Int, parts: List<String>) {
+        if (parts.none { ReminderRules.routineMoment(it) != null }) return
+        val nm = ctx.getSystemService(android.app.NotificationManager::class.java) ?: return
+        runCatching {
+            nm.activeNotifications
+                .filter { it.id != id && it.tag == null }
+                .filter { ReminderRules.replaces(parts, it.notification.extras.getStringArray(EXTRA_PARTS)?.toList().orEmpty()) }
+                .forEach { NotificationManagerCompat.from(ctx).cancel(it.id) }
+        }
     }
 
     /** The group key for a new notification of [kind] ([NotifyGroups.keyFor]). */

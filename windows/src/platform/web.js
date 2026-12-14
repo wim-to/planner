@@ -14,6 +14,8 @@ export function createWebPlatform({ storage, pending, location, history, fetchIm
   const focusListeners = new Set();
   const awayListeners = new Set();
   const clickListeners = new Set();
+  // The newest notifications by id, so a "Blijven herinneren" repeat can close an earlier one.
+  const shownNotes = new Map();
   const N = typeof window !== 'undefined' ? window.Notification : undefined;
   const origin = location.origin;
   const sessions = createWebSessions({ storage, fetchImpl, origin, onChange: (c) => listeners.forEach((cb) => cb(c)) });
@@ -69,7 +71,15 @@ export function createWebPlatform({ storage, pending, location, history, fetchIm
     setTimerState: () => {},
     notify(n) {
       if (!N || N.permission !== 'granted') return;
+      // A "Blijven herinneren" repeat takes the place of the earlier notification of the same moment.
+      for (const id of n.replaces || []) {
+        shownNotes.get(id)?.close();
+        shownNotes.delete(id);
+      }
       const note = new N(n.title, { body: n.body, tag: n.id, icon: '/icon-192.png' });
+      shownNotes.delete(n.id);
+      shownNotes.set(n.id, note);
+      while (shownNotes.size > 50) shownNotes.delete(shownNotes.keys().next().value);
       note.onclick = () => {
         window.focus();
         clickListeners.forEach((cb) => cb(n.id));

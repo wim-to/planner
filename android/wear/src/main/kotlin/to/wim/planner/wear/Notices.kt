@@ -28,6 +28,7 @@ import to.wim.planner.watch.WatchReminder
 object Notices {
     private const val CH_EVENTS = "events"
     private const val CH_TASKS = "tasks"
+    private const val CH_ROUTINES = "routines"
     private const val CH_TIMER_ALERT = "timer_alert"
 
     /** Notifications are allowed for Planner on this watch. */
@@ -94,12 +95,14 @@ object Notices {
             listOf(
                 NotificationChannel(CH_EVENTS, words.getString(R.string.channel_events), NotificationManager.IMPORTANCE_HIGH),
                 NotificationChannel(CH_TASKS, words.getString(R.string.channel_tasks), NotificationManager.IMPORTANCE_HIGH),
+                NotificationChannel(CH_ROUTINES, words.getString(R.string.channel_routines), NotificationManager.IMPORTANCE_HIGH),
                 NotificationChannel(CH_TIMER_ALERT, words.getString(R.string.channel_timer_alert), NotificationManager.IMPORTANCE_DEFAULT),
             ),
         )
         val (channel, icon) = when (n.kind) {
             WatchNotice.EVENT, WatchNotice.BIRTHDAY -> CH_EVENTS to R.drawable.ic_notify_event
             WatchNotice.TIMER -> CH_TIMER_ALERT to R.drawable.ic_notify_timer
+            WatchNotice.ROUTINE -> CH_ROUTINES to R.drawable.ic_notify_routine
             else -> CH_TASKS to R.drawable.ic_notify_task
         }
         val code = n.id.hashCode()
@@ -118,12 +121,32 @@ object Notices {
             .setContentIntent(PendingIntent.getActivity(app, code, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
             .setAutoCancel(true)
             .extend(NotificationCompat.WearableExtender().setDismissalId(WatchCodec.dismissalId(n.id)))
+            // What it reminds of, so a later "Blijven herinneren" reminder can take its place.
+            .addExtras(android.os.Bundle().apply { putStringArray(EXTRA_PARTS, ReminderRules.ids(n).toTypedArray()) })
             .build()
         return try {
             manager.notify(code, notification)
+            clearReplaced(app, code, ReminderRules.ids(n))
             true
         } catch (_: SecurityException) {
             false
+        }
+    }
+
+    private const val EXTRA_PARTS = "to.wim.planner.parts"
+
+    /**
+     * "Blijven herinneren" reminds of a routine again every 30 minutes: the earlier notification of
+     * the same moment goes once the new one shows ([ReminderRules.replaces], as on the phone).
+     */
+    private fun clearReplaced(app: Context, code: Int, ids: List<String>) {
+        if (ids.none { ReminderRules.routineMoment(it) != null }) return
+        val nm = app.getSystemService(NotificationManager::class.java) ?: return
+        runCatching {
+            nm.activeNotifications
+                .filter { it.id != code && it.tag == null }
+                .filter { ReminderRules.replaces(ids, it.notification.extras.getStringArray(EXTRA_PARTS)?.toList().orEmpty()) }
+                .forEach { nm.cancel(it.id) }
         }
     }
 }

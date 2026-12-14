@@ -309,7 +309,8 @@ object WatchData {
         kind = when (r.kind) {
             ReminderKind.EVENT -> WatchNotice.EVENT
             ReminderKind.BIRTHDAY -> WatchNotice.BIRTHDAY
-            ReminderKind.PLANNING, ReminderKind.OVERDUE, ReminderKind.DEADLINE, ReminderKind.ROUTINE -> WatchNotice.TASK
+            ReminderKind.PLANNING, ReminderKind.OVERDUE, ReminderKind.DEADLINE -> WatchNotice.TASK
+            ReminderKind.ROUTINE -> WatchNotice.ROUTINE
             ReminderKind.LONG_RUNNING -> WatchNotice.TIMER
         },
         title = title,
@@ -317,5 +318,6 @@ object WatchData {
         whenMs = r.whenMs,
         showWhen = r.kind != ReminderKind.LONG_RUNNING && r.kind != ReminderKind.BIRTHDAY,
         target = r.target,
+        parts = r.parts.map { it.id },
     )
 }

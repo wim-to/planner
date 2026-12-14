@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { allDayMoment, buildSchedule, calNotifyOn, combineSchedule, routineNotifyOn, nextBirthdayAlert, createNotifier, daysUntil, rememberTarget, CLICK_TARGETS_KEPT, eventReminderMinutes, normalizeNotify, projectNotifyOn, withNotify } from './notify.js';
+import { allDayMoment, buildSchedule, calNotifyOn, combineSchedule, routineNotifyOn, nextBirthdayAlert, createNotifier, daysUntil, rememberTarget, CLICK_TARGETS_KEPT, notificationParts, replacedNotifications, routineMoment, eventReminderMinutes, normalizeNotify, projectNotifyOn, withNotify } from './notify.js';
 
 process.env.TZ = 'Europe/Brussels';
 const at = (d, h, m = 0) => new Date(2026, 10, d, h, m);
@@ -211,4 +211,30 @@ test('routineNotifyOn: all routines, the low supply and muted categories', () =>
   assert.equal(routineNotifyOn({ routinesMuted: ['Medicatie'] }, med), false);
   assert.equal(routineNotifyOn({ routinesMuted: [''] }, { routine: {} }), false);
   assert.deepEqual(normalizeNotify({ routinesMuted: ['a', 'a', 3] }).routinesMuted, ['a']);
+});
+
+test('Blijven herinneren: a new reminder of the same routine moment replaces the earlier notification', () => {
+  assert.equal(routineMoment('rt:r5:2026-12-14:20:00:3'), 'rt:r5:2026-12-14:20:00');
+  assert.equal(routineMoment('rt:r5:2026-12-14:20:00:c'), null);
+  assert.equal(routineMoment('rt:r5:2026-12-14:20:00:s'), null);
+  assert.equal(routineMoment('plan:t1:1'), null);
+  const a0 = 'rt:r5:2026-12-14:20:00:0';
+  const b0 = 'rt:r6:2026-12-14:20:00:0';
+  const shown = new Map([
+    [a0, [a0]],
+    ['grp:r:1:Gezondheid', [a0, b0]],
+    ['rt:r5:2026-12-14:21:00:0', ['rt:r5:2026-12-14:21:00:0']],
+    ['rt:r5:2026-12-14:20:00:c', ['rt:r5:2026-12-14:20:00:c']],
+    ['plan:t1:1', ['plan:t1:1']],
+  ]);
+  // A repeat of r5 at 20:00: its own earlier one goes; the combined one with r6 stays (r6 would be lost).
+  assert.deepEqual(replacedNotifications(shown, 'rt:r5:2026-12-14:20:00:1', ['rt:r5:2026-12-14:20:00:1']), [a0]);
+  // A combined repeat of both: both go.
+  assert.deepEqual(replacedNotifications(shown, 'grp:r:2:Gezondheid', ['rt:r5:2026-12-14:20:00:1', 'rt:r6:2026-12-14:20:00:1']), [a0, 'grp:r:1:Gezondheid']);
+  // Nothing that isn't a repeating routine reminder replaces anything.
+  assert.deepEqual(replacedNotifications(shown, 'x', ['rt:r5:2026-12-14:20:00:c', 'plan:t1:2']), []);
+  // Not itself.
+  assert.deepEqual(replacedNotifications(new Map([[a0, [a0]]]), a0, [a0]), []);
+  assert.deepEqual(notificationParts({ id: 'grp:r:1:x', parts: [{ id: a0 }, { id: b0 }] }), [a0, b0]);
+  assert.deepEqual(notificationParts({ id: a0 }), [a0]);
 });

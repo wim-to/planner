@@ -102,4 +102,40 @@ class WatchRemindersTest {
         assertNull(WatchCodec.reminders("nonsense".toByteArray()))
         assertNull(WatchCodec.scheduled("nonsense".toByteArray()))
     }
+
+    @Test
+    fun `Blijven herinneren - a new reminder of the same routine moment takes the place of the earlier notification`() {
+        assertEquals("rt:r5:2026-12-14:20:00", ReminderRules.routineMoment("rt:r5:2026-12-14:20:00:3"))
+        assertNull(ReminderRules.routineMoment("rt:r5:2026-12-14:20:00:c"))
+        assertNull(ReminderRules.routineMoment("rt:r5:2026-12-14:20:00:s"))
+        assertNull(ReminderRules.routineMoment("plan:t1:123"))
+        val first = listOf("rt:r5:2026-12-14:20:00:0")
+        assertTrue(ReminderRules.replaces(listOf("rt:r5:2026-12-14:20:00:1"), first))
+        // Another moment, another routine, another day, or not a repeating reminder: stays.
+        assertFalse(ReminderRules.replaces(listOf("rt:r5:2026-12-14:21:00:0"), first))
+        assertFalse(ReminderRules.replaces(listOf("rt:r6:2026-12-14:20:00:1"), first))
+        assertFalse(ReminderRules.replaces(listOf("rt:r5:2026-12-15:20:00:0"), first))
+        assertFalse(ReminderRules.replaces(listOf("rt:r5:2026-12-14:20:00:c"), listOf("rt:r5:2026-12-14:20:00:c")))
+        assertFalse(ReminderRules.replaces(listOf("rt:r5:2026-12-14:20:00:1"), emptyList()))
+        // Combined (same moment, same category): the repeat of both replaces it; one of the two alone
+        // doesn't, so the other routine's reminder isn't lost.
+        val both = listOf("rt:r5:2026-12-14:20:00:0", "rt:r6:2026-12-14:20:00:0")
+        assertTrue(ReminderRules.replaces(listOf("rt:r5:2026-12-14:20:00:1", "rt:r6:2026-12-14:20:00:1"), both))
+        assertFalse(ReminderRules.replaces(listOf("rt:r5:2026-12-14:20:00:1"), both))
+        // A repeat that is now combined with another routine replaces the one shown on its own.
+        assertTrue(ReminderRules.replaces(listOf("rt:r5:2026-12-14:20:00:1", "rt:r7:2026-12-14:20:30:0"), first))
+        assertFalse(ReminderRules.replaces(listOf("rt:r5:2026-12-14:20:00:1"), listOf("rt:r5:2026-12-14:20:00:0", "plan:t1:1")))
+    }
+
+    @Test
+    fun `a combined reminder tells the watch its parts, so a repeat there replaces it too`() {
+        val a = Reminder("rt:r5:2026-12-14:20:00:0", now, ReminderKind.ROUTINE, "Pillen", now, false, "tab:routines", group = "Gezondheid")
+        val b = a.copy(id = "rt:r6:2026-12-14:20:00:0", title = "Vitamines")
+        val grp = to.wim.planner.data.model.Reminders.combine(listOf(a, b)) { null }.single()
+        val notice = WatchData.notice(grp, "Pillen, Vitamines")
+        assertEquals(listOf(a.id, b.id), ReminderRules.ids(notice))
+        assertEquals(notice, WatchCodec.notice(WatchCodec.encode(notice)))
+        assertEquals(listOf(a.id), ReminderRules.ids(WatchData.notice(a, "20:00")))
+        assertEquals(listOf(a.id, b.id), to.wim.planner.data.model.Reminders.partIds(grp))
+    }
 }

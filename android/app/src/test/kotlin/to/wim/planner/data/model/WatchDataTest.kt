@@ -201,6 +201,8 @@ class WatchDataTest {
         assertEquals(WatchNotice("r1", WatchNotice.EVENT, "Overleg", "10:00", at("10:00"), true, "event:cal|e1"), event)
         assertEquals(WatchNotice.TASK, WatchData.notice(r(ReminderKind.DEADLINE, "task:t"), "x").kind)
         assertEquals(WatchNotice.TASK, WatchData.notice(r(ReminderKind.PLANNING, "task:t"), "x").kind)
+        // Routines have their own channel and icon on the watch too (Wim, 2026-12-14).
+        assertEquals(WatchNotice.ROUTINE, WatchData.notice(r(ReminderKind.ROUTINE, "routine:r1"), "x").kind)
         val birthday = WatchData.notice(r(ReminderKind.BIRTHDAY, "event:b|1"), "Vandaag")
         assertEquals(WatchNotice.BIRTHDAY, birthday.kind)
         assertFalse(birthday.showWhen)

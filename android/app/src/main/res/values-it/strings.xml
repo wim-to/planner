@@ -381,6 +381,7 @@
     <string name="lead_day">1 giorno</string>
     <string name="channel_events">Eventi</string>
     <string name="channel_tasks">Attività</string>
+    <string name="channel_routines">Routine</string>
     <string name="channel_timer">Timer in corso</string>
     <string name="channel_timer_alert">Timer in corso da molto</string>
     <string name="notify_deadline_text">Scade %1$s</string>

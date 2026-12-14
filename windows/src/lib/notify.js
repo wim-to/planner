@@ -230,6 +230,40 @@ export function buildSchedule({ events = [], tasks = [], entries = [], calendars
   return out.sort((a, b) => a.at - b.at);
 }
 
+/**
+ * The routine moment 'rt:<key>:<day>:<time>' a reminder id is about when it is one of "Blijven
+ * herinneren"'s reminders ('rt:<key>:<day>:<time>:<n>', n counting the repeats); null for any other
+ * (a count routine's ':c', a low supply's ':s', tasks, events). Android: ReminderRules.routineMoment.
+ */
+export function routineMoment(id) {
+  const p = String(id).split(':');
+  if (p.length !== 6 || p[0] !== 'rt' || !/^\d+$/.test(p[5])) return null;
+  return p.slice(0, 5).join(':');
+}
+
+/** The reminder ids a notification for `item` is about: a combined one's parts, else its own. */
+export function notificationParts(item) {
+  return item.parts ? item.parts.map((p) => p.id) : [item.id];
+}
+
+/**
+ * The shown notifications (`shown`: Map of notification id → its reminder ids) that a new one for
+ * `parts` takes the place of: "Blijven herinneren" reminds again every 30 minutes and the earlier
+ * notification then goes (Wim, 2026-12-14). Only one whose every routine moment is in `parts`; one
+ * that also reminds of something else stays. Android: ReminderRules.replaces.
+ */
+export function replacedNotifications(shown, id, parts) {
+  const news = new Set(parts.map(routineMoment).filter(Boolean));
+  if (!news.size) return [];
+  const out = [];
+  for (const [other, old] of shown) {
+    if (other === id || !old.length) continue;
+    const olds = old.map(routineMoment);
+    if (olds.every((m) => m && news.has(m))) out.push(other);
+  }
+  return out;
+}
+
 /** How many shown notifications keep what a click on them opens. */
 export const CLICK_TARGETS_KEPT = 50;
 

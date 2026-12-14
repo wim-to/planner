@@ -57,6 +57,7 @@
     <string name="channel_timer">Minuteur</string>
     <string name="channel_events">Événements</string>
     <string name="channel_tasks">Tâches</string>
+    <string name="channel_routines">Routines</string>
     <string name="channel_timer_alert">Minuteur qui tourne longtemps</string>
     <string name="notifications_off">Les notifications sont désactivées</string>
     <string name="group_late">En retard</string>
