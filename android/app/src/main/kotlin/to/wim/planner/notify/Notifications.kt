@@ -207,9 +207,12 @@ object Notifications {
         val group = NotifyGroups.of(kind)
         if (onlyIfMissing && isShowing(context, bundle, group.summaryId)) return
         val ctx = context.inAppLanguage()
-        val (channel, icon, label) = when (group) {
-            NotifyGroups.Group.EVENTS -> Triple(CH_EVENTS, R.drawable.ic_notify_event, R.string.channel_events)
-            NotifyGroups.Group.TASKS -> Triple(CH_TASKS, R.drawable.ic_notify_task, R.string.channel_tasks)
+        // Only routines in the bundle: the summary is the Routines one, not an empty "Taken".
+        val routines = NotifyGroups.routinesOnly(shown(ctx), bundle, kind == ReminderKind.ROUTINE, CH_ROUTINES)
+        val (channel, icon, label) = when {
+            group == NotifyGroups.Group.EVENTS -> Triple(CH_EVENTS, R.drawable.ic_notify_event, R.string.channel_events)
+            routines -> Triple(CH_ROUTINES, R.drawable.ic_notify_routine, R.string.channel_routines)
+            else -> Triple(CH_TASKS, R.drawable.ic_notify_task, R.string.channel_tasks)
         }
         val summary = NotificationCompat.Builder(ctx, channel)
             .setSmallIcon(icon)
@@ -223,6 +226,28 @@ object Notifications {
             .setLocalOnly(onWatch)
             .build()
         post(ctx, group.summaryId, summary, tag = bundle)
+    }
+
+    /** Planner's notifications that show now ([NotifyGroups.Shown]); empty when Android doesn't say. */
+    private fun shown(ctx: Context): List<NotifyGroups.Shown> {
+        val nm = ctx.getSystemService(android.app.NotificationManager::class.java) ?: return emptyList()
+        return runCatching {
+            nm.activeNotifications.map { sbn ->
+                val n = sbn.notification
+                NotifyGroups.Shown(sbn.id, sbn.tag, n.group, n.flags and android.app.Notification.FLAG_GROUP_SUMMARY != 0, n.channelId)
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    /**
+     * Takes away the reminder notification [id] (a button's answer or the reminder itself), and with
+     * it its bundle's summary when it was the last one there ([NotifyGroups.summariesLeft]), so no
+     * empty "Taken" notification shows for a moment.
+     */
+    fun cancelReminder(ctx: Context, id: Int) {
+        val nm = NotificationManagerCompat.from(ctx)
+        NotifyGroups.summariesLeft(shown(ctx), id).forEach { nm.cancel(it.tag, it.id) }
+        nm.cancel(id)
     }
 
     private fun isShowing(ctx: Context, tag: String, id: Int): Boolean {

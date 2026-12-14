@@ -2744,6 +2744,15 @@ routine categories work; until then the rings are grey.
   gets the whole day, as in Maand. Rules: `keepTimeOnDay` (Windows `lib/planning.js`, Android
   `Planning.keepTimeOnDay`), the new Android hit `DropHit.Day`.
 
+## 2026-12-14: no empty "Taken" summary after a notification button
+
+- **What:** Alles gedaan on a combined routine reminder (or any button that takes the last
+  notification of a bundle away) briefly left the bundle's empty summary ("Taken", task icon)
+  until Android removed it. Planner now takes the summary away together with the last notification
+  (`NotifyGroups.summariesLeft`); the next reminder starts a new bundle key, so Android never drops
+  it. A bundle with only routines in it gets the Routines summary (channel, icon and name) instead of
+  Taken (`NotifyGroups.routinesOnly`); still one tasks bundle, no third group (Wim).
+
 ## 2026-12-14: The calendar's views as a row of buttons on a phone
 
 - **What:** on an Android phone and the website under 600 px, Dag, 3 dagen, Week, Maand and

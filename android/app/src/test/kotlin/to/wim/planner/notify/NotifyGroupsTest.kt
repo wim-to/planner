@@ -71,4 +71,31 @@ class NotifyGroupsTest {
         // A summary from before this change (no time in its key) starts a new bundle too.
         assertEquals("planner.tasks:999", NotifyGroups.keyFor(tasks, listOf("planner.tasks"), 999))
     }
+
+    @Test
+    fun theLastNotificationOfABundleTakesItsSummaryAlong() {
+        val b = "planner.tasks:1"
+        val summary = NotifyGroups.Shown(NotifyGroups.Group.TASKS.summaryId, b, b, summary = true)
+        val routine = NotifyGroups.Shown(11, null, b, summary = false, channel = "routines")
+        val task = NotifyGroups.Shown(12, null, b, summary = false, channel = "tasks")
+        val event = NotifyGroups.Shown(13, null, "planner.events:1", summary = false, channel = "events")
+        // Alone in its bundle: the summary goes with it, no empty "Taken" for a moment.
+        assertEquals(listOf(summary), NotifyGroups.summariesLeft(listOf(summary, routine, event), 11))
+        // Another one still shows: the summary stays.
+        assertEquals(emptyList<NotifyGroups.Shown>(), NotifyGroups.summariesLeft(listOf(summary, routine, task), 11))
+        // Not showing (already gone): nothing.
+        assertEquals(emptyList<NotifyGroups.Shown>(), NotifyGroups.summariesLeft(listOf(summary, task), 11))
+    }
+
+    @Test
+    fun aBundleOfOnlyRoutinesHasTheRoutinesSummary() {
+        val b = "planner.tasks:1"
+        val summary = NotifyGroups.Shown(NotifyGroups.Group.TASKS.summaryId, b, b, summary = true, channel = "tasks")
+        val routine = NotifyGroups.Shown(11, null, b, summary = false, channel = "routines")
+        val task = NotifyGroups.Shown(12, null, b, summary = false, channel = "tasks")
+        assertTrue(NotifyGroups.routinesOnly(listOf(summary), b, routine = true, routinesChannel = "routines"))
+        assertTrue(NotifyGroups.routinesOnly(listOf(summary, routine), b, routine = true, routinesChannel = "routines"))
+        assertEquals(false, NotifyGroups.routinesOnly(listOf(summary, routine, task), b, routine = true, routinesChannel = "routines"))
+        assertEquals(false, NotifyGroups.routinesOnly(listOf(summary, routine), b, routine = false, routinesChannel = "routines"))
+    }
 }
