@@ -9,6 +9,8 @@ import to.wim.planner.data.model.CalMoment
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.outlined.Repeat
+import androidx.compose.material.icons.outlined.FitScreen
+import to.wim.planner.ui.calendar.GridZoom
 import to.wim.planner.ui.settings.SettingsPage
 import to.wim.planner.ui.routines.RoutineDialog
 import to.wim.planner.ui.routines.RoutinesBoard
@@ -641,7 +643,16 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                     },
                     actions = {
                         // A phone has a menu button for the view; the filter keeps its own icon (Wim, 2026-12-03).
-                        if (wide) ViewSwitch(view.view, vm::setView, Modifier.padding(end = 8.dp)) else ViewButton(view.view, vm::setView)
+                        // Reset zoom only while Dag, 3 dagen or Week is pinched away from the normal height:
+                        // in the view menu on a phone, a button beside the views when they are shown (as on the PC).
+                        val zoomed = view.view in TIMED_VIEWS && GridZoom.isZoomed(view.gridZoom)
+                        val resetZoom = { vm.setGridZoom(1f) }
+                        if (wide) {
+                            ViewSwitch(view.view, vm::setView, Modifier.padding(end = 8.dp))
+                            if (zoomed) IconButton(onClick = resetZoom) { Icon(Icons.Outlined.FitScreen, stringResource(R.string.reset_zoom)) }
+                        } else {
+                            ViewButton(view.view, vm::setView, onResetZoom = if (zoomed) resetZoom else null)
+                        }
                         CalendarFilterButton(state.data.calendars, settings, view.calHidden) { panelFilter = 2 }
                         if (offline || waiting > 0) OfflineIndicator(offline, waiting, state.data.onlineAt ?: state.data.updatedAt, vm::pullToRefresh)
                         IconButton(onClick = vm::today) { Icon(Icons.Rounded.Today, stringResource(R.string.today)) }
@@ -702,6 +713,8 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                                 onShift = vm::shiftDays,
                                 byDay = view.view == CalView.THREE_DAYS,
                                 modifier = Modifier.fillMaxSize(),
+                                zoom = view.gridZoom,
+                                onZoom = vm::setGridZoom,
                             )
                         }
                     }
@@ -1196,9 +1209,12 @@ private fun SettingsButton(onClick: () -> Unit) {
     IconButton(onClick = onClick) { Icon(Icons.Outlined.Settings, stringResource(R.string.settings)) }
 }
 
+/** The views with an hour grid, which a pinch zooms. */
+private val TIMED_VIEWS = setOf(CalView.DAY, CalView.THREE_DAYS, CalView.WEEK)
+
 /** The calendar's view on a phone: the current view's icon; a tap lists Dag, 3 dagen, Week, Maand and Planning. */
 @Composable
-private fun ViewButton(current: CalView, onChoose: (CalView) -> Unit) {
+private fun ViewButton(current: CalView, onChoose: (CalView) -> Unit, onResetZoom: (() -> Unit)? = null) {
     var open by remember { mutableStateOf(false) }
     val now = VIEWS.firstOrNull { it.view == current } ?: VIEWS[2]
     Box {
@@ -1213,6 +1229,14 @@ private fun ViewButton(current: CalView, onChoose: (CalView) -> Unit) {
                     leadingIcon = { Icon(if (selected) o.selectedIcon else o.icon, null) },
                     trailingIcon = if (selected) ({ Icon(Icons.Rounded.Check, null) }) else null,
                     onClick = { open = false; onChoose(o.view) },
+                )
+            }
+            if (onResetZoom != null) {
+                HorizontalDivider()
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.reset_zoom)) },
+                    leadingIcon = { Icon(Icons.Outlined.FitScreen, null) },
+                    onClick = { open = false; onResetZoom() },
                 )
             }
         }

@@ -595,6 +595,7 @@
     <string name="more_actions">Altre azioni</string>
     <string name="filter_calendar">Calendario</string>
     <string name="view_label">Vista</string>
+    <string name="reset_zoom">Reimposta zoom</string>
     <string name="filter_active">filtro attivo</string>
     <string name="slot_merge_hint">Unisci in una fascia oraria</string>
     <string name="notice_merged">Messo in una fascia oraria</string>

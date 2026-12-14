@@ -13,6 +13,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -87,6 +88,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -339,6 +341,8 @@ fun TimeGrid(
     onShift: (Int) -> Unit,
     byDay: Boolean,
     modifier: Modifier = Modifier,
+    zoom: Float = 1f,
+    onZoom: (Float) -> Unit = {},
 ) {
     val zone = model.zone
     val today = Dates.dayOf(model.now, zone)
@@ -346,7 +350,12 @@ fun TimeGrid(
     val from = 0
     val to = 24
     val density = LocalDensity.current
-    val hourPx = with(density) { HOUR.toPx() }
+    // A pinch zooms the hours here at once; the level is saved when the fingers let go, and a
+    // Reset zoom (or another level from outside) takes over.
+    var liveZoom by remember { mutableFloatStateOf(GridZoom.clamp(zoom)) }
+    LaunchedEffect(zoom) { liveZoom = GridZoom.clamp(zoom) }
+    val hour = HOUR * liveZoom
+    val hourPx = with(density) { hour.toPx() }
     val gutterPx = with(density) { GUTTER.toPx() }
     val titlePx = with(density) { SLOT_TITLE.toPx() }
     val rowPx = with(density) { SLOT_ROW.toPx() }
@@ -584,9 +593,35 @@ fun TimeGrid(
                 placed = true
             }
             val outline = MaterialTheme.colorScheme.outlineVariant
-            Box(Modifier.fillMaxSize().verticalScroll(scroll)) {
+            // The time under the fingers of a pinch: the scroll keeps it there once the grid has its new height.
+            val pinchAt = remember { FloatArray(3) { Float.NaN } }
+            val currentHourPx by rememberUpdatedState(hourPx)
+            val saveZoom by rememberUpdatedState(onZoom)
+            val pinchInput = Modifier.pointerInput(drag.dragging) {
+                if (drag.dragging) return@pointerInput
+                detectVerticalPinch(
+                    onPinch = { factor, focus ->
+                        val next = GridZoom.clamp(liveZoom * factor)
+                        if (next != liveZoom) {
+                            pinchAt[0] = scroll.value.toFloat()
+                            pinchAt[1] = focus
+                            pinchAt[2] = currentHourPx
+                            liveZoom = next
+                        }
+                    },
+                    onEnd = { saveZoom(liveZoom) },
+                )
+            }
+            Box(Modifier.fillMaxSize().then(pinchInput).verticalScroll(scroll)) {
                 Row(
-                    Modifier.fillMaxWidth().height(HOUR * (to - from)).onGloballyPositioned { grid[0] = it }
+                    Modifier.fillMaxWidth().height(hour * (to - from)).onGloballyPositioned { grid[0] = it }
+                        .onPlaced {
+                            if (!pinchAt[0].isNaN()) {
+                                val target = GridZoom.anchorScroll(pinchAt[0], pinchAt[1], pinchAt[2], hourPx)
+                                pinchAt[0] = Float.NaN
+                                scroll.dispatchRawDelta(target - scroll.value)
+                            }
+                        }
                         .drawBehind {
                             for (h in 0..(to - from)) {
                                 val y = h * hourPx
@@ -607,7 +642,7 @@ fun TimeGrid(
                         },
                     ) {
                         for (h in from until to) {
-                            Box(Modifier.height(HOUR).fillMaxWidth().padding(end = 6.dp), contentAlignment = Alignment.TopEnd) {
+                            Box(Modifier.height(hour).fillMaxWidth().padding(end = 6.dp), contentAlignment = Alignment.TopEnd) {
                                 if (h > from) Text(Format.hourLabel(h), style = hourStyle, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, modifier = Modifier.offset(y = (-7).dp))
                             }
                         }

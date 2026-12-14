@@ -1577,7 +1577,14 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
     as a tap (Afspraak · Tijdslot · Taak · Timer) for that range.
   - The day, 3-day and week grid always covers 00:00-24:00, as on the PC; "Dag begint om" sets
     where it opens (today: an hour before now). Android's Settings offer only "Dag begint om": the
-    PC's "Dag eindigt om" fits its hour rows to the window, and the phone keeps a fixed row height. Planned tasks of a day show once that day's events
+    PC's "Dag eindigt om" fits its hour rows to the window, and the phone keeps a fixed row height.
+  - Vertical zoom (Wim, 2026-12-14): a two-finger pinch on the hour grid (phone, a touch screen on
+    the website) and Ctrl + scroll or a trackpad pinch (PC, website) make the hours taller or
+    shorter, from 0.4 to 4 times the normal height; the time under the fingers or the pointer stays
+    in place. One level for Dag, 3 dagen and Week, kept on this device only (not synced). While
+    zoomed, "Reset zoom" (Zoom herstellen) goes back to the normal height: last in the view menu on
+    a phone, a button beside the views on the PC, website and a wide Android screen. No zoom button
+    otherwise; Maand, Planning and the widgets don't zoom. Planned tasks of a day show once that day's events
     are loaded, so a task inside a slot or meeting never flashes up as a loose block first. There is no side
     menu (Wim, 2026-12-03): the Kalender top bar holds the view button and a gear for
     Instellingen, which every tab's top bar has. On a phone the view button is one menu with the

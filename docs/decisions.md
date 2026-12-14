@@ -2752,3 +2752,14 @@ routine categories work; until then the rings are grey.
   (`NotifyGroups.summariesLeft`); the next reminder starts a new bundle key, so Android never drops
   it. A bundle with only routines in it gets the Routines summary (channel, icon and name) instead of
   Taken (`NotifyGroups.routinesOnly`); still one tasks bundle, no third group (Wim).
+
+## 2026-12-14: vertical zoom of the hour grid, without a zoom button
+
+- **What:** Dag, 3 dagen and Week zoom in height: a pinch on the phone, Ctrl + scroll or a trackpad
+  pinch on the PC and website (and a two-finger pinch on a touch screen there). One level for the
+  three views, per device (Android `grid_zoom` in the device DataStore, the PC's device storage
+  `gridZoom`), never synced. Limits and the scroll that keeps the time under the fingers are shared
+  rules (`GridZoom.kt` / `lib/gridZoom.js`).
+- **Why no button:** as Google Calendar, the gesture is the control (Wim agreed). Neither app has a
+  ⋮ menu, so "Reset zoom" only appears while zoomed: in the phone's view menu, beside the view
+  switch on the PC, website and a wide Android screen.

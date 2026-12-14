@@ -595,6 +595,7 @@
     <string name="more_actions">Plus d\'actions</string>
     <string name="filter_calendar">Agenda</string>
     <string name="view_label">Affichage</string>
+    <string name="reset_zoom">Réinitialiser le zoom</string>
     <string name="filter_active">filtre actif</string>
     <string name="slot_merge_hint">Regrouper dans un créneau</string>
     <string name="notice_merged">Placé dans un créneau</string>
