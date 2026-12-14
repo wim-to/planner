@@ -96,6 +96,8 @@ height, panel widths, the Google sign-in) is NOT in the synced document. Setting
   view: "day"|"3day"|"week"|"month", cal: { <calendarId>: {on: bool, color: "#hex"|null, notify?: false, compact?: bool, icon?: "cake"|"flag"|…, away?: false, location?: false} },
   compactOrder?: ["<calendarId>", "<calendarId>::away", "<calendarId>::location", …],
   calOrder?: ["<calendarId>", …],      // the user's order of the ordinary calendars (2026-12-12)
+  routineOrder?: ["<routineId>", …],   // the user's order of the routines: Notion page ids without dashes (2026-12-14)
+  routineCatOrder?: ["<category>", …], // the user's order of the routine categories (2026-12-14)
   routines?: {acct, db, log, dbTitle, logTitle, cats?: {<category>: {cal, free, color, minutes}}}|null,  // Routines (2026-12-14)
   slotCal: <calendarId>|null,            // before 2026-12-08: the one calendar for time slots (kept for older apps)
   projects: [ { id, name, color: "#hex", hidden: bool, notify?: false,
@@ -738,8 +740,10 @@ running entries as stopped (Toggl stops them itself).
   phone's top bar, a button in the PC/web panel) opens them on a page of their own with Opslaan,
   and Verwijderen there asks first (red) and archives the routine and every log page. Unlike a
   task, whose panel is its form, a routine's panel is for planning it. A routine can be planned
-  any number of times: every drag onto the calendar and every Opslaan in the Planning card adds a
-  moment. "+" offers Routine as a fifth kind, also at a time picked in the calendar or on the
+  any number of times: every drag onto the calendar adds a moment, and the Planning card lists
+  every moment planned from today, each with its own day, time and Bezet/Vrij, a remove button
+  when there are several, and **Moment toevoegen** for one more (Wim, 2026-12-14: "I can't
+  schedule more than one entry"; Opslaan moves, removes and adds them, `planChanges`). "+" offers Routine as a fifth kind, also at a time picked in the calendar or on the
   all-day row (Wim, 2026-12-14): the new routine is then planned there once made; on the Routines
   tab "+" opens on it. The PC and website show it as a fifth tab in Nieuw. Rules: Windows/web
   `lib/routines.js`, Android `Routines.kt`, with the same cases tested in both.
@@ -748,7 +752,7 @@ running entries as stopped (Toggl stops them itself).
   `Categorie` in the app's language, added to the database the first time a category is set). The
   Routines tab has a filter button like Taken's (a dot while it leaves something out), kept on
   this device: **Groeperen** Per periode (the sections above) or Per categorie (one section per
-  category by name, then Geen categorie, then Gepauzeerd), **Niet ingepland / Alle** and **Periode** (the
+  category in the user's order, then Geen categorie, then Gepauzeerd), **Niet ingepland / Alle** and **Periode** (the
   same as the tab's buttons, see "Two rows of buttons on every tab"),
   **Gepauzeerde routines tonen**, and a
   checkbox per category with **Geen categorie** last; Wissen puts the filters back, the grouping
@@ -756,6 +760,19 @@ running entries as stopped (Toggl stops them itself).
   calendar (with its own filter button); nothing left: "Geen routines met deze filters." with
   Filters wissen. The Routines widget has its own categories instead (as a Taken widget's own
   projects), and the watch's Filter has a Routinecategorieën group.
+  **Volgorde** (Wim, 2026-12-14, phone and PC/web): Instellingen › Routines has the same Volgorde
+  button as Agenda's and Projecten (top bar on the phone, top of the page on the PC and website;
+  shown with two or more routines). It opens **Categorieën** (with two or more; Geen categorie is
+  always last and not in the list) and then the routines, paused ones included: one list when the
+  Routines tab groups Per periode, one list per category (in category order) when it groups Per
+  categorie, so a routine moves within its category. Rows move with up/down buttons on the PC and
+  the website and by their drag handle (or TalkBack's up and down) on the phone; **Klaar** goes
+  back. The order is synced (`routineOrder`, `routineCatOrder`); routines and categories not in it
+  follow by name. It is the order everywhere routines are listed: the Routines tab (Vandaag stays
+  in time order, routines at the same time follow the order), the list beside the calendar, the
+  widget, the watch, the filter and notification switches, the category choice in the form and
+  Claude's `list_routines`. The phone's "+" on the Routines tab shows the Routines icon with a
+  small plus (as Taken's shows its own add-task icon).
   **Overzicht bovenaan** (Wim, 2026-12-14, phone and PC/web; Weergave › Overzicht bovenaan, on by
   default, `showStats`): the first row of the Routines, Taken and Tijd lists (it scrolls along),
   under the tab's two rows of buttons, sums up exactly the list under it for the tab's period. One
@@ -793,9 +810,12 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   supply.
   **In the calendar** only planned moments show (no counter or row of everything due): a log page
   in state Ingepland (from before 2026-12-14), a Google Calendar event of a routine, and every
-  moment of an "Altijd inplannen" routine. They are neutral (no project or calendar colour): with a time a one-row pill with the
-  routine's icon and name, without one in the all-day row (and as a chip in the month and the
-  Planning list); a symbol beside the name says done (check) or skipped (cross);
+  moment of an "Altijd inplannen" routine. They look exactly like planned tasks (Wim, 2026-12-14:
+  "just make it look like scheduled tasks"): a task's block with the category's colour (as a task
+  takes its project's; neutral without one) and the routine's icon in place of the task icon, one
+  line with name and time, without a time in the all-day row (and in the month and the Planning
+  list as a planned task is). A routine's **icon takes its category's colour** everywhere
+  (Routines tab, side list, calendar, widgets, watch, Volgorde; Wim, 2026-12-14); a symbol beside the name says done (check) or skipped (cross);
   a missed one has its name in the overdue colour, as an overdue task's date, without a symbol
   (Wim, 2026-12-14: no "!", also not in the widget, on the watch or in the 4-week grid, where a
   missed day has the error fill and border); done and skipped ones fade. A planned page on a past day
@@ -817,11 +837,12 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   in the task panel's order (Wim, 2026-12-14: "experience should be exactly the same"): the
   name, the status (**Gedaan** / **Overgeslagen**, also for a routine that is not planned, at the
   current time; Overslaan not for a per-day count routine), the **Planning** card as a task's
-  (day, time, duration, Bezet/Vrij; opened from a calendar moment it shows that moment, clearing
-  the day takes it out of the calendar as for a task, so there is no Uit de kalender button),
+  (day, time, duration, Bezet/Vrij, one block per planned moment; opened from a calendar moment
+  that moment comes first, clearing a day or removing a block takes it out of the calendar as for
+  a task, so there is no Uit de kalender button),
   then the history, then Voorraad. The day and time are saved with Opslaan. Every task card and routine card next to the
-  calendar has a **calendar button** (Inplannen): it opens the details at the Planning card (the
-  phone opens its day and time picker at once). Empty, loading and failed states of the Routines
+  calendar has a **calendar button** (Inplannen): it opens the details at the Planning card with
+  an empty block for one more moment (the phone opens its day and time picker at once). Empty, loading and failed states of the Routines
   side use the app's empty state (icon, text, button). Each change shows a toast with
   Ongedaan maken. A per-day count routine ticked in the calendar adds one to its day and its
   planned page goes.
@@ -1341,7 +1362,8 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   before the shared ones); and **Compact**, the compact calendars with the switched-on Afwezig and
   Werklocatie of every shown calendar (subtitle: the calendar they belong to). Rows move with up/down
   buttons on the PC and the website, and by dragging their handle (or TalkBack's up and down) on
-  the phone; **Klaar** goes back. The Compact order is the order of the icons everywhere. **One icon per entry of that list and day**:
+  the phone; **Klaar** goes back. The Compact order is the order of the icons everywhere. Projecten
+  and Routines have the same Volgorde button and page (Wim, 2026-12-14: one way to sort). **One icon per entry of that list and day**:
   two birthdays of one calendar share its cake, out of office of two calendars are two planes
   (Wim, 2026-12-10: nothing merges automatically). Every icon takes its calendar's colour (out of
   office and working location that of the calendar they belong to); on a day before today the
@@ -1680,7 +1702,7 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
      met Notion" text that opens the app. Its own categories, chosen when it is placed or with a
      long press (paused routines never show). Rules: `Routines.widgetRows`, `WidgetScope.routines`.
   Planned routine moments (the ones the calendar shows) are also in Planning, Agenda en taken
-  and Dag: a one-line row with the routine's icon and time like a task, neutral (no colour), and
+  and Dag: a one-line row with the routine's icon (in its category's colour) and time like a task, and
   a whole-day one with the all-day items; a tap opens the routine with that moment, as a task row
   opens its task (`Agenda.withRoutines`, `Routines.openTarget`). A row of the Routines widget opens
   its routine too.

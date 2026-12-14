@@ -16,11 +16,18 @@ import { useStore } from '../store/useStore.js';
 import { startDrag, useDropTarget } from '../dnd.js';
 import { isKeyboardClick } from '../lib/uiHelpers.js';
 import { filterRoutines, normalizeRoutinesFilter, planSections, plannedNow, routinesFilterOn } from '../lib/routines.js';
-import { RoutineIcon, useRepeatText } from './Routines.jsx';
-import { IconButton, useBusy, useT } from './ui.jsx';
+import { RoutineIcon, useRepeatText, useRoutineOrder } from './Routines.jsx';
+import { IconButton, fmtTime, useBusy, useT } from './ui.jsx';
+import { routinePlace } from '../lib/routineEvents.js';
 
 /** The neutral colour of a routine in the calendar: it belongs to no project or calendar. */
 export const ROUTINE_COLOR = 'var(--text-2)';
+
+/** A routine's colour in the calendar: its category's (as a task takes its project's), else ROUTINE_COLOR. */
+export const routineColor = (r, conf) => routinePlace(r, conf).color || ROUTINE_COLOR;
+
+/** "08:00" in the user's time format. */
+const timeText = (hhmm) => fmtTime(new Date(2000, 0, 1, Number(hhmm.slice(0, 2)), Number(hhmm.slice(3, 5))));
 
 const DONE = new Set(['done', 'skipped']);
 
@@ -54,6 +61,7 @@ function momentLabel(m, t) {
 export function RoutineBlock({ block, hourH, rowH }) {
   const t = useT();
   const m = block.moment;
+  const color = useStore((s) => routineColor(m.routine, s.settings.routines));
   const width = 100 / block.cols;
   const onPointerDown = (e) => {
     e.stopPropagation();
@@ -67,24 +75,26 @@ export function RoutineBlock({ block, hourH, rowH }) {
   };
   return (
     <div
-      className={`block routine-block ${DONE.has(m.state) ? 'past' : ''} ${m.state === 'missed' ? 'missed' : ''}`}
+      // Drawn as a planned task without an end (Wim, 2026-12-14): dashed, one line with the time.
+      className={`block task short routine-block ${DONE.has(m.state) ? 'past' : ''} ${m.state === 'missed' ? 'missed' : ''}`}
       style={{
         top: (block.start / 60) * hourH,
         height: rowH,
         left: `calc(${block.col * width}% + 2px)`,
         width: `calc(${width}% - 10px)`,
-        '--c': ROUTINE_COLOR,
+        '--c': color,
       }}
       onPointerDown={onPointerDown}
     >
       <button type="button" className="block-open" aria-label={momentLabel(m, t)} onClick={(e) => isKeyboardClick(e) && openMoment(m)}>
         <span className="bt">
           <span className="rt-icon" aria-hidden="true">
-            <RoutineIcon name={m.routine.icon} size={14} />
+            <RoutineIcon name={m.routine.icon} size={14} routine={m.routine} />
           </span>
           <span className="ellipsis">{m.routine.name}</span>
           <StateMark state={m.state} />
         </span>
+        {m.time && <span className="bm">{timeText(m.time)}</span>}
       </button>
     </div>
   );
@@ -97,11 +107,13 @@ export function RoutineBlock({ block, hourH, rowH }) {
 export function RoutineChip({ block, className = 'chip-ev', when = null, drag = true }) {
   const t = useT();
   const m = block.moment;
+  const color = useStore((s) => routineColor(m.routine, s.settings.routines));
   return (
     <button
       type="button"
       className={`${className} routine-chip${DONE.has(m.state) ? ' past' : ''}${m.state === 'missed' ? ' missed' : ''}`}
-      style={{ '--c': ROUTINE_COLOR }}
+      // Dashed as a planned task's chip (Wim, 2026-12-14).
+      style={{ '--c': color, borderStyle: 'dashed' }}
       aria-label={momentLabel(m, t)}
       onPointerDown={(e) => {
         if (!drag) return;
@@ -110,7 +122,7 @@ export function RoutineChip({ block, className = 'chip-ev', when = null, drag = 
       onClick={(e) => (!drag || isKeyboardClick(e)) && openMoment(m)}
     >
       <span className="rt-icon" aria-hidden="true">
-        <RoutineIcon name={m.routine.icon} size={14} />
+        <RoutineIcon name={m.routine.icon} size={14} routine={m.routine} />
       </span>
       <span className="ellipsis">{m.routine.name}</span>
       <StateMark state={m.state} />
@@ -141,13 +153,14 @@ export function RoutinePlanList() {
   const hour = useStore((s) => Math.floor(s.now / 3600000));
   // The Routines filter and grouping apply here too, as Taken's do to the tasks beside the calendar.
   const scope = useStore((s) => s.device.routinesScope);
+  const order = useRoutineOrder();
   const active = useMemo(() => filterRoutines(list, filter).filter((r) => !r.paused), [list, filter]);
   // Niet ingepland: only the routines not planned yet in their current period (Wim, 2026-12-14).
   const sections = useMemo(() => {
     const now = new Date(hour * 3600000);
     const shown = scope === 'unplanned' ? active.filter((r) => !plannedNow(r, logs, now, weekStart)) : active;
-    return planSections(shown, logs, group, now, weekStart);
-  }, [active, logs, group, hour, weekStart, scope]);
+    return planSections(shown, logs, group, now, weekStart, order);
+  }, [active, logs, group, hour, weekStart, scope, order]);
   const filteredOut = !active.length && list.some((r) => !r.paused) && routinesFilterOn(filter);
   const drop = useDropTarget({
     accepts: (p) => p.type === 'routine' && !!p.moment && p.moment.log && p.moment.log.state === 'planned',
@@ -228,7 +241,7 @@ function RoutinePlanRow({ routine: r, sub }) {
         <ReOrderDotsVertical16Regular />
       </span>
       <span className="rt-icon routine-card-icon" aria-hidden="true">
-        <RoutineIcon name={r.icon} size={20} />
+        <RoutineIcon name={r.icon} size={20} routine={r} />
       </span>
       <button type="button" className="body" onPointerDown={drag} onClick={(e) => isKeyboardClick(e) && open()}>
         <div className="ttl">{r.name}</div>

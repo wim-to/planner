@@ -33,6 +33,7 @@ test('notifyParts: routines once they are set up; routineCategories: by name, no
   assert.deepEqual(notifyParts({ events: false, taskPlanning: false, taskDeadline: false, routines: false }, true), []);
   assert.deepEqual(notifyParts({ events: false, taskPlanning: false, taskDeadline: false }), []);
   assert.deepEqual(routineCategories([{ category: 'planten' }, {}, { category: 'Medicatie' }, { category: 'planten' }]), ['Medicatie', 'planten', '']);
+  assert.deepEqual(routineCategories([{ category: 'planten' }, {}, { category: 'Medicatie' }], { routineCatOrder: ['planten'] }), ['planten', 'Medicatie', '']);
 });
 
 test('slotCalendarNames: each slot calendar once, by name, in project order', () => {

@@ -156,7 +156,8 @@ fun RoutinesBoard(vm: PlannerViewModel, settings: PlannerSettings, onSetup: () -
         }
         item(key = "stats") { RoutinesOverview(vm, settings, shown, state.all, now, onFilter) }
     }
-    val overview = remember(shown, state.all, now, settings.weekStart) { Routines.overview(shown, state.all, now, settings.weekStart) }
+    val order = remember(settings.routineOrder, settings.routineCatOrder) { to.wim.planner.data.model.RoutineOrder.of(settings) }
+    val overview = remember(shown, state.all, now, settings.weekStart, order) { Routines.overview(shown, state.all, now, settings.weekStart, order) }
     val error = state.error
     when {
         state.list.isEmpty() && error != null -> Column(modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
@@ -187,7 +188,7 @@ fun RoutinesBoard(vm: PlannerViewModel, settings: PlannerSettings, onSetup: () -
                 }
             }
             top()
-            Routines.categorySections(overview).forEach { sec ->
+            Routines.categorySections(overview, order).forEach { sec ->
                 item(key = "cat-" + (sec.category ?: "\u0000paused")) {
                     SectionTitle(
                         when {
@@ -299,14 +300,17 @@ private fun LazyListScope.countSection(key: String, title: Int, list: List<Count
     }
 }
 
-/** A routine's icon in a round tonal container (the repeat arrows when it has none). */
+/** A routine's icon in a round tonal container (the repeat arrows when it has none), in its category's colour. */
 @Composable
-fun RoutineBadge(icon: String, done: Boolean = false) {
-    Box(
-        Modifier.size(40.dp).clip(CircleShape).background(if (done) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.secondaryContainer),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(RoutineIcons.of(icon), null, tint = if (done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSecondaryContainer)
+fun RoutineBadge(routine: Routine, done: Boolean = false) {
+    val cat = to.wim.planner.ui.calendar.routineCatColor(routine)
+    val container = when {
+        done -> MaterialTheme.colorScheme.surfaceContainerHighest
+        cat != null -> androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.surfaceContainerHighest, cat, 0.18f)
+        else -> MaterialTheme.colorScheme.secondaryContainer
+    }
+    Box(Modifier.size(40.dp).clip(CircleShape).background(container), contentAlignment = Alignment.Center) {
+        Icon(RoutineIcons.of(routine.icon), null, tint = if (done) MaterialTheme.colorScheme.onSurfaceVariant else cat ?: MaterialTheme.colorScheme.onSecondaryContainer)
     }
 }
 
@@ -322,7 +326,7 @@ private fun RoutineRow(routine: Routine, done: Boolean, onOpen: (Routine) -> Uni
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            RoutineBadge(routine.icon, done)
+            RoutineBadge(routine, done)
             Column(Modifier.weight(1f)) {
                 Text(
                     routine.name,
