@@ -91,6 +91,10 @@ import to.wim.planner.data.model.TimeTracking
 import to.wim.planner.data.model.WidgetData
 import to.wim.planner.data.model.WidgetLine
 import to.wim.planner.data.repo.PlannerState
+import to.wim.planner.data.repo.RoutinesState
+import to.wim.planner.data.model.Routines
+import to.wim.planner.data.model.WidgetRoutine
+import to.wim.planner.watch.RoutineIcons
 import to.wim.planner.viewmodel.PanelFilter
 import to.wim.planner.notify.Notifications
 import to.wim.planner.notify.TimerReceiver
@@ -124,6 +128,7 @@ object Widgets {
         WeekWidget() to WeekWidgetReceiver::class.java,
         TimeWidget() to TimerWidgetReceiver::class.java,
         MonthWidget() to MonthWidgetReceiver::class.java,
+        RoutinesWidget() to RoutinesWidgetReceiver::class.java,
     )
 
     private suspend fun draw(ctx: Context, widget: GlanceAppWidget, receiver: Class<*>) {
@@ -210,11 +215,12 @@ private fun Header(
     count: Int? = null,
     labels: List<DayLabels.Group<AgendaItem>> = emptyList(),
     labelDay: LocalDate? = null,
+    titleAction: androidx.glance.action.Action? = null,
 ) {
     val ctx = LocalContext.current
     Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         // A tap on the title opens the app (Wim, 2026-11-29); 40 dp high like the + so it is easy to hit.
-        Row(GlanceModifier.defaultWeight().height(40.dp).clickable(Widgets.openApp(ctx)), verticalAlignment = Alignment.CenterVertically) {
+        Row(GlanceModifier.defaultWeight().height(40.dp).clickable(titleAction ?: Widgets.openApp(ctx)), verticalAlignment = Alignment.CenterVertically) {
             Text(title, style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Bold), maxLines = 1)
             if (sub != null) {
                 Spacer(GlanceModifier.width(6.dp))
@@ -1503,6 +1509,112 @@ private fun MonthDay(d: LocalDate, today: LocalDate, deadline: Boolean, inMonth:
     }
 }
 
+// ------------------------------------------------------------------ 9. Routines
+
+/**
+ * Today's routines and the counted ones, each with one button: Gedaan (the next moment) or +1
+ * (docs/planner-spec.md, "Routines"). The ones with something left first; a tap on a row or the
+ * title opens the Routines tab.
+ */
+class RoutinesWidget : GlanceAppWidget() {
+    override val sizeMode = SizeMode.Exact
+
+    override suspend fun provideGlance(context: Context, id: GlanceId) {
+        val app = started(context)
+        val store = app.routines
+        if (store.ready() && !store.state.value.loaded) runCatching { store.load() }
+        provideContent {
+            val st by store.state.collectAsState()
+            val settings by app.repository.settings.collectAsState()
+            InAppLanguage(settings.lang) { RoutinesContent(st, store.ready(), store.now(), settings.weekStart) }
+        }
+    }
+}
+
+@Composable
+internal fun RoutinesContent(st: RoutinesState, ready: Boolean, now: java.time.LocalDateTime, weekStart: Int) {
+    val ctx = LocalContext.current
+    val open = Widgets.open(ctx, "tab:routines")
+    val rows = if (ready) Routines.widgetRows(Routines.overview(st.list, st.logs, now, weekStart)) else emptyList()
+    Frame {
+        Column(GlanceModifier.fillMaxSize()) {
+            Header(
+                ctx.getString(R.string.main_routines),
+                if (ready) Widgets.open(ctx, "new:routine") else null,
+                ctx.getString(R.string.routine_new),
+                count = rows.count { !it.finished },
+                titleAction = open,
+            )
+            Spacer(GlanceModifier.height(4.dp))
+            when {
+                !ready -> Box(GlanceModifier.fillMaxWidth().clickable(open)) { Muted(ctx.getString(R.string.routine_no_notion)) }
+                rows.isEmpty() -> Muted(ctx.getString(if (st.list.isEmpty()) R.string.routine_empty_title else R.string.routine_none_today))
+                else -> {
+                    val ids = WidgetData.ListIds()
+                    val rowIds = rows.map { ids.id("routine:${it.routine.key}") }
+                    LazyColumn {
+                        items(rows.size, itemId = { rowIds[it] }) { i -> RoutineWidgetRow(rows[i], open) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private val ROUTINE = ActionParameters.Key<String>("routine")
+
+@Composable
+private fun RoutineWidgetRow(row: WidgetRoutine, open: androidx.glance.action.Action) {
+    val ctx = LocalContext.current
+    val r = row.routine
+    Row(GlanceModifier.fillMaxWidth().padding(vertical = 2.dp).clickable(open), verticalAlignment = Alignment.CenterVertically) {
+        val px = (20 * ctx.resources.displayMetrics.density).toInt().coerceAtLeast(1)
+        Image(
+            ImageProvider(IconBitmaps.of(RoutineIcons.of(r.icon), px)),
+            null,
+            GlanceModifier.size(32.dp).cornerRadius(16.dp).background(GlanceTheme.colors.secondaryContainer).padding(6.dp),
+            colorFilter = ColorFilter.tint(GlanceTheme.colors.onSecondaryContainer),
+        )
+        Spacer(GlanceModifier.width(10.dp))
+        Column(GlanceModifier.defaultWeight()) {
+            Text(r.name, style = TextStyle(color = if (row.finished) GlanceTheme.colors.onSurfaceVariant else GlanceTheme.colors.onSurface, fontSize = 14.sp), maxLines = 1)
+            val sub = row.count?.let { ctx.getString(R.string.routine_progress, it.done, it.target) }
+                ?: row.states.joinToString("  ") { m ->
+                    val mark = when (m.state) { "done" -> "✓ "; "skipped" -> "✕ "; "missed" -> "! "; else -> "" }
+                    mark + (m.time ?: ctx.getString(R.string.routine_today))
+                }
+            if (sub.isNotEmpty()) Text(sub, style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 12.sp), maxLines = 1)
+        }
+        if (row.finished) {
+            Box(GlanceModifier.size(MIN_TAP), contentAlignment = Alignment.Center) {
+                Image(ImageProvider(R.drawable.ic_w_check), ctx.getString(R.string.routine_all_done), GlanceModifier.size(24.dp), colorFilter = ColorFilter.tint(GlanceTheme.colors.primary))
+            }
+        } else {
+            val label = if (row.count != null) ctx.getString(R.string.routine_plus_one_label, r.name) else ctx.getString(R.string.routine_done) + ": " + r.name
+            Box(GlanceModifier.size(MIN_TAP).clickable(actionRunCallback<TickRoutineAction>(actionParametersOf(ROUTINE to r.key))), contentAlignment = Alignment.Center) {
+                Image(
+                    ImageProvider(if (row.count != null) R.drawable.ic_w_add else R.drawable.ic_w_check),
+                    label,
+                    GlanceModifier.size(40.dp).cornerRadius(20.dp).background(GlanceTheme.colors.primaryContainer).padding(8.dp),
+                    colorFilter = ColorFilter.tint(GlanceTheme.colors.onPrimaryContainer),
+                )
+            }
+        }
+    }
+}
+
+/** Gedaan or +1 on a routine: the next moment of today done, or one more for a counted one. */
+class TickRoutineAction : ActionCallback {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        val app = started(context)
+        val store = app.routines
+        if (!store.ready()) return
+        if (!store.state.value.loaded || store.state.value.error != null) store.load()
+        val r = store.state.value.list.firstOrNull { it.key == parameters[ROUTINE] } ?: return
+        runCatching { store.tick(r) }
+    }
+}
+
 // ------------------------------------------------------------------ receivers
 // The class names stay those of the first widgets, so widgets already placed keep working
 // (Wim, 2026-12-06): Vandaag became Dag, Volgende became Nu, Timer became Tijd.
@@ -1556,4 +1668,8 @@ class TimerWidgetReceiver : PlannerWidgetReceiver() {
 
 class MonthWidgetReceiver : PlannerWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = MonthWidget()
+}
+
+class RoutinesWidgetReceiver : PlannerWidgetReceiver() {
+    override val glanceAppWidget: GlanceAppWidget = RoutinesWidget()
 }

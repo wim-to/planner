@@ -178,6 +178,13 @@ class RoutinesTest {
         assertEquals("+01:00", Routines.zoneOffset(day(14), ZoneId.of("Europe/Brussels")))
     }
 
+    @Test fun `widget - rows with something left first, finished ones after`() {
+        val logs = listOf(done("r1", 14, "08:00"), done("r1", 14, "20:00"), done("r2", 14, count = 8))
+        val rows = Routines.widgetRows(Routines.overview(listOf(pills, water, sport), logs, at(14, 21)))
+        assertEquals(listOf("Sporten" to false, "Pillen" to true, "Water" to true), rows.map { it.routine.name to it.finished })
+        assertEquals(CountProgress(8, 8, "2026-12-14", "2026-12-15"), rows[2].count)
+    }
+
     @Test fun `settings - the routines databases are read and written, a missing one stays missing`() {
         val s = SettingsCodec.decode(jsonOf("routines" to mapOf("acct" to "1", "db" to "d1", "log" to "l1", "dbTitle" to "Routines")))
         assertEquals(RoutinesConf("1", "d1", "l1", "Routines", ""), s.routines)

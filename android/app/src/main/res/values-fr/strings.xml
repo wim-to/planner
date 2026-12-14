@@ -975,4 +975,6 @@
     <string name="routine_side_none">Aucune routine pour l’instant.</string>
     <string name="routine_side_tabs">Tâches ou routines</string>
     <string name="notify_routine_text">Routine à %1$s</string>
+    <string name="widget_routines_name">Routines</string>
+    <string name="widget_routines_description">Les routines du jour, à cocher d’un geste</string>
 </resources>

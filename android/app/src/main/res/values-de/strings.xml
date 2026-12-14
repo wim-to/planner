@@ -954,4 +954,6 @@
     <string name="routine_side_none">Noch keine Routinen.</string>
     <string name="routine_side_tabs">Aufgaben oder Routinen</string>
     <string name="notify_routine_text">Routine um %1$s</string>
+    <string name="widget_routines_name">Routinen</string>
+    <string name="widget_routines_description">Die Routinen von heute, mit einem Tippen abhaken</string>
 </resources>
