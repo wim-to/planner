@@ -151,3 +151,32 @@ export function shiftSeriesTimes(series, instance, newStart, newEnd) {
   const s = new Date(from.getFullYear(), from.getMonth(), from.getDate(), from.getHours(), from.getMinutes(), from.getSeconds(), from.getMilliseconds() + delta);
   return { start: s, end: new Date(s.getTime() + length) };
 }
+
+/**
+ * The "this / following / all" question for a repeating event, as Material's dialog with a list
+ * of choices (and Google Calendar): a radio list that starts at "This event", Cancel and one
+ * answer, Delete in red when deleting, else OK. `following: false` leaves out "this and following"
+ * (an invitation's own style). `notify` adds the "Email the guests" checkbox (deleting an event
+ * you organise that has guests). `t` translates.
+ */
+export function scopeQuestion(verb, { following = true, notify = false } = {}, t) {
+  const del = verb === 'delete';
+  const options = [{ value: 'this', label: t('recurring.this') }];
+  if (following) options.push({ value: 'following', label: t('recurring.following') });
+  options.push({ value: 'all', label: t('recurring.all') });
+  return { title: t(del ? 'recurring.deleteTitle' : 'recurring.editTitle'), pick: { options, value: 'this', confirm: t(del ? 'common.delete' : 'common.ok'), danger: del }, ...(notify ? { check: { label: t('event.deleteNotify') } } : {}), cancel: true };
+}
+
+/** Whether deleting `ev` offers to email the guests: an event you organise that has guests. */
+export const canNotifyOnDelete = (ev) => !!(ev.hasGuests && ev.organizerSelf !== false);
+
+/**
+ * The one question before deleting an event: for a repeating one the scope question, else
+ * "Afspraak verwijderen?" with a red Delete; with guests to tell, both carry the "Email the guests"
+ * checkbox (off at first). The answer comes as { value, check } (lib layers: Confirm).
+ */
+export function deleteQuestion(ev, t) {
+  const notify = canNotifyOnDelete(ev);
+  if (ev.recurringEventId) return scopeQuestion('delete', { notify }, t);
+  return { title: t('event.deleteTitle'), body: t('event.deleteBody', { title: ev.title || t('event.untitled') }), options: [{ value: 'this', label: t('common.delete'), danger: true }], ...(notify ? { check: { label: t('event.deleteNotify') } } : {}), cancel: true };
+}

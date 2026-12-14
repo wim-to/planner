@@ -111,6 +111,7 @@
     <string name="meeting_link_task">Aufgabe verknüpfen</string>
     <string name="remove_from_meeting">Vom Termin entfernen</string>
     <string name="delete_event_title">Diesen Termin löschen?</string>
+    <string name="delete_notify_guests">Gäste per E-Mail benachrichtigen</string>
     <string name="notify_guests_title">Gäste benachrichtigen?</string>
     <string name="notify_guests_body">Dieser Termin hat Gäste. Soll Google ihnen eine E-Mail über die Änderung senden?</string>
     <string name="notify_guests_yes">Benachrichtigen</string>
@@ -122,7 +123,8 @@
     <string name="invite_guests_title">Gäste per E-Mail benachrichtigen?</string>
     <string name="invite_guests_body_new">Soll Google den Gästen eine Einladung per E-Mail senden?</string>
     <string name="invite_guests_body_changed">Du hast Gäste hinzugefügt oder entfernt. Soll Google ihnen eine E-Mail senden (eine Einladung an neue Gäste, eine Absage an entfernte)?</string>
-    <string name="scope_title">Wiederkehrender Termin</string>
+    <string name="scope_edit_title">Wiederkehrenden Termin bearbeiten</string>
+    <string name="scope_delete_title">Wiederkehrenden Termin löschen</string>
     <string name="scope_this">Dieser Termin</string>
     <string name="scope_following">Dieser und alle folgenden Termine</string>
     <string name="scope_all">Alle Termine</string>

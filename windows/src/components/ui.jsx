@@ -788,9 +788,24 @@ export function Dialog({
 
 export function Confirm() {
     const confirm = useStore((s) => s.confirm);
+    if (!confirm) return null;
+    return <ConfirmDialog key={confirm.seq} confirm={confirm} />;
+}
+
+/**
+ * A question (Material's basic dialog): headline, supporting text, then the answers as buttons on
+ * the right with the main one last. With `pick` the answers are a radio list instead (Material's
+ * dialog with a list of choices), answered with one button (`pick.confirm`, red with `pick.danger`).
+ * With `check` a checkbox follows (off at first) and the answer comes as { value, check }.
+ */
+function ConfirmDialog({ confirm }) {
     const answer = useStore((s) => s.answer);
     const t = useT();
-    if (!confirm) return null;
+    const pick = confirm.pick;
+    const [picked, setPicked] = useState(pick ? (pick.value ?? null) : null);
+    const [checked, setChecked] = useState(false);
+    const reply = (value) =>
+        answer(confirm.check ? { value, check: checked } : value);
     return (
         <Dialog
             title={confirm.title}
@@ -808,6 +823,35 @@ export function Confirm() {
                     {confirm.note}
                 </p>
             )}
+            {pick && (
+                <div
+                    className="radio-list"
+                    role="radiogroup"
+                    aria-labelledby="confirm-title"
+                >
+                    {pick.options.map((o) => (
+                        <label key={String(o.value)} className="radio-row">
+                            <input
+                                type="radio"
+                                name="confirm-pick"
+                                checked={picked === o.value}
+                                onChange={() => setPicked(o.value)}
+                            />
+                            <span>{o.label}</span>
+                        </label>
+                    ))}
+                </div>
+            )}
+            {confirm.check && (
+                <label className="radio-row check-row">
+                    <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={(e) => setChecked(e.target.checked)}
+                    />
+                    <span>{confirm.check.label}</span>
+                </label>
+            )}
             <div className="acts">
                 {confirm.cancel && (
                     <button
@@ -820,16 +864,27 @@ export function Confirm() {
                             : t("common.cancel")}
                     </button>
                 )}
-                {[...confirm.options].reverse().map((o) => (
+                {pick ? (
                     <button
-                        key={String(o.value)}
                         type="button"
-                        className={`btn ${o.primary ? "primary" : ""} ${o.danger ? "danger" : ""}`}
-                        onClick={() => answer(o.value)}
+                        className={`btn ${pick.danger ? "danger" : "primary"}`}
+                        disabled={picked === null}
+                        onClick={() => reply(picked)}
                     >
-                        {o.label}
+                        {pick.confirm}
                     </button>
-                ))}
+                ) : (
+                    [...confirm.options].reverse().map((o) => (
+                        <button
+                            key={String(o.value)}
+                            type="button"
+                            className={`btn ${o.primary ? "primary" : ""} ${o.danger ? "danger" : ""}`}
+                            onClick={() => reply(o.value)}
+                        >
+                            {o.label}
+                        </button>
+                    ))
+                )}
             </div>
         </Dialog>
     );

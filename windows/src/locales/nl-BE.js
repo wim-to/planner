@@ -5,6 +5,7 @@ export default {
   'discard.title': 'Wijzigingen weggooien?',
   'discard.confirm': 'Weggooien',
   'discard.keep': 'Verder bewerken',
+  'common.ok': 'OK',
   'common.done': 'Klaar',
   'common.delete': 'Verwijderen',
   'common.save': 'Opslaan',
@@ -125,7 +126,7 @@ export default {
   'recurring.seriesGone': 'De reeks bestaat niet meer in Google Agenda.',
 
   'event.deleteTitle': 'Afspraak verwijderen?',
-  'event.deleteGuests': 'De gasten krijgen geen bericht. Laat het hen zelf weten als dat nodig is.',
+  'event.deleteNotify': 'Gasten mailen',
   'event.deleteBody': '“{title}” verdwijnt uit Google Agenda.',
   'event.untitled': '(geen titel)',
   'event.title': 'Afspraak',

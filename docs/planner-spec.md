@@ -1093,7 +1093,7 @@ running entries as stopped (Toggl stops them itself).
   and ClickUp pickers) and in a bottom sheet or full screen on Android (new timer, new task, the stop
   questions, people, tasks of a slot, database and ClickUp pickers, colour). Pop-ups remain for
   questions (confirmations, "Timer wisselen?", "Deze afspraak / Deze en volgende / Alle
-  afspraken", which answers with a button each), the keyboard shortcut list and the system's own
+  afspraken"), the keyboard shortcut list and the system's own
   date and time pickers. Settings is a side panel as well; every side panel has the same design
   (width, header with title and Sluiten, field spacing, actions in the footer: primary first,
   delete on the far right), and every Android bottom sheet the same layout.
@@ -1636,7 +1636,13 @@ running entries as stopped (Toggl stops them itself).
      - What can't be put back asks first, with a red button: deleting an event, task, time entry or
        project, discarding a running timer, signing out or disconnecting an account. Replacing the
        settings with an imported file asks too. For a repeating event the "this / following / all"
-       question is the confirmation (no second question). Sending an answer to an invitation asks,
+       question is the confirmation (no second question): Material's dialog with a list of
+       choices, as Google Calendar asks it. Its headline names the action ("Terugkerende afspraak
+       verwijderen" / "wijzigen"), the answers are a radio list that starts at "Deze afspraak", then
+       Annuleren and one answer, Verwijderen in red when deleting, else OK. Deleting an event asks one
+       question only; for an event you organise with guests it holds a "Gasten mailen" checkbox
+       (off at first) and Google emails them the cancellation when it is on (both apps, 2026-12-14). A question that picks a Notion status for Voltooien uses the same
+       radio list with Voltooien. Sending an answer to an invitation asks,
        since Google emails the organizer.
      - Every finished save, create, delete, stop or answer is confirmed with a short toast/snackbar
        ("Afspraak bewaard", "Afspraak verwijderd", "Timer gestopt", "Tijdregistratie verwijderd",
