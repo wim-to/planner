@@ -459,3 +459,46 @@ export function calendarMoments(routines, logs, day, now = new Date()) {
   }
   return out.sort((a, b) => (a.time || '').localeCompare(b.time || '') || a.routine.name.localeCompare(b.routine.name));
 }
+
+/** "Blijven herinneren": again every KEEP_EVERY_MIN minutes, up to KEEP_FOR_MIN after the moment. */
+export const KEEP_EVERY_MIN = 10;
+export const KEEP_FOR_MIN = 60;
+
+/**
+ * The routine reminders due in [now, now + horizonMs): [{id, at, routine, day, time}], sorted by
+ * [at]. A reminder comes at each moment with a time that is still open or planned (its own times
+ * on the days it is due, and a moment planned at another time or day); with [keep] again every
+ * KEEP_EVERY_MIN minutes up to KEEP_FOR_MIN after it. Paused routines, routines without
+ * "Herinneren" and moments without a time never remind; once a moment is done or skipped the
+ * rebuilt list leaves it out. Android: Routines.reminders.
+ */
+export function routineReminders(routines, logs, now = new Date(), horizonMs = 24 * 3600000) {
+  const start = now.getTime();
+  const end = start + horizonMs;
+  const out = [];
+  for (let day = dayStart(now); day.getTime() < end; day = addDays(day, 1)) {
+    const key = ymd(day);
+    for (const r of routines) {
+      if (r.paused || !r.remind) continue;
+      const times = new Map();
+      if (r.repeat !== 'count') {
+        for (const m of momentStates(r, day, logs, now)) {
+          const time = (m.log && m.log.time) || m.time;
+          if (time) times.set(time, m.state);
+        }
+      }
+      for (const c of calendarMoments([r], logs, day, now)) if (c.time && !times.has(c.time)) times.set(c.time, c.state);
+      const id = String(r.id).replace(/-/g, '');
+      for (const [time, state] of times) {
+        if (state !== 'open' && state !== 'planned') continue;
+        const base = new Date(day.getFullYear(), day.getMonth(), day.getDate(), Number(time.slice(0, 2)), Number(time.slice(3, 5))).getTime();
+        const repeats = r.keep ? KEEP_FOR_MIN / KEEP_EVERY_MIN : 0;
+        for (let k = 0; k <= repeats; k++) {
+          const at = base + k * KEEP_EVERY_MIN * 60000;
+          if (at >= start && at < end) out.push({ id: `rt:${id}:${key}:${time}:${k}`, at, routine: r, day: key, time });
+        }
+      }
+    }
+  }
+  return out.sort((a, b) => a.at - b.at || a.routine.name.localeCompare(b.routine.name));
+}

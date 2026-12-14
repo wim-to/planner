@@ -735,6 +735,15 @@ running entries as stopped (Toggl stops them itself).
   row on the Routines tab has Inplannen… and Routine openen. Each change shows a toast with
   Ongedaan maken. A per-day count routine ticked in the calendar adds one to its day and its
   planned page goes. Planned moments live only in the Notion log, never in Google Calendar.
+  **Reminders** (Wim, 2026-12-13/14): a routine with Herinneren reminds at each of its times
+  that is still open or planned (and at a moment planned at another time or day), with Blijven
+  herinneren again every 10 minutes for up to an hour, until it is done or skipped. On the phone
+  the notification (in the tasks group) has **Gedaan**, **Later** (15 minutes, like every snooze)
+  and **Overslaan**, without a question first; a tap opens the Routines tab. The watch shows the
+  same reminder from the phone's list (no buttons, like the watch's other reminders). Windows and
+  the website show it as their usual notification ("Routine om 08:00"; no buttons, as for the
+  other kinds there). A "X keer per …" routine does not remind yet. Rules: `routineReminders` in
+  `lib/routines.js`, `Routines.reminders` in Android, tested alike.
 - **Plan by dragging** a task onto the calendar (creates the planning), into a slot (adds to it),
   onto any other timed event (links it to that event through the `planning` document, as a meeting;
   Wim, 2026-12-02: not only meetings and slots), onto the all-day row (planned

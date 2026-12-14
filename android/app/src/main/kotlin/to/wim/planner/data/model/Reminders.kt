@@ -4,7 +4,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 /** What a notification is about; [target] opens the right panel when it is tapped. */
-enum class ReminderKind { EVENT, BIRTHDAY, PLANNING, OVERDUE, DEADLINE, LONG_RUNNING }
+enum class ReminderKind { EVENT, BIRTHDAY, PLANNING, OVERDUE, DEADLINE, LONG_RUNNING, ROUTINE }
 
 data class Reminder(
     /** Stable id: the same reminder keeps its id across reschedules. */
@@ -15,7 +15,7 @@ data class Reminder(
     /** When the event, planning or deadline itself starts. */
     val whenMs: Long,
     val allDay: Boolean,
-    /** "event:<cal|id>", "task:<id>" or "time:<entry id>". */
+    /** "event:<cal|id>", "task:<id>", "time:<entry id>" or "tab:routines" (a routine: [id] names its moment). */
     val target: String,
     val hours: Int = 0,
 )
@@ -24,6 +24,8 @@ data class Reminder(
  * Notifications (spec section 6, "Meldingen"), computed from the cached data and rescheduled
  * after every refresh. Plain, so it runs on the JVM; the same rules as the web app's notify.js.
  */
+
+
 object Reminders {
     /** The moment to notify for a date-only value: on [day] (or the day before for a 1-day lead) at [minute]. */
     fun allDayMoment(day: LocalDate, minute: Int, lead: Int, zone: ZoneId): Long =
@@ -129,6 +131,22 @@ object Reminders {
     }
 
     /** Off for a calendar switched off under Settings › Notifications (spec section 3, `cal.<id>.notify`). */
+    /**
+     * [Routines.reminders] as reminders: the routine's name, "Routine om 20:00" and the buttons
+     * Gedaan, Snooze and Overslaan. The id holds the routine and its moment ([routineMoment]).
+     */
+    fun routines(list: List<Routines.Due>, zone: ZoneId): List<Reminder> = list.map { d ->
+        val whenMs = Dates.at(java.time.LocalDate.parse(d.day), Routines.minutes(d.time), zone)
+        Reminder(d.id, d.at, ReminderKind.ROUTINE, d.routine.name, whenMs, false, "tab:routines")
+    }
+
+    /** The routine key, day and time a routine reminder's [id] ("rt:<key>:<day>:<time>:<n>") is about. */
+    fun routineMoment(id: String): Triple<String, String, String>? {
+        val p = id.split(':')
+        if (p.size != 6 || p[0] != "rt") return null
+        return Triple(p[1], p[2], p[3] + ":" + p[4])
+    }
+
     fun calNotify(settings: PlannerSettings, calendarId: String): Boolean = settings.cal[calendarId]?.notify != false
 
     /** Off for a project switched off under Settings › Notifications (spec section 3, project `notify`). */

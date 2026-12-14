@@ -5,7 +5,7 @@ import java.time.Instant
 import java.time.ZoneId
 
 /** A button on a reminder notification (spec section 6, "Meldingen", quick actions). */
-enum class QuickAction { JOIN, ROUTE, SNOOZE, START, COMPLETE, TOMORROW, PLAN, STOP }
+enum class QuickAction { JOIN, ROUTE, SNOOZE, START, COMPLETE, TOMORROW, PLAN, STOP, DONE, SKIP }
 
 /**
  * Which buttons a reminder gets and what they change. Plain, so it runs on the JVM. Android shows
@@ -31,6 +31,8 @@ object QuickActions {
             ReminderKind.PLANNING -> listOfNotNull(QuickAction.START.takeIf { canStart }, QuickAction.COMPLETE.takeIf { canComplete }, QuickAction.TOMORROW, QuickAction.PLAN)
             ReminderKind.DEADLINE, ReminderKind.OVERDUE -> listOfNotNull(QuickAction.COMPLETE.takeIf { canComplete }, QuickAction.TOMORROW, QuickAction.PLAN)
             ReminderKind.LONG_RUNNING -> listOf(QuickAction.STOP)
+            // A routine: Gedaan, Later (15 min) and Overslaan, without asking (docs/planner-spec.md, "Routines").
+            ReminderKind.ROUTINE -> listOf(QuickAction.DONE, QuickAction.SNOOZE, QuickAction.SKIP)
         }
         return list.take(3)
     }

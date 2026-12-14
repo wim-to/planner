@@ -974,4 +974,5 @@
     <string name="routine_plan_all_day">Toute la journée</string>
     <string name="routine_side_none">Aucune routine pour l’instant.</string>
     <string name="routine_side_tabs">Tâches ou routines</string>
+    <string name="notify_routine_text">Routine à %1$s</string>
 </resources>
