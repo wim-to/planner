@@ -2690,6 +2690,23 @@ routine categories work; until then the rings are grey.
 - **Why:** Wim's idea: one editor per thing, reachable from both places, no repeated blocks on one
   long page; and back lost the scroll position.
 
+## 2026-12-14: One design for the tops of Taken, Routines and Tijd
+
+- **What:** every tab has the same two rows of buttons: the period (Deze week / Deze maand / Alle)
+  and the scope (Niet ingepland / Alle on Taken and Routines, Niet gefactureerd / Alle on Tijd).
+  The filters hold the same settings, with one period list everywhere (Vandaag, Vorige week, Deze
+  week, Volgende week, Deze maand, Aangepast, Alle; Taken also Achterstallig and Zonder datum).
+  The summary on top sums up exactly the list under it in one design (period line that opens the
+  filter, big number, detail line, bar and legend, bottom line), with no rings. Tijd's separate
+  total went, and time shows in the app's duration format. The Routines list beside the calendar
+  lost its own Niet ingepland / Alle buttons, as Taken's there has none; the tab's choice applies.
+  The phone's Taken title lost its count of open tasks: no tab title has one, the summary gives it
+  (the calendar sheet's Taken title keeps it, as that list has no summary).
+- **Why:** Wim found the three tops inconsistent ("quick filter = filter", "it just looks at the
+  selected period", "make all the default"). The scopes and periods are device-only view choices;
+  no synced-format change. "Gefactureerde registraties tonen" became the Niet gefactureerd / Alle
+  scope (the same device key, `timeInvoiced`).
+
 ## 2026-12-14: Routines sorted by hand, one Volgorde page for calendars, projects and routines
 
 - **What:** routines and their categories get a manual order, set on a Volgorde page under
@@ -2714,4 +2731,3 @@ routine categories work; until then the rings are grey.
   Reminders keep the app's notification colour, as task reminders do.
 - **Why:** Wim found the rounded routine pills out of place, wanted the category colour on the
   icons, and could not plan an "X keer per …" routine more than once from its details.
-

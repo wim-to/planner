@@ -201,7 +201,6 @@ fun RoutinePlanList(
     now: java.time.LocalDateTime = java.time.LocalDateTime.now(),
     weekStart: Int = 1,
     unplanned: Boolean = false,
-    onUnplanned: (Boolean) -> Unit = {},
     order: to.wim.planner.data.model.RoutineOrder = to.wim.planner.data.model.RoutineOrder(),
 ) {
     val coords = remember { arrayOfNulls<LayoutCoordinates>(1) }
@@ -215,7 +214,8 @@ fun RoutinePlanList(
     }
     // The Routines filter and grouping apply here too, as Taken's do to the tasks beside the calendar.
     val active = Routines.filter(routines, filter).filter { !it.paused }
-    // Niet ingepland: only the routines not planned yet in their current period (Wim, 2026-12-14).
+    // Niet ingepland: only the routines not planned yet in their current period (Wim, 2026-12-14). The
+    // buttons are on the Routines tab only, as Taken's (Wim, 2026-12-14); the choice applies here too.
     val sections = remember(active, logs, byCategory, now, weekStart, unplanned, order) {
         val shown = if (unplanned) active.filter { !Routines.plannedNow(it, logs, now, weekStart) } else active
         Routines.planSections(shown, logs, byCategory, now, weekStart, order)
@@ -228,9 +228,6 @@ fun RoutinePlanList(
     ) {
         when {
             active.isNotEmpty() -> LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(vertical = 4.dp)) {
-                item(key = "scope", contentType = "scope") {
-                    to.wim.planner.ui.tasks.TaskScopeToggle(unplanned, onUnplanned, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp))
-                }
                 if (sections.isEmpty()) {
                     item(key = "all-planned") { EmptyState(Icons.Outlined.EventAvailable, stringResource(R.string.routine_all_planned)) }
                 }

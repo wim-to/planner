@@ -578,7 +578,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             }
         }
     }
-    // Open tasks still waiting in Taken, for the count next to the sheet's title.
+    // Open tasks still waiting in Taken, for the count next to the calendar sheet's title (it has no summary).
     val openCount = model.data.tasks.count { !it.done && TaskGrouping.inPanel(it, view.tasksPanelFilter, today, settings.weekStart, zone) }
 
     run {
@@ -595,10 +595,8 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             val tabBar: @Composable () -> Unit = {
                 TopAppBar(
                     title = {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(stringResource(when (main) { MainTab.TIME -> R.string.time; MainTab.ROUTINES -> R.string.main_routines; else -> R.string.tasks }), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            if (main == MainTab.TASKS && openCount > 0) CountBadge(openCount)
-                        }
+                        // Only the name, the same on every tab (Wim, 2026-12-14): the summary on top gives the count.
+                        Text(stringResource(when (main) { MainTab.TIME -> R.string.time; MainTab.ROUTINES -> R.string.main_routines; else -> R.string.tasks }), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     },
                     actions = {
                         if (main == MainTab.ROUTINES) {
@@ -766,7 +764,6 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                             now = remember(model.now / 3_600_000) { vm.routineNow() },
                             weekStart = settings.weekStart,
                             unplanned = view.routinesUnplanned,
-                            onUnplanned = vm::setRoutinesUnplanned,
                             order = remember(settings.routineOrder, settings.routineCatOrder) { to.wim.planner.data.model.RoutineOrder.of(settings) },
                         )
                     }
@@ -782,16 +779,20 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                         TasksPanel(
                             model, drag, openTask, play, onSetup = { showSettings = true }, onRetry = vm::reload,
                             filter = view.tasksPanelFilter, group = view.tasksGroup,
-                            // Niet ingepland / Alle (Wim, 2026-12-06), as Tijd's period toggles; also in Taken's filter.
+                            // The two rows of buttons on every tab (Wim, 2026-12-14): the period and Niet ingepland / Alle, also in Taken's filter.
                             header = {
-                                TaskScopeToggle(view.tasksUnplanned, vm::setTasksUnplanned, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp))
+                                to.wim.planner.ui.tasks.TabButtons(
+                                    view.tasksDates.range.kind,
+                                    { k -> vm.setTasksDates(view.tasksDates.copy(range = to.wim.planner.data.model.TaskDateRange.of(k), from = null, to = null)) },
+                                    Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
+                                ) { TaskScopeToggle(view.tasksUnplanned, vm::setTasksUnplanned, fill = false) }
                             },
                             // A readable column on a tablet; the last rows scroll clear of "+".
                             modifier = Modifier.fillMaxHeight().readableWidth(), containerColor = MaterialTheme.colorScheme.surface,
                             tileColor = MaterialTheme.colorScheme.surfaceContainer, draggable = false,
                             bottomSpace = FAB_SPACE,
                             onComplete = { t, status -> vm.completeTask(t, status) }, canComplete = vm::canComplete, completeChoices = vm::completeChoices,
-                            top = { to.wim.planner.ui.tasks.TaskOverview(model, vm) },
+                            top = { to.wim.planner.ui.tasks.TaskOverview(model, vm) { panelFilter = 0 } },
                         )
                     }
                     TimerBar(model, vm, onOpen = openEntry, besideFab = fabBesideBar)
@@ -806,7 +807,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                         onRefresh = { vm.pullToRefresh(); vm.loadTimeBoard(force = true, pulled = true) },
                         modifier = Modifier.weight(1f),
                     ) {
-                        TimeBoard(model, vm, view, onOpenEntry = openEntry, onSetup = { showSettings = true }, modifier = Modifier.fillMaxHeight().readableWidth())
+                        TimeBoard(model, vm, view, onOpenEntry = openEntry, onSetup = { showSettings = true }, onFilter = { panelFilter = 1 }, modifier = Modifier.fillMaxHeight().readableWidth())
                     }
                     TimerBar(model, vm, onOpen = openEntry, besideFab = fabBesideBar)
                 }
@@ -821,6 +822,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                             onSetup = { settingsStart = SettingsPage.ROUTINES; showSettings = true },
                             onOpen = { r -> routineOpen = r.id },
                             onNew = { routineOpen = "" },
+                            onFilter = { panelFilter = 3 },
                             modifier = Modifier.fillMaxSize().readableWidth(),
                         )
                     }
@@ -1057,13 +1059,13 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             val linked = remember(state.data.tasks, board.linked) { Facets.linkedMap(state.data.tasks, board.linked) }
             PanelFilterSheet(
                 stringResource(R.string.filter_time), settings.projects.filter(TimePeriods::tracks), view.timeHidden, vm::setTimeHidden, onDismiss = { panelFilter = null },
-                changed = PanelFilter.timeChanged(view.timeHidden, view.timeFilter, view.timePeriod, view.timeInvoiced), onReset = vm::resetTimeFilters,
+                changed = PanelFilter.timeChanged(view.timeHidden, view.timeFilter, view.timePeriod), onReset = vm::resetTimeFilters,
                 extra = {
                     to.wim.planner.ui.tasks.TimeGroupChoice(view.timeGroup, vm::setTimeGroup)
                     TimePeriodChoice(view.timePeriod, settings.weekStart, Dates.dayOf(model.now, model.zone), onChange = vm::setTimePeriod)
-                    // Only when a project has an invoiced status (Wim, 2026-12-08); off lights the filter mark.
+                    // Niet gefactureerd / Alle, as on the tab (Wim, 2026-12-14); only when a project has an invoiced status.
                     if (TimeTracking.invoicingUsed(settings.projects)) {
-                        CheckRow(title = stringResource(R.string.filter_invoiced), checked = view.timeInvoiced, onChange = vm::setTimeInvoiced, padding = PaddingValues())
+                        to.wim.planner.ui.tasks.InvoiceScopeChoice(view.timeInvoiced, vm::setTimeInvoiced)
                     }
                 },
                 after = {
@@ -1135,7 +1137,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
 @Composable
 private fun FilterButton(time: Boolean, view: ViewState, settings: to.wim.planner.data.model.PlannerSettings, onClick: () -> Unit) {
     val ids = settings.projects.map { it.id }
-    val active = if (time) view.timeHidden.any { it in ids } || Facets.on(view.timeFilter) || !view.timeInvoiced else view.tasksPanelFilter.active(ids)
+    val active = if (time) PanelFilter.timeChanged(view.timeHidden.filter { it in ids }.toSet(), view.timeFilter, view.timePeriod) else view.tasksHidden.any { it in ids } || Facets.on(view.tasksFilter) || PanelFilter.datesChanged(view.tasksDates)
     val label = stringResource(if (time) R.string.filter_time else R.string.filter_tasks)
     val activeLabel = stringResource(R.string.filter_active)
     IconButton(onClick = onClick) {

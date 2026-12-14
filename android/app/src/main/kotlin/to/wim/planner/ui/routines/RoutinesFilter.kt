@@ -17,6 +17,7 @@ import to.wim.planner.R
 import to.wim.planner.data.model.Routines
 import to.wim.planner.data.model.RoutinesFilter
 import to.wim.planner.data.model.TimePeriod
+import to.wim.planner.data.model.TimePeriods
 import to.wim.planner.ui.tasks.TimePeriodChoice
 import to.wim.planner.ui.components.CheckRow
 import to.wim.planner.ui.components.ConnectedChoice
@@ -54,8 +55,11 @@ fun RoutinesFilterSheet(vm: PlannerViewModel, onDismiss: () -> Unit) {
         title = stringResource(R.string.filter_routines),
         onDismiss = onDismiss,
         primary = PanelAction(stringResource(R.string.action_done), onClick = onDismiss),
-        // Wissen puts the filters back; the grouping stays (as Taken's).
-        secondary = PanelAction(stringResource(R.string.action_clear), enabled = f.on, onClick = { vm.setRoutinesFilter(RoutinesFilter()) }),
+        // Wissen puts the filters back and a period beyond the bar's buttons to Deze week; the grouping and the scope stay (as Taken's).
+        secondary = PanelAction(stringResource(R.string.action_clear), enabled = f.on || TimePeriods.changed(view.routinesPeriod), onClick = {
+            vm.setRoutinesFilter(RoutinesFilter())
+            if (TimePeriods.changed(view.routinesPeriod)) vm.setRoutinesPeriod(TimePeriod())
+        }),
     ) {
         FilterSection(stringResource(R.string.filter_group)) {
             ConnectedChoice(
@@ -65,8 +69,9 @@ fun RoutinesFilterSheet(vm: PlannerViewModel, onDismiss: () -> Unit) {
                 onChoose = vm::setRoutinesByCategory,
             )
         }
-        // The summary's period (Overzicht bovenaan), as Tijd's without Altijd.
-        TimePeriodChoice(view.routinesPeriod, settings.weekStart, vm.routineNow().toLocalDate(), listOf(TimePeriod.Kind.WEEK, TimePeriod.Kind.MONTH), onChange = vm::setRoutinesPeriod)
+        // The same settings as the tab's buttons (Wim, 2026-12-14): Niet ingepland / Alle and the period, as Taken's and Tijd's.
+        to.wim.planner.ui.tasks.TaskScopeChoice(view.routinesUnplanned, vm::setRoutinesUnplanned)
+        TimePeriodChoice(view.routinesPeriod, settings.weekStart, vm.routineNow().toLocalDate(), onChange = vm::setRoutinesPeriod)
         CheckRow(
             title = stringResource(R.string.routine_show_paused),
             checked = f.paused,

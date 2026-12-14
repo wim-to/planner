@@ -2,6 +2,7 @@
 // in its own panel) and Instellingen › Routines. The rules are in lib/routines.js, the reads and
 // writes in store/routinesSlice.js.
 import { RoutinesOverview } from './StatsStrip.jsx';
+import { PeriodField, ScopeField, TabButtons } from './TabTop.jsx';
 import { useEffect, useMemo, useState } from 'react';
 import {
   Add16Regular,
@@ -33,10 +34,9 @@ import { HealthFields, LogSource } from './HealthFields.jsx';
 import { IconPicker, SetIcon, useUsedIcons } from './IconPicker.jsx';
 import { vocabFor } from '../lib/routineNames.js';
 import { resolveLang } from '../lib/language.js';
-import { COUNT_REMIND_AT, DAY_NAMES, PERIODS, REPEATS, categorySections, daysLeft, formatStock, restocked, supplyLow, filterRoutines, grid, missingProps, momentStates, normalizeRoutine, normalizeRoutinesFilter, moveInGroups, orderGroups, overview, planChanges, plannedAhead, rate, routineCategories, routinesFilterOn, streak, withCategoryOrder, withRoutineOrder } from '../lib/routines.js';
-import { addDays, parseYMD, ymd } from '../lib/dates.js';
-import { periodRange } from '../lib/timePeriod.js';
-import { normalizeRoutinesPeriod } from '../lib/stats.js';
+import { COUNT_REMIND_AT, DAY_NAMES, PERIODS, REPEATS, categorySections, daysLeft, formatStock, restocked, supplyLow, filterRoutines, grid, missingProps, momentStates, normalizeRoutine, normalizeRoutinesFilter, moveInGroups, orderGroups, overview, planChanges, plannedAhead, plannedNow, rate, routineCategories, routinesFilterOn, streak, withCategoryOrder, withRoutineOrder } from '../lib/routines.js';
+import { parseYMD, ymd } from '../lib/dates.js';
+import { periodChanged } from '../lib/timePeriod.js';
 import { calendarsByAccount, moveItem } from '../lib/calendars.js';
 import { OrderLists, WithOrder } from './OrderLists.jsx';
 import { DEFAULT_ROUTINE_MIN, routinePlace } from '../lib/routineEvents.js';
@@ -288,7 +288,12 @@ export function RoutinesBoard() {
   }, [ready, state.loaded, state.loading, load]);
   const filter = useStore((s) => s.device.routinesFilter);
   const group = useStore((s) => s.device.routinesGroup);
-  const shown = useMemo(() => filterRoutines(state.list, filter), [state.list, filter]);
+  const scope = useStore((s) => s.device.routinesScope);
+  // Niet ingepland (Wim, 2026-12-14): as beside the calendar, the routines with nothing planned now.
+  const shown = useMemo(
+    () => filterRoutines(state.list, filter).filter((r) => scope !== 'unplanned' || !plannedNow(r, state.logs, new Date(now), weekStart)),
+    [state.list, state.logs, filter, scope, now, weekStart],
+  );
   const order = useRoutineOrder();
   const ov = useMemo(() => overview(shown, state.logs, new Date(now), weekStart, order), [shown, state.logs, now, weekStart, order]);
   const none = !state.list.length;
@@ -297,8 +302,9 @@ export function RoutinesBoard() {
     kind === 'today' ? <TodayRow key={item.routine.id} item={item} /> : kind === 'count' ? <CountRow key={item.routine.id} item={item} /> : <PausedRow key={item.id} routine={item} />;
   return (
     <div className="board-view">
-      <div className="board-bar">
+      <div className="board-bar routines-head">
         <h2>{t('main.routines')}</h2>
+        {ready && <TabButtons tab="routines" />}
         <span className="grow bar-gap" />
         {ready && <RoutineActions />}
       </div>
@@ -330,15 +336,15 @@ export function RoutinesBoard() {
                 )}
               </div>
             )}
+            {!none && <RoutinesOverview routines={shown} />}
             {filteredOut && (
               <div className="empty">
                 <p>{t('routines.filtered')}</p>
-                <button type="button" className="btn" onClick={() => useStore.getState().setDevice({ routinesFilter: normalizeRoutinesFilter(null) })}>
+                <button type="button" className="btn" onClick={() => useStore.getState().setDevice({ routinesFilter: normalizeRoutinesFilter(null), routinesScope: 'all' })}>
                   {t('filter.clear')}
                 </button>
               </div>
             )}
-            {!none && !filteredOut && <RoutinesOverview routines={shown} />}
             {!none && !filteredOut && group === 'category' && (
               <div className="cols">
                 {categorySections(ov, order).map((sec) => (
@@ -369,7 +375,7 @@ export function RoutinesBoard() {
 /** The Routines filter button, at the end of the Routines bar and beside the calendar (as Taken's). */
 export function RoutineActions() {
   const t = useT();
-  const on = useStore((s) => routinesFilterOn(s.device.routinesFilter));
+  const on = useStore((s) => routinesFilterOn(s.device.routinesFilter) || periodChanged(s.device.routinesPeriod));
   const title = t('filter.routines');
   return (
     <IconButton label={on ? t('filter.activeLabel', { title }) : title} className={`icon-btn${on ? ' has-dot' : ''}`} onClick={() => useStore.getState().openPanel({ type: 'routinesFilter' })}>
@@ -382,43 +388,6 @@ export function RoutineActions() {
  * The Routines filter (docs/planner-spec.md, "Routines", "Filter"), kept on this device: Groeperen,
  * Gepauzeerd tonen and a checkbox per category. Wissen puts the filters back; the grouping stays.
  */
-/**
- * The period of the summary on top (Deze week, Deze maand, or two days of its own), as Tijd's period
- * in its filter. A view choice like the grouping, kept on this device (device.routinesPeriod).
- */
-function RoutinesPeriod() {
-  const t = useT();
-  const period = useStore((s) => s.device.routinesPeriod);
-  const weekStart = useStore((s) => s.settings.weekStart);
-  const setDevice = useStore((s) => s.setDevice);
-  const shown =
-    period.kind === 'custom'
-      ? period
-      : (() => {
-          const r = periodRange(period, new Date(), weekStart);
-          return { from: ymd(r.from), to: ymd(addDays(r.to, -1)) };
-        })();
-  const setDay = (key, value) => value && setDevice({ routinesPeriod: normalizeRoutinesPeriod({ kind: 'custom', ...shown, [key]: value }) });
-  return (
-    <>
-      <div className="field">
-        <span>{t('period.label')}</span>
-        <div>
-          <Segmented label={t('period.label')} value={period.kind} options={['week', 'month'].map((k) => [k, t(`period.${k}`)])} onChange={(kind) => setDevice({ routinesPeriod: { kind } })} />
-        </div>
-      </div>
-      <fieldset className="stack" style={{ border: 0, padding: 0, margin: 0 }}>
-        <legend className="section-title">{t('period.custom')}</legend>
-        <span className="row" style={{ gap: 4 }}>
-          <DateInput aria-label={t('period.from')} value={shown.from} max={shown.to} onChange={(v) => setDay('from', v)} style={{ width: 'auto' }} />
-          <span aria-hidden="true">–</span>
-          <DateInput aria-label={t('period.to')} value={shown.to} min={shown.from} onChange={(v) => setDay('to', v)} style={{ width: 'auto' }} />
-        </span>
-      </fieldset>
-    </>
-  );
-}
-
 export function RoutinesFilterPanel({ onClose }) {
   const t = useT();
   const list = useStore((s) => s.routines.list);
@@ -428,6 +397,7 @@ export function RoutinesFilterPanel({ onClose }) {
   const order = useRoutineOrder();
   const cats = routineCategories(list, order);
   const withNone = list.some((r) => !r.category);
+  const period = useStore((s) => s.device.routinesPeriod);
   const toggle = (cat, show) => setDevice({ routinesFilter: { ...filter, hidden: show ? filter.hidden.filter((x) => x !== cat) : [...filter.hidden, cat] } });
   return (
     <SidePanel title={t('filter.routines')} onClose={onClose}>
@@ -445,7 +415,8 @@ export function RoutinesFilterPanel({ onClose }) {
           />
         </div>
       </div>
-      <RoutinesPeriod />
+      <PeriodField tab="routines" />
+      <ScopeField tab="routines" />
       <label className="check">
         <input type="checkbox" checked={filter.paused} onChange={(e) => setDevice({ routinesFilter: { ...filter, paused: e.target.checked } })} />
         {t('routines.showPaused')}
@@ -471,7 +442,12 @@ export function RoutinesFilterPanel({ onClose }) {
         <button type="button" className="btn primary" onClick={onClose}>
           {t('common.done')}
         </button>
-        <button type="button" className="btn" disabled={!routinesFilterOn(filter)} onClick={() => setDevice({ routinesFilter: normalizeRoutinesFilter(null) })}>
+        <button
+          type="button"
+          className="btn"
+          disabled={!routinesFilterOn(filter) && !periodChanged(period)}
+          onClick={() => setDevice({ routinesFilter: normalizeRoutinesFilter(null), ...(periodChanged(period) ? { routinesPeriod: { kind: 'week' } } : {}) })}
+        >
           {t('filter.reset')}
         </button>
       </PanelActions>

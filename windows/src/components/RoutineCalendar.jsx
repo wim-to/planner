@@ -16,9 +16,8 @@ import { useStore } from '../store/useStore.js';
 import { startDrag, useDropTarget } from '../dnd.js';
 import { isKeyboardClick } from '../lib/uiHelpers.js';
 import { filterRoutines, normalizeRoutinesFilter, planSections, plannedNow, routinesFilterOn } from '../lib/routines.js';
-import { TASK_SCOPES } from '../lib/taskRange.js';
 import { RoutineIcon, useRepeatText, useRoutineOrder } from './Routines.jsx';
-import { IconButton, Segmented, fmtTime, useBusy, useT } from './ui.jsx';
+import { IconButton, fmtTime, useBusy, useT } from './ui.jsx';
 import { routinePlace } from '../lib/routineEvents.js';
 
 /** The neutral colour of a routine in the calendar: it belongs to no project or calendar. */
@@ -212,14 +211,7 @@ export function RoutinePlanList() {
   }
   return (
     <div className="routine-plan-list" ref={drop}>
-      <div className="routine-scope">
-        <Segmented
-          label={t('filter.datePlanning')}
-          value={scope}
-          onChange={(v) => useStore.getState().setDevice({ routinesScope: v })}
-          options={TASK_SCOPES.map((v) => [v, t(`tasks.scope.${v}`)])}
-        />
-      </div>
+      {/* No Niet ingepland / Alle row here, as Taken has none (Wim, 2026-12-14): it is on the Routines tab. */}
       {!sections.length && <p className="empty">{t('routines.allPlanned')}</p>}
       {sections.map((sec) => {
         const title = sec.kind === 'category' ? sec.category || t('routines.noCategory') : t(SECTION_TITLE[sec.kind]);
