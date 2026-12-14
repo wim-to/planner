@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { followingRecurrence, followingSeriesBody, hasCount, lastOccurrence, scopeQuestion, occurrencesBefore, splitRecurrence, untilAt } from './recurring.js';
+import { followingRecurrence, followingSeriesBody, canNotifyOnDelete, deleteQuestion, hasCount, lastOccurrence, scopeQuestion, occurrencesBefore, splitRecurrence, untilAt } from './recurring.js';
 
 process.env.TZ = 'Europe/Brussels';
 
@@ -114,4 +114,21 @@ test('scopeQuestion: a radio list starting at this event, one answer, red when d
   assert.deepEqual(edit.pick.options.map((o) => o.value), ['this', 'all']);
   assert.equal(edit.pick.confirm, 'common.ok');
   assert.equal(edit.pick.danger, false);
+});
+
+test('deleteQuestion: one question, with the guests checkbox only for your own event with guests', () => {
+  const t = (k) => k;
+  const single = deleteQuestion({ title: 'A' }, t);
+  assert.equal(single.title, 'event.deleteTitle');
+  assert.deepEqual(single.options, [{ value: 'this', label: 'common.delete', danger: true }]);
+  assert.equal(single.check, undefined);
+  const guests = deleteQuestion({ title: 'A', hasGuests: true, organizerSelf: true }, t);
+  assert.deepEqual(guests.check, { label: 'event.deleteNotify' });
+  const invitation = deleteQuestion({ title: 'A', hasGuests: true, organizerSelf: false }, t);
+  assert.equal(invitation.check, undefined);
+  const series = deleteQuestion({ recurringEventId: 's', hasGuests: true, organizerSelf: true }, t);
+  assert.equal(series.title, 'recurring.deleteTitle');
+  assert.equal(series.pick.danger, true);
+  assert.deepEqual(series.check, { label: 'event.deleteNotify' });
+  assert.equal(canNotifyOnDelete({ hasGuests: false }), false);
 });

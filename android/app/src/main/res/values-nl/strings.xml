@@ -111,7 +111,7 @@
     <string name="meeting_link_task">Taak koppelen</string>
     <string name="remove_from_meeting">Uit afspraak halen</string>
     <string name="delete_event_title">Deze afspraak verwijderen?</string>
-    <string name="delete_event_guests">De gasten krijgen geen bericht. Laat het hen zelf weten als dat nodig is.</string>
+    <string name="delete_notify_guests">Gasten mailen</string>
     <string name="notify_guests_title">Gasten verwittigen?</string>
     <string name="notify_guests_body">Deze afspraak heeft gasten. Moet Google hen een mail sturen over de wijziging?</string>
     <string name="notify_guests_yes">Verwittigen</string>

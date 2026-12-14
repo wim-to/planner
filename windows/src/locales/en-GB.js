@@ -126,7 +126,7 @@ export default {
   'recurring.seriesGone': 'The series no longer exists in Google Calendar.',
 
   'event.deleteTitle': 'Delete event?',
-  'event.deleteGuests': 'Guests will not be told. Let them know yourself if needed.',
+  'event.deleteNotify': 'Email the guests',
   'event.deleteBody': '“{title}” will be removed from Google Calendar.',
   'event.untitled': '(no title)',
   'event.title': 'Event',

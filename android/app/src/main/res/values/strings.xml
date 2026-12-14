@@ -111,7 +111,7 @@
     <string name="meeting_link_task">Link a task</string>
     <string name="remove_from_meeting">Remove from event</string>
     <string name="delete_event_title">Delete this event?</string>
-    <string name="delete_event_guests">Guests will not be told. Let them know yourself if needed.</string>
+    <string name="delete_notify_guests">Email the guests</string>
     <string name="notify_guests_title">Notify guests?</string>
     <string name="notify_guests_body">This event has guests. Should Google send them an email about the change?</string>
     <string name="notify_guests_yes">Notify</string>

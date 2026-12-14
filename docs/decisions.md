@@ -2594,8 +2594,9 @@ back. It is now Material's dialog with a list of choices on both, as Google Cale
 headline names the action, a radio list starting at "Deze afspraak", Annuleren and one answer
 (Verwijderen in the error colour, else OK). The PC's Voltooien question that picks a Notion status
 used a button per status; it now uses the same radio list as the phone. Deleting an event with
-guests on the phone asked a second question (tell the guests?) after the delete question; it now
-asks once, as on the PC, and the delete question says the guests aren't told. The other questions
+guests asked two questions on the phone (delete? then tell the guests?) and could not tell them at
+all on the PC. Both now ask one question with a "Gasten mailen" checkbox, off at first (Wim: guests
+should still be notifiable); when it is on, Google emails them the cancellation. The other questions
 already matched (headline, supporting text, text buttons on the right with the answer last, red for
 what can't be put back; the watch uses Wear Material 3's own dialog). The desktop keeps its Fluent 2
 look (see Windows app section of docs/design.md) with the same structure. No data, network or

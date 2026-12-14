@@ -286,7 +286,6 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
     var askInvite by remember { mutableStateOf<((Boolean) -> Unit)?>(null) }
     var askScope by remember { mutableStateOf<((SeriesScope) -> Unit)?>(null) }
     var scopeFollowing by remember { mutableStateOf(true) }
-    var scopeDeleting by remember { mutableStateOf(false) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     // What the form held when it opened: closing it with something else in it asks first.
@@ -314,13 +313,11 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
     // A changed guest list asks whether Google should email the guests; another change to an event
     // with guests asks whether to tell them; a repeating one asks which part. The project or colour
     // alone stays on your own copy: the guests aren't told, and an invitation's series can't be
-    // split into a new event of your own. Deleting asks one question only (as on the PC): the
-    // guests aren't told, which the delete question says.
-    fun withChoices(guestsChanged: Boolean, styleOnly: Boolean, deleting: Boolean = false, action: (notify: Boolean, scope: SeriesScope) -> Unit) {
+    // split into a new event of your own. Deleting asks its own single question (DeleteEventDialog).
+    fun withChoices(guestsChanged: Boolean, styleOnly: Boolean, action: (notify: Boolean, scope: SeriesScope) -> Unit) {
         val hasGuests = existing?.guests?.isNotEmpty() == true
         val run = { scope: SeriesScope ->
             when {
-                deleting -> action(false, scope)
                 guestsChanged -> askInvite = { n -> action(n, scope) }
                 hasGuests && !styleOnly -> askNotify = { n -> action(n, scope) }
                 else -> action(false, scope)
@@ -328,7 +325,6 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
         }
         if (existing?.recurringEventId != null) {
             scopeFollowing = !(styleOnly && !canEdit)
-            scopeDeleting = deleting
             askScope = run
         } else run(SeriesScope.THIS)
     }
@@ -381,12 +377,8 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
         onConfirm = { save() },
         onDelete = if (existing != null && canEdit) {
             {
-                // A repeating event: the "this / following / all" question is the confirmation (as on the PC).
-                if (existing.recurringEventId != null) {
-                    withChoices(false, false, deleting = true) { notify, scope -> vm.deleteEvent(existing, notify, scope) { ok -> if (ok) onDismiss() } }
-                } else {
-                    confirmDelete = true
-                }
+                // One question (as on the PC): for a repeating event "this / following / all" is the confirmation.
+                confirmDelete = true
             }
         } else {
             null
@@ -733,7 +725,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
             dismissButton = { TextButton(onClick = { askInvite = null; go(false) }) { Text(stringResource(R.string.notify_guests_no)) } },
         )
     }
-    askScope?.let { go -> ScopeDialog(onPick = { askScope = null; go(it) }, onDismiss = { askScope = null }, following = scopeFollowing, deleting = scopeDeleting) }
+    askScope?.let { go -> ScopeDialog(onPick = { askScope = null; go(it) }, onDismiss = { askScope = null }, following = scopeFollowing) }
     answering?.let { (value, label) ->
         if (existing == null) return@let
         ConfirmDialog(
@@ -756,16 +748,13 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
         )
     }
     if (confirmDelete && existing != null) {
-        ConfirmDialog(
-            title = stringResource(R.string.delete_event_title),
-            text = if (existing.guests.isNotEmpty()) stringResource(R.string.delete_event_guests) else existing.title,
-            confirm = stringResource(R.string.action_delete),
-            onConfirm = {
+        DeleteEventDialog(
+            existing,
+            onDelete = { scope, notify ->
                 confirmDelete = false
-                withChoices(false, false, deleting = true) { notify, scope -> vm.deleteEvent(existing, notify, scope) { ok -> if (ok) onDismiss() } }
+                vm.deleteEvent(existing, notify, scope) { ok -> if (ok) onDismiss() }
             },
             onDismiss = { confirmDelete = false },
-            destructive = true,
         )
     }
 }
@@ -1289,45 +1278,110 @@ private fun LocationField(value: String, onChange: (String) -> Unit, search: Pla
 }
 
 /**
- * "Deze afspraak / Deze en volgende / Alle afspraken" for a repeating event: Material's dialog with
- * a list of choices (as Google Calendar and the PC ask it). The headline names the action, the
- * answers are a radio list starting at "Deze afspraak", then Annuleren and one answer: Verwijderen
- * in the error colour when [deleting], else OK.
+ * "Deze afspraak / Deze en volgende / Alle afspraken" before changing a repeating event: Material's
+ * dialog with a list of choices (as Google Calendar and the PC ask it), answered with OK.
  */
 @Composable
-fun ScopeDialog(onPick: (SeriesScope) -> Unit, onDismiss: () -> Unit, following: Boolean = true, deleting: Boolean = false) {
-    val choices = Recurrence.scopeChoices(following)
-    var picked by rememberSaveable { mutableStateOf(choices.first()) }
+fun ScopeDialog(onPick: (SeriesScope) -> Unit, onDismiss: () -> Unit, following: Boolean = true) {
+    SeriesQuestion(
+        title = stringResource(R.string.scope_edit_title),
+        text = null,
+        choices = Recurrence.scopeChoices(following),
+        confirm = stringResource(R.string.action_ok),
+        destructive = false,
+        notifyOption = false,
+        onAnswer = { scope, _ -> onPick(scope) },
+        onDismiss = onDismiss,
+    )
+}
+
+/**
+ * The one question before deleting an event (as on the PC): for a repeating one the "this /
+ * following / all" radio list, else "Deze afspraak verwijderen?" with its title; Verwijderen in
+ * the error colour. An event with guests adds "Gasten mailen" (off at first): Google then emails
+ * them the cancellation. Only the organizer can delete, so its guests are the ones to tell.
+ */
+@Composable
+fun DeleteEventDialog(event: CalEvent, onDelete: (SeriesScope, Boolean) -> Unit, onDismiss: () -> Unit) {
+    val series = event.recurringEventId != null
+    SeriesQuestion(
+        title = stringResource(if (series) R.string.scope_delete_title else R.string.delete_event_title),
+        text = if (series) null else event.title,
+        choices = if (series) Recurrence.scopeChoices(true) else emptyList(),
+        confirm = stringResource(R.string.action_delete),
+        destructive = true,
+        notifyOption = event.guests.isNotEmpty(),
+        onAnswer = onDelete,
+        onDismiss = onDismiss,
+    )
+}
+
+/**
+ * Material's basic dialog: headline, optional supporting text, a radio list of [choices] (the
+ * first chosen when it opens; none means [SeriesScope.THIS]), an optional "Gasten mailen"
+ * checkbox, then Annuleren and [confirm] as text buttons.
+ */
+@Composable
+private fun SeriesQuestion(
+    title: String,
+    text: String?,
+    choices: List<SeriesScope>,
+    confirm: String,
+    destructive: Boolean,
+    notifyOption: Boolean,
+    onAnswer: (SeriesScope, Boolean) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var picked by rememberSaveable { mutableStateOf(choices.firstOrNull() ?: SeriesScope.THIS) }
+    var notify by rememberSaveable { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(if (deleting) R.string.scope_delete_title else R.string.scope_edit_title)) },
-        text = {
-            Column(Modifier.selectableGroup()) {
-                choices.forEach { s ->
-                    Row(
-                        Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(selected = picked == s, role = Role.RadioButton) { picked = s },
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        RadioButton(selected = picked == s, onClick = null)
-                        Spacer(Modifier.width(12.dp))
-                        Text(
-                            stringResource(
-                                when (s) {
-                                    SeriesScope.THIS -> R.string.scope_this
-                                    SeriesScope.FOLLOWING -> R.string.scope_following
-                                    SeriesScope.ALL -> R.string.scope_all
-                                },
-                            ),
-                        )
+        title = { Text(title) },
+        text = if (text == null && choices.isEmpty() && !notifyOption) null else {
+            {
+                Column {
+                    text?.let { Text(it) }
+                    if (choices.isNotEmpty()) {
+                        Column(Modifier.selectableGroup()) {
+                            choices.forEach { s ->
+                                Row(
+                                    Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(selected = picked == s, role = Role.RadioButton) { picked = s },
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    RadioButton(selected = picked == s, onClick = null)
+                                    Spacer(Modifier.width(12.dp))
+                                    Text(
+                                        stringResource(
+                                            when (s) {
+                                                SeriesScope.THIS -> R.string.scope_this
+                                                SeriesScope.FOLLOWING -> R.string.scope_following
+                                                SeriesScope.ALL -> R.string.scope_all
+                                            },
+                                        ),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    if (notifyOption) {
+                        if (text != null && choices.isEmpty()) Spacer(Modifier.height(8.dp))
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(value = notify, role = Role.Checkbox) { notify = it },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(checked = notify, onCheckedChange = null)
+                            Spacer(Modifier.width(12.dp))
+                            Text(stringResource(R.string.delete_notify_guests))
+                        }
                     }
                 }
             }
         },
         confirmButton = {
             TextButton(
-                onClick = { onPick(picked) },
-                colors = if (deleting) ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error) else ButtonDefaults.textButtonColors(),
-            ) { Text(stringResource(if (deleting) R.string.action_delete else R.string.action_ok)) }
+                onClick = { onAnswer(picked, notifyOption && notify) },
+                colors = if (destructive) ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error) else ButtonDefaults.textButtonColors(),
+            ) { Text(confirm) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     )

@@ -796,12 +796,16 @@ export function Confirm() {
  * A question (Material's basic dialog): headline, supporting text, then the answers as buttons on
  * the right with the main one last. With `pick` the answers are a radio list instead (Material's
  * dialog with a list of choices), answered with one button (`pick.confirm`, red with `pick.danger`).
+ * With `check` a checkbox follows (off at first) and the answer comes as { value, check }.
  */
 function ConfirmDialog({ confirm }) {
     const answer = useStore((s) => s.answer);
     const t = useT();
     const pick = confirm.pick;
     const [picked, setPicked] = useState(pick ? (pick.value ?? null) : null);
+    const [checked, setChecked] = useState(false);
+    const reply = (value) =>
+        answer(confirm.check ? { value, check: checked } : value);
     return (
         <Dialog
             title={confirm.title}
@@ -838,6 +842,16 @@ function ConfirmDialog({ confirm }) {
                     ))}
                 </div>
             )}
+            {confirm.check && (
+                <label className="radio-row check-row">
+                    <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={(e) => setChecked(e.target.checked)}
+                    />
+                    <span>{confirm.check.label}</span>
+                </label>
+            )}
             <div className="acts">
                 {confirm.cancel && (
                     <button
@@ -855,7 +869,7 @@ function ConfirmDialog({ confirm }) {
                         type="button"
                         className={`btn ${pick.danger ? "danger" : "primary"}`}
                         disabled={picked === null}
-                        onClick={() => answer(picked)}
+                        onClick={() => reply(picked)}
                     >
                         {pick.confirm}
                     </button>
@@ -865,7 +879,7 @@ function ConfirmDialog({ confirm }) {
                             key={String(o.value)}
                             type="button"
                             className={`btn ${o.primary ? "primary" : ""} ${o.danger ? "danger" : ""}`}
-                            onClick={() => answer(o.value)}
+                            onClick={() => reply(o.value)}
                         >
                             {o.label}
                         </button>

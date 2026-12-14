@@ -39,7 +39,7 @@ import { entryRevert, eventRevert, eventUndoLabel, togglRevert } from '../lib/un
 import { guestsChanged, guestsOf, mergeAttendees } from '../lib/guests.js';
 import { CONTACTS_TTL_MS, createContacts, mergeGuestLists } from '../lib/contacts.js';
 import { calendarAcct, eventCopyBody, mergeAccountCalendars, transferMode, withBusyTitles } from '../lib/calendars.js';
-import { endSeriesBefore, followingSeriesBody, hasCount, scopeQuestion, shiftSeriesTimes, splitRecurrence } from '../lib/recurring.js';
+import { deleteQuestion, endSeriesBefore, followingSeriesBody, hasCount, scopeQuestion, shiftSeriesTimes, splitRecurrence } from '../lib/recurring.js';
 import { routineReminders } from '../lib/routines.js';
 import { buildSchedule, calNotifyOn, createNotifier, daysUntil, rememberTarget, normalizeNotify, projectNotifyOn } from '../lib/notify.js';
 import { createTimerPush } from '../lib/timerPush.js';
@@ -1286,21 +1286,18 @@ export const useStore = create((set, get) => {
     },
 
     async deleteEvent(ev) {
-      let scope = 'this';
-      if (ev.recurringEventId) {
-        scope = await get().askScope(ev, 'delete');
-        if (!scope) return;
-      } else {
-        const ok = await get().ask({ title: t('event.deleteTitle'), body: ev.hasGuests ? t('event.deleteGuests') : t('event.deleteBody', { title: ev.title || t('event.untitled') }), options: [{ value: true, label: t('common.delete'), danger: true }], cancel: true });
-        if (!ok) return;
-      }
+      // One question: the scope for a repeating event, with "Email the guests" when it has guests.
+      const answer = await get().ask(deleteQuestion(ev, t));
+      if (!answer) return;
+      const scope = answer.value;
+      const sendUpdates = answer.check ? 'all' : 'none';
       await get().eventWrite(async () => {
-        if (scope === 'this') await api.google.remove(ev.calId, ev.id, 'none');
+        if (scope === 'this') await api.google.remove(ev.calId, ev.id, sendUpdates);
         else {
           const series = await api.google.event(ev.calId, ev.recurringEventId);
           if (!series) throw new Error(t('recurring.seriesGone'));
-          if (scope === 'all') await api.google.remove(ev.calId, series.id, 'none');
-          else await api.google.patch(ev.calId, series.id, { recurrence: endSeriesBefore(series.recurrence, ev.start, asDates(series)) }, 'none');
+          if (scope === 'all') await api.google.remove(ev.calId, series.id, sendUpdates);
+          else await api.google.patch(ev.calId, series.id, { recurrence: endSeriesBefore(series.recurrence, ev.start, asDates(series)) }, sendUpdates);
         }
         set((s) => ({ events: s.events.filter((x) => !(x.calId === ev.calId && x.id === ev.id)), panel: null }));
         if (scope !== 'this') await get().loadEvents({ quiet: true });

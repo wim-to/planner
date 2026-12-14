@@ -111,7 +111,7 @@
     <string name="meeting_link_task">Lier une tâche</string>
     <string name="remove_from_meeting">Retirer de l’événement</string>
     <string name="delete_event_title">Supprimer cet événement ?</string>
-    <string name="delete_event_guests">Les invités ne seront pas prévenus. Informez-les vous-même si nécessaire.</string>
+    <string name="delete_notify_guests">Envoyer un e-mail aux invités</string>
     <string name="notify_guests_title">Prévenir les invités ?</string>
     <string name="notify_guests_body">Cet événement a des invités. Google doit-il leur envoyer un e-mail au sujet de la modification ?</string>
     <string name="notify_guests_yes">Prévenir</string>

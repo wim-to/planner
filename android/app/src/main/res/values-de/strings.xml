@@ -111,7 +111,7 @@
     <string name="meeting_link_task">Aufgabe verknüpfen</string>
     <string name="remove_from_meeting">Vom Termin entfernen</string>
     <string name="delete_event_title">Diesen Termin löschen?</string>
-    <string name="delete_event_guests">Die Gäste werden nicht benachrichtigt. Sag ihnen bei Bedarf selbst Bescheid.</string>
+    <string name="delete_notify_guests">Gäste per E-Mail benachrichtigen</string>
     <string name="notify_guests_title">Gäste benachrichtigen?</string>
     <string name="notify_guests_body">Dieser Termin hat Gäste. Soll Google ihnen eine E-Mail über die Änderung senden?</string>
     <string name="notify_guests_yes">Benachrichtigen</string>
