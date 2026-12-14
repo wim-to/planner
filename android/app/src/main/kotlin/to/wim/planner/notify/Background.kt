@@ -14,6 +14,7 @@ import to.wim.planner.R
 import to.wim.planner.data.auth.Service
 import to.wim.planner.data.model.NewKinds
 import to.wim.planner.data.model.RefreshGate
+import to.wim.planner.data.model.Reminder
 import to.wim.planner.data.model.Reminders
 import to.wim.planner.data.model.Routines
 import to.wim.planner.data.model.Dates
@@ -82,9 +83,11 @@ object Background {
         // Routines with Herinneren (spec "Routines"): from the loaded routines, kept apart from Google.
         val routines = app.routines.state.value.takeIf { it.loaded && app.routines.ready() && Notifications.canShow(app) }
         fun routineReminders(horizon: Long) = routines?.let {
-            Reminders.routines(Routines.reminders(it.list, it.all, java.time.LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(now), zone), zone, horizon, settings.weekStart), zone)
+            Reminders.routines(Routines.reminders(it.list, it.all, java.time.LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(now), zone), zone, horizon, settings.weekStart), zone, settings.notify)
         }.orEmpty()
-        Alarms.schedule(app, (reminders + routineReminders(2 * Dates.DAY)).sortedBy { it.at })
+        // Tasks of the same project and routines of the same category at the same moment: one notification.
+        fun oneEach(list: List<Reminder>) = Reminders.combine(list.sortedBy { it.at }) { id -> settings.project(id)?.name }
+        Alarms.schedule(app, oneEach(reminders + routineReminders(2 * Dates.DAY)))
         // The watch gets the coming days' reminders for its own alarms, so they also come while the
         // phone is out of reach (Wim, 2026-12-12).
         val ahead = if (app.accounts.isConnected(Service.GOOGLE) && Notifications.canShow(app)) {
@@ -92,7 +95,7 @@ object Background {
         } else {
             emptyList()
         } + routineReminders(ReminderRules.HORIZON_MS)
-        WatchSync.reminders(app, WatchData.reminders(ahead, { Notifications.reminderText(app, it, now = it.at) }, now))
+        WatchSync.reminders(app, WatchData.reminders(oneEach(ahead), { Notifications.reminderText(app, it, now = it.at) }, now, { Notifications.reminderTitle(app, it) }))
         val run = d.running
         Alarms.widgetHour(app, run?.start)
         if (run != null) {

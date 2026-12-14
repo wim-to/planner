@@ -1552,7 +1552,8 @@ class PlannerRepository(
         val z = zone()
         val kids = _state.value.membership.members[e.key].orEmpty()
         writes++
-        replaceEvent(e.copy(start = start, end = end))
+        // Its old Google dates go: an all-day event shows on its new days until Google answers.
+        replaceEvent(e.copy(start = start, end = end, startDate = null, endDate = null))
         try {
             cal(e.calendarId).patch(e.calendarId, e.id, JsonObject(GoogleCalendarClient.times(start, end, GoogleCalendarClient.asDates(e), z)), z, if (notify) "all" else "none")?.let(::replaceEvent)
             for (t in kids) planTask(t, Plan(start, end, false), keepHosts = true, quiet = true)

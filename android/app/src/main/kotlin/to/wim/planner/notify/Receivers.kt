@@ -8,6 +8,7 @@ import android.content.Intent
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import to.wim.planner.PlannerApp
+import to.wim.planner.data.model.Reminders
 import to.wim.planner.data.model.WatchData
 import to.wim.planner.watch.WatchSync
 import to.wim.planner.widget.Widgets
@@ -16,12 +17,13 @@ import to.wim.planner.widget.Widgets
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val r = Alarms.decode(intent.getStringExtra(EXTRA_REMINDER)) ?: return
-        Alarms.markFired(context, r.id)
+        // A combined reminder stands for its parts too, so none of them comes late on its own.
+        Reminders.shownIds(r).forEach { Alarms.markFired(context, it) }
         if (!Notifications.canShow(context)) return
         // Planner's watch app shows it itself when it can, so a tap opens it there (Wim, 2026-12-07);
         // otherwise Android copies the phone's notification to the watch, as before.
         val app = context.applicationContext as PlannerApp
-        val notice = WatchData.notice(r, Notifications.reminderText(context, r))
+        val notice = WatchData.notice(r, Notifications.reminderText(context, r), Notifications.reminderTitle(context, r))
         val done = goAsync()
         app.appScope.launch {
             try {

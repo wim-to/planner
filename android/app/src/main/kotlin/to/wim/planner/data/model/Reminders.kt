@@ -21,7 +21,20 @@ data class Reminder(
     val hours: Int = 0,
     /** A low-supply reminder's stock with its unit ("6 pil(len)"). */
     val detail: String = "",
-)
+    /**
+     * What reminders of the same moment are combined by ([Reminders.combine]): a task's project id,
+     * a routine's category ("" for none); empty for the other kinds.
+     */
+    val group: String = "",
+    /** A combined reminder's own reminders, in order ([Reminders.combine]); empty for a single one. */
+    val parts: List<Reminder> = emptyList(),
+) {
+    /** Several reminders of the same moment as one notification ([Reminders.combine]). */
+    val combined: Boolean get() = parts.isNotEmpty()
+
+    /** A combined reminder of routines (else of tasks). */
+    val routinesGroup: Boolean get() = combined && kind == ReminderKind.ROUTINE
+}
 
 /**
  * Notifications (spec section 6, "Meldingen"), computed from the cached data and rescheduled
@@ -99,13 +112,13 @@ object Reminders {
                 val plan = Planning.planOf(t, zone)
                 if (plan != null) {
                     val at = if (plan.allDay) allDayMoment(Dates.dayOf(plan.start, zone), n.allDayMinute, n.lead, zone) else plan.start - n.lead * Dates.MINUTE
-                    add(Reminder("plan:${t.id}:${t.ps}", at, ReminderKind.PLANNING, t.title, plan.start, plan.allDay, "task:${t.id}"))
+                    add(Reminder("plan:${t.id}:${t.ps}", at, ReminderKind.PLANNING, t.title, plan.start, plan.allDay, "task:${t.id}", group = t.projectId))
                     // Every day after its planning ended, again at the all-day time until it is ticked off
                     // or planned again (issue #216); only without a deadline (Wim, 2026-12-12). The same rule as notify.js.
                     var day = Dates.dayOf(now, zone)
                     while (Dates.startOfDay(day, zone) < end) {
                         if (Planning.carriesOver(t, day, zone)) {
-                            add(Reminder("late:${t.id}:${t.ps}:$day", allDayMoment(day, n.allDayMinute, 0, zone), ReminderKind.OVERDUE, t.title, plan.start, plan.allDay, "task:${t.id}"))
+                            add(Reminder("late:${t.id}:${t.ps}:$day", allDayMoment(day, n.allDayMinute, 0, zone), ReminderKind.OVERDUE, t.title, plan.start, plan.allDay, "task:${t.id}", group = t.projectId))
                         }
                         day = day.plusDays(1)
                     }
@@ -117,7 +130,7 @@ object Reminders {
                 if (ms != null) {
                     val allDay = Dates.isDateOnly(due)
                     val at = if (allDay) allDayMoment(Dates.dayOf(ms, zone), n.allDayMinute, n.lead, zone) else ms - n.lead * Dates.MINUTE
-                    add(Reminder("due:${t.id}:$due", at, ReminderKind.DEADLINE, t.title, ms, allDay, "task:${t.id}"))
+                    add(Reminder("due:${t.id}:$due", at, ReminderKind.DEADLINE, t.title, ms, allDay, "task:${t.id}", group = t.projectId))
                 }
             }
         }
@@ -140,10 +153,63 @@ object Reminders {
      * count routine that is behind ([isCount]) says how many are left (in [Reminder.hours]) and has +1 and Snooze.
      * A low supply ([isSupply]) says what is left ([Reminder.detail]).
      */
-    fun routines(list: List<Routines.Due>, zone: ZoneId): List<Reminder> = list.map { d ->
+    fun routines(list: List<Routines.Due>, zone: ZoneId, n: NotifySettings = NotifySettings()): List<Reminder> = list.filter { d ->
+        // Settings › Notifications › Routines (synced): all of them, the low supply, a category.
+        n.routines && d.routine.category !in n.routinesMuted && (!d.supply || n.routineSupply)
+    }.map { d ->
         val whenMs = Dates.at(java.time.LocalDate.parse(d.day), Routines.minutes(d.time), zone)
-        Reminder(d.id, d.at, ReminderKind.ROUTINE, d.routine.name, whenMs, false, Routines.openTarget(d.routine), if (d.count) d.left else 0, if (d.supply) d.routine.supply?.let { Routines.stockText(it) }.orEmpty() else "")
+        Reminder(d.id, d.at, ReminderKind.ROUTINE, d.routine.name, whenMs, false, Routines.openTarget(d.routine), if (d.count) d.left else 0, if (d.supply) d.routine.supply?.let { Routines.stockText(it) }.orEmpty() else "", group = d.routine.category)
     }
+
+    /**
+     * Reminders of the same moment as one notification (Wim, 2026-12-14): tasks of the same project
+     * (planning, overdue and deadline) and routines of the same category (also all without one). A
+     * count routine's and a low supply's reminder stay apart, as do events, birthdays and timers.
+     * Android's own bundles are not used for this: Android 16 and later take an app's bundles apart
+     * from three small ones on ([to.wim.planner.notify.NotifyGroups]). A combined reminder's id is
+     * "grp:<t|r>:<at>:<group>", so it keeps its id when one of its parts goes; [Reminder.title] is the
+     * project's name ([projectName]) or the category, the notification counts the parts. The same
+     * rules as notify.js combineSchedule.
+     */
+    fun combine(list: List<Reminder>, projectName: (String) -> String?): List<Reminder> {
+        fun family(r: Reminder): String? = when {
+            r.group.isEmpty() && r.kind != ReminderKind.ROUTINE -> null
+            r.combined -> null
+            r.kind == ReminderKind.PLANNING || r.kind == ReminderKind.OVERDUE || r.kind == ReminderKind.DEADLINE -> "t"
+            r.kind == ReminderKind.ROUTINE && !isSupply(r) && !isCount(r) -> "r"
+            else -> null
+        }
+        val groups = list.groupBy { r -> family(r)?.let { Triple(it, r.at, r.group) } }
+        val out = ArrayList<Reminder>()
+        val done = HashSet<Triple<String, Long, String>>()
+        for (r in list) {
+            val key = family(r)?.let { Triple(it, r.at, r.group) }
+            val parts = key?.let { groups[it] }.orEmpty()
+            if (key == null || parts.size < 2) {
+                out.add(r)
+                continue
+            }
+            if (!done.add(key)) continue
+            val tasks = key.first == "t"
+            out.add(
+                Reminder(
+                    id = "grp:${key.first}:${key.second}:${key.third}",
+                    at = r.at,
+                    kind = parts.first().kind,
+                    title = if (tasks) projectName(key.third).orEmpty() else key.third,
+                    whenMs = parts.minOf { it.whenMs },
+                    allDay = parts.all { it.allDay },
+                    target = if (tasks) "tab:tasks" else "tab:routines",
+                    group = key.third,
+                    parts = parts,
+                ),
+            )
+        }
+        return out
+    }
+
+    /** The ids a shown [r] stands for: its own, and those of its parts when it is combined. */
+    fun shownIds(r: Reminder): List<String> = listOf(r.id) + r.parts.map { it.id }
 
     /** A low-supply reminder (its id ends in ":s"): no buttons, Aangevuld is on the routine's page. */
     fun isSupply(r: Reminder): Boolean = r.kind == ReminderKind.ROUTINE && r.id.endsWith(":s")

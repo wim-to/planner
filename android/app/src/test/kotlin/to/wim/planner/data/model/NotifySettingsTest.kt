@@ -33,6 +33,20 @@ class NotifySettingsTest {
     }
 
     @Test
+    fun `routine notification settings are read and written with the web app's names`() {
+        val n = SettingsCodec.decode(json("""{"notify":{"routines":false,"routineSupply":false,"routinesMuted":["Medicatie","",3]}}""")).notify
+        assertEquals(false, n.routines)
+        assertEquals(false, n.routineSupply)
+        assertEquals(listOf("Medicatie", ""), n.routinesMuted)
+        val d = SettingsCodec.decode(json("{}")).notify
+        assertEquals(true, d.routines)
+        assertEquals(true, d.routineSupply)
+        assertEquals(emptyList<String>(), d.routinesMuted)
+        val out = SettingsCodec.encode(SettingsCodec.decode(json("{}")).let { it.copy(notify = it.notify.copy(routinesMuted = listOf("Planten"))) })["notify"] as JsonObject
+        assertEquals(SettingsCodec.decode(json("""{"notify":$out}""")).notify.routinesMuted, listOf("Planten"))
+    }
+
+    @Test
     fun `encoding keeps notify keys this app does not know`() {
         val s = SettingsCodec.decode(json("""{"notify":{"lead":30,"sound":"bell"}}"""))
         val out = SettingsCodec.encode(s.copy(notify = s.notify.copy(events = false)))

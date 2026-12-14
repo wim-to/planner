@@ -25,6 +25,9 @@ object QuickActions {
      * event with a call link, a place and a project drops Snooze for Timer starten. [count]: a count
      * routine that is behind ("+1" and Later).
      */
+    /** The buttons of several tasks of one project at the same moment ([Reminders.combine]): Alles voltooien and Morgen. */
+    fun combined(canComplete: Boolean): List<QuickAction> = listOfNotNull(QuickAction.COMPLETE.takeIf { canComplete }, QuickAction.TOMORROW)
+
     fun of(kind: ReminderKind, hasJoin: Boolean = false, hasLocation: Boolean = false, canComplete: Boolean = false, canStart: Boolean = false, count: Boolean = false): List<QuickAction> {
         val list = when (kind) {
             ReminderKind.EVENT -> listOfNotNull(QuickAction.JOIN.takeIf { hasJoin }, QuickAction.START.takeIf { canStart }, QuickAction.ROUTE.takeIf { hasLocation }, QuickAction.SNOOZE)

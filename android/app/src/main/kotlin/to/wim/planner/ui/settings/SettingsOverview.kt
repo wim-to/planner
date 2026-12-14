@@ -19,7 +19,7 @@ enum class ProjectSection { SLOTS, SOURCES, TIME }
 /** What the list of settings pages says under each page's name. */
 object SettingsOverview {
     /** What Planner notifies about. */
-    enum class NotifyPart { EVENTS, PLANNING, DEADLINE }
+    enum class NotifyPart { EVENTS, PLANNING, DEADLINE, ROUTINES }
 
     private val ORDER = listOf(Service.GOOGLE, Service.NOTION, Service.CLICKUP, Service.TOGGL)
 
@@ -47,9 +47,14 @@ object SettingsOverview {
     }
 
     /** The notifications that are on, in the order of the Notifications page. */
-    fun notifyParts(n: NotifySettings): List<NotifyPart> = buildList {
+    fun notifyParts(n: NotifySettings, routines: Boolean = false): List<NotifyPart> = buildList {
         if (n.events) add(NotifyPart.EVENTS)
         if (n.taskPlanning) add(NotifyPart.PLANNING)
         if (n.taskDeadline) add(NotifyPart.DEADLINE)
+        if (routines && n.routines) add(NotifyPart.ROUTINES)
     }
+
+    /** The routines' categories for their notification switches: by name, "" (Geen categorie) last. */
+    fun routineCategories(list: List<to.wim.planner.data.model.Routine>): List<String> =
+        list.map { it.category }.distinct().sortedWith(compareBy<String> { it.isEmpty() }.thenBy { it.lowercase() })
 }

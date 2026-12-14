@@ -236,6 +236,9 @@ export default {
   'notifyMsg.routineCount': 'Ancora {n}',
   'notifyMsg.routineSupply': 'Quasi finito: ne restano {n}',
   'notifyMsg.routine': 'Routine alle {time}',
+  'notifyMsg.groupTasks': '{n} attività · {name}',
+  'notifyMsg.groupRoutines': '{n} routine · {name}',
+  'notifyMsg.groupRoutinesPlain': '{n} routine',
 
   'task.noPlanningProp': 'Questo database Notion non ha una proprietà data per la pianificazione.',
   'task.deadline': 'Scadenza',
@@ -668,6 +671,8 @@ export default {
   'clickup.empty': 'Nessun risultato.',
 
   'notifySet.title': 'Notifiche',
+  'notifySet.routinesSwitch': 'Notifica per le routine',
+  'notifySet.routineSupply': 'Notifica quando quasi finito',
   'notifySet.birthdays': 'Compleanni',
   'notifySet.birthdaysSwitch': 'Notifica per i compleanni',
   'notifySet.birthdayWhen': 'Prima',

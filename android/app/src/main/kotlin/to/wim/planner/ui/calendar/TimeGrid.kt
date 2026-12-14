@@ -104,6 +104,7 @@ import to.wim.planner.data.model.EventStyle
 import to.wim.planner.data.model.CalEvent
 import to.wim.planner.data.model.Agenda
 import to.wim.planner.data.model.Dates
+import to.wim.planner.data.model.EventMove
 import to.wim.planner.data.model.DayLabels
 import to.wim.planner.data.model.Overlap
 import to.wim.planner.data.model.Planning
@@ -367,6 +368,8 @@ fun TimeGrid(
     // Drop target: the hour grid turns a finger position into a time, a slot or a meeting.
     DisposableEffect(drag, days, model) {
         drag.register("grid") { p ->
+            // An all-day event moves between days in the all-day row only (as on Windows and the website).
+            if ((drag.item as? DragItem.EventItem)?.event?.allDay == true) return@register null
             val c = grid[0]?.takeIf { it.isAttached } ?: return@register null
             // Only the part of the hours that is on screen: scrolled down, the hidden early hours
             // lie under the dates and the all-day row, which take the drop there.
@@ -429,13 +432,15 @@ fun TimeGrid(
             }
             DropHit.Time(start, host?.key, index, snapKey)
         }
-        // The all-day row: a task dropped there is planned for that whole day.
+        // The all-day row: a task dropped there is planned for that whole day. An all-day event
+        // lands on the day it would start on, as far from the finger as where it was picked up.
         drag.register("allday") { p ->
             val c = allDayRow[0]?.takeIf { it.isAttached } ?: return@register null
             val local = c.windowToLocal(p)
             if (local.x < gutterPx || local.x > c.size.width || local.y < 0 || local.y > c.size.height) return@register null
             val col = ((local.x - gutterPx) / ((c.size.width - gutterPx) / days.size)).toInt().coerceIn(0, days.size - 1)
-            DropHit.AllDay(days[col])
+            val allDayEvent = (drag.item as? DragItem.EventItem)?.event?.allDay == true
+            DropHit.AllDay(if (allDayEvent) EventMove.startDay(days[col], drag.grabMinutes) else days[col])
         }
         onDispose {
             drag.unregister("grid")
@@ -542,6 +547,7 @@ fun TimeGrid(
                             val (e, t) = bar.item
                             AllDayChip(
                                 e, t, shown[bar.last], model, drag, onOpenEvent, onOpenTask,
+                                shown[bar.first], bar.last - bar.first + 1, colW,
                                 Modifier.offset(x = colW * bar.first + 1.dp, y = ALL_DAY_LINE * bar.line)
                                     .width(colW * (bar.last - bar.first + 1) - 2.dp),
                             )
@@ -785,9 +791,15 @@ private fun AllDayChip(
     drag: DragController,
     onOpenEvent: (CalEvent) -> Unit,
     onOpenTask: (Task) -> Unit,
+    barFirst: LocalDate,
+    span: Int,
+    colW: Dp,
     modifier: Modifier = Modifier,
 ) {
     val zone = model.zone
+    // An all-day event you may move drags to another day, keeping its days (Wim, 2026-12-14).
+    val movable = e != null && EventMove.canDrag(e, model.data.calendars.firstOrNull { it.id == e.calendarId }?.writable == true)
+    val dayPx = with(LocalDensity.current) { colW.toPx() }
     // An open task fades only after its day, never when brought to today (Wim, 2026-12-12).
     val past = if (e != null) model.eventPast(e) else t != null && model.taskPast(t, day)
     val color = pastColor(e?.let(model::eventColor) ?: t?.let(model::taskColor) ?: MaterialTheme.colorScheme.outline, past)
@@ -796,7 +808,13 @@ private fun AllDayChip(
         modifier.height(ALL_DAY_LINE - 2.dp).clip(RoundedCornerShape(4.dp))
             .background(fill).border(if (e != null) 1.dp else 1.5.dp, color, RoundedCornerShape(4.dp))
             .clickable { if (e != null) onOpenEvent(e) else t?.let(onOpenTask) }
-            .then(if (t != null) Modifier.dragSource(drag) { DragItem.TaskItem(t, null) } else Modifier)
+            .then(
+                when {
+                    t != null -> Modifier.dragSource(drag) { DragItem.TaskItem(t, null) }
+                    e != null && movable -> Modifier.dragSource(drag, { o -> EventMove.grabMinutes(e, barFirst, o.x, dayPx, span, zone) }) { DragItem.EventItem(e) }
+                    else -> Modifier
+                },
+            )
             .padding(horizontal = 4.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

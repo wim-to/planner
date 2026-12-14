@@ -53,6 +53,15 @@ class SettingsOverviewTest {
         assertEquals(listOf(NotifyPart.EVENTS, NotifyPart.PLANNING, NotifyPart.DEADLINE), SettingsOverview.notifyParts(NotifySettings()))
         assertEquals(listOf(NotifyPart.DEADLINE), SettingsOverview.notifyParts(NotifySettings(events = false, taskPlanning = false)))
         assertEquals(emptyList<NotifyPart>(), SettingsOverview.notifyParts(NotifySettings(events = false, taskPlanning = false, taskDeadline = false)))
+        // Routines only once they are set up.
+        assertEquals(listOf(NotifyPart.ROUTINES), SettingsOverview.notifyParts(NotifySettings(events = false, taskPlanning = false, taskDeadline = false), routines = true))
+        assertEquals(emptyList<NotifyPart>(), SettingsOverview.notifyParts(NotifySettings(events = false, taskPlanning = false, taskDeadline = false, routines = false), routines = true))
+    }
+
+    @Test
+    fun `routine categories for their switches come by name, without category last`() {
+        val list = listOf("planten", "", "Medicatie", "planten").mapIndexed { i, c -> to.wim.planner.data.model.Routine(id = "r$i", name = "R", category = c) }
+        assertEquals(listOf("Medicatie", "planten", ""), SettingsOverview.routineCategories(list))
     }
 
     @Test

@@ -1007,6 +1007,14 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   screen: "Meer acties" (⋯) in the side panel's footer (PC), ⋮ in the top bar (Android). A long press
   on Android counts as let go "without moving" while the finger stays within the touch slop of
   where it pressed (a wobbling finger still opens the menu).
+  **Moving events to another day** (Wim, 2026-12-14, every platform): an all-day event you may
+  move (writable calendar, your own event, not a birthday) drags along the all-day row of Dag and
+  Week (PC: drag; Android: long-press and drag). It moves as many days as the pointer did, so a
+  trip of several days picked up on its second day lands with that day under the pointer, and it
+  keeps its number of days (also over a clock change). It stays all-day: the hour grid takes no
+  all-day event. A timed event dropped on the all-day row keeps its times on that day. Guests are
+  asked about as for any move, and the toast offers Ongedaan maken. Rules: `lib/eventMove.js`,
+  Android `EventMove.kt`, tested alike. Maand and Planning keep events in place.
   **Changing an end by dragging** (Wim, 2026-12-03): the bottom edge of an event or slot you may
   change (writable calendar, you organise it) drags to a new end in quarter hours, at least a
   quarter after its start; it keeps its start, and guests are asked about as for a move. PC: drag
@@ -1418,6 +1426,25 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
     (the same rule as "stays in sight on today", `carriesOver`) notifies again every following day at the "bij een hele
     dag" time, with "Gepland op <old day>", until it is ticked off or planned again (#216; part of
     "Melding bij planning"; `notify.js` kind `overdue`, Android `ReminderKind.OVERDUE`).
+  - **Routines** (Wim, 2026-12-14; only once routines are set up; between Taken and Timer):
+    switch "Melding bij routines" (all routine reminders, the low supply included), switch
+    "Melding bij bijna op" (the daily low-supply reminder) and, with two or more categories, one
+    switch per category ("Geen categorie" for routines without one), as projects have. A routine's
+    own "Herinneren" still decides whether it reminds at all. Keys in `notify`: `routines`,
+    `routineSupply` (both default true) and `routinesMuted` (category names that stay quiet, `""`
+    for none). Synced like the rest of `notify`. `notify.js` routineNotifyOn, Android `Reminders.routines`.
+  - **Combined reminders** (Wim, 2026-12-14): reminders of tasks of the same project at the same
+    moment (planning, overdue and deadline) come as one notification, and so do routines of the
+    same category (all routines without a category together). Title "3 taken · <project>" /
+    "3 routines · <category>" ("3 routines" without one), the names under it, one line each when
+    expanded (Android). A count routine's and a low supply's reminder stay apart, as do events,
+    birthdays and timers. Android's own notification bundles are not used for this (Android 16+
+    takes an app's bundles apart from three small ones on, see `NotifyGroups`): it is one
+    notification in the Taken bundle. Buttons (Android): tasks Alles voltooien (when every task can
+    be completed; asks "3 taken voltooien?" first) and Morgen, with one Ongedaan maken for all;
+    routines Alles gedaan, Later, Alles overslaan. A tap opens the Taken or Routines tab (the
+    watch: its Taken page). The watch gets the same combined reminders. `notify.js`
+    combineSchedule, Android `Reminders.combine`.
   - **Tijdregistratie**: as Time Tracker: an ongoing notification while a timer runs, with the
     project as its title and the description on the line under it (without a project the
     description is the title; Wim, 2026-12-10: no longer all on one cut-off line), expanded with the

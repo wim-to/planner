@@ -2638,3 +2638,17 @@ routine categories work; until then the rings are grey.
   kinds as before (PRIVACY.md).
 - **Settings:** grouped in the order of the main tabs with a page per project; Kalender, Taken and
   Tijd link to a project's section. No data or synced-format change beyond `routines.cats`.
+## 2026-12-14: reminders of the same moment combined per project and routine category
+
+- **What:** tasks of the same project and routines of the same category that remind at the same
+  moment come as one notification ("3 taken · Werk", the names under it) on the phone, the watch,
+  Windows and the website, with buttons for all of them on Android (Alles voltooien / Morgen;
+  Alles gedaan / Later / Alles overslaan). Wim asked for it.
+- **Why not Android's notification groups per project or category:** Android 16 and later take an
+  app's groups apart from three small ones on (see the 2026-12-14 two-groups decision in
+  `NotifyGroups`), so Planner keeps its two bundles and makes the combined reminder one
+  notification itself. Its id is `grp:<t|r>:<moment>:<group>`, so it keeps its id when one part
+  goes, and a shown one marks its parts as shown (none of them comes late on its own).
+- **Routine notification settings:** "Melding bij routines", "Melding bij bijna op" and one switch
+  per category, in the synced `notify` (`routines`, `routineSupply`, `routinesMuted`), like the
+  other notification settings: the same on every device, only the system's own on/off per device.
