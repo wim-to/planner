@@ -134,7 +134,7 @@ export function RoutinePlanList() {
   const repeatText = useRepeatText();
   const filter = useStore((s) => s.device.routinesFilter);
   const group = useStore((s) => s.device.routinesGroup);
-  const logs = useStore((s) => s.routines.logs);
+  const logs = useStore((s) => s.routineLogs());
   const weekStart = useStore((s) => s.settings.weekStart);
   // Re-sort once an hour (today moves on), not on every clock tick.
   const hour = useStore((s) => Math.floor(s.now / 3600000));

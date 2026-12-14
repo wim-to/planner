@@ -36,7 +36,7 @@ import { useStore } from '../store/useStore.js';
 import { RoutinesSettings } from './Routines.jsx';
 import { ROUNDING, VIEWS, acctOf, exportSettings, googleAcctOf, importSettings, sourceFields } from '../lib/settings.js';
 import { DATE_FORMATS } from '../lib/format.js';
-import { slotCalendars } from '../lib/planning.js';
+import { plannerCalendars } from '../lib/planning.js';
 import { LANGUAGE_CHOICES, LANGUAGE_NAMES } from '../lib/language.js';
 import { BIRTHDAY_DAYS, BIRTHDAY_MAX, calNotifyOn, LEADS, LONG_RUNNING, nextBirthdayAlert, normalizeNotify, withNotify } from '../lib/notify.js';
 import { calendarsShown, connectedServices, notifyParts, projectNames } from '../lib/settingsOverview.js';
@@ -1806,7 +1806,7 @@ function Notifications() {
   const settings = useStore((s) => s.settings);
   const allCalendars = useStore((s) => s.calendars);
   // Calendars on in Settings (and the projects' time slot calendars), each with its own switch (#176, synced).
-  const slotCals = slotCalendars(settings.projects);
+  const slotCals = plannerCalendars(settings);
   const shownCals = allCalendars.filter((c) => settings.cal?.[c.id]?.on !== false || slotCals.has(c.id));
   const eventCals = shownCals.filter((c) => !c.birthdays);
   const birthdayCals = shownCals.filter((c) => c.birthdays);

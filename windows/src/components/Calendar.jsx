@@ -155,8 +155,9 @@ export function useVisibleData() {
             // Open tasks planned before today show on today (lib/planning.js dayBlocks).
             today: parseYMD(todayKey),
             // Only planned routines (and "Altijd inplannen" ones) are in the calendar (lib/routines.js).
+            // Planned ones are Google events (lib/routineEvents.js), drawn as the routine.
             routineMoments: (day) =>
-                calendarMoments(routines.list, routines.logs, day, new Date()),
+                calendarMoments(routines.list, useStore.getState().routineLogs(), day, new Date(), useStore.getState().routineSeries()),
         };
         // calOn reads settings.cal; calHidden is the filter of this device (#171).
     }, [events, tasksMap, settings, calOn, calHidden, planning, loadedRange, todayKey, routines]);

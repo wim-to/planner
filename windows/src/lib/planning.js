@@ -4,6 +4,7 @@
 //   event = {id, calId, title, start: Date, end: Date, allDay, hasGuests, description, status, selfDeclined}
 
 import { isStatus, statusKind } from './statusEvents.js';
+import { routineCalendars } from './routineEvents.js';
 import { labelKind } from './dayLabels.js';
 import { byDeadline } from './taskOrder.js';
 import { addDays, addMinutes, dayStart, offsetISO, parseAny, isDateOnly, ymd, minutesOfDay, sameDay } from './dates.js';
@@ -114,6 +115,9 @@ export function slotDescription(projectName, tasks) {
 
 /** The calendars the projects keep their time slots in (each project picks one; several may share it). */
 export const slotCalendars = (projects) => new Set((projects || []).map((p) => p && p.slotCal).filter(Boolean));
+
+/** The calendars Planner writes in on its own: every time slot calendar and every routine category's calendar (always loaded and a filter row). */
+export const plannerCalendars = (settings) => new Set([...slotCalendars(settings && settings.projects), ...routineCalendars(settings && settings.routines)]);
 
 /** Google's busy/free for a new time slot of `project`: busy unless the project says free. */
 /** An event or time slot shown as free (Beschikbaar) gets a dashed border in the calendar (Wim, 2026-12-09). */
@@ -425,8 +429,8 @@ export function overdueTasks(tasks, today) {
  * `labels`: what goes on the day line instead (a working location, a whole day away, an all-day
  * event of a compact calendar; `compact(calId, type)` from lib/dayLabels.js), each {type: 'label', id, kind, event}.
  * `routineMoments(day)`: the routines planned on the day (lib/routines.js calendarMoments), each a
- * block {type: 'routine', id, moment}: with a time one row high (as a task without an end), without
- * one in the all-day row.
+ * block {type: 'routine', id, moment}: with a time as long as its Google event, or one row high (as a
+ * task without an end), without one in the all-day row. Their events are left out of the events.
  */
 export function dayBlocks({ day, events, tasks, meetings, loadedRange, projects, today, compact, routineMoments }) {
   const d0 = dayStart(day);
@@ -450,6 +454,8 @@ export function dayBlocks({ day, events, tasks, meetings, loadedRange, projects,
 
   for (const ev of events) {
     if (!(ev.start < d1 && ev.end > d0)) continue;
+    // A planned routine is drawn as the routine (routineMoments), not as an event.
+    if (ev.routineId && routineMoments) continue;
     const label = labelKind(ev, d0, d1, compact);
     if (label) {
       labels.push({ type: 'label', id: `ev:${ev.calId}:${ev.id}`, kind: label, event: ev });
@@ -497,7 +503,10 @@ export function dayBlocks({ day, events, tasks, meetings, loadedRange, projects,
     }
     const [h, min] = m.time.split(':').map(Number);
     const start = addMinutes(d0, h * 60 + min);
-    timed.push({ ...block, noEnd: true, ...clip(start, addMinutes(start, NO_END_MINUTES)) });
+    // In Google Calendar it lasts as long as its event; else one row, as a task without an end.
+    const ev = m.log && m.log.event;
+    if (ev && ev.minutes) timed.push({ ...block, ...clip(start, addMinutes(start, ev.minutes)) });
+    else timed.push({ ...block, noEnd: true, ...clip(start, addMinutes(start, NO_END_MINUTES)) });
   }
   return { allDay, timed: layoutColumns(timed), labels };
 }

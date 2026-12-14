@@ -5,13 +5,15 @@ import { accountConnected } from '../lib/settings.js';
 import { resolveLang } from '../lib/language.js';
 import { detectVocab, vocabFor } from '../lib/routineNames.js';
 import { addDays, ymd } from '../lib/dates.js';
+import { isEventLog, momentEvent, routinePlace, seriesChanges, seriesRoutines, withEventLogs } from '../lib/routineEvents.js';
+import { nearestEventColor } from '../lib/planning.js';
 import { LOG_DAYS, SUPPLY_KEYS, hasHcColumn, restocked, stockDelta, supplyDbProps, routineLogQuery, countProgress, dayEntry, logDbProps, logFromPage, logProps, logQuery, momentStates, nextMoment, normalizeRoutine, routineFromPage, routineProps, routinesDbProps, zoneOffset } from '../lib/routines.js';
 
 const EMPTY = { list: [], logs: [], loading: false, error: null, loaded: false };
 const tempId = () => `tmp-${Math.random().toString(36).slice(2)}`;
 
 /** The routines state and actions; [ctx] gives the store's own helpers. */
-export function routinesSlice(set, get, { N, toast, t, errText }) {
+export function routinesSlice(set, get, { N, toast, t, errText, google }) {
   const conf = () => get().settings.routines || null;
   const ready = () => {
     const c = conf();
@@ -37,6 +39,7 @@ export function routinesSlice(set, get, { N, toast, t, errText }) {
       vocab = { key, db: dbV, log: detectVocab('log', log, dbV) };
       catColumn = db.includes(dbV.props.category);
       supplyColumns = SUPPLY_KEYS.every((k) => db.includes(dbV.props[k]));
+      minutesColumn = db.includes(dbV.props.minutes);
     }
     return vocab;
   };
@@ -56,7 +59,15 @@ export function routinesSlice(set, get, { N, toast, t, errText }) {
     await n.addProps(c.db, supplyDbProps(v.db));
     supplyColumns = true;
   };
-  const columns = () => ({ hc: hcColumn.db, category: catColumn, supply: supplyColumns });
+  // Whether it has the column Duur (a routine's own length in the calendar), added when first set.
+  let minutesColumn = false;
+  const ensureMinutesColumn = async (n, c) => {
+    const v = await names(n, c);
+    if (minutesColumn) return;
+    await n.addProps(c.db, { [v.db.props.minutes]: { number: {} } });
+    minutesColumn = true;
+  };
+  const columns = () => ({ hc: hcColumn.db, category: catColumn, supply: supplyColumns, minutes: minutesColumn });
   /** Sets [routine]'s stock to [stock] (shown at once, back on failure); true when it was written. */
   const writeStock = async (routine, stock) => {
     const c = conf();
@@ -92,7 +103,17 @@ export function routinesSlice(set, get, { N, toast, t, errText }) {
   const swapLog = (id, next) => setLogs((logs) => (next ? logs.map((l) => (l.id === id ? next : l)) : logs.filter((l) => l.id !== id)));
 
   /** Writes one log change: [before] the entry as it was (null: a new one), [after] as it becomes (null: gone). */
-  async function writeLog(routine, before, after) {
+  async function writeLog(routine, before0, after0) {
+    // A planned moment in Google Calendar has no page: ticking it off makes one, going back to
+    // planned removes the page (the event stays).
+    const strip = (x) => {
+      if (!x || isEventLog(x)) return null;
+      const { event: _event, ...rest } = x;
+      return rest;
+    };
+    const before = strip(before0);
+    const after = strip(after0);
+    if (!before && !after) return before0 ? before0.id : null;
     const c = conf();
     const n = N(c.acct);
     const id = before ? before.id : tempId();
@@ -123,7 +144,63 @@ export function routinesSlice(set, get, { N, toast, t, errText }) {
   /** Puts [routine]'s log back to [before] after [after] was written under [id]. */
   const revert = (routine, before, after, id) => {
     const now = get().routines.logs.find((l) => l.id === id) || { ...after, id };
-    return writeLog(routine, now, before ? { ...before, id } : null);
+    return writeLog(routine, now, before && !isEventLog(before) ? { ...before, id } : null);
+  };
+
+  // Google Calendar (lib/routineEvents.js): planned moments are events in the category's calendar.
+  const tz = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  const placeOf = (r) => routinePlace(r, conf());
+  const evOf = (m) => {
+    const e = m && m.log && m.log.event;
+    return e ? get().events.find((x) => x.calId === e.calId && x.id === e.id) || null : null;
+  };
+  /** Writes [r]'s "Altijd inplannen" series after it changed from [before] (null: new); a failure only says so. */
+  const syncSeries = async (before, after, confBefore = conf()) => {
+    const g = google();
+    if (!get().accounts.google.connected) return;
+    const { write, remove } = seriesChanges(before, after, conf(), new Date(), tz(), confBefore);
+    if (!write.length && !remove.length) return;
+    try {
+      for (const x of remove) await g.remove(x.cal, x.id, 'none').catch((e) => (e && (e.status === 404 || e.status === 410) ? null : Promise.reject(e)));
+      for (const x of write) {
+        const color = after && placeOf(after).color;
+        const body = { ...x.body, ...(color ? { colorId: nearestEventColor(color) } : {}), status: 'confirmed' };
+        await g.insert(x.cal, { id: x.id, ...body }, 'none').catch((e) => (e && e.status === 409 ? g.patch(x.cal, x.id, body, 'none') : Promise.reject(e)));
+      }
+      await get().loadEvents({ quiet: true });
+    } catch (e) {
+      toast(t('toast.saveFailed', { error: errText(e) }), 'error');
+    }
+  };
+  // "Altijd inplannen" set before routines were in Google: written once per session when its series is not seen.
+  const ensured = new Set();
+  const ensureSeries = () => {
+    const c = conf();
+    if (!c || !get().accounts.google.connected) return;
+    const seen = new Set(get().events.filter((e) => e.routineAt).map((e) => e.routineId));
+    for (const r of get().routines.list) {
+      const id = r.id.replace(/-/g, '');
+      if (!r.always || r.paused || ensured.has(id) || seen.has(id) || !placeOf(r).cal) continue;
+      ensured.add(id);
+      syncSeries(null, r);
+    }
+  };
+  /** A single planned moment of [r] as an event: {body for createEvent} or null (no calendar: says so). */
+  const momentBody = (r, day, time, minutes, free) => {
+    const place = placeOf(r);
+    if (!place.cal) {
+      toast(t('routines.noCalendar'), 'error');
+      return null;
+    }
+    const b = momentEvent(r, place, day, time, minutes, free);
+    return { calId: place.cal, title: b.summary, start: b.start, end: b.end, allDay: b.allDay, transparency: b.transparency, extendedProperties: b.extendedProperties, colorId: place.color ? nearestEventColor(place.color) : undefined };
+  };
+  // The log with the planned moments of the loaded events in it, kept while neither changes.
+  let merged = { logs: null, events: null, out: [] };
+  const allLogs = () => {
+    const { routines, events } = get();
+    if (merged.logs !== routines.logs || merged.events !== events) merged = { logs: routines.logs, events, out: withEventLogs(routines.logs, events) };
+    return merged.out;
   };
 
   return {
@@ -161,6 +238,7 @@ export function routinesSlice(set, get, { N, toast, t, errText }) {
         if (r.hc) await ensureHcColumn(n, c);
         if (r.category) await ensureCatColumn(n, c);
         if (r.supply) await ensureSupplyColumns(n, c);
+        if (r.minutes) await ensureMinutesColumn(n, c);
         if (r.id) {
           const before = get().routines.list.find((x) => x.id === r.id);
           setList((list) => list.map((x) => (x.id === r.id ? r : x)));
@@ -170,11 +248,13 @@ export function routinesSlice(set, get, { N, toast, t, errText }) {
             if (before) setList((list) => list.map((x) => (x.id === r.id ? before : x)));
             throw e;
           }
+          await syncSeries(before || null, r);
           return r;
         }
         const page = await n.create(c.db, routineProps(r, columns(), v));
         const saved = { ...r, id: page.id, url: page.url || '' };
         setList((list) => [...list, saved]);
+        await syncSeries(null, saved);
         return saved;
       } catch (e) {
         toast(t('toast.saveFailed', { error: errText(e) }), 'error');
@@ -212,6 +292,7 @@ export function routinesSlice(set, get, { N, toast, t, errText }) {
         const pages = await n.queryAll(c.log, routineLogQuery(routine.id, (await names(n, c)).log));
         for (const p of pages) if (!p.archived) await n.archive(p.id);
         await n.archive(routine.id);
+        await syncSeries(routine, null);
         toast(t('routines.deleted', { name: routine.name }));
         return true;
       } catch (e) {
@@ -227,7 +308,7 @@ export function routinesSlice(set, get, { N, toast, t, errText }) {
      */
     async tickRoutine(routine, { time, state = 'done' } = {}) {
       const now = new Date();
-      const logs = get().routines.logs;
+      const logs = allLogs();
       let before = null;
       let after = null;
       if (routine.repeat === 'count') {
@@ -248,37 +329,118 @@ export function routinesSlice(set, get, { N, toast, t, errText }) {
       return true;
     },
 
+    /** The Notion log with the moments planned in Google Calendar in it (lib/routineEvents.js withEventLogs). */
+    routineLogs: allLogs,
+
+    /** Routines whose "Altijd inplannen" moments come from Google (calendarMoments' [series]). */
+    routineSeries: () => seriesRoutines(get().routines.list, conf()),
+
+    /** Writes missing "Altijd inplannen" series (after the events are loaded). */
+    ensureRoutineSeries: ensureSeries,
+
+    /** Where [r] is planned: its category's calendar, busy or free, colour and length. */
+    routinePlace: placeOf,
+
     /**
      * Inplannen: puts [routine] in the calendar on [day] (a Date) at [time] ("HH:MM", null: the whole
-     * day) as a log page in state Ingepland. Shows a toast with Ongedaan maken.
+     * day) as a Google Calendar event in its category's calendar, [minutes] long (default its length),
+     * busy or free as [free] (default its category's). Shows a toast with Ongedaan maken.
      */
-    async planRoutine(routine, day, time) {
-      const after = { routine: routine.id.replace(/-/g, ''), day: ymd(day), time: time || null, state: 'planned', count: 1 };
-      const id = await writeLog(routine, null, after);
-      if (!id) return false;
-      get().pushUndo(t('routines.plannedToast', { name: routine.name }), () => revert(routine, null, after, id));
+    async planRoutine(routine, day, time, { minutes, free } = {}) {
+      const body = momentBody(routine, ymd(day), time || null, minutes, free);
+      if (!body) return false;
+      const ev = await get().createEvent(body);
+      if (!ev) return false;
+      get().pushUndo(t('routines.plannedToast', { name: routine.name }), () => get().removeCreated(ev));
       return true;
     },
 
-    /** Moves a calendar moment ([m] from calendarMoments) to [day] at [time]; an "Altijd" moment without a page gets one. */
-    async moveRoutineMoment(m, day, time) {
+    /**
+     * Moves a calendar moment ([m] from calendarMoments) to [day] at [time], [minutes] long (default:
+     * as long as it was): its event moves; a moment without one (an old page Ingepland, or "Altijd
+     * inplannen" without a calendar) gets an event and its page goes.
+     */
+    async moveRoutineMoment(m, day, time, { minutes, free } = {}) {
       const r = m.routine;
-      const before = m.log || null;
-      const after = { ...(before || { routine: r.id.replace(/-/g, ''), count: 1, state: 'planned' }), day: ymd(day), time: time || null };
-      if (before && before.day === after.day && before.time === after.time) return false;
-      const id = await writeLog(r, before, after);
-      if (!id) return false;
-      get().pushUndo(t('routines.plannedToast', { name: r.name }), () => revert(r, before, after, id));
+      const ev = evOf(m);
+      const dayKey = ymd(day);
+      if (ev) {
+        const len = minutes || (m.log.event.minutes) || placeOf(r).minutes;
+        const b = momentEvent(r, placeOf(r), dayKey, time || null, len);
+        const sameTime = m.day === dayKey && (m.time || null) === (time || null) && (!minutes || minutes === m.log.event.minutes);
+        if (sameTime && (free === undefined || (free ? 'transparent' : 'opaque') === ev.transparency)) return false;
+        const changes = { start: b.start, end: b.end, allDay: b.allDay };
+        if (free !== undefined) changes.transparency = free ? 'transparent' : 'opaque';
+        const old = { start: ev.start, end: ev.end, allDay: ev.allDay, transparency: ev.transparency };
+        const saved = await get().saveEvent(ev, { ...changes, noUndo: true });
+        if (!saved) return false;
+        get().pushUndo(t('routines.plannedToast', { name: r.name }), () => get().saveEvent(saved, { ...old, noUndo: true }));
+        return true;
+      }
+      const before = m.log && m.log.state === 'planned' ? m.log : null;
+      if (!(await get().planRoutine(r, day, time, { minutes, free }))) return false;
+      if (before) await writeLog(r, before, null);
       return true;
     },
 
-    /** Uit de kalender: a planned moment's page goes (only a page still in state Ingepland). */
+    /** Uit de kalender: a planned moment's event goes (or an old page still in state Ingepland). */
     async unplanRoutine(m) {
+      const ev = evOf(m);
+      if (ev) {
+        if (!(await get().removeEventQuietly(ev))) return false;
+        // A single moment comes back as a new event; a moment of "Altijd inplannen" stays out.
+        if (!ev.recurringEventId) get().pushUndo(t('routines.unplannedToast', { name: m.routine.name }), () => get().createEvent({ calId: ev.calId, title: ev.title, start: ev.start, end: ev.end, allDay: ev.allDay, transparency: ev.transparency, colorId: ev.colorId || undefined, extendedProperties: { private: { plannerRoutine: ev.routineId } } }));
+        else toast(t('routines.unplannedToast', { name: m.routine.name }));
+        return true;
+      }
       if (!m.log || m.log.state !== 'planned') return false;
       const before = m.log;
       const id = await writeLog(m.routine, before, null);
       if (!id) return false;
       get().pushUndo(t('routines.unplannedToast', { name: m.routine.name }), () => writeLog(m.routine, null, before));
+      return true;
+    },
+
+    /**
+     * A category's settings ([name], "" = Zonder categorie): {cal, free, color, minutes}. The repeating
+     * events of its routines move along when its calendar, busy/free, colour or length changes.
+     */
+    async setRoutineCat(name, patch) {
+      const before = conf();
+      if (!before) return;
+      const cats = { ...(before.cats || {}), [name]: { ...(before.cats && before.cats[name]), ...patch } };
+      get().updateSettings((s) => ({ ...s, routines: { ...s.routines, cats } }));
+      const touched = get().routines.list.filter((r) => r.always && (name === '' || (r.category || '') === name));
+      for (const r of touched) await syncSeries(r, r, before);
+    },
+
+    /**
+     * The status in a routine's panel, as a task's (Wim, 2026-12-14): [state] done, skipped or open for
+     * [moment] (from calendarMoments or momentStates), else for today's next moment, else for a moment
+     * now (a routine with nothing due or planned is logged at the current time). Open takes a tick back.
+     */
+    async setRoutineState(routine, moment, state) {
+      const now = new Date();
+      const logs = allLogs();
+      let m = moment;
+      if (!m) {
+        const next = nextMoment(momentStates(routine, now, logs, now));
+        m = next ? { routine, day: ymd(now), time: next.time, state: next.state, log: next.log || null } : null;
+      }
+      if (state === 'open') {
+        const log = m && m.log && !isEventLog(m.log) && m.log.state !== 'planned' ? m.log : null;
+        if (!log) return false;
+        const id = await writeLog(routine, log, null);
+        if (!id) return false;
+        get().pushUndo(t('routines.toastOpen', { name: routine.name }), () => writeLog(routine, null, log));
+        return true;
+      }
+      if (m) return get().tickMoment({ ...m, routine }, state);
+      const pad = (n) => String(n).padStart(2, '0');
+      const after = { routine: routine.id.replace(/-/g, ''), day: ymd(now), time: `${pad(now.getHours())}:${pad(now.getMinutes())}`, state, count: 1 };
+      const id = await writeLog(routine, null, after);
+      if (!id) return false;
+      get().pushUndo(t(state === 'skipped' ? 'routines.toastSkipped' : 'routines.toastDone', { name: routine.name }), () => revert(routine, null, after, id));
       return true;
     },
 
@@ -318,7 +480,7 @@ export function routinesSlice(set, get, { N, toast, t, errText }) {
     notionPages: (q, acct) => N(acct).searchPages(q),
 
     /** A count routine's progress now (for the tab and the widget). */
-    routineProgress: (routine) => countProgress(routine, new Date(), get().routines.logs, get().settings.weekStart),
+    routineProgress: (routine) => countProgress(routine, new Date(), allLogs(), get().settings.weekStart),
 
     /**
      * Databases aanmaken in Notion: the routines database and its log under the page [parentId] of

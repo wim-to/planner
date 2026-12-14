@@ -7,6 +7,7 @@ import { DATE_FORMATS, TIME_FORMATS } from './format.js';
 import { normalizeLang } from './language.js';
 import { normalizeToggl } from './toggl.js';
 import { normalizeNotes } from './meetingNotes.js';
+import { normalizeRoutineCats } from './routineEvents.js';
 
 export const VIEWS = ['day', '3day', 'week', 'month', 'schedule'];
 export const ROUNDING = [0, 5, 10, 15, 30];
@@ -226,11 +227,14 @@ export function normalizeSettings(input) {
   return out;
 }
 
-/** Settings' `routines`: {acct, db, log, dbTitle, logTitle} with the ids as strings, or null when unset. */
+/**
+ * Settings' `routines`: {acct, db, log, dbTitle, logTitle, cats} with the ids as strings, or null when
+ * unset. `cats`: per category its calendar, busy/free, colour and length (lib/routineEvents.js).
+ */
 export function normalizeRoutinesConf(r) {
   if (!r || typeof r !== 'object') return null;
   const str = (v) => (typeof v === 'string' && v ? v : null);
-  const out = { acct: str(r.acct) || '0', db: str(r.db), log: str(r.log), dbTitle: str(r.dbTitle) || '', logTitle: str(r.logTitle) || '' };
+  const out = { acct: str(r.acct) || '0', db: str(r.db), log: str(r.log), dbTitle: str(r.dbTitle) || '', logTitle: str(r.logTitle) || '', cats: normalizeRoutineCats(r.cats) };
   return out.db || out.log ? out : null;
 }
 
