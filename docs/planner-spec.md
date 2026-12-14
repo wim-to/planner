@@ -767,8 +767,15 @@ running entries as stopped (Toggl stops them itself).
   deadline from that day or no deadline and edited since; ClickUp: closed tasks updated since;
   Google: completed since). **Routines**: the share of past moments done (skipped ones and the
   ones still ahead today left out; paused routines don't count; a count routine counts per
-  finished period), with a ring per category (at most four, the biggest first; grey until
-  categories get colours). More than five parts fold the smallest into **Overig**. A part's tap
+  finished period), with a ring per category in its colour (primary without one; at most four,
+  the biggest first: more categories show three and a grey **Overig** ring for the rest). On Tijd
+  and Taken more than five parts fold the smallest into **Overig**. Look (mockups 7 and 8,
+  /mnt/project-files/stats/): a card with a filter icon and the period's name, a big number with a
+  small unit ("87 % gedaan", "12 afgerond", "35 uur"; time as h:mm everywhere else), the
+  comparison, then the breakdown; the side line ("op tijd", "gefactureerd") comes last, its clock
+  red when a task was late. Phone: the legend is a list (dot, name, value on the right). PC/web:
+  the strip spans the content's width, the number on the left and the breakdown on the right with
+  a flowing legend; rings spread evenly. A part's tap
   shows only that project or category (Taken's, Tijd's or the Routines filter); a second tap shows
   all again. No numbers for the period and the one before: no summary.
   **Voorraad** (Wim, 2026-12-14, every platform): a routine can keep a supply (edit page, switch

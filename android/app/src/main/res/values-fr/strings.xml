@@ -1166,6 +1166,7 @@
     <string name="stats_today">Aujourd’hui</string>
     <string name="stats_finished">terminées</string>
     <string name="stats_done">réalisé</string>
+    <string name="stats_hours">heures</string>
     <string name="stats_invoiced">%1$s facturé · %2$s pas encore</string>
     <string name="stats_on_time">%1$d à temps</string>
     <string name="stats_late">%1$d après l’échéance</string>

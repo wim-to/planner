@@ -386,14 +386,14 @@ private fun TimeOverview(model: CalendarModel, vm: PlannerViewModel, view: ViewS
         Stats.time(entries, settings.projects, Stats.window(period, at, settings.weekStart), now, model.zone)
     }
     if (s.value == 0L && (s.prev ?: 0L) == 0L) return
-    val dur = { m: Long -> Format.duration(m, hour) }
+    val dur = { m: Long -> Stats.hm(m) }
     val ids = settings.projects.map { it.id }
     val shown = ids.filter { it !in view.timeHidden }
     val noProject = stringResource(R.string.time_no_project)
     StatsStrip(
         statsPeriodName(period.kind),
-        dur(s.value),
-        null,
+        Stats.hoursBig(s.value),
+        stringResource(R.string.stats_hours),
         compare = { StatsCompare(s.value, s.prev, period.kind, dur) },
         side = if (TimeTracking.invoicingUsed(settings.projects) && s.value > 0) {
             { StatsSide(stringResource(R.string.stats_invoiced, dur(s.invoiced), dur(s.value - s.invoiced)), icon = Icons.AutoMirrored.Outlined.ReceiptLong) }

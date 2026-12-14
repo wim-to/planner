@@ -877,6 +877,7 @@ export default {
   'stats.today': 'Today',
   'stats.finished': 'finished',
   'stats.done': 'done',
+  'stats.hours': 'hours',
   'stats.invoiced': '{a} invoiced · {b} not yet',
   'stats.onTime': '{n} on time',
   'stats.late': '{n} after the deadline',

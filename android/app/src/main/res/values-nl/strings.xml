@@ -1138,6 +1138,7 @@
     <string name="stats_today">Vandaag</string>
     <string name="stats_finished">afgerond</string>
     <string name="stats_done">gedaan</string>
+    <string name="stats_hours">uur</string>
     <string name="stats_invoiced">%1$s gefactureerd · %2$s nog niet</string>
     <string name="stats_on_time">%1$d op tijd</string>
     <string name="stats_late">%1$d na de deadline</string>

@@ -70,9 +70,9 @@ import to.wim.planner.ui.Format
 import to.wim.planner.ui.components.LoadFailed
 import to.wim.planner.ui.components.StatsCompare
 import to.wim.planner.ui.components.StatsRing
+import to.wim.planner.ui.components.STATS_GREY
 import to.wim.planner.ui.components.StatsRings
 import to.wim.planner.ui.components.StatsStrip
-import to.wim.planner.ui.components.STATS_GREY
 import to.wim.planner.ui.components.hexColor
 import to.wim.planner.ui.components.statsPeriodName
 import to.wim.planner.data.model.RoutineLog
@@ -240,20 +240,27 @@ private fun RoutinesOverview(vm: PlannerViewModel, settings: PlannerSettings, sh
     val visible = cats.filter { it !in filter.hidden }
     StatsStrip(
         statsPeriodName(period.kind),
-        "$value%",
+        "$value",
         stringResource(R.string.stats_done),
+        small = "%",
         compare = { StatsCompare(value.toLong(), s.prev?.toLong(), period.kind) { "$it%" } },
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
         if (s.parts.size > 1 || s.parts.any { it.key.isNotEmpty() }) {
             StatsRings {
                 s.parts.forEach { p ->
+                    val other = p.key == Stats.OTHER
                     StatsRing(
                         p.value.toInt(),
-                        settings.routines?.cats?.get(p.key)?.color?.let { hexColor(it, STATS_GREY) } ?: STATS_GREY,
-                        p.key.ifEmpty { stringResource(R.string.routine_no_category) },
+                        if (other) STATS_GREY else settings.routines?.cats?.get(p.key)?.color?.let { hexColor(it, MaterialTheme.colorScheme.primary) } ?: MaterialTheme.colorScheme.primary,
+                        when {
+                            other -> stringResource(R.string.stats_other)
+                            p.key.isEmpty() -> stringResource(R.string.routine_no_category)
+                            else -> p.key
+                        },
                         on = visible.size == 1 && visible[0] == p.key,
-                    ) { vm.setRoutinesFilter(filter.copy(hidden = Stats.pickOne(cats, filter.hidden, p.key).toSet())) }
+                        onPick = if (other) null else ({ vm.setRoutinesFilter(filter.copy(hidden = Stats.pickOne(cats, filter.hidden, p.key).toSet())) }),
+                    )
                 }
             }
         }

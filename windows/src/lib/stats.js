@@ -196,11 +196,19 @@ export function routineStats(routines, logs, win, now = new Date(), weekStart = 
   const parts = [...cats]
     .map(([key, list]) => {
       const s = sum(win.from, win.to, list);
-      return { key, value: pct(s.done, s.total), total: s.total };
+      return { key, value: pct(s.done, s.total), total: s.total, done: s.done };
     })
     .filter((p) => p.total > 0)
     .sort((a, b) => b.total - a.total || String(a.key).localeCompare(String(b.key)));
-  return { value: pct(cur.done, cur.total), prev: before ? pct(before.done, before.total) : null, parts: parts.slice(0, 4) };
+  // At most four rings: more categories fold the smallest into Overig (mockup 7).
+  const rest = parts.length > 4 ? parts.slice(3) : [];
+  const shown = (rest.length ? parts.slice(0, 3) : parts).map(({ done: _done, ...p }) => p);
+  if (rest.length) {
+    const done = rest.reduce((n, p) => n + p.done, 0);
+    const total = rest.reduce((n, p) => n + p.total, 0);
+    shown.push({ key: 'other', value: pct(done, total), total, keys: rest.map((p) => p.key) });
+  }
+  return { value: pct(cur.done, cur.total), prev: before ? pct(before.done, before.total) : null, parts: shown };
 }
 
 /** The window as days for the Notion/ClickUp/Google queries of done tasks: from the stretch before (or the period) on. */
