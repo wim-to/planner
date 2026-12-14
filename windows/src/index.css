@@ -3473,23 +3473,17 @@ body:has(.panel:not(.in-sidebar)) .sidebar {
     font-weight: 600;
     color: var(--accent-text, var(--text-2));
 }
-/* A project at the end of Agenda's, Takenbronnen or Tijdregistratie: the whole row opens it. */
-.list-row.list-link {
-    width: 100%;
-    gap: 10px;
-    text-align: left;
-    color: inherit;
-    background: none;
-    border: 0;
-    border-radius: 0;
-    padding-right: 10px;
+/* A project on Tijdsloten, Takenbronnen or Tijdregistratie: its colour and name over its own settings. */
+.project-block {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
 }
-.list-row.list-link:hover {
-    background: var(--surface-2);
-}
-.list-row.list-link > svg {
-    flex: none;
-    color: var(--text-2);
+h3.project-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
 }
 .setting-card-sub {
     font-size: 12px;

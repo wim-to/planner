@@ -263,6 +263,7 @@
         <item quantity="other">%d fonti</item>
     </plurals>
     <string name="settings_notifications">Notifiche</string>
+    <string name="calendar_view">Vista calendario</string>
     <string name="settings_display">Aspetto</string>
     <string name="settings_backup">Backup</string>
     <string name="settings_calendars_summary">%1$d di %2$d visibili</string>

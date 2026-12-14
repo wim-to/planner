@@ -646,6 +646,7 @@ export default {
   'settings.deleteProjectTitle': 'Delete {name}?',
   'settings.deleteProjectBody': 'The project is removed from Planner. Your tasks and time in Notion, ClickUp, Google Tasks and Toggl stay.',
   'settings.display': 'Display',
+  'settings.calendarView': 'Calendar view',
   'settings.theme': 'Theme',
   'settings.langSystem': 'System',
   'settings.language': 'Language',

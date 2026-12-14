@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { calendarsShown, connectedServices, notifyParts, projectNames, routineCategories } from './settingsOverview.js';
+import { calendarsShown, connectedServices, notifyParts, projectNames, routineCategories, slotCalendarNames } from './settingsOverview.js';
 
 test('connectedServices: the services with an account that works, in the order of the page', () => {
   assert.deepEqual(connectedServices({ notion: { connected: true }, google: { connected: true }, clickup: { connected: false } }), ['google', 'notion']);
@@ -33,4 +33,11 @@ test('notifyParts: routines once they are set up; routineCategories: by name, no
   assert.deepEqual(notifyParts({ events: false, taskPlanning: false, taskDeadline: false, routines: false }, true), []);
   assert.deepEqual(notifyParts({ events: false, taskPlanning: false, taskDeadline: false }), []);
   assert.deepEqual(routineCategories([{ category: 'planten' }, {}, { category: 'Medicatie' }, { category: 'planten' }]), ['Medicatie', 'planten', '']);
+});
+
+test('slotCalendarNames: each slot calendar once, by name, in project order', () => {
+  const calendars = [{ id: 'a', name: 'Werk' }, { id: 'b', name: 'Thuis' }];
+  const projects = [{ slotCal: 'b' }, { slotCal: null }, { slotCal: 'a' }, { slotCal: 'b' }, { slotCal: 'gone' }];
+  assert.deepEqual(slotCalendarNames(projects, calendars), ['Thuis', 'Werk', 'gone']);
+  assert.deepEqual(slotCalendarNames([], calendars), []);
 });

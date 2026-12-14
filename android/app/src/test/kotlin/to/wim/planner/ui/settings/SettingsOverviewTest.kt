@@ -77,4 +77,12 @@ class SettingsOverviewTest {
         assertEquals(listOf(Service.NOTION, Service.TOGGL), SettingsOverview.timeServices(projects + Project(id = "c", name = "C", color = "#000000", time = time)))
         assertEquals(emptyList<Service>(), SettingsOverview.timeServices(emptyList()))
     }
+
+    @Test
+    fun slotCalendarNamesEachOnceInProjectOrder() {
+        val calendars = listOf(CalendarInfo("a", "Werk"), CalendarInfo("b", "Thuis"))
+        val projects = listOf("b", null, "a", "b", "gone").mapIndexed { i, c -> Project(id = "p$i", name = "P$i", color = "#000000", slotCal = c) }
+        assertEquals(listOf("Thuis", "Werk", "gone"), SettingsOverview.slotCalendarNames(projects, calendars))
+        assertEquals(emptyList<String>(), SettingsOverview.slotCalendarNames(emptyList(), calendars))
+    }
 }

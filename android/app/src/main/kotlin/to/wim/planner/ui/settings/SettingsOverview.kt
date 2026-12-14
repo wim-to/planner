@@ -11,10 +11,7 @@ import to.wim.planner.data.model.Project
 
 /** The pages of Settings; none is the list of them. */
 /** [CALENDAR] is a calendar's own page inside Calendars: its colour, "Compact tonen" and its icon (Wim, 2026-12-10). */
-enum class SettingsPage { ACCOUNTS, CALENDARS, PROJECTS, SOURCES, TIME, ROUTINES, HEALTH, NOTIFICATIONS, DISPLAY, CLAUDE, CALENDAR, ORDER }
-
-/** A section of a project's own page that Agenda's, Takenbronnen and Tijdregistratie open it at. */
-enum class ProjectSection { SLOTS, SOURCES, TIME }
+enum class SettingsPage { ACCOUNTS, CALENDARS, CALENDAR_VIEW, SLOTS, PROJECTS, SOURCES, TIME, ROUTINES, HEALTH, NOTIFICATIONS, DISPLAY, CLAUDE, CALENDAR, ORDER }
 
 /** What the list of settings pages says under each page's name. */
 object SettingsOverview {
@@ -37,6 +34,10 @@ object SettingsOverview {
         val names = projects.map { it.name.trim() }.filter { it.isNotEmpty() }
         return names.take(max) to (names.size - max).coerceAtLeast(0)
     }
+
+    /** The calendars the projects' time slots are saved in, by name, each once, in project order (Tijdsloten on the list; PC: slotCalendarNames). */
+    fun slotCalendarNames(projects: List<Project>, calendars: List<CalendarInfo>): List<String> =
+        projects.mapNotNull { p -> p.slotCal?.let { id -> calendars.firstOrNull { it.id == id }?.name ?: id } }.distinct()
 
     /** How many task sources the projects read (Takenbronnen on the list). */
     fun sourceCount(projects: List<Project>): Int = projects.sumOf { it.sources.size }

@@ -1275,16 +1275,18 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   size and position are remembered on this PC. On Windows 11 (build 22621+) the window uses Mica.
 - **Settings**: accounts (Google, Notion, ClickUp: connect / disconnect / status), calendars
   (on, colour; see "Shared calendars" below), projects (name, colour, order, time slot calendar and busy/free, task sources, time tracking),
-  display (theme, hours, week start (any weekday), default view (synced; the phone too since
-  2026-12-09, it opens there until a view is picked on that device), language, date and time format, and under "Tijdregistratie"
-  the switches 'Knop "Openen in Notion" tonen' and "Verwijderknop tonen bij tijdregistraties"; no sync status line; Android 12+ also "Dynamische kleuren", device-only, off by default), Notion
+  display (theme, language, date and time format and "Overzicht bovenaan"; no sync status line; Android 12+ also "Dynamische kleuren", device-only, off by default),
+  Kalenderweergave (week start (any weekday), default view (synced; the phone too since
+  2026-12-09, it opens there until a view is picked on that device), hours), Tijdregistratie (the switches
+  'Knop "Openen in Notion" tonen' and "Verwijderknop tonen bij tijdregistraties", then each project's time tracking), Notion
   "Pagina's kiezen" while connected (Notion's page picker again), export/import.
   **Order** (Wim, 2026-12-14, mockup `settings-mockup/`): grouped like the main tabs, phone and
   PC/web alike: Accounts; **Projecten** (each project opens its own page with colour, Tijdsloten,
-  Taken sources and Tijd); **Kalender** (Agenda's); **Taken** (Takenbronnen); **Routines**;
-  **Tijd** (Tijdregistratie); **Algemeen** (Meldingen, Weergave, …). Agenda's, Takenbronnen and
-  Tijdregistratie end with a **Projecten** list whose rows open that project's page at the matching
-  section (Tijdsloten, Taken, Tijd). Back (the phone's system or predictive back, Esc or the back
+  Taken sources, Tijd and meeting notes); **Kalender** (Agenda's, Kalenderweergave, Tijdsloten);
+  **Taken** (Takenbronnen); **Routines**; **Tijd** (Tijdregistratie); **Algemeen** (Meldingen,
+  Weergave, …). Tijdsloten, Takenbronnen and Tijdregistratie list every project under its colour
+  and name with that part of its settings right there, changed in place and saved at once (Wim,
+  2026-12-14: no jump into the project's page); the project's own page shows the same. Back (the phone's system or predictive back, Esc or the back
   arrow on PC/web) returns to the page it came from at the same scroll position, with focus on
   the row; the PC/web settings panel keeps its own back stack, not the browser history.
 - **Shared calendars** (Wim, 2026-11-30; Windows, web and Android alike). Every calendar in your

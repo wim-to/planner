@@ -1,9 +1,5 @@
 package to.wim.planner.ui.settings
 
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
-import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.geometry.Rect
 import to.wim.planner.ui.components.PanelAction
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.ui.graphics.Color
@@ -50,8 +46,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import to.wim.planner.ui.components.openWeb
@@ -118,14 +114,12 @@ import to.wim.planner.ui.components.ChoiceRow
 import to.wim.planner.data.model.CalendarInfo
 import to.wim.planner.data.model.DeviceCalendars
 
-/** A project: name, colour, task sources and time tracking. */
+/** A project: name, colour, time slots, task sources, time tracking and meeting notes. */
 @Composable
 fun ProjectEditor(
     project: Project,
     isNew: Boolean,
     vm: PlannerViewModel,
-    /** The section to open at (from Agenda's, Takenbronnen or Tijdregistratie); null: the top. */
-    focus: ProjectSection? = null,
     notionConnected: Boolean,
     clickUpConnected: Boolean,
     googleConnected: Boolean,
@@ -136,58 +130,26 @@ fun ProjectEditor(
 ) {
     var name by rememberSaveable { mutableStateOf(project.name) }
     var color by rememberSaveable { mutableStateOf(project.color) }
-    val sources = rememberKept { mutableStateListOf<TaskSource>().apply { addAll(project.sources) } }
+    var sources by rememberKept { mutableStateOf(project.sources) }
     // The time tracking is a Notion database or Toggl, never both ([Project.withTime], [Project.withToggl]).
     var tracking by rememberKept { mutableStateOf(project) }
-    var choosingToggl by rememberSaveable { mutableStateOf(false) }
     // Where this project's time slots are saved and whether they show as busy or free (Wim, 2026-12-08).
     var slotCal by rememberSaveable { mutableStateOf(project.slotCal) }
     var slotFree by rememberSaveable { mutableStateOf(project.slotFree) }
-    val slotCalendars = to.wim.planner.data.model.CalendarOrder.sort(
-        vm.state.collectAsState().value.data.calendars.filter { it.writable && !it.birthdays && !DeviceCalendars.isDevice(it.id) },
-        vm.settings.collectAsState().value,
-    )
     var pickColor by rememberSaveable { mutableStateOf(false) }
-    // Opened at a section: its heading at the top (a request taller than the page aligns its top).
-    val focusSlots = remember { BringIntoViewRequester() }
-    val focusSources = remember { BringIntoViewRequester() }
-    val focusTime = remember { BringIntoViewRequester() }
-    LaunchedEffect(focus) {
-        val r = when (focus) {
-            ProjectSection.SLOTS -> focusSlots
-            ProjectSection.SOURCES -> focusSources
-            ProjectSection.TIME -> focusTime
-            null -> return@LaunchedEffect
-        }
-        // After the dialog's first layout.
-        withFrameNanos { }
-        r.bringIntoView(Rect(0f, 0f, 1f, 100_000f))
-    }
-    var addNotion by rememberSaveable { mutableStateOf(false) }
-    var addClickUp by rememberSaveable { mutableStateOf(false) }
-    var addGoogleTasks by rememberSaveable { mutableStateOf(false) }
-    var pickTimeDb by rememberSaveable { mutableStateOf(false) }
     // The meeting notes database (MeetingNotes, Wim 2026-12-10).
     var notes by rememberKept { mutableStateOf(project.notes) }
     var pickNotesDb by rememberSaveable { mutableStateOf(false) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
-    var notTimeDb by rememberSaveable { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
-    val lists by vm.accountLists.collectAsState()
-    // The account a source is read with, shown when its service has several.
-    fun accountLabel(service: Service, acct: String?): String? {
-        val list = lists[service].orEmpty()
-        if (list.size <= 1) return null
-        return list.firstOrNull { it.acct == (acct ?: Accounts.defaultAcct(service)) }?.label
-    }
 
     FullScreenDialog(
         title = stringResource(if (isNew) R.string.project_new else R.string.project_edit),
         confirm = stringResource(R.string.action_save),
         confirmEnabled = name.isNotBlank(),
-        dirty = name != project.name || color != project.color || sources.toList() != project.sources || tracking.time != project.time || tracking.toggl != project.toggl || slotCal != project.slotCal || slotFree != project.slotFree || notes != project.notes,
+        dirty = name != project.name || color != project.color || sources != project.sources || tracking.time != project.time || tracking.toggl != project.toggl || slotCal != project.slotCal || slotFree != project.slotFree || notes != project.notes,
         onDismiss = onDismiss,
-        onConfirm = { onSave(project.copy(name = name.trim(), color = color, sources = sources.toList(), time = tracking.time, toggl = tracking.toggl, slotCal = slotCal, slotFree = slotFree, notes = notes)) },
+        onConfirm = { onSave(project.copy(name = name.trim(), color = color, sources = sources, time = tracking.time, toggl = tracking.toggl, slotCal = slotCal, slotFree = slotFree, notes = notes)) },
         onDelete = if (!isNew) ({ confirmDelete = true }) else null,
     ) {
         TileGroup {
@@ -195,60 +157,15 @@ fun ProjectEditor(
             SettingRow(title = stringResource(R.string.color), onClick = { pickColor = true }) { ColorDot(hexColor(color), size = 24) }
         }
 
-        SectionTitle(stringResource(R.string.slots_section), Modifier.bringIntoViewRequester(focusSlots))
-        TileGroup {
-            val chosen = slotCalendars.firstOrNull { it.id == slotCal }
-            ChoiceRow(
-                title = stringResource(R.string.slot_calendar),
-                value = chosen?.name ?: slotCal ?: stringResource(R.string.none),
-                options = listOf<CalendarInfo?>(null) + slotCalendars,
-                optionLabel = { it?.name ?: stringResource(R.string.none) },
-                onChoose = { slotCal = it?.id },
-                selected = chosen,
-            )
-            ChoiceRow(
-                title = stringResource(R.string.slot_show_as),
-                value = stringResource(if (slotFree) R.string.availability_free else R.string.availability_busy),
-                options = listOf(false, true),
-                optionLabel = { stringResource(if (it) R.string.availability_free else R.string.availability_busy) },
-                onChoose = { slotFree = it },
-                selected = slotFree,
-            )
-        }
+        SectionTitle(stringResource(R.string.slots_section))
+        SlotFields(slotCal, slotFree, vm, onCal = { slotCal = it }, onFree = { slotFree = it })
 
-        SectionTitle(stringResource(R.string.sources), Modifier.bringIntoViewRequester(focusSources))
-        if (sources.isEmpty()) Text(stringResource(R.string.sources_none), Modifier.padding(horizontal = 32.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        sources.forEachIndexed { i, src ->
-            when (src) {
-                is NotionSource -> NotionSourceRow(src, vm, accountLabel(Service.NOTION, src.acct), onChange = { sources[i] = it }, onRemove = { sources.removeAt(i) })
-                is ClickUpSource -> ClickUpSourceRow(src, accountLabel(Service.CLICKUP, src.acct), onChange = { sources[i] = it }, onRemove = { sources.removeAt(i) })
-                is GoogleTasksSource -> GoogleTasksSourceRow(src, accountLabel(Service.GOOGLE, src.acct), onChange = { sources[i] = it }, onRemove = { sources.removeAt(i) })
-            }
-        }
-        FlowRow(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            AddButton(stringResource(R.string.source_add_notion), enabled = notionConnected) { addNotion = true }
-            AddButton(stringResource(R.string.source_add_clickup), enabled = clickUpConnected) { addClickUp = true }
-            AddButton(stringResource(R.string.source_add_gtasks), enabled = googleConnected) { addGoogleTasks = true }
-        }
-        if (!notionConnected || !clickUpConnected) {
-            Text(stringResource(R.string.sources_connect_first), Modifier.padding(horizontal = 32.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+        SectionTitle(stringResource(R.string.sources))
+        SourcesEditor(sources, vm, notionConnected, clickUpConnected, googleConnected) { sources = it }
 
-        // Time entries are pages in a Notion database, or read from Toggl Track.
-        val t = tracking.time
-        val g = tracking.toggl
         // The heading names the section only; the card shows where the entries are kept, as a task source does.
-        SectionTitle(stringResource(R.string.time_tracking), Modifier.bringIntoViewRequester(focusTime))
-        when {
-            t != null -> TimeConfigEditor(t, vm, notionConnected, onChange = { tracking = tracking.withTime(it) }, onPickDb = { pickTimeDb = true }, onRemove = { tracking = tracking.withTime(null) })
-            g != null -> TogglConfigEditor(g, vm, lists[Service.TOGGL].orEmpty(), onChange = { tracking = tracking.withToggl(it) }, onRemove = { tracking = tracking.withToggl(null); choosingToggl = false })
-            choosingToggl -> TogglSetUp(vm, googleConnected, togglConnected, onReady = { tracking = tracking.withToggl(it) }, onCancel = { choosingToggl = false })
-            else -> FlowRow(Modifier.padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                AddButton(stringResource(R.string.time_tracking_notion), enabled = notionConnected) { pickTimeDb = true }
-                AddButton(stringResource(R.string.place_toggl), enabled = true) { choosingToggl = true }
-            }
-        }
-        notTimeDb?.let { Text(stringResource(R.string.time_not_time_db, it), Modifier.padding(horizontal = 32.dp, vertical = 4.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+        SectionTitle(stringResource(R.string.time_tracking))
+        TimeEditor(tracking, vm, notionConnected, googleConnected, togglConnected) { tracking = it }
 
         // An event of this project links a note from this database or makes a new one.
         SectionTitle(stringResource(R.string.notes_title))
@@ -273,7 +190,126 @@ fun ProjectEditor(
     }
 
     if (pickColor) ColorPicker(color, onPick = { c -> c?.let { color = it }; pickColor = false }, onDismiss = { pickColor = false }, allowDefault = false)
-    if (addNotion) DatabasePicker(vm, onPick = { db, acct -> sources.add(NotionSource(db.id, db.title, acct = stored(acct))); addNotion = false }, onDismiss = { addNotion = false })
+    if (confirmDelete) {
+        ConfirmDialog(stringResource(R.string.project_delete_title), project.name, stringResource(R.string.action_delete), onConfirm = { confirmDelete = false; onDelete() }, onDismiss = { confirmDelete = false }, destructive = true)
+    }
+}
+
+/**
+ * A project's time slot calendar and whether its slots show as busy or free. On the project's own
+ * page and, per project, on Tijdsloten in Settings (Wim, 2026-12-14).
+ */
+@Composable
+fun SlotFields(slotCal: String?, slotFree: Boolean, vm: PlannerViewModel, onCal: (String?) -> Unit, onFree: (Boolean) -> Unit) {
+    val slotCalendars = to.wim.planner.data.model.CalendarOrder.sort(
+        vm.state.collectAsState().value.data.calendars.filter { it.writable && !it.birthdays && !DeviceCalendars.isDevice(it.id) },
+        vm.settings.collectAsState().value,
+    )
+    TileGroup {
+        val chosen = slotCalendars.firstOrNull { it.id == slotCal }
+        ChoiceRow(
+            title = stringResource(R.string.slot_calendar),
+            value = chosen?.name ?: slotCal ?: stringResource(R.string.none),
+            options = listOf<CalendarInfo?>(null) + slotCalendars,
+            optionLabel = { it?.name ?: stringResource(R.string.none) },
+            onChoose = { onCal(it?.id) },
+            selected = chosen,
+        )
+        ChoiceRow(
+            title = stringResource(R.string.slot_show_as),
+            value = stringResource(if (slotFree) R.string.availability_free else R.string.availability_busy),
+            options = listOf(false, true),
+            optionLabel = { stringResource(if (it) R.string.availability_free else R.string.availability_busy) },
+            onChoose = onFree,
+            selected = slotFree,
+        )
+    }
+}
+
+/**
+ * A project's task sources, each in its own card, and the buttons to add one. On the project's own
+ * page and, per project, on Takenbronnen in Settings (Wim, 2026-12-14).
+ */
+@Composable
+fun SourcesEditor(
+    sources: List<TaskSource>,
+    vm: PlannerViewModel,
+    notionConnected: Boolean,
+    clickUpConnected: Boolean,
+    googleConnected: Boolean,
+    onChange: (List<TaskSource>) -> Unit,
+) {
+    var addNotion by rememberSaveable { mutableStateOf(false) }
+    var addClickUp by rememberSaveable { mutableStateOf(false) }
+    var addGoogleTasks by rememberSaveable { mutableStateOf(false) }
+    val lists by vm.accountLists.collectAsState()
+    // The account a source is read with, shown when its service has several.
+    fun accountLabel(service: Service, acct: String?): String? {
+        val list = lists[service].orEmpty()
+        if (list.size <= 1) return null
+        return list.firstOrNull { it.acct == (acct ?: Accounts.defaultAcct(service)) }?.label
+    }
+    val set = { i: Int, src: TaskSource -> onChange(sources.toMutableList().also { it[i] = src }) }
+    val remove = { i: Int -> onChange(sources.filterIndexed { j, _ -> j != i }) }
+    if (sources.isEmpty()) Text(stringResource(R.string.sources_none), Modifier.padding(horizontal = 32.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+    sources.forEachIndexed { i, src ->
+        when (src) {
+            is NotionSource -> NotionSourceRow(src, vm, accountLabel(Service.NOTION, src.acct), onChange = { set(i, it) }, onRemove = { remove(i) })
+            is ClickUpSource -> ClickUpSourceRow(src, accountLabel(Service.CLICKUP, src.acct), onChange = { set(i, it) }, onRemove = { remove(i) })
+            is GoogleTasksSource -> GoogleTasksSourceRow(src, accountLabel(Service.GOOGLE, src.acct), onChange = { set(i, it) }, onRemove = { remove(i) })
+        }
+    }
+    FlowRow(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        AddButton(stringResource(R.string.source_add_notion), enabled = notionConnected) { addNotion = true }
+        AddButton(stringResource(R.string.source_add_clickup), enabled = clickUpConnected) { addClickUp = true }
+        AddButton(stringResource(R.string.source_add_gtasks), enabled = googleConnected) { addGoogleTasks = true }
+    }
+    if (!notionConnected || !clickUpConnected) {
+        Text(stringResource(R.string.sources_connect_first), Modifier.padding(horizontal = 32.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    if (addNotion) DatabasePicker(vm, onPick = { db, acct -> onChange(sources + NotionSource(db.id, db.title, acct = stored(acct))); addNotion = false }, onDismiss = { addNotion = false })
+    if (addClickUp) ClickUpPicker(vm, onPick = { node, acct -> onChange(sources + ClickUpSource(node.level, node.id, node.name, mine = false, team = node.team, acct = stored(acct))); addClickUp = false }, onDismiss = { addClickUp = false })
+    if (addGoogleTasks) {
+        GoogleTasksPicker(vm, onPick = { l, acct ->
+            val a = acct.takeIf { it != Accounts.MAIN }
+            if (sources.none { it is GoogleTasksSource && it.id == l.id }) onChange(sources + GoogleTasksSource(l.id, l.title, acct = a))
+            addGoogleTasks = false
+        }, onDismiss = { addGoogleTasks = false })
+    }
+}
+
+/**
+ * Where a project's time goes: a Notion database or Toggl Track, or the buttons to choose one
+ * ([tracking]'s time and toggl). On the project's own page and, per project, on Tijdregistratie in
+ * Settings (Wim, 2026-12-14).
+ */
+@Composable
+fun TimeEditor(
+    tracking: Project,
+    vm: PlannerViewModel,
+    notionConnected: Boolean,
+    googleConnected: Boolean,
+    togglConnected: Boolean,
+    onChange: (Project) -> Unit,
+) {
+    var choosingToggl by rememberSaveable { mutableStateOf(false) }
+    var pickTimeDb by rememberSaveable { mutableStateOf(false) }
+    var notTimeDb by rememberSaveable { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    val lists by vm.accountLists.collectAsState()
+    // Time entries are pages in a Notion database, or read from Toggl Track.
+    val t = tracking.time
+    val g = tracking.toggl
+    when {
+        t != null -> TimeConfigEditor(t, vm, notionConnected, onChange = { onChange(tracking.withTime(it)) }, onPickDb = { pickTimeDb = true }, onRemove = { onChange(tracking.withTime(null)) })
+        g != null -> TogglConfigEditor(g, vm, lists[Service.TOGGL].orEmpty(), onChange = { onChange(tracking.withToggl(it)) }, onRemove = { onChange(tracking.withToggl(null)); choosingToggl = false })
+        choosingToggl -> TogglSetUp(vm, googleConnected, togglConnected, onReady = { onChange(tracking.withToggl(it)) }, onCancel = { choosingToggl = false })
+        else -> FlowRow(Modifier.padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            AddButton(stringResource(R.string.time_tracking_notion), enabled = notionConnected) { pickTimeDb = true }
+            AddButton(stringResource(R.string.place_toggl), enabled = true) { choosingToggl = true }
+        }
+    }
+    notTimeDb?.let { Text(stringResource(R.string.time_not_time_db, it), Modifier.padding(horizontal = 32.dp, vertical = 4.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
     if (pickTimeDb) {
         DatabasePicker(vm, onPick = { db, acct ->
             pickTimeDb = false
@@ -282,22 +318,11 @@ fun ProjectEditor(
                 val sc = runCatching { vm.repo.schema(db.id, acct) }.getOrNull()
                 val guess = sc?.let { TimeFields.detect(db.id, db.title, it.titleProp, it.timeProps()) }
                 notTimeDb = if (sc != null && guess == null) db.title.ifBlank { db.id } else null
-                if (guess != null) tracking = tracking.withTime(guess.copy(acct = stored(acct)))
-                if (sc == null) tracking = tracking.withTime(TimeConfig(db = db.id, title = "", date = "", status = "", running = "", done = "", dbTitle = db.title, acct = stored(acct)))
+                if (guess != null) onChange(tracking.withTime(guess.copy(acct = stored(acct))))
+                if (sc == null) onChange(tracking.withTime(TimeConfig(db = db.id, title = "", date = "", status = "", running = "", done = "", dbTitle = db.title, acct = stored(acct))))
                 choosingToggl = false
             }
         }, onDismiss = { pickTimeDb = false })
-    }
-    if (addClickUp) ClickUpPicker(vm, onPick = { node, acct -> sources.add(ClickUpSource(node.level, node.id, node.name, mine = false, team = node.team, acct = stored(acct))); addClickUp = false }, onDismiss = { addClickUp = false })
-    if (addGoogleTasks) {
-        GoogleTasksPicker(vm, onPick = { l, acct ->
-            val a = acct.takeIf { it != Accounts.MAIN }
-            if (sources.none { it is GoogleTasksSource && it.id == l.id }) sources.add(GoogleTasksSource(l.id, l.title, acct = a))
-            addGoogleTasks = false
-        }, onDismiss = { addGoogleTasks = false })
-    }
-    if (confirmDelete) {
-        ConfirmDialog(stringResource(R.string.project_delete_title), project.name, stringResource(R.string.action_delete), onConfirm = { confirmDelete = false; onDelete() }, onDismiss = { confirmDelete = false }, destructive = true)
     }
 }
 

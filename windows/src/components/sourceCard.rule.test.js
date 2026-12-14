@@ -28,8 +28,8 @@ test('only SourceCard draws the card', () => {
 });
 
 test('time tracking has its own heading, as task sources do', () => {
-  assert.match(settings, /<h3(?: ref=\{[^}]*\})?>\{t\('settings\.sources'\)\}<\/h3>/);
-  assert.match(settings, /<h3(?: ref=\{[^}]*\})?>\{t\('settings\.timeTracking'\)\}<\/h3>\s*<TimeTracking /);
+  assert.match(settings, /<h3>\{t\('settings\.sources'\)\}<\/h3>/);
+  assert.match(settings, /<h3>\{t\('settings\.timeTracking'\)\}<\/h3>\s*<TimeTracking /);
 });
 
 test('the rule sees a function without the card', () => {
