@@ -19,6 +19,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import java.time.LocalDate
 import to.wim.planner.data.model.CalEvent
 import to.wim.planner.data.model.Task
+import to.wim.planner.data.model.CalMoment
+import to.wim.planner.data.model.Routine
 
 /** What is being dragged: a task (to plan, reorder or unplan) or an event (to move it). */
 sealed interface DragItem {
@@ -30,6 +32,11 @@ sealed interface DragItem {
 
     data class EventItem(val event: CalEvent) : DragItem {
         override val title: String get() = event.title
+    }
+
+    /** A routine from the Routines tab ([moment] null: plan it) or a moment already in the calendar (move it). */
+    data class RoutineItem(val routine: Routine, val moment: CalMoment?) : DragItem {
+        override val title: String get() = routine.name
     }
 }
 
@@ -46,6 +53,9 @@ sealed interface DropHit {
 
     /** Back to Taken (unplan). */
     data object Taken : DropHit
+
+    /** Back to the Routines tab of the sheet or side panel (a planned routine leaves the calendar). */
+    data object Routines : DropHit
 
     /** The cancel zone at the top of the screen: the drag ends without a change. */
     data object Cancel : DropHit
@@ -134,7 +144,7 @@ class DragController {
     }
 
     // The cancel zone wins, then Taken: on a phone it lies over the calendar.
-    private fun resolve(p: Offset): DropHit? = targets["cancel"]?.invoke(p) ?: targets["taken"]?.invoke(p) ?: targets.values.firstNotNullOfOrNull { it(p) }
+    private fun resolve(p: Offset): DropHit? = targets["cancel"]?.invoke(p) ?: targets["taken"]?.invoke(p) ?: targets["routines"]?.invoke(p) ?: targets.values.firstNotNullOfOrNull { it(p) }
 }
 
 /**

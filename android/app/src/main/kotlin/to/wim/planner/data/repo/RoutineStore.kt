@@ -10,6 +10,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import to.wim.planner.data.api.ApiException
 import to.wim.planner.data.api.DatabaseHit
 import to.wim.planner.data.api.NotionClient
+import to.wim.planner.data.model.CalMoment
 import to.wim.planner.data.model.PlannerSettings
 import to.wim.planner.data.model.Routine
 import to.wim.planner.data.model.RoutineLog
@@ -288,6 +289,62 @@ class RoutineStore(
             val current = _state.value.logs.firstOrNull { it.id == id } ?: after.copy(id = id)
             writeLog(routine, current, before?.copy(id = id))
         }
+    }
+
+    /** What puts [routine]'s log back to [before] after [after] was written under [id] ("Ongedaan maken"). */
+    private fun undoOf(routine: Routine, before: RoutineLog?, after: RoutineLog?, id: String): suspend () -> Unit = {
+        val current = _state.value.logs.firstOrNull { it.id == id } ?: after?.copy(id = id)
+        writeLog(routine, current, before?.copy(id = id))
+    }
+
+    /**
+     * Inplannen: [routine] in the calendar on [day] at [time] ("HH:MM", null: the whole day) as a
+     * log page Ingepland. Returns its undo. Throws [RoutineWriteException].
+     */
+    suspend fun plan(routine: Routine, day: LocalDate, time: String?): suspend () -> Unit {
+        val after = RoutineLog("", routine.key, day.toString(), time, "planned", 1)
+        val id = writeLog(routine, null, after)
+        return { _state.value.logs.firstOrNull { it.id == id }?.let { writeLog(routine, it, null) } }
+    }
+
+    /** Moves calendar moment [m] to [day] at [time]; an "Altijd" moment without a page gets one. Null when nothing changes. */
+    suspend fun move(m: CalMoment, day: LocalDate, time: String?): (suspend () -> Unit)? {
+        val before = m.log
+        val after = (before ?: RoutineLog("", m.routine.key, m.day, m.time, "planned", 1)).copy(day = day.toString(), time = time)
+        if (before != null && before.day == after.day && before.time == after.time) return null
+        val id = writeLog(m.routine, before, after)
+        return undoOf(m.routine, before, after, id)
+    }
+
+    /** Uit de kalender: the page of a moment still Ingepland goes. Null when there is none. */
+    suspend fun unplan(m: CalMoment): (suspend () -> Unit)? {
+        val before = m.log?.takeIf { it.state == "planned" } ?: return null
+        writeLog(m.routine, before, null)
+        return { writeLog(m.routine, null, before) }
+    }
+
+    /**
+     * Gedaan ([state] "done") or Overslaan ("skipped") on calendar moment [m]: its page gets that state
+     * (a new page for an "Altijd" moment); a per-day count routine adds one to the day instead and
+     * its planned page goes. Null when nothing changes.
+     */
+    suspend fun tickMoment(m: CalMoment, state: String): (suspend () -> Unit)? {
+        val r = m.routine
+        if (r.isCount && r.period == "day") {
+            if (state != "done") return unplan(m)
+            val undo = tick(r) ?: return null
+            val planned = m.log?.takeIf { it.state == "planned" }
+            if (planned != null) writeLog(r, planned, null)
+            return {
+                undo()
+                if (planned != null) writeLog(r, null, planned)
+            }
+        }
+        val before = m.log
+        if (before?.state == state) return null
+        val after = (before ?: RoutineLog("", r.key, m.day, m.time, state, 1)).copy(state = state)
+        val id = writeLog(r, before, after)
+        return undoOf(r, before, after, id)
     }
 
     /** Notion pages of account [acct] that can hold the two new databases. */

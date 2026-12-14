@@ -67,6 +67,7 @@ import to.wim.planner.data.repo.PlannerState
 import to.wim.planner.data.repo.RoutineWriteException
 import to.wim.planner.data.repo.RoutinesState
 import to.wim.planner.data.model.Routine
+import to.wim.planner.data.model.CalMoment
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -417,7 +418,8 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
                 repo.syncDocs()
                 // Vernieuwen also asks Toggl at once (not twice within a minute).
                 reloadNow(manual = true)
-                if (_view.value.main == MainTab.ROUTINES) routineStore.load()
+                // Also on Kalender: planned routine moments are in the calendar.
+                if (routineStore.ready()) routineStore.load()
             }
         }
     }
@@ -590,6 +592,39 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val undo = routineWrite { routineStore.tick(r, state, time, pick) } ?: return@launch
             _notices.emit(Notice.RoutineTicked(r.name, state == "skipped", { routineWrite { undo() } }))
+        }
+    }
+
+    /** Inplannen: [r] in the calendar on [day] at [time] ("HH:MM", null: the whole day). */
+    fun planRoutine(r: Routine, day: LocalDate, time: String?) {
+        viewModelScope.launch {
+            val undo = routineWrite { routineStore.plan(r, day, time) } ?: return@launch
+            _notices.emit(Notice.RoutinePlanned(r.name, undo = { routineWrite { undo() } }))
+        }
+    }
+
+    /** A routine dropped on the calendar: [m] (a moment already there) moves, else [r] is planned. */
+    fun dropRoutine(r: Routine, m: CalMoment?, day: LocalDate, time: String?) {
+        if (m == null) return planRoutine(r, day, time)
+        viewModelScope.launch {
+            val undo = routineWrite { routineStore.move(m, day, time) } ?: return@launch
+            _notices.emit(Notice.RoutinePlanned(r.name, undo = { routineWrite { undo() } }))
+        }
+    }
+
+    /** Uit de kalender: a planned moment leaves the calendar. */
+    fun unplanRoutine(m: CalMoment) {
+        viewModelScope.launch {
+            val undo = routineWrite { routineStore.unplan(m) } ?: return@launch
+            _notices.emit(Notice.RoutinePlanned(m.routine.name, unplanned = true, undo = { routineWrite { undo() } }))
+        }
+    }
+
+    /** Gedaan or Overslaan ([state] "skipped") on a calendar moment. */
+    fun tickMoment(m: CalMoment, state: String) {
+        viewModelScope.launch {
+            val undo = routineWrite { routineStore.tickMoment(m, state) } ?: return@launch
+            _notices.emit(Notice.RoutineTicked(m.routine.name, state == "skipped", { routineWrite { undo() } }))
         }
     }
 

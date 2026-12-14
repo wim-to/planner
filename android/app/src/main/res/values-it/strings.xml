@@ -964,4 +964,14 @@
     <string name="routine_none">Creane una per qualcosa che fai spesso, come le medicine o annaffiare le piante.</string>
     <string name="routine_less">Diminuisci %1$s</string>
     <string name="routine_more">Aumenta %1$s</string>
+    <string name="routine_planned_toast">%1$s pianificata</string>
+    <string name="routine_unplanned_toast">%1$s tolta dal calendario</string>
+    <string name="routine_plan">Pianifica…</string>
+    <string name="routine_unplan">Togli dal calendario</string>
+    <string name="routine_open">Apri routine</string>
+    <string name="routine_plan_title">Pianifica %1$s</string>
+    <string name="routine_plan_day">Giorno</string>
+    <string name="routine_plan_all_day">Tutto il giorno</string>
+    <string name="routine_side_none">Ancora nessuna routine.</string>
+    <string name="routine_side_tabs">Attività o routine</string>
 </resources>

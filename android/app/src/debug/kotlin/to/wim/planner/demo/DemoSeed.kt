@@ -111,6 +111,10 @@ class DemoSeed(
         }
         log(meds, today, "08:00")
         log(water, today, null, count = 3)
+        // Planned in the calendar (as testers/desktop/demo-api.js): sport tonight and tomorrow morning, plants without a time.
+        log(sport, today, "18:30", "planned")
+        log(sport, today.plusDays(1), "07:00", "planned")
+        log(plants, today.plusDays(2), null, "planned")
         return m
     }
 

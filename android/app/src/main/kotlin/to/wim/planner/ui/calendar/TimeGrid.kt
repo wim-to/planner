@@ -96,6 +96,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import to.wim.planner.R
+import to.wim.planner.data.model.CalMoment
+import to.wim.planner.data.model.Routine
+import to.wim.planner.data.model.RoutineLog
+import to.wim.planner.data.model.Routines
 import to.wim.planner.data.model.EventStyle
 import to.wim.planner.data.model.CalEvent
 import to.wim.planner.data.model.Agenda
@@ -130,8 +134,19 @@ data class CalendarModel(
     val zone: ZoneId,
     /** Calendars the calendar's own filter leaves out on this device (#171). */
     val calHidden: Set<String> = emptySet(),
+    /** The routines and their log, for the moments planned in the calendar ([routineMoments]). */
+    val routines: List<Routine> = emptyList(),
+    val routineLogs: List<RoutineLog> = emptyList(),
 ) {
     val data get() = state.data
+
+    /** The routine moments shown on [day] ([Routines.calendarMoments]); Windows: dayBlocks routineMoments. */
+    fun routineMoments(day: LocalDate): List<CalMoment> =
+        if (routines.isEmpty()) emptyList()
+        else Routines.calendarMoments(routines, routineLogs, day, java.time.LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(now), zone))
+
+    /** Where timed moment [m] starts, in ms. */
+    fun momentStart(m: CalMoment): Long? = m.time?.let { Dates.at(LocalDate.parse(m.day), Routines.minutes(it), zone) }
 
     /** [settings] as the calendar views see them, with the filter's calendars off. */
     val viewSettings: PlannerSettings by lazy { PanelFilter.calendarView(settings, calHidden) }
@@ -264,7 +279,10 @@ private val ALL_DAY_EMPTY = 20.dp
 private val ALL_DAY_LINE = 22.dp
 
 /** One block in a day column. */
-private data class Block(val key: String, val start: Long, val end: Long, val event: CalEvent? = null, val task: Task? = null, val noEnd: Boolean = false)
+private data class Block(val key: String, val start: Long, val end: Long, val event: CalEvent? = null, val task: Task? = null, val noEnd: Boolean = false, val moment: CalMoment? = null)
+
+/** How long a routine moment lands when dropped (it has no length of its own; Windows: ROUTINE_MINUTES). */
+private const val ROUTINE_MINUTES = 30L
 
 /**
  * How long a dragged task lands: its own length in the slot it is in (kept on its line), else its
@@ -359,6 +377,7 @@ fun TimeGrid(
             val lengthMs = when (val d = drag.item) {
                 is DragItem.TaskItem -> dragLength(d.task, model)
                 is DragItem.EventItem -> if (d.event.allDay) Dates.HOUR else d.event.end - d.event.start
+                is DragItem.RoutineItem -> ROUTINE_MINUTES * Dates.MINUTE
                 null -> Dates.HOUR
             }
             val length = (lengthMs / Dates.MINUTE).toInt().coerceAtLeast(Planning.SNAP_MINUTES)
@@ -473,7 +492,7 @@ fun TimeGrid(
         }
         Column(swipeInput) {
             val hitAllDay = (drag.hit as? DropHit.AllDay)?.day
-            val draggingTask = drag.item is DragItem.TaskItem
+            val draggingTask = drag.item is DragItem.TaskItem || drag.item is DragItem.RoutineItem
             // Weekday, date (today in a filled circle) and logged time on one line per day.
             Row(Modifier.fillMaxWidth()) {
                 Spacer(Modifier.width(GUTTER))
@@ -492,7 +511,10 @@ fun TimeGrid(
             // Google Calendar (Wim, 2026-12-05); each takes the lowest free line.
             val allDay = shown.map { day -> allDayItems(day, model) }
             val bars = MonthLayout.splitPages(MonthLayout.week(allDay, Int.MAX_VALUE) { (e, t) -> e?.key ?: "task:${t?.id}" }.bars, n)
-            val lines = (bars.maxOfOrNull { it.line } ?: -1) + 1
+            // Routine moments planned for the whole day go under the bars, one line each.
+            val dayRoutines = shown.map { day -> if (model.eventsLoaded(day)) model.routineMoments(day).filter { it.time == null } else emptyList() }
+            val barLines = (bars.maxOfOrNull { it.line } ?: -1) + 1
+            val lines = barLines + (dayRoutines.maxOfOrNull { it.size } ?: 0)
             val rowH = if (lines == 0) ALL_DAY_EMPTY else ALL_DAY_LINE * lines - 2.dp
             // A tap on a free part of a day there makes something for that whole day; beside it, in
             // the hour column, for the first day shown (Wim, 2026-12-09).
@@ -517,6 +539,14 @@ fun TimeGrid(
                                 Modifier.offset(x = colW * bar.first + 1.dp, y = ALL_DAY_LINE * bar.line)
                                     .width(colW * (bar.last - bar.first + 1) - 2.dp),
                             )
+                        }
+                        dayRoutines.forEachIndexed { col, list ->
+                            list.forEachIndexed { i, m ->
+                                RoutineChip(
+                                    m, drag,
+                                    Modifier.offset(x = colW * col + 1.dp, y = ALL_DAY_LINE * (barLines + i)).width(colW - 2.dp).height(ALL_DAY_LINE - 2.dp),
+                                )
+                            }
                         }
                     }
                 }
@@ -805,7 +835,12 @@ private fun blocks(day: LocalDate, model: CalendarModel): List<Block> {
         val end = Planning.shownEnd(t, p)
         if (p.allDay || p.start >= to || end <= from) null else Block("task:${t.id}", maxOf(p.start, from), minOf(end, to), task = t, noEnd = Planning.noEnd(t))
     }
-    return (events + tasks).sortedBy { it.start }
+    // Planned routine moments with a time: one row, like a task without an end.
+    val routines = if (!loaded) emptyList() else model.routineMoments(day).mapNotNull { m ->
+        val at = model.momentStart(m) ?: return@mapNotNull null
+        Block(m.id, at, minOf(at + ROUTINE_MINUTES * Dates.MINUTE, to), noEnd = true, moment = m)
+    }
+    return (events + tasks + routines).sortedBy { it.start }
 }
 
 private fun allDayItems(day: LocalDate, model: CalendarModel): List<Pair<CalEvent?, Task?>> {
@@ -965,6 +1000,7 @@ private fun DayColumn(
                     previewEnd = if (selected) resizeEnd else null,
                 )
                 b.task != null -> TaskBlock(b.task, pastColor(model.taskColor(b.task), past), drag, box, grab, startAt = if (b.noEnd) b.start else null) { onOpenTask(b.task) }
+                b.moment != null -> RoutineChip(b.moment, drag, box, grab = grab, showTime = true)
             }
             }
         }
@@ -1049,6 +1085,7 @@ private fun DayColumn(
             val len = when (dragged) {
                 is DragItem.EventItem -> dragged.event.end - dragged.event.start
                 is DragItem.TaskItem -> dragLength(dragged.task, model)
+                is DragItem.RoutineItem -> ROUTINE_MINUTES * Dates.MINUTE
                 null -> Dates.HOUR
             }
             val target = hitHere.snapKey?.let { k -> blocks.firstOrNull { it.key == k } }

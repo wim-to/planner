@@ -943,4 +943,14 @@
     <string name="routine_none">Maak er een voor iets dat je geregeld doet, zoals medicatie of planten water geven.</string>
     <string name="routine_less">%1$s verlagen</string>
     <string name="routine_more">%1$s verhogen</string>
+    <string name="routine_planned_toast">%1$s ingepland</string>
+    <string name="routine_unplanned_toast">%1$s uit de kalender gehaald</string>
+    <string name="routine_plan">Inplannen…</string>
+    <string name="routine_unplan">Uit de kalender</string>
+    <string name="routine_open">Routine openen</string>
+    <string name="routine_plan_title">%1$s inplannen</string>
+    <string name="routine_plan_day">Dag</string>
+    <string name="routine_plan_all_day">Hele dag</string>
+    <string name="routine_side_none">Nog geen routines.</string>
+    <string name="routine_side_tabs">Taken of routines</string>
 </resources>

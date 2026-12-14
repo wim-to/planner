@@ -137,6 +137,9 @@ sealed interface Notice {
     /** A routine's moment was ticked off ([skipped]: skipped); [undo] puts it back. */
     data class RoutineTicked(val name: String, val skipped: Boolean, val undo: (suspend () -> Unit)? = null) : Notice
 
+    /** A routine was planned in the calendar ([unplanned]: taken out of it), with Ongedaan maken. */
+    data class RoutinePlanned(val name: String, val unplanned: Boolean = false, val undo: (suspend () -> Unit)? = null) : Notice
+
     data class RoutinePaused(val name: String, val paused: Boolean) : Notice
 
     data class RoutineDeleted(val name: String) : Notice

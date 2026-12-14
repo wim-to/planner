@@ -1,5 +1,14 @@
 package to.wim.planner.ui
 
+import to.wim.planner.ui.calendar.RoutinePlanList
+import to.wim.planner.ui.calendar.RoutinePlanSheet
+import to.wim.planner.ui.calendar.RoutineMomentSheet
+import to.wim.planner.ui.calendar.LocalRoutineMoment
+import to.wim.planner.data.model.Routine
+import to.wim.planner.data.model.CalMoment
+import androidx.compose.material3.Tab
+import androidx.compose.material3.SecondaryTabRow
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.outlined.Repeat
 import to.wim.planner.ui.settings.SettingsPage
@@ -298,7 +307,15 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     val calendarOpen by vm.calendarOpen.collectAsState()
     val context = LocalContext.current
     val zone = ZoneId.systemDefault()
-    val model = remember(state, settings, now, zone, view.calHidden) { CalendarModel(state, settings, now, zone, view.calHidden) }
+    val routinesNow by vm.routines.collectAsState()
+    // Routine moments show only when the routines are set up (planned moments are in Notion).
+    val routineList = if (vm.routinesReady()) routinesNow.list else emptyList()
+    val routinesReady = vm.routinesReady()
+    // Loaded once at the start too, for the moments planned in the calendar.
+    LaunchedEffect(routinesReady) { if (routinesReady && !routinesNow.loaded && !routinesNow.loading) vm.loadRoutines() }
+    val model = remember(state, settings, now, zone, view.calHidden, routineList, routinesNow.logs) {
+        CalendarModel(state, settings, now, zone, view.calHidden, routineList, routinesNow.logs)
+    }
     val days = CalendarRange.days(view.view, view.anchor, settings.weekStart, view.scheduleWeeks)
     val today = Dates.dayOf(now, zone)
     val scope = rememberCoroutineScope()
@@ -333,6 +350,11 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     var settingsStart by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
     // The routine whose form is open: its id, or "" for a new one.
     var routineOpen by rememberSaveable { mutableStateOf<String?>(null) }
+    // A routine moment's menu, and Inplannen… for a routine (and the moment it moves).
+    var momentOpen by remember { mutableStateOf<CalMoment?>(null) }
+    var planRoutine by remember { mutableStateOf<Pair<Routine, CalMoment?>?>(null) }
+    // The calendar's sheet or side panel: 0 Taken, 1 Routines (this device, not kept).
+    var sideTab by rememberSaveable { mutableIntStateOf(0) }
     var search by rememberSaveable { mutableStateOf(false) }
     val main = view.main
     // The filter sheet open for Taken (0) or Tijd (1), or none.
@@ -440,6 +462,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 is Notice.TimerSaved -> n.undo
                 is Notice.TaskCompleted -> n.undo
                 is Notice.RoutineTicked -> n.undo
+                is Notice.RoutinePlanned -> n.undo
                 else -> null
             }
             snackbar.currentSnackbarData?.dismiss()
@@ -463,7 +486,16 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 is DropHit.Time -> vm.dropTask(item.task, hit.start, hit.hostKey, hit.index, hit.snapKey)
                 is DropHit.AllDay -> vm.planAllDay(item.task, hit.day)
                 DropHit.Taken -> if (item.task.ps != null) vm.unplan(item.task)
-                DropHit.Cancel, null -> {}
+                DropHit.Routines, DropHit.Cancel, null -> {}
+            }
+            is DragItem.RoutineItem -> when (hit) {
+                is DropHit.Time -> {
+                    val at = java.time.Instant.ofEpochMilli(hit.start).atZone(zone)
+                    vm.dropRoutine(item.routine, item.moment, at.toLocalDate(), "%02d:%02d".format(at.hour, at.minute))
+                }
+                is DropHit.AllDay -> vm.dropRoutine(item.routine, item.moment, hit.day, null)
+                DropHit.Routines -> item.moment?.let { vm.unplanRoutine(it) }
+                DropHit.Taken, DropHit.Cancel, null -> {}
             }
             is DragItem.EventItem -> {
                 // A time in the grid, or a day of the month (same time, that day).
@@ -597,6 +629,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             // monthMax: the room the folded-out month may take. On a phone that is the space above the
             // Taken sheet's peek, so the sheet never covers its last week; on a very short screen it scrolls.
             val calendar: @Composable (Modifier, Dp) -> Unit = { mod, monthMax ->
+                CompositionLocalProvider(LocalRoutineMoment provides { m: CalMoment -> momentOpen = m }) {
                 Column(mod) {
                     AnimatedVisibility(monthOpen, enter = expandVertically(), exit = shrinkVertically()) {
                         // A dot per colour of what is on a day: the shown events and planned tasks.
@@ -625,7 +658,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                             // Planning scrolls on and on downwards, as Google Calendar's schedule: no sideways steps.
                             CalView.SCHEDULE -> ScheduleView(
                                 days, model, onOpenDay = vm::openDay, onOpenEvent = openEvent, onOpenTask = openTask,
-                                onEndReached = vm::extendSchedule, onStartReached = vm::earlierSchedule, toToday = view.todayRequest, modifier = Modifier.fillMaxSize(),
+                                onEndReached = vm::extendSchedule, onStartReached = vm::earlierSchedule, toToday = view.todayRequest, modifier = Modifier.fillMaxSize(), drag = drag,
                             )
                             // Day, 3 days and week slide their day columns themselves, the hours stay put.
                             else -> TimeGrid(
@@ -644,6 +677,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                     }
                     TimerBar(model, vm, onOpen = openEntry, besideFab = fabBesideBar)
                 }
+                }
             }
             // Kalender's sheet (phone) or side panel (wide): only the tasks, to drag into the calendar.
             // While a task is dragged it is the "back to Taken" drop zone.
@@ -661,7 +695,31 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                         FilterButton(false, view, settings) { panelFilter = 0 }
                     }
                 }
-                TasksPanel(model, drag, openTask, play, onSetup = { showSettings = true }, onRetry = vm::reload, filter = view.tasksPanelFilter, group = view.tasksGroup, modifier = mod, header = header, onComplete = { t, status -> vm.completeTask(t, status) }, canComplete = vm::canComplete, completeChoices = vm::completeChoices)
+                // With routines set up, secondary tabs Taken | Routines: drag a routine into the
+                // calendar to plan it (docs/planner-spec.md, "Routines", "In the calendar").
+                val withRoutines = vm.routinesReady()
+                val tabs: @Composable () -> Unit = {
+                    if (withRoutines) {
+                        val label = stringResource(R.string.routine_side_tabs)
+                        SecondaryTabRow(selectedTabIndex = sideTab, containerColor = Color.Transparent, modifier = Modifier.semantics { contentDescription = label }) {
+                            Tab(selected = sideTab == 0, onClick = { sideTab = 0 }, text = { Text(stringResource(R.string.tasks)) })
+                            Tab(selected = sideTab == 1, onClick = { sideTab = 1; vm.loadRoutines() }, text = { Text(stringResource(R.string.main_routines)) })
+                        }
+                    }
+                }
+                if (withRoutines && sideTab == 1) {
+                    Column(mod) {
+                        tabs()
+                        RoutinePlanList(
+                            routinesNow.list, drag,
+                            onPlan = { r -> planRoutine = r to null },
+                            onNew = { routineOpen = "" },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                } else {
+                    TasksPanel(model, drag, openTask, play, onSetup = { showSettings = true }, onRetry = vm::reload, filter = view.tasksPanelFilter, group = view.tasksGroup, modifier = mod, header = { tabs(); header() }, onComplete = { t, status -> vm.completeTask(t, status) }, canComplete = vm::canComplete, completeChoices = vm::completeChoices)
+                }
             }
             // The Taken tab: the task list over the whole screen, with its own filter (top bar) and new task ("+").
             val tasksTab: @Composable (Modifier) -> Unit = { mod ->
@@ -865,6 +923,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 val color = when (item) {
                     is DragItem.TaskItem -> model.taskColor(item.task)
                     is DragItem.EventItem -> model.eventColor(item.event)
+                    is DragItem.RoutineItem -> MaterialTheme.colorScheme.outline
                 }
                 Surface(
                     shape = MaterialTheme.shapes.medium,
@@ -994,6 +1053,19 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     if (search) SearchScreen(model, onOpenTask = { taskOpen = it; search = false }, onOpenEvent = { eventTarget = EventTarget.Existing(it); search = false }, onDismiss = { search = false })
     if (showSettings) SettingsScreen(vm, settings, state.data.calendars, accounts, onSignIn, onDismiss = { showSettings = false; settingsStart = null }, statusCals = remember(state.data.events) { DayLabels.typeCalendars(state.data.events) }, start = settingsStart)
     routineOpen?.let { id -> RoutineDialog(vm, settings, id.ifEmpty { null }, onDismiss = { routineOpen = null }) }
+    momentOpen?.let { m ->
+        RoutineMomentSheet(
+            m,
+            onTick = { st -> vm.tickMoment(m, st) },
+            onPlan = { planRoutine = m.routine to m },
+            onUnplan = { vm.unplanRoutine(m) },
+            onOpenRoutine = { routineOpen = m.routine.id },
+            onDismiss = { momentOpen = null },
+        )
+    }
+    planRoutine?.let { (r, m) ->
+        RoutinePlanSheet(r, m, today, onSave = { day, time -> vm.dropRoutine(r, m, day, time) }, onDismiss = { planRoutine = null })
+    }
     moveAsk?.let { (e, start, end) ->
         // A move keeps the length; a resize keeps the start.
         val save = { notify: Boolean -> if (start == e.start) vm.resizeEvent(e, end, notify) else vm.moveEvent(e, start, notify) }
