@@ -718,6 +718,23 @@ running entries as stopped (Toggl stops them itself).
   and every log page. "+" offers Routine as a fifth kind (only from "+" itself, not from a time
   picked in the calendar); on the Routines tab "+" opens on it. Rules: Windows/web
   `lib/routines.js`, Android `Routines.kt`, with the same cases tested in both.
+  **In the calendar** only planned moments show (no counter or row of everything due): a log page
+  in state Ingepland, a moment at a time of its own, and every moment of an "Altijd inplannen"
+  routine. They are neutral (no project or calendar colour): with a time a one-row pill with the
+  routine's icon and name, without one in the all-day row (and as a chip in the month and the
+  Planning list); a symbol beside the name says done (check), skipped (cross) or missed (!), so
+  the state never rests on colour alone; done and skipped ones fade. A planned page on a past day
+  is missed. Planning: the panel next to the calendar (PC/web; the bottom sheet on the phone) has
+  two tabs, **Taken** and **Routines**, once Routines is set up; a routine dragged from there onto
+  the grid is planned at that time (a new log page Ingepland), onto a day (the all-day row, a
+  month day, a Planning day) for that day without a time. A moment in the calendar drags to
+  another time or day, and back onto the Routines tab to leave the calendar. A click (Enter,
+  right-click, Shift+F10) opens its menu: **Gedaan**, **Overslaan** (not for a per-day count
+  routine), **Inplannen…** (a panel with day, Hele dag and time, so nothing needs dragging),
+  **Uit de kalender** (only a page still Ingepland; it is archived) and **Routine openen**. A
+  row on the Routines tab has Inplannen… and Routine openen. Each change shows a toast with
+  Ongedaan maken. A per-day count routine ticked in the calendar adds one to its day and its
+  planned page goes. Planned moments live only in the Notion log, never in Google Calendar.
 - **Plan by dragging** a task onto the calendar (creates the planning), into a slot (adds to it),
   onto any other timed event (links it to that event through the `planning` document, as a meeting;
   Wim, 2026-12-02: not only meetings and slots), onto the all-day row (planned

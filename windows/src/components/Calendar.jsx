@@ -76,6 +76,8 @@ import {
 } from "./ui.jsx";
 import { isKeyboardClick } from "../lib/uiHelpers.js";
 import { BlockMenu } from "./BlockMenu.jsx";
+import { ROUTINE_COLOR, RoutineBlock, RoutineChip } from "./RoutineCalendar.jsx";
+import { calendarMoments } from "../lib/routines.js";
 import { hourLabel } from "../lib/format.js";
 import { defaultView } from "../lib/settings.js";
 import { linesThatFit, weekLayout } from "../lib/monthCells.js";
@@ -93,6 +95,23 @@ const NO_END_ROW = 20;
 // a day needs a writable planning, a time (the grid, a slot or meeting) a writable time too.
 const canDay = (task) => useStore.getState().planAccess(task) !== "none";
 const canTime = (task) => useStore.getState().planAccess(task) === "all";
+/** Room a routine takes while it is dragged over the grid (minutes); it shows one row high. */
+const ROUTINE_MINUTES = 30;
+/** "HH:MM" of minutes of the day. */
+const clockOf = (min) =>
+    `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
+/**
+ * A drop on a whole day (the all-day row, a month day, a Planning day): a task is planned for the
+ * whole day, a routine goes there without a time.
+ */
+const dayDrop = (day, planAt) => ({
+    accepts: (p) =>
+        (p.type === "task" && canDay(p.task)) || p.type === "routine",
+    onDrop: (_pt, p) =>
+        p.type === "routine"
+            ? useStore.getState().dropRoutine(p, day, null)
+            : planAt(p.task, day, 0, true),
+});
 
 export function useVisibleData() {
     const events = useStore((s) => s.events);
@@ -106,6 +125,12 @@ export function useVisibleData() {
     );
     // Today's date only, so the data changes once a day and not with every minute of the clock.
     const todayKey = useStore((s) => ymd(new Date(s.now)));
+    const routines = useStore((s) => s.routines);
+    const loadRoutines = useStore((s) => s.loadRoutines);
+    // The planned routines show in the calendar too: they load once, as on the Routines tab.
+    useEffect(() => {
+        if (!routines.loaded && !routines.loading) loadRoutines();
+    }, [routines.loaded, routines.loading, loadRoutines]);
     return useMemo(() => {
         const out = new Set(calHidden || []);
         const tasks = Object.values(tasksMap).flatMap((v) => v.list);
@@ -129,9 +154,12 @@ export function useVisibleData() {
                 type ? typeOn(settings, id, type) : compactOn(settings, id),
             // Open tasks planned before today show on today (lib/planning.js dayBlocks).
             today: parseYMD(todayKey),
+            // Only planned routines (and "Altijd inplannen" ones) are in the calendar (lib/routines.js).
+            routineMoments: (day) =>
+                calendarMoments(routines.list, routines.logs, day, new Date()),
         };
         // calOn reads settings.cal; calHidden is the filter of this device (#171).
-    }, [events, tasksMap, settings, calOn, calHidden, planning, loadedRange, todayKey]);
+    }, [events, tasksMap, settings, calOn, calHidden, planning, loadedRange, todayKey, routines]);
 }
 
 export function useColors() {
@@ -149,6 +177,7 @@ export function useColors() {
             taskColor: (task) =>
                 (byId[task.projectId] || {}).color || "#6B7280",
             blockColor: (b) => {
+                if (b.type === "routine") return ROUTINE_COLOR;
                 if (b.type === "task")
                     return (byId[b.task.projectId] || {}).color || "#6B7280";
                 if (
@@ -619,10 +648,7 @@ function openAllDay(openPanel, day) {
 function AllDayCell({ day, column }) {
     const planAt = useStore((s) => s.planAt);
     const openPanel = useStore((s) => s.openPanel);
-    const ref = useDropTarget({
-        accepts: (p) => p.type === "task" && canDay(p.task),
-        onDrop: (_pt, p) => planAt(p.task, day, 0, true),
-    });
+    const ref = useDropTarget(dayDrop(day, planAt));
     return (
         <div
             className="cell"
@@ -660,6 +686,11 @@ function OverdueMark({ task, locale, time = false }) {
 
 /** `drag`: a task chip can be dragged to plan it elsewhere; not in the month (Wim, 2026-12-11). */
 function BlockChip({ block, past = false, drag = true }) {
+    if (block.type === "routine") return <RoutineChip block={block} drag={drag} />;
+    return <ItemChip block={block} past={past} drag={drag} />;
+}
+
+function ItemChip({ block, past, drag }) {
     const colors = useColors();
     const openPanel = useStore((s) => s.openPanel);
     const t = useT();
@@ -724,6 +755,7 @@ function BlockChip({ block, past = false, drag = true }) {
 
 function DayColumn({ day, blocks, hourH, today, now, entries }) {
     const t = useT();
+    const dropRoutine = useStore((s) => s.dropRoutine);
     const locale = useLocale();
     const planAt = useStore((s) => s.planAt);
     const saveEvent = useStore((s) => s.saveEvent);
@@ -748,6 +780,12 @@ function DayColumn({ day, blocks, hourH, today, now, entries }) {
     // Where a dragged item would land: {start, duration} in minutes, and for a task the block of its
     // own project it would snap into (a planned task or a slot it overlaps or touches), if any.
     const landing = (pt, p, el) => {
+        if (p.type === "routine")
+            return {
+                start: startFor(pt, el, p, ROUTINE_MINUTES),
+                duration: ROUTINE_MINUTES,
+                target: null,
+            };
         if (p.type === "event")
             return {
                 start: startFor(pt, el, p, p.duration),
@@ -773,7 +811,9 @@ function DayColumn({ day, blocks, hourH, today, now, entries }) {
     };
     const ref = useDropTarget({
         accepts: (p) =>
-            (p.type === "task" && canTime(p.task)) || p.type === "event",
+            (p.type === "task" && canTime(p.task)) ||
+            p.type === "event" ||
+            p.type === "routine",
         onHover: (pt, p, el) => {
             const { start, duration, target } = landing(pt, p, el);
             if (!target) return setHint({ start, duration });
@@ -800,7 +840,9 @@ function DayColumn({ day, blocks, hourH, today, now, entries }) {
             setHint(null);
             const { start, duration, target } = landing(pt, p, el);
             const at = atMinutes(day, start);
-            if (p.type === "event")
+            if (p.type === "routine")
+                dropRoutine(p, dayStart(day), clockOf(start));
+            else if (p.type === "event")
                 saveEvent(p.ev, {
                     start: at,
                     end: new Date(at.getTime() + duration * 60000),
@@ -919,15 +961,24 @@ function DayColumn({ day, blocks, hourH, today, now, entries }) {
             })}
             role="group"
         >
-            {blocks.map((b) => (
-                <Block
-                    key={b.id}
-                    block={b}
-                    hourH={hourH}
-                    now={now}
-                    snap={hint && hint.snap === b.id}
-                />
-            ))}
+            {blocks.map((b) =>
+                b.type === "routine" ? (
+                    <RoutineBlock
+                        key={b.id}
+                        block={b}
+                        hourH={hourH}
+                        rowH={NO_END_ROW}
+                    />
+                ) : (
+                    <Block
+                        key={b.id}
+                        block={b}
+                        hourH={hourH}
+                        now={now}
+                        snap={hint && hint.snap === b.id}
+                    />
+                ),
+            )}
             <div className="time-lane" aria-label={t("time.lane")}>
                 {dayEntries.map((en) => {
                     const end = en.end || (en.running ? now : en.start);
@@ -1593,10 +1644,7 @@ function MonthWeek({ week, fit, anchor, now, data, onOpenDay, t, locale }) {
 function MonthCell({ day, labels, other, today, past, onOpenDay, locale }) {
     const planAt = useStore((s) => s.planAt);
     const openPanel = useStore((s) => s.openPanel);
-    const ref = useDropTarget({
-        accepts: (p) => p.type === "task" && canDay(p.task),
-        onDrop: (_pt, p) => planAt(p.task, dayStart(day), 0, true),
-    });
+    const ref = useDropTarget(dayDrop(dayStart(day), planAt));
     return (
         <div
             className={`mcell ${other ? "other" : ""} ${today ? "today" : ""}`}
@@ -1752,10 +1800,7 @@ function ScheduleList({ start }) {
 
 function ScheduleDay({ day, items, labels, today, past, onOpenDay, t, locale }) {
     const planAt = useStore((s) => s.planAt);
-    const ref = useDropTarget({
-        accepts: (p) => p.type === "task" && canDay(p.task),
-        onDrop: (_pt, p) => planAt(p.task, dayStart(day), 0, true),
-    });
+    const ref = useDropTarget(dayDrop(dayStart(day), planAt));
     return (
         <div className={`sched-day ${today ? "today" : ""}`} ref={ref}>
             <button
@@ -1788,6 +1833,18 @@ function ScheduleDay({ day, items, labels, today, past, onOpenDay, t, locale }) 
 }
 
 function ScheduleItem({ block, day, t }) {
+    if (block.type === "routine")
+        return (
+            <RoutineChip
+                block={block}
+                className="sched-item"
+                when={block.moment.time ? fmtTime(atMinutes(day, block.start)) : t("cal.allDay")}
+            />
+        );
+    return <ScheduleEntry block={block} day={day} t={t} />;
+}
+
+function ScheduleEntry({ block, day, t }) {
     const colors = useColors();
     const now = useStore((s) => s.now);
     // A past event fades as in the other views and on Android's list; an open task after its day (2026-12-12).

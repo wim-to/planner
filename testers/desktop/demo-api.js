@@ -236,7 +236,10 @@
     }
     log(med, t, '08:00');
     log(water, t, null, 'Gedaan', 2);
-    void plant;
+    // Planned on the calendar (Ingepland): today at a time, tomorrow at a time and a whole day.
+    log(sport, t, '18:30', 'Ingepland');
+    log(sport, addDays(t, 1), '07:00', 'Ingepland');
+    log(plant, addDays(t, 2), null, 'Ingepland');
     return db;
   }
 

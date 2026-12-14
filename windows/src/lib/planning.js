@@ -424,8 +424,11 @@ export function overdueTasks(tasks, today) {
  * in the all-day row, loose, as a block with `overdue: true` (Wim, 2026-12-08).
  * `labels`: what goes on the day line instead (a working location, a whole day away, an all-day
  * event of a compact calendar; `compact(calId, type)` from lib/dayLabels.js), each {type: 'label', id, kind, event}.
+ * `routineMoments(day)`: the routines planned on the day (lib/routines.js calendarMoments), each a
+ * block {type: 'routine', id, moment}: with a time one row high (as a task without an end), without
+ * one in the all-day row.
  */
-export function dayBlocks({ day, events, tasks, meetings, loadedRange, projects, today, compact }) {
+export function dayBlocks({ day, events, tasks, meetings, loadedRange, projects, today, compact, routineMoments }) {
   const d0 = dayStart(day);
   const d1 = addDays(d0, 1);
   const byKey = Object.fromEntries(tasks.map((t) => [t.key, t]));
@@ -485,6 +488,16 @@ export function dayBlocks({ day, events, tasks, meetings, loadedRange, projects,
     if (tt.allDay) allDay.push(block);
     else if (noEnd(task)) timed.push({ ...block, noEnd: true, ...clip(tt.start, addMinutes(tt.start, NO_END_MINUTES)) });
     else timed.push({ ...block, ...clip(tt.start, tt.end) });
+  }
+  for (const m of routineMoments ? routineMoments(d0) : []) {
+    const block = { type: 'routine', id: m.id, moment: m };
+    if (!m.time) {
+      allDay.push(block);
+      continue;
+    }
+    const [h, min] = m.time.split(':').map(Number);
+    const start = addMinutes(d0, h * 60 + min);
+    timed.push({ ...block, noEnd: true, ...clip(start, addMinutes(start, NO_END_MINUTES)) });
   }
   return { allDay, timed: layoutColumns(timed), labels };
 }

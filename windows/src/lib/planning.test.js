@@ -753,3 +753,22 @@ test('a moved time slot re-plans only its open tasks, never a completed one (B2)
     ['a'],
   );
 });
+
+test('dayBlocks: planned routines are one-row blocks at their time, without a time in the all-day row', () => {
+  const day = new Date(2026, 11, 14);
+  const r = { id: 'r1', name: 'Pillen' };
+  const moments = [
+    { id: 'rt:a', time: '08:00', routine: r, state: 'planned' },
+    { id: 'rt:b', time: null, routine: r, state: 'planned' },
+  ];
+  const seen = [];
+  const { allDay, timed } = dayBlocks({ day, events: [], tasks: [], meetings: {}, routineMoments: (d) => (seen.push(d), moments) });
+  assert.equal(seen[0].getDate(), 14);
+  assert.deepEqual(allDay.map((b) => [b.type, b.id]), [['routine', 'rt:b']]);
+  assert.equal(timed.length, 1);
+  assert.equal(timed[0].type, 'routine');
+  assert.equal(timed[0].noEnd, true);
+  assert.equal(timed[0].start, 480);
+  assert.equal(timed[0].end, 510);
+  assert.equal(timed[0].moment, moments[0]);
+});
