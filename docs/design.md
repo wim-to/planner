@@ -92,6 +92,11 @@ Windows app and website (one React UI, `windows/src/`) follow Fluent 2:
   thin bar beside each day. The time line on a block is the text colour mixed 85% into the surface,
   not the lighter secondary text, so it reads on every tint. While events load, a small ring shows
   in the calendar toolbar, in a place that is always kept free so the toolbar does not jump.
+- A block narrower than 72dp/px (every day of Week on a phone, events side by side) gives its
+  title the room: the icon sits inside the title's first line (phone) or goes (PC), the title wraps
+  over the block's height in small text, hyphenated where the language allows, and the time line
+  goes because the grid already shows it (`BlockText.kt`, `@container (max-width: 72px)` in
+  `index.css`). Tasks in a narrow slot drop their task icon and handle.
 - A task card has a drag handle (`ReOrderDotsVertical16Regular`) after its colour bar, shown on
   hover or keyboard focus (always on touch screens); the whole card drags.
   Tasks inside a time slot or meeting in the calendar are chips, as on the phone: a light

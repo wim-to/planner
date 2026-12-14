@@ -830,7 +830,7 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   Ingepland in its day, week or month). On PC/web the Routines tab shows its sections as columns,
   as Taken's deadline columns, and choosing another main tab closes the open side panel (a form
   with unsaved changes asks first); a routine dragged from there onto the grid is planned at that time (a new event, see below), onto a day (the all-day row, a month day, a Planning day) for that day without a
-  time. A moment in the calendar drags to another time or day, and back onto the Routines side to
+  time (a moment moved to another Planning day keeps its time). A moment in the calendar drags to another time or day, and back onto the Routines side to
   leave the calendar. **Routines work as tasks** (Wim, 2026-12-14): a click or tap on a routine,
   anywhere (calendar moment, side list, Routines tab, widget, watch), opens its details, never a
   menu or a planning sheet; there is no right-click menu, as on a task. A routine's details start
@@ -912,7 +912,14 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
 - **Plan by dragging** a task onto the calendar (creates the planning), into a slot (adds to it),
   onto any other timed event (links it to that event through the `planning` document, as a meeting;
   Wim, 2026-12-02: not only meetings and slots), onto the all-day row (planned
-  for that whole day; also with the hours scrolled down, the hidden hours never take it), onto Taken (unplans), reorder inside a slot with an insertion line. Android:
+  for that whole day; also with the hours scrolled down, the hidden hours never take it), onto Taken (unplans), reorder inside a slot with an insertion line.
+  **Planning** (the list view) drags the same way on every platform (Wim, 2026-12-14): tasks,
+  routine moments and events you may move are picked up there too and go onto a day of the list,
+  a slot or meeting card (at the row under the pointer; its own tasks drag out of it), Taken or the
+  Routines side. Planning has no hours, so an item planned at a time keeps that time of day on the
+  day it is dropped on (a task its length, or no end), and one without a time gets the whole day;
+  an all-day event moves as many days as the pointer did. Held near the top or bottom of the list,
+  it scrolls on. Android:
   long-press lifts; while something is dragged a "Laat hier los om te annuleren" bar covers the top
   bar, and letting go there puts everything back (Windows/web: Escape). Only one drag runs at a
   time, so a lifted task inside an event never leaves a stuck box behind.

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { offsetISO } from './dates.js';
 import { fromGoogle } from './google.js';
 import { isLate, checkMeetingLink, meetingLinkStep, planRange, taskTimes, dayBlocks, deadlineBuckets, hostsTasks, dropIntoList, eventsLoadedOn, scheduleDays, insertIndex, orderMeeting, placeInMeeting, keyFromUrl, layoutColumns, linkToMeeting, meetingTasks, minutesAt, dropStart, moveItem, snapTarget, taskMinutes, slotAfterLeave, nearestEventColor, parseSlot, stepItem, slotDescription, snapStart, taskKey, unlinkFromMeeting } from './planning.js';
-import { openFirst, slotTaskOpen, slotTasksToPlan, noEnd, plannedLabel, resizeEnd, scheduleItemHeight, isSlot, slotCalendars, projectSlotCal, slotTransparency, showsFree, eventShown } from './planning.js';
+import { keepTimeOnDay, openFirst, slotTaskOpen, slotTasksToPlan, noEnd, plannedLabel, resizeEnd, scheduleItemHeight, isSlot, slotCalendars, projectSlotCal, slotTransparency, showsFree, eventShown } from './planning.js';
 
 const SLOT_PROJECTS = [{ id: 'pw', name: 'Werk', slotCal: 'planner' }];
 
@@ -771,4 +771,24 @@ test('dayBlocks: planned routines are one-row blocks at their time, without a ti
   assert.equal(timed[0].start, 480);
   assert.equal(timed[0].end, 510);
   assert.equal(timed[0].moment, moments[0]);
+});
+
+test('keepTimeOnDay: a timed task keeps its time of day on the day it is dropped on in Planning', () => {
+  const day = new Date(2026, 11, 20);
+  const r = keepTimeOnDay({ ps: offsetISO(new Date(2026, 11, 14, 9, 30)), pe: offsetISO(new Date(2026, 11, 14, 11, 0)) }, day, 90);
+  assert.deepEqual(r.start, new Date(2026, 11, 20, 9, 30));
+  assert.equal(r.minutes, 90);
+  // Across the clock change (Brussels, end of March) it is still 9:30 on the clock.
+  const spring = keepTimeOnDay({ ps: offsetISO(new Date(2026, 2, 27, 9, 30)), pe: offsetISO(new Date(2026, 2, 27, 10, 30)) }, new Date(2026, 2, 30), 60);
+  assert.deepEqual(spring.start, new Date(2026, 2, 30, 9, 30));
+  // Earlier days too.
+  assert.deepEqual(keepTimeOnDay({ ps: offsetISO(new Date(2026, 11, 14, 8, 0)), pe: offsetISO(new Date(2026, 11, 14, 9, 0)) }, new Date(2026, 11, 10), 60).start, new Date(2026, 11, 10, 8, 0));
+});
+
+test('keepTimeOnDay: a task with only a start keeps having no end; whole-day or unplanned tasks get the whole day', () => {
+  const r = keepTimeOnDay({ ps: offsetISO(new Date(2026, 11, 14, 14, 0)), pe: null }, new Date(2026, 11, 15), 60);
+  assert.deepEqual(r.start, new Date(2026, 11, 15, 14, 0));
+  assert.equal(r.minutes, null);
+  assert.equal(keepTimeOnDay({ ps: '2026-12-14', pe: null }, new Date(2026, 11, 15), 60), null);
+  assert.equal(keepTimeOnDay({ ps: null, pe: null }, new Date(2026, 11, 15), 60), null);
 });

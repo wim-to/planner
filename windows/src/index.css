@@ -1302,8 +1302,18 @@ body.dragging-task .allday .cell {
 .block .bm-end {
     white-space: nowrap;
 }
-@container (max-width: 64px) {
+/* A narrow block (Week on a small screen, or events side by side): no icon, the title wraps over
+   the block and the start time goes (the grid shows it), as on the phone (BlockText.kt). */
+@container (max-width: 72px) {
     .block .bt svg {
+        display: none;
+    }
+    .block:not(:has(ol)) .bt .ellipsis {
+        white-space: normal;
+        overflow-wrap: anywhere;
+        hyphens: auto;
+    }
+    .block:not(:has(ol)) .bm {
         display: none;
     }
 }
@@ -1921,6 +1931,22 @@ body.dragging-task .block.takes-tasks.drop-target {
     padding-left: 18px;
     font-size: 12px;
     color: color-mix(in srgb, var(--text) 85%, var(--surface));
+}
+.sched-tasks li.movable {
+    cursor: grab;
+}
+.sched-tasks .ins {
+    height: 2px;
+    background: var(--accent);
+    margin: 1px 0;
+}
+/* While a task is dragged: the slots and meetings it can go into are outlined, as in Dag and Week. */
+body.dragging-task .sched-item.takes-tasks {
+    outline: 1.5px solid color-mix(in srgb, var(--accent) 70%, transparent);
+    outline-offset: -1px;
+}
+body.dragging-task .sched-item.takes-tasks.drop-target {
+    outline: 2px solid var(--accent);
 }
 
 /* ---- tasks ---- */
