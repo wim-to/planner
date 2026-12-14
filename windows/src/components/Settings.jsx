@@ -6,13 +6,9 @@ import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import {
   Alert20Regular,
   Bot20Regular,
-  ArrowDown16Regular,
-  ArrowSort16Regular,
-  Checkmark16Regular,
   ArrowSwap16Regular,
   ArrowSync20Regular,
   ArrowRepeatAll20Regular,
-  ArrowUp16Regular,
   CalendarClock16Regular,
   CalendarLtr20Regular,
   ChevronRight16Regular,
@@ -37,7 +33,8 @@ import { calIcon, compactEntries, compactPreview, compactOn, entryRank, hasTypes
 import { CompactIcon } from './compactIcons.jsx';
 import { IconPicker, useUsedIcons } from './IconPicker.jsx';
 import { useStore } from '../store/useStore.js';
-import { RoutinesSettings } from './Routines.jsx';
+import { RoutinesSettings, useRoutineOrder } from './Routines.jsx';
+import { OrderLists, WithOrder } from './OrderLists.jsx';
 import { ROUNDING, VIEWS, acctOf, exportSettings, googleAcctOf, importSettings, sourceFields } from '../lib/settings.js';
 import { DATE_FORMATS } from '../lib/format.js';
 import { popPage, pushPage } from '../lib/settingsNav.js';
@@ -676,8 +673,6 @@ function OrderEditor({ onDone }) {
   const calColor = useStore((s) => s.calColor);
   const events = useStore((s) => s.events);
   const googleAccounts = useStore((s) => s.accounts.list?.google || []);
-  const done = useRef(null);
-  useEffect(() => done.current?.focus(), []);
   const several = googleAccounts.length > 1;
   const acctName = (c) => (several ? (googleAccounts.find((a) => a.acct === (c.acct || 'main')) || googleAccounts[0])?.name || '' : '');
   const plain = orderCalendars(calendars, settings.calOrder || []).filter((c) => !compactOn(settings, c.id));
@@ -685,53 +680,30 @@ function OrderEditor({ onDone }) {
   const { updateSettings } = useStore.getState();
   const moveCal = (i, to) => updateSettings((s) => withCalOrder(s, moveItem(plain.map((c) => c.id), i, to)));
   const moveEntry = (i, to) => updateSettings((s) => withOrder(s, moveItem(entries.map((e) => e.key), i, to)));
-  const row = (key, name, hint, lead, i, count, move) => (
-    <div key={key} className="list-row">
-      <span className="list-row-open" style={{ cursor: 'default' }}>
-        {lead}
-        <span className="grow setting-row-text">
-          <span className="ellipsis">{name}</span>
-          {hint && <span className="setting-row-hint ellipsis">{hint}</span>}
-        </span>
-      </span>
-      <IconButton label={t('settings.moveUp', { name })} disabled={i === 0} onClick={() => move(i, i - 1)}>
-        <ArrowUp16Regular />
-      </IconButton>
-      <IconButton label={t('settings.moveDown', { name })} disabled={i === count - 1} onClick={() => move(i, i + 1)}>
-        <ArrowDown16Regular />
-      </IconButton>
-    </div>
-  );
   return (
-    <div className="stack">
-      <div className="row" style={{ justifyContent: 'flex-end' }}>
-        <button type="button" ref={done} className="btn primary small" onClick={onDone}>
-          <Checkmark16Regular /> {t('common.done')}
-        </button>
-      </div>
-      {plain.length > 0 && (
-        <div className="stack" style={{ gap: 6 }}>
-          <h3 className="section-title">{t('settings.calendars')}</h3>
-          <div className="list">
-            {plain.map((c, i) => row(c.id, c.name, acctName(c), <span className="color-dot" style={{ '--c': calColor(c.id) }} aria-hidden="true" />, i, plain.length, moveCal))}
-          </div>
-        </div>
-      )}
-      {entries.length > 0 && (
-        <div className="stack" style={{ gap: 6 }}>
-          <h3 className="section-title">{t('settings.compactSection')}</h3>
-          <div className="list">
-            {entries.map((e, i) => {
-              const name = e.kind === 'calendar' ? e.cal.name : t(`kind.${e.kind}`);
-              // A type's row names its calendar; with several accounts every row names its account.
-              const hint = [e.kind === 'calendar' ? '' : e.cal.name, acctName(e.cal)].filter(Boolean).join(' · ');
-              return row(e.key, name, hint, <EntryIcon entry={e} settings={settings} color={calColor(e.calId)} />, i, entries.length, moveEntry);
-            })}
-          </div>
-          <p className="small muted" style={{ margin: 0 }}>{t('settings.compactOrder')}</p>
-        </div>
-      )}
-    </div>
+    <OrderLists
+      onDone={onDone}
+      sections={[
+        {
+          key: 'cals',
+          title: t('settings.calendars'),
+          items: plain.map((c) => ({ key: c.id, name: c.name, hint: acctName(c), lead: <span className="color-dot" style={{ '--c': calColor(c.id) }} aria-hidden="true" /> })),
+          onMove: moveCal,
+        },
+        {
+          key: 'compact',
+          title: t('settings.compactSection'),
+          items: entries.map((e) => {
+            const name = e.kind === 'calendar' ? e.cal.name : t(`kind.${e.kind}`);
+            // A type's row names its calendar; with several accounts every row names its account.
+            const hint = [e.kind === 'calendar' ? '' : e.cal.name, acctName(e.cal)].filter(Boolean).join(' · ');
+            return { key: e.key, name, hint, lead: <EntryIcon entry={e} settings={settings} color={calColor(e.calId)} /> };
+          }),
+          onMove: moveEntry,
+          note: t('settings.compactOrder'),
+        },
+      ]}
+    />
   );
 }
 
@@ -891,35 +863,17 @@ function Calendars() {
   const t = useT();
   const google = useStore((s) => s.accounts.google.connected);
   const loadCalendars = useStore((s) => s.loadCalendars);
-  const [ordering, setOrdering] = useState(false);
-  const orderButton = useRef(null);
-  const wasOrdering = useRef(false);
-  useEffect(() => {
-    // Back from Volgorde: the focus returns to its button.
-    if (!ordering && wasOrdering.current) orderButton.current?.focus();
-    wasOrdering.current = ordering;
-  }, [ordering]);
   if (!google) return null;
-  if (ordering) {
-    return (
-      <Section id="s-cals" title={t('settings.calendars')}>
-        <OrderEditor onDone={() => setOrdering(false)} />
-      </Section>
-    );
-  }
   return (
     <Section id="s-cals" title={t('settings.calendars')}>
-      <div className="row" style={{ justifyContent: 'flex-end' }}>
-        <button type="button" ref={orderButton} className="btn small" onClick={() => setOrdering(true)}>
-          <ArrowSort16Regular /> {t('settings.order')}
-        </button>
-      </div>
-      <CalendarList />
-      <div>
-        <button type="button" className="btn small" onClick={loadCalendars}>
-          {t('settings.reloadCalendars')}
-        </button>
-      </div>
+      <WithOrder editor={(done) => <OrderEditor onDone={done} />}>
+        <CalendarList />
+        <div>
+          <button type="button" className="btn small" onClick={loadCalendars}>
+            {t('settings.reloadCalendars')}
+          </button>
+        </div>
+      </WithOrder>
     </Section>
   );
 }
@@ -934,18 +888,20 @@ function Projects() {
   const openSub = useContext(OpenSub);
   const open = (id, title, from) => openSub({ kind: 'project', id, title }, from);
   const [name, setName] = useState('');
-  const move = (i, d) =>
-    updateSettings((s) => {
-      const list = [...s.projects];
-      const [p] = list.splice(i, 1);
-      list.splice(i + d, 0, p);
-      return { ...s, projects: list };
-    });
+  const move = (i, to) => updateSettings((s) => ({ ...s, projects: moveItem(s.projects, i, to) }));
+  // Volgorde, as for the calendars and the routines (Wim, 2026-12-14).
+  const editor = (done) => (
+    <OrderLists
+      onDone={done}
+      sections={[{ key: 'projects', items: projects.map((p) => ({ key: p.id, name: p.name, lead: <span className="sq" style={{ '--c': p.color }} aria-hidden="true" /> })), onMove: move }]}
+    />
+  );
   return (
     <Section id="s-projects" title={t('settings.projects')}>
+      <WithOrder editor={editor} enabled={projects.length > 1}>
       {projects.length > 0 && (
         <div className="list">
-          {projects.map((p, i) => (
+          {projects.map((p) => (
             <div key={p.id}>
               <div className="list-row">
                 <span className="sq" style={{ '--c': p.color }} aria-hidden="true" />
@@ -953,12 +909,6 @@ function Projects() {
                   <span className="ellipsis">{p.name}</span>
                   <span className="muted small">{t(p.sources.length === 1 ? 'settings.sourceCount1' : 'settings.sourceCount', { n: p.sources.length })}{p.time ? `, ${t('settings.timeOn')}` : p.toggl ? `, ${t('service.toggl')}` : ''}</span>
                 </span>
-                <IconButton label={t('settings.moveUp', { name: p.name })} disabled={i === 0} onClick={() => move(i, -1)}>
-                  <ArrowUp16Regular />
-                </IconButton>
-                <IconButton label={t('settings.moveDown', { name: p.name })} disabled={i === projects.length - 1} onClick={() => move(i, 1)}>
-                  <ArrowDown16Regular />
-                </IconButton>
                 <button type="button" id={`pe-${p.id}`} className="btn small" onClick={(e) => open(p.id, p.name, e.currentTarget.id)}>
                   {t('settings.edit')}
                 </button>
@@ -986,6 +936,7 @@ function Projects() {
           {t('settings.addProject')}
         </button>
       </form>
+      </WithOrder>
     </Section>
   );
 }
@@ -2017,7 +1968,8 @@ function Notifications() {
   // Routines (Wim, 2026-12-14): all of them, the low supply, and a switch per category.
   const routinesOn = !!(settings.routines && settings.routines.db && settings.routines.log);
   const routineList = useStore((s) => s.routines.list);
-  const categories = routineCategories(routineList);
+  const routineOrder = useRoutineOrder();
+  const categories = routineCategories(routineList, routineOrder);
   const { updateSettings, scheduleNotifications } = useStore.getState();
   const n = normalizeNotify(raw);
   const [perm, setPerm] = useState(null);

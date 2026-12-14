@@ -82,7 +82,7 @@ import {
 } from "./ui.jsx";
 import { isKeyboardClick } from "../lib/uiHelpers.js";
 import { BlockMenu } from "./BlockMenu.jsx";
-import { ROUTINE_COLOR, RoutineBlock, RoutineChip } from "./RoutineCalendar.jsx";
+import { RoutineBlock, RoutineChip, routineColor } from "./RoutineCalendar.jsx";
 import { calendarMoments } from "../lib/routines.js";
 import { hourLabel } from "../lib/format.js";
 import { defaultView } from "../lib/settings.js";
@@ -197,7 +197,7 @@ export function useColors() {
             taskColor: (task) =>
                 (byId[task.projectId] || {}).color || "#6B7280",
             blockColor: (b) => {
-                if (b.type === "routine") return ROUTINE_COLOR;
+                if (b.type === "routine") return routineColor(b.moment.routine, settings.routines);
                 if (b.type === "task")
                     return (byId[b.task.projectId] || {}).color || "#6B7280";
                 if (

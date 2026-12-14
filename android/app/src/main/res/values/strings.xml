@@ -851,6 +851,8 @@
     <string name="routine_time">Time</string>
     <string name="routine_add_time">Add time</string>
     <string name="routine_remove_time">Remove time</string>
+    <string name="routine_add_moment">Add moment</string>
+    <string name="routine_remove_moment">Remove moment</string>
     <string name="routine_no_times">No time: once during the day.</string>
     <string name="routine_always">Always plan</string>
     <string name="routine_always_hint">Shows in your calendar at its time every time, in Planner only.</string>

@@ -79,6 +79,7 @@ import androidx.wear.compose.material3.EdgeButton
 import androidx.wear.compose.material3.HorizontalPagerScaffold
 import androidx.wear.compose.material3.Icon
 import androidx.wear.compose.material3.ListHeader
+import androidx.wear.compose.material3.LocalContentColor
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.SurfaceTransformation
@@ -546,7 +547,7 @@ private fun RoutinesPage(snapshot: WatchSnapshot?, open: (String) -> Unit) {
                     transformation = morph(),
                     colors = if (r.finished) ButtonDefaults.outlinedButtonColors() else ButtonDefaults.filledTonalButtonColors(),
                     border = if (r.finished) ButtonDefaults.outlinedButtonBorder(enabled = true) else null,
-                    icon = { Icon(RoutineIcons.of(r.icon), contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize)) },
+                    icon = { Icon(RoutineIcons.of(r.icon), contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize), tint = if (r.color != null && !r.finished) colorOf(r.color) else LocalContentColor.current) },
                     secondaryLabel = r.detail.takeIf { it.isNotEmpty() }?.let { { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (r.late) MaterialTheme.colorScheme.error else androidx.compose.ui.graphics.Color.Unspecified) } },
                     label = { Text(r.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
                 )

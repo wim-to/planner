@@ -2706,3 +2706,28 @@ routine categories work; until then the rings are grey.
   selected period", "make all the default"). The scopes and periods are device-only view choices;
   no synced-format change. "Gefactureerde registraties tonen" became the Niet gefactureerd / Alle
   scope (the same device key, `timeInvoiced`).
+
+## 2026-12-14: Routines sorted by hand, one Volgorde page for calendars, projects and routines
+
+- **What:** routines and their categories get a manual order, set on a Volgorde page under
+  Instellingen › Routines. Projecten lost its up/down buttons on each row and got the same
+  Volgorde button and page as Agenda's, so all three sort the same way (PC/web: up/down buttons;
+  phone: drag handles). Grouped per category, the routines move within their category.
+- **Where it is kept:** two new optional top-level keys in the synced settings, `routineOrder`
+  (routine ids) and `routineCatOrder` (category names), written only once used, like `calOrder`.
+  Not a Notion column: an order changes many rows at once, and Notion writes are slow and limited;
+  the settings document already syncs to every device and the worker.
+- **Why:** Wim asked to sort routines himself and for one sorting UI for calendars, projects and
+  routines.
+
+## 2026-12-14: Planned routines look like planned tasks; icons in the category colour; several moments per Planning card
+
+- **What:** a planned routine in the calendar (grid, all-day row, month, Planning list, widgets)
+  is drawn as a planned task, with its category's colour where a task has its project's and the
+  routine's icon where a task has the task icon. A routine's icon takes its category's colour
+  everywhere (phone, PC/web, widgets, watch; the watch gets the colour in `WatchRoutine.color`).
+  A routine's Planning card lists every moment planned from today, each editable and removable,
+  with Moment toevoegen; Opslaan applies the differences (`planChanges`, twins in both apps).
+  Reminders keep the app's notification colour, as task reminders do.
+- **Why:** Wim found the rounded routine pills out of place, wanted the category colour on the
+  icons, and could not plan an "X keer per …" routine more than once from its details.
