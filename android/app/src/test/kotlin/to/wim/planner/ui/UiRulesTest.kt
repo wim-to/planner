@@ -39,6 +39,15 @@ class UiRulesTest {
     }
 
     @Test
+    fun `a lazy list in a full-screen dialog has a bounded height`() {
+        // FullScreenDialog's page scrolls; a LazyColumn in it without a maximum height is measured
+        // with an infinite height and crashes the app (picking training types, Wim 2026-12-14).
+        val files = kt(listOf(ui)).filter { f -> f.name != "Common.kt" && f.readText().contains("FullScreenDialog(") }
+        val found = hits(files, Regex("""\bLazy(Column|VerticalGrid|VerticalStaggeredGrid)\(""")).filter { !it.contains("heightIn(max") }
+        assertNone("A lazy list in a full-screen dialog without heightIn(max = …); use a Column", found)
+    }
+
+    @Test
     fun `forms have no boxed text fields`() {
         // Title = PlainField as the heading; other text = PlainField in a FormRow or SheetRow.
         assertNone("A form uses an outlined or filled text field", hits(kt(forms), Regex("""\b(Outlined)?TextField\(""")))
