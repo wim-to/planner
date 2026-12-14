@@ -47,32 +47,71 @@ remind() {
   sleep 2
 }
 
+# clear: "Clear all" in the shade (the running timer stays).
+clear() {
+  adb shell cmd statusbar expand-notifications
+  sleep 2
+  timeout 20 adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+  adb pull /sdcard/ui.xml "$OUT/ui.xml" > /dev/null 2>&1
+  local at
+  at=$($UI find "$OUT/ui.xml" "Clear all") && adb shell input tap $at
+  sleep 2
+  adb shell cmd statusbar collapse
+  sleep 1
+}
+
+# look NAME: the shade, every bundle opened in turn, and what Android keeps about each notification.
+look() {
+  # Android regroups an app's bundles a few seconds after they change.
+  sleep 8
+  adb shell dumpsys notification --noredact > "$OUT/dumpsys-$1.txt"
+  grep -E "NotificationRecord\(.*pkg=($PKG|android) .*(groupKey|GROUP_SUMMARY)" "$OUT/dumpsys-$1.txt" \
+    | sed -E 's/.*id=([0-9-]+) .*channel=([a-z_A-Z]+).*flags=([A-Z_|]+).*groupKey=([^ ]+).*/id=\1 channel=\2 flags=\3 group=\4/' > "$OUT/records-$1.txt"
+  local n
+  n=$(grep -c "pkg=$PKG" "$OUT/dumpsys-$1.txt")
+  local agg
+  agg=$(grep -c "Aggregate_Alerting\|ranker_group" "$OUT/records-$1.txt")
+  result "$( [ "$agg" = 0 ] && echo PASS || echo FAIL )" "$1" "$n records, $agg in Android's own bundle" "$1-a.png"
+  adb shell cmd statusbar expand-notifications
+  sleep 2
+  shot "$1-a"
+  local i=0 at
+  for y in 1 2 3 4; do
+    at=$($UI find "$OUT/shots/$1-a.xml" "Expand" --contains) || break
+    i=$((i + 1))
+    adb shell input tap $at
+    sleep 2
+    shot "$1-b$i"
+    cp "$OUT/shots/$1-b$i.xml" "$OUT/shots/$1-a.xml"
+  done
+  adb shell cmd statusbar collapse
+  sleep 1
+}
+
+clear
+# One of each kind: four bundles of one (Android may regroup "sparse" bundles itself).
+remind s1 EVENT "Team meeting"
+remind s2 BIRTHDAY "Alex"
+remind s3 DEADLINE "Send the invoice"
+remind s4 LONG_RUNNING "Timer"
+look 1-one-each
+
+clear
+# As on the phone in the report: seven task reminders and a birthday.
+for i in 1 2 3 4 5 6 7; do remind t$i DEADLINE "Task $i"; done
+remind b1 BIRTHDAY "Alex"
+look 2-seven-tasks
+
+clear
+# Several of each kind.
 remind d1 DEADLINE "Update the timing"
 remind d2 DEADLINE "Send the invoice"
 remind d3 OVERDUE "Book the venue"
 remind p1 PLANNING "Write the report"
 remind e1 EVENT "Team meeting"
 remind e2 EVENT "Dentist"
-remind b1 BIRTHDAY "Alex's birthday"
-sleep 5
-
-adb shell dumpsys notification --noredact > "$OUT/dumpsys.txt"
-count=$(grep -c "pkg=$PKG" "$OUT/dumpsys.txt")
-if [ "$count" -ge 7 ]; then result PASS "reminders shown" "$count notification records"; else result FAIL "reminders shown" "$count notification records"; fi
-grep -E "NotificationRecord|groupKey|android.app.preferSmallIcon|icon=Icon|flags=" "$OUT/dumpsys.txt" | grep -A4 "pkg=$PKG" > "$OUT/records.txt" || true
-
-adb shell cmd statusbar expand-notifications
-sleep 2
-shot 1-shade-collapsed
-# Open each bundle: tap every expand button Android shows.
-for i in 1 2 3 4; do
-  at=$($UI find "$OUT/shots/1-shade-collapsed.xml" "Expand" --contains) || break
-  adb shell input tap $at
-  sleep 2
-  shot "2-shade-expanded-$i"
-  cp "$OUT/shots/2-shade-expanded-$i.xml" "$OUT/shots/1-shade-collapsed.xml"
-done
-adb shell cmd statusbar collapse
+remind b2 BIRTHDAY "Sam"
+look 3-mixed
 
 {
   echo "# Notification icons"
@@ -83,4 +122,5 @@ adb shell cmd statusbar collapse
   echo
   for f in "$OUT"/shots/*.png; do echo "![$(basename "$f")](shots/$(basename "$f"))"; done
 } > "$OUT/README.md"
+adb logcat -d > "$OUT/logcat.txt" 2> /dev/null
 exit $FAILED
