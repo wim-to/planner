@@ -333,6 +333,7 @@ class QuickActionReceiver : BroadcastReceiver() {
                     }
                 }
                 r.kind == ReminderKind.LONG_RUNNING -> Notifications.Buttons(QuickActions.of(r.kind))
+                Reminders.isSupply(r) -> Notifications.Buttons(emptyList())
                 r.kind == ReminderKind.ROUTINE -> Notifications.Buttons(QuickActions.of(r.kind, count = Reminders.isCount(r)))
                 else -> Notifications.Buttons(emptyList())
             }

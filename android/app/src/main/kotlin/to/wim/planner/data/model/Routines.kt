@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.doubleOrNull
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -36,12 +37,29 @@ data class Routine(
     val hc: HcLink? = null,
     /** The routine's category ("" for none); the Routines filter and grouping use it. */
     val category: String = "",
+    /** Its supply (Voorraad); null when it keeps none. */
+    val supply: Supply? = null,
 ) {
     val isCount: Boolean get() = repeat == "count"
 
     /** The id the log's relation uses (without dashes). */
     val key: String get() = id.orEmpty().replace("-", "")
 }
+
+/**
+ * A routine's supply (Voorraad): how much is left ([stock], may go below 0), its [unit]
+ * ("pil(len)"), what one tick-off uses ([per], decimals allowed), a pack ([pack], what Aangevuld
+ * adds) and when to warn: at [warnLeft] left, or [warnDays] days before it runs out (one of the two,
+ * or neither). Windows: lib/routines.js normalizeSupply.
+ */
+data class Supply(
+    val stock: Double,
+    val unit: String = "",
+    val per: Double = 1.0,
+    val pack: Double? = null,
+    val warnLeft: Double? = null,
+    val warnDays: Int? = null,
+)
 
 /**
  * One log page: [state] "done", "planned" or "skipped"; [time] "HH:MM" or null; [routine] without
@@ -194,8 +212,84 @@ object Routines {
             always = r.always && repeat != "count",
             hc = HealthLinks.normalize(r.hc),
             category = r.category.replace(',', ' ').trim().take(100),
+            supply = normalizeSupply(r.supply),
         )
     }
+
+    private fun round2(x: Double) = Math.round(x * 100) / 100.0
+
+    /** [s] with every field valid (see [Supply]); null without a stock. Windows: normalizeSupply. */
+    fun normalizeSupply(s: Supply?): Supply? {
+        if (s == null || !s.stock.isFinite()) return null
+        val per = s.per.takeIf { it.isFinite() }?.let(::round2)
+        val warnLeft = s.warnLeft?.takeIf { it.isFinite() && it >= 0 }?.let(::round2)
+        return Supply(
+            stock = round2(s.stock),
+            unit = s.unit.trim().take(40),
+            per = if (per != null && per > 0) per else 1.0,
+            pack = s.pack?.takeIf { it.isFinite() }?.let(::round2)?.takeIf { it > 0 },
+            warnLeft = warnLeft,
+            warnDays = if (warnLeft == null) s.warnDays?.takeIf { it >= 0 } else null,
+        )
+    }
+
+    /** What a log entry used of the supply, in tick-offs: its count when done, else nothing. */
+    private fun used(e: RoutineLog?): Int = if (e != null && e.state == "done") e.count.coerceAtLeast(1) else 0
+
+    /**
+     * How a log change ([before] -> [after], null for none) changes [routine]'s stock: a tick-off uses
+     * [Supply.per] for each count, undoing or skipping it gives that back. 0 without a supply, and 0
+     * for an entry of a day before [today]: past log entries never change the stock. Windows: stockDelta.
+     */
+    fun stockDelta(routine: Routine, before: RoutineLog?, after: RoutineLog?, today: String? = null): Double {
+        val s = routine.supply ?: return 0.0
+        val day = (after ?: before)?.day
+        if (today != null && day != null && day < today) return 0.0
+        return round2((used(before) - used(after)) * s.per)
+    }
+
+    /** How many tick-offs [r] expects a day on average (for "days left"). */
+    fun usesPerDay(r: Routine): Double {
+        val perDay = r.times.size.coerceAtLeast(1).toDouble()
+        return when (r.repeat) {
+            "count" -> r.count / when (r.period) { "week" -> 7.0; "month" -> 30.0; else -> 1.0 }
+            "days" -> perDay * r.days.size / 7
+            "every" -> perDay / r.every
+            else -> perDay
+        }
+    }
+
+    /** Whole days the supply of [r] lasts at its schedule; null without a supply. */
+    fun daysLeft(r: Routine): Int? {
+        val s = r.supply ?: return null
+        val daily = usesPerDay(r) * s.per
+        return if (daily > 0) kotlin.math.floor(s.stock / daily).toInt().coerceAtLeast(0) else null
+    }
+
+    /** Whether [r]'s supply is low: at or under its warning (count left or days left), or gone. */
+    fun supplyLow(r: Routine): Boolean {
+        val s = r.supply ?: return false
+        if (s.stock <= 0) return true
+        if (s.warnLeft != null) return s.stock <= s.warnLeft
+        if (s.warnDays != null) return (daysLeft(r) ?: return false) <= s.warnDays
+        return false
+    }
+
+    /** The stock after Aangevuld: one pack more; null without a pack size. */
+    fun restocked(r: Routine): Double? {
+        val s = r.supply ?: return null
+        return s.pack?.let { round2(s.stock + it) }
+    }
+
+    /** A stock as people write it: "6", "1,5" (no trailing zeros), in [locale]. */
+    fun formatStock(n: Double, locale: java.util.Locale = java.util.Locale.getDefault()): String =
+        java.text.NumberFormat.getNumberInstance(locale).apply { maximumFractionDigits = 2 }.format(n)
+
+    /** "6 pil(len)": what is left with its unit. */
+    fun stockText(s: Supply, locale: java.util.Locale = java.util.Locale.getDefault()): String = "${formatStock(s.stock, locale)} ${s.unit}".trim()
+
+    /** When a low supply reminds without a time of its own. */
+    const val SUPPLY_REMIND_AT = "10:00"
 
     private fun plain(rich: List<JsonElement>) = rich.joinToString("") { (it as? JsonObject).s("plain_text") ?: (it as? JsonObject).o("text").s("content").orEmpty() }
 
@@ -227,8 +321,41 @@ object Routines {
                 paused = p.o(c.paused).b("checkbox") ?: false,
                 hc = HealthLinks.parse(text(c.hc)),
                 category = p.o(c.category).o("select").s("name").orEmpty(),
+                supply = if (p?.containsKey(c.stock) == true) {
+                    p.o(c.stock).d("number")?.let { stock ->
+                        Supply(stock, text(c.unit), p.o(c.per).d("number") ?: 1.0, p.o(c.pack).d("number"), p.o(c.warnLeft).d("number"), p.o(c.warnDays).d("number")?.toInt())
+                    }
+                } else {
+                    null
+                },
             ),
         )
+    }
+
+    private fun JsonObject?.d(key: String): Double? = (this?.get(key) as? JsonPrimitive)?.doubleOrNull
+
+    /** Whether a routine page's database has the supply columns (Voorraad). */
+    fun hasSupplyColumns(page: JsonObject, v: RoutineVocab = NL): Boolean = page.o("properties")?.containsKey(v.props.stock) == true
+
+    /** The supply columns of a routine (all empty without a supply); also Aangevuld and a tick-off's new stock. Windows: supplyProps. */
+    fun supplyProps(supply: Supply?, v: RoutineVocab = NL): Map<String, JsonObject> {
+        val c = v.props
+        val s = normalizeSupply(supply)
+        return mapOf(
+            c.stock to jsonOf("number" to s?.stock),
+            c.unit to rt(s?.unit.orEmpty()),
+            c.per to jsonOf("number" to s?.per),
+            c.pack to jsonOf("number" to s?.pack),
+            c.warnLeft to jsonOf("number" to s?.warnLeft),
+            c.warnDays to jsonOf("number" to s?.warnDays),
+        )
+    }
+
+    /** The supply columns of a routines database, added when a routine first gets a supply. */
+    fun supplyDbProps(v: RoutineVocab = NL): JsonObject {
+        val c = v.props
+        val num = jsonOf("number" to emptyMap<String, Any>())
+        return JsonObject(linkedMapOf(c.stock to num, c.unit to jsonOf("rich_text" to emptyMap<String, Any>()), c.per to num, c.pack to num, c.warnLeft to num, c.warnDays to num))
     }
 
     /** Whether a Notion page's database has the column "Health Connect" (every page lists all columns; the name is the same in every language). */
@@ -247,11 +374,12 @@ object Routines {
      * A routine's Notion properties (for a new page or an update). [hcColumn]: the database has the
      * column "Health Connect" (without it the link is left out, so a database without one still works).
      */
-    fun props(routine: Routine, hcColumn: Boolean = false, v: RoutineVocab = NL, catColumn: Boolean = false): JsonObject {
+    fun props(routine: Routine, hcColumn: Boolean = false, v: RoutineVocab = NL, catColumn: Boolean = false, supplyColumns: Boolean = false): JsonObject {
         val r = normalize(routine)
         val c = v.props
         return JsonObject(
-            (if (hcColumn) mapOf(c.hc to rt(HealthLinks.format(r.hc))) else emptyMap()) +
+            (if (supplyColumns) supplyProps(r.supply, v) else emptyMap()) +
+                (if (hcColumn) mapOf(c.hc to rt(HealthLinks.format(r.hc))) else emptyMap()) +
                 (if (catColumn) mapOf(c.category to select(r.category.ifEmpty { null })) else emptyMap()) + mapOf(
                 c.name to title(r.name),
                 c.icon to rt(r.icon),
@@ -292,7 +420,7 @@ object Routines {
                 c.paused to jsonOf("checkbox" to emptyMap<String, Any>()),
                 c.hc to jsonOf("rich_text" to emptyMap<String, Any>()),
                 c.category to jsonOf("select" to options(emptyList())),
-            ),
+            ) + supplyDbProps(v),
         )
     }
 
@@ -318,7 +446,7 @@ object Routines {
     fun missingProps(log: Boolean, props: List<Pair<String, String>>, fallback: RoutineVocab = NL): List<String> {
         val v = RoutineNames.detect(log, props.map { it.first }, fallback)
         val want = if (log) logDbProps("x", v) else routinesDbProps(v)
-        val optional = if (log) setOf(v.log.hc) else setOf(v.props.hc, v.props.category)
+        val optional = if (log) setOf(v.log.hc) else setOf(v.props.hc, v.props.category) + v.props.supply
         val have = props.toMap()
         return want.entries.filter { it.key !in optional }.filter { (name, conf) ->
             val type = (conf as JsonObject).keys.first()
@@ -644,7 +772,7 @@ object Routines {
     const val KEEP_FOR_MIN = 60
 
     /** A routine reminder: at [at] (ms) for the moment at [time] on [day]; [count]: a count routine that is behind, [left] still to go. */
-    data class Due(val id: String, val at: Long, val routine: Routine, val day: String, val time: String, val count: Boolean = false, val left: Int = 0)
+    data class Due(val id: String, val at: Long, val routine: Routine, val day: String, val time: String, val count: Boolean = false, val left: Int = 0, val supply: Boolean = false)
 
     /** When a count routine reminds without a time of its own. */
     const val COUNT_REMIND_AT = "20:00"
@@ -669,7 +797,8 @@ object Routines {
      * another time or day); with "Blijven herinneren" again every [KEEP_EVERY_MIN] minutes up to
      * [KEEP_FOR_MIN] after it. Paused routines and routines without "Herinneren" never remind. A
      * count routine reminds once (id ending ":c") on the last day of its period when it is behind
-     * ([countBehind]). Windows: lib/routines.js routineReminders.
+     * ([countBehind]). A low supply ([supplyLow]) reminds once a day (id ending ":s"), also without
+     * "Herinneren". Windows: lib/routines.js routineReminders.
      */
     fun reminders(routines: List<Routine>, logs: List<RoutineLog>, now: LocalDateTime, zone: ZoneId, horizonMs: Long = 24 * 3600_000L, weekStart: Int = 1): List<Due> {
         val start = now.atZone(zone).toInstant().toEpochMilli()
@@ -679,7 +808,14 @@ object Routines {
         while (day.atStartOfDay(zone).toInstant().toEpochMilli() < end) {
             val key = day.toString()
             for (r in routines) {
-                if (r.paused || !r.remind) continue
+                if (r.paused) continue
+                // A low supply: once a day, at the routine's first time (else SUPPLY_REMIND_AT), id ending ":s".
+                if (supplyLow(r)) {
+                    val time = r.times.firstOrNull()?.takeIf { !r.isCount } ?: SUPPLY_REMIND_AT
+                    val at = day.atTime(minutes(time) / 60, minutes(time) % 60).atZone(zone).toInstant().toEpochMilli()
+                    if (at in start until end) out += Due("rt:${r.key}:$key:$time:s", at, r, key, time, supply = true)
+                }
+                if (!r.remind) continue
                 val times = LinkedHashMap<String, String>()
                 if (!r.isCount) {
                     for (m in momentStates(r, day, logs, now)) {

@@ -474,6 +474,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 is Notice.RoutineTicked -> n.undo
                 is Notice.RoutineAutoTicked -> n.undo
                 is Notice.RoutinePlanned -> n.undo
+                is Notice.RoutineRestocked -> n.undo
                 else -> null
             }
             snackbar.currentSnackbarData?.dismiss()

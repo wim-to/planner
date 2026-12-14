@@ -19,6 +19,8 @@ data class Reminder(
     val target: String,
     /** A long-running timer's hours; for a count routine's reminder the number still to go. */
     val hours: Int = 0,
+    /** A low-supply reminder's stock with its unit ("6 pil(len)"). */
+    val detail: String = "",
 )
 
 /**
@@ -136,11 +138,15 @@ object Reminders {
      * [Routines.reminders] as reminders: the routine's name, "Routine om 20:00" and the buttons
      * Gedaan, Snooze and Overslaan. The id holds the routine and its moment ([routineMoment]). A
      * count routine that is behind ([isCount]) says how many are left (in [Reminder.hours]) and has +1 and Snooze.
+     * A low supply ([isSupply]) says what is left ([Reminder.detail]).
      */
     fun routines(list: List<Routines.Due>, zone: ZoneId): List<Reminder> = list.map { d ->
         val whenMs = Dates.at(java.time.LocalDate.parse(d.day), Routines.minutes(d.time), zone)
-        Reminder(d.id, d.at, ReminderKind.ROUTINE, d.routine.name, whenMs, false, Routines.openTarget(d.routine), if (d.count) d.left else 0)
+        Reminder(d.id, d.at, ReminderKind.ROUTINE, d.routine.name, whenMs, false, Routines.openTarget(d.routine), if (d.count) d.left else 0, if (d.supply) d.routine.supply?.let { Routines.stockText(it) }.orEmpty() else "")
     }
+
+    /** A low-supply reminder (its id ends in ":s"): no buttons, Aangevuld is on the routine's page. */
+    fun isSupply(r: Reminder): Boolean = r.kind == ReminderKind.ROUTINE && r.id.endsWith(":s")
 
     /** A count routine's "behind" reminder (its id ends in ":c"). */
     fun isCount(r: Reminder): Boolean = r.kind == ReminderKind.ROUTINE && r.id.endsWith(":c")

@@ -1045,4 +1045,26 @@
     <string name="filter_group_category">Nach Kategorie</string>
     <string name="routine_no_categories">Noch keine Kategorien</string>
     <string name="routine_edit_title">Routine bearbeiten</string>
+    <string name="routine_supply">Vorrat</string>
+    <string name="routine_supply_on">Vorrat verfolgen</string>
+    <string name="routine_stock">Vorrat</string>
+    <string name="routine_unit">Einheit</string>
+    <string name="routine_unit_hint">Tablette(n)</string>
+    <string name="routine_per_use">Pro Mal</string>
+    <string name="routine_pack">Packungsgröße</string>
+    <string name="routine_warn">Warnen</string>
+    <string name="routine_warn_none">Nie</string>
+    <string name="routine_warn_left">Bei einer Menge</string>
+    <string name="routine_warn_days">Tage vorher</string>
+    <string name="routine_warn_left_n">Bei</string>
+    <string name="routine_warn_days_n">Tage</string>
+    <plurals name="routine_days_left">
+        <item quantity="one">Etwa 1 Tag</item>
+        <item quantity="other">Etwa %1$d Tage</item>
+    </plurals>
+    <string name="routine_supply_low">Fast leer: noch %1$s</string>
+    <string name="routine_supply_low_short">Fast leer</string>
+    <string name="routine_restock">Aufgefüllt (+%1$s)</string>
+    <string name="routine_restocked_toast">%1$s aufgefüllt</string>
+    <string name="notify_routine_supply">Fast leer: noch %1$s</string>
 </resources>

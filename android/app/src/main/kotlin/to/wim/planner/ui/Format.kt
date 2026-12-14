@@ -264,6 +264,7 @@ object Format {
         is Notice.RoutinePlanned -> res.getString(if (n.unplanned) R.string.routine_unplanned_toast else R.string.routine_planned_toast, n.name)
         is Notice.RoutinePaused -> res.getString(if (n.paused) R.string.routine_paused_toast else R.string.routine_resumed_toast, n.name)
         is Notice.RoutineDeleted -> res.getString(R.string.routine_deleted, n.name)
+        is Notice.RoutineRestocked -> res.getString(R.string.routine_restocked_toast, n.name)
         is Notice.RoutinesMissing -> res.getString(R.string.routine_missing, n.name, n.props)
         Notice.RoutineDbsCreated -> res.getString(R.string.routine_created_dbs)
         is Notice.SignInExpired -> res.getString(R.string.notice_sign_in_expired, service(res, n.service))

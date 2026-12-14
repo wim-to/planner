@@ -741,6 +741,19 @@ running entries as stopped (Toggl stops them itself).
   calendar (with its own filter button); nothing left: "Geen routines met deze filters." with
   Filters wissen. The Routines widget has its own categories instead (as a Taken widget's own
   projects), and the watch's Filter has a Routinecategorieën group.
+  **Voorraad** (Wim, 2026-12-14, every platform): a routine can keep a supply (edit page, switch
+  **Voorraad bijhouden**): how much is left and its unit ("pil(len)"), what one tick-off uses
+  (**Per keer**, decimals allowed: 1,5), a **Verpakking** and **Waarschuwen**: never, at an amount
+  left, or a number of days before it runs out (days from the schedule). Gedaan and +1 (also from a
+  notification, the watch, the widget and Health Connect) take Per keer off for each count;
+  Ongedaan maken, Overslaan and undoing give it back; a log entry of a day before today never
+  changes it. The routine's page shows what is left, "± N dagen" and **Aangevuld (+pack)** (adds
+  one pack, toast with Ongedaan maken); a low supply shows "Bijna op: nog N" in red under the
+  routine on the Routines tab, and reminds once a day (at its first time, else 10:00; also without
+  Herinneren; phone and watch, PC/web per the notification rules), with no buttons. Stored in six
+  optional number/text columns of the routines database in its own language (Voorraad, Eenheid,
+  Per keer, Verpakking, Waarschuwen bij, Waarschuwen dagen), added the first time a routine gets a
+  supply.
   **In the calendar** only planned moments show (no counter or row of everything due): a log page
   in state Ingepland, a moment at a time of its own, and every moment of an "Altijd inplannen"
   routine. They are neutral (no project or calendar colour): with a time a one-row pill with the

@@ -48,6 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -57,6 +58,7 @@ import to.wim.planner.ui.components.IconPicker
 import to.wim.planner.watch.IconSearch
 import to.wim.planner.data.model.PlannerSettings
 import to.wim.planner.data.model.Routine
+import to.wim.planner.data.model.Supply
 import to.wim.planner.data.model.Routines
 import to.wim.planner.ui.Format
 import to.wim.planner.ui.components.AddRow
@@ -78,7 +80,7 @@ import to.wim.planner.watch.RoutineIcons
 import java.time.LocalDate
 
 /** A new routine can be saved once it has a name, and "Bepaalde dagen" at least one day. */
-internal fun routineValid(r: Routine): Boolean = r.name.isNotBlank() && (r.repeat != "days" || r.days.isNotEmpty())
+internal fun routineValid(r: Routine): Boolean = r.name.isNotBlank() && (r.repeat != "days" || r.days.isNotEmpty()) && (r.supply == null || r.supply.stock.isFinite())
 
 /**
  * A routine, as the PC's RoutinePanel / NewRoutineForm. An existing one opens on its planning card
@@ -152,6 +154,7 @@ fun RoutineDialog(
         ) {
             Column {
                 if (!stored.paused) RoutinePlanCard(vm, stored, moment, plan, { plan = it }, planFirst, onDismiss)
+                SupplyCard(vm, stored)
                 RoutineStats(vm, settings, stored)
             }
         }
@@ -369,6 +372,7 @@ private fun RoutineFields(r: Routine, used: List<String>, onChange: (Routine) ->
         }
     }
     HealthFields(r, onChange)
+    SupplyFields(r, onChange)
     SectionTitle(stringResource(R.string.routine_remind_title))
     TileGroup {
         SwitchRow(stringResource(R.string.routine_remind), r.remind, { onChange(r.copy(remind = it)) })
@@ -391,6 +395,98 @@ private fun RoutineFields(r: Routine, used: List<String>, onChange: (Routine) ->
         Tile { IconPicker(r.icon, { onChange(r.copy(icon = it)) }, used, stringResource(R.string.routine_icon), clearable = true) }
     }
     Spacer(Modifier.padding(bottom = 24.dp))
+}
+
+/** Voorraad: how much is left, its unit, what one tick-off uses (decimals), a pack and when to warn. As the PC's SupplyFields. */
+@Composable
+private fun SupplyFields(r: Routine, onChange: (Routine) -> Unit) {
+    val s = r.supply
+    fun set(next: Supply) = onChange(r.copy(supply = next))
+    SectionTitle(stringResource(R.string.routine_supply))
+    TileGroup {
+        SwitchRow(stringResource(R.string.routine_supply_on), s != null, { on -> onChange(r.copy(supply = if (on) Supply(stock = Double.NaN) else null)) })
+        if (s != null) {
+            Tile {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DecimalField(requiredLabel(stringResource(R.string.routine_stock)), s.stock.takeIf { it.isFinite() }, { set(s.copy(stock = it ?: Double.NaN)) }, Modifier.weight(1f))
+                    OutlinedTextField(
+                        s.unit,
+                        { set(s.copy(unit = it.take(40))) },
+                        label = { Text(stringResource(R.string.routine_unit)) },
+                        placeholder = { Text(stringResource(R.string.routine_unit_hint)) },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Spacer(Modifier.padding(top = 8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DecimalField(stringResource(R.string.routine_per_use), s.per, { set(s.copy(per = it ?: 1.0)) }, Modifier.weight(1f))
+                    DecimalField(stringResource(R.string.routine_pack), s.pack, { set(s.copy(pack = it)) }, Modifier.weight(1f))
+                }
+            }
+            val warn = when {
+                s.warnLeft != null -> "left"
+                s.warnDays != null -> "days"
+                else -> "none"
+            }
+            val warnNames = mapOf("none" to R.string.routine_warn_none, "left" to R.string.routine_warn_left, "days" to R.string.routine_warn_days)
+            ChoiceRow(
+                title = stringResource(R.string.routine_warn),
+                value = stringResource(warnNames.getValue(warn)),
+                options = warnNames.keys.toList(),
+                optionLabel = { stringResource(warnNames.getValue(it)) },
+                onChoose = { v -> set(s.copy(warnLeft = if (v == "left") s.warnLeft ?: 10.0 else null, warnDays = if (v == "days") s.warnDays ?: 7 else null)) },
+                selected = warn,
+            )
+            when (warn) {
+                "left" -> Tile { DecimalField(stringResource(R.string.routine_warn_left_n), s.warnLeft, { set(s.copy(warnLeft = it ?: 0.0)) }, Modifier.fillMaxWidth()) }
+                "days" -> Stepper(stringResource(R.string.routine_warn_days_n), s.warnDays ?: 7, 0..365) { set(s.copy(warnDays = it)) }
+            }
+        }
+    }
+}
+
+/** A number field that takes decimals ("1,5" or "1.5"); [onChange] gets null while it is empty or not a number. */
+@Composable
+private fun DecimalField(label: String, value: Double?, onChange: (Double?) -> Unit, modifier: Modifier = Modifier) {
+    var text by remember { mutableStateOf(value?.let { Routines.formatStock(it, java.util.Locale.ROOT).replace(",", "") } ?: "") }
+    OutlinedTextField(
+        text,
+        { t ->
+            text = t.filter { it.isDigit() || it == ',' || it == '.' }.take(10)
+            onChange(text.replace(',', '.').toDoubleOrNull())
+        },
+        label = { Text(label) },
+        singleLine = true,
+        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal),
+        modifier = modifier,
+    )
+}
+
+/** A routine's supply on its page: what is left, about how many days that lasts, and Aangevuld. As the PC's SupplyCard. */
+@Composable
+private fun SupplyCard(vm: PlannerViewModel, r: Routine) {
+    val s = r.supply ?: return
+    val days = Routines.daysLeft(r)
+    SectionTitle(stringResource(R.string.routine_supply))
+    TileGroup {
+        Tile {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(Routines.stockText(s, androidx.compose.ui.platform.LocalConfiguration.current.locales[0]), style = MaterialTheme.typography.titleMedium)
+                    if (days != null) Text(pluralStringResource(R.plurals.routine_days_left, days, days), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (Routines.supplyLow(r)) Text(stringResource(R.string.routine_supply_low_short), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+                }
+                if (s.pack != null) {
+                    OutlinedButton(onClick = { vm.restockRoutine(r) }) {
+                        Icon(Icons.Rounded.Add, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.routine_restock, Routines.formatStock(s.pack, androidx.compose.ui.platform.LocalConfiguration.current.locales[0])))
+                    }
+                }
+            }
+        }
+    }
 }
 
 /** A whole number with − and + (Om de … dagen, Aantal keer). */

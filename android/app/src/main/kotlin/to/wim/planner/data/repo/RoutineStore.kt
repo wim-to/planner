@@ -191,6 +191,7 @@ class RoutineStore(
         logVocab = RoutineNames.detect(true, backend.props(c.acct, c.log!!).map { it.first }, db)
         dbVocab = db
         catColumn = db.props.category in cols
+        supplyColumns = db.props.supply.all { it in cols }
         vocabKey = key
     }
 
@@ -202,6 +203,51 @@ class RoutineStore(
         if (catColumn) return
         backend.addProps(c.acct, c.db!!, JsonObject(mapOf(dbVocab.props.category to jsonOf("select" to mapOf("options" to emptyList<Any>())))))
         catColumn = true
+    }
+
+    /** Whether the routines database has the supply columns (Voorraad), added with the first supply. */
+    private var supplyColumns = false
+
+    private suspend fun ensureSupplyColumns(c: RoutinesConf) {
+        names(c)
+        if (supplyColumns) return
+        backend.addProps(c.acct, c.db!!, Routines.supplyDbProps(dbVocab))
+        supplyColumns = true
+    }
+
+    /** Sets [routine]'s stock to [stock] (shown at once, back on failure). Throws [RoutineWriteException]. */
+    private suspend fun writeStock(routine: Routine, stock: Double) {
+        val c = conf() ?: return
+        val id = routine.id ?: return
+        val old = _state.value.list.firstOrNull { it.id == id }?.supply?.stock ?: return
+        fun put(value: Double) = setList { list -> list.map { r -> if (r.id == id && r.supply != null) r.copy(supply = r.supply.copy(stock = value)) else r } }
+        put(stock)
+        try {
+            names(c)
+            backend.update(c.acct, id, JsonObject(mapOf(dbVocab.props.stock to jsonOf("number" to stock))))
+        } catch (e: Exception) {
+            put(old)
+            throw RoutineWriteException(e)
+        }
+    }
+
+    /** A tick-off uses some of the supply, undoing or skipping it gives that back ([Routines.stockDelta]). */
+    private suspend fun spendStock(routine: Routine, before: RoutineLog?, after: RoutineLog?) {
+        val now = _state.value.list.firstOrNull { it.id == routine.id } ?: routine
+        val delta = Routines.stockDelta(now, before, after, now().toLocalDate().toString())
+        val s = now.supply ?: return
+        if (delta == 0.0) return
+        // A failed stock write puts the stock shown back and keeps the log change (the next load shows Notion's stock).
+        runCatching { writeStock(now, Math.round((s.stock + delta) * 100) / 100.0) }
+    }
+
+    /** Aangevuld: one pack more in [routine]'s supply. Returns its undo, or null without a pack size. Throws [RoutineWriteException]. */
+    suspend fun restock(routine: Routine): (suspend () -> Unit)? {
+        val now = _state.value.list.firstOrNull { it.id == routine.id } ?: routine
+        val next = Routines.restocked(now) ?: return null
+        val old = now.supply!!.stock
+        writeStock(now, next)
+        return { writeStock(now, old) }
     }
 
     private suspend fun ensureHcColumn(log: Boolean) {
@@ -258,6 +304,7 @@ class RoutineStore(
     private suspend fun writeLog(routine: Routine, before: RoutineLog?, after: RoutineLog?): String {
         val c = conf() ?: throw RoutineWriteException(IllegalStateException("routines not set up"))
         val id = before?.id ?: "tmp-${++temp}"
+        var saved = id
         when {
             before != null && after != null -> swapLog(id, after.copy(id = id))
             after != null -> setLogs { listOf(after.copy(id = id)) + it }
@@ -273,11 +320,10 @@ class RoutineStore(
                     val page = backend.create(c.acct, c.log!!, Routines.logProps(routine, after, offset, logVocab))
                     val real = page.s("id") ?: id
                     swapLog(id, after.copy(id = real))
-                    return real
+                    saved = real
                 }
                 else -> backend.archive(c.acct, id)
             }
-            return id
         } catch (e: Exception) {
             when {
                 before != null && after != null -> swapLog(id, before)
@@ -286,6 +332,8 @@ class RoutineStore(
             }
             throw RoutineWriteException(e)
         }
+        spendStock(routine, before, after)
+        return saved
     }
 
     /** Saves a new or changed routine; returns it as saved. Throws [RoutineWriteException]. */
@@ -297,6 +345,7 @@ class RoutineStore(
             names(c)
             if (r.hc != null) ensureHcColumn(log = false)
             if (r.category.isNotEmpty()) ensureCatColumn(c)
+            if (r.supply != null) ensureSupplyColumns(c)
         } catch (e: Exception) {
             throw RoutineWriteException(e)
         }
@@ -304,7 +353,7 @@ class RoutineStore(
             val before = _state.value.list.firstOrNull { it.id == id }
             setList { list -> list.map { if (it.id == id) r else it } }
             try {
-                backend.update(c.acct, id, Routines.props(r, hcColumn, dbVocab, catColumn))
+                backend.update(c.acct, id, Routines.props(r, hcColumn, dbVocab, catColumn, supplyColumns))
             } catch (e: Exception) {
                 if (before != null) setList { list -> list.map { if (it.id == id) before else it } }
                 throw RoutineWriteException(e)
@@ -312,7 +361,7 @@ class RoutineStore(
             return r
         }
         val page = try {
-            backend.create(c.acct, c.db!!, Routines.props(r, hcColumn, dbVocab, catColumn))
+            backend.create(c.acct, c.db!!, Routines.props(r, hcColumn, dbVocab, catColumn, supplyColumns))
         } catch (e: Exception) {
             throw RoutineWriteException(e)
         }

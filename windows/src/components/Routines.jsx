@@ -570,7 +570,7 @@ function SupplyCard({ routine: r }) {
       <div className="row" style={{ gap: 8, alignItems: 'center' }}>
         <span className="grow">
           <strong>{left}</strong>
-          {days != null && <span className="muted small"> · {t('routines.daysLeft', { n: days })}</span>}
+          {days != null && <span className="muted small"> · {t(days === 1 ? 'routines.daysLeftOne' : 'routines.daysLeft', { n: days })}</span>}
           {low && (
             <span className="routine-low">
               <ErrorCircle16Regular aria-hidden="true" />

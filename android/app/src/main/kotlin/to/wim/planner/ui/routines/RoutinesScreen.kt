@@ -50,6 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -252,9 +253,27 @@ private fun RoutineRow(routine: Routine, done: Boolean, onOpen: (Routine) -> Uni
                     overflow = TextOverflow.Ellipsis,
                 )
                 under()
+                LowSupply(routine)
             }
         }
         actions()
+    }
+}
+
+/** "Bijna op: nog 5 pil(len)" under a routine whose supply is low. */
+@Composable
+internal fun LowSupply(r: Routine) {
+    val s = r.supply ?: return
+    if (!Routines.supplyLow(r)) return
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Icon(Icons.Outlined.ErrorOutline, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.error)
+        Text(
+            stringResource(R.string.routine_supply_low, Routines.stockText(s, androidx.compose.ui.platform.LocalConfiguration.current.locales[0])),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

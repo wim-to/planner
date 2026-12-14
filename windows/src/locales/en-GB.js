@@ -898,6 +898,7 @@ export default {
   'routines.warnLeftN': 'At',
   'routines.warnDaysN': 'Days',
   'routines.daysLeft': 'About {n} days',
+  'routines.daysLeftOne': 'About 1 day',
   'routines.supplyLow': 'Running low: {n} left',
   'routines.supplyLowShort': 'Running low',
   'routines.restock': 'Restocked (+{n})',

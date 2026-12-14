@@ -898,6 +898,7 @@ export default {
   'routines.warnLeftN': 'Bij nog',
   'routines.warnDaysN': 'Dagen',
   'routines.daysLeft': '± {n} dagen',
+  'routines.daysLeftOne': '± 1 dag',
   'routines.supplyLow': 'Bijna op: nog {n}',
   'routines.supplyLowShort': 'Bijna op',
   'routines.restock': 'Aangevuld (+{n})',

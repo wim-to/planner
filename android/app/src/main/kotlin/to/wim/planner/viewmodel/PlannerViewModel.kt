@@ -617,6 +617,14 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Aangevuld: one pack more in [r]'s supply, with Ongedaan maken. */
+    fun restockRoutine(r: Routine) {
+        viewModelScope.launch {
+            val undo = routineWrite { routineStore.restock(r) } ?: return@launch
+            _notices.emit(Notice.RoutineRestocked(r.name, undo = { routineWrite { undo() } }))
+        }
+    }
+
     /** Deletes a routine and its whole history (the form asks first). */
     fun deleteRoutine(r: Routine) {
         viewModelScope.launch {

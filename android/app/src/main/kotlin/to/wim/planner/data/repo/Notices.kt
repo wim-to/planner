@@ -150,6 +150,9 @@ sealed interface Notice {
 
     data class RoutineDeleted(val name: String) : Notice
 
+    /** Aangevuld: [name]'s supply got one pack more; [undo] takes it back. */
+    data class RoutineRestocked(val name: String, val undo: (suspend () -> Unit)? = null) : Notice
+
     /** A database chosen for routines lacks properties ([props], comma separated). */
     data class RoutinesMissing(val name: String, val props: String) : Notice
 

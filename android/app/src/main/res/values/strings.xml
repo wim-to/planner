@@ -1047,4 +1047,26 @@
     <string name="filter_group_category">By category</string>
     <string name="routine_no_categories">No categories yet</string>
     <string name="routine_edit_title">Edit routine</string>
+    <string name="routine_supply">Stock</string>
+    <string name="routine_supply_on">Track stock</string>
+    <string name="routine_stock">Stock</string>
+    <string name="routine_unit">Unit</string>
+    <string name="routine_unit_hint">pill(s)</string>
+    <string name="routine_per_use">Per time</string>
+    <string name="routine_pack">Pack size</string>
+    <string name="routine_warn">Warn</string>
+    <string name="routine_warn_none">Never</string>
+    <string name="routine_warn_left">At an amount</string>
+    <string name="routine_warn_days">Days ahead</string>
+    <string name="routine_warn_left_n">At</string>
+    <string name="routine_warn_days_n">Days</string>
+    <plurals name="routine_days_left">
+        <item quantity="one">About 1 day</item>
+        <item quantity="other">About %1$d days</item>
+    </plurals>
+    <string name="routine_supply_low">Running low: %1$s left</string>
+    <string name="routine_supply_low_short">Running low</string>
+    <string name="routine_restock">Restocked (+%1$s)</string>
+    <string name="routine_restocked_toast">%1$s restocked</string>
+    <string name="notify_routine_supply">Running low: %1$s left</string>
 </resources>
