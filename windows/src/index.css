@@ -4415,3 +4415,71 @@ fieldset > legend.section-title {
     border-top: 1px solid var(--border);
     padding-top: 12px;
 }
+
+/* Phone-width window: the views as a row of buttons under the calendar's toolbar instead of the
+   list in it (Wim, 2026-12-14, as on the phone). It folds away while the Taken dock is open. */
+.view-row {
+    display: flex;
+    gap: 2px;
+    padding: 0 8px;
+    max-height: 56px;
+    overflow: hidden;
+    transition:
+        max-height 0.2s ease,
+        opacity 0.2s ease;
+}
+.view-row.folded {
+    max-height: 0;
+    opacity: 0;
+    pointer-events: none;
+}
+.view-row button {
+    flex: 1 1 auto;
+    min-width: 44px;
+    min-height: 40px;
+    margin: 4px 0 8px;
+    padding: 0 8px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    border-radius: 8px;
+    background: var(--surface-2);
+    color: var(--text);
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.view-row.icons button {
+    flex: none;
+    width: 44px;
+    padding: 0;
+}
+.view-row.icons button[aria-checked="true"] {
+    flex: 1 1 auto;
+    width: auto;
+    padding: 0 8px;
+}
+.view-row button:first-child {
+    border-radius: 20px 8px 8px 20px;
+}
+.view-row button:last-child {
+    border-radius: 8px 20px 20px 8px;
+}
+.view-row button[aria-checked="true"] {
+    background: var(--accent);
+    color: var(--on-accent);
+    border-radius: 20px;
+}
+@media (max-width: 599px) {
+    .cal-wrap > .cal-head .view-seg,
+    .cal-wrap > .cal-head .view-sel {
+        display: none !important;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .view-row {
+        transition: none;
+    }
+}

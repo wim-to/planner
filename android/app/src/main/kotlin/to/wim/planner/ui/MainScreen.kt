@@ -17,6 +17,7 @@ import to.wim.planner.data.model.EventTimer
 import to.wim.planner.ui.components.PanelAction
 import to.wim.planner.ui.theme.RefreshBox
 import to.wim.planner.ui.components.ConnectedChoice
+import to.wim.planner.ui.components.LabelOrIconChoice
 import to.wim.planner.data.model.DayLabels
 import to.wim.planner.data.model.BlockMenu
 import to.wim.planner.ui.dialogs.AsSlotSheet
@@ -47,14 +48,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.ToggleFloatingActionButtonDefaults.animateIcon
 import androidx.compose.material3.ToggleFloatingActionButton
 import androidx.compose.material3.FloatingActionButtonMenuItem
 import androidx.compose.material3.FloatingActionButtonMenu
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -617,8 +615,8 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 )
             }
             // The month is cut short when the buttons beside it leave no room for it in full
-            // (a phone shows five, six with the offline sign; a wide window has its own layout).
-            val barIcons = if (offline || waiting > 0) 6 else 5
+            // (a phone shows four, five with the offline sign; a wide window has its own layout).
+            val barIcons = if (offline || waiting > 0) 5 else 4
             val shortTitle = narrow || (!wide && Format.titleNeedsShort(Format.monthTitle(view.anchor, today), maxWidth.value, barIcons))
             val calendarBar: @Composable () -> Unit = {
                 TopAppBar(
@@ -640,8 +638,8 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                         }
                     },
                     actions = {
-                        // A phone has a menu button for the view; the filter keeps its own icon (Wim, 2026-12-03).
-                        if (wide) ViewSwitch(view.view, vm::setView, Modifier.padding(end = 8.dp)) else ViewButton(view.view, vm::setView)
+                        // A phone has the views as a row under this bar (calendarTop); the filter keeps its own icon.
+                        if (wide) ViewSwitch(view.view, vm::setView, Modifier.padding(end = 8.dp))
                         CalendarFilterButton(state.data.calendars, settings, view.calHidden) { panelFilter = 2 }
                         if (offline || waiting > 0) OfflineIndicator(offline, waiting, state.data.onlineAt ?: state.data.updatedAt, vm::pullToRefresh)
                         IconButton(onClick = vm::today) { Icon(Icons.Rounded.Today, stringResource(R.string.today)) }
@@ -655,7 +653,31 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                     },
                 )
             }
-            val topBar: @Composable () -> Unit = { if (main == MainTab.CALENDAR) calendarBar() else tabBar() }
+            // On a phone the views are a row of buttons under the bar (Wim, 2026-12-14). It slides away
+            // while the Taken sheet is pulled up, so the sheet gets its room, and comes back when it folds down.
+            val calendarTop: @Composable () -> Unit = {
+                Column {
+                    calendarBar()
+                    if (!wide) {
+                        AnimatedVisibility(
+                            sheet.bottomSheetState.targetValue != SheetValue.Expanded,
+                            enter = expandVertically() + fadeIn(),
+                            exit = shrinkVertically() + fadeOut(),
+                        ) {
+                            LabelOrIconChoice(
+                                options = VIEWS,
+                                selected = VIEWS.firstOrNull { it.view == view.view } ?: VIEWS[2],
+                                optionLabel = { stringResource(it.label) },
+                                optionIcon = { o, on -> if (on) o.selectedIcon else o.icon },
+                                onChoose = { vm.setView(it.view) },
+                                groupLabel = stringResource(R.string.view_label),
+                                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+                            )
+                        }
+                    }
+                }
+            }
+            val topBar: @Composable () -> Unit = { if (main == MainTab.CALENDAR) calendarTop() else tabBar() }
             // monthMax: the room the folded-out month may take. On a phone that is the space above the
             // Taken sheet's peek, so the sheet never covers its last week; on a very short screen it scrolls.
             val calendar: @Composable (Modifier, Dp) -> Unit = { mod, monthMax ->
@@ -1195,30 +1217,6 @@ private fun CancelZone(drag: DragController, modifier: Modifier = Modifier) {
 private fun SettingsButton(onClick: () -> Unit) {
     IconButton(onClick = onClick) { Icon(Icons.Outlined.Settings, stringResource(R.string.settings)) }
 }
-
-/** The calendar's view on a phone: the current view's icon; a tap lists Dag, 3 dagen, Week, Maand and Planning. */
-@Composable
-private fun ViewButton(current: CalView, onChoose: (CalView) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    val now = VIEWS.firstOrNull { it.view == current } ?: VIEWS[2]
-    Box {
-        IconButton(onClick = { open = true }) {
-            Icon(now.icon, stringResource(R.string.view_label) + ", " + stringResource(now.label))
-        }
-        DropdownMenu(open, onDismissRequest = { open = false }) {
-            VIEWS.forEach { o ->
-                val selected = o.view == current
-                DropdownMenuItem(
-                    text = { Text(stringResource(o.label)) },
-                    leadingIcon = { Icon(if (selected) o.selectedIcon else o.icon, null) },
-                    trailingIcon = if (selected) ({ Icon(Icons.Rounded.Check, null) }) else null,
-                    onClick = { open = false; onChoose(o.view) },
-                )
-            }
-        }
-    }
-}
-
 
 /** Which calendars and projects the calendar shows, with a dot while some are hidden (as Taken's and Tijd's filter). */
 @Composable

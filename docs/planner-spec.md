@@ -611,7 +611,7 @@ running entries as stopped (Toggl stops them itself).
   planned tasks first, then the unplanned ones. Card = title,
   project colour bar + name, deadline, and a drag handle (shown on hover or focus on a PC, always
   on touch screens). Filter "Agenda" (calendars + projects; named "Tonen" until 2026-12-03, no help text) sits in the calendar's toolbar
-  next to the view switch with a dot while something is hidden (also on an Android phone, next to the view button; Wim, 2026-12-03); it filters the calendar only (Wim,
+  next to the view switch with a dot while something is hidden (also on an Android phone, as its own top-bar icon; Wim, 2026-12-03); it filters the calendar only (Wim,
   2026-12-02). Its calendars are only the ones switched on in Settings › Agenda's, and hiding one
   there is this device's own choice (Windows/web `device.calHidden`, Android `cal_hidden`; Wim,
   2026-12-07, #171): the switch in Settings decides which calendars are in Planner at all (synced,
@@ -1579,12 +1579,14 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
     where it opens (today: an hour before now). Android's Settings offer only "Dag begint om": the
     PC's "Dag eindigt om" fits its hour rows to the window, and the phone keeps a fixed row height. Planned tasks of a day show once that day's events
     are loaded, so a task inside a slot or meeting never flashes up as a loose block first. There is no side
-    menu (Wim, 2026-12-03): the Kalender top bar holds the view button and a gear for
-    Instellingen, which every tab's top bar has. On a phone the view button is one menu with the
-    views (Dag, 3 dagen, Week, Maand, Planning) and, below a line, Agenda (the calendar filter:
-    calendars, as the PC's Agenda filter), with a dot on the button while something is
-    hidden (Wim, 2026-12-03: fewer icons); a wide window keeps the segmented switch and a filter
-    button. The Taken sheet on Kalender has no new-task button (new tasks go through +), and the
+    menu (Wim, 2026-12-03): the Kalender top bar holds a gear for
+    Instellingen, which every tab's top bar has. On a phone (and the website under 600 px) the views
+    (Dag, 3 dagen, Week, Maand, Planning) are a row of connected buttons under the top bar, each as
+    wide as its label; when the labels don't all fit, only the chosen view keeps its label and the
+    others show their icon (Android `ConnectedFit.labelsFit`, Windows `lib/viewRow.js`). The row
+    slides away while the Taken sheet (website: the dock) is open and comes back when it folds down
+    (Wim, 2026-12-14; it replaced the view menu). Vandaag and the Agenda filter stay icons in the top
+    bar. A wide window keeps the segmented switch and a filter button. The Taken sheet on Kalender has no new-task button (new tasks go through +), and the
     Taken tab's tasks have no drag handle and can't be dragged: there is no calendar there. On a phone the top bar has no previous/next arrows (a wide window
     keeps them) and no timer button: a new timer is made with +. While the Taken sheet is pulled up the + button rides on its top edge (the sheet never slides under it) and hides once the sheet opens fully; it also hides while a panel is open.
   - Month: a chosen day without events shows "Geen afspraken" (adding goes through +), in an area

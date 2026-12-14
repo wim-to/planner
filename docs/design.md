@@ -202,7 +202,9 @@ switch on Android 12+ (device-only, off by default).
 - Top app bar: menu, the month as the title (the year only when it isn't this year) as a button
   that opens a date picker, Vandaag, previous, next, search. On wide windows (840dp and up) the
   view switch (Dag / 3 dagen / Week / Maand) is a connected button group in the bar; on a phone it is
-  in the drawer, where the chosen view has a filled icon.
+  a full-width connected button group under the bar, each button as wide as its label; when the
+  labels don't all fit (German, Italian on a narrow phone) only the chosen view keeps its label and
+  the others show their icon. It slides away while the Taken sheet is pulled up.
 - Calendar blocks are tonal: the calendar or project colour mixed into the surface (20% light,
   38% dark) with a thin border in the colour and onSurface text, so text reads on any colour.
   Time slots have the same colour as events, with the slot icon in front of the title (also on

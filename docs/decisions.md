@@ -2744,3 +2744,15 @@ routine categories work; until then the rings are grey.
   gets the whole day, as in Maand. Rules: `keepTimeOnDay` (Windows `lib/planning.js`, Android
   `Planning.keepTimeOnDay`), the new Android hit `DropHit.Day`.
 
+## 2026-12-14: The calendar's views as a row of buttons on a phone
+
+- **What:** on an Android phone and the website under 600 px, Dag, 3 dagen, Week, Maand and
+  Planning are a full-width connected button group under the top bar instead of a menu behind an
+  icon. It slides away while the Taken sheet (website: dock) is open. Vandaag stays a top-bar icon:
+  it is an action, not a view. When the labels don't all fit (German "Terminübersicht", Italian),
+  only the chosen view keeps its label and the others show their icon.
+- **Why not a floating toolbar at the bottom:** Wim asked for a mockup of an M3 Expressive
+  floating toolbar with the FAB beside it (`/floating-toolbar/` in the project files). Stacked
+  with the Taken sheet's peek and the navigation bar it took too much room, and Material advises
+  against a toolbar next to a navigation bar; Wim chose the row at the top.
+

@@ -1287,6 +1287,60 @@ fun <T> ConnectedChoice(
     }
 }
 
+/**
+ * A full-width connected button group whose buttons are as wide as their labels (the calendar's
+ * views on a phone, Wim 2026-12-14). When the labels don't all fit, only the chosen option keeps
+ * its label and the others show their icon (the same rule as the website, lib/viewRow.js).
+ */
+@Composable
+fun <T> LabelOrIconChoice(
+    options: List<T>,
+    selected: T,
+    optionLabel: @Composable (T) -> String,
+    optionIcon: (T, Boolean) -> ImageVector,
+    onChoose: (T) -> Unit,
+    groupLabel: String,
+    modifier: Modifier = Modifier,
+) {
+    val labels = options.map { optionLabel(it) }
+    val style = MaterialTheme.typography.labelLarge
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val density = LocalDensity.current
+    val pad = 8.dp
+    val gap = ButtonGroupDefaults.ConnectedSpaceBetween
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val widths = with(density) { labels.map { measurer.measure(it, style, maxLines = 1, softWrap = false).size.width.toDp().value } }
+        val all = ConnectedFit.labelsFit(widths, maxWidth.value, 2 * pad.value, gap.value)
+        Row(
+            Modifier.fillMaxWidth().selectableGroup().semantics { contentDescription = groupLabel },
+            horizontalArrangement = Arrangement.spacedBy(gap),
+        ) {
+            options.forEachIndexed { i, o ->
+                val on = o == selected
+                val text = all || on
+                ToggleButton(
+                    checked = on,
+                    onCheckedChange = { if (!on) onChoose(o) },
+                    modifier = if (text) Modifier.weight(widths[i] + 2 * pad.value) else Modifier.width(48.dp),
+                    colors = connectedChoiceColors(),
+                    shapes = when (i) {
+                        0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                        options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                        else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                    },
+                    contentPadding = PaddingValues(horizontal = pad),
+                ) {
+                    if (text) {
+                        Text(labels[i], style = style, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                    } else {
+                        Icon(optionIcon(o, on), labels[i], Modifier.size(ToggleButtonDefaults.IconSize))
+                    }
+                }
+            }
+        }
+    }
+}
+
 /** A row that is one checkbox, with a colour dot: tapping anywhere on it toggles. [padding] lines the box up with the fields around it. */
 @Composable
 fun CheckRow(
