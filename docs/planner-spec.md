@@ -1462,8 +1462,9 @@ running entries as stopped (Toggl stops them itself).
      countdown that goes stale). One list that scrolls at every width (Wim, 2026-12-14: no two
      columns).
   2. **Agenda en taken**: the same coming days and the open tasks that are overdue or due today,
-     with a count and the play button: one list that scrolls, the tasks under the days, at every
-     width (Wim, 2026-12-14: no two columns).
+     with a count and the play button. Narrower than 260dp one list that scrolls, the tasks under
+     the days; from 260dp agenda left and tasks right, each column scrolling on its own (Wim,
+     2026-12-05; scrolling since 2026-12-14).
   3. **Taken**: deadline-ordered list (Te laat, Vandaag, Morgen, …) like the Taken panel, with
      Taken's filters, a count per group (Te laat in the error colour) and in the title; each task
      shows its project and deadline. Play (round) starts a timer, or opens the app to switch when

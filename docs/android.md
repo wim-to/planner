@@ -108,7 +108,7 @@ Glance widgets, refreshed by `Background.update`:
 | Widget (receiver) | Shows | Taps |
 |---|---|---|
 | Planning (`PlanningWidgetReceiver`) | The next 14 days per day, one list that scrolls | An item opens it; a day heading opens that day; + the "+" choice |
-| Agenda en taken (`OverviewWidgetReceiver`) | The coming days with the tasks late or due today under them, one list that scrolls | An item or task opens it; ▶ starts a timer; + the "+" choice |
+| Agenda en taken (`OverviewWidgetReceiver`) | The coming days and the tasks late or due today; from 260dp side by side, each column scrolling on its own | An item or task opens it; ▶ starts a timer; + the "+" choice |
 | Taken (`TasksWidgetReceiver`) | Open tasks by deadline group with counts, with Taken's own filters | ▶ starts a timer (or opens the app when one runs), ■ stops it; a task opens it |
 | Nu (`NextWidgetReceiver`) | The running timer large, or play with today's total and the last thing timed; wide, what comes next | ■ stops; ▶ opens the new-timer form; the chip starts that entry again |
 | Dag (`TodayWidgetReceiver`) | Today as a timeline with a now line; wide, the time worked beside it | A block opens it; the strip opens Tijd |

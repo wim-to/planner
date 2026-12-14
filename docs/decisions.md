@@ -2548,6 +2548,7 @@ no single moment to skip).
 ## 2026-12-14: Widgets in one column
 
 Wim: "I'd like to remove two column from widgets". Planning no longer runs on into a second column
-from 260dp wide, and Agenda en taken no longer puts the agenda and the tasks side by side: both are
-one list that scrolls at every width, Agenda en taken with the due tasks under the days, as they
-already were when narrow. No setting, data, host or dependency changes.
+from 260dp wide: it is one list that scrolls at every width. Agenda en taken keeps the agenda and
+the due tasks side by side from 260dp, but each column now scrolls on its own instead of showing
+only what fits (Wim: "Put agenda en taken back, and make the columns scrollable"). No setting,
+data, host or dependency changes.
