@@ -77,12 +77,6 @@ fun RoutinesSettingsPage(vm: PlannerViewModel, settings: PlannerSettings, onSign
             SettingRow(title = stringResource(R.string.action_disconnect), icon = Icons.Outlined.LinkOff, onClick = vm::disconnectRoutines)
         }
     }
-    Text(
-        stringResource(R.string.routine_storage_hint),
-        Modifier.padding(horizontal = 32.dp, vertical = 12.dp),
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
     val title = stringResource(R.string.routine_created_title)
     val logTitle = stringResource(R.string.routine_created_log_title)
     when (val p = picker) {

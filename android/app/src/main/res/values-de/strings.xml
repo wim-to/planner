@@ -892,7 +892,6 @@
     <string name="routine_created_log_title">Routinen-Protokoll</string>
     <string name="routine_created_dbs">Datenbanken in Notion erstellt</string>
     <string name="routine_missing">%1$s fehlen diese Eigenschaften: %2$s</string>
-    <string name="routine_storage_hint">Nur in deinem eigenen Notion, nie in Google Kalender, ClickUp oder Toggl.</string>
     <string name="routine_empty_title">Noch keine Routinen</string>
     <string name="routine_none">Leg eine für etwas an, das du regelmäßig tust, etwa Medikamente oder Pflanzen gießen.</string>
     <string name="routine_less">%1$s verringern</string>

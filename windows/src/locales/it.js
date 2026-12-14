@@ -985,7 +985,6 @@ export default {
   'routines.createdLogTitle': 'Registro delle routine',
   'routines.createdDbs': 'Database creati in Notion',
   'routines.missing': 'A {name} mancano queste proprietà: {props}',
-  'routines.storageHint': 'Solo nel tuo Notion, mai in Google Calendar, ClickUp o Toggl.',
   'icons.search': 'Cerca icone',
   'icons.used': 'In uso',
   'icons.none': 'Nessuna icona trovata.',

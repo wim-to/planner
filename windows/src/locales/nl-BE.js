@@ -985,7 +985,6 @@ export default {
   'routines.createdLogTitle': 'Routines-logboek',
   'routines.createdDbs': 'Databases gemaakt in Notion',
   'routines.missing': '{name} mist deze eigenschappen: {props}',
-  'routines.storageHint': 'Alleen in je eigen Notion, nooit in Google Agenda, ClickUp of Toggl.',
   'icons.search': 'Zoek een icoon',
   'icons.used': 'In gebruik',
   'icons.none': 'Geen icoon gevonden.',
