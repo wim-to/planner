@@ -850,6 +850,8 @@
     <string name="routine_time">Uhrzeit</string>
     <string name="routine_add_time">Uhrzeit hinzufügen</string>
     <string name="routine_remove_time">Uhrzeit entfernen</string>
+    <string name="routine_add_moment">Zeitpunkt hinzufügen</string>
+    <string name="routine_remove_moment">Zeitpunkt entfernen</string>
     <string name="routine_no_times">Ohne Uhrzeit: einmal am Tag.</string>
     <string name="routine_always">Immer einplanen</string>
     <string name="routine_always_hint">Steht jedes Mal zu seiner Zeit in deinem Kalender.</string>

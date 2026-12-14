@@ -34,18 +34,33 @@ import { HealthFields, LogSource } from './HealthFields.jsx';
 import { IconPicker, SetIcon, useUsedIcons } from './IconPicker.jsx';
 import { vocabFor } from '../lib/routineNames.js';
 import { resolveLang } from '../lib/language.js';
-import { COUNT_REMIND_AT, DAY_NAMES, PERIODS, REPEATS, categorySections, daysLeft, formatStock, restocked, supplyLow, filterRoutines, grid, missingProps, momentStates, normalizeRoutine, normalizeRoutinesFilter, overview, plannedAhead, plannedNow, rate, routineCategories, routinesFilterOn, streak } from '../lib/routines.js';
+import { COUNT_REMIND_AT, DAY_NAMES, PERIODS, REPEATS, categorySections, daysLeft, formatStock, restocked, supplyLow, filterRoutines, grid, missingProps, momentStates, normalizeRoutine, normalizeRoutinesFilter, moveInGroups, orderGroups, overview, planChanges, plannedAhead, plannedNow, rate, routineCategories, routinesFilterOn, streak, withCategoryOrder, withRoutineOrder } from '../lib/routines.js';
 import { parseYMD, ymd } from '../lib/dates.js';
 import { periodChanged } from '../lib/timePeriod.js';
-import { calendarsByAccount } from '../lib/calendars.js';
-import { DEFAULT_ROUTINE_MIN } from '../lib/routineEvents.js';
+import { calendarsByAccount, moveItem } from '../lib/calendars.js';
+import { OrderLists, WithOrder } from './OrderLists.jsx';
+import { DEFAULT_ROUTINE_MIN, routinePlace } from '../lib/routineEvents.js';
+
+/** The user's order of the routines and their categories (synced settings, Settings › Routines › Volgorde), for routineRank and categoryRank. */
+export function useRoutineOrder() {
+  const routineOrder = useStore((s) => s.settings.routineOrder);
+  const routineCatOrder = useStore((s) => s.settings.routineCatOrder);
+  return useMemo(() => ({ routineOrder, routineCatOrder }), [routineOrder, routineCatOrder]);
+}
 
 /** A routine's own Notion page. */
 const notionUrl = (id) => `https://www.notion.so/${String(id).replace(/-/g, '')}`;
 
-/** A routine's icon (the repeat arrows when it has none). */
-export function RoutineIcon({ name, size = 20 }) {
-  return <SetIcon name={name} size={size} fallback={ArrowRepeatAll20Regular} />;
+/** The colour of a routine's category (Instellingen › Routines), or null when it has none. */
+export function useRoutineColor(r) {
+  const conf = useStore((s) => s.settings.routines);
+  return r ? routinePlace(r, conf).color : null;
+}
+
+/** A routine's icon (the repeat arrows when it has none), in its category's colour when given the routine. */
+export function RoutineIcon({ name, size = 20, routine = null }) {
+  const color = useRoutineColor(routine);
+  return <SetIcon name={name} size={size} color={color || undefined} fallback={ArrowRepeatAll20Regular} />;
 }
 
 /** The days a routine repeats on, in the app's language ("ma, wo, vr"). */
@@ -105,7 +120,7 @@ function TodayRow({ item }) {
     <div className={`routine-row${allDone ? ' is-done' : ''}`}>
       <button type="button" className="routine-open" onClick={() => openRoutine(r)}>
         <span className="routine-icon">
-          <RoutineIcon name={r.icon} />
+          <RoutineIcon name={r.icon} routine={r} />
         </span>
         <span className="routine-text">
           <span className="routine-name ellipsis">{r.name}</span>
@@ -180,7 +195,7 @@ function CountRow({ item }) {
     <div className={`routine-row${full ? ' is-done' : ''}`}>
       <button type="button" className="routine-open" onClick={() => openRoutine(r)}>
         <span className="routine-icon">
-          <RoutineIcon name={r.icon} />
+          <RoutineIcon name={r.icon} routine={r} />
         </span>
         <span className="routine-text">
           <span className="routine-name ellipsis">{r.name}</span>
@@ -216,7 +231,7 @@ function PausedRow({ routine: r }) {
     <div className="routine-row is-paused">
       <button type="button" className="routine-open" onClick={() => openRoutine(r)}>
         <span className="routine-icon">
-          <RoutineIcon name={r.icon} />
+          <RoutineIcon name={r.icon} routine={r} />
         </span>
         <span className="routine-text">
           <span className="routine-name ellipsis">{r.name}</span>
@@ -279,7 +294,8 @@ export function RoutinesBoard() {
     () => filterRoutines(state.list, filter).filter((r) => scope !== 'unplanned' || !plannedNow(r, state.logs, new Date(now), weekStart)),
     [state.list, state.logs, filter, scope, now, weekStart],
   );
-  const ov = useMemo(() => overview(shown, state.logs, new Date(now), weekStart), [shown, state.logs, now, weekStart]);
+  const order = useRoutineOrder();
+  const ov = useMemo(() => overview(shown, state.logs, new Date(now), weekStart, order), [shown, state.logs, now, weekStart, order]);
   const none = !state.list.length;
   const filteredOut = !none && !shown.length;
   const row = ({ kind, item }) =>
@@ -331,7 +347,7 @@ export function RoutinesBoard() {
             )}
             {!none && !filteredOut && group === 'category' && (
               <div className="cols">
-                {categorySections(ov).map((sec) => (
+                {categorySections(ov, order).map((sec) => (
                   <Section key={sec.category ?? '\u0000paused'} title={sec.category === null ? t('routines.paused') : sec.category || t('routines.noCategory')}>
                     {sec.items.map(row)}
                   </Section>
@@ -378,7 +394,8 @@ export function RoutinesFilterPanel({ onClose }) {
   const filter = useStore((s) => s.device.routinesFilter);
   const group = useStore((s) => s.device.routinesGroup);
   const setDevice = useStore((s) => s.setDevice);
-  const cats = routineCategories(list);
+  const order = useRoutineOrder();
+  const cats = routineCategories(list, order);
   const withNone = list.some((r) => !r.category);
   const period = useStore((s) => s.device.routinesPeriod);
   const toggle = (cat, show) => setDevice({ routinesFilter: { ...filter, hidden: show ? filter.hidden.filter((x) => x !== cat) : [...filter.hidden, cat] } });
@@ -442,7 +459,8 @@ export function RoutinesFilterPanel({ onClose }) {
 function CategoryField({ value, onChange }) {
   const t = useT();
   const list = useStore((s) => s.routines.list);
-  const cats = routineCategories(list);
+  const order = useRoutineOrder();
+  const cats = routineCategories(list, order);
   const [typing, setTyping] = useState(false);
   const NEW = '\u0000new';
   const known = !value || cats.includes(value);
@@ -470,6 +488,7 @@ function RoutineFields({ value: r, onChange, name, onName }) {
   const days = useDayNames();
   const set = (patch) => onChange({ ...r, ...patch });
   const times = r.times;
+  const catColor = useRoutineColor(r) || undefined;
   return (
     <>
       <TitleInput value={name} onChange={onName} label={t('routines.name')} placeholder={t('routines.name')} required autoFocus />
@@ -548,7 +567,7 @@ function RoutineFields({ value: r, onChange, name, onName }) {
         )}
       </FormCard>
       <FormCard title={t('routines.icon')}>
-        <IconPicker value={r.icon} onChange={(icon) => set({ icon })} used={used} label={t('routines.icon')} clearable />
+        <IconPicker value={r.icon} onChange={(icon) => set({ icon })} used={used} label={t('routines.icon')} color={catColor} clearable />
       </FormCard>
     </>
   );
@@ -805,6 +824,25 @@ function stateOf(routine, m, logs, now) {
   return next.length ? next[next.length - 1].state : 'open';
 }
 
+let rowSeq = 0;
+/** A new, empty row of the Planning card (Moment toevoegen), busy or free as the category says. */
+const emptyRow = (place) => ({ key: `new${++rowSeq}`, m: null, when: whenOf(null), free: !!(place && place.free) });
+
+/**
+ * The rows of a routine's Planning card: the moment it was opened from, then every moment planned
+ * from today (Wim, 2026-12-14: several per routine), and an empty row when none is planned or
+ * the calendar button opened it (`another`).
+ */
+function planRows(routine, moment, logs, now, place, another = false) {
+  const moments = [moment, ...plannedAhead(routine, logs, now, 20)].filter((m, i, all) => m && all.findIndex((x) => x && x.id === m.id) === i);
+  const rows = moments.map((m) => {
+    const ev = m.log && m.log.event;
+    return { key: m.id, m, when: whenOf(m), free: ev ? ev.transparency === 'transparent' : !!(place && place.free) };
+  });
+  // None planned, or opened with the calendar button to plan one more: an empty row to fill in.
+  return !rows.length || another ? [...rows, emptyRow(place)] : rows;
+}
+
 /**
  * A routine's own panel, in the order of a task's (Wim, 2026-12-14): its title, the status (Gedaan /
  * Overgeslagen, also when nothing is planned: then at the current time), the Planning card exactly as
@@ -825,20 +863,18 @@ export function RoutinePanel({ id, moment = null, plan: focusPlan = false, onClo
   const [busy, run] = useBusy();
   const planRef = useFocusPlan(focusPlan);
   // What the panel shows when opened; the draft starts from it and Opslaan writes the difference.
+  const place = routine ? useStore.getState().routinePlace(routine) : null;
   const [start] = useState(() => {
     const now = new Date(nowMs);
     const m = routine ? panelMoment(routine, moment, logs, now) : null;
-    const ev = m && m.log && m.log.event;
-    return { m, title: routine ? routine.name : '', state: routine ? stateOf(routine, m, logs, now) : 'open', when: whenOf(m), free: ev ? ev.transparency === 'transparent' : null };
+    return { m, title: routine ? routine.name : '', state: routine ? stateOf(routine, m, logs, now) : 'open', rows: routine ? planRows(routine, moment, logs, now, place, focusPlan && !moment) : [] };
   });
   const [draft, setDraft] = useState(start);
   const edit = (patch) => setDraft((d) => ({ ...d, ...patch }));
-  const place = routine ? useStore.getState().routinePlace(routine) : null;
-  const free = draft.free == null ? !!(place && place.free) : draft.free;
-  const plan = planOf(draft.when);
-  const whenChanged = JSON.stringify(draft.when) !== JSON.stringify(start.when);
-  const freeChanged = !!draft.when.day && draft.when.start !== '' && free !== (start.free == null ? !!(place && place.free) : start.free);
-  const planDirty = whenChanged || (freeChanged && !!start.m);
+  const editRow = (i, patch) => setDraft((d) => ({ ...d, rows: d.rows.map((x, j) => (j === i ? { ...x, ...patch } : x)) }));
+  const changes = planChanges(start.rows, draft.rows);
+  const planInvalid = draft.rows.some((x) => planOf(x.when).kind === 'invalid');
+  const planDirty = changes.length > 0;
   const fieldsDirty = editing && !!routine && (name !== routine.name || JSON.stringify(normalizeRoutine({ ...r, name })) !== JSON.stringify(routine));
   const dirty = !editing && (planDirty || draft.state !== start.state || (draft.title.trim() && draft.title !== start.title));
   useLeaveGuard(() => fieldsDirty || dirty);
@@ -861,21 +897,21 @@ export function RoutinePanel({ id, moment = null, plan: focusPlan = false, onClo
   const back = () => (fieldsDirty ? useStore.getState().leavePanel(() => setEditing(false)) : setEditing(false));
   const save = (e) => {
     e.preventDefault();
-    if (!dirty || plan.kind === 'invalid') return;
+    if (!dirty || planInvalid) return;
     run(async () => {
       const st = useStore.getState();
       if (draft.title.trim() && draft.title !== start.title && !(await st.saveRoutine({ ...routine, name: draft.title.trim() }))) return;
       if (draft.state !== start.state && !(await st.setRoutineState(routine, start.m, draft.state))) return;
-      if (planDirty) {
-        const opts = { minutes: plan.kind === 'timed' ? plan.minutes || undefined : undefined, free };
-        if (plan.kind === 'unplan') {
-          if (start.m && !(await st.unplanRoutine(start.m))) return;
-        } else {
-          const day = plan.start;
-          const time = plan.kind === 'timed' ? draft.when.start : null;
-          const ok = start.m ? await st.moveRoutineMoment({ ...start.m, routine }, day, time, opts) : await st.planRoutine(routine, day, time, opts);
-          if (!ok) return;
+      for (const c of changes) {
+        if (c.op === 'unplan') {
+          if (!(await st.unplanRoutine(c.m))) return;
+          continue;
         }
+        const plan = planOf(c.when);
+        const opts = { minutes: plan.kind === 'timed' ? plan.minutes || undefined : undefined, free: c.free };
+        const time = plan.kind === 'timed' ? c.when.start : null;
+        const ok = c.op === 'move' ? await st.moveRoutineMoment({ ...c.m, routine }, plan.start, time, opts) : await st.planRoutine(routine, plan.start, time, opts);
+        if (!ok) return;
       }
       done();
     });
@@ -935,7 +971,7 @@ export function RoutinePanel({ id, moment = null, plan: focusPlan = false, onClo
         }
         danger={deleteButton}
       >
-        <button type="submit" form="routine-form" className="btn primary" disabled={busy || !dirty || plan.kind === 'invalid'} aria-busy={busy || undefined}>
+        <button type="submit" form="routine-form" className="btn primary" disabled={busy || !dirty || planInvalid} aria-busy={busy || undefined}>
           {t('common.save')}
         </button>
         <button type="button" className="btn" disabled={busy} onClick={openEdit}>
@@ -956,29 +992,53 @@ export function RoutinePanel({ id, moment = null, plan: focusPlan = false, onClo
         {!routine.paused && (
           <div ref={planRef}>
             <FormCard title={t('task.planning')}>
-              <PlanInputs dayLabel={t('task.day')} when={draft.when} onDay={(day) => edit({ when: withDay(draft.when, day) })} onWhen={(next) => edit({ when: next })} />
-              {draft.when.day && !place.cal && (
+              {draft.rows.map((row, i) => (
+                <div key={row.key} className="routine-plan-row">
+                  <PlanInputs
+                    dayLabel={t('task.day')}
+                    when={row.when}
+                    onDay={(day) => editRow(i, { when: withDay(row.when, day) })}
+                    onWhen={(next) => editRow(i, { when: next })}
+                    place={
+                      draft.rows.length > 1 && (
+                        <IconButton label={t('routines.removeMoment')} onClick={() => setDraft((d) => ({ ...d, rows: d.rows.filter((_, j) => j !== i) }))}>
+                          <Delete16Regular />
+                        </IconButton>
+                      )
+                    }
+                  />
+                  {row.when.day && row.when.start && place.cal && (
+                    <div className="field">
+                      <span className="field-label row">
+                        <span className="field-icon" aria-hidden="true">
+                          {FIELD_ICON.availability}
+                        </span>
+                        {t('event.showAs')}
+                      </span>
+                      <Segmented
+                        label={t('event.showAs')}
+                        value={row.free ? 'transparent' : 'opaque'}
+                        options={[
+                          ['opaque', t('event.busy')],
+                          ['transparent', t('event.free')],
+                        ]}
+                        onChange={(v) => editRow(i, { free: v === 'transparent' })}
+                      />
+                    </div>
+                  )}
+                </div>
+              ))}
+              {draft.rows.some((x) => x.when.day) && !place.cal && (
                 <p className="error-line" style={{ margin: 0 }}>
                   {t('routines.noCalendar')}
                 </p>
               )}
-              {draft.when.day && draft.when.start && place.cal && (
-                <div className="field">
-                  <span className="field-label row">
-                    <span className="field-icon" aria-hidden="true">
-                      {FIELD_ICON.availability}
-                    </span>
-                    {t('event.showAs')}
-                  </span>
-                  <Segmented
-                    label={t('event.showAs')}
-                    value={free ? 'transparent' : 'opaque'}
-                    options={[
-                      ['opaque', t('event.busy')],
-                      ['transparent', t('event.free')],
-                    ]}
-                    onChange={(v) => edit({ free: v === 'transparent' })}
-                  />
+              {draft.rows.every((x) => x.when.day) && (
+                <div className="row">
+                  <button type="button" className="btn small" onClick={() => setDraft((d) => ({ ...d, rows: [...d.rows, emptyRow(place)] }))}>
+                    <Add16Regular />
+                    {t('routines.addMoment')}
+                  </button>
                 </div>
               )}
             </FormCard>
@@ -999,6 +1059,7 @@ export function RoutinePanel({ id, moment = null, plan: focusPlan = false, onClo
 function RoutineCats() {
   const t = useT();
   const list = useStore((s) => s.routines.list);
+  const order = useRoutineOrder();
   const cats = useStore((s) => (s.settings.routines && s.settings.routines.cats) || {});
   const calendars = useStore((s) => s.calendars);
   const googleAccounts = useStore((s) => s.accounts.list?.google);
@@ -1007,7 +1068,7 @@ function RoutineCats() {
   const groups = calendarsByAccount(writable, googleAccounts || [], calOrder || []);
   const options = (l) => l.map((c) => [c.id, c.name]);
   const choices = groups.length < 2 ? options(groups[0]?.calendars || []) : groups.map((g) => ({ group: g.name || g.acct, options: options(g.calendars) }));
-  const names = [...routineCategories(list), ''];
+  const names = [...routineCategories(list, order), ''];
   const set = (name, patch) => {
     useStore.getState().setRoutineCat(name, patch);
     if ('cal' in patch) useStore.getState().loadEvents({ quiet: true, fresh: true });
@@ -1096,9 +1157,16 @@ function PagePicker({ onClose, onPick }) {
 export function RoutinesSettings({ NotionPicker }) {
   const t = useT();
   const conf = useStore((s) => s.settings.routines);
+  const list = useStore((s) => s.routines.list);
   const notion = useStore((s) => s.accounts.notion.connected);
   const [picker, setPicker] = useState(null);
   const [busy, run] = useBusy();
+  // The categories and Volgorde need the routines, also when the Routines tab was not opened yet.
+  const loaded = useStore((s) => s.routines.loaded || s.routines.loading);
+  const ready = useStore((s) => s.routinesReady());
+  useEffect(() => {
+    if (notion && ready && !loaded) useStore.getState().loadRoutines();
+  }, [notion, ready, loaded]);
   if (!notion) {
     return (
       <div className="stack">
@@ -1158,6 +1226,7 @@ export function RoutinesSettings({ NotionPicker }) {
   );
   const rows = linked || partial || picker === 'rows' || picker === 'routines' || picker === 'log';
   return (
+    <WithOrder editor={(done) => <RoutinesOrder onDone={done} />} enabled={linked && list.length > 1}>
     <div className="stack">
       {rows && row('routines', conf && conf.db ? conf.dbTitle : '', t('routines.dbLabel'))}
       {rows && row('log', conf && conf.log ? conf.logTitle : '', t('routines.logLabel'))}
@@ -1184,5 +1253,37 @@ export function RoutinesSettings({ NotionPicker }) {
       {picker === 'page' && <PagePicker onClose={() => setPicker(null)} onPick={create} />}
       {linked && <RoutineCats />}
     </div>
+    </WithOrder>
+  );
+}
+
+/**
+ * Instellingen › Routines › Volgorde (Wim, 2026-12-14), as Agenda's and Projecten: the categories,
+ * then the routines; grouped per category when the Routines tab is (Groeperen › Per categorie), so
+ * a routine moves within its category. Paused routines are in it too. Android: RoutinesOrderPage.
+ */
+function RoutinesOrder({ onDone }) {
+  const t = useT();
+  const list = useStore((s) => s.routines.list);
+  const group = useStore((s) => s.device.routinesGroup);
+  const order = useRoutineOrder();
+  const { updateSettings } = useStore.getState();
+  const cats = routineCategories(list, order);
+  const groups = orderGroups(list, order, group);
+  const item = (r) => ({ key: r.id, name: r.name, hint: group === 'category' ? '' : r.category, lead: <span className="routine-icon"><RoutineIcon name={r.icon} routine={r} /></span> });
+  return (
+    <OrderLists
+      onDone={onDone}
+      sections={[
+        { key: '\u0000cats', title: t('routines.categories'), items: cats.length > 1 ? cats.map((c) => ({ key: c, name: c })) : [], onMove: (i, to) => updateSettings((s) => withCategoryOrder(s, moveItem(cats, i, to))) },
+        ...groups.map((g, gi) => ({
+          key: g.category ?? '\u0000all',
+          // One list without the categories above it needs no heading.
+          title: g.category === null ? (cats.length > 1 ? t('main.routines') : null) : g.category || t('routines.noCategory'),
+          items: g.routines.map(item),
+          onMove: (i, to) => updateSettings((s) => withRoutineOrder(s, moveInGroups(groups, gi, i, to))),
+        })),
+      ]}
+    />
   );
 }

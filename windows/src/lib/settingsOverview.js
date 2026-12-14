@@ -1,5 +1,7 @@
 // What the list of settings pages says under each page's name (the same lines as the phone app).
 
+import { categoryRank } from './routines.js';
+
 const SERVICES = ['google', 'notion', 'clickup', 'toggl'];
 
 /** The services with a connected account, in the order of the Accounts page. */
@@ -30,10 +32,9 @@ export function notifyParts(notify, routines = false) {
   return [n.events !== false && 'events', n.taskPlanning !== false && 'planning', n.taskDeadline !== false && 'deadline', routines && n.routines !== false && 'routines'].filter(Boolean);
 }
 
-/** The routines' categories for their notification switches: by name, '' (Geen categorie) last. Android: SettingsOverview.routineCategories. */
-export function routineCategories(list) {
-  const cats = [...new Set((list || []).map((r) => r.category || ''))];
-  return cats.sort((a, b) => (a === '') - (b === '') || a.toLowerCase().localeCompare(b.toLowerCase()));
+/** The routines' categories for their notification switches: in the user's order ([order], categoryRank), '' (Geen categorie) last. Android: SettingsOverview.routineCategories. */
+export function routineCategories(list, order = null) {
+  return [...new Set((list || []).map((r) => r.category || ''))].sort(categoryRank(order));
 }
 
 /** The calendars the projects' time slots are saved in, by name, each once, in project order. Android: SettingsOverview.slotCalendarNames. */

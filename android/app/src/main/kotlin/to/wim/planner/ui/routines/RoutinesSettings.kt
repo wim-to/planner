@@ -172,7 +172,7 @@ private fun RoutineCategories(vm: PlannerViewModel, settings: PlannerSettings) {
         settings,
     )
     var pickColor by remember { mutableStateOf<String?>(null) }
-    val names = remember(state.list) { to.wim.planner.data.model.Routines.categories(state.list).filter { it.isNotEmpty() } + "" }
+    val names = remember(state.list, settings.routineCatOrder) { to.wim.planner.data.model.Routines.categories(state.list, to.wim.planner.data.model.RoutineOrder.of(settings)).filter { it.isNotEmpty() } + "" }
     SectionTitle(stringResource(R.string.routine_categories))
     names.forEach { name ->
         val c = cats[name] ?: RoutineCat()

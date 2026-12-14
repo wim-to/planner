@@ -49,7 +49,7 @@ fun RoutinesFilterSheet(vm: PlannerViewModel, onDismiss: () -> Unit) {
     val state by vm.routines.collectAsState()
     val settings by vm.settings.collectAsState()
     val f = view.routinesFilter
-    val cats = remember(state.list) { Routines.categories(state.list) }
+    val cats = remember(state.list, settings.routineCatOrder) { Routines.categories(state.list, to.wim.planner.data.model.RoutineOrder.of(settings)) }
     val hasNone = remember(state.list) { state.list.any { it.category.isEmpty() } }
     InputSheet(
         title = stringResource(R.string.filter_routines),

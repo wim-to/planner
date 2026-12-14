@@ -4126,17 +4126,14 @@ fieldset > legend.section-title {
 .side-tabs .seg button {
     flex: 1;
 }
+/* A planned routine looks like a planned task (Wim, 2026-12-14): the block, chip and Planning item
+   keep their own shape, dashed as a task's; only the icon, the state mark and a missed moment differ. */
 .routine-block .bt,
 .routine-chip {
     display: flex;
     align-items: center;
     gap: 4px;
     min-width: 0;
-}
-.routine-block {
-    border-left-width: 1px;
-    border-radius: 999px;
-    padding: 1px 8px;
 }
 .routine-block.missed,
 .routine-chip.missed {
@@ -4162,20 +4159,9 @@ fieldset > legend.section-title {
 .rt-mark.is-skipped {
     color: var(--text-2);
 }
-.chip-ev.routine-chip {
-    border-radius: 999px;
-    background: var(--surface);
-}
-.routine-block {
-    background: var(--surface);
-}
 .sched-item.routine-chip {
     display: flex;
     align-items: center;
-    border-left-width: 1px;
-    border-radius: 999px;
-    padding: 6px 14px;
-    background: var(--surface);
 }
 .sched-item.routine-chip .ellipsis {
     font-weight: 600;
@@ -4407,4 +4393,14 @@ fieldset > legend.section-title {
     margin-left: 16px;
     color: var(--text-2);
     font-variant-numeric: tabular-nums;
+}
+/* A routine's Planning card: one block per planned moment, a line between them. */
+.routine-plan-row {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+.routine-plan-row + .routine-plan-row {
+    border-top: 1px solid var(--border);
+    padding-top: 12px;
 }

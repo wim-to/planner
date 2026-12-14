@@ -86,8 +86,6 @@ import to.wim.planner.data.model.ListReorder
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.FileUpload
-import androidx.compose.material.icons.outlined.ArrowDownward
-import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Smartphone
 import androidx.compose.material3.Icon
@@ -209,6 +207,7 @@ fun SettingsScreen(
     val accountLists by vm.accountLists.collectAsState()
     val context = LocalContext.current
     val view by vm.view.collectAsState()
+    val routineCount = vm.routines.collectAsState().value.list.size
     var editing by rememberKept { mutableStateOf<Project?>(null) }
     var colorFor by rememberSaveable { mutableStateOf<String?>(null) }
     val connected = { svc: Service -> accounts[svc]?.status == AccountStatus.CONNECTED }
@@ -268,7 +267,7 @@ fun SettingsScreen(
                 SettingsPage.DISPLAY -> R.string.settings_display
                 SettingsPage.CLAUDE -> R.string.claude_title
                 SettingsPage.CALENDAR -> R.string.settings_calendars
-                SettingsPage.ORDER -> R.string.settings_order
+                SettingsPage.ORDER, SettingsPage.PROJECT_ORDER, SettingsPage.ROUTINE_ORDER -> R.string.settings_order
                 SettingsPage.PROJECT -> R.string.settings_projects
                 SettingsPage.PROJECT_SLOTS -> R.string.slots_section
                 SettingsPage.PROJECT_SOURCES -> R.string.sources
@@ -282,13 +281,15 @@ fun SettingsScreen(
                 else -> title
             }
         },
-        // Volgorde ends with Klaar, back on Agenda's (Wim, 2026-12-12).
-        confirm = if (page == SettingsPage.ORDER) stringResource(R.string.action_done) else null,
+        // Volgorde ends with Klaar, back on its page (Agenda's, Projecten or Routines; Wim, 2026-12-12 and 2026-12-14).
+        confirm = if (page in ORDER_PAGES) stringResource(R.string.action_done) else null,
         // Back on an account's page returns to Accounts, on a page to the list of pages; on the list it closes Settings.
         onDismiss = {
             when {
                 openAccount != null -> googleAcct = null
                 page == SettingsPage.CALENDAR || page == SettingsPage.ORDER -> page = SettingsPage.CALENDARS
+                page == SettingsPage.PROJECT_ORDER -> page = SettingsPage.PROJECTS
+                page == SettingsPage.ROUTINE_ORDER -> page = SettingsPage.ROUTINES
                 page == SettingsPage.HEALTH -> page = SettingsPage.ROUTINES
                 page == SettingsPage.PROJECT -> page = SettingsPage.PROJECTS
                 page in projectPages -> page = partFrom ?: SettingsPage.PROJECTS
@@ -296,11 +297,25 @@ fun SettingsScreen(
                 else -> onDismiss()
             }
         },
-        onConfirm = { if (page == SettingsPage.ORDER) page = SettingsPage.CALENDARS },
+        onConfirm = {
+            page = when (page) {
+                SettingsPage.ORDER -> SettingsPage.CALENDARS
+                SettingsPage.PROJECT_ORDER -> SettingsPage.PROJECTS
+                SettingsPage.ROUTINE_ORDER -> SettingsPage.ROUTINES
+                else -> page
+            }
+        },
         actions = {
-            // Agenda's: Volgorde opens the order of every account's calendars (Wim, 2026-12-12).
-            if (page == SettingsPage.CALENDARS && openAccount == null && calendars.isNotEmpty()) {
-                TextButton(onClick = { page = SettingsPage.ORDER }) {
+            // Volgorde opens the order of every account's calendars (Wim, 2026-12-12), of the projects
+            // or of the routines and their categories (Wim, 2026-12-14): one page for all three.
+            val orderPage = when {
+                page == SettingsPage.CALENDARS && openAccount == null && calendars.isNotEmpty() -> SettingsPage.ORDER
+                page == SettingsPage.PROJECTS && settings.projects.size > 1 -> SettingsPage.PROJECT_ORDER
+                page == SettingsPage.ROUTINES && settings.routines?.ready == true && routineCount > 1 -> SettingsPage.ROUTINE_ORDER
+                else -> null
+            }
+            if (orderPage != null) {
+                TextButton(onClick = { page = orderPage }) {
                     Icon(Icons.Outlined.SwapVert, null, Modifier.size(ButtonDefaults.IconSize))
                     Spacer(Modifier.width(ButtonDefaults.IconSpacing))
                     Text(stringResource(R.string.settings_order))
@@ -317,7 +332,7 @@ fun SettingsScreen(
             when {
                 k.first == null -> 0
                 k.first in projectPages && k.first != SettingsPage.PROJECT -> if (partFrom == SettingsPage.PROJECT) 3 else 2
-                k.second == null && k.first != SettingsPage.CALENDAR && k.first != SettingsPage.ORDER && k.first != SettingsPage.HEALTH -> 1
+                k.second == null && k.first != SettingsPage.CALENDAR && k.first !in ORDER_PAGES && k.first != SettingsPage.HEALTH -> 1
                 else -> 2
             }
         }
@@ -369,6 +384,8 @@ fun SettingsScreen(
                     }
                     SettingsPage.CALENDAR -> Unit
                     SettingsPage.ORDER -> OrderPage(vm, settings, calendars, accountLists[Service.GOOGLE].orEmpty(), statusCals)
+                    SettingsPage.PROJECT_ORDER -> ProjectsOrderPage(vm, settings)
+                    SettingsPage.ROUTINE_ORDER -> RoutinesOrderPage(vm, settings)
                     SettingsPage.PROJECTS -> ProjectsPage(vm, settings, onOpen = { projectId = it.id; page = SettingsPage.PROJECT }, onAdd = { editing = it })
                     SettingsPage.ROUTINES -> to.wim.planner.ui.routines.RoutinesSettingsPage(vm, settings, onSignIn, onOpenHealth = { page = SettingsPage.HEALTH })
                     SettingsPage.HEALTH -> to.wim.planner.ui.routines.HealthSettingsPage(vm)
@@ -813,6 +830,59 @@ private fun OrderPage(vm: PlannerViewModel, settings: PlannerSettings, calendars
     }
 }
 
+/** Projecten › Volgorde (Wim, 2026-12-14): the order of the task list and every project choice, as the calendars' [OrderPage]. */
+@Composable
+private fun ProjectsOrderPage(vm: PlannerViewModel, settings: PlannerSettings) {
+    OrderList(
+        settings.projects.map { p ->
+            OrderItem(p.id, p.name.ifBlank { stringResource(R.string.no_title) }, p.sources.joinToString(", ") { it.title }.ifEmpty { null }) {
+                Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { ColorDot(hexColor(p.color), size = 20) }
+            }
+        },
+    ) { from, to -> vm.updateSettings { s -> s.copy(projects = ListReorder.move(s.projects, from, to)) } }
+}
+
+/**
+ * Routines › Volgorde (Wim, 2026-12-14), as the calendars' [OrderPage]: the categories (with two or
+ * more), then the routines; grouped per category when the Routines tab is (Groeperen › Per
+ * categorie), so a routine moves within its category. Paused routines are in it too. Windows:
+ * Routines.jsx RoutinesOrder.
+ */
+@Composable
+private fun RoutinesOrderPage(vm: PlannerViewModel, settings: PlannerSettings) {
+    val state by vm.routines.collectAsState()
+    val view by vm.view.collectAsState()
+    val order = to.wim.planner.data.model.RoutineOrder.of(settings)
+    val cats = to.wim.planner.data.model.Routines.categories(state.list, order)
+    val groups = to.wim.planner.data.model.Routines.orderGroups(state.list, order, view.routinesByCategory)
+    val noCategory = stringResource(R.string.routine_no_category)
+    if (cats.size > 1) {
+        SectionTitle(stringResource(R.string.routine_categories))
+        OrderList(cats.map { OrderItem(it, it, null) { Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { ColorDot(hexColor(settings.routines?.cats?.get(it)?.color), size = 20) } } }) { from, to ->
+            vm.updateSettings { s -> s.copy(routineCatOrder = ListReorder.move(cats, from, to)) }
+        }
+        Spacer(Modifier.size(16.dp))
+    }
+    groups.forEachIndexed { g, group ->
+        // One list without the categories above it needs no heading.
+        when {
+            group.category != null -> SectionTitle(group.category.ifEmpty { noCategory })
+            cats.size > 1 -> SectionTitle(stringResource(R.string.main_routines))
+        }
+        OrderList(
+            group.routines.map { r ->
+                OrderItem(r.id ?: r.name, r.name, r.category.takeIf { group.category == null && it.isNotEmpty() }) {
+                    Icon(to.wim.planner.watch.RoutineIcons.of(r.icon), null, Modifier.size(24.dp), tint = to.wim.planner.ui.calendar.routineTint(r))
+                }
+            },
+        ) { from, target -> vm.updateSettings { s -> s.copy(routineOrder = to.wim.planner.data.model.Routines.orderIds(to.wim.planner.data.model.Routines.moveInGroups(groups, g, from, target))) } }
+        Spacer(Modifier.size(16.dp))
+    }
+}
+
+/** The pages that set an order; each ends with Klaar. */
+private val ORDER_PAGES = setOf(SettingsPage.ORDER, SettingsPage.PROJECT_ORDER, SettingsPage.ROUTINE_ORDER)
+
 /** Rows that move by dragging their handle (as a slot's tasks), or with TalkBack's up and down. */
 @Composable
 private fun OrderList(items: List<OrderItem>, onMove: (Int, Int) -> Unit) {
@@ -1062,27 +1132,18 @@ private fun CompactPreview(preview: DayLabels.Preview, iconKey: String, color: C
     }
 }
 
-/** Projects: in the order of the task list, each opening its editor, and a row to add one. */
+/** Projects: in the order of the task list (Volgorde in the top bar), each opening its editor, and a row to add one. */
 @Composable
 private fun ProjectsPage(vm: PlannerViewModel, settings: PlannerSettings, onOpen: (Project) -> Unit, onAdd: (Project) -> Unit) {
     TileGroup {
-        settings.projects.forEachIndexed { i, p ->
+        settings.projects.forEach { p ->
             SettingRow(
                 title = p.name.ifBlank { stringResource(R.string.no_title) },
                 subtitle = p.sources.joinToString(", ") { it.title }.ifEmpty { null },
                 onClick = { onOpen(p) },
                 // The colour leads, as for the calendars.
                 leading = { Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { ColorDot(hexColor(p.color), size = 20) } },
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { vm.updateSettings { s -> s.copy(projects = s.projects.toMutableList().apply { add(i - 1, removeAt(i)) }) } }, enabled = i > 0) {
-                        Icon(Icons.Outlined.ArrowUpward, stringResource(R.string.move_up))
-                    }
-                    IconButton(onClick = { vm.updateSettings { s -> s.copy(projects = s.projects.toMutableList().apply { add(i + 1, removeAt(i)) }) } }, enabled = i < settings.projects.size - 1) {
-                        Icon(Icons.Outlined.ArrowDownward, stringResource(R.string.move_down))
-                    }
-                }
-            }
+            )
         }
         SettingRow(title = stringResource(R.string.project_add), icon = Icons.Outlined.Add, onClick = { onAdd(newProject(settings)) })
     }
@@ -1359,7 +1420,7 @@ private fun NotifySection(settings: PlannerSettings, calendars: List<CalendarInf
     // Routines (Wim, 2026-12-14): all of them, the low supply, and a switch per category.
     if (settings.routines?.ready == true) {
         val routines by vm.routines.collectAsState()
-        val categories = SettingsOverview.routineCategories(routines.list)
+        val categories = SettingsOverview.routineCategories(routines.list, to.wim.planner.data.model.RoutineOrder.of(settings))
         SectionTitle(stringResource(R.string.main_routines))
         TileGroup {
             SwitchRow(title = stringResource(R.string.notify_routines), checked = n.routines, onChange = { v -> set { it.copy(routines = v) } })

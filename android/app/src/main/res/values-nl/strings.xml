@@ -850,6 +850,8 @@
     <string name="routine_time">Tijd</string>
     <string name="routine_add_time">Tijd toevoegen</string>
     <string name="routine_remove_time">Tijd weghalen</string>
+    <string name="routine_add_moment">Moment toevoegen</string>
+    <string name="routine_remove_moment">Moment weghalen</string>
     <string name="routine_no_times">Zonder tijd: één keer op de dag.</string>
     <string name="routine_always">Altijd inplannen</string>
     <string name="routine_always_hint">Staat elke keer op zijn tijd in je kalender.</string>

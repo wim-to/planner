@@ -204,6 +204,10 @@ class RoutinesTest {
         val list = WatchData.routines(rows, "vandaag") { d, t -> "$d van $t" }
         assertEquals(listOf("Pillen" to "✓ 08:00  20:00", "Water" to "3 van 8"), list.map { it.name to it.detail })
         assertEquals(listOf(false, true), list.map { it.count })
+        // The icon takes the category's colour (Wim, 2026-12-14); none without one.
+        val med = Routines.widgetRows(Routines.overview(listOf(pills.copy(category = "Medicatie"), water), logs, at(14, 9)))
+        val tinted = WatchData.routines(med, "vandaag", mapOf("Medicatie" to RoutineCat(color = "#e67c73"))) { d, t -> "$d van $t" }
+        assertEquals(listOf("#e67c73", null), tinted.map { it.color })
     }
 
     @Test fun `settings - the routines databases are read and written, a missing one stays missing`() {
@@ -468,6 +472,76 @@ class RoutinesTest {
         assertEquals(true, Routines.rowLate(row))
         assertEquals(false, Routines.rowLate(row.copy(states = listOf(MomentState("08:00", "skipped"), MomentState("20:00", "open")))))
         assertEquals(false, Routines.rowLate(row.copy(finished = true)))
+    }
+
+    @Test fun `the user's order of routines and categories, the rest by name, no category last`() {
+        val a = Routines.normalize(Routine(id = "aa-1", name = "Alfa", times = listOf("08:00"), category = "Huis"))
+        val b = Routines.normalize(Routine(id = "bb-2", name = "Beta", times = listOf("08:00"), category = "Medicatie"))
+        val c = Routines.normalize(Routine(id = "cc-3", name = "Gamma", times = listOf("08:00")))
+        val d = Routines.normalize(Routine(id = "dd-4", name = "Delta", repeat = "count", count = 2, period = "week", category = "Medicatie"))
+        val order = RoutineOrder(listOf("cc3", "bb-2", "gone"), listOf("Medicatie", "weg"))
+        assertEquals(listOf("Gamma", "Beta", "Alfa", "Delta"), Routines.sorted(listOf(a, b, c, d), order).map { it.name })
+        assertEquals(listOf("Alfa", "Beta", "Delta", "Gamma"), Routines.sorted(listOf(d, c, b, a), RoutineOrder()).map { it.name })
+        assertEquals(listOf("Medicatie", "Huis", ""), listOf("", "Huis", "Medicatie").sortedWith(Routines.categoryRank(order)))
+        assertEquals(listOf("Medicatie", "Huis"), Routines.categories(listOf(a, b, c), order))
+        val now = at(14, 7)
+        assertEquals(listOf("Gamma", "Beta", "Alfa"), Routines.overview(listOf(a, b, c, d), emptyList(), now, 1, order).today.map { it.routine.name })
+        assertEquals(listOf("Medicatie", "Huis", ""), Routines.categorySections(Routines.overview(listOf(a, b, c, d), emptyList(), now, 1, order), order).map { it.category })
+        assertEquals(
+            listOf("Medicatie: Beta, Delta", "Huis: Alfa", ": Gamma"),
+            Routines.planSections(listOf(a, b, c, d), emptyList(), true, now, 1, order).map { "${it.category}: ${it.routines.joinToString(", ") { r -> r.name }}" },
+        )
+        assertEquals(listOf(listOf("Gamma", "Beta", "Alfa", "Delta")), Routines.orderGroups(listOf(a, b, c, d), order, false).map { g -> g.routines.map { it.name } })
+        val groups = Routines.orderGroups(listOf(a, b, c, d), order, true)
+        assertEquals(listOf("Medicatie", "Huis", ""), groups.map { it.category })
+        val moved = Routines.moveInGroups(groups, 0, 1, 0)
+        assertEquals(listOf("Delta", "Beta", "Alfa", "Gamma"), moved.map { it.name })
+        assertEquals(listOf("dd4", "bb2", "aa1", "cc3"), Routines.orderIds(moved))
+        assertEquals(listOf("Beta", "Delta", "Alfa", "Gamma"), Routines.moveInGroups(groups, 0, 5, 0).map { it.name })
+    }
+
+    @Test fun `the routine and category order are kept in the synced settings and only written once set`() {
+        val doc = JsonObject(mapOf(
+            "routineOrder" to JsonArray(listOf(JsonPrimitive("a"), JsonPrimitive(1), JsonPrimitive("b"))),
+            "routineCatOrder" to JsonArray(listOf(JsonPrimitive("Huis"), JsonPrimitive(""), JsonPrimitive("Medicatie"))),
+        ))
+        val s = SettingsCodec.decode(doc)
+        assertEquals(listOf("a", "b"), s.routineOrder)
+        assertEquals(listOf("Huis", "Medicatie"), s.routineCatOrder)
+        assertEquals(RoutineOrder(listOf("a", "b"), listOf("Huis", "Medicatie")), RoutineOrder.of(SettingsCodec.decode(SettingsCodec.encode(s))))
+        assertFalse("routineOrder" in SettingsCodec.encode(PlannerSettings()))
+        assertFalse("routineCatOrder" in SettingsCodec.encode(PlannerSettings()))
+    }
+
+    @Test fun `the Planning card holds several moments - removed or cleared ones leave, changed ones move, added ones are planned`() {
+        val d = { n: Int -> LocalDate.of(2026, 12, n) }
+        val m1 = CalMoment("rt:a", "2026-12-16", pills, "11:00", "planned", null)
+        val m2 = CalMoment("rt:b", "2026-12-18", pills, null, "planned", null)
+        val m3 = CalMoment("rt:c", "2026-12-19", pills, "09:00", "planned", null)
+        val start = listOf(
+            RoutinePlanRow("a", m1, PlanFields(d(16), 660, 750), false),
+            RoutinePlanRow("b", m2, PlanFields(d(18), null, null), false),
+            RoutinePlanRow("c", m3, PlanFields(d(19), 540, null), false),
+        )
+        // Nothing touched: nothing to do (free on a whole-day moment doesn't count).
+        assertEquals(emptyList<RoutinePlanChange>(), Routines.planChanges(start, start.mapIndexed { i, r -> if (i == 1) r.copy(free = true) else r }))
+        val ops = Routines.planChanges(start, listOf(
+            RoutinePlanRow("a", m1, PlanFields(d(17), 660, 750), false),
+            RoutinePlanRow("c", m3, PlanFields(null, null, null), false),
+            RoutinePlanRow("n1", null, PlanFields(d(20), 1080, 1140), true),
+            RoutinePlanRow("n2", null, PlanFields(null, null, null), false),
+        ))
+        assertEquals(
+            listOf(
+                RoutinePlanChange("move", m1, PlanFields(d(17), 660, 750), false),
+                RoutinePlanChange("unplan", m2),
+                RoutinePlanChange("unplan", m3),
+                RoutinePlanChange("plan", null, PlanFields(d(20), 1080, 1140), true),
+            ),
+            ops,
+        )
+        // Only busy/free changed on a timed moment: it moves to the same time with the new choice.
+        assertEquals(listOf(RoutinePlanChange("move", m1, start[0].plan, true)), Routines.planChanges(listOf(start[0]), listOf(start[0].copy(free = true))))
     }
 
     @Test fun `a load keeps the tick-offs that wait in the offline queue`() {
