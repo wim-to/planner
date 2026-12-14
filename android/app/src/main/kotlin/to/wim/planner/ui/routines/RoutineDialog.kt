@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.outlined.SkipNext
 import androidx.compose.material.icons.outlined.EventBusy
 import androidx.compose.material.icons.outlined.EventAvailable
@@ -342,6 +343,7 @@ private fun RoutineFields(r: Routine, used: List<String>, onChange: (Routine) ->
             }
         }
     }
+    HealthFields(r, onChange)
     SectionTitle(stringResource(R.string.routine_remind_title))
     TileGroup {
         SwitchRow(stringResource(R.string.routine_remind), r.remind, { onChange(r.copy(remind = it)) })
@@ -451,7 +453,10 @@ private fun RoutineStats(vm: PlannerViewModel, settings: PlannerSettings, r: Rou
             history.forEach { l ->
                 Tile {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(Format.date(LocalDate.parse(l.day)) + (l.time?.let { " · $it" } ?: ""), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                        Column(Modifier.weight(1f)) {
+                            Text(Format.date(LocalDate.parse(l.day)) + (l.time?.let { " · $it" } ?: ""), style = MaterialTheme.typography.bodyLarge)
+                            if (l.state == "done") LogSource(l)
+                        }
                         Text(
                             if (r.isCount) stringResource(R.string.routine_times_done, l.count) else stringResource(stateName(l.state)),
                             style = MaterialTheme.typography.bodyMedium,
@@ -479,4 +484,18 @@ private fun dayStateName(s: String): Int = when (s) {
 internal fun usedIcons(vm: PlannerViewModel, settings: PlannerSettings): List<String> {
     val state by vm.routines.collectAsState()
     return remember(state.list, settings.cal) { IconSearch.used(state.list.map { it.icon }, settings.cal.values.map { it.icon }) }
+}
+
+/** Who ticked a log page off: Health Connect (with what it logged) or the person. */
+@Composable
+private fun LogSource(l: to.wim.planner.data.model.RoutineLog) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (l.hc.isNotEmpty()) {
+            Icon(Icons.Rounded.Favorite, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
+            val source = stringResource(R.string.hc_source)
+            Text(if (l.label.isBlank()) source else "$source · ${l.label}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        } else {
+            Text(stringResource(R.string.hc_self), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
 }

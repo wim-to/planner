@@ -16,7 +16,7 @@ a{color:#2b5bb5}
 <body>
 <main>
 <h1>Privacy policy</h1>
-<p><em>Last updated: 8 December 2026</em></p>
+<p><em>Last updated: 14 December 2026</em></p>
 <p>Planner (web, Windows and Android) plans your Notion and ClickUp tasks in your Google Calendar and tracks your time in Notion. The apps have no analytics, advertising or crash reporting. Timer notifications on Android go through Google's Firebase Cloud Messaging (see below). The website counts visits with Cloudflare Web Analytics (see below).</p>
 
 <h2>What Planner reads and changes</h2>
@@ -52,6 +52,8 @@ a{color:#2b5bb5}
 <p>A copy of what Planner last loaded, so it opens quickly and works offline, and the changes you made without a connection until they are sent to Google, Notion or ClickUp. They stay on that device.</p>
 <p>Calendar files and links you open with Planner (an .ics file, a Google Calendar or Outlook “add to calendar” link, or one dropped on or pasted into the app) are read on your device only to fill in the new appointment; Planner keeps nothing of them. Only the appointments you then save go to Google Calendar. A webcal:// link opens Google Calendar’s own subscribe page in your browser; Planner itself does not fetch the feed.</p>
 <p>On Android you can turn on <em>Calendars on this phone</em>. Planner then asks to read the calendars stored on the phone (a local calendar or another account's) and shows them next to your Google calendars. It only reads them, never changes them, and sends nothing from them anywhere.</p>
+<h2 id="health-connect">Health Connect (Android)</h2>
+<p>Only when you link a routine to Health Connect, Planner asks to read, on the phone only, the kind that routine needs: workouts (type, start and end), steps, water, mindfulness sessions or sleep (start and end) that apps such as your watch or a fitness app saved there, for yesterday and today. With your permission it also reads in the background, so routines tick off without opening Planner. It never writes to Health Connect. When something counts, Planner ticks the routine off in your own Notion log, with what counted (for example "Hardlopen, 32 min") and Health Connect's ids of those records, so they count once; the phone also keeps which records counted for 7 days. Nothing else from Health Connect leaves the phone, and it is never sent to Planner's server, Google or anyone else. You can take the permissions back under Settings › Routines › Health Connect (Disconnect) or in Health Connect itself.</p>
 
 <h2>Contact</h2>
 <p>Questions about this policy: open an issue on the app's GitHub page or contact the developer through the address on the store listing.</p>

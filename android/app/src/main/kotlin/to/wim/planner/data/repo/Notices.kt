@@ -137,6 +137,12 @@ sealed interface Notice {
     /** A routine's moment was ticked off ([skipped]: skipped); [undo] puts it back. */
     data class RoutineTicked(val name: String, val skipped: Boolean, val undo: (suspend () -> Unit)? = null) : Notice
 
+    /** Health Connect ticked [name] off for [label] ([count]: a "X keer per …" routine, +1); [undo] takes it back. */
+    data class RoutineAutoTicked(val name: String, val label: String, val count: Boolean, val undo: (suspend () -> Unit)? = null) : Notice
+
+    /** Planner gave back every Health Connect permission. */
+    data object HealthDisconnected : Notice
+
     /** A routine was planned in the calendar ([unplanned]: taken out of it), with Ongedaan maken. */
     data class RoutinePlanned(val name: String, val unplanned: Boolean = false, val undo: (suspend () -> Unit)? = null) : Notice
 

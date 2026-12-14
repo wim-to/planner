@@ -48,6 +48,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -262,7 +263,8 @@ private fun MomentLabel(m: MomentState) {
     }
     Row(Modifier.semantics { contentDescription = "$time, $what" }, verticalAlignment = Alignment.CenterVertically) {
         when (m.state) {
-            "done" -> Icon(Icons.Rounded.Check, null, Modifier.size(14.dp), tint = color)
+            // Ticked off by Health Connect: a heart instead of the check.
+            "done" -> Icon(if (m.log?.hc.isNullOrEmpty()) Icons.Rounded.Check else Icons.Rounded.Favorite, null, Modifier.size(14.dp), tint = color)
             "skipped" -> Icon(Icons.Rounded.Close, null, Modifier.size(14.dp), tint = color)
         }
         Text(
@@ -289,6 +291,9 @@ private fun CountRow(item: CountRoutine, onOpen: (Routine) -> Unit, vm: PlannerV
     val r = item.routine
     val p = item.progress
     val full = p.done >= p.target
+    val state by vm.routines.collectAsState()
+    // What Health Connect counted last in this period ("♥ Hardlopen, 32 min").
+    val auto = state.logs.firstOrNull { it.routine == r.key && it.hc.isNotEmpty() && it.label.isNotBlank() && it.day >= p.from && it.day <= p.to }
     RoutineRow(r, full, onOpen, under = {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             LinearProgressIndicator(
@@ -296,6 +301,12 @@ private fun CountRow(item: CountRoutine, onOpen: (Routine) -> Unit, vm: PlannerV
                 modifier = Modifier.weight(1f),
             )
             Text(stringResource(R.string.routine_progress, p.done, p.target), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (auto != null) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Icon(Icons.Rounded.Favorite, stringResource(R.string.hc_from_hc), Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
+                Text(auto.label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
     }) {
         if (full) Icon(Icons.Rounded.CheckCircle, null, Modifier.padding(start = 4.dp), tint = MaterialTheme.colorScheme.primary)

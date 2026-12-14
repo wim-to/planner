@@ -701,7 +701,8 @@ running entries as stopped (Toggl stops them itself).
   multi-select Ma…Zo, `Om de` number, `Vanaf` date, `Aantal` number, `Periode` select Dag / Week /
   Maand, `Altijd inplannen`, `Herinneren`, `Blijven herinneren`, `Gepauzeerd` checkboxes) and the
   log (`Naam` title, `Routine` relation, `Moment` date with time when the moment has one, `Status`
-  select Gedaan / Ingepland / Overgeslagen, `Aantal` number). The names are fixed, whatever the
+  select Gedaan / Ingepland / Overgeslagen, `Aantal` number). Both may also have the optional
+  rich-text column `Health Connect` (see "Automatisch afvinken" below); it is never required. The names are fixed, whatever the
   app's language; a chosen database that lacks one is refused with the missing names.
   "Databases aanmaken in Notion" makes both under a page the connection can see.
   One log page per moment done, skipped or planned; a "X keer per …" routine keeps one log page per
@@ -753,6 +754,35 @@ running entries as stopped (Toggl stops them itself).
   the website show it as their usual notification ("Routine om 08:00"; no buttons, as for the
   other kinds there). A "X keer per …" routine (Wim, 2026-12-14) reminds once, only when it is behind: on the last day of its period (every day for "per dag", the week's last day by the first-day-of-week setting, the month's last day) at "Herinneren om" (default 20:00, kept as its only time in Tijden), saying "Nog 3 te gaan", with +1 and Later on the phone. Rules: `routineReminders` in
   `lib/routines.js`, `Routines.reminders` in Android, tested alike.
+  **Automatisch afvinken** (Wim, 2026-12-14; mockups `routines/24-health-connect-telefoon.png`,
+  `25-health-connect-pc.png`): a routine can be linked to Android Health Connect in its form
+  (switch **Via Health Connect**, **Wat telt**: Trainingen / Stappen / Water / Mindfulness /
+  Slaap). Trainingen: training types as chips (none: every training counts; **+ Soort** opens a
+  searchable, grouped list of 61 types) and **Minstens** (elke duur, 10 to 90 minutes, default 20);
+  Mindfulness and Slaap: **Minstens**; Water: **Elke** "250 ml telt als 1"; Stappen: **Gedaan
+  vanaf** "10.000 stappen op een dag". The link is stored as text in the routine's optional
+  Notion column `Health Connect` (rich text, "exercise types=running,biking min=20", "steps
+  goal=10000", "water ml=250", "mindfulness min=10", "sleep min=420"; added to the database the
+  first time a routine is linked), so the PC and the website set it too; only the Android app reads
+  Health Connect. It reads when Planner opens or comes back to the front, after routines load, after
+  a linked routine is saved, and with the background refresh (about every 15 minutes, only with
+  Health Connect's permission to read in the background). It looks at yesterday and today, but never
+  before the phone first saw the link. Each training or session long enough counts once per routine
+  on the day it started (sleep on the day you woke up), steps once per day when the goal is reached,
+  water once per full amount: a "X keer per …" routine gets +1 per unit on that day's log page, a
+  fixed-moment routine gets the day's first open moment Gedaan (nothing when every moment is done or
+  skipped). The log page keeps the Health Connect record ids in its optional `Health Connect`
+  column (newest within Notion's limit) and is named after what counted ("Hardlopen, 32 min",
+  "10.412 stappen"). What counted is remembered on the phone for 7 days and by the ids on the log
+  page, so a tick undone in Planner or a session deleted in Health Connect never counts again. Each
+  automatic tick shows a toast "Sporten +1: Hardlopen, 32 min" with Ongedaan maken; a heart marks
+  automatic ticks on the Routines tab and in a routine's history (**Health Connect · …** or
+  **Zelf**, on every platform). Permissions are asked only for the kind a routine is linked to,
+  when it is linked. Instellingen › Routines › **Health Connect** (phone only): connected or not,
+  **Wat Planner mag lezen** per kind and **Op de achtergrond**, **Rechten in Health Connect** and
+  **Verbinding verbreken** (gives every permission back). Without Health Connect the switch is
+  off with "Health Connect staat niet op deze telefoon". Rules: `lib/health.js`, Android
+  `HealthLinks.kt`, tested alike; reading `health/HealthConnect.kt`, ticking `health/HealthSync.kt`.
 - **Plan by dragging** a task onto the calendar (creates the planning), into a slot (adds to it),
   onto any other timed event (links it to that event through the `planning` document, as a meeting;
   Wim, 2026-12-02: not only meetings and slots), onto the all-day row (planned

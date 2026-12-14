@@ -3,7 +3,7 @@
 // in lib/routines.js; here are only the reads and writes, each shown at once and undone on failure.
 import { accountConnected } from '../lib/settings.js';
 import { addDays, ymd } from '../lib/dates.js';
-import { LOG_DAYS, LOG_PROPS, countProgress, dayEntry, logDbProps, logFromPage, logProps, logQuery, momentStates, nextMoment, normalizeRoutine, routineFromPage, routineProps, routinesDbProps, zoneOffset } from '../lib/routines.js';
+import { LOG_DAYS, LOG_PROPS, PROPS, hasHcColumn, countProgress, dayEntry, logDbProps, logFromPage, logProps, logQuery, momentStates, nextMoment, normalizeRoutine, routineFromPage, routineProps, routinesDbProps, zoneOffset } from '../lib/routines.js';
 
 const EMPTY = { list: [], logs: [], loading: false, error: null, loaded: false };
 const tempId = () => `tmp-${Math.random().toString(36).slice(2)}`;
@@ -21,6 +21,13 @@ export function routinesSlice(set, get, { N, toast, t, errText }) {
     get().scheduleNotifications?.();
   };
   const setList = (fn) => set((s) => ({ routines: { ...s.routines, list: fn(s.routines.list) } }));
+  // Whether each database has the optional column "Health Connect" (seen on its pages, or added).
+  let hcColumn = { db: false, log: false };
+  const ensureHcColumn = async (n, c) => {
+    if (hcColumn.db) return;
+    await n.addProps(c.db, { [PROPS.hc]: { rich_text: {} } });
+    hcColumn = { ...hcColumn, db: true };
+  };
   const swapLog = (id, next) => setLogs((logs) => (next ? logs.map((l) => (l.id === id ? next : l)) : logs.filter((l) => l.id !== id)));
 
   /** Writes one log change: [before] the entry as it was (null: a new one), [after] as it becomes (null: gone). */
@@ -69,6 +76,7 @@ export function routinesSlice(set, get, { N, toast, t, errText }) {
       try {
         const n = N(c.acct);
         const [pages, logPages] = await Promise.all([n.queryAll(c.db, {}), n.queryAll(c.log, logQuery(ymd(addDays(new Date(), -LOG_DAYS))))]);
+        hcColumn = { db: pages.some(hasHcColumn), log: logPages.some(hasHcColumn) };
         const list = pages.filter((p) => !p.archived).map(routineFromPage).filter((r) => r.name);
         const logs = logPages.filter((p) => !p.archived).map(logFromPage).filter(Boolean);
         set({ routines: { list, logs, loading: false, error: null, loaded: true } });
@@ -84,18 +92,19 @@ export function routinesSlice(set, get, { N, toast, t, errText }) {
       const r = normalizeRoutine(input);
       const n = N(c.acct);
       try {
+        if (r.hc) await ensureHcColumn(n, c);
         if (r.id) {
           const before = get().routines.list.find((x) => x.id === r.id);
           setList((list) => list.map((x) => (x.id === r.id ? r : x)));
           try {
-            await n.update(r.id, routineProps(r));
+            await n.update(r.id, routineProps(r, hcColumn.db));
           } catch (e) {
             if (before) setList((list) => list.map((x) => (x.id === r.id ? before : x)));
             throw e;
           }
           return r;
         }
-        const page = await n.create(c.db, routineProps(r));
+        const page = await n.create(c.db, routineProps(r, hcColumn.db));
         const saved = { ...r, id: page.id, url: page.url || '' };
         setList((list) => [...list, saved]);
         return saved;

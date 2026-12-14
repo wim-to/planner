@@ -106,6 +106,11 @@ class NotionClient(
         return DatabaseHit(o.s("id") ?: error("no database id"), title)
     }
 
+    /** Adds [properties] (name → definition) to database [databaseId]; columns already there stay as they are. */
+    suspend fun addProps(databaseId: String, properties: JsonObject) {
+        caller.obj("PATCH", "$base/databases/${dashless(databaseId)}", jsonOf("properties" to properties))
+    }
+
     /** The schema, its properties in the order of the database's first view (as in Notion) when Notion gives it. */
     suspend fun schema(databaseId: String): NotionSchema {
         val sc = parseSchema(caller.obj("GET", "$base/databases/${dashless(databaseId)}"))

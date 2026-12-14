@@ -6,6 +6,7 @@
 
 import { isIcon } from './icons.js';
 import { ymd } from './dates.js';
+import { formatIds, formatLink, normalizeLink, parseIds, parseLink } from './health.js';
 
 /** The property names of the routines database (fixed, whatever the app's language). */
 export const PROPS = {
@@ -22,9 +23,13 @@ export const PROPS = {
   remind: 'Herinneren',
   keep: 'Blijven herinneren',
   paused: 'Gepauzeerd',
+  /** Optional: the Health Connect link (lib/health.js). Added to the database when a routine first gets one. */
+  hc: 'Health Connect',
 };
 /** The property names of the log database. */
-export const LOG_PROPS = { name: 'Naam', routine: 'Routine', moment: 'Moment', status: 'Status', count: 'Aantal' };
+export const LOG_PROPS = { name: 'Naam', routine: 'Routine', moment: 'Moment', status: 'Status', count: 'Aantal', hc: 'Health Connect' };
+/** The properties a database may lack: added when first needed, never asked for when picking one. */
+const OPTIONAL = [PROPS.hc];
 
 export const REPEATS = ['daily', 'days', 'every', 'count'];
 export const PERIODS = ['day', 'week', 'month'];
@@ -86,6 +91,7 @@ export function normalizeRoutine(r = {}) {
     remind: r.remind !== false,
     keep: !!r.keep,
     paused: !!r.paused,
+    hc: normalizeLink(r.hc),
   };
 }
 
@@ -110,15 +116,23 @@ export function routineFromPage(page) {
     remind: p[PROPS.remind] ? !!p[PROPS.remind].checkbox : true,
     keep: !!p[PROPS.keep]?.checkbox,
     paused: !!p[PROPS.paused]?.checkbox,
+    hc: parseLink(text(PROPS.hc)),
   });
 }
 
+/** Whether a Notion page's database has the column "Health Connect" (every page lists all columns). */
+export const hasHcColumn = (page) => !!page?.properties && PROPS.hc in page.properties;
+
 const rt = (s) => ({ rich_text: s ? [{ type: 'text', text: { content: s } }] : [] });
 
-/** A routine's Notion properties (for a new page or an update). */
-export function routineProps(routine) {
+/**
+ * A routine's Notion properties (for a new page or an update). [hcColumn]: the database has the
+ * column "Health Connect" (without it the link is left out, so a database without one still works).
+ */
+export function routineProps(routine, hcColumn = false) {
   const r = normalizeRoutine(routine);
   return {
+    ...(hcColumn ? { [PROPS.hc]: rt(formatLink(r.hc)) } : {}),
     [PROPS.name]: { title: [{ type: 'text', text: { content: r.name } }] },
     [PROPS.icon]: rt(r.icon),
     [PROPS.times]: rt(r.repeat === 'count' ? r.times.slice(0, 1).join('') : r.times.join(', ')),
@@ -153,6 +167,7 @@ export function routinesDbProps() {
     [PROPS.remind]: { checkbox: {} },
     [PROPS.keep]: { checkbox: {} },
     [PROPS.paused]: { checkbox: {} },
+    [PROPS.hc]: { rich_text: {} },
   };
 }
 
@@ -164,6 +179,7 @@ export function logDbProps(routinesDbId) {
     [LOG_PROPS.moment]: { date: {} },
     [LOG_PROPS.status]: { select: options(STATE_NAMES) },
     [LOG_PROPS.count]: { number: {} },
+    [LOG_PROPS.hc]: { rich_text: {} },
   };
 }
 
@@ -175,6 +191,7 @@ export function missingProps(kind, schema) {
   const want = kind === 'log' ? logDbProps('x') : routinesDbProps();
   const have = new Map((schema?.props || []).map((p) => [p.name, p.type]));
   return Object.entries(want)
+    .filter(([name]) => !OPTIONAL.includes(name))
     .filter(([name, conf]) => {
       const type = Object.keys(conf)[0];
       return type === 'title' ? !(schema?.props || []).some((p) => p.type === 'title') : have.get(name) !== type;
@@ -189,7 +206,7 @@ export function logFromPage(page) {
   const start = p[LOG_PROPS.moment]?.date?.start || '';
   if (!routine || !/^\d{4}-\d{2}-\d{2}/.test(start)) return null;
   const time = /T(\d{2}:\d{2})/.exec(start);
-  return {
+  const log = {
     id: page.id,
     routine: routine.replace(/-/g, ''),
     day: start.slice(0, 10),
@@ -197,6 +214,9 @@ export function logFromPage(page) {
     state: keyOf(STATE_NAMES, p[LOG_PROPS.status]?.select?.name, 'done'),
     count: clampInt(p[LOG_PROPS.count]?.number ?? 1, 0, 999, 1),
   };
+  // A tick from Health Connect: its ids and what counted (the page's name).
+  const hc = parseIds(plain(p[LOG_PROPS.hc]?.rich_text));
+  return hc.length ? { ...log, hc, label: plain(p[LOG_PROPS.name]?.title) } : log;
 }
 
 /**
@@ -205,8 +225,11 @@ export function logFromPage(page) {
  */
 export function logProps(routine, entry, offset = '+00:00') {
   const start = entry.time ? `${entry.day}T${entry.time}:00${offset}` : entry.day;
+  const hc = entry.hc || [];
   return {
-    [LOG_PROPS.name]: { title: [{ type: 'text', text: { content: routine.name || '' } }] },
+    // A tick from Health Connect is named after what counted ("Hardlopen, 32 min").
+    [LOG_PROPS.name]: { title: [{ type: 'text', text: { content: (hc.length && entry.label) || routine.name || '' } }] },
+    ...(hc.length ? { [LOG_PROPS.hc]: rt(formatIds(hc)) } : {}),
     [LOG_PROPS.routine]: { relation: [{ id: routine.id }] },
     [LOG_PROPS.moment]: { date: { start } },
     [LOG_PROPS.status]: { select: { name: STATE_NAMES[entry.state] || STATE_NAMES.done } },

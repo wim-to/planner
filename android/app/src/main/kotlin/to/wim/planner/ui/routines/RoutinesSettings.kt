@@ -37,7 +37,7 @@ import to.wim.planner.viewmodel.PlannerViewModel
  * Notion databases, chosen or made here. Without Notion it asks to connect Notion first.
  */
 @Composable
-fun RoutinesSettingsPage(vm: PlannerViewModel, settings: PlannerSettings, onSignIn: (Service) -> Unit) {
+fun RoutinesSettingsPage(vm: PlannerViewModel, settings: PlannerSettings, onSignIn: (Service) -> Unit, onOpenHealth: () -> Unit = {}) {
     if (!vm.routinesNotionConnected()) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 16.dp)) {
             Text(stringResource(R.string.routine_need_notion), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -70,6 +70,8 @@ fun RoutinesSettingsPage(vm: PlannerViewModel, settings: PlannerSettings, onSign
             onClick = { picker = "log" },
         )
     }
+    Spacer(Modifier.padding(top = 16.dp))
+    TileGroup { HealthSettingsRow(onOpenHealth) }
     Spacer(Modifier.padding(top = 16.dp))
     TileGroup {
         SettingRow(title = stringResource(R.string.routine_create), icon = Icons.Rounded.Add, enabled = !busy, onClick = { picker = "page" })
