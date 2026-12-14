@@ -1138,6 +1138,7 @@
     <string name="stats_today">Heute</string>
     <string name="stats_finished">abgeschlossen</string>
     <string name="stats_done">erledigt</string>
+    <string name="stats_hours">Stunden</string>
     <string name="stats_invoiced">%1$s abgerechnet · %2$s noch nicht</string>
     <string name="stats_on_time">%1$d pünktlich</string>
     <string name="stats_late">%1$d nach der Deadline</string>

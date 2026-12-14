@@ -140,3 +140,13 @@ test('Routines: share of past moments done this week, last week up to today, per
   assert.equal(s.prev, 44);
   assert.deepEqual(s.parts, [{ key: 'Medicatie', value: 80, total: 5 }, { key: '', value: 100, total: 1 }]);
 });
+
+test('more than four routine categories: three rings and Overig with the rest together', () => {
+  const r = (id, category) => normalizeRoutine({ id, name: id, times: ['08:00'], category });
+  const routines = [r('a', 'A'), r('a2', 'A'), r('b', 'B'), r('c', 'C'), r('d', 'D'), r('e', 'E')];
+  const logs = [{ routine: 'd', day: '2026-12-14', time: '08:00', state: 'done', count: 1 }];
+  const s = routineStats(routines, logs, statsWindow({ kind: 'week' }, NOW, 1), NOW, 1);
+  assert.deepEqual(s.parts.map((p) => p.key), ['A', 'B', 'C', 'other']);
+  // D and E: 3 days each, one done of six.
+  assert.deepEqual(s.parts[3], { key: 'other', value: 17, total: 6, keys: ['D', 'E'] });
+});

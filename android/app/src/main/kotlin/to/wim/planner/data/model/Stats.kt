@@ -87,6 +87,15 @@ object Stats {
         return StatsWindow(from, to, prevFrom, prevTo)
     }
 
+    /** Hours as the summary shows them (mockups 7 and 8): 14:30, 0:45. */
+    fun hm(minutes: Long): String {
+        val m = minutes.coerceAtLeast(0)
+        return "${m / 60}:${(m % 60).toString().padStart(2, '0')}"
+    }
+
+    /** The summary's big number of hours: 35 for whole hours, else 34:30. */
+    fun hoursBig(minutes: Long): String = if (minutes >= 0 && minutes % 60 == 0L) (minutes / 60).toString() else hm(minutes)
+
     /** Where the done-task queries start: the stretch before, else the period. */
     fun since(w: StatsWindow): LocalDateTime = w.prevFrom ?: w.from
 
@@ -234,9 +243,17 @@ object Stats {
         }
         val parts = active.groupBy { it.category }.map { (cat, list) ->
             val (d, t) = sum(w.from.toLocalDate(), w.to.toLocalDate(), list)
-            StatsPart(cat, (pct(d, t) ?: 0).toLong(), t)
-        }.filter { it.total > 0 }.sortedWith(compareByDescending<StatsPart> { it.total }.thenBy { it.key })
-        return RoutineStats(pct(cur.first, cur.second), before?.let { pct(it.first, it.second) }, parts.take(4))
+            Triple(cat, d, t)
+        }.filter { it.third > 0 }.sortedWith(compareByDescending<Triple<String, Int, Int>> { it.third }.thenBy { it.first })
+        // At most four rings: more categories fold the smallest into Overig (mockup 7).
+        val rest = if (parts.size > 4) parts.drop(3) else emptyList()
+        val shown = (if (rest.isEmpty()) parts else parts.take(3)).map { (k, d, t) -> StatsPart(k, (pct(d, t) ?: 0).toLong(), t) }
+        val other = if (rest.isEmpty()) emptyList() else {
+            val d = rest.sumOf { it.second }
+            val t = rest.sumOf { it.third }
+            listOf(StatsPart(OTHER, (pct(d, t) ?: 0).toLong(), t, rest.map { it.first }))
+        }
+        return RoutineStats(pct(cur.first, cur.second), before?.let { pct(it.first, it.second) }, shown + other)
     }
 
     /**

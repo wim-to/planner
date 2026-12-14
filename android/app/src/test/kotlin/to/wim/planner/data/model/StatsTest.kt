@@ -158,4 +158,23 @@ class StatsTest {
         assertEquals(44, s.prev)
         assertEquals(listOf(StatsPart("Medicatie", 80, 5), StatsPart("", 100, 1)), s.parts)
     }
+
+    @Test
+    fun moreThanFourCategoriesFoldIntoOther() {
+        fun r(id: String, cat: String) = Routines.normalize(Routine(id = id, name = id, times = listOf("08:00"), category = cat))
+        val routines = listOf(r("a", "A"), r("a2", "A"), r("b", "B"), r("c", "C"), r("d", "D"), r("e", "E"))
+        val logs = listOf(RoutineLog("x", "d", "2026-12-14", "08:00"))
+        val s = Stats.routines(routines, logs, week, now, 1)
+        assertEquals(listOf("A", "B", "C", Stats.OTHER), s.parts.map { it.key })
+        // D and E: 3 days each, one done of six.
+        assertEquals(StatsPart(Stats.OTHER, 17, 6, listOf("D", "E")), s.parts[3])
+    }
+
+    @Test
+    fun hoursAsInTheMockups() {
+        assertEquals("14:30", Stats.hm(870))
+        assertEquals("0:45", Stats.hm(45))
+        assertEquals("35", Stats.hoursBig(2100))
+        assertEquals("1:42", Stats.hoursBig(102))
+    }
 }

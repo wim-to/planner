@@ -1140,6 +1140,7 @@
     <string name="stats_today">Today</string>
     <string name="stats_finished">finished</string>
     <string name="stats_done">done</string>
+    <string name="stats_hours">hours</string>
     <string name="stats_invoiced">%1$s invoiced · %2$s not yet</string>
     <string name="stats_on_time">%1$d on time</string>
     <string name="stats_late">%1$d after the deadline</string>

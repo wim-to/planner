@@ -3,13 +3,22 @@
 // before, and a breakdown per category or project. A tap on a part filters the tab to it; a second
 // tap shows everything again. Off with Weergave › Overzicht bovenaan.
 import { useEffect, useMemo } from 'react';
-import { ArrowDown12Regular, ArrowUp12Regular, Clock16Regular, ReceiptMoney16Regular } from '@fluentui/react-icons';
+import { ArrowDown12Regular, ArrowUp12Regular, Clock16Regular, Filter12Regular, ReceiptMoney16Regular } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
-import { useDuration, useT } from './ui.jsx';
+import { useT } from './ui.jsx';
 import { invoicingUsed } from '../lib/timeTracking.js';
 import { doneSince, routineStats, statsWindow, taskPeriod, taskStats, timeStats } from '../lib/stats.js';
 
 const GREY = '#8e8e93';
+
+/** Hours as the summary shows them (the mockups): 14:30, 0:45. */
+const hm = (minutes) => {
+  const m = Math.max(0, Math.round(minutes));
+  return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
+};
+
+/** The headline hours: 35 for whole hours, else 34:30. */
+const hoursBig = (minutes) => (Math.round(minutes) % 60 ? hm(minutes) : String(Math.round(minutes) / 60));
 
 function Compare({ value, prev, kind, fmt }) {
   const t = useT();
@@ -57,14 +66,14 @@ function Parts({ parts, fmt, nameOf, colorOf, onPick, picked }) {
 }
 
 function Ring({ value, color, label, onPick, on }) {
-  const r = 18;
+  const r = 30;
   const c = 2 * Math.PI * r;
   return (
-    <button type="button" className={`stats-ring${on ? ' on' : ''}`} onClick={onPick} aria-pressed={on} aria-label={`${label}: ${value}%`}>
-      <svg width="46" height="46" viewBox="0 0 46 46" aria-hidden="true">
-        <circle cx="23" cy="23" r={r} fill="none" stroke="var(--surface-3)" strokeWidth="5" />
-        <circle cx="23" cy="23" r={r} fill="none" stroke={color} strokeWidth="5" strokeLinecap="round" strokeDasharray={`${(c * value) / 100} ${c}`} transform="rotate(-90 23 23)" />
-        <text x="23" y="24" textAnchor="middle" dominantBaseline="middle" fontSize="11" fontWeight="600" fill="currentColor">
+    <button type="button" className={`stats-ring${on ? ' on' : ''}`} onClick={onPick || undefined} disabled={!onPick} aria-pressed={onPick ? on : undefined} aria-label={`${label}: ${value}%`}>
+      <svg width="72" height="72" viewBox="0 0 72 72" aria-hidden="true">
+        <circle cx="36" cy="36" r={r} fill="none" stroke="var(--surface-3)" strokeWidth="6" />
+        <circle cx="36" cy="36" r={r} fill="none" stroke={color} strokeWidth="6" strokeLinecap="round" strokeDasharray={`${(c * value) / 100} ${c}`} transform="rotate(-90 36 36)" />
+        <text x="36" y="37" textAnchor="middle" dominantBaseline="middle" fontSize="15" fontWeight="600" fill="currentColor">
           {value}%
         </text>
       </svg>
@@ -73,17 +82,21 @@ function Ring({ value, color, label, onPick, on }) {
   );
 }
 
-function Strip({ label, period, value, unit, children, compare, side }) {
+function Strip({ label, period, value, small, unit, children, compare, side }) {
   return (
     <section className="stats-strip" aria-label={label}>
       <div className="stats-head">
-        <span className="stats-period">{period}</span>
+        <span className="stats-period">
+          <Filter12Regular aria-hidden="true" />
+          {period}
+        </span>
         <div className="stats-big">
           <strong>{value}</strong>
+          {small && <small>{small}</small>}
           {unit && <span>{unit}</span>}
         </div>
         {compare}
-        {side}
+        {side && <div className="stats-sides">{side}</div>}
       </div>
       <div className="stats-body">{children}</div>
     </section>
@@ -101,7 +114,6 @@ const pickOne = (ids, hidden, key) => {
 
 export function TimeStats({ entries }) {
   const t = useT();
-  const dur = useDuration();
   const on = useStore((s) => s.settings.showStats);
   const projects = useStore((s) => s.settings.projects);
   const period = useStore((s) => s.device.timePeriod);
@@ -118,20 +130,21 @@ export function TimeStats({ entries }) {
     <Strip
       label={t('stats.label')}
       period={periodName(t, period)}
-      value={dur(s.value)}
-      compare={<Compare value={Math.round(s.value)} prev={s.prev == null ? null : Math.round(s.prev)} kind={period.kind} fmt={dur} />}
+      value={hoursBig(s.value)}
+      unit={t('stats.hours')}
+      compare={<Compare value={Math.round(s.value)} prev={s.prev == null ? null : Math.round(s.prev)} kind={period.kind} fmt={hm} />}
       side={
         invoicingUsed(projects) && s.value > 0 ? (
           <span className="stats-side">
             <ReceiptMoney16Regular aria-hidden="true" />
-            {t('stats.invoiced', { a: dur(s.invoiced), b: dur(s.value - s.invoiced) })}
+            {t('stats.invoiced', { a: hm(s.invoiced), b: hm(s.value - s.invoiced) })}
           </span>
         ) : null
       }
     >
       <Parts
         parts={s.parts}
-        fmt={dur}
+        fmt={hm}
         nameOf={(k) => byId(k)?.name || t('slot.noProject')}
         colorOf={(k) => byId(k)?.color}
         picked={picked}
@@ -178,7 +191,7 @@ export function TaskStats() {
       side={
         s.onTime + s.late > 0 ? (
           <span className="stats-side">
-            <Clock16Regular aria-hidden="true" />
+            <Clock16Regular aria-hidden="true" className={s.late > 0 ? 'stats-late' : undefined} />
             {t('stats.onTime', { n: s.onTime })}
             {s.late > 0 && (
               <>
@@ -218,11 +231,18 @@ export function RoutinesOverview({ routines }) {
   const shown = all.filter((c) => !filter.hidden.includes(c));
   const pick = (k) => useStore.getState().setDevice({ routinesFilter: { ...filter, hidden: pickOne(all, filter.hidden, k) } });
   return (
-    <Strip label={t('stats.label')} period={periodName(t, period)} value={`${s.value}%`} unit={t('stats.done')} compare={<Compare value={s.value} prev={s.prev} kind={period.kind} fmt={(n) => `${n}%`} />}>
+    <Strip label={t('stats.label')} period={periodName(t, period)} value={s.value} small="%" unit={t('stats.done')} compare={<Compare value={s.value} prev={s.prev} kind={period.kind} fmt={(n) => `${n}%`} />}>
       {s.parts.length > 1 || s.parts.some((p) => p.key) ? (
         <div className="stats-rings">
           {s.parts.map((p) => (
-            <Ring key={p.key} value={p.value} color={(cats[p.key] && cats[p.key].color) || GREY} label={p.key || t('routines.noCategory')} on={shown.length === 1 && shown[0] === p.key} onPick={() => pick(p.key)} />
+            <Ring
+              key={p.key}
+              value={p.value}
+              color={p.key === 'other' ? GREY : (cats[p.key] && cats[p.key].color) || 'var(--accent)'}
+              label={p.key === 'other' ? t('stats.other') : p.key || t('routines.noCategory')}
+              on={shown.length === 1 && shown[0] === p.key}
+              onPick={p.key === 'other' ? null : () => pick(p.key)}
+            />
           ))}
         </div>
       ) : null}

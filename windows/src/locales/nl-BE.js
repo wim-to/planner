@@ -877,6 +877,7 @@ export default {
   'stats.today': 'Vandaag',
   'stats.finished': 'afgerond',
   'stats.done': 'gedaan',
+  'stats.hours': 'uur',
   'stats.invoiced': '{a} gefactureerd · {b} nog niet',
   'stats.onTime': '{n} op tijd',
   'stats.late': '{n} na de deadline',
