@@ -3700,3 +3700,205 @@ fieldset > legend.section-title {
 .chips.dl-beside {
     padding-bottom: 7px;
 }
+
+/* Routines (components/Routines.jsx): list rows, not cards (docs/design.md, "Routines"). */
+.routines-body {
+    padding: 12px 16px 24px;
+}
+.routines-cols {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    max-width: 720px;
+}
+.routine-section {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+.routine-list {
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--border);
+    border-radius: var(--r-l);
+    background: var(--surface);
+    overflow: hidden;
+}
+.routine-empty {
+    margin: 0;
+    padding: 12px;
+}
+.routine-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 56px;
+    padding-right: 8px;
+}
+.routine-row + .routine-row {
+    border-top: 1px solid var(--border);
+}
+.routine-open {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 12px;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    text-align: start;
+    font: inherit;
+    cursor: pointer;
+    align-self: stretch;
+}
+.routine-open:hover {
+    background: var(--surface-2);
+}
+.routine-icon {
+    width: 36px;
+    height: 36px;
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: var(--surface-2);
+    color: var(--accent);
+}
+.routine-text {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+}
+.routine-name {
+    font-weight: 500;
+}
+.routine-row.is-done .routine-name,
+.routine-row.is-paused .routine-name {
+    color: var(--text-2);
+}
+.routine-moments {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+.routine-moment {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 0 6px;
+    min-height: 20px;
+    border-radius: 10px;
+    font-size: 12px;
+    background: var(--surface-2);
+    color: var(--text-2);
+    white-space: nowrap;
+}
+.routine-moment.is-done {
+    color: var(--ok);
+}
+.routine-moment.is-missed {
+    color: var(--danger);
+}
+.routine-moment.is-skipped {
+    text-decoration: line-through;
+}
+.routine-acts {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex: none;
+}
+.routine-all-done {
+    color: var(--ok);
+    padding: 0 6px;
+}
+.routine-progress {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.routine-bar {
+    width: 96px;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--surface-3);
+    overflow: hidden;
+}
+.routine-bar > span {
+    display: block;
+    height: 100%;
+    background: var(--accent);
+}
+.day-toggles {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+.day-toggle {
+    min-width: 40px;
+    height: 32px;
+    padding: 0 8px;
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+.day-toggle[aria-pressed="true"] {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+}
+.routine-stats {
+    display: flex;
+    gap: 24px;
+    flex-wrap: wrap;
+}
+.routine-stats strong {
+    font-size: 20px;
+}
+.routine-grid {
+    display: grid;
+    grid-template-columns: repeat(7, 16px);
+    gap: 4px;
+}
+.routine-grid .cell {
+    width: 16px;
+    height: 16px;
+    border-radius: 4px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+}
+.routine-grid .cell.is-done {
+    background: var(--ok);
+    border-color: var(--ok);
+}
+.routine-grid .cell.is-partial,
+.routine-grid .cell.is-open {
+    background: color-mix(in srgb, var(--ok) 40%, transparent);
+}
+.routine-grid .cell.is-missed {
+    background: color-mix(in srgb, var(--danger) 35%, transparent);
+}
+.routine-grid .cell.is-none,
+.routine-grid .cell.is-future {
+    background: transparent;
+    border-style: dashed;
+}
+.routine-history {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+.routine-history li {
+    display: flex;
+    gap: 8px;
+}

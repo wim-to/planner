@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import {
     Add20Regular,
     ArrowClockwise20Regular,
+    ArrowRepeatAll20Regular,
     CalendarLtr20Regular,
     CalendarToday20Regular,
     Clock20Regular,
@@ -22,6 +23,7 @@ import {
     Settings20Regular,
 } from "@fluentui/react-icons";
 import { useStore } from "./store/useStore.js";
+import { RoutinesBoard } from "./components/Routines.jsx";
 import { parseYMD, periodTitle, shiftAnchor, viewRange } from "./lib/dates.js";
 import { SHORTCUTS, shortcutFor } from "./lib/commands.js";
 import { ONBOARDING_KEY, currentStep } from "./lib/onboarding.js";
@@ -330,6 +332,7 @@ function MainTabs({ bottom = false }) {
     const tabs = [
         ["calendar", t("main.calendar"), <CalendarLtr20Regular key="i" />],
         ["tasks", t("main.tasks"), <TaskListLtr20Regular key="i" />],
+        ["routines", t("main.routines"), <ArrowRepeatAll20Regular key="i" />],
         ["time", t("main.time"), <Clock20Regular key="i" />],
     ];
     const onKey = (e) => {
@@ -699,6 +702,18 @@ function Main() {
                 aria-labelledby="main-tasks"
             >
                 <TasksBoard />
+            </main>
+        );
+    }
+    if (main === "routines") {
+        return (
+            <main
+                className="main-board"
+                id="main-pane"
+                role="tabpanel"
+                aria-labelledby="main-routines"
+            >
+                <RoutinesBoard />
             </main>
         );
     }

@@ -1,6 +1,7 @@
 // The side panel (a full-screen sheet on a phone): Afspraak, Tijdslot, Taak, Tijd, "+" (the one
 // place to make something new), Tonen, Zoeken and the stop of a timer. Every form is here: pop-ups
 // are only for yes / no / OK. Every drag in the calendar has a keyboard way here too (the Planning fields).
+import { NewRoutineForm, RoutinePanel } from "./Routines.jsx";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
     Add20Regular,
@@ -2611,6 +2612,7 @@ const KIND_LABEL = {
     slot: "kind.slot",
     task: "kind.task",
     timer: "kind.timer",
+    routine: "kind.routine",
 };
 
 /**
@@ -2635,7 +2637,8 @@ function NewPanel({
     const canTrack = useStore((s) =>
         canTrackTime(s.settings.projects, s.accounts),
     );
-    const kinds = offeredKinds({ canTrack, allDay });
+    // Routine only from "+" itself: a time picked in the calendar is for something to plan.
+    const kinds = offeredKinds({ canTrack, allDay, routine: !start && !day });
     const [kind, setKind] = useState(() => initialKind(asked, kinds));
     // The title (or a timer's description) is typed once: it stays when another kind is chosen.
     const [text, setText] = useState(
@@ -2702,6 +2705,14 @@ function NewPanel({
                     onDescription={setText}
                     start={timerMode(start) === "range" ? start : null}
                     end={timerMode(start) === "range" ? end : null}
+                    onDone={onClose}
+                />
+            )}
+            {kind === "routine" && (
+                <NewRoutineForm
+                    title={text}
+                    onTitle={setText}
+                    dirtyRef={formDirty}
                     onDone={onClose}
                 />
             )}
@@ -3471,7 +3482,8 @@ export function Panel() {
         );
     if (panel.type === "timeFilter")
         return <TabFilterPanel tab="time" onClose={close} />;
-    if (panel.type === "settings") return <Settings onClose={close} />;
+    if (panel.type === "settings") return <Settings key={panel.page || ""} start={panel.page} onClose={close} />;
+    if (panel.type === "routine") return <RoutinePanel key={panel.id} id={panel.id} onClose={close} />;
     if (panel.type === "search") return <SearchPanel onClose={close} />;
     if (panel.type === "stop" && entry)
         return (

@@ -320,3 +320,22 @@ test('a new ClickUp task is assigned to the signed-in person', () => {
   assert.deepEqual(assignedToMe(null), {});
   assert.deepEqual(assignedToMe({}), {});
 });
+
+test('Notion: pages to hold new databases, and a new database under a page (Routines)', async () => {
+  const { request, calls } = fake([
+    { status: 200, data: { results: [
+      { id: 'p1', properties: { title: { type: 'title', title: [{ plain_text: 'Thuis' }] } }, parent: { type: 'workspace' } },
+      { id: 'row', properties: { Naam: { type: 'title', title: [{ plain_text: 'Rij' }] } }, parent: { type: 'database_id' } },
+      { id: 'old', archived: true, properties: {}, parent: { type: 'workspace' } },
+    ] } },
+    { status: 200, data: { id: 'db9', title: [{ plain_text: 'Routines' }] } },
+  ]);
+  const notion = createNotion(request);
+  assert.deepEqual(await notion.searchPages('th'), [{ id: 'p1', title: 'Thuis' }]);
+  assert.deepEqual(calls[0].body, { query: 'th', filter: { property: 'object', value: 'page' }, page_size: 50 });
+  assert.deepEqual(await notion.createDatabase('p1', 'Routines', { Naam: { title: {} } }), { id: 'db9', title: 'Routines' });
+  assert.equal(calls[1].method, 'POST');
+  assert.equal(calls[1].path, 'databases');
+  assert.deepEqual(calls[1].body.parent, { type: 'page_id', page_id: 'p1' });
+  assert.deepEqual(calls[1].body.properties, { Naam: { title: {} } });
+});
