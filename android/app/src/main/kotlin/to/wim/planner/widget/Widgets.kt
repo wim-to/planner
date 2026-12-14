@@ -93,6 +93,7 @@ import to.wim.planner.data.repo.PlannerState
 import to.wim.planner.data.repo.RoutinesState
 import to.wim.planner.data.model.Routines
 import to.wim.planner.data.model.WidgetRoutine
+import to.wim.planner.watch.CompactIcons
 import to.wim.planner.watch.RoutineIcons
 import to.wim.planner.viewmodel.PanelFilter
 import to.wim.planner.notify.Notifications
@@ -343,12 +344,13 @@ private const val PLANNING_DAYS = 14
 private fun LabelIcons(groups: List<DayLabels.Group<AgendaItem>>, modifier: GlanceModifier = GlanceModifier) {
     val (shown, more) = DayLabels.widgetIcons(groups)
     if (shown.isEmpty()) return
+    val px = (16 * LocalContext.current.resources.displayMetrics.density).toInt().coerceAtLeast(1)
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         shown.forEachIndexed { i, g ->
             if (i > 0) Spacer(GlanceModifier.width(6.dp))
             val first = g.items[0]
             Image(
-                ImageProvider(labelDrawable(g, first)),
+                labelImage(g, first, px),
                 g.items.joinToString(", ") { it.title },
                 GlanceModifier.size(16.dp),
                 colorFilter = ColorFilter.tint(tint(first.labelColor ?: first.color)),
@@ -366,27 +368,18 @@ private fun LabelIcons(groups: List<DayLabels.Group<AgendaItem>>, modifier: Glan
     }
 }
 
-private fun labelDrawable(g: DayLabels.Group<AgendaItem>, a: AgendaItem): Int = when (g.kind) {
-    DayLabels.Kind.CALENDAR -> COMPACT_DRAWABLES[a.labelIcon] ?: R.drawable.ic_w_c_event
-    DayLabels.Kind.AWAY -> R.drawable.ic_w_flight
-    DayLabels.Kind.LOCATION -> when (a.event?.place) {
-        StatusEvents.OFFICE -> R.drawable.ic_w_business
-        StatusEvents.CUSTOM -> R.drawable.ic_w_place
-        else -> R.drawable.ic_w_home
-    }
+/** A label's icon: a compact calendar's icon of the set as a bitmap (Glance draws no vector icons), else a fixed drawable. */
+private fun labelImage(g: DayLabels.Group<AgendaItem>, a: AgendaItem, px: Int): ImageProvider = when (g.kind) {
+    DayLabels.Kind.CALENDAR -> ImageProvider(IconBitmaps.of(CompactIcons.of(a.labelIcon), px))
+    DayLabels.Kind.AWAY -> ImageProvider(R.drawable.ic_w_flight)
+    DayLabels.Kind.LOCATION -> ImageProvider(
+        when (a.event?.place) {
+            StatusEvents.OFFICE -> R.drawable.ic_w_business
+            StatusEvents.CUSTOM -> R.drawable.ic_w_place
+            else -> R.drawable.ic_w_home
+        },
+    )
 }
-
-/** A compact calendar's icon ([DayLabels.ICONS]) as a widget drawable (Glance draws no vector icons). */
-private val COMPACT_DRAWABLES = mapOf(
-    "cake" to R.drawable.ic_w_c_cake, "flag" to R.drawable.ic_w_c_flag, "celebration" to R.drawable.ic_w_c_celebration,
-    "gift" to R.drawable.ic_w_c_gift, "school" to R.drawable.ic_w_c_school, "beach" to R.drawable.ic_w_c_beach,
-    "recycle" to R.drawable.ic_w_c_recycle, "trash" to R.drawable.ic_w_c_trash, "sport" to R.drawable.ic_w_c_sport,
-    "fitness" to R.drawable.ic_w_c_fitness, "music" to R.drawable.ic_w_c_music, "ticket" to R.drawable.ic_w_c_ticket,
-    "star" to R.drawable.ic_w_c_star, "heart" to R.drawable.ic_w_c_heart, "pets" to R.drawable.ic_w_c_pets,
-    "people" to R.drawable.ic_w_c_people, "health" to R.drawable.ic_w_c_health, "money" to R.drawable.ic_w_c_money,
-    "food" to R.drawable.ic_w_c_food, "leaf" to R.drawable.ic_w_c_leaf, "tree" to R.drawable.ic_w_c_tree,
-    "car" to R.drawable.ic_w_c_car, "luggage" to R.drawable.ic_w_c_luggage, "event" to R.drawable.ic_w_c_event,
-)
 
 /**
  * The widgets' lists without the day line's items, and those items per day as groups. A day that
@@ -1537,11 +1530,7 @@ private fun RoutineWidgetRow(row: WidgetRoutine, open: androidx.glance.action.Ac
         Spacer(GlanceModifier.width(10.dp))
         Column(GlanceModifier.defaultWeight()) {
             Text(r.name, style = TextStyle(color = if (row.finished) GlanceTheme.colors.onSurfaceVariant else GlanceTheme.colors.onSurface, fontSize = 14.sp), maxLines = 1)
-            val sub = row.count?.let { ctx.getString(R.string.routine_progress, it.done, it.target) }
-                ?: row.states.joinToString("  ") { m ->
-                    val mark = when (m.state) { "done" -> "✓ "; "skipped" -> "✕ "; "missed" -> "! "; else -> "" }
-                    mark + (m.time ?: ctx.getString(R.string.routine_today))
-                }
+            val sub = Routines.rowDetail(row, ctx.getString(R.string.routine_today)) { done, target -> ctx.getString(R.string.routine_progress, done, target) }
             if (sub.isNotEmpty()) Text(sub, style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 12.sp), maxLines = 1)
         }
         if (row.finished) {

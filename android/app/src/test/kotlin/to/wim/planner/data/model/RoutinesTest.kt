@@ -55,7 +55,8 @@ class RoutinesTest {
         val page = jsonOf("id" to "p1", "url" to "u", "properties" to asRead(Routines.props(r)))
         assertEquals(r.copy(url = "u"), Routines.fromPage(page))
         val count = Routines.normalize(Routine(id = "p2", name = "Sport", repeat = "count", count = 3, period = "week", times = listOf("08:00")))
-        assertEquals(0, Routines.props(count).o(Routines.Props.TIMES).a("rich_text").size)
+        // A count routine keeps only its reminder time.
+        assertEquals(1, Routines.props(count).o(Routines.Props.TIMES).a("rich_text").size)
         assertEquals("Week", Routines.props(count).o(Routines.Props.PERIOD).o("select").s("name"))
     }
 
@@ -197,6 +198,14 @@ class RoutinesTest {
         assertEquals(WidgetLine.Kind.TASK, WidgetLine.of(out[1].second.single()))
     }
 
+    @Test fun `watch - rows with their second line in the phone's words`() {
+        val logs = listOf(done("r1", 14, "08:00"), done("r2", 14, count = 3))
+        val rows = Routines.widgetRows(Routines.overview(listOf(pills, water), logs, at(14, 9)))
+        val list = WatchData.routines(rows, "vandaag") { d, t -> "$d van $t" }
+        assertEquals(listOf("Pillen" to "✓ 08:00  20:00", "Water" to "3 van 8"), list.map { it.name to it.detail })
+        assertEquals(listOf(false, true), list.map { it.count })
+    }
+
     @Test fun `settings - the routines databases are read and written, a missing one stays missing`() {
         val s = SettingsCodec.decode(jsonOf("routines" to mapOf("acct" to "1", "db" to "d1", "log" to "l1", "dbTitle" to "Routines")))
         assertEquals(RoutinesConf("1", "d1", "l1", "Routines", ""), s.routines)
@@ -237,6 +246,7 @@ class RoutinesTest {
                 "r3 2026-12-14 18:00 18:00",
                 "r5 2026-12-14 20:00 20:00",
                 "r1 2026-12-14 20:00 20:00",
+                "r2 2026-12-14 20:00 20:00",
                 "r5 2026-12-14 20:00 20:10",
                 "r5 2026-12-14 20:00 20:20",
                 "r5 2026-12-14 20:00 20:30",
@@ -249,5 +259,35 @@ class RoutinesTest {
         )
         // Done: its reminders are gone once the list is built again.
         assertTrue(Routines.reminders(listOf(keep), listOf(done("r5", 14, "20:00")), now, zone).none { it.day == "2026-12-14" })
+    }
+
+    @Test fun `count routines - one reminder on the last day of the period, only when behind`() {
+        // 2026-12-14 is a Monday; the week (from Monday) ends on Sunday 20 December.
+        assertEquals("20:00", Routines.COUNT_REMIND_AT)
+        assertEquals("20:00", Routines.countBehind(water, day(14), listOf(done("r2", 14, count = 2))))
+        assertEquals(6, Routines.countLeft(water, day(14), listOf(done("r2", 14, count = 2))))
+        assertNull(Routines.countBehind(water, day(14), listOf(done("r2", 14, count = 8))))
+        assertNull(Routines.countBehind(water.copy(remind = false), day(14), emptyList()))
+        assertNull(Routines.countBehind(water.copy(paused = true), day(14), emptyList()))
+        assertEquals("21:30", Routines.countBehind(water.copy(times = listOf("21:30")), day(14), emptyList()))
+        assertNull(Routines.countBehind(sport, day(14), emptyList()))
+        assertEquals("20:00", Routines.countBehind(sport, day(20), listOf(done("r3", 15))))
+        assertEquals(2, Routines.countLeft(sport, day(20), listOf(done("r3", 15))))
+        // Week starting on Sunday: Saturday is its last day.
+        assertEquals("20:00", Routines.countBehind(sport, day(19), emptyList(), 7))
+        assertNull(Routines.countBehind(sport, day(20), emptyList(), 7))
+        val month = Routines.normalize(Routine(id = "r8", name = "Bellen", repeat = "count", count = 2, period = "month"))
+        assertNull(Routines.countBehind(month, day(30), emptyList()))
+        assertEquals("20:00", Routines.countBehind(month, day(31), emptyList()))
+        val zone = ZoneId.of("Europe/Brussels")
+        val list = Routines.reminders(listOf(sport), emptyList(), at(20, 9), zone)
+        assertEquals(listOf(Triple("rt:r3:2026-12-20:20:00:c", true, 3)), list.map { Triple(it.id, it.count, it.left) })
+        // As a notification: "Nog 3 te gaan" with +1 and Later; the id still names the moment.
+        val r = Reminders.routines(list, zone).single()
+        assertTrue(Reminders.isCount(r))
+        assertEquals(3, r.hours)
+        assertEquals(Triple("r3", "2026-12-20", "20:00"), Reminders.routineMoment(r.id))
+        assertEquals(listOf(QuickAction.ADD, QuickAction.SNOOZE), QuickActions.of(ReminderKind.ROUTINE, count = true))
+        assertEquals(listOf(QuickAction.DONE, QuickAction.SNOOZE, QuickAction.SKIP), QuickActions.of(ReminderKind.ROUTINE))
     }
 }

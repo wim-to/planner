@@ -29,8 +29,9 @@ import {
   Save20Regular,
 } from '@fluentui/react-icons';
 import { busyOnly, calendarsByAccount, moveItem, orderCalendars, withCalOrder } from '../lib/calendars.js';
-import { COMPACT_ICONS, calIcon, compactEntries, compactPreview, compactOn, entryRank, hasTypes, typeCalendars, typeOn, withCompact, withIcon, withOrder, withType } from '../lib/dayLabels.js';
-import { COMPACT_ICON, CompactIcon } from './compactIcons.jsx';
+import { calIcon, compactEntries, compactPreview, compactOn, entryRank, hasTypes, typeCalendars, typeOn, withCompact, withIcon, withOrder, withType } from '../lib/dayLabels.js';
+import { CompactIcon } from './compactIcons.jsx';
+import { IconPicker, useUsedIcons } from './IconPicker.jsx';
 import { useStore } from '../store/useStore.js';
 import { RoutinesSettings } from './Routines.jsx';
 import { ROUNDING, VIEWS, acctOf, exportSettings, googleAcctOf, importSettings, sourceFields } from '../lib/settings.js';
@@ -576,6 +577,7 @@ function CalendarPage({ calId }) {
   const calendars = useStore((s) => s.calendars);
   const calColor = useStore((s) => s.calColor);
   const events = useStore((s) => s.events);
+  const used = useUsedIcons();
   const cal = calendars.find((c) => c.id === calId);
   if (!cal) return null;
   const { updateSettings } = useStore.getState();
@@ -596,13 +598,7 @@ function CalendarPage({ calId }) {
       {compact && (
         <>
           <h3 className="section-title">{t('settings.icon')}</h3>
-          <div className="icon-grid" role="radiogroup" aria-label={t('settings.icon')}>
-            {COMPACT_ICONS.filter((k) => COMPACT_ICON[k]).map((k) => (
-              <button key={k} type="button" role="radio" aria-checked={icon === k} aria-label={t(`icon.${k}`)} title={t(`icon.${k}`)} className={icon === k ? 'icon-pick on' : 'icon-pick'} onClick={() => setPref((p) => withIcon(p, calId, k))}>
-                <CompactIcon name={k} size={20} color={icon === k ? color : undefined} />
-              </button>
-            ))}
-          </div>
+          <IconPicker value={icon} onChange={(k) => setPref((p) => withIcon(p, calId, k))} used={used} label={t('settings.icon')} color={color} />
         </>
       )}
       {types && (

@@ -98,6 +98,7 @@ import to.wim.planner.watch.WatchTask
 import to.wim.planner.wear.R
 import to.wim.planner.wear.WatchView
 import to.wim.planner.watch.CompactIcons
+import to.wim.planner.watch.RoutineIcons
 
 /** Now, ticking every second while a screen shows it. */
 @Composable
@@ -370,10 +371,10 @@ private fun newButton(show: Boolean, description: Int, onClick: () -> Unit): (@C
         }
     }
 
-/** Kalender, Taken and Tijd as three pages, swiped as the phone's tabs. */
+/** Kalender, Taken, Tijd and Routines as four pages, swiped as the phone's tabs (Routines last, Wim 2026-12-14). */
 @Composable
-fun HomePager(snapshot: WatchSnapshot?, page: MutableIntState, notifications: NotificationsPrompt, open: (String) -> Unit) {
-    val pager = rememberPagerState(initialPage = page.intValue) { 3 }
+fun HomePager(snapshot: WatchSnapshot?, page: MutableIntState, notifications: NotificationsPrompt, onRoutine: (String) -> Unit, open: (String) -> Unit) {
+    val pager = rememberPagerState(initialPage = page.intValue) { 4 }
     LaunchedEffect(page.intValue) { pager.scrollToPage(page.intValue) }
     LaunchedEffect(pager.currentPage) { page.intValue = pager.currentPage }
     HorizontalPagerScaffold(pagerState = pager) {
@@ -381,7 +382,8 @@ fun HomePager(snapshot: WatchSnapshot?, page: MutableIntState, notifications: No
             when (index) {
                 0 -> CalendarPage(snapshot, notifications, open)
                 1 -> TasksPage(snapshot, open)
-                else -> TimePage(snapshot, open)
+                2 -> TimePage(snapshot, open)
+                else -> RoutinesPage(snapshot, onRoutine)
             }
         }
     }
@@ -519,6 +521,37 @@ private fun TasksPage(snapshot: WatchSnapshot?, open: (String) -> Unit) {
             }
         }
         filterButton(snapshot, open)
+    }
+}
+
+/**
+ * Today's routines and the counted ones (docs/planner-spec.md, "Routines"): a tap on one that is
+ * not finished is Gedaan (the next moment) or +1, as the phone's buttons; a finished one shows a
+ * check and does nothing.
+ */
+@Composable
+private fun RoutinesPage(snapshot: WatchSnapshot?, onRoutine: (String) -> Unit) {
+    val list = snapshot?.routines
+    ListScreen(centered = list.isNullOrEmpty()) {
+        when {
+            snapshot == null || !snapshot.signedIn -> note(R.string.open_phone)
+            list == null -> note(R.string.routines_off)
+            list.isEmpty() -> note(R.string.routines_none_today)
+        }
+        list.orEmpty().forEach { r ->
+            item {
+                Button(
+                    onClick = { if (!r.finished) onRoutine(r.key) },
+                    modifier = fit(),
+                    transformation = morph(),
+                    colors = if (r.finished) ButtonDefaults.outlinedButtonColors() else ButtonDefaults.filledTonalButtonColors(),
+                    border = if (r.finished) ButtonDefaults.outlinedButtonBorder(enabled = true) else null,
+                    icon = { Icon(RoutineIcons.of(r.icon), contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize)) },
+                    secondaryLabel = r.detail.takeIf { it.isNotEmpty() }?.let { { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis) } },
+                    label = { Text(r.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                )
+            }
+        }
     }
 }
 

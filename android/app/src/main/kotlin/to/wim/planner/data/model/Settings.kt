@@ -1,5 +1,6 @@
 package to.wim.planner.data.model
 
+import to.wim.planner.watch.IconSearch
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -117,7 +118,7 @@ data class CalendarPref(
     val notify: Boolean = true,
     /** "Compact tonen" (spec section 3, `compact`): null follows [DayLabels.compactByDefault]. */
     val compact: Boolean? = null,
-    /** The icon of a compact calendar (spec section 3, `icon`, one of [DayLabels.ICONS]); null: [DayLabels.defaultIcon]. */
+    /** The icon of a compact calendar (spec section 3, `icon`, a key of [IconSearch]); null: [DayLabels.defaultIcon]. */
     val icon: String? = null,
     /** Out of office of this calendar on the day line (`away`); stored only when off. */
     val away: Boolean = true,
@@ -298,7 +299,7 @@ object SettingsCodec {
         val hours = d.o("hours")
         val cal = d.o("cal")?.mapNotNull { (id, v) ->
             val o = v as? JsonObject ?: return@mapNotNull null
-            id to CalendarPref(on = o.b("on") ?: true, color = o.s("color")?.takeIf(::isHex), notify = o.b("notify") ?: true, compact = o.b("compact"), icon = o.s("icon")?.takeIf { it in DayLabels.ICONS }, away = o.b("away") ?: true, location = o.b("location") ?: true, raw = o)
+            id to CalendarPref(on = o.b("on") ?: true, color = o.s("color")?.takeIf(::isHex), notify = o.b("notify") ?: true, compact = o.b("compact"), icon = o.s("icon")?.takeIf(IconSearch::isIcon), away = o.b("away") ?: true, location = o.b("location") ?: true, raw = o)
         }?.toMap().orEmpty()
         val from = (hours.i("from") ?: 7).coerceIn(0, 23)
         val to = (hours.i("to") ?: 20).coerceIn(from + 1, 24)

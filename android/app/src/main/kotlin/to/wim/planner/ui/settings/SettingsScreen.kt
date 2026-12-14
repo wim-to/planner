@@ -122,6 +122,8 @@ import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.net.toUri
 import to.wim.planner.R
+import to.wim.planner.ui.components.IconPicker
+import to.wim.planner.ui.routines.usedIcons
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material3.OutlinedButton
@@ -704,18 +706,6 @@ private fun CalendarRow(
     }
 }
 
-/** The label of a compact calendar's icon ([DayLabels.ICONS]), for screen readers. */
-private val ICON_LABELS = mapOf(
-    "cake" to R.string.icon_cake, "flag" to R.string.icon_flag, "celebration" to R.string.icon_celebration,
-    "gift" to R.string.icon_gift, "school" to R.string.icon_school, "beach" to R.string.icon_beach,
-    "recycle" to R.string.icon_recycle, "trash" to R.string.icon_trash, "sport" to R.string.icon_sport,
-    "fitness" to R.string.icon_fitness, "music" to R.string.icon_music, "ticket" to R.string.icon_ticket,
-    "star" to R.string.icon_star, "heart" to R.string.icon_heart, "pets" to R.string.icon_pets,
-    "people" to R.string.icon_people, "health" to R.string.icon_health, "money" to R.string.icon_money,
-    "food" to R.string.icon_food, "leaf" to R.string.icon_leaf, "tree" to R.string.icon_tree,
-    "car" to R.string.icon_car, "luggage" to R.string.icon_luggage, "event" to R.string.icon_event,
-)
-
 /**
  * A calendar's own page (Wim, 2026-12-10): its colour, "Compact tonen" and, when on, its icon; for
  * a person's calendar also whether out of office and working location show compactly. Windows:
@@ -751,22 +741,8 @@ private fun CalendarPage(vm: PlannerViewModel, settings: PlannerSettings, calend
         val chosen = DayLabels.calIcon(settings, calId)
         SectionTitle(stringResource(R.string.compact_icon))
         TileGroup {
-            Tile(padding = PaddingValues(8.dp)) {
-                FlowRow(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    DayLabels.ICONS.forEach { key ->
-                        val on = key == chosen
-                        val label = stringResource(ICON_LABELS.getValue(key))
-                        Box(
-                            Modifier.size(48.dp).clip(CircleShape)
-                                .background(if (on) color.copy(alpha = 0.16f) else Color.Transparent)
-                                .selectable(on, role = Role.RadioButton) { update { DayLabels.withIcon(it, calId, key) } }
-                                .semantics { contentDescription = label },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(CompactIcons.of(key), null, tint = if (on) color else MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                }
+            Tile {
+                IconPicker(chosen, { key -> update { DayLabels.withIcon(it, calId, key) } }, usedIcons(vm, settings), stringResource(R.string.compact_icon), color)
             }
         }
     }

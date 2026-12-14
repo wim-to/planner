@@ -2418,6 +2418,92 @@ body.dragging-task .block.takes-tasks.drop-target {
     outline: 2px solid var(--accent);
     outline-offset: -2px;
 }
+/* The icon picker (IconPicker.jsx): search, groups as chips (narrow) or a list on the left (wide), the grid. */
+.ip {
+    container-type: inline-size;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.ip-search {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 36px;
+    padding: 0 10px;
+    border-radius: var(--r-m);
+    background: var(--surface-2);
+    color: var(--text-2);
+}
+.ip-search input {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    outline: none;
+}
+.ip-search:focus-within {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+}
+.ip-body {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.ip-groups {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    padding-bottom: 2px;
+}
+.ip-group {
+    flex: none;
+    height: 32px;
+    padding: 0 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text-2);
+    font: inherit;
+    font-size: 13px;
+    white-space: nowrap;
+}
+.ip-group:hover {
+    background: var(--surface-2);
+}
+.ip-group.on {
+    border-color: transparent;
+    background: var(--accent-soft, var(--surface-3));
+    color: var(--text);
+    font-weight: 600;
+}
+.ip-grid {
+    max-height: 232px;
+    overflow-y: auto;
+    align-content: start;
+}
+.ip-none {
+    grid-column: 1 / -1;
+    margin: 4px 0;
+}
+@container (min-width: 480px) {
+    .ip-body:has(.ip-groups) {
+        display: grid;
+        grid-template-columns: 150px 1fr;
+    }
+    .ip-groups {
+        flex-direction: column;
+        overflow: visible;
+    }
+    .ip-group {
+        text-align: left;
+        border: 0;
+        border-radius: 16px;
+    }
+}
 /* An information block on a settings page (Google Tasks, advanced). */
 .info-block {
     margin: 0;

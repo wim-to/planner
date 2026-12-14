@@ -55,8 +55,11 @@ every screen alike (fields, titles, choices, buttons, words) are in `docs/ui-rul
   number of slots, followed by a 4dp dot in onSurfaceVariant when there are more (Wim, 2026-12-12,
   instead of "+n"). The phone month draws its icons at 12dp, 2dp apart, as small as the date's
   digits, so two icons and the dot fit. On a day before today the icons fade halfway to the
-  surface, as past events do. A calendar's page shows the 24 icons as a grid of 48dp radio
-  targets, the chosen one tinted in the calendar's colour on a 16% wash of it. Above that, a
+  surface, as past events do. A calendar's page and a routine's form share one icon picker
+  (Wim, 2026-12-14): a search field (app language and English, synonyms, accents ignored), the
+  groups as filter chips ("In gebruik" first: the icons routines and compact calendars already
+  have; on the PC a list on the left from 480px) and a grid of 48dp radio targets (40px on the
+  PC), the chosen one tinted in the calendar's colour on a 16% wash of it. Above that, a
   "Voorbeeld" card holds a small sample day in the calendar's colour (outlined, 12dp corners) that
   shows what the switches do, instead of help text under them (Wim, 2026-12-12).
 - The Windows app is described in its own section below. Its timer follows the same order in Fluent
@@ -318,7 +321,7 @@ switch on Android 12+ (device-only, off by default).
   only a start in the calendar shows only its start time, as on the phone.
 - Round screens first: lists scale at the edges (TransformingLazyColumn), the main action of a
   screen is the edge button at the bottom (Starten, Stoppen), headers are short list headers.
-- Kalender, Taken and Tijd are three pages with a page indicator, the watch's version of tabs.
+- Kalender, Taken, Tijd and Routines are four pages with a page indicator, the watch's version of tabs.
   No page titles (Wim, 2026-12-06): as in Google's watch apps, the time sits on top and the first
   list header says where you are: "Vandaag zo 6" on Kalender, the first group on Taken,
   "Vandaag 3 u 52" (worked today) on Tijd.
