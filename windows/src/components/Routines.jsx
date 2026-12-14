@@ -24,7 +24,8 @@ import {
   Open16Regular,
 } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
-import { ColorPicker, Field, IconButton, ProjectLine, Segmented, PanelActions, PanelForm, PlaceIcon, SidePanel, TimeInput, DateInput, TitleInput, fmtDate, useBusy, useFocusPlan, useLeaveGuard, useLocale, useT } from './ui.jsx';
+import { ColorPicker, Field, FoldHeading, IconButton, ProjectLine, Segmented, PanelActions, PanelForm, PlaceIcon, SidePanel, TimeInput, DateInput, TitleInput, fmtDate, useBusy, useFocusPlan, useFolded, useLeaveGuard, useLocale, useT } from './ui.jsx';
+import { categoryFoldKey } from '../lib/fold.js';
 import { Select } from './Select.jsx';
 import { FormCard, StateButton } from './FormParts.jsx';
 import { PlanInputs } from './Tasks.jsx';
@@ -257,6 +258,20 @@ function Section({ title, children }) {
   );
 }
 
+/** A category's column (Groeperen › Per categorie): its heading folds it shut or open, as Taken's projects (this device). */
+function CategorySection({ category, title, children }) {
+  const key = categoryFoldKey(category);
+  const shut = useFolded('routines', key);
+  return (
+    <section className={`bucket routine-section${shut ? ' collapsed' : ''}`} aria-label={title}>
+      <FoldHeading list="routines" foldKey={key} shut={shut}>
+        <span className="grow ellipsis">{title}</span>
+      </FoldHeading>
+      {!shut && <div className="routine-list">{children}</div>}
+    </section>
+  );
+}
+
 /** Routines that need Notion first: where to set them up. */
 function RoutinesSetup() {
   const t = useT();
@@ -348,9 +363,9 @@ export function RoutinesBoard() {
             {!none && !filteredOut && group === 'category' && (
               <div className="cols">
                 {categorySections(ov, order).map((sec) => (
-                  <Section key={sec.category ?? '\u0000paused'} title={sec.category === null ? t('routines.paused') : sec.category || t('routines.noCategory')}>
+                  <CategorySection key={sec.category ?? '\u0000paused'} category={sec.category} title={sec.category === null ? t('routines.paused') : sec.category || t('routines.noCategory')}>
                     {sec.items.map(row)}
-                  </Section>
+                  </CategorySection>
                 ))}
               </div>
             )}

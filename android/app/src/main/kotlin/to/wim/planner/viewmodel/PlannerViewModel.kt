@@ -109,6 +109,9 @@ data class ViewState(
     val timeGroup: to.wim.planner.data.model.TimeGrouping = to.wim.planner.data.model.TimeGrouping.PROJECT,
     /** Tijd's blocks folded shut on this device ([to.wim.planner.data.model.TimeColumn.key], #170). */
     val timeCollapsed: Set<String> = emptySet(),
+    /** Taken's project groups and Routines' category groups folded shut on this device ([to.wim.planner.data.model.Fold]). */
+    val tasksCollapsed: Set<String> = emptySet(),
+    val routinesCollapsed: Set<String> = emptySet(),
     /** Taken's date filter ([to.wim.planner.data.model.TaskRange], this device only). */
     val tasksDates: TaskDateFilter = TaskDateFilter(),
     /** Taken's Niet ingepland / Alle toggle (this device only; [PanelTaskFilter.unplanned]). */
@@ -286,6 +289,8 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
                 tasksGroup = TasksGroup.of(device.get(KEY_TASKS_GROUP)),
                 timeGroup = to.wim.planner.data.model.TimeGrouping.of(device.get(KEY_TIME_GROUP)),
                 timeCollapsed = PanelFilter.decode(device.get(KEY_TIME_COLLAPSED)),
+                tasksCollapsed = PanelFilter.decode(device.get(KEY_TASKS_COLLAPSED)),
+                routinesCollapsed = PanelFilter.decode(device.get(KEY_ROUTINES_COLLAPSED)),
                 tasksDates = TaskRange.decode(device.get(KEY_TASKS_DATES)),
                 tasksUnplanned = PanelFilter.scopeUnplanned(device.get(DeviceKeys.TASKS_SCOPE)),
                 routinesFilter = to.wim.planner.data.model.RoutinesFilter.decode(device.get(KEY_ROUTINES_FILTER)),
@@ -541,10 +546,29 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Folds a block of Tijd shut ([collapsed]) or open again (this device, #170). */
-    fun setTimeCollapsed(key: String, collapsed: Boolean) {
-        val ids = PanelFilter.toggle(_view.value.timeCollapsed, key, !collapsed)
-        _view.value = _view.value.copy(timeCollapsed = ids)
-        viewModelScope.launch { device.set(KEY_TIME_COLLAPSED, PanelFilter.encode(ids)) }
+    fun setTimeCollapsed(key: String, collapsed: Boolean) = setFolded(to.wim.planner.data.model.FoldList.TIME, key, collapsed)
+
+    /** Folds a project group of Taken, a category of Routines or a block of Tijd shut ([shut]) or open (this device). */
+    fun setFolded(list: to.wim.planner.data.model.FoldList, key: String, shut: Boolean) {
+        val v = _view.value
+        val fold = to.wim.planner.data.model.Fold
+        when (list) {
+            to.wim.planner.data.model.FoldList.TASKS -> {
+                val ids = fold.set(v.tasksCollapsed, key, shut)
+                _view.value = v.copy(tasksCollapsed = ids)
+                viewModelScope.launch { device.set(KEY_TASKS_COLLAPSED, PanelFilter.encode(ids)) }
+            }
+            to.wim.planner.data.model.FoldList.ROUTINES -> {
+                val ids = fold.set(v.routinesCollapsed, key, shut)
+                _view.value = v.copy(routinesCollapsed = ids)
+                viewModelScope.launch { device.set(KEY_ROUTINES_COLLAPSED, PanelFilter.encode(ids)) }
+            }
+            to.wim.planner.data.model.FoldList.TIME -> {
+                val ids = fold.set(v.timeCollapsed, key, shut)
+                _view.value = v.copy(timeCollapsed = ids)
+                viewModelScope.launch { device.set(KEY_TIME_COLLAPSED, PanelFilter.encode(ids)) }
+            }
+        }
     }
 
     /** Taken's date filter (this device). */
@@ -1559,6 +1583,8 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         private const val KEY_ROUTINES_PERIOD = "routines_period"
         private const val KEY_ROUTINES_SCOPE = "routines_scope"
         private const val KEY_TIME_COLLAPSED = "time_collapsed"
+        private const val KEY_TASKS_COLLAPSED = "tasks_collapsed"
+        private const val KEY_ROUTINES_COLLAPSED = "routines_collapsed"
         private const val KEY_TASKS_DATES = DeviceKeys.TASKS_DATES
         const val KEY_ANCHOR = "anchor"
 

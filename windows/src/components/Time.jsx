@@ -7,7 +7,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowClockwise20Regular, ChevronDown16Regular, ChevronUp16Regular, Delete16Regular, Delete20Regular, ErrorCircle16Regular, Filter20Filled, Filter20Regular, Filter24Regular, FullScreenMaximize20Regular, Open16Regular, Play16Filled, Stop16Filled, Timer24Regular } from '@fluentui/react-icons';
 import { LAST_TIME_PROJECT_KEY, useStore } from '../store/useStore.js';
 import { clock, sameDay, ymd } from '../lib/dates.js';
-import { Field, IconButton, PanelActions, PanelForm, PlaceIcon, SidePanel, TitleInput, fmtDate, fmtTime, useBusy, useDuration, useLocale, useT } from './ui.jsx';
+import { Field, FoldHeading, IconButton, PanelActions, PanelForm, PlaceIcon, SidePanel, TitleInput, fmtDate, fmtTime, useBusy, useDuration, useFolded, useLocale, useT } from './ui.jsx';
+import { projectFoldKey } from '../lib/fold.js';
 import { currentRunning, recentList, runningTimers, taskMissing, withoutInvoiced } from '../lib/timeTracking.js';
 import { Select } from './Select.jsx';
 import { groupByProject } from '../lib/timeGroups.js';
@@ -55,28 +56,37 @@ export function TimerChip() {
   );
 }
 
-/** The entries as one list, or (the "Per project" switch) one block per project with its name, colour and total. */
+/**
+ * The entries as one list, or (the "Per project" switch) one block per project with its name, colour
+ * and total; a block's heading folds it, shared with Tijd's project blocks (this device).
+ */
 function EntryGroups({ entries, grouped, render }) {
-  const t = useT();
-  const dur = useDuration();
   const projects = useStore((s) => s.settings.projects);
   if (!grouped) return <div className="list">{entries.map(render)}</div>;
   return (
     <div className="stack" style={{ gap: 10 }}>
-      {groupByProject(entries, projects).map((g) => {
-        const name = g.project ? g.project.name : t('slot.noProject');
-        return (
-          <section key={g.projectId || 'none'} className="bucket" aria-label={name}>
-            <h3>
-              <span className="sq" style={{ '--c': g.project ? g.project.color : undefined }} aria-hidden="true" />
-              <span className="grow ellipsis">{name}</span>
-              <span className="muted">{dur(g.minutes)}</span>
-            </h3>
-            <div className="list">{g.entries.map(render)}</div>
-          </section>
-        );
-      })}
+      {groupByProject(entries, projects).map((g) => (
+        <EntryGroup key={g.projectId || 'none'} g={g} render={render} />
+      ))}
     </div>
+  );
+}
+
+function EntryGroup({ g, render }) {
+  const t = useT();
+  const dur = useDuration();
+  const name = g.project ? g.project.name : t('slot.noProject');
+  const key = projectFoldKey(g.projectId);
+  const shut = useFolded('time', key);
+  return (
+    <section className={`bucket${shut ? ' collapsed' : ''}`} aria-label={name}>
+      <FoldHeading list="time" foldKey={key} shut={shut}>
+        <span className="sq" style={{ '--c': g.project ? g.project.color : undefined }} aria-hidden="true" />
+        <span className="grow ellipsis">{name}</span>
+        <span className="muted">{dur(g.minutes)}</span>
+      </FoldHeading>
+      {!shut && <div className="list">{g.entries.map(render)}</div>}
+    </section>
   );
 }
 
@@ -385,11 +395,10 @@ export function TimeBoard() {
   }, [board.entries, live, togglLive, from, to, facetFilter, linked, showInvoiced]);
   const group = useStore((s) => s.device.timeGroup);
   const collapsed = useStore((s) => s.device.timeCollapsed) || [];
-  const setDevice = useStore((s) => s.setDevice);
   // Per project or by date (this device, Wim 2026-12-07, #170).
   const args = { entries: merged, projects, hidden, from, to, now: new Date(now), weekStart };
   const { columns } = group === 'date' ? timeDateColumns(args) : timeColumns(args);
-  const fold = (key, shut) => setDevice({ timeCollapsed: shut ? [...collapsed.filter((k) => k !== key), key] : collapsed.filter((k) => k !== key) });
+  const fold = (key, shut) => useStore.getState().setFolded('time', key, shut);
   const errors = { ...notionErrors, ...board.errors };
   const tracked = projects.filter((p) => p.time || p.toggl);
   const filtersOn = filterActive(hidden, projects) || filterOn(facetFilter) || !showInvoiced;
