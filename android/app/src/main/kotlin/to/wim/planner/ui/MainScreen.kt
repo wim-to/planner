@@ -2,6 +2,7 @@ package to.wim.planner.ui
 
 import to.wim.planner.ui.calendar.RoutinePlanList
 import to.wim.planner.ui.calendar.LocalRoutineMoment
+import to.wim.planner.data.model.EventMove
 import to.wim.planner.data.model.Routine
 import to.wim.planner.data.model.Routines
 import to.wim.planner.data.model.CalMoment
@@ -510,14 +511,16 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 DropHit.Taken, DropHit.Cancel, null -> {}
             }
             is DragItem.EventItem -> {
-                // A time in the grid, or a day of the month (same time, that day).
-                val start = when (hit) {
-                    is DropHit.Time -> hit.start
-                    is DropHit.AllDay -> Dates.moveToDay(item.event.start, hit.day, zone)
+                // A time in the grid, or a day in the all-day row: an all-day event starts on that
+                // day and keeps its days, a timed one keeps its times (as on Windows and the website).
+                val e = item.event
+                val times = when (hit) {
+                    is DropHit.Time -> hit.start to hit.start + (e.end - e.start)
+                    is DropHit.AllDay -> if (e.allDay) EventMove.startOn(e, hit.day, zone) else EventMove.shiftDays(e, java.time.temporal.ChronoUnit.DAYS.between(Dates.dayOf(e.start, zone), hit.day), zone)
                     else -> null
                 }
-                if (start != null && start != item.event.start) {
-                    if (item.event.guests.isNotEmpty()) moveAsk = Triple(item.event, start, start + (item.event.end - item.event.start)) else vm.moveEvent(item.event, start, false)
+                if (times != null && times.first != e.start) {
+                    if (e.guests.isNotEmpty()) moveAsk = Triple(e, times.first, times.second) else vm.moveEvent(e, times.first, false, times.second)
                 }
             }
         }
@@ -1108,7 +1111,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     }
     moveAsk?.let { (e, start, end) ->
         // A move keeps the length; a resize keeps the start.
-        val save = { notify: Boolean -> if (start == e.start) vm.resizeEvent(e, end, notify) else vm.moveEvent(e, start, notify) }
+        val save = { notify: Boolean -> if (start == e.start) vm.resizeEvent(e, end, notify) else vm.moveEvent(e, start, notify, end) }
         AlertDialog(
             onDismissRequest = { moveAsk = null },
             title = { Text(stringResource(R.string.notify_guests_title)) },

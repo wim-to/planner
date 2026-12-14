@@ -1095,8 +1095,9 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { repo.reorderSlot(slotKey, ids) }
     }
 
-    fun moveEvent(e: CalEvent, start: Long, notify: Boolean) {
-        viewModelScope.launch { repo.moveEvent(e, start, start + (e.end - e.start), notify) }
+    /** [end]: by default it keeps its length; an all-day event moved over a clock change passes its own. */
+    fun moveEvent(e: CalEvent, start: Long, notify: Boolean, end: Long = start + (e.end - e.start)) {
+        viewModelScope.launch { repo.moveEvent(e, start, end, notify) }
     }
 
     /** An event or slot made longer or shorter by dragging its bottom edge: it keeps its start. */

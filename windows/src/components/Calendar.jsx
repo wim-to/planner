@@ -67,6 +67,12 @@ import {
 import { CompactIcon } from "./compactIcons.jsx";
 import { startDrag, useDropTarget } from "../dnd.js";
 import {
+    canDragEvent,
+    dropAllDay,
+    dropOnDay,
+    grabDayInBar,
+} from "../lib/eventMove.js";
+import {
     IconButton,
     fmtDate,
     fmtTime,
@@ -102,15 +108,28 @@ const clockOf = (min) =>
     `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
 /**
  * A drop on a whole day (the all-day row, a month day, a Planning day): a task is planned for the
- * whole day, a routine goes there without a time.
+ * whole day, a routine goes there without a time. An all-day event moves as many days as the
+ * pointer did, keeping its length; a timed one keeps its times on that day (Wim, 2026-12-14, as
+ * on the phone).
  */
 const dayDrop = (day, planAt) => ({
     accepts: (p) =>
-        (p.type === "task" && canDay(p.task)) || p.type === "routine",
-    onDrop: (_pt, p) =>
-        p.type === "routine"
-            ? useStore.getState().dropRoutine(p, day, null)
-            : planAt(p.task, day, 0, true),
+        (p.type === "task" && canDay(p.task)) ||
+        p.type === "routine" ||
+        p.type === "event",
+    onDrop: (_pt, p) => {
+        if (p.type === "routine")
+            return useStore.getState().dropRoutine(p, day, null);
+        if (p.type === "event") {
+            const to = p.ev.allDay
+                ? dropAllDay(p.ev, p.grabDay || p.ev.start, day)
+                : dropOnDay(p.ev, day);
+            if (to.start.getTime() !== new Date(p.ev.start).getTime())
+                useStore.getState().saveEvent(p.ev, to);
+            return;
+        }
+        planAt(p.task, day, 0, true);
+    },
 });
 
 export function useVisibleData() {
@@ -446,6 +465,8 @@ function TimeGrid({ days }) {
                     <BlockChip
                         block={bar.item}
                         past={blockPast(bar.item, now)}
+                        firstDay={days[bar.first]}
+                        span={bar.last - bar.first + 1}
                     />
                         </div>
                     ))}
@@ -684,15 +705,28 @@ function OverdueMark({ task, locale, time = false }) {
     );
 }
 
-/** `drag`: a task chip can be dragged to plan it elsewhere; not in the month (Wim, 2026-12-11). */
-function BlockChip({ block, past = false, drag = true }) {
+/**
+ * `drag`: a task chip can be dragged to plan it elsewhere; not in the month (Wim, 2026-12-11).
+ * In the all-day row (`firstDay`: the day the bar starts on, `span`: its days shown) an all-day
+ * event you may move drags to another day too (Wim, 2026-12-14).
+ */
+function BlockChip({ block, past = false, drag = true, firstDay, span = 1 }) {
     if (block.type === "routine") return <RoutineChip block={block} drag={drag} />;
-    return <ItemChip block={block} past={past} drag={drag} />;
+    return (
+        <ItemChip
+            block={block}
+            past={past}
+            drag={drag}
+            firstDay={firstDay}
+            span={span}
+        />
+    );
 }
 
-function ItemChip({ block, past, drag }) {
+function ItemChip({ block, past, drag, firstDay, span }) {
     const colors = useColors();
     const openPanel = useStore((s) => s.openPanel);
+    const calendars = useStore((s) => s.calendars);
     const t = useT();
     const locale = useLocale();
     const title =
@@ -710,6 +744,18 @@ function ItemChip({ block, past, drag }) {
                       id: block.event.id,
                   },
         );
+    const ev = block.type === "event" ? block.event : null;
+    const movable =
+        drag &&
+        (block.type === "task" ||
+            (!!ev &&
+                ev.allDay &&
+                !!firstDay &&
+                canDragEvent(
+                    ev,
+                    (calendars.find((c) => c.id === ev.calId) || {})
+                        .writable !== false,
+                )));
     return (
         <button
             type="button"
@@ -718,24 +764,33 @@ function ItemChip({ block, past, drag }) {
                 "--c": colors.blockColor(block),
                 borderStyle: block.type === "task" ? "dashed" : "solid",
             }}
-            onPointerDown={(e) =>
-                drag && block.type === "task"
-                    ? startDrag(
-                          e,
-                          { type: "task", task: block.task },
-                          {
-                              label: title,
-                              onClick: open,
-                              source: e.currentTarget,
+            onPointerDown={(e) => {
+                if (!movable) return;
+                const rect = e.currentTarget.getBoundingClientRect();
+                startDrag(
+                    e,
+                    block.type === "task"
+                        ? { type: "task", task: block.task }
+                        : {
+                              type: "event",
+                              ev: block.event,
+                              grabDay: grabDayInBar(
+                                  firstDay,
+                                  span,
+                                  e.clientX,
+                                  rect.left,
+                                  rect.width,
+                              ),
                           },
-                      )
-                    : null
-            }
-            // A task opens on pointer release (the drag code); the keyboard and assistive technology click.
-            onClick={(e) =>
-                (!drag || block.type !== "task" || isKeyboardClick(e)) &&
-                open()
-            }
+                    {
+                        label: title,
+                        onClick: open,
+                        source: e.currentTarget,
+                    },
+                );
+            }}
+            // A dragged chip opens on pointer release (the drag code); the keyboard and assistive technology click.
+            onClick={(e) => (!movable || isKeyboardClick(e)) && open()}
         >
             {location && placeIcon(block.event)}
             {block.overdue && (
@@ -812,7 +867,8 @@ function DayColumn({ day, blocks, hourH, today, now, entries }) {
     const ref = useDropTarget({
         accepts: (p) =>
             (p.type === "task" && canTime(p.task)) ||
-            p.type === "event" ||
+            // An all-day event moves between days in the all-day row only.
+            (p.type === "event" && !p.ev.allDay) ||
             p.type === "routine",
         onHover: (pt, p, el) => {
             const { start, duration, target } = landing(pt, p, el);

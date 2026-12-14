@@ -949,6 +949,14 @@ running entries as stopped (Toggl stops them itself).
   screen: "Meer acties" (⋯) in the side panel's footer (PC), ⋮ in the top bar (Android). A long press
   on Android counts as let go "without moving" while the finger stays within the touch slop of
   where it pressed (a wobbling finger still opens the menu).
+  **Moving events to another day** (Wim, 2026-12-14, every platform): an all-day event you may
+  move (writable calendar, your own event, not a birthday) drags along the all-day row of Dag and
+  Week (PC: drag; Android: long-press and drag). It moves as many days as the pointer did, so a
+  trip of several days picked up on its second day lands with that day under the pointer, and it
+  keeps its number of days (also over a clock change). It stays all-day: the hour grid takes no
+  all-day event. A timed event dropped on the all-day row keeps its times on that day. Guests are
+  asked about as for any move, and the toast offers Ongedaan maken. Rules: `lib/eventMove.js`,
+  Android `EventMove.kt`, tested alike. Maand and Planning keep events in place.
   **Changing an end by dragging** (Wim, 2026-12-03): the bottom edge of an event or slot you may
   change (writable calendar, you organise it) drags to a new end in quarter hours, at least a
   quarter after its start; it keeps its start, and guests are asked about as for a move. PC: drag
