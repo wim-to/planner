@@ -281,7 +281,6 @@ private val GUTTER = 44.dp
 
 /** The largest text scale the hour labels follow, so they keep fitting [GUTTER]. */
 private const val HOUR_MAX_SCALE = 1.3f
-private val LANE = 7.dp
 
 /** A sideways flick at least this fast always moves on (as Compose's own pager). */
 private val FLING = 400.dp
@@ -350,7 +349,8 @@ fun TimeGrid(
     val gutterPx = with(density) { GUTTER.toPx() }
     val titlePx = with(density) { SLOT_TITLE.toPx() }
     val rowPx = with(density) { SLOT_ROW.toPx() }
-    val lanePx = with(density) { LANE.toPx() }
+    val lane = BlockText.lane(days.size).dp
+    val lanePx = with(density) { lane.toPx() }
     val slopPx = with(density) { 12.dp.toPx() }
     val minBlockPx = with(density) { 18.dp.toPx() }
     val grid = remember { arrayOfNulls<LayoutCoordinates>(1) }
@@ -628,6 +628,7 @@ fun TimeGrid(
                                 selectedKey = selectedKey,
                                 onSelect = { selectedKey = it },
                                 onResizeEvent = onResizeEvent,
+                                lane = lane,
                                 modifier = Modifier.width(colW).fillMaxHeight().drawBehind { drawLine(outline, Offset(0f, 0f), Offset(0f, size.height), 1.dp.toPx()) },
                             )
                         }
@@ -916,6 +917,7 @@ private fun DayColumn(
     selectedKey: String?,
     onSelect: (String?) -> Unit,
     onResizeEvent: (CalEvent, Long) -> Unit,
+    lane: Dp,
     modifier: Modifier,
 ) {
     val zone = model.zone
@@ -940,8 +942,8 @@ private fun DayColumn(
         blocks.any { b ->
             val p = placement[b.key]
             val cols = p?.columns ?: 1
-            val left = (w - with(density) { LANE.toPx() }) * (p?.column ?: 0) / cols
-            x >= left && x <= left + (w - with(density) { LANE.toPx() }) / cols &&
+            val left = (w - with(density) { lane.toPx() }) * (p?.column ?: 0) / cols
+            x >= left && x <= left + (w - with(density) { lane.toPx() }) / cols &&
                 y >= yOf(b.start, day, from, to, zone, hourPx) && y <= yOf(b.end, day, from, to, zone, hourPx)
         }
     }
@@ -978,7 +980,7 @@ private fun DayColumn(
             )
         },
     ) {
-        val width = maxWidth - LANE
+        val width = maxWidth - lane
         // The marked stretch: a block in the primary colour with its times.
         marked?.let { r ->
             val top = r.first / 60f * hourPx
@@ -1095,7 +1097,7 @@ private fun DayColumn(
             val bottom = yOf(minOf(end, dayEnd), day, from, to, zone, hourPx)
             val color = hexColor(model.settings.project(e.projectId)?.color)
             Box(
-                Modifier.offset(x = maxWidth - LANE + 1.dp, y = dp(top)).width(LANE - 2.dp).height(dp(bottom - top).coerceAtLeast(3.dp))
+                Modifier.offset(x = maxWidth - lane + 1.dp, y = dp(top)).width(lane - 2.dp).height(dp(bottom - top).coerceAtLeast(3.dp))
                     .clip(RoundedCornerShape(2.dp))
                     .drawBehind {
                         if (e.running) {
@@ -1244,7 +1246,8 @@ private fun EventBlock(
     ) {
         // Narrow: the icon sits inside the title, so the title gets the width (all of the block's
         // lines when it holds no tasks, one line above its tasks).
-        if (narrow && !inline) NarrowTitle(icon, accent, title, if (past) pastText(true) else fg, if (wrap && !compact) height else null)
+        // As in Maand, only a time slot keeps its icon there; an event's title starts at once.
+        if (narrow && !inline) NarrowTitle(if (slot) icon else null, accent, title, if (past) pastText(true) else fg, if (wrap && !compact) height else null)
         else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             Icon(icon, null, tint = accent, modifier = Modifier.size(12.dp))
             Spacer(Modifier.width(2.dp))
@@ -1309,27 +1312,37 @@ fun blockActionLabel(a: BlockMenu.Action): Int = when (a) {
 private val NARROW_PAD = 1.dp
 
 /**
- * A block's title in a narrow column: its [icon] inside the text, so the title gets the width,
- * wrapped (hyphenated where the language allows) over as many lines as fit [height]; one line when
- * [height] is null.
+ * A block's title in a narrow column, in Maand's chip text: its [icon] (if any) inside the text, so
+ * the title gets the width, wrapped (hyphenated where the language allows) over as many lines as fit
+ * [height]. One line when [height] is null: cut off rather than ended with "…", as in Maand, so
+ * as many letters as fit show (Wim, 2026-12-14: Maand showed more than Week).
  */
 @Composable
-private fun NarrowTitle(icon: ImageVector, tint: Color, title: String, color: Color, height: Dp?, iconLabel: String = "") {
+private fun NarrowTitle(icon: ImageVector?, tint: Color, title: String, color: Color, height: Dp?, iconLabel: String = "") {
     // Tighter lines than labelSmall's 16 sp, so more of the title fits.
     val style = MaterialTheme.typography.labelSmall.copy(lineHeight = 14.sp, hyphens = Hyphens.Auto, lineBreak = LineBreak.Paragraph)
     val density = LocalDensity.current
     // [height] includes the block's 1 dp margin above and below.
     val lines = if (height == null) 1 else BlockText.lines(height.value - 2f, with(density) { style.lineHeight.toDp() }.value, NARROW_PAD.value)
     val text = buildAnnotatedString {
-        appendInlineContent(NARROW_ICON, if (iconLabel.isEmpty()) "" else "$iconLabel: ")
+        if (icon != null) appendInlineContent(NARROW_ICON, if (iconLabel.isEmpty()) "" else "$iconLabel: ")
         append(title)
     }
-    val inline = mapOf(
+    val inline = if (icon == null) emptyMap() else mapOf(
         NARROW_ICON to InlineTextContent(Placeholder(12.sp, 11.sp, PlaceholderVerticalAlign.TextCenter)) {
             Icon(icon, null, tint = tint, modifier = Modifier.fillMaxSize().padding(end = 1.dp))
         },
     )
-    Text(text, color = color, style = style, maxLines = lines, overflow = TextOverflow.Ellipsis, inlineContent = inline)
+    val one = height == null || lines == 1
+    Text(
+        text,
+        color = color,
+        style = style,
+        maxLines = lines,
+        overflow = if (one) TextOverflow.Clip else TextOverflow.Ellipsis,
+        softWrap = !one,
+        inlineContent = inline,
+    )
 }
 
 private const val NARROW_ICON = "icon"
