@@ -707,6 +707,10 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 // With routines set up, secondary tabs Taken | Routines: drag a routine into the
                 // calendar to plan it (docs/planner-spec.md, "Routines", "In the calendar").
                 val withRoutines = vm.routinesReady()
+                // On the phone a tap on Taken or Routines opens the folded sheet (Wim, 2026-12-14).
+                fun openSheet() {
+                    if (!wide && sheet.bottomSheetState.currentValue != SheetValue.Expanded) scope.launch { sheet.bottomSheetState.expand() }
+                }
                 val tabs: @Composable () -> Unit = {
                     if (withRoutines) {
                         val label = stringResource(R.string.routine_side_tabs)
@@ -715,7 +719,8 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                             options = listOf(0, 1),
                             selected = sideTab,
                             optionLabel = { stringResource(if (it == 0) R.string.tasks else R.string.main_routines) },
-                            onChoose = { sideTab = it; if (it == 1) vm.loadRoutines() },
+                            onChoose = { sideTab = it; if (it == 1) vm.loadRoutines(); openSheet() },
+                            onReselect = { openSheet() },
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).semantics { contentDescription = label },
                         )
                     }

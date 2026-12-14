@@ -2,13 +2,12 @@ package to.wim.planner.ui.routines
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.MonitorHeart
 import androidx.compose.material.icons.outlined.Search
@@ -25,6 +24,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -207,31 +207,30 @@ private fun TypePicker(chosen: List<String>, onDismiss: () -> Unit, onDone: (Lis
         onConfirm = { onDone(HealthLinks.EXERCISE_TYPES.filter { it in picked }) },
         dirty = picked != chosen.toSet(),
     ) {
-        LazyColumn(Modifier.fillMaxWidth()) {
-            item {
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    placeholder = { Text(stringResource(R.string.hc_search)) },
-                    leadingIcon = { Icon(Icons.Outlined.Search, null) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        // The dialog's page already scrolls: a lazy list inside it has no height and crashes.
+        Column(Modifier.fillMaxWidth()) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = { Text(stringResource(R.string.hc_search)) },
+                leadingIcon = { Icon(Icons.Outlined.Search, null) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+            if (groups.isEmpty()) {
+                Text(
+                    stringResource(R.string.hc_no_match),
+                    Modifier.padding(16.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            if (groups.isEmpty()) {
-                item {
-                    Text(
-                        stringResource(R.string.hc_no_match),
-                        Modifier.padding(16.dp),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
             groups.forEach { (group, types) ->
-                item(key = "g:$group") { SectionTitle(stringResource(HealthNames.group(group))) }
-                items(types, key = { it }) { t ->
-                    CheckRow(stringResource(HealthNames.type(t)), t in picked, { on -> picked = if (on) picked + t else picked - t })
+                key(group) {
+                    SectionTitle(stringResource(HealthNames.group(group)))
+                    types.forEach { t ->
+                        key(t) { CheckRow(stringResource(HealthNames.type(t)), t in picked, { on -> picked = if (on) picked + t else picked - t }) }
+                    }
                 }
             }
         }
