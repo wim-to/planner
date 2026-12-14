@@ -808,11 +808,13 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                             weekStart = settings.weekStart,
                             unplanned = view.routinesUnplanned,
                             order = remember(settings.routineOrder, settings.routineCatOrder) { to.wim.planner.data.model.RoutineOrder.of(settings) },
+                            folded = view.routinesCollapsed, onFold = { k, shut -> vm.setFolded(to.wim.planner.data.model.FoldList.ROUTINES, k, shut) },
                         )
                     }
                 } else {
                     TasksPanel(model, drag, openTask, play, onSetup = { showSettings = true }, onRetry = vm::reload, filter = view.tasksPanelFilter, group = view.tasksGroup, modifier = mod, header = { tabs(); header() }, onComplete = { t, status -> vm.completeTask(t, status) }, canComplete = vm::canComplete, completeChoices = vm::completeChoices,
-                        onPlan = { t -> taskPlan = true; taskOpen = t }, canPlan = { t -> vm.repo.planAccess(t) != to.wim.planner.data.model.GtaskTimes.Access.NONE })
+                        onPlan = { t -> taskPlan = true; taskOpen = t }, canPlan = { t -> vm.repo.planAccess(t) != to.wim.planner.data.model.GtaskTimes.Access.NONE },
+                        folded = view.tasksCollapsed, onFold = { k, shut -> vm.setFolded(to.wim.planner.data.model.FoldList.TASKS, k, shut) })
                 }
             }
             // The Taken tab: the task list over the whole screen, with its own filter (top bar) and new task ("+").
@@ -836,6 +838,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                             bottomSpace = FAB_SPACE,
                             onComplete = { t, status -> vm.completeTask(t, status) }, canComplete = vm::canComplete, completeChoices = vm::completeChoices,
                             top = { to.wim.planner.ui.tasks.TaskOverview(model, vm) { panelFilter = 0 } },
+                            folded = view.tasksCollapsed, onFold = { k, shut -> vm.setFolded(to.wim.planner.data.model.FoldList.TASKS, k, shut) },
                         )
                     }
                     TimerBar(model, vm, onOpen = openEntry, besideFab = fabBesideBar)

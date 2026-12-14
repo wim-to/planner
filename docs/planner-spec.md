@@ -1291,6 +1291,14 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   kept on the device, `timeCollapsed` / `time_collapsed`). Wissen keeps the grouping. Windows' mini timer
   keeps Lopende timers and Recent; on every platform a "Lopende timers" list shows on top of Tijd
   when more than one timer runs (PC and website since 2026-12-09).
+- **Groepen inklappen** (Wim, 2026-12-14, phone, PC and website): every project group of Taken
+  (Groeperen › Per project), category group of Routines (Groeperen › Per categorie, Gepauzeerd
+  included) and project block of Tijd folds shut or open with a tap on its heading, a chevron at
+  its end, as Tijd's blocks (#170). The same groups beside the calendar (Taken's and Routines' side
+  list or bottom sheet, the PC's Recent per project) share the choice with their tab. Kept on this
+  device per list by key (`p:<project id>`, `c:<category>`, `paused`): Windows/web
+  `device.tasksCollapsed`, `routinesCollapsed`, `timeCollapsed`; Android `tasks_collapsed`,
+  `routines_collapsed`, `time_collapsed`. Deadline and period groups don't fold.
 - **Vernieuwen** (Windows and web, top bar, as Time Tracker's refresh): takes the sign-ins from the
   server again and loads the calendar list, events, tasks, time entries, Toggl and Recent at once
   (the 60 s poll loads events, time entries and Recent only).

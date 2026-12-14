@@ -79,6 +79,7 @@ import to.wim.planner.ui.components.StatsSide
 import to.wim.planner.ui.components.StatsParts
 import to.wim.planner.data.model.RoutineLog
 import to.wim.planner.data.model.Stats
+import to.wim.planner.ui.components.FoldTitle
 import to.wim.planner.ui.components.SectionTitle
 import to.wim.planner.ui.components.TileGroup
 import to.wim.planner.ui.components.tile
@@ -190,14 +191,20 @@ fun RoutinesBoard(vm: PlannerViewModel, settings: PlannerSettings, onSetup: () -
             top()
             Routines.categorySections(overview, order).forEach { sec ->
                 item(key = "cat-" + (sec.category ?: "\u0000paused")) {
-                    SectionTitle(
+                    // A tap on a category's heading folds it shut or open (this device; Windows: Routines.jsx CategorySection).
+                    val foldKey = to.wim.planner.data.model.Fold.categoryKey(sec.category)
+                    val shut = foldKey in view.routinesCollapsed
+                    FoldTitle(
                         when {
                             sec.category == null -> stringResource(R.string.routine_paused)
                             sec.category.isEmpty() -> stringResource(R.string.routine_no_category)
                             else -> sec.category
                         },
+                        shut,
+                        { vm.setFolded(to.wim.planner.data.model.FoldList.ROUTINES, foldKey, it) },
+                        Modifier.padding(bottom = 4.dp),
                     )
-                    TileGroup {
+                    if (!shut) TileGroup {
                         sec.items.forEach { x ->
                             when (x) {
                                 is TodayRoutine -> TodayRow(x, onOpen, vm)

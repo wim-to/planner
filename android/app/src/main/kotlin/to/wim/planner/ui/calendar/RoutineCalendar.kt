@@ -56,6 +56,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import to.wim.planner.ui.components.FoldTitle
 import to.wim.planner.ui.components.SectionTitle
 import to.wim.planner.R
 import to.wim.planner.data.model.CalMoment
@@ -202,6 +203,9 @@ fun RoutinePlanList(
     weekStart: Int = 1,
     unplanned: Boolean = false,
     order: to.wim.planner.data.model.RoutineOrder = to.wim.planner.data.model.RoutineOrder(),
+    /** The categories folded shut on this device ([to.wim.planner.data.model.Fold.categoryKey]), shared with the Routines tab, and how to fold one. */
+    folded: Set<String> = emptySet(),
+    onFold: ((String, Boolean) -> Unit)? = null,
 ) {
     val coords = remember { arrayOfNulls<LayoutCoordinates>(1) }
     DisposableEffect(drag) {
@@ -232,7 +236,19 @@ fun RoutinePlanList(
                     item(key = "all-planned") { EmptyState(Icons.Outlined.EventAvailable, stringResource(R.string.routine_all_planned)) }
                 }
                 sections.forEach { sec ->
-                    item(key = "sec:" + sec.kind + ":" + sec.category.orEmpty(), contentType = "title") {
+                    val foldKey = to.wim.planner.data.model.Fold.categoryKey(sec.category.orEmpty())
+                    val shut = sec.kind == "category" && onFold != null && foldKey in folded
+                    if (sec.kind == "category" && onFold != null) {
+                        item(key = "sec:" + sec.kind + ":" + sec.category.orEmpty(), contentType = "title") {
+                            FoldTitle(
+                                sec.category?.ifEmpty { null } ?: stringResource(R.string.routine_no_category),
+                                shut,
+                                { onFold(foldKey, it) },
+                                Modifier.padding(bottom = 4.dp),
+                                top = 8.dp,
+                            )
+                        }
+                    } else item(key = "sec:" + sec.kind + ":" + sec.category.orEmpty(), contentType = "title") {
                         SectionTitle(
                             when (sec.kind) {
                                 "category" -> sec.category?.ifEmpty { null } ?: stringResource(R.string.routine_no_category)
@@ -245,7 +261,7 @@ fun RoutinePlanList(
                             padding = PaddingValues(start = 32.dp, end = 32.dp, top = 16.dp, bottom = 8.dp),
                         )
                     }
-                    itemsIndexed(sec.routines, key = { _, r -> sec.kind + ":" + r.id.orEmpty() }) { i, r ->
+                    if (!shut) itemsIndexed(sec.routines, key = { _, r -> sec.kind + ":" + r.id.orEmpty() }) { i, r ->
                         RoutineRow(r, drag, tileShape(i, sec.routines.size), onOpen, onPlan, showCategory = !byCategory)
                     }
                 }
