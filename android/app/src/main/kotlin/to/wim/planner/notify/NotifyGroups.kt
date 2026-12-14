@@ -49,4 +49,27 @@ object NotifyGroups {
         summary()
         return child()
     }
+
+    /** A notification that shows now, as far as these rules need it. */
+    data class Shown(val id: Int, val tag: String?, val group: String?, val summary: Boolean, val channel: String? = null)
+
+    /**
+     * The summaries to take away together with Planner's notification [id] (tag null): its bundle's,
+     * when nothing else shows in it. Otherwise the summary stays alone for a moment before Android
+     * removes it, an empty "Taken" notification (Wim, 2026-12-14, ticking off routines). A new
+     * bundle then gets a new key ([keyFor]), so Android never drops it as one it took away.
+     */
+    fun summariesLeft(shown: List<Shown>, id: Int): List<Shown> {
+        val group = shown.firstOrNull { it.id == id && it.tag == null && !it.summary }?.group ?: return emptyList()
+        if (shown.any { it.group == group && !it.summary && !(it.id == id && it.tag == null) }) return emptyList()
+        return shown.filter { it.group == group && it.summary }
+    }
+
+    /**
+     * The tasks bundle's summary is the Routines one (channel, icon and name) while only routines
+     * show in it: the one about to be posted is a routine ([routine]) and so is every other
+     * notification in [bundle] ([routinesChannel]); with a task among them it is Taken.
+     */
+    fun routinesOnly(shown: List<Shown>, bundle: String, routine: Boolean, routinesChannel: String): Boolean =
+        routine && shown.filter { it.group == bundle && !it.summary }.all { it.channel == routinesChannel }
 }

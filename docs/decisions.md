@@ -2706,3 +2706,12 @@ routine categories work; until then the rings are grey.
   selected period", "make all the default"). The scopes and periods are device-only view choices;
   no synced-format change. "Gefactureerde registraties tonen" became the Niet gefactureerd / Alle
   scope (the same device key, `timeInvoiced`).
+
+## 2026-12-14: no empty "Taken" summary after a notification button
+
+- **What:** Alles gedaan on a combined routine reminder (or any button that takes the last
+  notification of a bundle away) briefly left the bundle's empty summary ("Taken", task icon)
+  until Android removed it. Planner now takes the summary away together with the last notification
+  (`NotifyGroups.summariesLeft`); the next reminder starts a new bundle key, so Android never drops
+  it. A bundle with only routines in it gets the Routines summary (channel, icon and name) instead of
+  Taken (`NotifyGroups.routinesOnly`); still one tasks bundle, no third group (Wim).
