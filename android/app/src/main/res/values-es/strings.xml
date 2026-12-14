@@ -824,6 +824,8 @@
     <string name="routine_per_day">Por día</string>
     <string name="routine_this_week">Esta semana</string>
     <string name="routine_this_month">Este mes</string>
+    <string name="routine_not_today">Hoy no</string>
+    <string name="routine_all_planned">Todas las rutinas están planificadas.</string>
     <string name="routine_paused">En pausa</string>
     <string name="routine_none_today">Nada que hacer hoy.</string>
     <string name="routine_new">Nueva rutina</string>
@@ -875,7 +877,7 @@
     <string name="routine_remind_at">Recordar a las</string>
     <string name="routine_remind_at_hint">Solo si vas con retraso, el último día del periodo.</string>
     <string name="routine_keep">Seguir recordando</string>
-    <string name="routine_keep_hint">De nuevo cada 10 minutos, hasta una hora.</string>
+    <string name="routine_keep_hint">De nuevo cada 30 minutos, el resto del día.</string>
     <string name="routine_icon">Icono</string>
     <string name="routine_history">Historial</string>
     <string name="routine_streak_day">días seguidos</string>
@@ -909,6 +911,9 @@
     <string name="routine_choose_db">Elegir base de datos de rutinas</string>
     <string name="routine_choose_log">Elegir base de datos del registro</string>
     <string name="routine_create">Crear bases de datos en Notion</string>
+    <string name="routine_create_q">¿Crear Rutinas y Registro de rutinas en «%1$s»?</string>
+    <string name="routine_create_ok">Crear</string>
+    <string name="routine_link_existing">Vincular base de datos existente</string>
     <string name="routine_create_in">Página para las bases de datos</string>
     <string name="routine_pages_none">No se encontraron páginas. Comparte una página en Notion con la conexión “Planner”.</string>
     <string name="routine_created_title">Rutinas</string>
@@ -1088,6 +1093,9 @@
     <string name="routine_supply_low">Casi agotado: quedan %1$s</string>
     <string name="routine_supply_low_short">Casi agotado</string>
     <string name="routine_restock">Repuesto (+%1$s)</string>
+    <string name="routine_restock_other">Otra cantidad</string>
+    <string name="routine_restock_amount">Cantidad a añadir</string>
+    <string name="routine_restock_add">Añadir</string>
     <string name="routine_restocked_toast">%1$s repuesto</string>
     <string name="notify_routine_supply">Casi agotado: quedan %1$s</string>
     <!-- The summary on top of Routines, Taken and Tijd (Stats) -->

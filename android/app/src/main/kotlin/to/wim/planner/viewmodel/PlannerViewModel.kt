@@ -119,6 +119,8 @@ data class ViewState(
     val routinesByCategory: Boolean = false,
     /** The period of the summary on top of Routines: this week, this month or two days (this device only, [Stats]). */
     val routinesPeriod: TimePeriod = TimePeriod(),
+    /** Niet ingepland beside the calendar: only routines not planned yet in their current period. */
+    val routinesUnplanned: Boolean = false,
     /** Taken shows complete tasks too (of sources that load them; this device only, off by default). */
 ) {
     /** Every filter of Taken together. */
@@ -289,6 +291,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
                 routinesFilter = to.wim.planner.data.model.RoutinesFilter.decode(device.get(KEY_ROUTINES_FILTER)),
                 routinesByCategory = device.get(KEY_ROUTINES_GROUP) == "category",
                 routinesPeriod = Stats.routinesPeriod(TimePeriods.decode(device.get(KEY_ROUTINES_PERIOD))),
+                routinesUnplanned = device.get(KEY_ROUTINES_SCOPE) == "unplanned",
                 dayView = CalView.of(device.get(KEY_DAY_VIEW)).takeIf(DayOpen::isDetail) ?: CalView.DAY,
             )
             if (accounts.isConnected(Service.GOOGLE)) {
@@ -525,6 +528,12 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { device.set(KEY_ROUTINES_PERIOD, TimePeriods.encode(n)) }
     }
 
+    /** Niet ingepland / Alle in the routines beside the calendar (this device). */
+    fun setRoutinesUnplanned(on: Boolean) {
+        _view.value = _view.value.copy(routinesUnplanned = on)
+        viewModelScope.launch { device.set(KEY_ROUTINES_SCOPE, if (on) "unplanned" else null) }
+    }
+
     /** Tijd per project or by date (this device, #170). */
     fun setTimeGroup(group: to.wim.planner.data.model.TimeGrouping) {
         _view.value = _view.value.copy(timeGroup = group)
@@ -632,9 +641,9 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Aangevuld: one pack more in [r]'s supply, with Ongedaan maken. */
-    fun restockRoutine(r: Routine) {
+    fun restockRoutine(r: Routine, amount: Double? = null) {
         viewModelScope.launch {
-            val undo = routineWrite { routineStore.restock(r) } ?: return@launch
+            val undo = routineWrite { routineStore.restock(r, amount) } ?: return@launch
             _notices.emit(Notice.RoutineRestocked(r.name, undo = { routineWrite { undo() } }))
         }
     }
@@ -1502,6 +1511,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         private const val KEY_ROUTINES_FILTER = "routines_filter"
         private const val KEY_ROUTINES_GROUP = "routines_group"
         private const val KEY_ROUTINES_PERIOD = "routines_period"
+        private const val KEY_ROUTINES_SCOPE = "routines_scope"
         private const val KEY_TIME_COLLAPSED = "time_collapsed"
         private const val KEY_TASKS_DATES = DeviceKeys.TASKS_DATES
         const val KEY_ANCHOR = "anchor"

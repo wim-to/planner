@@ -803,6 +803,8 @@
     <string name="routine_per_day">Pro Tag</string>
     <string name="routine_this_week">Diese Woche</string>
     <string name="routine_this_month">Dieser Monat</string>
+    <string name="routine_not_today">Nicht heute</string>
+    <string name="routine_all_planned">Alle Routinen sind eingeplant.</string>
     <string name="routine_paused">Pausiert</string>
     <string name="routine_none_today">Heute nichts zu tun.</string>
     <string name="routine_new">Neue Routine</string>
@@ -854,7 +856,7 @@
     <string name="routine_remind_at">Erinnern um</string>
     <string name="routine_remind_at_hint">Nur wenn du im Rückstand bist, am letzten Tag des Zeitraums.</string>
     <string name="routine_keep">Weiter erinnern</string>
-    <string name="routine_keep_hint">Alle 10 Minuten erneut, bis zu einer Stunde.</string>
+    <string name="routine_keep_hint">Alle 30 Minuten erneut, für den Rest des Tages.</string>
     <string name="routine_icon">Symbol</string>
     <string name="routine_history">Verlauf</string>
     <string name="routine_streak_day">Tage in Folge</string>
@@ -888,6 +890,9 @@
     <string name="routine_choose_db">Routinen-Datenbank wählen</string>
     <string name="routine_choose_log">Protokoll-Datenbank wählen</string>
     <string name="routine_create">Datenbanken in Notion erstellen</string>
+    <string name="routine_create_q">Routinen und Routinen-Protokoll in „%1$s“ erstellen?</string>
+    <string name="routine_create_ok">Erstellen</string>
+    <string name="routine_link_existing">Vorhandene Datenbank verknüpfen</string>
     <string name="routine_create_in">Seite für die Datenbanken</string>
     <string name="routine_pages_none">Keine Seiten gefunden. Teile in Notion eine Seite mit der Verbindung „Planner“.</string>
     <string name="routine_created_title">Routinen</string>
@@ -1067,6 +1072,9 @@
     <string name="routine_supply_low">Fast leer: noch %1$s</string>
     <string name="routine_supply_low_short">Fast leer</string>
     <string name="routine_restock">Aufgefüllt (+%1$s)</string>
+    <string name="routine_restock_other">Andere Menge</string>
+    <string name="routine_restock_amount">Menge dazu</string>
+    <string name="routine_restock_add">Hinzufügen</string>
     <string name="routine_restocked_toast">%1$s aufgefüllt</string>
     <string name="notify_routine_supply">Fast leer: noch %1$s</string>
     <!-- The summary on top of Routines, Taken and Tijd (Stats) -->

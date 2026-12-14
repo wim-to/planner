@@ -242,9 +242,9 @@ class RoutineStore(
     }
 
     /** Aangevuld: one pack more in [routine]'s supply. Returns its undo, or null without a pack size. Throws [RoutineWriteException]. */
-    suspend fun restock(routine: Routine): (suspend () -> Unit)? {
+    suspend fun restock(routine: Routine, amount: Double? = null): (suspend () -> Unit)? {
         val now = _state.value.list.firstOrNull { it.id == routine.id } ?: routine
-        val next = Routines.restocked(now) ?: return null
+        val next = (if (amount == null) Routines.restocked(now) else Routines.restocked(now, amount)) ?: return null
         val old = now.supply!!.stock
         writeStock(now, next)
         return { writeStock(now, old) }

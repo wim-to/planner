@@ -22,6 +22,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.EditCalendar
 import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.EventAvailable
 import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material.icons.outlined.PauseCircle
@@ -55,6 +56,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import to.wim.planner.ui.components.SectionTitle
 import to.wim.planner.R
 import to.wim.planner.data.model.CalMoment
 import to.wim.planner.data.model.Routine
@@ -168,6 +170,12 @@ fun RoutinePlanList(
     modifier: Modifier = Modifier,
     filter: to.wim.planner.data.model.RoutinesFilter = to.wim.planner.data.model.RoutinesFilter(),
     onClearFilter: () -> Unit = {},
+    logs: List<to.wim.planner.data.model.RoutineLog> = emptyList(),
+    byCategory: Boolean = false,
+    now: java.time.LocalDateTime = java.time.LocalDateTime.now(),
+    weekStart: Int = 1,
+    unplanned: Boolean = false,
+    onUnplanned: (Boolean) -> Unit = {},
 ) {
     val coords = remember { arrayOfNulls<LayoutCoordinates>(1) }
     DisposableEffect(drag) {
@@ -178,8 +186,13 @@ fun RoutinePlanList(
         }
         onDispose { drag.unregister("routines") }
     }
-    // The Routines filter applies here too, as Taken's filter does to the tasks beside the calendar.
-    val active = Routines.filter(routines, filter).filter { !it.paused }.sortedBy { it.name.lowercase() }
+    // The Routines filter and grouping apply here too, as Taken's do to the tasks beside the calendar.
+    val active = Routines.filter(routines, filter).filter { !it.paused }
+    // Niet ingepland: only the routines not planned yet in their current period (Wim, 2026-12-14).
+    val sections = remember(active, logs, byCategory, now, weekStart, unplanned) {
+        val shown = if (unplanned) active.filter { !Routines.plannedNow(it, logs, now, weekStart) } else active
+        Routines.planSections(shown, logs, byCategory, now, weekStart)
+    }
     val filteredOut = active.isEmpty() && routines.any { !it.paused } && filter.on
     val dropping = (drag.item as? DragItem.RoutineItem)?.moment?.log?.state == "planned"
     Box(
@@ -188,8 +201,29 @@ fun RoutinePlanList(
     ) {
         when {
             active.isNotEmpty() -> LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(vertical = 4.dp)) {
-                itemsIndexed(active, key = { _, r -> r.id.orEmpty() }) { i, r ->
-                    RoutineRow(r, drag, tileShape(i, active.size), onOpen, onPlan)
+                item(key = "scope", contentType = "scope") {
+                    to.wim.planner.ui.tasks.TaskScopeToggle(unplanned, onUnplanned, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp))
+                }
+                if (sections.isEmpty()) {
+                    item(key = "all-planned") { EmptyState(Icons.Outlined.EventAvailable, stringResource(R.string.routine_all_planned)) }
+                }
+                sections.forEach { sec ->
+                    item(key = "sec:" + sec.kind + ":" + sec.category.orEmpty(), contentType = "title") {
+                        SectionTitle(
+                            when (sec.kind) {
+                                "category" -> sec.category?.ifEmpty { null } ?: stringResource(R.string.routine_no_category)
+                                "today" -> stringResource(R.string.routine_today)
+                                "day" -> stringResource(R.string.routine_per_day)
+                                "week" -> stringResource(R.string.routine_this_week)
+                                "month" -> stringResource(R.string.routine_this_month)
+                                else -> stringResource(R.string.routine_not_today)
+                            },
+                            padding = PaddingValues(start = 32.dp, end = 32.dp, top = 16.dp, bottom = 8.dp),
+                        )
+                    }
+                    itemsIndexed(sec.routines, key = { _, r -> sec.kind + ":" + r.id.orEmpty() }) { i, r ->
+                        RoutineRow(r, drag, tileShape(i, sec.routines.size), onOpen, onPlan, showCategory = !byCategory)
+                    }
                 }
             }
             filteredOut -> Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
@@ -221,7 +255,7 @@ fun RoutinePlanList(
 
 /** One routine in the sheet, as a task's row: drag handle, icon, name and how often, the calendar button. */
 @Composable
-private fun RoutineRow(r: Routine, drag: DragController, shape: Shape, onOpen: (Routine) -> Unit, onPlan: (Routine) -> Unit) {
+private fun RoutineRow(r: Routine, drag: DragController, shape: Shape, onOpen: (Routine) -> Unit, onPlan: (Routine) -> Unit, showCategory: Boolean = true) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 1.dp).clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHigh).heightIn(min = 64.dp)
             .clickable { onOpen(r) }
@@ -236,7 +270,7 @@ private fun RoutineRow(r: Routine, drag: DragController, shape: Shape, onOpen: (
         Spacer(Modifier.width(6.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(r.name, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(if (r.category.isEmpty()) repeatText(r) else repeatText(r) + " · " + r.category, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(if (r.category.isEmpty() || !showCategory) repeatText(r) else repeatText(r) + " · " + r.category, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         IconButton(onClick = { onPlan(r) }) { Icon(Icons.Outlined.EditCalendar, stringResource(R.string.plan_for, r.name)) }
     }

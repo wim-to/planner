@@ -1,6 +1,7 @@
 package to.wim.planner.ui.routines
 
 import androidx.compose.foundation.layout.Arrangement
+import to.wim.planner.ui.components.openWeb
 import to.wim.planner.ui.components.WhenRow
 import to.wim.planner.data.model.PlanFields
 import to.wim.planner.data.model.CalMoment
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.automirrored.outlined.Label
 import androidx.compose.material3.AlertDialog
@@ -100,6 +102,7 @@ fun RoutineDialog(
     /** A new routine made at a time picked in the calendar: "yyyy-MM-dd HH:mm" (or the day alone), planned there once made. */
     newAt: String? = null,
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     val state by vm.routines.collectAsState()
     val stored = id?.let { k -> state.list.firstOrNull { it.id == k } }
     val start = remember(id) { stored ?: Routine(times = listOf("08:00")) }
@@ -147,6 +150,10 @@ fun RoutineDialog(
             },
             actions = {
                 IconButton(onClick = { r = stored; editing = true }) { Icon(Icons.Outlined.Edit, stringResource(R.string.action_edit)) }
+                // Openen in Notion, as on a task (Wim, 2026-12-14).
+                IconButton(onClick = { context.openWeb("https://www.notion.so/" + stored.id.orEmpty().replace("-", "")) }) {
+                    Icon(Icons.AutoMirrored.Outlined.OpenInNew, stringResource(R.string.open_in_notion))
+                }
             },
             secondary = PanelAction(stringResource(if (stored.paused) R.string.routine_resume else R.string.routine_pause), enabled = !saving) {
                 vm.setRoutinePaused(stored, !stored.paused)
@@ -467,6 +474,7 @@ private fun DecimalField(label: String, value: Double?, onChange: (Double?) -> U
 @Composable
 private fun SupplyCard(vm: PlannerViewModel, r: Routine) {
     val s = r.supply ?: return
+    var other by remember { mutableStateOf(false) }
     val days = Routines.daysLeft(r)
     SectionTitle(stringResource(R.string.routine_supply))
     TileGroup {
@@ -485,7 +493,23 @@ private fun SupplyCard(vm: PlannerViewModel, r: Routine) {
                     }
                 }
             }
+            // Ander aantal: a number of its own instead of one pack (Wim, 2026-12-14).
+            TextButton(onClick = { other = true }) { Text(stringResource(R.string.routine_restock_other)) }
         }
+    }
+    if (other) {
+        var amount by remember { mutableStateOf<Double?>(null) }
+        AlertDialog(
+            onDismissRequest = { other = false },
+            title = { Text(stringResource(R.string.routine_restock_other)) },
+            text = { DecimalField(stringResource(R.string.routine_restock_amount), null, { amount = it }, Modifier.fillMaxWidth()) },
+            confirmButton = {
+                TextButton(onClick = { amount?.let { vm.restockRoutine(r, it) }; other = false }, enabled = (amount ?: 0.0) > 0) {
+                    Text(stringResource(R.string.routine_restock_add))
+                }
+            },
+            dismissButton = { TextButton(onClick = { other = false }) { Text(stringResource(R.string.action_cancel)) } },
+        )
     }
 }
 

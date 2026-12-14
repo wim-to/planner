@@ -124,6 +124,9 @@ data class RoutinesFilter(val hidden: Set<String> = emptySet(), val paused: Bool
 /** A section of the Routines tab grouped by category: [category] null is Gepauzeerd; each item a [TodayRoutine], [CountRoutine] or paused [Routine]. */
 data class CategorySection(val category: String?, val items: List<Any>)
 
+/** A section of the routines beside the calendar: [kind] "category" (with [category]), "today", "day", "week", "month" or "other". */
+data class PlanSection(val kind: String, val category: String?, val routines: List<Routine>)
+
 data class RoutineOverview(
     val today: List<TodayRoutine> = emptyList(),
     val day: List<CountRoutine> = emptyList(),
@@ -276,9 +279,9 @@ object Routines {
     }
 
     /** The stock after Aangevuld: one pack more; null without a pack size. */
-    fun restocked(r: Routine): Double? {
+    fun restocked(r: Routine, amount: Double? = r.supply?.pack): Double? {
         val s = r.supply ?: return null
-        return s.pack?.let { round2(s.stock + it) }
+        return amount?.takeIf { it > 0 }?.let { round2(s.stock + it) }
     }
 
     /** A stock as people write it: "6", "1,5" (no trailing zeros), in [locale]. */
@@ -706,6 +709,44 @@ object Routines {
     }
 
     /**
+     * Whether [r] is already planned in its current period (Niet ingepland / Alle beside the
+     * calendar): a fixed-moment routine when the calendar shows one of its moments today
+     * ([calendarMoments], so "Altijd inplannen" counts), a count routine when a log page Ingepland
+     * lies in the period that holds today. Windows: lib/routines.js plannedNow.
+     */
+    fun plannedNow(r: Routine, logs: List<RoutineLog>, now: LocalDateTime, weekStart: Int = 1): Boolean {
+        if (r.isCount) {
+            val (from, to) = periodRange(r.period, now.toLocalDate(), weekStart)
+            return logs.any { sameId(it.routine, r.id) && it.state == "planned" && it.day >= from && it.day < to }
+        }
+        return calendarMoments(listOf(r), logs, now.toLocalDate(), now).isNotEmpty()
+    }
+
+    /**
+     * The routines beside the calendar (bottom sheet / side panel) as sections, following the
+     * Routines grouping: per category ([byCategory], by name, "" last) or per period: "today" (due
+     * today, by first time), "day", "week", "month", then "other" (Niet vandaag). Paused routines
+     * and empty sections are left out. Windows: lib/routines.js planSections.
+     */
+    fun planSections(routines: List<Routine>, logs: List<RoutineLog>, byCategory: Boolean, now: LocalDateTime, weekStart: Int = 1): List<PlanSection> {
+        val active = routines.filter { !it.paused }
+        if (byCategory) {
+            return active.groupBy { it.category }.entries
+                .sortedWith(compareBy<Map.Entry<String, List<Routine>>> { it.key.isEmpty() }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.key })
+                .map { PlanSection("category", it.key, it.value.sortedBy { r -> r.name }) }
+        }
+        val ov = overview(active, logs, now, weekStart)
+        val today = ov.today.map { it.routine.id }.toSet()
+        return listOf(
+            PlanSection("today", null, ov.today.map { it.routine }),
+            PlanSection("day", null, ov.day.map { it.routine }),
+            PlanSection("week", null, ov.week.map { it.routine }),
+            PlanSection("month", null, ov.month.map { it.routine }),
+            PlanSection("other", null, active.filter { !it.isCount && it.id !in today }.sortedBy { it.name }),
+        ).filter { it.routines.isNotEmpty() }
+    }
+
+    /**
      * The routine moments the calendar shows on [day], by time (no time first): only planned ones
      * (a log page Ingepland, or at a time that is not one of the routine's own) and every moment
      * of an "Altijd inplannen" routine; a moment ticked off from the Routines tab stays out. A page
@@ -767,9 +808,11 @@ object Routines {
         return r to calendarMoments(listOf(r), logs, day, now).firstOrNull { it.time == time }
     }
 
-    /** "Blijven herinneren": again every [KEEP_EVERY_MIN] minutes, up to [KEEP_FOR_MIN] after the moment. */
-    const val KEEP_EVERY_MIN = 10
-    const val KEEP_FOR_MIN = 60
+    /**
+     * "Blijven herinneren": again every [KEEP_EVERY_MIN] minutes for the rest of the day, until the
+     * routine's next open or planned moment that day takes over (Wim, 2026-12-14).
+     */
+    const val KEEP_EVERY_MIN = 30
 
     /** A routine reminder: at [at] (ms) for the moment at [time] on [day]; [count]: a count routine that is behind, [left] still to go. */
     data class Due(val id: String, val at: Long, val routine: Routine, val day: String, val time: String, val count: Boolean = false, val left: Int = 0, val supply: Boolean = false)
@@ -794,8 +837,8 @@ object Routines {
     /**
      * The routine reminders due in [now, now + [horizonMs]), sorted by time: each moment with a
      * time that is still open or planned (its own times on due days, and a moment planned at
-     * another time or day); with "Blijven herinneren" again every [KEEP_EVERY_MIN] minutes up to
-     * [KEEP_FOR_MIN] after it. Paused routines and routines without "Herinneren" never remind. A
+     * another time or day); with "Blijven herinneren" again every [KEEP_EVERY_MIN] minutes for the
+     * rest of the day, until its next open or planned moment. Paused routines and routines without "Herinneren" never remind. A
      * count routine reminds once (id ending ":c") on the last day of its period when it is behind
      * ([countBehind]). A low supply ([supplyLow]) reminds once a day (id ending ":s"), also without
      * "Herinneren". Windows: lib/routines.js routineReminders.
@@ -828,13 +871,17 @@ object Routines {
                     val at = day.atTime(minutes(behind) / 60, minutes(behind) % 60).atZone(zone).toInstant().toEpochMilli()
                     if (at in start until end) out += Due("rt:${r.key}:$key:$behind:c", at, r, key, behind, count = true, left = countLeft(r, day, logs, weekStart))
                 }
-                for ((time, state) in times) {
-                    if (state != "open" && state != "planned") continue
+                val open = times.filter { it.value == "open" || it.value == "planned" }.keys.sorted()
+                val midnight = day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+                open.forEachIndexed { i, time ->
                     val base = day.atTime(minutes(time) / 60, minutes(time) % 60).atZone(zone).toInstant().toEpochMilli()
-                    val repeats = if (r.keep) KEEP_FOR_MIN / KEEP_EVERY_MIN else 0
-                    for (k in 0..repeats) {
-                        val at = base + k * KEEP_EVERY_MIN * 60_000L
+                    val stop = open.getOrNull(i + 1)?.let { day.atTime(minutes(it) / 60, minutes(it) % 60).atZone(zone).toInstant().toEpochMilli() } ?: midnight
+                    var k = 0
+                    var at = base
+                    while (k == 0 || (r.keep && at < stop)) {
                         if (at in start until end) out += Due("rt:${r.key}:$key:$time:$k", at, r, key, time)
+                        k++
+                        at = base + k * KEEP_EVERY_MIN * 60_000L
                     }
                 }
             }

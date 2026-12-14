@@ -2602,6 +2602,15 @@ what can't be put back; the watch uses Wear Material 3's own dialog). The deskto
 look (see Windows app section of docs/design.md) with the same structure. No data, network or
 dependency changes.
 
+## 2026-12-14: Routines in the MCP server reuse the apps' rules
+
+- **What:** the MCP server's routines tools (`worker/src/mcproutines.js`) import
+  `windows/src/lib/routines.js` and `routineNames.js` (pure modules, bundled by wrangler) instead
+  of a copy, so ticking off, supply and planning follow exactly the apps' rules. They compute with
+  a Date that holds the person's wall time (their main calendar's time zone).
+- **Also:** "Blijven herinneren" repeats every 30 minutes for the rest of the day, until the
+  routine's next open moment takes over (Wim), instead of every 10 minutes for an hour.
+
 ## 2026-12-14 Summary on top of Routines, Taken and Tijd ("Overzicht bovenaan")
 
 Wim asked for overall numbers for routines, tasks and time in one shared look, and rejected a

@@ -804,6 +804,8 @@
     <string name="routine_per_day">Per day</string>
     <string name="routine_this_week">This week</string>
     <string name="routine_this_month">This month</string>
+    <string name="routine_not_today">Not today</string>
+    <string name="routine_all_planned">All routines are planned.</string>
     <string name="routine_paused">Paused</string>
     <string name="routine_none_today">Nothing to do today.</string>
     <string name="routine_new">New routine</string>
@@ -856,7 +858,7 @@
     <string name="routine_remind_at_hint">Only when you are behind, on the last day of the period.</string>
     <string name="routine_plus_one" translatable="false">+1</string>
     <string name="routine_keep">Keep reminding</string>
-    <string name="routine_keep_hint">Again every 10 minutes, for up to an hour.</string>
+    <string name="routine_keep_hint">Again every 30 minutes for the rest of the day.</string>
     <string name="routine_icon">Icon</string>
     <string name="routine_history">History</string>
     <string name="routine_streak_day">days in a row</string>
@@ -890,6 +892,9 @@
     <string name="routine_choose_db">Choose routines database</string>
     <string name="routine_choose_log">Choose log database</string>
     <string name="routine_create">Make databases in Notion</string>
+    <string name="routine_create_q">Make Routines and Routines log in “%1$s”?</string>
+    <string name="routine_create_ok">Make</string>
+    <string name="routine_link_existing">Link existing database</string>
     <string name="routine_create_in">Page for the databases</string>
     <string name="routine_pages_none">No pages found. Share a page in Notion with the “Planner” connection.</string>
     <string name="routine_created_title">Routines</string>
@@ -1069,6 +1074,9 @@
     <string name="routine_supply_low">Running low: %1$s left</string>
     <string name="routine_supply_low_short">Running low</string>
     <string name="routine_restock">Restocked (+%1$s)</string>
+    <string name="routine_restock_other">Other amount</string>
+    <string name="routine_restock_amount">Amount to add</string>
+    <string name="routine_restock_add">Add</string>
     <string name="routine_restocked_toast">%1$s restocked</string>
     <string name="notify_routine_supply">Running low: %1$s left</string>
     <!-- The summary on top of Routines, Taken and Tijd (Stats) -->
