@@ -236,6 +236,9 @@ export default {
   'notifyMsg.routineCount': '{n} to go',
   'notifyMsg.routineSupply': 'Running low: {n} left',
   'notifyMsg.routine': 'Routine at {time}',
+  'notifyMsg.groupTasks': '{n} tasks · {name}',
+  'notifyMsg.groupRoutines': '{n} routines · {name}',
+  'notifyMsg.groupRoutinesPlain': '{n} routines',
 
   'task.noPlanningProp': 'This Notion database has no date property for planning.',
   'task.deadline': 'Deadline',
@@ -665,6 +668,8 @@ export default {
   'clickup.empty': 'Nothing found.',
 
   'notifySet.title': 'Notifications',
+  'notifySet.routinesSwitch': 'Notify for routines',
+  'notifySet.routineSupply': 'Notify when running low',
   'notifySet.birthdays': 'Birthdays',
   'notifySet.birthdaysSwitch': 'Notify on birthdays',
   'notifySet.birthdayWhen': 'Before',

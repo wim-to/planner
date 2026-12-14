@@ -42,7 +42,7 @@ import { CONTACTS_TTL_MS, createContacts, mergeGuestLists } from '../lib/contact
 import { calendarAcct, eventCopyBody, mergeAccountCalendars, transferMode, withBusyTitles } from '../lib/calendars.js';
 import { deleteQuestion, endSeriesBefore, followingSeriesBody, hasCount, scopeQuestion, shiftSeriesTimes, splitRecurrence } from '../lib/recurring.js';
 import { formatStock, normalizeRoutinesFilter, routineReminders } from '../lib/routines.js';
-import { buildSchedule, calNotifyOn, createNotifier, daysUntil, rememberTarget, normalizeNotify, projectNotifyOn } from '../lib/notify.js';
+import { buildSchedule, calNotifyOn, combineSchedule, createNotifier, daysUntil, rememberTarget, normalizeNotify, projectNotifyOn, routineNotifyOn } from '../lib/notify.js';
 import { createTimerPush } from '../lib/timerPush.js';
 import { launchPanel, waitsForData } from '../lib/launchAction.js';
 import { createToggl, isTogglLimit, mapTogglEntries, replaceTogglEntry, shouldLoad, startBillable, startProjectId, togglEntryBody, togglStartBody, TOGGL_PROJECTS_MS } from '../lib/toggl.js';
@@ -1345,6 +1345,14 @@ export const useStore = create((set, get) => {
       if (!notifier) {
         notifier = createNotifier({
           show: (item) => {
+            rememberTarget(notifyTargets, item.id, item.target);
+            // Several tasks of a project or routines of a category at the same moment: one notification.
+            if (item.parts) {
+              const n = item.parts.length;
+              const title = item.kind === 'tasks' ? t('notifyMsg.groupTasks', { n, name: item.title }) : item.title ? t('notifyMsg.groupRoutines', { n, name: item.title }) : t('notifyMsg.groupRoutinesPlain', { n });
+              platform.notify({ id: item.id, title, body: item.parts.map((p) => p.title || t('event.untitled')).join(', ') });
+              return;
+            }
             const when = new Date(item.when || item.at);
             const time = item.allDay ? t('notifyMsg.today') : formatTime(when, get().settings.timeFormat);
             const date = when.toLocaleDateString(intlLocale(get().settings.lang), { weekday: 'short', day: 'numeric', month: 'short' });
@@ -1355,17 +1363,19 @@ export const useStore = create((set, get) => {
         });
         platform.onNotificationClick((id) => {
           const target = notifyTargets.get(id);
-          if (target) set({ panel: target });
+          if (target?.type === 'main') get().setMain(target.main);
+          else if (target) set({ panel: target });
         });
       }
       const s = get();
       const now = Date.now();
       // Routine moments remind too (their own "Herinneren"), with the reminders of the calendar and tasks.
       const routineItems = s.routines.loaded && s.settings.routines
-        ? routineReminders(s.routines.list, s.routines.logs, new Date(now), undefined, s.settings.weekStart).map((r) => ({ id: r.id, at: r.at, kind: r.supply ? 'routineSupply' : r.count ? 'routineCount' : 'routine', left: r.supply ? `${formatStock(r.routine.supply.stock, intlLocale(s.settings.lang))} ${r.routine.supply.unit}`.trim() : r.left, title: r.routine.name, when: new Date(`${r.day}T${r.time}:00`).getTime(), allDay: false, target: { type: 'routine', id: r.routine.id } }))
+        ? routineReminders(s.routines.list, s.routines.logs, new Date(now), undefined, s.settings.weekStart).filter((r) => routineNotifyOn(s.settings.notify, r)).map((r) => ({ id: r.id, group: r.routine.category || '', at: r.at, kind: r.supply ? 'routineSupply' : r.count ? 'routineCount' : 'routine', left: r.supply ? `${formatStock(r.routine.supply.stock, intlLocale(s.settings.lang))} ${r.routine.supply.unit}`.trim() : r.left, title: r.routine.name, when: new Date(`${r.day}T${r.time}:00`).getTime(), allDay: false, target: { type: 'routine', id: r.routine.id } }))
         : [];
       const items = buildSchedule({ events: s.events, tasks: allTasks(), entries: s.entries, calendars: s.calendars, isVisible: (id) => s.calOn(id), calNotify: (id) => calNotifyOn(s.settings, id), projectNotify: (id) => projectNotifyOn(s.settings, id), notify: s.settings.notify, now });
-      notifier.update([...items, ...routineItems].sort((a, b) => a.at - b.at));
+      const projectName = (id) => s.settings.projects.find((p) => p.id === id)?.name || '';
+      notifier.update(combineSchedule([...items, ...routineItems].sort((a, b) => a.at - b.at), projectName));
     },
 
     // Tasks.

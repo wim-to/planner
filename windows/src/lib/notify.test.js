@@ -1,13 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { allDayMoment, buildSchedule, calNotifyOn, nextBirthdayAlert, createNotifier, daysUntil, rememberTarget, CLICK_TARGETS_KEPT, eventReminderMinutes, normalizeNotify, projectNotifyOn, withNotify } from './notify.js';
+import { allDayMoment, buildSchedule, calNotifyOn, combineSchedule, routineNotifyOn, nextBirthdayAlert, createNotifier, daysUntil, rememberTarget, CLICK_TARGETS_KEPT, eventReminderMinutes, normalizeNotify, projectNotifyOn, withNotify } from './notify.js';
 
 process.env.TZ = 'Europe/Brussels';
 const at = (d, h, m = 0) => new Date(2026, 10, d, h, m);
 const NOW = at(28, 8).getTime();
 
 test('defaults and cleaning', () => {
-  assert.deepEqual(normalizeNotify(undefined), { birthdays: true, birthdayAlerts: [{ days: 0, time: '09:00' }], events: true, taskPlanning: true, taskDeadline: true, lead: 15, allDayTime: '09:00', longRunningHours: 8 });
+  assert.deepEqual(normalizeNotify(undefined), { birthdays: true, birthdayAlerts: [{ days: 0, time: '09:00' }], events: true, taskPlanning: true, taskDeadline: true, lead: 15, allDayTime: '09:00', longRunningHours: 8, routines: true, routineSupply: true, routinesMuted: [] });
   assert.deepEqual(normalizeNotify({ birthdayAlerts: [{ days: 3, time: '09:00' }] }).birthdayAlerts, [{ days: 0, time: '09:00' }]);
   assert.deepEqual(normalizeNotify({ birthdayAlerts: [{ days: 0, time: '09:00' }, { days: 7, time: '18:00' }, { days: 0, time: '09:00' }, { days: 1, time: '25:00' }] }).birthdayAlerts, [{ days: 0, time: '09:00' }, { days: 7, time: '18:00' }]);
   assert.equal(normalizeNotify({ lead: 7, allDayTime: '25:00', longRunningHours: 3 }).lead, 15);
@@ -171,4 +171,44 @@ test('the notifier forgets shown items once they leave the schedule, and click t
   rememberTarget(targets, 'x', {});
   assert.equal(targets.has('n10'), true);
   assert.equal(targets.has('n11'), false);
+});
+
+test('combineSchedule: tasks of one project and routines of one category at the same moment become one', () => {
+  const t = (id, group, at, kind = 'planning') => ({ id, at, kind, title: id, group, when: at, target: { type: 'task', key: id } });
+  const r = (id, group, at, kind = 'routine') => ({ id, at, kind, title: id, group, when: at, target: { type: 'routine', id } });
+  const items = [
+    t('a', 'p1', 10), t('b', 'p1', 10, 'deadline'), t('c', 'p2', 10), t('d', 'p1', 20),
+    r('m1', 'Medicatie', 10), r('m2', 'Medicatie', 10), r('s1', 'Medicatie', 10, 'routineSupply'), r('x', '', 10), r('y', '', 10),
+    { id: 'ev', at: 10, kind: 'event', title: 'ev' }, { id: 'ev2', at: 10, kind: 'event', title: 'ev2' },
+  ];
+  const out = combineSchedule(items, (id) => ({ p1: 'Werk' })[id]);
+  assert.deepEqual(out.map((i) => i.id), ['grp:t:10:p1', 'c', 'd', 'grp:r:10:Medicatie', 's1', 'grp:r:10:', 'ev', 'ev2']);
+  const work = out[0];
+  assert.equal(work.kind, 'tasks');
+  assert.equal(work.title, 'Werk');
+  assert.deepEqual(work.parts.map((p) => p.id), ['a', 'b']);
+  assert.deepEqual(work.target, { type: 'main', main: 'tasks' });
+  assert.equal(out[3].kind, 'routines');
+  assert.equal(out[3].title, 'Medicatie');
+  assert.equal(out[5].title, '');
+  // One alone stays as it is.
+  assert.deepEqual(combineSchedule([t('a', 'p1', 10)]), [t('a', 'p1', 10)]);
+});
+
+test('buildSchedule: task reminders carry their project for combining', () => {
+  const items = buildSchedule({ tasks: [{ key: 'n:1', title: 'T', projectId: 'p1', ps: '2026-11-28T14:00' }], notify: { taskDeadline: false }, now: NOW });
+  assert.ok(items.length > 0);
+  assert.ok(items.every((i) => i.group === 'p1'));
+});
+
+test('routineNotifyOn: all routines, the low supply and muted categories', () => {
+  const med = { routine: { category: 'Medicatie' } };
+  const low = { routine: { category: 'Planten' }, supply: true };
+  assert.equal(routineNotifyOn(undefined, med), true);
+  assert.equal(routineNotifyOn({ routines: false }, med), false);
+  assert.equal(routineNotifyOn({ routineSupply: false }, low), false);
+  assert.equal(routineNotifyOn({ routineSupply: false }, med), true);
+  assert.equal(routineNotifyOn({ routinesMuted: ['Medicatie'] }, med), false);
+  assert.equal(routineNotifyOn({ routinesMuted: [''] }, { routine: {} }), false);
+  assert.deepEqual(normalizeNotify({ routinesMuted: ['a', 'a', 3] }).routinesMuted, ['a']);
 });

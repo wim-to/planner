@@ -21,8 +21,17 @@ export function projectNames(projects, max = 3) {
   return { names: names.slice(0, max), more: Math.max(0, names.length - max) };
 }
 
-/** The notifications that are on, in the order of the Notifications page: 'events', 'planning', 'deadline'. */
-export function notifyParts(notify) {
+/**
+ * The notifications that are on, in the order of the Notifications page: 'events', 'planning',
+ * 'deadline' and, once routines are set up ([routines]), 'routines'.
+ */
+export function notifyParts(notify, routines = false) {
   const n = notify && typeof notify === 'object' ? notify : {};
-  return [n.events !== false && 'events', n.taskPlanning !== false && 'planning', n.taskDeadline !== false && 'deadline'].filter(Boolean);
+  return [n.events !== false && 'events', n.taskPlanning !== false && 'planning', n.taskDeadline !== false && 'deadline', routines && n.routines !== false && 'routines'].filter(Boolean);
+}
+
+/** The routines' categories for their notification switches: by name, '' (Geen categorie) last. Android: SettingsOverview.routineCategories. */
+export function routineCategories(list) {
+  const cats = [...new Set((list || []).map((r) => r.category || ''))];
+  return cats.sort((a, b) => (a === '') - (b === '') || a.toLowerCase().localeCompare(b.toLowerCase()));
 }

@@ -1079,6 +1079,36 @@
     <string name="routine_restock_add">Add</string>
     <string name="routine_restocked_toast">%1$s restocked</string>
     <string name="notify_routine_supply">Running low: %1$s left</string>
+    <!-- Reminders of the same moment, combined per project or routine category. -->
+    <plurals name="notify_group_tasks">
+        <item quantity="one">%1$d task · %2$s</item>
+        <item quantity="other">%1$d tasks · %2$s</item>
+    </plurals>
+    <plurals name="notify_group_routines">
+        <item quantity="one">%1$d routine · %2$s</item>
+        <item quantity="other">%1$d routines · %2$s</item>
+    </plurals>
+    <plurals name="notify_group_routines_plain">
+        <item quantity="one">%d routine</item>
+        <item quantity="other">%d routines</item>
+    </plurals>
+    <string name="action_done_all">All done</string>
+    <string name="action_skip_all">Skip all</string>
+    <string name="action_complete_all">Complete all</string>
+    <plurals name="task_complete_all_title">
+        <item quantity="one">Complete %d task?</item>
+        <item quantity="other">Complete %d tasks?</item>
+    </plurals>
+    <plurals name="notice_tasks_completed">
+        <item quantity="one">%d task completed</item>
+        <item quantity="other">%d tasks completed</item>
+    </plurals>
+    <plurals name="notice_tasks_tomorrow">
+        <item quantity="one">%d task moved to tomorrow</item>
+        <item quantity="other">%d tasks moved to tomorrow</item>
+    </plurals>
+    <string name="notify_routines">Notify for routines</string>
+    <string name="notify_routines_supply">Notify when running low</string>
     <!-- The summary on top of Routines, Taken and Tijd (Stats) -->
     <string name="stats_label">Overview</string>
     <string name="stats_prev_day">yesterday</string>

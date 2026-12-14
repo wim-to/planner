@@ -1077,6 +1077,36 @@
     <string name="routine_restock_add">Toevoegen</string>
     <string name="routine_restocked_toast">%1$s aangevuld</string>
     <string name="notify_routine_supply">Bijna op: nog %1$s</string>
+    <!-- Reminders of the same moment, combined per project or routine category. -->
+    <plurals name="notify_group_tasks">
+        <item quantity="one">%1$d taak · %2$s</item>
+        <item quantity="other">%1$d taken · %2$s</item>
+    </plurals>
+    <plurals name="notify_group_routines">
+        <item quantity="one">%1$d routine · %2$s</item>
+        <item quantity="other">%1$d routines · %2$s</item>
+    </plurals>
+    <plurals name="notify_group_routines_plain">
+        <item quantity="one">%d routine</item>
+        <item quantity="other">%d routines</item>
+    </plurals>
+    <string name="action_done_all">Alles gedaan</string>
+    <string name="action_skip_all">Alles overslaan</string>
+    <string name="action_complete_all">Alles voltooien</string>
+    <plurals name="task_complete_all_title">
+        <item quantity="one">%d taak voltooien?</item>
+        <item quantity="other">%d taken voltooien?</item>
+    </plurals>
+    <plurals name="notice_tasks_completed">
+        <item quantity="one">%d taak voltooid</item>
+        <item quantity="other">%d taken voltooid</item>
+    </plurals>
+    <plurals name="notice_tasks_tomorrow">
+        <item quantity="one">%d taak naar morgen</item>
+        <item quantity="other">%d taken naar morgen</item>
+    </plurals>
+    <string name="notify_routines">Melding bij routines</string>
+    <string name="notify_routines_supply">Melding bij bijna op</string>
     <!-- The summary on top of Routines, Taken and Tijd (Stats) -->
     <string name="stats_label">Overzicht</string>
     <string name="stats_prev_day">gisteren</string>

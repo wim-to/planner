@@ -96,7 +96,7 @@ class QuickActionReceiver : BroadcastReceiver() {
                 NotificationManagerCompat.from(app).cancel(id)
                 Background.stopTimer(app, entryId)
             }
-            ACTION_COMPLETE, ACTION_TOMORROW -> {
+            ACTION_COMPLETE, ACTION_TOMORROW -> if (r.combined) runAll(app, r, intent.action == ACTION_COMPLETE) else {
                 val task = repo.state.value.data.tasks.firstOrNull { "task:${it.id}" == r.target }
                 if (task == null) {
                     NotificationManagerCompat.from(app).cancel(id)
@@ -131,24 +131,14 @@ class QuickActionReceiver : BroadcastReceiver() {
             }
             ACTION_ROUTINE_DONE, ACTION_ROUTINE_SKIP -> {
                 // Gedaan / Overslaan: no question first (spec "Routines"); Later is the usual snooze.
+                // Combined (Alles gedaan / Alles overslaan): each routine of the moment.
                 NotificationManagerCompat.from(app).cancel(id)
-                val (key, day, time) = Reminders.routineMoment(r.id) ?: return
                 val store = app.routines
                 if (!store.ready()) return
                 if (!store.state.value.loaded || store.state.value.error != null) store.load()
-                val routine = store.state.value.list.firstOrNull { it.key == key } ?: return
                 val state = if (intent.action == ACTION_ROUTINE_DONE) "done" else "skipped"
-                val now = store.now()
-                val moment = Routines.calendarMoments(listOf(routine), store.state.value.logs, java.time.LocalDate.parse(day), now).firstOrNull { it.time == time }
-                val ok = runCatching {
-                    when {
-                        moment != null -> store.tickMoment(moment, state)
-                        day == now.toLocalDate().toString() -> store.tick(routine, state, time, pick = true)
-                        else -> null
-                    }
-                    true
-                }.getOrDefault(false)
-                if (!ok) show(app, r, problem = words.getString(R.string.notify_action_failed))
+                val ok = (if (r.combined) r.parts else listOf(r)).map { tickRoutine(app, it, state) }
+                if (ok.any { !it }) show(app, r, problem = words.getString(R.string.notify_action_failed))
                 else Background.update(app)
             }
             ACTION_START -> {
@@ -174,6 +164,71 @@ class QuickActionReceiver : BroadcastReceiver() {
         }
     }
 
+    /** Ticks off the routine moment of the reminder [r] as [state] ("done" or "skipped"); false when that did not go through. */
+    private suspend fun tickRoutine(app: PlannerApp, r: Reminder, state: String): Boolean {
+        val (key, day, time) = Reminders.routineMoment(r.id) ?: return true
+        val store = app.routines
+        val routine = store.state.value.list.firstOrNull { it.key == key } ?: return true
+        val now = store.now()
+        val moment = Routines.calendarMoments(listOf(routine), store.state.value.logs, java.time.LocalDate.parse(day), now).firstOrNull { it.time == time }
+        return runCatching {
+            when {
+                moment != null -> store.tickMoment(moment, state)
+                day == now.toLocalDate().toString() -> store.tick(routine, state, time, pick = true)
+                else -> null
+            }
+            true
+        }.getOrDefault(false)
+    }
+
+    /**
+     * Alles voltooien ([complete]) or Morgen on a combined reminder: each of its tasks, as the app's
+     * own buttons. Ongedaan maken takes them all back. One that only the app can finish (a Notion
+     * database that asks which done status) sends the whole lot to the app.
+     */
+    private suspend fun runAll(app: PlannerApp, r: Reminder, complete: Boolean) {
+        val repo = app.repository
+        val words = app.inAppLanguage()
+        val id = r.id.hashCode()
+        val tasks = r.parts.map { it.target }.distinct().mapNotNull { t -> repo.state.value.data.tasks.firstOrNull { "task:${it.id}" == t } }
+        if (tasks.isEmpty()) {
+            NotificationManagerCompat.from(app).cancel(id)
+            return
+        }
+        if (complete && tasks.any { repo.completeChoices(it).isNotEmpty() }) {
+            show(app, r, problem = words.getString(R.string.notify_complete_in_app))
+            return
+        }
+        val undos = ArrayList<suspend () -> Unit>()
+        var done = 0
+        var lastProblem: Notice? = null
+        val zone = ZoneId.systemDefault()
+        for (task in tasks) {
+            val (ok, notice) = capture(repo) {
+                if (complete) repo.canComplete(task) && repo.completeTask(task)
+                else repo.planTask(task, QuickActions.tomorrow(Planning.planOf(task, zone), System.currentTimeMillis(), zone))
+            }
+            if (!ok) {
+                lastProblem = notice
+                continue
+            }
+            done++
+            when (notice) {
+                is Notice.TaskCompleted -> notice.undo?.let { undos.add(it) }
+                is Notice.Planned -> undos.add(notice.undo ?: { repo.planTask(notice.task, notice.previous, quiet = true); Unit })
+                else -> Unit
+            }
+        }
+        if (done == 0) {
+            show(app, r, problem = lastProblem?.let { Format.notice(words.resources, it) } ?: words.getString(R.string.notify_action_failed))
+            return
+        }
+        val text = words.resources.getQuantityString(if (complete) R.plurals.notice_tasks_completed else R.plurals.notice_tasks_tomorrow, done, done)
+        val undo: (suspend () -> Unit)? = if (undos.isEmpty()) null else ({ undos.asReversed().forEach { runCatching { it() } } })
+        val bundle = Notifications.bundleKey(app, r.kind)
+        NotifyGroups.post({ Notifications.postSummary(app, r.kind, bundle, onWatch = true, onlyIfMissing = true) }) { Notifications.post(app, id, result(app, r, text, undo, bundle)) }
+    }
+
     /** Runs [block] and catches the notice it emits (its text and undo), as the app's snackbar would. */
     private suspend fun capture(repo: PlannerRepository, block: suspend () -> Boolean): Pair<Boolean, Notice?> = coroutineScope {
         val seen = ArrayList<Notice>()
@@ -193,15 +248,15 @@ class QuickActionReceiver : BroadcastReceiver() {
             .setSmallIcon(R.drawable.ic_notify_task)
             .ownIcon()
             .setGroup(bundle)
-            .setContentTitle(words.getString(R.string.task_complete_title))
-            .setContentText(r.title)
+            .setContentTitle(if (r.combined) words.resources.getQuantityString(R.plurals.task_complete_all_title, r.parts.size, r.parts.size) else words.getString(R.string.task_complete_title))
+            .setContentText(if (r.combined) Notifications.reminderText(app, r) else r.title)
             .setSilent(true)
             .setContentIntent(Notifications.openIntent(app, r.target, r.id.hashCode()))
             // Where the reminder was copied to the watch, the question is too.
             .setLocalOnly(local)
             .extend(NotificationCompat.WearableExtender().setDismissalId(to.wim.planner.watch.WatchCodec.dismissalId(r.id)))
             .addAction(0, words.getString(R.string.action_cancel), pending(app, ACTION_CANCEL, r))
-            .addAction(0, words.getString(R.string.action_complete), pending(app, ACTION_COMPLETE, r))
+            .addAction(0, words.getString(if (r.combined) R.string.action_complete_all else R.string.action_complete), pending(app, ACTION_COMPLETE, r))
             .build()
     }
 
@@ -313,6 +368,13 @@ class QuickActionReceiver : BroadcastReceiver() {
         fun actionsFor(app: PlannerApp, r: Reminder): Notifications.Buttons {
             val repo = app.repository
             return when {
+                // Several routines of one category: Alles gedaan, Later, Alles overslaan.
+                r.routinesGroup -> Notifications.Buttons(QuickActions.of(ReminderKind.ROUTINE))
+                // Several tasks of one project: Alles voltooien (when each can be) and Morgen.
+                r.combined -> {
+                    val tasks = r.parts.map { it.target }.distinct().map { t -> repo.state.value.data.tasks.firstOrNull { "task:${it.id}" == t } }
+                    Notifications.Buttons(QuickActions.combined(canComplete = tasks.isNotEmpty() && tasks.all { it != null && repo.canComplete(it) }))
+                }
                 r.target.startsWith("event:") -> {
                     val key = r.target.removePrefix("event:")
                     val st = repo.withAhead(repo.state.value)

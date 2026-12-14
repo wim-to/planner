@@ -39,7 +39,7 @@ import { DATE_FORMATS } from '../lib/format.js';
 import { slotCalendars } from '../lib/planning.js';
 import { LANGUAGE_CHOICES, LANGUAGE_NAMES } from '../lib/language.js';
 import { BIRTHDAY_DAYS, BIRTHDAY_MAX, calNotifyOn, LEADS, LONG_RUNNING, nextBirthdayAlert, normalizeNotify, withNotify } from '../lib/notify.js';
-import { calendarsShown, connectedServices, notifyParts, projectNames } from '../lib/settingsOverview.js';
+import { calendarsShown, connectedServices, notifyParts, projectNames, routineCategories } from '../lib/settingsOverview.js';
 import { EVENT_COLORS, FREQUENCIES, needsReauth, newJob, newSource, normalizeCalsync, tagForDestination } from '../lib/calsync.js';
 import { detectTimeConfig, timeFieldOptions, withStatus } from '../lib/timeTracking.js';
 import { detectNotesConfig, notesFieldOptions } from '../lib/meetingNotes.js';
@@ -84,7 +84,7 @@ export function Settings({ onClose, start = null }) {
   const connected = connectedServices(accounts);
   const cals = calendarsShown(calendars, s.cal);
   const projects = projectNames(s.projects);
-  const notify = notifyParts(s.notify).map((k) => t({ events: 'notifySet.events', planning: 'task.planning', deadline: 'task.deadline' }[k]));
+  const notify = notifyParts(s.notify, !!(s.routines && s.routines.db && s.routines.log)).map((k) => t({ events: 'notifySet.events', planning: 'task.planning', deadline: 'task.deadline', routines: 'main.routines' }[k]));
   const theme = t(`theme.${['light', 'dark'].includes(s.theme) ? s.theme : 'system'}`);
   const pages = [
     { id: 'accounts', title: t('settings.accounts'), icon: <Person20Regular />, summary: connected.length ? connected.map((x) => t(`service.${x}`)).join(', ') : t('account.notConnected'), body: <Accounts /> },
@@ -1812,6 +1812,10 @@ function Notifications() {
   const eventCals = shownCals.filter((c) => !c.birthdays);
   const birthdayCals = shownCals.filter((c) => c.birthdays);
   const birthdaysShown = birthdayCals.length > 0;
+  // Routines (Wim, 2026-12-14): all of them, the low supply, and a switch per category.
+  const routinesOn = !!(settings.routines && settings.routines.db && settings.routines.log);
+  const routineList = useStore((s) => s.routines.list);
+  const categories = routineCategories(routineList);
   const { updateSettings, scheduleNotifications } = useStore.getState();
   const n = normalizeNotify(raw);
   const [perm, setPerm] = useState(null);
@@ -1903,6 +1907,20 @@ function Notifications() {
             <Toggle key={p.id} label={p.name} checked={p.notify !== false} onChange={(v) => setProject(p.id, v)} />
           ))}
         </div>
+      )}
+      {routinesOn && (
+        <>
+          <h3>{t('main.routines')}</h3>
+          <Toggle label={t('notifySet.routinesSwitch')} checked={n.routines} onChange={(v) => set({ routines: v })} />
+          {n.routines && <Toggle label={t('notifySet.routineSupply')} checked={n.routineSupply} onChange={(v) => set({ routineSupply: v })} />}
+          {n.routines && categories.length > 1 && (
+            <div className="sub">
+              {categories.map((c) => (
+                <Toggle key={c || '-'} label={c || t('routines.noCategory')} checked={!n.routinesMuted.includes(c)} onChange={(v) => set({ routinesMuted: v ? n.routinesMuted.filter((x) => x !== c) : [...n.routinesMuted, c] })} />
+              ))}
+            </div>
+          )}
+        </>
       )}
       <h3>{t('kind.timer')}</h3>
       <div className="grid2">
