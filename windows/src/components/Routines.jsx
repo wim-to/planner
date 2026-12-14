@@ -1,6 +1,7 @@
 // Routines (docs/planner-spec.md, "Routines"): the Routines tab, the form of a routine (in "+" and
 // in its own panel) and Instellingen › Routines. The rules are in lib/routines.js, the reads and
 // writes in store/routinesSlice.js.
+import { RoutinesOverview } from './StatsStrip.jsx';
 import { useEffect, useMemo, useState } from 'react';
 import {
   Add16Regular,
@@ -33,7 +34,9 @@ import { IconPicker, SetIcon, useUsedIcons } from './IconPicker.jsx';
 import { vocabFor } from '../lib/routineNames.js';
 import { resolveLang } from '../lib/language.js';
 import { COUNT_REMIND_AT, DAY_NAMES, PERIODS, REPEATS, categorySections, daysLeft, formatStock, restocked, supplyLow, filterRoutines, grid, missingProps, momentStates, normalizeRoutine, normalizeRoutinesFilter, overview, plannedAhead, rate, routineCategories, routinesFilterOn, streak } from '../lib/routines.js';
-import { parseYMD, ymd } from '../lib/dates.js';
+import { addDays, parseYMD, ymd } from '../lib/dates.js';
+import { periodRange } from '../lib/timePeriod.js';
+import { normalizeRoutinesPeriod } from '../lib/stats.js';
 import { calendarsByAccount } from '../lib/calendars.js';
 import { DEFAULT_ROUTINE_MIN } from '../lib/routineEvents.js';
 
@@ -319,6 +322,7 @@ export function RoutinesBoard() {
                 </button>
               </div>
             )}
+            {!none && !filteredOut && <RoutinesOverview routines={shown} />}
             {!none && !filteredOut && group === 'category' && (
               <div className="cols">
                 {categorySections(ov).map((sec) => (
@@ -362,6 +366,43 @@ export function RoutineActions() {
  * The Routines filter (docs/planner-spec.md, "Routines", "Filter"), kept on this device: Groeperen,
  * Gepauzeerd tonen and a checkbox per category. Wissen puts the filters back; the grouping stays.
  */
+/**
+ * The period of the summary on top (Deze week, Deze maand, or two days of its own), as Tijd's period
+ * in its filter. A view choice like the grouping, kept on this device (device.routinesPeriod).
+ */
+function RoutinesPeriod() {
+  const t = useT();
+  const period = useStore((s) => s.device.routinesPeriod);
+  const weekStart = useStore((s) => s.settings.weekStart);
+  const setDevice = useStore((s) => s.setDevice);
+  const shown =
+    period.kind === 'custom'
+      ? period
+      : (() => {
+          const r = periodRange(period, new Date(), weekStart);
+          return { from: ymd(r.from), to: ymd(addDays(r.to, -1)) };
+        })();
+  const setDay = (key, value) => value && setDevice({ routinesPeriod: normalizeRoutinesPeriod({ kind: 'custom', ...shown, [key]: value }) });
+  return (
+    <>
+      <div className="field">
+        <span>{t('period.label')}</span>
+        <div>
+          <Segmented label={t('period.label')} value={period.kind} options={['week', 'month'].map((k) => [k, t(`period.${k}`)])} onChange={(kind) => setDevice({ routinesPeriod: { kind } })} />
+        </div>
+      </div>
+      <fieldset className="stack" style={{ border: 0, padding: 0, margin: 0 }}>
+        <legend className="section-title">{t('period.custom')}</legend>
+        <span className="row" style={{ gap: 4 }}>
+          <DateInput aria-label={t('period.from')} value={shown.from} max={shown.to} onChange={(v) => setDay('from', v)} style={{ width: 'auto' }} />
+          <span aria-hidden="true">–</span>
+          <DateInput aria-label={t('period.to')} value={shown.to} min={shown.from} onChange={(v) => setDay('to', v)} style={{ width: 'auto' }} />
+        </span>
+      </fieldset>
+    </>
+  );
+}
+
 export function RoutinesFilterPanel({ onClose }) {
   const t = useT();
   const list = useStore((s) => s.routines.list);
@@ -387,6 +428,7 @@ export function RoutinesFilterPanel({ onClose }) {
           />
         </div>
       </div>
+      <RoutinesPeriod />
       <label className="check">
         <input type="checkbox" checked={filter.paused} onChange={(e) => setDevice({ routinesFilter: { ...filter, paused: e.target.checked } })} />
         {t('routines.showPaused')}

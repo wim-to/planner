@@ -79,6 +79,13 @@ import androidx.compose.foundation.layout.ColumnScope
 import to.wim.planner.ui.components.Place
 import to.wim.planner.ui.components.PlaceIcon
 import to.wim.planner.ui.components.hexColor
+import to.wim.planner.ui.components.StatsCompare
+import to.wim.planner.ui.components.StatsParts
+import to.wim.planner.ui.components.StatsSide
+import to.wim.planner.ui.components.StatsStrip
+import to.wim.planner.ui.components.statsPeriodName
+import to.wim.planner.data.model.Stats
+import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import to.wim.planner.ui.dialogs.DeleteEntryConfirm
 import to.wim.planner.viewmodel.PlannerViewModel
 import to.wim.planner.viewmodel.ViewState
@@ -139,6 +146,7 @@ fun TimeBoard(model: CalendarModel, vm: PlannerViewModel, view: ViewState, onOpe
         if (running.size > 1) {
             item(key = "running") { RunningTimers(model, vm, running, onDelete = { confirmDelete = it }) }
         }
+        if (settings.showStats) item(key = "stats") { TimeOverview(model, vm, view, merged, hour) }
 
         items(result.columns, key = { it.key }) { c ->
             ProjectBlock(c, model, vm, board.loading, hour, collapsed = c.key in view.timeCollapsed, onOpenEntry, onDelete = { confirmDelete = it })
@@ -360,5 +368,45 @@ private fun RunningTimers(model: CalendarModel, vm: PlannerViewModel, running: L
                 }
             }
         }
+    }
+}
+
+/**
+ * The summary on top of Tijd (docs/planner-spec.md, "Overzicht bovenaan"): the hours of the
+ * period, compared with the same stretch before, invoiced against not yet (only with invoicing
+ * set up) and a bar per project; a project's tap shows only that project. Windows: TimeStats.
+ */
+@Composable
+private fun TimeOverview(model: CalendarModel, vm: PlannerViewModel, view: ViewState, entries: List<TimeEntry>, hour: String) {
+    val settings = model.settings
+    val period = Stats.of(view.timePeriod)
+    val now = model.now
+    val s = remember(entries, settings.projects, period, now, settings.weekStart) {
+        val at = java.time.LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(now), model.zone)
+        Stats.time(entries, settings.projects, Stats.window(period, at, settings.weekStart), now, model.zone)
+    }
+    if (s.value == 0L && (s.prev ?: 0L) == 0L) return
+    val dur = { m: Long -> Format.duration(m, hour) }
+    val ids = settings.projects.map { it.id }
+    val shown = ids.filter { it !in view.timeHidden }
+    val noProject = stringResource(R.string.time_no_project)
+    StatsStrip(
+        statsPeriodName(period.kind),
+        dur(s.value),
+        null,
+        compare = { StatsCompare(s.value, s.prev, period.kind, dur) },
+        side = if (TimeTracking.invoicingUsed(settings.projects) && s.value > 0) {
+            { StatsSide(stringResource(R.string.stats_invoiced, dur(s.invoiced), dur(s.value - s.invoiced)), icon = Icons.AutoMirrored.Outlined.ReceiptLong) }
+        } else {
+            null
+        },
+    ) {
+        StatsParts(
+            s.parts,
+            dur,
+            nameOf = { k -> settings.projects.firstOrNull { it.id == k }?.name ?: noProject },
+            colorOf = { k -> settings.projects.firstOrNull { it.id == k }?.color?.let { hexColor(it) } },
+            picked = shown.singleOrNull(),
+        ) { k -> if (k.isNotEmpty()) vm.setTimeHidden(Stats.pickOne(ids, view.timeHidden, k).toSet()) }
     }
 }

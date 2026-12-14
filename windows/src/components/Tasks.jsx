@@ -1,6 +1,7 @@
 // Taken: deadline buckets in time order (planned tasks inline, with a calendar icon) in the
 // calendar's sidebar and as columns on the Taken tab, the Tonen filter (calendar only), Taken's own
 // project filter and the task form of "+". The list is also the drop target to unplan a task.
+import { TaskStats } from "./StatsStrip.jsx";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
     CalendarAdd20Regular,
@@ -592,6 +593,7 @@ export function TasksBoard() {
             </div>
             <div className="board-body">
                 <SourceErrors />
+                <TaskStats />
                 <TaskList board />
             </div>
         </div>

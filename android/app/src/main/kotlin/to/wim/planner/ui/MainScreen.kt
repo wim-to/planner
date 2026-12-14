@@ -787,6 +787,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                             tileColor = MaterialTheme.colorScheme.surfaceContainer, draggable = false,
                             bottomSpace = FAB_SPACE,
                             onComplete = { t, status -> vm.completeTask(t, status) }, canComplete = vm::canComplete, completeChoices = vm::completeChoices,
+                            top = { to.wim.planner.ui.tasks.TaskOverview(model, vm) },
                         )
                     }
                     TimerBar(model, vm, onOpen = openEntry, besideFab = fabBesideBar)
@@ -1055,7 +1056,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 changed = PanelFilter.timeChanged(view.timeHidden, view.timeFilter, view.timePeriod, view.timeInvoiced), onReset = vm::resetTimeFilters,
                 extra = {
                     to.wim.planner.ui.tasks.TimeGroupChoice(view.timeGroup, vm::setTimeGroup)
-                    TimePeriodChoice(view.timePeriod, settings.weekStart, Dates.dayOf(model.now, model.zone), vm::setTimePeriod)
+                    TimePeriodChoice(view.timePeriod, settings.weekStart, Dates.dayOf(model.now, model.zone), onChange = vm::setTimePeriod)
                     // Only when a project has an invoiced status (Wim, 2026-12-08); off lights the filter mark.
                     if (TimeTracking.invoicingUsed(settings.projects)) {
                         CheckRow(title = stringResource(R.string.filter_invoiced), checked = view.timeInvoiced, onChange = vm::setTimeInvoiced, padding = PaddingValues())

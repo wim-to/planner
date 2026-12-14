@@ -983,6 +983,50 @@ class PlannerRepository(
         TaskLoad(all.filter { seen.add(it.id) }, old.schemas + schemas, cuUsers)
     }
 
+    /**
+     * The done tasks of every source since [since] (ms), for the summary on top of Taken ([Stats]):
+     * Notion's done pages with a deadline from that day on or changed since then, ClickUp's closed
+     * tasks changed since then and Google's tasks completed since then. A source that fails gives
+     * nothing: the summary is left as it was ([old] for that source).
+     */
+    suspend fun loadDoneTasks(since: Long, old: List<Task>): List<Task> = coroutineScope {
+        val s = _settings.value
+        val jobs = s.projects.flatMap { p ->
+            p.sources.map { src ->
+                async {
+                    runCatching {
+                        when (src) {
+                            is NotionSource -> {
+                                if (!accounts.isConnected(Service.NOTION, src.acct)) return@runCatching emptyList()
+                                val client = notion.account(src.acct)
+                                val sc = client.schema(src.db)
+                                val meId = if (src.mine) notionMe(src.acct) else null
+                                val filter = NotionClient.doneFilter(src, sc, meId, since, sc.fields(src).deadline) ?: return@runCatching emptyList()
+                                client.query(src.db, filter).mapNotNull { page -> NotionClient.parseTask(page, sc, src.copy(openOnly = false), p.id)?.takeIf { it.done } }
+                            }
+                            is ClickUpSource -> {
+                                if (!accounts.isConnected(Service.CLICKUP, src.acct)) return@runCatching emptyList()
+                                val client = clickup.account(src.acct)
+                                val user = runCatching { client.user() }.getOrNull()
+                                client.doneTasks(src, src.team ?: src.id, user?.id, since).mapNotNull { o ->
+                                    ClickUpClient.parseTask(o, src.copy(openOnly = false), p.id, null, zoneOf(user))?.takeIf { it.done }
+                                }
+                            }
+                            is GoogleTasksSource -> {
+                                if (!accounts.isConnected(Service.GOOGLE, src.acct)) return@runCatching emptyList()
+                                gtasks.account(src.acct).doneTasks(src.id, since).mapNotNull { o ->
+                                    GoogleTasks.parseTask(o, src.id, src.copy(openOnly = false), p.id, null)?.takeIf { it.done && it.doneAt != null }
+                                }
+                            }
+                        }
+                    }.getOrElse { old.filter { it.sourceKey == src.key && it.projectId == p.id } }
+                }
+            }
+        }
+        val seen = HashSet<String>()
+        jobs.awaitAll().flatten().filter { seen.add(it.id) }
+    }
+
     private suspend fun loadEntries(
         s: PlannerSettings,
         from: Long,

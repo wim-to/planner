@@ -1084,4 +1084,21 @@
     <string name="routine_cat_cal">Calendar</string>
     <string name="routine_cat_cal_default">As No category</string>
     <string name="routine_duration">Duration (minutes)</string>
+    <!-- The summary on top of Routines, Taken and Tijd (Stats) -->
+    <string name="stats_label">Overview</string>
+    <string name="stats_prev_day">yesterday</string>
+    <string name="stats_prev_week">last week</string>
+    <string name="stats_prev_month">last month</string>
+    <string name="stats_prev_custom">the period before</string>
+    <string name="stats_more">%1$s more than %2$s</string>
+    <string name="stats_less">%1$s less than %2$s</string>
+    <string name="stats_same">Same as %1$s</string>
+    <string name="stats_other">Other</string>
+    <string name="stats_today">Today</string>
+    <string name="stats_finished">finished</string>
+    <string name="stats_done">done</string>
+    <string name="stats_invoiced">%1$s invoiced · %2$s not yet</string>
+    <string name="stats_on_time">%1$d on time</string>
+    <string name="stats_late">%1$d after the deadline</string>
+    <string name="settings_show_stats">Overview at the top</string>
 </resources>

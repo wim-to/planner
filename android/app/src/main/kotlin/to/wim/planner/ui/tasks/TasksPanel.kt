@@ -121,6 +121,8 @@ fun TasksPanel(
     onPlan: ((Task) -> Unit)? = null,
     /** Whether Planner can change a task's planning (no calendar button where it can't). */
     canPlan: (Task) -> Boolean = { true },
+    /** The first row of the list, scrolling with it (the Taken tab's summary, [TaskOverview]). */
+    top: (@Composable () -> Unit)? = null,
 ) {
     val res = LocalResources.current
     val zone = model.zone
@@ -149,6 +151,7 @@ fun TasksPanel(
                 model.state.initial && model.state.loading -> LoadingRows()
                 groups.isEmpty() -> EmptyTasks(model, onSetup, onRetry, filter.unplanned)
                 byProject != null -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottomSpace)) {
+                    if (top != null) item(key = "top") { top() }
                     byProject.forEach { g ->
                         stickyHeader(key = "p:${g.projectId}") {
                             GroupHeader(g.project?.name ?: noProject, g.tasks.size, late = false, color = containerColor, dot = hexColor(g.project?.color))
@@ -157,6 +160,7 @@ fun TasksPanel(
                     }
                 }
                 else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottomSpace)) {
+                    if (top != null) item(key = "top") { top() }
                     groups.forEach { g ->
                         val key = g.group.toString()
                         stickyHeader(key = "h:$key") {
