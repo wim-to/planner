@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { STATS_MAX, doneAt, doneSince, foldParts, normalizeRoutinesPeriod, onTime, routineStats, statsWindow, taskPeriod, taskStats, timeStats } from './stats.js';
+import { STATS_MAX, doneSince, foldParts, normalizeRoutinesPeriod, routineStats, statsWindow, taskDoneSince, taskOverview, taskPeriod, timeStats } from './stats.js';
 import { normalizeRoutine } from './routines.js';
 import { ymd } from './dates.js';
 
@@ -14,18 +14,20 @@ const projects = [
   { id: 'b', name: 'B', color: '#F4511E' },
 ];
 
-test("Taken's date filter picks the strip's period; anything else is this week", () => {
+test("Taken's strip names exactly the period of its date filter", () => {
   assert.deepEqual(taskPeriod({ range: 'today' }), { kind: 'day' });
   assert.deepEqual(taskPeriod({ range: 'thisMonth' }), { kind: 'month' });
+  assert.deepEqual(taskPeriod({ range: 'nextWeek' }), { kind: 'nextWeek' });
   assert.deepEqual(taskPeriod({ range: 'custom', from: '2026-12-01', to: '2026-12-10' }), { kind: 'custom', from: '2026-12-01', to: '2026-12-10' });
-  assert.deepEqual(taskPeriod({ range: 'overdue' }), { kind: 'week' });
-  assert.deepEqual(taskPeriod(null), { kind: 'week' });
+  assert.deepEqual(taskPeriod({ range: 'overdue' }), { kind: 'overdue' });
+  assert.deepEqual(taskPeriod({ range: 'any' }), { kind: 'all' });
+  assert.deepEqual(taskPeriod(null), { kind: 'all' });
 });
 
-test('a stored Routines period is week, month or two days in order', () => {
+test('a stored Routines period is one of the shared periods', () => {
   assert.deepEqual(normalizeRoutinesPeriod(null), { kind: 'week' });
-  assert.deepEqual(normalizeRoutinesPeriod({ kind: 'all' }), { kind: 'week' });
-  assert.deepEqual(normalizeRoutinesPeriod({ kind: 'month' }), { kind: 'month' });
+  assert.deepEqual(normalizeRoutinesPeriod({ kind: 'all' }), { kind: 'all' });
+  assert.deepEqual(normalizeRoutinesPeriod({ kind: 'nextWeek' }), { kind: 'nextWeek' });
   assert.deepEqual(normalizeRoutinesPeriod({ kind: 'custom', from: '2026-12-09', to: '2026-12-01' }), { kind: 'custom', from: '2026-12-01', to: '2026-12-09' });
 });
 
@@ -83,41 +85,38 @@ test('Tijd: minutes this week, last week up to now, invoiced, per project', () =
   assert.equal(timeStats(entries, projects, statsWindow({ kind: 'all' }, NOW, 1), NOW).prev, null);
 });
 
-test("a done task counts at ClickUp's or Google's done time, else at its deadline, else its last change", () => {
-  assert.equal(ymd(doneAt({ doneAt: String(at(15).getTime()), deadline: '2026-12-20' })), '2026-12-15');
-  assert.equal(ymd(doneAt({ deadline: '2026-12-14' })), '2026-12-14');
-  assert.equal(ymd(doneAt({ edited: '2026-12-13T08:00:00.000Z' })), '2026-12-13');
-  assert.equal(doneAt({}), null);
-});
-
-test('on time only when there is a deadline and a done time (for Notion: its last edit)', () => {
-  assert.equal(onTime({ deadline: '2026-12-15', doneAt: String(at(15, 22).getTime()) }), true);
-  assert.equal(onTime({ deadline: '2026-12-14', doneAt: String(at(15).getTime()) }), false);
-  assert.equal(onTime({ deadline: '2026-12-14' }), null);
-  assert.equal(onTime({ doneAt: String(at(15).getTime()) }), null);
-  assert.equal(onTime({ deadline: '2026-12-14', edited: '2026-12-14T15:00:00.000Z' }), true);
-  assert.equal(onTime({ deadline: '2026-12-14', edited: '2026-12-16T09:00:00.000Z' }), false);
-});
-
-test('Taken: done this week per project, on time and late, against last week up to now', () => {
-  const w = statsWindow({ kind: 'week' }, NOW, 1);
-  const done = [
-    { key: 'c1', src: 'clickup', done: true, projectId: 'a', doneAt: String(at(14).getTime()), deadline: '2026-12-15' },
-    { key: 'c2', src: 'clickup', done: true, projectId: 'a', doneAt: String(at(15).getTime()), deadline: '2026-12-14' },
-    { key: 'n1', src: 'notion', done: true, projectId: 'b', deadline: '2026-12-16', edited: '2026-12-16T08:00:00.000Z' },
-    { key: 'n2', src: 'notion', done: true, projectId: 'b', deadline: '2026-12-18' }, // later this week: not yet
-    { key: 'n3', src: 'notion', done: true, projectId: 'b', deadline: '2026-12-08' }, // last week, before Wednesday 10:00
-    { key: 'n4', src: 'notion', done: true, projectId: 'b', deadline: '2026-12-10' }, // last Thursday: after
-    { key: 'g1', src: 'gtasks', done: true, projectId: 'a', doneAt: String(at(9, 9).getTime()) },
-    { key: 'o1', src: 'notion', done: false, projectId: 'a', deadline: '2026-12-15' },
-    { key: 'c1', src: 'clickup', done: true, projectId: 'a', doneAt: String(at(14).getTime()) }, // twice: once
+test('Taken: open tasks of the list, done ones in the same period, late and planned, per project', () => {
+  const dates = { field: 'deadline', range: 'thisWeek' };
+  const open = [
+    { key: 'o1', projectId: 'a', deadline: '2026-12-15' }, // Tuesday, before today: late
+    { key: 'o2', projectId: 'a', deadline: '2026-12-18', ps: '2026-12-18T09:00:00', pe: '2026-12-18T10:00:00' },
+    { key: 'o3', projectId: 'b', deadline: '2026-12-16' },
   ];
-  const s = taskStats(done, projects, w, NOW);
+  const done = [
+    { key: 'd1', done: true, projectId: 'a', deadline: '2026-12-14' },
+    { key: 'd2', done: true, projectId: 'b', deadline: '2026-12-08' }, // last week: not this period
+    { key: 'd1', done: true, projectId: 'a', deadline: '2026-12-14' }, // twice: once
+    { key: 'o3', done: true, projectId: 'b', deadline: '2026-12-16' }, // open here wins
+  ];
+  const s = taskOverview(open, done, projects, dates, NOW, 1);
   assert.equal(s.value, 3);
-  assert.equal(s.prev, 2);
-  assert.equal(s.onTime, 2);
+  assert.equal(s.done, 1);
+  assert.equal(s.total, 4);
   assert.equal(s.late, 1);
+  assert.equal(s.planned, 1);
+  assert.equal(s.unplanned, 2);
   assert.deepEqual(s.parts, [{ key: 'a', value: 2 }, { key: 'b', value: 1 }]);
+  // Alle, Achterstallig and Zonder datum have no period to count done tasks in.
+  assert.equal(taskOverview(open, done, projects, { range: 'any' }, NOW, 1).done, null);
+  assert.equal(taskOverview(open, done, projects, { range: 'overdue' }, NOW, 1).total, null);
+});
+
+test("Taken's done tasks are asked from the period's first day, at most two weeks back by default", () => {
+  assert.equal(ymd(taskDoneSince({ range: 'lastWeek' }, NOW, 1)), '2026-12-02');
+  assert.equal(ymd(taskDoneSince({ range: 'nextWeek' }, NOW, 1)), '2026-12-02');
+  assert.equal(ymd(taskDoneSince({ range: 'thisMonth' }, NOW, 1)), '2026-12-01');
+  assert.equal(ymd(taskDoneSince({ range: 'custom', from: '2026-10-01', to: '2026-10-05' }, NOW, 1)), '2026-10-01');
+  assert.equal(ymd(taskDoneSince({ range: 'any' }, NOW, 1)), '2026-12-02');
 });
 
 test('Routines: share of past moments done this week, last week up to today, per category', () => {
@@ -138,15 +137,18 @@ test('Routines: share of past moments done this week, last week up to today, per
   assert.equal(s.value, 83);
   // Last week Monday-Wednesday: pills 4 of 6, plants 0 of 3.
   assert.equal(s.prev, 44);
-  assert.deepEqual(s.parts, [{ key: 'Medicatie', value: 80, total: 5 }, { key: '', value: 100, total: 1 }]);
+  assert.equal(s.done, 5);
+  assert.equal(s.total, 6);
+  assert.deepEqual(s.parts, [{ key: 'Medicatie', value: 4, done: 4, total: 5 }, { key: '', value: 1, done: 1, total: 1 }]);
 });
 
-test('more than four routine categories: three rings and Overig with the rest together', () => {
+test('more than five routine categories fold the smallest into Overig', () => {
   const r = (id, category) => normalizeRoutine({ id, name: id, times: ['08:00'], category });
-  const routines = [r('a', 'A'), r('a2', 'A'), r('b', 'B'), r('c', 'C'), r('d', 'D'), r('e', 'E')];
-  const logs = [{ routine: 'd', day: '2026-12-14', time: '08:00', state: 'done', count: 1 }];
+  const routines = [r('a', 'A'), r('a2', 'A'), r('b', 'B'), r('c', 'C'), r('d', 'D'), r('e', 'E'), r('f', 'F')];
+  const logs = [{ routine: 'a', day: '2026-12-14', time: '08:00', state: 'done', count: 1 }, { routine: 'f', day: '2026-12-14', time: '08:00', state: 'done', count: 1 }];
   const s = routineStats(routines, logs, statsWindow({ kind: 'week' }, NOW, 1), NOW, 1);
-  assert.deepEqual(s.parts.map((p) => p.key), ['A', 'B', 'C', 'other']);
-  // D and E: 3 days each, one done of six.
-  assert.deepEqual(s.parts[3], { key: 'other', value: 17, total: 6, keys: ['D', 'E'] });
+  assert.equal(s.parts.length, 5);
+  assert.deepEqual(s.parts.slice(0, 2).map((p) => p.key), ['A', 'F']);
+  // The two smallest (no moment done, three due each) together.
+  assert.deepEqual(s.parts[4], { key: 'other', value: 0, done: 0, total: 6, keys: ['D', 'E'] });
 });

@@ -7,7 +7,8 @@ import { detectVocab, vocabFor } from '../lib/routineNames.js';
 import { addDays, ymd } from '../lib/dates.js';
 import { isEventLog, momentEvent, routinePlace, seriesChanges, seriesRoutines, withEventLogs } from '../lib/routineEvents.js';
 import { nearestEventColor } from '../lib/planning.js';
-import { LOG_DAYS, SUPPLY_KEYS, hasHcColumn, restocked, stockDelta, supplyDbProps, routineLogQuery, countProgress, dayEntry, logDbProps, logFromPage, logProps, logQuery, momentStates, nextMoment, normalizeRoutine, routineFromPage, routineProps, routinesDbProps, zoneOffset } from '../lib/routines.js';
+import { isTempId } from '../lib/outbox.js';
+import { LOG_DAYS, SUPPLY_KEYS, keepWaitingLogs, packRoutinesCache, unpackRoutinesCache, hasHcColumn, restocked, stockDelta, supplyDbProps, routineLogQuery, countProgress, dayEntry, logDbProps, logFromPage, logProps, logQuery, momentStates, nextMoment, normalizeRoutine, routineFromPage, routineProps, routinesDbProps, zoneOffset } from '../lib/routines.js';
 
 const EMPTY = { list: [], logs: [], loading: false, error: null, loaded: false };
 const tempId = () => `tmp-${Math.random().toString(36).slice(2)}`;
@@ -203,9 +204,40 @@ export function routinesSlice(set, get, { N, toast, t, errText, google }) {
     return merged.out;
   };
 
+  // The databases the routines shown come from ("<db>|<log>"); "" while none are chosen.
+  const dbKey = () => {
+    const c = conf();
+    return c && c.db && c.log ? `${c.db}|${c.log}` : '';
+  };
+  let shownKey = '';
+
   return {
     routines: EMPTY,
     routinesReady: ready,
+
+    /** The routines for the offline copy (lib/routines.js packRoutinesCache), or null. */
+    routinesCache() {
+      const key = dbKey();
+      if (!key || key !== shownKey) return null;
+      const columns = { hc: hcColumn.db, hcLog: hcColumn.log, category: catColumn, supply: supplyColumns, minutes: minutesColumn };
+      return packRoutinesCache(key, get().routines, vocab.key === key ? { db: vocab.db, log: vocab.log } : null, columns);
+    },
+
+    /** Opens with the routines of the offline copy, when they are of the databases chosen now. */
+    restoreRoutines(cache) {
+      const key = dbKey();
+      const c = unpackRoutinesCache(cache, key);
+      if (!c) return;
+      if (c.vocab) {
+        vocab = { key, db: c.vocab.db, log: c.vocab.log };
+        hcColumn = { db: !!c.columns.hc, log: !!c.columns.hcLog };
+        catColumn = !!c.columns.category;
+        supplyColumns = !!c.columns.supply;
+        minutesColumn = !!c.columns.minutes;
+      }
+      shownKey = key;
+      set({ routines: { list: c.list, logs: c.logs, loading: false, error: null, loaded: true } });
+    },
 
     async loadRoutines() {
       if (!ready()) {
@@ -213,14 +245,21 @@ export function routinesSlice(set, get, { N, toast, t, errText, google }) {
         return;
       }
       const c = conf();
-      set((s) => ({ routines: { ...s.routines, loading: true, error: null } }));
+      const key = dbKey();
+      // Other databases than the ones shown: what is shown goes.
+      if (key !== shownKey) set({ routines: { ...EMPTY, loading: true } });
+      else set((s) => ({ routines: { ...s.routines, loading: true, error: null } }));
+      shownKey = key;
       try {
         const n = N(c.acct);
         const v = await names(n, c);
         const [pages, logPages] = await Promise.all([n.queryAll(c.db, {}), n.queryAll(c.log, logQuery(ymd(addDays(new Date(), -LOG_DAYS)), v.log))]);
         hcColumn = { db: pages.some((p) => hasHcColumn(p, v.db)), log: logPages.some((p) => hasHcColumn(p, v.log)) };
         const list = pages.filter((p) => !p.archived).map((p) => routineFromPage(p, v.db)).filter((r) => r.name);
-        const logs = logPages.filter((p) => !p.archived).map((p) => logFromPage(p, v.log)).filter(Boolean);
+        const loaded = logPages.filter((p) => !p.archived).map((p) => logFromPage(p, v.log)).filter(Boolean);
+        if (dbKey() !== key) return;
+        // A tick-off that waits in the offline queue stays until it is sent.
+        const logs = keepWaitingLogs(loaded, get().routines.logs, isTempId);
         set({ routines: { list, logs, loading: false, error: null, loaded: true } });
         get().scheduleNotifications?.();
       } catch (e) {

@@ -69,12 +69,14 @@ import to.wim.planner.data.model.TodayRoutine
 import to.wim.planner.ui.Format
 import to.wim.planner.ui.components.LoadFailed
 import to.wim.planner.ui.components.StatsCompare
-import to.wim.planner.ui.components.StatsRing
-import to.wim.planner.ui.components.STATS_GREY
-import to.wim.planner.ui.components.StatsRings
+import androidx.compose.material.icons.outlined.Inventory2
 import to.wim.planner.ui.components.StatsStrip
 import to.wim.planner.ui.components.hexColor
-import to.wim.planner.ui.components.statsPeriodName
+import to.wim.planner.ui.components.statsPeriodDays
+import to.wim.planner.ui.components.statsPeriodText
+import to.wim.planner.ui.components.StatsDetail
+import to.wim.planner.ui.components.StatsSide
+import to.wim.planner.ui.components.StatsParts
 import to.wim.planner.data.model.RoutineLog
 import to.wim.planner.data.model.Stats
 import to.wim.planner.ui.components.SectionTitle
@@ -113,7 +115,7 @@ fun dayName(d: Int): String = Format.dayShort(LocalDate.of(2024, 1, d))
  * the counted ones by period and the paused ones, as list rows. A tap opens the routine.
  */
 @Composable
-fun RoutinesBoard(vm: PlannerViewModel, settings: PlannerSettings, onSetup: () -> Unit, onOpen: (Routine) -> Unit, onNew: () -> Unit, modifier: Modifier = Modifier) {
+fun RoutinesBoard(vm: PlannerViewModel, settings: PlannerSettings, onSetup: () -> Unit, onOpen: (Routine) -> Unit, onNew: () -> Unit, onFilter: () -> Unit = {}, modifier: Modifier = Modifier) {
     val state by vm.routines.collectAsState()
     val ready = settings.routines?.ready == true && vm.routinesReady()
     LaunchedEffect(ready, state.loaded) { if (ready && !state.loaded && !state.loading) vm.loadRoutines() }
@@ -139,7 +141,21 @@ fun RoutinesBoard(vm: PlannerViewModel, settings: PlannerSettings, onSetup: () -
     }
     // The Routines filter (this device), as Taken's filter (docs/planner-spec.md, "Routines", "Filter").
     val view by vm.view.collectAsState()
-    val shown = remember(state.list, view.routinesFilter) { Routines.filter(state.list, view.routinesFilter) }
+    // Niet ingepland / Alle (Wim, 2026-12-14), as on Taken: the routines not planned yet in their period.
+    val shown = remember(state.list, state.all, view.routinesFilter, view.routinesUnplanned, now, settings.weekStart) {
+        Routines.filter(state.list, view.routinesFilter).filter { !view.routinesUnplanned || !Routines.plannedNow(it, state.all, now, settings.weekStart) }
+    }
+    // The two rows of buttons and the summary, first in the list (they scroll with it).
+    val top: LazyListScope.() -> Unit = {
+        item(key = "buttons") {
+            to.wim.planner.ui.tasks.TabButtons(
+                view.routinesPeriod.kind,
+                { vm.setRoutinesPeriod(to.wim.planner.data.model.TimePeriod(it)) },
+                Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
+            ) { to.wim.planner.ui.tasks.TaskScopeToggle(view.routinesUnplanned, vm::setRoutinesUnplanned, fill = false) }
+        }
+        item(key = "stats") { RoutinesOverview(vm, settings, shown, state.all, now, onFilter) }
+    }
     val overview = remember(shown, state.all, now, settings.weekStart) { Routines.overview(shown, state.all, now, settings.weekStart) }
     val error = state.error
     when {
@@ -156,9 +172,12 @@ fun RoutinesBoard(vm: PlannerViewModel, settings: PlannerSettings, onSetup: () -
                 }
             }
         }
-        shown.isEmpty() -> Column(modifier.verticalScroll(rememberScrollState())) {
-            EmptyState(Icons.Outlined.FilterList, stringResource(R.string.routine_filtered)) {
-                OutlinedButton(onClick = { vm.setRoutinesFilter(RoutinesFilter()) }) { Text(stringResource(R.string.filter_clear)) }
+        shown.isEmpty() -> LazyColumn(modifier, contentPadding = PaddingValues(bottom = 88.dp)) {
+            top()
+            item(key = "filtered") {
+                EmptyState(Icons.Outlined.FilterList, stringResource(R.string.routine_filtered)) {
+                    OutlinedButton(onClick = { vm.setRoutinesFilter(RoutinesFilter()); vm.setRoutinesUnplanned(false) }) { Text(stringResource(R.string.filter_clear)) }
+                }
             }
         }
         view.routinesByCategory -> LazyColumn(modifier, contentPadding = PaddingValues(bottom = 88.dp)) {
@@ -167,7 +186,7 @@ fun RoutinesBoard(vm: PlannerViewModel, settings: PlannerSettings, onSetup: () -
                     LoadFailed(stringResource(R.string.routine_load_failed, error.detail ?: error.label), onRetry = vm::loadRoutines, modifier = Modifier.padding(16.dp))
                 }
             }
-            item(key = "stats") { RoutinesOverview(vm, settings, shown, state.all, now) }
+            top()
             Routines.categorySections(overview).forEach { sec ->
                 item(key = "cat-" + (sec.category ?: "\u0000paused")) {
                     SectionTitle(
@@ -195,7 +214,7 @@ fun RoutinesBoard(vm: PlannerViewModel, settings: PlannerSettings, onSetup: () -
                     LoadFailed(stringResource(R.string.routine_load_failed, error.detail ?: error.label), onRetry = vm::loadRoutines, modifier = Modifier.padding(16.dp))
                 }
             }
-            item(key = "stats") { RoutinesOverview(vm, settings, shown, state.all, now) }
+            top()
             item(key = "today") {
                 SectionTitle(stringResource(R.string.routine_today))
                 if (overview.today.isEmpty()) {
@@ -223,47 +242,52 @@ fun RoutinesBoard(vm: PlannerViewModel, settings: PlannerSettings, onSetup: () -
 }
 
 /**
- * The summary on top of the tab (docs/planner-spec.md, "Overzicht bovenaan"): the share done in the
- * filter's period, compared with the stretch before, and a ring per category; a ring's tap shows only
- * that category, a second tap all of them. Windows: RoutinesOverview.
+ * The summary on top of the tab (docs/planner-spec.md, "Overzicht bovenaan"; Wim, 2026-12-14): the
+ * share of the list's moments done in the filter's period (tapping the period opens the filter,
+ * [onFilter]), compared with the stretch before, the moments missed in red, a bar per category with
+ * "done of total" (a tap shows only that category, a second tap all of them) and the routines
+ * running low. Windows: RoutinesOverview.
  */
 @Composable
-private fun RoutinesOverview(vm: PlannerViewModel, settings: PlannerSettings, shown: List<Routine>, logs: List<RoutineLog>, now: java.time.LocalDateTime) {
+private fun RoutinesOverview(vm: PlannerViewModel, settings: PlannerSettings, shown: List<Routine>, logs: List<RoutineLog>, now: java.time.LocalDateTime, onFilter: () -> Unit) {
     if (!settings.showStats) return
     val view by vm.view.collectAsState()
     val all by vm.routines.collectAsState()
-    val period = Stats.of(view.routinesPeriod)
+    val period = view.routinesPeriod
     val s = remember(shown, logs, period, now, settings.weekStart) { Stats.routines(shown, logs, Stats.window(period, now, settings.weekStart), now, settings.weekStart) }
-    val value = s.value ?: return
     val cats = remember(all.list) { all.list.map { it.category }.distinct() }
     val filter = view.routinesFilter
     val visible = cats.filter { it !in filter.hidden }
+    val low = shown.filter { !it.paused && Routines.supplyLow(it) }.map { it.name }
+    val primary = MaterialTheme.colorScheme.primary
+    val noCategory = stringResource(R.string.routine_no_category)
     StatsStrip(
-        statsPeriodName(period.kind),
-        "$value",
+        statsPeriodText(stringResource(to.wim.planner.ui.tasks.periodLabel(period.kind)), statsPeriodDays(period, now.toLocalDate(), settings.weekStart)),
+        onFilter,
+        s.value?.toString() ?: "–",
         stringResource(R.string.stats_done),
-        small = "%",
-        compare = { StatsCompare(value.toLong(), s.prev?.toLong(), period.kind) { "$it%" } },
+        small = if (s.value != null) "%" else null,
+        compare = {
+            StatsDetail(
+                main = if (s.total > 0) stringResource(R.string.stats_moments, s.done, s.total) else null,
+                red = if (s.missed > 0) stringResource(R.string.stats_missed, s.missed) else null,
+            )
+            if (s.value != null) StatsCompare(s.value.toLong(), s.prev?.toLong(), period.kind) { "$it%" }
+        },
+        side = if (low.isNotEmpty()) {
+            { StatsSide(stringResource(R.string.stats_low_stock, low.joinToString(", ")), Icons.Outlined.Inventory2, error = true) }
+        } else {
+            null
+        },
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
-        if (s.parts.size > 1 || s.parts.any { it.key.isNotEmpty() }) {
-            StatsRings {
-                s.parts.forEach { p ->
-                    val other = p.key == Stats.OTHER
-                    StatsRing(
-                        p.value.toInt(),
-                        if (other) STATS_GREY else settings.routines?.cats?.get(p.key)?.color?.let { hexColor(it, MaterialTheme.colorScheme.primary) } ?: MaterialTheme.colorScheme.primary,
-                        when {
-                            other -> stringResource(R.string.stats_other)
-                            p.key.isEmpty() -> stringResource(R.string.routine_no_category)
-                            else -> p.key
-                        },
-                        on = visible.size == 1 && visible[0] == p.key,
-                        onPick = if (other) null else ({ vm.setRoutinesFilter(filter.copy(hidden = Stats.pickOne(cats, filter.hidden, p.key).toSet())) }),
-                    )
-                }
-            }
-        }
+        StatsParts(
+            s.parts,
+            { p -> stringResource(R.string.stats_of, p.value.toInt(), p.total) },
+            nameOf = { k -> if (k.isEmpty()) noCategory else k },
+            colorOf = { k -> settings.routines?.cats?.get(k)?.color?.let { hexColor(it, primary) } ?: primary },
+            picked = visible.singleOrNull(),
+        ) { k -> vm.setRoutinesFilter(filter.copy(hidden = Stats.pickOne(cats, filter.hidden, k).toSet())) }
     }
 }
 
