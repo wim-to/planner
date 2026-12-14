@@ -530,18 +530,21 @@ fun TimeGrid(
             // An item on several of the days is one bar across them, as in the month view and
             // Google Calendar (Wim, 2026-12-05); each takes the lowest free line.
             val allDay = shown.map { day -> allDayItems(day, model) }
-            val bars = MonthLayout.splitPages(MonthLayout.week(allDay, Int.MAX_VALUE) { (e, t) -> e?.key ?: "task:${t?.id}" }.bars, n)
+            // Each page (the one shown and the ones a swipe slides in) on its own, and the row only as
+            // high as the shown page needs: no empty line for an item on a page that isn't shown.
+            val bars = MonthLayout.pages(allDay, n) { (e, t) -> e?.key ?: "task:${t?.id}" }
             // Routine moments planned for the whole day go under the bars, one line each.
             val dayRoutines = shown.map { day -> if (model.eventsLoaded(day)) model.routineMoments(day).filter { it.time == null } else emptyList() }
-            val barLines = (bars.maxOfOrNull { it.line } ?: -1) + 1
-            val lines = barLines + (dayRoutines.maxOfOrNull { it.size } ?: 0)
+            val barLines = MonthLayout.linesOn(bars, n, 1)
+            val lines = barLines + (dayRoutines.subList(n, 2 * n).maxOfOrNull { it.size } ?: 0)
             val rowH = if (lines == 0) ALL_DAY_EMPTY else ALL_DAY_LINE * lines - 2.dp
             // A tap on a free part of a day there makes something for that whole day; beside it, in
             // the hour column, for the first day shown (Wim, 2026-12-09).
             Row(Modifier.fillMaxWidth().padding(bottom = 2.dp).onGloballyPositioned { allDayRow[0] = it }) {
                 Spacer(Modifier.width(GUTTER).height(rowH).pointerInput(swipe) { detectTapGestures { onCreateAllDay(swipe.base) } })
                 SlidingDays(shift, colW * shown.size) {
-                    Box(Modifier.width(colW * shown.size).height(rowH)) {
+                    // Clipped: a busier page sliding in shows only what fits the shown page's row.
+                    Box(Modifier.width(colW * shown.size).height(rowH).clipToBounds()) {
                         Row {
                             shown.forEach { day ->
                                 Box(
