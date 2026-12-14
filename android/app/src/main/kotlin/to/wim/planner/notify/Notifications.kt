@@ -103,11 +103,11 @@ object Notifications {
             ReminderKind.LONG_RUNNING -> R.drawable.ic_notify_timer
             else -> R.drawable.ic_notify_task
         }
-        val group = NotifyGroups.of(r.kind)
+        val bundle = bundleKey(ctx, r.kind)
         val n = NotificationCompat.Builder(ctx, channel)
             .setSmallIcon(icon)
             .ownIcon()
-            .setGroup(group.key)
+            .setGroup(bundle)
             .setContentTitle(r.title.ifBlank { ctx.getString(R.string.no_title) })
             .setContentText(text)
             .setWhen(r.whenMs)
@@ -127,27 +127,49 @@ object Notifications {
                 }
             }
             .build()
-        if (!post(ctx, r.id.hashCode(), n)) return false
-        // The kind's own bundle (#175): without a summary Android stacks every kind together.
-        val label = when (group) {
-            NotifyGroups.Group.EVENTS -> R.string.channel_events
-            NotifyGroups.Group.BIRTHDAYS -> R.string.calendar_birthdays
-            NotifyGroups.Group.TASKS -> R.string.channel_tasks
-            NotifyGroups.Group.TIMER -> R.string.channel_timer_alert
+        return NotifyGroups.post({ postSummary(ctx, r.kind, bundle, onWatch) }) { post(ctx, r.id.hashCode(), n) }
+    }
+
+    /** The group key for a new notification of [kind] ([NotifyGroups.keyFor]). */
+    fun bundleKey(ctx: Context, kind: ReminderKind): String {
+        val group = NotifyGroups.of(kind)
+        val nm = ctx.getSystemService(android.app.NotificationManager::class.java)
+        val showing = runCatching { nm?.activeNotifications.orEmpty().filter { it.id == group.summaryId }.map { it.notification.group } }
+            .getOrDefault(emptyList())
+        return NotifyGroups.keyFor(group, showing, System.currentTimeMillis())
+    }
+
+    /**
+     * The summary of [kind]'s own bundle [bundle] (#175): without one Android stacks every kind
+     * together under the app icon. Posted before each notification of the bundle
+     * ([NotifyGroups.post]), with the bundle as its tag ([NotifyGroups.keyFor]). [onlyIfMissing]:
+     * leaves a summary that is showing as it is (a quick action's answer, which stays on the phone).
+     */
+    fun postSummary(context: Context, kind: ReminderKind, bundle: String, onWatch: Boolean = false, onlyIfMissing: Boolean = false) {
+        val group = NotifyGroups.of(kind)
+        if (onlyIfMissing && isShowing(context, bundle, group.summaryId)) return
+        val ctx = context.inAppLanguage()
+        val (channel, icon, label) = when (group) {
+            NotifyGroups.Group.EVENTS -> Triple(CH_EVENTS, R.drawable.ic_notify_event, R.string.channel_events)
+            NotifyGroups.Group.TASKS -> Triple(CH_TASKS, R.drawable.ic_notify_task, R.string.channel_tasks)
         }
         val summary = NotificationCompat.Builder(ctx, channel)
             .setSmallIcon(icon)
             .ownIcon()
             .setContentTitle(ctx.getString(label))
-            .setGroup(group.key)
+            .setGroup(bundle)
             .setGroupSummary(true)
             .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
             .setSilent(true)
             .setAutoCancel(true)
             .setLocalOnly(onWatch)
             .build()
-        post(ctx, group.summaryId, summary)
-        return true
+        post(ctx, group.summaryId, summary, tag = bundle)
+    }
+
+    private fun isShowing(ctx: Context, tag: String, id: Int): Boolean {
+        val nm = ctx.getSystemService(android.app.NotificationManager::class.java) ?: return false
+        return runCatching { nm.activeNotifications.any { it.id == id && it.tag == tag } }.getOrDefault(false)
     }
 
     private fun label(a: QuickAction): Int = when (a) {
@@ -250,10 +272,10 @@ object Notifications {
         android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU ||
             androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED
 
-    fun post(ctx: Context, id: Int, n: android.app.Notification): Boolean {
+    fun post(ctx: Context, id: Int, n: android.app.Notification, tag: String? = null): Boolean {
         if (!hasPermission(ctx)) return false
         return try {
-            NotificationManagerCompat.from(ctx).notify(id, n)
+            NotificationManagerCompat.from(ctx).notify(tag, id, n)
             true
         } catch (_: SecurityException) {
             // The user took the permission away; nothing to show.

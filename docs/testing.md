@@ -75,6 +75,16 @@ watch on Wear OS 5): the watch app gets made-up data as if the phone had sent it
 `WatchDemoActivity`; also idle, empty and signed out) and every screen is pictured, with a crash
 check. Results on the branch `emulator-results/wear/<branch>`.
 
+A third job, **Notifications on Android 17** (`scripts/notify-flows.sh`, Android 17.0 and 17.2 on a Pixel 6),
+shows reminders of every kind the way the alarm does (a broadcast to `ReminderReceiver` through
+`adb root`), several of a kind so Android bundles them, and pictures the shade collapsed and with
+every bundle opened, next to what Android keeps about each notification (`records.txt`,
+`dumpsys.txt`): its group and whether it asks for its own icon. It also clears a bundle and then
+shows a new reminder of that kind, which must land in Planner's own bundle again, never in
+Android's (`Aggregate_AlertingSection`, app icon); any notification there fails the job. Results on
+the branch `emulator-results/notify/<version>/<branch>` and in the `notify-results-<version>`
+artifact. Run workflow → "only" picks one job (phone, watch or notifications) instead of all three.
+
 It reads what the app shows with `uiautomator dump` and where it is (date and view) from the app's
 own DataStore (`scripts/emulator_ui.py`, tested in `scripts/tests/`). Every step keeps a
 screenshot. Results: the job summary, the `emulator-results` artifact, and the branch

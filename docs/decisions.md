@@ -2489,6 +2489,21 @@ came back; and relying on Android's notification bridging, which only delivers w
 What the watch can't know while away (an event moved or added on another device) shows as it was
 last sent; the phone fixes it at the next connection.
 
+## 2026-12-14: Two notification bundles instead of four
+
+Bundled reminders on Android 16 and 17 sometimes showed the Planner app icon instead of the
+calendar or task icon (Wim). Android takes apart an app's groups once three or more of them hold
+only one or two notifications each, cancels their summaries and puts everything in a bundle of its
+own, which shows the app icon; it doesn't take a summary back until that group's notifications are
+gone. Planner had four groups (events, birthdays, tasks, long-running timer), so one of each was
+enough. Now there are two: the calendar (events and birthdays, calendar icon) and tasks (planning,
+deadline and the long-running timer, check icon). Each notification keeps its own icon; only the
+bundle header is shared. The summary is also posted before its notification instead of after, so a
+reminder never arrives in a group without one, and every new bundle gets a group key and summary
+tag of its own (`planner.tasks:<time>`): Android remembers a summary it took away by its id and tag
+and silently drops it whenever the app posts it again. The emulator job "Notifications on Android 17"
+checks both cases.
+
 ## 2026-12-14: Routines are stored in the person's own Notion
 Routines (medication, vitamins, plants, a backup) and their log live in two Notion databases the
 person chooses or lets Planner make (Instellingen › Routines), not on Planner's server (Wim,
