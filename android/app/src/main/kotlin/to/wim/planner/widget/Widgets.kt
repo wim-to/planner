@@ -1596,11 +1596,7 @@ private fun RoutineWidgetRow(row: WidgetRoutine, open: androidx.glance.action.Ac
         Spacer(GlanceModifier.width(10.dp))
         Column(GlanceModifier.defaultWeight()) {
             Text(r.name, style = TextStyle(color = if (row.finished) GlanceTheme.colors.onSurfaceVariant else GlanceTheme.colors.onSurface, fontSize = 14.sp), maxLines = 1)
-            val sub = row.count?.let { ctx.getString(R.string.routine_progress, it.done, it.target) }
-                ?: row.states.joinToString("  ") { m ->
-                    val mark = when (m.state) { "done" -> "✓ "; "skipped" -> "✕ "; "missed" -> "! "; else -> "" }
-                    mark + (m.time ?: ctx.getString(R.string.routine_today))
-                }
+            val sub = Routines.rowDetail(row, ctx.getString(R.string.routine_today)) { done, target -> ctx.getString(R.string.routine_progress, done, target) }
             if (sub.isNotEmpty()) Text(sub, style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 12.sp), maxLines = 1)
         }
         if (row.finished) {

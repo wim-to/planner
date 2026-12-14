@@ -318,7 +318,7 @@ switch on Android 12+ (device-only, off by default).
   only a start in the calendar shows only its start time, as on the phone.
 - Round screens first: lists scale at the edges (TransformingLazyColumn), the main action of a
   screen is the edge button at the bottom (Starten, Stoppen), headers are short list headers.
-- Kalender, Taken and Tijd are three pages with a page indicator, the watch's version of tabs.
+- Kalender, Taken, Tijd and Routines are four pages with a page indicator, the watch's version of tabs.
   No page titles (Wim, 2026-12-06): as in Google's watch apps, the time sits on top and the first
   list header says where you are: "Vandaag zo 6" on Kalender, the first group on Taken,
   "Vandaag 3 u 52" (worked today) on Tijd.

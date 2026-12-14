@@ -45,6 +45,23 @@ data class WatchSnapshot(
     val filterCalendars: List<WatchOption> = emptyList(),
     /** What the watch's Filter can leave out: the projects, in the phone's order. */
     val filterProjects: List<WatchOption> = emptyList(),
+    /** The Routines page: today's routines and the counted ones; null when Routines is not set up on the phone. */
+    val routines: List<WatchRoutine>? = null,
+)
+
+/**
+ * A routine on the watch's Routines page (Wim, 2026-12-14): [detail] is written by the phone in
+ * its language (today's moments, or "1 van 3"); [count] for a counted routine (its button is +1).
+ * A tap sends [WatchAction.ROUTINE].
+ */
+@Serializable
+data class WatchRoutine(
+    val key: String,
+    val name: String,
+    val icon: String? = null,
+    val detail: String = "",
+    val finished: Boolean = false,
+    val count: Boolean = false,
 )
 
 /** A calendar or a project in the watch's Filter. */
@@ -291,6 +308,8 @@ data class WatchAction(
         const val NEW_TASK = "new_task"
         /** Your answer to an invitation (confirmed on the watch). */
         const val RESPOND = "respond"
+        /** A routine ([target] its key): the next moment of today done, or one more for a counted one. */
+        const val ROUTINE = "routine"
         /** Send a fresh snapshot (the watch app opened). */
         const val REFRESH = "refresh"
     }

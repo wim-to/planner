@@ -1514,8 +1514,10 @@ running entries as stopped (Toggl stops them itself).
   waiting for a background job Android may postpone for hours (Wim, 2026-12-03: the widget still
   lost its data); the running
   timer ticks via Chronometer-style text, not by refreshing every second.
-- **Wear OS watch app** (Wim, 2026-12-06: mockups approved, "Ziet er goed uit"): Kalender, Taken
-  and Tijd as three swiped pages; a task's detail with Voltooien and Starten; an appointment's or
+- **Wear OS watch app** (Wim, 2026-12-06: mockups approved, "Ziet er goed uit"): Kalender, Taken,
+  Tijd and Routines as four swiped pages (Routines added 2026-12-14: today's routines and the
+  counted ones with the phone's second line; a tap on one not finished is Gedaan or +1 at once, as
+  the phone's button; without Routines set up it asks to set it up on the phone); a task's detail with Voltooien and Starten; an appointment's or
   slot's detail, read only, with what the phone's event screen shows (Wim, 2026-12-09): its project,
   day and time, calendar (colour dot and name), Beschikbaar when it shows as free, place (a tap opens
   it in Google Maps on the watch when the watch has a maps app, else plain text; Wim, 2026-12-10), video

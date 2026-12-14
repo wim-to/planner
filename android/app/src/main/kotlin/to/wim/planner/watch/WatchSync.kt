@@ -10,6 +10,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import to.wim.planner.PlannerApp
+import to.wim.planner.notify.inAppLanguage
+import to.wim.planner.R
 import to.wim.planner.data.auth.Service
 import to.wim.planner.data.model.AppLanguage
 import to.wim.planner.data.model.WatchData
@@ -41,11 +43,22 @@ object WatchSync {
             canComplete = repo::canComplete,
             lang = AppLanguage.locale(repo.settings.value.lang, Locale.getDefault()).toLanguageTag(),
             scope = WidgetScope.of(filter(app)),
+            routines = routines(app),
         )
         if (!force && WatchData.same(last, snapshot)) return
         val request = PutDataRequest.create(WatchCodec.SNAPSHOT_PATH).setData(WatchCodec.encode(snapshot)).setUrgent()
         // A phone without Google Play services, or no watch at all: the watch app simply has nothing new.
         if (runCatching { Wearable.getDataClient(app).putDataItem(request).await() }.isSuccess) last = snapshot
+    }
+
+    /** The Routines page, in the app's language; null when Routines is not set up (or not loaded yet). */
+    private fun routines(app: PlannerApp): List<to.wim.planner.watch.WatchRoutine>? {
+        val store = app.routines
+        val st = store.state.value
+        if (!store.ready() || !st.loaded) return null
+        val words = app.inAppLanguage()
+        val rows = to.wim.planner.data.model.Routines.widgetRows(to.wim.planner.data.model.Routines.overview(st.list, st.logs, store.now(), app.repository.settings.value.weekStart))
+        return WatchData.routines(rows, words.getString(R.string.routine_today)) { done, target -> words.getString(R.string.routine_progress, done, target) }
     }
 
     @Volatile private var watchFilter: WatchFilter? = null

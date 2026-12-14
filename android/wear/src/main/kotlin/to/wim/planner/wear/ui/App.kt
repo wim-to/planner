@@ -111,6 +111,9 @@ class Phone(private val scope: CoroutineScope, private val context: Context) {
         send(WatchAction(WatchStore.newId(), WatchAction.START, target = r.id, kind = r.kind, switch = true), R.string.done_started)
     }
 
+    /** Gedaan or +1 on a routine: at once, like the phone's own button (no question first). */
+    fun routine(key: String) = send(WatchAction(WatchStore.newId(), WatchAction.ROUTINE, target = key), R.string.done_routine)
+
     fun confirmComplete() {
         val (id, _) = completing ?: return
         completing = null
@@ -207,7 +210,7 @@ fun PlannerWearApp(request: MutableState<MainActivity.Opened?>, notifications: N
         AppScaffold {
             SwipeDismissableNavHost(navController = nav, startDestination = Routes.HOME) {
                 composable(Routes.HOME) {
-                    HomePager(snapshot, page, notifications, open = { route ->
+                    HomePager(snapshot, page, notifications, onRoutine = phone::routine, open = { route ->
                         when (route) {
                             Routes.NEW_EVENT -> { draft.newEvent(context, snapshot); forTask = false }
                             Routes.NEW_TASK -> { draft.newTask(context, snapshot); forTask = true }

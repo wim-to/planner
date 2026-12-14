@@ -182,7 +182,7 @@ does every call and the watch only shows what the phone sent and asks the phone 
 - `WatchStore` keeps the last snapshot in memory and in a file, so the app, tiles and
   complications show it at once; `PhoneListener` receives snapshots and answers, also while the
   app is closed. Opening the app asks the phone for a fresh snapshot.
-- The app: Kalender, Taken and Tijd as three pages to swipe, as the phone's tabs. A task opens
+- The app: Kalender, Taken, Tijd and Routines as four pages to swipe, as the phone's tabs (Routines: a tap is Gedaan or +1, sent to the phone as `WatchAction.ROUTINE`). A task opens
   with its project, planning, deadline and status; **Voltooien** asks "Taak voltooien?" first,
   **Starten** (edge button) starts a timer and asks "Timer wisselen?" when one runs. An
   appointment or time slot opens with its time, place and tasks. The timer screen shows the time
