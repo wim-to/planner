@@ -179,6 +179,14 @@ h3 {
     border-color: var(--accent-strong);
     color: var(--on-accent);
 }
+ /* A main action that can't be used yet is grey, not a faded blue that still reads as active
+   (Material's disabled filled button; the phone does the same). */
+.btn.primary:disabled {
+    background: var(--surface-3);
+    border-color: var(--surface-3);
+    color: var(--text-2);
+    opacity: 1;
+}
 .btn.primary:hover:not(:disabled) {
     background: var(--accent-strong);
     filter: brightness(1.08);
@@ -2916,20 +2924,49 @@ kbd {
     .dock {
         max-height: min(55vh, calc(100vh - 280px));
     }
-    .main-tab-label {
+    /* The tabs as a navigation bar at the bottom: icon above label, an indicator behind the icon of the
+       open tab (the phone app's NavigationBar). */
+    .app:has(> .bottom-tabs) {
+        grid-template-rows: auto 1fr auto;
+    }
+    .bottom-tabs.main-tabs {
+        margin: 0;
+        align-self: stretch;
+        justify-content: space-around;
+        gap: 0;
+        background: var(--surface);
+        border-top: 1px solid var(--border);
+        padding: 6px 0 calc(6px + env(safe-area-inset-bottom));
+    }
+    .bottom-tabs.main-tabs [role="tab"] {
+        flex: 1 1 0;
+        flex-direction: column;
+        justify-content: center;
+        gap: 2px;
+        min-height: 56px;
+        padding: 0 4px;
+        font-size: 12px;
+        border-radius: 0;
+    }
+    .bottom-tabs.main-tabs [role="tab"]:hover {
+        background: transparent;
+    }
+    .bottom-tabs.main-tabs [role="tab"] svg {
+        box-sizing: content-box;
+        padding: 4px 20px;
+        border-radius: 16px;
+    }
+    .bottom-tabs.main-tabs [role="tab"]:hover svg {
+        background: var(--surface-2);
+    }
+    .bottom-tabs.main-tabs [role="tab"][aria-selected="true"] svg {
+        background: color-mix(in srgb, var(--accent) 18%, transparent);
+    }
+    .bottom-tabs.main-tabs [role="tab"][aria-selected="true"]::after {
         display: none;
     }
-    .main-tabs {
-        margin: 0;
-        align-self: center;
-    }
-    .main-tabs [role="tab"] {
-        padding: 0 8px;
-        min-height: 40px;
-    }
-    .main-tabs [role="tab"][aria-selected="true"]::after {
-        left: 8px;
-        right: 8px;
+    .app:has(> .bottom-tabs) .toasts {
+        bottom: calc(84px + env(safe-area-inset-bottom));
     }
     /* A phone shows one column at a time, as wide as leaves a strip of the next one to show it scrolls,
        so a Tijd card keeps its day and times next to its three 44 px buttons. */

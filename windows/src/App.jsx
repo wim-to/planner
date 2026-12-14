@@ -142,6 +142,7 @@ export function App() {
         <div className="app">
             <TopBar />
             <Main />
+            <BottomTabs />
             <Panel />
             {help && <HelpDialog onClose={() => setHelp(false)} />}
             <Confirm />
@@ -310,8 +311,19 @@ function useShortcuts({ blocked, openHelp }) {
     }, []);
 }
 
-/** Kalender, Taken and Tijd: the app's three tabs, next to its name. */
-function MainTabs() {
+/**
+ * Under 600 px wide (the website on a phone) the tabs move from the top bar to a bar at the bottom
+ * with their labels, like the phone app's navigation bar (docs/design.md, "Navigation").
+ */
+function BottomTabs() {
+    const google = useStore((s) => s.accounts.google.connected);
+    const phone = useMedia("(max-width: 599px)");
+    if (!google || !phone) return null;
+    return <MainTabs bottom />;
+}
+
+/** Kalender, Taken and Tijd: the app's tabs, next to its name (or at the bottom on a phone). */
+function MainTabs({ bottom = false }) {
     const t = useT();
     const main = useStore((s) => s.device.main);
     const setMain = useStore((s) => s.setMain);
@@ -334,7 +346,7 @@ function MainTabs() {
     };
     return (
         <nav
-            className="main-tabs"
+            className={bottom ? "main-tabs bottom-tabs" : "main-tabs"}
             role="tablist"
             aria-label={t("main.label")}
             onKeyDown={onKey}
@@ -520,6 +532,7 @@ function TopBar() {
     const t = useT();
     const { openPanel, refreshNow, platform } = useStore.getState();
     const google = useStore((s) => s.accounts.google.connected);
+    const phone = useMedia("(max-width: 599px)");
     const [refreshing, setRefreshing] = useState(false);
     const refresh = async () => {
         setRefreshing(true);
@@ -535,7 +548,7 @@ function TopBar() {
                 <BrandMark />
                 <span>Planner</span>
             </div>
-            {google && <MainTabs />}
+            {google && !phone && <MainTabs />}
             <span className="grow top-grow" />
             <TimerChip />
             <IconButton
