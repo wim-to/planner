@@ -3902,3 +3902,89 @@ fieldset > legend.section-title {
     display: flex;
     gap: 8px;
 }
+
+/* Routines in the calendar: neutral (no project or calendar colour), an icon, the name and a symbol
+   for how it went, so the state never rests on colour alone. */
+.side-tabs {
+    display: flex;
+    align-self: stretch;
+    align-items: flex-end;
+    gap: 4px;
+}
+.routine-block .bt,
+.routine-chip {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+}
+.routine-block {
+    border-left-width: 1px;
+    border-radius: 999px;
+    padding: 1px 8px;
+}
+.routine-block.missed {
+    border-color: var(--late-text);
+}
+.rt-icon {
+    display: inline-flex;
+    flex: none;
+    color: var(--text-2);
+}
+.rt-mark {
+    display: inline-flex;
+    flex: none;
+    margin-left: auto;
+}
+.rt-mark.is-done {
+    color: var(--ok);
+}
+.rt-mark.is-missed {
+    color: var(--late-text);
+}
+.rt-mark.is-skipped {
+    color: var(--text-2);
+}
+.chip-ev.routine-chip {
+    border-radius: 999px;
+    background: var(--surface);
+}
+.routine-block {
+    background: var(--surface);
+}
+.sched-item.routine-chip {
+    display: flex;
+    align-items: center;
+    border-left-width: 1px;
+    border-radius: 999px;
+    padding: 6px 14px;
+    background: var(--surface);
+}
+.sched-item.routine-chip .ellipsis {
+    font-weight: 600;
+    font-size: 13px;
+}
+.sched-item.routine-chip .rt-mark {
+    margin-left: 4px;
+}
+.sched-item.routine-chip .sched-when {
+    margin-left: auto;
+}
+.routine-plan-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+.routine-plan-row .routine-open {
+    cursor: grab;
+    touch-action: pan-y;
+}
+.routine-plan-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+}

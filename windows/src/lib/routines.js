@@ -424,3 +424,38 @@ export function zoneOffset(date = new Date()) {
   const abs = Math.abs(off);
   return `${off >= 0 ? '+' : '-'}${String(Math.floor(abs / 60)).padStart(2, '0')}:${String(abs % 60).padStart(2, '0')}`;
 }
+
+/**
+ * What the calendar shows of routines on [day] (docs/planner-spec.md, "Routines"): only planned
+ * moments. That is every moment of an "Altijd inplannen" routine, a log page in state Ingepland, and
+ * one that was planned at its own time and then done or skipped (its time is none of the routine's
+ * fixed times). Each {id, day ("YYYY-MM-DD"), routine, time ("HH:MM" or null for the whole day), state, log}; the state
+ * is done, skipped, planned, missed or open as in momentStates.
+ */
+export function calendarMoments(routines, logs, day, now = new Date()) {
+  const key = ymd(day);
+  const out = [];
+  const today = ymd(now);
+  for (const r of routines) {
+    if (r.paused) continue;
+    const id = String(r.id).replace(/-/g, '');
+    const used = new Set();
+    if (r.repeat !== 'count') {
+      momentStates(r, day, logs, now).forEach((m, i) => {
+        if (m.log) used.add(m.log.id);
+        const own = m.log && m.log.time && !r.times.includes(m.log.time);
+        if (!(r.always || (m.log && m.log.state === 'planned') || own)) return;
+        out.push({ id: `rt:${id}:${key}:${i}`, day: key, routine: r, time: (m.log && m.log.time) || m.time, state: m.state, log: m.log || null });
+      });
+    }
+    // Planned on a day the routine is not due, or a counted routine planned at a time.
+    for (const l of logs) {
+      if (l.routine !== id || l.day !== key || used.has(l.id)) continue;
+      if (l.state !== 'planned' && !l.time) continue;
+      if (r.repeat === 'count' && r.period === 'day' && l.state !== 'planned') continue;
+      const state = l.state === 'planned' && key < today ? 'missed' : l.state;
+      out.push({ id: `rt:${l.id}`, day: key, routine: r, time: l.time, state, log: l });
+    }
+  }
+  return out.sort((a, b) => (a.time || '').localeCompare(b.time || '') || a.routine.name.localeCompare(b.routine.name));
+}

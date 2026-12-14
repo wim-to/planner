@@ -154,6 +154,69 @@ export function routinesSlice(set, get, { N, toast, t, errText }) {
       return true;
     },
 
+    /**
+     * Inplannen: puts [routine] in the calendar on [day] (a Date) at [time] ("HH:MM", null: the whole
+     * day) as a log page in state Ingepland. Shows a toast with Ongedaan maken.
+     */
+    async planRoutine(routine, day, time) {
+      const after = { routine: routine.id.replace(/-/g, ''), day: ymd(day), time: time || null, state: 'planned', count: 1 };
+      const id = await writeLog(routine, null, after);
+      if (!id) return false;
+      get().pushUndo(t('routines.plannedToast', { name: routine.name }), () => revert(routine, null, after, id));
+      return true;
+    },
+
+    /** Moves a calendar moment ([m] from calendarMoments) to [day] at [time]; an "Altijd" moment without a page gets one. */
+    async moveRoutineMoment(m, day, time) {
+      const r = m.routine;
+      const before = m.log || null;
+      const after = { ...(before || { routine: r.id.replace(/-/g, ''), count: 1, state: 'planned' }), day: ymd(day), time: time || null };
+      if (before && before.day === after.day && before.time === after.time) return false;
+      const id = await writeLog(r, before, after);
+      if (!id) return false;
+      get().pushUndo(t('routines.plannedToast', { name: r.name }), () => revert(r, before, after, id));
+      return true;
+    },
+
+    /** Uit de kalender: a planned moment's page goes (only a page still in state Ingepland). */
+    async unplanRoutine(m) {
+      if (!m.log || m.log.state !== 'planned') return false;
+      const before = m.log;
+      const id = await writeLog(m.routine, before, null);
+      if (!id) return false;
+      get().pushUndo(t('routines.unplannedToast', { name: m.routine.name }), () => writeLog(m.routine, null, before));
+      return true;
+    },
+
+    /**
+     * Gedaan or Overslaan on a calendar moment [m]: its page gets that state (a new page for an
+     * "Altijd" moment); a per-day count routine adds one to the day instead and its planned page goes.
+     */
+    async tickMoment(m, state = 'done') {
+      const r = m.routine;
+      if (r.repeat === 'count' && r.period === 'day') {
+        if (state !== 'done') return m.log ? get().unplanRoutine(m) : false;
+        const ok = await get().tickRoutine(r);
+        if (ok && m.log && m.log.state === 'planned') await writeLog(r, m.log, null);
+        return ok;
+      }
+      const before = m.log || null;
+      const after = { ...(before || { routine: r.id.replace(/-/g, ''), count: 1, time: m.time }), day: before ? before.day : m.day, state };
+      if (before && before.state === state) return false;
+      const id = await writeLog(r, before, after);
+      if (!id) return false;
+      get().pushUndo(t(state === 'skipped' ? 'routines.toastSkipped' : 'routines.toastDone', { name: r.name }), () => revert(r, before, after, id));
+      return true;
+    },
+
+    /**
+     * A routine dragged onto the calendar ([p]: {routine, moment}) lands on [day] at [time] ("HH:MM",
+     * null: the whole day): a moment already there moves, one from the side panel is planned.
+     */
+    dropRoutine(p, day, time) {
+      return p.moment ? get().moveRoutineMoment(p.moment, day, time) : get().planRoutine(p.routine, day, time);
+    },
+
     /** Overslaan: the next moment of today is skipped (not for count routines). */
     skipRoutine: (routine, opts = {}) => get().tickRoutine(routine, { ...opts, state: 'skipped' }),
 

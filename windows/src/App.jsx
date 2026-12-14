@@ -43,6 +43,7 @@ import {
 import { Select } from "./components/Select.jsx";
 import { Calendar } from "./components/Calendar.jsx";
 import { TaskActions, TaskList, TasksBoard } from "./components/Tasks.jsx";
+import { RoutinePlanList } from "./components/RoutineCalendar.jsx";
 import { MiniTimer, TimeBoard, TimerChip } from "./components/Time.jsx";
 import { Panel } from "./components/Panels.jsx";
 import { Onboarding } from "./components/Onboarding.jsx";
@@ -745,14 +746,65 @@ function Main() {
     );
 }
 
-/** The heading of the Taken sidebar or dock: "Taken" with its add and filter buttons. */
+/**
+ * The heading of the sidebar or dock: "Taken" with its add and filter buttons. With routines set up
+ * it holds two tabs, Taken and Routines (planned by dragging them onto the calendar).
+ */
 function TasksHead({ children }) {
     const t = useT();
+    const routines = useStore((s) => s.routinesReady());
+    const tab = useStore((s) => (routines && s.device.sideTab === "routines" ? "routines" : "tasks"));
+    const setDevice = useStore((s) => s.setDevice);
     return (
         <div className="tabs side-head">
-            <h2 className="grow">{t("main.tasks")}</h2>
-            <TaskActions />
+            {routines ? (
+                <div className="grow side-tabs" role="tablist" aria-label={t("routines.sideTabs")}>
+                    {[
+                        ["tasks", t("main.tasks")],
+                        ["routines", t("main.routines")],
+                    ].map(([id, label]) => (
+                        <button
+                            key={id}
+                            id={`side-${id}`}
+                            type="button"
+                            role="tab"
+                            aria-selected={tab === id}
+                            aria-controls="side-pane"
+                            tabIndex={tab === id ? 0 : -1}
+                            onClick={() => setDevice({ sideTab: id })}
+                            onKeyDown={(e) => {
+                                if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+                                e.preventDefault();
+                                const other = id === "tasks" ? "routines" : "tasks";
+                                setDevice({ sideTab: other });
+                                document.getElementById(`side-${other}`)?.focus();
+                            }}
+                        >
+                            {label}
+                        </button>
+                    ))}
+                </div>
+            ) : (
+                <h2 className="grow">{t("main.tasks")}</h2>
+            )}
+            {tab === "tasks" && <TaskActions />}
             {children}
+        </div>
+    );
+}
+
+/** The body under TasksHead: the tasks, or the routines to plan. */
+function SidePane() {
+    const tabs = useStore((s) => s.routinesReady());
+    const routines = useStore((s) => tabs && s.device.sideTab === "routines");
+    return (
+        <div
+            className="pane"
+            id="side-pane"
+            role={tabs ? "tabpanel" : undefined}
+            aria-labelledby={tabs ? (routines ? "side-routines" : "side-tasks") : undefined}
+        >
+            {routines ? <RoutinePlanList /> : <TaskList />}
         </div>
     );
 }
@@ -763,9 +815,7 @@ function Sidebar() {
     return (
         <aside className="sidebar" aria-label={t("main.tasks")}>
             <TasksHead />
-            <div className="pane">
-                <TaskList />
-            </div>
+            <SidePane />
         </aside>
     );
 }
@@ -797,11 +847,7 @@ function Dock() {
                     {open ? <ChevronDown16Regular /> : <ChevronUp16Regular />}
                 </IconButton>
             </TasksHead>
-            {open && (
-                <div className="pane">
-                    <TaskList />
-                </div>
-            )}
+            {open && <SidePane />}
         </section>
     );
 }

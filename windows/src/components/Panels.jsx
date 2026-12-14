@@ -2,6 +2,7 @@
 // place to make something new), Tonen, Zoeken and the stop of a timer. Every form is here: pop-ups
 // are only for yes / no / OK. Every drag in the calendar has a keyboard way here too (the Planning fields).
 import { NewRoutineForm, RoutinePanel } from "./Routines.jsx";
+import { RoutinePlanPanel } from "./RoutineCalendar.jsx";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
     Add20Regular,
@@ -3484,6 +3485,15 @@ export function Panel() {
         return <TabFilterPanel tab="time" onClose={close} />;
     if (panel.type === "settings") return <Settings key={panel.page || ""} start={panel.page} onClose={close} />;
     if (panel.type === "routine") return <RoutinePanel key={panel.id} id={panel.id} onClose={close} />;
+    if (panel.type === "routinePlan")
+        return (
+            <RoutinePlanPanel
+                key={`${panel.id}:${panel.moment ? panel.moment.id : ""}`}
+                id={panel.id}
+                moment={panel.moment || null}
+                onClose={close}
+            />
+        );
     if (panel.type === "search") return <SearchPanel onClose={close} />;
     if (panel.type === "stop" && entry)
         return (

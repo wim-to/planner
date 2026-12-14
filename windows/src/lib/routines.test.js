@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   PROPS, LOG_PROPS, parseTimes, normalizeRoutine, routineFromPage, routineProps, logFromPage, logProps, missingProps,
   routinesDbProps, logDbProps, isDue, momentsOn, periodRange, momentStates, countProgress, dayEntry, dayState, streak,
-  rate, grid, overview, nextMoment, zoneOffset,
+  rate, grid, overview, nextMoment, zoneOffset, calendarMoments,
 } from './routines.js';
 
 process.env.TZ = 'Europe/Brussels';
@@ -152,4 +152,25 @@ test('overview: today by first time, counts by period, paused apart; next moment
   assert.equal(nextMoment(o.today[0].states).time, '20:00');
   assert.equal(nextMoment([{ time: '08:00', state: 'done' }]), null);
   assert.equal(zoneOffset(at('14T10:00')), '+01:00');
+});
+
+test('calendar: only planned moments, Altijd inplannen ones, and ones planned at their own time', () => {
+  const always = normalizeRoutine({ id: 'r4', name: 'Pillen', times: ['08:00'], always: true });
+  const plan = (routine, d, time, state = 'planned') => ({ id: `p${routine}${d}${time}`, routine, day: `2026-12-${d}`, time, state, count: 1 });
+  const logs = [
+    done('r1', 14, '08:00'), // ticked from the tab: not in the calendar
+    plan('r1', 14, '19:30'), // the evening moment moved to 19:30
+    plan('r3', 14, '18:00'), // Sporten planned
+    plan('r2', 14, '10:00', 'done'), // a per-day count keeps its count on the day page: not shown
+    plan('r3', 12, '18:00'), // planned on a past day, never done
+  ];
+  const now = at('14T09:00');
+  const list = calendarMoments([pills, water, sport, always], logs, day(14), now);
+  assert.deepEqual(list.map((m) => [m.routine.id, m.time, m.state]), [
+    ['r4', '08:00', 'missed'],
+    ['r3', '18:00', 'planned'],
+    ['r1', '19:30', 'planned'],
+  ]);
+  assert.deepEqual(calendarMoments([sport], logs, day(12), now).map((m) => m.state), ['missed']);
+  assert.deepEqual(calendarMoments([{ ...always, paused: true }], [], day(14), now), []);
 });

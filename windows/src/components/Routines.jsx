@@ -397,7 +397,7 @@ function RoutineFields({ value: r, onChange, name, onName }) {
 }
 
 /** A switch row inside a form card. */
-function Switch({ label, hint, checked, onChange, disabled }) {
+export function Switch({ label, hint, checked, onChange, disabled }) {
   return (
     <label className="setting-row">
       <span className="setting-row-text">
