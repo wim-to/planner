@@ -2678,3 +2678,15 @@ routine categories work; until then the rings are grey.
   time registration switches from Weergave to Tijdregistratie. Phone and PC/web alike.
 - **Why:** Wim found the jump into a project's page "terrible UX", and Weergave still held time and
   calendar settings after the regroup. No synced-format change.
+
+## 2026-12-14: A project's parts are pages of their own; Settings keeps its place on back
+
+- **What:** replaces the in-place lists of the previous entry. Each project's Tijdsloten,
+  Takenbronnen and Tijdregistratie is one page, linked from the project's page and from the
+  project's row on Kalender › Tijdsloten, Taken › Takenbronnen and Tijd › Tijdregistratie. On the
+  phone a project now opens as a settings page (saved at once) instead of a form with Opslaan;
+  a new project keeps the form. Back returns to where each page was scrolled to, at every depth
+  (Android `PageScroll`, PC/web `lib/settingsNav.js`).
+- **Why:** Wim's idea: one editor per thing, reachable from both places, no repeated blocks on one
+  long page; and back lost the scroll position.
+

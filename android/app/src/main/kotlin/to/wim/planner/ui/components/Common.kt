@@ -93,6 +93,7 @@ import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
@@ -523,14 +524,22 @@ fun FullScreenDialog(
         val barState = rememberTopAppBarState()
         val scroll = if (large) TopAppBarDefaults.exitUntilCollapsedScrollBehavior(barState) else TopAppBarDefaults.pinnedScrollBehavior(barState)
         val scrollState = rememberScrollState()
-        // Only a new page starts at its top; after a rotation the same page keeps its place.
+        // A page opened forward starts at its top; back on a page returns to where it was scrolled to
+        // (PageScroll); after a rotation the same page keeps its place.
         var shownPage by rememberSaveable { mutableStateOf(pageKey?.toString()) }
+        var behind by rememberSaveable { mutableStateOf(listOf<String>()) }
         LaunchedEffect(pageKey) {
-            if (pageKey?.toString() == shownPage) return@LaunchedEffect
-            shownPage = pageKey?.toString()
-            scrollState.scrollTo(0)
-            barState.heightOffset = 0f
-            barState.contentOffset = 0f
+            val to = pageKey?.toString()
+            if (to == shownPage) return@LaunchedEffect
+            val left = PageScroll.Spot(shownPage.orEmpty(), scrollState.value, barState.heightOffset, barState.contentOffset)
+            val (stack, open) = PageScroll.move(behind.mapNotNull(PageScroll::decode), left, to.orEmpty())
+            behind = stack.map(PageScroll::encode)
+            shownPage = to
+            // The page's content is measured over the next frames: wait until it is tall enough.
+            repeat(30) { if (scrollState.maxValue >= open.pos) return@repeat; withFrameNanos { } }
+            scrollState.scrollTo(open.pos)
+            barState.heightOffset = open.barHeight
+            barState.contentOffset = open.barContent
         }
         // The bar keeps the screen's colour when the content scrolls under it: the tiles are the tinted layer.
         val barColors = TopAppBarDefaults.topAppBarColors(scrolledContainerColor = MaterialTheme.colorScheme.surface)
