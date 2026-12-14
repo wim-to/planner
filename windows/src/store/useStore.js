@@ -39,7 +39,7 @@ import { entryRevert, eventRevert, eventUndoLabel, togglRevert } from '../lib/un
 import { guestsChanged, guestsOf, mergeAttendees } from '../lib/guests.js';
 import { CONTACTS_TTL_MS, createContacts, mergeGuestLists } from '../lib/contacts.js';
 import { calendarAcct, eventCopyBody, mergeAccountCalendars, transferMode, withBusyTitles } from '../lib/calendars.js';
-import { endSeriesBefore, followingSeriesBody, hasCount, shiftSeriesTimes, splitRecurrence } from '../lib/recurring.js';
+import { endSeriesBefore, followingSeriesBody, hasCount, scopeQuestion, shiftSeriesTimes, splitRecurrence } from '../lib/recurring.js';
 import { routineReminders } from '../lib/routines.js';
 import { buildSchedule, calNotifyOn, createNotifier, daysUntil, rememberTarget, normalizeNotify, projectNotifyOn } from '../lib/notify.js';
 import { createTimerPush } from '../lib/timerPush.js';
@@ -940,7 +940,7 @@ export const useStore = create((set, get) => {
     setLeaveGuard: (isDirty) => leaveGuard.set(isDirty),
     /** Forgets the open panel's unsaved changes (saved, created or deleted): closing then never asks. */
     clearLeaveGuard: () => leaveGuard.clear(),
-    ask: (confirm) => new Promise((resolve) => set({ confirm: { ...confirm, resolve } })),
+    ask: (confirm) => new Promise((resolve) => set({ confirm: { ...confirm, seq: (get().confirm?.seq || 0) + 1, resolve } })),
     answer(value) {
       const c = get().confirm;
       set({ confirm: null });
@@ -1129,7 +1129,7 @@ export const useStore = create((set, get) => {
     /** For a repeating event: 'this' | 'following' | 'all', or null when cancelled. */
     askScope(ev, verb, { following = true } = {}) {
       if (!ev.recurringEventId) return Promise.resolve('this');
-      return get().ask({ title: t(`recurring.${verb}Title`), options: [{ value: 'this', label: t('recurring.this'), primary: true }, ...(following ? [{ value: 'following', label: t('recurring.following') }] : []), { value: 'all', label: t('recurring.all') }], cancel: true });
+      return get().ask(scopeQuestion(verb, { following }, t));
     },
 
     /** Asks whether Google should email the guests about a new or changed guest list: 'all', 'none' or null (cancel). */
@@ -1651,7 +1651,7 @@ export const useStore = create((set, get) => {
       // A Notion database without "Status bij voltooien" and several Complete statuses: ask which, once (Wim, 2026-12-11).
       const choices = task.src === 'notion' ? askFor(task, get().schemas[task.db], get().notionSourceOf(task)) : [];
       if (choices.length) {
-        const status = await get().ask({ title: t('task.completeTitle'), body: task.title || t('task.untitled'), note: t('task.completePick'), options: choices.map((c) => ({ value: c, label: c })), cancel: true });
+        const status = await get().ask({ title: t('task.completeTitle'), body: task.title || t('task.untitled'), note: t('task.completePick'), pick: { options: choices.map((c) => ({ value: c, label: c })), confirm: t('gtasks.complete') }, cancel: true });
         if (!status) return false;
         return get().completeTask(task, { status });
       }

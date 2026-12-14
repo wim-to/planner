@@ -111,6 +111,7 @@
     <string name="meeting_link_task">Vincular una tarea</string>
     <string name="remove_from_meeting">Quitar del evento</string>
     <string name="delete_event_title">¿Eliminar este evento?</string>
+    <string name="delete_event_guests">No se avisará a los invitados. Avísales tú si hace falta.</string>
     <string name="notify_guests_title">¿Avisar a los invitados?</string>
     <string name="notify_guests_body">Este evento tiene invitados. ¿Quieres que Google les envíe un correo sobre el cambio?</string>
     <string name="notify_guests_yes">Avisar</string>
@@ -122,7 +123,8 @@
     <string name="invite_guests_title">¿Enviar un correo a los invitados?</string>
     <string name="invite_guests_body_new">¿Quieres que Google envíe una invitación por correo a los invitados?</string>
     <string name="invite_guests_body_changed">Has añadido o quitado invitados. ¿Quieres que Google les envíe un correo (una invitación a los nuevos, una cancelación a los quitados)?</string>
-    <string name="scope_title">Evento periódico</string>
+    <string name="scope_edit_title">Editar evento periódico</string>
+    <string name="scope_delete_title">Eliminar evento periódico</string>
     <string name="scope_this">Este evento</string>
     <string name="scope_following">Este evento y los siguientes</string>
     <string name="scope_all">Todos los eventos</string>

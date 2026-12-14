@@ -111,6 +111,7 @@
     <string name="meeting_link_task">Link a task</string>
     <string name="remove_from_meeting">Remove from event</string>
     <string name="delete_event_title">Delete this event?</string>
+    <string name="delete_event_guests">Guests will not be told. Let them know yourself if needed.</string>
     <string name="notify_guests_title">Notify guests?</string>
     <string name="notify_guests_body">This event has guests. Should Google send them an email about the change?</string>
     <string name="notify_guests_yes">Notify</string>
@@ -122,7 +123,8 @@
     <string name="invite_guests_title">Email the guests?</string>
     <string name="invite_guests_body_new">Should Google email an invitation to the guests?</string>
     <string name="invite_guests_body_changed">You added or removed guests. Should Google email them (an invitation for new guests, a cancellation for removed ones)?</string>
-    <string name="scope_title">Recurring event</string>
+    <string name="scope_edit_title">Edit recurring event</string>
+    <string name="scope_delete_title">Delete recurring event</string>
     <string name="scope_this">This event</string>
     <string name="scope_following">This and following events</string>
     <string name="scope_all">All events</string>

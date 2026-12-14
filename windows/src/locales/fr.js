@@ -5,6 +5,7 @@ export default {
   'discard.title': 'Abandonner les modifications ?',
   'discard.confirm': 'Abandonner',
   'discard.keep': 'Continuer la modification',
+  'common.ok': 'OK',
   'common.done': 'OK',
   'common.delete': 'Supprimer',
   'common.save': 'Enregistrer',

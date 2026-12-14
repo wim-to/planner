@@ -5,6 +5,7 @@ export default {
   'discard.title': 'Wijzigingen weggooien?',
   'discard.confirm': 'Weggooien',
   'discard.keep': 'Verder bewerken',
+  'common.ok': 'OK',
   'common.done': 'Klaar',
   'common.delete': 'Verwijderen',
   'common.save': 'Opslaan',

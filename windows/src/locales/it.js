@@ -5,6 +5,7 @@ export default {
   'discard.title': 'Annullare le modifiche?',
   'discard.confirm': 'Annulla modifiche',
   'discard.keep': 'Continua a modificare',
+  'common.ok': 'OK',
   'common.done': 'Fine',
   'common.delete': 'Elimina',
   'common.save': 'Salva',

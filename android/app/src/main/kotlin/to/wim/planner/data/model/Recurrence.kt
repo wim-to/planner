@@ -17,6 +17,13 @@ object Recurrence {
     private val UNTIL_FORMAT = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'").withZone(ZoneOffset.UTC)
     private val UNTIL_DAY = DateTimeFormatter.ofPattern("yyyyMMdd")
 
+    /**
+     * The answers of the "this / following / all" question, in order; the first is chosen when it
+     * opens. [following] false leaves out "this and following" (an invitation's own style).
+     */
+    fun scopeChoices(following: Boolean): List<SeriesScope> =
+        listOfNotNull(SeriesScope.THIS, SeriesScope.FOLLOWING.takeIf { following }, SeriesScope.ALL)
+
     /** The master's recurrence lines, ended just before [instanceStart] (UNTIL replaces COUNT and an older UNTIL). */
     fun endBefore(lines: List<String>, instanceStart: Long): List<String> {
         val until = UNTIL_FORMAT.format(Instant.ofEpochMilli(instanceStart - 1000))

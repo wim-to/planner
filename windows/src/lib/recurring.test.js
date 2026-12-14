@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { followingRecurrence, followingSeriesBody, hasCount, lastOccurrence, occurrencesBefore, splitRecurrence, untilAt } from './recurring.js';
+import { followingRecurrence, followingSeriesBody, hasCount, lastOccurrence, scopeQuestion, occurrencesBefore, splitRecurrence, untilAt } from './recurring.js';
 
 process.env.TZ = 'Europe/Brussels';
 
@@ -97,4 +97,21 @@ test('the new series keeps colour, reminders, visibility, place and guests of th
   assert.equal('visibility' in edited, false);
   const allDay = followingSeriesBody(series, { start: new Date(2026, 11, 1), end: new Date(2026, 11, 2), allDay: true, recurrence: [] });
   assert.deepEqual([allDay.start, allDay.end], [{ date: '2026-12-01' }, { date: '2026-12-02' }]);
+});
+
+test('scopeQuestion: a radio list starting at this event, one answer, red when deleting', () => {
+  const t = (k) => k;
+  const del = scopeQuestion('delete', {}, t);
+  assert.equal(del.title, 'recurring.deleteTitle');
+  assert.deepEqual(del.pick.options.map((o) => o.value), ['this', 'following', 'all']);
+  assert.equal(del.pick.value, 'this');
+  assert.equal(del.pick.confirm, 'common.delete');
+  assert.equal(del.pick.danger, true);
+  assert.equal(del.cancel, true);
+  assert.equal(del.options, undefined);
+  const edit = scopeQuestion('edit', { following: false }, t);
+  assert.equal(edit.title, 'recurring.editTitle');
+  assert.deepEqual(edit.pick.options.map((o) => o.value), ['this', 'all']);
+  assert.equal(edit.pick.confirm, 'common.ok');
+  assert.equal(edit.pick.danger, false);
 });

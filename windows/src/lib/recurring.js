@@ -151,3 +151,17 @@ export function shiftSeriesTimes(series, instance, newStart, newEnd) {
   const s = new Date(from.getFullYear(), from.getMonth(), from.getDate(), from.getHours(), from.getMinutes(), from.getSeconds(), from.getMilliseconds() + delta);
   return { start: s, end: new Date(s.getTime() + length) };
 }
+
+/**
+ * The "this / following / all" question for a repeating event, as Material's dialog with a list
+ * of choices (and Google Calendar): a radio list that starts at "This event", Cancel and one
+ * answer, Delete in red when deleting, else OK. `following: false` leaves out "this and following"
+ * (an invitation's own style). `t` translates.
+ */
+export function scopeQuestion(verb, { following = true } = {}, t) {
+  const del = verb === 'delete';
+  const options = [{ value: 'this', label: t('recurring.this') }];
+  if (following) options.push({ value: 'following', label: t('recurring.following') });
+  options.push({ value: 'all', label: t('recurring.all') });
+  return { title: t(del ? 'recurring.deleteTitle' : 'recurring.editTitle'), pick: { options, value: 'this', confirm: t(del ? 'common.delete' : 'common.ok'), danger: del }, cancel: true };
+}

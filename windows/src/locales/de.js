@@ -5,6 +5,7 @@ export default {
   'discard.title': 'Änderungen verwerfen?',
   'discard.confirm': 'Verwerfen',
   'discard.keep': 'Weiter bearbeiten',
+  'common.ok': 'OK',
   'common.done': 'Fertig',
   'common.delete': 'Löschen',
   'common.save': 'Speichern',
