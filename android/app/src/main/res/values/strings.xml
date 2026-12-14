@@ -944,4 +944,14 @@
     <string name="routine_none">Make one for something you do regularly, like medication or watering the plants.</string>
     <string name="routine_less">Decrease %1$s</string>
     <string name="routine_more">Increase %1$s</string>
+    <string name="routine_planned_toast">%1$s planned</string>
+    <string name="routine_unplanned_toast">%1$s taken off the calendar</string>
+    <string name="routine_plan">Plan…</string>
+    <string name="routine_unplan">Remove from calendar</string>
+    <string name="routine_open">Open routine</string>
+    <string name="routine_plan_title">Plan %1$s</string>
+    <string name="routine_plan_day">Day</string>
+    <string name="routine_plan_all_day">All day</string>
+    <string name="routine_side_none">No routines yet.</string>
+    <string name="routine_side_tabs">Tasks or routines</string>
 </resources>

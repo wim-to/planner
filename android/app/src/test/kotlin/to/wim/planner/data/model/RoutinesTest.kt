@@ -185,4 +185,21 @@ class RoutinesTest {
         assertFalse(SettingsCodec.encode(SettingsCodec.decode(jsonOf())).containsKey("routines"))
         assertNull(SettingsCodec.decode(jsonOf("routines" to mapOf("acct" to "1"))).routines)
     }
+
+    @Test fun `calendar - only planned moments, Altijd inplannen ones, and ones planned at their own time`() {
+        val always = Routines.normalize(Routine(id = "r4", name = "Pillen", times = listOf("08:00"), always = true))
+        fun plan(routine: String, d: Int, time: String?, state: String = "planned") = RoutineLog("p$routine$d$time", routine, "2026-12-%02d".format(d), time, state, 1)
+        val logs = listOf(
+            done("r1", 14, "08:00"),
+            plan("r1", 14, "19:30"),
+            plan("r3", 14, "18:00"),
+            plan("r2", 14, "10:00", "done"),
+            plan("r3", 12, "18:00"),
+        )
+        val now = at(14, 9)
+        val list = Routines.calendarMoments(listOf(pills, water, sport, always), logs, day(14), now)
+        assertEquals(listOf(Triple("r4", "08:00", "missed"), Triple("r3", "18:00", "planned"), Triple("r1", "19:30", "planned")), list.map { Triple(it.routine.id, it.time, it.state) })
+        assertEquals(listOf("missed"), Routines.calendarMoments(listOf(sport), logs, day(12), now).map { it.state })
+        assertEquals(emptyList<CalMoment>(), Routines.calendarMoments(listOf(always.copy(paused = true)), emptyList(), day(14), now))
+    }
 }

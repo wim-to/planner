@@ -51,6 +51,12 @@ data class RoutineLog(
 /** A moment of a day with its state: done, skipped, planned, missed or open. */
 data class MomentState(val time: String?, val state: String, val log: RoutineLog? = null)
 
+/**
+ * A routine moment in the calendar ([Routines.calendarMoments]): [id] stays the same while it is
+ * shown, [day] "YYYY-MM-DD", [time] "HH:MM" or null (the whole day), [state] as [MomentState].
+ */
+data class CalMoment(val id: String, val day: String, val routine: Routine, val time: String?, val state: String, val log: RoutineLog?)
+
 /** A count routine's progress in a period from [from] up to (not including) [to]. */
 data class CountProgress(val done: Int, val target: Int, val from: String, val to: String)
 
@@ -336,7 +342,7 @@ object Routines {
         else -> day.toString() to day.plusDays(1).toString()
     }
 
-    private fun minutes(hhmm: String) = hhmm.take(2).toInt() * 60 + hhmm.substring(3, 5).toInt()
+    fun minutes(hhmm: String) = hhmm.take(2).toInt() * 60 + hhmm.substring(3, 5).toInt()
 
     /**
      * Each moment of [r] on [day] with its state. A log entry goes to the moment with its own time,
@@ -489,6 +495,40 @@ object Routines {
             month = counts.getValue("month").sortedWith(byName),
             paused = paused.sortedBy { it.name },
         )
+    }
+
+    /**
+     * The routine moments the calendar shows on [day], by time (no time first): only planned ones
+     * (a log page Ingepland, or at a time that is not one of the routine's own) and every moment
+     * of an "Altijd inplannen" routine; a moment ticked off from the Routines tab stays out. A page
+     * planned on a past day is missed. Paused routines never show. Windows: lib/routines.js
+     * calendarMoments.
+     */
+    fun calendarMoments(routines: List<Routine>, logs: List<RoutineLog>, day: LocalDate, now: LocalDateTime): List<CalMoment> {
+        val key = day.toString()
+        val today = now.toLocalDate().toString()
+        val out = mutableListOf<CalMoment>()
+        for (r in routines) {
+            if (r.paused) continue
+            val used = mutableSetOf<String>()
+            if (!r.isCount) {
+                momentStates(r, day, logs, now).forEachIndexed { i, m ->
+                    m.log?.let { used += it.id }
+                    val own = m.log?.time != null && m.log.time !in r.times
+                    if (!(r.always || m.log?.state == "planned" || own)) return@forEachIndexed
+                    out += CalMoment("rt:${r.key}:$key:$i", key, r, m.log?.time ?: m.time, m.state, m.log)
+                }
+            }
+            // Planned on a day the routine is not due, or a counted routine planned at a time.
+            for (l in logs) {
+                if (!sameId(l.routine, r.id) || l.day != key || l.id in used) continue
+                if (l.state != "planned" && l.time == null) continue
+                if (r.isCount && r.period == "day" && l.state != "planned") continue
+                val state = if (l.state == "planned" && key < today) "missed" else l.state
+                out += CalMoment("rt:${l.id}", key, r, l.time, state, l)
+            }
+        }
+        return out.sortedWith(compareBy<CalMoment> { it.time.orEmpty() }.thenBy { it.routine.name })
     }
 
     /** The moment a tick-off now goes to: the first open or planned moment of today, else a missed one; null when all are done. */

@@ -54,6 +54,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import to.wim.planner.R
+import to.wim.planner.ui.drag.DragController
 import to.wim.planner.data.model.Agenda
 import to.wim.planner.data.model.AgendaItem
 import to.wim.planner.data.model.CalEvent
@@ -82,6 +83,8 @@ fun ScheduleView(
     onStartReached: () -> Boolean,
     toToday: Int = 0,
     modifier: Modifier = Modifier,
+    /** Lets a routine moment be held and dragged back to the Routines list. */
+    drag: DragController? = null,
 ) {
     val listState = rememberLazyListState()
     // Near the end of the list, the next weeks are added (and loaded): it scrolls on without end.
@@ -136,7 +139,7 @@ fun ScheduleView(
                             modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = if (i == 0) 4.dp else 16.dp, bottom = 8.dp),
                         )
                     }
-                    ScheduleDay(d, d == today, d < today, items, model, onOpenDay, onOpenEvent, onOpenTask)
+                    ScheduleDay(d, d == today, d < today, items, model, onOpenDay, onOpenEvent, onOpenTask, drag)
                 }
             }
         }
@@ -153,6 +156,7 @@ private fun ScheduleDay(
     onOpenDay: (LocalDate) -> Unit,
     onOpenEvent: (CalEvent) -> Unit,
     onOpenTask: (Task) -> Unit,
+    drag: DragController?,
 ) {
     Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 16.dp, bottom = 12.dp), verticalAlignment = Alignment.Top) {
         // The date: weekday over the day number, today in a filled circle.
@@ -178,7 +182,9 @@ private fun ScheduleDay(
         val rest = Agenda.unlabelled(items)
         Column(Modifier.weight(1f).padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             DayLine(labels, iconsOnly = false, rank = model.labelRank, past = past, onOpenEvent = onOpenEvent, onOpenDay = { onOpenDay(day) }, modifier = Modifier.fillMaxWidth().padding(top = 2.dp))
-            if (items.isEmpty()) {
+            // Routine moments planned on the day: the whole-day ones first, the others at their time.
+            val moments = if (model.eventsLoaded(day)) model.routineMoments(day) else emptyList()
+            if (items.isEmpty() && moments.isEmpty()) {
                 Text(
                     stringResource(R.string.schedule_nothing),
                     style = MaterialTheme.typography.bodyMedium,
@@ -186,7 +192,13 @@ private fun ScheduleDay(
                     modifier = Modifier.padding(vertical = 10.dp),
                 )
             }
-            rest.forEach { a -> ScheduleItem(a, model, onOpenEvent, onOpenTask) }
+            moments.filter { it.time == null }.forEach { RoutineScheduleRow(it, drag) }
+            val timed = moments.filter { it.time != null }.toMutableList()
+            rest.forEach { a ->
+                if (!a.allDay) while (timed.isNotEmpty() && (model.momentStart(timed[0]) ?: 0L) < a.start) RoutineScheduleRow(timed.removeAt(0), drag)
+                ScheduleItem(a, model, onOpenEvent, onOpenTask)
+            }
+            timed.forEach { RoutineScheduleRow(it, drag) }
         }
     }
 }
