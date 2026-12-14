@@ -127,6 +127,15 @@ import to.wim.planner.ui.drag.DropHit
 import to.wim.planner.ui.drag.dragSource
 import java.time.LocalDate
 import java.time.ZoneId
+import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.foundation.text.appendInlineContent
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.Hyphens
+import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.ui.unit.sp
 
 /** Everything the calendar draws. */
 data class CalendarModel(
@@ -1007,6 +1016,8 @@ private fun DayColumn(
             val past = if (b.task != null) model.taskPast(b.task, day) else b.event != null && model.eventPast(b.event)
             // The block a dragged task is about to snap into: lit up in the project's colour.
             val snapTint = (drag.item as? DragItem.TaskItem)?.takeIf { hitHere?.snapKey == b.key }?.let { model.taskColor(it.task) }
+            // A narrow block (every day in Week on a phone) wraps its title over its height (BlockText).
+            val narrow = BlockText.narrow((width / cols).value)
             val box = Modifier.offset(x = x, y = dp(top)).width(width / cols).height(h).padding(1.dp)
                 .then(if (snapTint != null) Modifier.border(3.dp, snapTint, RoundedCornerShape(BLOCK_RADIUS)) else Modifier)
             // Keyed: a block keeps its own gesture and state when the blocks around it change.
@@ -1016,6 +1027,7 @@ private fun DayColumn(
                     b.event, model, drag, box, grab,
                     past = past,
                     compact = h < 36.dp,
+                    narrow = narrow,
                     height = h,
                     insertAt = hitHere?.takeIf { it.hostKey == b.key }?.index,
                     onOpen = { onSelect(null); onOpenEvent(b.event) },
@@ -1025,7 +1037,7 @@ private fun DayColumn(
                     onSelect = { onSelect(b.key) },
                     previewEnd = if (selected) resizeEnd else null,
                 )
-                b.task != null -> TaskBlock(b.task, pastColor(model.taskColor(b.task), past), drag, box, grab, startAt = if (b.noEnd) b.start else null) { onOpenTask(b.task) }
+                b.task != null -> TaskBlock(b.task, pastColor(model.taskColor(b.task), past), drag, box, grab, startAt = if (b.noEnd) b.start else null, narrow = narrow, height = h) { onOpenTask(b.task) }
                 b.moment != null -> RoutineChip(b.moment, drag, box, grab = grab, showTime = true)
             }
             }
@@ -1157,6 +1169,7 @@ private fun EventBlock(
     grab: (Offset) -> Double,
     past: Boolean,
     compact: Boolean,
+    narrow: Boolean,
     height: Dp,
     insertAt: Int?,
     onOpen: () -> Unit,
@@ -1213,21 +1226,26 @@ private fun EventBlock(
     // A slot keeps its length, so its tasks fit in it: side by side when lines run short (ChipLayout).
     val lay = if (kids.isEmpty()) null else ChipLayout.of(height.value, kids.size, SLOT_TITLE.value, SLOT_ROW.value)
     val inline = lay != null && lay.header > 0
+    // Narrow with no tasks: the title takes the whole block, wrapped, and the time goes (the grid shows it).
+    val wrap = narrow && kids.isEmpty()
     val oneLine = if (lay != null) inline else compact
     val chip: @Composable (Int, Task, Modifier, Boolean) -> Unit = { i, t, m, alone ->
         if (!alone && insertAt == i) Box(Modifier.width(3.dp).height(SLOT_ROW).background(MaterialTheme.colorScheme.primary, RoundedCornerShape(2.dp)))
-        TaskChip(t, m, accent, fg, grip = alone && model.takesTasks(e), drags = model.takesTasks(e), drag, e.key, onOpenTask)
+        TaskChip(t, m, accent, fg, grip = alone && model.takesTasks(e) && !narrow, drags = model.takesTasks(e), drag, e.key, onOpenTask, narrow = narrow)
     }
     Column(
         modifier.clip(shape).background(fill).awayStripes(e, color).then(outline)
             .clickable(onClick = onOpen)
             .dragSource(drag, grab, onHold = if (actions.isEmpty() && !resizable) null else ({ onSelect(); menuOpen = actions.isNotEmpty() })) { DragItem.EventItem(e) }
             .semantics { contentDescription = "$kind: $title, ${Format.range(e.start, e.end)}" }
-            .padding(horizontal = 4.dp, vertical = if (oneLine) 0.dp else 2.dp),
+            .padding(horizontal = if (narrow) 2.dp else 4.dp, vertical = if (oneLine) 0.dp else if (wrap) NARROW_PAD else 2.dp),
         // A short event is one line, centred, so its title is never cut in half.
         verticalArrangement = if (oneLine) Arrangement.Center else Arrangement.Top,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        // Narrow: the icon sits inside the title, so the title gets the width (all of the block's
+        // lines when it holds no tasks, one line above its tasks).
+        if (narrow && !inline) NarrowTitle(icon, accent, title, if (past) pastText(true) else fg, if (wrap && !compact) height else null)
+        else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             Icon(icon, null, tint = accent, modifier = Modifier.size(12.dp))
             Spacer(Modifier.width(2.dp))
             Text(
@@ -1241,7 +1259,7 @@ private fun EventBlock(
             // Too short for a line under the title: the tasks share the title's line.
             if (inline) kids.forEachIndexed { i, t -> chip(i, t, Modifier.weight(1f), false) }
         }
-        if (lay?.time ?: !compact) Text(Format.range(e.start, previewEnd ?: e.end), color = if (past) pastText(true) else MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+        if (!wrap && (lay?.time ?: !compact)) Text(Format.range(e.start, previewEnd ?: e.end), color = if (past) pastText(true) else MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall, maxLines = 1)
         if (!inline) {
             var at = 0
             (lay?.rows ?: emptyList()).forEach { n ->
@@ -1287,6 +1305,35 @@ fun blockActionLabel(a: BlockMenu.Action): Int = when (a) {
     BlockMenu.Action.FIT -> R.string.menu_fit
 }
 
+/** The space above and below a wrapped title in a narrow block. */
+private val NARROW_PAD = 1.dp
+
+/**
+ * A block's title in a narrow column: its [icon] inside the text, so the title gets the width,
+ * wrapped (hyphenated where the language allows) over as many lines as fit [height]; one line when
+ * [height] is null.
+ */
+@Composable
+private fun NarrowTitle(icon: ImageVector, tint: Color, title: String, color: Color, height: Dp?, iconLabel: String = "") {
+    // Tighter lines than labelSmall's 16 sp, so more of the title fits.
+    val style = MaterialTheme.typography.labelSmall.copy(lineHeight = 14.sp, hyphens = Hyphens.Auto, lineBreak = LineBreak.Paragraph)
+    val density = LocalDensity.current
+    // [height] includes the block's 1 dp margin above and below.
+    val lines = if (height == null) 1 else BlockText.lines(height.value - 2f, with(density) { style.lineHeight.toDp() }.value, NARROW_PAD.value)
+    val text = buildAnnotatedString {
+        appendInlineContent(NARROW_ICON, if (iconLabel.isEmpty()) "" else "$iconLabel: ")
+        append(title)
+    }
+    val inline = mapOf(
+        NARROW_ICON to InlineTextContent(Placeholder(12.sp, 11.sp, PlaceholderVerticalAlign.TextCenter)) {
+            Icon(icon, null, tint = tint, modifier = Modifier.fillMaxSize().padding(end = 1.dp))
+        },
+    )
+    Text(text, color = color, style = style, maxLines = lines, overflow = TextOverflow.Ellipsis, inlineContent = inline)
+}
+
+private const val NARROW_ICON = "icon"
+
 /** The touch area of a selected block's end handle. */
 private val HANDLE = 48.dp
 
@@ -1307,29 +1354,46 @@ private fun TaskChip(
     drag: DragController,
     hostKey: String,
     onOpenTask: (Task) -> Unit,
+    narrow: Boolean = false,
 ) {
     Row(
         modifier.height(SLOT_ROW).clip(RoundedCornerShape(4.dp)).background(MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.7f))
             .clickable { onOpenTask(t) }
             .then(if (drags) Modifier.dragSource(drag) { DragItem.TaskItem(t, hostKey) } else Modifier)
-            .padding(horizontal = 3.dp),
+            .padding(horizontal = if (narrow) 2.dp else 3.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // A small handle before the title where the row drags (slots and meetings alike), as the
         // task rows in Taken and on desktop; a chip sharing its line leaves it out for its title.
         if (grip) Icon(Icons.Rounded.DragIndicator, null, tint = MaterialTheme.colorScheme.outline, modifier = Modifier.size(11.dp))
-        Icon(Icons.Outlined.TaskAlt, null, tint = accent, modifier = Modifier.size(11.dp))
-        Spacer(Modifier.width(3.dp))
+        // Narrow: the chip's light surface already marks a task, so the title gets the width.
+        if (!narrow) {
+            Icon(Icons.Outlined.TaskAlt, null, tint = accent, modifier = Modifier.size(11.dp))
+            Spacer(Modifier.width(3.dp))
+        }
         Text(t.title, color = fg, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
 @Composable
-private fun TaskBlock(t: Task, color: Color, drag: DragController, modifier: Modifier, grab: (Offset) -> Double, startAt: Long? = null, onOpen: () -> Unit) {
+private fun TaskBlock(t: Task, color: Color, drag: DragController, modifier: Modifier, grab: (Offset) -> Double, startAt: Long? = null, narrow: Boolean = false, height: Dp = 0.dp, onOpen: () -> Unit) {
     val surface = MaterialTheme.colorScheme.surfaceContainerLowest
     val shape = RoundedCornerShape(BLOCK_RADIUS)
     // A task with no end ([startAt] set) is one line: title, then its start time.
     val oneLine = startAt != null
+    if (narrow) {
+        // A narrow column: the icon inside the title, wrapped over the block; no start time (the grid shows it).
+        Box(
+            modifier.clip(shape).background(surface).border(1.5.dp, color, shape)
+                .clickable(onClick = onOpen)
+                .dragSource(drag, grab) { DragItem.TaskItem(t, null) }
+                .padding(horizontal = 2.dp, vertical = if (oneLine) 0.dp else NARROW_PAD),
+            contentAlignment = if (oneLine) Alignment.CenterStart else Alignment.TopStart,
+        ) {
+            NarrowTitle(Icons.Outlined.TaskAlt, blockAccent(color), t.title, MaterialTheme.colorScheme.onSurface, if (oneLine) null else height, stringResource(R.string.kind_task))
+        }
+        return
+    }
     Row(
         modifier.clip(shape).background(surface).border(1.5.dp, color, shape)
             .clickable(onClick = onOpen)
