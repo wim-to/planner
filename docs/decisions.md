@@ -2622,3 +2622,19 @@ same point of the previous period, so a week that just began isn't "less" than a
 done-task reads go to the same hosts (Notion, ClickUp, Google Tasks); one new synced setting,
 `showStats` (default on, older apps ignore it). Category colours for the rings are left to the
 routine categories work; until then the rings are grey.
+
+## 2026-12-14: Planned routines are Google Calendar events; settings grouped like the tabs
+
+- **What:** planning a routine now creates an event in a Google Calendar chosen per routine
+  category (`settings.routines.cats`: calendar, busy/free, colour, duration), as time slots and
+  tasks do; "Altijd inplannen" is a recurring series. Events are tagged with the routine id in
+  private extended properties and have no Google reminders. Log pages Ingepland from before keep
+  working.
+- **Why:** Wim reversed the earlier "never in Google Calendar" choice: routine moments should take
+  real room in the calendar, busy or free, like everything else he plans. Categories act as light
+  projects, so no per-routine calendar is stored (same as tasks and slots).
+- **Health Connect history:** the Android app may ask for `READ_HEALTH_DATA_HISTORY` to read up to
+  120 days back once per linked routine (else Health Connect's 30 days). Read-only, same data
+  kinds as before (PRIVACY.md).
+- **Settings:** grouped in the order of the main tabs with a page per project; Kalender, Taken and
+  Tijd link to a project's section. No data or synced-format change beyond `routines.cats`.
