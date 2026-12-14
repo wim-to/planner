@@ -107,8 +107,6 @@ fun RoutineDialog(
     val stored = id?.let { k -> state.list.firstOrNull { it.id == k } }
     val start = remember(id) { stored ?: Routine(times = listOf("08:00")) }
     var r by remember(id) { mutableStateOf(start) }
-    val planStart = remember(id, moment) { planStart(stored, moment) }
-    var plan by remember(id, moment) { mutableStateOf(planStart) }
     var saving by remember { mutableStateOf(false) }
     var askDelete by rememberSaveable { mutableStateOf(false) }
     if (id != null && stored == null) {
@@ -117,7 +115,6 @@ fun RoutineDialog(
         return
     }
     val fieldsDirty = Routines.normalize(r) != Routines.normalize(stored ?: start)
-    val planDirty = plan.day != null && plan != planStart
     // An existing routine opens on its planning and history; its fields are on a page of their own
     // behind the pencil (Wim, 2026-12-14). A new one opens on its fields.
     var editing by rememberSaveable(id) { mutableStateOf(id == null) }
@@ -135,37 +132,7 @@ fun RoutineDialog(
             }
         }
     }
-    if (stored != null) {
-        FullScreenDialog(
-            title = stored.name,
-            confirm = stringResource(R.string.action_save),
-            confirmEnabled = planDirty && !saving,
-            dirty = planDirty,
-            saving = saving,
-            onDismiss = onDismiss,
-            onConfirm = {
-                // The day and time of the planning card are saved with Opslaan, as a task's planning.
-                plan.day?.let { d -> vm.dropRoutine(stored, moment, d, plan.start?.let { toHhmm(it) }) }
-                onDismiss()
-            },
-            actions = {
-                IconButton(onClick = { r = stored; editing = true }) { Icon(Icons.Outlined.Edit, stringResource(R.string.action_edit)) }
-                // Openen in Notion, as on a task (Wim, 2026-12-14).
-                IconButton(onClick = { context.openWeb("https://www.notion.so/" + stored.id.orEmpty().replace("-", "")) }) {
-                    Icon(Icons.AutoMirrored.Outlined.OpenInNew, stringResource(R.string.open_in_notion))
-                }
-            },
-            secondary = PanelAction(stringResource(if (stored.paused) R.string.routine_resume else R.string.routine_pause), enabled = !saving) {
-                vm.setRoutinePaused(stored, !stored.paused)
-            },
-        ) {
-            Column {
-                if (!stored.paused) RoutinePlanCard(vm, stored, moment, plan, { plan = it }, planFirst, onDismiss)
-                SupplyCard(vm, stored)
-                RoutineStats(vm, settings, stored)
-            }
-        }
-    }
+    if (stored != null && !editing) RoutinePanel(vm, settings, stored, moment, planFirst, saving, onEdit = { r = stored; editing = true }, onDelete = { askDelete = true }, onDismiss = onDismiss)
     if (editing) {
         FullScreenDialog(
             title = if (stored == null) "" else stringResource(R.string.routine_edit_title),
@@ -188,6 +155,20 @@ fun RoutineDialog(
                     style = MaterialTheme.typography.headlineSmall,
                 )
                 CategoryRow(vm, r.category) { r = r.copy(category = it) }
+                // How long a planned moment lasts; empty: its category's.
+                TileGroup {
+                    Tile {
+                        OutlinedTextField(
+                            r.minutes?.toString().orEmpty(),
+                            { v -> r = r.copy(minutes = v.filter(Char::isDigit).take(4).toIntOrNull()?.takeIf { it > 0 }?.coerceAtMost(1440)) },
+                            label = { Text(stringResource(R.string.routine_duration)) },
+                            placeholder = { Text(vm.routinePlace(r.copy(minutes = null)).minutes.toString()) },
+                            singleLine = true,
+                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
                 RoutineFields(r, usedIcons(vm, settings)) { r = it }
             }
         }
@@ -209,100 +190,162 @@ fun RoutineDialog(
     }
 }
 
-/** Where a routine's planning card starts: the moment's day and time, or no day and the routine's first time. */
-private fun planStart(r: Routine?, m: CalMoment?): PlanFields {
-    if (m != null) return PlanFields(LocalDate.parse(m.day), m.time?.let { toMinute(it) }, null)
-    return PlanFields(null, r?.times?.firstOrNull()?.let { toMinute(it) } ?: (9 * 60), null)
+/** The moment the routine screen is about: the one opened from the calendar, else the next one planned. Windows: panelMoment. */
+private fun panelMoment(r: Routine, moment: CalMoment?, logs: List<to.wim.planner.data.model.RoutineLog>, today: LocalDate): CalMoment? =
+    moment ?: Routines.plannedAhead(r, logs, today, 1).firstOrNull()
+
+/** The Planning fields of a moment (day, start and end as a task's). Windows: whenOf. */
+private fun whenOf(m: CalMoment?): PlanFields {
+    if (m == null) return PlanFields(null, null, null)
+    val start = m.time?.let { toMinute(it) } ?: return PlanFields(LocalDate.parse(m.day), null, null)
+    val min = m.log?.event?.minutes ?: return PlanFields(LocalDate.parse(m.day), start, null)
+    return PlanFields(LocalDate.parse(m.day), start, start + min)
+}
+
+/** The status of the moment the screen is about (or today's next one): open, done or skipped. Windows: stateOf. */
+private fun stateOf(r: Routine, m: CalMoment?, logs: List<to.wim.planner.data.model.RoutineLog>, now: java.time.LocalDateTime): String {
+    if (m != null) return if (m.state == "done" || m.state == "skipped") m.state else "open"
+    val states = Routines.momentStates(r, now.toLocalDate(), logs, now)
+    if (states.any { it.state != "done" && it.state != "skipped" }) return "open"
+    return states.lastOrNull()?.state ?: "open"
 }
 
 /**
- * A routine's planning card, as a task's: with [moment] (opened from the calendar) that moment, its
- * state and Gedaan / Overslaan / Uit de kalender; without one the moments planned from today, each
- * with Uit de kalender. Then the day and time to plan (or move) it, saved with Opslaan. Windows:
- * Routines.jsx RoutinePlanCard.
+ * A routine's own screen, in the order of a task's (Wim, 2026-12-14): its title, the status
+ * (Gedaan / Overgeslagen, also when nothing is planned: then at the current time), the Planning
+ * card exactly as a task's (clearing the day takes it out of the calendar; Tonen als as on a time
+ * slot), its history and Voorraad. Everything is a draft until Opslaan. The pencil opens its
+ * fields on a page of their own. Windows: Routines.jsx RoutinePanel.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun RoutinePlanCard(
+private fun RoutinePanel(
     vm: PlannerViewModel,
-    r: Routine,
+    settings: PlannerSettings,
+    stored: Routine,
     moment: CalMoment?,
-    plan: PlanFields,
-    onPlan: (PlanFields) -> Unit,
     planFirst: Boolean,
-    onDone: () -> Unit,
+    saving: Boolean,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+    onDismiss: () -> Unit,
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     val state by vm.routines.collectAsState()
-    val today = LocalDate.now()
-    val ahead = remember(r, state.logs, moment) { if (moment == null) Routines.plannedAhead(r, state.logs, today) else emptyList() }
-    val allDay = stringResource(R.string.all_day)
-    val whenText = { m: CalMoment -> Format.dayMedium(LocalDate.parse(m.day)) + " · " + (m.time ?: allDay) }
-    SectionTitle(stringResource(R.string.task_planning))
-    TileGroup {
-        if (moment != null) {
-            val done = moment.state == "done" || moment.state == "skipped"
-            Tile {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(whenText(moment), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                        Text(
-                            stringResource(stateName(moment.state)),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = when (moment.state) {
-                                "missed" -> MaterialTheme.colorScheme.error
-                                "done" -> MaterialTheme.colorScheme.primary
-                                else -> MaterialTheme.colorScheme.onSurfaceVariant
-                            },
+    val now = remember { vm.routineNow() }
+    // What the screen shows when opened; the draft starts from it and Opslaan writes the difference.
+    val startM = remember(stored.id, moment) { panelMoment(stored, moment, state.all, now.toLocalDate()) }
+    val startState = remember(stored.id, moment) { stateOf(stored, startM, state.all, now) }
+    val startWhen = remember(stored.id, moment) { whenOf(startM) }
+    val place = vm.routinePlace(stored)
+    val startFree = startM?.log?.event?.free ?: place.free
+    var title by rememberSaveable(stored.id) { mutableStateOf(stored.name) }
+    var st by rememberSaveable(stored.id, moment) { mutableStateOf(startState) }
+    var plan by remember(stored.id, moment) { mutableStateOf(startWhen) }
+    var free by rememberSaveable(stored.id, moment) { mutableStateOf(startFree) }
+    val whenChanged = plan != startWhen
+    val freeChanged = plan.day != null && plan.start != null && free != startFree && startM != null
+    val planDirty = whenChanged || freeChanged
+    val dirty = planDirty || st != startState || (title.isNotBlank() && title.trim() != stored.name)
+    FullScreenDialog(
+        title = "",
+        confirm = stringResource(R.string.action_save),
+        confirmEnabled = dirty && !saving,
+        dirty = dirty,
+        saving = saving,
+        onDismiss = onDismiss,
+        onConfirm = {
+            if (title.isNotBlank() && title.trim() != stored.name) vm.saveRoutine(stored.copy(name = title.trim()))
+            if (st != startState) vm.setRoutineState(stored, startM, st)
+            if (planDirty) {
+                val d = plan.day
+                val minutes = if (plan.start != null && plan.end != null) (plan.end!! - plan.start!!).takeIf { it > 0 } else null
+                when {
+                    d == null -> startM?.let { vm.unplanRoutine(it) }
+                    startM != null -> vm.dropRoutine(stored, startM, d, plan.start?.let { toHhmm(it) }, minutes, free)
+                    else -> vm.planRoutine(stored, d, plan.start?.let { toHhmm(it) }, minutes, free)
+                }
+            }
+            onDismiss()
+        },
+        onDelete = onDelete,
+        deleteLabel = stringResource(R.string.action_delete),
+        actions = {
+            IconButton(onClick = onEdit) { Icon(Icons.Outlined.Edit, stringResource(R.string.action_edit)) }
+            // Openen in Notion, as on a task (Wim, 2026-12-14).
+            IconButton(onClick = { context.openWeb("https://www.notion.so/" + stored.id.orEmpty().replace("-", "")) }) {
+                Icon(Icons.AutoMirrored.Outlined.OpenInNew, stringResource(R.string.open_in_notion))
+            }
+        },
+        secondary = PanelAction(stringResource(if (stored.paused) R.string.routine_resume else R.string.routine_pause), enabled = !saving) {
+            vm.setRoutinePaused(stored, !stored.paused)
+        },
+    ) {
+        Column {
+            PlainField(
+                title,
+                { title = it.replace('\n', ' ') },
+                requiredLabel(stringResource(R.string.routine_name)),
+                Modifier.fillMaxWidth().padding(horizontal = 32.dp),
+                style = MaterialTheme.typography.headlineSmall,
+            )
+            // The status first, then the category, as a task's status before its project.
+            val status: @Composable () -> Unit = {
+                if (stored.isCount) {
+                    val p = remember(state.all, stored) { Routines.countProgress(stored, now.toLocalDate(), state.all, settings.weekStart) }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(stringResource(R.string.routine_progress, p.done, p.target), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        val label = stringResource(R.string.routine_plus_one_label, stored.name)
+                        OutlinedButton(onClick = { vm.tickRoutine(stored) }, modifier = Modifier.semantics { contentDescription = label }) {
+                            Icon(Icons.Rounded.Add, null, Modifier.size(18.dp))
+                            Text("1")
+                        }
+                    }
+                } else {
+                    val names = mapOf("open" to stringResource(R.string.routine_state_open), "done" to stringResource(R.string.routine_state_done), "skipped" to stringResource(R.string.routine_state_skipped))
+                    val options = listOf(to.wim.planner.ui.components.StatusChoice(names.getValue("open"), "default"), to.wim.planner.ui.components.StatusChoice(names.getValue("done"), "green")) +
+                        if (stored.isCount && stored.period == "day") emptyList() else listOf(to.wim.planner.ui.components.StatusChoice(names.getValue("skipped"), "gray"))
+                    to.wim.planner.ui.components.StatusButton(names[st], options) { chosen -> names.entries.firstOrNull { it.value == chosen }?.let { st = it.key } }
+                }
+            }
+            val cat = vm.routinePlace(stored).color
+            if (stored.category.isNotEmpty()) to.wim.planner.ui.components.ProjectLine(to.wim.planner.ui.components.hexColor(cat), stored.category, null, leading = status)
+            else Row(Modifier.fillMaxWidth().padding(start = 32.dp, end = 32.dp, bottom = 8.dp)) { status() }
+            if (!stored.paused) {
+                SectionTitle(stringResource(R.string.task_planning))
+                TileGroup {
+                    FormRow(Icons.Outlined.EventAvailable) {
+                        WhenRow(
+                            stringResource(R.string.task_day),
+                            plan,
+                            empty = stringResource(R.string.not_planned),
+                            clearLabel = stringResource(R.string.action_delete),
+                            withStart = true,
+                            withEnd = true,
+                            noStart = stringResource(R.string.all_day),
+                            onPick = { plan = it },
+                            onClear = { plan = PlanFields(null, null, null) },
+                            modifier = Modifier.weight(1f),
+                            today = now.toLocalDate(),
+                            startOpen = planFirst,
                         )
                     }
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (!done) {
-                            OutlinedButton(onClick = { vm.tickMoment(moment, "done"); onDone() }) {
-                                Icon(Icons.Rounded.Check, null, Modifier.size(18.dp))
-                                Spacer(Modifier.width(8.dp))
-                                Text(stringResource(R.string.routine_done))
-                            }
-                            if (!(r.isCount && r.period == "day")) {
-                                OutlinedButton(onClick = { vm.tickMoment(moment, "skipped"); onDone() }) {
-                                    Icon(Icons.Outlined.SkipNext, null, Modifier.size(18.dp))
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(stringResource(R.string.routine_skip))
-                                }
-                            }
-                        }
-                        if (moment.log?.state == "planned") {
-                            OutlinedButton(onClick = { vm.unplanRoutine(moment); onDone() }) {
-                                Icon(Icons.Outlined.EventBusy, null, Modifier.size(18.dp))
-                                Spacer(Modifier.width(8.dp))
-                                Text(stringResource(R.string.routine_unplan))
-                            }
-                        }
+                    if (plan.day != null && place.cal == null) {
+                        Tile { Text(stringResource(R.string.routine_no_calendar), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
+                    }
+                    if (plan.day != null && plan.start != null && place.cal != null) {
+                        ChoiceRow(
+                            title = stringResource(R.string.slot_show_as),
+                            value = stringResource(if (free) R.string.availability_free else R.string.availability_busy),
+                            options = listOf(false, true),
+                            optionLabel = { stringResource(if (it) R.string.availability_free else R.string.availability_busy) },
+                            onChoose = { free = it },
+                            selected = free,
+                        )
                     }
                 }
             }
-        }
-        ahead.forEach { m ->
-            val text = whenText(m)
-            FormRow(Icons.Outlined.Event) {
-                Text(text, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                IconButton(onClick = { vm.unplanRoutine(m) }) { Icon(Icons.Rounded.Close, stringResource(R.string.routine_unplan_at, text)) }
-            }
-        }
-        FormRow(Icons.Outlined.EventAvailable) {
-            WhenRow(
-                stringResource(R.string.routine_plan_day),
-                plan,
-                empty = stringResource(R.string.not_planned),
-                clearLabel = stringResource(R.string.action_delete),
-                withStart = true,
-                withEnd = false,
-                noStart = allDay,
-                onPick = { p -> onPlan(PlanFields(p.day, p.start, null)) },
-                onClear = { onPlan(PlanFields(null, plan.start, null)) },
-                modifier = Modifier.weight(1f),
-                today = today,
-                startOpen = planFirst,
-            )
+            RoutineStats(vm, settings, stored)
+            SupplyCard(vm, stored)
         }
     }
 }

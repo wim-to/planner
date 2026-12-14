@@ -114,4 +114,12 @@ class HealthLinksTest {
         assertNull(l.prune(today, emptySet()).since("r1"))
         assertEquals(HcLedger(), HcLedger.decode("not json"))
     }
+
+    @Test fun `history - as far back as the log with the permission, else 30 days, up to yesterday`() {
+        val today = java.time.LocalDate.of(2026, 12, 14)
+        assertEquals(java.time.LocalDate.of(2026, 11, 15), HealthLinks.backfillFrom(today, false))
+        assertEquals(today.minusDays(Routines.LOG_DAYS - 1), HealthLinks.backfillFrom(today, true))
+        val days = HealthLinks.backfillDays(java.time.LocalDate.of(2026, 12, 11), today)
+        assertEquals(setOf(11, 12, 13), days.map { it.dayOfMonth }.toSet())
+    }
 }

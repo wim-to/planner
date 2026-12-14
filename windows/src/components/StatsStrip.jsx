@@ -205,7 +205,8 @@ export function TaskStats() {
 export function RoutinesOverview({ routines }) {
   const t = useT();
   const on = useStore((s) => s.settings.showStats);
-  const logs = useStore((s) => s.routines.logs);
+  const logs = useStore((s) => s.routineLogs());
+  const cats = useStore((s) => (s.settings.routines && s.settings.routines.cats) || {});
   const period = useStore((s) => s.device.routinesPeriod);
   const filter = useStore((s) => s.device.routinesFilter);
   const weekStart = useStore((s) => s.settings.weekStart);
@@ -221,7 +222,7 @@ export function RoutinesOverview({ routines }) {
       {s.parts.length > 1 || s.parts.some((p) => p.key) ? (
         <div className="stats-rings">
           {s.parts.map((p) => (
-            <Ring key={p.key} value={p.value} color={GREY} label={p.key || t('routines.noCategory')} on={shown.length === 1 && shown[0] === p.key} onPick={() => pick(p.key)} />
+            <Ring key={p.key} value={p.value} color={(cats[p.key] && cats[p.key].color) || GREY} label={p.key || t('routines.noCategory')} on={shown.length === 1 && shown[0] === p.key} onPick={() => pick(p.key)} />
           ))}
         </div>
       ) : null}

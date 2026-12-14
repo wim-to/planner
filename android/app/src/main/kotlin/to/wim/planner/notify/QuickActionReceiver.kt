@@ -170,7 +170,7 @@ class QuickActionReceiver : BroadcastReceiver() {
         val store = app.routines
         val routine = store.state.value.list.firstOrNull { it.key == key } ?: return true
         val now = store.now()
-        val moment = Routines.calendarMoments(listOf(routine), store.state.value.logs, java.time.LocalDate.parse(day), now).firstOrNull { it.time == time }
+        val moment = Routines.calendarMoments(listOf(routine), store.state.value.all, java.time.LocalDate.parse(day), now, store.state.value.series).firstOrNull { it.time == time }
         return runCatching {
             when {
                 moment != null -> store.tickMoment(moment, state)

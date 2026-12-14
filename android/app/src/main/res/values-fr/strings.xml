@@ -254,6 +254,14 @@
     <string name="settings_accounts">Comptes</string>
     <string name="settings_calendars">Agendas</string>
     <string name="settings_projects">Projets</string>
+    <string name="settings_general">Général</string>
+    <string name="settings_time_none">Pas de suivi du temps</string>
+    <string name="settings_no_projects">Aucun projet pour l’instant</string>
+    <plurals name="settings_source_count">
+        <item quantity="many">%d sources</item>
+        <item quantity="one">%d source</item>
+        <item quantity="other">%d sources</item>
+    </plurals>
     <string name="settings_notifications">Notifications</string>
     <string name="settings_display">Affichage</string>
     <string name="settings_backup">Sauvegarde</string>
@@ -993,6 +1001,11 @@
     <string name="hc_not_yet">Pas encore connecté</string>
     <string name="hc_connect_text">Les routines liées se cochent d’elles-mêmes dès que Planner peut lire Health Connect.</string>
     <string name="hc_connect">Connexion à Health Connect</string>
+    <string name="hc_history">Données antérieures</string>
+    <string name="hc_history_fetch">Récupérer l’historique</string>
+    <string name="hc_history_none">Aucune activité antérieure à cocher</string>
+    <string name="hc_history_done">%1$d cochés d’après l’activité antérieure</string>
+    <string name="hc_history_failed">Impossible de lire Health Connect</string>
     <string name="hc_disconnected">Déconnecté de Health Connect</string>
     <string name="hc_label_minutes">%1$s, %2$d min</string>
     <string name="hc_label_sleep">Sommeil, %1$d h %2$d min</string>
@@ -1098,6 +1111,11 @@
     <string name="routine_restock_add">Ajouter</string>
     <string name="routine_restocked_toast">%1$s réapprovisionné</string>
     <string name="notify_routine_supply">Presque épuisé : encore %1$s</string>
+    <string name="routine_no_calendar">Cette catégorie n’a pas encore d’agenda. Choisissez-en un dans Paramètres › Routines.</string>
+    <string name="routine_toast_open">%1$s à refaire</string>
+    <string name="routine_cat_cal">Agenda</string>
+    <string name="routine_cat_cal_default">Comme Sans catégorie</string>
+    <string name="routine_duration">Durée (minutes)</string>
     <!-- Reminders of the same moment, combined per project or routine category. -->
     <plurals name="notify_group_tasks">
         <item quantity="one">%1$d tâche · %2$s</item>

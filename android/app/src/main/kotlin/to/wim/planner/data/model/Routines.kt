@@ -39,6 +39,8 @@ data class Routine(
     val category: String = "",
     /** Its supply (Voorraad); null when it keeps none. */
     val supply: Supply? = null,
+    /** How long a planned moment lasts in the calendar (minutes); null: its category's ([RoutineEvents.place]). */
+    val minutes: Int? = null,
 ) {
     val isCount: Boolean get() = repeat == "count"
 
@@ -74,6 +76,8 @@ data class RoutineLog(
     val count: Int = 1,
     val hc: List<String> = emptyList(),
     val label: String = "",
+    /** The Google Calendar event that holds this moment ([RoutineEvents.eventLogs]); null for a plain Notion page. */
+    val event: RoutineEvent? = null,
 )
 
 /** A moment of a day with its state: done, skipped, planned, missed or open. */
@@ -147,6 +151,8 @@ data class RoutinesConf(
     val log: String? = null,
     val dbTitle: String = "",
     val logTitle: String = "",
+    /** Per category ("" = Geen categorie) its calendar, busy or free, colour and length ([RoutineEvents]). */
+    val cats: Map<String, RoutineCat> = emptyMap(),
 ) {
     val ready: Boolean get() = !db.isNullOrBlank() && !log.isNullOrBlank()
 }
@@ -216,6 +222,7 @@ object Routines {
             hc = HealthLinks.normalize(r.hc),
             category = r.category.replace(',', ' ').trim().take(100),
             supply = normalizeSupply(r.supply),
+            minutes = r.minutes?.takeIf { it > 0 }?.coerceAtMost(1440),
         )
     }
 
@@ -331,6 +338,7 @@ object Routines {
                 } else {
                     null
                 },
+                minutes = p.o(c.minutes).d("number")?.let { Math.round(it).toInt() },
             ),
         )
     }
@@ -364,6 +372,9 @@ object Routines {
     /** Whether a Notion page's database has the column "Health Connect" (every page lists all columns; the name is the same in every language). */
     fun hasHcColumn(page: JsonObject): Boolean = page.o("properties")?.containsKey(NL.props.hc) == true
 
+    /** Whether a routine page's database has the column Duur. */
+    fun hasMinutesColumn(page: JsonObject, v: RoutineVocab = NL): Boolean = page.o("properties")?.containsKey(v.props.minutes) == true
+
     /** Whether a routine page's database has the column Categorie. */
     fun hasCategoryColumn(page: JsonObject, v: RoutineVocab = NL): Boolean = page.o("properties")?.containsKey(v.props.category) == true
 
@@ -377,11 +388,12 @@ object Routines {
      * A routine's Notion properties (for a new page or an update). [hcColumn]: the database has the
      * column "Health Connect" (without it the link is left out, so a database without one still works).
      */
-    fun props(routine: Routine, hcColumn: Boolean = false, v: RoutineVocab = NL, catColumn: Boolean = false, supplyColumns: Boolean = false): JsonObject {
+    fun props(routine: Routine, hcColumn: Boolean = false, v: RoutineVocab = NL, catColumn: Boolean = false, supplyColumns: Boolean = false, minutesColumn: Boolean = false): JsonObject {
         val r = normalize(routine)
         val c = v.props
         return JsonObject(
             (if (supplyColumns) supplyProps(r.supply, v) else emptyMap()) +
+                (if (minutesColumn) mapOf(c.minutes to jsonOf("number" to r.minutes)) else emptyMap()) +
                 (if (hcColumn) mapOf(c.hc to rt(HealthLinks.format(r.hc))) else emptyMap()) +
                 (if (catColumn) mapOf(c.category to select(r.category.ifEmpty { null })) else emptyMap()) + mapOf(
                 c.name to title(r.name),
@@ -423,6 +435,7 @@ object Routines {
                 c.paused to jsonOf("checkbox" to emptyMap<String, Any>()),
                 c.hc to jsonOf("rich_text" to emptyMap<String, Any>()),
                 c.category to jsonOf("select" to options(emptyList())),
+                c.minutes to jsonOf("number" to emptyMap<String, Any>()),
             ) + supplyDbProps(v),
         )
     }
@@ -753,26 +766,28 @@ object Routines {
      * planned on a past day is missed. Paused routines never show. Windows: lib/routines.js
      * calendarMoments.
      */
-    fun calendarMoments(routines: List<Routine>, logs: List<RoutineLog>, day: LocalDate, now: LocalDateTime): List<CalMoment> {
+    fun calendarMoments(routines: List<Routine>, logs: List<RoutineLog>, day: LocalDate, now: LocalDateTime, series: Set<String> = emptySet()): List<CalMoment> {
         val key = day.toString()
         val today = now.toLocalDate().toString()
         val out = mutableListOf<CalMoment>()
         for (r in routines) {
             if (r.paused) continue
             val used = mutableSetOf<String>()
+            // "Altijd inplannen" in Google ([RoutineEvents]): its repeating events are the moments.
+            val always = r.always && r.key !in series
             if (!r.isCount) {
                 momentStates(r, day, logs, now).forEachIndexed { i, m ->
                     m.log?.let { used += it.id }
                     val own = m.log?.time != null && m.log.time !in r.times
-                    if (!(r.always || m.log?.state == "planned" || own)) return@forEachIndexed
-                    out += CalMoment("rt:${r.key}:$key:$i", key, r, m.log?.time ?: m.time, m.state, m.log)
+                    if (!(always || m.log?.state == "planned" || m.log?.event != null || own)) return@forEachIndexed
+                    out += CalMoment(if (m.log?.event != null) "rt:${m.log.id}" else "rt:${r.key}:$key:$i", key, r, m.log?.time ?: m.time, m.state, m.log)
                 }
             }
             // Planned on a day the routine is not due, or a counted routine planned at a time.
             for (l in logs) {
                 if (!sameId(l.routine, r.id) || l.day != key || l.id in used) continue
-                if (l.state != "planned" && l.time == null) continue
-                if (r.isCount && r.period == "day" && l.state != "planned") continue
+                if (l.state != "planned" && l.time == null && l.event == null) continue
+                if (r.isCount && r.period == "day" && l.state != "planned" && l.event == null) continue
                 val state = if (l.state == "planned" && key < today) "missed" else l.state
                 out += CalMoment("rt:${l.id}", key, r, l.time, state, l)
             }
@@ -800,12 +815,12 @@ object Routines {
         "routine:" + r.id.orEmpty() + (m?.let { "/" + it.day + "/" + it.time.orEmpty() } ?: "")
 
     /** The routine id and moment of an [openTarget] (what follows "routine:"): the moment as it is in the calendar now, if it still is. */
-    fun fromTarget(rest: String, routines: List<Routine>, logs: List<RoutineLog>, now: LocalDateTime): Pair<Routine, CalMoment?>? {
+    fun fromTarget(rest: String, routines: List<Routine>, logs: List<RoutineLog>, now: LocalDateTime, series: Set<String> = emptySet()): Pair<Routine, CalMoment?>? {
         val parts = rest.split('/')
         val r = routines.firstOrNull { it.id == parts[0] } ?: return null
         val day = parts.getOrNull(1)?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: return r to null
         val time = parts.getOrNull(2)?.ifEmpty { null }
-        return r to calendarMoments(listOf(r), logs, day, now).firstOrNull { it.time == time }
+        return r to calendarMoments(listOf(r), logs, day, now, series).firstOrNull { it.time == time }
     }
 
     /**
@@ -902,14 +917,18 @@ object Routines {
     }
 
     /**
-     * A widget or watch row's second line: today's moments as "✓ 08:00  20:00" (✕ skipped, !
-     * missed; [today] for a moment without a time), a counted one as [progress] ("1 van 3").
+     * A widget or watch row's second line: today's moments as "✓ 08:00  20:00" (✕ skipped; [today]
+     * for a moment without a time), a counted one as [progress] ("1 van 3"). A missed moment has no
+     * mark: the line is drawn in the error colour ([rowLate]), as an overdue task's date (Wim, 2026-12-14).
      */
     fun rowDetail(row: WidgetRoutine, today: String, progress: (Int, Int) -> String): String =
         row.count?.let { progress(it.done, it.target) } ?: row.states.joinToString("  ") { m ->
-            val mark = when (m.state) { "done" -> "✓ "; "skipped" -> "✕ "; "missed" -> "! "; else -> "" }
+            val mark = when (m.state) { "done" -> "✓ "; "skipped" -> "✕ "; else -> "" }
             mark + (m.time ?: today)
         }
+
+    /** Whether a widget or watch row has a missed moment today: its second line is in the error colour. */
+    fun rowLate(row: WidgetRoutine): Boolean = row.count == null && !row.finished && row.states.any { it.state == "missed" }
 
     fun nextMoment(states: List<MomentState>): MomentState? =
         states.firstOrNull { it.state == "open" || it.state == "planned" } ?: states.firstOrNull { it.state == "missed" }
@@ -929,6 +948,7 @@ object Routines {
             log = o.s("log")?.takeIf { it.isNotBlank() },
             dbTitle = o.s("dbTitle").orEmpty(),
             logTitle = o.s("logTitle").orEmpty(),
+            cats = RoutineEvents.decodeCats(o.o("cats")),
         )
         return if (c.db == null && c.log == null) null else c
     }
@@ -941,6 +961,7 @@ object Routines {
             "log" to (c.log?.let(::JsonPrimitive) ?: JsonNull),
             "dbTitle" to JsonPrimitive(c.dbTitle),
             "logTitle" to JsonPrimitive(c.logTitle),
+            "cats" to RoutineEvents.encodeCats(c.cats),
         ),
     )
 }

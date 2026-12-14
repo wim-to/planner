@@ -22,6 +22,12 @@ import {
   supplyLow,
 } from '../../windows/src/lib/routines.js';
 import { detectVocab } from '../../windows/src/lib/routineNames.js';
+import { isEventLog, routineCalendars, routinePlace, withEventLogs } from '../../windows/src/lib/routineEvents.js';
+import { nearestEventColor } from '../../windows/src/lib/planning.js';
+
+const CALENDAR_API = 'https://www.googleapis.com/calendar/v3/';
+/** How far ahead planned routines (Google events) are read. */
+const AHEAD_DAYS = 62;
 
 const NOTION_API = 'https://api.notion.com/v1/';
 const enc = encodeURIComponent;
@@ -71,7 +77,11 @@ async function load(ctx, ToolError, { logs = true } = {}) {
   const tz = await ctx.timeZone();
   const now = wallNow(ctx.now, tz);
   const from = new Date(now.getFullYear(), now.getMonth(), now.getDate() - LOG_DAYS);
-  const [pages, logPages] = await Promise.all([queryAll(c.db, {}), logs ? queryAll(c.log, logQuery(ymdOf(from), logV)) : []]);
+  const [pages, logPages, events] = await Promise.all([
+    queryAll(c.db, {}),
+    logs ? queryAll(c.log, logQuery(ymdOf(from), logV)) : [],
+    logs ? routineEvents(ctx, c, tz, from, new Date(now.getFullYear(), now.getMonth(), now.getDate() + AHEAD_DAYS)) : [],
+  ]);
   return {
     c,
     notion,
@@ -80,8 +90,79 @@ async function load(ctx, ToolError, { logs = true } = {}) {
     weekStart: settings.weekStart ?? 1,
     v: { db: dbV, log: logV },
     list: pages.map((p) => routineFromPage(p, dbV)).filter((r) => r.name),
-    logs: logPages.map((p) => logFromPage(p, logV)).filter(Boolean),
+    // Planned moments are Google events in the categories' calendars (as in the apps).
+    logs: withEventLogs(logPages.map((p) => logFromPage(p, logV)).filter(Boolean), events),
   };
+}
+
+/** A Google event as the apps read it (lib/google.js), with dates in the person's wall time. */
+export function eventIn(item, calId, tz) {
+  const allDay = !!(item.start && item.start.date);
+  const at = (x) => {
+    if (x.date) {
+      const [y, m, d] = x.date.split('-').map(Number);
+      return new Date(y, m - 1, d);
+    }
+    return wallNow(Date.parse(x.dateTime), tz);
+  };
+  const priv = (item.extendedProperties && item.extendedProperties.private) || {};
+  return {
+    calId,
+    id: item.id,
+    status: item.status,
+    allDay,
+    start: at(item.start || {}),
+    end: at(item.end || {}),
+    transparency: item.transparency || 'opaque',
+    recurringEventId: item.recurringEventId || null,
+    routineId: priv.plannerRoutine || null,
+    routineAt: priv.plannerRoutineAt || null,
+  };
+}
+
+/** The routines' events between [from] and [to] (wall dates) in the calendars of the categories. */
+async function routineEvents(ctx, c, tz, from, to) {
+  const ids = [...routineCalendars(c)];
+  if (!ids.length || !ctx.calendars) return [];
+  const calendars = await ctx.calendars();
+  const iso = (d) => `${ymdOf(d)}T00:00:00${offsetOn(ymdOf(d), tz)}`;
+  const query = new URLSearchParams({ singleEvents: 'true', timeMin: iso(from), timeMax: iso(to), maxResults: '2500' });
+  const lists = await Promise.all(
+    ids.map(async (id) => {
+      const cal = calendars.get(id);
+      if (!cal) return [];
+      const data = await ctx.call('google', `${CALENDAR_API}calendars/${enc(id)}/events?${query}`, { token: await cal.account.token() });
+      return (data.items || []).filter((e) => e.status !== 'cancelled').map((e) => eventIn(e, id, tz)).filter((e) => e.routineId);
+    }),
+  );
+  return lists.flat();
+}
+
+/** A call to the calendar [calId] (of any of the person's Google accounts). */
+async function googleCal(ctx, calId, path, init = {}) {
+  const cal = (await ctx.calendars()).get(calId);
+  if (!cal) throw new Error(`calendar ${calId} not found`);
+  return ctx.call('google', `${CALENDAR_API}calendars/${enc(calId)}/${path}`, { token: await cal.account.token(), ...init });
+}
+
+const nextDay = (day) => {
+  const [y, m, d] = day.split('-').map(Number);
+  return ymdOf(new Date(y, m - 1, d + 1));
+};
+
+/** The Google body of a planned moment of [r] (lib/routineEvents.js momentEvent, with the person's zone). */
+export function momentBody(r, place, day, time, tz) {
+  const body = {
+    summary: r.name,
+    transparency: place.free ? 'transparent' : 'opaque',
+    // The routine reminds itself (Herinneren): no calendar reminders on top.
+    reminders: { useDefault: false, overrides: [] },
+    extendedProperties: { private: { plannerRoutine: r.id.replace(/-/g, '').toLowerCase() } },
+    ...(place.color ? { colorId: nearestEventColor(place.color) } : {}),
+  };
+  if (!time) return { ...body, start: { date: day }, end: { date: nextDay(day) } };
+  const start = `${day}T${time}:00${offsetOn(day, tz)}`;
+  return { ...body, start: { dateTime: start, timeZone: tz }, end: { dateTime: new Date(Date.parse(start) + place.minutes * 60000).toISOString(), timeZone: tz } };
 }
 
 /** A routine by id or (case-insensitive) name. */
@@ -125,7 +206,11 @@ function routineOut(r, d) {
 }
 
 /** Writes one log change as the apps do ([before] null: a new page, [after] null: gone), then the stock. */
-async function writeLog(d, r, before, after) {
+async function writeLog(d, r, before0, after0) {
+  // A planned moment held by a Google event is no Notion page: ticking it off makes a new page.
+  const before = isEventLog(before0) ? null : before0;
+  const after = after0 && isEventLog(after0) ? (({ id: _id, event: _ev, ...rest }) => rest)(after0) : after0;
+  if (!before && !after) return { id: null, left: r.supply ? r.supply.stock : null };
   let id = before ? before.id : null;
   if (before && after) await d.notion(`pages/${enc(id)}`, { method: 'PATCH', body: { properties: logProps(r, after, offsetOn(after.day, d.tz), d.v.log) } });
   else if (after) id = (await d.notion('pages', { method: 'POST', body: { parent: { database_id: d.c.log }, properties: logProps(r, after, offsetOn(after.day, d.tz), d.v.log) } })).id;
@@ -176,8 +261,8 @@ export function routineTools({ ToolError }) {
       before = m.log || null;
       if (state === 'open') {
         if (!before || (before.state !== 'done' && before.state !== 'skipped')) throw new ToolError(`That moment of "${r.name}" is already open.`);
-        // A moment planned first goes back to Ingepland; one ticked from the list goes away.
-        after = before.time && !r.times.includes(before.time) ? { ...before, state: 'planned' } : null;
+        // The page goes; a planned moment's event stays (legacy pages planned first go back to Ingepland).
+        after = !before.event && before.time && !r.times.includes(before.time) ? { ...before, state: 'planned' } : null;
       } else {
         if (before && before.state === state) throw new ToolError(`That moment of "${r.name}" is already ${state}.`);
         after = { ...(before || { routine: id0, day: today, time: m.time, count: 1 }), state };
@@ -196,14 +281,18 @@ export function routineTools({ ToolError }) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) throw new ToolError(`date must be a day (YYYY-MM-DD), not "${day}".`);
     const time = args.time ? String(args.time).trim() : null;
     if (time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) throw new ToolError(`time must be HH:MM, not "${time}".`);
+    const id0 = r.id.replace(/-/g, '');
     if (args.remove) {
-      const page = d.logs.find((l) => l.routine === r.id.replace(/-/g, '') && l.state === 'planned' && l.day === day && (!time || l.time === time));
-      if (!page) throw new ToolError(`"${r.name}" isn't planned on ${day}${time ? ` at ${time}` : ''}.`);
-      await writeLog(d, r, page, null);
-      return { removed: true, routine_id: r.id, date: day, time: page.time };
+      const entry = d.logs.find((l) => l.routine === id0 && l.state === 'planned' && l.day === day && (!time || l.time === time));
+      if (!entry) throw new ToolError(`"${r.name}" isn't planned on ${day}${time ? ` at ${time}` : ''}.`);
+      if (entry.event) await googleCal(ctx, entry.event.calId, `events/${enc(entry.event.id)}`, { method: 'DELETE' });
+      else await writeLog(d, r, entry, null);
+      return { removed: true, routine_id: r.id, date: day, time: entry.time };
     }
-    const { id } = await writeLog(d, r, null, { routine: r.id.replace(/-/g, ''), day, time, state: 'planned', count: 1 });
-    return { planned: true, entry_id: id, routine_id: r.id, date: day, time };
+    const place = routinePlace(r, d.c);
+    if (!place.cal) throw new ToolError(`There is no calendar for "${r.name}" yet. Choose one for its category in Planner (Settings › Routines).`);
+    const created = await googleCal(ctx, place.cal, 'events', { method: 'POST', body: momentBody(r, place, day, time, d.tz) });
+    return { planned: true, calendar_id: place.cal, event_id: created.id, routine_id: r.id, date: day, time, minutes: time ? place.minutes : null };
   }
 
   async function restockRoutine(args, ctx) {
@@ -268,7 +357,7 @@ export function routineTools({ ToolError }) {
     {
       name: 'plan_routine',
       title: 'Plan routine',
-      description: 'Plans a routine on a day (and time) so it shows in Planner\'s calendar, as dragging it there does; or with remove, takes a planned moment out again.',
+      description: 'Plans a routine on a day (and time) as an event in the Google Calendar of its category, as dragging it there in Planner does; or with remove, takes a planned moment out again.',
       inputSchema: {
         type: 'object',
         properties: {

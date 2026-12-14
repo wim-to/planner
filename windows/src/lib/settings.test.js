@@ -226,7 +226,10 @@ test('a new project gets a colour no project has yet', () => {
 
 test('routines settings keep the account and the two databases; anything else is dropped', async () => {
   const { normalizeSettings } = await import('./settings.js');
-  assert.deepEqual(normalizeSettings({ routines: { acct: '1', db: 'a', log: 'b', dbTitle: 'R', extra: 1 } }).routines, { acct: '1', db: 'a', log: 'b', dbTitle: 'R', logTitle: '' });
+  assert.deepEqual(normalizeSettings({ routines: { acct: '1', db: 'a', log: 'b', dbTitle: 'R', extra: 1 } }).routines, { acct: '1', db: 'a', log: 'b', dbTitle: 'R', logTitle: '', cats: {} });
+  // Per category its calendar, busy/free, colour and length (lib/routineEvents.js).
+  const cats = normalizeSettings({ routines: { db: 'a', log: 'b', cats: { Medicatie: { cal: 'c@x', free: true, color: '#AABBCC', minutes: 5, x: 1 }, '': { minutes: 'nope' } } } }).routines.cats;
+  assert.deepEqual(cats, { Medicatie: { cal: 'c@x', free: true, color: '#aabbcc', minutes: 5 }, '': { cal: null, free: false, color: null, minutes: null } });
   assert.equal(normalizeSettings({ routines: { acct: '1' } }).routines, null);
   assert.equal('routines' in normalizeSettings({}), false);
 });

@@ -251,6 +251,13 @@
     <string name="settings_accounts">Accounts</string>
     <string name="settings_calendars">Calendars</string>
     <string name="settings_projects">Projects</string>
+    <string name="settings_general">General</string>
+    <string name="settings_time_none">No time tracking</string>
+    <string name="settings_no_projects">No projects yet</string>
+    <plurals name="settings_source_count">
+        <item quantity="one">%d source</item>
+        <item quantity="other">%d sources</item>
+    </plurals>
     <string name="settings_notifications">Notifications</string>
     <string name="settings_display">Display</string>
     <string name="settings_backup">Backup</string>
@@ -974,6 +981,11 @@
     <string name="hc_not_yet">Not connected yet</string>
     <string name="hc_connect_text">Linked routines tick themselves off once Planner may read Health Connect.</string>
     <string name="hc_connect">Connect to Health Connect</string>
+    <string name="hc_history">Earlier data</string>
+    <string name="hc_history_fetch">Get history</string>
+    <string name="hc_history_none">No earlier activity to tick off</string>
+    <string name="hc_history_done">Ticked off %1$d from earlier activity</string>
+    <string name="hc_history_failed">Couldn’t read Health Connect</string>
     <string name="hc_disconnected">Disconnected from Health Connect</string>
     <string name="hc_label_minutes">%1$s, %2$d min</string>
     <string name="hc_label_sleep">Sleep, %1$d h %2$d min</string>
@@ -1079,6 +1091,11 @@
     <string name="routine_restock_add">Add</string>
     <string name="routine_restocked_toast">%1$s restocked</string>
     <string name="notify_routine_supply">Running low: %1$s left</string>
+    <string name="routine_no_calendar">This category has no calendar yet. Choose one in Settings › Routines.</string>
+    <string name="routine_toast_open">%1$s to do again</string>
+    <string name="routine_cat_cal">Calendar</string>
+    <string name="routine_cat_cal_default">As No category</string>
+    <string name="routine_duration">Duration (minutes)</string>
     <!-- Reminders of the same moment, combined per project or routine category. -->
     <plurals name="notify_group_tasks">
         <item quantity="one">%1$d task · %2$s</item>

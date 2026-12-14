@@ -311,8 +311,8 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     val routinesReady = vm.routinesReady()
     // Loaded once at the start too, for the moments planned in the calendar.
     LaunchedEffect(routinesReady) { if (routinesReady && !routinesNow.loaded && !routinesNow.loading) vm.loadRoutines() }
-    val model = remember(state, settings, now, zone, view.calHidden, routineList, routinesNow.logs) {
-        CalendarModel(state, settings, now, zone, view.calHidden, routineList, routinesNow.logs)
+    val model = remember(state, settings, now, zone, view.calHidden, routineList, routinesNow.all, routinesNow.series) {
+        CalendarModel(state, settings, now, zone, view.calHidden, routineList, routinesNow.all, routinesNow.series)
     }
     val days = CalendarRange.days(view.view, view.anchor, settings.weekStart, view.scheduleWeeks)
     val today = Dates.dayOf(now, zone)
@@ -390,7 +390,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             "task" -> state.data.tasks.firstOrNull { it.id == id }?.let { taskOpen = it }
             // A routine row of a widget opens the routine, as a task row opens the task.
             "routine" -> if (routinesNow.loaded) {
-                Routines.fromTarget(id, routinesNow.list, routinesNow.logs, vm.routineNow())?.let { (r, m) ->
+                Routines.fromTarget(id, routinesNow.list, routinesNow.all, vm.routineNow(), routinesNow.series)?.let { (r, m) ->
                     routinePlan = false
                     routineMoment = m
                     routineOpen = r.id
@@ -475,6 +475,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 is Notice.RoutineTicked -> n.undo
                 is Notice.RoutineAutoTicked -> n.undo
                 is Notice.RoutinePlanned -> n.undo
+                is Notice.RoutineReopened -> n.undo
                 is Notice.RoutineRestocked -> n.undo
                 else -> null
             }
@@ -760,7 +761,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                             modifier = Modifier.weight(1f),
                             filter = view.routinesFilter,
                             onClearFilter = { vm.setRoutinesFilter(to.wim.planner.data.model.RoutinesFilter()) },
-                            logs = routinesNow.logs,
+                            logs = routinesNow.all,
                             byCategory = view.routinesByCategory,
                             now = remember(model.now / 3_600_000) { vm.routineNow() },
                             weekStart = settings.weekStart,

@@ -461,4 +461,12 @@ class RoutinesTest {
         assertEquals(true, Routines.plannedNow(sport, listOf(plan("r3", 18, null)), now))
         assertEquals(false, Routines.plannedNow(sport, listOf(plan("r3", 21, null)), now))
     }
+
+    @Test fun `widget row - a missed moment has no mark, the line turns late instead`() {
+        val row = WidgetRoutine(pills, listOf(MomentState("08:00", "done"), MomentState("18:30", "missed"), MomentState("22:00", "open")))
+        assertEquals("✓ 08:00  18:30  22:00", Routines.rowDetail(row, "Vandaag") { d, t -> "$d van $t" })
+        assertEquals(true, Routines.rowLate(row))
+        assertEquals(false, Routines.rowLate(row.copy(states = listOf(MomentState("08:00", "skipped"), MomentState("20:00", "open")))))
+        assertEquals(false, Routines.rowLate(row.copy(finished = true)))
+    }
 }

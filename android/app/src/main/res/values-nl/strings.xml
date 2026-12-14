@@ -251,6 +251,13 @@
     <string name="settings_accounts">Accounts</string>
     <string name="settings_calendars">Agenda\'s</string>
     <string name="settings_projects">Projecten</string>
+    <string name="settings_general">Algemeen</string>
+    <string name="settings_time_none">Geen tijdregistratie</string>
+    <string name="settings_no_projects">Nog geen projecten</string>
+    <plurals name="settings_source_count">
+        <item quantity="one">%d bron</item>
+        <item quantity="other">%d bronnen</item>
+    </plurals>
     <string name="settings_notifications">Meldingen</string>
     <string name="settings_display">Weergave</string>
     <string name="settings_backup">Back-up</string>
@@ -972,6 +979,11 @@
     <string name="hc_not_yet">Nog niet verbonden</string>
     <string name="hc_connect_text">Gekoppelde routines vinken zichzelf af zodra Planner Health Connect mag lezen.</string>
     <string name="hc_connect">Verbinden met Health Connect</string>
+    <string name="hc_history">Eerdere gegevens</string>
+    <string name="hc_history_fetch">Geschiedenis ophalen</string>
+    <string name="hc_history_none">Geen eerdere activiteit om af te vinken</string>
+    <string name="hc_history_done">%1$d afgevinkt uit eerdere activiteit</string>
+    <string name="hc_history_failed">Health Connect kon niet gelezen worden</string>
     <string name="hc_disconnected">Verbinding met Health Connect verbroken</string>
     <string name="hc_label_minutes">%1$s, %2$d min</string>
     <string name="hc_label_sleep">Slaap, %1$d u %2$d min</string>
@@ -1077,6 +1089,11 @@
     <string name="routine_restock_add">Toevoegen</string>
     <string name="routine_restocked_toast">%1$s aangevuld</string>
     <string name="notify_routine_supply">Bijna op: nog %1$s</string>
+    <string name="routine_no_calendar">Deze categorie heeft nog geen agenda. Kies er een in Instellingen › Routines.</string>
+    <string name="routine_toast_open">%1$s weer te doen</string>
+    <string name="routine_cat_cal">Agenda</string>
+    <string name="routine_cat_cal_default">Zoals Geen categorie</string>
+    <string name="routine_duration">Duur (minuten)</string>
     <!-- Reminders of the same moment, combined per project or routine category. -->
     <plurals name="notify_group_tasks">
         <item quantity="one">%1$d taak · %2$s</item>

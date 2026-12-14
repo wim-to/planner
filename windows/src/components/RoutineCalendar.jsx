@@ -9,7 +9,6 @@ import {
   CalendarAdd20Regular,
   Checkmark16Regular,
   Dismiss16Regular,
-  ErrorCircle16Regular,
   ErrorCircle24Regular,
   ReOrderDotsVertical16Regular,
 } from '@fluentui/react-icons';
@@ -26,11 +25,14 @@ export const ROUTINE_COLOR = 'var(--text-2)';
 
 const DONE = new Set(['done', 'skipped']);
 
-/** A moment's state as a small symbol, so it never rests on colour alone. */
+/**
+ * Done and skipped as a small symbol. Missed has none: its name is in the overdue colour, as an
+ * overdue task's date (Wim, 2026-12-14: no "!"); the screen reader still hears the state.
+ */
 function StateMark({ state }) {
   const t = useT();
   const icon =
-    state === 'done' ? <Checkmark16Regular aria-hidden="true" /> : state === 'skipped' ? <Dismiss16Regular aria-hidden="true" /> : state === 'missed' ? <ErrorCircle16Regular aria-hidden="true" /> : null;
+    state === 'done' ? <Checkmark16Regular aria-hidden="true" /> : state === 'skipped' ? <Dismiss16Regular aria-hidden="true" /> : null;
   return (
     <>
       {icon && <span className={`rt-mark is-${state}`}>{icon}</span>}
@@ -99,7 +101,7 @@ export function RoutineChip({ block, className = 'chip-ev', when = null, drag = 
   return (
     <button
       type="button"
-      className={`${className} routine-chip${DONE.has(m.state) ? ' past' : ''}`}
+      className={`${className} routine-chip${DONE.has(m.state) ? ' past' : ''}${m.state === 'missed' ? ' missed' : ''}`}
       style={{ '--c': ROUTINE_COLOR }}
       aria-label={momentLabel(m, t)}
       onPointerDown={(e) => {
@@ -134,7 +136,7 @@ export function RoutinePlanList() {
   const repeatText = useRepeatText();
   const filter = useStore((s) => s.device.routinesFilter);
   const group = useStore((s) => s.device.routinesGroup);
-  const logs = useStore((s) => s.routines.logs);
+  const logs = useStore((s) => s.routineLogs());
   const weekStart = useStore((s) => s.settings.weekStart);
   // Re-sort once an hour (today moves on), not on every clock tick.
   const hour = useStore((s) => Math.floor(s.now / 3600000));

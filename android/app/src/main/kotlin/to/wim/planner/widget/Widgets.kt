@@ -395,7 +395,7 @@ private fun targetOf(a: AgendaItem): String = a.event?.let { "event:${it.key}" }
 
 /** [list] with the planned routine moments of [count] days ([Agenda.withRoutines]) when Routines is set up and loaded. */
 private fun withRoutines(list: List<Pair<LocalDate, List<AgendaItem>>>, routines: RoutinesState?, now: Long, count: Int = PLANNING_DAYS): List<Pair<LocalDate, List<AgendaItem>>> =
-    if (routines == null || !routines.loaded) list else Agenda.withRoutines(list, count, routines.list, routines.logs, java.time.LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(now), zone), zone)
+    if (routines == null || !routines.loaded) list else Agenda.withRoutines(list, count, routines.list, routines.all, java.time.LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(now), zone), zone, routines.series)
 
 /** A widget colour from a service's hex colour, [alpha] for a tinted fill. */
 private fun tint(hex: String?, alpha: Float = 1f): ColorProvider = fixed(hexColor(hex).copy(alpha = alpha))
@@ -1514,7 +1514,7 @@ class RoutinesWidget : GlanceAppWidget() {
 internal fun RoutinesContent(st: RoutinesState, ready: Boolean, now: java.time.LocalDateTime, weekStart: Int) {
     val ctx = LocalContext.current
     val open = Widgets.open(ctx, "tab:routines")
-    val rows = if (ready) Routines.widgetRows(Routines.overview(st.list, st.logs, now, weekStart)) else emptyList()
+    val rows = if (ready) Routines.widgetRows(Routines.overview(st.list, st.all, now, weekStart)) else emptyList()
     Frame {
         Column(GlanceModifier.fillMaxSize()) {
             Header(
@@ -1558,7 +1558,7 @@ private fun RoutineWidgetRow(row: WidgetRoutine, open: androidx.glance.action.Ac
         Column(GlanceModifier.defaultWeight()) {
             Text(r.name, style = TextStyle(color = if (row.finished) GlanceTheme.colors.onSurfaceVariant else GlanceTheme.colors.onSurface, fontSize = 14.sp), maxLines = 1)
             val sub = Routines.rowDetail(row, ctx.getString(R.string.routine_today)) { done, target -> ctx.getString(R.string.routine_progress, done, target) }
-            if (sub.isNotEmpty()) Text(sub, style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 12.sp), maxLines = 1)
+            if (sub.isNotEmpty()) Text(sub, style = TextStyle(color = if (Routines.rowLate(row)) GlanceTheme.colors.error else GlanceTheme.colors.onSurfaceVariant, fontSize = 12.sp), maxLines = 1)
         }
         if (row.finished) {
             Box(GlanceModifier.size(MIN_TAP), contentAlignment = Alignment.Center) {

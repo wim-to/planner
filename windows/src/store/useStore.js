@@ -26,7 +26,7 @@ import { addDays, addMinutes, dayStart, hm, isDateOnly, loadWindow, offsetISO, p
 import { currentZone, followZone } from '../lib/allDayZone.js';
 import { AHEAD_WEEKS, createLoadGuard, loadedSpan, mergeLoaded, nearEdge } from '../lib/loadedSpan.js';
 import { createTaskEdits, timesWithDone } from '../lib/taskEdits.js';
-import { checkMeetingLink, isSlot, openFirst, slotTaskOpen, slotTasksToPlan, slotCalendars, slotTransparency, dropIntoList, linkToMeeting, meetingLinkStep, meetingTasks, slotSequence, orderMeeting, parseSlot, placeInMeeting, planRange, nearestEventColor, taskKey, slotAfterLeave, slotDescription, taskMinutes, taskTimes, unlinkFromMeeting } from '../lib/planning.js';
+import { checkMeetingLink, isSlot, openFirst, slotTaskOpen, slotTasksToPlan, plannerCalendars, slotTransparency, dropIntoList, linkToMeeting, meetingLinkStep, meetingTasks, slotSequence, orderMeeting, parseSlot, placeInMeeting, planRange, nearestEventColor, taskKey, slotAfterLeave, slotDescription, taskMinutes, taskTimes, unlinkFromMeeting } from '../lib/planning.js';
 import { currentRunning, deleteConfirmKeys, dropStale, editProperties, entryFromPage, isPageGone, mergeRecent, newEntryTitle, pickOpdracht, recentQuery, reconcileEntries, restartDetails, roundEntry, panelAfterStart, startProperties, stopBlocker, sameTimer, stopProperties, stoppedStatus, taskMissing } from '../lib/timeTracking.js';
 import { formatTime } from '../lib/format.js';
 import { extraFieldDefs, extraProperties, initialExtraValues, missingRequired, autoFillRelations, withProperties } from '../lib/extraFields.js';
@@ -433,7 +433,7 @@ export const useStore = create((set, get) => {
     lastOnline: null,
     pending: 0,
     toast,
-    ...routinesSlice(set, get, { N, toast, t, errText }),
+    ...routinesSlice(set, get, { N, toast, t, errText, google: () => api.google }),
 
     /** Every answer (or none) of a service: online state; back online sends the waiting writes and refreshes. */
     netResult(ok) {
@@ -685,6 +685,7 @@ export const useStore = create((set, get) => {
       await get().flushOutbox();
       await Promise.all([docs.settings.pull(), docs.planning.pull()]);
       await Promise.all([get().loadTime({ fresh }), get().loadRecent(), get().loadEvents({ quiet: true, fresh }), get().loadRoutines()]);
+      get().ensureRoutineSeries();
       get().scheduleNotifications();
     },
     /** The refresh button: the sign-ins from the server again, then calendars, events, tasks, time entries and Recent. */
@@ -703,6 +704,7 @@ export const useStore = create((set, get) => {
       await get().loadCalendars();
       await Promise.all([get().loadEvents({ quiet, fresh: true }), get().loadTasks(), get().loadTime({ fresh: true }), get().loadRecent(), get().loadRoutines()]);
       await get().reconcileMeetings();
+      get().ensureRoutineSeries();
       get().scheduleNotifications();
     },
 
@@ -1030,7 +1032,7 @@ export const useStore = create((set, get) => {
       const to = addDays(r.end, 1);
       if (!quiet) set({ loadingEvents: true });
       const ticket = eventsGuard.begin();
-      const slotCals = slotCalendars(settings.projects);
+      const slotCals = plannerCalendars(settings);
       const wanted = calendars.filter((c) => get().calOn(c.id) || slotCals.has(c.id));
       const results = await Promise.all(wanted.map((c) => api.google.events(c.id, from, to).then((list) => ({ id: c.id, list }), (e) => ({ id: c.id, error: errText(e) }))));
       const verdict = eventsGuard.verdict(ticket);
@@ -1065,13 +1067,13 @@ export const useStore = create((set, get) => {
      * `status`: {type, autoDecline, declineMessage, place, placeLabel} for out of office, focus time
      * or a working location (lib/statusEvents.js), with the times and fields Google asks of it.
      */
-    async createEvent({ calId, title, start, end, allDay = false, transparency, description, location, recurrence, guests, colorId, style, status, reminders, sendUpdates = 'none' }) {
+    async createEvent({ calId, title, start, end, allDay = false, transparency, description, location, recurrence, guests, colorId, style, status, reminders, extendedProperties, sendUpdates = 'none' }) {
       return get().eventWrite(async () => {
         const attendees = guests && guests.length && !status ? { attendees: mergeAttendees([], guests) } : {};
         const extra = { ...(location && !status ? { location } : {}), ...(recurrence && recurrence.length ? { recurrence } : {}), ...(Array.isArray(reminders) && !status ? { reminders: remindersBody(reminders, null) } : {}) };
         const times = status ? statusTimes(status.type, { start, end, allDay }) : { start, end, allDay };
         const statusFields = status ? { ...statusFixed(status.type), ...statusProps(status.type, status) } : {};
-        const ev = await api.google.insert(calId, { summary: title, ...toGoogleTimes(times.start, times.end, times.allDay), ...(transparency ? { transparency } : {}), ...(description ? { description } : {}), ...(colorId ? { colorId } : {}), ...(style ? newStyleFields(style, get().projectColorOf) : {}), ...attendees, ...extra, ...statusFields }, sendUpdates);
+        const ev = await api.google.insert(calId, { summary: title, ...toGoogleTimes(times.start, times.end, times.allDay), ...(transparency ? { transparency } : {}), ...(description ? { description } : {}), ...(colorId ? { colorId } : {}), ...(style ? newStyleFields(style, get().projectColorOf) : {}), ...(extendedProperties ? { extendedProperties } : {}), ...attendees, ...extra, ...statusFields }, sendUpdates);
         set((s) => ({ events: [...s.events, ev] }));
         return ev;
       });
@@ -1371,7 +1373,7 @@ export const useStore = create((set, get) => {
       const now = Date.now();
       // Routine moments remind too (their own "Herinneren"), with the reminders of the calendar and tasks.
       const routineItems = s.routines.loaded && s.settings.routines
-        ? routineReminders(s.routines.list, s.routines.logs, new Date(now), undefined, s.settings.weekStart).filter((r) => routineNotifyOn(s.settings.notify, r)).map((r) => ({ id: r.id, group: r.routine.category || '', at: r.at, kind: r.supply ? 'routineSupply' : r.count ? 'routineCount' : 'routine', left: r.supply ? `${formatStock(r.routine.supply.stock, intlLocale(s.settings.lang))} ${r.routine.supply.unit}`.trim() : r.left, title: r.routine.name, when: new Date(`${r.day}T${r.time}:00`).getTime(), allDay: false, target: { type: 'routine', id: r.routine.id } }))
+        ? routineReminders(s.routines.list, s.routineLogs(), new Date(now), undefined, s.settings.weekStart).filter((r) => routineNotifyOn(s.settings.notify, r)).map((r) => ({ id: r.id, group: r.routine.category || '', at: r.at, kind: r.supply ? 'routineSupply' : r.count ? 'routineCount' : 'routine', left: r.supply ? `${formatStock(r.routine.supply.stock, intlLocale(s.settings.lang))} ${r.routine.supply.unit}`.trim() : r.left, title: r.routine.name, when: new Date(`${r.day}T${r.time}:00`).getTime(), allDay: false, target: { type: 'routine', id: r.routine.id } }))
         : [];
       const items = buildSchedule({ events: s.events, tasks: allTasks(), entries: s.entries, calendars: s.calendars, isVisible: (id) => s.calOn(id), calNotify: (id) => calNotifyOn(s.settings, id), projectNotify: (id) => projectNotifyOn(s.settings, id), notify: s.settings.notify, now });
       const projectName = (id) => s.settings.projects.find((p) => p.id === id)?.name || '';

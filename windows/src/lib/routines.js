@@ -14,7 +14,7 @@ const NL = VOCABS.nl;
 export const PROPS = NL.props;
 export const LOG_PROPS = NL.log;
 /** The columns a database may lack: added when first needed, never asked for when picking one. */
-const OPTIONAL = ['hc', 'category', 'stock', 'unit', 'per', 'pack', 'warnLeft', 'warnDays'];
+const OPTIONAL = ['hc', 'category', 'stock', 'unit', 'per', 'pack', 'warnLeft', 'warnDays', 'minutes'];
 
 /** The supply columns (Voorraad), added together the first time a routine gets a supply. */
 export const SUPPLY_KEYS = ['stock', 'unit', 'per', 'pack', 'warnLeft', 'warnDays'];
@@ -79,6 +79,8 @@ export function normalizeRoutine(r = {}) {
     paused: !!r.paused,
     hc: normalizeLink(r.hc),
     category: String(r.category || '').replace(/,/g, ' ').trim().slice(0, 100),
+    // How long a planned moment lasts in the calendar (minutes); null: its category's (lib/routineEvents.js).
+    minutes: r.minutes ? clampInt(r.minutes, 1, 1440, null) : null,
     supply: normalizeSupply(r.supply),
   };
 }
@@ -186,6 +188,7 @@ export function routineFromPage(page, v = vocabOfPage('routines', page)) {
     paused: !!p[P.paused]?.checkbox,
     hc: parseLink(text(P.hc)),
     category: p[P.category]?.select?.name || '',
+    minutes: p[P.minutes]?.number ?? null,
     supply: P.stock in p
       ? { stock: p[P.stock]?.number, unit: text(P.unit), per: p[P.per]?.number, pack: p[P.pack]?.number, warnLeft: p[P.warnLeft]?.number, warnDays: p[P.warnDays]?.number }
       : null,
@@ -197,6 +200,9 @@ export const hasHcColumn = (page, v = NL) => !!page?.properties && v.props.hc in
 
 /** Whether a routine page's database has the supply columns (Voorraad). */
 export const hasSupplyColumns = (page, v = NL) => !!page?.properties && SUPPLY_KEYS.every((k) => v.props[k] in page.properties);
+
+/** Whether a routine page's database has the column Duur. */
+export const hasMinutesColumn = (page, v = NL) => !!page?.properties && v.props.minutes in page.properties;
 
 /** Whether a routine page's database has the column Categorie. */
 export const hasCategoryColumn = (page, v = NL) => !!page?.properties && v.props.category in page.properties;
@@ -216,6 +222,7 @@ export function routineProps(routine, columns = false, v = NL) {
     ...(has.hc ? { [P.hc]: rt(formatLink(r.hc)) } : {}),
     ...(has.category ? { [P.category]: { select: r.category ? { name: r.category } : null } } : {}),
     ...(has.supply ? supplyProps(r.supply, v) : {}),
+    ...(has.minutes ? { [P.minutes]: { number: r.minutes } } : {}),
     [P.name]: { title: [{ type: 'text', text: { content: r.name } }] },
     [P.icon]: rt(r.icon),
     [P.times]: rt(r.repeat === 'count' ? r.times.slice(0, 1).join('') : r.times.join(', ')),
@@ -273,6 +280,7 @@ export function routinesDbProps(v = NL) {
     [P.paused]: { checkbox: {} },
     [P.hc]: { rich_text: {} },
     [P.category]: { select: { options: [] } },
+    [P.minutes]: { number: {} },
     ...supplyDbProps(v),
   };
 }
@@ -653,7 +661,7 @@ export function zoneOffset(date = new Date()) {
  * fixed times). Each {id, day ("YYYY-MM-DD"), routine, time ("HH:MM" or null for the whole day), state, log}; the state
  * is done, skipped, planned, missed or open as in momentStates.
  */
-export function calendarMoments(routines, logs, day, now = new Date()) {
+export function calendarMoments(routines, logs, day, now = new Date(), series = null) {
   const key = ymd(day);
   const out = [];
   const today = ymd(now);
@@ -661,19 +669,21 @@ export function calendarMoments(routines, logs, day, now = new Date()) {
     if (r.paused) continue;
     const id = String(r.id).replace(/-/g, '');
     const used = new Set();
+    // "Altijd inplannen" in Google (lib/routineEvents.js): its repeating events are the moments.
+    const always = r.always && !(series && series.has(id));
     if (r.repeat !== 'count') {
       momentStates(r, day, logs, now).forEach((m, i) => {
         if (m.log) used.add(m.log.id);
         const own = m.log && m.log.time && !r.times.includes(m.log.time);
-        if (!(r.always || (m.log && m.log.state === 'planned') || own)) return;
-        out.push({ id: `rt:${id}:${key}:${i}`, day: key, routine: r, time: (m.log && m.log.time) || m.time, state: m.state, log: m.log || null });
+        if (!(always || (m.log && (m.log.state === 'planned' || m.log.event)) || own)) return;
+        out.push({ id: m.log && m.log.event ? `rt:${m.log.id}` : `rt:${id}:${key}:${i}`, day: key, routine: r, time: (m.log && m.log.time) || m.time, state: m.state, log: m.log || null });
       });
     }
     // Planned on a day the routine is not due, or a counted routine planned at a time.
     for (const l of logs) {
       if (l.routine !== id || l.day !== key || used.has(l.id)) continue;
-      if (l.state !== 'planned' && !l.time) continue;
-      if (r.repeat === 'count' && r.period === 'day' && l.state !== 'planned') continue;
+      if (l.state !== 'planned' && !l.time && !l.event) continue;
+      if (r.repeat === 'count' && r.period === 'day' && l.state !== 'planned' && !l.event) continue;
       const state = l.state === 'planned' && key < today ? 'missed' : l.state;
       out.push({ id: `rt:${l.id}`, day: key, routine: r, time: l.time, state, log: l });
     }

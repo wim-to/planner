@@ -110,6 +110,9 @@ export function fromGoogle(item, calId) {
     ...styleOf(item),
     // Its linked meeting note (lib/meetingNotes.js).
     ...noteOf(item),
+    // A planned routine (lib/routineEvents.js): its Notion page id, and the time of an "Altijd inplannen" series.
+    routineId: (item.extendedProperties && item.extendedProperties.private && item.extendedProperties.private.plannerRoutine) || null,
+    routineAt: (item.extendedProperties && item.extendedProperties.private && item.extendedProperties.private.plannerRoutineAt) || null,
     htmlLink: item.htmlLink || '',
     eventType: item.eventType || 'default',
     // A birthday's contact, for its age (lib/birthdays.js).
@@ -147,8 +150,8 @@ export function toGoogleRaw(ev) {
     transparency: ev.transparency,
     colorId: ev.colorId || undefined,
     extendedProperties:
-      ev.projectId || ev.autoColor || ev.noteId
-        ? { private: { ...(ev.projectId ? { [PROJECT_PROP]: ev.projectId } : {}), ...(ev.autoColor ? { [AUTO_COLOR_PROP]: ev.autoColor } : {}), ...(ev.noteId ? { [NOTE_PROP]: ev.noteId, [NOTE_TITLE_PROP]: ev.noteTitle || '' } : {}) } }
+      ev.projectId || ev.autoColor || ev.noteId || ev.routineId
+        ? { private: { ...(ev.projectId ? { [PROJECT_PROP]: ev.projectId } : {}), ...(ev.autoColor ? { [AUTO_COLOR_PROP]: ev.autoColor } : {}), ...(ev.noteId ? { [NOTE_PROP]: ev.noteId, [NOTE_TITLE_PROP]: ev.noteTitle || '' } : {}), ...(ev.routineId ? { plannerRoutine: ev.routineId } : {}), ...(ev.routineAt ? { plannerRoutineAt: ev.routineAt } : {}) } }
         : undefined,
     htmlLink: ev.htmlLink,
     eventType: ev.eventType,

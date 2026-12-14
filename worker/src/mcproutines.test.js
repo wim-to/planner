@@ -13,12 +13,14 @@ test('wall time and offsets in the person\'s time zone', () => {
 });
 
 /** A context with a fake Notion: the routines db (Dutch names), its log and what was written. */
-function fakeCtx({ routines, logs = [] }) {
+function fakeCtx({ routines, logs = [], cats = { '': { cal: 'cal@x', minutes: 20 } }, events = [] }) {
   const writes = [];
+  const account = { acct: 'main', token: async () => 'gtok' };
   const prop = (names) => Object.fromEntries(names.map((n) => [n, {}]));
   const ctx = {
     now: Date.UTC(2026, 11, 14, 7, 20), // 08:20 in Brussels, a Monday
-    settings: async () => ({ routines: { acct: '0', db: 'DB', log: 'LOG' }, weekStart: 1 }),
+    settings: async () => ({ routines: { acct: '0', db: 'DB', log: 'LOG', cats }, weekStart: 1 }),
+    calendars: async () => new Map([['cal@x', { entry: { id: 'cal@x' }, account }]]),
     serviceToken: async () => 'tok',
     timeZone: async () => 'Europe/Brussels',
     async call(service, url, init = {}) {
@@ -26,8 +28,9 @@ function fakeCtx({ routines, logs = [] }) {
       if (url.endsWith('databases/LOG')) return { properties: prop(['Naam', 'Routine', 'Moment', 'Status', 'Aantal']) };
       if (url.endsWith('databases/DB/query')) return { results: routines, has_more: false };
       if (url.endsWith('databases/LOG/query')) return { results: logs, has_more: false };
+      if (url.includes('/events?')) return { items: events };
       writes.push({ url, method: init.method, body: init.body });
-      return { id: 'new-page' };
+      return { id: url.endsWith('/events') ? 'ev1' : 'new-page' };
     },
   };
   return { ctx, writes };
@@ -69,10 +72,38 @@ test('restock_routine: one pack or a specific amount', async () => {
   await assert.rejects(tools.restock_routine.run({ routine: 'Sertraline', amount: 0 }, b.ctx), ToolError);
 });
 
-test('plan_routine: a log page Ingepland on the day and time', async () => {
+test('plan_routine: an event in the category calendar, no Notion page', async () => {
   const { ctx, writes } = fakeCtx({ routines: [pills] });
-  await tools.plan_routine.run({ routine: 'Sertraline', date: '2026-12-16', time: '21:00' }, ctx);
-  assert.equal(writes[0].body.properties.Status.select.name, 'Ingepland');
-  assert.equal(writes[0].body.properties.Moment.date.start, '2026-12-16T21:00:00+01:00');
+  const out = await tools.plan_routine.run({ routine: 'Sertraline', date: '2026-12-16', time: '21:00' }, ctx);
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].url, 'https://www.googleapis.com/calendar/v3/calendars/cal%40x/events');
+  assert.deepEqual(writes[0].body.start, { dateTime: '2026-12-16T21:00:00+01:00', timeZone: 'Europe/Brussels' });
+  assert.equal(Date.parse(writes[0].body.end.dateTime) - Date.parse(writes[0].body.start.dateTime), 20 * 60000);
+  assert.equal(writes[0].body.extendedProperties.private.plannerRoutine, 'aaaa1111');
+  assert.deepEqual(writes[0].body.reminders, { useDefault: false, overrides: [] });
+  assert.equal(out.event_id, 'ev1');
+  const day = await tools.plan_routine.run({ routine: 'Sertraline', date: '2026-12-16' }, ctx);
+  assert.equal(day.time, null);
+  assert.deepEqual(writes[1].body.end, { date: '2026-12-17' });
   await assert.rejects(tools.plan_routine.run({ routine: 'Nope', date: '2026-12-16' }, ctx), ToolError);
+  const none = fakeCtx({ routines: [pills], cats: {} });
+  await assert.rejects(tools.plan_routine.run({ routine: 'Sertraline', date: '2026-12-16' }, none.ctx), ToolError);
+});
+
+const walk = { id: 'aaaa-1111', properties: { Naam: title('Wandelen'), Herhalen: { select: { name: 'Elke dag' } } } };
+const event = { id: 'e9', status: 'confirmed', start: { dateTime: '2026-12-14T12:00:00+01:00' }, end: { dateTime: '2026-12-14T12:20:00+01:00' }, extendedProperties: { private: { plannerRoutine: 'aaaa1111' } } };
+
+test('events are planned moments: listed, ticked off as a new page, removed in Google', async () => {
+  const { ctx, writes } = fakeCtx({ routines: [walk], events: [event] });
+  const r = (await tools.list_routines.run({}, ctx)).routines[0];
+  assert.deepEqual(r.today.map((m) => [m.time, m.state]), [[null, 'planned']]);
+  assert.equal(r.planned_now, true);
+  await tools.mark_routine.run({ routine: 'Wandelen' }, ctx);
+  assert.equal(writes[0].url.endsWith('/pages'), true);
+  assert.equal(writes[0].body.properties.Moment.date.start, '2026-12-14T12:00:00+01:00');
+  const b = fakeCtx({ routines: [walk], events: [event] });
+  const out = await tools.plan_routine.run({ routine: 'Wandelen', date: '2026-12-14', time: '12:00', remove: true }, b.ctx);
+  assert.equal(out.removed, true);
+  assert.equal(b.writes[0].method, 'DELETE');
+  assert.equal(b.writes[0].url.endsWith('/calendars/cal%40x/events/e9'), true);
 });

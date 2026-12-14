@@ -4,7 +4,7 @@ import { normalizeDates } from "./taskRange.js";
 
 import { filterOn as facetsOn } from "./facets.js";
 import { periodChanged } from "./timePeriod.js";
-import { slotCalendars } from "./planning.js";
+import { plannerCalendars } from "./planning.js";
 
 /** Whether Taken's filters (projects, dates, properties) differ from their start. */
 export function tasksChanged(device) {
@@ -53,7 +53,7 @@ export function resetPatch(tab, period = null) {
 /** Whether a calendar is part of Planner: on in Settings › Agenda's, or a project's time slot calendar. */
 const inPlanner = (settings, id) =>
     settings.cal?.[id]?.on !== false ||
-    slotCalendars(settings.projects).has(id);
+    plannerCalendars(settings).has(id);
 
 /**
  * The calendars the calendar's filter offers (Wim, 2026-12-07, #171): the ones switched on in

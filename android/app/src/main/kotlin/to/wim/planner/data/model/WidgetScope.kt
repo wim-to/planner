@@ -60,7 +60,7 @@ data class WidgetScope(val hiddenCals: Set<String> = emptySet(), val hiddenProje
 
         /** The calendars on in Settings, and the slot calendars: the ones a widget or the watch can show. */
         fun calendars(calendars: List<CalendarInfo>, settings: PlannerSettings): List<CalendarInfo> =
-            CalendarOrder.sort(calendars.filter { settings.cal[it.id]?.on != false || it.id in settings.slotCalendars }, settings)
+            CalendarOrder.sort(calendars.filter { settings.cal[it.id]?.on != false || it.id in settings.plannerCalendars }, settings)
 
         /** What the watch leaves out ([WatchFilter], chosen on the watch), as a widget's choice. */
         fun of(filter: WatchFilter?): WidgetScope =

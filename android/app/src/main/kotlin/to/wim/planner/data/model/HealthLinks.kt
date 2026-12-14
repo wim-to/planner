@@ -152,6 +152,17 @@ object HealthLinks {
     fun window(today: LocalDate, since: LocalDate?): Set<LocalDate> =
         listOf(today.minusDays(1), today).filter { since == null || !it.isBefore(since) }.toSet()
 
+    /**
+     * The first day Geschiedenis ophalen reads: as far back as the log Planner loads
+     * ([Routines.LOG_DAYS]) with Health Connect's history permission, else 30 days (what Health
+     * Connect gives without it).
+     */
+    fun backfillFrom(today: LocalDate, history: Boolean): LocalDate = today.minusDays(if (history) Routines.LOG_DAYS - 1 else 29)
+
+    /** The days Geschiedenis ophalen ticks off: [from] up to yesterday (today is the regular run's, and uses the supply). */
+    fun backfillDays(from: LocalDate, today: LocalDate): Set<LocalDate> =
+        generateSequence(from) { it.plusDays(1) }.takeWhile { it.isBefore(today) }.toSet()
+
     /** The moment a unit of [day] ticks off for a fixed-moment routine: the first one not done or skipped yet; null when there is none. */
     fun openMoment(r: Routine, day: LocalDate, logs: List<RoutineLog>, now: LocalDateTime): MomentState? =
         Routines.momentStates(r, day, logs, now).firstOrNull { it.state != "done" && it.state != "skipped" }

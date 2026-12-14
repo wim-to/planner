@@ -57,7 +57,7 @@ object Background {
         // Routines live apart from the calendar data: a change of a routine or its log reschedules too.
         app.appScope.launch {
             app.ensureStarted()
-            app.routines.state.map { it.list to it.logs }
+            app.routines.state.map { it.list to it.all }
                 .distinctUntilChanged()
                 .drop(1)
                 .collectLatest {
@@ -83,7 +83,7 @@ object Background {
         // Routines with Herinneren (spec "Routines"): from the loaded routines, kept apart from Google.
         val routines = app.routines.state.value.takeIf { it.loaded && app.routines.ready() && Notifications.canShow(app) }
         fun routineReminders(horizon: Long) = routines?.let {
-            Reminders.routines(Routines.reminders(it.list, it.logs, java.time.LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(now), zone), zone, horizon, settings.weekStart), zone, settings.notify)
+            Reminders.routines(Routines.reminders(it.list, it.all, java.time.LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(now), zone), zone, horizon, settings.weekStart), zone, settings.notify)
         }.orEmpty()
         // Tasks of the same project and routines of the same category at the same moment: one notification.
         fun oneEach(list: List<Reminder>) = Reminders.combine(list.sortedBy { it.at }) { id -> settings.project(id)?.name }

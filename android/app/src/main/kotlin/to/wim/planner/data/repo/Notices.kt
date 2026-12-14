@@ -143,10 +143,19 @@ sealed interface Notice {
     /** Planner gave back every Health Connect permission. */
     data object HealthDisconnected : Notice
 
+    /** Geschiedenis ophalen ended: [count] ticks made, null when Health Connect could not be read. */
+    data class HealthHistory(val count: Int?) : Notice
+
     /** A routine was planned in the calendar ([unplanned]: taken out of it), with Ongedaan maken. */
     data class RoutinePlanned(val name: String, val unplanned: Boolean = false, val undo: (suspend () -> Unit)? = null) : Notice
 
     data class RoutinePaused(val name: String, val paused: Boolean) : Notice
+
+    /** A routine's category has no calendar, so it can't be planned (Instellingen › Routines). */
+    data object NoRoutineCalendar : Notice
+
+    /** A moment done or skipped is to do again ("Nog te doen"); [undo] takes it back. */
+    data class RoutineReopened(val name: String, val undo: (suspend () -> Unit)? = null) : Notice
 
     data class RoutineDeleted(val name: String) : Notice
 

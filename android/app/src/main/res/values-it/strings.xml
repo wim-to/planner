@@ -254,6 +254,14 @@
     <string name="settings_accounts">Account</string>
     <string name="settings_calendars">Calendari</string>
     <string name="settings_projects">Progetti</string>
+    <string name="settings_general">Generali</string>
+    <string name="settings_time_none">Nessun monitoraggio del tempo</string>
+    <string name="settings_no_projects">Ancora nessun progetto</string>
+    <plurals name="settings_source_count">
+        <item quantity="many">%d fonti</item>
+        <item quantity="one">%d fonte</item>
+        <item quantity="other">%d fonti</item>
+    </plurals>
     <string name="settings_notifications">Notifiche</string>
     <string name="settings_display">Aspetto</string>
     <string name="settings_backup">Backup</string>
@@ -993,6 +1001,11 @@
     <string name="hc_not_yet">Non ancora connesso</string>
     <string name="hc_connect_text">Le routine collegate si spuntano da sole appena Planner può leggere Health Connect.</string>
     <string name="hc_connect">Collegati a Health Connect</string>
+    <string name="hc_history">Dati precedenti</string>
+    <string name="hc_history_fetch">Recupera cronologia</string>
+    <string name="hc_history_none">Nessuna attività precedente da spuntare</string>
+    <string name="hc_history_done">%1$d spuntati dall’attività precedente</string>
+    <string name="hc_history_failed">Impossibile leggere Health Connect</string>
     <string name="hc_disconnected">Disconnesso da Health Connect</string>
     <string name="hc_label_minutes">%1$s, %2$d min</string>
     <string name="hc_label_sleep">Sonno, %1$d h %2$d min</string>
@@ -1098,6 +1111,11 @@
     <string name="routine_restock_add">Aggiungi</string>
     <string name="routine_restocked_toast">%1$s rifornito</string>
     <string name="notify_routine_supply">Quasi finito: ne restano %1$s</string>
+    <string name="routine_no_calendar">Questa categoria non ha ancora un calendario. Scegline uno in Impostazioni › Routine.</string>
+    <string name="routine_toast_open">%1$s di nuovo da fare</string>
+    <string name="routine_cat_cal">Calendario</string>
+    <string name="routine_cat_cal_default">Come Nessuna categoria</string>
+    <string name="routine_duration">Durata (minuti)</string>
     <!-- Reminders of the same moment, combined per project or routine category. -->
     <plurals name="notify_group_tasks">
         <item quantity="one">%1$d attività · %2$s</item>

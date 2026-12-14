@@ -30,7 +30,6 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.PriorityHigh
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
@@ -74,6 +73,7 @@ import to.wim.planner.ui.components.StatsRing
 import to.wim.planner.ui.components.StatsRings
 import to.wim.planner.ui.components.StatsStrip
 import to.wim.planner.ui.components.STATS_GREY
+import to.wim.planner.ui.components.hexColor
 import to.wim.planner.ui.components.statsPeriodName
 import to.wim.planner.data.model.RoutineLog
 import to.wim.planner.data.model.Stats
@@ -140,7 +140,7 @@ fun RoutinesBoard(vm: PlannerViewModel, settings: PlannerSettings, onSetup: () -
     // The Routines filter (this device), as Taken's filter (docs/planner-spec.md, "Routines", "Filter").
     val view by vm.view.collectAsState()
     val shown = remember(state.list, view.routinesFilter) { Routines.filter(state.list, view.routinesFilter) }
-    val overview = remember(shown, state.logs, now, settings.weekStart) { Routines.overview(shown, state.logs, now, settings.weekStart) }
+    val overview = remember(shown, state.all, now, settings.weekStart) { Routines.overview(shown, state.all, now, settings.weekStart) }
     val error = state.error
     when {
         state.list.isEmpty() && error != null -> Column(modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
@@ -167,7 +167,7 @@ fun RoutinesBoard(vm: PlannerViewModel, settings: PlannerSettings, onSetup: () -
                     LoadFailed(stringResource(R.string.routine_load_failed, error.detail ?: error.label), onRetry = vm::loadRoutines, modifier = Modifier.padding(16.dp))
                 }
             }
-            item(key = "stats") { RoutinesOverview(vm, settings, shown, state.logs, now) }
+            item(key = "stats") { RoutinesOverview(vm, settings, shown, state.all, now) }
             Routines.categorySections(overview).forEach { sec ->
                 item(key = "cat-" + (sec.category ?: "\u0000paused")) {
                     SectionTitle(
@@ -195,7 +195,7 @@ fun RoutinesBoard(vm: PlannerViewModel, settings: PlannerSettings, onSetup: () -
                     LoadFailed(stringResource(R.string.routine_load_failed, error.detail ?: error.label), onRetry = vm::loadRoutines, modifier = Modifier.padding(16.dp))
                 }
             }
-            item(key = "stats") { RoutinesOverview(vm, settings, shown, state.logs, now) }
+            item(key = "stats") { RoutinesOverview(vm, settings, shown, state.all, now) }
             item(key = "today") {
                 SectionTitle(stringResource(R.string.routine_today))
                 if (overview.today.isEmpty()) {
@@ -250,7 +250,7 @@ private fun RoutinesOverview(vm: PlannerViewModel, settings: PlannerSettings, sh
                 s.parts.forEach { p ->
                     StatsRing(
                         p.value.toInt(),
-                        STATS_GREY,
+                        settings.routines?.cats?.get(p.key)?.color?.let { hexColor(it, STATS_GREY) } ?: STATS_GREY,
                         p.key.ifEmpty { stringResource(R.string.routine_no_category) },
                         on = visible.size == 1 && visible[0] == p.key,
                     ) { vm.setRoutinesFilter(filter.copy(hidden = Stats.pickOne(cats, filter.hidden, p.key).toSet())) }
@@ -397,7 +397,7 @@ private fun CountRow(item: CountRoutine, onOpen: (Routine) -> Unit, vm: PlannerV
     val full = p.done >= p.target
     val state by vm.routines.collectAsState()
     // What Health Connect counted last in this period ("♥ Hardlopen, 32 min").
-    val auto = state.logs.firstOrNull { it.routine == r.key && it.hc.isNotEmpty() && it.label.isNotBlank() && it.day >= p.from && it.day <= p.to }
+    val auto = state.all.firstOrNull { it.routine == r.key && it.hc.isNotEmpty() && it.label.isNotBlank() && it.day >= p.from && it.day <= p.to }
     RoutineRow(r, full, onOpen, under = {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             LinearProgressIndicator(
@@ -444,16 +444,15 @@ internal fun GridCell(state: String, label: String) {
         "skipped" -> outline
         else -> androidx.compose.ui.graphics.Color.Transparent
     }
-    // A symbol too, so the grid never relies on colour alone (Windows: .routine-grid .cell::after).
+    // A symbol for done and skipped (Windows: .routine-grid .cell::after); missed has the error colour and border, no "!" (Wim, 2026-12-14).
     val mark = when (state) {
         "done" -> Icons.Rounded.Check to MaterialTheme.colorScheme.onPrimary
-        "missed" -> Icons.Rounded.PriorityHigh to MaterialTheme.colorScheme.error
         "skipped" -> Icons.Rounded.Close to MaterialTheme.colorScheme.onSurfaceVariant
         else -> null
     }
     Box(
         Modifier.size(20.dp).clip(MaterialTheme.shapes.extraSmall).background(if (state == "skipped") MaterialTheme.colorScheme.surfaceContainerHighest else fill)
-            .border(1.dp, if (state == "done") ok else outline, MaterialTheme.shapes.extraSmall)
+            .border(1.dp, when (state) { "done" -> ok; "missed" -> MaterialTheme.colorScheme.error; else -> outline }, MaterialTheme.shapes.extraSmall)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {

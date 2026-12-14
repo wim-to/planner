@@ -116,6 +116,7 @@ import to.wim.planner.data.model.StatusEvents
 import to.wim.planner.data.model.Task
 import to.wim.planner.data.model.TimeEntry
 import to.wim.planner.data.model.TimeTracking
+import to.wim.planner.data.repo.PlannerData
 import to.wim.planner.data.repo.PlannerState
 import to.wim.planner.ui.Format
 import to.wim.planner.ui.components.hexColor
@@ -138,13 +139,18 @@ data class CalendarModel(
     /** The routines and their log, for the moments planned in the calendar ([routineMoments]). */
     val routines: List<Routine> = emptyList(),
     val routineLogs: List<RoutineLog> = emptyList(),
+    /** The routines whose "Altijd inplannen" moments are repeating events in Google ([RoutineEvents.seriesRoutines]). */
+    val routineSeries: Set<String> = emptySet(),
 ) {
-    val data get() = state.data
+    /** What the calendar draws; a planned routine's event is drawn as the routine ([routineMoments]), not as an event. */
+    val data: PlannerData by lazy {
+        if (routines.isEmpty()) state.data else state.data.copy(events = state.data.events.filter { it.routineId == null }, ahead = state.data.ahead.filter { it.routineId == null })
+    }
 
     /** The routine moments shown on [day] ([Routines.calendarMoments]); Windows: dayBlocks routineMoments. */
     fun routineMoments(day: LocalDate): List<CalMoment> =
         if (routines.isEmpty()) emptyList()
-        else Routines.calendarMoments(routines, routineLogs, day, java.time.LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(now), zone))
+        else Routines.calendarMoments(routines, routineLogs, day, java.time.LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(now), zone), routineSeries)
 
     /** Where timed moment [m] starts, in ms. */
     fun momentStart(m: CalMoment): Long? = m.time?.let { Dates.at(LocalDate.parse(m.day), Routines.minutes(it), zone) }
@@ -853,10 +859,12 @@ private fun blocks(day: LocalDate, model: CalendarModel): List<Block> {
         val end = Planning.shownEnd(t, p)
         if (p.allDay || p.start >= to || end <= from) null else Block("task:${t.id}", maxOf(p.start, from), minOf(end, to), task = t, noEnd = Planning.noEnd(t))
     }
-    // Planned routine moments with a time: one row, like a task without an end.
+    // Planned routine moments with a time: as long as their Google event, else one row like a task without an end.
     val routines = if (!loaded) emptyList() else model.routineMoments(day).mapNotNull { m ->
         val at = model.momentStart(m) ?: return@mapNotNull null
-        Block(m.id, at, minOf(at + ROUTINE_MINUTES * Dates.MINUTE, to), noEnd = true, moment = m)
+        val minutes = m.log?.event?.minutes
+        if (minutes != null) Block(m.id, at, minOf(at + minutes * Dates.MINUTE, to), moment = m)
+        else Block(m.id, at, minOf(at + ROUTINE_MINUTES * Dates.MINUTE, to), noEnd = true, moment = m)
     }
     return (events + tasks + routines).sortedBy { it.start }
 }

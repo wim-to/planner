@@ -704,7 +704,7 @@ class PlannerRepository(
     fun watchTargets(): List<WatchTarget> {
         val s = _settings.value
         return _state.value.data.calendars
-            .filter { !DeviceCalendars.isDevice(it.id) && !it.birthdays && (s.cal[it.id]?.on != false || it.id in s.slotCalendars) }
+            .filter { !DeviceCalendars.isDevice(it.id) && !it.birthdays && (s.cal[it.id]?.on != false || it.id in s.plannerCalendars) }
             .map { WatchTarget(it.id, it.acct.takeIf { a -> a != Accounts.MAIN }) }
     }
 
@@ -821,7 +821,7 @@ class PlannerRepository(
         errors: MutableMap<String, LoadError>,
     ): List<CalEvent> = coroutineScope {
         val z = zone()
-        val slotCals = s.slotCalendars
+        val slotCals = s.plannerCalendars
         val on = calendars.map { it.id }.filter { s.cal[it]?.on != false || it in slotCals }
         val googleEvents = on.filterNot { DeviceCalendars.isDevice(it) }.map { id ->
             async {
@@ -1583,6 +1583,47 @@ class PlannerRepository(
             if (ev != null) return withBirthdayAges(id, listOf(ev)).first()
         }
         return null
+    }
+
+    private fun putEvents(evs: List<CalEvent>, gone: Set<String> = emptySet()) {
+        _state.update { st ->
+            val keys = evs.mapTo(HashSet()) { it.key } + gone
+            val d = st.data.copy(events = st.data.events.filter { it.key !in keys } + evs)
+            st.copy(data = d, membership = membershipOf(d))
+        }
+    }
+
+    /**
+     * Writes a planned routine's event ([RoutineEvents]): one with a fixed id (an "Altijd inplannen"
+     * series) that exists already, also deleted before, is brought back and updated. A series is not
+     * shown until the calendar is read again ([routineReload]). Throws when Google refuses it.
+     */
+    suspend fun putRoutineEvent(calendarId: String, body: JsonObject, series: Boolean = false): CalEvent? {
+        val id = body.s("id")
+        val ev = try {
+            cal(calendarId).insertRaw(calendarId, body, zone())
+        } catch (e: ApiException) {
+            if (e.code != 409 || id == null) throw e
+            cal(calendarId).patch(calendarId, id, JsonObject(body - "id" + ("status" to JsonPrimitive("confirmed"))), zone())
+        }
+        if (ev != null && !series) putEvents(listOf(ev))
+        return ev
+    }
+
+    /** Changes fields of a planned routine's event. Throws when Google refuses it. */
+    suspend fun patchRoutineEvent(calendarId: String, eventId: String, fields: JsonObject): CalEvent? =
+        cal(calendarId).patch(calendarId, eventId, fields, zone())?.also { putEvents(listOf(it)) }
+
+    /** Deletes a planned routine's event (one already gone is fine). Throws when Google refuses it. */
+    suspend fun deleteRoutineEvent(calendarId: String, eventId: String) {
+        putEvents(emptyList(), setOf("$calendarId|$eventId"))
+        cal(calendarId).delete(calendarId, eventId)
+    }
+
+    /** Reads the calendars of the range the app shows again (a series written or deleted). */
+    suspend fun routineReload() {
+        val d = _state.value.data
+        if (d.rangeTo > d.rangeFrom) refresh(d.rangeFrom, d.rangeTo)
     }
 
     /** A Planner project's colour by its id, or null. */

@@ -1,5 +1,9 @@
 package to.wim.planner.ui.settings
 
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.geometry.Rect
 import to.wim.planner.ui.components.PanelAction
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.ui.graphics.Color
@@ -120,6 +124,8 @@ fun ProjectEditor(
     project: Project,
     isNew: Boolean,
     vm: PlannerViewModel,
+    /** The section to open at (from Agenda's, Takenbronnen or Tijdregistratie); null: the top. */
+    focus: ProjectSection? = null,
     notionConnected: Boolean,
     clickUpConnected: Boolean,
     googleConnected: Boolean,
@@ -142,6 +148,21 @@ fun ProjectEditor(
         vm.settings.collectAsState().value,
     )
     var pickColor by rememberSaveable { mutableStateOf(false) }
+    // Opened at a section: its heading at the top (a request taller than the page aligns its top).
+    val focusSlots = remember { BringIntoViewRequester() }
+    val focusSources = remember { BringIntoViewRequester() }
+    val focusTime = remember { BringIntoViewRequester() }
+    LaunchedEffect(focus) {
+        val r = when (focus) {
+            ProjectSection.SLOTS -> focusSlots
+            ProjectSection.SOURCES -> focusSources
+            ProjectSection.TIME -> focusTime
+            null -> return@LaunchedEffect
+        }
+        // After the dialog's first layout.
+        withFrameNanos { }
+        r.bringIntoView(Rect(0f, 0f, 1f, 100_000f))
+    }
     var addNotion by rememberSaveable { mutableStateOf(false) }
     var addClickUp by rememberSaveable { mutableStateOf(false) }
     var addGoogleTasks by rememberSaveable { mutableStateOf(false) }
@@ -174,7 +195,7 @@ fun ProjectEditor(
             SettingRow(title = stringResource(R.string.color), onClick = { pickColor = true }) { ColorDot(hexColor(color), size = 24) }
         }
 
-        SectionTitle(stringResource(R.string.slots_section))
+        SectionTitle(stringResource(R.string.slots_section), Modifier.bringIntoViewRequester(focusSlots))
         TileGroup {
             val chosen = slotCalendars.firstOrNull { it.id == slotCal }
             ChoiceRow(
@@ -195,7 +216,7 @@ fun ProjectEditor(
             )
         }
 
-        SectionTitle(stringResource(R.string.sources))
+        SectionTitle(stringResource(R.string.sources), Modifier.bringIntoViewRequester(focusSources))
         if (sources.isEmpty()) Text(stringResource(R.string.sources_none), Modifier.padding(horizontal = 32.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         sources.forEachIndexed { i, src ->
             when (src) {
@@ -217,7 +238,7 @@ fun ProjectEditor(
         val t = tracking.time
         val g = tracking.toggl
         // The heading names the section only; the card shows where the entries are kept, as a task source does.
-        SectionTitle(stringResource(R.string.time_tracking))
+        SectionTitle(stringResource(R.string.time_tracking), Modifier.bringIntoViewRequester(focusTime))
         when {
             t != null -> TimeConfigEditor(t, vm, notionConnected, onChange = { tracking = tracking.withTime(it) }, onPickDb = { pickTimeDb = true }, onRemove = { tracking = tracking.withTime(null) })
             g != null -> TogglConfigEditor(g, vm, lists[Service.TOGGL].orEmpty(), onChange = { tracking = tracking.withToggl(it) }, onRemove = { tracking = tracking.withToggl(null); choosingToggl = false })

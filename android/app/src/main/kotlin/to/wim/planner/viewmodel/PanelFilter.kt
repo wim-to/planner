@@ -50,7 +50,7 @@ object PanelFilter {
         hidden.isNotEmpty() || Facets.on(filter) || TimePeriods.changed(period) || !showInvoiced
 
     /** Whether a calendar is part of Planner: on in Settings › Agenda's, or a project's time slot calendar. */
-    private fun inPlanner(settings: PlannerSettings, id: String) = settings.cal[id]?.on != false || id in settings.slotCalendars
+    private fun inPlanner(settings: PlannerSettings, id: String) = settings.cal[id]?.on != false || id in settings.plannerCalendars
 
     /**
      * The calendars the calendar's filter offers (Wim, 2026-12-07, #171): the ones switched on in

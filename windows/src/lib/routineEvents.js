@@ -1,0 +1,196 @@
+// Routines in Google Calendar (docs/planner-spec.md, "Routines", Wim 2026-12-14): a planned routine
+// is a Google Calendar event, in the calendar of its category (settings `routines.cats`, a category
+// works like a light project: calendar, busy or free, colour, length). "Altijd inplannen" is a
+// repeating event per time of the routine. Done and skipped stay log pages in Notion; the event
+// stays in the calendar. The same rules are in android/app/.../data/model/RoutineEvents.kt.
+
+import { ymd } from './dates.js';
+import { isDue } from './routines.js';
+
+/** How long a planned routine lasts when neither it nor its category says (minutes). */
+export const DEFAULT_ROUTINE_MIN = 15;
+/** The event's private property that names its routine (the Notion page id without dashes). */
+export const ROUTINE_PROP = 'plannerRoutine';
+/** Set on the repeating events of "Altijd inplannen": the routine's time ("HH:MM"). */
+export const SERIES_PROP = 'plannerRoutineAt';
+
+const str = (v) => (typeof v === 'string' && v ? v : null);
+const hex = (id) => String(id || '').replace(/-/g, '').toLowerCase();
+
+/**
+ * Settings' `routines.cats`: per category name ("" = Zonder categorie) {cal, free, color, minutes}:
+ * the calendar its planned routines go in, whether they start as free, its colour and the length
+ * of a planned moment. Anything else is dropped.
+ */
+export function normalizeRoutineCats(x) {
+  const out = {};
+  if (!x || typeof x !== 'object' || Array.isArray(x)) return out;
+  for (const [name, c] of Object.entries(x)) {
+    if (!c || typeof c !== 'object') continue;
+    const minutes = Math.round(Number(c.minutes));
+    out[String(name).trim()] = {
+      cal: str(c.cal),
+      free: c.free === true,
+      color: typeof c.color === 'string' && /^#[0-9a-f]{6}$/i.test(c.color) ? c.color.toLowerCase() : null,
+      minutes: Number.isFinite(minutes) && minutes >= 1 && minutes <= 1440 ? minutes : null,
+    };
+  }
+  return out;
+}
+
+/** A category's own settings (none set: all empty). */
+export const catSettings = (conf, category) => normalizeRoutineCats(conf && conf.cats)[category || ''] || { cal: null, free: false, color: null, minutes: null };
+
+/**
+ * Where and how [r] is planned: its category's calendar, else the one of Zonder categorie (the
+ * default), busy or free as the category that gave the calendar says, the category's colour and the
+ * length: the routine's own, else its category's, else the default's, else DEFAULT_ROUTINE_MIN.
+ */
+export function routinePlace(r, conf) {
+  const cat = catSettings(conf, r && r.category);
+  const def = catSettings(conf, '');
+  const own = !!cat.cal;
+  return {
+    cal: cat.cal || def.cal || null,
+    free: own ? cat.free : def.free,
+    color: cat.color || null,
+    minutes: (r && r.minutes) || cat.minutes || def.minutes || DEFAULT_ROUTINE_MIN,
+  };
+}
+
+/** The calendars routines are planned in: loaded and shown like a project's time slot calendar. */
+export const routineCalendars = (conf) => new Set(Object.values(normalizeRoutineCats(conf && conf.cats)).map((c) => c.cal).filter(Boolean));
+
+/** The routine an event (lib/google.js fromGoogle) is a planned moment of, or null. */
+export const routineIdOf = (ev) => (ev && ev.routineId ? ev.routineId : null);
+
+const pad = (n) => String(n).padStart(2, '0');
+const hm = (d) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+
+/**
+ * The planned moments that events hold, as log entries of state Ingepland (so the rules of
+ * lib/routines.js treat them as planned): {id "ev:<calId>|<eventId>", routine, day, time, state,
+ * count, event: {calId, id, minutes, transparency, recurring}}. A whole-day event has no time.
+ */
+export function eventLogs(events) {
+  const out = [];
+  for (const ev of events || []) {
+    const rid = routineIdOf(ev);
+    if (!rid || ev.status === 'cancelled') continue;
+    const start = new Date(ev.start);
+    const end = new Date(ev.end);
+    out.push({
+      id: `ev:${ev.calId}|${ev.id}`,
+      routine: hex(rid),
+      day: ymd(start),
+      time: ev.allDay ? null : hm(start),
+      state: 'planned',
+      count: 1,
+      event: { calId: ev.calId, id: ev.id, minutes: ev.allDay ? null : Math.max(1, Math.round((end - start) / 60000)), transparency: ev.transparency || 'opaque', recurring: !!ev.recurringEventId, series: ev.routineAt || null },
+    });
+  }
+  return out;
+}
+
+/** Whether a log entry is a planned moment held by an event (not a Notion page). */
+export const isEventLog = (l) => !!l && typeof l.id === 'string' && l.id.startsWith('ev:');
+
+/**
+ * The Notion log with the planned moments of [events] in it: an event at a moment that already has
+ * a page done or skipped gives that page its event (the calendar shows it ticked off); any other
+ * event is a planned entry of its own.
+ */
+export function withEventLogs(logs, events) {
+  const evs = eventLogs(events);
+  if (!evs.length) return logs;
+  const out = [...logs];
+  for (const e of evs) {
+    const i = out.findIndex((l) => !isEventLog(l) && !l.event && l.routine === e.routine && l.day === e.day && l.time === e.time && l.state !== 'planned');
+    if (i >= 0) out[i] = { ...out[i], event: e.event };
+    else out.push(e);
+  }
+  return out;
+}
+
+/** Routines whose "Altijd inplannen" moments are repeating events (they have a calendar): the calendar takes them from Google. */
+export const seriesRoutines = (routines, conf) => new Set((routines || []).filter((r) => r.always && !r.paused && routinePlace(r, conf).cal).map((r) => hex(r.id)));
+
+/** The id of the repeating event of [r] at [time]: fixed, so every device writes the same one ("rt" + page id + HHMM, base32hex). */
+export const seriesId = (r, time) => `rt${hex(r.id)}${time.replace(':', '')}`;
+
+const BYDAY = ['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'];
+
+/** The repeat rule of [r]'s "Altijd inplannen" events (RFC 5545), or null for a routine without fixed moments. */
+export function seriesRule(r) {
+  if (r.repeat === 'daily') return 'RRULE:FREQ=DAILY';
+  if (r.repeat === 'days') return `RRULE:FREQ=WEEKLY;BYDAY=${r.days.map((d) => BYDAY[d - 1]).join(',')}`;
+  if (r.repeat === 'every') return `RRULE:FREQ=DAILY;INTERVAL=${r.every}`;
+  return null;
+}
+
+/** The first day from [today] on that [r] is due ("YYYY-MM-DD"), within a year; null when none. */
+export function seriesStartDay(r, today) {
+  const d0 = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  for (let i = 0; i < 366; i += 1) {
+    const d = new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() + i);
+    if (isDue({ ...r, paused: false }, d)) return ymd(d);
+  }
+  return null;
+}
+
+/**
+ * The repeating events [r] should have (one per time), as {id, time, body}: none when it is paused,
+ * not "Altijd inplannen", has no times or no calendar. [tz]: the IANA time zone the times are in.
+ */
+export function seriesEvents(r, conf, today, tz) {
+  const place = routinePlace(r, conf);
+  const rule = seriesRule(r);
+  if (!r.always || r.paused || !place.cal || !rule || !r.times.length) return [];
+  const day = seriesStartDay(r, today);
+  if (!day) return [];
+  return r.times.map((time) => {
+    const [h, m] = time.split(':').map(Number);
+    const end = h * 60 + m + place.minutes;
+    const endDay = end >= 1440 ? ymd(new Date(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1, Number(day.slice(8, 10)) + 1)) : day;
+    const endAt = `${pad(Math.floor((end % 1440) / 60))}:${pad(end % 60)}`;
+    return {
+      id: seriesId(r, time),
+      time,
+      cal: place.cal,
+      body: {
+        summary: r.name,
+        start: { dateTime: `${day}T${time}:00`, timeZone: tz },
+        end: { dateTime: `${endDay}T${endAt}:00`, timeZone: tz },
+        recurrence: [rule],
+        transparency: place.free ? 'transparent' : 'opaque',
+        // The routine reminds itself (Herinneren): no calendar reminders on top.
+        reminders: { useDefault: false, overrides: [] },
+        extendedProperties: { private: { [ROUTINE_PROP]: hex(r.id), [SERIES_PROP]: time } },
+      },
+    };
+  });
+}
+
+/**
+ * What changes in Google when [before] becomes [after] (either null: made or deleted): the series
+ * to write ({id, cal, body}) and the ones to delete ({id, cal}): an old time, an old calendar, a
+ * pause, "Altijd inplannen" off or the routine gone. [confBefore]: the settings before (a category's calendar changed).
+ */
+export function seriesChanges(before, after, conf, today, tz, confBefore = conf) {
+  const want = after ? seriesEvents(after, conf, today, tz) : [];
+  const had = before ? seriesEvents({ ...before, paused: false, always: true }, confBefore, today, tz) : [];
+  const keep = new Set(want.map((w) => `${w.cal}|${w.id}`));
+  const remove = had.filter((h) => !keep.has(`${h.cal}|${h.id}`)).map((h) => ({ id: h.id, cal: h.cal }));
+  return { write: want, remove };
+}
+
+/** The body of a single planned moment of [r] on [day] ("YYYY-MM-DD") at [time] ("HH:MM", null: the whole day) for [minutes]. */
+export function momentEvent(r, place, day, time, minutes, free = place.free) {
+  const base = { summary: r.name, transparency: free ? 'transparent' : 'opaque', extendedProperties: { private: { [ROUTINE_PROP]: hex(r.id) } } };
+  if (!time) {
+    const [y, m, d] = day.split('-').map(Number);
+    return { ...base, allDay: true, start: new Date(y, m - 1, d), end: new Date(y, m - 1, d + 1) };
+  }
+  const start = new Date(`${day}T${time}:00`);
+  return { ...base, allDay: false, start, end: new Date(start.getTime() + (minutes || place.minutes) * 60000) };
+}

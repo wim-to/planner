@@ -47,7 +47,7 @@ ask you to sign in again too.
 | `stop_timer` | Stops the running timer, rounded as the project rounds, optionally with a description and an end time |
 | `list_routines` | The routines (medication, habits) with today's moments and states, progress of "X keer per …", planned in the current period, streak, 30-day rate and supply |
 | `mark_routine` | Gedaan, Overslaan or open again (undo) on today's next moment, or +1/−1 for a counted routine; uses up or gives back supply as the apps do |
-| `plan_routine` | Plans a routine on a day and time in the calendar (a log page Ingepland), or takes it out again |
+| `plan_routine` | Plans a routine on a day and time as an event in its category's Google Calendar, or takes it out again |
 | `restock_routine` | Adds one pack (Aangevuld) or a specific amount to a routine's stock |
 | `routine_history` | A routine's log of the last days with its streak and rate |
 

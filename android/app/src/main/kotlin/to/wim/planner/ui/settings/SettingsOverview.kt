@@ -11,7 +11,10 @@ import to.wim.planner.data.model.Project
 
 /** The pages of Settings; none is the list of them. */
 /** [CALENDAR] is a calendar's own page inside Calendars: its colour, "Compact tonen" and its icon (Wim, 2026-12-10). */
-enum class SettingsPage { ACCOUNTS, CALENDARS, PROJECTS, ROUTINES, HEALTH, NOTIFICATIONS, DISPLAY, CLAUDE, CALENDAR, ORDER }
+enum class SettingsPage { ACCOUNTS, CALENDARS, PROJECTS, SOURCES, TIME, ROUTINES, HEALTH, NOTIFICATIONS, DISPLAY, CLAUDE, CALENDAR, ORDER }
+
+/** A section of a project's own page that Agenda's, Takenbronnen and Tijdregistratie open it at. */
+enum class ProjectSection { SLOTS, SOURCES, TIME }
 
 /** What the list of settings pages says under each page's name. */
 object SettingsOverview {
@@ -33,6 +36,14 @@ object SettingsOverview {
     fun projectNames(projects: List<Project>, max: Int = 3): Pair<List<String>, Int> {
         val names = projects.map { it.name.trim() }.filter { it.isNotEmpty() }
         return names.take(max) to (names.size - max).coerceAtLeast(0)
+    }
+
+    /** How many task sources the projects read (Takenbronnen on the list). */
+    fun sourceCount(projects: List<Project>): Int = projects.sumOf { it.sources.size }
+
+    /** Where the projects' time goes (Tijdregistratie on the list), in the order of the Accounts page. */
+    fun timeServices(projects: List<Project>): List<Service> = listOf(Service.NOTION, Service.TOGGL).filter { s ->
+        projects.any { if (s == Service.NOTION) it.time != null else it.toggl != null }
     }
 
     /** The notifications that are on, in the order of the Notifications page. */
