@@ -51,7 +51,8 @@ class QuickActionReceiver : BroadcastReceiver() {
             }
             ACTION_ASK_COMPLETE -> {
                 val local = localOnly(app, id)
-                NotifyGroups.post({ Notifications.postSummary(app, r.kind, local, onlyIfMissing = true) }) { Notifications.post(app, id, ask(app, r, local)) }
+                val bundle = bundleOf(app, id)?.takeIf { ':' in it } ?: Notifications.bundleKey(app, r.kind)
+                NotifyGroups.post({ Notifications.postSummary(app, r.kind, bundle, local, onlyIfMissing = true) }) { Notifications.post(app, id, ask(app, r, local, bundle)) }
                 return
             }
             ACTION_CANCEL -> {
@@ -123,7 +124,8 @@ class QuickActionReceiver : BroadcastReceiver() {
                     else -> null
                 }
                 val text = notice?.let { Format.notice(words.resources, it) } ?: words.getString(R.string.notice_task_completed)
-                NotifyGroups.post({ Notifications.postSummary(app, r.kind, onWatch = true, onlyIfMissing = true) }) { Notifications.post(app, id, result(app, r, text, undo)) }
+                val bundle = Notifications.bundleKey(app, r.kind)
+                NotifyGroups.post({ Notifications.postSummary(app, r.kind, bundle, onWatch = true, onlyIfMissing = true) }) { Notifications.post(app, id, result(app, r, text, undo, bundle)) }
             }
             ACTION_START -> {
                 // A task's reminder starts a timer on the task; an event's the one its "Timer starten" fills in.
@@ -161,12 +163,12 @@ class QuickActionReceiver : BroadcastReceiver() {
     }
 
     /** The reminder turned into the question "Taak voltooien?" (Annuleren / Voltooien). */
-    private fun ask(app: Context, r: Reminder, local: Boolean): android.app.Notification {
+    private fun ask(app: Context, r: Reminder, local: Boolean, bundle: String): android.app.Notification {
         val words = app.inAppLanguage()
         return NotificationCompat.Builder(app, Notifications.CH_TASKS)
             .setSmallIcon(R.drawable.ic_notify_task)
             .ownIcon()
-            .setGroup(NotifyGroups.of(r.kind).key)
+            .setGroup(bundle)
             .setContentTitle(words.getString(R.string.task_complete_title))
             .setContentText(r.title)
             .setSilent(true)
@@ -180,12 +182,12 @@ class QuickActionReceiver : BroadcastReceiver() {
     }
 
     /** What a button did, with Ongedaan maken for [QuickActions.UNDO_MS]. */
-    private fun result(app: Context, r: Reminder, text: String, undo: (suspend () -> Unit)?): android.app.Notification {
+    private fun result(app: Context, r: Reminder, text: String, undo: (suspend () -> Unit)?, bundle: String): android.app.Notification {
         val words = app.inAppLanguage()
         val b = NotificationCompat.Builder(app, Notifications.CH_TASKS)
             .setSmallIcon(R.drawable.ic_notify_task)
             .ownIcon()
-            .setGroup(NotifyGroups.of(r.kind).key)
+            .setGroup(bundle)
             .setContentTitle(text)
             .setSilent(true)
             .setLocalOnly(true)
@@ -262,6 +264,12 @@ class QuickActionReceiver : BroadcastReceiver() {
         suspend fun show(app: PlannerApp, r: Reminder, problem: String? = null) {
             app.ensureStarted()
             Notifications.showReminder(app, r, onWatch = localOnly(app, r.id.hashCode()), actions = actionsFor(app, r), problem = problem, quiet = true)
+        }
+
+        /** The bundle the notification [id] that shows now is in. */
+        fun bundleOf(ctx: Context, id: Int): String? {
+            val nm = ctx.getSystemService(android.app.NotificationManager::class.java) ?: return null
+            return runCatching { nm.activeNotifications.firstOrNull { it.id == id && it.tag == null }?.notification?.group }.getOrNull()
         }
 
         /** The notification [id] shows now stays on the phone (Planner's watch app has its own copy). */

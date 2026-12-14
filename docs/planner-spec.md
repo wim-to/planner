@@ -1272,7 +1272,9 @@ running entries as stopped (Toggl stops them itself).
     each and put them in one bundle of their own with the app icon instead of the kind's icon.
     The summary is posted before every notification of its bundle, also a quick action's question
     or answer: once the last one of a kind was cleared Android removes the summary too, and a
-    notification that then arrives without one also goes into Android's own bundle.
+    notification that then arrives without one also goes into Android's own bundle. A bundle
+    keeps its group key while its summary shows; a new one gets a new key (`planner.tasks:<time>`,
+    also the summary's tag), because Android drops every later post of a summary it took away.
   - Tapping a notification opens the event/task panel. Notifications are scheduled from the
     cached data and rescheduled after every refresh (Android: a periodic background refresh,
     ~30 min, plus on boot; exact alarms where allowed, else inexact). Settings are in the synced

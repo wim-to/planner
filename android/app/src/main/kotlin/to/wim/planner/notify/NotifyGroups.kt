@@ -28,6 +28,17 @@ object NotifyGroups {
     }
 
     /**
+     * The group key a new notification of [group] gets. A bundle keeps its key while its summary
+     * shows ([showing]: the groups of the summaries with [Group.summaryId] that show now); a new
+     * bundle gets a key of its own ([now]). Android 16 and later remember a summary they took away
+     * (by its id and tag) and drop it every time the app posts it again, so the bundle would stay in
+     * Android's own one, with the app icon. The summary's tag is this key, so a new bundle is a new
+     * summary as far as Android knows.
+     */
+    fun keyFor(group: Group, showing: List<String?>, now: Long): String =
+        showing.firstOrNull { it != null && it.startsWith(group.key + ":") } ?: "${group.key}:$now"
+
+    /**
      * Posts one notification of a bundle: the bundle's summary first, then the notification itself.
      * Android 16 and later move a group whose summary is missing at the moment a child arrives into
      * its own "Planner" bundle, which shows the app icon instead of the kind's (Wim, 2026-12-14).

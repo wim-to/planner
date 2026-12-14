@@ -55,4 +55,20 @@ class NotifyGroupsTest {
     fun saysWhenTheNotificationItselfFailed() {
         assertEquals(false, NotifyGroups.post({}) { false })
     }
+
+    @Test
+    fun aBundleKeepsItsKeyWhileItsSummaryShows() {
+        val tasks = NotifyGroups.Group.TASKS
+        assertEquals("planner.tasks:100", NotifyGroups.keyFor(tasks, listOf("planner.events:5", "planner.tasks:100"), 999))
+    }
+
+    @Test
+    fun aNewBundleGetsANewKey() {
+        // Android drops a summary it took away when the app posts it again; a new tag is a new summary.
+        val tasks = NotifyGroups.Group.TASKS
+        assertEquals("planner.tasks:999", NotifyGroups.keyFor(tasks, emptyList(), 999))
+        assertEquals("planner.tasks:999", NotifyGroups.keyFor(tasks, listOf(null, "planner.events:5"), 999))
+        // A summary from before this change (no time in its key) starts a new bundle too.
+        assertEquals("planner.tasks:999", NotifyGroups.keyFor(tasks, listOf("planner.tasks"), 999))
+    }
 }

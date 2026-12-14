@@ -2499,5 +2499,7 @@ gone. Planner had four groups (events, birthdays, tasks, long-running timer), so
 enough. Now there are two: the calendar (events and birthdays, calendar icon) and tasks (planning,
 deadline and the long-running timer, check icon). Each notification keeps its own icon; only the
 bundle header is shared. The summary is also posted before its notification instead of after, so a
-reminder never arrives in a group without one. The emulator job "Notifications on Android 17"
+reminder never arrives in a group without one, and every new bundle gets a group key and summary
+tag of its own (`planner.tasks:<time>`): Android remembers a summary it took away by its id and tag
+and silently drops it whenever the app posts it again. The emulator job "Notifications on Android 17"
 checks both cases.
