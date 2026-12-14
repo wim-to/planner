@@ -59,4 +59,30 @@ class MonthLayoutTest {
         val week = MonthLayout.splitPages(listOf(MonthLayout.Bar("trip", 12, 15, 0)), 7)
         assertEquals(listOf(12 to 13, 14 to 15), week.map { it.first to it.last })
     }
+
+    @Test
+    fun eachPageOfTheDayViewsIsLaidOutOnItsOwn() {
+        // Week view over three pages: a trip from Saturday to Monday of the shown week, and a lone
+        // event on Tuesday of the shown week.
+        val days = List(21) { d ->
+            buildList {
+                if (d in 5..7) add("trip")
+                if (d == 8) add("lunch")
+            }
+        }
+        val bars = MonthLayout.pages(days, 7) { it }
+        // The trip is cut at the page edge; on the shown page everything sits on the first line.
+        assertEquals(listOf(5 to 6, 7 to 7, 8 to 8), bars.map { it.first to it.last })
+        assertEquals(1, MonthLayout.linesOn(bars, 7, 1))
+        assertEquals(0, MonthLayout.linesOn(bars, 7, 2))
+    }
+
+    @Test
+    fun aBusyNeighbourPageDoesNotGrowTheShownPage() {
+        val days = List(3) { d -> if (d == 0) listOf("a", "b", "c") else if (d == 1) listOf("x") else emptyList() }
+        val bars = MonthLayout.pages(days, 1) { it }
+        assertEquals(3, MonthLayout.linesOn(bars, 1, 0))
+        assertEquals(1, MonthLayout.linesOn(bars, 1, 1))
+        assertEquals(0, MonthLayout.linesOn(bars, 1, 2))
+    }
 }
