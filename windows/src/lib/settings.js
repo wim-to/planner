@@ -224,6 +224,9 @@ export function normalizeSettings(input) {
   if ('compactOrder' in x) out.compactOrder = Array.isArray(x.compactOrder) ? x.compactOrder.filter((k) => typeof k === 'string') : [];
   // The user's order of the calendars (Settings › Agenda's › Volgorde, lib/calendars.js): ids.
   if ('calOrder' in x) out.calOrder = Array.isArray(x.calOrder) ? x.calOrder.filter((k) => typeof k === 'string') : [];
+  // The user's order of the routines and their categories (Settings › Routines › Volgorde, lib/routines.js): ids and names.
+  if ('routineOrder' in x) out.routineOrder = Array.isArray(x.routineOrder) ? x.routineOrder.filter((k) => typeof k === 'string') : [];
+  if ('routineCatOrder' in x) out.routineCatOrder = Array.isArray(x.routineCatOrder) ? x.routineCatOrder.filter((k) => typeof k === 'string' && k) : [];
   // Routines (lib/routines.js): the Notion account and the two databases; nothing else about them is
   // kept here, the routines and their log live in Notion.
   if ('routines' in x) out.routines = normalizeRoutinesConf(x.routines);

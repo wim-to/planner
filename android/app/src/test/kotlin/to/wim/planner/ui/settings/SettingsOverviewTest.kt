@@ -62,6 +62,8 @@ class SettingsOverviewTest {
     fun `routine categories for their switches come by name, without category last`() {
         val list = listOf("planten", "", "Medicatie", "planten").mapIndexed { i, c -> to.wim.planner.data.model.Routine(id = "r$i", name = "R", category = c) }
         assertEquals(listOf("Medicatie", "planten", ""), SettingsOverview.routineCategories(list))
+        // In the user's order once set (Routines › Volgorde).
+        assertEquals(listOf("planten", "Medicatie", ""), SettingsOverview.routineCategories(list, to.wim.planner.data.model.RoutineOrder(categories = listOf("planten"))))
     }
 
     @Test

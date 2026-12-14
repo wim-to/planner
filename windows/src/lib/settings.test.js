@@ -217,6 +217,13 @@ test('the calendar order keeps its ids and drops anything else', () => {
   assert.equal('calOrder' in normalizeSettings({}), false);
 });
 
+test('the routine and category order keep their ids and names and drop anything else', () => {
+  assert.deepEqual(normalizeSettings({ routineOrder: ['a', 1, 'b'] }).routineOrder, ['a', 'b']);
+  assert.deepEqual(normalizeSettings({ routineCatOrder: ['Huis', '', null, 'Medicatie'] }).routineCatOrder, ['Huis', 'Medicatie']);
+  assert.equal('routineOrder' in normalizeSettings({}), false);
+  assert.equal('routineCatOrder' in normalizeSettings({}), false);
+});
+
 test('a new project gets a colour no project has yet', () => {
   assert.equal(nextProjectColor([]), '#039BE5');
   assert.equal(nextProjectColor([{ color: '#039be5' }]), '#0B8043');

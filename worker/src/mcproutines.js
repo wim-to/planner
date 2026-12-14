@@ -17,6 +17,7 @@ import {
   rate,
   restocked,
   routineFromPage,
+  routineRank,
   stockDelta,
   streak,
   supplyLow,
@@ -88,6 +89,8 @@ async function load(ctx, ToolError, { logs = true } = {}) {
     tz,
     now,
     weekStart: settings.weekStart ?? 1,
+    // The user's order of the routines (Instellingen › Routines › Volgorde).
+    order: { routineOrder: settings.routineOrder, routineCatOrder: settings.routineCatOrder },
     v: { db: dbV, log: logV },
     list: pages.map((p) => routineFromPage(p, dbV)).filter((r) => r.name),
     // Planned moments are Google events in the categories' calendars (as in the apps).
@@ -233,7 +236,7 @@ export function routineTools({ ToolError }) {
     const list = d.list
       .filter((r) => args.include_paused || !r.paused)
       .filter((r) => !cat || (r.category || '').toLowerCase() === cat)
-      .sort((a, b) => a.name.localeCompare(b.name));
+      .sort(routineRank(d.order));
     return { today: ymdOf(d.now), routines: list.map((r) => routineOut(r, d)) };
   }
 
