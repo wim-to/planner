@@ -17,14 +17,16 @@ import {
   ErrorCircle16Regular,
   Heart16Filled,
   NextFrame20Regular,
+  Filter20Filled,
+  Filter20Regular,
 } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
-import { Field, IconButton, PanelActions, PanelForm, PlaceIcon, SidePanel, TimeInput, DateInput, TitleInput, fmtDate, useBusy, useFocusPlan, useLeaveGuard, useLocale, useT } from './ui.jsx';
+import { Field, IconButton, Segmented, PanelActions, PanelForm, PlaceIcon, SidePanel, TimeInput, DateInput, TitleInput, fmtDate, useBusy, useFocusPlan, useLeaveGuard, useLocale, useT } from './ui.jsx';
 import { Select } from './Select.jsx';
 import { FormCard } from './FormParts.jsx';
 import { HealthFields, LogSource } from './HealthFields.jsx';
 import { IconPicker, SetIcon, useUsedIcons } from './IconPicker.jsx';
-import { COUNT_REMIND_AT, DAY_NAMES, PERIODS, REPEATS, grid, missingProps, normalizeRoutine, overview, plannedAhead, rate, streak } from '../lib/routines.js';
+import { COUNT_REMIND_AT, DAY_NAMES, PERIODS, REPEATS, categorySections, filterRoutines, grid, missingProps, normalizeRoutine, normalizeRoutinesFilter, overview, plannedAhead, rate, routineCategories, routinesFilterOn, streak } from '../lib/routines.js';
 import { parseYMD, ymd } from '../lib/dates.js';
 import { vocabFor } from '../lib/routineNames.js';
 import { resolveLang } from '../lib/language.js';
@@ -225,12 +227,20 @@ export function RoutinesBoard() {
   useEffect(() => {
     if (ready && !state.loaded && !state.loading) load();
   }, [ready, state.loaded, state.loading, load]);
-  const ov = useMemo(() => overview(state.list, state.logs, new Date(now), weekStart), [state.list, state.logs, now, weekStart]);
+  const filter = useStore((s) => s.device.routinesFilter);
+  const group = useStore((s) => s.device.routinesGroup);
+  const shown = useMemo(() => filterRoutines(state.list, filter), [state.list, filter]);
+  const ov = useMemo(() => overview(shown, state.logs, new Date(now), weekStart), [shown, state.logs, now, weekStart]);
   const none = !state.list.length;
+  const filteredOut = !none && !shown.length;
+  const row = ({ kind, item }) =>
+    kind === 'today' ? <TodayRow key={item.routine.id} item={item} /> : kind === 'count' ? <CountRow key={item.routine.id} item={item} /> : <PausedRow key={item.id} routine={item} />;
   return (
     <div className="board-view">
       <div className="board-bar">
         <h2>{t('main.routines')}</h2>
+        <span className="grow bar-gap" />
+        {ready && <RoutineActions />}
       </div>
       <div className="board-body routines-body">
         {!ready ? (
@@ -260,7 +270,24 @@ export function RoutinesBoard() {
                 )}
               </div>
             )}
-            {!none && (
+            {filteredOut && (
+              <div className="empty">
+                <p>{t('routines.filtered')}</p>
+                <button type="button" className="btn" onClick={() => useStore.getState().setDevice({ routinesFilter: normalizeRoutinesFilter(null) })}>
+                  {t('filter.clear')}
+                </button>
+              </div>
+            )}
+            {!none && !filteredOut && group === 'category' && (
+              <div className="routines-cols">
+                {categorySections(ov).map((sec) => (
+                  <Section key={sec.category ?? '\u0000paused'} title={sec.category === null ? t('routines.paused') : sec.category || t('routines.noCategory')}>
+                    {sec.items.map(row)}
+                  </Section>
+                ))}
+              </div>
+            )}
+            {!none && !filteredOut && group !== 'category' && (
               <div className="routines-cols">
                 <Section title={t('routines.today')}>
                   {ov.today.length ? ov.today.map((x) => <TodayRow key={x.routine.id} item={x} />) : <p className="muted small routine-empty">{t('routines.noneToday')}</p>}
@@ -278,6 +305,105 @@ export function RoutinesBoard() {
   );
 }
 
+/** The Routines filter button, at the end of the Routines bar and beside the calendar (as Taken's). */
+export function RoutineActions() {
+  const t = useT();
+  const on = useStore((s) => routinesFilterOn(s.device.routinesFilter));
+  const title = t('filter.routines');
+  return (
+    <IconButton label={on ? t('filter.activeLabel', { title }) : title} className={`icon-btn${on ? ' has-dot' : ''}`} onClick={() => useStore.getState().openPanel({ type: 'routinesFilter' })}>
+      {on ? <Filter20Filled /> : <Filter20Regular />}
+    </IconButton>
+  );
+}
+
+/**
+ * The Routines filter (docs/planner-spec.md, "Routines", "Filter"), kept on this device: Groeperen,
+ * Gepauzeerd tonen and a checkbox per category. Wissen puts the filters back; the grouping stays.
+ */
+export function RoutinesFilterPanel({ onClose }) {
+  const t = useT();
+  const list = useStore((s) => s.routines.list);
+  const filter = useStore((s) => s.device.routinesFilter);
+  const group = useStore((s) => s.device.routinesGroup);
+  const setDevice = useStore((s) => s.setDevice);
+  const cats = routineCategories(list);
+  const withNone = list.some((r) => !r.category);
+  const toggle = (cat, show) => setDevice({ routinesFilter: { ...filter, hidden: show ? filter.hidden.filter((x) => x !== cat) : [...filter.hidden, cat] } });
+  return (
+    <SidePanel title={t('filter.routines')} onClose={onClose}>
+      <div className="field">
+        <span>{t('filter.group')}</span>
+        <div>
+          <Segmented
+            label={t('filter.group')}
+            value={group}
+            onChange={(v) => setDevice({ routinesGroup: v })}
+            options={[
+              ['period', t('filter.groupPeriod')],
+              ['category', t('filter.groupCategory')],
+            ]}
+          />
+        </div>
+      </div>
+      <label className="check">
+        <input type="checkbox" checked={filter.paused} onChange={(e) => setDevice({ routinesFilter: { ...filter, paused: e.target.checked } })} />
+        {t('routines.showPaused')}
+      </label>
+      {cats.length > 0 && (
+        <fieldset className="stack" style={{ border: 0, padding: 0, margin: 0, gap: 0 }}>
+          <legend className="section-title">{t('routines.categories')}</legend>
+          {cats.map((c) => (
+            <label key={c} className="check">
+              <input type="checkbox" checked={!filter.hidden.includes(c)} onChange={(e) => toggle(c, e.target.checked)} />
+              {c}
+            </label>
+          ))}
+          {withNone && (
+            <label className="check">
+              <input type="checkbox" checked={!filter.hidden.includes('')} onChange={(e) => toggle('', e.target.checked)} />
+              {t('routines.noCategory')}
+            </label>
+          )}
+        </fieldset>
+      )}
+      <PanelActions>
+        <button type="button" className="btn primary" onClick={onClose}>
+          {t('common.done')}
+        </button>
+        <button type="button" className="btn" disabled={!routinesFilterOn(filter)} onClick={() => setDevice({ routinesFilter: normalizeRoutinesFilter(null) })}>
+          {t('filter.reset')}
+        </button>
+      </PanelActions>
+    </SidePanel>
+  );
+}
+
+/** Categorie in a routine's form: one of the categories in use, none, or a new one typed in. */
+function CategoryField({ value, onChange }) {
+  const t = useT();
+  const list = useStore((s) => s.routines.list);
+  const cats = routineCategories(list);
+  const [typing, setTyping] = useState(false);
+  const NEW = '\u0000new';
+  const known = !value || cats.includes(value);
+  if (typing || !known)
+    return (
+      <Field label={t('routines.category')}>
+        <input className="input" value={value} autoFocus={typing} placeholder={t('routines.newCategory')} onChange={(e) => onChange(e.target.value)} onBlur={() => setTyping(false)} maxLength={100} />
+      </Field>
+    );
+  return (
+    <Field label={t('routines.category')}>
+      <Select
+        value={value || ''}
+        onChange={(v) => (v === NEW ? (onChange(''), setTyping(true)) : onChange(v))}
+        options={[['', t('routines.noCategory')], ...cats.map((c) => [c, c]), [NEW, t('routines.newCategory')]]}
+      />
+    </Field>
+  );
+}
+
 /** The fields of a routine. [value]/[onChange] hold the whole routine; the name can come from outside ("+"). */
 function RoutineFields({ value: r, onChange, name, onName }) {
   const used = useUsedIcons();
@@ -288,6 +414,7 @@ function RoutineFields({ value: r, onChange, name, onName }) {
   return (
     <>
       <TitleInput value={name} onChange={onName} label={t('routines.name')} placeholder={t('routines.name')} required autoFocus />
+      <CategoryField value={r.category || ''} onChange={(category) => set({ category })} />
       <FormCard title={t('routines.repeatTitle')}>
         <Field label={t('routines.repeatLabel')}>
           <Select value={r.repeat} onChange={(v) => set({ repeat: v, days: v === 'days' && !r.days.length ? [1, 2, 3, 4, 5] : r.days })} options={REPEATS.map((k) => [k, t(`routines.repeat.${k}`)])} />

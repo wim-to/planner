@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  PROPS, LOG_PROPS, parseTimes, normalizeRoutine, routineFromPage, routineProps, logFromPage, logProps, missingProps,
+  PROPS, LOG_PROPS, categorySections, filterRoutines, normalizeRoutinesFilter, routineCategories, routinesFilterOn, parseTimes, normalizeRoutine, routineFromPage, routineProps, logFromPage, logProps, missingProps,
   routinesDbProps, logDbProps, isDue, momentsOn, periodRange, momentStates, countProgress, dayEntry, dayState, streak,
   rate, grid, overview, nextMoment, zoneOffset, calendarMoments, routineReminders, countBehind, countLeft, COUNT_REMIND_AT, plannedAhead,
 } from './routines.js';
@@ -232,4 +232,46 @@ test("a routine's Planning card lists its planned moments from today, soonest fi
   assert.equal(list[0].routine, pills);
   assert.equal(list[0].log.id, 'p14nullr1');
   assert.equal(plannedAhead(pills, logs, at('14T10:00'), 1).length, 1);
+});
+
+test('a category round-trips through Notion only when the database has the column', () => {
+  const r = normalizeRoutine({ id: 'r1', name: 'Pil', category: '  Medicatie ' });
+  assert.equal(r.category, 'Medicatie');
+  assert.equal('Categorie' in routineProps(r), false);
+  const props = routineProps(r, { category: true });
+  assert.deepEqual(props.Categorie, { select: { name: 'Medicatie' } });
+  assert.deepEqual(routineProps({ ...r, category: '' }, { category: true }).Categorie, { select: null });
+  assert.equal(routineFromPage({ id: 'r1', properties: props }).category, 'Medicatie');
+  assert.equal(routineFromPage({ id: 'r1', properties: {} }).category, '');
+});
+
+test('the Routines filter hides categories and paused routines; categories sort by name', () => {
+  const list = [
+    normalizeRoutine({ id: 'a', name: 'A', category: 'Planten' }),
+    normalizeRoutine({ id: 'b', name: 'B', category: 'Medicatie' }),
+    normalizeRoutine({ id: 'c', name: 'C' }),
+    normalizeRoutine({ id: 'd', name: 'D', category: 'Medicatie', paused: true }),
+  ];
+  assert.deepEqual(routineCategories(list), ['Medicatie', 'Planten']);
+  const ids = (f) => filterRoutines(list, normalizeRoutinesFilter(f)).map((r) => r.id);
+  assert.deepEqual(ids(null), ['a', 'b', 'c', 'd']);
+  assert.deepEqual(ids({ hidden: ['Medicatie'] }), ['a', 'c']);
+  assert.deepEqual(ids({ hidden: [''] }), ['a', 'b', 'd']);
+  assert.deepEqual(ids({ paused: false }), ['a', 'b', 'c']);
+  assert.equal(routinesFilterOn(normalizeRoutinesFilter(null)), false);
+  assert.equal(routinesFilterOn(normalizeRoutinesFilter({ paused: false })), true);
+  assert.equal(routinesFilterOn(normalizeRoutinesFilter({ hidden: ['x'] })), true);
+});
+
+test('grouped by category: categories by name, then without one, then paused', () => {
+  const now = new Date(2026, 11, 14, 7, 0);
+  const list = [
+    normalizeRoutine({ id: 'a', name: 'Water', category: 'Planten', repeat: 'count', count: 2, period: 'week' }),
+    normalizeRoutine({ id: 'b', name: 'Pil', category: 'Medicatie', times: ['08:00'] }),
+    normalizeRoutine({ id: 'c', name: 'Backup', times: ['20:00'] }),
+    normalizeRoutine({ id: 'd', name: 'Oud', paused: true }),
+  ];
+  const secs = categorySections(overview(list, [], now));
+  assert.deepEqual(secs.map((s) => s.category), ['Medicatie', 'Planten', '', null]);
+  assert.deepEqual(secs.map((s) => s.items.map((x) => x.kind)), [['today'], ['count'], ['today'], ['paused']]);
 });

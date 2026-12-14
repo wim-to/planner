@@ -35,9 +35,19 @@ export function routinesSlice(set, get, { N, toast, t, errText }) {
       const fallback = appVocab();
       const dbV = detectVocab('routines', db, fallback);
       vocab = { key, db: dbV, log: detectVocab('log', log, dbV) };
+      catColumn = db.includes(dbV.props.category);
     }
     return vocab;
   };
+  // Whether the routines database has the optional column Categorie (added with the first category).
+  let catColumn = false;
+  const ensureCatColumn = async (n, c) => {
+    const v = await names(n, c);
+    if (catColumn) return;
+    await n.addProps(c.db, { [v.db.props.category]: { select: { options: [] } } });
+    catColumn = true;
+  };
+  const columns = () => ({ hc: hcColumn.db, category: catColumn });
   const ensureHcColumn = async (n, c) => {
     if (hcColumn.db) return;
     const v = await names(n, c);
@@ -110,19 +120,21 @@ export function routinesSlice(set, get, { N, toast, t, errText }) {
       const r = normalizeRoutine(input);
       const n = N(c.acct);
       try {
+        const v = (await names(n, c)).db;
         if (r.hc) await ensureHcColumn(n, c);
+        if (r.category) await ensureCatColumn(n, c);
         if (r.id) {
           const before = get().routines.list.find((x) => x.id === r.id);
           setList((list) => list.map((x) => (x.id === r.id ? r : x)));
           try {
-            await n.update(r.id, routineProps(r, hcColumn.db, (await names(n, c)).db));
+            await n.update(r.id, routineProps(r, columns(), v));
           } catch (e) {
             if (before) setList((list) => list.map((x) => (x.id === r.id ? before : x)));
             throw e;
           }
           return r;
         }
-        const page = await n.create(c.db, routineProps(r, hcColumn.db, (await names(n, c)).db));
+        const page = await n.create(c.db, routineProps(r, columns(), v));
         const saved = { ...r, id: page.id, url: page.url || '' };
         setList((list) => [...list, saved]);
         return saved;

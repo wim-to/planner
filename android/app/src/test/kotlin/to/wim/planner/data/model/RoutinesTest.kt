@@ -316,4 +316,48 @@ class RoutinesTest {
         assertEquals(pills to null, Routines.fromTarget("r1/2026-12-15/09:30", listOf(pills), emptyList(), at(14, 10)))
         assertNull(Routines.fromTarget("gone", listOf(pills), emptyList(), at(14, 10)))
     }
+
+    @Test fun `a category goes to Notion only when the database has the column, and back`() {
+        val r = Routines.normalize(Routine(id = "r1", name = "Pil", category = "  Medicatie "))
+        assertEquals("Medicatie", r.category)
+        assertFalse(Routines.props(r).containsKey("Categorie"))
+        val props = Routines.props(r, catColumn = true)
+        assertEquals("Medicatie", props.o("Categorie")!!.o("select")!!.s("name"))
+        assertEquals(kotlinx.serialization.json.JsonNull, Routines.props(r.copy(category = ""), catColumn = true).o("Categorie")!!["select"])
+        assertEquals("Medicatie", Routines.fromPage(jsonOf("id" to "r1", "properties" to asRead(props))).category)
+        assertEquals("", Routines.fromPage(jsonOf("id" to "r1", "properties" to JsonObject(emptyMap()))).category)
+    }
+
+    @Test fun `the Routines filter hides categories and paused routines, categories sort by name`() {
+        val list = listOf(
+            Routines.normalize(Routine(id = "a", name = "A", category = "Planten")),
+            Routines.normalize(Routine(id = "b", name = "B", category = "Medicatie")),
+            Routines.normalize(Routine(id = "c", name = "C")),
+            Routines.normalize(Routine(id = "d", name = "D", category = "Medicatie", paused = true)),
+        )
+        assertEquals(listOf("Medicatie", "Planten"), Routines.categories(list))
+        fun ids(f: RoutinesFilter) = Routines.filter(list, f).map { it.id }
+        assertEquals(listOf("a", "b", "c", "d"), ids(RoutinesFilter()))
+        assertEquals(listOf("a", "c"), ids(RoutinesFilter(hidden = setOf("Medicatie"))))
+        assertEquals(listOf("a", "b", "d"), ids(RoutinesFilter(hidden = setOf(""))))
+        assertEquals(listOf("a", "b", "c"), ids(RoutinesFilter(paused = false)))
+        assertFalse(RoutinesFilter().on)
+        assertNull(RoutinesFilter().encode())
+        val f = RoutinesFilter(setOf("Medicatie", ""), paused = false)
+        assertTrue(f.on)
+        assertEquals(f, RoutinesFilter.decode(f.encode()))
+        assertEquals(RoutinesFilter(), RoutinesFilter.decode(null))
+    }
+
+    @Test fun `grouped by category - categories by name, then without one, then paused`() {
+        val list = listOf(
+            Routines.normalize(Routine(id = "a", name = "Water", category = "Planten", repeat = "count", count = 2, period = "week")),
+            Routines.normalize(Routine(id = "b", name = "Pil", category = "Medicatie", times = listOf("08:00"))),
+            Routines.normalize(Routine(id = "c", name = "Backup", times = listOf("20:00"))),
+            Routines.normalize(Routine(id = "d", name = "Oud", paused = true)),
+        )
+        val secs = Routines.categorySections(Routines.overview(list, emptyList(), at(14, 7)))
+        assertEquals(listOf("Medicatie", "Planten", "", null), secs.map { it.category })
+        assertEquals(listOf(TodayRoutine::class, CountRoutine::class, TodayRoutine::class, Routine::class), secs.map { it.items.single()::class })
+    }
 }

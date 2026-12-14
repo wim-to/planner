@@ -1034,4 +1034,14 @@
     <string name="hc_type_scuba_diving">Tauchen</string>
     <string name="hc_type_paragliding">Gleitschirmfliegen</string>
     <string name="hc_type_other_workout">Anderes Training</string>
+    <string name="routine_category">Kategorie</string>
+    <string name="routine_no_category">Keine Kategorie</string>
+    <string name="routine_new_category">Neue Kategorie</string>
+    <string name="routine_categories">Kategorien</string>
+    <string name="routine_show_paused">Pausierte Routinen anzeigen</string>
+    <string name="routine_filtered">Keine Routinen mit diesen Filtern.</string>
+    <string name="filter_routines">Routinen filtern</string>
+    <string name="filter_group_period">Nach Zeitraum</string>
+    <string name="filter_group_category">Nach Kategorie</string>
+    <string name="routine_no_categories">Noch keine Kategorien</string>
 </resources>

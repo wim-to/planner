@@ -21,6 +21,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Label
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Event
@@ -150,6 +154,7 @@ fun RoutineDialog(
                 Modifier.fillMaxWidth().padding(horizontal = 32.dp),
                 style = MaterialTheme.typography.headlineSmall,
             )
+            CategoryRow(vm, r.category) { r = r.copy(category = it) }
             if (stored != null && !stored.paused) {
                 RoutinePlanCard(vm, stored, moment, plan, { plan = it }, planFirst, onDismiss)
             }
@@ -497,5 +502,46 @@ private fun LogSource(l: to.wim.planner.data.model.RoutineLog) {
         } else {
             Text(stringResource(R.string.hc_self), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+    }
+}
+
+/** Marks "Nieuwe categorie" among the category choices. */
+private const val NEW_CATEGORY = "\u0000new"
+
+/**
+ * Categorie (optional), as the PC's CategoryField: none, one of the categories in use, or a new
+ * one typed in a small dialog.
+ */
+@Composable
+private fun CategoryRow(vm: PlannerViewModel, value: String, onChange: (String) -> Unit) {
+    val state by vm.routines.collectAsState()
+    val cats = remember(state.list, value) { (Routines.categories(state.list) + listOf(value)).filter { it.isNotEmpty() }.distinct().sortedWith(String.CASE_INSENSITIVE_ORDER) }
+    var typing by remember { mutableStateOf(false) }
+    val none = stringResource(R.string.routine_no_category)
+    val newLabel = stringResource(R.string.routine_new_category)
+    TileGroup {
+        ChoiceRow(
+            title = stringResource(R.string.routine_category),
+            value = value.ifEmpty { none },
+            options = listOf("") + cats + NEW_CATEGORY,
+            optionLabel = { when (it) { "" -> none; NEW_CATEGORY -> newLabel; else -> it } },
+            onChoose = { if (it == NEW_CATEGORY) typing = true else onChange(it) },
+            icon = Icons.AutoMirrored.Outlined.Label,
+            selected = value,
+        )
+    }
+    if (typing) {
+        var text by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { typing = false },
+            title = { Text(newLabel) },
+            text = {
+                OutlinedTextField(text, { text = it.replace(",", " ") }, label = { Text(stringResource(R.string.routine_category)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            },
+            confirmButton = {
+                TextButton(onClick = { onChange(text.trim().take(100)); typing = false }, enabled = text.isNotBlank()) { Text(stringResource(R.string.action_save)) }
+            },
+            dismissButton = { TextButton(onClick = { typing = false }) { Text(stringResource(R.string.action_cancel)) } },
+        )
     }
 }

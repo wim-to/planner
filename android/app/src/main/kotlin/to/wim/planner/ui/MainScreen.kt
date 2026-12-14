@@ -588,7 +588,11 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                         }
                     },
                     actions = {
-                        if (main != MainTab.ROUTINES) FilterButton(main == MainTab.TIME, view, settings) { panelFilter = if (main == MainTab.TIME) 1 else 0 }
+                        if (main == MainTab.ROUTINES) {
+                            if (vm.routinesReady()) to.wim.planner.ui.routines.RoutinesFilterButton(view.routinesFilter) { panelFilter = 3 }
+                        } else {
+                            FilterButton(main == MainTab.TIME, view, settings) { panelFilter = if (main == MainTab.TIME) 1 else 0 }
+                        }
                         if (offline || waiting > 0) OfflineIndicator(offline, waiting, state.data.onlineAt ?: state.data.updatedAt, vm::pullToRefresh)
                         IconButton(onClick = { search = true }) { Icon(Icons.Rounded.Search, stringResource(R.string.search)) }
                         SettingsButton { showSettings = true }
@@ -723,6 +727,13 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 if (withRoutines && sideTab == 1) {
                     Column(mod) {
                         tabs()
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 20.dp, end = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(stringResource(R.string.main_routines), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).semantics { heading() })
+                            to.wim.planner.ui.routines.RoutinesFilterButton(view.routinesFilter) { panelFilter = 3 }
+                        }
                         RoutinePlanList(
                             routinesNow.list, routinesNow.loaded, routinesNow.error?.let { it.detail ?: it.label }, drag,
                             onOpen = { r -> routineMoment = null; routinePlan = false; routineOpen = r.id },
@@ -730,6 +741,8 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                             onNew = { routineMoment = null; routinePlan = false; routineOpen = "" },
                             onRetry = vm::loadRoutines,
                             modifier = Modifier.weight(1f),
+                            filter = view.routinesFilter,
+                            onClearFilter = { vm.setRoutinesFilter(to.wim.planner.data.model.RoutinesFilter()) },
                         )
                     }
                 } else {
@@ -1008,7 +1021,9 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 },
             )
         }
-        if (tab == 2) {
+        if (tab == 3) {
+            to.wim.planner.ui.routines.RoutinesFilterSheet(vm, onDismiss = { panelFilter = null })
+        } else if (tab == 2) {
             CalendarFilterSheet(state.data.calendars, settings, view.calHidden, vm, onDismiss = { panelFilter = null })
         } else if (tab == 1) {
             // Tijd lists the projects that record time (a Notion time database or Toggl Track).

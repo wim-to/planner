@@ -22,6 +22,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.EditCalendar
 import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.FilterList
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material.icons.outlined.PauseCircle
 import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material.icons.rounded.Add
@@ -56,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import to.wim.planner.R
 import to.wim.planner.data.model.CalMoment
 import to.wim.planner.data.model.Routine
+import to.wim.planner.data.model.Routines
 import to.wim.planner.ui.drag.DragController
 import to.wim.planner.ui.drag.DragItem
 import to.wim.planner.ui.drag.DropHit
@@ -163,6 +166,8 @@ fun RoutinePlanList(
     onNew: () -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
+    filter: to.wim.planner.data.model.RoutinesFilter = to.wim.planner.data.model.RoutinesFilter(),
+    onClearFilter: () -> Unit = {},
 ) {
     val coords = remember { arrayOfNulls<LayoutCoordinates>(1) }
     DisposableEffect(drag) {
@@ -173,7 +178,9 @@ fun RoutinePlanList(
         }
         onDispose { drag.unregister("routines") }
     }
-    val active = routines.filter { !it.paused }.sortedBy { it.name.lowercase() }
+    // The Routines filter applies here too, as Taken's filter does to the tasks beside the calendar.
+    val active = Routines.filter(routines, filter).filter { !it.paused }.sortedBy { it.name.lowercase() }
+    val filteredOut = active.isEmpty() && routines.any { !it.paused } && filter.on
     val dropping = (drag.item as? DragItem.RoutineItem)?.moment?.log?.state == "planned"
     Box(
         modifier.onGloballyPositioned { coords[0] = it }
@@ -183,6 +190,11 @@ fun RoutinePlanList(
             active.isNotEmpty() -> LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(vertical = 4.dp)) {
                 itemsIndexed(active, key = { _, r -> r.id.orEmpty() }) { i, r ->
                     RoutineRow(r, drag, tileShape(i, active.size), onOpen, onPlan)
+                }
+            }
+            filteredOut -> Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                EmptyState(Icons.Outlined.FilterList, stringResource(R.string.routine_filtered)) {
+                    OutlinedButton(onClick = onClearFilter) { Text(stringResource(R.string.filter_clear)) }
                 }
             }
             error != null -> Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
@@ -224,7 +236,7 @@ private fun RoutineRow(r: Routine, drag: DragController, shape: Shape, onOpen: (
         Spacer(Modifier.width(6.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(r.name, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(repeatText(r), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(if (r.category.isEmpty()) repeatText(r) else repeatText(r) + " · " + r.category, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         IconButton(onClick = { onPlan(r) }) { Icon(Icons.Outlined.EditCalendar, stringResource(R.string.plan_for, r.name)) }
     }

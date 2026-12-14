@@ -724,6 +724,17 @@ running entries as stopped (Toggl stops them itself).
   and every log page. "+" offers Routine as a fifth kind (only from "+" itself, not from a time
   picked in the calendar); on the Routines tab "+" opens on it. Rules: Windows/web
   `lib/routines.js`, Android `Routines.kt`, with the same cases tested in both.
+  **Categories and filter** (Wim, 2026-12-14: "categories, and filters like tasks"): a routine
+  has an optional **Categorie** (pick one in use, none, or type a new one; a Notion select column
+  `Categorie` in the app's language, added to the database the first time a category is set). The
+  Routines tab has a filter button like Taken's (a dot while it leaves something out), kept on
+  this device: **Groeperen** Per periode (the sections above) or Per categorie (one section per
+  category by name, then Geen categorie, then Gepauzeerd), **Gepauzeerde routines tonen**, and a
+  checkbox per category with **Geen categorie** last; Wissen puts the filters back, the grouping
+  stays. As Taken's filter does for the tasks, it also filters the Routines side list beside the
+  calendar (with its own filter button); nothing left: "Geen routines met deze filters." with
+  Filters wissen. The Routines widget has its own categories instead (as a Taken widget's own
+  projects), and the watch's Filter has a Routinecategorieën group.
   **In the calendar** only planned moments show (no counter or row of everything due): a log page
   in state Ingepland, a moment at a time of its own, and every moment of an "Altijd inplannen"
   routine. They are neutral (no project or calendar colour): with a time a one-row pill with the
@@ -1532,8 +1543,8 @@ running entries as stopped (Toggl stops them itself).
      the routine's icon; the ones with something left first, with the count in the title. Each
      row has one 48dp button: Gedaan (the next moment of today) or +1; a finished one shows a
      check. A row or the title opens the Routines tab, "+" a new routine. Not set up: "Verbind
-     met Notion" text that opens the app. No choice of calendars or projects. Rules:
-     `Routines.widgetRows`.
+     met Notion" text that opens the app. Its own categories, chosen when it is placed or with a
+     long press (paused routines never show). Rules: `Routines.widgetRows`, `WidgetScope.routines`.
   Planned routine moments (the ones the calendar shows) are also in Planning, Agenda en taken
   and Dag: a one-line row with the routine's icon and time like a task, neutral (no colour), and
   a whole-day one with the all-day items; a tap opens the routine with that moment, as a task row
@@ -1598,7 +1609,8 @@ running entries as stopped (Toggl stops them itself).
   **Filter** on the watch (Wim, 2026-12-14: "We need filters on watch, like we already have for
   widgets on phone"; set on the watch only): a Filter button at the foot of Kalender and Taken, with
   "6 van 8 zichtbaar", opens one list of switches: Agenda's (the calendars a widget can show, in the
-  phone's order) and Projecten. What is off leaves the whole watch: its appointments and slots, its
+  phone's order), Projecten and, with two or more in use, Routinecategorieën (Geen categorie last;
+  what is off leaves the Routines page). What is off leaves the whole watch: its appointments and slots, its
   tasks and logged time, also on the tiles and complications; the running timer always stays and
   reminders don't change. The choice is kept on the watch and handed to the phone over the Data
   Layer, also later when they meet again; the phone leaves those out before it builds what it sends,

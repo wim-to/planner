@@ -186,10 +186,22 @@ class RoutineStore(
     private suspend fun names(c: RoutinesConf) {
         val key = "${c.db}|${c.log}"
         if (key == vocabKey) return
-        val db = RoutineNames.detect(false, backend.props(c.acct, c.db!!).map { it.first }, appVocab())
+        val cols = backend.props(c.acct, c.db!!).map { it.first }
+        val db = RoutineNames.detect(false, cols, appVocab())
         logVocab = RoutineNames.detect(true, backend.props(c.acct, c.log!!).map { it.first }, db)
         dbVocab = db
+        catColumn = db.props.category in cols
         vocabKey = key
+    }
+
+    /** Whether the routines database has the optional column Categorie (added with the first category). */
+    private var catColumn = false
+
+    private suspend fun ensureCatColumn(c: RoutinesConf) {
+        names(c)
+        if (catColumn) return
+        backend.addProps(c.acct, c.db!!, JsonObject(mapOf(dbVocab.props.category to jsonOf("select" to mapOf("options" to emptyList<Any>())))))
+        catColumn = true
     }
 
     private suspend fun ensureHcColumn(log: Boolean) {
@@ -284,6 +296,7 @@ class RoutineStore(
         try {
             names(c)
             if (r.hc != null) ensureHcColumn(log = false)
+            if (r.category.isNotEmpty()) ensureCatColumn(c)
         } catch (e: Exception) {
             throw RoutineWriteException(e)
         }
@@ -291,7 +304,7 @@ class RoutineStore(
             val before = _state.value.list.firstOrNull { it.id == id }
             setList { list -> list.map { if (it.id == id) r else it } }
             try {
-                backend.update(c.acct, id, Routines.props(r, hcColumn, dbVocab))
+                backend.update(c.acct, id, Routines.props(r, hcColumn, dbVocab, catColumn))
             } catch (e: Exception) {
                 if (before != null) setList { list -> list.map { if (it.id == id) before else it } }
                 throw RoutineWriteException(e)
@@ -299,7 +312,7 @@ class RoutineStore(
             return r
         }
         val page = try {
-            backend.create(c.acct, c.db!!, Routines.props(r, hcColumn, dbVocab))
+            backend.create(c.acct, c.db!!, Routines.props(r, hcColumn, dbVocab, catColumn))
         } catch (e: Exception) {
             throw RoutineWriteException(e)
         }

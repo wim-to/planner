@@ -34,6 +34,8 @@ data class Routine(
     val paused: Boolean = false,
     /** What ticks it off from Health Connect; null when nothing does. */
     val hc: HcLink? = null,
+    /** The routine's category ("" for none); the Routines filter and grouping use it. */
+    val category: String = "",
 ) {
     val isCount: Boolean get() = repeat == "count"
 
@@ -81,6 +83,29 @@ data class CountRoutine(val routine: Routine, val progress: CountProgress)
 data class WidgetRoutine(val routine: Routine, val states: List<MomentState> = emptyList(), val count: CountProgress? = null, val finished: Boolean = false)
 
 /** What the Routines tab shows. */
+/**
+ * The Routines filter (docs/planner-spec.md, "Routines", "Filter"), kept on this device: the
+ * categories left out ("" = without one) and whether paused routines show. Windows: normalizeRoutinesFilter.
+ */
+data class RoutinesFilter(val hidden: Set<String> = emptySet(), val paused: Boolean = true) {
+    /** Whether it leaves anything out (the filter button's mark; Wissen is enabled). */
+    val on: Boolean get() = hidden.isNotEmpty() || !paused
+
+    /** How this device stores it. */
+    fun encode(): String? = if (!on) null else (if (paused) "1" else "0") + hidden.joinToString("") { "\n$it" }
+
+    companion object {
+        fun decode(s: String?): RoutinesFilter {
+            if (s.isNullOrEmpty()) return RoutinesFilter()
+            val parts = s.split("\n")
+            return RoutinesFilter(parts.drop(1).toSet(), parts[0] != "0")
+        }
+    }
+}
+
+/** A section of the Routines tab grouped by category: [category] null is Gepauzeerd; each item a [TodayRoutine], [CountRoutine] or paused [Routine]. */
+data class CategorySection(val category: String?, val items: List<Any>)
+
 data class RoutineOverview(
     val today: List<TodayRoutine> = emptyList(),
     val day: List<CountRoutine> = emptyList(),
@@ -168,6 +193,7 @@ object Routines {
             period = r.period.takeIf { it in PERIODS } ?: "day",
             always = r.always && repeat != "count",
             hc = HealthLinks.normalize(r.hc),
+            category = r.category.replace(',', ' ').trim().take(100),
         )
     }
 
@@ -200,12 +226,16 @@ object Routines {
                 keep = p.o(c.keep).b("checkbox") ?: false,
                 paused = p.o(c.paused).b("checkbox") ?: false,
                 hc = HealthLinks.parse(text(c.hc)),
+                category = p.o(c.category).o("select").s("name").orEmpty(),
             ),
         )
     }
 
     /** Whether a Notion page's database has the column "Health Connect" (every page lists all columns; the name is the same in every language). */
     fun hasHcColumn(page: JsonObject): Boolean = page.o("properties")?.containsKey(NL.props.hc) == true
+
+    /** Whether a routine page's database has the column Categorie. */
+    fun hasCategoryColumn(page: JsonObject, v: RoutineVocab = NL): Boolean = page.o("properties")?.containsKey(v.props.category) == true
 
     private fun rt(s: String): JsonObject = jsonOf("rich_text" to if (s.isEmpty()) emptyList<Any>() else listOf(mapOf("type" to "text", "text" to mapOf("content" to s))))
 
@@ -217,11 +247,12 @@ object Routines {
      * A routine's Notion properties (for a new page or an update). [hcColumn]: the database has the
      * column "Health Connect" (without it the link is left out, so a database without one still works).
      */
-    fun props(routine: Routine, hcColumn: Boolean = false, v: RoutineVocab = NL): JsonObject {
+    fun props(routine: Routine, hcColumn: Boolean = false, v: RoutineVocab = NL, catColumn: Boolean = false): JsonObject {
         val r = normalize(routine)
         val c = v.props
         return JsonObject(
-            (if (hcColumn) mapOf(c.hc to rt(HealthLinks.format(r.hc))) else emptyMap()) + mapOf(
+            (if (hcColumn) mapOf(c.hc to rt(HealthLinks.format(r.hc))) else emptyMap()) +
+                (if (catColumn) mapOf(c.category to select(r.category.ifEmpty { null })) else emptyMap()) + mapOf(
                 c.name to title(r.name),
                 c.icon to rt(r.icon),
                 c.times to rt(if (r.isCount) r.times.take(1).joinToString("") else r.times.joinToString(", ")),
@@ -260,6 +291,7 @@ object Routines {
                 c.keep to jsonOf("checkbox" to emptyMap<String, Any>()),
                 c.paused to jsonOf("checkbox" to emptyMap<String, Any>()),
                 c.hc to jsonOf("rich_text" to emptyMap<String, Any>()),
+                c.category to jsonOf("select" to options(emptyList())),
             ),
         )
     }
@@ -286,7 +318,7 @@ object Routines {
     fun missingProps(log: Boolean, props: List<Pair<String, String>>, fallback: RoutineVocab = NL): List<String> {
         val v = RoutineNames.detect(log, props.map { it.first }, fallback)
         val want = if (log) logDbProps("x", v) else routinesDbProps(v)
-        val optional = setOf(if (log) v.log.hc else v.props.hc)
+        val optional = if (log) setOf(v.log.hc) else setOf(v.props.hc, v.props.category)
         val have = props.toMap()
         return want.entries.filter { it.key !in optional }.filter { (name, conf) ->
             val type = (conf as JsonObject).keys.first()
@@ -524,6 +556,25 @@ object Routines {
             month = counts.getValue("month").sortedWith(byName),
             paused = paused.sortedBy { it.name },
         )
+    }
+
+    /** The categories of [routines], sorted by name (routines without one left out). */
+    fun categories(routines: List<Routine>): List<String> = routines.map { it.category }.filter { it.isNotEmpty() }.distinct().sortedWith(String.CASE_INSENSITIVE_ORDER.then(naturalOrder()))
+
+    /** [routines] that the filter [f] shows. */
+    fun filter(routines: List<Routine>, f: RoutinesFilter): List<Routine> = routines.filter { it.category !in f.hidden && (f.paused || !it.paused) }
+
+    /**
+     * The Routines tab grouped by category ([ov] from [overview]): one section per category by name,
+     * then routines without one, then Gepauzeerd (category null).
+     */
+    fun categorySections(ov: RoutineOverview): List<CategorySection> {
+        val by = linkedMapOf<String, MutableList<Any>>()
+        for (x in ov.today) by.getOrPut(x.routine.category) { mutableListOf() } += x
+        for (x in ov.day + ov.week + ov.month) by.getOrPut(x.routine.category) { mutableListOf() } += x
+        val cats = by.keys.sortedWith(compareBy<String> { it.isEmpty() }.then(String.CASE_INSENSITIVE_ORDER).then(naturalOrder()))
+        val out = cats.map { CategorySection(it, by.getValue(it)) }
+        return if (ov.paused.isEmpty()) out else out + CategorySection(null, ov.paused)
     }
 
     /**

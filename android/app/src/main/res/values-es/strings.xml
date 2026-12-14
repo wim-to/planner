@@ -1055,4 +1055,14 @@
     <string name="hc_type_scuba_diving">Buceo</string>
     <string name="hc_type_paragliding">Parapente</string>
     <string name="hc_type_other_workout">Otro entrenamiento</string>
+    <string name="routine_category">Categoría</string>
+    <string name="routine_no_category">Sin categoría</string>
+    <string name="routine_new_category">Nueva categoría</string>
+    <string name="routine_categories">Categorías</string>
+    <string name="routine_show_paused">Mostrar rutinas en pausa</string>
+    <string name="routine_filtered">No hay rutinas con estos filtros.</string>
+    <string name="filter_routines">Filtrar rutinas</string>
+    <string name="filter_group_period">Por periodo</string>
+    <string name="filter_group_category">Por categoría</string>
+    <string name="routine_no_categories">Aún no hay categorías</string>
 </resources>

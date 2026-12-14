@@ -33,6 +33,7 @@ object WatchSync {
     suspend fun push(app: PlannerApp, force: Boolean = false) {
         val repo = app.repository
         val device = app.device.values.first()
+        val scope = WidgetScope.of(filter(app))
         val snapshot = WatchData.build(
             st = repo.withAhead(repo.state.value),
             settings = repo.settings.value,
@@ -42,9 +43,9 @@ object WatchSync {
             signedIn = app.accounts.isConnected(Service.GOOGLE),
             canComplete = repo::canComplete,
             lang = AppLanguage.locale(repo.settings.value.lang, Locale.getDefault()).toLanguageTag(),
-            scope = WidgetScope.of(filter(app)),
-            routines = routines(app),
-        )
+            scope = scope,
+            routines = routines(app, scope),
+        ).copy(filterCategories = categories(app))
         if (!force && WatchData.same(last, snapshot)) return
         val request = PutDataRequest.create(WatchCodec.SNAPSHOT_PATH).setData(WatchCodec.encode(snapshot)).setUrgent()
         // A phone without Google Play services, or no watch at all: the watch app simply has nothing new.
@@ -52,13 +53,26 @@ object WatchSync {
     }
 
     /** The Routines page, in the app's language; null when Routines is not set up (or not loaded yet). */
-    private fun routines(app: PlannerApp): List<to.wim.planner.watch.WatchRoutine>? {
+    private fun routines(app: PlannerApp, scope: WidgetScope): List<to.wim.planner.watch.WatchRoutine>? {
         val store = app.routines
         val st = store.state.value
         if (!store.ready() || !st.loaded) return null
         val words = app.inAppLanguage()
-        val rows = to.wim.planner.data.model.Routines.widgetRows(to.wim.planner.data.model.Routines.overview(st.list, st.logs, store.now(), app.repository.settings.value.weekStart))
+        // The watch's Filter leaves out its hidden categories (as a Routines widget's own choice).
+        val rows = to.wim.planner.data.model.Routines.widgetRows(to.wim.planner.data.model.Routines.overview(scope.routines(st.list), st.logs, store.now(), app.repository.settings.value.weekStart))
         return WatchData.routines(rows, words.getString(R.string.routine_today)) { done, target -> words.getString(R.string.routine_progress, done, target) }
+    }
+
+    /** The routine categories the watch's Filter offers, "Geen categorie" last; none with fewer than two. */
+    private fun categories(app: PlannerApp): List<to.wim.planner.watch.WatchOption> {
+        val store = app.routines
+        val st = store.state.value
+        if (!store.ready() || !st.loaded) return emptyList()
+        val list = st.list.filter { !it.paused }
+        val cats = to.wim.planner.data.model.Routines.categories(list) + if (list.any { it.category.isEmpty() }) listOf("") else emptyList()
+        if (cats.size < 2) return emptyList()
+        val none = app.inAppLanguage().getString(R.string.routine_no_category)
+        return cats.map { to.wim.planner.watch.WatchOption(it, it.ifEmpty { none }) }
     }
 
     @Volatile private var watchFilter: WatchFilter? = null

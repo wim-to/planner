@@ -16,6 +16,7 @@ import {
 import { useStore } from '../store/useStore.js';
 import { startDrag, useDropTarget } from '../dnd.js';
 import { isKeyboardClick } from '../lib/uiHelpers.js';
+import { filterRoutines, normalizeRoutinesFilter, routinesFilterOn } from '../lib/routines.js';
 import { RoutineIcon, useRepeatText } from './Routines.jsx';
 import { IconButton, useBusy, useT } from './ui.jsx';
 
@@ -128,11 +129,23 @@ export function RoutinePlanList() {
   const error = useStore((s) => s.routines.error);
   const [busy, run] = useBusy();
   const repeatText = useRepeatText();
-  const active = useMemo(() => list.filter((r) => !r.paused).sort((a, b) => a.name.localeCompare(b.name)), [list]);
+  const filter = useStore((s) => s.device.routinesFilter);
+  // The Routines filter applies here too, as Taken's filter does to the tasks beside the calendar.
+  const active = useMemo(() => filterRoutines(list, filter).filter((r) => !r.paused).sort((a, b) => a.name.localeCompare(b.name)), [list, filter]);
+  const filteredOut = !active.length && list.some((r) => !r.paused) && routinesFilterOn(filter);
   const drop = useDropTarget({
     accepts: (p) => p.type === 'routine' && !!p.moment && p.moment.log && p.moment.log.state === 'planned',
     onDrop: (_pt, p) => useStore.getState().unplanRoutine(p.moment),
   });
+  if (filteredOut)
+    return (
+      <div className="empty">
+        <p>{t('routines.filtered')}</p>
+        <button type="button" className="btn" onClick={() => useStore.getState().setDevice({ routinesFilter: normalizeRoutinesFilter(null) })}>
+          {t('filter.clear')}
+        </button>
+      </div>
+    );
   if (!active.length) {
     if (error)
       return (
@@ -170,7 +183,7 @@ export function RoutinePlanList() {
   return (
     <ul className="routine-plan-list" ref={drop} aria-label={t('main.routines')}>
       {active.map((r) => (
-        <RoutinePlanRow key={r.id} routine={r} sub={repeatText(r)} />
+        <RoutinePlanRow key={r.id} routine={r} sub={r.category ? `${repeatText(r)} · ${r.category}` : repeatText(r)} />
       ))}
     </ul>
   );

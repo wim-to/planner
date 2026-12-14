@@ -1034,4 +1034,14 @@
     <string name="hc_type_scuba_diving">Duiken</string>
     <string name="hc_type_paragliding">Paragliden</string>
     <string name="hc_type_other_workout">Andere training</string>
+    <string name="routine_category">Categorie</string>
+    <string name="routine_no_category">Geen categorie</string>
+    <string name="routine_new_category">Nieuwe categorie</string>
+    <string name="routine_categories">Categorieën</string>
+    <string name="routine_show_paused">Gepauzeerde routines tonen</string>
+    <string name="routine_filtered">Geen routines met deze filters.</string>
+    <string name="filter_routines">Routines filteren</string>
+    <string name="filter_group_period">Per periode</string>
+    <string name="filter_group_category">Per categorie</string>
+    <string name="routine_no_categories">Nog geen categorieën</string>
 </resources>

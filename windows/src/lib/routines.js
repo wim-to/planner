@@ -14,7 +14,7 @@ const NL = VOCABS.nl;
 export const PROPS = NL.props;
 export const LOG_PROPS = NL.log;
 /** The columns a database may lack: added when first needed, never asked for when picking one. */
-const OPTIONAL = ['hc'];
+const OPTIONAL = ['hc', 'category'];
 
 export const REPEATS = ['daily', 'days', 'every', 'count'];
 export const PERIODS = ['day', 'week', 'month'];
@@ -75,6 +75,7 @@ export function normalizeRoutine(r = {}) {
     keep: !!r.keep,
     paused: !!r.paused,
     hc: normalizeLink(r.hc),
+    category: String(r.category || '').replace(/,/g, ' ').trim().slice(0, 100),
   };
 }
 
@@ -104,23 +105,30 @@ export function routineFromPage(page, v = vocabOfPage('routines', page)) {
     keep: !!p[P.keep]?.checkbox,
     paused: !!p[P.paused]?.checkbox,
     hc: parseLink(text(P.hc)),
+    category: p[P.category]?.select?.name || '',
   });
 }
 
 /** Whether a Notion page's database has the column "Health Connect" (every page lists all columns). */
 export const hasHcColumn = (page, v = NL) => !!page?.properties && v.props.hc in page.properties;
 
+/** Whether a routine page's database has the column Categorie. */
+export const hasCategoryColumn = (page, v = NL) => !!page?.properties && v.props.category in page.properties;
+
 const rt = (s) => ({ rich_text: s ? [{ type: 'text', text: { content: s } }] : [] });
 
 /**
- * A routine's Notion properties (for a new page or an update). [hcColumn]: the database has the
- * column "Health Connect" (without it the link is left out, so a database without one still works).
+ * A routine's Notion properties (for a new page or an update). [columns]: which optional columns the
+ * database has, {hc, category} (true: only "Health Connect"); one it lacks is left out, so a
+ * database without them still works.
  */
-export function routineProps(routine, hcColumn = false, v = NL) {
+export function routineProps(routine, columns = false, v = NL) {
   const r = normalizeRoutine(routine);
   const P = v.props;
+  const has = typeof columns === 'object' && columns ? columns : { hc: !!columns };
   return {
-    ...(hcColumn ? { [P.hc]: rt(formatLink(r.hc)) } : {}),
+    ...(has.hc ? { [P.hc]: rt(formatLink(r.hc)) } : {}),
+    ...(has.category ? { [P.category]: { select: r.category ? { name: r.category } : null } } : {}),
     [P.name]: { title: [{ type: 'text', text: { content: r.name } }] },
     [P.icon]: rt(r.icon),
     [P.times]: rt(r.repeat === 'count' ? r.times.slice(0, 1).join('') : r.times.join(', ')),
@@ -157,6 +165,7 @@ export function routinesDbProps(v = NL) {
     [P.keep]: { checkbox: {} },
     [P.paused]: { checkbox: {} },
     [P.hc]: { rich_text: {} },
+    [P.category]: { select: { options: [] } },
   };
 }
 
@@ -427,6 +436,48 @@ export function overview(routines, logs, now = new Date(), weekStart = 1) {
   today.sort((a, b) => (a.first || '99').localeCompare(b.first || '99') || a.routine.name.localeCompare(b.routine.name));
   const byName = (a, b) => a.routine.name.localeCompare(b.routine.name);
   return { today, day: counts.day.sort(byName), week: counts.week.sort(byName), month: counts.month.sort(byName), paused: paused.sort((a, b) => a.name.localeCompare(b.name)) };
+}
+
+/** The categories of [routines], sorted by name (routines without one are left out). */
+export function routineCategories(routines) {
+  return [...new Set(routines.map((r) => r.category).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+}
+
+/**
+ * The Routines filter (docs/planner-spec.md, "Routines", "Filter"), kept on the device:
+ * {hidden: the categories left out ("" = without one), paused: false hides paused routines}.
+ */
+export function normalizeRoutinesFilter(f) {
+  const hidden = Array.isArray(f?.hidden) ? [...new Set(f.hidden.filter((x) => typeof x === 'string'))] : [];
+  return { hidden, paused: f?.paused !== false };
+}
+
+/** Whether the filter leaves anything out (the filter button's mark; Wissen is enabled). */
+export const routinesFilterOn = (f) => !!f && ((f.hidden || []).length > 0 || f.paused === false);
+
+/** [routines] that the filter [f] shows. */
+export function filterRoutines(routines, f) {
+  const hidden = new Set(f?.hidden || []);
+  return routines.filter((r) => !hidden.has(r.category || '') && (f?.paused !== false || !r.paused));
+}
+
+/**
+ * The Routines tab grouped by category ([ov] from overview): one section per category by name, then
+ * routines without one, then Gepauzeerd. Each {category (null for Gepauzeerd), items: [{kind: today,
+ * count or paused, item}]}; within a section today's routines by time, then counted ones by name.
+ */
+export function categorySections(ov) {
+  const by = new Map();
+  const put = (cat, entry) => {
+    if (!by.has(cat)) by.set(cat, []);
+    by.get(cat).push(entry);
+  };
+  for (const x of ov.today) put(x.routine.category || '', { kind: 'today', item: x });
+  for (const x of [...ov.day, ...ov.week, ...ov.month]) put(x.routine.category || '', { kind: 'count', item: x });
+  const cats = [...by.keys()].sort((a, b) => (a === '' ? 1 : b === '' ? -1 : a.localeCompare(b)));
+  const out = cats.map((category) => ({ category, items: by.get(category) }));
+  if (ov.paused.length) out.push({ category: null, items: ov.paused.map((r) => ({ kind: 'paused', item: r })) });
+  return out;
 }
 
 /** The moment a tick-off now goes to: the first open, planned or missed moment of today, or null when all are done. */
