@@ -26,8 +26,8 @@ object WatchView {
             "event" -> if (s?.days.orEmpty().any { d -> d.items.any { it.key == id } }) "item/$id" else MainActivity.SCREEN_CALENDAR
             "task" -> if (s?.tasks.orEmpty().any { it.id == id }) "task/$id" else MainActivity.SCREEN_TASKS
             "time" -> if (s?.running?.entryId == id) MainActivity.SCREEN_TIMER else MainActivity.SCREEN_TIME
-            // Several tasks of a project or routines of a category in one reminder: the Taken page, which shows both.
-            "tab" -> MainActivity.SCREEN_TASKS
+            // Several tasks of a project or several routines in one reminder: their page.
+            "tab" -> if (id == "routines") MainActivity.SCREEN_ROUTINES else MainActivity.SCREEN_TASKS
             else -> MainActivity.SCREEN_CALENDAR
         }
     }
