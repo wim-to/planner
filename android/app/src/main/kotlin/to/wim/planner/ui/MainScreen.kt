@@ -578,7 +578,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             }
         }
     }
-    // Open tasks still waiting in Taken, for the count next to the sheet's title.
+    // Open tasks still waiting in Taken, for the count next to the calendar sheet's title (it has no summary).
     val openCount = model.data.tasks.count { !it.done && TaskGrouping.inPanel(it, view.tasksPanelFilter, today, settings.weekStart, zone) }
 
     run {
@@ -595,10 +595,8 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             val tabBar: @Composable () -> Unit = {
                 TopAppBar(
                     title = {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(stringResource(when (main) { MainTab.TIME -> R.string.time; MainTab.ROUTINES -> R.string.main_routines; else -> R.string.tasks }), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            if (main == MainTab.TASKS && openCount > 0) CountBadge(openCount)
-                        }
+                        // Only the name, the same on every tab (Wim, 2026-12-14): the summary on top gives the count.
+                        Text(stringResource(when (main) { MainTab.TIME -> R.string.time; MainTab.ROUTINES -> R.string.main_routines; else -> R.string.tasks }), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     },
                     actions = {
                         if (main == MainTab.ROUTINES) {

@@ -2689,6 +2689,8 @@ routine categories work; until then the rings are grey.
   filter, big number, detail line, bar and legend, bottom line), with no rings. Tijd's separate
   total went, and time shows in the app's duration format. The Routines list beside the calendar
   lost its own Niet ingepland / Alle buttons, as Taken's there has none; the tab's choice applies.
+  The phone's Taken title lost its count of open tasks: no tab title has one, the summary gives it
+  (the calendar sheet's Taken title keeps it, as that list has no summary).
 - **Why:** Wim found the three tops inconsistent ("quick filter = filter", "it just looks at the
   selected period", "make all the default"). The scopes and periods are device-only view choices;
   no synced-format change. "Gefactureerde registraties tonen" became the Niet gefactureerd / Alle
