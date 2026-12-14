@@ -42,6 +42,7 @@ import {
     minutesAt,
     moveItem,
     noEnd as startOnlyTask,
+    keepTimeOnDay,
     scheduleDays,
     scheduleItemHeight,
     snapTarget,
@@ -65,7 +66,7 @@ import {
     typeOn,
 } from "../lib/dayLabels.js";
 import { CompactIcon } from "./compactIcons.jsx";
-import { startDrag, useDropTarget } from "../dnd.js";
+import { isDragging, startDrag, useDropTarget } from "../dnd.js";
 import {
     canDragEvent,
     dropAllDay,
@@ -110,25 +111,36 @@ const clockOf = (min) =>
  * A drop on a whole day (the all-day row, a month day, a Planning day): a task is planned for the
  * whole day, a routine goes there without a time. An all-day event moves as many days as the
  * pointer did, keeping its length; a timed one keeps its times on that day (Wim, 2026-12-14, as
- * on the phone).
+ * on the phone). `keepTime` (Planning, which has no hours): a task or routine planned at a time
+ * keeps that time on the new day, as a timed event does; one without a time gets the whole day.
  */
-const dayDrop = (day, planAt) => ({
+const dayDrop = (day, planAt, keepTime = false) => ({
     accepts: (p) =>
         (p.type === "task" && canDay(p.task)) ||
         p.type === "routine" ||
         p.type === "event",
     onDrop: (_pt, p) => {
+        const st = useStore.getState();
         if (p.type === "routine")
-            return useStore.getState().dropRoutine(p, day, null);
+            return st.dropRoutine(
+                p,
+                day,
+                keepTime && p.moment ? p.moment.time || null : null,
+            );
         if (p.type === "event") {
             const to = p.ev.allDay
                 ? dropAllDay(p.ev, p.grabDay || p.ev.start, day)
                 : dropOnDay(p.ev, day);
             if (to.start.getTime() !== new Date(p.ev.start).getTime())
-                useStore.getState().saveEvent(p.ev, to);
+                st.saveEvent(p.ev, to);
             return;
         }
-        planAt(p.task, day, 0, true);
+        const timed =
+            keepTime && canTime(p.task)
+                ? keepTimeOnDay(p.task, day, st.ownMinutes(p.task))
+                : null;
+        if (timed) planAt(p.task, timed.start, timed.minutes);
+        else planAt(p.task, day, 0, true);
     },
 });
 
@@ -1457,6 +1469,10 @@ function Block({ block, hourH, now, snap }) {
                                     : undefined
                             }
                             onPointerDown={(e) => taskDown(e, task)}
+                            // A movable task opens on pointer release (the drag code), not the slot or meeting.
+                            onClick={(e) =>
+                                !task.missing && listOk && e.stopPropagation()
+                            }
                         >
                             {ins === i && <div className="ins" />}
                             {task.missing ? (
@@ -1747,7 +1763,8 @@ function MonthCell({ day, labels, other, today, past, onOpenDay, locale }) {
  * either way: four weeks first, four more each time the end of the list scrolls into view
  * (moreSchedule) and four earlier ones when its top does (earlierSchedule; the list keeps its
  * place). Days without anything are left out (today always shows); a month heading starts each new
- * month. A task dropped on a day is planned on it for the whole day, as in the month view.
+ * month. Dragging works as in Dag and Week (Wim, 2026-12-14): see ScheduleEntry and dayDrop; a
+ * task or routine without a time dropped on a day gets the whole day, as in the month view.
  */
 function ScheduleList({ start }) {
     const locale = useLocale();
@@ -1818,6 +1835,39 @@ function ScheduleList({ start }) {
         io.observe(end.current);
         return () => io.disconnect();
     }, [len, data.loadedRange, moreSchedule]);
+    // While something is dragged and held near the top or bottom edge, the list scrolls on, so a
+    // later or earlier day can be reached (as on the phone).
+    useEffect(() => {
+        let y = null;
+        let x = null;
+        let frame = 0;
+        const tick = () => {
+            frame = 0;
+            const el = scroller.current;
+            if (!el || y == null || !isDragging()) return;
+            const r = el.getBoundingClientRect();
+            if (x < r.left || x > r.right) return;
+            const step =
+                y < r.top + 48 && y >= r.top - 8
+                    ? -12
+                    : y > r.bottom - 48 && y <= r.bottom + 8
+                      ? 12
+                      : 0;
+            if (!step) return;
+            el.scrollTop += step;
+            frame = requestAnimationFrame(tick);
+        };
+        const move = (e) => {
+            x = e.clientX;
+            y = e.clientY;
+            if (!frame && isDragging()) frame = requestAnimationFrame(tick);
+        };
+        window.addEventListener("pointermove", move);
+        return () => {
+            window.removeEventListener("pointermove", move);
+            if (frame) cancelAnimationFrame(frame);
+        };
+    }, []);
     return (
         <div
             className="schedule"
@@ -1857,7 +1907,7 @@ function ScheduleList({ start }) {
 
 function ScheduleDay({ day, items, labels, today, past, onOpenDay, t, locale }) {
     const planAt = useStore((s) => s.planAt);
-    const ref = useDropTarget(dayDrop(dayStart(day), planAt));
+    const ref = useDropTarget(dayDrop(dayStart(day), planAt, true));
     return (
         <div className={`sched-day ${today ? "today" : ""}`} ref={ref}>
             <button
@@ -1901,6 +1951,12 @@ function ScheduleItem({ block, day, t }) {
     return <ScheduleEntry block={block} day={day} t={t} />;
 }
 
+/**
+ * An item of the Planning list. It drags as in Dag and Week (Wim, 2026-12-14): a task or an event you
+ * may move goes to another day (keeping its time), back to Taken, or a task into a slot or meeting.
+ * A slot or meeting takes a dragged task as its block in the grid does, at the row the pointer is
+ * at; its own tasks drag out of it, to another place in it or onto another one.
+ */
 function ScheduleEntry({ block, day, t }) {
     const colors = useColors();
     const now = useStore((s) => s.now);
@@ -1908,20 +1964,71 @@ function ScheduleEntry({ block, day, t }) {
     const past = blockPast(block, now);
     const locale = useLocale();
     const openPanel = useStore((s) => s.openPanel);
+    const calendars = useStore((s) => s.calendars);
+    const snapIntoSlot = useStore((s) => s.snapIntoSlot);
+    const linkMeeting = useStore((s) => s.linkMeeting);
+    const [ins, setIns] = useState(null);
+    const listRef = useRef(null);
     const isTask = block.type === "task";
-    const title = isTask
-        ? block.task.title
-        : eventTitle(block.event, t);
+    const ev = isTask ? null : block.event;
+    const title = isTask ? block.task.title : eventTitle(ev, t);
     const open = () =>
         openPanel(
             isTask
                 ? { type: "task", key: block.task.key }
-                : {
-                      type: "event",
-                      calId: block.event.calId,
-                      id: block.event.id,
-                  },
+                : { type: "event", calId: ev.calId, id: ev.id },
         );
+    const writable =
+        !!ev &&
+        (calendars.find((c) => c.id === ev.calId) || {}).writable !== false;
+    // The same rules as a block in the grid: what may move, and which events take tasks.
+    const movable = isTask ? canDay(block.task) : canDragEvent(ev, writable);
+    const host =
+        ev && !ev.allDay && block.kind !== "away"
+            ? { kind: block.kind, calId: ev.calId, id: ev.id }
+            : null;
+    const listOk =
+        !!host &&
+        (block.kind !== "slot" ||
+            (writable && (ev.organizerSelf || !ev.hasGuests)));
+    const projectOf = colors.project;
+    const fits = (task) =>
+        block.kind !== "slot" ||
+        !block.project ||
+        (block.tasks || []).some((x) => x.key === task.key) ||
+        String((projectOf(task.projectId) || {}).name || "").toLowerCase() ===
+            block.project.toLowerCase();
+    const ref = useDropTarget({
+        accepts: (p) =>
+            p.type === "task" && listOk && fits(p.task) && canTime(p.task),
+        onHover: (pt) => {
+            if (!listRef.current) return setIns(block.kind === "slot" ? 0 : null);
+            const rows = [...listRef.current.querySelectorAll("li")].map(
+                (li) => {
+                    const r = li.getBoundingClientRect();
+                    return { top: r.top, height: r.height, left: r.left, width: r.width };
+                },
+            );
+            setIns(insertIndex(pt.y, rows, pt.x));
+        },
+        onLeave: () => setIns(null),
+        onDrop: (_pt, p) => {
+            const at = ins;
+            setIns(null);
+            if (block.kind === "slot") snapIntoSlot(p.task, ev, at);
+            else linkMeeting(p.task, ev, at);
+        },
+    });
+    const openTask = (task) => openPanel({ type: "task", key: task.key });
+    const taskDown = (e, task) => {
+        if (task.missing || !listOk) return;
+        e.stopPropagation();
+        startDrag(
+            e,
+            { type: "task", task, from: host },
+            { label: task.title, onClick: () => openTask(task), source: e.currentTarget },
+        );
+    };
     // Timed blocks carry their minutes of the day; all-day ones don't.
     const allDay = block.start === undefined;
     const when = allDay
@@ -1929,10 +2036,12 @@ function ScheduleEntry({ block, day, t }) {
         : isTask && block.noEnd
           ? fmtTime(atMinutes(day, block.start))
           : `${fmtTime(atMinutes(day, block.start))} – ${fmtTime(atMinutes(day, block.end))}`;
+    const tasks = block.tasks || [];
     return (
         <button
             type="button"
-            className={`sched-item${past ? " past" : ""}`}
+            ref={ref}
+            className={`sched-item${past ? " past" : ""}${listOk ? " takes-tasks" : ""}`}
             style={{
                 "--c": colors.blockColor(block),
                 borderStyle: isTask ? "dashed" : "solid",
@@ -1941,10 +2050,12 @@ function ScheduleEntry({ block, day, t }) {
                 ),
             }}
             onPointerDown={(e) =>
-                isTask
+                movable
                     ? startDrag(
                           e,
-                          { type: "task", task: block.task },
+                          isTask
+                              ? { type: "task", task: block.task }
+                              : { type: "event", ev, grabDay: day },
                           {
                               label: title,
                               onClick: open,
@@ -1953,7 +2064,8 @@ function ScheduleEntry({ block, day, t }) {
                       )
                     : null
             }
-            onClick={(e) => (!isTask || isKeyboardClick(e)) && open()}
+            // A dragged item opens on pointer release (the drag code); the keyboard and assistive technology click.
+            onClick={(e) => (!movable || isKeyboardClick(e)) && open()}
         >
             <span className="sched-title">{title}</span>
             {block.overdue ? (
@@ -1963,15 +2075,22 @@ function ScheduleEntry({ block, day, t }) {
             ) : (
                 <span className="sched-when">{when}</span>
             )}
-            {block.tasks && block.tasks.length > 0 && (
-                <ul className="sched-tasks">
-                    {block.tasks.map((task) => (
-                        <li key={task.key}>
+            {(tasks.length > 0 || (ins !== null && block.kind === "slot")) && (
+                <ul className="sched-tasks" ref={listRef}>
+                    {tasks.map((task, i) => (
+                        <li
+                            key={task.key}
+                            className={!task.missing && listOk ? "movable" : undefined}
+                            onPointerDown={(e) => taskDown(e, task)}
+                        >
+                            {ins === i && <div className="ins" />}
                             {task.missing
                                 ? task.title || t("slot.unknownTask")
                                 : task.title}
                         </li>
                     ))}
+                    {ins === tasks.length && tasks.length > 0 && <div className="ins" />}
+                    {!tasks.length && <div className="ins" />}
                 </ul>
             )}
         </button>

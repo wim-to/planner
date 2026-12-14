@@ -185,6 +185,19 @@ export function taskTimes(task) {
 }
 
 /**
+ * Where a task dropped on a whole day in Planning lands (Wim, 2026-12-14): Planning has no hours, so
+ * a task planned at a time keeps that time of day on the new day, with `minutes` as its length
+ * (null: it keeps having no end). One without a time (or planned for whole days) gets the whole
+ * day: null.
+ */
+export function keepTimeOnDay(task, day, minutes) {
+  const tt = taskTimes(task);
+  if (!tt || tt.allDay) return null;
+  const days = Math.round((dayStart(day) - dayStart(tt.start)) / 86400000);
+  return { start: addDays(tt.start, days), minutes: noEnd(task) ? null : minutes };
+}
+
+/**
  * The planning as Taken's cards show it: the day, then its start and end ("za 5 dec 10:00–11:00"),
  * only the start when the task keeps no end, only the day for a whole-day plan (same as Android's
  * Format.planned). `date` and `time` format a Date.

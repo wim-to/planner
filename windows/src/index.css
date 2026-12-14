@@ -1932,6 +1932,22 @@ body.dragging-task .block.takes-tasks.drop-target {
     font-size: 12px;
     color: color-mix(in srgb, var(--text) 85%, var(--surface));
 }
+.sched-tasks li.movable {
+    cursor: grab;
+}
+.sched-tasks .ins {
+    height: 2px;
+    background: var(--accent);
+    margin: 1px 0;
+}
+/* While a task is dragged: the slots and meetings it can go into are outlined, as in Dag and Week. */
+body.dragging-task .sched-item.takes-tasks {
+    outline: 1.5px solid color-mix(in srgb, var(--accent) 70%, transparent);
+    outline-offset: -1px;
+}
+body.dragging-task .sched-item.takes-tasks.drop-target {
+    outline: 2px solid var(--accent);
+}
 
 /* ---- tasks ---- */
 .bucket {
