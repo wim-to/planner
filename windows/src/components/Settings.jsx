@@ -11,6 +11,7 @@ import {
   Checkmark16Regular,
   ArrowSwap16Regular,
   ArrowSync20Regular,
+  ArrowRepeatAll20Regular,
   ArrowUp16Regular,
   CalendarClock16Regular,
   CalendarLtr20Regular,
@@ -31,6 +32,7 @@ import { busyOnly, calendarsByAccount, moveItem, orderCalendars, withCalOrder } 
 import { COMPACT_ICONS, calIcon, compactEntries, compactPreview, compactOn, entryRank, hasTypes, typeCalendars, typeOn, withCompact, withIcon, withOrder, withType } from '../lib/dayLabels.js';
 import { COMPACT_ICON, CompactIcon } from './compactIcons.jsx';
 import { useStore } from '../store/useStore.js';
+import { RoutinesSettings } from './Routines.jsx';
 import { ROUNDING, VIEWS, acctOf, exportSettings, googleAcctOf, importSettings, sourceFields } from '../lib/settings.js';
 import { DATE_FORMATS } from '../lib/format.js';
 import { slotCalendars } from '../lib/planning.js';
@@ -62,14 +64,14 @@ const OpenSub = createContext(null);
  * pages, each with what is set there now, and one page at a time. The arrow in the header and
  * Escape go back to the list; the focus returns to the page's row.
  */
-export function Settings({ onClose }) {
+export function Settings({ onClose, start = null }) {
   const t = useT();
   const phone = useMedia('(max-width: 599px)');
   const platform = useStore((s) => s.platform);
   const accounts = useStore((s) => s.accounts);
   const calendars = useStore((s) => s.calendars);
   const s = useStore((x) => x.settings);
-  const [page, setPage] = useState(null);
+  const [page, setPage] = useState(start);
   // A page inside the page (a Google account's own page on Accounts): {acct, title, from}.
   const [sub, setSub] = useState(null);
   const last = useRef(null);
@@ -87,6 +89,7 @@ export function Settings({ onClose }) {
     { id: 'accounts', title: t('settings.accounts'), icon: <Person20Regular />, summary: connected.length ? connected.map((x) => t(`service.${x}`)).join(', ') : t('account.notConnected'), body: <Accounts /> },
     google && { id: 'calendars', title: t('settings.calendars'), icon: <CalendarLtr20Regular />, summary: cals.all ? t('settings.calendarsShown', { n: cals.shown, m: cals.all }) : '', body: <Calendars /> },
     { id: 'projects', title: t('settings.projects'), icon: <Folder20Regular />, summary: projects.names.join(', ') + (projects.more ? ` ${t('cal.more', { n: projects.more })}` : ''), body: <Projects /> },
+    google && { id: 'routines', title: t('main.routines'), icon: <ArrowRepeatAll20Regular />, summary: s.routines && s.routines.db && s.routines.log ? t('routines.connected') : t('routines.off'), body: <RoutinesSettings NotionPicker={NotionPicker} /> },
     { id: 'notify', title: t('notifySet.title'), icon: <Alert20Regular />, summary: notify.length ? notify.join(', ') : t('notifySet.off'), body: <Notifications /> },
     { id: 'display', title: t('settings.display'), icon: <PaintBrush20Regular />, summary: s.lang && s.lang !== 'system' && LANGUAGE_NAMES[s.lang] ? `${theme} · ${LANGUAGE_NAMES[s.lang]}` : theme, body: <Display /> },
     !phone && { id: 'calsync', title: t('calsync.title'), icon: <ArrowSync20Regular />, summary: '', body: <CalendarSync /> },

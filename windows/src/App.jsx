@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import {
     Add20Regular,
     ArrowClockwise20Regular,
+    ArrowRepeatAll20Regular,
     CalendarLtr20Regular,
     CalendarToday20Regular,
     Clock20Regular,
@@ -22,6 +23,7 @@ import {
     Settings20Regular,
 } from "@fluentui/react-icons";
 import { useStore } from "./store/useStore.js";
+import { RoutinesBoard } from "./components/Routines.jsx";
 import { parseYMD, periodTitle, shiftAnchor, viewRange } from "./lib/dates.js";
 import { SHORTCUTS, shortcutFor } from "./lib/commands.js";
 import { ONBOARDING_KEY, currentStep } from "./lib/onboarding.js";
@@ -142,6 +144,7 @@ export function App() {
         <div className="app">
             <TopBar />
             <Main />
+            <BottomTabs />
             <Panel />
             {help && <HelpDialog onClose={() => setHelp(false)} />}
             <Confirm />
@@ -310,14 +313,26 @@ function useShortcuts({ blocked, openHelp }) {
     }, []);
 }
 
-/** Kalender, Taken and Tijd: the app's three tabs, next to its name. */
-function MainTabs() {
+/**
+ * Under 600 px wide (the website on a phone) the tabs move from the top bar to a bar at the bottom
+ * with their labels, like the phone app's navigation bar (docs/design.md, "Navigation").
+ */
+function BottomTabs() {
+    const google = useStore((s) => s.accounts.google.connected);
+    const phone = useMedia("(max-width: 599px)");
+    if (!google || !phone) return null;
+    return <MainTabs bottom />;
+}
+
+/** Kalender, Taken and Tijd: the app's tabs, next to its name (or at the bottom on a phone). */
+function MainTabs({ bottom = false }) {
     const t = useT();
     const main = useStore((s) => s.device.main);
     const setMain = useStore((s) => s.setMain);
     const tabs = [
         ["calendar", t("main.calendar"), <CalendarLtr20Regular key="i" />],
         ["tasks", t("main.tasks"), <TaskListLtr20Regular key="i" />],
+        ["routines", t("main.routines"), <ArrowRepeatAll20Regular key="i" />],
         ["time", t("main.time"), <Clock20Regular key="i" />],
     ];
     const onKey = (e) => {
@@ -334,7 +349,7 @@ function MainTabs() {
     };
     return (
         <nav
-            className="main-tabs"
+            className={bottom ? "main-tabs bottom-tabs" : "main-tabs"}
             role="tablist"
             aria-label={t("main.label")}
             onKeyDown={onKey}
@@ -520,6 +535,7 @@ function TopBar() {
     const t = useT();
     const { openPanel, refreshNow, platform } = useStore.getState();
     const google = useStore((s) => s.accounts.google.connected);
+    const phone = useMedia("(max-width: 599px)");
     const [refreshing, setRefreshing] = useState(false);
     const refresh = async () => {
         setRefreshing(true);
@@ -535,7 +551,7 @@ function TopBar() {
                 <BrandMark />
                 <span>Planner</span>
             </div>
-            {google && <MainTabs />}
+            {google && !phone && <MainTabs />}
             <span className="grow top-grow" />
             <TimerChip />
             <IconButton
@@ -686,6 +702,18 @@ function Main() {
                 aria-labelledby="main-tasks"
             >
                 <TasksBoard />
+            </main>
+        );
+    }
+    if (main === "routines") {
+        return (
+            <main
+                className="main-board"
+                id="main-pane"
+                role="tabpanel"
+                aria-labelledby="main-routines"
+            >
+                <RoutinesBoard />
             </main>
         );
     }

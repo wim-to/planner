@@ -375,9 +375,35 @@ object ReminderRules {
     /** The phone's alarm and the watch's own for the same reminder come within this of each other. */
     const val SAME_MS = 10 * 60_000L
 
-    /** The reminders to set alarms for at [now]: those still ahead, soonest first. */
-    fun due(list: List<WatchReminder>, now: Long): List<WatchReminder> =
-        list.filter { it.at > now }.distinctBy { it.notice.id }.sortedBy { it.at }.take(MAX)
+    /**
+     * The reminders to set alarms for at [now], soonest first: those still ahead, and those whose
+     * moment passed less than [LATE_MS] ago without showing here yet ([shownAt]). An alarm the watch
+     * holds back (no exact alarms, asleep) must not be lost when a newer list comes in meanwhile; its
+     * alarm in the past goes off at once. The phone keeps its copy off the watch for those too.
+     */
+    fun due(list: List<WatchReminder>, now: Long, shownAt: (String) -> Long?): List<WatchReminder> =
+        list.distinctBy { it.notice.id }
+            .filter { it.at > now || showOwn(it.at, now, shownAt(it.notice.id)) }
+            .sortedBy { it.at }
+            .take(MAX)
+
+    /**
+     * The phone's [incoming] list replaces the watch's [stored] one, but a reminder whose moment
+     * passed less than [LATE_MS] before [now] stays: the phone leaves those out as soon as their
+     * moment passes, which used to cancel the watch's alarm for one that had not gone off yet.
+     */
+    fun merge(stored: List<WatchReminder>, incoming: List<WatchReminder>, now: Long): List<WatchReminder> {
+        val ids = incoming.mapTo(HashSet()) { it.notice.id }
+        return incoming + stored.filter { it.at <= now && now - it.at <= LATE_MS && it.notice.id !in ids }
+    }
+
+    /**
+     * Every stored reminder whose moment has come at [now] and that hasn't shown here yet. When one
+     * alarm goes off these show with it: Android lets an app's alarms through only now and then
+     * while the watch sleeps, so two reminders at the same minute can't wait for their own.
+     */
+    fun toShow(list: List<WatchReminder>, now: Long, shownAt: (String) -> Long?): List<WatchReminder> =
+        list.distinctBy { it.notice.id }.filter { it.at <= now && showOwn(it.at, now, shownAt(it.notice.id)) }.sortedBy { it.at }
 
     /**
      * The watch's own alarm for a reminder due at [at] went off at [now]: show it, unless it is long
