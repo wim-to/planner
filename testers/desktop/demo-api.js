@@ -416,6 +416,14 @@
     if (m) {
       const schema = Object.values(db.dbs).find((d) => norm(d.id) === norm(m[1]));
       if (!schema) return notFound('Could not find database');
+      if (!m[2] && method === 'PATCH') {
+        // A new column (the routines' optional "Health Connect").
+        for (const [name, conf] of Object.entries(body.properties || {})) {
+          const type = Object.keys(conf)[0];
+          schema.properties[name] = { id: name, type, [type]: conf[type] };
+        }
+        save();
+      }
       if (!m[2]) return ok(schema);
       const results = Object.values(db.pages).filter((p) => !p.archived && norm(p.parent.database_id) === norm(schema.id) && matches(p, body.filter));
       const sorts = body.sorts || [];

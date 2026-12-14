@@ -4,6 +4,7 @@ import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import to.wim.planner.health.HealthSync
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -287,6 +288,12 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         }
         viewModelScope.launch { repo.notices.collect { _notices.emit(it) } }
         viewModelScope.launch {
+            HealthSync.ticks.collect { t ->
+                val count = t.routine.isCount
+                _notices.emit(Notice.RoutineAutoTicked(t.routine.name, t.label, count, { routineWrite { t.undo() } }))
+            }
+        }
+        viewModelScope.launch {
             accounts.events.collect { e ->
                 when (e) {
                     is AccountEvent.SignedIn -> {
@@ -557,7 +564,15 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     fun routinesNotionConnected(): Boolean = accounts.isConnected(Service.NOTION)
 
     fun loadRoutines() {
-        viewModelScope.launch { routineStore.load() }
+        viewModelScope.launch {
+            routineStore.load()
+            syncHealth()
+        }
+    }
+
+    /** Ticks linked routines off for what Health Connect logged (health/HealthSync.kt). */
+    fun syncHealth() {
+        viewModelScope.launch { HealthSync.run(container) }
     }
 
     /** Runs a routine write; a failure shows the app's "not saved" message (the change was put back). */
@@ -570,7 +585,11 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Saves a new or changed routine; [done] gets it as saved (null when it failed). */
     fun saveRoutine(r: Routine, done: (Routine?) -> Unit = {}) {
-        viewModelScope.launch { done(routineWrite { routineStore.save(r) }) }
+        viewModelScope.launch {
+            val saved = routineWrite { routineStore.save(r) }
+            done(saved)
+            if (saved?.hc != null) HealthSync.run(container)
+        }
     }
 
     /** Pauses or resumes a routine; its history stays. */

@@ -137,6 +137,8 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         vm.setForeground(true)
+        // Back from a workout or Health Connect: what was logged ticks routines off (only when linked).
+        vm.syncHealth()
     }
 
     override fun onPause() {

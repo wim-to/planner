@@ -11,6 +11,9 @@ import to.wim.planner.data.api.ApiException
 import to.wim.planner.data.api.DatabaseHit
 import to.wim.planner.data.api.NotionClient
 import to.wim.planner.data.model.CalMoment
+import to.wim.planner.data.model.HcUnit
+import to.wim.planner.data.model.HealthLinks
+import to.wim.planner.data.model.jsonOf
 import to.wim.planner.data.model.PlannerSettings
 import to.wim.planner.data.model.Routine
 import to.wim.planner.data.model.RoutineLog
@@ -42,6 +45,9 @@ interface RoutineBackend {
     suspend fun props(acct: String, db: String): List<Pair<String, String>>
 
     suspend fun createDatabase(acct: String, parent: String, title: String, props: JsonObject): DatabaseHit
+
+    /** Adds columns to a database (those already there stay). */
+    suspend fun addProps(acct: String, db: String, props: JsonObject)
 }
 
 /** Routines in Notion. */
@@ -63,6 +69,8 @@ class NotionRoutines(private val notion: NotionClient) : RoutineBackend {
     override suspend fun props(acct: String, db: String) = notion.account(acct).schema(db).props.map { it.name to it.type }
 
     override suspend fun createDatabase(acct: String, parent: String, title: String, props: JsonObject) = notion.account(acct).createDatabase(parent, title, props)
+
+    override suspend fun addProps(acct: String, db: String, props: JsonObject) = notion.account(acct).addProps(db, props)
 }
 
 /**
@@ -114,6 +122,14 @@ class MemoryRoutines(private val parents: List<DatabaseHit> = listOf(DatabaseHit
         databases[id] = title to props
         return DatabaseHit(id, title)
     }
+
+    /** The columns added to each database. */
+    val added = LinkedHashMap<String, List<String>>()
+
+    override suspend fun addProps(acct: String, db: String, props: JsonObject) {
+        added[db] = added[db].orEmpty() + props.keys
+        databases[db]?.let { (title, have) -> databases[db] = title to JsonObject(have + props) }
+    }
 }
 
 /** What the Routines tab shows: the routines, their log of the last [Routines.LOG_DAYS] days and how loading went. */
@@ -125,6 +141,9 @@ data class RoutinesState(
     val error: LoadError? = null,
     val loaded: Boolean = false,
 )
+
+/** A tick from Health Connect: [routine] got [units] (named [label]); [undo] puts the log back ("Ongedaan maken"). */
+class AutoTick(val routine: Routine, val units: List<HcUnit>, val label: String, val undo: suspend () -> Unit)
 
 /** A write that failed: shown as the app's usual "not saved" message. */
 class RoutineWriteException(val cause0: Throwable) : Exception(cause0.message, cause0) {
@@ -148,6 +167,18 @@ class RoutineStore(
     val state: StateFlow<RoutinesState> = _state.asStateFlow()
 
     private var temp = 0
+
+    /** Whether each database has the optional column "Health Connect" (seen on its pages, or added). */
+    private var hcColumn = false
+    private var hcLogColumn = false
+
+    private suspend fun ensureHcColumn(log: Boolean) {
+        val c = conf() ?: return
+        if (if (log) hcLogColumn else hcColumn) return
+        val hc = JsonObject(mapOf(Routines.Props.HC to jsonOf("rich_text" to emptyMap<String, Any>())))
+        backend.addProps(c.acct, if (log) c.log!! else c.db!!, hc)
+        if (log) hcLogColumn = true else hcColumn = true
+    }
 
     private fun conf(): RoutinesConf? = settings().routines
 
@@ -173,6 +204,8 @@ class RoutineStore(
             val from = now().toLocalDate().minusDays(Routines.LOG_DAYS).toString()
             val pages = backend.query(c.acct, c.db!!, null, null)
             val logPages = backend.query(c.acct, c.log!!, Routines.logFilter(from), Routines.logSorts)
+            hcColumn = pages.any(Routines::hasHcColumn)
+            hcLogColumn = logPages.any(Routines::hasHcColumn)
             val list = pages.filter { it.b("archived") != true }.map(Routines::fromPage).filter { it.name.isNotEmpty() }
             val logs = logPages.filter { it.b("archived") != true }.mapNotNull(Routines::logFromPage)
             _state.value = RoutinesState(list, logs, loading = false, error = null, loaded = true)
@@ -225,11 +258,18 @@ class RoutineStore(
         val c = conf() ?: throw RoutineWriteException(IllegalStateException("routines not set up"))
         val r = Routines.normalize(input)
         val id = r.id
+        if (r.hc != null) {
+            try {
+                ensureHcColumn(log = false)
+            } catch (e: Exception) {
+                throw RoutineWriteException(e)
+            }
+        }
         if (id != null) {
             val before = _state.value.list.firstOrNull { it.id == id }
             setList { list -> list.map { if (it.id == id) r else it } }
             try {
-                backend.update(c.acct, id, Routines.props(r))
+                backend.update(c.acct, id, Routines.props(r, hcColumn))
             } catch (e: Exception) {
                 if (before != null) setList { list -> list.map { if (it.id == id) before else it } }
                 throw RoutineWriteException(e)
@@ -237,7 +277,7 @@ class RoutineStore(
             return r
         }
         val page = try {
-            backend.create(c.acct, c.db!!, Routines.props(r))
+            backend.create(c.acct, c.db!!, Routines.props(r, hcColumn))
         } catch (e: Exception) {
             throw RoutineWriteException(e)
         }
@@ -345,6 +385,41 @@ class RoutineStore(
         val after = (before ?: RoutineLog("", r.key, m.day, m.time, state, 1)).copy(state = state)
         val id = writeLog(r, before, after)
         return undoOf(r, before, after, id)
+    }
+
+    /**
+     * Ticks off [routine] for what Health Connect logged ([units], from [HealthLinks.units], not
+     * counted before): a count routine gets one more per unit on the unit's day, a fixed-moment one
+     * gets the day's first open moment done per unit (a unit without an open moment changes
+     * nothing). Each page keeps the units' ids and is named after the last one ([label]). Returns
+     * each write with its undo. Throws [RoutineWriteException] (the writes before it stay).
+     */
+    suspend fun autoTick(routine: Routine, units: List<HcUnit>, label: (HcUnit) -> String): List<AutoTick> {
+        if (units.isEmpty() || routine.paused) return emptyList()
+        try {
+            ensureHcColumn(log = true)
+        } catch (e: Exception) {
+            throw RoutineWriteException(e)
+        }
+        val done = mutableListOf<AutoTick>()
+        if (routine.isCount) {
+            for ((day, us) in units.groupBy { it.day }) {
+                val before = Routines.dayEntry(routine, day, _state.value.logs)
+                val base = before ?: RoutineLog("", routine.key, day.toString(), null, "done", 0)
+                val after = base.copy(count = base.count + us.size, hc = base.hc + us.map { it.key }, label = label(us.last()))
+                val id = writeLog(routine, before, after)
+                done += AutoTick(routine, us, label(us.last()), undoOf(routine, before, after, id))
+            }
+            return done
+        }
+        for (u in units) {
+            val m = HealthLinks.openMoment(routine, u.day, _state.value.logs, now()) ?: continue
+            val before = m.log
+            val after = (before ?: RoutineLog("", routine.key, u.day.toString(), m.time, "done", 1)).copy(state = "done", hc = before?.hc.orEmpty() + u.key, label = label(u))
+            val id = writeLog(routine, before, after)
+            done += AutoTick(routine, listOf(u), label(u), undoOf(routine, before, after, id))
+        }
+        return done
     }
 
     /** Notion pages of account [acct] that can hold the two new databases. */

@@ -210,6 +210,8 @@ export function createNotion(request, { now = Date.now, cache = viewCache } = {}
       const db = await n({ method: 'POST', path: 'databases', body: { parent: { type: 'page_id', page_id: parentId }, title: [{ type: 'text', text: { content: title } }], properties } });
       return { id: db.id, title: plain(db.title) || title };
     },
+    /** Adds [properties] (name → definition) to database [dbId]; columns already there stay as they are. */
+    addProps: (dbId, properties) => n({ method: 'PATCH', path: `databases/${dbId}`, body: { properties } }),
     /** The schema, its properties in the order of the database's first view (as in Notion) when Notion gives it. */
     async schema(dbId) {
       const schema = parseSchema(await n({ path: `databases/${dbId}` }));

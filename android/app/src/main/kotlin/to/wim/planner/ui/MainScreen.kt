@@ -470,6 +470,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 is Notice.TimerSaved -> n.undo
                 is Notice.TaskCompleted -> n.undo
                 is Notice.RoutineTicked -> n.undo
+                is Notice.RoutineAutoTicked -> n.undo
                 is Notice.RoutinePlanned -> n.undo
                 else -> null
             }

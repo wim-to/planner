@@ -15,12 +15,14 @@ import {
   Delete20Regular,
   Dismiss16Regular,
   ErrorCircle16Regular,
+  Heart16Filled,
   NextFrame20Regular,
 } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
 import { Field, IconButton, PanelActions, PanelForm, PlaceIcon, SidePanel, TimeInput, DateInput, TitleInput, fmtDate, useBusy, useFocusPlan, useLeaveGuard, useLocale, useT } from './ui.jsx';
 import { Select } from './Select.jsx';
 import { FormCard } from './FormParts.jsx';
+import { HealthFields, LogSource } from './HealthFields.jsx';
 import { IconPicker, SetIcon, useUsedIcons } from './IconPicker.jsx';
 import { COUNT_REMIND_AT, DAY_NAMES, PERIODS, REPEATS, grid, missingProps, normalizeRoutine, overview, plannedAhead, rate, streak } from '../lib/routines.js';
 import { parseYMD, ymd } from '../lib/dates.js';
@@ -68,7 +70,7 @@ function Moment({ m }) {
   const t = useT();
   return (
     <span className={`routine-moment is-${m.state}`}>
-      {m.state === 'done' && <Checkmark16Regular aria-hidden="true" />}
+      {m.state === 'done' && (m.log?.hc?.length ? <Heart16Filled aria-hidden="true" /> : <Checkmark16Regular aria-hidden="true" />)}
       {m.state === 'skipped' && <Dismiss16Regular aria-hidden="true" />}
       {m.time || t('routines.today')}
       <span className="sr-only"> {t(`routines.state.${m.state}`)}</span>
@@ -124,6 +126,10 @@ function CountRow({ item }) {
   const { routine: r, progress: p } = item;
   const [busy, run] = useBusy();
   const full = p.done >= p.target;
+  const logs = useStore((s) => s.routines.logs);
+  const key = r.id.replace(/-/g, '');
+  // What Health Connect counted last in this period ("♥ Hardlopen, 32 min").
+  const auto = logs.find((l) => l.routine === key && l.hc?.length && l.label && l.day >= p.from && l.day <= p.to);
   return (
     <div className={`routine-row${full ? ' is-done' : ''}`}>
       <button type="button" className="routine-open" onClick={() => openRoutine(r)}>
@@ -138,6 +144,12 @@ function CountRow({ item }) {
             </span>
             <span className="muted small">{t('routines.progress', { done: p.done, target: p.target })}</span>
           </span>
+          {auto && (
+            <span className="log-source ellipsis">
+              <Heart16Filled className="hc-heart" aria-label={t('routines.hc.fromHc')} />
+              {auto.label}
+            </span>
+          )}
         </span>
       </button>
       <span className="routine-acts">
@@ -332,6 +344,7 @@ function RoutineFields({ value: r, onChange, name, onName }) {
           {times.length > 0 && <Switch label={t('routines.always')} hint={t('routines.alwaysHint')} checked={r.always} onChange={(v) => set({ always: v })} />}
         </FormCard>
       )}
+      <HealthFields value={r} onChange={onChange} />
       <FormCard title={t('routines.remindTitle')}>
         <Switch label={t('routines.remind')} checked={r.remind} onChange={(v) => set({ remind: v })} />
         {r.repeat !== 'count' && <Switch label={t('routines.keep')} hint={t('routines.keepHint')} checked={r.keep} disabled={!r.remind} onChange={(v) => set({ keep: v })} />}
@@ -430,8 +443,11 @@ function RoutineStats({ routine: r }) {
           {history.map((l) => (
             <li key={l.id}>
               <span className="grow">
-                {fmtDate(parseYMD(l.day), locale)}
-                {l.time ? ` · ${l.time}` : ''}
+                <span>
+                  {fmtDate(parseYMD(l.day), locale)}
+                  {l.time ? ` · ${l.time}` : ''}
+                </span>
+                {l.state === 'done' && <LogSource log={l} />}
               </span>
               <span className="muted small">{r.repeat === 'count' ? t('routines.timesDone', { n: l.count }) : t(`routines.state.${l.state}`)}</span>
             </li>

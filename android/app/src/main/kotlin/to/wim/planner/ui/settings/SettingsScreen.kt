@@ -246,6 +246,7 @@ fun SettingsScreen(
                 SettingsPage.CALENDARS -> R.string.settings_calendars
                 SettingsPage.PROJECTS -> R.string.settings_projects
                 SettingsPage.ROUTINES -> R.string.main_routines
+                SettingsPage.HEALTH -> R.string.hc_source
                 SettingsPage.NOTIFICATIONS -> R.string.settings_notifications
                 SettingsPage.DISPLAY -> R.string.settings_display
                 SettingsPage.CLAUDE -> R.string.claude_title
@@ -261,6 +262,7 @@ fun SettingsScreen(
             when {
                 openAccount != null -> googleAcct = null
                 page == SettingsPage.CALENDAR || page == SettingsPage.ORDER -> page = SettingsPage.CALENDARS
+                page == SettingsPage.HEALTH -> page = SettingsPage.ROUTINES
                 page != null -> page = null
                 else -> onDismiss()
             }
@@ -281,7 +283,7 @@ fun SettingsScreen(
         pageKey = page to (openAccount?.acct ?: calPage.takeIf { page == SettingsPage.CALENDAR }),
     ) {
         val slidePx = with(LocalDensity.current) { Motion.SharedAxisSlide.roundToPx() }
-        val depth = { k: Pair<SettingsPage?, String?> -> if (k.first == null) 0 else if (k.second == null && k.first != SettingsPage.CALENDAR && k.first != SettingsPage.ORDER) 1 else 2 }
+        val depth = { k: Pair<SettingsPage?, String?> -> if (k.first == null) 0 else if (k.second == null && k.first != SettingsPage.CALENDAR && k.first != SettingsPage.ORDER && k.first != SettingsPage.HEALTH) 1 else 2 }
         AnimatedContent(
             targetState = page to (openAccount?.acct ?: calPage.takeIf { page == SettingsPage.CALENDAR }),
             transitionSpec = {
@@ -314,7 +316,8 @@ fun SettingsScreen(
                     SettingsPage.CALENDAR -> Unit
                     SettingsPage.ORDER -> OrderPage(vm, settings, calendars, accountLists[Service.GOOGLE].orEmpty(), statusCals)
                     SettingsPage.PROJECTS -> ProjectsPage(vm, settings, onEdit = { editing = it })
-                    SettingsPage.ROUTINES -> to.wim.planner.ui.routines.RoutinesSettingsPage(vm, settings, onSignIn)
+                    SettingsPage.ROUTINES -> to.wim.planner.ui.routines.RoutinesSettingsPage(vm, settings, onSignIn, onOpenHealth = { page = SettingsPage.HEALTH })
+                    SettingsPage.HEALTH -> to.wim.planner.ui.routines.HealthSettingsPage(vm)
                     SettingsPage.NOTIFICATIONS -> NotifySection(settings, calendars, vm)
                     SettingsPage.DISPLAY -> DisplayPage(vm, settings, view.dynamicColor)
                     SettingsPage.CLAUDE -> ClaudePage()

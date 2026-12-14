@@ -2565,3 +2565,21 @@ from 260dp wide: it is one list that scrolls at every width. Agenda en taken kee
 the due tasks side by side from 260dp, but each column now scrolls on its own instead of showing
 only what fits (Wim: "Put agenda en taken back, and make the columns scrollable"). No setting,
 data, host or dependency changes.
+
+## 2026-12-14: Health Connect for routines (Android)
+
+Wim approved linking routines to Android Health Connect ("Automatisch afvinken", mockups 24/25) and
+the new dependency `androidx.health.connect:connect-client` 1.1.0, Google's official and only
+client for Health Connect (Jetpack, maintained by Google, stable). It brings Guava with it. Planner
+only reads (`READ_EXERCISE`, `READ_STEPS`, `READ_HYDRATION`, `READ_MINDFULNESS`, `READ_SLEEP`,
+`READ_HEALTH_DATA_IN_BACKGROUND`), asked per kind when a routine is linked; nothing is written to
+Health Connect and nothing from it goes to the Planner server (`PRIVACY.md`). Mindfulness sessions
+are still an experimental API in 1.1.0 (`ExperimentalMindfulnessSessionApi`) and are offered only
+where Health Connect has the feature. Background reading uses the existing refresh job (every 15
+minutes), not a new service. The link is stored in an optional Notion column `Health Connect` (rich
+text) of the routines database, and the counted record ids in an optional column of the same name in
+the log; both are added with a database update the first time they are needed, so existing
+databases keep working and are never refused for lacking them. What counted is also kept on the
+phone (device-only, account-bound `hc_ledger`, 7 days) so an undone tick never counts again.
+Publishing needs Google Play's health apps declaration in the Play Console (Wim).
+

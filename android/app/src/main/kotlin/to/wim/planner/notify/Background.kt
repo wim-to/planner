@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import to.wim.planner.health.HealthSync
 import to.wim.planner.PlannerApp
 import to.wim.planner.R
 import to.wim.planner.data.auth.Service
@@ -122,7 +123,11 @@ object Background {
         app.ensureStarted()
         if (!app.accounts.isConnected(Service.GOOGLE)) return
         app.repository.syncDocs()
-        if (!app.foreground && app.routines.ready()) app.routines.load()
+        if (!app.foreground && app.routines.ready()) {
+            app.routines.load()
+            // Linked routines tick off for what Health Connect logged (needs its background permission).
+            HealthSync.run(app)
+        }
         if (!app.foreground) {
             val (from, to) = app.repository.aheadWindow()
             app.repository.refresh(from, to, manual = toggl)
