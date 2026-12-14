@@ -58,7 +58,7 @@ object DemoSetup {
             http = OfflineTransport(),
             tokens = DemoTokenStore(DemoSeed.ME),
             docs = { LocalDocApi() },
-            server = DemoServer(seed.data(), options.loadMs, offline = options.offline),
+            server = DemoServer(seed.data(), options.loadMs, offline = options.offline, routines = seed.routines()),
         )
     }
 

@@ -37,6 +37,13 @@ class NewKindsTest {
     }
 
     @Test
+    fun `routine only from plus itself, never at a time picked in the calendar or on a whole day`() {
+        assertEquals(listOf(NewKind.EVENT, NewKind.SLOT, NewKind.TASK, NewKind.TIMER, NewKind.ROUTINE), NewKinds.offered(canTime = true, routine = true))
+        assertEquals(listOf(NewKind.EVENT, NewKind.TASK), NewKinds.offered(canTime = false, allDay = true, routine = true))
+        assertEquals(NewKind.ROUTINE, NewKinds.ofTarget("routine"))
+    }
+
+    @Test
     fun `a widget's plus asks first, other targets open their form at once`() {
         assertEquals(null, NewKinds.ofTarget(NewKinds.CHOOSE))
         assertEquals(NewKind.EVENT, NewKinds.ofTarget("event"))

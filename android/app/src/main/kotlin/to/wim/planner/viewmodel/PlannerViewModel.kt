@@ -64,6 +64,9 @@ import to.wim.planner.data.repo.LoadError
 import to.wim.planner.data.repo.Notice
 import to.wim.planner.data.repo.PeriodLoad
 import to.wim.planner.data.repo.PlannerState
+import to.wim.planner.data.repo.RoutineWriteException
+import to.wim.planner.data.repo.RoutinesState
+import to.wim.planner.data.model.Routine
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -127,6 +130,7 @@ enum class TasksGroup(val id: String) {
 enum class MainTab(val id: String) {
     CALENDAR("calendar"),
     TASKS("tasks"),
+    ROUTINES("routines"),
     TIME("time"),
 }
 
@@ -413,6 +417,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
                 repo.syncDocs()
                 // Vernieuwen also asks Toggl at once (not twice within a minute).
                 reloadNow(manual = true)
+                if (_view.value.main == MainTab.ROUTINES) routineStore.load()
             }
         }
     }
@@ -533,6 +538,81 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     /** A tab of the bottom bar; the Tijd tab loads its period when it shows ([loadTimeBoard]). */
     fun setMain(tab: MainTab) {
         _view.value = _view.value.copy(main = tab)
+        if (tab == MainTab.ROUTINES) loadRoutines()
+    }
+
+    // Routines (docs/planner-spec.md, "Routines"): kept in the person's own Notion ([RoutineStore]).
+    private val routineStore = container.routines
+    val routines: StateFlow<RoutinesState> = routineStore.state
+
+    /** Both routines databases are chosen and their Notion account is signed in. */
+    fun routinesReady(): Boolean = routineStore.ready()
+
+    /** Now, in the time zone routines use. */
+    fun routineNow() = routineStore.now()
+
+    /** Whether any Notion account is signed in (otherwise the setup asks to connect Notion first). */
+    fun routinesNotionConnected(): Boolean = accounts.isConnected(Service.NOTION)
+
+    fun loadRoutines() {
+        viewModelScope.launch { routineStore.load() }
+    }
+
+    /** Runs a routine write; a failure shows the app's "not saved" message (the change was put back). */
+    private suspend fun <T> routineWrite(block: suspend () -> T): T? = try {
+        block()
+    } catch (e: RoutineWriteException) {
+        _notices.emit(Notice.WriteFailed(Service.NOTION, e.offline, e.message))
+        null
+    }
+
+    /** Saves a new or changed routine; [done] gets it as saved (null when it failed). */
+    fun saveRoutine(r: Routine, done: (Routine?) -> Unit = {}) {
+        viewModelScope.launch { done(routineWrite { routineStore.save(r) }) }
+    }
+
+    /** Pauses or resumes a routine; its history stays. */
+    fun setRoutinePaused(r: Routine, paused: Boolean) {
+        viewModelScope.launch {
+            if (routineWrite { routineStore.save(r.copy(paused = paused)) } != null) _notices.emit(Notice.RoutinePaused(r.name, paused))
+        }
+    }
+
+    /** Deletes a routine and its whole history (the form asks first). */
+    fun deleteRoutine(r: Routine) {
+        viewModelScope.launch {
+            if (routineWrite { routineStore.delete(r) } != null) _notices.emit(Notice.RoutineDeleted(r.name))
+        }
+    }
+
+    /** Gedaan ([state] "done") or Overslaan ("skipped") for the next moment of today, or the one at [time] when [pick]. */
+    fun tickRoutine(r: Routine, state: String = "done", time: String? = null, pick: Boolean = false) {
+        viewModelScope.launch {
+            val undo = routineWrite { routineStore.tick(r, state, time, pick) } ?: return@launch
+            _notices.emit(Notice.RoutineTicked(r.name, state == "skipped", { routineWrite { undo() } }))
+        }
+    }
+
+    /** Notion pages of account [acct] to hold new routines databases. */
+    suspend fun routinePages(acct: String, query: String) = runCatching { routineStore.pages(acct, query) }.getOrDefault(emptyList())
+
+    /** Notion databases of account [acct] to pick for routines. */
+    suspend fun routineDatabases(acct: String, query: String) = runCatching { routineStore.databases(acct, query) }.getOrDefault(emptyList())
+
+    /** What database [db] lacks to be the log ([log]) or routines database; null when it could not be read. */
+    suspend fun routineMissing(acct: String, db: String, log: Boolean) = runCatching { routineStore.missing(acct, db, log) }.getOrNull()
+
+    fun chooseRoutineDb(log: Boolean, hit: to.wim.planner.data.api.DatabaseHit?, acct: String) {
+        viewModelScope.launch { routineStore.choose(log, hit, acct) }
+    }
+
+    fun disconnectRoutines() {
+        viewModelScope.launch { routineStore.disconnect() }
+    }
+
+    /** Databases aanmaken in Notion; [done] gets whether it worked. */
+    fun createRoutineDbs(acct: String, parent: String, title: String, logTitle: String, done: (Boolean) -> Unit = {}) {
+        viewModelScope.launch { done(routineWrite { routineStore.createDatabases(acct, parent, title, logTitle) } != null) }
     }
 
     /** The Tijd tab's period (this week, this month, or two chosen days); the tab loads it. */

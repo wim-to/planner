@@ -1,0 +1,336 @@
+package to.wim.planner.ui.routines
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Repeat
+import androidx.compose.material.icons.outlined.SkipNext
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+import to.wim.planner.R
+import to.wim.planner.data.model.CountRoutine
+import to.wim.planner.data.model.MomentState
+import to.wim.planner.data.model.PlannerSettings
+import to.wim.planner.data.model.Routine
+import to.wim.planner.data.model.Routines
+import to.wim.planner.data.model.TodayRoutine
+import to.wim.planner.ui.Format
+import to.wim.planner.ui.components.LoadFailed
+import to.wim.planner.ui.components.SectionTitle
+import to.wim.planner.ui.components.TileGroup
+import to.wim.planner.ui.components.tile
+import to.wim.planner.ui.components.LocalTileColor
+import to.wim.planner.ui.theme.EmptyState
+import to.wim.planner.viewmodel.PlannerViewModel
+import to.wim.planner.watch.RoutineIcons
+import java.time.LocalDate
+
+/** How often a routine comes back, in words ("Elke dag · 08:00, 20:00"), as the PC's useRepeatText. */
+@Composable
+fun repeatText(r: Routine): String {
+    val how = when (r.repeat) {
+        "count" -> stringResource(
+            when (r.period) {
+                "week" -> R.string.routine_count_per_week
+                "month" -> R.string.routine_count_per_month
+                else -> R.string.routine_count_per_day
+            },
+            r.count,
+        )
+        "days" -> if (r.days.size == 7) stringResource(R.string.routine_repeat_daily) else r.days.joinToString(", ") { dayName(it) }
+        "every" -> stringResource(R.string.routine_every_days, r.every)
+        else -> stringResource(R.string.routine_repeat_daily)
+    }
+    return if (r.repeat != "count" && r.times.isNotEmpty()) "$how · ${r.times.joinToString(", ")}" else how
+}
+
+/** The short name of ISO weekday [d] (1 = Monday) in the app's language. */
+fun dayName(d: Int): String = Format.dayShort(LocalDate.of(2024, 1, d))
+
+/**
+ * The Routines tab (docs/planner-spec.md, "Routines"), as the PC's RoutinesBoard: today's routines,
+ * the counted ones by period and the paused ones, as list rows. A tap opens the routine.
+ */
+@Composable
+fun RoutinesBoard(vm: PlannerViewModel, settings: PlannerSettings, onSetup: () -> Unit, onOpen: (Routine) -> Unit, onNew: () -> Unit, modifier: Modifier = Modifier) {
+    val state by vm.routines.collectAsState()
+    val ready = settings.routines?.ready == true && vm.routinesReady()
+    LaunchedEffect(ready, state.loaded) { if (ready && !state.loaded && !state.loading) vm.loadRoutines() }
+    // Missed and open follow the clock: the list looks again every minute.
+    var now by remember { mutableStateOf(vm.routineNow()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(60_000)
+            now = vm.routineNow()
+        }
+    }
+    if (!ready) {
+        Column(modifier.verticalScroll(rememberScrollState())) {
+            EmptyState(
+                Icons.Outlined.Repeat,
+                stringResource(R.string.routine_connect_notion),
+                body = stringResource(if (vm.routinesNotionConnected()) R.string.routine_no_dbs else R.string.routine_no_notion),
+            ) {
+                Button(onClick = onSetup) { Text(stringResource(R.string.time_open_settings)) }
+            }
+        }
+        return
+    }
+    val overview = remember(state.list, state.logs, now, settings.weekStart) { Routines.overview(state.list, state.logs, now, settings.weekStart) }
+    val error = state.error
+    when {
+        state.list.isEmpty() && error != null -> Column(modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
+            LoadFailed(stringResource(R.string.routine_load_failed, error.detail ?: error.label), onRetry = vm::loadRoutines)
+        }
+        state.list.isEmpty() && !state.loaded -> Box(modifier, contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        state.list.isEmpty() -> Column(modifier.verticalScroll(rememberScrollState())) {
+            EmptyState(Icons.Outlined.Repeat, stringResource(R.string.routine_empty_title), body = stringResource(R.string.routine_none)) {
+                Button(onClick = onNew) {
+                    Icon(Icons.Rounded.Add, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.routine_new))
+                }
+            }
+        }
+        else -> LazyColumn(modifier, contentPadding = PaddingValues(bottom = 88.dp)) {
+            if (error != null) {
+                item(key = "error") {
+                    LoadFailed(stringResource(R.string.routine_load_failed, error.detail ?: error.label), onRetry = vm::loadRoutines, modifier = Modifier.padding(16.dp))
+                }
+            }
+            item(key = "today") {
+                SectionTitle(stringResource(R.string.routine_today))
+                if (overview.today.isEmpty()) {
+                    Text(
+                        stringResource(R.string.routine_none_today),
+                        Modifier.padding(horizontal = 32.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    TileGroup { overview.today.forEach { TodayRow(it, onOpen, vm) } }
+                }
+            }
+            countSection("day", R.string.routine_per_day, overview.day, onOpen, vm)
+            countSection("week", R.string.routine_this_week, overview.week, onOpen, vm)
+            countSection("month", R.string.routine_this_month, overview.month, onOpen, vm)
+            if (overview.paused.isNotEmpty()) {
+                item(key = "paused") {
+                    SectionTitle(stringResource(R.string.routine_paused))
+                    TileGroup { overview.paused.forEach { PausedRow(it, onOpen, vm) } }
+                }
+            }
+        }
+    }
+}
+
+private fun LazyListScope.countSection(key: String, title: Int, list: List<CountRoutine>, onOpen: (Routine) -> Unit, vm: PlannerViewModel) {
+    if (list.isEmpty()) return
+    item(key = "count-$key") {
+        SectionTitle(stringResource(title))
+        TileGroup { list.forEach { CountRow(it, onOpen, vm) } }
+    }
+}
+
+/** A routine's icon in a round tonal container (the repeat arrows when it has none). */
+@Composable
+fun RoutineBadge(icon: String, done: Boolean = false) {
+    Box(
+        Modifier.size(40.dp).clip(CircleShape).background(if (done) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.secondaryContainer),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(RoutineIcons.of(icon), null, tint = if (done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSecondaryContainer)
+    }
+}
+
+/** One list row of the tab: the icon, the name with a line under it, the actions at the end. */
+@Composable
+private fun RoutineRow(routine: Routine, done: Boolean, onOpen: (Routine) -> Unit, under: @Composable () -> Unit, actions: @Composable () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().tile(LocalTileColor.current).heightIn(min = 72.dp).padding(end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            Modifier.weight(1f).heightIn(min = 72.dp).clickable(onClickLabel = routine.name, onClick = { onOpen(routine) }).padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            RoutineBadge(routine.icon, done)
+            Column(Modifier.weight(1f)) {
+                Text(
+                    routine.name,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = if (done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                under()
+            }
+        }
+        actions()
+    }
+}
+
+/** A routine with fixed moments: its moments, and Gedaan / Overslaan for the next one. */
+@Composable
+private fun TodayRow(item: TodayRoutine, onOpen: (Routine) -> Unit, vm: PlannerViewModel) {
+    val r = item.routine
+    val next = item.states.firstOrNull { it.state == "open" || it.state == "planned" } ?: item.states.firstOrNull { it.state == "missed" }
+    val allDone = item.states.all { it.state == "done" || it.state == "skipped" }
+    RoutineRow(r, allDone, onOpen, under = {
+        FlowRowMoments(item.states)
+    }) {
+        if (next != null) {
+            IconButton(onClick = { vm.tickRoutine(r, "skipped") }) { Icon(Icons.Outlined.SkipNext, stringResource(R.string.routine_skip)) }
+            FilledTonalButton(onClick = { vm.tickRoutine(r) }) {
+                Icon(Icons.Rounded.Check, null, Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.routine_done))
+            }
+        } else {
+            Icon(Icons.Rounded.CheckCircle, stringResource(R.string.routine_all_done), Modifier.padding(12.dp), tint = MaterialTheme.colorScheme.primary)
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FlowRowMoments(states: List<MomentState>) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        states.forEach { MomentLabel(it) }
+    }
+}
+
+/** One moment of today: its time and how it went (a check, a cross, red when missed). */
+@Composable
+private fun MomentLabel(m: MomentState) {
+    val what = stringResource(stateName(m.state))
+    val time = m.time ?: stringResource(R.string.routine_today)
+    val color = when (m.state) {
+        "done" -> MaterialTheme.colorScheme.primary
+        "missed" -> MaterialTheme.colorScheme.error
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Row(Modifier.semantics { contentDescription = "$time, $what" }, verticalAlignment = Alignment.CenterVertically) {
+        when (m.state) {
+            "done" -> Icon(Icons.Rounded.Check, null, Modifier.size(14.dp), tint = color)
+            "skipped" -> Icon(Icons.Rounded.Close, null, Modifier.size(14.dp), tint = color)
+        }
+        Text(
+            time,
+            style = MaterialTheme.typography.bodyMedium,
+            color = color,
+            textDecoration = if (m.state == "skipped") TextDecoration.LineThrough else null,
+        )
+    }
+}
+
+/** A moment's or log page's state in words. */
+fun stateName(state: String): Int = when (state) {
+    "done" -> R.string.routine_state_done
+    "skipped" -> R.string.routine_state_skipped
+    "missed" -> R.string.routine_state_missed
+    "planned" -> R.string.routine_state_planned
+    else -> R.string.routine_state_open
+}
+
+/** A "X keer per dag/week/maand" routine: its progress ("1 van 3") and +1. */
+@Composable
+private fun CountRow(item: CountRoutine, onOpen: (Routine) -> Unit, vm: PlannerViewModel) {
+    val r = item.routine
+    val p = item.progress
+    val full = p.done >= p.target
+    RoutineRow(r, full, onOpen, under = {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LinearProgressIndicator(
+                progress = { (p.done.toFloat() / p.target.coerceAtLeast(1)).coerceIn(0f, 1f) },
+                modifier = Modifier.weight(1f),
+            )
+            Text(stringResource(R.string.routine_progress, p.done, p.target), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }) {
+        if (full) Icon(Icons.Rounded.CheckCircle, null, Modifier.padding(start = 4.dp), tint = MaterialTheme.colorScheme.primary)
+        val label = stringResource(R.string.routine_plus_one_label, r.name)
+        OutlinedButton(onClick = { vm.tickRoutine(r) }, modifier = Modifier.padding(start = 8.dp).semantics { contentDescription = label }) {
+            Icon(Icons.Rounded.Add, null, Modifier.size(18.dp))
+            Text("1")
+        }
+    }
+}
+
+/** A paused routine: how often it would come back, and Hervatten. */
+@Composable
+private fun PausedRow(r: Routine, onOpen: (Routine) -> Unit, vm: PlannerViewModel) {
+    RoutineRow(r, true, onOpen, under = {
+        Text(repeatText(r), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }) {
+        OutlinedButton(onClick = { vm.setRoutinePaused(r, false) }) { Text(stringResource(R.string.routine_resume)) }
+    }
+}
+
+/** A square of the 4-week grid. */
+@Composable
+internal fun GridCell(state: String, label: String) {
+    val ok = MaterialTheme.colorScheme.primary
+    val outline = MaterialTheme.colorScheme.outlineVariant
+    val fill = when (state) {
+        "done" -> ok
+        "partial", "open" -> ok.copy(alpha = 0.4f)
+        "missed" -> MaterialTheme.colorScheme.error.copy(alpha = 0.35f)
+        "skipped" -> outline
+        else -> androidx.compose.ui.graphics.Color.Transparent
+    }
+    Box(
+        Modifier.size(20.dp).clip(MaterialTheme.shapes.extraSmall).background(fill)
+            .border(1.dp, if (state == "done") ok else outline, MaterialTheme.shapes.extraSmall)
+            .semantics { contentDescription = label },
+    )
+}

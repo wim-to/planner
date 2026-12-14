@@ -4,15 +4,17 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 /** What "+" can make: the one place to create anything (as "+" on Windows and the web). */
-enum class NewKind { EVENT, SLOT, TASK, TIMER }
+enum class NewKind { EVENT, SLOT, TASK, TIMER, ROUTINE }
 
 object NewKinds {
     /**
      * The kinds "+" offers, in this order: Timer only when time tracking is set up. For a whole day
      * (a tap on the all-day row) only Afspraak and Taak: a time slot and a timer need times.
+     * Routine only from "+" itself, never from a time picked in the calendar: [routine] is true then
+     * (as the PC's offeredKinds).
      */
-    fun offered(canTime: Boolean, allDay: Boolean = false): List<NewKind> =
-        NewKind.entries.filter { (it != NewKind.TIMER || canTime) && (!allDay || it == NewKind.EVENT || it == NewKind.TASK) }
+    fun offered(canTime: Boolean, allDay: Boolean = false, routine: Boolean = false): List<NewKind> =
+        NewKind.entries.filter { (it != NewKind.TIMER || canTime) && (it != NewKind.ROUTINE || routine) && (!allDay || it == NewKind.EVENT || it == NewKind.TASK) }
 
     /** Whether a new event starts free (Google's "transparent"): a whole day does, as in Google Calendar. */
     fun defaultFree(allDay: Boolean): Boolean = allDay
@@ -36,6 +38,7 @@ object NewKinds {
         "slot" -> NewKind.SLOT
         "task" -> NewKind.TASK
         "timer" -> NewKind.TIMER
+        "routine" -> NewKind.ROUTINE
         else -> null
     }
 

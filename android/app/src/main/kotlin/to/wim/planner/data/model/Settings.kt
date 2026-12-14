@@ -43,6 +43,8 @@ data class PlannerSettings(
     val compactOrder: List<String> = emptyList(),
     /** The user's order of the calendars (top-level `calOrder`, spec section 3, [CalendarOrder]): calendar ids. */
     val calOrder: List<String> = emptyList(),
+    /** The Notion databases of Routines (top-level `routines`, spec section 3); null: not set up. */
+    val routines: RoutinesConf? = null,
     val raw: JsonObject = JsonObject(emptyMap()),
 ) {
     fun project(id: String?): Project? = projects.firstOrNull { it.id == id }
@@ -318,6 +320,7 @@ object SettingsCodec {
             showArchiveAction = d.b("showArchiveAction") ?: true,
             compactOrder = d.a("compactOrder").mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content },
             calOrder = d.a("calOrder").mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content },
+            routines = Routines.decodeConf(d.o("routines")),
             raw = d,
         )
     }
@@ -494,6 +497,7 @@ object SettingsCodec {
             // Only written once the user has ordered the list, so older documents stay as they are.
             "compactOrder" to if (s.compactOrder.isEmpty() && "compactOrder" !in s.raw) null else JsonArray(s.compactOrder.map(::JsonPrimitive)),
             "calOrder" to if (s.calOrder.isEmpty() && "calOrder" !in s.raw) null else JsonArray(s.calOrder.map(::JsonPrimitive)),
+            "routines" to if (s.routines == null && "routines" !in s.raw) null else Routines.encodeConf(s.routines),
         ),
     )
 

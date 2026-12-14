@@ -1,0 +1,334 @@
+package to.wim.planner.data.repo
+
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import to.wim.planner.data.api.ApiException
+import to.wim.planner.data.api.DatabaseHit
+import to.wim.planner.data.api.NotionClient
+import to.wim.planner.data.model.PlannerSettings
+import to.wim.planner.data.model.Routine
+import to.wim.planner.data.model.RoutineLog
+import to.wim.planner.data.model.Routines
+import to.wim.planner.data.model.RoutinesConf
+import to.wim.planner.data.model.a
+import to.wim.planner.data.model.b
+import to.wim.planner.data.model.o
+import to.wim.planner.data.model.s
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
+
+/** Where routines are read from and written to: the person's own Notion ([NotionRoutines]) or the demo's memory. */
+interface RoutineBackend {
+    suspend fun query(acct: String, db: String, filter: JsonElement?, sorts: JsonElement?): List<JsonObject>
+
+    suspend fun create(acct: String, db: String, props: JsonObject): JsonObject
+
+    suspend fun update(acct: String, id: String, props: JsonObject)
+
+    suspend fun archive(acct: String, id: String)
+
+    suspend fun searchPages(acct: String, query: String): List<DatabaseHit>
+
+    suspend fun searchDatabases(acct: String, query: String): List<DatabaseHit>
+
+    /** A database's properties: name and type. */
+    suspend fun props(acct: String, db: String): List<Pair<String, String>>
+
+    suspend fun createDatabase(acct: String, parent: String, title: String, props: JsonObject): DatabaseHit
+}
+
+/** Routines in Notion. */
+class NotionRoutines(private val notion: NotionClient) : RoutineBackend {
+    override suspend fun query(acct: String, db: String, filter: JsonElement?, sorts: JsonElement?) = notion.account(acct).query(db, filter, sorts, maxPages = 20)
+
+    override suspend fun create(acct: String, db: String, props: JsonObject) = notion.account(acct).createPage(db, props)
+
+    override suspend fun update(acct: String, id: String, props: JsonObject) {
+        notion.account(acct).updatePage(id, props)
+    }
+
+    override suspend fun archive(acct: String, id: String) = notion.account(acct).archivePage(id)
+
+    override suspend fun searchPages(acct: String, query: String) = notion.account(acct).searchPages(query)
+
+    override suspend fun searchDatabases(acct: String, query: String) = notion.account(acct).searchDatabases(query)
+
+    override suspend fun props(acct: String, db: String) = notion.account(acct).schema(db).props.map { it.name to it.type }
+
+    override suspend fun createDatabase(acct: String, parent: String, title: String, props: JsonObject) = notion.account(acct).createDatabase(parent, title, props)
+}
+
+/**
+ * Routines kept in memory: the demo mode of the emulator tests and the unit tests. Understands the
+ * few filters the store sends (a moment on or after a day, a relation that contains a page).
+ */
+class MemoryRoutines(private val parents: List<DatabaseHit> = listOf(DatabaseHit("page1", "Thuis"))) : RoutineBackend {
+    val pages = LinkedHashMap<String, Pair<String, JsonObject>>()
+    val databases = LinkedHashMap<String, Pair<String, JsonObject>>()
+    private var next = 0
+
+    fun add(db: String, props: JsonObject): JsonObject {
+        val id = "%032d".format(++next)
+        val page = JsonObject(mapOf("id" to JsonPrimitive(id), "url" to JsonPrimitive("https://www.notion.so/$id"), "properties" to props))
+        pages[id] = db to page
+        return page
+    }
+
+    override suspend fun query(acct: String, db: String, filter: JsonElement?, sorts: JsonElement?): List<JsonObject> {
+        val f = filter as? JsonObject
+        val after = f.o("date").s("on_or_after")
+        val contains = f.o("relation").s("contains")?.replace("-", "")
+        return pages.values.filter { it.first == db }.map { it.second }.filter { page ->
+            val p = page.o("properties")
+            (after == null || p.o(Routines.LogProps.MOMENT).o("date").s("start").orEmpty().take(10) >= after) &&
+                (contains == null || p.o(Routines.LogProps.ROUTINE).a("relation").any { (it as? JsonObject).s("id")?.replace("-", "") == contains })
+        }
+    }
+
+    override suspend fun create(acct: String, db: String, props: JsonObject) = add(db, props)
+
+    override suspend fun update(acct: String, id: String, props: JsonObject) {
+        val (db, page) = pages[id] ?: throw ApiException(null, 404, "not found")
+        pages[id] = db to JsonObject(page + ("properties" to JsonObject(page.o("properties").orEmpty() + props)))
+    }
+
+    override suspend fun archive(acct: String, id: String) {
+        pages.remove(id)
+    }
+
+    override suspend fun searchPages(acct: String, query: String) = parents.filter { it.title.contains(query, ignoreCase = true) }
+
+    override suspend fun searchDatabases(acct: String, query: String) = databases.map { (id, v) -> DatabaseHit(id, v.first) }.filter { it.title.contains(query, ignoreCase = true) }
+
+    override suspend fun props(acct: String, db: String) = databases[db]?.second?.map { (name, v) -> name to (v as JsonObject).keys.first() }.orEmpty()
+
+    override suspend fun createDatabase(acct: String, parent: String, title: String, props: JsonObject): DatabaseHit {
+        val id = "d%031d".format(databases.size + 1)
+        databases[id] = title to props
+        return DatabaseHit(id, title)
+    }
+}
+
+/** What the Routines tab shows: the routines, their log of the last [Routines.LOG_DAYS] days and how loading went. */
+data class RoutinesState(
+    val list: List<Routine> = emptyList(),
+    val logs: List<RoutineLog> = emptyList(),
+    val loading: Boolean = false,
+    /** Why the last load failed (offline or the service's message); null when it worked. */
+    val error: LoadError? = null,
+    val loaded: Boolean = false,
+)
+
+/** A write that failed: shown as the app's usual "not saved" message. */
+class RoutineWriteException(val cause0: Throwable) : Exception(cause0.message, cause0) {
+    val offline: Boolean get() = (cause0 as? ApiException)?.offline == true
+}
+
+/**
+ * Routines on the phone (docs/planner-spec.md, "Routines"), the same reads and writes as the web
+ * app's store/routinesSlice.js. Every change shows at once and is put back when the write fails.
+ */
+class RoutineStore(
+    private val backend: RoutineBackend,
+    private val settings: () -> PlannerSettings,
+    private val updateSettings: ((PlannerSettings) -> PlannerSettings) -> Unit,
+    /** Whether Notion account [acct] is signed in. */
+    private val connected: (String) -> Boolean,
+    private val zone: () -> ZoneId = ZoneId::systemDefault,
+    private val clock: () -> Long = System::currentTimeMillis,
+) {
+    private val _state = MutableStateFlow(RoutinesState())
+    val state: StateFlow<RoutinesState> = _state.asStateFlow()
+
+    private var temp = 0
+
+    private fun conf(): RoutinesConf? = settings().routines
+
+    /** Both databases are chosen and their Notion account is signed in. */
+    fun ready(): Boolean = conf()?.let { it.ready && connected(it.acct) } == true
+
+    fun now(): LocalDateTime = LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(clock()), zone())
+
+    private fun setLogs(fn: (List<RoutineLog>) -> List<RoutineLog>) = _state.update { it.copy(logs = fn(it.logs)) }
+
+    private fun setList(fn: (List<Routine>) -> List<Routine>) = _state.update { it.copy(list = fn(it.list)) }
+
+    private fun swapLog(id: String, next: RoutineLog?) = setLogs { logs -> if (next == null) logs.filter { it.id != id } else logs.map { if (it.id == id) next else it } }
+
+    suspend fun load() {
+        val c = conf()
+        if (c == null || !ready()) {
+            _state.value = RoutinesState(loaded = true)
+            return
+        }
+        _state.update { it.copy(loading = true, error = null) }
+        try {
+            val from = now().toLocalDate().minusDays(Routines.LOG_DAYS).toString()
+            val pages = backend.query(c.acct, c.db!!, null, null)
+            val logPages = backend.query(c.acct, c.log!!, Routines.logFilter(from), Routines.logSorts)
+            val list = pages.filter { it.b("archived") != true }.map(Routines::fromPage).filter { it.name.isNotEmpty() }
+            val logs = logPages.filter { it.b("archived") != true }.mapNotNull(Routines::logFromPage)
+            _state.value = RoutinesState(list, logs, loading = false, error = null, loaded = true)
+        } catch (e: Exception) {
+            val api = e as? ApiException
+            _state.update { it.copy(loading = false, loaded = true, error = LoadError(null, "Notion", api?.offline == true, e.message)) }
+        }
+    }
+
+    /** Forgets everything (sign-out). */
+    fun clear() {
+        _state.value = RoutinesState()
+    }
+
+    /** Writes one log change: [before] as it was (null: new), [after] as it becomes (null: gone). Returns the page id. */
+    private suspend fun writeLog(routine: Routine, before: RoutineLog?, after: RoutineLog?): String {
+        val c = conf() ?: throw RoutineWriteException(IllegalStateException("routines not set up"))
+        val id = before?.id ?: "tmp-${++temp}"
+        when {
+            before != null && after != null -> swapLog(id, after.copy(id = id))
+            after != null -> setLogs { listOf(after.copy(id = id)) + it }
+            else -> swapLog(id, null)
+        }
+        try {
+            val entry = after ?: before!!
+            val offset = Routines.zoneOffset(LocalDate.parse(entry.day), zone())
+            when {
+                before != null && after != null -> backend.update(c.acct, id, Routines.logProps(routine, after, offset))
+                after != null -> {
+                    val page = backend.create(c.acct, c.log!!, Routines.logProps(routine, after, offset))
+                    val real = page.s("id") ?: id
+                    swapLog(id, after.copy(id = real))
+                    return real
+                }
+                else -> backend.archive(c.acct, id)
+            }
+            return id
+        } catch (e: Exception) {
+            when {
+                before != null && after != null -> swapLog(id, before)
+                after != null -> swapLog(id, null)
+                else -> setLogs { listOf(before!!) + it }
+            }
+            throw RoutineWriteException(e)
+        }
+    }
+
+    /** Saves a new or changed routine; returns it as saved. Throws [RoutineWriteException]. */
+    suspend fun save(input: Routine): Routine {
+        val c = conf() ?: throw RoutineWriteException(IllegalStateException("routines not set up"))
+        val r = Routines.normalize(input)
+        val id = r.id
+        if (id != null) {
+            val before = _state.value.list.firstOrNull { it.id == id }
+            setList { list -> list.map { if (it.id == id) r else it } }
+            try {
+                backend.update(c.acct, id, Routines.props(r))
+            } catch (e: Exception) {
+                if (before != null) setList { list -> list.map { if (it.id == id) before else it } }
+                throw RoutineWriteException(e)
+            }
+            return r
+        }
+        val page = try {
+            backend.create(c.acct, c.db!!, Routines.props(r))
+        } catch (e: Exception) {
+            throw RoutineWriteException(e)
+        }
+        val saved = r.copy(id = page.s("id"), url = page.s("url").orEmpty())
+        setList { it + saved }
+        return saved
+    }
+
+    /** Deletes a routine and its whole history. Throws [RoutineWriteException]. */
+    suspend fun delete(routine: Routine) {
+        val c = conf() ?: return
+        val id = routine.id ?: return
+        val before = _state.value
+        _state.update { s -> s.copy(list = s.list.filter { it.id != id }, logs = s.logs.filter { it.routine != routine.key }) }
+        try {
+            for (p in backend.query(c.acct, c.log!!, Routines.routineLogFilter(id), null)) {
+                if (p.b("archived") != true) backend.archive(c.acct, p.s("id") ?: continue)
+            }
+            backend.archive(c.acct, id)
+        } catch (e: Exception) {
+            _state.update { it.copy(list = before.list, logs = before.logs) }
+            throw RoutineWriteException(e)
+        }
+    }
+
+    /**
+     * Gedaan (or with [state] "skipped" Overslaan): the next moment of today, or the moment at [time]
+     * when [pick] is true. A count routine gets one more today. Returns what puts it back
+     * ("Ongedaan maken"), or null when there was nothing to change. Throws [RoutineWriteException].
+     */
+    suspend fun tick(routine: Routine, state: String = "done", time: String? = null, pick: Boolean = false): (suspend () -> Unit)? {
+        val now = now()
+        val logs = _state.value.logs
+        val before: RoutineLog?
+        val after: RoutineLog
+        if (routine.isCount) {
+            if (state != "done") return null
+            before = Routines.dayEntry(routine, now.toLocalDate(), logs)
+            after = before?.copy(count = before.count + 1) ?: RoutineLog("", routine.key, now.toLocalDate().toString(), null, "done", 1)
+        } else {
+            val states = Routines.momentStates(routine, now.toLocalDate(), logs, now)
+            val m = (if (pick) states.firstOrNull { it.time == time } else Routines.nextMoment(states)) ?: return null
+            if (m.state == state) return null
+            before = m.log
+            after = (before ?: RoutineLog("", routine.key, now.toLocalDate().toString(), m.time, state, 1)).copy(state = state)
+        }
+        val id = writeLog(routine, before, after)
+        return {
+            val current = _state.value.logs.firstOrNull { it.id == id } ?: after.copy(id = id)
+            writeLog(routine, current, before?.copy(id = id))
+        }
+    }
+
+    /** Notion pages of account [acct] that can hold the two new databases. */
+    suspend fun pages(acct: String, query: String): List<DatabaseHit> = backend.searchPages(acct, query)
+
+    /** Notion databases of account [acct] to pick as the routines or log database. */
+    suspend fun databases(acct: String, query: String): List<DatabaseHit> = backend.searchDatabases(acct, query)
+
+    /** The properties database [db] lacks to be the log ([log] true) or the routines database; empty when it fits. */
+    suspend fun missing(acct: String, db: String, log: Boolean): List<String> = Routines.missingProps(log, backend.props(acct, db))
+
+    /** "Databases aanmaken in Notion": both databases under page [parent] of account [acct], then chosen. Throws [RoutineWriteException]. */
+    suspend fun createDatabases(acct: String, parent: String, title: String, logTitle: String) {
+        try {
+            val db = backend.createDatabase(acct, parent, title, Routines.routinesDbProps())
+            val log = backend.createDatabase(acct, parent, logTitle, Routines.logDbProps(db.id))
+            updateSettings { it.copy(routines = RoutinesConf(acct, db.id, log.id, db.title, log.title)) }
+        } catch (e: Exception) {
+            throw RoutineWriteException(e)
+        }
+        load()
+    }
+
+    /**
+     * Chooses (or with null clears) the routines ([log] false) or log database. A database of another
+     * Notion account clears the other one: both must be in one workspace.
+     */
+    suspend fun choose(log: Boolean, hit: DatabaseHit?, acct: String) {
+        updateSettings { s ->
+            val cur = s.routines ?: RoutinesConf(acct)
+            val keep = cur.acct == acct
+            var next = RoutinesConf(acct, if (keep) cur.db else null, if (keep) cur.log else null, if (keep) cur.dbTitle else "", if (keep) cur.logTitle else "")
+            next = if (log) next.copy(log = hit?.id, logTitle = hit?.title.orEmpty()) else next.copy(db = hit?.id, dbTitle = hit?.title.orEmpty())
+            s.copy(routines = next.takeIf { it.db != null || it.log != null })
+        }
+        load()
+    }
+
+    /** Loskoppelen: no routines databases any more (the Notion pages stay). */
+    suspend fun disconnect() {
+        updateSettings { it.copy(routines = null) }
+        load()
+    }
+}

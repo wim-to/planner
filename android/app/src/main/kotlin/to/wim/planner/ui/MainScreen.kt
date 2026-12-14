@@ -1,5 +1,10 @@
 package to.wim.planner.ui
 
+import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material.icons.outlined.Repeat
+import to.wim.planner.ui.settings.SettingsPage
+import to.wim.planner.ui.routines.RoutineDialog
+import to.wim.planner.ui.routines.RoutinesBoard
 import to.wim.planner.data.api.NotionClient
 import to.wim.planner.data.model.EventTimer
 import to.wim.planner.ui.components.PanelAction
@@ -260,6 +265,7 @@ private data class TabOption(val tab: MainTab, val label: Int, val icon: ImageVe
 private val MAIN_TABS = listOf(
     TabOption(MainTab.CALENDAR, R.string.main_calendar, Icons.Outlined.CalendarMonth, Icons.Filled.CalendarMonth),
     TabOption(MainTab.TASKS, R.string.tasks, Icons.Outlined.TaskAlt, Icons.Filled.TaskAlt),
+    TabOption(MainTab.ROUTINES, R.string.main_routines, Icons.Outlined.Repeat, Icons.Filled.Repeat),
     TabOption(MainTab.TIME, R.string.time, Icons.Outlined.Timer, Icons.Filled.Timer),
 )
 
@@ -323,6 +329,10 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     var pageGone by rememberSaveable { mutableStateOf(false) }
     var quickAdd by rememberKept { mutableStateOf<QuickAdd?>(null) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
+    // The page Settings opens on (the Routines tab's setup opens Routines).
+    var settingsStart by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
+    // The routine whose form is open: its id, or "" for a new one.
+    var routineOpen by rememberSaveable { mutableStateOf<String?>(null) }
     var search by rememberSaveable { mutableStateOf(false) }
     val main = view.main
     // The filter sheet open for Taken (0) or Tijd (1), or none.
@@ -365,6 +375,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 NewKind.SLOT -> eventTarget = EventTarget.New(Dates.at(Dates.dayOf(now, zone), Dates.minuteOfDay(now, zone) / 60 * 60 + 60, zone), true)
                 NewKind.TIMER -> newTimer = true
                 NewKind.TASK -> quickAdd = QuickAdd()
+                NewKind.ROUTINE -> routineOpen = ""
                 null -> Unit
             }
         }
@@ -428,6 +439,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 is Notice.NoteChanged -> n.undo
                 is Notice.TimerSaved -> n.undo
                 is Notice.TaskCompleted -> n.undo
+                is Notice.RoutineTicked -> n.undo
                 else -> null
             }
             snackbar.currentSnackbarData?.dismiss()
@@ -482,7 +494,9 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     }
     // A Notion time database or Toggl Track, with its account connected.
     val canTime = NewKinds.canTrackTime(settings.projects, { connectedAcct(Service.NOTION, it) }, { connectedAcct(Service.TOGGL, it) })
-    val kinds = NewKinds.offered(canTime)
+    // "+" itself also offers Routine; a time picked in the calendar never does.
+    val kinds = NewKinds.offered(canTime, routine = true)
+    val kindsAt = NewKinds.offered(canTime)
     // "+" (no time: the next hour, a timer starts now) or the choice at a time picked in the calendar.
     // [day]: the day "+" in Kalender makes it on, the one shown rather than today (Wim, 2026-12-09).
     val onNew = { kind: NewKind, at: Long?, day: LocalDate? ->
@@ -507,6 +521,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 else -> QuickAdd()
             }
             NewKind.TIMER -> if (NewKinds.timerStartsNow(at)) newTimer = true else timerAt = at
+            NewKind.ROUTINE -> if (vm.routinesReady()) routineOpen = "" else { settingsStart = SettingsPage.ROUTINES; showSettings = true }
         }
     }
     // Open tasks still waiting in Taken, for the count next to the sheet's title.
@@ -527,12 +542,12 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 TopAppBar(
                     title = {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(stringResource(if (main == MainTab.TIME) R.string.time else R.string.tasks), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(stringResource(when (main) { MainTab.TIME -> R.string.time; MainTab.ROUTINES -> R.string.main_routines; else -> R.string.tasks }), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             if (main == MainTab.TASKS && openCount > 0) CountBadge(openCount)
                         }
                     },
                     actions = {
-                        FilterButton(main == MainTab.TIME, view, settings) { panelFilter = if (main == MainTab.TIME) 1 else 0 }
+                        if (main != MainTab.ROUTINES) FilterButton(main == MainTab.TIME, view, settings) { panelFilter = if (main == MainTab.TIME) 1 else 0 }
                         if (offline || waiting > 0) OfflineIndicator(offline, waiting, state.data.onlineAt ?: state.data.updatedAt, vm::pullToRefresh)
                         IconButton(onClick = { search = true }) { Icon(Icons.Rounded.Search, stringResource(R.string.search)) }
                         SettingsButton { showSettings = true }
@@ -683,6 +698,22 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                     TimerBar(model, vm, onOpen = openEntry, besideFab = fabBesideBar)
                 }
             }
+            // The Routines tab: today's routines, the counted ones and the paused ones (docs/planner-spec.md, "Routines").
+            val routinesTab: @Composable (Modifier) -> Unit = { mod ->
+                Column(mod) {
+                    val routinesState by vm.routines.collectAsState()
+                    RefreshBox(isRefreshing = routinesState.loading && routinesState.loaded, onRefresh = vm::loadRoutines, modifier = Modifier.weight(1f)) {
+                        RoutinesBoard(
+                            vm, settings,
+                            onSetup = { settingsStart = SettingsPage.ROUTINES; showSettings = true },
+                            onOpen = { r -> routineOpen = r.id },
+                            onNew = { routineOpen = "" },
+                            modifier = Modifier.fillMaxSize().readableWidth(),
+                        )
+                    }
+                    TimerBar(model, vm, onOpen = openEntry, besideFab = fabBesideBar)
+                }
+            }
             // Back on Taken or Tijd goes to Kalender, the first tab.
             BackHandler(main != MainTab.CALENDAR) { vm.setMain(MainTab.CALENDAR) }
             // A day opened from the week or month: Back returns there (as Google Calendar).
@@ -715,6 +746,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                                 tasks(Modifier.width(360.dp).fillMaxHeight().background(MaterialTheme.colorScheme.surfaceContainerLow))
                             }
                             MainTab.TASKS -> tasksTab(Modifier.padding(pad).fillMaxSize())
+                            MainTab.ROUTINES -> routinesTab(Modifier.padding(pad).fillMaxSize())
                             MainTab.TIME -> timeTab(Modifier.padding(pad).fillMaxSize())
                         }
                     }
@@ -772,6 +804,9 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                             MainTab.TASKS -> Scaffold(topBar = topBar, snackbarHost = { BaseSnackbarHost(Modifier.padding(bottom = snackLift.dp)) }, contentWindowInsets = WindowInsets.statusBars) { pad ->
                                 tasksTab(Modifier.padding(pad).fillMaxSize())
                             }
+                            MainTab.ROUTINES -> Scaffold(topBar = topBar, snackbarHost = { BaseSnackbarHost(Modifier.padding(bottom = snackLift.dp)) }, contentWindowInsets = WindowInsets.statusBars) { pad ->
+                                routinesTab(Modifier.padding(pad).fillMaxSize())
+                            }
                             MainTab.TIME -> Scaffold(topBar = topBar, snackbarHost = { BaseSnackbarHost(Modifier.padding(bottom = snackLift.dp)) }, contentWindowInsets = WindowInsets.statusBars) { pad ->
                                 timeTab(Modifier.padding(pad).fillMaxSize())
                             }
@@ -785,7 +820,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             // Hidden while dragging, while Taken is pulled up and while a panel covers the screen.
             val onCalendar = main == MainTab.CALENDAR
             val sheetUp = !wide && onCalendar && (sheet.bottomSheetState.targetValue == SheetValue.Expanded || sheet.bottomSheetState.currentValue == SheetValue.Expanded)
-            val panelOpen = eventTarget != null || taskOpen != null || entryOpen != null || newTimer || newAt != null || chooseNew || timerAt != null || quickAdd != null || showSettings || search
+            val panelOpen = eventTarget != null || taskOpen != null || entryOpen != null || newTimer || newAt != null || chooseNew || timerAt != null || quickAdd != null || showSettings || search || routineOpen != null
             val fabVisible = !drag.dragging && !sheetUp && !panelOpen && (main != MainTab.TIME || canTime)
             LaunchedEffect(fabVisible, main) { if (!fabVisible || !onCalendar) fabOpen = false }
             // Above the bottom bar and the Taken sheet's peek on a phone; while a timer runs on the timer
@@ -815,6 +850,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 when (main) {
                     MainTab.CALENDAR -> FabMenu(fabOpen, { fabOpen = it }, kinds) { onNew(it, null, NewKinds.plusDay(days, view.anchor, today)) }
                     MainTab.TASKS -> FloatingActionButton(onClick = { quickAdd = QuickAdd() }) { Icon(Icons.Outlined.AddTask, stringResource(R.string.task_add)) }
+                    MainTab.ROUTINES -> FloatingActionButton(onClick = { if (vm.routinesReady()) routineOpen = "" else { settingsStart = SettingsPage.ROUTINES; showSettings = true } }) { Icon(Icons.Rounded.Add, stringResource(R.string.routine_new)) }
                     MainTab.TIME -> FloatingActionButton(onClick = { newTimer = true }) { Icon(Icons.Rounded.PlayArrow, stringResource(R.string.timer_start)) }
                 }
             }
@@ -874,7 +910,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     }
     if (newTimer) NewTimerSheet(model, vm, task = newTimerTask, event = newTimerEvent, onDismiss = { newTimer = false; newTimerTask = null; newTimerEvent = null })
     newAt?.let { at ->
-        NewAtSheet(at, newEnd, newAllDay, if (newAllDay) NewKinds.offered(canTime, allDay = true) else kinds, zone, onPick = { onNew(it, at, null) }, onDismiss = { newAt = null; newEnd = null; newAllDay = false })
+        NewAtSheet(at, newEnd, newAllDay, if (newAllDay) NewKinds.offered(canTime, allDay = true) else kindsAt, zone, onPick = { onNew(it, at, null) }, onDismiss = { newAt = null; newEnd = null; newAllDay = false })
     }
     if (chooseNew) NewAtSheet(null, null, false, kinds, zone, onPick = { onNew(it, null, null) }, onDismiss = { chooseNew = false })
     timerAt?.let { at -> NewTimerSheet(model, vm, onDismiss = { timerAt = null }, range = NewKinds.pickedRange(at)) }
@@ -956,7 +992,8 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
         )
     }
     if (search) SearchScreen(model, onOpenTask = { taskOpen = it; search = false }, onOpenEvent = { eventTarget = EventTarget.Existing(it); search = false }, onDismiss = { search = false })
-    if (showSettings) SettingsScreen(vm, settings, state.data.calendars, accounts, onSignIn, onDismiss = { showSettings = false }, statusCals = remember(state.data.events) { DayLabels.typeCalendars(state.data.events) })
+    if (showSettings) SettingsScreen(vm, settings, state.data.calendars, accounts, onSignIn, onDismiss = { showSettings = false; settingsStart = null }, statusCals = remember(state.data.events) { DayLabels.typeCalendars(state.data.events) }, start = settingsStart)
+    routineOpen?.let { id -> RoutineDialog(vm, settings, id.ifEmpty { null }, onDismiss = { routineOpen = null }) }
     moveAsk?.let { (e, start, end) ->
         // A move keeps the length; a resize keeps the start.
         val save = { notify: Boolean -> if (start == e.start) vm.resizeEvent(e, end, notify) else vm.moveEvent(e, start, notify) }
@@ -1113,6 +1150,7 @@ private fun kindLook(kind: NewKind): Pair<Int, ImageVector> = when (kind) {
     NewKind.SLOT -> R.string.kind_slot to Icons.AutoMirrored.Outlined.ListAlt
     NewKind.TASK -> R.string.kind_task to Icons.Outlined.TaskAlt
     NewKind.TIMER -> R.string.kind_timer to Icons.Outlined.Timer
+    NewKind.ROUTINE -> R.string.kind_routine to Icons.Outlined.Repeat
 }
 
 /**

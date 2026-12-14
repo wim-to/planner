@@ -17,6 +17,7 @@ import to.wim.planner.data.model.SourceKind
 import to.wim.planner.data.model.Slots
 import to.wim.planner.data.model.Task
 import to.wim.planner.data.model.a
+import to.wim.planner.data.model.b
 import to.wim.planner.data.model.jsonOf
 import to.wim.planner.data.model.o
 import to.wim.planner.data.model.s
@@ -75,6 +76,34 @@ class NotionClient(
             val id = o.s("id") ?: return@mapNotNull null
             DatabaseHit(id, o.a("title").joinToString("") { (it as? JsonObject).s("plain_text").orEmpty() }.ifBlank { "Database" })
         }
+    }
+
+    /** Pages (not database rows) the connection can reach, to hold new databases (Settings › Routines). */
+    suspend fun searchPages(query: String): List<DatabaseHit> {
+        val body = jsonOf(
+            "query" to query,
+            "filter" to mapOf("property" to "object", "value" to "page"),
+            "page_size" to 50,
+        )
+        return caller.obj("POST", "$base/search", body).a("results").mapNotNull { r ->
+            val o = r as? JsonObject ?: return@mapNotNull null
+            if (o.b("archived") == true || o.o("parent").s("type") == "database_id") return@mapNotNull null
+            val id = o.s("id") ?: return@mapNotNull null
+            val title = o.o("properties")?.values?.firstNotNullOfOrNull { p -> (p as? JsonObject)?.takeIf { it.s("type") == "title" } }
+                .a("title").joinToString("") { (it as? JsonObject).s("plain_text").orEmpty() }
+            DatabaseHit(id, title.ifBlank { "Untitled" })
+        }
+    }
+
+    /** A new database titled [title] under the page [parentId] with [properties]; its id and title. */
+    suspend fun createDatabase(parentId: String, title: String, properties: JsonObject): DatabaseHit {
+        val body = jsonOf(
+            "parent" to mapOf("type" to "page_id", "page_id" to dashless(parentId)),
+            "title" to listOf(mapOf("type" to "text", "text" to mapOf("content" to title))),
+            "properties" to properties,
+        )
+        val o = caller.obj("POST", "$base/databases", body)
+        return DatabaseHit(o.s("id") ?: error("no database id"), title)
     }
 
     /** The schema, its properties in the order of the database's first view (as in Notion) when Notion gives it. */
