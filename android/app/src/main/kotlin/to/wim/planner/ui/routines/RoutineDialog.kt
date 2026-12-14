@@ -65,6 +65,7 @@ import to.wim.planner.data.model.Routines
 import to.wim.planner.ui.Format
 import to.wim.planner.ui.components.AddRow
 import to.wim.planner.ui.components.ChoiceRow
+import to.wim.planner.ui.components.ConnectedRow
 import to.wim.planner.ui.components.ConfirmDialog
 import to.wim.planner.ui.components.DateText
 import to.wim.planner.ui.components.FormRow
@@ -351,14 +352,10 @@ private fun RoutinePanel(
                             }
                         }
                         if (row.plan.day != null && row.plan.start != null && place.cal != null) {
-                            ChoiceRow(
-                                title = stringResource(R.string.slot_show_as),
-                                value = stringResource(if (row.free) R.string.availability_free else R.string.availability_busy),
-                                options = listOf(false, true),
-                                optionLabel = { stringResource(if (it) R.string.availability_free else R.string.availability_busy) },
-                                onChoose = { f -> rows = rows.mapIndexed { j, x -> if (j == i) x.copy(free = f) else x } },
-                                selected = row.free,
-                            )
+                            // Busy or free as on an appointment: the connected buttons (docs/ui-rules.md).
+                            to.wim.planner.ui.dialogs.AvailabilityRow(row.free, canEdit = true) { f ->
+                                rows = rows.mapIndexed { j, x -> if (j == i) x.copy(free = f) else x }
+                            }
                         }
                     }
                     if (rows.any { it.plan.day != null } && place.cal == null) {
@@ -414,9 +411,8 @@ private fun RoutineFields(r: Routine, used: List<String>, onChange: (Routine) ->
             }
             "count" -> {
                 Stepper(stringResource(R.string.routine_count), r.count, 1..99) { onChange(r.copy(count = it)) }
-                ChoiceRow(
+                ConnectedRow(
                     title = stringResource(R.string.routine_per),
-                    value = periodName(r.period),
                     options = Routines.PERIODS,
                     optionLabel = { periodName(it) },
                     onChoose = { onChange(r.copy(period = it)) },
@@ -505,9 +501,8 @@ private fun SupplyFields(r: Routine, onChange: (Routine) -> Unit) {
                 else -> "none"
             }
             val warnNames = mapOf("none" to R.string.routine_warn_none, "left" to R.string.routine_warn_left, "days" to R.string.routine_warn_days)
-            ChoiceRow(
+            ConnectedRow(
                 title = stringResource(R.string.routine_warn),
-                value = stringResource(warnNames.getValue(warn)),
                 options = warnNames.keys.toList(),
                 optionLabel = { stringResource(warnNames.getValue(it)) },
                 onChoose = { v -> set(s.copy(warnLeft = if (v == "left") s.warnLeft ?: 10.0 else null, warnDays = if (v == "days") s.warnDays ?: 7 else null)) },

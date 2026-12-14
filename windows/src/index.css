@@ -1968,6 +1968,20 @@ body.dragging-task .sched-item.takes-tasks.drop-target {
 .bucket h3.late {
     color: var(--danger);
 }
+/* A group's number of tasks: a small label after its name, red on Te laat (as on the phone). */
+.bucket h3 .count {
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 16px;
+    padding: 0 6px;
+    border-radius: 8px;
+    background: var(--surface);
+    color: var(--text-2);
+}
+.bucket h3.late .count {
+    background: var(--late-bg);
+    color: var(--late-text);
+}
 .card {
     display: flex;
     align-items: stretch;
@@ -3904,7 +3918,8 @@ fieldset > legend.section-title {
     cursor: pointer;
     align-self: stretch;
 }
-.routine-open:hover {
+/* The hover covers the whole row, its action too, not only the part that opens it (audit 2026-12-14). */
+.routine-row:has(> .routine-open:hover) {
     background: var(--surface-2);
 }
 .routine-icon {

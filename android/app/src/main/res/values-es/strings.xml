@@ -656,7 +656,7 @@
     <string name="facet_no">No</string>
     <string name="extra_default">Valor predeterminado</string>
     <string name="extra_default_on">Marcado por defecto</string>
-    <string name="source_assignee_prop">Quién (propiedad de persona)</string>
+    <string name="source_assignee_prop">Asignado (propiedad de persona)</string>
     <string name="source_date_is">La fecha es</string>
     <string name="source_date_is_deadline">La fecha límite</string>
     <string name="source_date_is_planning">La planificación</string>
@@ -833,7 +833,7 @@
     <string name="routine_paused">En pausa</string>
     <string name="routine_none_today">Nada que hacer hoy.</string>
     <string name="routine_new">Nueva rutina</string>
-    <string name="routine_no_notion">Las rutinas se guardan en tu propio Notion. Conecta Notion y elige o crea las bases de datos en los ajustes.</string>
+    <string name="routine_no_notion">Conecta Notion y elige o crea las bases de datos de tus rutinas en los ajustes.</string>
     <string name="routine_no_dbs">Elige o crea en los ajustes las dos bases de datos de Notion para tus rutinas.</string>
     <string name="routine_load_failed">No se pudieron cargar las rutinas: %1$s</string>
     <string name="routine_done">Hecho</string>
@@ -852,7 +852,7 @@
     <string name="routine_delete_body">También se borra todo el historial, también en Notion. Para conservarlo, pausa la rutina.</string>
     <string name="routine_name">Nombre</string>
     <string name="routine_repeat_title">Repetir</string>
-    <string name="routine_repeat_label">Con qué frecuencia</string>
+    <string name="routine_repeat_label">Frecuencia</string>
     <string name="routine_repeat_daily">Todos los días</string>
     <string name="routine_repeat_days">Ciertos días</string>
     <string name="routine_repeat_every">Cada X días</string>
@@ -877,7 +877,7 @@
     <string name="routine_remove_moment">Quitar momento</string>
     <string name="routine_no_times">Sin hora: una vez durante el día.</string>
     <string name="routine_always">Planificar siempre</string>
-    <string name="routine_always_hint">Aparece en tu calendario a su hora cada vez, solo en Planner.</string>
+    <string name="routine_always_hint">Aparece en tu calendario a su hora cada vez.</string>
     <string name="routine_remind_title">Recordatorio</string>
     <string name="routine_remind">Recordármelo</string>
     <string name="routine_remind_at">Recordar a las</string>
@@ -909,7 +909,7 @@
     <string name="routine_day_state_missed">Perdido</string>
     <string name="routine_day_state_open">Pendiente</string>
     <string name="routine_connect_notion">Conéctate a Notion</string>
-    <string name="routine_need_notion">Las rutinas y lo que haces con ellas se guardan en tu propio Notion, en dos bases de datos.</string>
+    <string name="routine_need_notion">Las rutinas usan dos bases de datos de Notion: tus rutinas y lo que haces con ellas.</string>
     <string name="routine_connected">Conectado a Notion</string>
     <string name="routine_db_label">Rutinas</string>
     <string name="routine_log_label">Registro</string>
@@ -956,7 +956,7 @@
     <string name="icons_group_symbols">Símbolos</string>
     <string name="hc_title">Marcar automáticamente</string>
     <string name="hc_switch">Con Health Connect</string>
-    <string name="hc_what">Qué cuenta</string>
+    <string name="hc_what">Tipo</string>
     <string name="hc_kind_exercise">Entrenamientos</string>
     <string name="hc_kind_steps">Pasos</string>
     <string name="hc_kind_water">Agua</string>
@@ -990,7 +990,7 @@
     <string name="hc_update">Actualizar Health Connect</string>
     <string name="hc_connected">Conectado</string>
     <string name="hc_not_connected">No conectado</string>
-    <string name="hc_what_read">Lo que Planner puede leer</string>
+    <string name="hc_what_read">Acceso de lectura</string>
     <string name="hc_allowed">Permitido</string>
     <string name="hc_not_asked">No solicitado</string>
     <string name="hc_background">En segundo plano</string>
