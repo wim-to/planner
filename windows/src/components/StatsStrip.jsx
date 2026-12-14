@@ -1,29 +1,54 @@
-// The summary strip on top of Routines, Taken and Tijd (lib/stats.js; spec section 6, "Overzicht
-// bovenaan"): one number for the period of the tab's filter, how it compares with the stretch
-// before, and a breakdown per category or project. A tap on a part filters the tab to it; a second
-// tap shows everything again. Off with Weergave › Overzicht bovenaan.
+// The summary strip on top of Taken, Routines and Tijd (lib/stats.js; spec section 6, "Overzicht
+// bovenaan"). One design for all three (Wim, 2026-12-14): the period with its days (a tap opens the
+// tab's filter), one big number, a line of detail, one bar with its legend per project or category,
+// and a line at the bottom. It sums up exactly the list under it. A tap on a part filters the tab to
+// it; a second tap shows everything again. Off with Weergave › Overzicht bovenaan.
 import { useEffect, useMemo } from 'react';
-import { ArrowDown12Regular, ArrowUp12Regular, Clock16Regular, Filter12Regular, ReceiptMoney16Regular } from '@fluentui/react-icons';
+import { ArrowDown12Regular, ArrowUp12Regular, CalendarLtr16Regular, Filter12Regular, ReceiptMoney16Regular, Warning16Regular } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
-import { useT } from './ui.jsx';
+import { fmtDate, useDuration, useLocale, useT } from './ui.jsx';
+import { periodLabel, useTabPeriod } from './TabTop.jsx';
 import { invoicingUsed } from '../lib/timeTracking.js';
-import { doneSince, routineStats, statsWindow, taskPeriod, taskStats, timeStats } from '../lib/stats.js';
+import { supplyLow } from '../lib/routines.js';
+import { addDays, parseYMD } from '../lib/dates.js';
+import { periodRange } from '../lib/timePeriod.js';
+import { rangeDays } from '../lib/taskRange.js';
+import { routineStats, statsWindow, taskDoneSince, taskOverview, timeStats } from '../lib/stats.js';
 
 const GREY = '#8e8e93';
+const FILTER = { tasks: 'tasksFilter', routines: 'routinesFilter', time: 'timeFilter' };
+/** The comparison's words: the period's own "yesterday / last week / last month", else "the period before". */
+const PREV = { day: 'day', week: 'week', month: 'month' };
 
-/** Hours as the summary shows them (the mockups): 14:30, 0:45. */
-const hm = (minutes) => {
-  const m = Math.max(0, Math.round(minutes));
-  return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
-};
+/** The days a period covers, [first, last], or null (Alle, Achterstallig, Zonder datum). */
+function periodDays(period, now, weekStart) {
+  if (period.kind === 'custom') return period.from && period.to ? [parseYMD(period.from), parseYMD(period.to)] : null;
+  if (['all', 'overdue', 'none'].includes(period.kind)) return null;
+  const { from, to } = periodRange(period, now, weekStart);
+  return [from, addDays(to, -1)];
+}
 
-/** The headline hours: 35 for whole hours, else 34:30. */
-const hoursBig = (minutes) => (Math.round(minutes) % 60 ? hm(minutes) : String(Math.round(minutes) / 60));
+function PeriodLine({ tab }) {
+  const t = useT();
+  const locale = useLocale();
+  const weekStart = useStore((s) => s.settings.weekStart);
+  const { period } = useTabPeriod(tab);
+  const days = periodDays(period, new Date(), weekStart);
+  const day = (d) => fmtDate(d, locale, { day: 'numeric', month: 'short' });
+  const when = !days ? '' : days[0].getTime() === days[1].getTime() ? day(days[0]) : `${day(days[0])} – ${day(days[1])}`;
+  return (
+    <button type="button" className="stats-period" onClick={() => useStore.getState().openPanel({ type: FILTER[tab] })}>
+      <Filter12Regular aria-hidden="true" />
+      {periodLabel(t, period.kind)}
+      {when && ` · ${when}`}
+    </button>
+  );
+}
 
 function Compare({ value, prev, kind, fmt }) {
   const t = useT();
   if (prev == null || value == null) return null;
-  const when = t(`stats.prev.${kind}`);
+  const when = t(`stats.prev.${PREV[kind] || 'custom'}`);
   const diff = value - prev;
   if (!diff) return <span className="stats-cmp">{t('stats.same', { when })}</span>;
   return (
@@ -38,24 +63,28 @@ function Compare({ value, prev, kind, fmt }) {
 function Parts({ parts, fmt, nameOf, colorOf, onPick, picked }) {
   const t = useT();
   const total = parts.reduce((n, p) => n + p.value, 0);
-  if (!total) return null;
+  if (!parts.length) return null;
+  const color = (k) => (k === 'other' ? GREY : colorOf(k) || GREY);
   return (
     <div className="stats-parts">
-      <div className="stats-bar" aria-hidden="true">
-        {parts.map((p) => (
-          <span key={p.key} style={{ flex: p.value / total, background: p.key === 'other' ? GREY : colorOf(p.key) || GREY }} />
-        ))}
-      </div>
+      {total > 0 && (
+        <div className="stats-bar" aria-hidden="true">
+          {parts
+            .filter((p) => p.value > 0)
+            .map((p) => (
+              <span key={p.key} style={{ flex: p.value / total, background: color(p.key) }} />
+            ))}
+        </div>
+      )}
       <ul className="stats-legend">
         {parts.map((p) => {
-          const name = p.key === 'other' ? t('stats.other') : nameOf(p.key);
           const can = p.key !== 'other' && onPick;
           return (
             <li key={p.key}>
               <button type="button" className={`stats-part${picked === p.key ? ' on' : ''}`} disabled={!can} aria-pressed={can ? picked === p.key : undefined} onClick={() => can && onPick(p.key)}>
-                <span className="dot" style={{ background: p.key === 'other' ? GREY : colorOf(p.key) || GREY }} aria-hidden="true" />
-                <span className="grow ellipsis">{name}</span>
-                <span className="stats-val">{fmt(p.value)}</span>
+                <span className="dot" style={{ background: color(p.key) }} aria-hidden="true" />
+                <span className="grow ellipsis">{p.key === 'other' ? t('stats.other') : nameOf(p.key)}</span>
+                <span className="stats-val">{fmt(p)}</span>
               </button>
             </li>
           );
@@ -65,45 +94,37 @@ function Parts({ parts, fmt, nameOf, colorOf, onPick, picked }) {
   );
 }
 
-function Ring({ value, color, label, onPick, on }) {
-  const r = 30;
-  const c = 2 * Math.PI * r;
+/** The one layout: period, big number + unit, detail line, bar + legend, bottom line. */
+function Strip({ tab, value, unit, detail, compare, foot, children }) {
+  const t = useT();
   return (
-    <button type="button" className={`stats-ring${on ? ' on' : ''}`} onClick={onPick || undefined} disabled={!onPick} aria-pressed={onPick ? on : undefined} aria-label={`${label}: ${value}%`}>
-      <svg width="72" height="72" viewBox="0 0 72 72" aria-hidden="true">
-        <circle cx="36" cy="36" r={r} fill="none" stroke="var(--surface-3)" strokeWidth="6" />
-        <circle cx="36" cy="36" r={r} fill="none" stroke={color} strokeWidth="6" strokeLinecap="round" strokeDasharray={`${(c * value) / 100} ${c}`} transform="rotate(-90 36 36)" />
-        <text x="36" y="37" textAnchor="middle" dominantBaseline="middle" fontSize="15" fontWeight="600" fill="currentColor">
-          {value}%
-        </text>
-      </svg>
-      <span className="ellipsis">{label}</span>
-    </button>
-  );
-}
-
-function Strip({ label, period, value, small, unit, children, compare, side }) {
-  return (
-    <section className="stats-strip" aria-label={label}>
+    <section className="stats-strip" aria-label={t('stats.label')}>
       <div className="stats-head">
-        <span className="stats-period">
-          <Filter12Regular aria-hidden="true" />
-          {period}
-        </span>
+        <PeriodLine tab={tab} />
         <div className="stats-big">
           <strong>{value}</strong>
-          {small && <small>{small}</small>}
           {unit && <span>{unit}</span>}
         </div>
+        {detail && <span className="stats-cmp">{detail}</span>}
         {compare}
-        {side && <div className="stats-sides">{side}</div>}
+        {foot && <div className="stats-sides">{foot}</div>}
       </div>
       <div className="stats-body">{children}</div>
     </section>
   );
 }
 
-const periodName = (t, period) => (period.kind === 'day' ? t('stats.today') : t(`period.${period.kind}`));
+/** "a · b" with the late or missed part in red, leaving out what is empty. */
+function Detail({ main, red }) {
+  if (!main && !red) return null;
+  return (
+    <>
+      {main}
+      {main && red && ' · '}
+      {red && <span className="stats-late">{red}</span>}
+    </>
+  );
+}
 
 /** Only one project left shown: tapping it again shows them all. */
 const pickOne = (ids, hidden, key) => {
@@ -114,98 +135,93 @@ const pickOne = (ids, hidden, key) => {
 
 export function TimeStats({ entries }) {
   const t = useT();
+  const dur = useDuration();
   const on = useStore((s) => s.settings.showStats);
   const projects = useStore((s) => s.settings.projects);
   const period = useStore((s) => s.device.timePeriod);
   const weekStart = useStore((s) => s.settings.weekStart);
   const hidden = useStore((s) => s.device.timeHidden);
+  const showInvoiced = useStore((s) => s.device.timeInvoiced !== false);
   const now = useStore((s) => s.now);
-  const s = useMemo(() => timeStats(entries, projects, statsWindow(period, new Date(now), weekStart), new Date(now)), [entries, projects, period, weekStart, now]);
-  if (!on || (!s.value && !s.prev)) return null;
+  const s = useMemo(
+    () => timeStats(entries.filter((e) => !hidden.includes(e.projectId)), projects, statsWindow(period, new Date(now), weekStart), new Date(now)),
+    [entries, hidden, projects, period, weekStart, now],
+  );
+  if (!on) return null;
   const byId = (id) => projects.find((p) => p.id === id);
   const ids = projects.map((p) => p.id);
   const shown = ids.filter((id) => !hidden.includes(id));
-  const picked = shown.length === 1 ? shown[0] : null;
   return (
     <Strip
-      label={t('stats.label')}
-      period={periodName(t, period)}
-      value={hoursBig(s.value)}
-      unit={t('stats.hours')}
-      compare={<Compare value={Math.round(s.value)} prev={s.prev == null ? null : Math.round(s.prev)} kind={period.kind} fmt={hm} />}
-      side={
-        invoicingUsed(projects) && s.value > 0 ? (
+      tab="time"
+      value={dur(s.value)}
+      compare={<Compare value={Math.round(s.value)} prev={s.prev == null ? null : Math.round(s.prev)} kind={period.kind} fmt={dur} />}
+      foot={
+        invoicingUsed(projects) && showInvoiced && s.value > 0 ? (
           <span className="stats-side">
             <ReceiptMoney16Regular aria-hidden="true" />
-            {t('stats.invoiced', { a: hm(s.invoiced), b: hm(s.value - s.invoiced) })}
+            {t('stats.invoiced', { a: dur(s.invoiced), b: dur(s.value - s.invoiced) })}
           </span>
         ) : null
       }
     >
       <Parts
         parts={s.parts}
-        fmt={hm}
+        fmt={(p) => dur(p.value)}
         nameOf={(k) => byId(k)?.name || t('slot.noProject')}
         colorOf={(k) => byId(k)?.color}
-        picked={picked}
+        picked={shown.length === 1 ? shown[0] : null}
         onPick={(k) => k && useStore.getState().setDevice({ timeHidden: pickOne(ids, hidden, k) })}
       />
     </Strip>
   );
 }
 
-export function TaskStats() {
+export function TaskStats({ listed }) {
   const t = useT();
   const on = useStore((s) => s.settings.showStats);
   const projects = useStore((s) => s.settings.projects);
   const dates = useStore((s) => s.device.tasksDates);
   const weekStart = useStore((s) => s.settings.weekStart);
   const hidden = useStore((s) => s.device.tasksHidden);
-  const now = useStore((s) => s.now);
+  const hour = useStore((s) => Math.floor(s.now / 3600000));
   const done = useStore((s) => s.doneTasks.list);
   const tasks = useStore((s) => s.tasks);
-  const period = useMemo(() => taskPeriod(dates), [dates]);
-  const win = useMemo(() => statsWindow(period, new Date(now), weekStart), [period, now, weekStart]);
-  const since = doneSince(win).getTime();
+  // Done tasks count only for a period with bounds; they are asked from its first day on.
+  const bounded = dates.range === 'custom' ? !!(dates.from || dates.to) : !!rangeDays(dates.range, new Date(), weekStart) && dates.range !== 'overdue';
+  const since = taskDoneSince(dates, new Date(hour * 3600000), weekStart).getTime();
   useEffect(() => {
-    if (on) useStore.getState().loadDoneTasks(new Date(since));
-  }, [on, since]);
+    if (on && bounded) useStore.getState().loadDoneTasks(new Date(since));
+  }, [on, bounded, since]);
   const s = useMemo(() => {
+    const now = new Date(hour * 3600000);
     // What Taken itself has now wins: a task ticked off and back again here is open.
     const loaded = new Map(Object.values(tasks).flatMap((x) => x.list).map((x) => [x.key, x]));
-    const list = done.map((x) => (loaded.has(x.key) && !loaded.get(x.key).done ? null : x)).filter(Boolean);
-    const visible = list.filter((x) => !hidden.includes(x.projectId));
-    return taskStats(visible, projects, win, new Date(now));
-  }, [done, tasks, hidden, projects, win, now]);
-  if (!on || (!s.value && !s.prev)) return null;
+    const finished = done.filter((x) => !(loaded.has(x.key) && !loaded.get(x.key).done) && !hidden.includes(x.projectId));
+    return taskOverview(listed.filter((x) => !x.done), finished, projects, dates, now, weekStart);
+  }, [done, tasks, hidden, listed, projects, dates, weekStart, hour]);
+  if (!on) return null;
   const byId = (id) => projects.find((p) => p.id === id);
   const ids = projects.map((p) => p.id);
   const shown = ids.filter((id) => !hidden.includes(id));
   return (
     <Strip
-      label={t('stats.label')}
-      period={periodName(t, period)}
+      tab="tasks"
       value={s.value}
-      unit={t('stats.finished')}
-      compare={<Compare value={s.value} prev={s.prev} kind={period.kind} fmt={String} />}
-      side={
-        s.onTime + s.late > 0 ? (
+      unit={t('stats.open')}
+      detail={<Detail main={s.done != null && s.total ? t('stats.doneOf', { a: s.done, b: s.total }) : null} red={s.late ? t('stats.overdue', { n: s.late }) : null} />}
+      foot={
+        s.value > 0 ? (
           <span className="stats-side">
-            <Clock16Regular aria-hidden="true" className={s.late > 0 ? 'stats-late' : undefined} />
-            {t('stats.onTime', { n: s.onTime })}
-            {s.late > 0 && (
-              <>
-                {' · '}
-                <span className="stats-late">{t('stats.late', { n: s.late })}</span>
-              </>
-            )}
+            <CalendarLtr16Regular aria-hidden="true" />
+            {t('stats.planned', { a: s.planned, b: s.unplanned })}
           </span>
         ) : null
       }
     >
       <Parts
         parts={s.parts}
-        fmt={String}
+        fmt={(p) => String(p.value)}
         nameOf={(k) => byId(k)?.name || t('slot.noProject')}
         colorOf={(k) => byId(k)?.color}
         picked={shown.length === 1 ? shown[0] : null}
@@ -226,26 +242,36 @@ export function RoutinesOverview({ routines }) {
   const now = useStore((s) => s.now);
   const list = useStore((s) => s.routines.list);
   const s = useMemo(() => routineStats(routines, logs, statsWindow(period, new Date(now), weekStart), new Date(now), weekStart), [routines, logs, period, now, weekStart]);
-  if (!on || s.value == null) return null;
+  if (!on) return null;
   const all = [...new Set(list.map((r) => r.category || ''))];
   const shown = all.filter((c) => !filter.hidden.includes(c));
   const pick = (k) => useStore.getState().setDevice({ routinesFilter: { ...filter, hidden: pickOne(all, filter.hidden, k) } });
+  const missed = s.total - s.done;
+  const low = routines.filter((r) => !r.paused && supplyLow(r)).map((r) => r.name);
   return (
-    <Strip label={t('stats.label')} period={periodName(t, period)} value={s.value} small="%" unit={t('stats.done')} compare={<Compare value={s.value} prev={s.prev} kind={period.kind} fmt={(n) => `${n}%`} />}>
-      {s.parts.length > 1 || s.parts.some((p) => p.key) ? (
-        <div className="stats-rings">
-          {s.parts.map((p) => (
-            <Ring
-              key={p.key}
-              value={p.value}
-              color={p.key === 'other' ? GREY : (cats[p.key] && cats[p.key].color) || 'var(--accent)'}
-              label={p.key === 'other' ? t('stats.other') : p.key || t('routines.noCategory')}
-              on={shown.length === 1 && shown[0] === p.key}
-              onPick={p.key === 'other' ? null : () => pick(p.key)}
-            />
-          ))}
-        </div>
-      ) : null}
+    <Strip
+      tab="routines"
+      value={s.value == null ? '–' : `${s.value}%`}
+      unit={t('stats.done')}
+      detail={<Detail main={s.total ? t('stats.moments', { a: s.done, b: s.total }) : null} red={missed > 0 ? t('stats.missed', { n: missed }) : null} />}
+      compare={<Compare value={s.value} prev={s.prev} kind={period.kind} fmt={(n) => `${n}%`} />}
+      foot={
+        low.length ? (
+          <span className="stats-side stats-late">
+            <Warning16Regular aria-hidden="true" />
+            {t('stats.lowStock', { names: low.join(', ') })}
+          </span>
+        ) : null
+      }
+    >
+      <Parts
+        parts={s.parts}
+        fmt={(p) => t('stats.of', { a: p.done, b: p.total })}
+        nameOf={(k) => k || t('routines.noCategory')}
+        colorOf={(k) => (cats[k] && cats[k].color) || 'var(--accent)'}
+        picked={shown.length === 1 ? shown[0] : null}
+        onPick={pick}
+      />
     </Strip>
   );
 }

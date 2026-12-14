@@ -637,28 +637,32 @@ running entries as stopped (Toggl stops them itself).
   and, the same as Taken, the status (there called **Taakstatus**) and properties
   of the Notion task each entry is logged on (Wim, 2026-12-04): from the tasks Taken loaded, else
   read from the task page itself (at most 60 pages a time, kept until a refresh). Notion
-  **relation** properties are no filters (Wim, 2026-12-05). Tijd's filter starts with the period: the bar's
-  toggles Deze week, Deze maand and Altijd (Wim, 2026-12-06: in the filter too, the same value), then
-  Aangepast: a from and a to day, showing the days of the period on screen; changing one makes the
-  period Aangepast. Only Aangepast lights the filter mark, and Wissen sets it back to Deze week (a
-  toggle stays). **Gefactureerd** (Wim, 2026-12-08): a project's time database can name the
+  **relation** properties are no filters (Wim, 2026-12-05). **Two rows of buttons on every tab** (Wim, 2026-12-14,
+  Taken, Routines and Tijd alike, phone and PC/web): the period **Deze week / Deze maand / Alle**
+  and the scope, **Niet ingepland / Alle** (Taken, Routines) or **Niet gefactureerd / Alle** (Tijd,
+  only when a project has an invoiced status); Alle is the default scope. Each tab's filter holds
+  the same settings ("quick filter = filter"): the scope, and **Periode** with the same list on
+  every tab: Vandaag, Vorige week, Deze week, Volgende week, Deze maand, Aangepast (a from and a to
+  day) and Alle; Taken also keeps Achterstallig and Zonder datum. A period outside the three
+  buttons lights none of them and lights the filter mark; Wissen sets it back (Tijd and Routines:
+  Deze week; Taken: Alle) and keeps a button's period and the scope. **Gefactureerd** (Wim, 2026-12-08): a project's time database can name the
   status value of an invoiced entry (Settings, under the done value; guessed from the options,
   "Gefactureerde tijdsregistratie", Invoiced, Abgerechnet, Facturé, Facturado, Fatturato, never
-  "Factureerbaar" or "Niet gefactureerd"). Only then does Tijd's filter show the checkbox
-  "Gefactureerde registraties tonen" (on by default, this device only: Windows/web
-  `device.timeInvoiced`, Android `time_invoiced`); off leaves the invoiced entries out of Tijd and
-  its totals, lights the filter mark, and Wissen turns it on again. With "Voltooide registraties
+  "Factureerbaar" or "Niet gefactureerd"). Only then do Tijd's bar and filter show
+  **Niet gefactureerd / Alle** (Alle by default, this device only: Windows/web
+  `device.timeInvoiced`, Android `time_invoiced`); Niet gefactureerd leaves the invoiced entries out
+  of Tijd and its summary. Like Taken's scope it is a view choice: no filter mark, Wissen keeps it. With "Voltooide registraties
   meteen als gefactureerd markeren" on, a stopped timer and time saved afterwards get the invoiced
   value instead of the done value (also the MCP server's stop_timer). Recent lists done and
-  invoiced entries. **Niet ingepland / Alle** (Wim, 2026-12-06) is a toggle on Taken's bar and at the
-  top of Taken's filter, one value on the device (`tasksScope`, "unplanned" or "all", default Alle).
+  invoiced entries. **Niet ingepland / Alle** (Wim, 2026-12-06) is a toggle on Taken's tab and in
+  Taken's filter, one value on the device (`tasksScope`, "unplanned" or "all", default Alle).
   Niet ingepland keeps the tasks with no planning and those whose planning ended before today (they
   have to be planned again, as the Taken widget's rule); it applies wherever Taken's filter does (the
   Kalender sidebar, the Taken widget). It is a view choice like Tijd's toggles: no filter mark,
   Wissen keeps it, and with nothing left the list says "Alle taken zijn ingepland." It is separate
   from the date filter, so it combines with a deadline range. Taken's filter has a **date filter** (Wim,
-  2026-12-03, device-only): Deadline or Planning, and Alle, Voorbij, Vandaag, Deze week, Volgende
-  week, Deze maand, Zonder datum or Aangepast (from and to day). Complete tasks, from sources
+  2026-12-03, device-only): Deadline or Planning, and the shared period list above plus
+  Achterstallig and Zonder datum. Complete tasks, from sources
   with "Alleen onvoltooide taken" switched off, show only when Taken's status filter picks their
   status (Google Tasks: "Voltooid"; no separate switch, Wim 2026-12-03), in a last bucket "Voltooid".
 - **Ticking a task off** (Wim, 2026-12-06: always after a confirmation, on the phone, the PC, the
@@ -744,8 +748,8 @@ running entries as stopped (Toggl stops them itself).
   `Categorie` in the app's language, added to the database the first time a category is set). The
   Routines tab has a filter button like Taken's (a dot while it leaves something out), kept on
   this device: **Groeperen** Per periode (the sections above) or Per categorie (one section per
-  category by name, then Geen categorie, then Gepauzeerd), **Periode** for the summary on top
-  (Deze week or Deze maand, or two days under Aangepast; see "Overzicht bovenaan"),
+  category by name, then Geen categorie, then Gepauzeerd), **Niet ingepland / Alle** and **Periode** (the
+  same as the tab's buttons, see "Two rows of buttons on every tab"),
   **Gepauzeerde routines tonen**, and a
   checkbox per category with **Geen categorie** last; Wissen puts the filters back, the grouping
   stays. As Taken's filter does for the tasks, it also filters the Routines side list beside the
@@ -753,31 +757,26 @@ running entries as stopped (Toggl stops them itself).
   Filters wissen. The Routines widget has its own categories instead (as a Taken widget's own
   projects), and the watch's Filter has a Routinecategorieën group.
   **Overzicht bovenaan** (Wim, 2026-12-14, phone and PC/web; Weergave › Overzicht bovenaan, on by
-  default, `showStats`): the first row of the Routines, Taken and Tijd lists (it scrolls along) is
-  a summary of the period of that tab's filter: Tijd's period; Taken's date filter (Vandaag,
-  Deze maand or Aangepast; anything else is this week); the Routines filter's Periode. It shows one
-  number with the period's name, compared with the same point of the period before ("↑ 3 meer dan
-  vorige week"; a week that just began is compared with last week up to the same weekday and
-  hour; Altijd compares with nothing), and a breakdown. **Tijd**: hours, "a gefactureerd · b nog
-  niet" only when a project has an invoiced status, one bar split per project with a legend.
-  **Taken**: tasks finished, "x op tijd · y na de deadline" (done on or before the deadline's
-  day), one bar per project. A ClickUp or Google task counts at its own done time; Notion keeps
-  none, so a done Notion task counts at its deadline, without one at its last edit (also for "op
-  tijd"). Done tasks are read for the period and the stretch before (Notion: done status with a
-  deadline from that day or no deadline and edited since; ClickUp: closed tasks updated since;
-  Google: completed since). **Routines**: the share of past moments done (skipped ones and the
-  ones still ahead today left out; paused routines don't count; a count routine counts per
-  finished period), with a ring per category in its colour (primary without one; at most four,
-  the biggest first: more categories show three and a grey **Overig** ring for the rest). On Tijd
-  and Taken more than five parts fold the smallest into **Overig**. Look (mockups 7 and 8,
-  /mnt/project-files/stats/): a card with a filter icon and the period's name, a big number with a
-  small unit ("87 % gedaan", "12 afgerond", "35 uur"; time as h:mm everywhere else), the
-  comparison, then the breakdown; the side line ("op tijd", "gefactureerd") comes last, its clock
-  red when a task was late. Phone: the legend is a list (dot, name, value on the right). PC/web:
-  the strip spans the content's width, the number on the left and the breakdown on the right with
-  a flowing legend; rings spread evenly. A part's tap
-  shows only that project or category (Taken's, Tijd's or the Routines filter); a second tap shows
-  all again. No numbers for the period and the one before: no summary.
+  default, `showStats`): the first row of the Routines, Taken and Tijd lists (it scrolls along),
+  under the tab's two rows of buttons, sums up exactly the list under it for the tab's period. One
+  design for all three: the period's name and days ("Deze week · 14 – 20 dec"; a tap opens the
+  tab's filter), a big number with a small unit, a line of detail (its red part for what went
+  wrong), the comparison with the same point of the period before ("↑ 3 meer dan vorige week";
+  none for Alle and Volgende week), one bar split per project or category with the legend as a list
+  (dot, name, value on the right; more than five parts fold the smallest into a grey **Overig**),
+  and a bottom line. It stays when the period is empty (zero). **Tijd**: the time of the list
+  ("12 u 30", the app's own duration format everywhere), bar per project, "a gefactureerd · b nog
+  niet" when a project has an invoiced status and the scope is Alle. **Taken**: the open tasks of
+  the list ("8 open"), "x van y afgerond" for a period with bounds (the period's done tasks pass the
+  same date filter; a ClickUp or Google task counts at its own done time, a Notion one at its
+  deadline, without one at its last edit), "n te laat" in red (a deadline before today), bar per
+  project, "a ingepland · b nog niet". **Routines**: the share of the period's past moments done
+  ("87 %"; skipped ones and the ones still ahead today left out; paused routines don't count; a
+  count routine counts per finished period; Alle starts at the first logged day), "a van b
+  momenten", "n gemist" in red, bar per category in its colour (primary without one) with "a van b"
+  per category, and a red line naming the routines running low on supply. A part's tap shows only
+  that project or category; a second tap shows all again. The Routines list beside the calendar
+  has no buttons (as Taken's there): the tab's scope applies to it.
   **Voorraad** (Wim, 2026-12-14, every platform): a routine can keep a supply (edit page, switch
   **Voorraad bijhouden**): how much is left and its unit ("pil(len)"), what one tick-off uses
   (**Per keer**, decimals allowed: 1,5), a **Verpakking** and **Waarschuwen**: never, at an amount
@@ -805,8 +804,8 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   tap on either side opens the folded bottom sheet (phone) or dock (narrow website). The
   Routines side lists every active routine as a card like a task's (drag handle, icon, name, how
   often), in sections that follow the Routines grouping (Wim, 2026-12-14): per period (Vandaag,
-  Per dag, Deze week, Deze maand, Niet vandaag) or per category. Above them **Niet ingepland /
-  Alle** (this device, as Taken's): Niet ingepland hides a routine already planned in its current
+  Per dag, Deze week, Deze maand, Niet vandaag) or per category. The Routines tab's **Niet
+  ingepland / Alle** applies here (no buttons of its own, as Taken's beside the calendar): Niet ingepland hides a routine already planned in its current
   period (a moment in the calendar today, "Altijd inplannen" included; for "X keer per …" a page
   Ingepland in its day, week or month). On PC/web the Routines tab shows its sections as columns,
   as Taken's deadline columns, and choosing another main tab closes the open side panel (a form
@@ -1242,11 +1241,10 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   project's running value (`time.running`); an entry with another status, or none, is a stopped
   entry, also without an end (it then takes no time). The same on every platform (2026-12-03).
 - **Tijd** (Wim, 2026-12-03, every platform): a board with a column (Android: a block) per project
-  that tracks time, in the order of Settings, entries without a project last. Above it the period:
-  **Deze week**, **Deze maand**, **Altijd** or **Aangepast** (from and to day), kept on the device.
-  The first three are toggles on Tijd's bar (Wim, 2026-12-06; on 2026-12-05 they had moved into the
-  filter); Aangepast is set in Tijd's filter, and then no toggle is on and the bar shows the two
-  days. Both set the same period. The bar also shows the total. Toggl gives at most about three months back, so Altijd shows Toggl entries of the last 89
+  that tracks time, in the order of Settings, entries without a project last. Above it the tab's
+  two rows of buttons (period and Niet gefactureerd / Alle) and the summary, see "Two rows of
+  buttons on every tab" and "Overzicht bovenaan"; the period is kept on the device (no separate
+  total any more, Wim 2026-12-14). Toggl gives at most about three months back, so Alle shows Toggl entries of the last 89
   days. Each column shows the project colour, name and
   total, and its entries (running first, then newest first) with description, a Notion or Toggl
   mark, date, start–end ("nu" while running), duration and the actions: stop when running, else ▶

@@ -2,18 +2,19 @@
 // mini timer's list (running timers and recent entries), the new-timer form (shown by "+" and the
 // Tijd tab) and the stop panel when Notion needs an opdracht or a description first.
 import { TimeStats } from './StatsStrip.jsx';
+import { TabButtons } from './TabTop.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowClockwise20Regular, ChevronDown16Regular, ChevronUp16Regular, Delete16Regular, Delete20Regular, ErrorCircle16Regular, Filter20Filled, Filter20Regular, Filter24Regular, FullScreenMaximize20Regular, Open16Regular, Play16Filled, Stop16Filled, Timer24Regular } from '@fluentui/react-icons';
 import { LAST_TIME_PROJECT_KEY, useStore } from '../store/useStore.js';
-import { clock, parseYMD, sameDay, ymd } from '../lib/dates.js';
-import { Field, IconButton, PanelActions, PanelForm, PlaceIcon, Segmented, SidePanel, TitleInput, fmtDate, fmtTime, useBusy, useDuration, useLocale, useT } from './ui.jsx';
+import { clock, sameDay, ymd } from '../lib/dates.js';
+import { Field, IconButton, PanelActions, PanelForm, PlaceIcon, SidePanel, TitleInput, fmtDate, fmtTime, useBusy, useDuration, useLocale, useT } from './ui.jsx';
 import { currentRunning, recentList, runningTimers, taskMissing, withoutInvoiced } from '../lib/timeTracking.js';
 import { Select } from './Select.jsx';
 import { groupByProject } from '../lib/timeGroups.js';
 import { canTrackTime, timerLinkable } from '../lib/newKinds.js';
 import { filterActive } from '../lib/projectFilter.js';
 import { entryFacets, filterOn, passes } from '../lib/facets.js';
-import { QUICK_PERIODS, columnKey, periodChanged, periodRange, timeColumns, timeDateColumns } from '../lib/timePeriod.js';
+import { columnKey, periodChanged, periodRange, timeColumns, timeDateColumns } from '../lib/timePeriod.js';
 import { TOGGL_EDIT_URL, scopeProjects, startProjectId } from '../lib/toggl.js';
 import { initialExtraValues, missingRequired } from '../lib/extraFields.js';
 import { ExtraFields, useExtraDefs } from './ExtraFields.jsx';
@@ -264,40 +265,22 @@ function RecentEntries() {
   );
 }
 
-/** The Tijd tab's bar: the period, its total, start a timer and Tijd's own filter. */
-function TimeBar({ total }) {
+/** The Tijd tab's bar: the period and Niet gefactureerd / Alle (as on Taken and Routines) and Tijd's own filter. */
+function TimeBar() {
   const t = useT();
-  const dur = useDuration();
-  const locale = useLocale();
   const period = useStore((s) => s.device.timePeriod);
   const openPanel = useStore((s) => s.openPanel);
   const projects = useStore((s) => s.settings.projects);
   const hidden = useStore((s) => s.device.timeHidden);
   const facetFilter = useStore((s) => s.device.timeFilter);
-  const noInvoiced = useStore((s) => s.device.timeInvoiced === false);
-  const active = filterActive(hidden, projects) || filterOn(facetFilter) || noInvoiced || periodChanged(period);
-  const setTimePeriod = useStore((s) => s.setTimePeriod);
+  const active = filterActive(hidden, projects) || filterOn(facetFilter) || periodChanged(period);
   const title = t('filter.time');
-  // Deze week, Deze maand and Altijd are toggles on the bar (Wim, 2026-12-06); Aangepast, between two
-  // days, is chosen in Tijd's filter. Both set the same period, so they never disagree.
+  // The total is the summary's on top (Wim, 2026-12-14: it was shown twice).
   return (
     <div className="board-bar time-head">
       <h2>{t('main.time')}</h2>
-      <Segmented
-        label={t('period.label')}
-        value={period.kind}
-        options={QUICK_PERIODS.map((k) => [k, t(`period.${k}`)])}
-        onChange={(kind) => setTimePeriod({ kind })}
-      />
-      {period.kind === 'custom' && (
-        <span className="muted period-label">
-          {fmtDate(parseYMD(period.from), locale)} – {fmtDate(parseYMD(period.to), locale)}
-        </span>
-      )}
+      <TabButtons tab="time" />
       <span className="grow bar-gap" />
-      <span className="grand-total">
-        <span className="muted">{t('period.total')}</span> <strong>{dur(total)}</strong>
-      </span>
       {/* No start button of its own: the top bar's "+" opens Nieuw on Timer here (Wim, 2026-12-11). */}
       <IconButton label={active ? t('filter.activeLabel', { title }) : title} className={`icon-btn${active ? ' has-dot' : ''}`} onClick={() => openPanel({ type: 'timeFilter' })}>
         {active ? <Filter20Filled /> : <Filter20Regular />}
@@ -370,7 +353,7 @@ function TimeCard({ e, color }) {
 
 /**
  * The Tijd tab: a column per project with time tracking (as the Taken tab's columns), each with
- * its total for the chosen period and its entries, newest first; the grand total in the bar.
+ * its total for the chosen period and its entries, newest first; the grand total in the summary on top.
  */
 export function TimeBoard() {
   const t = useT();
@@ -405,7 +388,7 @@ export function TimeBoard() {
   const setDevice = useStore((s) => s.setDevice);
   // Per project or by date (this device, Wim 2026-12-07, #170).
   const args = { entries: merged, projects, hidden, from, to, now: new Date(now), weekStart };
-  const { columns, total } = group === 'date' ? timeDateColumns(args) : timeColumns(args);
+  const { columns } = group === 'date' ? timeDateColumns(args) : timeColumns(args);
   const fold = (key, shut) => setDevice({ timeCollapsed: shut ? [...collapsed.filter((k) => k !== key), key] : collapsed.filter((k) => k !== key) });
   const errors = { ...notionErrors, ...board.errors };
   const tracked = projects.filter((p) => p.time || p.toggl);
@@ -414,7 +397,7 @@ export function TimeBoard() {
   const state = columns.some((c) => c.entries.length) ? null : timeBoardState({ tracking: tracked.length > 0, loading: board.loading, filtersOn });
   return (
     <div className="board-view">
-      <TimeBar total={total} />
+      <TimeBar />
       <div className="board-body">
         <TimeErrors errors={errors} total={tracked.length} onRetry={() => Promise.all([useStore.getState().loadTime({ fresh: true }), loadTimeBoard({ force: true })])} />
         {/* More than one timer runs: "Lopende timers" on top, as on the phone and in the mini timer. */}

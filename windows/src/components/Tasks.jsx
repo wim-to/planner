@@ -2,6 +2,7 @@
 // calendar's sidebar and as columns on the Taken tab, the Tonen filter (calendar only), Taken's own
 // project filter and the task form of "+". The list is also the drop target to unplan a task.
 import { TaskStats } from "./StatsStrip.jsx";
+import { PeriodField, ScopeField, TabButtons } from "./TabTop.jsx";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
     CalendarAdd20Regular,
@@ -33,13 +34,12 @@ import { filterActive, setShown, withoutHidden } from "../lib/projectFilter.js";
 import { extraProperties, initialExtraValues } from "../lib/extraFields.js";
 import { acctOf, sourceAccount, sourceFields } from "../lib/settings.js";
 import { dateProps } from "../lib/notion.js";
-import { addDays, parseAny, ymd } from "../lib/dates.js";
-import { QUICK_PERIODS, periodRange } from "../lib/timePeriod.js";
-import { invoicingUsed } from "../lib/timeTracking.js";
+import { parseAny, ymd } from "../lib/dates.js";
 import { startDrag, useDropTarget } from "../dnd.js";
 import {
     calendarChanged,
     filterCalendars,
+    datesChanged,
     resetPatch,
     tasksChanged,
     timeChanged,
@@ -76,8 +76,6 @@ import { ExtraFields, usePeopleNames } from "./ExtraFields.jsx";
 import { PERSON_PREFIX, personFacetText } from "../lib/people.js";
 import { bucketTasks } from "../lib/taskDates.js";
 import {
-    DATE_RANGES,
-    TASK_SCOPES,
     datesOn,
     passesDates,
     passesScope,
@@ -101,23 +99,22 @@ import {
     toggleValue,
 } from "../lib/facets.js";
 
-function useBuckets() {
+/** The tasks Taken lists, every one of its filters applied (also what the summary on top counts). */
+export function useTakenTasks() {
     const tasksMap = useStore((s) => s.tasks);
     // Taken's own filter (this device), not "Tonen": that one only filters the calendar.
     const hidden = useStore((s) => s.device.tasksHidden);
     const filter = useStore((s) => s.device.tasksFilter);
-    const group = useStore((s) => s.device.tasksGroup);
     const dates = useStore((s) => s.device.tasksDates);
     const scope = useStore((s) => s.device.tasksScope);
-    const projects = useStore((s) => s.settings.projects);
     const weekStart = useStore((s) => s.settings.weekStart);
-    // Re-bucket once an hour (today moves on), not on every clock tick.
+    // Re-filter once an hour (today moves on), not on every clock tick.
     const hour = useStore((s) => Math.floor(s.now / 3600000));
     return useMemo(() => {
         const seen = new Set();
         const now = new Date(hour * 3600000);
         // Complete tasks (from sources that load them) only when the status filter picks their status.
-        const tasks = withoutHidden(
+        return withoutHidden(
             bucketTasks(Object.values(tasksMap).flatMap((v) => v.list)),
             hidden,
         )
@@ -126,6 +123,16 @@ function useBuckets() {
             .filter((x) => passes(x, filter, taskFacets))
             .filter((x) => passesDates(x, dates, now, weekStart))
             .filter((x) => passesScope(x, scope, now));
+    }, [tasksMap, hidden, filter, dates, scope, weekStart, hour]);
+}
+
+function useBuckets() {
+    const tasks = useTakenTasks();
+    const group = useStore((s) => s.device.tasksGroup);
+    const projects = useStore((s) => s.settings.projects);
+    const weekStart = useStore((s) => s.settings.weekStart);
+    const hour = useStore((s) => Math.floor(s.now / 3600000));
+    return useMemo(() => {
         // Per project: a column per project, its tasks in time order.
         if (group === "project")
             return tasksByProject(tasks, projects).map((g) => ({
@@ -136,21 +143,11 @@ function useBuckets() {
             }));
         return deadlineBuckets(
             tasks,
-            now,
+            new Date(hour * 3600000),
             weekStart,
             projects.map((p) => p.id),
         );
-    }, [
-        tasksMap,
-        hidden,
-        filter,
-        dates,
-        scope,
-        group,
-        projects,
-        weekStart,
-        hour,
-    ]);
+    }, [tasks, group, projects, weekStart, hour]);
 }
 
 /** The loaded tasks Taken can filter on (before its own filters). */
@@ -546,7 +543,7 @@ export function TaskActions() {
     const active =
         filterActive(hidden, projects) ||
         filterOn(facetFilter) ||
-        datesOn(dates);
+        datesChanged(dates);
     const title = t("filter.tasks");
     return (
         <>
@@ -561,39 +558,22 @@ export function TaskActions() {
     );
 }
 
-/**
- * Niet ingepland / Alle (Wim, 2026-12-06): on Taken's bar and in Taken's filter, one value on this
- * device, so the two never disagree. A view choice: no filter mark, Wissen keeps it.
- */
-function TaskScope() {
-    const t = useT();
-    const scope = useStore((s) => s.device.tasksScope);
-    const setDevice = useStore((s) => s.setDevice);
-    return (
-        <Segmented
-            label={t("filter.datePlanning")}
-            value={scope}
-            onChange={(v) => setDevice({ tasksScope: v })}
-            options={TASK_SCOPES.map((v) => [v, t(`tasks.scope.${v}`)])}
-        />
-    );
-}
-
 /** The Taken tab: every deadline bucket as a column, with Taken's buttons above. */
 export function TasksBoard() {
     const t = useT();
+    const listed = useTakenTasks();
     return (
         <div className="board-view">
             <div className="board-bar tasks-head">
                 <h2>{t("main.tasks")}</h2>
-                <TaskScope />
+                <TabButtons tab="tasks" />
                 <span className="grow bar-gap" />
                 {/* No "+" of its own: the top bar's "+" opens Nieuw on Taak here (Wim, 2026-12-11). */}
                 <TaskActions />
             </div>
             <div className="board-body">
                 <SourceErrors />
-                <TaskStats />
+                <TaskStats listed={listed} />
                 <TaskList board />
             </div>
         </div>
@@ -621,14 +601,9 @@ export function TabFilterPanel({ tab, onClose, className = "" }) {
             onClose={onClose}
             className={className}
         >
-            {tab !== "time" && (
-                <div className="field">
-                    <span>{t("filter.datePlanning")}</span>
-                    <div>
-                        <TaskScope />
-                    </div>
-                </div>
-            )}
+            {/* The bar's two rows here too (Wim, 2026-12-14: "quick filter = filter"). */}
+            <PeriodField tab={tab} />
+            <ScopeField tab={tab} />
             {tab !== "time" && (
                 <div className="field">
                     <span>{t("filter.group")}</span>
@@ -662,20 +637,6 @@ export function TabFilterPanel({ tab, onClose, className = "" }) {
                 </div>
             )}
             {tab !== "time" && <DateFilter />}
-            {tab === "time" && <PeriodFilter />}
-            {/* Only when a project has an invoiced status (Wim, 2026-12-08); off lights the filter mark. */}
-            {tab === "time" && invoicingUsed(projects) && (
-                <label className="check">
-                    <input
-                        type="checkbox"
-                        checked={device.timeInvoiced !== false}
-                        onChange={(e) =>
-                            setDevice({ timeInvoiced: e.target.checked })
-                        }
-                    />
-                    {t("filter.invoiced")}
-                </label>
-            )}
             {list.length > 0 && (
                 <fieldset
                     className="stack"
@@ -724,7 +685,7 @@ export function TabFilterPanel({ tab, onClose, className = "" }) {
                             : tasksChanged(device))
                     }
                     onClick={() =>
-                        setDevice(resetPatch(tab, device.timePeriod))
+                        setDevice(resetPatch(tab, tab === "time" ? device.timePeriod : device.tasksDates))
                     }
                 >
                     {t("filter.reset")}
@@ -734,139 +695,26 @@ export function TabFilterPanel({ tab, onClose, className = "" }) {
     );
 }
 
-const RANGE_LABEL = {
-    any: "filter.rangeAny",
-    overdue: "filter.rangeOverdue",
-    today: "filter.rangeToday",
-    thisWeek: "filter.rangeThisWeek",
-    nextWeek: "filter.rangeNextWeek",
-    thisMonth: "filter.rangeThisMonth",
-    none: "filter.rangeNone",
-    custom: "filter.rangeCustom",
-};
-
-/**
- * Tijd's period in its filter: the bar's toggles Deze week, Deze maand and Altijd (Wim, 2026-12-06:
- * in the filter too) and Aangepast, two days of its own. They show the days of the period on screen, so changing one
- * only needs a small change; a change makes the period Aangepast.
- */
-function PeriodFilter() {
-    const t = useT();
-    const period = useStore((s) => s.device.timePeriod);
-    const weekStart = useStore((s) => s.settings.weekStart);
-    const setTimePeriod = useStore((s) => s.setTimePeriod);
-    const shown =
-        period.kind === "custom"
-            ? period
-            : period.kind === "all"
-              ? { from: "", to: "" }
-              : (() => {
-                    const r = periodRange(period, new Date(), weekStart);
-                    return { from: ymd(r.from), to: ymd(addDays(r.to, -1)) };
-                })();
-    const setDay = (key, value) => {
-        if (!value) return;
-        const next = {
-            from: shown.from || value,
-            to: shown.to || value,
-            [key]: value,
-        };
-        setTimePeriod({ kind: "custom", ...next });
-    };
-    return (
-        <>
-            {/* The bar's toggles here too (Wim, 2026-12-06): the same period, so they never disagree. */}
-            <div className="field">
-                <span>{t("period.label")}</span>
-                <div>
-                    <Segmented
-                        label={t("period.label")}
-                        value={period.kind}
-                        options={QUICK_PERIODS.map((k) => [
-                            k,
-                            t(`period.${k}`),
-                        ])}
-                        onChange={(kind) => setTimePeriod({ kind })}
-                    />
-                </div>
-            </div>
-            <fieldset
-                className="stack"
-                style={{ border: 0, padding: 0, margin: 0 }}
-            >
-                <legend className="section-title">{t("period.custom")}</legend>
-                <span className="row" style={{ gap: 4 }}>
-                    <DateInput
-                        aria-label={t("period.from")}
-                        value={shown.from}
-                        max={shown.to || undefined}
-                        onChange={(v) => setDay("from", v)}
-                        style={{ width: "auto" }}
-                    />
-                    <span aria-hidden="true">–</span>
-                    <DateInput
-                        aria-label={t("period.to")}
-                        value={shown.to}
-                        min={shown.from || undefined}
-                        onChange={(v) => setDay("to", v)}
-                        style={{ width: "auto" }}
-                    />
-                </span>
-            </fieldset>
-        </>
-    );
-}
-
-/** Taken's date filter: deadline or planning, in a period relative to today, without one, or between two days. */
+/** Which date of a task Taken's period looks at: its deadline or its planning. */
 function DateFilter() {
     const t = useT();
     const dates = useStore((s) => s.device.tasksDates);
     const setDevice = useStore((s) => s.setDevice);
-    const set = (patch) => setDevice({ tasksDates: { ...dates, ...patch } });
     return (
-        <fieldset
-            className="stack"
-            style={{ border: 0, padding: 0, margin: 0 }}
-        >
-            <legend className="section-title">{t("filter.dates")}</legend>
-            {/* Wrapped, as Groeperen's: a choice is as wide as its options, not the panel. */}
+        <div className="field">
+            <span>{t("filter.dates")}</span>
             <div>
                 <Segmented
                     label={t("filter.dates")}
                     value={dates.field}
-                    onChange={(v) => set({ field: v })}
+                    onChange={(v) => setDevice({ tasksDates: { ...dates, field: v } })}
                     options={[
                         ["deadline", t("filter.dateDeadline")],
                         ["planning", t("filter.datePlanning")],
                     ]}
                 />
             </div>
-            <Select
-                label={t("filter.dates")}
-                value={dates.range}
-                onChange={(v) => set({ range: v })}
-                options={DATE_RANGES.map((r) => [r, t(RANGE_LABEL[r])])}
-            />
-            {dates.range === "custom" && (
-                <span className="row" style={{ gap: 4 }}>
-                    <DateInput
-                        aria-label={t("period.from")}
-                        value={dates.from}
-                        max={dates.to || undefined}
-                        onChange={(v) => set({ from: v })}
-                        style={{ width: "auto" }}
-                    />
-                    <span aria-hidden="true">–</span>
-                    <DateInput
-                        aria-label={t("period.to")}
-                        value={dates.to}
-                        min={dates.from || undefined}
-                        onChange={(v) => set({ to: v })}
-                        style={{ width: "auto" }}
-                    />
-                </span>
-            )}
-        </fieldset>
+        </div>
     );
 }
 

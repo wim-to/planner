@@ -17,26 +17,20 @@ class StatsTest {
     private fun ms(t: LocalDateTime) = t.atZone(zone).toInstant().toEpochMilli()
     private fun at(d: Int, h: Int = 9, m: Int = 0) = ms(LocalDateTime.of(2026, 12, d, h, m))
     private val projects = listOf(Project("a", "A", "#039BE5"), Project("b", "B", "#F4511E"))
-    private val week = Stats.window(StatsPeriod(StatsKind.WEEK), now, 1)
+    private val week = Stats.window(TimePeriod(TimePeriod.Kind.WEEK), now, 1)
 
-    private fun task(id: String, kind: SourceKind, project: String, done: Boolean = true, doneAt: Long? = null, deadline: String? = null, edited: String? = null) =
-        Task(id, kind, "", project, "s", id, statusGroup = if (done) "complete" else "to_do", deadline = deadline, doneAt = doneAt, edited = edited)
-
-    @Test
-    fun takenDateFilterPicksThePeriod() {
-        assertEquals(StatsPeriod(StatsKind.DAY), Stats.taskPeriod(TaskDateFilter(range = TaskDateRange.TODAY)))
-        assertEquals(StatsPeriod(StatsKind.MONTH), Stats.taskPeriod(TaskDateFilter(range = TaskDateRange.THIS_MONTH)))
-        val a = LocalDate.of(2026, 12, 1)
-        val b = LocalDate.of(2026, 12, 10)
-        assertEquals(StatsPeriod(StatsKind.CUSTOM, a, b), Stats.taskPeriod(TaskDateFilter(range = TaskDateRange.CUSTOM, from = b, to = a)))
-        assertEquals(StatsPeriod(StatsKind.WEEK), Stats.taskPeriod(TaskDateFilter(range = TaskDateRange.OVERDUE)))
-        assertEquals(StatsPeriod(StatsKind.WEEK), Stats.taskPeriod(TaskDateFilter()))
-    }
+    private fun task(id: String, kind: SourceKind, project: String, done: Boolean = true, doneAt: Long? = null, deadline: String? = null, edited: String? = null, ps: String? = null, pe: String? = null) =
+        Task(id, kind, "", project, "s", id, statusGroup = if (done) "complete" else "to_do", deadline = deadline, doneAt = doneAt, edited = edited, ps = ps, pe = pe)
 
     @Test
-    fun routinesPeriodIsNeverAlways() {
-        assertEquals(TimePeriod.Kind.WEEK, Stats.routinesPeriod(TimePeriod(TimePeriod.Kind.ALL)).kind)
-        assertEquals(TimePeriod.Kind.MONTH, Stats.routinesPeriod(TimePeriod(TimePeriod.Kind.MONTH)).kind)
+    fun theSharedPeriodsTodayLastAndNextWeek() {
+        val d = Stats.window(TimePeriod(TimePeriod.Kind.LAST_WEEK), now, 1)
+        assertEquals(LocalDate.of(2026, 12, 7).atStartOfDay(), d.from)
+        assertEquals(LocalDate.of(2026, 11, 30).atStartOfDay(), d.prevFrom)
+        // Volgende week has nothing before it to compare with.
+        val n = Stats.window(TimePeriod(TimePeriod.Kind.NEXT_WEEK), now, 1)
+        assertEquals(LocalDate.of(2026, 12, 21).atStartOfDay(), n.from)
+        assertNull(n.prevFrom)
     }
 
     @Test
@@ -50,20 +44,20 @@ class StatsTest {
 
     @Test
     fun monthDayAndAlways() {
-        val m = Stats.window(StatsPeriod(StatsKind.MONTH), now, 1)
+        val m = Stats.window(TimePeriod(TimePeriod.Kind.MONTH), now, 1)
         assertEquals(LocalDate.of(2026, 11, 1).atStartOfDay(), m.prevFrom)
         assertEquals(LocalDateTime.of(2026, 11, 16, 10, 0), m.prevTo)
-        val d = Stats.window(StatsPeriod(StatsKind.DAY), now, 1)
+        val d = Stats.window(TimePeriod(TimePeriod.Kind.DAY), now, 1)
         assertEquals(LocalDate.of(2026, 12, 16).atStartOfDay(), d.from)
         assertEquals(LocalDate.of(2026, 12, 15).atStartOfDay(), d.prevFrom)
-        val all = Stats.window(StatsPeriod(StatsKind.ALL), now, 1)
+        val all = Stats.window(TimePeriod(TimePeriod.Kind.ALL), now, 1)
         assertNull(all.prevFrom)
         assertEquals(all.from, Stats.since(all))
     }
 
     @Test
     fun pastCustomPeriodAgainstAsManyDaysBefore() {
-        val c = Stats.window(StatsPeriod(StatsKind.CUSTOM, LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 10)), now, 1)
+        val c = Stats.window(TimePeriod(TimePeriod.Kind.CUSTOM, LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 10)), now, 1)
         assertEquals(LocalDate.of(2026, 11, 21).atStartOfDay(), c.prevFrom)
         assertEquals(LocalDate.of(2026, 12, 1).atStartOfDay(), c.prevTo)
     }
@@ -100,42 +94,41 @@ class StatsTest {
         assertEquals(180L, s.prev)
         assertEquals(120L, s.invoiced)
         assertEquals(listOf(StatsPart("a", 150), StatsPart("b", 60), StatsPart("", 30)), s.parts)
-        assertNull(Stats.time(entries, projects, Stats.window(StatsPeriod(StatsKind.ALL), now, 1), nowMs, zone).prev)
+        assertNull(Stats.time(entries, projects, Stats.window(TimePeriod(TimePeriod.Kind.ALL), now, 1), nowMs, zone).prev)
     }
 
     @Test
-    fun doneAtAndOnTime() {
-        assertEquals(LocalDate.of(2026, 12, 15), Stats.doneAt(task("x", SourceKind.CLICKUP, "a", doneAt = at(15), deadline = "2026-12-20"), zone)?.toLocalDate())
-        assertEquals(LocalDate.of(2026, 12, 14), Stats.doneAt(task("x", SourceKind.NOTION, "a", deadline = "2026-12-14"), zone)?.toLocalDate())
-        assertEquals(LocalDate.of(2026, 12, 13), Stats.doneAt(task("x", SourceKind.NOTION, "a", edited = "2026-12-13T08:00:00.000Z"), zone)?.toLocalDate())
-        assertNull(Stats.doneAt(task("x", SourceKind.NOTION, "a"), zone))
-        assertEquals(true, Stats.onTime(task("x", SourceKind.CLICKUP, "a", doneAt = at(15, 22), deadline = "2026-12-15"), zone))
-        assertEquals(false, Stats.onTime(task("x", SourceKind.CLICKUP, "a", doneAt = at(15), deadline = "2026-12-14"), zone))
-        assertNull(Stats.onTime(task("x", SourceKind.NOTION, "a", deadline = "2026-12-14"), zone))
-        assertNull(Stats.onTime(task("x", SourceKind.CLICKUP, "a", doneAt = at(15)), zone))
-        assertEquals(true, Stats.onTime(task("x", SourceKind.NOTION, "a", deadline = "2026-12-14", edited = "2026-12-14T15:00:00.000Z"), zone))
-        assertEquals(false, Stats.onTime(task("x", SourceKind.NOTION, "a", deadline = "2026-12-14", edited = "2026-12-16T09:00:00.000Z"), zone))
-    }
-
-    @Test
-    fun takenDoneThisWeekPerProject() {
-        val done = listOf(
-            task("c1", SourceKind.CLICKUP, "a", doneAt = at(14), deadline = "2026-12-15"),
-            task("c2", SourceKind.CLICKUP, "a", doneAt = at(15), deadline = "2026-12-14"),
-            task("n1", SourceKind.NOTION, "b", deadline = "2026-12-16", edited = "2026-12-16T08:00:00.000Z"),
-            task("n2", SourceKind.NOTION, "b", deadline = "2026-12-18"), // later this week: not yet
-            task("n3", SourceKind.NOTION, "b", deadline = "2026-12-08"), // last week, before Wednesday 10:00
-            task("n4", SourceKind.NOTION, "b", deadline = "2026-12-10"), // last Thursday: after
-            task("g1", SourceKind.GTASKS, "a", doneAt = at(9, 9)),
-            task("o1", SourceKind.NOTION, "a", done = false, deadline = "2026-12-15"),
-            task("c1", SourceKind.CLICKUP, "a", doneAt = at(14)), // twice: once
+    fun takenSumsUpTheListOfItsPeriod() {
+        val today = now.toLocalDate()
+        val open = listOf(
+            task("o1", SourceKind.NOTION, "a", done = false, deadline = "2026-12-15"), // late
+            task("o2", SourceKind.CLICKUP, "a", done = false, deadline = "2026-12-18", ps = "2026-12-17T09:00:00+01:00", pe = "2026-12-17T10:00:00+01:00"),
+            task("o3", SourceKind.NOTION, "zz", done = false, deadline = "2026-12-19"),
         )
-        val s = Stats.tasks(done, projects, week, nowMs, zone)
+        val done = listOf(
+            task("d1", SourceKind.NOTION, "b", deadline = "2026-12-14"),
+            task("d2", SourceKind.NOTION, "b", deadline = "2026-12-01"), // not this week
+            task("d1", SourceKind.NOTION, "b", deadline = "2026-12-14"), // twice: once
+        )
+        val week = TaskDateFilter(range = TaskDateRange.THIS_WEEK)
+        val s = Stats.taskOverview(open, done, projects, week, today, 1, zone)
         assertEquals(3, s.value)
-        assertEquals(2, s.prev)
-        assertEquals(2, s.onTime)
+        assertEquals(1, s.done)
+        assertEquals(4, s.total)
         assertEquals(1, s.late)
-        assertEquals(listOf(StatsPart("a", 2), StatsPart("b", 1)), s.parts)
+        assertEquals(1, s.planned)
+        assertEquals(2, s.unplanned)
+        assertEquals(listOf(StatsPart("a", 2), StatsPart("", 1)), s.parts)
+        // Alle has no bounds: nothing done to count.
+        assertNull(Stats.taskOverview(open, done, projects, TaskDateFilter(), today, 1, zone).done)
+    }
+
+    @Test
+    fun takenDoneTasksAreAskedFromThePeriodsFirstDay() {
+        val today = now.toLocalDate()
+        assertEquals(LocalDate.of(2026, 12, 2), Stats.taskDoneSince(TaskDateFilter(range = TaskDateRange.THIS_WEEK), today, 1))
+        assertEquals(LocalDate.of(2026, 12, 1), Stats.taskDoneSince(TaskDateFilter(range = TaskDateRange.CUSTOM, from = LocalDate.of(2026, 12, 1)), today, 1))
+        assertEquals(LocalDate.of(2026, 12, 2), Stats.taskDoneSince(TaskDateFilter(range = TaskDateRange.OVERDUE), today, 1))
     }
 
     @Test
@@ -156,25 +149,20 @@ class StatsTest {
         assertEquals(83, s.value)
         // Last week Monday-Wednesday: pills 4 of 6, plants 0 of 3.
         assertEquals(44, s.prev)
-        assertEquals(listOf(StatsPart("Medicatie", 80, 5), StatsPart("", 100, 1)), s.parts)
+        assertEquals(5, s.done)
+        assertEquals(6, s.total)
+        assertEquals(1, s.missed)
+        assertEquals(listOf(StatsPart("Medicatie", 4, 5), StatsPart("", 1, 1)), s.parts)
     }
 
     @Test
-    fun moreThanFourCategoriesFoldIntoOther() {
+    fun moreThanFiveCategoriesFoldIntoOther() {
         fun r(id: String, cat: String) = Routines.normalize(Routine(id = id, name = id, times = listOf("08:00"), category = cat))
-        val routines = listOf(r("a", "A"), r("a2", "A"), r("b", "B"), r("c", "C"), r("d", "D"), r("e", "E"))
+        val routines = listOf(r("a", "A"), r("a2", "A"), r("b", "B"), r("c", "C"), r("d", "D"), r("e", "E"), r("f", "F"))
         val logs = listOf(RoutineLog("x", "d", "2026-12-14", "08:00"))
         val s = Stats.routines(routines, logs, week, now, 1)
-        assertEquals(listOf("A", "B", "C", Stats.OTHER), s.parts.map { it.key })
-        // D and E: 3 days each, one done of six.
-        assertEquals(StatsPart(Stats.OTHER, 17, 6, listOf("D", "E")), s.parts[3])
-    }
-
-    @Test
-    fun hoursAsInTheMockups() {
-        assertEquals("14:30", Stats.hm(870))
-        assertEquals("0:45", Stats.hm(45))
-        assertEquals("35", Stats.hoursBig(2100))
-        assertEquals("1:42", Stats.hoursBig(102))
+        // By moments done, then by moments: D (1 of 3), A (0 of 6), then B, C; E and F fold into Overig.
+        assertEquals(listOf("D", "A", "B", "C", Stats.OTHER), s.parts.map { it.key })
+        assertEquals(StatsPart(Stats.OTHER, 0, 6, listOf("E", "F")), s.parts[4])
     }
 }

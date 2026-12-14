@@ -3,6 +3,7 @@ package to.wim.planner.viewmodel
 import org.junit.Assert.assertEquals
 import to.wim.planner.data.model.Facets
 import to.wim.planner.data.model.PanelTaskFilter
+import to.wim.planner.data.model.TaskDateField
 import to.wim.planner.data.model.TaskDateFilter
 import to.wim.planner.data.model.TaskDateRange
 import to.wim.planner.data.model.TaskRange
@@ -28,7 +29,7 @@ class PanelFilterTest {
 
     @Test
     fun `the Taken widget reads every filter of Taken from the device`() {
-        val dates = TaskDateFilter(range = TaskDateRange.entries.last())
+        val dates = TaskDateFilter(range = TaskDateRange.CUSTOM)
         val device = mapOf(
             DeviceKeys.TASKS_HIDDEN to PanelFilter.encode(setOf("p2"))!!,
             DeviceKeys.TASKS_FILTER to Facets.encode(mapOf("status" to listOf("Bezig")))!!,
@@ -57,8 +58,12 @@ class PanelFilterTest {
         assertEquals(false, PanelFilter.timeChanged(emptySet(), emptyMap(), TimePeriod(TimePeriod.Kind.ALL)))
         val custom = TimePeriod(TimePeriod.Kind.CUSTOM, java.time.LocalDate.of(2026, 12, 1), java.time.LocalDate.of(2026, 12, 3))
         assertEquals(true, PanelFilter.timeChanged(emptySet(), emptyMap(), custom))
-        // Invoiced entries left out of Tijd light the filter mark.
-        assertEquals(true, PanelFilter.timeChanged(emptySet(), emptyMap(), showInvoiced = false))
+        // The bar's buttons (Deze week, Deze maand, Alle) light no filter mark and Wissen keeps them.
+        val week = TaskDateFilter(range = TaskDateRange.THIS_WEEK)
+        assertEquals(false, PanelFilter.tasksChanged(emptySet(), emptyMap(), week))
+        assertEquals(week, PanelFilter.resetDates(week))
+        assertEquals(TaskDateFilter(), PanelFilter.resetDates(TaskDateFilter(TaskDateField.PLANNING, TaskDateRange.NEXT_WEEK)))
+        assertEquals(true, PanelFilter.tasksChanged(emptySet(), emptyMap(), TaskDateFilter(TaskDateField.PLANNING)))
     }
 
     private val cs = to.wim.planner.data.model.PlannerSettings(
