@@ -109,7 +109,7 @@ class WidgetConfigActivity : ComponentActivity() {
                     },
                 ) {
                     if (routinesOnly) {
-                        RoutinesChoice(routines.list, choice) { choice = it }
+                        RoutinesChoice(routines.list, to.wim.planner.data.model.RoutineOrder.of(settings), choice) { choice = it }
                     } else {
                         WidgetChoice(
                             calendars = if (projectsOnly) emptyList() else shownCalendars(state.data.calendars, settings),
@@ -164,8 +164,8 @@ private fun WidgetChoice(calendars: List<CalendarInfo>, settings: PlannerSetting
 
 /** The Routines widget's categories, "Geen categorie" last (paused routines never show there). */
 @Composable
-private fun RoutinesChoice(list: List<to.wim.planner.data.model.Routine>, choice: WidgetScope, onChange: (WidgetScope) -> Unit) {
-    val cats = to.wim.planner.data.model.Routines.categories(list) + if (list.any { it.category.isEmpty() }) listOf("") else emptyList()
+private fun RoutinesChoice(list: List<to.wim.planner.data.model.Routine>, order: to.wim.planner.data.model.RoutineOrder, choice: WidgetScope, onChange: (WidgetScope) -> Unit) {
+    val cats = to.wim.planner.data.model.Routines.categories(list, order) + if (list.any { it.category.isEmpty() }) listOf("") else emptyList()
     if (cats.size < 2 && choice.hiddenCategories.isEmpty()) {
         Text(
             stringResource(R.string.routine_no_categories),

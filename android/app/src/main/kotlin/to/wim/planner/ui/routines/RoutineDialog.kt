@@ -698,7 +698,7 @@ private const val NEW_CATEGORY = "\u0000new"
 @Composable
 private fun CategoryRow(vm: PlannerViewModel, value: String, onChange: (String) -> Unit) {
     val state by vm.routines.collectAsState()
-    val cats = remember(state.list, value) { (Routines.categories(state.list) + listOf(value)).filter { it.isNotEmpty() }.distinct().sortedWith(String.CASE_INSENSITIVE_ORDER) }
+    val cats = remember(state.list, value) { (Routines.categories(state.list, to.wim.planner.data.model.RoutineOrder.of(vm.settings.value)) + listOf(value)).filter { it.isNotEmpty() }.distinct() }
     var typing by remember { mutableStateOf(false) }
     val none = stringResource(R.string.routine_no_category)
     val newLabel = stringResource(R.string.routine_new_category)

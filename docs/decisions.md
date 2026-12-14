@@ -2678,3 +2678,17 @@ routine categories work; until then the rings are grey.
   time registration switches from Weergave to Tijdregistratie. Phone and PC/web alike.
 - **Why:** Wim found the jump into a project's page "terrible UX", and Weergave still held time and
   calendar settings after the regroup. No synced-format change.
+
+## 2026-12-14: Routines sorted by hand, one Volgorde page for calendars, projects and routines
+
+- **What:** routines and their categories get a manual order, set on a Volgorde page under
+  Instellingen › Routines. Projecten lost its up/down buttons on each row and got the same
+  Volgorde button and page as Agenda's, so all three sort the same way (PC/web: up/down buttons;
+  phone: drag handles). Grouped per category, the routines move within their category.
+- **Where it is kept:** two new optional top-level keys in the synced settings, `routineOrder`
+  (routine ids) and `routineCatOrder` (category names), written only once used, like `calOrder`.
+  Not a Notion column: an order changes many rows at once, and Notion writes are slow and limited;
+  the settings document already syncs to every device and the worker.
+- **Why:** Wim asked to sort routines himself and for one sorting UI for calendars, projects and
+  routines.
+

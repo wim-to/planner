@@ -533,11 +533,89 @@ export function grid(routine, logs, now = new Date()) {
   return out;
 }
 
+/** A routine's key in the user's order (`routineOrder`): its Notion page id without dashes. */
+const orderKey = (r) => String(r.id).replace(/-/g, '');
+
+/**
+ * The user's own order (Instellingen › Routines › Volgorde, Wim 2026-12-14): [order] holds the
+ * synced settings `routineOrder` (routine ids without dashes) and `routineCatOrder` (category
+ * names). A comparator of routines: the ordered ones first in that order, then the rest by name.
+ * Android: Routines.rank.
+ */
+export function routineRank(order) {
+  const at = new Map();
+  (Array.isArray(order?.routineOrder) ? order.routineOrder : []).forEach((id, i) => {
+    const k = String(id).replace(/-/g, '');
+    if (!at.has(k)) at.set(k, i);
+  });
+  const rank = (r) => at.get(orderKey(r)) ?? Infinity;
+  return (a, b) => {
+    const x = rank(a);
+    const y = rank(b);
+    return x !== y ? (x < y ? -1 : 1) : a.name.localeCompare(b.name);
+  };
+}
+
+/** [routines] in the user's order (routineRank). */
+export const sortRoutines = (routines, order) => [...routines].sort(routineRank(order));
+
+/** A comparator of category names in the user's order (`routineCatOrder`): ordered ones first, then the rest by name, '' (Geen categorie) always last. */
+export function categoryRank(order) {
+  const at = new Map();
+  (Array.isArray(order?.routineCatOrder) ? order.routineCatOrder : []).forEach((c, i) => {
+    if (!at.has(c)) at.set(c, i);
+  });
+  return (a, b) => {
+    if ((a === '') !== (b === '')) return a === '' ? 1 : -1;
+    const x = at.get(a) ?? Infinity;
+    const y = at.get(b) ?? Infinity;
+    return x !== y ? (x < y ? -1 : 1) : a.toLowerCase().localeCompare(b.toLowerCase()) || a.localeCompare(b);
+  };
+}
+
+/** [routines] with `routineOrder` set to their ids in the given order. */
+export const withRoutineOrder = (settings, routines) => ({ ...settings, routineOrder: routines.map(orderKey) });
+
+/** [settings] with `routineCatOrder` set to [cats] (Geen categorie left out). */
+export const withCategoryOrder = (settings, cats) => ({ ...settings, routineCatOrder: cats.filter(Boolean) });
+
+/**
+ * The routines of the Volgorde page as groups, following the Routines grouping
+ * ([group], device.routinesGroup): per category ({category, routines}, in category order, '' last)
+ * or one group ({category: null}) with every routine. Paused ones are in it too. Android: Routines.orderGroups.
+ */
+export function orderGroups(routines, order, group = 'period') {
+  const all = sortRoutines(routines, order);
+  if (group !== 'category') return all.length ? [{ category: null, routines: all }] : [];
+  const by = new Map();
+  for (const r of all) {
+    const c = r.category || '';
+    if (!by.has(c)) by.set(c, []);
+    by.get(c).push(r);
+  }
+  return [...by.keys()].sort(categoryRank(order)).map((category) => ({ category, routines: by.get(category) }));
+}
+
+/**
+ * [groups] (orderGroups) with the routine at [from] of group [g] moved to [to] in that group:
+ * every routine in the new order, group after group.
+ */
+export function moveInGroups(groups, g, from, to) {
+  return groups.flatMap((x, i) => {
+    if (i !== g || from === to || from < 0 || to < 0 || from >= x.routines.length || to >= x.routines.length) return x.routines;
+    const list = [...x.routines];
+    const [r] = list.splice(from, 1);
+    list.splice(to, 0, r);
+    return list;
+  });
+}
+
 /**
  * The Routines tab: today's fixed-moment routines in time order (with their moment states), the
- * count routines by period (day, week, month) with their progress, and the paused ones.
+ * count routines by period (day, week, month) with their progress, and the paused ones. Routines
+ * at the same time and the other lists follow the user's order ([order], routineRank).
  */
-export function overview(routines, logs, now = new Date(), weekStart = 1) {
+export function overview(routines, logs, now = new Date(), weekStart = 1, order = null) {
   const today = [];
   const counts = { day: [], week: [], month: [] };
   const paused = [];
@@ -549,14 +627,15 @@ export function overview(routines, logs, now = new Date(), weekStart = 1) {
       if (states.length) today.push({ routine: r, states, first: states[0].time || '' });
     }
   }
-  today.sort((a, b) => (a.first || '99').localeCompare(b.first || '99') || a.routine.name.localeCompare(b.routine.name));
-  const byName = (a, b) => a.routine.name.localeCompare(b.routine.name);
-  return { today, day: counts.day.sort(byName), week: counts.week.sort(byName), month: counts.month.sort(byName), paused: paused.sort((a, b) => a.name.localeCompare(b.name)) };
+  const rank = routineRank(order);
+  today.sort((a, b) => (a.first || '99').localeCompare(b.first || '99') || rank(a.routine, b.routine));
+  const byRank = (a, b) => rank(a.routine, b.routine);
+  return { today, day: counts.day.sort(byRank), week: counts.week.sort(byRank), month: counts.month.sort(byRank), paused: paused.sort(rank) };
 }
 
-/** The categories of [routines], sorted by name (routines without one are left out). */
-export function routineCategories(routines) {
-  return [...new Set(routines.map((r) => r.category).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+/** The categories of [routines] in the user's order ([order], categoryRank; routines without one are left out). */
+export function routineCategories(routines, order = null) {
+  return [...new Set(routines.map((r) => r.category).filter(Boolean))].sort(categoryRank(order));
 }
 
 /**
@@ -578,11 +657,12 @@ export function filterRoutines(routines, f) {
 }
 
 /**
- * The Routines tab grouped by category ([ov] from overview): one section per category by name, then
- * routines without one, then Gepauzeerd. Each {category (null for Gepauzeerd), items: [{kind: today,
- * count or paused, item}]}; within a section today's routines by time, then counted ones by name.
+ * The Routines tab grouped by category ([ov] from overview): one section per category in the user's
+ * order ([order], categoryRank), then routines without one, then Gepauzeerd. Each {category (null
+ * for Gepauzeerd), items: [{kind: today, count or paused, item}]}; within a section today's
+ * routines by time, then counted ones, each in the order of [ov].
  */
-export function categorySections(ov) {
+export function categorySections(ov, order = null) {
   const by = new Map();
   const put = (cat, entry) => {
     if (!by.has(cat)) by.set(cat, []);
@@ -590,7 +670,7 @@ export function categorySections(ov) {
   };
   for (const x of ov.today) put(x.routine.category || '', { kind: 'today', item: x });
   for (const x of [...ov.day, ...ov.week, ...ov.month]) put(x.routine.category || '', { kind: 'count', item: x });
-  const cats = [...by.keys()].sort((a, b) => (a === '' ? 1 : b === '' ? -1 : a.localeCompare(b)));
+  const cats = [...by.keys()].sort(categoryRank(order));
   const out = cats.map((category) => ({ category, items: by.get(category) }));
   if (ov.paused.length) out.push({ category: null, items: ov.paused.map((r) => ({ kind: 'paused', item: r })) });
   return out;
@@ -612,14 +692,15 @@ export function plannedNow(r, logs, now = new Date(), weekStart = 1) {
 
 /**
  * The routines beside the calendar (side panel / bottom sheet) as sections, following the Routines
- * grouping (device.routinesGroup): per category ({kind: 'category', category}, by name, "" last),
- * or per period: Vandaag (due today, by first time), Per dag, Deze week, Deze maand, then the rest
- * (kind 'other', "Niet vandaag"). Paused routines are left out; empty sections too. Each section's
- * routines are by name unless said otherwise. Android: Routines.planSections.
+ * grouping (device.routinesGroup): per category ({kind: 'category', category}, in the user's order,
+ * "" last), or per period: Vandaag (due today, by first time), Per dag, Deze week, Deze maand, then
+ * the rest (kind 'other', "Niet vandaag"). Paused routines are left out; empty sections too. Each
+ * section's routines follow the user's order ([order], routineRank) unless said otherwise.
+ * Android: Routines.planSections.
  */
-export function planSections(routines, logs, group = 'period', now = new Date(), weekStart = 1) {
+export function planSections(routines, logs, group = 'period', now = new Date(), weekStart = 1, order = null) {
   const active = routines.filter((r) => !r.paused);
-  const byName = (a, b) => a.name.localeCompare(b.name);
+  const rank = routineRank(order);
   if (group === 'category') {
     const by = new Map();
     for (const r of active) {
@@ -628,17 +709,17 @@ export function planSections(routines, logs, group = 'period', now = new Date(),
       by.get(c).push(r);
     }
     return [...by.keys()]
-      .sort((a, b) => (a === '' ? 1 : b === '' ? -1 : a.localeCompare(b)))
-      .map((category) => ({ kind: 'category', category, routines: by.get(category).sort(byName) }));
+      .sort(categoryRank(order))
+      .map((category) => ({ kind: 'category', category, routines: by.get(category).sort(rank) }));
   }
-  const ov = overview(active, logs, now, weekStart);
+  const ov = overview(active, logs, now, weekStart, order);
   const today = new Set(ov.today.map((x) => x.routine.id));
   return [
     { kind: 'today', routines: ov.today.map((x) => x.routine) },
     { kind: 'day', routines: ov.day.map((x) => x.routine) },
     { kind: 'week', routines: ov.week.map((x) => x.routine) },
     { kind: 'month', routines: ov.month.map((x) => x.routine) },
-    { kind: 'other', routines: active.filter((r) => r.repeat !== 'count' && !today.has(r.id)).sort(byName) },
+    { kind: 'other', routines: active.filter((r) => r.repeat !== 'count' && !today.has(r.id)).sort(rank) },
   ].filter((s) => s.routines.length);
 }
 

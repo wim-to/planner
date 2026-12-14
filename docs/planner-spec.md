@@ -96,6 +96,8 @@ height, panel widths, the Google sign-in) is NOT in the synced document. Setting
   view: "day"|"3day"|"week"|"month", cal: { <calendarId>: {on: bool, color: "#hex"|null, notify?: false, compact?: bool, icon?: "cake"|"flag"|…, away?: false, location?: false} },
   compactOrder?: ["<calendarId>", "<calendarId>::away", "<calendarId>::location", …],
   calOrder?: ["<calendarId>", …],      // the user's order of the ordinary calendars (2026-12-12)
+  routineOrder?: ["<routineId>", …],   // the user's order of the routines: Notion page ids without dashes (2026-12-14)
+  routineCatOrder?: ["<category>", …], // the user's order of the routine categories (2026-12-14)
   routines?: {acct, db, log, dbTitle, logTitle, cats?: {<category>: {cal, free, color, minutes}}}|null,  // Routines (2026-12-14)
   slotCal: <calendarId>|null,            // before 2026-12-08: the one calendar for time slots (kept for older apps)
   projects: [ { id, name, color: "#hex", hidden: bool, notify?: false,
@@ -744,7 +746,7 @@ running entries as stopped (Toggl stops them itself).
   `Categorie` in the app's language, added to the database the first time a category is set). The
   Routines tab has a filter button like Taken's (a dot while it leaves something out), kept on
   this device: **Groeperen** Per periode (the sections above) or Per categorie (one section per
-  category by name, then Geen categorie, then Gepauzeerd), **Periode** for the summary on top
+  category in the user's order, then Geen categorie, then Gepauzeerd), **Periode** for the summary on top
   (Deze week or Deze maand, or two days under Aangepast; see "Overzicht bovenaan"),
   **Gepauzeerde routines tonen**, and a
   checkbox per category with **Geen categorie** last; Wissen puts the filters back, the grouping
@@ -752,6 +754,19 @@ running entries as stopped (Toggl stops them itself).
   calendar (with its own filter button); nothing left: "Geen routines met deze filters." with
   Filters wissen. The Routines widget has its own categories instead (as a Taken widget's own
   projects), and the watch's Filter has a Routinecategorieën group.
+  **Volgorde** (Wim, 2026-12-14, phone and PC/web): Instellingen › Routines has the same Volgorde
+  button as Agenda's and Projecten (top bar on the phone, top of the page on the PC and website;
+  shown with two or more routines). It opens **Categorieën** (with two or more; Geen categorie is
+  always last and not in the list) and then the routines, paused ones included: one list when the
+  Routines tab groups Per periode, one list per category (in category order) when it groups Per
+  categorie, so a routine moves within its category. Rows move with up/down buttons on the PC and
+  the website and by their drag handle (or TalkBack's up and down) on the phone; **Klaar** goes
+  back. The order is synced (`routineOrder`, `routineCatOrder`); routines and categories not in it
+  follow by name. It is the order everywhere routines are listed: the Routines tab (Vandaag stays
+  in time order, routines at the same time follow the order), the list beside the calendar, the
+  widget, the watch, the filter and notification switches, the category choice in the form and
+  Claude's `list_routines`. The phone's "+" on the Routines tab shows the Routines icon with a
+  small plus (as Taken's shows its own add-task icon).
   **Overzicht bovenaan** (Wim, 2026-12-14, phone and PC/web; Weergave › Overzicht bovenaan, on by
   default, `showStats`): the first row of the Routines, Taken and Tijd lists (it scrolls along) is
   a summary of the period of that tab's filter: Tijd's period; Taken's date filter (Vandaag,
@@ -1334,7 +1349,8 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   before the shared ones); and **Compact**, the compact calendars with the switched-on Afwezig and
   Werklocatie of every shown calendar (subtitle: the calendar they belong to). Rows move with up/down
   buttons on the PC and the website, and by dragging their handle (or TalkBack's up and down) on
-  the phone; **Klaar** goes back. The Compact order is the order of the icons everywhere. **One icon per entry of that list and day**:
+  the phone; **Klaar** goes back. The Compact order is the order of the icons everywhere. Projecten
+  and Routines have the same Volgorde button and page (Wim, 2026-12-14: one way to sort). **One icon per entry of that list and day**:
   two birthdays of one calendar share its cake, out of office of two calendars are two planes
   (Wim, 2026-12-10: nothing merges automatically). Every icon takes its calendar's colour (out of
   office and working location that of the calendar they belong to); on a day before today the

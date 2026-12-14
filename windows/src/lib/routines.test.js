@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  PROPS, LOG_PROPS, categorySections, planSections, plannedNow, filterRoutines, normalizeRoutinesFilter, routineCategories, routinesFilterOn, parseTimes, normalizeRoutine, routineFromPage, routineProps, logFromPage, logProps, missingProps,
+  PROPS, LOG_PROPS, categorySections, categoryRank, moveInGroups, orderGroups, routineRank, sortRoutines, withCategoryOrder, withRoutineOrder, planSections, plannedNow, filterRoutines, normalizeRoutinesFilter, routineCategories, routinesFilterOn, parseTimes, normalizeRoutine, routineFromPage, routineProps, logFromPage, logProps, missingProps,
   routinesDbProps, logDbProps, isDue, momentsOn, periodRange, momentStates, countProgress, dayEntry, dayState, streak,
   rate, grid, overview, nextMoment, zoneOffset, calendarMoments, routineReminders, countBehind, countLeft, COUNT_REMIND_AT, plannedAhead,
   normalizeSupply, stockDelta, usesPerDay, daysLeft, supplyLow, restocked, formatStock, supplyProps, supplyDbProps, hasSupplyColumns, SUPPLY_REMIND_AT,
@@ -360,6 +360,33 @@ test('planSections: the routines beside the calendar follow the grouping', () =>
   const show = (secs) => secs.map((s) => `${s.kind === 'category' ? s.category || '-' : s.kind}: ${s.routines.map((r) => r.name).join(', ')}`);
   assert.deepEqual(show(planSections(list, [], 'period', now)), ['today: Pillen, Vitamines', 'day: Water', 'week: Sporten', 'other: Planten']);
   assert.deepEqual(show(planSections(list, [], 'category', now)), ['Gezondheid: Vitamines', 'Huis: Planten', '-: Pillen, Sporten, Water']);
+});
+
+test('the user’s order: routines and categories (Volgorde), the rest by name, no category last', () => {
+  const a = normalizeRoutine({ id: 'aa-1', name: 'Alfa', times: ['08:00'], category: 'Huis' });
+  const b = normalizeRoutine({ id: 'bb-2', name: 'Beta', times: ['08:00'], category: 'Medicatie' });
+  const c = normalizeRoutine({ id: 'cc-3', name: 'Gamma', times: ['08:00'] });
+  const d = normalizeRoutine({ id: 'dd-4', name: 'Delta', repeat: 'count', count: 2, period: 'week', category: 'Medicatie' });
+  const order = { routineOrder: ['cc3', 'bb-2', 'gone'], routineCatOrder: ['Medicatie', 'weg'] };
+  assert.deepEqual(sortRoutines([a, b, c, d], order).map((r) => r.name), ['Gamma', 'Beta', 'Alfa', 'Delta']);
+  assert.deepEqual(sortRoutines([d, c, b, a], null).map((r) => r.name), ['Alfa', 'Beta', 'Delta', 'Gamma']);
+  assert.deepEqual(['', 'Huis', 'Medicatie'].sort(categoryRank(order)), ['Medicatie', 'Huis', '']);
+  assert.deepEqual(routineCategories([a, b, c], order), ['Medicatie', 'Huis']);
+  // Routines at the same time follow the order; the sections beside the calendar and the category groups too.
+  const now = at('14T07:00');
+  assert.deepEqual(overview([a, b, c, d], [], now, 1, order).today.map((x) => x.routine.name), ['Gamma', 'Beta', 'Alfa']);
+  assert.deepEqual(categorySections(overview([a, b, c, d], [], now, 1, order), order).map((x) => x.category), ['Medicatie', 'Huis', '']);
+  assert.deepEqual(planSections([a, b, c, d], [], 'category', now, 1, order).map((x) => `${x.category}: ${x.routines.map((r) => r.name).join(', ')}`), ['Medicatie: Beta, Delta', 'Huis: Alfa', ': Gamma']);
+  assert.equal(routineRank(order)(c, b), -1);
+  // The Volgorde page: one group, or one per category; a move keeps the other groups as they are.
+  assert.deepEqual(orderGroups([a, b, c, d], order, 'period').map((g) => g.routines.map((r) => r.name)), [['Gamma', 'Beta', 'Alfa', 'Delta']]);
+  const groups = orderGroups([a, b, c, d], order, 'category');
+  assert.deepEqual(groups.map((g) => g.category), ['Medicatie', 'Huis', '']);
+  const moved = moveInGroups(groups, 0, 1, 0);
+  assert.deepEqual(moved.map((r) => r.name), ['Delta', 'Beta', 'Alfa', 'Gamma']);
+  assert.deepEqual(withRoutineOrder({ x: 1 }, moved), { x: 1, routineOrder: ['dd4', 'bb2', 'aa1', 'cc3'] });
+  assert.deepEqual(withCategoryOrder({}, ['Huis', '', 'Medicatie']), { routineCatOrder: ['Huis', 'Medicatie'] });
+  assert.deepEqual(moveInGroups(groups, 0, 5, 0).map((r) => r.name), ['Beta', 'Delta', 'Alfa', 'Gamma']);
 });
 
 test('plannedNow: planned in the current period (Niet ingepland beside the calendar)', () => {

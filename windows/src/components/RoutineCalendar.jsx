@@ -17,7 +17,7 @@ import { startDrag, useDropTarget } from '../dnd.js';
 import { isKeyboardClick } from '../lib/uiHelpers.js';
 import { filterRoutines, normalizeRoutinesFilter, planSections, plannedNow, routinesFilterOn } from '../lib/routines.js';
 import { TASK_SCOPES } from '../lib/taskRange.js';
-import { RoutineIcon, useRepeatText } from './Routines.jsx';
+import { RoutineIcon, useRepeatText, useRoutineOrder } from './Routines.jsx';
 import { IconButton, Segmented, useBusy, useT } from './ui.jsx';
 
 /** The neutral colour of a routine in the calendar: it belongs to no project or calendar. */
@@ -142,13 +142,14 @@ export function RoutinePlanList() {
   const hour = useStore((s) => Math.floor(s.now / 3600000));
   // The Routines filter and grouping apply here too, as Taken's do to the tasks beside the calendar.
   const scope = useStore((s) => s.device.routinesScope);
+  const order = useRoutineOrder();
   const active = useMemo(() => filterRoutines(list, filter).filter((r) => !r.paused), [list, filter]);
   // Niet ingepland: only the routines not planned yet in their current period (Wim, 2026-12-14).
   const sections = useMemo(() => {
     const now = new Date(hour * 3600000);
     const shown = scope === 'unplanned' ? active.filter((r) => !plannedNow(r, logs, now, weekStart)) : active;
-    return planSections(shown, logs, group, now, weekStart);
-  }, [active, logs, group, hour, weekStart, scope]);
+    return planSections(shown, logs, group, now, weekStart, order);
+  }, [active, logs, group, hour, weekStart, scope, order]);
   const filteredOut = !active.length && list.some((r) => !r.paused) && routinesFilterOn(filter);
   const drop = useDropTarget({
     accepts: (p) => p.type === 'routine' && !!p.moment && p.moment.log && p.moment.log.state === 'planned',

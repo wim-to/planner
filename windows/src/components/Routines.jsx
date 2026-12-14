@@ -33,12 +33,20 @@ import { HealthFields, LogSource } from './HealthFields.jsx';
 import { IconPicker, SetIcon, useUsedIcons } from './IconPicker.jsx';
 import { vocabFor } from '../lib/routineNames.js';
 import { resolveLang } from '../lib/language.js';
-import { COUNT_REMIND_AT, DAY_NAMES, PERIODS, REPEATS, categorySections, daysLeft, formatStock, restocked, supplyLow, filterRoutines, grid, missingProps, momentStates, normalizeRoutine, normalizeRoutinesFilter, overview, plannedAhead, rate, routineCategories, routinesFilterOn, streak } from '../lib/routines.js';
+import { COUNT_REMIND_AT, DAY_NAMES, PERIODS, REPEATS, categorySections, daysLeft, formatStock, restocked, supplyLow, filterRoutines, grid, missingProps, momentStates, normalizeRoutine, normalizeRoutinesFilter, moveInGroups, orderGroups, overview, plannedAhead, rate, routineCategories, routinesFilterOn, streak, withCategoryOrder, withRoutineOrder } from '../lib/routines.js';
 import { addDays, parseYMD, ymd } from '../lib/dates.js';
 import { periodRange } from '../lib/timePeriod.js';
 import { normalizeRoutinesPeriod } from '../lib/stats.js';
-import { calendarsByAccount } from '../lib/calendars.js';
+import { calendarsByAccount, moveItem } from '../lib/calendars.js';
+import { OrderLists, WithOrder } from './OrderLists.jsx';
 import { DEFAULT_ROUTINE_MIN } from '../lib/routineEvents.js';
+
+/** The user's order of the routines and their categories (synced settings, Settings › Routines › Volgorde), for routineRank and categoryRank. */
+export function useRoutineOrder() {
+  const routineOrder = useStore((s) => s.settings.routineOrder);
+  const routineCatOrder = useStore((s) => s.settings.routineCatOrder);
+  return useMemo(() => ({ routineOrder, routineCatOrder }), [routineOrder, routineCatOrder]);
+}
 
 /** A routine's own Notion page. */
 const notionUrl = (id) => `https://www.notion.so/${String(id).replace(/-/g, '')}`;
@@ -274,7 +282,8 @@ export function RoutinesBoard() {
   const filter = useStore((s) => s.device.routinesFilter);
   const group = useStore((s) => s.device.routinesGroup);
   const shown = useMemo(() => filterRoutines(state.list, filter), [state.list, filter]);
-  const ov = useMemo(() => overview(shown, state.logs, new Date(now), weekStart), [shown, state.logs, now, weekStart]);
+  const order = useRoutineOrder();
+  const ov = useMemo(() => overview(shown, state.logs, new Date(now), weekStart, order), [shown, state.logs, now, weekStart, order]);
   const none = !state.list.length;
   const filteredOut = !none && !shown.length;
   const row = ({ kind, item }) =>
@@ -325,7 +334,7 @@ export function RoutinesBoard() {
             {!none && !filteredOut && <RoutinesOverview routines={shown} />}
             {!none && !filteredOut && group === 'category' && (
               <div className="cols">
-                {categorySections(ov).map((sec) => (
+                {categorySections(ov, order).map((sec) => (
                   <Section key={sec.category ?? '\u0000paused'} title={sec.category === null ? t('routines.paused') : sec.category || t('routines.noCategory')}>
                     {sec.items.map(row)}
                   </Section>
@@ -409,7 +418,8 @@ export function RoutinesFilterPanel({ onClose }) {
   const filter = useStore((s) => s.device.routinesFilter);
   const group = useStore((s) => s.device.routinesGroup);
   const setDevice = useStore((s) => s.setDevice);
-  const cats = routineCategories(list);
+  const order = useRoutineOrder();
+  const cats = routineCategories(list, order);
   const withNone = list.some((r) => !r.category);
   const toggle = (cat, show) => setDevice({ routinesFilter: { ...filter, hidden: show ? filter.hidden.filter((x) => x !== cat) : [...filter.hidden, cat] } });
   return (
@@ -466,7 +476,8 @@ export function RoutinesFilterPanel({ onClose }) {
 function CategoryField({ value, onChange }) {
   const t = useT();
   const list = useStore((s) => s.routines.list);
-  const cats = routineCategories(list);
+  const order = useRoutineOrder();
+  const cats = routineCategories(list, order);
   const [typing, setTyping] = useState(false);
   const NEW = '\u0000new';
   const known = !value || cats.includes(value);
@@ -1021,6 +1032,7 @@ export function RoutinePanel({ id, moment = null, plan: focusPlan = false, onClo
 function RoutineCats() {
   const t = useT();
   const list = useStore((s) => s.routines.list);
+  const order = useRoutineOrder();
   const cats = useStore((s) => (s.settings.routines && s.settings.routines.cats) || {});
   const calendars = useStore((s) => s.calendars);
   const googleAccounts = useStore((s) => s.accounts.list?.google);
@@ -1029,7 +1041,7 @@ function RoutineCats() {
   const groups = calendarsByAccount(writable, googleAccounts || [], calOrder || []);
   const options = (l) => l.map((c) => [c.id, c.name]);
   const choices = groups.length < 2 ? options(groups[0]?.calendars || []) : groups.map((g) => ({ group: g.name || g.acct, options: options(g.calendars) }));
-  const names = [...routineCategories(list), ''];
+  const names = [...routineCategories(list, order), ''];
   const set = (name, patch) => {
     useStore.getState().setRoutineCat(name, patch);
     if ('cal' in patch) useStore.getState().loadEvents({ quiet: true, fresh: true });
@@ -1117,9 +1129,16 @@ function PagePicker({ onClose, onPick }) {
 export function RoutinesSettings({ NotionPicker }) {
   const t = useT();
   const conf = useStore((s) => s.settings.routines);
+  const list = useStore((s) => s.routines.list);
   const notion = useStore((s) => s.accounts.notion.connected);
   const [picker, setPicker] = useState(null);
   const [busy, run] = useBusy();
+  // The categories and Volgorde need the routines, also when the Routines tab was not opened yet.
+  const loaded = useStore((s) => s.routines.loaded || s.routines.loading);
+  const ready = useStore((s) => s.routinesReady());
+  useEffect(() => {
+    if (notion && ready && !loaded) useStore.getState().loadRoutines();
+  }, [notion, ready, loaded]);
   if (!notion) {
     return (
       <div className="stack">
@@ -1179,6 +1198,7 @@ export function RoutinesSettings({ NotionPicker }) {
   );
   const rows = linked || partial || picker === 'rows' || picker === 'routines' || picker === 'log';
   return (
+    <WithOrder editor={(done) => <RoutinesOrder onDone={done} />} enabled={linked && list.length > 1}>
     <div className="stack">
       {rows && row('routines', conf && conf.db ? conf.dbTitle : '', t('routines.dbLabel'))}
       {rows && row('log', conf && conf.log ? conf.logTitle : '', t('routines.logLabel'))}
@@ -1205,5 +1225,37 @@ export function RoutinesSettings({ NotionPicker }) {
       {picker === 'page' && <PagePicker onClose={() => setPicker(null)} onPick={create} />}
       {linked && <RoutineCats />}
     </div>
+    </WithOrder>
+  );
+}
+
+/**
+ * Instellingen › Routines › Volgorde (Wim, 2026-12-14), as Agenda's and Projecten: the categories,
+ * then the routines; grouped per category when the Routines tab is (Groeperen › Per categorie), so
+ * a routine moves within its category. Paused routines are in it too. Android: RoutinesOrderPage.
+ */
+function RoutinesOrder({ onDone }) {
+  const t = useT();
+  const list = useStore((s) => s.routines.list);
+  const group = useStore((s) => s.device.routinesGroup);
+  const order = useRoutineOrder();
+  const { updateSettings } = useStore.getState();
+  const cats = routineCategories(list, order);
+  const groups = orderGroups(list, order, group);
+  const item = (r) => ({ key: r.id, name: r.name, hint: group === 'category' ? '' : r.category, lead: <span className="routine-icon"><RoutineIcon name={r.icon} /></span> });
+  return (
+    <OrderLists
+      onDone={onDone}
+      sections={[
+        { key: '\u0000cats', title: t('routines.categories'), items: cats.length > 1 ? cats.map((c) => ({ key: c, name: c })) : [], onMove: (i, to) => updateSettings((s) => withCategoryOrder(s, moveItem(cats, i, to))) },
+        ...groups.map((g, gi) => ({
+          key: g.category ?? '\u0000all',
+          // One list without the categories above it needs no heading.
+          title: g.category === null ? (cats.length > 1 ? t('main.routines') : null) : g.category || t('routines.noCategory'),
+          items: g.routines.map(item),
+          onMove: (i, to) => updateSettings((s) => withRoutineOrder(s, moveInGroups(groups, gi, i, to))),
+        })),
+      ]}
+    />
   );
 }

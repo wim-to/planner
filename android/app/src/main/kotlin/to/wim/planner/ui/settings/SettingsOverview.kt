@@ -11,7 +11,7 @@ import to.wim.planner.data.model.Project
 
 /** The pages of Settings; none is the list of them. */
 /** [CALENDAR] is a calendar's own page inside Calendars: its colour, "Compact tonen" and its icon (Wim, 2026-12-10). */
-enum class SettingsPage { ACCOUNTS, CALENDARS, CALENDAR_VIEW, SLOTS, PROJECTS, SOURCES, TIME, ROUTINES, HEALTH, NOTIFICATIONS, DISPLAY, CLAUDE, CALENDAR, ORDER }
+enum class SettingsPage { ACCOUNTS, CALENDARS, CALENDAR_VIEW, SLOTS, PROJECTS, SOURCES, TIME, ROUTINES, HEALTH, NOTIFICATIONS, DISPLAY, CLAUDE, CALENDAR, ORDER, PROJECT_ORDER, ROUTINE_ORDER }
 
 /** What the list of settings pages says under each page's name. */
 object SettingsOverview {
@@ -55,7 +55,7 @@ object SettingsOverview {
         if (routines && n.routines) add(NotifyPart.ROUTINES)
     }
 
-    /** The routines' categories for their notification switches: by name, "" (Geen categorie) last. */
-    fun routineCategories(list: List<to.wim.planner.data.model.Routine>): List<String> =
-        list.map { it.category }.distinct().sortedWith(compareBy<String> { it.isEmpty() }.thenBy { it.lowercase() })
+    /** The routines' categories for their notification switches: in the user's [order], "" (Geen categorie) last. */
+    fun routineCategories(list: List<to.wim.planner.data.model.Routine>, order: to.wim.planner.data.model.RoutineOrder = to.wim.planner.data.model.RoutineOrder()): List<String> =
+        list.map { it.category }.distinct().sortedWith(to.wim.planner.data.model.Routines.categoryRank(order))
 }

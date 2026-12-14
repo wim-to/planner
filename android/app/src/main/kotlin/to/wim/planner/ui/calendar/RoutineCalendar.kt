@@ -179,6 +179,7 @@ fun RoutinePlanList(
     weekStart: Int = 1,
     unplanned: Boolean = false,
     onUnplanned: (Boolean) -> Unit = {},
+    order: to.wim.planner.data.model.RoutineOrder = to.wim.planner.data.model.RoutineOrder(),
 ) {
     val coords = remember { arrayOfNulls<LayoutCoordinates>(1) }
     DisposableEffect(drag) {
@@ -192,9 +193,9 @@ fun RoutinePlanList(
     // The Routines filter and grouping apply here too, as Taken's do to the tasks beside the calendar.
     val active = Routines.filter(routines, filter).filter { !it.paused }
     // Niet ingepland: only the routines not planned yet in their current period (Wim, 2026-12-14).
-    val sections = remember(active, logs, byCategory, now, weekStart, unplanned) {
+    val sections = remember(active, logs, byCategory, now, weekStart, unplanned, order) {
         val shown = if (unplanned) active.filter { !Routines.plannedNow(it, logs, now, weekStart) } else active
-        Routines.planSections(shown, logs, byCategory, now, weekStart)
+        Routines.planSections(shown, logs, byCategory, now, weekStart, order)
     }
     val filteredOut = active.isEmpty() && routines.any { !it.paused } && filter.on
     val dropping = (drag.item as? DragItem.RoutineItem)?.moment?.log?.state == "planned"

@@ -46,6 +46,10 @@ data class PlannerSettings(
     val compactOrder: List<String> = emptyList(),
     /** The user's order of the calendars (top-level `calOrder`, spec section 3, [CalendarOrder]): calendar ids. */
     val calOrder: List<String> = emptyList(),
+    /** The user's order of the routines (top-level `routineOrder`, [RoutineOrder]): routine ids without dashes. */
+    val routineOrder: List<String> = emptyList(),
+    /** The user's order of the routine categories (top-level `routineCatOrder`, [RoutineOrder]): names. */
+    val routineCatOrder: List<String> = emptyList(),
     /** The Notion databases of Routines (top-level `routines`, spec section 3); null: not set up. */
     val routines: RoutinesConf? = null,
     val raw: JsonObject = JsonObject(emptyMap()),
@@ -333,6 +337,8 @@ object SettingsCodec {
             showStats = d.b("showStats") ?: true,
             compactOrder = d.a("compactOrder").mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content },
             calOrder = d.a("calOrder").mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content },
+            routineOrder = d.a("routineOrder").mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content },
+            routineCatOrder = d.a("routineCatOrder").mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content?.ifEmpty { null } },
             routines = Routines.decodeConf(d.o("routines")),
             raw = d,
         )
@@ -517,6 +523,8 @@ object SettingsCodec {
             // Only written once the user has ordered the list, so older documents stay as they are.
             "compactOrder" to if (s.compactOrder.isEmpty() && "compactOrder" !in s.raw) null else JsonArray(s.compactOrder.map(::JsonPrimitive)),
             "calOrder" to if (s.calOrder.isEmpty() && "calOrder" !in s.raw) null else JsonArray(s.calOrder.map(::JsonPrimitive)),
+            "routineOrder" to if (s.routineOrder.isEmpty() && "routineOrder" !in s.raw) null else JsonArray(s.routineOrder.map(::JsonPrimitive)),
+            "routineCatOrder" to if (s.routineCatOrder.isEmpty() && "routineCatOrder" !in s.raw) null else JsonArray(s.routineCatOrder.map(::JsonPrimitive)),
             "routines" to if (s.routines == null && "routines" !in s.raw) null else Routines.encodeConf(s.routines),
         ),
     )

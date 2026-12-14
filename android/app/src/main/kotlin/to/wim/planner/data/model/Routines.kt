@@ -131,6 +131,19 @@ data class CategorySection(val category: String?, val items: List<Any>)
 /** A section of the routines beside the calendar: [kind] "category" (with [category]), "today", "day", "week", "month" or "other". */
 data class PlanSection(val kind: String, val category: String?, val routines: List<Routine>)
 
+/** A group of the Volgorde page: the routines of one category, or all of them (category null). */
+data class OrderGroup(val category: String?, val routines: List<Routine>)
+
+/**
+ * The user's order of the routines and their categories (synced settings `routineOrder`: routine ids
+ * without dashes, `routineCatOrder`: category names; Instellingen › Routines › Volgorde).
+ */
+data class RoutineOrder(val routines: List<String> = emptyList(), val categories: List<String> = emptyList()) {
+    companion object {
+        fun of(s: PlannerSettings) = RoutineOrder(s.routineOrder, s.routineCatOrder)
+    }
+}
+
 data class RoutineOverview(
     val today: List<TodayRoutine> = emptyList(),
     val day: List<CountRoutine> = emptyList(),
@@ -680,8 +693,53 @@ object Routines {
         }
     }
 
-    /** The Routines tab: today's routines in time order, the count routines per period, the paused ones. */
-    fun overview(routines: List<Routine>, logs: List<RoutineLog>, now: LocalDateTime, weekStart: Int = 1): RoutineOverview {
+    /** A routine's key in the user's order (`routineOrder`): its Notion page id without dashes. */
+    private fun orderKey(r: Routine) = r.id.orEmpty().replace("-", "")
+
+    /**
+     * The user's own order (Instellingen › Routines › Volgorde, Wim 2026-12-14): the ordered
+     * routines first in that order, then the rest by name. Windows: lib/routines.js routineRank.
+     */
+    fun rank(order: RoutineOrder): Comparator<Routine> {
+        val at = HashMap<String, Int>()
+        order.routines.forEachIndexed { i, id -> at.putIfAbsent(id.replace("-", ""), i) }
+        return compareBy<Routine> { at[orderKey(it)] ?: Int.MAX_VALUE }.thenBy { it.name }
+    }
+
+    /** Category names in the user's order (`routineCatOrder`): ordered ones first, then the rest by name, "" (Geen categorie) always last. */
+    fun categoryRank(order: RoutineOrder): Comparator<String> {
+        val at = HashMap<String, Int>()
+        order.categories.forEachIndexed { i, c -> at.putIfAbsent(c, i) }
+        return compareBy<String> { it.isEmpty() }.thenBy { at[it] ?: Int.MAX_VALUE }.then(String.CASE_INSENSITIVE_ORDER).then(naturalOrder())
+    }
+
+    /** [routines] in the user's order ([rank]). */
+    fun sorted(routines: List<Routine>, order: RoutineOrder): List<Routine> = routines.sortedWith(rank(order))
+
+    /** The ids of [routines] as stored in `routineOrder`. */
+    fun orderIds(routines: List<Routine>): List<String> = routines.map(::orderKey)
+
+    /**
+     * The routines of the Volgorde page as groups, following the Routines grouping ([byCategory]):
+     * per category (in category order, "" last) or one group (category null) with every routine.
+     * Paused ones are in it too. Windows: lib/routines.js orderGroups.
+     */
+    fun orderGroups(routines: List<Routine>, order: RoutineOrder, byCategory: Boolean): List<OrderGroup> {
+        val all = sorted(routines, order)
+        if (!byCategory) return if (all.isEmpty()) emptyList() else listOf(OrderGroup(null, all))
+        val by = all.groupBy { it.category }
+        return by.keys.sortedWith(categoryRank(order)).map { OrderGroup(it, by.getValue(it)) }
+    }
+
+    /** [groups] with the routine at [from] of group [g] moved to [to] in that group: every routine in the new order, group after group. */
+    fun moveInGroups(groups: List<OrderGroup>, g: Int, from: Int, to: Int): List<Routine> =
+        groups.flatMapIndexed { i, x -> if (i == g) ListReorder.move(x.routines, from, to) else x.routines }
+
+    /**
+     * The Routines tab: today's routines in time order, the count routines per period, the paused
+     * ones. Routines at the same time and the other lists follow the user's [order].
+     */
+    fun overview(routines: List<Routine>, logs: List<RoutineLog>, now: LocalDateTime, weekStart: Int = 1, order: RoutineOrder = RoutineOrder()): RoutineOverview {
         val today = mutableListOf<TodayRoutine>()
         val counts = mutableMapOf("day" to mutableListOf<CountRoutine>(), "week" to mutableListOf(), "month" to mutableListOf())
         val paused = mutableListOf<Routine>()
@@ -692,31 +750,32 @@ object Routines {
                 else -> momentStates(r, now.toLocalDate(), logs, now).takeIf { it.isNotEmpty() }?.let { today += TodayRoutine(r, it) }
             }
         }
-        val byName = compareBy<CountRoutine> { it.routine.name }
+        val rank = rank(order)
+        val byRank = compareBy(rank) { it: CountRoutine -> it.routine }
         return RoutineOverview(
-            today = today.sortedWith(compareBy<TodayRoutine> { it.states.first().time ?: "99" }.thenBy { it.routine.name }),
-            day = counts.getValue("day").sortedWith(byName),
-            week = counts.getValue("week").sortedWith(byName),
-            month = counts.getValue("month").sortedWith(byName),
-            paused = paused.sortedBy { it.name },
+            today = today.sortedWith(compareBy<TodayRoutine> { it.states.first().time ?: "99" }.then(compareBy(rank) { it.routine })),
+            day = counts.getValue("day").sortedWith(byRank),
+            week = counts.getValue("week").sortedWith(byRank),
+            month = counts.getValue("month").sortedWith(byRank),
+            paused = paused.sortedWith(rank),
         )
     }
 
-    /** The categories of [routines], sorted by name (routines without one left out). */
-    fun categories(routines: List<Routine>): List<String> = routines.map { it.category }.filter { it.isNotEmpty() }.distinct().sortedWith(String.CASE_INSENSITIVE_ORDER.then(naturalOrder()))
+    /** The categories of [routines] in the user's [order] (routines without one left out). */
+    fun categories(routines: List<Routine>, order: RoutineOrder = RoutineOrder()): List<String> = routines.map { it.category }.filter { it.isNotEmpty() }.distinct().sortedWith(categoryRank(order))
 
     /** [routines] that the filter [f] shows. */
     fun filter(routines: List<Routine>, f: RoutinesFilter): List<Routine> = routines.filter { it.category !in f.hidden && (f.paused || !it.paused) }
 
     /**
-     * The Routines tab grouped by category ([ov] from [overview]): one section per category by name,
-     * then routines without one, then Gepauzeerd (category null).
+     * The Routines tab grouped by category ([ov] from [overview]): one section per category in the
+     * user's [order], then routines without one, then Gepauzeerd (category null).
      */
-    fun categorySections(ov: RoutineOverview): List<CategorySection> {
+    fun categorySections(ov: RoutineOverview, order: RoutineOrder = RoutineOrder()): List<CategorySection> {
         val by = linkedMapOf<String, MutableList<Any>>()
         for (x in ov.today) by.getOrPut(x.routine.category) { mutableListOf() } += x
         for (x in ov.day + ov.week + ov.month) by.getOrPut(x.routine.category) { mutableListOf() } += x
-        val cats = by.keys.sortedWith(compareBy<String> { it.isEmpty() }.then(String.CASE_INSENSITIVE_ORDER).then(naturalOrder()))
+        val cats = by.keys.sortedWith(categoryRank(order))
         val out = cats.map { CategorySection(it, by.getValue(it)) }
         return if (ov.paused.isEmpty()) out else out + CategorySection(null, ov.paused)
     }
@@ -737,25 +796,26 @@ object Routines {
 
     /**
      * The routines beside the calendar (bottom sheet / side panel) as sections, following the
-     * Routines grouping: per category ([byCategory], by name, "" last) or per period: "today" (due
-     * today, by first time), "day", "week", "month", then "other" (Niet vandaag). Paused routines
-     * and empty sections are left out. Windows: lib/routines.js planSections.
+     * Routines grouping: per category ([byCategory], in the user's order, "" last) or per period:
+     * "today" (due today, by first time), "day", "week", "month", then "other" (Niet vandaag).
+     * Paused routines and empty sections are left out; each section follows the user's [order].
+     * Windows: lib/routines.js planSections.
      */
-    fun planSections(routines: List<Routine>, logs: List<RoutineLog>, byCategory: Boolean, now: LocalDateTime, weekStart: Int = 1): List<PlanSection> {
+    fun planSections(routines: List<Routine>, logs: List<RoutineLog>, byCategory: Boolean, now: LocalDateTime, weekStart: Int = 1, order: RoutineOrder = RoutineOrder()): List<PlanSection> {
         val active = routines.filter { !it.paused }
+        val rank = rank(order)
         if (byCategory) {
-            return active.groupBy { it.category }.entries
-                .sortedWith(compareBy<Map.Entry<String, List<Routine>>> { it.key.isEmpty() }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.key })
-                .map { PlanSection("category", it.key, it.value.sortedBy { r -> r.name }) }
+            val by = active.groupBy { it.category }
+            return by.keys.sortedWith(categoryRank(order)).map { PlanSection("category", it, by.getValue(it).sortedWith(rank)) }
         }
-        val ov = overview(active, logs, now, weekStart)
+        val ov = overview(active, logs, now, weekStart, order)
         val today = ov.today.map { it.routine.id }.toSet()
         return listOf(
             PlanSection("today", null, ov.today.map { it.routine }),
             PlanSection("day", null, ov.day.map { it.routine }),
             PlanSection("week", null, ov.week.map { it.routine }),
             PlanSection("month", null, ov.month.map { it.routine }),
-            PlanSection("other", null, active.filter { !it.isCount && it.id !in today }.sortedBy { it.name }),
+            PlanSection("other", null, active.filter { !it.isCount && it.id !in today }.sortedWith(rank)),
         ).filter { it.routines.isNotEmpty() }
     }
 

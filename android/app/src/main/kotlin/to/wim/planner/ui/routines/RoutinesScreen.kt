@@ -140,7 +140,8 @@ fun RoutinesBoard(vm: PlannerViewModel, settings: PlannerSettings, onSetup: () -
     // The Routines filter (this device), as Taken's filter (docs/planner-spec.md, "Routines", "Filter").
     val view by vm.view.collectAsState()
     val shown = remember(state.list, view.routinesFilter) { Routines.filter(state.list, view.routinesFilter) }
-    val overview = remember(shown, state.all, now, settings.weekStart) { Routines.overview(shown, state.all, now, settings.weekStart) }
+    val order = remember(settings.routineOrder, settings.routineCatOrder) { to.wim.planner.data.model.RoutineOrder.of(settings) }
+    val overview = remember(shown, state.all, now, settings.weekStart, order) { Routines.overview(shown, state.all, now, settings.weekStart, order) }
     val error = state.error
     when {
         state.list.isEmpty() && error != null -> Column(modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
@@ -168,7 +169,7 @@ fun RoutinesBoard(vm: PlannerViewModel, settings: PlannerSettings, onSetup: () -
                 }
             }
             item(key = "stats") { RoutinesOverview(vm, settings, shown, state.all, now) }
-            Routines.categorySections(overview).forEach { sec ->
+            Routines.categorySections(overview, order).forEach { sec ->
                 item(key = "cat-" + (sec.category ?: "\u0000paused")) {
                     SectionTitle(
                         when {

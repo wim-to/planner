@@ -767,6 +767,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                             weekStart = settings.weekStart,
                             unplanned = view.routinesUnplanned,
                             onUnplanned = vm::setRoutinesUnplanned,
+                            order = remember(settings.routineOrder, settings.routineCatOrder) { to.wim.planner.data.model.RoutineOrder.of(settings) },
                         )
                     }
                 } else {
@@ -962,7 +963,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 when (main) {
                     MainTab.CALENDAR -> FabMenu(fabOpen, { fabOpen = it }, kinds) { onNew(it, null, NewKinds.plusDay(days, view.anchor, today)) }
                     MainTab.TASKS -> FloatingActionButton(onClick = { quickAdd = QuickAdd() }) { Icon(Icons.Outlined.AddTask, stringResource(R.string.task_add)) }
-                    MainTab.ROUTINES -> FloatingActionButton(onClick = { if (vm.routinesReady()) routineOpen = "" else { settingsStart = SettingsPage.ROUTINES; showSettings = true } }) { Icon(Icons.Rounded.Add, stringResource(R.string.routine_new)) }
+                    MainTab.ROUTINES -> FloatingActionButton(onClick = { if (vm.routinesReady()) routineOpen = "" else { settingsStart = SettingsPage.ROUTINES; showSettings = true } }) { RoutineAddIcon(stringResource(R.string.routine_new)) }
                     MainTab.TIME -> FloatingActionButton(onClick = { newTimer = true }) { Icon(Icons.Rounded.PlayArrow, stringResource(R.string.timer_start)) }
                 }
             }
@@ -1331,6 +1332,23 @@ private fun FabScrim(open: Boolean, onClose: () -> Unit) {
  * it, and Back closes the menu.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
+/**
+ * The Routines tab's "+" (Wim, 2026-12-14): the Routines icon with a small plus, as Taken has its
+ * own AddTask and Tijd its play button.
+ */
+@Composable
+private fun RoutineAddIcon(label: String) {
+    Box(Modifier.size(24.dp).semantics { contentDescription = label }) {
+        Icon(Icons.Outlined.Repeat, null, Modifier.size(24.dp))
+        Icon(
+            Icons.Rounded.Add,
+            null,
+            Modifier.align(Alignment.BottomEnd).offset(x = 4.dp, y = 4.dp).size(14.dp)
+                .background(MaterialTheme.colorScheme.primaryContainer, androidx.compose.foundation.shape.CircleShape),
+        )
+    }
+}
+
 @Composable
 private fun FabMenu(open: Boolean, setOpen: (Boolean) -> Unit, kinds: List<NewKind>, onNew: (NewKind) -> Unit) {
     BackHandler(open) { setOpen(false) }

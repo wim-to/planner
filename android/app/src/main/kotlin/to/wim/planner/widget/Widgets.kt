@@ -1505,16 +1505,16 @@ class RoutinesWidget : GlanceAppWidget() {
             // This widget's own categories (as a Taken widget's own projects).
             val scope = WidgetScope.decode(device[WidgetScope.key(widgetId)])
             val shown = if (scope == null) st else st.copy(list = scope.routines(st.list))
-            InAppLanguage(settings.lang) { RoutinesContent(shown, store.ready(), store.now(), settings.weekStart) }
+            InAppLanguage(settings.lang) { RoutinesContent(shown, store.ready(), store.now(), settings.weekStart, to.wim.planner.data.model.RoutineOrder.of(settings)) }
         }
     }
 }
 
 @Composable
-internal fun RoutinesContent(st: RoutinesState, ready: Boolean, now: java.time.LocalDateTime, weekStart: Int) {
+internal fun RoutinesContent(st: RoutinesState, ready: Boolean, now: java.time.LocalDateTime, weekStart: Int, order: to.wim.planner.data.model.RoutineOrder = to.wim.planner.data.model.RoutineOrder()) {
     val ctx = LocalContext.current
     val open = Widgets.open(ctx, "tab:routines")
-    val rows = if (ready) Routines.widgetRows(Routines.overview(st.list, st.all, now, weekStart)) else emptyList()
+    val rows = if (ready) Routines.widgetRows(Routines.overview(st.list, st.all, now, weekStart, order)) else emptyList()
     Frame {
         Column(GlanceModifier.fillMaxSize()) {
             Header(
