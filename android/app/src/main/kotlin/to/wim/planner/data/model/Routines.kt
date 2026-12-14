@@ -1,5 +1,6 @@
 package to.wim.planner.data.model
 
+import to.wim.planner.watch.IconSearch
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -137,13 +138,6 @@ object Routines {
     val STATE_NAMES = mapOf("done" to "Gedaan", "planned" to "Ingepland", "skipped" to "Overgeslagen")
     val DAY_NAMES = listOf("Ma", "Di", "Wo", "Do", "Vr", "Za", "Zo")
 
-    /** The icons a routine can have (the web app's ROUTINE_ICONS). */
-    val ICONS = listOf(
-        "pill", "drop", "health", "fitness", "run", "food", "bed", "moon",
-        "plant", "leaf", "pets", "broom", "trash", "recycle", "book", "money",
-        "save", "car", "heart", "star", "people", "music", "repeat", "event",
-    )
-
     /** A moment counts as missed this long after its time (when no later moment came first). */
     const val MISSED_AFTER_MIN = 60
 
@@ -168,7 +162,7 @@ object Routines {
         val days = r.days.filter { it in 1..7 }.distinct().sorted()
         return r.copy(
             name = r.name.trim(),
-            icon = r.icon.takeIf { it in ICONS }.orEmpty(),
+            icon = r.icon.takeIf(IconSearch::isIcon).orEmpty(),
             times = parseTimes(r.times.joinToString(" ")),
             repeat = repeat,
             days = if (repeat == "days" && days.isEmpty()) (1..7).toList() else days,

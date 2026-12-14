@@ -5,77 +5,28 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   Add16Regular,
   Add20Regular,
-  AnimalPawPrint20Regular,
   ArrowRepeatAll20Regular,
   ArrowRepeatAll24Regular,
   ArrowSwap16Regular,
-  Bed20Regular,
-  Book20Regular,
-  Broom20Regular,
-  CalendarLtr20Regular,
   Checkmark16Regular,
   CheckmarkCircle20Filled,
   Delete16Regular,
   Delete20Regular,
   Dismiss16Regular,
-  Drop20Regular,
-  Dumbbell20Regular,
   ErrorCircle16Regular,
-  Food20Regular,
-  Heart20Regular,
-  LeafThree20Regular,
-  Money20Regular,
-  MusicNote220Regular,
   NextFrame20Regular,
-  People20Regular,
-  Pill20Regular,
-  PlantGrass20Regular,
-  Recycle20Regular,
-  Run20Regular,
-  Save20Regular,
-  Star20Regular,
-  Stethoscope20Regular,
-  VehicleCar20Regular,
-  WeatherMoon20Regular,
 } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
 import { Field, IconButton, PanelActions, PanelForm, PlaceIcon, SidePanel, TimeInput, DateInput, TitleInput, fmtDate, useBusy, useLeaveGuard, useLocale, useT } from './ui.jsx';
 import { Select } from './Select.jsx';
 import { FormCard } from './FormParts.jsx';
-import { DAY_NAMES, PERIODS, REPEATS, ROUTINE_ICONS, grid, missingProps, normalizeRoutine, overview, rate, streak } from '../lib/routines.js';
+import { IconPicker, SetIcon, useUsedIcons } from './IconPicker.jsx';
+import { DAY_NAMES, PERIODS, REPEATS, grid, missingProps, normalizeRoutine, overview, rate, streak } from '../lib/routines.js';
 import { parseYMD, ymd } from '../lib/dates.js';
-
-const ICON = {
-  pill: Pill20Regular,
-  drop: Drop20Regular,
-  health: Stethoscope20Regular,
-  fitness: Dumbbell20Regular,
-  run: Run20Regular,
-  food: Food20Regular,
-  bed: Bed20Regular,
-  moon: WeatherMoon20Regular,
-  plant: PlantGrass20Regular,
-  leaf: LeafThree20Regular,
-  pets: AnimalPawPrint20Regular,
-  broom: Broom20Regular,
-  trash: Delete20Regular,
-  recycle: Recycle20Regular,
-  book: Book20Regular,
-  money: Money20Regular,
-  save: Save20Regular,
-  car: VehicleCar20Regular,
-  heart: Heart20Regular,
-  star: Star20Regular,
-  people: People20Regular,
-  music: MusicNote220Regular,
-  repeat: ArrowRepeatAll20Regular,
-  event: CalendarLtr20Regular,
-};
 
 /** A routine's icon (the repeat arrows when it has none). */
 export function RoutineIcon({ name, size = 20 }) {
-  const Icon = ICON[name] || ArrowRepeatAll20Regular;
-  return <Icon style={{ fontSize: size, width: size, height: size, flex: 'none' }} aria-hidden="true" />;
+  return <SetIcon name={name} size={size} fallback={ArrowRepeatAll20Regular} />;
 }
 
 /** The days a routine repeats on, in the app's language ("ma, wo, vr"). */
@@ -314,6 +265,7 @@ export function RoutinesBoard() {
 
 /** The fields of a routine. [value]/[onChange] hold the whole routine; the name can come from outside ("+"). */
 function RoutineFields({ value: r, onChange, name, onName }) {
+  const used = useUsedIcons();
   const t = useT();
   const days = useDayNames();
   const set = (patch) => onChange({ ...r, ...patch });
@@ -384,13 +336,7 @@ function RoutineFields({ value: r, onChange, name, onName }) {
         {r.repeat !== 'count' && <Switch label={t('routines.keep')} hint={t('routines.keepHint')} checked={r.keep} disabled={!r.remind} onChange={(v) => set({ keep: v })} />}
       </FormCard>
       <FormCard title={t('routines.icon')}>
-        <div className="icon-grid" role="radiogroup" aria-label={t('routines.icon')}>
-          {ROUTINE_ICONS.map((k) => (
-            <button key={k} type="button" role="radio" aria-checked={r.icon === k} className={r.icon === k ? "icon-pick on" : "icon-pick"} title={t(`routines.iconName.${k}`)} aria-label={t(`routines.iconName.${k}`)} onClick={() => set({ icon: r.icon === k ? '' : k })}>
-              <RoutineIcon name={k} />
-            </button>
-          ))}
-        </div>
+        <IconPicker value={r.icon} onChange={(icon) => set({ icon })} used={used} label={t('routines.icon')} clearable />
       </FormCard>
     </>
   );

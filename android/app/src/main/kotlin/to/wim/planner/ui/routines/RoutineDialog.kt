@@ -37,6 +37,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import to.wim.planner.R
+import to.wim.planner.ui.components.IconPicker
+import to.wim.planner.watch.IconSearch
 import to.wim.planner.data.model.PlannerSettings
 import to.wim.planner.data.model.Routine
 import to.wim.planner.data.model.Routines
@@ -113,7 +115,7 @@ fun RoutineDialog(vm: PlannerViewModel, settings: PlannerSettings, id: String?, 
                 style = MaterialTheme.typography.headlineSmall,
             )
             if (stored != null) RoutineStats(vm, settings, stored)
-            RoutineFields(r) { r = it }
+            RoutineFields(r, usedIcons(vm, settings)) { r = it }
         }
     }
     if (askDelete && stored != null) {
@@ -140,7 +142,7 @@ private fun toHhmm(minute: Int) = "%02d:%02d".format(minute / 60, minute % 60)
 /** The fields of a routine (everything but its name), in cards as the PC's RoutineFields. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun RoutineFields(r: Routine, onChange: (Routine) -> Unit) {
+private fun RoutineFields(r: Routine, used: List<String>, onChange: (Routine) -> Unit) {
     SectionTitle(stringResource(R.string.routine_repeat_title))
     TileGroup {
         ChoiceRow(
@@ -213,18 +215,7 @@ private fun RoutineFields(r: Routine, onChange: (Routine) -> Unit) {
     }
     SectionTitle(stringResource(R.string.routine_icon))
     TileGroup {
-        Tile {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Routines.ICONS.forEach { k ->
-                    val name = stringResource(iconName(k))
-                    FilledIconToggleButton(
-                        checked = r.icon == k,
-                        onCheckedChange = { onChange(r.copy(icon = if (r.icon == k) "" else k)) },
-                        modifier = Modifier.semantics { contentDescription = name },
-                    ) { Icon(RoutineIcons.of(k), null) }
-                }
-            }
-        }
+        Tile { IconPicker(r.icon, { onChange(r.copy(icon = it)) }, used, stringResource(R.string.routine_icon), clearable = true) }
     }
     Spacer(Modifier.padding(bottom = 24.dp))
 }
@@ -262,34 +253,6 @@ private fun periodName(k: String) = stringResource(
         else -> R.string.routine_period_day
     },
 )
-
-/** The name of icon [k], read out instead of the icon. */
-fun iconName(k: String): Int = when (k) {
-    "pill" -> R.string.routine_icon_pill
-    "drop" -> R.string.routine_icon_drop
-    "health" -> R.string.routine_icon_health
-    "fitness" -> R.string.routine_icon_fitness
-    "run" -> R.string.routine_icon_run
-    "food" -> R.string.routine_icon_food
-    "bed" -> R.string.routine_icon_bed
-    "moon" -> R.string.routine_icon_moon
-    "plant" -> R.string.routine_icon_plant
-    "leaf" -> R.string.routine_icon_leaf
-    "pets" -> R.string.routine_icon_pets
-    "broom" -> R.string.routine_icon_broom
-    "trash" -> R.string.routine_icon_trash
-    "recycle" -> R.string.routine_icon_recycle
-    "book" -> R.string.routine_icon_book
-    "money" -> R.string.routine_icon_money
-    "save" -> R.string.routine_icon_save
-    "car" -> R.string.routine_icon_car
-    "heart" -> R.string.routine_icon_heart
-    "star" -> R.string.routine_icon_star
-    "people" -> R.string.routine_icon_people
-    "music" -> R.string.routine_icon_music
-    "event" -> R.string.routine_icon_event
-    else -> R.string.routine_icon_repeat
-}
 
 /** What happened lately: the streak, the share done in 30 days, a 4-week grid and the last entries. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -363,4 +326,11 @@ private fun dayStateName(s: String): Int = when (s) {
     "skipped" -> R.string.routine_day_state_skipped
     "missed" -> R.string.routine_day_state_missed
     else -> R.string.routine_day_state_open
+}
+
+/** The icons routines and compact calendars already have, routines first (the picker's "In gebruik"). */
+@Composable
+internal fun usedIcons(vm: PlannerViewModel, settings: PlannerSettings): List<String> {
+    val state by vm.routines.collectAsState()
+    return remember(state.list, settings.cal) { IconSearch.used(state.list.map { it.icon }, settings.cal.values.map { it.icon }) }
 }

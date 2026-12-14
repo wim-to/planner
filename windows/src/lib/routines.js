@@ -4,6 +4,7 @@
 // log page per day with its count). Missed moments are never stored: they follow from the rules.
 // The same rules are in android/app/.../data/model/Routines.kt; every case here has a twin test in RoutinesTest.kt.
 
+import { isIcon } from './icons.js';
 import { ymd } from './dates.js';
 
 /** The property names of the routines database (fixed, whatever the app's language). */
@@ -34,13 +35,6 @@ export const PERIOD_NAMES = { day: 'Dag', week: 'Week', month: 'Maand' };
 export const STATE_NAMES = { done: 'Gedaan', planned: 'Ingepland', skipped: 'Overgeslagen' };
 /** Monday first, ISO numbers 1-7. */
 export const DAY_NAMES = ['Ma', 'Di', 'Wo', 'Do', 'Vr', 'Za', 'Zo'];
-
-/** The icons a routine can have (keys; the compact calendars' icons and a few of its own). Android: Routines.ICONS. */
-export const ROUTINE_ICONS = [
-  'pill', 'drop', 'health', 'fitness', 'run', 'food', 'bed', 'moon',
-  'plant', 'leaf', 'pets', 'broom', 'trash', 'recycle', 'book', 'money',
-  'save', 'car', 'heart', 'star', 'people', 'music', 'repeat', 'event',
-];
 
 /** A moment counts as missed this long after its time (when no later moment came first). */
 export const MISSED_AFTER_MIN = 60;
@@ -80,7 +74,7 @@ export function normalizeRoutine(r = {}) {
     id: r.id || null,
     url: r.url || '',
     name: String(r.name || '').trim(),
-    icon: ROUTINE_ICONS.includes(r.icon) ? r.icon : '',
+    icon: isIcon(r.icon) ? r.icon : '',
     times: Array.isArray(r.times) ? parseTimes(r.times.join(' ')) : parseTimes(r.times),
     repeat,
     days: repeat === 'days' && !days.length ? [1, 2, 3, 4, 5, 6, 7] : days,
