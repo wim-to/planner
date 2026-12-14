@@ -1,13 +1,10 @@
 package to.wim.planner.ui.components
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -27,11 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -40,7 +33,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import to.wim.planner.R
-import to.wim.planner.data.model.StatsKind
+import to.wim.planner.data.model.TimePeriod
+import to.wim.planner.data.model.TimePeriods
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import to.wim.planner.data.model.StatsPart
 import to.wim.planner.data.model.Stats
 
@@ -48,28 +45,34 @@ import to.wim.planner.data.model.Stats
 val STATS_GREY: Color
     @Composable get() = MaterialTheme.colorScheme.outline
 
-/** The period's name over the number: Vandaag, Deze week, Deze maand, Aangepast or Altijd. */
-@Composable
-fun statsPeriodName(kind: StatsKind): String = stringResource(
-    when (kind) {
-        StatsKind.DAY -> R.string.stats_today
-        StatsKind.WEEK -> R.string.period_week
-        StatsKind.MONTH -> R.string.period_month
-        StatsKind.CUSTOM -> R.string.period_custom
-        StatsKind.ALL -> R.string.period_all
-    },
-)
+/**
+ * The period line over the number (Wim, 2026-12-14): its name and its days ("Deze week · 14 – 20
+ * dec"), none for Alle, Achterstallig and Zonder datum.
+ */
+fun statsPeriodText(name: String, days: Pair<LocalDate, LocalDate>?): String {
+    if (days == null) return name
+    val f = DateTimeFormatter.ofPattern("d MMM", Locale.getDefault())
+    val (a, b) = days
+    return "$name · " + (if (a == b) f.format(a) else f.format(a) + " – " + f.format(b)).replace(".", "")
+}
 
-/** "↑ 3 meer dan vorige week": nothing without a stretch before ("always"). */
+/** The days a period covers, [first, last], or null for Alle. */
+fun statsPeriodDays(p: TimePeriod, today: LocalDate, weekStart: Int): Pair<LocalDate, LocalDate>? = when (p.kind) {
+    TimePeriod.Kind.ALL -> null
+    TimePeriod.Kind.CUSTOM -> if (p.from != null && p.to != null) p.from to p.to else null
+    else -> TimePeriods.range(p, today, weekStart).let { (a, b) -> a to b.minusDays(1) }
+}
+
+/** "↑ 3 meer dan vorige week": nothing without a stretch before (Alle, Volgende week). */
 @Composable
-fun StatsCompare(value: Long, prev: Long?, kind: StatsKind, fmt: (Long) -> String) {
-    if (prev == null || kind == StatsKind.ALL) return
+fun StatsCompare(value: Long, prev: Long?, kind: TimePeriod.Kind, fmt: (Long) -> String) {
+    if (prev == null) return
     val whenText = stringResource(
         when (kind) {
-            StatsKind.DAY -> R.string.stats_prev_day
-            StatsKind.MONTH -> R.string.stats_prev_month
-            StatsKind.CUSTOM -> R.string.stats_prev_custom
-            else -> R.string.stats_prev_week
+            TimePeriod.Kind.DAY -> R.string.stats_prev_day
+            TimePeriod.Kind.WEEK -> R.string.stats_prev_week
+            TimePeriod.Kind.MONTH -> R.string.stats_prev_month
+            else -> R.string.stats_prev_custom
         },
     )
     val diff = value - prev
@@ -87,20 +90,36 @@ fun StatsCompare(value: Long, prev: Long?, kind: StatsKind, fmt: (Long) -> Strin
     }
 }
 
+/** A line of detail under the number: [main], then [red] (late, missed) in the error colour. */
+@Composable
+fun StatsDetail(main: String?, red: String?) {
+    if (main == null && red == null) return
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (main != null) Text(main, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (main != null && red != null) Text("·", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (red != null) Text(red, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+    }
+}
+
 /**
- * The summary on top of Routines, Taken and Tijd ("Overzicht bovenaan", [Stats]), as mockup 7: the
- * filter's period with the filter mark, the big number with [small] ("%") and [unit], the
- * comparison, then the breakdown ([body]) and the [side] line under it.
+ * The summary on top of Taken, Routines and Tijd ("Overzicht bovenaan", [Stats]), one design for all
+ * three (Wim, 2026-12-14): the period with its days (a tap opens the tab's filter, [onPeriod]), the
+ * big number with [unit], a line of detail and the comparison, then the bar with its legend
+ * ([body]) and the [side] line under it.
  */
 @Composable
-fun StatsStrip(period: String, value: String, unit: String?, compare: @Composable () -> Unit, side: (@Composable () -> Unit)? = null, modifier: Modifier = Modifier, small: String? = null, body: @Composable () -> Unit) {
+fun StatsStrip(period: String, onPeriod: () -> Unit, value: String, unit: String?, compare: @Composable () -> Unit, side: (@Composable () -> Unit)? = null, modifier: Modifier = Modifier, small: String? = null, body: @Composable () -> Unit) {
     val label = stringResource(R.string.stats_label)
     Column(
         modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(horizontal = 20.dp, vertical = 16.dp).semantics { contentDescription = label },
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Column {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClick = onPeriod).heightIn(min = 32.dp).padding(end = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
                 Icon(Icons.Rounded.FilterList, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(period, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -116,16 +135,13 @@ fun StatsStrip(period: String, value: String, unit: String?, compare: @Composabl
     }
 }
 
-/** One line under the breakdown (invoiced, on time), with its icon; [late] and its icon in the error colour. */
+/** The line under the breakdown (invoiced, planned, low stock), with its icon; [error] in the error colour. */
 @Composable
-fun StatsSide(text: String, late: String? = null, icon: androidx.compose.ui.graphics.vector.ImageVector) {
+fun StatsSide(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector, error: Boolean = false) {
+    val color = if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Icon(icon, null, Modifier.size(18.dp), tint = if (late != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (late != null) {
-            Text("·", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(late, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
-        }
+        Icon(icon, null, Modifier.size(18.dp), tint = color)
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = color)
     }
 }
 
@@ -135,19 +151,20 @@ fun StatsSide(text: String, late: String? = null, icon: androidx.compose.ui.grap
  * it shows alone.
  */
 @Composable
-fun StatsParts(parts: List<StatsPart>, fmt: (Long) -> String, nameOf: @Composable (String) -> String, colorOf: (String) -> Color?, picked: String?, onPick: (String) -> Unit) {
+fun StatsParts(parts: List<StatsPart>, fmt: @Composable (StatsPart) -> String, nameOf: @Composable (String) -> String, colorOf: (String) -> Color?, picked: String?, onPick: (String) -> Unit) {
     val total = parts.sumOf { it.value }
-    if (total <= 0) return
+    if (parts.isEmpty()) return
     val other = stringResource(R.string.stats_other)
     val grey = STATS_GREY
     val color = { k: String -> if (k == Stats.OTHER) grey else colorOf(k) ?: grey }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(Modifier.fillMaxWidth().height(10.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            parts.forEachIndexed { i, p ->
+        val bar = parts.filter { it.value > 0 }
+        if (total > 0) Row(Modifier.fillMaxWidth().height(10.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            bar.forEachIndexed { i, p ->
                 val shape = when {
-                    parts.size == 1 -> RoundedCornerShape(5.dp)
+                    bar.size == 1 -> RoundedCornerShape(5.dp)
                     i == 0 -> RoundedCornerShape(topStart = 5.dp, bottomStart = 5.dp)
-                    i == parts.lastIndex -> RoundedCornerShape(topEnd = 5.dp, bottomEnd = 5.dp)
+                    i == bar.lastIndex -> RoundedCornerShape(topEnd = 5.dp, bottomEnd = 5.dp)
                     else -> RoundedCornerShape(0.dp)
                 }
                 Box(Modifier.weight(p.value.toFloat() / total).height(10.dp).widthIn(min = 3.dp).clip(shape).background(color(p.key)))
@@ -171,43 +188,9 @@ fun StatsParts(parts: List<StatsPart>, fmt: (Long) -> String, nameOf: @Composabl
                 ) {
                     ColorDot(color(p.key), size = 10)
                     Text(name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                    Text(fmt(p.value), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(fmt(p), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
     }
-}
-
-/** A routine category's ring: the share done in the period, its name under it; a tap ([onPick], none for Overig) filters the tab to it. */
-@Composable
-fun StatsRing(value: Int, color: Color, label: String, on: Boolean, onPick: (() -> Unit)?, modifier: Modifier = Modifier) {
-    val track = MaterialTheme.colorScheme.surfaceContainerHighest
-    Column(
-        modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(if (on) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent)
-            .then(if (onPick != null) Modifier.clickable(role = Role.Button, onClick = onPick).semantics { selected = on } else Modifier)
-            .semantics { contentDescription = "$label: $value%" }
-            .padding(vertical = 6.dp, horizontal = 2.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Canvas(Modifier.size(60.dp)) {
-                val w = 6.dp.toPx()
-                val inset = w / 2
-                val arc = Size(size.width - w, size.height - w)
-                drawArc(track, 0f, 360f, false, Offset(inset, inset), arc, style = Stroke(w))
-                if (value > 0) drawArc(color, -90f, 360f * value / 100f, false, Offset(inset, inset), arc, style = Stroke(w, cap = StrokeCap.Round))
-            }
-            Text("$value%", style = MaterialTheme.typography.labelLarge)
-        }
-        Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-}
-
-/** The rings of the Routines summary, spread evenly over the width (at most four, [Stats.routines]). */
-@Composable
-fun StatsRings(content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceAround, content = content)
 }

@@ -19,6 +19,9 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.RadioButton
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.Button
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -98,16 +101,67 @@ fun TaskScopeChoice(unplanned: Boolean, onChoose: (Boolean) -> Unit) {
     FilterSection(stringResource(R.string.filter_date_planning)) { TaskScopeToggle(unplanned, onChoose) }
 }
 
-/** The connected buttons Niet ingepland / Alle, on Taken's tab and in its filter. */
+/** The connected buttons Niet ingepland / Alle, on Taken's and Routines' tabs and in their filters. */
 @Composable
-fun TaskScopeToggle(unplanned: Boolean, onChoose: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+fun TaskScopeToggle(unplanned: Boolean, onChoose: (Boolean) -> Unit, modifier: Modifier = Modifier, fill: Boolean = true) {
     ConnectedChoice(
         options = listOf(true, false),
         selected = unplanned,
         optionLabel = { stringResource(if (it) R.string.tasks_scope_unplanned else R.string.tasks_scope_all) },
         onChoose = onChoose,
         modifier = modifier,
+        fill = fill,
     )
+}
+
+/** Tijd's Niet gefactureerd / Alle (Wim, 2026-12-14), on its tab and in its filter: [all] shows invoiced entries too. */
+@Composable
+fun InvoiceScopeToggle(all: Boolean, onChoose: (Boolean) -> Unit, modifier: Modifier = Modifier, fill: Boolean = true) {
+    ConnectedChoice(
+        options = listOf(false, true),
+        selected = all,
+        optionLabel = { stringResource(if (it) R.string.tasks_scope_all else R.string.time_scope_uninvoiced) },
+        onChoose = onChoose,
+        modifier = modifier,
+        fill = fill,
+    )
+}
+
+/** Tijd's scope in its filter, under its own heading. */
+@Composable
+fun InvoiceScopeChoice(all: Boolean, onChoose: (Boolean) -> Unit) {
+    FilterSection(stringResource(R.string.filter_invoiced)) { InvoiceScopeToggle(all, onChoose) }
+}
+
+/**
+ * The two rows of buttons at the top of Taken, Routines and Tijd (Wim, 2026-12-14): the period
+ * (Deze week / Deze maand / Alle; another period, set in the filter, lights none) and the scope.
+ */
+@Composable
+fun TabButtons(period: TimePeriod.Kind?, onPeriod: (TimePeriod.Kind) -> Unit, modifier: Modifier = Modifier, scope: (@Composable () -> Unit)? = null) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        ConnectedChoice(
+            options = TimePeriods.QUICK,
+            selected = period?.takeIf { it in TimePeriods.QUICK },
+            optionLabel = { stringResource(periodLabel(it!!)) },
+            onChoose = { it?.let(onPeriod) },
+            fill = false,
+        )
+        scope?.invoke()
+    }
+}
+
+/** One choice of a period list: a radio row (and a note such as "alleen Taken"). */
+@Composable
+private fun PeriodRow(label: String, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(selected, role = Role.RadioButton, onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        RadioButton(selected = selected, onClick = null)
+        Text(label, style = MaterialTheme.typography.bodyLarge)
+    }
 }
 
 /** Taken: by deadline or per project (this device). */
@@ -153,16 +207,11 @@ fun TaskDatesChoice(dates: TaskDateFilter, onChange: (TaskDateFilter) -> Unit) {
             optionLabel = { stringResource(it.second) },
             onChoose = { onChange(dates.copy(field = it.first)) },
         )
-        ChipRow {
-            TaskDateRange.entries.forEach { r ->
-                val selected = dates.range == r
-                FilterChip(
-                    selected = selected,
-                    onClick = { onChange(dates.copy(range = r)) },
-                    label = { Text(stringResource(rangeLabel(r))) },
-                    leadingIcon = if (selected) ({ Icon(Icons.Rounded.Check, null, Modifier.size(FilterChipDefaults.IconSize)) }) else null,
-                )
-            }
+    }
+    // The same period list as Routines and Tijd (Wim, 2026-12-14), plus Achterstallig and Zonder datum.
+    FilterSection(stringResource(R.string.period_label)) {
+        Column {
+            TaskDateRange.entries.forEach { r -> PeriodRow(stringResource(rangeLabel(r)), dates.range == r) { onChange(dates.copy(range = r)) } }
         }
         if (dates.range == TaskDateRange.CUSTOM) {
             val fromLabel = stringResource(R.string.period_from)
@@ -176,56 +225,56 @@ fun TaskDatesChoice(dates: TaskDateFilter, onChange: (TaskDateFilter) -> Unit) {
 }
 
 /**
- * Tijd's period in its filter: the toggles of Tijd's tab, Deze week, Deze maand and Altijd (Wim,
- * 2026-12-06: in the filter too, the same period), then Aangepast, two days of its own. Those show
- * the days of the period on screen, so changing one only needs a small change; a change makes the
- * period Aangepast. Routines passes [kinds] without Altijd (their period in their filter).
+ * The period in Routines' and Tijd's filter (Wim, 2026-12-14): the same list as Taken's, the bar's
+ * three buttons among them; Aangepast shows two days, which start at the period chosen before.
  */
 @Composable
-fun TimePeriodChoice(period: TimePeriod, weekStart: Int, today: java.time.LocalDate, kinds: List<TimePeriod.Kind> = TimePeriods.QUICK, onChange: (TimePeriod) -> Unit) {
-    FilterSection(stringResource(R.string.period_label)) {
-        ConnectedChoice(
-            options = kinds,
-            selected = period.kind,
-            optionLabel = { stringResource(periodLabel(it)) },
-            onChoose = { onChange(TimePeriod(it)) },
-        )
-    }
-    FilterSection(stringResource(R.string.period_custom)) {
-        val (from, to) = when (period.kind) {
-            TimePeriod.Kind.CUSTOM -> period.from to period.to
-            TimePeriod.Kind.ALL -> null to null
-            else -> TimePeriods.range(period, today, weekStart).let { (first, end) -> first to end.minusDays(1) }
+fun TimePeriodChoice(period: TimePeriod, weekStart: Int, today: java.time.LocalDate, onChange: (TimePeriod) -> Unit) {
+    val days = { p: TimePeriod ->
+        when (p.kind) {
+            TimePeriod.Kind.CUSTOM -> p.from to p.to
+            TimePeriod.Kind.ALL -> today to today
+            else -> TimePeriods.range(p, today, weekStart).let { (first, end) -> first to end.minusDays(1) }
         }
-        val none = stringResource(R.string.none)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            DatePickerButton(stringResource(R.string.period_from), from, from?.let { Format.dayMedium(it) } ?: none, { d ->
-                onChange(TimePeriod(TimePeriod.Kind.CUSTOM, d, to ?: d))
-            })
-            DatePickerButton(stringResource(R.string.period_to), to, to?.let { Format.dayMedium(it) } ?: none, { d ->
-                onChange(TimePeriod(TimePeriod.Kind.CUSTOM, from ?: d, d))
-            })
+    }
+    FilterSection(stringResource(R.string.period_label)) {
+        Column {
+            TimePeriod.Kind.entries.forEach { k ->
+                PeriodRow(stringResource(periodLabel(k)), period.kind == k) {
+                    onChange(if (k == TimePeriod.Kind.CUSTOM) days(period).let { (a, b) -> TimePeriod(k, a, b) } else TimePeriod(k))
+                }
+            }
+        }
+        if (period.kind == TimePeriod.Kind.CUSTOM) {
+            val (from, to) = days(period)
+            val none = stringResource(R.string.none)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                DatePickerButton(stringResource(R.string.period_from), from, from?.let { Format.dayMedium(it) } ?: none, { d ->
+                    onChange(TimePeriod(TimePeriod.Kind.CUSTOM, d, to ?: d))
+                })
+                DatePickerButton(stringResource(R.string.period_to), to, to?.let { Format.dayMedium(it) } ?: none, { d ->
+                    onChange(TimePeriod(TimePeriod.Kind.CUSTOM, from ?: d, d))
+                })
+            }
         }
     }
 }
 
 /** The name of a period kind, as the Tijd tab shows it. */
 fun periodLabel(k: TimePeriod.Kind): Int = when (k) {
+    TimePeriod.Kind.DAY -> R.string.period_day
+    TimePeriod.Kind.LAST_WEEK -> R.string.period_last_week
     TimePeriod.Kind.WEEK -> R.string.period_week
+    TimePeriod.Kind.NEXT_WEEK -> R.string.period_next_week
     TimePeriod.Kind.MONTH -> R.string.period_month
     TimePeriod.Kind.ALL -> R.string.period_all
     TimePeriod.Kind.CUSTOM -> R.string.period_custom
 }
 
-private fun rangeLabel(r: TaskDateRange): Int = when (r) {
-    TaskDateRange.ANY -> R.string.filter_range_any
+/** A Taken range's name: the shared period names, Taken's own Achterstallig and Zonder datum. */
+fun rangeLabel(r: TaskDateRange): Int = r.kind?.let { periodLabel(it) } ?: when (r) {
     TaskDateRange.OVERDUE -> R.string.filter_range_overdue
-    TaskDateRange.TODAY -> R.string.filter_range_today
-    TaskDateRange.THIS_WEEK -> R.string.filter_range_this_week
-    TaskDateRange.NEXT_WEEK -> R.string.filter_range_next_week
-    TaskDateRange.THIS_MONTH -> R.string.filter_range_this_month
-    TaskDateRange.NONE -> R.string.filter_range_none
-    TaskDateRange.CUSTOM -> R.string.filter_range_custom
+    else -> R.string.filter_range_none
 }
 
 /**
