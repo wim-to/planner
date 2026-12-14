@@ -88,6 +88,24 @@ look() {
   sleep 1
 }
 
+# cancel ID: the app takes a notification away (as a quick action or the app opening does).
+cancel() { adb shell am start -n $ACT --ei cancel "$1" > /dev/null; sleep 2; adb shell input keyevent KEYCODE_HOME; sleep 1; }
+TASKS_SUMMARY=24291 # NotifyGroups.Group.TASKS.summaryId (0x5ee3)
+
+# Bundle without its summary: Android then bundles the reminders itself.
+remind o1 DEADLINE "Orphan 1"
+remind o2 DEADLINE "Orphan 2"
+remind o3 DEADLINE "Orphan 3"
+look 0-tasks
+cancel $TASKS_SUMMARY
+look 0-summary-gone
+# The children go away one by one: does Android take the summary away with the last one?
+for id in $(grep "channel=tasks flags=AUTO_CANCEL group" "$OUT/records-0-tasks.txt" | sed -E 's/id=([0-9-]+).*/\1/'); do cancel "$id"; done
+remind o4 DEADLINE "Orphan 4"
+look 0-after-new
+for id in $(grep "channel=tasks flags=AUTO_CANCEL group" "$OUT/records-0-after-new.txt" | sed -E 's/id=([0-9-]+).*/\1/'); do cancel "$id"; done
+look 0-children-gone
+
 clear
 # One of each kind: four bundles of one (Android may regroup "sparse" bundles itself).
 remind s1 EVENT "Team meeting"
