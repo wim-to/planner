@@ -373,6 +373,7 @@
     <string name="lead_day">1 día</string>
     <string name="channel_events">Eventos</string>
     <string name="channel_tasks">Tareas</string>
+    <string name="channel_routines">Rutinas</string>
     <string name="channel_timer">Temporizador en marcha</string>
     <string name="channel_timer_alert">Temporizador de larga duración</string>
     <string name="notify_deadline_text">Vence %1$s</string>

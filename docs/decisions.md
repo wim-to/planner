@@ -2636,3 +2636,19 @@ routine categories work; until then the rings are grey.
 - **Routine notification settings:** "Melding bij routines", "Melding bij bijna op" and one switch
   per category, in the synced `notify` (`routines`, `routineSupply`, `routinesMuted`), like the
   other notification settings: the same on every device, only the system's own on/off per device.
+
+## 2026-12-14: "Blijven herinneren" replaces its earlier notification
+
+- **What:** each repeat of a routine's reminder (every 30 minutes) takes away the earlier
+  notification of the same routine moment, on the phone, the watch, Windows and the website, so
+  they no longer pile up (Wim had two dozen open). A combined notification (several routines of a
+  category at the same moment) goes only when the new one covers every routine in it, so another
+  routine's reminder is never lost. Rules: `ReminderRules.replaces` (Android, shared with the watch)
+  and `replacedNotifications` in `windows/src/lib/notify.js`.
+- **How:** Android and Wear OS keep the reminder ids in the notification's extras; Windows keeps the
+  newest 50 notifications in the main process and closes the replaced one (also from the Action
+  Center), the website closes its own. Notifications shown before this version have no ids and stay.
+- **Also:** routine reminders have their own Android notification channel "Routines" and the
+  Routines tab's Repeat icon in the status bar, on the phone and the watch (Wim). They stay in the
+  tasks bundle: no third Android group (see the two-groups decision). Windows and the website show
+  the app icon for every notification, as before.

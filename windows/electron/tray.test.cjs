@@ -43,7 +43,9 @@ test('what the window sends is cleaned', () => {
   assert.equal(cleanTimerState({ running: true, color: '#039BE5' }).color, '#039BE5');
   assert.equal(cleanTimerState({ running: true, color: 'url(x)' }).color, null);
   assert.equal(cleanNotification({ id: 1, title: 'x' }), null);
-  assert.deepEqual(cleanNotification({ id: 'a', title: 'T', body: 7 }), { id: 'a', title: 'T', body: '' });
+  assert.deepEqual(cleanNotification({ id: 'a', title: 'T', body: 7 }), { id: 'a', title: 'T', body: '', replaces: [] });
+  assert.deepEqual(cleanNotification({ id: 'b', title: 'T', replaces: ['rt:1', 7, 'x'.repeat(300)] }).replaces, ['rt:1', 'x'.repeat(200)]);
+  assert.deepEqual(cleanNotification({ id: 'b', title: 'T', replaces: 'rt:1' }).replaces, []);
 });
 
 test('the tray speaks every language of the window, and falls back to Dutch', () => {

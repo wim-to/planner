@@ -370,6 +370,7 @@
     <string name="lead_day">1 day</string>
     <string name="channel_events">Events</string>
     <string name="channel_tasks">Tasks</string>
+    <string name="channel_routines">Routines</string>
     <string name="channel_timer">Running timer</string>
     <string name="channel_timer_alert">Long-running timer</string>
     <string name="notify_deadline_text">Due %1$s</string>

@@ -57,6 +57,7 @@
     <string name="channel_timer">Temporizador</string>
     <string name="channel_events">Eventos</string>
     <string name="channel_tasks">Tareas</string>
+    <string name="channel_routines">Rutinas</string>
     <string name="channel_timer_alert">Temporizador de larga duración</string>
     <string name="notifications_off">Las notificaciones están desactivadas</string>
     <string name="group_late">Atrasadas</string>

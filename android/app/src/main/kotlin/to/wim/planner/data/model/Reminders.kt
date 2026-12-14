@@ -211,6 +211,9 @@ object Reminders {
     /** The ids a shown [r] stands for: its own, and those of its parts when it is combined. */
     fun shownIds(r: Reminder): List<String> = listOf(r.id) + r.parts.map { it.id }
 
+    /** The reminders a notification for [r] is about: a combined one's parts, else [r] itself ([to.wim.planner.watch.ReminderRules.replaces]). */
+    fun partIds(r: Reminder): List<String> = if (r.combined) r.parts.map { it.id } else listOf(r.id)
+
     /** A low-supply reminder (its id ends in ":s"): no buttons, Aangevuld is on the routine's page. */
     fun isSupply(r: Reminder): Boolean = r.kind == ReminderKind.ROUTINE && r.id.endsWith(":s")
 

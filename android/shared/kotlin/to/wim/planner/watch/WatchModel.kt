@@ -345,7 +345,7 @@ data class WatchResult(val id: String, val ok: Boolean, val problem: String? = n
 data class WatchNotice(
     /** The reminder's id: dismissing it on one device dismisses it on the other. */
     val id: String,
-    /** [EVENT], [BIRTHDAY], [TASK] or [TIMER]: the channel and icon. */
+    /** [EVENT], [BIRTHDAY], [TASK], [ROUTINE] or [TIMER]: the channel and icon (an older watch shows an unknown one as a task). */
     val kind: String,
     val title: String,
     val text: String,
@@ -353,11 +353,14 @@ data class WatchNotice(
     val showWhen: Boolean = true,
     /** What it is about, as the phone's notification opens it: "event:<key>", "task:<id>" or "time:<entry id>". */
     val target: String,
+    /** A combined reminder's parts' ids ([ReminderRules.replaces]); empty for one on its own. */
+    val parts: List<String> = emptyList(),
 ) {
     companion object {
         const val EVENT = "event"
         const val BIRTHDAY = "birthday"
         const val TASK = "task"
+        const val ROUTINE = "routine"
         const val TIMER = "timer"
     }
 }
@@ -444,6 +447,33 @@ object ReminderRules {
      */
     fun showFromPhone(now: Long, shownAt: Long?): Boolean = shownAt == null || now - shownAt > SAME_MS
 
+    /**
+     * The routine moment "rt:<key>:<day>:<time>" a reminder's [id] is about when it is one of
+     * "Blijven herinneren"'s reminders ("rt:<key>:<day>:<time>:<n>", n counting the repeats); null
+     * for any other reminder (a count routine's ":c", a low supply's ":s", tasks, events).
+     */
+    fun routineMoment(id: String): String? {
+        val p = id.split(':')
+        if (p.size != 6 || p[0] != "rt" || p[5].toIntOrNull() == null) return null
+        return p.take(5).joinToString(":")
+    }
+
+    /**
+     * A new notification for the reminders [new] takes the place of a showing one for [old] (each a
+     * reminder's id, or a combined one's parts' ids): "Blijven herinneren" reminds again every 30
+     * minutes, and the earlier notification then goes (Wim, 2026-12-14). Only when every routine
+     * moment [old] reminds of is in [new]; one that also reminds of something else stays.
+     * Windows: lib/notify.js replacedNotifications.
+     */
+    fun replaces(new: Collection<String>, old: Collection<String>): Boolean {
+        if (old.isEmpty()) return false
+        val olds = old.map { routineMoment(it) ?: return false }
+        val news = new.mapNotNullTo(HashSet()) { routineMoment(it) }
+        return news.containsAll(olds)
+    }
+
+    /** The reminder ids a notice stands for: a combined one's parts, else its own. */
+    fun ids(n: WatchNotice): List<String> = n.parts.ifEmpty { listOf(n.id) }
 }
 
 /** The Data Layer paths and capabilities, and the JSON both sides write. */

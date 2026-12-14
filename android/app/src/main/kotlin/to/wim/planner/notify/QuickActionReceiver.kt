@@ -263,8 +263,9 @@ class QuickActionReceiver : BroadcastReceiver() {
     /** What a button did, with Ongedaan maken for [QuickActions.UNDO_MS]. */
     private fun result(app: Context, r: Reminder, text: String, undo: (suspend () -> Unit)?, bundle: String): android.app.Notification {
         val words = app.inAppLanguage()
-        val b = NotificationCompat.Builder(app, Notifications.CH_TASKS)
-            .setSmallIcon(R.drawable.ic_notify_task)
+        val routine = r.kind == ReminderKind.ROUTINE
+        val b = NotificationCompat.Builder(app, if (routine) Notifications.CH_ROUTINES else Notifications.CH_TASKS)
+            .setSmallIcon(if (routine) R.drawable.ic_notify_routine else R.drawable.ic_notify_task)
             .ownIcon()
             .setGroup(bundle)
             .setContentTitle(text)

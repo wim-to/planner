@@ -815,8 +815,11 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   **Reminders** (Wim, 2026-12-13/14): a routine with Herinneren reminds at each of its times
   that is still open or planned (and at a moment planned at another time or day), with Blijven
   herinneren again every 30 minutes for the rest of the day (Wim, 2026-12-14; until midnight, or
-  until the routine's next open moment that day takes over), until it is done or skipped. On the phone
-  the notification (in the tasks group) has **Gedaan**, **Later** (15 minutes, like every snooze)
+  until the routine's next open moment that day takes over), until it is done or skipped. Each
+  new reminder takes the place of the earlier notification of the same moment (phone, watch,
+  Windows and website), so only the newest shows; a combined one goes only when the new one covers
+  all its routines (Wim, 2026-12-14). On the phone
+  the notification (own channel "Routines" with the Repeat icon, in the tasks bundle) has **Gedaan**, **Later** (15 minutes, like every snooze)
   and **Overslaan**, without a question first; a tap opens the routine, as a task's reminder opens
   the task. The watch shows the
   same reminder from the phone's list (no buttons, like the watch's other reminders). Windows and

@@ -377,10 +377,19 @@ on('timer:state', (_event, state) => {
   tray?.setImage(trayImage());
   updateTray();
 });
+// The newest notifications by id, so a "Blijven herinneren" repeat can take one away (also from the Action Center).
+const shownNotes = new Map();
 on('notify:show', (_event, data) => {
   const n = cleanNotification(data);
   if (!n || !Notification.isSupported()) return;
+  for (const id of n.replaces) {
+    shownNotes.get(id)?.close();
+    shownNotes.delete(id);
+  }
   const note = new Notification({ title: n.title, body: n.body, icon: assetPath('icon-256.png') });
+  shownNotes.delete(n.id);
+  shownNotes.set(n.id, note);
+  while (shownNotes.size > 50) shownNotes.delete(shownNotes.keys().next().value);
   note.on('click', () => {
     showWindow();
     mainWindow?.webContents.send('notify:click', n.id);
