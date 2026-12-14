@@ -696,7 +696,7 @@ running entries as stopped (Toggl stops them itself).
 - **Routines** (Wim, 2026-12-13/14; mockups and review in project files `routines/`). Things done
   again and again (medication, vitamins, plants, a backup), never shown among tasks. Stored only in
   the person's own Notion, in two databases chosen or made under Instellingen › Routines (the
-  `routines` setting): the routines (properties `Naam` title, `Icoon`, `Tijden` text "08:00, 20:00",
+  `routines` setting): the routines (properties `Naam` title, `Icoon` (a key of the icon set), `Tijden` text "08:00, 20:00",
   `Herhalen` select Elke dag / Bepaalde dagen / Om de X dagen / X keer per periode, `Dagen`
   multi-select Ma…Zo, `Om de` number, `Vanaf` date, `Aantal` number, `Periode` select Dag / Week /
   Maand, `Altijd inplannen`, `Herinneren`, `Blijven herinneren`, `Gepauzeerd` checkboxes) and the
@@ -742,7 +742,7 @@ running entries as stopped (Toggl stops them itself).
   and **Overslaan**, without a question first; a tap opens the Routines tab. The watch shows the
   same reminder from the phone's list (no buttons, like the watch's other reminders). Windows and
   the website show it as their usual notification ("Routine om 08:00"; no buttons, as for the
-  other kinds there). A "X keer per …" routine does not remind yet. Rules: `routineReminders` in
+  other kinds there). A "X keer per …" routine (Wim, 2026-12-14) reminds once, only when it is behind: on the last day of its period (every day for "per dag", the week's last day by the first-day-of-week setting, the month's last day) at "Herinneren om" (default 20:00, kept as its only time in Tijden), saying "Nog 3 te gaan", with +1 and Later on the phone. Rules: `routineReminders` in
   `lib/routines.js`, `Routines.reminders` in Android, tested alike.
 - **Plan by dragging** a task onto the calendar (creates the planning), into a slot (adds to it),
   onto any other timed event (links it to that event through the `planning` document, as a meeting;
@@ -1143,7 +1143,7 @@ running entries as stopped (Toggl stops them itself).
   out of office and the working location are not blocks: they show on one quiet line at the date,
   an icon and a name in the secondary text colour (supporting text, not chips: chips are actions in
   Material). **Compact calendars:** any calendar can be compact, from its own page in Settings ›
-  Agenda's (tap a calendar: its colour, "Compact tonen" and, when on, a choice of 24 icons; by
+  Agenda's (tap a calendar: its colour, "Compact tonen" and, when on, a choice from the icon set; by
   default a cake for Verjaardagen, a flag for Google's holiday calendars, a calendar otherwise).
   On by default for Google's holiday calendars (id ending `#holiday@group.v.calendar.google.com`)
   and the Verjaardagen calendars. Only its all-day events go on the line; its timed events stay
@@ -1728,3 +1728,16 @@ App name "Planner". Android applicationId `to.wim.planner` (debug suffix `.debug
 productName "Planner" (Dev build "Planner Dev"), new NSIS guid. Icon: chosen
 `/mnt/project-files/planner/icon/blauw/d-kalender-taart/` (blue gradient #62C6FF → #2D7FF9 →
 #1F4FD1, seed colour #2D7FF9). Brand accent for UI: #2D7FF9.
+
+## Icon set
+
+Routines and compact calendars pick their icon from one set of about 280 icons in seven groups
+(Gezondheid & sport, Huis & gezin, Eten & drinken, Natuur & dieren, Werk & geld, Vrije tijd &
+reizen, Symbolen), the same keys on every device: settings and Notion store the key. The picker
+has a search field that matches the start of any word of an icon's names in the app's language
+and in English (accents and case ignored; an icon whose name starts with the search comes first),
+the groups ("In gebruik" first, the icons routines and compact calendars already have) and the
+grid. The list lives in `windows/scripts/icon-catalog.tsv` (key, group, Material and Fluent name,
+names per language); `npm run icons` writes the files both apps read from it. Widgets draw the
+icon as a bitmap, the watch as the phone does. A key that is no longer known shows the default
+(a calendar for a compact calendar, the repeat arrows for a routine).

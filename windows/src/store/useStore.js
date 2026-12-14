@@ -1347,7 +1347,7 @@ export const useStore = create((set, get) => {
             const when = new Date(item.when || item.at);
             const time = item.allDay ? t('notifyMsg.today') : formatTime(when, get().settings.timeFormat);
             const date = when.toLocaleDateString(intlLocale(get().settings.lang), { weekday: 'short', day: 'numeric', month: 'short' });
-            const body = item.kind === 'longRunning' ? t('notifyMsg.longRunning', { n: item.hours }) : item.kind === 'birthday' ? birthdayText(when) : t(`notifyMsg.${item.kind}`, { time, date });
+            const body = item.kind === 'longRunning' ? t('notifyMsg.longRunning', { n: item.hours }) : item.kind === 'birthday' ? birthdayText(when) : t(`notifyMsg.${item.kind}`, { time, date, n: item.left });
             rememberTarget(notifyTargets, item.id, item.target);
             platform.notify({ id: item.id, title: item.title || t('event.untitled'), body });
           },
@@ -1361,7 +1361,7 @@ export const useStore = create((set, get) => {
       const now = Date.now();
       // Routine moments remind too (their own "Herinneren"), with the reminders of the calendar and tasks.
       const routineItems = s.routines.loaded && s.settings.routines
-        ? routineReminders(s.routines.list, s.routines.logs, new Date(now)).map((r) => ({ id: r.id, at: r.at, kind: 'routine', title: r.routine.name, when: new Date(`${r.day}T${r.time}:00`).getTime(), allDay: false, target: { type: 'routine', id: r.routine.id } }))
+        ? routineReminders(s.routines.list, s.routines.logs, new Date(now), undefined, s.settings.weekStart).map((r) => ({ id: r.id, at: r.at, kind: r.count ? 'routineCount' : 'routine', left: r.left, title: r.routine.name, when: new Date(`${r.day}T${r.time}:00`).getTime(), allDay: false, target: { type: 'routine', id: r.routine.id } }))
         : [];
       const items = buildSchedule({ events: s.events, tasks: allTasks(), entries: s.entries, calendars: s.calendars, isVisible: (id) => s.calOn(id), calNotify: (id) => calNotifyOn(s.settings, id), projectNotify: (id) => projectNotifyOn(s.settings, id), notify: s.settings.notify, now });
       notifier.update([...items, ...routineItems].sort((a, b) => a.at - b.at));

@@ -3,7 +3,7 @@
 // and a name, instead of taking a row in the all-day row.
 //
 // Every calendar can be compact (`compact` on `cal.<id>`; on by default for Google's holiday
-// calendars and the birthdays calendars) with an icon of its own (`icon`, one of COMPACT_ICONS).
+// calendars and the birthdays calendars) with an icon of its own (`icon`, a key of the icon set, lib/icons.js).
 // Out of office and working location are Google event types of a person's calendar: each has its
 // own switch on that calendar's page (`away`, `location`, on unless false). Every compact calendar
 // and every switched-on type of a calendar is one entry of the Compact list in Settings ›
@@ -11,6 +11,7 @@
 // per entry and day; nothing merges across entries (Wim, 2026-12-10). Spec section 3.
 // Android: data/model/DayLabels.kt.
 
+import { isIcon } from './icons.js';
 import { isBirthdays } from './google.js';
 import { AWAY, WORK_LOCATION } from './statusEvents.js';
 
@@ -28,23 +29,13 @@ export function compactOn(settings, id) {
   return typeof c === 'boolean' ? c : compactByDefault(id);
 }
 
-/**
- * The icons a compact calendar can take, by their key in the settings (the same keys on Android;
- * the plane and the house are kept for out of office and working location).
- */
-export const COMPACT_ICONS = [
-  'cake', 'flag', 'celebration', 'gift', 'school', 'beach', 'recycle', 'trash',
-  'sport', 'fitness', 'music', 'ticket', 'star', 'heart', 'pets', 'people',
-  'health', 'money', 'food', 'leaf', 'tree', 'car', 'luggage', 'event',
-];
-
 /** The icon of a compact calendar the user didn't choose one for. */
 export const defaultIcon = (calId) => (isBirthdays(calId) ? 'cake' : isHolidays(calId) ? 'flag' : 'event');
 
 /** A calendar's icon on the day line: its `icon` when it is a known one, else the default. */
 export function calIcon(settings, id) {
   const i = settings?.cal?.[id]?.icon;
-  return COMPACT_ICONS.includes(i) ? i : defaultIcon(id);
+  return isIcon(i) ? i : defaultIcon(id);
 }
 
 /** The event types with a switch of their own on a calendar's page. */
@@ -213,7 +204,7 @@ export function withType(pref, type, on) {
 /** A calendar's settings with `icon`: kept only when it differs from the calendar's default. */
 export function withIcon(pref, id, icon) {
   const { icon: _old, ...rest } = pref || { on: true, color: null };
-  return icon === defaultIcon(id) || !COMPACT_ICONS.includes(icon) ? rest : { ...rest, icon };
+  return icon === defaultIcon(id) || !isIcon(icon) ? rest : { ...rest, icon };
 }
 
 /**

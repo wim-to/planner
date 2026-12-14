@@ -2523,3 +2523,24 @@ filtering: the watch puts its choice on the Data Layer (`/planner/filter`) and t
 those calendars and projects out before it builds the snapshot, because the snapshot holds a fixed
 number of tasks and hidden ones would take their places. The same rules as a widget's choice
 (`WidgetScope`), except that the running timer always stays.
+
+## 2026-12-14: One icon set for routines and compact calendars
+
+Wim asked for a large, searchable icon collection, also for compact calendars. One catalog
+(`windows/scripts/icon-catalog.tsv`, about 280 icons) names each icon's Material outlined icon
+(Android, from material-icons-extended, already a dependency) and Fluent icon (Windows/web, from
+@fluentui/react-icons, already a dependency) and its search terms in the six languages. A small
+generator (`windows/scripts/gen-icons.mjs`, `npm run icons`) writes `lib/iconCatalog.js`,
+`components/iconSet.jsx`, `IconSet.kt` and `IconCatalog.kt`; a test fails when they are out of
+date. Widgets now draw compact calendars' icons as bitmaps from the same Material icons, so the
+24 `ic_w_c_*` drawables are gone. The picker's "Recent" from the mockup became "In gebruik" (the
+icons already used), so nothing new is stored on a device and every device shows the same.
+
+
+## 2026-12-14: "X keer per …" routines remind only when behind
+
+Wim asked for reminders on count routines. They get one reminder per period, on its last day at a
+time you pick (default 20:00), and only when the target isn't met yet, so a routine that is on track
+stays quiet. The time is stored as the routine's only time in the Notion "Tijden" property, so no
+new property is needed. On the phone the notification has +1 and Later (no Overslaan: a count has
+no single moment to skip).
