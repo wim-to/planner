@@ -702,9 +702,14 @@ running entries as stopped (Toggl stops them itself).
   Maand, `Altijd inplannen`, `Herinneren`, `Blijven herinneren`, `Gepauzeerd` checkboxes) and the
   log (`Naam` title, `Routine` relation, `Moment` date with time when the moment has one, `Status`
   select Gedaan / Ingepland / Overgeslagen, `Aantal` number). Both may also have the optional
-  rich-text column `Health Connect` (see "Automatisch afvinken" below); it is never required. The names are fixed, whatever the
-  app's language; a chosen database that lacks one is refused with the missing names.
-  "Databases aanmaken in Notion" makes both under a page the connection can see.
+  rich-text column `Health Connect` (see "Automatisch afvinken" below); it is never required. These
+  are the Dutch names; every app language has its own (Wim, 2026-12-14; `lib/routineNames.js`,
+  Android `RoutineNames.kt`, the same table, a test compares them). "Databases aanmaken in Notion"
+  makes both under a page the connection can see, named in the app's language. A database is read
+  and written in the language its columns are in (the language with the most of its columns; Dutch
+  on a tie), so one made in Dutch keeps working in an English app; option and day names are read in
+  any language. A chosen database that lacks a column is refused with the missing names, in its
+  own language. Notion's API can't rename options, so existing databases are never translated.
   One log page per moment done, skipped or planned; a "X keer per …" routine keeps one log page per
   day with `Aantal` (each +1 adds one). Missed moments are never stored: a moment is missed on a
   past day, or 60 minutes after its time, or once the next moment of the day has come.

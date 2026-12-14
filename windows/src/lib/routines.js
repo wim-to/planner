@@ -7,39 +7,23 @@
 import { isIcon } from './icons.js';
 import { ymd } from './dates.js';
 import { formatIds, formatLink, normalizeLink, parseIds, parseLink } from './health.js';
+import { VOCABS, dayNumber, detectVocab, optionKey } from './routineNames.js';
 
-/** The property names of the routines database (fixed, whatever the app's language). */
-export const PROPS = {
-  name: 'Naam',
-  icon: 'Icoon',
-  times: 'Tijden',
-  repeat: 'Herhalen',
-  days: 'Dagen',
-  every: 'Om de',
-  from: 'Vanaf',
-  count: 'Aantal',
-  period: 'Periode',
-  always: 'Altijd inplannen',
-  remind: 'Herinneren',
-  keep: 'Blijven herinneren',
-  paused: 'Gepauzeerd',
-  /** Optional: the Health Connect link (lib/health.js). Added to the database when a routine first gets one. */
-  hc: 'Health Connect',
-};
-/** The property names of the log database. */
-export const LOG_PROPS = { name: 'Naam', routine: 'Routine', moment: 'Moment', status: 'Status', count: 'Aantal', hc: 'Health Connect' };
-/** The properties a database may lack: added when first needed, never asked for when picking one. */
-const OPTIONAL = [PROPS.hc];
+/** The names in Dutch (the language of the first databases); every function takes the names a database uses ([v], lib/routineNames.js). */
+const NL = VOCABS.nl;
+export const PROPS = NL.props;
+export const LOG_PROPS = NL.log;
+/** The columns a database may lack: added when first needed, never asked for when picking one. */
+const OPTIONAL = ['hc'];
 
 export const REPEATS = ['daily', 'days', 'every', 'count'];
 export const PERIODS = ['day', 'week', 'month'];
 export const STATES = ['done', 'planned', 'skipped'];
-/** The option names in Notion for each kind (fixed, like the property names). */
-export const REPEAT_NAMES = { daily: 'Elke dag', days: 'Bepaalde dagen', every: 'Om de X dagen', count: 'X keer per periode' };
-export const PERIOD_NAMES = { day: 'Dag', week: 'Week', month: 'Maand' };
-export const STATE_NAMES = { done: 'Gedaan', planned: 'Ingepland', skipped: 'Overgeslagen' };
+export const REPEAT_NAMES = NL.repeat;
+export const PERIOD_NAMES = NL.period;
+export const STATE_NAMES = NL.state;
 /** Monday first, ISO numbers 1-7. */
-export const DAY_NAMES = ['Ma', 'Di', 'Wo', 'Do', 'Vr', 'Za', 'Zo'];
+export const DAY_NAMES = NL.days;
 
 /** A moment counts as missed this long after its time (when no later moment came first). */
 export const MISSED_AFTER_MIN = 60;
@@ -47,7 +31,6 @@ export const MISSED_AFTER_MIN = 60;
 export const LOG_DAYS = 120;
 
 const plain = (rich) => (rich || []).map((r) => r.plain_text ?? r.text?.content ?? '').join('');
-const keyOf = (names, name, fallback) => Object.keys(names).find((k) => names[k] === name) || fallback;
 const isoDay = (d) => ((d.getDay() + 6) % 7) + 1;
 const dayStart = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
@@ -95,33 +78,37 @@ export function normalizeRoutine(r = {}) {
   };
 }
 
-/** A routine from its Notion page. */
-export function routineFromPage(page) {
+/** The names a routine or log page uses ([kind] "routines" or "log"), by its columns. */
+export const vocabOfPage = (kind, page) => detectVocab(kind, Object.keys(page?.properties || {}));
+
+/** A routine from its Notion page; [v] the names its database uses (found from the page when left out). */
+export function routineFromPage(page, v = vocabOfPage('routines', page)) {
   const p = page.properties || {};
+  const P = v.props;
   const text = (name) => plain(p[name]?.rich_text);
-  const days = (p[PROPS.days]?.multi_select || []).map((o) => DAY_NAMES.indexOf(o.name) + 1).filter((d) => d > 0);
+  const days = (p[P.days]?.multi_select || []).map((o) => dayNumber(o.name)).filter((d) => d > 0);
   return normalizeRoutine({
     id: page.id,
     url: page.url,
-    name: plain(p[PROPS.name]?.title),
-    icon: text(PROPS.icon),
-    times: text(PROPS.times),
-    repeat: keyOf(REPEAT_NAMES, p[PROPS.repeat]?.select?.name, 'daily'),
+    name: plain(p[P.name]?.title),
+    icon: text(P.icon),
+    times: text(P.times),
+    repeat: optionKey('repeat', p[P.repeat]?.select?.name, 'daily'),
     days,
-    every: p[PROPS.every]?.number,
-    from: p[PROPS.from]?.date?.start?.slice(0, 10) || null,
-    count: p[PROPS.count]?.number,
-    period: keyOf(PERIOD_NAMES, p[PROPS.period]?.select?.name, 'day'),
-    always: !!p[PROPS.always]?.checkbox,
-    remind: p[PROPS.remind] ? !!p[PROPS.remind].checkbox : true,
-    keep: !!p[PROPS.keep]?.checkbox,
-    paused: !!p[PROPS.paused]?.checkbox,
-    hc: parseLink(text(PROPS.hc)),
+    every: p[P.every]?.number,
+    from: p[P.from]?.date?.start?.slice(0, 10) || null,
+    count: p[P.count]?.number,
+    period: optionKey('period', p[P.period]?.select?.name, 'day'),
+    always: !!p[P.always]?.checkbox,
+    remind: p[P.remind] ? !!p[P.remind].checkbox : true,
+    keep: !!p[P.keep]?.checkbox,
+    paused: !!p[P.paused]?.checkbox,
+    hc: parseLink(text(P.hc)),
   });
 }
 
 /** Whether a Notion page's database has the column "Health Connect" (every page lists all columns). */
-export const hasHcColumn = (page) => !!page?.properties && PROPS.hc in page.properties;
+export const hasHcColumn = (page, v = NL) => !!page?.properties && v.props.hc in page.properties;
 
 const rt = (s) => ({ rich_text: s ? [{ type: 'text', text: { content: s } }] : [] });
 
@@ -129,81 +116,89 @@ const rt = (s) => ({ rich_text: s ? [{ type: 'text', text: { content: s } }] : [
  * A routine's Notion properties (for a new page or an update). [hcColumn]: the database has the
  * column "Health Connect" (without it the link is left out, so a database without one still works).
  */
-export function routineProps(routine, hcColumn = false) {
+export function routineProps(routine, hcColumn = false, v = NL) {
   const r = normalizeRoutine(routine);
+  const P = v.props;
   return {
-    ...(hcColumn ? { [PROPS.hc]: rt(formatLink(r.hc)) } : {}),
-    [PROPS.name]: { title: [{ type: 'text', text: { content: r.name } }] },
-    [PROPS.icon]: rt(r.icon),
-    [PROPS.times]: rt(r.repeat === 'count' ? r.times.slice(0, 1).join('') : r.times.join(', ')),
-    [PROPS.repeat]: { select: { name: REPEAT_NAMES[r.repeat] } },
-    [PROPS.days]: { multi_select: r.repeat === 'days' ? r.days.map((d) => ({ name: DAY_NAMES[d - 1] })) : [] },
-    [PROPS.every]: { number: r.repeat === 'every' ? r.every : null },
-    [PROPS.from]: { date: r.repeat === 'every' && r.from ? { start: r.from } : null },
-    [PROPS.count]: { number: r.repeat === 'count' ? r.count : null },
-    [PROPS.period]: { select: r.repeat === 'count' ? { name: PERIOD_NAMES[r.period] } : null },
-    [PROPS.always]: { checkbox: r.always },
-    [PROPS.remind]: { checkbox: r.remind },
-    [PROPS.keep]: { checkbox: r.keep },
-    [PROPS.paused]: { checkbox: r.paused },
+    ...(hcColumn ? { [P.hc]: rt(formatLink(r.hc)) } : {}),
+    [P.name]: { title: [{ type: 'text', text: { content: r.name } }] },
+    [P.icon]: rt(r.icon),
+    [P.times]: rt(r.repeat === 'count' ? r.times.slice(0, 1).join('') : r.times.join(', ')),
+    [P.repeat]: { select: { name: v.repeat[r.repeat] } },
+    [P.days]: { multi_select: r.repeat === 'days' ? r.days.map((d) => ({ name: v.days[d - 1] })) : [] },
+    [P.every]: { number: r.repeat === 'every' ? r.every : null },
+    [P.from]: { date: r.repeat === 'every' && r.from ? { start: r.from } : null },
+    [P.count]: { number: r.repeat === 'count' ? r.count : null },
+    [P.period]: { select: r.repeat === 'count' ? { name: v.period[r.period] } : null },
+    [P.always]: { checkbox: r.always },
+    [P.remind]: { checkbox: r.remind },
+    [P.keep]: { checkbox: r.keep },
+    [P.paused]: { checkbox: r.paused },
   };
 }
 
 const options = (names) => ({ options: Object.values(names).map((name) => ({ name })) });
 
-/** The properties of a new routines database ("Databases aanmaken in Notion"). */
-export function routinesDbProps() {
+/** The properties of a new routines database ("Databases aanmaken in Notion"), named by [v]. */
+export function routinesDbProps(v = NL) {
+  const P = v.props;
   return {
-    [PROPS.name]: { title: {} },
-    [PROPS.icon]: { rich_text: {} },
-    [PROPS.times]: { rich_text: {} },
-    [PROPS.repeat]: { select: options(REPEAT_NAMES) },
-    [PROPS.days]: { multi_select: { options: DAY_NAMES.map((name) => ({ name })) } },
-    [PROPS.every]: { number: {} },
-    [PROPS.from]: { date: {} },
-    [PROPS.count]: { number: {} },
-    [PROPS.period]: { select: options(PERIOD_NAMES) },
-    [PROPS.always]: { checkbox: {} },
-    [PROPS.remind]: { checkbox: {} },
-    [PROPS.keep]: { checkbox: {} },
-    [PROPS.paused]: { checkbox: {} },
-    [PROPS.hc]: { rich_text: {} },
+    [P.name]: { title: {} },
+    [P.icon]: { rich_text: {} },
+    [P.times]: { rich_text: {} },
+    [P.repeat]: { select: options(v.repeat) },
+    [P.days]: { multi_select: { options: v.days.map((name) => ({ name })) } },
+    [P.every]: { number: {} },
+    [P.from]: { date: {} },
+    [P.count]: { number: {} },
+    [P.period]: { select: options(v.period) },
+    [P.always]: { checkbox: {} },
+    [P.remind]: { checkbox: {} },
+    [P.keep]: { checkbox: {} },
+    [P.paused]: { checkbox: {} },
+    [P.hc]: { rich_text: {} },
   };
 }
 
 /** The properties of a new log database, related to the routines database. */
-export function logDbProps(routinesDbId) {
+export function logDbProps(routinesDbId, v = NL) {
+  const L = v.log;
   return {
-    [LOG_PROPS.name]: { title: {} },
-    [LOG_PROPS.routine]: { relation: { database_id: routinesDbId, single_property: {} } },
-    [LOG_PROPS.moment]: { date: {} },
-    [LOG_PROPS.status]: { select: options(STATE_NAMES) },
-    [LOG_PROPS.count]: { number: {} },
-    [LOG_PROPS.hc]: { rich_text: {} },
+    [L.name]: { title: {} },
+    [L.routine]: { relation: { database_id: routinesDbId, single_property: {} } },
+    [L.moment]: { date: {} },
+    [L.status]: { select: options(v.state) },
+    [L.count]: { number: {} },
+    [L.hc]: { rich_text: {} },
   };
 }
 
 /**
  * What a picked database lacks to work as the routines or log database: the names of the missing
- * properties (empty when it fits). [kind] is "routines" or "log"; [schema] from notion.parseSchema.
+ * properties (empty when it fits), in the language its columns are in ([fallback] when none match).
+ * [kind] is "routines" or "log"; [schema] from notion.parseSchema.
  */
-export function missingProps(kind, schema) {
-  const want = kind === 'log' ? logDbProps('x') : routinesDbProps();
-  const have = new Map((schema?.props || []).map((p) => [p.name, p.type]));
+export function missingProps(kind, schema, fallback = NL) {
+  const props = schema?.props || [];
+  const v = detectVocab(kind, props.map((p) => p.name), fallback);
+  const want = kind === 'log' ? logDbProps('x', v) : routinesDbProps(v);
+  const optional = OPTIONAL.map((k) => (kind === 'log' ? v.log[k] : v.props[k]));
+  const have = new Map(props.map((p) => [p.name, p.type]));
   return Object.entries(want)
-    .filter(([name]) => !OPTIONAL.includes(name))
+    .filter(([name]) => !optional.includes(name))
     .filter(([name, conf]) => {
       const type = Object.keys(conf)[0];
-      return type === 'title' ? !(schema?.props || []).some((p) => p.type === 'title') : have.get(name) !== type;
+      return type === 'title' ? !props.some((p) => p.type === 'title') : have.get(name) !== type;
     })
     .map(([name]) => name);
 }
 
 /** A log entry from its Notion page: {id, routine, day, time, state, count}; null when it names no routine or day. */
-export function logFromPage(page) {
+export function logFromPage(page, v = vocabOfPage('log', page)) {
   const p = page.properties || {};
-  const routine = (p[LOG_PROPS.routine]?.relation || [])[0]?.id || null;
-  const start = p[LOG_PROPS.moment]?.date?.start || '';
+  const L = v.log;
+  const routine = (p[L.routine]?.relation || [])[0]?.id || null;
+  const start = p[L.moment]?.date?.start || '';
   if (!routine || !/^\d{4}-\d{2}-\d{2}/.test(start)) return null;
   const time = /T(\d{2}:\d{2})/.exec(start);
   const log = {
@@ -211,37 +206,41 @@ export function logFromPage(page) {
     routine: routine.replace(/-/g, ''),
     day: start.slice(0, 10),
     time: time ? time[1] : null,
-    state: keyOf(STATE_NAMES, p[LOG_PROPS.status]?.select?.name, 'done'),
-    count: clampInt(p[LOG_PROPS.count]?.number ?? 1, 0, 999, 1),
+    state: optionKey('state', p[L.status]?.select?.name, 'done'),
+    count: clampInt(p[L.count]?.number ?? 1, 0, 999, 1),
   };
   // A tick from Health Connect: its ids and what counted (the page's name).
-  const hc = parseIds(plain(p[LOG_PROPS.hc]?.rich_text));
-  return hc.length ? { ...log, hc, label: plain(p[LOG_PROPS.name]?.title) } : log;
+  const hc = parseIds(plain(p[L.hc]?.rich_text));
+  return hc.length ? { ...log, hc, label: plain(p[L.name]?.title) } : log;
 }
 
 /**
  * A log page's properties: [entry] {day, time, state, count}; [offset] the time zone offset of the
- * moment ("+01:00"), so Notion shows it at the person's own time.
+ * moment ("+01:00"), so Notion shows it at the person's own time; [v] the names of the log database.
  */
-export function logProps(routine, entry, offset = '+00:00') {
+export function logProps(routine, entry, offset = '+00:00', v = NL) {
+  const L = v.log;
   const start = entry.time ? `${entry.day}T${entry.time}:00${offset}` : entry.day;
   const hc = entry.hc || [];
   return {
     // A tick from Health Connect is named after what counted ("Hardlopen, 32 min").
-    [LOG_PROPS.name]: { title: [{ type: 'text', text: { content: (hc.length && entry.label) || routine.name || '' } }] },
-    ...(hc.length ? { [LOG_PROPS.hc]: rt(formatIds(hc)) } : {}),
-    [LOG_PROPS.routine]: { relation: [{ id: routine.id }] },
-    [LOG_PROPS.moment]: { date: { start } },
-    [LOG_PROPS.status]: { select: { name: STATE_NAMES[entry.state] || STATE_NAMES.done } },
-    [LOG_PROPS.count]: { number: entry.count ?? 1 },
+    [L.name]: { title: [{ type: 'text', text: { content: (hc.length && entry.label) || routine.name || '' } }] },
+    ...(hc.length ? { [L.hc]: rt(formatIds(hc)) } : {}),
+    [L.routine]: { relation: [{ id: routine.id }] },
+    [L.moment]: { date: { start } },
+    [L.status]: { select: { name: v.state[entry.state] || v.state.done } },
+    [L.count]: { number: entry.count ?? 1 },
   };
 }
 
 /** The log query from [day] on ("YYYY-MM-DD"), newest first. */
-export const logQuery = (fromDay) => ({
-  filter: { property: LOG_PROPS.moment, date: { on_or_after: fromDay } },
-  sorts: [{ property: LOG_PROPS.moment, direction: 'descending' }],
+export const logQuery = (fromDay, v = NL) => ({
+  filter: { property: v.log.moment, date: { on_or_after: fromDay } },
+  sorts: [{ property: v.log.moment, direction: 'descending' }],
 });
+
+/** The query for every log page of one routine (to delete its history). */
+export const routineLogQuery = (routineId, v = NL) => ({ filter: { property: v.log.routine, relation: { contains: routineId } } });
 
 const sameId = (a, b) => String(a || '').replace(/-/g, '') === String(b || '').replace(/-/g, '');
 
