@@ -1296,12 +1296,14 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   'Knop "Openen in Notion" tonen' and "Verwijderknop tonen bij tijdregistraties", then each project's time tracking), Notion
   "Pagina's kiezen" while connected (Notion's page picker again), export/import.
   **Order** (Wim, 2026-12-14, mockup `settings-mockup/`): grouped like the main tabs, phone and
-  PC/web alike: Accounts; **Projecten** (each project opens its own page with colour, Tijdsloten,
-  Taken sources, Tijd and meeting notes); **Kalender** (Agenda's, Kalenderweergave, Tijdsloten);
-  **Taken** (Takenbronnen); **Routines**; **Tijd** (Tijdregistratie); **Algemeen** (Meldingen,
-  Weergave, …). Tijdsloten, Takenbronnen and Tijdregistratie list every project under its colour
-  and name with that part of its settings right there, changed in place and saved at once (Wim,
-  2026-12-14: no jump into the project's page); the project's own page shows the same. Back (the phone's system or predictive back, Esc or the back
+  PC/web alike: Accounts; **Projecten** (each project opens its own page: name, colour, a row for
+  each of its parts, meeting notes, delete); **Kalender** (Agenda's, Kalenderweergave, Tijdsloten);
+  **Taken** (Takenbronnen); **Routines**; **Tijd** (Tijdregistratie: its two switches, then the
+  projects); **Algemeen** (Meldingen, Weergave, …). A project's three parts (Tijdsloten,
+  Takenbronnen, Tijdregistratie) are each one page with one editor, opened from the project's page
+  and from the project's row on Kalender › Tijdsloten, Taken › Takenbronnen or Tijd ›
+  Tijdregistratie (Wim, 2026-12-14); changes are saved at once. A new project on the phone is still
+  made in the full form with Opslaan. Forward opens a page at its top. Back (the phone's system or predictive back, Esc or the back
   arrow on PC/web) returns to the page it came from at the same scroll position, with focus on
   the row; the PC/web settings panel keeps its own back stack, not the browser history.
 - **Shared calendars** (Wim, 2026-11-30; Windows, web and Android alike). Every calendar in your

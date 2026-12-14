@@ -11,7 +11,8 @@ import to.wim.planner.data.model.Project
 
 /** The pages of Settings; none is the list of them. */
 /** [CALENDAR] is a calendar's own page inside Calendars: its colour, "Compact tonen" and its icon (Wim, 2026-12-10). */
-enum class SettingsPage { ACCOUNTS, CALENDARS, CALENDAR_VIEW, SLOTS, PROJECTS, SOURCES, TIME, ROUTINES, HEALTH, NOTIFICATIONS, DISPLAY, CLAUDE, CALENDAR, ORDER, PROJECT_ORDER, ROUTINE_ORDER }
+/** [PROJECT] is a project's own page; [PROJECT_SLOTS], [PROJECT_SOURCES] and [PROJECT_TIME] its three parts, each one page (Wim, 2026-12-14). */
+enum class SettingsPage { ACCOUNTS, CALENDARS, CALENDAR_VIEW, SLOTS, PROJECTS, SOURCES, TIME, ROUTINES, HEALTH, NOTIFICATIONS, DISPLAY, CLAUDE, CALENDAR, ORDER, PROJECT, PROJECT_SLOTS, PROJECT_SOURCES, PROJECT_TIME, PROJECT_ORDER, ROUTINE_ORDER }
 
 /** What the list of settings pages says under each page's name. */
 object SettingsOverview {
