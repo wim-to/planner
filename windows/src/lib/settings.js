@@ -229,16 +229,11 @@ export function normalizeSettings(input) {
   return out;
 }
 
-/**
- * Settings' `routines`: {acct, db, log, dbTitle, logTitle, colors} with the ids as strings, or null
- * when unset. `colors`: category name -> colour from the project palette (Wim, 2026-12-14), only valid ones.
- */
+/** Settings' `routines`: {acct, db, log, dbTitle, logTitle} with the ids as strings, or null when unset. */
 export function normalizeRoutinesConf(r) {
   if (!r || typeof r !== 'object') return null;
   const str = (v) => (typeof v === 'string' && v ? v : null);
   const out = { acct: str(r.acct) || '0', db: str(r.db), log: str(r.log), dbTitle: str(r.dbTitle) || '', logTitle: str(r.logTitle) || '' };
-  const colors = r.colors && typeof r.colors === 'object' && !Array.isArray(r.colors) ? Object.entries(r.colors).filter(([k, v]) => k && isHex(v)) : [];
-  if (colors.length) out.colors = Object.fromEntries(colors);
   return out.db || out.log ? out : null;
 }
 

@@ -23,7 +23,7 @@ import {
   Filter20Regular,
 } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
-import { ColorPicker, Field, IconButton, Segmented, PanelActions, PanelForm, PlaceIcon, SidePanel, TimeInput, DateInput, TitleInput, fmtDate, useBusy, useFocusPlan, useLeaveGuard, useLocale, useT } from './ui.jsx';
+import { Field, IconButton, Segmented, PanelActions, PanelForm, PlaceIcon, SidePanel, TimeInput, DateInput, TitleInput, fmtDate, useBusy, useFocusPlan, useLeaveGuard, useLocale, useT } from './ui.jsx';
 import { Select } from './Select.jsx';
 import { FormCard } from './FormParts.jsx';
 import { HealthFields, LogSource } from './HealthFields.jsx';
@@ -31,14 +31,13 @@ import { IconPicker, SetIcon, useUsedIcons } from './IconPicker.jsx';
 import { COUNT_REMIND_AT, DAY_NAMES, PERIODS, REPEATS, categorySections, daysLeft, formatStock, restocked, supplyLow, filterRoutines, grid, missingProps, normalizeRoutine, normalizeRoutinesFilter, overview, plannedAhead, rate, routineCategories, routinesFilterOn, streak } from '../lib/routines.js';
 import { addDays, parseYMD, ymd } from '../lib/dates.js';
 import { periodRange } from '../lib/timePeriod.js';
-import { categoryColor, normalizeRoutinesPeriod } from '../lib/stats.js';
+import { normalizeRoutinesPeriod } from '../lib/stats.js';
 import { vocabFor } from '../lib/routineNames.js';
 import { resolveLang } from '../lib/language.js';
 
-/** A routine's icon (the repeat arrows when it has none), in its category's colour when it has one. */
-export function RoutineIcon({ name, size = 20, category }) {
-  const color = useStore((s) => (category ? categoryColor(s.settings.routines?.colors, category) : null));
-  return <SetIcon name={name} size={size} color={color || undefined} fallback={ArrowRepeatAll20Regular} />;
+/** A routine's icon (the repeat arrows when it has none). */
+export function RoutineIcon({ name, size = 20 }) {
+  return <SetIcon name={name} size={size} fallback={ArrowRepeatAll20Regular} />;
 }
 
 /** The days a routine repeats on, in the app's language ("ma, wo, vr"). */
@@ -98,7 +97,7 @@ function TodayRow({ item }) {
     <div className={`routine-row${allDone ? ' is-done' : ''}`}>
       <button type="button" className="routine-open" onClick={() => openRoutine(r)}>
         <span className="routine-icon">
-          <RoutineIcon name={r.icon} category={r.category} />
+          <RoutineIcon name={r.icon} />
         </span>
         <span className="routine-text">
           <span className="routine-name ellipsis">{r.name}</span>
@@ -157,7 +156,7 @@ function CountRow({ item }) {
     <div className={`routine-row${full ? ' is-done' : ''}`}>
       <button type="button" className="routine-open" onClick={() => openRoutine(r)}>
         <span className="routine-icon">
-          <RoutineIcon name={r.icon} category={r.category} />
+          <RoutineIcon name={r.icon} />
         </span>
         <span className="routine-text">
           <span className="routine-name ellipsis">{r.name}</span>
@@ -193,7 +192,7 @@ function PausedRow({ routine: r }) {
     <div className="routine-row is-paused">
       <button type="button" className="routine-open" onClick={() => openRoutine(r)}>
         <span className="routine-icon">
-          <RoutineIcon name={r.icon} category={r.category} />
+          <RoutineIcon name={r.icon} />
         </span>
         <span className="routine-text">
           <span className="routine-name ellipsis">{r.name}</span>
@@ -973,36 +972,6 @@ function PagePicker({ onClose, onPick }) {
 }
 
 /** Instellingen › Routines: the two Notion databases (chosen, or made here). */
-/**
- * A colour per category, from the projects' palette (Wim, 2026-12-14): the rings on top of the
- * Routines tab and a routine's icon. Synced (settings.routines.colors); no category stays grey.
- */
-function CategoryColors() {
-  const t = useT();
-  const list = useStore((s) => s.routines.list);
-  const colors = useStore((s) => s.settings.routines?.colors) || {};
-  const cats = routineCategories(list);
-  if (!cats.length) return null;
-  const set = (cat, color) =>
-    useStore.getState().updateSettings((s) => {
-      const next = { ...(s.routines?.colors || {}) };
-      if (color) next[cat] = color;
-      else delete next[cat];
-      return { ...s, routines: { ...(s.routines || {}), colors: next } };
-    });
-  return (
-    <fieldset className="stack" style={{ border: 0, padding: 0, margin: 0, gap: 4 }}>
-      <legend className="section-title">{t('routines.categories')}</legend>
-      {cats.map((c) => (
-        <div key={c} className="row" style={{ gap: 8 }}>
-          <ColorPicker value={colors[c] || null} fallback={{ color: '#8e8e93', label: t('routines.noColor') }} label={t('routines.categoryColor', { name: c })} onChange={(color) => set(c, color)} />
-          <span className="grow ellipsis">{c}</span>
-        </div>
-      ))}
-    </fieldset>
-  );
-}
-
 export function RoutinesSettings({ NotionPicker }) {
   const t = useT();
   const conf = useStore((s) => s.settings.routines);
@@ -1068,7 +1037,6 @@ export function RoutinesSettings({ NotionPicker }) {
           </button>
         )}
       </div>
-      <CategoryColors />
       {picker === 'routines' && <NotionPicker title={t('routines.chooseDb')} onClose={() => setPicker(null)} onPick={(db) => pick('routines', db)} />}
       {picker === 'log' && <NotionPicker title={t('routines.chooseLog')} onClose={() => setPicker(null)} onPick={(db) => pick('log', db)} />}
       {picker === 'page' && (

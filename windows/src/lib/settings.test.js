@@ -231,11 +231,8 @@ test('routines settings keep the account and the two databases; anything else is
   assert.equal('routines' in normalizeSettings({}), false);
 });
 
-test('the summary on top (showStats) is on unless switched off; routine category colours keep valid colours only', () => {
+test('the summary on top (showStats) is on unless switched off', () => {
   assert.equal(defaultSettings().showStats, true);
   assert.equal(normalizeSettings({}).showStats, true);
   assert.equal(normalizeSettings({ showStats: false }).showStats, false);
-  const r = normalizeSettings({ routines: { db: 'd', log: 'l', colors: { Medicatie: '#039BE5', Planten: 'groen', '': '#0B8043' } } }).routines;
-  assert.deepEqual(r.colors, { Medicatie: '#039BE5' });
-  assert.equal('colors' in normalizeSettings({ routines: { db: 'd' } }).routines, false);
 });

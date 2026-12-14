@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { STATS_MAX, categoryColor, doneAt, doneSince, foldParts, normalizeRoutinesPeriod, onTime, routineStats, statsWindow, taskPeriod, taskStats, timeStats } from './stats.js';
+import { STATS_MAX, doneAt, doneSince, foldParts, normalizeRoutinesPeriod, onTime, routineStats, statsWindow, taskPeriod, taskStats, timeStats } from './stats.js';
 import { normalizeRoutine } from './routines.js';
 import { ymd } from './dates.js';
 
@@ -139,10 +139,4 @@ test('Routines: share of past moments done this week, last week up to today, per
   // Last week Monday-Wednesday: pills 4 of 6, plants 0 of 3.
   assert.equal(s.prev, 44);
   assert.deepEqual(s.parts, [{ key: 'Medicatie', value: 80, total: 5 }, { key: '', value: 100, total: 1 }]);
-});
-
-test('a category colour comes from the settings, else none (grey)', () => {
-  assert.equal(categoryColor({ Medicatie: '#0B8043' }, 'Medicatie'), '#0B8043');
-  assert.equal(categoryColor({ Medicatie: '#0B8043' }, 'Huis'), null);
-  assert.equal(categoryColor(null, ''), null);
 });

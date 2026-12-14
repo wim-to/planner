@@ -16,6 +16,8 @@ import androidx.compose.ui.res.stringResource
 import to.wim.planner.R
 import to.wim.planner.data.model.Routines
 import to.wim.planner.data.model.RoutinesFilter
+import to.wim.planner.data.model.TimePeriod
+import to.wim.planner.ui.tasks.TimePeriodChoice
 import to.wim.planner.ui.components.CheckRow
 import to.wim.planner.ui.components.ConnectedChoice
 import to.wim.planner.ui.components.FilterSection
@@ -37,13 +39,14 @@ fun RoutinesFilterButton(filter: RoutinesFilter, onClick: () -> Unit) {
 
 /**
  * The Routines filter (this device, docs/planner-spec.md, "Routines", "Filter"), as Taken's:
- * grouping, paused routines, one checkbox per category ("Geen categorie" last), Wissen and Klaar.
+ * grouping, the summary's period, paused routines, one checkbox per category ("Geen categorie" last), Wissen and Klaar.
  * It also filters the calendar's Routines side list.
  */
 @Composable
 fun RoutinesFilterSheet(vm: PlannerViewModel, onDismiss: () -> Unit) {
     val view by vm.view.collectAsState()
     val state by vm.routines.collectAsState()
+    val settings by vm.settings.collectAsState()
     val f = view.routinesFilter
     val cats = remember(state.list) { Routines.categories(state.list) }
     val hasNone = remember(state.list) { state.list.any { it.category.isEmpty() } }
@@ -62,6 +65,8 @@ fun RoutinesFilterSheet(vm: PlannerViewModel, onDismiss: () -> Unit) {
                 onChoose = vm::setRoutinesByCategory,
             )
         }
+        // The summary's period (Overzicht bovenaan), as Tijd's without Altijd.
+        TimePeriodChoice(view.routinesPeriod, settings.weekStart, vm.routineNow().toLocalDate(), listOf(TimePeriod.Kind.WEEK, TimePeriod.Kind.MONTH), onChange = vm::setRoutinesPeriod)
         CheckRow(
             title = stringResource(R.string.routine_show_paused),
             checked = f.paused,

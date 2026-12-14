@@ -332,6 +332,35 @@ class NotionClient(
             return all(openParts + mine)
         }
 
+        /**
+         * The query filter for a source's done tasks of the summary on top of Taken ([Stats]): one
+         * branch per complete status, with a deadline from the day of [since] on, or without a
+         * deadline and changed since [since]; [NotionSource.mine] in each branch. Null without a
+         * complete status. Windows: lib/notion.js doneFilter.
+         */
+        fun doneFilter(source: NotionSource, schema: NotionSchema, meId: String?, since: Long, deadlineProp: String?): JsonElement? {
+            val sp = schema.statusProp ?: return null
+            val type = schema.statusType ?: "status"
+            if (schema.doneOptions.isEmpty()) return null
+            val who = if (source.mine && meId != null) assigneeProp(source, schema) else null
+            val mine = who?.let { listOf(jsonOf("property" to it, "people" to mapOf("contains" to meId))) }.orEmpty()
+            val at = java.time.Instant.ofEpochMilli(since)
+            val day = at.toString().take(10)
+            val edited = jsonOf("timestamp" to "last_edited_time", "last_edited_time" to mapOf("on_or_after" to at.toString()))
+            val branches = schema.doneOptions.flatMap { name ->
+                val isDone = jsonOf("property" to sp, type to mapOf("equals" to name))
+                if (deadlineProp != null) {
+                    listOf(
+                        JsonObject(mapOf("and" to JsonArray(listOf(isDone, jsonOf("property" to deadlineProp, "date" to mapOf("on_or_after" to day))) + mine))),
+                        JsonObject(mapOf("and" to JsonArray(listOf(isDone, jsonOf("property" to deadlineProp, "date" to mapOf("is_empty" to true)), edited) + mine))),
+                    )
+                } else {
+                    listOf(JsonObject(mapOf("and" to JsonArray(listOf(isDone, edited) + mine))))
+                }
+            }
+            return if (branches.size == 1) branches[0] else JsonObject(mapOf("or" to JsonArray(branches)))
+        }
+
         /** Filter for open tasks: status is none of the "complete" options. */
         fun openFilter(schema: NotionSchema): JsonElement? {
             val sp = schema.statusProp ?: return null
@@ -374,6 +403,7 @@ class NotionClient(
                 deadlineFull = dlDate.s("start"),
                 people = people,
                 propFacets = Facets.notionFacets(props),
+                edited = page.s("last_edited_time"),
             )
         }
 

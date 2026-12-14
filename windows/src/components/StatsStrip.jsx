@@ -6,7 +6,8 @@ import { useEffect, useMemo } from 'react';
 import { ArrowDown12Regular, ArrowUp12Regular, Clock16Regular, ReceiptMoney16Regular } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
 import { useDuration, useT } from './ui.jsx';
-import { categoryColor, doneSince, routineStats, statsWindow, taskPeriod, taskStats, timeStats } from '../lib/stats.js';
+import { invoicingUsed } from '../lib/timeTracking.js';
+import { doneSince, routineStats, statsWindow, taskPeriod, taskStats, timeStats } from '../lib/stats.js';
 
 const GREY = '#8e8e93';
 
@@ -120,7 +121,7 @@ export function TimeStats({ entries }) {
       value={dur(s.value)}
       compare={<Compare value={Math.round(s.value)} prev={s.prev == null ? null : Math.round(s.prev)} kind={period.kind} fmt={dur} />}
       side={
-        projects.some((p) => p.time) && s.value > 0 ? (
+        invoicingUsed(projects) && s.value > 0 ? (
           <span className="stats-side">
             <ReceiptMoney16Regular aria-hidden="true" />
             {t('stats.invoiced', { a: dur(s.invoiced), b: dur(s.value - s.invoiced) })}
@@ -205,7 +206,6 @@ export function RoutinesOverview({ routines }) {
   const t = useT();
   const on = useStore((s) => s.settings.showStats);
   const logs = useStore((s) => s.routines.logs);
-  const colors = useStore((s) => s.settings.routines?.colors);
   const period = useStore((s) => s.device.routinesPeriod);
   const filter = useStore((s) => s.device.routinesFilter);
   const weekStart = useStore((s) => s.settings.weekStart);
@@ -221,7 +221,7 @@ export function RoutinesOverview({ routines }) {
       {s.parts.length > 1 || s.parts.some((p) => p.key) ? (
         <div className="stats-rings">
           {s.parts.map((p) => (
-            <Ring key={p.key} value={p.value} color={categoryColor(colors, p.key) || GREY} label={p.key || t('routines.noCategory')} on={shown.length === 1 && shown[0] === p.key} onPick={() => pick(p.key)} />
+            <Ring key={p.key} value={p.value} color={GREY} label={p.key || t('routines.noCategory')} on={shown.length === 1 && shown[0] === p.key} onPick={() => pick(p.key)} />
           ))}
         </div>
       ) : null}

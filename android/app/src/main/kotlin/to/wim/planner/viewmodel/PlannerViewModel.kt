@@ -34,6 +34,7 @@ import to.wim.planner.data.auth.Service
 import to.wim.planner.data.model.CalEvent
 import to.wim.planner.data.model.SlotDone
 import to.wim.planner.data.model.SourceKind
+import to.wim.planner.data.model.Stats
 import to.wim.planner.data.model.CalendarImport
 import to.wim.planner.data.model.CalendarLink
 import to.wim.planner.data.model.ImportedEvent
@@ -116,11 +117,16 @@ data class ViewState(
     val routinesFilter: to.wim.planner.data.model.RoutinesFilter = to.wim.planner.data.model.RoutinesFilter(),
     /** The Routines tab by period (false) or by category (this device only). */
     val routinesByCategory: Boolean = false,
+    /** The period of the summary on top of Routines: this week, this month or two days (this device only, [Stats]). */
+    val routinesPeriod: TimePeriod = TimePeriod(),
     /** Taken shows complete tasks too (of sources that load them; this device only, off by default). */
 ) {
     /** Every filter of Taken together. */
     val tasksPanelFilter: PanelTaskFilter get() = PanelTaskFilter(tasksHidden, tasksFilter, tasksDates, tasksUnplanned)
 }
+
+/** The done tasks of the summary on top of Taken: from [since] (ms) on; [justDone] ticked off here since. */
+data class DoneTasks(val since: Long = 0, val list: List<Task> = emptyList(), val loading: Boolean = false, val loaded: Boolean = false, val justDone: Set<String> = emptySet())
 
 /** Taken's grouping; [id] is what this device stores (as Windows' `tasksGroup`). */
 enum class TasksGroup(val id: String) {
@@ -282,6 +288,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
                 tasksUnplanned = PanelFilter.scopeUnplanned(device.get(DeviceKeys.TASKS_SCOPE)),
                 routinesFilter = to.wim.planner.data.model.RoutinesFilter.decode(device.get(KEY_ROUTINES_FILTER)),
                 routinesByCategory = device.get(KEY_ROUTINES_GROUP) == "category",
+                routinesPeriod = Stats.routinesPeriod(TimePeriods.decode(device.get(KEY_ROUTINES_PERIOD))),
                 dayView = CalView.of(device.get(KEY_DAY_VIEW)).takeIf(DayOpen::isDetail) ?: CalView.DAY,
             )
             if (accounts.isConnected(Service.GOOGLE)) {
@@ -511,6 +518,13 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { device.set(KEY_ROUTINES_GROUP, if (on) "category" else null) }
     }
 
+    /** The period of the summary on top of Routines (this device). */
+    fun setRoutinesPeriod(p: TimePeriod) {
+        val n = Stats.routinesPeriod(p)
+        _view.value = _view.value.copy(routinesPeriod = n)
+        viewModelScope.launch { device.set(KEY_ROUTINES_PERIOD, TimePeriods.encode(n)) }
+    }
+
     /** Tijd per project or by date (this device, #170). */
     fun setTimeGroup(group: to.wim.planner.data.model.TimeGrouping) {
         _view.value = _view.value.copy(timeGroup = group)
@@ -724,7 +738,10 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         _timeBoard.value = if (same) old.copy(loading = true, linked = fetched) else TimeBoard(from, to, loading = true, linked = fetched)
         timeBoardJob?.cancel()
         timeBoardJob = viewModelScope.launch {
-            val load: suspend () -> PeriodLoad = { repo.loadPeriod(from, to, if (same) old.entries else emptyList(), force) }
+            // From the stretch before the period on: the summary on top compares with it ([Stats]); Tijd's blocks show only the period.
+            val win = Stats.window(Stats.of(_view.value.timePeriod), java.time.LocalDateTime.now(zone), settings.value.weekStart)
+            val loadFrom = minOf(from, Dates.startOfDay(Stats.since(win).toLocalDate(), zone))
+            val load: suspend () -> PeriodLoad = { repo.loadPeriod(loadFrom, to, if (same) old.entries else emptyList(), force) }
             val r = if (pulled) shown(load) else load()
             _timeBoard.value = TimeBoard(from, to, r.entries, false, r.errors, fetched)
             // The tasks these entries are logged on that Taken has not loaded, for Tijd's filter.
@@ -1161,7 +1178,34 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Ticks [task] off in its service, after the confirmation the caller showed ([PlannerRepository.completeTask]). */
     fun completeTask(task: Task, status: String? = null, onDone: (Boolean) -> Unit = {}) {
-        viewModelScope.launch { onDone(repo.completeTask(task, status)) }
+        viewModelScope.launch {
+            val ok = repo.completeTask(task, status)
+            // The summary on top of Taken counts it right away (Notion: at its deadline, as always).
+            if (ok) {
+                val now = System.currentTimeMillis()
+                val done = task.copy(statusGroup = "complete", doneAt = if (task.kind == SourceKind.NOTION) null else now, edited = java.time.Instant.ofEpochMilli(now).toString())
+                _doneTasks.update { d -> d.copy(list = d.list.filter { it.id != task.id } + done, justDone = d.justDone + task.id) }
+            }
+            onDone(ok)
+        }
+    }
+
+    private val _doneTasks = MutableStateFlow(DoneTasks())
+
+    /** The done tasks of the summary on top of Taken ([Stats]), from [DoneTasks.since] on. */
+    val doneTasks: StateFlow<DoneTasks> = _doneTasks.asStateFlow()
+    private var doneJob: Job? = null
+
+    /** Loads the done tasks from [since] (ms) on, once per start of the summary's window, unless [force]. */
+    fun loadDoneTasks(since: Long, force: Boolean = false) {
+        val cur = _doneTasks.value
+        if (!force && cur.since == since && (cur.loading || cur.loaded)) return
+        _doneTasks.value = cur.copy(since = since, loading = true, list = if (cur.since == since) cur.list else cur.list.filter { it.id in cur.justDone })
+        doneJob?.cancel()
+        doneJob = viewModelScope.launch {
+            val list = repo.loadDoneTasks(since, _doneTasks.value.list)
+            _doneTasks.update { d -> d.copy(list = list + d.list.filter { it.id in d.justDone && list.none { x -> x.id == it.id } }, loading = false, loaded = true) }
+        }
     }
 
     fun canComplete(task: Task): Boolean = repo.canComplete(task)
@@ -1457,6 +1501,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         private const val KEY_TIME_GROUP = "time_group"
         private const val KEY_ROUTINES_FILTER = "routines_filter"
         private const val KEY_ROUTINES_GROUP = "routines_group"
+        private const val KEY_ROUTINES_PERIOD = "routines_period"
         private const val KEY_TIME_COLLAPSED = "time_collapsed"
         private const val KEY_TASKS_DATES = DeviceKeys.TASKS_DATES
         const val KEY_ANCHOR = "anchor"

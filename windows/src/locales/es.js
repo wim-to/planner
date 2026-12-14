@@ -873,8 +873,6 @@ export default {
   'stats.onTime': '{n} a tiempo',
   'stats.late': '{n} después de la fecha límite',
   'settings.showStats': 'Resumen arriba',
-  'routines.categoryColor': 'Color de {name}',
-  'routines.noColor': 'Sin color',
   'time.now': 'ahora',
 
   // Meeting notes (2026-12-10).

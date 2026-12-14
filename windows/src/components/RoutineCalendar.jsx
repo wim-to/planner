@@ -78,7 +78,7 @@ export function RoutineBlock({ block, hourH, rowH }) {
       <button type="button" className="block-open" aria-label={momentLabel(m, t)} onClick={(e) => isKeyboardClick(e) && openMoment(m)}>
         <span className="bt">
           <span className="rt-icon" aria-hidden="true">
-            <RoutineIcon name={m.routine.icon} category={m.routine.category} size={14} />
+            <RoutineIcon name={m.routine.icon} size={14} />
           </span>
           <span className="ellipsis">{m.routine.name}</span>
           <StateMark state={m.state} />
@@ -108,7 +108,7 @@ export function RoutineChip({ block, className = 'chip-ev', when = null, drag = 
       onClick={(e) => (!drag || isKeyboardClick(e)) && openMoment(m)}
     >
       <span className="rt-icon" aria-hidden="true">
-        <RoutineIcon name={m.routine.icon} category={m.routine.category} size={14} />
+        <RoutineIcon name={m.routine.icon} size={14} />
       </span>
       <span className="ellipsis">{m.routine.name}</span>
       <StateMark state={m.state} />
@@ -200,7 +200,7 @@ function RoutinePlanRow({ routine: r, sub }) {
         <ReOrderDotsVertical16Regular />
       </span>
       <span className="rt-icon routine-card-icon" aria-hidden="true">
-        <RoutineIcon name={r.icon} category={r.category} size={20} />
+        <RoutineIcon name={r.icon} size={20} />
       </span>
       <button type="button" className="body" onPointerDown={drag} onClick={(e) => isKeyboardClick(e) && open()}>
         <div className="ttl">{r.name}</div>

@@ -203,9 +203,6 @@ export function routineStats(routines, logs, win, now = new Date(), weekStart = 
   return { value: pct(cur.done, cur.total), prev: before ? pct(before.done, before.total) : null, parts: parts.slice(0, 4) };
 }
 
-/** The colour of a routine category: the one chosen in the settings, else null (grey). */
-export const categoryColor = (colors, category) => (category && colors && typeof colors[category] === 'string' ? colors[category] : null);
-
 /** The window as days for the Notion/ClickUp/Google queries of done tasks: from the stretch before (or the period) on. */
 export const doneSince = (win) => win.prevFrom || win.from;
 

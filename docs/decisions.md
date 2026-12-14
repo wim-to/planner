@@ -2601,3 +2601,15 @@ already matched (headline, supporting text, text buttons on the right with the a
 what can't be put back; the watch uses Wear Material 3's own dialog). The desktop keeps its Fluent 2
 look (see Windows app section of docs/design.md) with the same structure. No data, network or
 dependency changes.
+
+## 2026-12-14 Summary on top of Routines, Taken and Tijd ("Overzicht bovenaan")
+
+Wim asked for overall numbers for routines, tasks and time in one shared look, and rejected a
+separate statistics screen: the summary is the first row of each tab's list and follows that tab's
+filter and period (Routines get a period in their filter for it). Notion keeps no done time, so a
+done Notion task counts at its deadline, else at its last edit (Wim: "an estimate based on the
+deadline"); ClickUp's `date_done` and Google's `completed` are exact. The comparison stops at the
+same point of the previous period, so a week that just began isn't "less" than a whole one. The
+done-task reads go to the same hosts (Notion, ClickUp, Google Tasks); one new synced setting,
+`showStats` (default on, older apps ignore it). Category colours for the rings are left to the
+routine categories work; until then the rings are grey.

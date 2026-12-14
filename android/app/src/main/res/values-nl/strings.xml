@@ -1069,4 +1069,21 @@
     <string name="routine_restock">Aangevuld (+%1$s)</string>
     <string name="routine_restocked_toast">%1$s aangevuld</string>
     <string name="notify_routine_supply">Bijna op: nog %1$s</string>
+    <!-- The summary on top of Routines, Taken and Tijd (Stats) -->
+    <string name="stats_label">Overzicht</string>
+    <string name="stats_prev_day">gisteren</string>
+    <string name="stats_prev_week">vorige week</string>
+    <string name="stats_prev_month">vorige maand</string>
+    <string name="stats_prev_custom">de periode ervoor</string>
+    <string name="stats_more">%1$s meer dan %2$s</string>
+    <string name="stats_less">%1$s minder dan %2$s</string>
+    <string name="stats_same">Evenveel als %1$s</string>
+    <string name="stats_other">Overig</string>
+    <string name="stats_today">Vandaag</string>
+    <string name="stats_finished">afgerond</string>
+    <string name="stats_done">gedaan</string>
+    <string name="stats_invoiced">%1$s gefactureerd · %2$s nog niet</string>
+    <string name="stats_on_time">%1$d op tijd</string>
+    <string name="stats_late">%1$d na de deadline</string>
+    <string name="settings_show_stats">Overzicht bovenaan</string>
 </resources>

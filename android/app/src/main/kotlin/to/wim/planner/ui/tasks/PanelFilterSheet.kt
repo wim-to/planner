@@ -179,13 +179,13 @@ fun TaskDatesChoice(dates: TaskDateFilter, onChange: (TaskDateFilter) -> Unit) {
  * Tijd's period in its filter: the toggles of Tijd's tab, Deze week, Deze maand and Altijd (Wim,
  * 2026-12-06: in the filter too, the same period), then Aangepast, two days of its own. Those show
  * the days of the period on screen, so changing one only needs a small change; a change makes the
- * period Aangepast.
+ * period Aangepast. Routines passes [kinds] without Altijd (their period in their filter).
  */
 @Composable
-fun TimePeriodChoice(period: TimePeriod, weekStart: Int, today: java.time.LocalDate, onChange: (TimePeriod) -> Unit) {
+fun TimePeriodChoice(period: TimePeriod, weekStart: Int, today: java.time.LocalDate, kinds: List<TimePeriod.Kind> = TimePeriods.QUICK, onChange: (TimePeriod) -> Unit) {
     FilterSection(stringResource(R.string.period_label)) {
         ConnectedChoice(
-            options = TimePeriods.QUICK,
+            options = kinds,
             selected = period.kind,
             optionLabel = { stringResource(periodLabel(it)) },
             onChoose = { onChange(TimePeriod(it)) },

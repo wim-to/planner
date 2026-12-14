@@ -74,6 +74,7 @@ object GoogleTasks {
             notes = o.s("notes").orEmpty(),
             gOnly = o.b("gOnly") == true,
             gDeadline = deadlineDay(o.o("deadline")),
+            doneAt = o.s("completed")?.let { runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull() },
         )
     }
 }

@@ -873,8 +873,6 @@ export default {
   'stats.onTime': '{n} op tijd',
   'stats.late': '{n} na de deadline',
   'settings.showStats': 'Overzicht bovenaan',
-  'routines.categoryColor': 'Kleur van {name}',
-  'routines.noColor': 'Geen kleur',
   'time.now': 'nu',
 
   // Meeting notes (2026-12-10).

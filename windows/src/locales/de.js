@@ -873,8 +873,6 @@ export default {
   'stats.onTime': '{n} pünktlich',
   'stats.late': '{n} nach der Deadline',
   'settings.showStats': 'Übersicht oben',
-  'routines.categoryColor': 'Farbe von {name}',
-  'routines.noColor': 'Keine Farbe',
   'time.now': 'jetzt',
 
   // Meeting notes (2026-12-10).

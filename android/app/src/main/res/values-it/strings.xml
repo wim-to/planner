@@ -1090,4 +1090,21 @@
     <string name="routine_restock">Rifornito (+%1$s)</string>
     <string name="routine_restocked_toast">%1$s rifornito</string>
     <string name="notify_routine_supply">Quasi finito: ne restano %1$s</string>
+    <!-- The summary on top of Routines, Taken and Tijd (Stats) -->
+    <string name="stats_label">Riepilogo</string>
+    <string name="stats_prev_day">di ieri</string>
+    <string name="stats_prev_week">della settimana scorsa</string>
+    <string name="stats_prev_month">del mese scorso</string>
+    <string name="stats_prev_custom">del periodo precedente</string>
+    <string name="stats_more">%1$s in più %2$s</string>
+    <string name="stats_less">%1$s in meno %2$s</string>
+    <string name="stats_same">Stesso valore %1$s</string>
+    <string name="stats_other">Altro</string>
+    <string name="stats_today">Oggi</string>
+    <string name="stats_finished">completate</string>
+    <string name="stats_done">fatto</string>
+    <string name="stats_invoiced">%1$s fatturato · %2$s non ancora</string>
+    <string name="stats_on_time">%1$d in tempo</string>
+    <string name="stats_late">%1$d dopo la scadenza</string>
+    <string name="settings_show_stats">Riepilogo in alto</string>
 </resources>

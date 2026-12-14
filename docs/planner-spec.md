@@ -92,7 +92,7 @@ height, panel widths, the Google sign-in) is NOT in the synced document. Setting
 { v: 1,
   theme: "system"|"light"|"dark", lang: "system"|"nl"|"en"|"fr"|"de"|"es"|"it", weekStart: 0..6, hours: {from: 7, to: 20},
   dateFormat: "DD/MM/YYYY"|"MM/DD/YYYY"|"YYYY-MM-DD", timeFormat: "24h"|"12h",
-  showNotionLink: true, showArchiveAction: true,
+  showNotionLink: true, showArchiveAction: true, showStats: true,
   view: "day"|"3day"|"week"|"month", cal: { <calendarId>: {on: bool, color: "#hex"|null, notify?: false, compact?: bool, icon?: "cake"|"flag"|…, away?: false, location?: false} },
   compactOrder?: ["<calendarId>", "<calendarId>::away", "<calendarId>::location", …],
   calOrder?: ["<calendarId>", …],      // the user's order of the ordinary calendars (2026-12-12)
@@ -157,7 +157,9 @@ ignore them): numeric dates (the empty-description title; Tijd's rows write the 
 the same as Taken, Wim 2026-12-05) and every clock time (24h `14:05`,
 12h `02:05 PM`; the calendar's hour lines `14:00` / `2 PM`) use the formats, written-out dates
 follow the language; the two switches show or hide "Openen in Notion" and delete/discard on time
-entries (the panel, Recent and Lopende timers). Device-only, not synced: Android's "Dynamische
+entries (the panel, Recent and Lopende timers). `showStats` (Wim, 2026-12-14, default true; older
+apps ignore it): Weergave › **Overzicht bovenaan**, the summary on top of Routines, Taken and Tijd
+(section 6). Device-only, not synced: Android's "Dynamische
 kleuren" and Windows' "Mini-timer altijd bovenop".
 **Task sources, one model** (Wim, 2026-12-03). There is no "Automatisch" any more: a Notion source
 uses exactly the `planning` and `deadline` properties chosen in Settings (`manual: true`; either
@@ -735,12 +737,33 @@ running entries as stopped (Toggl stops them itself).
   `Categorie` in the app's language, added to the database the first time a category is set). The
   Routines tab has a filter button like Taken's (a dot while it leaves something out), kept on
   this device: **Groeperen** Per periode (the sections above) or Per categorie (one section per
-  category by name, then Geen categorie, then Gepauzeerd), **Gepauzeerde routines tonen**, and a
+  category by name, then Geen categorie, then Gepauzeerd), **Periode** for the summary on top
+  (Deze week or Deze maand, or two days under Aangepast; see "Overzicht bovenaan"),
+  **Gepauzeerde routines tonen**, and a
   checkbox per category with **Geen categorie** last; Wissen puts the filters back, the grouping
   stays. As Taken's filter does for the tasks, it also filters the Routines side list beside the
   calendar (with its own filter button); nothing left: "Geen routines met deze filters." with
   Filters wissen. The Routines widget has its own categories instead (as a Taken widget's own
   projects), and the watch's Filter has a Routinecategorieën group.
+  **Overzicht bovenaan** (Wim, 2026-12-14, phone and PC/web; Weergave › Overzicht bovenaan, on by
+  default, `showStats`): the first row of the Routines, Taken and Tijd lists (it scrolls along) is
+  a summary of the period of that tab's filter: Tijd's period; Taken's date filter (Vandaag,
+  Deze maand or Aangepast; anything else is this week); the Routines filter's Periode. It shows one
+  number with the period's name, compared with the same point of the period before ("↑ 3 meer dan
+  vorige week"; a week that just began is compared with last week up to the same weekday and
+  hour; Altijd compares with nothing), and a breakdown. **Tijd**: hours, "a gefactureerd · b nog
+  niet" only when a project has an invoiced status, one bar split per project with a legend.
+  **Taken**: tasks finished, "x op tijd · y na de deadline" (done on or before the deadline's
+  day), one bar per project. A ClickUp or Google task counts at its own done time; Notion keeps
+  none, so a done Notion task counts at its deadline, without one at its last edit (also for "op
+  tijd"). Done tasks are read for the period and the stretch before (Notion: done status with a
+  deadline from that day or no deadline and edited since; ClickUp: closed tasks updated since;
+  Google: completed since). **Routines**: the share of past moments done (skipped ones and the
+  ones still ahead today left out; paused routines don't count; a count routine counts per
+  finished period), with a ring per category (at most four, the biggest first; grey until
+  categories get colours). More than five parts fold the smallest into **Overig**. A part's tap
+  shows only that project or category (Taken's, Tijd's or the Routines filter); a second tap shows
+  all again. No numbers for the period and the one before: no summary.
   **Voorraad** (Wim, 2026-12-14, every platform): a routine can keep a supply (edit page, switch
   **Voorraad bijhouden**): how much is left and its unit ("pil(len)"), what one tick-off uses
   (**Per keer**, decimals allowed: 1,5), a **Verpakking** and **Waarschuwen**: never, at an amount

@@ -132,7 +132,7 @@
           { id: 'p3', name: 'Administratie met een heel lange projectnaam', color: '#7B1FA2', sources: [{ type: 'notion', db: DB3, title: 'Admin', planning: 'Planning', deadline: 'Deadline', manual: true }] },
         ],
         groupByProject: false,
-        routines: { acct: '0', db: RDB, log: LDB, dbTitle: 'Routines', logTitle: 'Routines-logboek', colors: { Gezondheid: '#0B8043', Huis: '#F4511E' } },
+        routines: { acct: '0', db: RDB, log: LDB, dbTitle: 'Routines', logTitle: 'Routines-logboek' },
       },
     };
     db.docs.planning = { updatedAt: Date.now(), data: { v: 1, cu: { 'cu:abc8': { ps: ymd(addDays(t, 1)) } } } };
