@@ -48,6 +48,7 @@ import {
     DateInput,
     TimeInput,
     Field,
+    FoldHeading,
     IconButton,
     PanelActions,
     PanelForm,
@@ -58,9 +59,11 @@ import {
     fmtDate,
     fmtTime,
     useBusy,
+    useFolded,
     useLocale,
     useT,
 } from "./ui.jsx";
+import { projectFoldKey } from "../lib/fold.js";
 import { Select } from "./Select.jsx";
 import { FIELD_ICON } from "./fieldIcons.jsx";
 import {
@@ -284,13 +287,19 @@ export function TaskCard({ task, plan = false }) {
     );
 }
 
-/** One deadline bucket: open and planned tasks in one list (a planned card shows a calendar icon). */
+/**
+ * One bucket: a deadline (open and planned tasks in one list; a planned card shows a calendar icon)
+ * or, per project, a project whose heading folds the block shut or open (this device, lib/fold.js).
+ */
 function Bucket({ b, plan = false }) {
     const t = useT();
+    const key = projectFoldKey(b.project ? b.project.id : null);
+    const folded = useFolded("tasks", key);
+    const shut = b.kind === "project" && folded;
     return (
-        <section className="bucket" aria-label={bucketTitle(b, t)}>
-            <h3 className={b.kind === "overdue" ? "late" : ""}>
-                {b.kind === "project" && (
+        <section className={`bucket${shut ? " collapsed" : ""}`} aria-label={bucketTitle(b, t)}>
+            {b.kind === "project" ? (
+                <FoldHeading list="tasks" foldKey={key} shut={shut}>
                     <span
                         className="sq"
                         style={{
@@ -298,12 +307,17 @@ function Bucket({ b, plan = false }) {
                         }}
                         aria-hidden="true"
                     />
-                )}
-                {bucketTitle(b, t)}
-            </h3>
-            {b.tasks.map((task) => (
-                <TaskCard key={task.key} task={task} plan={plan} />
-            ))}
+                    <span className="grow ellipsis">{bucketTitle(b, t)}</span>
+                </FoldHeading>
+            ) : (
+                <h3 className={b.kind === "overdue" ? "late" : ""}>
+                    {bucketTitle(b, t)}
+                </h3>
+            )}
+            {!shut &&
+                b.tasks.map((task) => (
+                    <TaskCard key={task.key} task={task} plan={plan} />
+                ))}
         </section>
     );
 }

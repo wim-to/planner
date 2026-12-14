@@ -123,6 +123,9 @@ fun TasksPanel(
     canPlan: (Task) -> Boolean = { true },
     /** The first row of the list, scrolling with it (the Taken tab's summary, [TaskOverview]). */
     top: (@Composable () -> Unit)? = null,
+    /** Per project: the groups folded shut on this device ([to.wim.planner.data.model.Fold.projectKey]) and how to fold one. */
+    folded: Set<String> = emptySet(),
+    onFold: ((String, Boolean) -> Unit)? = null,
 ) {
     val res = LocalResources.current
     val zone = model.zone
@@ -153,10 +156,16 @@ fun TasksPanel(
                 byProject != null -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottomSpace)) {
                     if (top != null) item(key = "top") { top() }
                     byProject.forEach { g ->
+                        // A tap on the heading folds the project shut or open (this device; Windows: Tasks.jsx Bucket).
+                        val foldKey = to.wim.planner.data.model.Fold.projectKey(g.projectId)
+                        val shut = onFold != null && foldKey in folded
                         stickyHeader(key = "p:${g.projectId}") {
-                            GroupHeader(g.project?.name ?: noProject, g.tasks.size, late = false, color = containerColor, dot = hexColor(g.project?.color))
+                            GroupHeader(
+                                g.project?.name ?: noProject, g.tasks.size, late = false, color = containerColor, dot = hexColor(g.project?.color),
+                                folded = shut, onFold = onFold?.let { f -> { s: Boolean -> f(foldKey, s) } },
+                            )
                         }
-                        itemsIndexed(g.tasks, key = { _, t -> "t:${t.id}" }) { i, t -> TaskRow(t, model, drag, onOpenTask, onPlay, draggable, tileColor, tileShape(i, g.tasks.size), onComplete.takeIf { canComplete(t) }, completeChoices, onPlan?.takeIf { canPlan(t) }) }
+                        if (!shut) itemsIndexed(g.tasks, key = { _, t -> "t:${t.id}" }) { i, t -> TaskRow(t, model, drag, onOpenTask, onPlay, draggable, tileColor, tileShape(i, g.tasks.size), onComplete.takeIf { canComplete(t) }, completeChoices, onPlan?.takeIf { canPlan(t) }) }
                     }
                 }
                 else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottomSpace)) {
@@ -216,9 +225,22 @@ private fun EmptyTasks(model: CalendarModel, onSetup: () -> Unit, onRetry: () ->
     }
 }
 
-/** Group title with the number of open tasks in it; "Late" reads in the error colour. */
+/**
+ * Group title with the number of open tasks in it; "Late" reads in the error colour. With [onFold]
+ * (a project) a tap folds the group shut or open, a chevron at its end.
+ */
 @Composable
-private fun GroupHeader(title: String, count: Int, late: Boolean, color: Color, dot: Color? = null) {
+private fun GroupHeader(title: String, count: Int, late: Boolean, color: Color, dot: Color? = null, folded: Boolean = false, onFold: ((Boolean) -> Unit)? = null) {
+    if (onFold != null) {
+        Surface(color = color, modifier = Modifier.fillMaxWidth()) {
+            to.wim.planner.ui.components.FoldTitle(
+                title, folded, onFold, Modifier.padding(bottom = 4.dp), top = 8.dp,
+                lead = dot?.let { d -> { ColorDot(d, size = 10) } },
+                end = { if (count > 0) CountBadge(count, late) },
+            )
+        }
+        return
+    }
     // Same colour as the list behind it: the sticky header covers rows, it is not a band of its own.
     Surface(color = color, modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(start = 32.dp, end = 32.dp, top = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -234,17 +256,23 @@ private fun GroupHeader(title: String, count: Int, late: Boolean, color: Color, 
             )
             if (count > 0) {
                 Spacer(Modifier.width(8.dp))
-                Text(
-                    count.toString(),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (late) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .background(if (late) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(8.dp))
-                        .padding(horizontal = 6.dp, vertical = 1.dp),
-                )
+                CountBadge(count, late)
             }
         }
     }
+}
+
+/** The number of open tasks of a group, on a small pill. */
+@Composable
+private fun CountBadge(count: Int, late: Boolean) {
+    Text(
+        count.toString(),
+        style = MaterialTheme.typography.labelMedium,
+        color = if (late) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier
+            .background(if (late) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(8.dp))
+            .padding(horizontal = 6.dp, vertical = 1.dp),
+    )
 }
 
 /** Still placeholder rows shaped like task rows while the first load runs. */

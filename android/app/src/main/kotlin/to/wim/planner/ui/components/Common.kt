@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -221,6 +223,48 @@ fun tileListItemColors(): androidx.compose.material3.ListItemColors {
 @Composable
 fun Tile(modifier: Modifier = Modifier, padding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 12.dp), content: @Composable ColumnScope.() -> Unit) {
     Column(modifier.fillMaxWidth().tile(LocalTileColor.current).padding(padding), content = content)
+}
+
+/**
+ * The heading of a group that folds (Taken's projects, Routines' categories), as [SectionTitle] with
+ * a chevron at its end: a tap folds the group shut ([folded]) or open, kept on this device
+ * ([to.wim.planner.data.model.Fold]). [lead] goes before the text (a project's colour dot).
+ */
+@Composable
+fun FoldTitle(
+    text: String,
+    folded: Boolean,
+    onFold: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    top: androidx.compose.ui.unit.Dp = 16.dp,
+    lead: (@Composable () -> Unit)? = null,
+    end: (@Composable () -> Unit)? = null,
+) {
+    Row(
+        modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = top)
+            .heightIn(min = 48.dp)
+            .clip(MaterialTheme.shapes.medium)
+            .clickable(onClickLabel = stringResource(if (folded) R.string.action_expand else R.string.action_collapse)) { onFold(!folded) }
+            .padding(start = 16.dp, end = 8.dp)
+            .semantics(mergeDescendants = true) { heading() },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (lead != null) {
+            lead()
+            Spacer(Modifier.width(8.dp))
+        }
+        Text(text, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        if (end != null) {
+            Spacer(Modifier.width(8.dp))
+            end()
+        }
+        Spacer(Modifier.width(8.dp))
+        Icon(
+            if (folded) Icons.Rounded.ExpandMore else Icons.Rounded.ExpandLess,
+            null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
 }
 
 /** Section heading in settings and dialogs (Title Small, primary), lined up with the text of the tiles under it, with an optional place icon on its right. [padding]: a screen with its own margins (onboarding) passes less. */

@@ -17,7 +17,8 @@ import { startDrag, useDropTarget } from '../dnd.js';
 import { isKeyboardClick } from '../lib/uiHelpers.js';
 import { filterRoutines, normalizeRoutinesFilter, planSections, plannedNow, routinesFilterOn } from '../lib/routines.js';
 import { RoutineIcon, useRepeatText, useRoutineOrder } from './Routines.jsx';
-import { IconButton, fmtTime, useBusy, useT } from './ui.jsx';
+import { FoldHeading, IconButton, fmtTime, useBusy, useFolded, useT } from './ui.jsx';
+import { categoryFoldKey } from '../lib/fold.js';
 import { routinePlace } from '../lib/routineEvents.js';
 
 /** The neutral colour of a routine in the calendar: it belongs to no project or calendar. */
@@ -216,17 +217,33 @@ export function RoutinePlanList() {
       {sections.map((sec) => {
         const title = sec.kind === 'category' ? sec.category || t('routines.noCategory') : t(SECTION_TITLE[sec.kind]);
         return (
-          <section key={sec.kind === 'category' ? `c:${sec.category}` : sec.kind} className="bucket" aria-label={title}>
-            <h3>{title}</h3>
-            <ul>
-              {sec.routines.map((r) => (
-                <RoutinePlanRow key={r.id} routine={r} sub={r.category && group !== 'category' ? `${repeatText(r)} · ${r.category}` : repeatText(r)} />
-              ))}
-            </ul>
-          </section>
+          <PlanSection key={sec.kind === 'category' ? `c:${sec.category}` : sec.kind} sec={sec} title={title}>
+            {sec.routines.map((r) => (
+              <RoutinePlanRow key={r.id} routine={r} sub={r.category && group !== 'category' ? `${repeatText(r)} · ${r.category}` : repeatText(r)} />
+            ))}
+          </PlanSection>
         );
       })}
     </div>
+  );
+}
+
+/** A group beside the calendar; a category's heading folds it shut or open, shared with the Routines tab (this device). */
+function PlanSection({ sec, title, children }) {
+  const key = categoryFoldKey(sec.category || '');
+  const folded = useFolded('routines', key);
+  const shut = sec.kind === 'category' && folded;
+  return (
+    <section className={`bucket${shut ? ' collapsed' : ''}`} aria-label={title}>
+      {sec.kind === 'category' ? (
+        <FoldHeading list="routines" foldKey={key} shut={shut}>
+          <span className="grow ellipsis">{title}</span>
+        </FoldHeading>
+      ) : (
+        <h3>{title}</h3>
+      )}
+      {!shut && <ul>{children}</ul>}
+    </section>
   );
 }
 

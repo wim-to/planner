@@ -3,6 +3,8 @@ import { createPortal } from "react-dom";
 import {
     ArrowLeft20Regular,
     CalendarLtr16Regular,
+    ChevronDown16Regular,
+    ChevronUp16Regular,
     Checkmark16Filled,
     Cloud16Regular,
     Dismiss20Regular,
@@ -25,6 +27,7 @@ import { pushLayer } from "../lib/layers.js";
 import { radioStep, readableOn, tabWrap } from "../lib/uiHelpers.js";
 import { isDay } from "../lib/planFields.js";
 import { splitLinks } from "../lib/links.js";
+import { FOLD_LISTS } from "../lib/fold.js";
 
 export function useT() {
     const lang = useStore((s) => s.settings.lang);
@@ -66,6 +69,33 @@ export function IconButton({ label, children, ...rest }) {
  * asterisk after the field's name, read out as "verplicht". required.rule.test.js keeps forms from
  * marking it any other way.
  */
+/**
+ * The heading of a group that folds (a project of Taken or Tijd, a category of Routines): a tap
+ * folds it shut or open, kept on this device per list (lib/fold.js). [list] is tasks, routines or
+ * time; [children] is what the heading shows (colour square, name, total), the chevron comes last.
+ */
+export function useFolded(list, key) {
+    return useStore((s) => (s.device[FOLD_LISTS[list]] || []).includes(key));
+}
+
+export function FoldHeading({ list, foldKey, shut, className = "", children }) {
+    const t = useT();
+    return (
+        <h3 className={className}>
+            <button
+                type="button"
+                className="fold"
+                aria-expanded={!shut}
+                title={t(shut ? "common.expand" : "common.collapse")}
+                onClick={() => useStore.getState().setFolded(list, foldKey, !shut)}
+            >
+                {children}
+                {shut ? <ChevronDown16Regular aria-hidden="true" /> : <ChevronUp16Regular aria-hidden="true" />}
+            </button>
+        </h3>
+    );
+}
+
 export function RequiredMark() {
     const t = useT();
     return (
