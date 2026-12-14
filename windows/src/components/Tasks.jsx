@@ -296,6 +296,12 @@ function Bucket({ b, plan = false }) {
     const key = projectFoldKey(b.project ? b.project.id : null);
     const folded = useFolded("tasks", key);
     const shut = b.kind === "project" && folded;
+    // The number of tasks in it, as the phone's group headers show (audit 2026-12-14).
+    const count = b.tasks.length > 0 && (
+        <span className="count" aria-hidden="true">
+            {b.tasks.length}
+        </span>
+    );
     return (
         <section className={`bucket${shut ? " collapsed" : ""}`} aria-label={bucketTitle(b, t)}>
             {b.kind === "project" ? (
@@ -308,10 +314,12 @@ function Bucket({ b, plan = false }) {
                         aria-hidden="true"
                     />
                     <span className="grow ellipsis">{bucketTitle(b, t)}</span>
+                    {count}
                 </FoldHeading>
             ) : (
                 <h3 className={b.kind === "overdue" ? "late" : ""}>
                     {bucketTitle(b, t)}
+                    {count}
                 </h3>
             )}
             {!shut &&

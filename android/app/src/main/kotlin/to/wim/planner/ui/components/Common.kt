@@ -1331,6 +1331,29 @@ fun <T> ConnectedChoice(
     }
 }
 
+/**
+ * A setting with two or three options (docs/ui-rules.md, "Two or three options"): its name, led by
+ * [icon] when the rows around it have one, over the connected buttons. The one look for Bezet /
+ * Beschikbaar, Per dag / week / maand and the like in settings and forms; never a drop-down.
+ */
+@Composable
+fun <T> ConnectedRow(
+    title: String,
+    options: List<T>,
+    selected: T,
+    optionLabel: @Composable (T) -> String,
+    onChoose: (T) -> Unit,
+    icon: ImageVector? = null,
+) {
+    Tile {
+        Row(Modifier.padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (icon != null) Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(title, style = MaterialTheme.typography.titleMedium)
+        }
+        ConnectedChoice(options, selected, optionLabel, onChoose)
+    }
+}
+
 /** A row that is one checkbox, with a colour dot: tapping anywhere on it toggles. [padding] lines the box up with the fields around it. */
 @Composable
 fun CheckRow(

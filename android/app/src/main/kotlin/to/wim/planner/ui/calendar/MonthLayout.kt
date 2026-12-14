@@ -58,6 +58,20 @@ object MonthLayout {
      * in. A bar from an earlier page would then have its title off screen; cut it at each page
      * edge ([page] days) so every page's piece shows the title (Wim, 2026-12-05).
      */
+    /**
+     * The all-day row of the day views: each page of [page] days laid out on its own, so an item on
+     * the page before or after never pushes the shown page's items down a line (Wim, 2026-12-14:
+     * an empty line above a lone all-day event wasted room). A bar over a page edge is cut there.
+     */
+    fun <T> pages(days: List<List<T>>, page: Int, key: (T) -> String): List<Bar<T>> =
+        days.chunked(page).flatMapIndexed { p, chunk ->
+            week(chunk, Int.MAX_VALUE, key).bars.map { it.copy(first = it.first + p * page, last = it.last + p * page) }
+        }
+
+    /** How many lines page [p] of [bars] uses (0 when it has none). */
+    fun <T> linesOn(bars: List<Bar<T>>, page: Int, p: Int): Int =
+        bars.filter { it.first / page == p }.maxOfOrNull { it.line + 1 } ?: 0
+
     fun <T> splitPages(bars: List<Bar<T>>, page: Int): List<Bar<T>> = bars.flatMap { b ->
         (b.first / page..b.last / page).map { p ->
             b.copy(first = maxOf(b.first, p * page), last = minOf(b.last, p * page + page - 1))

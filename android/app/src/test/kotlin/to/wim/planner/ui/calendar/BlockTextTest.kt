@@ -28,4 +28,11 @@ class BlockTextTest {
         assertEquals(1, BlockText.lines(4f, 16f, 1f))
         assertEquals(1, BlockText.lines(40f, 0f, 1f))
     }
+
+    @Test
+    fun weekHasAThinnerTimeLane() {
+        assertEquals(5f, BlockText.lane(7))
+        assertEquals(7f, BlockText.lane(3))
+        assertEquals(7f, BlockText.lane(1))
+    }
 }
