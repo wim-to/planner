@@ -51,6 +51,12 @@ sealed interface DropHit {
 
     data class AllDay(val day: LocalDate) : DropHit
 
+    /**
+     * A day of the Planning list, which has no hours (Wim, 2026-12-14): a task, routine or event
+     * planned at a time keeps that time on [day]; one without a time gets the whole day.
+     */
+    data class Day(val day: LocalDate) : DropHit
+
     /** Back to Taken (unplan). */
     data object Taken : DropHit
 
