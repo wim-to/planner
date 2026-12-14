@@ -3473,7 +3473,25 @@ body:has(.panel:not(.in-sidebar)) .sidebar {
     font-weight: 600;
     color: var(--accent-text, var(--text-2));
 }
-/* A project on Tijdsloten, Takenbronnen or Tijdregistratie: its colour and name over its own settings. */
+/* A row that opens a page: a project's part, from the project or from Tijdsloten, Takenbronnen, Tijdregistratie. */
+.list-row.list-link {
+    width: 100%;
+    gap: 10px;
+    text-align: left;
+    color: inherit;
+    background: none;
+    border: 0;
+    border-radius: 0;
+    padding-right: 10px;
+}
+.list-row.list-link:hover {
+    background: var(--surface-2);
+}
+.list-row.list-link > svg {
+    flex: none;
+    color: var(--text-2);
+}
+/* The project whose part is open: its colour and name over that part's settings. */
 .project-block {
     display: flex;
     flex-direction: column;

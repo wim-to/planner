@@ -40,6 +40,7 @@ import { useStore } from '../store/useStore.js';
 import { RoutinesSettings } from './Routines.jsx';
 import { ROUNDING, VIEWS, acctOf, exportSettings, googleAcctOf, importSettings, sourceFields } from '../lib/settings.js';
 import { DATE_FORMATS } from '../lib/format.js';
+import { popPage, pushPage } from '../lib/settingsNav.js';
 import { plannerCalendars } from '../lib/planning.js';
 import { LANGUAGE_CHOICES, LANGUAGE_NAMES } from '../lib/language.js';
 import { BIRTHDAY_DAYS, BIRTHDAY_MAX, calNotifyOn, LEADS, LONG_RUNNING, nextBirthdayAlert, normalizeNotify, withNotify } from '../lib/notify.js';
@@ -78,16 +79,45 @@ export function Settings({ onClose, start = null }) {
   const calendars = useStore((s) => s.calendars);
   const s = useStore((x) => x.settings);
   const [page, setPage] = useState(start);
-  // A page inside the page (a Google account's own page on Accounts): {acct, title, from}.
-  const [sub, setSub] = useState(null);
+  // The pages opened inside a page (a calendar, a Google account, a project and its parts), deepest
+  // last, each with where the page under it was scrolled to (lib/settingsNav.js).
+  const [subs, setSubs] = useState([]);
+  const sub = subs.length ? subs[subs.length - 1] : null;
   const last = useRef(null);
-  const lastSub = useRef(null);
-  // Where the page was scrolled to when a page inside it opened: back there on the way back.
-  const lastScroll = useRef(0);
+  // Where the list of pages was scrolled to when a page opened.
+  const listScroll = useRef(0);
+  // After going back: the spot to return to, applied once the page under it is drawn.
+  const restore = useRef(null);
   const body = () => document.querySelector('.panel.settings-panel .panel-body');
+  const openPage = (id) => {
+    last.current = id;
+    listScroll.current = body()?.scrollTop || 0;
+    setSubs([]);
+    setPage(id);
+  };
+  const openSub = (next, from) => {
+    setSubs((list) => pushPage(list, next, from, body()?.scrollTop || 0));
+    restore.current = { scroll: 0, from: null };
+  };
+  const back = () => {
+    if (subs.length) {
+      const { stack, spot } = popPage(subs);
+      restore.current = spot;
+      setSubs(stack);
+    } else {
+      restore.current = { scroll: listScroll.current, from: `set-${last.current}` };
+      setPage(null);
+    }
+  };
+  // After the SidePanel's own reset (it runs first): the spot, then the focus on the row without scrolling.
   useEffect(() => {
-    if (!page && last.current) document.getElementById(`set-${last.current}`)?.focus();
-  }, [page]);
+    const spot = restore.current;
+    if (!spot) return;
+    restore.current = null;
+    const b = body();
+    if (b) b.scrollTop = spot.scroll;
+    if (spot.from) document.getElementById(spot.from)?.focus({ preventScroll: true });
+  }, [page, subs]);
   const google = !!accounts.google?.connected;
   const connected = connectedServices(accounts);
   const cals = calendarsShown(calendars, s.cal);
@@ -114,34 +144,30 @@ export function Settings({ onClose, start = null }) {
   ].filter(Boolean);
   const current = pages.find((x) => x.id === page);
   const inner = current && sub;
-  useEffect(() => {
-    if (!sub && current && lastSub.current) {
-      const b = body();
-      if (b) b.scrollTop = lastScroll.current;
-      document.getElementById(lastSub.current)?.focus({ preventScroll: true });
-      lastSub.current = null;
-    }
-  }, [sub, current]);
   return (
     <SidePanel
       className="settings-panel"
       title={inner ? sub.title : current ? current.title : t('settings.title')}
       onClose={onClose}
-      onBack={inner ? () => setSub(null) : current ? () => setPage(null) : null}
-      backLabel={inner ? current.title : t('settings.title')}
+      onBack={current ? back : null}
+      backLabel={inner ? (subs.length > 1 ? subs[subs.length - 2].title : current.title) : t('settings.title')}
     >
       {inner ? (
-        <InPage.Provider value={true}>
-          {sub.kind === 'calendar' ? <CalendarPage calId={sub.calId} /> : sub.kind === 'project' ? <ProjectPage id={sub.id} onDeleted={() => setSub(null)} /> : <GoogleAccountPage acct={sub.acct} />}
-        </InPage.Provider>
+        <OpenSub.Provider value={openSub}>
+          <InPage.Provider value={true}>
+            {sub.kind === 'calendar' ? (
+              <CalendarPage calId={sub.calId} />
+            ) : sub.kind === 'project' ? (
+              <ProjectPage id={sub.id} onDeleted={back} />
+            ) : sub.kind === 'part' ? (
+              <PartPage id={sub.id} part={sub.part} />
+            ) : (
+              <GoogleAccountPage acct={sub.acct} />
+            )}
+          </InPage.Provider>
+        </OpenSub.Provider>
       ) : current ? (
-        <OpenSub.Provider
-          value={(next, from) => {
-            lastSub.current = from;
-            lastScroll.current = body()?.scrollTop || 0;
-            setSub(next);
-          }}
-        >
+        <OpenSub.Provider value={openSub}>
           <InPage.Provider value={true}>{current.body}</InPage.Provider>
         </OpenSub.Provider>
       ) : (
@@ -153,11 +179,7 @@ export function Settings({ onClose, start = null }) {
                 id={`set-${x.id}`}
                 type="button"
                 className="setting-card"
-                onClick={() => {
-                  last.current = x.id;
-                  setSub(null);
-                  setPage(x.id);
-                }}
+                onClick={() => openPage(x.id)}
               >
                 <span className="setting-card-icon" aria-hidden="true">
                   {x.icon}
@@ -191,63 +213,106 @@ function timeSummary(t, projects) {
   return set.map((x) => t(`service.${x}`)).join(', ');
 }
 
-/**
- * The heading of one project on Tijdsloten, Takenbronnen and Tijdregistratie: its colour and name.
- * Its settings follow right below it, on the same page (Wim, 2026-12-14: no jump to the project).
- */
-function ProjectHead({ project: p }) {
+const PART_ICONS = { slots: <CalendarClock20Regular aria-hidden="true" />, sources: <TaskListLtr20Regular aria-hidden="true" />, time: <Timer20Regular aria-hidden="true" /> };
+
+/** A project's three parts, each its own page: from the project's page and from Kalender, Taken and Tijd (Wim, 2026-12-14). */
+const PARTS = ['slots', 'sources', 'time'];
+const PART_TITLES = { slots: 'settings.slots', sources: 'settings.sources', time: 'settings.timeTracking' };
+
+/** What a project has set in one part: the line under its row. */
+function partSummary(t, p, part, calendars) {
+  if (part === 'slots') {
+    const cal = calendars.find((c) => c.id === p.slotCal);
+    return p.slotCal ? `${cal ? cal.name : p.slotCal} · ${t(p.slotFree ? 'event.free' : 'event.busy')}` : t('settings.slotCalNone');
+  }
+  if (part === 'time') return p.time ? [t('service.notion'), p.time.dbTitle].filter(Boolean).join(' · ') : p.toggl ? t('service.toggl') : t('settings.slotCalNone');
+  return p.sources.map((x) => x.title).join(', ') || t('settings.slotCalNone');
+}
+
+/** One row that opens a project's part ([part]); `lead` is the project's colour or the part's icon. */
+function PartRow({ id, title, sub, lead, onOpen }) {
   return (
-    <h3 className="project-head">
-      <span className="sq" style={{ '--c': p.color }} aria-hidden="true" />
-      <span className="ellipsis">{p.name}</span>
-    </h3>
+    <button type="button" id={id} className="list-row list-link" onClick={(e) => onOpen(e.currentTarget.id)}>
+      {lead}
+      <span className="grow project-name">
+        <span className="ellipsis">{title}</span>
+        <span className="muted small ellipsis">{sub}</span>
+      </span>
+      <ChevronRight16Regular aria-hidden="true" />
+    </button>
   );
 }
 
-/** Every project with its own settings for one part (slots, sources or time) on the same page. */
-function PerProject({ render }) {
+/** Tijdsloten, Takenbronnen or Tijdregistratie: every project, each row opening that part of it. */
+function ProjectList({ part }) {
   const t = useT();
   const projects = useStore((s) => s.settings.projects);
+  const calendars = useStore((s) => s.calendars);
+  const openSub = useContext(OpenSub);
   if (!projects.length) return <p className="muted small">{t('settings.noProjects')}</p>;
-  return projects.map((p) => (
-    <div key={p.id} className="project-block">
-      <ProjectHead project={p} />
-      {render(p)}
+  return (
+    <div className="list">
+      {projects.map((p) => (
+        <PartRow
+          key={p.id}
+          id={`pl-${part}-${p.id}`}
+          title={p.name}
+          sub={partSummary(t, p, part, calendars)}
+          lead={<span className="sq" style={{ '--c': p.color }} aria-hidden="true" />}
+          onOpen={(from) => openSub({ kind: 'part', id: p.id, part, title: t(PART_TITLES[part]) }, from)}
+        />
+      ))}
     </div>
-  ));
+  );
 }
 
-/** Tijdsloten: each project's slot calendar and busy/free, right here. */
 function ProjectSlots() {
   const t = useT();
   return (
     <Section id="s-slots" title={t('settings.slots')}>
-      <PerProject render={(p) => <SlotFields project={p} />} />
+      <ProjectList part="slots" />
     </Section>
   );
 }
 
-/** Takenbronnen: each project's task sources, added, changed and removed right here. */
 function ProjectsSources() {
   const t = useT();
   return (
     <Section id="s-sources" title={t('settings.sources')}>
-      <PerProject render={(p) => <ProjectSources project={p} />} />
+      <ProjectList part="sources" />
     </Section>
   );
 }
 
-/** Tijdregistratie: what the Time screen shows, then each project's time tracking right here. */
+/** Tijdregistratie: what the Time screen shows, then the projects, each opening its own Tijdregistratie. */
 function TimeSettings() {
   const t = useT();
   const s = useStore((x) => x.settings);
-  const { updateSettings, loadTime } = useStore.getState();
+  const { updateSettings } = useStore.getState();
   const set = (patch) => updateSettings((x) => ({ ...x, ...patch }));
   return (
     <Section id="s-time" title={t('settings.timeTracking')}>
       <Toggle label={t('settings.showNotionLink')} checked={s.showNotionLink} onChange={(v) => set({ showNotionLink: v })} />
       <Toggle label={t('settings.showArchiveAction')} checked={s.showArchiveAction} onChange={(v) => set({ showArchiveAction: v })} />
-      <PerProject render={(p) => <TimeTracking project={p} onChanged={loadTime} />} />
+      <h3>{t('settings.projects')}</h3>
+      <ProjectList part="time" />
+    </Section>
+  );
+}
+
+/** One part of one project, its own page: the project's colour and name, then that part's settings. */
+function PartPage({ id, part }) {
+  const t = useT();
+  const p = useStore((s) => s.settings.projects.find((x) => x.id === id));
+  const loadTime = useStore((s) => s.loadTime);
+  if (!p) return null;
+  return (
+    <Section id={`s-part-${part}`} title={t(PART_TITLES[part])}>
+      <h3 className="project-head">
+        <span className="sq" style={{ '--c': p.color }} aria-hidden="true" />
+        <span className="ellipsis">{p.name}</span>
+      </h3>
+      {part === 'slots' ? <SlotFields project={p} /> : part === 'sources' ? <ProjectSources project={p} /> : <TimeTracking project={p} onChanged={loadTime} />}
     </Section>
   );
 }
@@ -927,7 +992,9 @@ function Projects() {
 
 export function ProjectEditor({ project: p, onDeleted, compact = false }) {
   const t = useT();
-  const { ask, updateSettings, loadTasks, loadTime } = useStore.getState();
+  const calendars = useStore((s) => s.calendars);
+  const openSub = useContext(OpenSub);
+  const { ask, updateSettings, loadTasks } = useStore.getState();
   const remove = async () => {
     const ok = await ask({ title: t('settings.deleteProjectTitle', { name: p.name }), body: t('settings.deleteProjectBody'), options: [{ value: true, label: t('common.delete'), danger: true }], cancel: true });
     if (!ok) return;
@@ -947,16 +1014,27 @@ export function ProjectEditor({ project: p, onDeleted, compact = false }) {
         </div>
       </div>
 
-      <h3>{t('settings.slots')}</h3>
-      <SlotFields project={p} />
-
-      <h3>{t('settings.sources')}</h3>
-      <ProjectSources project={p} />
-
-      {!compact && (
+      {compact ? (
         <>
-          <h3>{t('settings.timeTracking')}</h3>
-          <TimeTracking project={p} onChanged={loadTime} />
+          <h3>{t('settings.slots')}</h3>
+          <SlotFields project={p} />
+          <h3>{t('settings.sources')}</h3>
+          <ProjectSources project={p} />
+        </>
+      ) : (
+        <>
+          <div className="list">
+            {PARTS.map((part) => (
+              <PartRow
+                key={part}
+                id={`pp-${part}`}
+                title={t(PART_TITLES[part])}
+                sub={partSummary(t, p, part, calendars)}
+                lead={PART_ICONS[part]}
+                onOpen={(from) => openSub({ kind: 'part', id: p.id, part, title: t(PART_TITLES[part]) }, from)}
+              />
+            ))}
+          </div>
           <h3>{t('notes.title')}</h3>
           <MeetingNotes project={p} />
           <div>
