@@ -748,7 +748,7 @@ function Main() {
 
 /**
  * The heading of the sidebar or dock: "Taken" with its add and filter buttons. With routines set up
- * it holds two tabs, Taken and Routines (planned by dragging them onto the calendar).
+ * it switches between Taken and Routines with a segmented button (docs/design.md, "Side panel").
  */
 function TasksHead({ children }) {
     const t = useT();
@@ -758,31 +758,16 @@ function TasksHead({ children }) {
     return (
         <div className="tabs side-head">
             {routines ? (
-                <div className="grow side-tabs" role="tablist" aria-label={t("routines.sideTabs")}>
-                    {[
-                        ["tasks", t("main.tasks")],
-                        ["routines", t("main.routines")],
-                    ].map(([id, label]) => (
-                        <button
-                            key={id}
-                            id={`side-${id}`}
-                            type="button"
-                            role="tab"
-                            aria-selected={tab === id}
-                            aria-controls="side-pane"
-                            tabIndex={tab === id ? 0 : -1}
-                            onClick={() => setDevice({ sideTab: id })}
-                            onKeyDown={(e) => {
-                                if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-                                e.preventDefault();
-                                const other = id === "tasks" ? "routines" : "tasks";
-                                setDevice({ sideTab: other });
-                                document.getElementById(`side-${other}`)?.focus();
-                            }}
-                        >
-                            {label}
-                        </button>
-                    ))}
+                <div className="grow side-tabs">
+                    <Segmented
+                        label={t("routines.sideTabs")}
+                        value={tab}
+                        onChange={(v) => setDevice({ sideTab: v })}
+                        options={[
+                            ["tasks", t("main.tasks")],
+                            ["routines", t("main.routines")],
+                        ]}
+                    />
                 </div>
             ) : (
                 <h2 className="grow">{t("main.tasks")}</h2>
@@ -795,15 +780,11 @@ function TasksHead({ children }) {
 
 /** The body under TasksHead: the tasks, or the routines to plan. */
 function SidePane() {
+    const t = useT();
     const tabs = useStore((s) => s.routinesReady());
     const routines = useStore((s) => tabs && s.device.sideTab === "routines");
     return (
-        <div
-            className="pane"
-            id="side-pane"
-            role={tabs ? "tabpanel" : undefined}
-            aria-labelledby={tabs ? (routines ? "side-routines" : "side-tasks") : undefined}
-        >
+        <div className="pane" aria-label={tabs && routines ? t("main.routines") : undefined}>
             {routines ? <RoutinePlanList /> : <TaskList />}
         </div>
     );

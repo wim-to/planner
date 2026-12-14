@@ -15,7 +15,7 @@ data class Reminder(
     /** When the event, planning or deadline itself starts. */
     val whenMs: Long,
     val allDay: Boolean,
-    /** "event:<cal|id>", "task:<id>", "time:<entry id>" or "tab:routines" (a routine: [id] names its moment). */
+    /** "event:<cal|id>", "task:<id>", "time:<entry id>" or "routine:<id>" (a routine opens its details, as a task; [id] names its moment). */
     val target: String,
     /** A long-running timer's hours; for a count routine's reminder the number still to go. */
     val hours: Int = 0,
@@ -139,7 +139,7 @@ object Reminders {
      */
     fun routines(list: List<Routines.Due>, zone: ZoneId): List<Reminder> = list.map { d ->
         val whenMs = Dates.at(java.time.LocalDate.parse(d.day), Routines.minutes(d.time), zone)
-        Reminder(d.id, d.at, ReminderKind.ROUTINE, d.routine.name, whenMs, false, "tab:routines", if (d.count) d.left else 0)
+        Reminder(d.id, d.at, ReminderKind.ROUTINE, d.routine.name, whenMs, false, Routines.openTarget(d.routine), if (d.count) d.left else 0)
     }
 
     /** A count routine's "behind" reminder (its id ends in ":c"). */

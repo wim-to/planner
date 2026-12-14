@@ -919,13 +919,13 @@
     <string name="routine_more">Aumentar %1$s</string>
     <string name="routine_planned_toast">%1$s planificada</string>
     <string name="routine_unplanned_toast">%1$s quitada del calendario</string>
-    <string name="routine_plan">Planificar…</string>
+    <string name="plan_for">Planificar %1$s</string>
+    <string name="routine_side_all_paused">Todas tus rutinas están en pausa.</string>
+    <string name="routine_unplan_at">Quitar %1$s del calendario</string>
+    <string name="routine_planned_list">Planificado</string>
     <string name="routine_unplan">Quitar del calendario</string>
-    <string name="routine_open">Abrir rutina</string>
-    <string name="routine_plan_title">Planificar %1$s</string>
     <string name="routine_plan_day">Día</string>
     <string name="routine_plan_all_day">Todo el día</string>
-    <string name="routine_side_none">Aún no hay rutinas.</string>
     <string name="routine_side_tabs">Tareas o rutinas</string>
     <string name="notify_routine_text">Rutina a las %1$s</string>
     <string name="notify_routine_count">Faltan %1$d</string>

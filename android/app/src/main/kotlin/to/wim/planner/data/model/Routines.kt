@@ -531,6 +531,34 @@ object Routines {
         return out.sortedWith(compareBy<CalMoment> { it.time.orEmpty() }.thenBy { it.routine.name })
     }
 
+    /**
+     * The moments of [r] planned from [today] on (log pages Ingepland), soonest first, at most [max]:
+     * the list in a routine's planning card, each with Uit de kalender. Windows: plannedAhead.
+     */
+    fun plannedAhead(r: Routine, logs: List<RoutineLog>, today: LocalDate, max: Int = 5): List<CalMoment> {
+        val from = today.toString()
+        return logs.filter { sameId(it.routine, r.id) && it.state == "planned" && it.day >= from }
+            .sortedWith(compareBy<RoutineLog> { it.day }.thenBy { it.time.orEmpty() })
+            .take(max)
+            .map { CalMoment("rt:${it.id}", it.day, r, it.time, "planned", it) }
+    }
+
+    /**
+     * What a widget row opens: routine [r] ("routine:<id>"), with [m] at that moment in the
+     * calendar ("routine:<id>/<day>/<time>", no time: the whole day), as a task row opens its task.
+     */
+    fun openTarget(r: Routine, m: CalMoment? = null): String =
+        "routine:" + r.id.orEmpty() + (m?.let { "/" + it.day + "/" + it.time.orEmpty() } ?: "")
+
+    /** The routine id and moment of an [openTarget] (what follows "routine:"): the moment as it is in the calendar now, if it still is. */
+    fun fromTarget(rest: String, routines: List<Routine>, logs: List<RoutineLog>, now: LocalDateTime): Pair<Routine, CalMoment?>? {
+        val parts = rest.split('/')
+        val r = routines.firstOrNull { it.id == parts[0] } ?: return null
+        val day = parts.getOrNull(1)?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: return r to null
+        val time = parts.getOrNull(2)?.ifEmpty { null }
+        return r to calendarMoments(listOf(r), logs, day, now).firstOrNull { it.time == time }
+    }
+
     /** "Blijven herinneren": again every [KEEP_EVERY_MIN] minutes, up to [KEEP_FOR_MIN] after the moment. */
     const val KEEP_EVERY_MIN = 10
     const val KEEP_FOR_MIN = 60

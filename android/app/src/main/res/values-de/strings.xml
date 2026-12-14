@@ -898,13 +898,13 @@
     <string name="routine_more">%1$s erhöhen</string>
     <string name="routine_planned_toast">%1$s eingeplant</string>
     <string name="routine_unplanned_toast">%1$s aus dem Kalender genommen</string>
-    <string name="routine_plan">Einplanen…</string>
+    <string name="plan_for">%1$s einplanen</string>
+    <string name="routine_side_all_paused">Alle deine Routinen sind pausiert.</string>
+    <string name="routine_unplan_at">%1$s aus dem Kalender nehmen</string>
+    <string name="routine_planned_list">Eingeplant</string>
     <string name="routine_unplan">Aus dem Kalender</string>
-    <string name="routine_open">Routine öffnen</string>
-    <string name="routine_plan_title">%1$s einplanen</string>
     <string name="routine_plan_day">Tag</string>
     <string name="routine_plan_all_day">Ganztägig</string>
-    <string name="routine_side_none">Noch keine Routinen.</string>
     <string name="routine_side_tabs">Aufgaben oder Routinen</string>
     <string name="notify_routine_text">Routine um %1$s</string>
     <string name="notify_routine_count">Noch %1$d</string>

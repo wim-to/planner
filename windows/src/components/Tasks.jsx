@@ -3,6 +3,7 @@
 // project filter and the task form of "+". The list is also the drop target to unplan a task.
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+    CalendarAdd20Regular,
     CalendarCheckmark16Regular,
     Circle20Regular,
     Dismiss12Regular,
@@ -186,7 +187,11 @@ const bucketTitle = (b, t) =>
             : t("slot.noProject")
         : t(`bucket.${b.kind}`);
 
-export function TaskCard({ task }) {
+/**
+ * A task as a card. `plan` (next to the calendar) adds the calendar button: it opens the task at its
+ * Planning card, as a routine's card does (docs/planner-spec.md, "Side panel").
+ */
+export function TaskCard({ task, plan = false }) {
     const t = useT();
     const locale = useLocale();
     const colors = useColors();
@@ -195,6 +200,7 @@ export function TaskCard({ task }) {
     // The tick circle: ticks the task off after "Taak voltooien?" (Wim, 2026-12-06), only where its
     // service can hold "done" (lib/taskCompletion.js).
     const canTick = useStore((s) => s.canComplete(task));
+    const canPlan = useStore((s) => plan && s.planAccess(task) !== "none");
     const tickOff = useStore((s) => s.tickOff);
     const project = colors.project(task.projectId);
     const deadline = task.deadline ? parseAny(task.deadline) : null;
@@ -246,16 +252,34 @@ export function TaskCard({ task }) {
                     </div>
                 )}
             </button>
-            {project && project.time && (
+            {(canPlan || (project && project.time)) && (
                 <div className="acts">
-                    <IconButton
-                        label={t("timer.startFor", { title: task.title })}
-                        onClick={() =>
-                            startTimer({ projectId: project.id, task })
-                        }
-                    >
-                        <Play16Filled />
-                    </IconButton>
+                    {canPlan && (
+                        <IconButton
+                            label={t("plan.for", {
+                                title: task.title || t("task.untitled"),
+                            })}
+                            onClick={() =>
+                                openPanel({
+                                    type: "task",
+                                    key: task.key,
+                                    plan: true,
+                                })
+                            }
+                        >
+                            <CalendarAdd20Regular />
+                        </IconButton>
+                    )}
+                    {project && project.time && (
+                        <IconButton
+                            label={t("timer.startFor", { title: task.title })}
+                            onClick={() =>
+                                startTimer({ projectId: project.id, task })
+                            }
+                        >
+                            <Play16Filled />
+                        </IconButton>
+                    )}
                 </div>
             )}
         </div>
@@ -263,7 +287,7 @@ export function TaskCard({ task }) {
 }
 
 /** One deadline bucket: open and planned tasks in one list (a planned card shows a calendar icon). */
-function Bucket({ b }) {
+function Bucket({ b, plan = false }) {
     const t = useT();
     return (
         <section className="bucket" aria-label={bucketTitle(b, t)}>
@@ -280,7 +304,7 @@ function Bucket({ b }) {
                 {bucketTitle(b, t)}
             </h3>
             {b.tasks.map((task) => (
-                <TaskCard key={task.key} task={task} />
+                <TaskCard key={task.key} task={task} plan={plan} />
             ))}
         </section>
     );
@@ -494,7 +518,7 @@ export function TaskList({ board = false }) {
         >
             {!board && <SourceErrors />}
             {buckets.map((b) => (
-                <Bucket key={b.id} b={b} />
+                <Bucket key={b.id} b={b} plan={!board} />
             ))}
             {!buckets.length && !(failed && !loading) && (
                 <TasksEmpty

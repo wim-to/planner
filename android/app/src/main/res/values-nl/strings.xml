@@ -898,13 +898,13 @@
     <string name="routine_more">%1$s verhogen</string>
     <string name="routine_planned_toast">%1$s ingepland</string>
     <string name="routine_unplanned_toast">%1$s uit de kalender gehaald</string>
-    <string name="routine_plan">Inplannen…</string>
+    <string name="plan_for">%1$s inplannen</string>
+    <string name="routine_side_all_paused">Al je routines staan op pauze.</string>
+    <string name="routine_unplan_at">%1$s uit de kalender halen</string>
+    <string name="routine_planned_list">Ingepland</string>
     <string name="routine_unplan">Uit de kalender</string>
-    <string name="routine_open">Routine openen</string>
-    <string name="routine_plan_title">%1$s inplannen</string>
     <string name="routine_plan_day">Dag</string>
     <string name="routine_plan_all_day">Hele dag</string>
-    <string name="routine_side_none">Nog geen routines.</string>
     <string name="routine_side_tabs">Taken of routines</string>
     <string name="notify_routine_text">Routine om %1$s</string>
     <string name="notify_routine_count">Nog %1$d te gaan</string>

@@ -162,7 +162,7 @@ private class PlanDraft(val saved: PlanFields, val savedSlot: CalEvent?) {
 
 /** Taak: the status beside the project, the Deadline and Planning cards, then Eigenschappen, then Tijd. */
 @Composable
-fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEntry: (TimeEntry) -> Unit, onStartTimer: (Task) -> Unit, onDismiss: () -> Unit) {
+fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEntry: (TimeEntry) -> Unit, onStartTimer: (Task) -> Unit, onDismiss: () -> Unit, planFirst: Boolean = false) {
     val context = LocalContext.current
     val zone = model.zone
     // ClickUp keeps the deadline's time in its account's time zone.
@@ -447,6 +447,7 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                         deadlineMinute = dlMin,
                         withTime = true,
                         planAccess = planAccess,
+                        openPicker = planFirst,
                     )
                 }
                 SourceKind.GTASKS -> WhenSection(
@@ -458,9 +459,11 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                     planAccess = planAccess,
                     deadlineEditable = gtDueEditable,
                     hint = whenHint,
+                    openPicker = planFirst,
                 )
                 SourceKind.CLICKUP -> WhenSection(
                     task, model, planDraft, slots, meeting, cuDue, !task.calendarOnly, { d, m -> cuDue = d; cuDueMin = m }, { vm.repo.ownMinutes(task) }, cuDueMin, true, planAccess,
+                    openPicker = planFirst,
                     extra = cu?.takeIf { it.start != null || it.estimateMin != null }?.let { d ->
                         {
                             // ClickUp's start date and time estimate, read-only in the planning card.
@@ -653,6 +656,8 @@ private fun WhenSection(
     deadlineEditable: Boolean = true,
     hint: String? = null,
     extra: (@Composable () -> Unit)? = null,
+    /** Opened with the calendar button: the planning picker opens at once. */
+    openPicker: Boolean = false,
 ) {
     val zone = model.zone
     val f = draft.fields
@@ -743,6 +748,7 @@ private fun WhenSection(
             withEnd = true,
             noStart = stringResource(R.string.all_day),
             noEnd = GtaskTimes.startOnly(task),
+            startOpen = openPicker,
             onPick = { picked ->
                 var next = picked
                 val inSlot = draft.slot
