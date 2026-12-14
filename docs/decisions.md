@@ -2768,6 +2768,18 @@ routine categories work; until then the rings are grey.
   their number of tasks, as on the phone; a routine row's hover covers the whole row.
 - **Why:** Wim kept finding these himself. Checked against `docs/ui-rules.md` screen by screen.
 
+## 2026-12-14: The calendar's views as a row of buttons on a phone
+
+- **What:** on an Android phone and the website under 600 px, Dag, 3 dagen, Week, Maand and
+  Planning are a full-width connected button group under the top bar instead of a menu behind an
+  icon. It slides away while the Taken sheet (website: dock) is open. Vandaag stays a top-bar icon:
+  it is an action, not a view. When the labels don't all fit (German "Terminübersicht", Italian),
+  only the chosen view keeps its label and the others show their icon.
+- **Why not a floating toolbar at the bottom:** Wim asked for a mockup of an M3 Expressive
+  floating toolbar with the FAB beside it (`/floating-toolbar/` in the project files). Stacked
+  with the Taken sheet's peek and the navigation bar it took too much room, and Material advises
+  against a toolbar next to a navigation bar; Wim chose the row at the top.
+
 ## 2026-12-14: vertical zoom of the hour grid, without a zoom button
 
 - **What:** Dag, 3 dagen and Week zoom in height: a pinch on the phone, Ctrl + scroll or a trackpad
@@ -2776,5 +2788,6 @@ routine categories work; until then the rings are grey.
   `gridZoom`), never synced. Limits and the scroll that keeps the time under the fingers are shared
   rules (`GridZoom.kt` / `lib/gridZoom.js`).
 - **Why no button:** as Google Calendar, the gesture is the control (Wim agreed). Neither app has a
-  ⋮ menu, so "Reset zoom" only appears while zoomed: in the phone's view menu, beside the view
-  switch on the PC, website and a wide Android screen.
+  ⋮ menu, so "Reset zoom" is a small button that only appears while zoomed, beside the views: at
+  the end of the phone's view row, beside the view switch on the PC, website and a wide Android
+  screen.

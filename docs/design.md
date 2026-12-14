@@ -93,10 +93,13 @@ Windows app and website (one React UI, `windows/src/`) follow Fluent 2:
   not the lighter secondary text, so it reads on every tint. While events load, a small ring shows
   in the calendar toolbar, in a place that is always kept free so the toolbar does not jump.
 - A block narrower than 72dp/px (every day of Week on a phone, events side by side) gives its
-  title the room: the icon sits inside the title's first line (phone) or goes (PC), the title wraps
-  over the block's height in small text, hyphenated where the language allows, and the time line
-  goes because the grid already shows it (`BlockText.kt`, `@container (max-width: 72px)` in
-  `index.css`). Tasks in a narrow slot drop their task icon and handle.
+  title the room, in Maand's chip text (11sp medium, 14sp lines): an event drops its icon (as in
+  Maand), a time slot or task keeps it inside the title's first line (phone; PC drops it), the
+  title wraps over the block's height, hyphenated where the language allows, and the time line
+  goes because the grid already shows it. A one-line title is cut off rather than ended with "…",
+  as in Maand, so it shows as many letters. Week's logged-time lane is 5dp instead of 7dp
+  (`BlockText.kt`, `@container (max-width: 72px)` in `index.css`). Tasks in a narrow slot drop
+  their task icon and handle.
 - A task card has a drag handle (`ReOrderDotsVertical16Regular`) after its colour bar, shown on
   hover or keyboard focus (always on touch screens); the whole card drags.
   Tasks inside a time slot or meeting in the calendar are chips, as on the phone: a light
@@ -202,7 +205,9 @@ switch on Android 12+ (device-only, off by default).
 - Top app bar: menu, the month as the title (the year only when it isn't this year) as a button
   that opens a date picker, Vandaag, previous, next, search. On wide windows (840dp and up) the
   view switch (Dag / 3 dagen / Week / Maand) is a connected button group in the bar; on a phone it is
-  in the drawer, where the chosen view has a filled icon.
+  a full-width connected button group under the bar, each button as wide as its label; when the
+  labels don't all fit (German, Italian on a narrow phone) only the chosen view keeps its label and
+  the others show their icon. It slides away while the Taken sheet is pulled up.
 - Calendar blocks are tonal: the calendar or project colour mixed into the surface (20% light,
   38% dark) with a thin border in the colour and onSurface text, so text reads on any colour.
   Time slots have the same colour as events, with the slot icon in front of the title (also on

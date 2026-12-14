@@ -65,7 +65,7 @@ Google account, and the two synced documents.
   and starts a new one with the same rule.
 - **Undo:** moving or deleting an event and saving a task show a snackbar with Undo for 6 seconds.
 - **Moving around:** tap the month in the top bar to fold out the months (`ui/calendar/MiniMonth.kt`; as many side by side as fit, `MiniMonthLayout.kt`, with a band under the days on screen)
-  and tap a day to go there. The view (Dag, 3 dagen, Week, Maand, Planning: `ui/calendar/ScheduleView.kt`) is chosen in the menu, or on a wide screen (tablet, unfolded phone) with the
+  and tap a day to go there. The view (Dag, 3 dagen, Week, Maand, Planning: `ui/calendar/ScheduleView.kt`) is chosen in the row of buttons under the top bar (it slides away while the Taken sheet is pulled up), or on a wide screen (tablet, unfolded phone) with the
   segmented buttons in the top bar.
 - **Time:** the menu's **Tijd** opens Recent (the last 15 stopped entries, with ▶) and, when more
   than one timer runs, Lopende timers ("Hier verdergaan" makes one this phone's timer for the
