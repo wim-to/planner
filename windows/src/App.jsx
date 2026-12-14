@@ -1,12 +1,17 @@
 // The shell: the top bar with the tabs Kalender, Taken and Tijd, the calendar with the Taken
 // sidebar (wide) or dock (narrow), the Taken and Tijd boards, panels, keyboard shortcuts, settings
 // and the first-run setup. Forms open in the side panel (Panels.jsx).
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
     Add20Regular,
     ArrowClockwise20Regular,
     ArrowRepeatAll20Regular,
+    Calendar3Day20Regular,
+    CalendarAgenda20Regular,
+    CalendarDay20Regular,
     CalendarLtr20Regular,
+    CalendarMonth20Regular,
+    CalendarWorkWeek20Regular,
     CalendarToday20Regular,
     Clock20Regular,
     TaskListLtr20Regular,
@@ -48,6 +53,8 @@ import { MiniTimer, TimeBoard, TimerChip } from "./components/Time.jsx";
 import { Panel } from "./components/Panels.jsx";
 import { Onboarding } from "./components/Onboarding.jsx";
 import { defaultView } from "./lib/settings.js";
+import { labelsFit } from "./lib/viewRow.js";
+import { radioStep } from "./lib/uiHelpers.js";
 import { formatDate, formatTime } from "./lib/format.js";
 import { ymd } from "./lib/dates.js";
 import { canTrackTime, plusDay, plusKind } from "./lib/newKinds.js";
@@ -488,6 +495,92 @@ function ViewSwitch() {
     );
 }
 
+const VIEW_ICONS = {
+    day: CalendarDay20Regular,
+    "3day": Calendar3Day20Regular,
+    week: CalendarWorkWeek20Regular,
+    month: CalendarMonth20Regular,
+    schedule: CalendarAgenda20Regular,
+};
+
+/**
+ * Phone-width window: the views as a row of buttons under the calendar's toolbar, as on the phone
+ * (Wim, 2026-12-14). It folds away while the Taken dock is open. When the labels don't all fit
+ * (lib/viewRow.js), only the chosen view keeps its label and the others show their icon.
+ */
+function ViewRow() {
+    const t = useT();
+    const view = useStore(
+        (s) => s.device.view || defaultView(s.settings.view, window.innerWidth),
+    );
+    const setView = useStore((s) => s.setView);
+    const folded = useStore((s) => s.device.dockOpen && !s.monthOpen);
+    const ref = useRef(null);
+    const [all, setAll] = useState(true);
+    const views = [
+        ["day", t("view.day")],
+        ["3day", t("view.3day")],
+        ["week", t("view.week")],
+        ["month", t("view.month")],
+        ["schedule", t("view.schedule")],
+    ];
+    const labels = views.map(([, l]) => l).join("|");
+    useLayoutEffect(() => {
+        const row = ref.current;
+        if (!row) return undefined;
+        const ctx = document.createElement("canvas").getContext("2d");
+        const measure = () => {
+            const button = row.querySelector("button");
+            if (!button || !row.clientWidth) return;
+            ctx.font = getComputedStyle(button).font;
+            const widths = labels.split("|").map((l) => ctx.measureText(l).width);
+            setAll(labelsFit(widths, row.clientWidth, 16, 2));
+        };
+        measure();
+        const ro = new ResizeObserver(measure);
+        ro.observe(row);
+        return () => ro.disconnect();
+    }, [labels]);
+    const current = views.findIndex(([v]) => v === view);
+    const onKeyDown = (e) => {
+        const next = radioStep(e.key, current, views.length);
+        if (next === -1) return;
+        e.preventDefault();
+        e.stopPropagation();
+        setView(views[next][0]);
+        ref.current.querySelectorAll('[role="radio"]')[next]?.focus();
+    };
+    return (
+        <div
+            className={`view-row${folded ? " folded" : ""}${all ? "" : " icons"}`}
+            role="radiogroup"
+            aria-label={t("view.label")}
+            aria-hidden={folded || undefined}
+            ref={ref}
+            onKeyDown={onKeyDown}
+        >
+            {views.map(([v, l], i) => {
+                const on = v === view;
+                const Icon = VIEW_ICONS[v];
+                return (
+                    <button
+                        key={v}
+                        type="button"
+                        role="radio"
+                        aria-checked={on}
+                        aria-label={l}
+                        title={l}
+                        tabIndex={folded ? -1 : i === Math.max(0, current) ? 0 : -1}
+                        onClick={() => setView(v)}
+                    >
+                        {all || on ? l : <Icon />}
+                    </button>
+                );
+            })}
+        </div>
+    );
+}
+
 /** The calendar's own toolbar, inside its frame: Vandaag, the arrows, the period, the view switch and the Agenda filter. */
 function CalendarHead() {
     const t = useT();
@@ -666,6 +759,7 @@ function RefreshButton({ refresh, refreshing }) {
 function Main() {
     const t = useT();
     const wide = useMedia("(min-width: 900px)");
+    const phone = useMedia("(max-width: 599px)");
     const google = useStore((s) => s.accounts.google.connected);
     const signIn = useStore((s) => s.signIn);
     const signingIn = useStore((s) => s.signingIn);
@@ -739,6 +833,7 @@ function Main() {
         >
             <main className="cal-wrap" aria-label={t("cal.label")}>
                 <CalendarHead />
+                {phone && <ViewRow />}
                 <Calendar />
             </main>
             {wide ? <Sidebar /> : <Dock />}

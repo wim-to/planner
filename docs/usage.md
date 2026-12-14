@@ -93,8 +93,8 @@ The Android app works like the website and Windows, with these differences:
   hold a task, routine or appointment and drop it on another day (it keeps its time) or on a slot
   or meeting; near the top or bottom of the list it scrolls on.
 - **Another day or week:** swipe the calendar left or right, or tap the month at the top to fold
-  out the months (one on a phone, more on a tablet or a phone turned sideways) and tap a day (Taken folds down while it is open; not in the month view, which is the month already). The ☰ button opens the menu with the views (Dag, 3 dagen, Week, Maand,
-  Planning), calendars and projects.
+  out the months (one on a phone, more on a tablet or a phone turned sideways) and tap a day (Taken folds down while it is open; not in the month view, which is the month already). The buttons under the top bar switch between Dag, 3 dagen, Week, Maand and
+  Planning; they slide away while Taken is pulled up.
 - **Month view:** each day shows as many items as fit, then **+N meer**; tap a day to open it in
   Dag or Planning (whichever you used last), and Back to return to the month. Hold a day (also on
   an item) to make something new for that whole day. Drag a task from Taken onto a day to plan it
