@@ -167,6 +167,11 @@ Windows app and website (one React UI, `windows/src/`) follow Fluent 2:
   What is typed is taken when it is complete, on Enter or on leaving the field; anything that is
   not a date or time falls back to the last value.
 - An empty screen shows an icon in a round surface above its one line and its one way out.
+- Next to the calendar (Wim, 2026-12-14): Taken and Routines switch with a segmented button over
+  the panel's width (PC/web `Segmented`, phone `ConnectedChoice`, as Niet ingepland / Alle), not
+  tabs. Routines there are cards like the task cards beside them. A card opens its item on a click
+  or tap; its calendar button (Inplannen) opens it at the Planning card; dragging plans it. No
+  right-click or long-press menu on a task or routine.
 - Routines (2026-12-14, UX review): list rows in one framed list per section (Vandaag, Per dag,
   Deze week, Deze maand, Gepauzeerd), never a card per routine. A row: icon in a round surface,
   name, today's moments as small labels (done green with a tick, missed red, skipped struck

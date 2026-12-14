@@ -2,7 +2,6 @@
 // place to make something new), Tonen, Zoeken and the stop of a timer. Every form is here: pop-ups
 // are only for yes / no / OK. Every drag in the calendar has a keyboard way here too (the Planning fields).
 import { NewRoutineForm, RoutinePanel } from "./Routines.jsx";
-import { RoutinePlanPanel } from "./RoutineCalendar.jsx";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
     Add20Regular,
@@ -67,6 +66,7 @@ import {
     fmtDate,
     fmtTime,
     useBusy,
+    useFocusPlan,
     useDuration,
     useLeaveGuard,
     useLocale,
@@ -1273,8 +1273,10 @@ function MeetingNoteSection({ ev }) {
     );
 }
 
-function TaskPanel({ taskKey, onClose }) {
+function TaskPanel({ taskKey, plan = false, onClose }) {
     const t = useT();
+    // Opened with the calendar button (Inplannen): the Planning card comes into view, its day focused.
+    const planRef = useFocusPlan(plan);
     const locale = useLocale();
     const dur = useDuration();
     const task = useStore((s) => s.findTask(taskKey));
@@ -1839,6 +1841,7 @@ function TaskPanel({ taskKey, onClose }) {
                     </FormCard>
                 )}
                 {(canPlan || task.ps || whenHint) && (
+                    <div ref={planRef}>
                     <FormCard title={t("task.planning")}>
                         {whenHint && (
                             <p className="muted small" style={{ margin: 0 }}>
@@ -1917,6 +1920,7 @@ function TaskPanel({ taskKey, onClose }) {
                             </div>
                         )}
                     </FormCard>
+                    </div>
                 )}
                 {gtasks && !gOnly && (
                     <Field icon={FIELD_ICON.description} label={t("gtasks.notes")}>
@@ -3428,7 +3432,12 @@ export function Panel() {
         );
     if (panel.type === "task")
         return (
-            <TaskPanel key={panel.key} taskKey={panel.key} onClose={close} />
+            <TaskPanel
+                key={`${panel.key}:${panel.plan ? "plan" : ""}`}
+                taskKey={panel.key}
+                plan={!!panel.plan}
+                onClose={close}
+            />
         );
     if (panel.type === "time" && String(panel.id).startsWith("toggl:"))
         return <TogglPanel key={panel.id} id={panel.id} onClose={close} />;
@@ -3484,13 +3493,13 @@ export function Panel() {
     if (panel.type === "timeFilter")
         return <TabFilterPanel tab="time" onClose={close} />;
     if (panel.type === "settings") return <Settings key={panel.page || ""} start={panel.page} onClose={close} />;
-    if (panel.type === "routine") return <RoutinePanel key={panel.id} id={panel.id} onClose={close} />;
-    if (panel.type === "routinePlan")
+    if (panel.type === "routine")
         return (
-            <RoutinePlanPanel
-                key={`${panel.id}:${panel.moment ? panel.moment.id : ""}`}
+            <RoutinePanel
+                key={`${panel.id}:${panel.moment ? panel.moment.id : ""}:${panel.plan ? "plan" : ""}`}
                 id={panel.id}
                 moment={panel.moment || null}
+                plan={!!panel.plan}
                 onClose={close}
             />
         );

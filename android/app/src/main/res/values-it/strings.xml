@@ -920,13 +920,13 @@
     <string name="routine_more">Aumenta %1$s</string>
     <string name="routine_planned_toast">%1$s pianificata</string>
     <string name="routine_unplanned_toast">%1$s tolta dal calendario</string>
-    <string name="routine_plan">Pianifica…</string>
+    <string name="plan_for">Pianifica %1$s</string>
+    <string name="routine_side_all_paused">Tutte le tue routine sono in pausa.</string>
+    <string name="routine_unplan_at">Togli %1$s dal calendario</string>
+    <string name="routine_planned_list">Pianificato</string>
     <string name="routine_unplan">Togli dal calendario</string>
-    <string name="routine_open">Apri routine</string>
-    <string name="routine_plan_title">Pianifica %1$s</string>
     <string name="routine_plan_day">Giorno</string>
     <string name="routine_plan_all_day">Tutto il giorno</string>
-    <string name="routine_side_none">Ancora nessuna routine.</string>
     <string name="routine_side_tabs">Attività o routine</string>
     <string name="notify_routine_text">Routine alle %1$s</string>
     <string name="notify_routine_count">Ancora %1$d</string>

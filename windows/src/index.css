@@ -4018,11 +4018,17 @@ fieldset > legend.section-title {
 
 /* Routines in the calendar: neutral (no project or calendar colour), an icon, the name and a symbol
    for how it went, so the state never rests on colour alone. */
+/* Taken | Routines next to the calendar: a segmented button over the panel's width. */
 .side-tabs {
     display: flex;
-    align-self: stretch;
-    align-items: flex-end;
-    gap: 4px;
+    align-items: center;
+    min-width: 0;
+}
+.side-tabs .seg {
+    flex: 1;
+}
+.side-tabs .seg button {
+    flex: 1;
 }
 .routine-block .bt,
 .routine-chip {
@@ -4091,13 +4097,31 @@ fieldset > legend.section-title {
     flex-direction: column;
     gap: 2px;
 }
-.routine-plan-row .routine-open {
-    cursor: grab;
-    touch-action: pan-y;
+/* A routine next to the calendar: a card as a task's, with a neutral bar and its icon. */
+.routine-card .routine-card-icon {
+    align-self: center;
+    padding-left: 6px;
 }
-.routine-plan-empty {
+/* A routine's Planning card: the moment's day and state, and the moments planned from today. */
+.routine-plan-state {
     display: flex;
-    flex-direction: column;
-    align-items: flex-start;
     gap: 8px;
+    margin: 0;
+}
+.routine-state.is-missed {
+    color: var(--late-text);
+}
+.routine-state.is-done {
+    color: var(--ok);
+}
+.routine-ahead {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+.routine-ahead li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 32px;
 }

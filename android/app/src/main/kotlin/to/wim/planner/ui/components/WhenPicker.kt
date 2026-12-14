@@ -111,8 +111,10 @@ fun WhenRow(
     noEnd: Boolean = false,
     today: LocalDate = LocalDate.now(),
     rules: WhenRules = WhenRules(),
+    /** Opens the picker at once: the calendar button (Inplannen) on a task or routine row. */
+    startOpen: Boolean = false,
 ) {
-    var open by remember { mutableStateOf(false) }
+    var open by remember { mutableStateOf(startOpen) }
     val text = whenText(f, empty, noEnd)
     // The value as text at the end of the row, as every date and time in a form (docs/ui-rules.md).
     val button: @Composable () -> Unit = {

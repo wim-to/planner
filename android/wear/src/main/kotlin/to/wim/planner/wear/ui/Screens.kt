@@ -35,6 +35,7 @@ import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.outlined.WorkOutline
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Stop
@@ -373,7 +374,7 @@ private fun newButton(show: Boolean, description: Int, onClick: () -> Unit): (@C
 
 /** Kalender, Taken, Tijd and Routines as four pages, swiped as the phone's tabs (Routines last, Wim 2026-12-14). */
 @Composable
-fun HomePager(snapshot: WatchSnapshot?, page: MutableIntState, notifications: NotificationsPrompt, onRoutine: (String) -> Unit, open: (String) -> Unit) {
+fun HomePager(snapshot: WatchSnapshot?, page: MutableIntState, notifications: NotificationsPrompt, open: (String) -> Unit) {
     val pager = rememberPagerState(initialPage = page.intValue) { 4 }
     LaunchedEffect(page.intValue) { pager.scrollToPage(page.intValue) }
     LaunchedEffect(pager.currentPage) { page.intValue = pager.currentPage }
@@ -383,7 +384,7 @@ fun HomePager(snapshot: WatchSnapshot?, page: MutableIntState, notifications: No
                 0 -> CalendarPage(snapshot, notifications, open)
                 1 -> TasksPage(snapshot, open)
                 2 -> TimePage(snapshot, open)
-                else -> RoutinesPage(snapshot, onRoutine)
+                else -> RoutinesPage(snapshot, open)
             }
         }
     }
@@ -525,12 +526,11 @@ private fun TasksPage(snapshot: WatchSnapshot?, open: (String) -> Unit) {
 }
 
 /**
- * Today's routines and the counted ones (docs/planner-spec.md, "Routines"): a tap on one that is
- * not finished is Gedaan (the next moment) or +1, as the phone's buttons; a finished one shows a
- * check and does nothing.
+ * Today's routines and the counted ones (docs/planner-spec.md, "Routines"): a tap opens the
+ * routine, as a tap on a task opens the task; Gedaan or +1 is there.
  */
 @Composable
-private fun RoutinesPage(snapshot: WatchSnapshot?, onRoutine: (String) -> Unit) {
+private fun RoutinesPage(snapshot: WatchSnapshot?, open: (String) -> Unit) {
     val list = snapshot?.routines
     ListScreen(centered = list.isNullOrEmpty()) {
         when {
@@ -541,7 +541,7 @@ private fun RoutinesPage(snapshot: WatchSnapshot?, onRoutine: (String) -> Unit) 
         list.orEmpty().forEach { r ->
             item {
                 Button(
-                    onClick = { if (!r.finished) onRoutine(r.key) },
+                    onClick = { open(Routes.routine(r.key)) },
                     modifier = fit(),
                     transformation = morph(),
                     colors = if (r.finished) ButtonDefaults.outlinedButtonColors() else ButtonDefaults.filledTonalButtonColors(),
@@ -663,6 +663,33 @@ private fun planText(task: WatchTask): String? {
         task.planAllDay -> day
         task.planNoEnd || task.planEnd == null -> "$day ${clock(start)}"
         else -> "$day ${range(start, task.planEnd)}"
+    }
+}
+
+/** One routine of today: its name and what is left; Gedaan (the next moment) or +1, as the phone's buttons. */
+@Composable
+fun RoutineScreen(snapshot: WatchSnapshot?, key: String, phone: Phone) {
+    val r = snapshot?.routines?.firstOrNull { it.key == key }
+    ListScreen(centered = true) {
+        if (r == null) {
+            note(R.string.problem_gone)
+            return@ListScreen
+        }
+        title(r.name)
+        if (r.detail.isNotEmpty()) detail(RoutineIcons.of(r.icon), { null }, { r.detail })
+        if (!r.finished) {
+            item {
+                Button(
+                    onClick = { phone.routine(r.key) },
+                    enabled = !phone.busy,
+                    modifier = fit(),
+                    transformation = morph(),
+                    colors = ButtonDefaults.filledTonalButtonColors(),
+                    icon = { Icon(if (r.count) Icons.Rounded.Add else Icons.Rounded.Check, contentDescription = null) },
+                    label = { Text(stringResource(if (r.count) R.string.plus_one else R.string.done_routine)) },
+                )
+            }
+        }
     }
 }
 

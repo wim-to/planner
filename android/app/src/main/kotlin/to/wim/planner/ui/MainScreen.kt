@@ -1,13 +1,10 @@
 package to.wim.planner.ui
 
 import to.wim.planner.ui.calendar.RoutinePlanList
-import to.wim.planner.ui.calendar.RoutinePlanSheet
-import to.wim.planner.ui.calendar.RoutineMomentSheet
 import to.wim.planner.ui.calendar.LocalRoutineMoment
 import to.wim.planner.data.model.Routine
+import to.wim.planner.data.model.Routines
 import to.wim.planner.data.model.CalMoment
-import androidx.compose.material3.Tab
-import androidx.compose.material3.SecondaryTabRow
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.outlined.Repeat
@@ -326,6 +323,8 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     // Which panel is open is kept through a rotation (rememberKept), so an open form stays open.
     var eventTarget by rememberKept { mutableStateOf<EventTarget?>(null) }
     var taskOpen by rememberKept { mutableStateOf<Task?>(null) }
+    // Opened with a row's calendar button: the task's planning picker opens at once.
+    var taskPlan by remember { mutableStateOf(false) }
     // Several events from a calendar file, to pick from.
     var importList by rememberKept { mutableStateOf<List<ImportedEvent>?>(null) }
     var entryOpen by rememberKept { mutableStateOf<TimeEntry?>(null) }
@@ -351,8 +350,9 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     // The routine whose form is open: its id, or "" for a new one.
     var routineOpen by rememberSaveable { mutableStateOf<String?>(null) }
     // A routine moment's menu, and Inplannen… for a routine (and the moment it moves).
-    var momentOpen by remember { mutableStateOf<CalMoment?>(null) }
-    var planRoutine by remember { mutableStateOf<Pair<Routine, CalMoment?>?>(null) }
+    // A routine opened from its moment in the calendar, or with a row's calendar button.
+    var routineMoment by remember { mutableStateOf<CalMoment?>(null) }
+    var routinePlan by remember { mutableStateOf(false) }
     // The calendar's sheet or side panel: 0 Taken, 1 Routines (this device, not kept).
     var sideTab by rememberSaveable { mutableIntStateOf(0) }
     var search by rememberSaveable { mutableStateOf(false) }
@@ -379,12 +379,20 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     var moveAsk by rememberKept { mutableStateOf<Triple<CalEvent, Long, Long>?>(null) }
 
     // Notifications, widgets, launcher shortcuts and the share sheet open a panel here.
-    LaunchedEffect(target, state.data) {
+    LaunchedEffect(target, state.data, routinesNow.loaded) {
         val t = target ?: return@LaunchedEffect
         val (kind, id) = t.substringBefore(':') to t.substringAfter(':', "")
         when (kind) {
             "event" -> state.data.events.firstOrNull { it.key == id }?.let { eventTarget = EventTarget.Existing(it) }
             "task" -> state.data.tasks.firstOrNull { it.id == id }?.let { taskOpen = it }
+            // A routine row of a widget opens the routine, as a task row opens the task.
+            "routine" -> if (routinesNow.loaded) {
+                Routines.fromTarget(id, routinesNow.list, routinesNow.logs, vm.routineNow())?.let { (r, m) ->
+                    routinePlan = false
+                    routineMoment = m
+                    routineOpen = r.id
+                }
+            }
             "time" -> state.data.entries.firstOrNull { it.id == id }?.let { entryOpen = it }
             "play" -> state.data.tasks.firstOrNull { it.id == id }?.let { vm.startTimer(it.projectId, it.title, it) }
             // The launcher shortcuts (notify/Shortcuts.kt): Taken, and Stop as the timer bar's; the Tijd and Dag widgets: Tijd.
@@ -401,7 +409,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 null -> Unit
             }
         }
-        if (kind == "new" || kind == "day" || kind == "tab" || state.data.updatedAt != null) vm.consumeTarget()
+        if (kind == "routine") { if (routinesNow.loaded || !vm.routinesReady()) vm.consumeTarget() } else if (kind == "new" || kind == "day" || kind == "tab" || state.data.updatedAt != null) vm.consumeTarget()
     }
     LaunchedEffect(shared) {
         shared?.let { quickAdd = QuickAdd(it.first, it.second) }
@@ -512,7 +520,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     }
 
     val openEvent = { e: CalEvent -> eventTarget = EventTarget.Existing(e) }
-    val openTask = { t: Task -> taskOpen = t }
+    val openTask = { t: Task -> taskPlan = false; taskOpen = t }
     val openEntry = { e: TimeEntry -> entryOpen = e }
     // A timer that started opens its own screen, also after a single tap on ▶ (Wim, 2026-12-11).
     LaunchedEffect(Unit) { vm.started.collect { e -> taskOpen = null; entryOpen = e } }
@@ -629,7 +637,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             // monthMax: the room the folded-out month may take. On a phone that is the space above the
             // Taken sheet's peek, so the sheet never covers its last week; on a very short screen it scrolls.
             val calendar: @Composable (Modifier, Dp) -> Unit = { mod, monthMax ->
-                CompositionLocalProvider(LocalRoutineMoment provides { m: CalMoment -> momentOpen = m }) {
+                CompositionLocalProvider(LocalRoutineMoment provides { m: CalMoment -> routinePlan = false; routineMoment = m; routineOpen = m.routine.id }) {
                 Column(mod) {
                     AnimatedVisibility(monthOpen, enter = expandVertically(), exit = shrinkVertically()) {
                         // A dot per colour of what is on a day: the shown events and planned tasks.
@@ -701,24 +709,31 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 val tabs: @Composable () -> Unit = {
                     if (withRoutines) {
                         val label = stringResource(R.string.routine_side_tabs)
-                        SecondaryTabRow(selectedTabIndex = sideTab, containerColor = Color.Transparent, modifier = Modifier.semantics { contentDescription = label }) {
-                            Tab(selected = sideTab == 0, onClick = { sideTab = 0 }, text = { Text(stringResource(R.string.tasks)) })
-                            Tab(selected = sideTab == 1, onClick = { sideTab = 1; vm.loadRoutines() }, text = { Text(stringResource(R.string.main_routines)) })
-                        }
+                        // A segmented button, as Niet ingepland / Alle on Taken (docs/design.md, "Side panel").
+                        ConnectedChoice(
+                            options = listOf(0, 1),
+                            selected = sideTab,
+                            optionLabel = { stringResource(if (it == 0) R.string.tasks else R.string.main_routines) },
+                            onChoose = { sideTab = it; if (it == 1) vm.loadRoutines() },
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).semantics { contentDescription = label },
+                        )
                     }
                 }
                 if (withRoutines && sideTab == 1) {
                     Column(mod) {
                         tabs()
                         RoutinePlanList(
-                            routinesNow.list, drag,
-                            onPlan = { r -> planRoutine = r to null },
-                            onNew = { routineOpen = "" },
+                            routinesNow.list, routinesNow.loaded, routinesNow.error?.let { it.detail ?: it.label }, drag,
+                            onOpen = { r -> routineMoment = null; routinePlan = false; routineOpen = r.id },
+                            onPlan = { r -> routineMoment = null; routinePlan = true; routineOpen = r.id },
+                            onNew = { routineMoment = null; routinePlan = false; routineOpen = "" },
+                            onRetry = vm::loadRoutines,
                             modifier = Modifier.weight(1f),
                         )
                     }
                 } else {
-                    TasksPanel(model, drag, openTask, play, onSetup = { showSettings = true }, onRetry = vm::reload, filter = view.tasksPanelFilter, group = view.tasksGroup, modifier = mod, header = { tabs(); header() }, onComplete = { t, status -> vm.completeTask(t, status) }, canComplete = vm::canComplete, completeChoices = vm::completeChoices)
+                    TasksPanel(model, drag, openTask, play, onSetup = { showSettings = true }, onRetry = vm::reload, filter = view.tasksPanelFilter, group = view.tasksGroup, modifier = mod, header = { tabs(); header() }, onComplete = { t, status -> vm.completeTask(t, status) }, canComplete = vm::canComplete, completeChoices = vm::completeChoices,
+                        onPlan = { t -> taskPlan = true; taskOpen = t }, canPlan = { t -> vm.repo.planAccess(t) != to.wim.planner.data.model.GtaskTimes.Access.NONE })
                 }
             }
             // The Taken tab: the task list over the whole screen, with its own filter (top bar) and new task ("+").
@@ -955,7 +970,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     eventTarget?.let { EventDialog(it, model, vm, onOpenTask = { t -> taskOpen = t }, onAction = blockAction, onDismiss = { eventTarget = null }, onStartTimer = { s -> eventTarget = null; newTimerEvent = s; newTimer = true }) }
     taskOpen?.let { t ->
         val live = state.data.tasks.firstOrNull { it.id == t.id } ?: t
-        TaskDialog(live, model, vm, onOpenEntry = openEntry, onStartTimer = { t -> taskOpen = null; newTimerTask = t; newTimer = true }, onDismiss = { taskOpen = null })
+        TaskDialog(live, model, vm, onOpenEntry = openEntry, onStartTimer = { t -> taskOpen = null; newTimerTask = t; newTimer = true }, onDismiss = { taskOpen = null; taskPlan = false }, planFirst = taskPlan)
     }
     entryOpen?.let { e ->
         if (e.readOnly) {
@@ -1052,19 +1067,13 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     }
     if (search) SearchScreen(model, onOpenTask = { taskOpen = it; search = false }, onOpenEvent = { eventTarget = EventTarget.Existing(it); search = false }, onDismiss = { search = false })
     if (showSettings) SettingsScreen(vm, settings, state.data.calendars, accounts, onSignIn, onDismiss = { showSettings = false; settingsStart = null }, statusCals = remember(state.data.events) { DayLabels.typeCalendars(state.data.events) }, start = settingsStart)
-    routineOpen?.let { id -> RoutineDialog(vm, settings, id.ifEmpty { null }, onDismiss = { routineOpen = null }) }
-    momentOpen?.let { m ->
-        RoutineMomentSheet(
-            m,
-            onTick = { st -> vm.tickMoment(m, st) },
-            onPlan = { planRoutine = m.routine to m },
-            onUnplan = { vm.unplanRoutine(m) },
-            onOpenRoutine = { routineOpen = m.routine.id },
-            onDismiss = { momentOpen = null },
+    routineOpen?.let { id ->
+        RoutineDialog(
+            vm, settings, id.ifEmpty { null },
+            onDismiss = { routineOpen = null; routineMoment = null; routinePlan = false },
+            moment = routineMoment?.takeIf { it.routine.id == id },
+            planFirst = routinePlan,
         )
-    }
-    planRoutine?.let { (r, m) ->
-        RoutinePlanSheet(r, m, today, onSave = { day, time -> vm.dropRoutine(r, m, day, time) }, onDismiss = { planRoutine = null })
     }
     moveAsk?.let { (e, start, end) ->
         // A move keeps the length; a resize keeps the start.

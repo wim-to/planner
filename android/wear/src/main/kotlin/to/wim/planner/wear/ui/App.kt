@@ -149,6 +149,8 @@ object Routes {
     const val FILTER = "filter"
     fun task(id: String) = "task/${android.net.Uri.encode(id)}"
     fun item(key: String) = "item/${android.net.Uri.encode(key)}"
+    const val ROUTINE = "routine/{key}"
+    fun routine(key: String) = "routine/${android.net.Uri.encode(key)}"
 }
 
 @Composable
@@ -210,7 +212,7 @@ fun PlannerWearApp(request: MutableState<MainActivity.Opened?>, notifications: N
         AppScaffold {
             SwipeDismissableNavHost(navController = nav, startDestination = Routes.HOME) {
                 composable(Routes.HOME) {
-                    HomePager(snapshot, page, notifications, onRoutine = phone::routine, open = { route ->
+                    HomePager(snapshot, page, notifications, open = { route ->
                         when (route) {
                             Routes.NEW_EVENT -> { draft.newEvent(context, snapshot); forTask = false }
                             Routes.NEW_TASK -> { draft.newTask(context, snapshot); forTask = true }
@@ -220,6 +222,9 @@ fun PlannerWearApp(request: MutableState<MainActivity.Opened?>, notifications: N
                 }
                 composable(Routes.TASK) { entry ->
                     TaskScreen(snapshot, entry.arguments?.getString("id").orEmpty(), phone)
+                }
+                composable(Routes.ROUTINE) { entry ->
+                    RoutineScreen(snapshot, entry.arguments?.getString("key").orEmpty(), phone)
                 }
                 composable(Routes.ITEM) { entry ->
                     ItemScreen(snapshot, entry.arguments?.getString("key").orEmpty(), phone, open = { nav.navigate(it) })

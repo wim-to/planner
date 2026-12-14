@@ -290,4 +290,30 @@ class RoutinesTest {
         assertEquals(listOf(QuickAction.ADD, QuickAction.SNOOZE), QuickActions.of(ReminderKind.ROUTINE, count = true))
         assertEquals(listOf(QuickAction.DONE, QuickAction.SNOOZE, QuickAction.SKIP), QuickActions.of(ReminderKind.ROUTINE))
     }
+
+    @Test fun `a routine's planning card lists its planned moments from today, soonest first, at most five`() {
+        fun plan(d: Int, time: String?, routine: String = "r1", state: String = "planned") =
+            RoutineLog("p$d$time$routine", routine, "2026-12-%02d".format(d), time, state, 1)
+        val logs = listOf(plan(16, "09:00"), plan(13, "09:00"), plan(14, null), plan(14, "07:00"), plan(15, "08:00", "r2"), plan(15, "08:00", "r1", "done"), plan(17, null), plan(18, null), plan(19, null))
+        val list = Routines.plannedAhead(pills, logs, day(14))
+        assertEquals(listOf("2026-12-14" to null, "2026-12-14" to "07:00", "2026-12-16" to "09:00", "2026-12-17" to null, "2026-12-18" to null), list.map { it.day to it.time })
+        assertEquals("planned", list[0].state)
+        assertEquals(pills, list[0].routine)
+        assertEquals("p14nullr1", list[0].log?.id)
+        assertEquals(1, Routines.plannedAhead(pills, logs, day(14), max = 1).size)
+    }
+
+    @Test fun `a widget row opens its routine, with the moment it shows`() {
+        val planned = RoutineLog("p1", "r1", "2026-12-15", "09:30", "planned", 1)
+        val m = Routines.calendarMoments(listOf(pills), listOf(planned), day(15), at(14, 10)).single()
+        assertEquals("routine:r1", Routines.openTarget(pills))
+        assertEquals("routine:r1/2026-12-15/09:30", Routines.openTarget(pills, m))
+        val (r, back) = Routines.fromTarget("r1/2026-12-15/09:30", listOf(pills), listOf(planned), at(14, 10))!!
+        assertEquals(pills, r)
+        assertEquals(m, back)
+        assertEquals(pills to null, Routines.fromTarget("r1", listOf(pills), emptyList(), at(14, 10)))
+        // A moment no longer in the calendar: only the routine.
+        assertEquals(pills to null, Routines.fromTarget("r1/2026-12-15/09:30", listOf(pills), emptyList(), at(14, 10)))
+        assertNull(Routines.fromTarget("gone", listOf(pills), emptyList(), at(14, 10)))
+    }
 }
