@@ -23,7 +23,7 @@ import {
   Open16Regular,
 } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
-import { ColorPicker, Field, IconButton, Segmented, PanelActions, PanelForm, PlaceIcon, SidePanel, TimeInput, DateInput, TitleInput, fmtDate, useBusy, useFocusPlan, useLeaveGuard, useLocale, useT } from './ui.jsx';
+import { ColorPicker, Field, IconButton, ProjectLine, Segmented, PanelActions, PanelForm, PlaceIcon, SidePanel, TimeInput, DateInput, TitleInput, fmtDate, useBusy, useFocusPlan, useLeaveGuard, useLocale, useT } from './ui.jsx';
 import { Select } from './Select.jsx';
 import { FormCard, StateButton } from './FormParts.jsx';
 import { PlanInputs } from './Tasks.jsx';
@@ -535,7 +535,7 @@ function RoutineFields({ value: r, onChange, name, onName }) {
               <input className="input" type="number" min={1} max={99} value={r.count} onChange={(e) => set({ count: e.target.value })} style={{ width: 90 }} />
             </Field>
             <Field label={t('routines.per')}>
-              <Select value={r.period} onChange={(v) => set({ period: v })} options={PERIODS.map((k) => [k, t(`routines.period.${k}`)])} />
+              <Segmented label={t('routines.per')} value={r.period} onChange={(v) => set({ period: v })} options={PERIODS.map((k) => [k, t(`routines.period.${k}`)])} />
             </Field>
           </div>
         )}
@@ -608,7 +608,8 @@ function SupplyFields({ value: r, onChange }) {
           </div>
           <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
             <Field label={t('routines.warn')}>
-              <Select
+              <Segmented
+                label={t('routines.warn')}
                 value={warn}
                 onChange={(v) => set({ warnLeft: v === 'left' ? s.warnLeft || 10 : '', warnDays: v === 'days' ? s.warnDays || 7 : '' })}
                 options={[
@@ -973,7 +974,8 @@ export function RoutinePanel({ id, moment = null, plan: focusPlan = false, onClo
         <TitleInput label={t('routines.name')} value={draft.title} onChange={(title) => edit({ title })} />
         <div className="row title-meta">
           {count ? <CountStatus routine={routine} /> : <StateButton label={t('task.status')} value={draft.state} options={stateOptions} onChange={(v) => edit({ state: v })} />}
-          {routine.category && <span className="chip-label">{routine.category}</span>}
+          {/* The category as a task's project: its colour and name (ProjectLine), as on the phone. */}
+          {routine.category && <ProjectLine project={{ name: routine.category, color: place.color || undefined }} />}
         </div>
         {!routine.paused && (
           <div ref={planRef}>
@@ -1051,7 +1053,8 @@ function RoutineCats() {
                 <Select value={c.cal || ''} onChange={(v) => set(name, { cal: v || null })} options={[['', name ? t('routines.catCalDefault') : t('settings.slotCalNone')], ...choices]} />
               </Field>
               <Field label={t('settings.slotShowAs')}>
-                <Select
+                <Segmented
+                  label={t('settings.slotShowAs')}
                   value={c.free ? 'free' : 'busy'}
                   onChange={(v) => set(name, { free: v === 'free' })}
                   options={[

@@ -652,7 +652,7 @@
     <string name="facet_no">Nein</string>
     <string name="extra_default">Standardwert</string>
     <string name="extra_default_on">Standardmäßig an</string>
-    <string name="source_assignee_prop">Wer (Personen-Eigenschaft)</string>
+    <string name="source_assignee_prop">Zugewiesen (Personen-Eigenschaft)</string>
     <string name="source_date_is">Das Datum ist</string>
     <string name="source_date_is_deadline">Die Frist</string>
     <string name="source_date_is_planning">Die Planung</string>
@@ -817,7 +817,7 @@
     <string name="routine_paused">Pausiert</string>
     <string name="routine_none_today">Heute nichts zu tun.</string>
     <string name="routine_new">Neue Routine</string>
-    <string name="routine_no_notion">Routinen werden in deinem eigenen Notion gespeichert. Verbinde Notion und wähle oder erstelle die Datenbanken in den Einstellungen.</string>
+    <string name="routine_no_notion">Verbinde Notion und wähle oder erstelle die Datenbanken für deine Routinen in den Einstellungen.</string>
     <string name="routine_no_dbs">Wähle oder erstelle in den Einstellungen die zwei Notion-Datenbanken für deine Routinen.</string>
     <string name="routine_load_failed">Routinen konnten nicht geladen werden: %1$s</string>
     <string name="routine_done">Erledigt</string>
@@ -836,7 +836,7 @@
     <string name="routine_delete_body">Der ganze Verlauf wird auch gelöscht, auch in Notion. Willst du ihn behalten, pausiere die Routine stattdessen.</string>
     <string name="routine_name">Name</string>
     <string name="routine_repeat_title">Wiederholen</string>
-    <string name="routine_repeat_label">Wie oft</string>
+    <string name="routine_repeat_label">Häufigkeit</string>
     <string name="routine_repeat_daily">Jeden Tag</string>
     <string name="routine_repeat_days">Bestimmte Tage</string>
     <string name="routine_repeat_every">Alle X Tage</string>
@@ -859,7 +859,7 @@
     <string name="routine_remove_time">Uhrzeit entfernen</string>
     <string name="routine_no_times">Ohne Uhrzeit: einmal am Tag.</string>
     <string name="routine_always">Immer einplanen</string>
-    <string name="routine_always_hint">Steht jedes Mal zu seiner Zeit in deinem Kalender, nur in Planner.</string>
+    <string name="routine_always_hint">Steht jedes Mal zu seiner Zeit in deinem Kalender.</string>
     <string name="routine_remind_title">Erinnerung</string>
     <string name="routine_remind">Erinnern</string>
     <string name="routine_remind_at">Erinnern um</string>
@@ -891,7 +891,7 @@
     <string name="routine_day_state_missed">Verpasst</string>
     <string name="routine_day_state_open">Noch zu tun</string>
     <string name="routine_connect_notion">Mit Notion verbinden</string>
-    <string name="routine_need_notion">Routinen und was du damit tust werden in deinem eigenen Notion gespeichert, in zwei Datenbanken.</string>
+    <string name="routine_need_notion">Routinen nutzen zwei Notion-Datenbanken: deine Routinen und was du damit tust.</string>
     <string name="routine_connected">Mit Notion verbunden</string>
     <string name="routine_db_label">Routinen</string>
     <string name="routine_log_label">Protokoll</string>
@@ -938,7 +938,7 @@
     <string name="icons_group_symbols">Symbole</string>
     <string name="hc_title">Automatisch abhaken</string>
     <string name="hc_switch">Über Health Connect</string>
-    <string name="hc_what">Was zählt</string>
+    <string name="hc_what">Art</string>
     <string name="hc_kind_exercise">Trainings</string>
     <string name="hc_kind_steps">Schritte</string>
     <string name="hc_kind_water">Wasser</string>
@@ -972,7 +972,7 @@
     <string name="hc_update">Health Connect aktualisieren</string>
     <string name="hc_connected">Verbunden</string>
     <string name="hc_not_connected">Nicht verbunden</string>
-    <string name="hc_what_read">Was Planner lesen darf</string>
+    <string name="hc_what_read">Lesezugriff</string>
     <string name="hc_allowed">Erlaubt</string>
     <string name="hc_not_asked">Nicht angefragt</string>
     <string name="hc_background">Im Hintergrund</string>

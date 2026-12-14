@@ -873,7 +873,8 @@ function SlotFields({ project: p }) {
           />
         </Field>
         <Field label={t('settings.slotShowAs')}>
-          <Select
+          <Segmented
+            label={t('settings.slotShowAs')}
             value={p.slotFree ? 'free' : 'busy'}
             onChange={(v) => updateProject(p.id, (x) => ({ ...x, slotFree: v === 'free' }))}
             options={[
@@ -1208,7 +1209,7 @@ function DateIsField({ project, index, src }) {
   return (
     <>
       <Field label={t('settings.dateIs')}>
-        <Select value={src.dateIs} onChange={(v) => updateSource(project.id, index, { dateIs: v })} options={[['deadline', t('settings.dateIsDeadline')], ['planning', t('settings.dateIsPlanning')]]} />
+        <Segmented label={t('settings.dateIs')} value={src.dateIs} onChange={(v) => updateSource(project.id, index, { dateIs: v })} options={[['deadline', t('settings.dateIsDeadline')], ['planning', t('settings.dateIsPlanning')]]} />
       </Field>
       <p className="muted small" style={{ margin: 0 }}>{t(src.dateIs === 'planning' ? 'settings.datesPlanningOnly' : 'settings.datesDeadlineOnly')}</p>
     </>
@@ -1993,7 +1994,7 @@ function Display() {
           <Select value={s.dateFormat} onChange={(v) => set({ dateFormat: v })} options={DATE_FORMATS.map((f) => [f, f])} />
         </Field>
         <Field label={t('settings.timeFormat')}>
-          <Select value={s.timeFormat} onChange={(v) => set({ timeFormat: v })} options={[['24h', t('settings.time24')], ['12h', t('settings.time12')]]} />
+          <Segmented label={t('settings.timeFormat')} value={s.timeFormat} onChange={(v) => set({ timeFormat: v })} options={[['24h', t('settings.time24')], ['12h', t('settings.time12')]]} />
         </Field>
       </div>
       <Toggle label={t('settings.showStats')} checked={s.showStats} onChange={(v) => set({ showStats: v })} />

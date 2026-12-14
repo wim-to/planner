@@ -26,6 +26,7 @@ import to.wim.planner.R
 import to.wim.planner.data.auth.Service
 import to.wim.planner.data.model.PlannerSettings
 import to.wim.planner.data.repo.Notice
+import to.wim.planner.ui.components.ConnectedRow
 import to.wim.planner.ui.components.ConfirmDialog
 import to.wim.planner.ui.components.Place
 import to.wim.planner.ui.components.PlaceIcon
@@ -191,9 +192,8 @@ private fun RoutineCategories(vm: PlannerViewModel, settings: PlannerSettings) {
                 onChoose = { vm.setRoutineCat(name, c.copy(cal = it?.id)) },
                 selected = chosen,
             )
-            ChoiceRow(
+            ConnectedRow(
                 title = stringResource(R.string.slot_show_as),
-                value = stringResource(if (c.free) R.string.availability_free else R.string.availability_busy),
                 options = listOf(false, true),
                 optionLabel = { stringResource(if (it) R.string.availability_free else R.string.availability_busy) },
                 onChoose = { vm.setRoutineCat(name, c.copy(free = it)) },
