@@ -750,7 +750,7 @@ function Main() {
  * The heading of the sidebar or dock: "Taken" with its add and filter buttons. With routines set up
  * it switches between Taken and Routines with a segmented button (docs/design.md, "Side panel").
  */
-function TasksHead({ children }) {
+function TasksHead({ children, onTab }) {
     const t = useT();
     const routines = useStore((s) => s.routinesReady());
     const tab = useStore((s) => (routines && s.device.sideTab === "routines" ? "routines" : "tasks"));
@@ -762,7 +762,10 @@ function TasksHead({ children }) {
                     <Segmented
                         label={t("routines.sideTabs")}
                         value={tab}
-                        onChange={(v) => setDevice({ sideTab: v })}
+                        onChange={(v) => {
+                            setDevice({ sideTab: v });
+                            onTab?.();
+                        }}
                         options={[
                             ["tasks", t("main.tasks")],
                             ["routines", t("main.routines")],
@@ -819,7 +822,8 @@ function Dock() {
             className={`dock ${open ? "" : "closed"}`}
             aria-label={t("main.tasks")}
         >
-            <TasksHead>
+            {/* A tap on Taken or Routines opens the folded dock (Wim, 2026-12-14). */}
+            <TasksHead onTab={() => !open && show({ dockOpen: true })}>
                 <IconButton
                     label={open ? t("dock.close") : t("dock.open")}
                     aria-expanded={open}

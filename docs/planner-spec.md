@@ -742,7 +742,8 @@ running entries as stopped (Toggl stops them itself).
   Planning list); a symbol beside the name says done (check), skipped (cross) or missed (!), so
   the state never rests on colour alone; done and skipped ones fade. A planned page on a past day
   is missed. Planning: the panel next to the calendar (PC/web; the bottom sheet on the phone) has
-  a segmented button **Taken | Routines** once Routines is set up (Wim, 2026-12-14: no tabs). The
+  a segmented button **Taken | Routines** once Routines is set up (Wim, 2026-12-14: no tabs). A
+  tap on either side opens the folded bottom sheet (phone) or dock (narrow website). The
   Routines side lists every active routine as a card like a task's (drag handle, icon, name, how
   often); a routine dragged from there onto the grid is planned at that time (a new log page
   Ingepland), onto a day (the all-day row, a month day, a Planning day) for that day without a
