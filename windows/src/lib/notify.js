@@ -118,7 +118,8 @@ export function combineSchedule(items, projectName = () => '') {
       group,
       when: Math.min(...parts.map((p) => p.when ?? p.at)),
       parts,
-      target: { type: 'main', main: tasks ? 'tasks' : 'routines' },
+      // A group opens Overzicht › Alle taken, or Vandaag for routines (lib/placeLinks.js).
+      target: { type: 'link', link: tasks ? 'overview:tasks' : 'place:today' },
     });
   }
   return out;

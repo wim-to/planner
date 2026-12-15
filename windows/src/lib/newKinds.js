@@ -50,18 +50,6 @@ export function initialKind(requested, kinds) {
   return requested && kinds.includes(requested) ? requested : 'event';
 }
 
-/**
- * What the top bar's "+" makes on each list, as the phone's "+" (Wim, issue #245), in the app's order
- * (Taken, Routines, Tijd; redesign 2026-12-15): on Taken a task, on Routines a routine, on Tijd a timer
- * (when time tracking is set up). Null: the panel opens on Afspraak.
- */
-export function plusKind(main, canTrack) {
-  if (main === 'tasks') return 'task';
-  if (main === 'routines') return 'routine';
-  if (main === 'time' && canTrack) return 'timer';
-  return null;
-}
-
 /** A timer starts now, unless a time range was chosen in the calendar: then it records that range. */
 export function timerMode(start) {
   return start == null ? 'now' : 'range';

@@ -187,8 +187,9 @@ test('combineSchedule: tasks of one project and routines of one project at the s
   assert.equal(work.kind, 'tasks');
   assert.equal(work.title, 'Werk');
   assert.deepEqual(work.parts.map((p) => p.id), ['a', 'b']);
-  assert.deepEqual(work.target, { type: 'main', main: 'tasks' });
+  assert.deepEqual(work.target, { type: 'link', link: 'overview:tasks' });
   assert.equal(out[3].kind, 'routines');
+  assert.deepEqual(out[3].target, { type: 'link', link: 'place:today' });
   assert.equal(out[3].title, 'Gezondheid');
   assert.equal(out[5].title, '');
   // One alone stays as it is.

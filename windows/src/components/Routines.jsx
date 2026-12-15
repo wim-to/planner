@@ -106,7 +106,7 @@ function openRoutine(r) {
 }
 
 /** One moment of today as a small label: its time and how it went. */
-function Moment({ m }) {
+export function Moment({ m }) {
   const t = useT();
   return (
     <span className={`routine-moment is-${m.state}`}>
@@ -119,7 +119,7 @@ function Moment({ m }) {
 }
 
 /** A routine with fixed moments in "Vandaag": its moments, and Gedaan / Overslaan for the next one. */
-function TodayRow({ item }) {
+export function TodayRow({ item }) {
   const t = useT();
   const { routine: r, states } = item;
   const [busy, run] = useBusy();
@@ -189,7 +189,7 @@ function CountStatus({ routine: r }) {
 }
 
 /** A "X keer per dag/week/maand" routine: its progress ("1 van 3") and +1. */
-function CountRow({ item }) {
+export function CountRow({ item }) {
   const t = useT();
   const { routine: r, progress: p } = item;
   const [busy, run] = useBusy();
@@ -230,7 +230,7 @@ function CountRow({ item }) {
   );
 }
 
-function PausedRow({ routine: r }) {
+export function PausedRow({ routine: r }) {
   const t = useT();
   const text = useRepeatText();
   return (

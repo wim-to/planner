@@ -3,12 +3,12 @@
 // live here because the main process has no access to the window's translations.
 
 const STRINGS = {
-  nl: { open: 'Planner openen', mini: 'Mini-timer', start: 'Timer starten', stop: 'Timer stoppen', newEvent: 'Nieuwe afspraak', newTask: 'Nieuwe taak', tasks: 'Taken', autostart: 'Start bij aanmelden', quit: 'Afsluiten', idle: 'Planner', running: 'Timer loopt' },
-  en: { open: 'Open Planner', mini: 'Mini timer', start: 'Start timer', stop: 'Stop timer', newEvent: 'New event', newTask: 'New task', tasks: 'Tasks', autostart: 'Start when I sign in', quit: 'Quit', idle: 'Planner', running: 'Timer running' },
-  fr: { open: 'Ouvrir Planner', mini: 'Mini-minuteur', start: 'Démarrer le minuteur', stop: 'Arrêter le minuteur', newEvent: 'Nouvel événement', newTask: 'Nouvelle tâche', tasks: 'Tâches', autostart: 'Lancer à l’ouverture de session', quit: 'Quitter', idle: 'Planner', running: 'Minuteur en cours' },
-  de: { open: 'Planner öffnen', mini: 'Mini-Timer', start: 'Timer starten', stop: 'Timer stoppen', newEvent: 'Neuer Termin', newTask: 'Neue Aufgabe', tasks: 'Aufgaben', autostart: 'Bei der Anmeldung starten', quit: 'Beenden', idle: 'Planner', running: 'Timer läuft' },
-  es: { open: 'Abrir Planner', mini: 'Minitemporizador', start: 'Iniciar temporizador', stop: 'Detener temporizador', newEvent: 'Nuevo evento', newTask: 'Nueva tarea', tasks: 'Tareas', autostart: 'Iniciar al iniciar sesión', quit: 'Salir', idle: 'Planner', running: 'Temporizador en marcha' },
-  it: { open: 'Apri Planner', mini: 'Mini timer', start: 'Avvia timer', stop: 'Ferma timer', newEvent: 'Nuovo evento', newTask: 'Nuova attività', tasks: 'Attività', autostart: 'Avvia all’accesso', quit: 'Esci', idle: 'Planner', running: 'Timer in corso' },
+  nl: { open: 'Planner openen', mini: 'Mini Vandaag', start: 'Timer starten', stop: 'Timer stoppen', newEvent: 'Nieuwe afspraak', newTask: 'Nieuwe taak', today: 'Vandaag', autostart: 'Start bij aanmelden', quit: 'Afsluiten', idle: 'Planner', running: 'Timer loopt' },
+  en: { open: 'Open Planner', mini: 'Mini Today', start: 'Start timer', stop: 'Stop timer', newEvent: 'New event', newTask: 'New task', today: 'Today', autostart: 'Start when I sign in', quit: 'Quit', idle: 'Planner', running: 'Timer running' },
+  fr: { open: 'Ouvrir Planner', mini: 'Mini Aujourd’hui', start: 'Démarrer le minuteur', stop: 'Arrêter le minuteur', newEvent: 'Nouvel événement', newTask: 'Nouvelle tâche', today: 'Aujourd’hui', autostart: 'Lancer à l’ouverture de session', quit: 'Quitter', idle: 'Planner', running: 'Minuteur en cours' },
+  de: { open: 'Planner öffnen', mini: 'Mini-Heute', start: 'Timer starten', stop: 'Timer stoppen', newEvent: 'Neuer Termin', newTask: 'Neue Aufgabe', today: 'Heute', autostart: 'Bei der Anmeldung starten', quit: 'Beenden', idle: 'Planner', running: 'Timer läuft' },
+  es: { open: 'Abrir Planner', mini: 'Mini Hoy', start: 'Iniciar temporizador', stop: 'Detener temporizador', newEvent: 'Nuevo evento', newTask: 'Nueva tarea', today: 'Hoy', autostart: 'Iniciar al iniciar sesión', quit: 'Salir', idle: 'Planner', running: 'Temporizador en marcha' },
+  it: { open: 'Apri Planner', mini: 'Mini Oggi', start: 'Avvia timer', stop: 'Ferma timer', newEvent: 'Nuovo evento', newTask: 'Nuova attività', today: 'Oggi', autostart: 'Avvia all’accesso', quit: 'Esci', idle: 'Planner', running: 'Timer in corso' },
 };
 /** The languages the window can send (`app:setLocale`); the same as the window's translations. */
 const LANGUAGES = Object.keys(STRINGS);
@@ -39,7 +39,8 @@ function tooltip(timer, locale, now = Date.now()) {
 }
 
 /** The actions the window carries out: the tray menu's and the jump list's (sent as 'tray:action'). */
-const WINDOW_ACTIONS = ['start', 'stop', 'new-event', 'new-task', 'tasks'];
+// 'tasks' (Taken, before the redesign) still opens Vandaag from an older pinned jump list.
+const WINDOW_ACTIONS = ['start', 'stop', 'new-event', 'new-task', 'today', 'tasks'];
 
 /**
  * The menu as plain items: {id, label, type?, checked?, enabled?}, grouped as Windows tray menus are:
@@ -53,7 +54,7 @@ function menuItems(timer, { locale, autostart, now = Date.now() }) {
     : [{ id: 'start', label: s.start }];
   return [
     { id: 'open', label: s.open },
-    { id: 'tasks', label: s.tasks },
+    { id: 'today', label: s.today },
     { type: 'separator' },
     ...timerItems,
     { id: 'mini', label: s.mini },
@@ -74,7 +75,7 @@ function menuItems(timer, { locale, autostart, now = Date.now() }) {
 function jumpTasks(timer, locale) {
   const s = strings(locale);
   return [
-    { id: 'tasks', title: s.tasks },
+    { id: 'today', title: s.today },
     timer.running ? { id: 'stop', title: s.stop } : { id: 'start', title: s.start },
     { id: 'new-event', title: s.newEvent },
     { id: 'new-task', title: s.newTask },

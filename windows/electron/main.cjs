@@ -324,7 +324,7 @@ function trayAction(id) {
   showWindow();
   if (id === 'mini') setMini(true);
   // Planner openen, a new event, task or the Taken tab needs the full window, not the mini timer.
-  if (id === 'open' || id === 'new-event' || id === 'new-task' || id === 'tasks') setMini(false);
+  if (id === 'open' || id === 'new-event' || id === 'new-task' || id === 'today' || id === 'tasks') setMini(false);
   if (WINDOW_ACTIONS.includes(id)) mainWindow?.webContents.send('tray:action', id);
 }
 
@@ -401,7 +401,7 @@ handle('app:getAutostart', () => autostart());
 handle('tray:launchAction', () => {
   const action = launchAction;
   launchAction = null;
-  if (action === 'new-event' || action === 'new-task' || action === 'tasks') setMini(false);
+  if (action === 'new-event' || action === 'new-task' || action === 'today' || action === 'tasks') setMini(false);
   return action;
 });
 on('app:setAutostart', (_event, value) => {

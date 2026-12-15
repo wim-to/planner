@@ -1,13 +1,16 @@
 // The side panel (a full-screen sheet on a phone): Afspraak (a block with a project), Taak, Tijd, "+" (the one
 // place to make something new), Tonen, Zoeken and the stop of a timer. Every form is here: pop-ups
 // are only for yes / no / OK. Every drag in the calendar has a keyboard way here too (the Planning fields).
-import { NewRoutineForm, RoutinePanel, RoutinesFilterPanel } from "./Routines.jsx";
+import { NewRoutineForm, RoutineIcon, RoutinePanel, RoutinesFilterPanel } from "./Routines.jsx";
+import { routineColor } from "./RoutineCalendar.jsx";
+import { PlanFilterPanel } from "./Places.jsx";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
     Add20Regular,
     ArrowDown16Regular,
     CalendarLtr16Regular,
     Circle16Regular,
+    Folder16Regular,
     TaskListLtr20Regular,
     ArrowUp16Regular,
     Checkmark16Regular,
@@ -3381,21 +3384,27 @@ function SearchPanel({ onClose }) {
     const tasksMap = useStore((s) => s.tasks);
     const events = useStore((s) => s.events);
     const projects = useStore((s) => s.settings.projects);
+    const routines = useStore((s) => s.routines.list);
     const results = useMemo(() => {
         const seen = new Set();
         const tasks = Object.values(tasksMap)
             .flatMap((v) => v.list)
             .filter((x) => !seen.has(x.key) && seen.add(x.key));
+        // Projects and routines too (step4-6.md section 2).
         return search(
             q,
-            { tasks, events: events.filter(eventShown) },
+            { tasks, events: events.filter(eventShown), projects, routines },
             20,
         );
-    }, [q, tasksMap, events]);
+    }, [q, tasksMap, events, projects, routines]);
     const open = (r) => {
         const s = useStore.getState();
         if (r.type === "task") s.openPanel({ type: "task", key: r.item.key });
-        else {
+        else if (r.type === "routine") s.openPanel({ type: "routine", id: r.item.id });
+        else if (r.type === "project") {
+            s.closePanel();
+            s.openProject(r.item.id);
+        } else {
             s.setAnchor(r.item.start);
             s.openPanel({ type: "event", calId: r.item.calId, id: r.item.id });
         }
@@ -3423,7 +3432,11 @@ function SearchPanel({ onClose }) {
     const resultColor = (r) =>
         r.type === "task"
             ? projectColor(r.item.projectId) || "var(--text-2)"
-            : eventColor(r.item, projectColor(r.item.projectId), calColor(r.item.calId));
+            : r.type === "project"
+              ? r.item.color
+              : r.type === "routine"
+                ? routineColor(r.item, projects)
+                : eventColor(r.item, projectColor(r.item.projectId), calColor(r.item.calId));
     const when = (r) => {
         if (!r.when) return "";
         const d =
@@ -3479,6 +3492,10 @@ function SearchPanel({ onClose }) {
                         <span className="result-icon" style={{ color: resultColor(r) }} aria-hidden="true">
                             {r.type === "task" ? (
                                 <Circle16Regular />
+                            ) : r.type === "project" ? (
+                                <Folder16Regular />
+                            ) : r.type === "routine" ? (
+                                <RoutineIcon name={r.item.icon} size={16} routine={r.item} />
                             ) : isBlock(r.item, projects) && !r.item.hasGuests ? (
                                 <TaskListLtr20Regular style={{ fontSize: 16, width: 16, height: 16 }} />
                             ) : (
@@ -3489,7 +3506,11 @@ function SearchPanel({ onClose }) {
                             {t(
                                 r.type === "task"
                                     ? "search.task"
-                                    : isBlock(r.item, projects)
+                                    : r.type === "project"
+                                      ? "search.project"
+                                      : r.type === "routine"
+                                        ? "search.routine"
+                                        : isBlock(r.item, projects)
                                       ? "kind.slot"
                                       : "search.event",
                             )}
@@ -3516,9 +3537,8 @@ export function Panel() {
             ? s.entries.find((e) => e.id === panel.entryId)
             : null,
     );
-    const onCalendar = useStore(
-        (s) => s.device.main === "calendar" || !s.device.main,
-    );
+    // Beside the calendar (Plannen), Taken's filter opens over Te plannen.
+    const onCalendar = useStore((s) => s.device.place === "plan" && !s.page);
     const wide = useMedia("(min-width: 900px)");
     const inSidebar = onCalendar && wide;
     if (!panel) return null;
@@ -3594,7 +3614,8 @@ export function Panel() {
         );
     if (panel.type === "timeFilter")
         return <TabFilterPanel tab="time" onClose={close} />;
-    if (panel.type === "settings") return <Settings key={`${panel.page || ""}:${panel.focus || ""}`} start={panel.page} focus={panel.focus || null} onClose={close} />;
+    if (panel.type === "settings") return <Settings key={`${panel.page || ""}:${panel.focus || ""}:${panel.sub ? panel.sub.id : ""}`} start={panel.page} sub={panel.sub || null} focus={panel.focus || null} onClose={close} />;
+    if (panel.type === "planFilter") return <PlanFilterPanel onClose={close} />;
     if (panel.type === "routine")
         return (
             <RoutinePanel

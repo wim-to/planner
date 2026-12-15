@@ -65,7 +65,7 @@ const OpenSub = createContext(null);
  * pages, each with what is set there now, and one page at a time. The arrow in the header and
  * Escape go back to the list; the focus returns to the page's row.
  */
-export function Settings({ onClose, start = null, focus = null }) {
+export function Settings({ onClose, start = null, sub: startSub = null, focus = null }) {
   // Opened at one part of a page (Routines instellen: Koppelingen › Notion › Routines): it scrolls into view.
   useEffect(() => {
     if (focus) document.getElementById(`s-notion-${focus}`)?.scrollIntoView({ block: 'start' });
@@ -79,7 +79,8 @@ export function Settings({ onClose, start = null, focus = null }) {
   const [page, setPage] = useState(start);
   // The pages opened inside a page (a calendar, a Google account, a project and its parts), deepest
   // last, each with where the page under it was scrolled to (lib/settingsNav.js).
-  const [subs, setSubs] = useState([]);
+  // A project page's ✎ opens Projecten with that project's page on top (step4-6.md section 5).
+  const [subs, setSubs] = useState(() => (startSub ? pushPage([], startSub, null, 0) : []));
   const sub = subs.length ? subs[subs.length - 1] : null;
   const last = useRef(null);
   // Where the list of pages was scrolled to when a page opened.

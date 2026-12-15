@@ -13,7 +13,8 @@ export function launchPanel(action) {
 export const waitsForData = (action) => action === 'stop';
 
 /** The actions the tray, the jump list, the Android launcher and the website's app shortcuts share. */
-export const LAUNCH_ACTIONS = ['start', 'stop', 'new-event', 'new-task', 'tasks'];
+// 'today' opens Vandaag (step4-6.md section 2); 'tasks', from before the redesign (a pinned jump list, an old shortcut), does the same.
+export const LAUNCH_ACTIONS = ['start', 'stop', 'new-event', 'new-task', 'today', 'tasks'];
 
 /**
  * The action a website address asks for: the installed website's shortcuts (web/public/

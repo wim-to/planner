@@ -22,6 +22,16 @@ test('shortcuts like Google Calendar, never while typing', () => {
   assert.equal(shortcutFor(key('w', { target: { tagName: 'INPUT' } })), null);
   assert.equal(shortcutFor(key('Escape', { target: { tagName: 'INPUT' } })), 'escape');
   assert.equal(shortcutFor(key('w', { ctrlKey: true })), null);
+  // 1, 2, 3: the places (step4-6.md section 2).
+  assert.deepEqual(['1', '2', '3'].map((k) => shortcutFor(key(k))), ['place:today', 'place:plan', 'place:overview']);
+});
+
+test('search also finds projects and routines, after dated matches of the same kind of match', () => {
+  const tasks = [{ key: 't1', title: 'Gezondheid check', ps: '2026-12-20' }];
+  const projects = [{ id: 'p1', name: 'Gezondheid' }, { id: 'p2', name: 'Werk' }];
+  const routines = [{ id: 'r1', name: 'Pillen', project: 'Gezondheid' }];
+  assert.deepEqual(search('gezond', { tasks, projects, routines }, 30, new Date(2026, 11, 15).getTime()).map((r) => `${r.type}:${r.key}`), ['task:t1', 'project:p1', 'routine:r1']);
+  assert.deepEqual(search('pil', { projects, routines }).map((r) => r.type), ['routine']);
 });
 
 test('undo: one entry for six seconds', async () => {

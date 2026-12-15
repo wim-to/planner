@@ -2,7 +2,8 @@
 import { useState } from 'react';
 import { useStore } from '../store/useStore.js';
 import { STEPS, advance, skip } from '../lib/onboarding.js';
-import { BrandMark, Confirm, PlaceIcon, Toasts, useT } from './ui.jsx';
+import { HOMES } from '../lib/settings.js';
+import { BrandMark, Confirm, PlaceIcon, Segmented, Toasts, useT } from './ui.jsx';
 import { CalendarList, ProjectEditor } from './Settings.jsx';
 
 export function Onboarding({ step, onChange }) {
@@ -22,6 +23,7 @@ export function Onboarding({ step, onChange }) {
         {name === 'calendars' && <CalendarsStep />}
         {name === 'tasks' && <TasksStep />}
         {name === 'project' && <ProjectStep />}
+        {name === 'home' && <HomeStep />}
         <div className="row ob-actions">
           <button type="button" className="btn subtle" onClick={() => onChange(skip())}>
             {t('onboarding.skip')}
@@ -88,6 +90,7 @@ function CalendarsStep() {
   );
 }
 
+/** Koppelingen: Notion and ClickUp (the routines databases are optional, later under Koppelingen › Notion). */
 function TasksStep() {
   const t = useT();
   const accounts = useStore((s) => s.accounts);
@@ -95,8 +98,9 @@ function TasksStep() {
   const signIn = useStore((s) => s.signIn);
   return (
     <>
-      <h1 id="ob-title">{t('onboarding.tasksTitle')}</h1>
+      <h1 id="ob-title">{t('settings.connections')}</h1>
       <p className="muted" style={{ margin: 0 }}>{t('onboarding.tasksBody')}</p>
+      <p className="muted small" style={{ margin: 0 }}>{t('onboarding.routinesLater')}</p>
       <div className="list">
         {['notion', 'clickup'].map((svc) => (
           <div key={svc} className="list-row">
@@ -112,6 +116,20 @@ function TasksStep() {
           </div>
         ))}
       </div>
+    </>
+  );
+}
+
+/** Startscherm (Weergave › Startscherm): the place Planner opens on, and comes back to after 10 minutes away. */
+function HomeStep() {
+  const t = useT();
+  const home = useStore((s) => s.settings.home);
+  const updateSettings = useStore((s) => s.updateSettings);
+  return (
+    <>
+      <h1 id="ob-title">{t('settings.home')}</h1>
+      <p className="muted" style={{ margin: 0 }}>{t('onboarding.homeBody')}</p>
+      <Segmented label={t('settings.home')} value={home} onChange={(v) => updateSettings((s) => ({ ...s, home: v }))} options={HOMES.map((h) => [h, t(`home.${h}`)])} />
     </>
   );
 }

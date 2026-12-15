@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { NEW_KINDS, canTrackTime, newEventTransparency, newItemTransparency, plusDay, deadlineHasTime, deadlineValue, initialKind, plusKind, newTaskStartOnly, offeredKinds, taskFieldDefs, linkPickable, taskTargets, timerLinkable, timerMode } from './newKinds.js';
+import { NEW_KINDS, canTrackTime, newEventTransparency, newItemTransparency, plusDay, deadlineHasTime, deadlineValue, initialKind, newTaskStartOnly, offeredKinds, taskFieldDefs, linkPickable, taskTargets, timerLinkable, timerMode } from './newKinds.js';
 
 test('"+" offers Afspraak, Taak, Routine and, with time tracking, Timer: no separate time slot', () => {
   assert.deepEqual(NEW_KINDS, ['event', 'task', 'routine', 'timer']);
@@ -19,14 +19,6 @@ test('the panel opens on the asked kind\'s tab when it is offered, else on Afspr
   assert.equal(initialKind('slot', offeredKinds({ canTrack: true })), 'event');
   assert.equal(initialKind('timer', offeredKinds({ canTrack: true, allDay: true })), 'event');
   assert.equal(initialKind('timer', offeredKinds({ canTrack: true })), 'timer');
-});
-
-test('the top bar\'s "+" opens on Taak on Taken, Routine on Routines, Timer on Tijd and Afspraak on Kalender', () => {
-  assert.equal(plusKind('tasks', false), 'task');
-  assert.equal(plusKind('routines', false), 'routine');
-  assert.equal(plusKind('time', true), 'timer');
-  assert.equal(plusKind('time', false), null);
-  assert.equal(plusKind('calendar', true), null);
 });
 
 test('a timer starts now without a chosen range, and records a chosen range', () => {

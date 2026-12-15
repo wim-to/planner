@@ -57,6 +57,8 @@ import { normalizePeriod, normalizeTimeGroup, periodQuery, togglFrom } from '../
 import { dayOpenTarget, isDetail } from '../lib/dayOpen.js';
 import { clampZoom } from '../lib/gridZoom.js';
 import { routinesSlice } from './routinesSlice.js';
+import { normalizeOverviewPeriod, normalizePlanFilter } from '../lib/placeViews.js';
+import { normalizePlace, parseLink as parsePlaceLink } from '../lib/placeLinks.js';
 
 let docs = { settings: null, planning: null };
 let api = null;
@@ -120,10 +122,6 @@ const freshAttendees = async (calId, id) => {
 const rawErrText = (e) => (e && e.message) || String(e);
 const SERVICE_NAMES = ['google', 'notion', 'clickup', 'toggl'];
 const DEVICE_KEY = 'planner.device';
-/** The tabs of the top bar: Kalender, Taken, Routines and Tijd. */
-export const MAIN_TABS = ['calendar', 'tasks', 'routines', 'time'];
-/** The lists beside the calendar, in the app's order everywhere (redesign 2026-12-15): Taken, Routines, Tijd. */
-export const SIDE_TABS = ['tasks', 'routines', 'time'];
 // Planning: four weeks at first, four more each time it is scrolled to either end (endless in
 // practice: ten years at most, so a stuck observer can't load without end).
 const SCHEDULE_DAYS = 28;
@@ -180,9 +178,10 @@ function readDevice(storage) {
   // tasksHidden / timeHidden: the projects Taken and Tijd leave out (their own filters, this device only).
   // calHidden: the calendars the calendar's filter leaves out on this device (Wim, 2026-12-07, #171).
   const ids = (x) => (Array.isArray(x) ? x.filter((v) => typeof v === 'string') : []);
-  // main: the tab of the top bar (Kalender, Taken, Tijd); timePeriod: the period the Tijd tab shows.
-  // Planner always opens on Kalender, on today (Wim, 2026-12-04), whatever was shown when it closed.
-  return { main: 'calendar', side: SIDE_TABS.includes(d.side) ? d.side : 'tasks', sideClosed: d.sideClosed === true, view: d.view || null, dayView: d.dayView === 'schedule' ? 'schedule' : 'day', anchor: ymd(new Date()), dockOpen: d.dockOpen !== false, tasksHidden: ids(d.tasksHidden), timeHidden: ids(d.timeHidden), calHidden: ids(d.calHidden), timeGroup: normalizeTimeGroup(d.timeGroup), timeCollapsed: ids(d.timeCollapsed), tasksCollapsed: ids(d.tasksCollapsed), routinesCollapsed: ids(d.routinesCollapsed), timePeriod: normalizePeriod(d.timePeriod), tasksFilter: normalizeFilter(d.tasksFilter), timeFilter: normalizeFilter(d.timeFilter), tasksGroup: d.tasksGroup === 'project' ? 'project' : 'deadline', tasksDates: normalizeDates(d.tasksDates), tasksScope: normalizeScope(d.tasksScope), timeInvoiced: d.timeInvoiced !== false, routinesFilter: normalizeRoutinesFilter(d.routinesFilter), routinesGroup: d.routinesGroup === 'project' || d.routinesGroup === 'category' ? 'project' : 'period', routinesScope: normalizeScope(d.routinesScope), routinesPeriod: normalizeRoutinesPeriod(d.routinesPeriod), gridZoom: clampZoom(d.gridZoom) };
+  // place: Vandaag, Plannen or Overzicht (lib/placeLinks.js); Planner opens on the start place
+  // (Weergave › Startscherm) once the settings are there, on today. timePeriod: Alle registraties'
+  // period; overviewPeriod: Overzicht's; planFilter, planShowPlanned, planFolded: Te plannen's.
+  return { place: 'today', planFilter: normalizePlanFilter(d.planFilter), planShowPlanned: d.planShowPlanned === true, planFolded: typeof d.planFolded === 'boolean' ? d.planFolded : null, overviewPeriod: normalizeOverviewPeriod(d.overviewPeriod), view: d.view || null, dayView: d.dayView === 'schedule' ? 'schedule' : 'day', anchor: ymd(new Date()), dockOpen: d.dockOpen !== false, tasksHidden: ids(d.tasksHidden), timeHidden: ids(d.timeHidden), calHidden: ids(d.calHidden), timeGroup: normalizeTimeGroup(d.timeGroup), timeCollapsed: ids(d.timeCollapsed), tasksCollapsed: ids(d.tasksCollapsed), routinesCollapsed: ids(d.routinesCollapsed), timePeriod: normalizePeriod(d.timePeriod), tasksFilter: normalizeFilter(d.tasksFilter), timeFilter: normalizeFilter(d.timeFilter), tasksGroup: d.tasksGroup === 'project' ? 'project' : 'deadline', tasksDates: normalizeDates(d.tasksDates), tasksScope: normalizeScope(d.tasksScope), timeInvoiced: d.timeInvoiced !== false, routinesFilter: normalizeRoutinesFilter(d.routinesFilter), routinesGroup: d.routinesGroup === 'project' || d.routinesGroup === 'category' ? 'project' : 'period', routinesScope: normalizeScope(d.routinesScope), routinesPeriod: normalizeRoutinesPeriod(d.routinesPeriod), gridZoom: clampZoom(d.gridZoom) };
 }
 
 export const useStore = create((set, get) => {
@@ -240,7 +239,7 @@ export const useStore = create((set, get) => {
   };
   const saveDevice = () => {
     const s = get();
-    s.platform?.storage.set(DEVICE_KEY, { main: s.device.main, side: s.device.side, sideClosed: s.device.sideClosed, view: s.viewBefore ? s.viewBefore.view : s.device.view, dayView: s.device.dayView, anchor: s.device.anchor, dockOpen: s.device.dockOpen, tasksHidden: s.device.tasksHidden, timeHidden: s.device.timeHidden, calHidden: s.device.calHidden, timeGroup: s.device.timeGroup, timeCollapsed: s.device.timeCollapsed, tasksCollapsed: s.device.tasksCollapsed, routinesCollapsed: s.device.routinesCollapsed, timePeriod: s.device.timePeriod, tasksFilter: s.device.tasksFilter, timeFilter: s.device.timeFilter, tasksGroup: s.device.tasksGroup, tasksDates: s.device.tasksDates, tasksScope: s.device.tasksScope, timeInvoiced: s.device.timeInvoiced, routinesFilter: s.device.routinesFilter, routinesGroup: s.device.routinesGroup, routinesScope: s.device.routinesScope, routinesPeriod: s.device.routinesPeriod, gridZoom: s.device.gridZoom });
+    s.platform?.storage.set(DEVICE_KEY, { planFilter: s.device.planFilter, planShowPlanned: s.device.planShowPlanned, planFolded: s.device.planFolded, overviewPeriod: s.device.overviewPeriod, view: s.device.view, dayView: s.device.dayView, anchor: s.device.anchor, dockOpen: s.device.dockOpen, tasksHidden: s.device.tasksHidden, timeHidden: s.device.timeHidden, calHidden: s.device.calHidden, timeGroup: s.device.timeGroup, timeCollapsed: s.device.timeCollapsed, tasksCollapsed: s.device.tasksCollapsed, routinesCollapsed: s.device.routinesCollapsed, timePeriod: s.device.timePeriod, tasksFilter: s.device.tasksFilter, timeFilter: s.device.timeFilter, tasksGroup: s.device.tasksGroup, tasksDates: s.device.tasksDates, tasksScope: s.device.tasksScope, timeInvoiced: s.device.timeInvoiced, routinesFilter: s.device.routinesFilter, routinesGroup: s.device.routinesGroup, routinesScope: s.device.routinesScope, routinesPeriod: s.device.routinesPeriod, gridZoom: s.device.gridZoom });
   };
   // The offline copy: everything needed to open and work without a connection.
   const saveCache = () => {
@@ -381,14 +380,62 @@ export const useStore = create((set, get) => {
     get().loadTime();
   };
 
+  /**
+   * The time entries from [from] to [to] of every Notion time database and Toggl Track project
+   * (Alle registraties, Overzicht). A project that fails keeps its entries from [previous]; Toggl's
+   * hourly limit is respected per [tkey]. Returns {entries, errors: {projectId: text}}.
+   */
+  const loadEntries = async (from, to, tkey, force, previous) => {
+    const errors = {};
+    const lists = await Promise.all(
+      get().timeProjects().map(async (p) => {
+        try {
+          const pages = await timeN(p).queryAll(p.time.db, periodQuery(p.time, from, to), 10);
+          return pages.filter((pg) => !pg.archived).map((pg) => entryFromPage(pg, p.time, p.id)).filter((e) => e.start);
+        } catch (e) {
+          errors[p.id] = errText(e);
+          return previous.filter((x) => x.projectId === p.id && x.source !== 'toggl');
+        }
+      }),
+    );
+    const byAcct = new Map();
+    for (const p of get().togglProjects()) byAcct.set(acctOf(p.toggl), [...(byAcct.get(acctOf(p.toggl)) || []), p]);
+    const togglLists = await Promise.all(
+      [...byAcct].map(async ([acct, list]) => {
+        const key = `${tkey}|${list.map((p) => p.id).join(',')}`;
+        const kept = () => previous.filter((x) => x.source === 'toggl' && list.some((p) => p.id === x.projectId));
+        if (!shouldLoad(togglBoardLast.get(`${acct}|${tkey.split('|')[0]}`), key, Date.now(), force)) return kept();
+        togglBoardLast.set(`${acct}|${tkey.split('|')[0]}`, { key, at: Date.now() });
+        try {
+          // Toggl answers no more than three months back (Altijd, a long Aangepast).
+          const start = togglFrom(from);
+          if (start >= to) return [];
+          const raws = await TG(acct).timeEntries(start, to);
+          const byWs = {};
+          for (const wid of new Set(list.map((p) => p.toggl.workspaceId))) {
+            byWs[wid] = await get().togglWorkspaceProjects(wid, { acct }).catch(() => togglProjectsCache.get(`${acct}:${wid}`)?.list || []);
+          }
+          return mapTogglEntries(raws, list, byWs, acct);
+        } catch (e) {
+          for (const p of list) errors[p.id] = isTogglLimit(e) ? t('toggl.limit') : errText(e);
+          return kept();
+        }
+      }),
+    );
+    return { entries: [...withQueued('notion', lists.flat(), get().entries), ...togglLists.flat()], errors };
+  };
+
   return {
     platform: null,
     ready: false,
     settings: defaultSettings(),
     planning: emptyPlanning(),
     syncStatus: 'saved',
-    viewBefore: null,
-    device: { main: 'calendar', side: 'tasks', sideClosed: false, view: null, anchor: ymd(new Date()), dockOpen: true, tasksHidden: [], timeHidden: [], calHidden: [], timeGroup: 'project', timeCollapsed: [], tasksCollapsed: [], routinesCollapsed: [], timePeriod: { kind: 'week' }, tasksFilter: {}, timeFilter: {}, tasksGroup: 'deadline', tasksDates: normalizeDates(null), tasksScope: 'all', timeInvoiced: true, routinesFilter: normalizeRoutinesFilter(null), routinesGroup: 'period', routinesScope: 'all', routinesPeriod: { kind: 'week' }, gridZoom: 1 },
+    // The page open inside a place (step4-6.md section 2): {type: 'all', which} or {type: 'project', id, tab}, and the place it belongs to; null: the place itself.
+    page: null,
+    overviewTime: { key: null, entries: [], loading: false, errors: {} },
+    projectNotes: {},
+    device: { place: 'today', planFilter: normalizePlanFilter(null), planShowPlanned: false, planFolded: null, overviewPeriod: { kind: 'week' }, view: null, anchor: ymd(new Date()), dockOpen: true, tasksHidden: [], timeHidden: [], calHidden: [], timeGroup: 'project', timeCollapsed: [], tasksCollapsed: [], routinesCollapsed: [], timePeriod: { kind: 'week' }, tasksFilter: {}, timeFilter: {}, tasksGroup: 'deadline', tasksDates: normalizeDates(null), tasksScope: 'all', timeInvoiced: true, routinesFilter: normalizeRoutinesFilter(null), routinesGroup: 'period', routinesScope: 'all', routinesPeriod: { kind: 'week' }, gridZoom: 1 },
     accounts: { google: { connected: false }, notion: { connected: false }, clickup: { connected: false }, toggl: { connected: false }, list: { google: [], notion: [], clickup: [], toggl: [] } },
     signingIn: null,
     calendars: [],
@@ -618,8 +665,9 @@ export const useStore = create((set, get) => {
         away = true;
       });
       platform.onFocus(() => {
+        // Back after 10 minutes: the start place (Weergave › Startscherm), on today.
         if (backToToday(awayAt, Date.now()) && !get().panel) {
-          get().setMain('calendar');
+          get().setPlace(get().settings.home);
           get().setAnchor(new Date());
         }
         awayAt = null;
@@ -635,7 +683,8 @@ export const useStore = create((set, get) => {
         const running = get().running();
         // A stop that needs input (required fields) opens the stop dialog in the window.
         if (action === 'stop' && running) get().stopTimer(running);
-        if (action === 'tasks') get().setMain('tasks');
+        // Vandaag (also 'tasks', the old Taken item of a pinned jump list).
+        if (action === 'today' || action === 'tasks') get().setPlace('today');
         const panel = launchPanel(action);
         // A form with unsaved changes asks first, as any other panel that replaces it.
         if (panel) get().openPanel(panel);
@@ -648,7 +697,8 @@ export const useStore = create((set, get) => {
       platform.onMiniChanged((mini) => set({ mini: mini === true }));
       platform.getMini().then((mini) => set({ mini: mini === true }), () => {});
       platform.updateReady().then((version) => version && set({ updateReady: version }), () => {});
-      set({ ready: true });
+      // Planner opens on the start place (Weergave › Startscherm), on today.
+      set((s) => ({ ready: true, device: { ...s.device, place: normalizePlace(s.settings.home) } }));
       if (get().accounts.google.connected) await get().afterGoogle();
       if (launched && waitsForData(launched)) windowAction(launched);
       // An .ics file or webcal link Planner was opened with (Windows), now and later.
@@ -713,6 +763,8 @@ export const useStore = create((set, get) => {
       await get().syncAccounts();
       await get().loadCalendars();
       await Promise.all([get().poll({ fresh: true }), get().loadTasks({ fresh: true }), get().loadToggl({ force: true }), get().loadRoutines()]);
+      // On Overzicht its period's time too.
+      if (get().device.place === 'overview') await get().loadOverviewTime({ force: true });
     },
 
     async refreshAll({ quiet = false } = {}) {
@@ -902,13 +954,6 @@ export const useStore = create((set, get) => {
 
     // View.
     setView(view) {
-      // Beside a board the calendar is folded to Planning: the choice (Instellingen) waits until the
-      // calendar is back.
-      if (get().viewBefore) {
-        set({ viewBefore: { view } });
-        saveDevice();
-        return;
-      }
       // A view chosen by hand: Back no longer returns, and Dag or Planning is where clicked days open.
       set((s) => ({ device: { ...s.device, view, ...(isDetail(view) ? { dayView: view } : {}) }, scheduleLen: SCHEDULE_DAYS, backTo: null }));
       saveDevice();
@@ -917,13 +962,6 @@ export const useStore = create((set, get) => {
     /** A day clicked in another view: Dag or Planning (lib/dayOpen.js); Back returns ([back]). */
     openDay(date) {
       const s = get();
-      // Beside a board the folded calendar stays Planning: the day only becomes the first one shown.
-      if (s.viewBefore) {
-        set((st) => ({ device: { ...st.device, anchor: ymd(date) }, scheduleLen: SCHEDULE_DAYS }));
-        saveDevice();
-        loadShown();
-        return;
-      }
       const from = s.device.view || defaultView(s.settings.view, window.innerWidth);
       const view = dayOpenTarget(from, s.device.dayView);
       const backTo = from !== view ? { view: from, anchor: s.device.anchor } : s.backTo;
@@ -1418,7 +1456,9 @@ export const useStore = create((set, get) => {
         });
         platform.onNotificationClick((id) => {
           const target = notifyTargets.get(id);
-          if (target?.type === 'main') get().setMain(target.main);
+          // A group opens a place or page (lib/placeLinks.js; 'main' from before the redesign maps there too).
+          if (target?.type === 'link') get().openLink(target.link);
+          else if (target?.type === 'main') get().openLink(`main:${target.main}`);
           else if (target) set({ panel: target });
         });
       }
@@ -2689,45 +2729,9 @@ export const useStore = create((set, get) => {
       const key = `${from.getTime()}-${to.getTime()}`;
       const sameKey = s.timeBoard.key === key;
       set((x) => ({ timeBoard: { ...x.timeBoard, key, loading: true, entries: sameKey ? x.timeBoard.entries : [], errors: sameKey ? x.timeBoard.errors : {} } }));
-      const errors = {};
-      const lists = await Promise.all(
-        get().timeProjects().map(async (p) => {
-          try {
-            const pages = await timeN(p).queryAll(p.time.db, periodQuery(p.time, from, to), 10);
-            return pages.filter((pg) => !pg.archived).map((pg) => entryFromPage(pg, p.time, p.id)).filter((e) => e.start);
-          } catch (e) {
-            errors[p.id] = errText(e);
-            return get().timeBoard.entries.filter((x) => x.projectId === p.id);
-          }
-        }),
-      );
-      const toggl = get().togglProjects();
-      const byAcct = new Map();
-      for (const p of toggl) byAcct.set(acctOf(p.toggl), [...(byAcct.get(acctOf(p.toggl)) || []), p]);
-      const togglLists = await Promise.all(
-        [...byAcct].map(async ([acct, list]) => {
-          const tkey = `board|${key}|${list.map((p) => p.id).join(',')}`;
-          const kept = () => get().timeBoard.entries.filter((x) => x.source === 'toggl' && list.some((p) => p.id === x.projectId));
-          if (!shouldLoad(togglBoardLast.get(acct), tkey, Date.now(), force)) return kept();
-          togglBoardLast.set(acct, { key: tkey, at: Date.now() });
-          try {
-            // Toggl answers no more than three months back (Altijd, a long Aangepast).
-            const start = togglFrom(from);
-            if (start >= to) return [];
-            const raws = await TG(acct).timeEntries(start, to);
-            const byWs = {};
-            for (const wid of new Set(list.map((p) => p.toggl.workspaceId))) {
-              byWs[wid] = await get().togglWorkspaceProjects(wid, { acct }).catch(() => togglProjectsCache.get(`${acct}:${wid}`)?.list || []);
-            }
-            return mapTogglEntries(raws, list, byWs, acct);
-          } catch (e) {
-            for (const p of list) errors[p.id] = isTogglLimit(e) ? t('toggl.limit') : errText(e);
-            return kept();
-          }
-        }),
-      );
+      const { entries, errors } = await loadEntries(from, to, `board|${key}`, force, get().timeBoard.entries);
       if (get().timeBoard.key !== key) return;
-      set({ timeBoard: { key, entries: [...withQueued('notion', lists.flat(), get().entries), ...togglLists.flat()], loading: false, errors } });
+      set({ timeBoard: { key, entries, loading: false, errors } });
       await get().loadLinkedTasks({ fresh: force });
     },
     /**
@@ -2822,44 +2826,70 @@ export const useStore = create((set, get) => {
       get().loadTimeBoard();
     },
     /**
-     * The calendar ('calendar') or one of its lists opened wide as a board ('tasks', 'time',
-     * 'routines'; Wim, 2026-12-15: the main tabs are gone, the list beside the calendar grows into
-     * the board). Wide, the calendar folds to one Planning column; back, it shows the view it had.
+     * One of the three places (docs/redesign/step4-6.md section 2): Vandaag, Plannen or Overzicht,
+     * at its top (a page open in it closes). The open side panel stays: it sits beside every place.
      */
-    setMain(main) {
-      if (!MAIN_TABS.includes(main)) return;
-      const from = get().device.main;
-      // Another board closes the open side panel (Wim, 2026-12-14); unsaved changes ask first.
-      if (get().panel && main !== from) {
-        leaveWith(leaveGuard, askDiscard, () => {
-          set({ panel: null });
-          get().setMain(main);
-        });
-        return;
-      }
-      if (main !== 'calendar' && from === 'calendar') {
-        // Not setView: folding is no choice of the user's, so where clicked days open (dayView) and
-        // an unset view (follow the default) stay as they were.
-        set((s) => ({ viewBefore: { view: s.device.view }, device: { ...s.device, main, side: main, view: 'schedule' }, scheduleLen: SCHEDULE_DAYS, backTo: null }));
-        saveDevice();
-        loadShown();
-      } else if (main === 'calendar' && from !== 'calendar') {
-        const before = get().viewBefore;
-        set((s) => ({ viewBefore: null, device: { ...s.device, main, ...(before ? { view: before.view } : {}) }, scheduleLen: SCHEDULE_DAYS }));
-        saveDevice();
-        loadShown();
-      } else get().setDevice(main === 'calendar' ? { main } : { main, side: main });
-      if (main === 'time') get().loadTimeBoard();
-      if (main === 'routines' && !get().routines.loading) get().loadRoutines();
+    setPlace(place) {
+      const p = normalizePlace(place);
+      set((s) => ({ page: null, device: { ...s.device, place: p } }));
+      saveDevice();
+      if (p === 'plan') loadShown();
+      if (!get().routines.loading && !get().routines.loaded && get().routinesReady()) get().loadRoutines();
     },
-    /** The list beside the calendar (Taken, Routines or Tijd); opened wide, the board follows. */
-    setSide(side) {
-      if (!SIDE_TABS.includes(side)) return;
-      if (get().device.main !== 'calendar') return get().setMain(side);
-      get().setDevice({ side });
-      if (side === 'time') get().loadTimeBoard();
-      if (side === 'routines' && !get().routines.loading && !get().routines.loaded) get().loadRoutines();
-      return undefined;
+    /**
+     * A page inside the current place: {type: 'all', which: 'tasks' | 'routines' | 'time'} (Overzicht's
+     * full pages) or {type: 'project', id, tab}. Back (closePage) returns to the place.
+     */
+    openPage(page) {
+      set((s) => ({ page: { ...page, place: s.device.place } }));
+      if ((page.type === 'all' && page.which === 'time') || page.type === 'project') get().loadTimeBoard();
+      if (!get().routines.loading && !get().routines.loaded && get().routinesReady()) get().loadRoutines();
+    },
+    closePage() {
+      set({ page: null });
+    },
+    /** Opens a link (lib/placeLinks.js parseLink): a place, an Overzicht page, a project page or a day in Plannen. */
+    openLink(link) {
+      const to = parsePlaceLink(link);
+      if (!to) return false;
+      get().setPlace(to.place);
+      if (to.day) get().setAnchor(parseYMD(to.day));
+      if (to.page) get().openPage(to.page);
+      return true;
+    },
+    /** A project's page, opened in the current place (search, a card, Te plannen's header). */
+    openProject(id, tab = null) {
+      get().openPage({ type: 'project', id, tab });
+    },
+    /** Overzicht's period (Week, Maand, Aangepast), then its time entries. */
+    setOverviewPeriod(period) {
+      get().setDevice({ overviewPeriod: normalizeOverviewPeriod(period) });
+      get().loadOverviewTime();
+    },
+    /** Overzicht's time: every time project's entries in its period and the stretch before (lib/placeViews.js overview). */
+    async loadOverviewTime({ force = false } = {}) {
+      const s = get();
+      const win = statsWindow(s.device.overviewPeriod, new Date(), s.settings.weekStart);
+      const from = doneSince(win);
+      const key = `${from.getTime()}-${win.to.getTime()}`;
+      if (!force && s.overviewTime.key === key && (s.overviewTime.loading || s.overviewTime.entries.length)) return;
+      set((x) => ({ overviewTime: { ...x.overviewTime, key, loading: true } }));
+      const { entries, errors } = await loadEntries(from, win.to, `ov|${key}`, force, get().overviewTime.entries);
+      if (get().overviewTime.key !== key) return;
+      set({ overviewTime: { key, entries, loading: false, errors } });
+    },
+    /** The meeting notes of project [id] (its Verslagen tab), newest first; kept until asked again. */
+    async loadProjectNotes(id) {
+      const cfg = notesOfProject(get().settings.projects, id);
+      if (!cfg) return;
+      set((s) => ({ projectNotes: { ...s.projectNotes, [id]: { ...(s.projectNotes[id] || { list: [] }), loading: true, error: null } } }));
+      try {
+        const pages = await N(acctOf(cfg)).query(cfg.db, notesQuery(cfg));
+        const list = rankNotes(pages, cfg, new Date()).sort((a, b) => (b.date ? b.date.getTime() : 0) - (a.date ? a.date.getTime() : 0));
+        set((s) => ({ projectNotes: { ...s.projectNotes, [id]: { list, loading: false, error: null } } }));
+      } catch (e) {
+        set((s) => ({ projectNotes: { ...s.projectNotes, [id]: { list: (s.projectNotes[id] || {}).list || [], loading: false, error: errText(e) } } }));
+      }
     },
     /** ▶ on an entry: a new timer with the same project, description, task, opdracht and extra values. */
     restartEntry(entry) {

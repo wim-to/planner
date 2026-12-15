@@ -6,7 +6,7 @@ The exact rules for the phone, the PC/website, the widgets and the watch. Backgr
 
 ## 1. Shared logic (pure, with the same test cases on both platforms)
 
-Windows/web `src/lib/places.js`, Android `data/model/Places.kt` (in `android/shared` when the watch
+Windows/web `src/lib/placeViews.js` (`places.js` is the location suggestions), Android `PlaceViews.kt` (in `android/shared` when the watch
 needs it). Names of the test cases start with the section number below.
 
 **1.1 Vandaag** `today(now, events, tasks, routines, logs, timers, settings)` returns:
