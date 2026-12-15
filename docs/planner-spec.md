@@ -777,6 +777,17 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   list on the device: Taken by **Deadline | Project** (per project, each project's heading carries
   its weekly goal: the bar and "te presteren · in te plannen"), Routines by **Periode | Categorie**.
   It is no longer in the lists' filters.
+  **One list of tasks and routines** (Wim, 2026-12-15: "both are for planning or ticking off"):
+  half open, the drawer's Taken and Routines are toggles (chips) of one list, at least one on,
+  kept on this device (Android `list_tasks`/`list_routines`, Windows `device.listTasks`/`listRoutines`).
+  With Taken on, the list holds the tasks and, with Routines on too, the routines (Routines' own
+  filter applies): by **Deadline** a routine sits in the group of its period (today and per day:
+  Vandaag; this week: Rest van deze week; this month: Rest van deze maand; the rest: Later), per
+  **Project** under the project that holds its category (else Geen project). A routine row opens,
+  plans and drags as on the Routines list, and a planned routine dropped on the list leaves the
+  calendar. Routines alone is the Routines list as before (Periode | Categorie). Opened, the drawer
+  still switches between the Taken and Routines pages. Logic: `windows/src/lib/todoList.js`,
+  Android `data/model/TodoList.kt`.
   The calendar's filter also lists the **routine categories** (Wim, 2026-12-15, e.g. Medicatie): a
   category left out leaves the calendar on this device (kept with the hidden calendars as
   `rc:<category>`), its routines stay in the drawer, the widgets and reminders.

@@ -96,6 +96,9 @@ data class ViewState(
     val calHidden: Set<String> = emptySet(),
     /** Private mode (this device, Wim 2026-12-15): items of private projects and calendars are hidden while presenting. */
     val hidePrivate: Boolean = false,
+    /** What the drawer's one list shows (Wim, 2026-12-15): tasks, routines or both; never neither. */
+    val listTasks: Boolean = true,
+    val listRoutines: Boolean = true,
     /**
      * Kalender, or one of the lists (Taken, Tijd, Routines) opened over the whole screen (Wim,
      * 2026-12-15: no main tabs). The app always starts on Kalender.
@@ -306,6 +309,8 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
                 timeHidden = PanelFilter.decode(device.get(KEY_TIME_HIDDEN)),
                 calHidden = PanelFilter.decode(device.get(DeviceKeys.CAL_HIDDEN)),
                 hidePrivate = device.get(DeviceKeys.HIDE_PRIVATE) == "1",
+                listTasks = device.get(KEY_LIST_TASKS) != "0",
+                listRoutines = device.get(KEY_LIST_ROUTINES) != "0" || device.get(KEY_LIST_TASKS) == "0",
                 main = MainTab.CALENDAR,
                 side = MainTab.list(device.get(KEY_SIDE)),
                 sheetOpen = device.get(KEY_SHEET_OPEN) == "1",
@@ -637,6 +642,17 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     /** The calendar filter's Wissen: every calendar shown again. */
     fun resetCalendarFilter() {
         setCalHidden(emptySet())
+    }
+
+    /** What the drawer's one list shows: tasks, routines or both (one stays on). */
+    fun setListKinds(tasks: Boolean, routines: Boolean) {
+        val t = tasks || !routines
+        if (routines) loadRoutines()
+        _view.value = _view.value.copy(listTasks = t, listRoutines = routines)
+        viewModelScope.launch {
+            device.set(KEY_LIST_TASKS, if (t) "1" else "0")
+            device.set(KEY_LIST_ROUTINES, if (routines) "1" else "0")
+        }
     }
 
     /** Private mode on this device ([to.wim.planner.data.model.PrivateMode]). */
@@ -1703,6 +1719,8 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         private const val KEY_ROUTINES_PERIOD = "routines_period"
         private const val KEY_ROUTINES_SCOPE = "routines_scope"
         const val KEY_SIDE = "side_list"
+        const val KEY_LIST_TASKS = "list_tasks"
+        const val KEY_LIST_ROUTINES = "list_routines"
         const val KEY_SHEET_OPEN = "sheet_open"
         private const val KEY_GRID_ZOOM = "grid_zoom"
         private const val KEY_TIME_COLLAPSED = "time_collapsed"

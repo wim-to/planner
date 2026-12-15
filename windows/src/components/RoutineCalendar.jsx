@@ -251,8 +251,10 @@ function PlanSection({ sec, title, children }) {
 }
 
 /** One routine in the side panel, as a task card: grip, name, how often, and Inplannen. */
-function RoutinePlanRow({ routine: r, sub }) {
+export function RoutinePlanRow({ routine: r, sub }) {
   const t = useT();
+  const repeatText = useRepeatText();
+  sub = sub ?? (r.category ? `${repeatText(r)} · ${r.category}` : repeatText(r));
   const open = () => useStore.getState().openPanel({ type: 'routine', id: r.id });
   const drag = (e) => startDrag(e, { type: 'routine', routine: r, moment: null, offset: 0 }, { label: r.name, onClick: open, source: e.currentTarget.closest('.card') });
   return (

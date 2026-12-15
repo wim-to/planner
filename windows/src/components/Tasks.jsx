@@ -1,6 +1,11 @@
 // Taken: deadline buckets in time order (planned tasks inline, with a calendar icon) in the
 // calendar's sidebar and as columns on the Taken tab, the Tonen filter (calendar only), Taken's own
 // project filter and the task form of "+". The list is also the drop target to unplan a task.
+import { routinePrivate } from "../lib/privateMode.js";
+import { withRoutinesByProject, withRoutinesByWhen } from "../lib/todoList.js";
+import { filterRoutines, planSections } from "../lib/routines.js";
+import { RoutinePlanRow } from "./RoutineCalendar.jsx";
+import { useRoutineOrder } from "./Routines.jsx";
 import { privateProjects, taskPrivate } from "../lib/privateMode.js";
 import { TaskStats } from "./StatsStrip.jsx";
 import { PeriodField, ScopeField, TabBar } from "./TabTop.jsx";
@@ -135,29 +140,52 @@ export function useTakenTasks() {
     }, [tasksMap, hidden, filter, dates, scope, weekStart, hour, priv]);
 }
 
+/** The routines the one list shows with the tasks (its Routines chip on, Routines set up), else none. */
+function useListRoutines() {
+    const on = useStore((s) => s.device.listRoutines !== false && s.routinesReady());
+    const list = useStore((s) => s.routines.list);
+    const filter = useStore((s) => s.device.routinesFilter);
+    const hidePrivate = useStore((s) => s.device.hidePrivate);
+    const settings = useStore((s) => s.settings);
+    return useMemo(
+        () => (on ? filterRoutines(list, filter).filter((r) => !r.paused && !(hidePrivate && routinePrivate(r, settings))) : []),
+        [on, list, filter, hidePrivate, settings],
+    );
+}
+
 function useBuckets() {
-    const tasks = useTakenTasks().list;
+    const all = useTakenTasks().list;
+    const showTasks = useStore((s) => s.device.listTasks !== false);
+    const tasks = showTasks ? all : NONE;
+    const routines = useListRoutines();
+    const logs = useStore((s) => s.routineLogs());
+    const order = useRoutineOrder();
     const group = useStore((s) => s.device.tasksGroup);
     const projects = useStore((s) => s.settings.projects);
     const weekStart = useStore((s) => s.settings.weekStart);
     const hour = useStore((s) => Math.floor(s.now / 3600000));
     return useMemo(() => {
-        // Per project: a column per project, its tasks in time order.
+        // Per project: a column per project, its tasks in time order, then its routines (lib/todoList.js).
         if (group === "project")
-            return tasksByProject(tasks, projects).map((g) => ({
-                id: g.projectId || "none",
-                kind: "project",
-                project: g.project,
-                tasks: g.tasks,
-            }));
-        return deadlineBuckets(
-            tasks,
-            new Date(hour * 3600000),
-            weekStart,
-            projects.map((p) => p.id),
+            return withRoutinesByProject(
+                tasksByProject(tasks, projects).map((g) => ({
+                    id: g.projectId || "none",
+                    kind: "project",
+                    project: g.project,
+                    tasks: g.tasks,
+                })),
+                routines,
+                projects,
+            );
+        const now = new Date(hour * 3600000);
+        return withRoutinesByWhen(
+            deadlineBuckets(tasks, now, weekStart, projects.map((p) => p.id)),
+            routines.length ? planSections(routines, logs, "period", now, weekStart, order) : [],
         );
-    }, [tasks, group, projects, weekStart, hour]);
+    }, [tasks, routines, logs, order, group, projects, weekStart, hour]);
 }
+
+const NONE = [];
 
 /** The private projects while private mode is on (lib/privateMode.js), else none. */
 export function usePrivateProjects() {
@@ -317,9 +345,10 @@ function Bucket({ b, plan = false, goal = null }) {
     const shut = useFolded("tasks", key);
     const dur = useDuration();
     // The number of tasks in it, as the phone's group headers show (audit 2026-12-14).
-    const count = b.tasks.length > 0 && (
+    const n = b.tasks.length + (b.routines ? b.routines.length : 0);
+    const count = n > 0 && (
         <span className="count" aria-hidden="true">
-            {b.tasks.length}
+            {n}
         </span>
     );
     return (
@@ -347,6 +376,14 @@ function Bucket({ b, plan = false, goal = null }) {
                 b.tasks.map((task) => (
                     <TaskCard key={task.key} task={task} plan={plan} />
                 ))}
+            {/* The routines of this group, in the same list (Wim, 2026-12-15). */}
+            {!shut && b.routines && b.routines.length > 0 && (
+                <ul className="bucket-routines">
+                    {b.routines.map((r) => (
+                        <RoutinePlanRow key={r.id} routine={r} />
+                    ))}
+                </ul>
+            )}
         </section>
     );
 }
@@ -538,10 +575,12 @@ export function TaskList({ board = false }) {
     const failed = useStore((s) => Object.values(s.tasks).some((v) => v.error));
     const ref = useDropTarget({
         accepts: (p) =>
-            p.type === "task" &&
-            !!p.task.ps &&
-            useStore.getState().planAccess(p.task) !== "none",
-        onDrop: (_pt, p) => unplan(p.task),
+            (p.type === "task" &&
+                !!p.task.ps &&
+                useStore.getState().planAccess(p.task) !== "none") ||
+            // A planned routine dropped here leaves the calendar, as on the Routines list.
+            (p.type === "routine" && !!p.moment && !!p.moment.log && p.moment.log.state === "planned"),
+        onDrop: (_pt, p) => (p.type === "routine" ? useStore.getState().unplanRoutine(p.moment) : unplan(p.task)),
     });
     const hasSources = projects.some((p) => p.sources.length);
     const filtersOn = useStore(

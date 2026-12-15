@@ -47,6 +47,9 @@ import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.IconToggleButton
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.FilterChip
 import to.wim.planner.data.model.PrivateMode
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.automirrored.outlined.ListAlt
@@ -406,7 +409,9 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     var routineMoment by remember { mutableStateOf<CalMoment?>(null) }
     var routinePlan by remember { mutableStateOf(false) }
     // The list under or beside the calendar: Taken, Tijd or Routines (this device, remembered).
-    val side = view.side
+    // One list of tasks and routines (Wim, 2026-12-15): its chips choose what it shows; routines alone
+    // is the Routines list (by period or category), anything with tasks the combined list.
+    val side = if (!view.listTasks) MainTab.ROUTINES else MainTab.TASKS
     var search by rememberSaveable { mutableStateOf(false) }
     val main = view.main
     // The filter sheet open for Taken (0), Tijd (1), the calendar (2) or Routines (3), or none.
@@ -867,6 +872,17 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             val raise: () -> Unit = {
                 if (wide || sheet.bottomSheetState.currentValue == SheetValue.Expanded) vm.setMain(side) else { scope.launch { sheet.bottomSheetState.expand() } }
             }
+            // The routines in the one list with the tasks (when its Routines chip is on and they are set up).
+            val todoRoutines = if (view.listRoutines && routinesReady) {
+                val shown = if (view.hidePrivate) routinesNow.list.filterNot(model::masked) else routinesNow.list
+                to.wim.planner.ui.tasks.TodoRoutines(
+                    to.wim.planner.data.model.Routines.filter(shown, view.routinesFilter), routinesNow.all,
+                    remember(model.now / 3_600_000) { vm.routineNow() },
+                    remember(settings.routineOrder, settings.routineCatOrder) { to.wim.planner.data.model.RoutineOrder.of(settings) },
+                    onOpen = { r -> routineMoment = null; routinePlan = false; routineOpen = r.id },
+                    onPlan = { r -> routineMoment = null; routinePlan = true; routineOpen = r.id },
+                )
+            } else null
             // Taken per project shows each project's weekly goal under its heading.
             val taskGoals = if (view.tasksGroup == TasksGroup.PROJECT) to.wim.planner.ui.time.rememberTimeData(model, vm, view).goals.rows else emptyMap()
             val lists: @Composable (Modifier) -> Unit = { mod ->
@@ -876,18 +892,26 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                         Modifier.fillMaxWidth().heightIn(min = LIST_HEAD).padding(start = 16.dp, end = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        ConnectedChoice(
-                            options = MainTab.LISTS,
-                            selected = side,
-                            optionLabel = { stringResource(listLabel(it)) },
-                            // Another list: the shut sheet opens on it. The chosen one again: one step further open.
-                            onChoose = {
-                                vm.setSide(it)
-                                if (!wide && !sheetOpen) scope.launch { sheet.bottomSheetState.expand() }
-                            },
-                            onReselect = { raise() },
-                            modifier = Modifier.weight(1f).padding(end = 4.dp).semantics { contentDescription = label },
-                        )
+                        // Taken and Routines are filter chips of the one list; at least one stays on.
+                        Row(
+                            Modifier.weight(1f).padding(end = 4.dp).semantics { contentDescription = label },
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            val open: () -> Unit = { if (!wide && !sheetOpen) scope.launch { sheet.bottomSheetState.expand() } }
+                            FilterChip(
+                                selected = view.listTasks,
+                                onClick = { vm.setListKinds(!view.listTasks, view.listRoutines || view.listTasks); open() },
+                                label = { Text(stringResource(R.string.tasks)) },
+                                leadingIcon = if (view.listTasks) { { Icon(Icons.Rounded.Check, null, Modifier.size(FilterChipDefaults.IconSize)) } } else null,
+                            )
+                            FilterChip(
+                                selected = view.listRoutines,
+                                onClick = { vm.setListKinds(view.listTasks || view.listRoutines, !view.listRoutines); open() },
+                                label = { Text(stringResource(R.string.main_routines)) },
+                                leadingIcon = if (view.listRoutines) { { Icon(Icons.Rounded.Check, null, Modifier.size(FilterChipDefaults.IconSize)) } } else null,
+                            )
+                        }
                         when (side) {
                             MainTab.ROUTINES -> if (routinesReady) to.wim.planner.ui.routines.RoutinesFilterButton(view.routinesFilter, { panelFilter = 3 }, view.routinesUnplanned)
                             else -> FilterButton(false, view, settings) { panelFilter = 0 }
@@ -936,6 +960,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                         )
                     }
                     else -> TasksPanel(model, drag, openTask, play, onSetup = { showSettings = true }, onRetry = vm::reload, filter = view.tasksPanelFilter, group = view.tasksGroup, goals = taskGoals, modifier = mod, header = head, onComplete = { t, status -> vm.completeTask(t, status) }, canComplete = vm::canComplete, completeChoices = vm::completeChoices,
+                        routines = todoRoutines,
                         onPlan = { t -> taskPlan = true; taskOpen = t }, canPlan = { t -> vm.repo.planAccess(t) != to.wim.planner.data.model.GtaskTimes.Access.NONE },
                         folded = view.tasksCollapsed, onFold = { k, shut -> vm.setFolded(to.wim.planner.data.model.FoldList.TASKS, k, shut) })
                 }
@@ -968,7 +993,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                                 bottomSpace = FAB_SPACE,
                                 onComplete = { t, status -> vm.completeTask(t, status) }, canComplete = vm::canComplete, completeChoices = vm::completeChoices,
                                 folded = view.tasksCollapsed, onFold = { k, shut -> vm.setFolded(to.wim.planner.data.model.FoldList.TASKS, k, shut) },
-                                listState = tasksList,
+                                listState = tasksList, routines = todoRoutines,
                             )
                         }
                     }

@@ -2934,3 +2934,11 @@ only once set); the toggle itself is per device, because presenting happens on o
 items show with the title "Privé" instead of blurred text: a blur can still be read
 at some sizes and costs a custom effect on every platform. They can't be opened, and the lists,
 search and Tijd leave them out.
+
+## 2026-12-15: One list of tasks and routines in the drawer
+
+Wim: "you plan a task but tick off a routine > what? Both are for planning or ticking off?" The
+drawer's Taken and Routines became toggles of one list instead of two lists: a routine goes in
+the deadline group of its period, or under the project that holds its category. Toggles instead
+of a filter sheet: switching the kinds is the most frequent choice in the drawer, so it stays one
+tap. The opened pages (Taken board, Routines page with its stats) stay separate.

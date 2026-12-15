@@ -927,7 +927,10 @@ let refocusSide = false;
 
 function SideHead({ size, sheet = false }) {
     const t = useT();
-    const side = useStore((s) => s.device.side);
+    const boardSide = useStore((s) => s.device.side);
+    const listSide = useStore((s) => (s.device.listTasks !== false ? "tasks" : "routines"));
+    // Half open the chips choose the one list; opened, the page (Taken or Routines).
+    const side = size === "board" ? boardSide : listSide;
     const routinesReady = useStore((s) => s.routinesReady());
     const { setSide, setMain, setDevice, toggleMonth } = useStore.getState();
     // Another size draws this head in another place: the keyboard's focus follows to the chosen list.
@@ -964,16 +967,19 @@ function SideHead({ size, sheet = false }) {
     return (
         <div ref={head} className={`tabs side-head${size === "board" ? " side-head-board" : ""}`}>
             <div className="grow side-tabs">
-                <Segmented
-                    label={t("side.label")}
-                    value={side}
-                    onChange={(v) => {
-                        if (v === side) return larger();
-                        setSide(v);
-                        if (size === "closed") openList();
-                    }}
-                    options={SIDE.map(([id, label]) => [id, t(label)])}
-                />
+                {size === "board" ? (
+                    <Segmented
+                        label={t("side.label")}
+                        value={side}
+                        onChange={(v) => {
+                            if (v === side) return larger();
+                            setSide(v);
+                        }}
+                        options={SIDE.map(([id, label]) => [id, t(label)])}
+                    />
+                ) : (
+                    <ListKinds onChange={() => size === "closed" && openList()} />
+                )}
             </div>
             {size === "list" && (side === "tasks" ? <TaskActions /> : routinesReady ? <RoutineActions /> : null)}
             {size !== "board" && (
@@ -987,6 +993,32 @@ function SideHead({ size, sheet = false }) {
                 </IconButton>
             )}
             {size !== "closed" && <ListSwitch side={side} />}
+        </div>
+    );
+}
+
+/**
+ * One list of tasks and routines (Wim, 2026-12-15): Taken and Routines are toggles of the same list,
+ * at least one stays on. Routines alone is the Routines list (by period or category).
+ */
+function ListKinds({ onChange }) {
+    const t = useT();
+    const tasks = useStore((s) => s.device.listTasks !== false);
+    const routines = useStore((s) => s.device.listRoutines !== false);
+    const set = (nt, nr) => {
+        const tt = nt || !nr;
+        useStore.getState().setDevice({ listTasks: tt, listRoutines: nr });
+        useStore.getState().setSide(tt ? "tasks" : "routines");
+        onChange();
+    };
+    return (
+        <div className="seg" role="group" aria-label={t("side.label")}>
+            <button type="button" aria-pressed={tasks} onClick={() => set(!tasks, routines || tasks)}>
+                {t("main.tasks")}
+            </button>
+            <button type="button" aria-pressed={routines} onClick={() => set(tasks || routines, !routines)}>
+                {t("main.routines")}
+            </button>
         </div>
     );
 }
@@ -1044,7 +1076,8 @@ function TimeHead() {
 /** The short list under SideHead: the tasks, the projects' time or the routines, to drag onto the calendar. */
 function SidePane() {
     const t = useT();
-    const side = useStore((s) => s.device.side);
+    // The one list: anything with tasks is the combined list, routines alone the Routines list.
+    const side = useStore((s) => (s.device.listTasks !== false ? "tasks" : "routines"));
     return (
         <div className="pane" aria-label={t(`main.${side}`)}>
             {side === "routines" ? <RoutinePlanList /> : <TaskList />}
