@@ -13,7 +13,7 @@ class RoutineSaveTest {
     private val day = LocalDate.of(2026, 12, 16)
 
     @Test
-    fun `the steps run as on the PC: name, state, then the moments`() {
+    fun `the steps run as on the PC - name, state, then the moments`() {
         val changes = listOf(
             RoutinePlanChange("move", m, PlanFields(day, 9 * 60, 9 * 60 + 30), free = true),
             RoutinePlanChange("plan", null, PlanFields(day, null, null)),
