@@ -204,7 +204,7 @@ when it shows more than one. **Gedaan** / **+1** as now; title opens Vandaag.
 
 | Tool | After |
 | --- | --- |
-| `list_projects` | Also returns each project's routines count and `routineMinutes`; projects without task sources are included |
+| `list_projects` | Also returns `routine_minutes`; projects without task sources are included (no routines count: it would need Notion calls on every call) |
 | `create_event`, `update_event` | New optional `project`: makes the event a block (project colour, counts toward the goal); `create_event` with a project and no calendar uses the project's calendar |
 | `list_events` | Each event says its project and whether it is a block |
 | `list_routines` | Filter `category` becomes `project`; each routine says its project |

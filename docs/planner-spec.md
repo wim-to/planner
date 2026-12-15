@@ -92,7 +92,7 @@ height, panel widths, the Google sign-in) is NOT in the synced document. Setting
 { v: 1,
   theme: "system"|"light"|"dark", lang: "system"|"nl"|"en"|"fr"|"de"|"es"|"it", weekStart: 0..6, hours: {from: 7, to: 20},
   dateFormat: "DD/MM/YYYY"|"MM/DD/YYYY"|"YYYY-MM-DD", timeFormat: "24h"|"12h",
-  showNotionLink: true, showArchiveAction: true, showStats: true,
+  showNotionLink: true, showArchiveAction: true, home: "today"|"plan",
   view: "day"|"3day"|"week"|"month", cal: { <calendarId>: {on: bool, color: "#hex"|null, notify?: false, compact?: bool, icon?: "cake"|"flag"|…, away?: false, location?: false} },
   compactOrder?: ["<calendarId>", "<calendarId>::away", "<calendarId>::location", …],
   calOrder?: ["<calendarId>", …],      // the user's order of the ordinary calendars (2026-12-12)
@@ -100,8 +100,9 @@ height, panel widths, the Google sign-in) is NOT in the synced document. Setting
   routineCatOrder?: ["<category>", …], // the user's order of the routine categories (2026-12-14)
   routines?: {acct, db, log, dbTitle, logTitle, cats?: {<category>: {cal, free, color, minutes}}}|null,  // Routines (2026-12-14)
   projects: [ { id, name, color: "#hex", notify?: false,
-     slotCal: <calendarId>|null,         // where this project's time slots are saved (2026-12-08)
-     slotFree: bool,                     // new time slots of this project show as free (default busy)
+     slotCal: <calendarId>|null,         // where this project's new blocks are saved (2026-12-08)
+     slotFree: bool,                     // new blocks of this project show as free (default busy)
+     routineMinutes?: <minutes>,         // how long its routine moments last (2026-12-15; default 15)
      sources: [ {type: "notion", db: <databaseId>, title, planning: <date prop>|null, deadline: <date prop>|null,
                  manual: bool, mine: bool, assignee: <people prop>|null, openOnly: bool,
                  doneStatus: <Complete status>|null, acct?},
@@ -138,7 +139,10 @@ the next save; since 2026-12-15 the top-level key is no longer written. **The sl
 that never chose one uses the main Google account's own (primary) calendar, and the apps save that
 on the project (`slotCal`) when its first time slot is made, so the slot stays where it is if the
 calendars change later. Only when no such writable calendar is known (not signed in to Google) do
-the slot forms say "This project has no calendar for time slots yet". Logic:
+the slot forms say "This project has no calendar for time slots yet". Since the redesign (Wim,
+2026-12-15) a time slot is a **blok** (block), an Afspraak with a project (section 6, "Afspraak
+with a project is a block"): the keys keep their names, and the project's settings call them
+**Agenda voor blokken** and **Tonen als** in its Agenda section. Logic:
 `windows/src/lib/slotCal.js`, Android `data/model/SlotCalendar.kt`. A project's `hidden` (the calendar filter of before
 2026-12-08) is dropped when read (2026-12-15).
 `routines` (Wim, 2026-12-14): the Notion account (`acct`) and the two databases of Routines, the
@@ -167,9 +171,15 @@ ignore them): numeric dates (the empty-description title; Tijd's rows write the 
 the same as Taken, Wim 2026-12-05) and every clock time (24h `14:05`,
 12h `02:05 PM`; the calendar's hour lines `14:00` / `2 PM`) use the formats, written-out dates
 follow the language; the two switches show or hide "Openen in Notion" and delete/discard on time
-entries (the panel, Recent and Lopende timers). `showStats` (Wim, 2026-12-14, default true; older
-apps ignore it): Weergave › **Overzicht bovenaan**, the summary on top of Routines, Taken and Tijd
-(section 6). Device-only, not synced: Android's "Dynamische
+entries (the panel, Recent and Lopende timers). `home` (Wim, 2026-12-15, redesign; default
+`"today"`, anything else reads as it): Weergave › **Startscherm**, Vandaag or Plannen, the place
+Planner opens on (set and synced now; the places themselves come in a later step of the
+redesign, `docs/redesign/mobile-proposal.md` section 9). `showStats` (Weergave › Overzicht bovenaan, 2026-12-14) is gone with the
+summaries on top of the lists (redesign, 2026-12-15: the totals move to Overzicht): the apps drop
+it when they read the settings or import a backup, and no longer write it.
+`routineMinutes` on a project (Wim, 2026-12-15, redesign): how long a planned routine moment of
+that project lasts when the routine has no Duur of its own; a whole number above 0, else 15.
+Device-only, not synced: Android's "Dynamische
 kleuren" and Windows' "Mini-timer altijd bovenop".
 **Task sources, one model** (Wim, 2026-12-03). There is no "Automatisch" any more: a Notion source
 uses exactly the `planning` and `deadline` properties chosen in Settings (`manual: true`; either
@@ -199,7 +209,7 @@ every source:
   hold it" below; before, a time was kept in `plans`, which is now ignored and removed when the
   task is planned again). **Google Tasks (advanced) (shown as "Google Tasks (geavanceerd)"; called "echte uren" before 2026-12-12; Wim 2026-12-04, every platform,
   off until connected):** every Google account (the main one too) opens a page of its own from
-  Settings › Accounts, "Google Tasks (geavanceerd)", with an information block (Wim 2026-12-06:
+  Settings › Koppelingen (Accounts until 2026-12-15), "Google Tasks (geavanceerd)", with an information block (Wim 2026-12-06:
   the one allowed explanation) and that account's own connection: an unofficial Google access on
   the server (`/gtasktimes/`, `worker/src/gtasktimes.js`, docs/decisions.md) with a temporary
   `oauth_token` pasted once, checked against the address Google names for it (case, and for
@@ -378,11 +388,11 @@ The apps (web, Windows, Android, the same behaviour):
   in a row leave it out, so one wrong answer doesn't sign the phone out. An answer without an
   `accounts` object is no list; the worker answers 500 rather than leave accounts out when it can't
   read its index.
-- When `GET /tokens` fails, Android says why instead of "sign in again": Settings › Accounts shows
+- When `GET /tokens` fails, Android says why instead of "sign in again": Settings › Koppelingen shows
   "Je verbindingen konden niet opgehaald worden van de Planner-server (<reason>)" and a source whose
   account is missing shows the same reason in the error bar. "Meld je opnieuw aan bij …" is only for
   an account marked expired; one the phone doesn't have says "niet verbonden met … op deze telefoon".
-- **Settings › Accounts** lists the main Google account first with the label **Hoofdaccount** and
+- **Settings › Koppelingen** (named Accounts until 2026-12-15) lists the main Google account first with the label **Hoofdaccount** and
   only **Uitloggen** (signing out of the main account removes this device's copies of every
   account; they come back with the next sign-in. It also clears, on that device only, the local
   copy of the two synced documents with their unsent changes, the offline copy of what was loaded
@@ -428,7 +438,7 @@ a workspace scope starts without a Toggl project. Starting a timer marks the acc
 running entries as stopped (Toggl stops them itself).
 
 - **The key**: Toggl's personal API token (Toggl: Profile settings → API Token). Several Toggl
-  accounts can be connected (Settings › Accounts › Toggl Track › Account toevoegen, or in the
+  accounts can be connected (Settings › Koppelingen › Toggl Track › Account toevoegen, or in the
   project's time card when none is connected), each kept by the Planner server
   (`POST /tokens/toggl` with `{access_token: <API token>, account_key: <me.id>, workspace_name:
   <me.email>}`; no renewal: a refused key (401/403) only fetches `GET /tokens` again). Before it is
@@ -501,6 +511,21 @@ by `dayBlocks` and `followSlots`), Android `MembershipRules.compute`.
 (`plannerRoutine`); Google's status events (out of office, focus time, working location); a time
 slot; a meeting (it has guests); an ordinary event. An event's project is its slot project for a
 slot, else its `plannerProject`.
+
+**Blocks** (Wim, 2026-12-15, redesign "Afspraak = Tijdslot"): an event is a **blok** (block) when
+it is a time slot, or any other event whose project (`plannerProject`) is one of the projects in
+the settings; never a planned routine moment or a status event. A meeting with a project is a
+block too, still drawn as a meeting (its guest icon); other blocks get the block icon, and a screen
+reader hears "Blok van <project>". Windows/web `isBlock` (`lib/planning.js`), Android
+`EventKinds`; the MCP server's `list_events` uses the same rule (`block: true`). Under the hood
+nothing changes: a block you own without guests is a time slot and lists its tasks in its
+description; a block with guests, or one you can't change, keeps its tasks as links in the
+`planning` document, as a meeting does.
+**Wording** (2026-12-15): the apps say **blok** (en block, de Block, fr bloc, es bloque, it blocco)
+where they said tijdslot ("Taken in dit blok", "Samen in een blok", "Agenda voor blokken",
+"Kopiëren als blok", the Meldingen switch "Afspraken en blokken"). This spec still says "time
+slot" for a block Planner keeps its tasks in (its description); the description's first line
+`Tijdslot van de Planner` stays as it is, since every app reads it.
 
 ## 5. Time tracking and timers
 
@@ -620,7 +645,7 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   with strongly faded fill, border and icon, and their title and time lighter too (Wim, issue #229: a
   muted text colour that still keeps 4.5:1 contrast; an open task never
   fades, it keeps its colour until it is ticked off: Wim, 2026-12-08; the month's chips and the Planning list fade the same way on every platform, Wim 2026-12-09 and 2026-12-10), kind icon per event
-  (afspraak / with guests / tijdslot), slot events in project colour with their task list. **Completed
+  (afspraak / with guests / blok: since 2026-12-15 every block, section 4, has the block icon, a meeting with a project keeps its guest icon), slot events in project colour with their task list. **Completed
   tasks leave a time slot** (Wim, 2026-12-11, every view and platform, widgets and watch too): a slot
   draws only its open tasks. A ticked-off task (or one Planner no longer has among the open tasks,
   which is how a done task looks after a reload) stays in the slot's description, after the open
@@ -667,7 +692,7 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   filter and never switches a calendar on in Settings. Since 2026-12-08 (Wim) it has no projects:
   time slots are filtered by the calendar they are in, a project's time slot calendar is a filter
   row also when it is off in Settings (its slots show, its other events don't), and planned tasks
-  of every project show. Taken, Routines and Tijd each have their own filter button at the end of the list's row under the summary (Wim, 2026-12-15; no longer in the top bar): a
+  of every project show. Taken, Routines and Tijd each have their own filter button at the end of the list's row (Wim, 2026-12-15; no longer in the top bar): a
   checkbox per project, kept on this device only (not synced), with a dot while a project is left
   out. Next to it Taken has a "Nieuwe taak" button and Tijd a "Timer starten" button.
   The filter panels of Taken and Tijd also filter on what the service tells (Wim, 2026-12-03, kept
@@ -687,10 +712,10 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   and, the same as Taken, the status (there called **Taakstatus**) and properties
   of the Notion task each entry is logged on (Wim, 2026-12-04): from the tasks Taken loaded, else
   read from the task page itself (at most 60 pages a time, kept until a refresh). Notion
-  **relation** properties are no filters (Wim, 2026-12-05). **Scope is a filter** (Wim, 2026-12-15, replaces the scope row of 2026-12-14): the choice Niet ingepland / Alle (Taken, Routines) and Niet gefactureerd / Alle (Tijd) lives only in the filter panel; it counts as a filter (the dot on the filter button, and Wissen sets it back to Alle). The full list shows the period row with the filter button at its end, the summary, then the list. What follows describes the earlier two rows where it still names them. **Two rows of buttons on every tab** (Wim, 2026-12-14,
+  **relation** properties are no filters (Wim, 2026-12-05). **Scope is a filter** (Wim, 2026-12-15, replaces the scope row of 2026-12-14): the choice Niet ingepland / Alle (Taken, Routines) and Niet gefactureerd / Alle (Tijd) lives only in the filter panel; it counts as a filter (the dot on the filter button, and Wissen sets it back to Alle). The full list shows the period row with the filter button at its end, then the list (the summary that stood between them is gone since 2026-12-15, see "Overzicht bovenaan"; where the text below still names it, it no longer applies). What follows describes the earlier two rows where it still names them. **Two rows of buttons on every tab** (Wim, 2026-12-14,
   Taken, Routines and Tijd alike, phone and PC/web): the period **Deze week / Deze maand / Alle**
   and the scope, **Niet ingepland / Alle** (Taken, Routines) or **Niet gefactureerd / Alle** (Tijd,
-  only when a project has an invoiced status); Alle is the default scope. Order on every tab (Wim, 2026-12-15): the period row, the summary, then the list's row with the scope and the filter button at its end, then the list. The scope narrows only the list, never the summary. On a phone and a narrow website the rows scroll away with the list and come back on the first scroll up. Each tab's filter holds
+  only when a project has an invoiced status); Alle is the default scope. Order on every tab (Wim, 2026-12-15): the period row, then the list's row with the scope and the filter button at its end, then the list. On a phone and a narrow website the rows scroll away with the list and come back on the first scroll up. Each tab's filter holds
   the same settings ("quick filter = filter"): the scope, and **Periode** with the same list on
   every tab: Vandaag, Vorige week, Deze week, Volgende week, Deze maand, Aangepast (a from and a to
   day) and Alle; Taken also keeps Achterstallig and Zonder datum. A period outside the three
@@ -701,7 +726,7 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   "Factureerbaar" or "Niet gefactureerd"). Only then do Tijd's bar and filter show
   **Niet gefactureerd / Alle** (Alle by default, this device only: Windows/web
   `device.timeInvoiced`, Android `time_invoiced`); Niet gefactureerd leaves the invoiced entries out
-  of Tijd and its summary. Like Taken's scope it is a view choice: no filter mark, Wissen keeps it. With "Meteen gefactureerd bij
+  of Tijd. Like Taken's scope it is a view choice: no filter mark, Wissen keeps it. With "Meteen gefactureerd bij
   stoppen" on, a stopped timer and time saved afterwards get the invoiced
   value instead of the done value (also the MCP server's stop_timer). Recent lists done and
   invoiced entries. **Niet ingepland / Alle** (Wim, 2026-12-06) is a toggle on Taken's tab and in
@@ -745,14 +770,18 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   form failed to load.
 - **One screen: the calendar and its list** (Wim, 2026-12-15; replaces the main tabs of 2026-12-03).
   There are no main tabs. The calendar always shows, with one list beside or under it:
-  **Taken | Tijd | Routines**, in this order everywhere (the list, the "+" choice Afspraak,
-  Tijdslot, Taak, Timer, Routine, the settings groups, the watch's pages, the widgets' order). The
+  **Taken | Routines | Tijd**. **One order everywhere: Taken → Routines → Tijd** (Wim, 2026-12-15,
+  redesign; it replaces "Taken | Tijd | Routines": routines are things to do, like tasks, so they
+  come before time), then Verslagen where it applies, on every platform: the lists, the "+" choice
+  (Afspraak, then Taak, Routine, Timer), a project's settings (Agenda, Taken, Routines, Tijd,
+  Vergaderverslagen, Meldingen), Meldingen (Afspraken, Verjaardagen, Taken, Routines, Timer),
+  filters, search results, the watch's pages, the widgets' order and the MCP tools. The
   list has three sizes, kept on the device together with the chosen list:
   - **shut**: only the three buttons (phone: the sheet's peek; PC/website: a strip of icons; the
     narrow website: the folded dock);
   - **short**: the list to plan from, half the screen (phone) or the 360 px panel (PC/website from
     900 px): task and routine rows, and on Tijd one card per project with its weekly goal;
-  - **full**: the board that was the tab: period row, summary, scope and filter, the whole foldable
+  - **full**: the board that was the tab: period row, scope and filter, the whole foldable
     list. On the phone it covers the calendar; on the PC and website the calendar folds to one
     Planning column beside it (items still drop there) and gets its own view back afterwards.
   A tap on another button changes the list; a tap on the chosen button raises it one size (so full
@@ -764,35 +793,67 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   to the calendar's own toolbar (Windows/web, Wim 2026-12-03; search stays in the top bar). The
   running timer chip shows in the top bar (Android: the timer bar) whatever list is open.
   **One card** for the three lists (Wim, 2026-12-15): the drag handle first, the plan button last;
-  a tap opens the item (a project on Tijd: its entries when full, otherwise "Nieuw tijdslot" with
-  the project), the plan button plans without dragging (a project: "Nieuw tijdslot" with the
-  project chosen), dragging onto an hour plans there (a project: a time slot of the default
-  length in the project's slot calendar, with "Ongedaan maken"). While something is dragged from the phone's list the list folds shut
+  a tap opens the item (a project on Tijd: its entries when full, otherwise "+" › Afspraak with
+  the project, so a new block), the plan button plans without dragging (a project: "+" › Afspraak
+  with the project chosen), dragging onto an hour plans there (a project: a block of the default
+  length in the project's calendar for blocks, with "Ongedaan maken"). While something is dragged from the phone's list the list folds shut
   and **the cancel area is the folded list itself** (Wim, 2026-12-15), not the top bar; drags that
   start in the calendar keep the top bar's area.
 - **Weekdoel** (Wim, 2026-12-15): a project that tracks time can have a goal in hours per week
-  (`weekGoal` on the project, synced; empty or 0 = none), set on the project's Tijdregistratie page.
+  (`weekGoal` on the project, synced; empty or 0 = none), set in the Tijd section of the project's
+  settings (only once it tracks time).
   Rules, the same on every platform (Windows `lib/weekGoal.js`, Android `WeekGoal`):
   *tracked* = the project's entries of the week, with the running timer up to now;
-  *te presteren* = goal − tracked; *ingepland* = the project's time slots from now to the end of
-  the week (of a slot that is running only the rest; all-day slots don't count);
+  *te presteren* = goal − tracked; *ingepland* = the project's blocks from now to the end of
+  the week (of a block that is running only the rest). **Every timed event with a project counts
+  as planned** (Wim, 2026-12-15, redesign; before, only time slots did): a time slot, an
+  appointment and a meeting with guests that has the project (section 4, "Blocks"). Not counted:
+  whole-day events, planned routine moments, status events (out of office, focus time, working
+  location), cancelled events, invitations you declined and events whose project no longer
+  exists; an event loaded twice counts once;
   *in te plannen* = te presteren − ingepland. Never below zero; past the goal it reads "Doel
   gehaald" with the extra time. It shows where the period is a week (Deze week, Vorige week, Volgende week; slots count
   from now, so a week that is over has none left and next week counts whole; while the week's
-  slots are not loaded only "te presteren" shows): one line in
-  Tijd's summary for all projects with a goal (only with more than one goal), and per project "6 u 30 van 20 u", a bar (solid =
+  slots are not loaded only "te presteren" shows): one line on top of the full Tijd list for all
+  projects with a goal (only with more than one goal), and per project "6 u 30 van 20 u", a bar (solid =
   tracked, striped = planned, empty = still to plan) and the two figures, in the full list's
-  project heading and on the short list's project card. Time slots themselves stay the calendar's:
+  project heading and on the short list's project card. Blocks themselves stay the calendar's:
   Tijd only reads how much is planned. The Tijd widget shows the week's total against the goal.
   The watch has no goal (a light version).
-- **Weekly goal in the new time slot form** (Wim, 2026-12-15): for a project with a weekly goal the
-  form "Nieuw tijdslot" shows, under the times, "Weekdoel: daarna nog 2 u 30 in te plannen" or
-  "Weekdoel: daarmee alles ingepland": what is left to plan in the slot's week once this slot is
-  saved. Not for a whole day, a slot that is already over, a week that isn't loaded, or an existing
-  slot. Logic: `goalAfterSlot` in `windows/src/lib/weekGoal.js`, Android `WeekGoal.afterSlot`.
-- **What "+" makes** (Wim, 2026-12-15): every new item that can stand in the calendar: Afspraak,
-  Tijdslot, Taak, Timer, Routine. The plan button and dragging give something that already exists
-  (a task, a routine, a project's time) a place in the calendar.
+- **Weekly goal in the appointment form** (Wim, 2026-12-15; since the redesign the Afspraak form
+  with a project, which replaced the form "Nieuw tijdslot"): for a project with a weekly goal the
+  form shows, under the times, "Weekdoel: daarna nog 2 u 30 in te plannen" or
+  "Weekdoel: daarmee alles ingepland": what is left to plan in the block's week once this block is
+  saved (the event being edited is not counted twice). Not for a whole day, a block that is already
+  over, a week that isn't loaded, or once the goal is reached. The phone also shows it in an
+  existing appointment's screen with a project; the PC and website only in "+". Logic:
+  `goalAfterSlot` in `windows/src/lib/weekGoal.js`, Android `WeekGoal.afterBlock`.
+- **What "+" makes** (Wim, 2026-12-15, redesign): every new item that can stand in the calendar:
+  **Afspraak, Taak, Routine, Timer**, in that order (Tijdslot is no longer a kind of its own: an
+  Afspraak with a project is a block). Timer only with time tracking set up; for a whole day only
+  Afspraak, Taak and Routine. A widget's or notification's old target `new:slot` opens Afspraak.
+  The plan button and dragging give something that already exists (a task, a routine, a project's
+  time) a place in the calendar.
+- **Afspraak with a project is a block** (Wim, 2026-12-15, redesign "Afspraak = Tijdslot",
+  `docs/redesign/mobile-proposal.md` section 6; every platform). The Afspraak form (new and
+  existing) asks **Project** first (Geen project, or one of the projects; not on a repeating event
+  from a calendar file or a working location; a new appointment with a project offers no
+  out-of-office or focus-time type). On a **new timed
+  appointment** a project makes it a block: it is saved in the project's calendar for blocks (no
+  Agenda choice; "This project has no calendar for blocks yet" when there is none), busy or free
+  as the project says (changeable; another project starts it again from that project's setting),
+  in the project's colour (no Kleur row), with the project kept on the event (`plannerProject`)
+  and the weekly-goal line. Its title is optional: empty, it is named after the project. A block
+  has no reminders or description of its own (its description lists its tasks); a place can be
+  filled in. Picking a project on a whole-day appointment makes it timed (09:00–10:00 that day):
+  a block has times. **With guests** it is a meeting with a project: also saved in the project's
+  calendar (the same on every platform since 2026-12-15), in its colour and counted for the
+  weekly goal; its tasks are kept as a meeting's links. **Every new timed appointment can take
+  tasks** ("Taak toevoegen", before it is made; with a project only that project's tasks), with or
+  without a project; they join it once it is made. An **existing event** that gets a project
+  stays in its own calendar and becomes a block where it is; a time slot keeps a project (no
+  Geen). Changing a time slot's project renames it only when its title was the old project's name
+  or empty. The watch's new appointment has an optional Project row too (see "Wear OS watch app").
 - **Routines** (Wim, 2026-12-13/14; mockups and review in project files `routines/`). Things done
   again and again (medication, vitamins, plants, a backup), never shown among tasks. Stored only in
   the person's own Notion, in two databases Planner makes under Instellingen › Routines (the
@@ -860,26 +921,11 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   widget, the watch, the filter and notification switches, the category choice in the form and
   Claude's `list_routines`. The phone's "+" on the Routines tab shows the Routines icon with a
   small plus (as Taken's shows its own add-task icon).
-  **Overzicht bovenaan** (Wim, 2026-12-14, phone and PC/web; Weergave › Overzicht bovenaan, on by
-  default, `showStats`): the first row of the Routines, Taken and Tijd lists (it scrolls along),
-  between the period row and the list's row, sums up the tab's period with its project or category filters, not the scope (Niet ingepland / Niet gefactureerd narrow only the list; Wim, 2026-12-15). One
-  design for all three: a calendar icon and the period's name and days ("Deze week · 14–20 dec", as Intl formatRange writes them; a read-out, not a control), a big number with a small unit, a line of detail (its red part for what went
-  wrong), the comparison with the same point of the period before ("↑ 3 meer dan vorige week";
-  none for Alle and Volgende week), one bar split per project or category with the legend as a list
-  (dot, name, value on the right; more than five parts fold the smallest into a grey **Overig**),
-  and a bottom line. It stays when the period is empty (zero). **Tijd**: the time of the list
-  ("12 u 30", the app's own duration format everywhere), bar per project, "a gefactureerd · b nog
-  niet" when a project has an invoiced status, with either scope. **Taken**: the open tasks of
-  the list ("8 open"), "x van y afgerond" for a period with bounds (the period's done tasks pass the
-  same date filter; a ClickUp or Google task counts at its own done time, a Notion one at its
-  deadline, without one at its last edit), "n te laat" in red (a deadline before today), bar per
-  project, "a ingepland · b nog niet". **Routines**: the share of the period's past moments done
-  ("87 %"; skipped ones and the ones still ahead today left out; paused routines don't count; a
-  count routine counts per finished period; Alle starts at the first logged day), "a van b
-  momenten", "n gemist" in red, bar per category in its colour (primary without one) with "a van b"
-  per category, and a red line naming the routines running low on supply. A part's tap shows only
-  that project or category; a second tap shows all again. The Routines list beside the calendar
-  has no buttons (as Taken's there): the tab's scope applies to it.
+  **Overzicht bovenaan** (the summary on top of Routines, Taken and Tijd, 2026-12-14) is gone
+  (Wim, 2026-12-15, redesign): the totals move to the place Overzicht in a later step of the
+  redesign, so the lists show no summary and Weergave has no switch for it (`showStats`, section
+  3). Its counting rules stay in `lib/stats.js` (Android `Stats`) for Overzicht. The Routines list
+  beside the calendar has no buttons (as Taken's there): the tab's scope applies to it.
   **Voorraad** (Wim, 2026-12-14, every platform): a routine can keep a supply (edit page, switch
   **Voorraad bijhouden**): how much is left and its unit ("pil(len)"), what one tick-off uses
   (**Per keer**, decimals allowed: 1,5), a **Verpakking** and **Waarschuwen**: never, at an amount
@@ -1036,7 +1082,7 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   **Snapping into a time slot** (Wim, 2026-12-03): a task dropped onto, or right against, a planned
   task of the same project on the same day becomes a time slot of that project with it, in the
   project's time slot calendar; dropped on or against a slot of its project it joins that slot. The preview shows
-  this in the project colour ("Samen in een tijdslot"). A new slot starts at the earliest task and
+  this in the project colour ("Samen in een blok"). A new slot starts at the earliest task and
   lasts as long as its tasks together. After that only you change its length (Wim, 2026-12-08): a
   task joining or leaving a slot never makes it longer or shorter ("Lengte aanpassen aan de taken"
   in the block menu fits it to its tasks). With one task left the slot turns back into that planned
@@ -1115,21 +1161,16 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   custom task id such as `DEV-123`; a Google Tasks link is `tasks.google.com/task/<id>`.
   **Block menu** (Wim, 2026-12-03): right-click, the menu key or Shift+F10 on a block (PC); a
   long-press let go without moving (Android; long-press and move still drags). It holds only actions
-  found nowhere else: an event without guests: "Omzetten naar tijdslot" (it moves to the chosen project's
-  time slot calendar at the same time, takes the project's name; its linked tasks become the slot's tasks)
-  and "Kopiëren als tijdslot" (a new slot at the same time, the event untouched; named "Klonen
-  als tijdslot" until 2026-12-03); a read-only or
-  repeating event and an event with guests: only "Kopiëren als tijdslot"; a slot: "Opsplitsen in
+  found nowhere else: a timed event or meeting (also read-only or repeating): **Kopiëren als blok**
+  (a new block of the chosen project at the same time, in the project's calendar for blocks, the
+  event untouched; named "Klonen als tijdslot" until 2026-12-03 and "Kopiëren als tijdslot" until
+  2026-12-15: the only way to block time for an event you can't change); a time slot you can change
+  that holds tasks: "Opsplitsen in
   taken" (the slot goes, its tasks follow one another from its start, each for its own length)
   and "Lengte aanpassen aan de taken" (its length becomes its tasks' total; "Passend maken op
-  taken" until 2026-12-03). "Omzetten naar tijdslot" (2026-12-03): when the event's calendar and
-  the project's slot calendar belong to the same Google account, Google moves the event (it keeps its id and
-  everything in it), and a move that fails is an error that leaves the event untouched. Only when
-  they belong to different Google accounts is the event made again in the slot calendar with every
-  field that can be written (title, times, description, place, guests, reminders, colour,
-  visibility, free/busy, the meeting link when Google accepts it there) and then removed from its
-  own calendar; if the removal fails the copy is taken away again, so the event is never there
-  twice. Converting and copying ask
+  taken" until 2026-12-03). "Omzetten naar tijdslot" is gone (Wim, 2026-12-15, redesign): an event
+  you can change gets a project in its form's Project field instead, and stays in its own calendar.
+  Copying asks
   only the project, in the side panel (Android: a bottom sheet); it starts on the project named like
   the event, else the first. Each action can be undone. The same actions are in the event's own
   screen: "Meer acties" (⋯) in the side panel's footer (PC), ⋮ in the top bar (Android). A long press
@@ -1149,7 +1190,7 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   the block's bottom edge (a small bar shows on hover). Android: a long press let go selects the
   block (outlined, with its menu) and puts a round handle on its end; drag the handle. A tap
   elsewhere, Back or a finished drag lets the block go.
-- **Side panel** (Windows/web; on Windows' Mica a rounded card inside the content frame, and Taken's filter on the Kalender tab exactly on top of the tasks sidebar it belongs to, Wim 2026-12-04) or full screen (Android) for an event (Afspraak: title, time, calendar, free/busy; Tijdslot:
+- **Side panel** (Windows/web; on Windows' Mica a rounded card inside the content frame, and Taken's filter on the Kalender tab exactly on top of the tasks sidebar it belongs to, Wim 2026-12-04) or full screen (Android) for an event (Afspraak: Project first, then title, time, calendar, free/busy; a block's
   project + ordered tasks; Tijd: time entry edit; Taak: the status as a button beside the project
   under the title, then the Deadline card, the Planning card, Eigenschappen (people, other props,
   relations by the related pages' titles, read-only ones with a lock), then Tijd; see "Task form
@@ -1193,7 +1234,7 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   the planning each in their own card under a heading: **Deadline** (the day and its time, with the
   coloured label at the end of that same row, only when late, today or tomorrow: a later deadline's
   label would repeat the date; Wim, 2026-12-12) and **Planning** (the day with start
-  and end, Tijdslot, Afspraak); the rows inside are called "Dag" (en Day, de Tag, fr Jour, es Día,
+  and end, Blok, Afspraak); the rows inside are called "Dag" (en Day, de Tag, fr Jour, es Día,
   it Giorno). No help text about what happens after the planned day. A card with nothing to show or
   change is left out. Every other property goes in one card **Eigenschappen**, in the order of the
   database's first view; what Planner can't change (relations, and on PC the other read-only
@@ -1242,7 +1283,7 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   cross after the day (or clearing it) takes the task off the calendar. There are no quick-day
   buttons (Wim, 2026-12-05: clutter). Deadline always carries a flag icon and Planning a calendar
   with a check, in lists, task screens, the new-task form and search, on every platform (Wim,
-  2026-12-05); the new-task form calls its list picker **Project**. "Tijdslot" lists the
+  2026-12-05); the new-task form calls its list picker **Project**. "Blok" ("Tijdslot" until 2026-12-15) lists the
   project's time slots that have not ended (soonest first, at most 10, and the one the task is in):
   picking one puts the task into it, "Geen" plans it on its own at the slot's start for its own
   length; while it is in a slot the start and end are not shown. A task linked to a meeting shows
@@ -1259,7 +1300,8 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   Without a Notion planning property only the deadline shows.
 - **One "+" to make anything** (Wim, 2026-11-29: "veel manieren om exact hetzelfde te doen"; as
   Google Calendar): the "+" in the top bar (Windows/web) or the + button (Android) is the only
-  place to create: **Afspraak · Tijdslot · Taak · Timer** (Timer only when Notion is connected and
+  place to create: **Afspraak · Taak · Routine · Timer** (since 2026-12-15; Tijdslot is an Afspraak
+  with a project, see "What "+" makes"; Timer only when Notion is connected and
   a project has time tracking; Taak without a Notion database or ClickUp list says to add one in
   Settings). On Android "+" first asks what to make, in a list with an icon each (the + button's
   menu, its "Nieuw" sheet), then opens that kind's form. On Windows/web the "Nieuw" panel shows the
@@ -1273,7 +1315,7 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   their own in their bar: the top bar's "+" opens on Taak or Timer there. A
   click or tap on an hour in the hour column opens it at that hour on the
   first day shown; one on a free part of the all-day row (or its label beside it) opens it for
-  that whole day, with only Afspraak (an all-day event) and Taak (planned for that day). In
+  that whole day, with only Afspraak (an all-day event), Taak (planned for that day) and Routine. In
   Kalender, "+" makes the item on the day shown: today when today is in view, else the day the
   view was opened on (an Afspraak at the next hour on that day, a Taak planned for that day;
   Wim, 2026-12-09). A new all-day event starts as free (Google's "transparent"), as in Google
@@ -1287,10 +1329,11 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   planning, after them, and the link only for a link shared to Planner, Wim 2026-12-04; each row
   led by an icon as in the event editor);
   adding closes the form and confirms it in a snackbar (Windows/web: a toast), as making an
-  appointment, a time slot or a timer does (Wim, 2026-12-05); a failure shows and keeps the form.
-  Afspraak and Tijdslot hold the same fields as the event's own panel on every platform (2026-12-09,
-  phone and PC alike): an Afspraak also its description, a Tijdslot also its tasks ("Taken in dit
-  tijdslot", picked and ordered before it is made; they join it once it exists). Timer:
+  appointment, a block or a timer does (Wim, 2026-12-05); a failure shows and keeps the form.
+  Afspraak holds the same fields as the event's own panel on every platform (2026-12-09,
+  phone and PC alike): its description (not for a block) and its tasks ("Taken in dit blok" for a
+  block, "Taken voor deze afspraak" otherwise; picked and ordered before it is made; they join it
+  once it exists; see "Afspraak with a project is a block"). Timer:
   omschrijving, project (also Toggl projects), the linked task (an open Notion task of the project,
   in the default task order; its title fills an empty omschrijving; Wim, 2026-12-05), the day and its times,
   opdracht and extra fields (not for Toggl), filled with their default values; the same on every
@@ -1359,8 +1402,8 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   entry, also without an end (it then takes no time). The same on every platform (2026-12-03).
 - **Tijd** (Wim, 2026-12-03, every platform): a board with a column (Android: a block) per project
   that tracks time, in the order of Settings, entries without a project last. Above it the tab's
-  period row, the summary and the list's row (Niet gefactureerd / Alle, filter button), see "Two rows of
-  buttons on every tab" and "Overzicht bovenaan"; the period is kept on the device (no separate
+  period row and the list's row (Niet gefactureerd / Alle, filter button), see "Two rows of
+  buttons on every tab"; the period is kept on the device (no separate
   total any more, Wim 2026-12-14). Toggl gives at most about three months back, so Alle shows Toggl entries of the last 89
   days. Each column shows the project colour, name and
   total, and its entries (running first, then newest first) with description, a Notion or Toggl
@@ -1396,22 +1439,35 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   "Nieuwe timer" while none runs (it opens the new-timer form full width), Lopende timers and Recent), from the top-bar button or the tray menu. "Mini-timer altijd
   bovenop" (Settings › Windows, device-only, on by default) keeps it above other windows. The mini
   size and position are remembered on this PC. On Windows 11 (build 22621+) the window uses Mica.
-- **Settings**: accounts (Google, Notion, ClickUp: connect / disconnect / status), calendars
-  (on, colour; see "Shared calendars" below), projects (name, colour, order, time slot calendar and busy/free, task sources, time tracking),
-  display (theme, language, date and time format and "Overzicht bovenaan"; no sync status line; Android 12+ also "Dynamische kleuren", device-only, off by default),
-  Kalenderweergave (week start (any weekday), default view (synced; the phone too since
-  2026-12-09, it opens there until a view is picked on that device), hours), Tijdregistratie (the switches
-  'Knop "Openen in Notion" tonen' and "Verwijderknop tonen bij tijdregistraties", then each project's time tracking), Notion
-  "Pagina's kiezen" while connected (Notion's page picker again), export/import.
-  **Order** (Wim, 2026-12-14, mockup `settings-mockup/`): grouped like the main tabs, phone and
-  PC/web alike: Accounts; **Projecten** (each project opens its own page: name, colour, a row for
-  each of its parts, meeting notes, delete); **Kalender** (Agenda's, Kalenderweergave, Tijdsloten);
-  **Taken** (Takenbronnen); **Routines**; **Tijd** (Tijdregistratie: its two switches, then the
-  projects); **Algemeen** (Meldingen, Weergave, …). A project's three parts (Tijdsloten,
-  Takenbronnen, Tijdregistratie) are each one page with one editor, opened from the project's page
-  and from the project's row on Kalender › Tijdsloten, Taken › Takenbronnen or Tijd ›
-  Tijdregistratie (Wim, 2026-12-14); changes are saved at once. A new project on the phone is still
-  made in the full form with Opslaan. Forward opens a page at its top. Back (the phone's system or predictive back, Esc or the back
+- **Settings** (Wim, 2026-12-15, redesign `docs/redesign/mobile-proposal.md` section 7; replaces
+  the groups of 2026-12-14): **Instellingen is for the app, the project's own page for the
+  project.** One list without groups, phone and PC/web alike, in this order:
+  **Koppelingen** (named Accounts until 2026-12-15: Google, Notion, ClickUp and Toggl Track:
+  connect / disconnect / status, Notion's "Pagina's kiezen" while connected, a Google account's
+  Google Tasks (geavanceerd)); **Agenda's** (on, colour, compact, order; see "Shared calendars"
+  below); **Projecten**; **Routines** (the databases, categories, Volgorde and, on the phone, Health
+  Connect; for now: it moves to Koppelingen and the projects in a later step of the redesign);
+  **Meldingen**; **Weergave**; **AI-assistenten**; **Back-up** (Exporteren, Importeren). The PC and
+  the website (not a phone-sized window) also have **Agendasynchronisatie**, the Windows app
+  **Windows**. Each row's line under it shows its current state.
+  **Weergave** holds everything about how the app looks: theme (Android 12+ also "Dynamische
+  kleuren", device-only, off by default), language, date and time format, **Startscherm** (Vandaag
+  or Plannen, `home`), then a section **Agenda** (formerly the page Kalenderweergave: week start
+  (any weekday), default view (synced; the phone too since 2026-12-09, it opens there until a view
+  is picked on that device), hours) and a section **Tijdregistraties** (the switches 'Knop "Openen
+  in Notion" tonen' and "Verwijderknop tonen bij tijdregistraties", formerly on Tijdregistratie).
+  No sync status line. The pages Tijdsloten, Takenbronnen, Tijdregistratie and Kalenderweergave
+  and the switch Overzicht bovenaan are gone.
+  **Projecten** lists the projects (colour and what each holds), **Volgorde** and **Nieuw project**,
+  which asks only a name and a colour (phone: a sheet with Maken; PC/web: a row under the list with
+  Project toevoegen), then opens the new project's page; the first-run setup on the phone uses the
+  same sheet. **A project's page** is one page that saves by
+  itself, in the app's order: Naam and Kleur; **Agenda** (Agenda voor blokken, Tonen als
+  Bezet / Vrij); **Taken** (its task sources and the buttons to add one); **Tijd** (time tracking in
+  Notion or Toggl Track, and once it tracks time its Weekdoel); **Vergaderverslagen**;
+  **Meldingen** (one switch, "Taken en timers": its tasks' reminders and its long-running timer;
+  it moved here from Meldingen, see "Per calendar and per project"); then **Project verwijderen**
+  (asks first). A project may have no task sources and no time tracking. Forward opens a page at its top. Back (the phone's system or predictive back, Esc or the back
   arrow on PC/web) returns to the page it came from at the same scroll position, with focus on
   the row; the PC/web settings panel keeps its own back stack, not the browser history.
 - **Shared calendars** (Wim, 2026-11-30; Windows, web and Android alike). Every calendar in your
@@ -1542,7 +1598,7 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   All Bearer = Google access token. Android never shows it and keeps the `calsync` key untouched.
 - **Notifications** (Wim, 2026-11-28). Android and Windows (Electron notifications); the web only
   while the page is open. Settings section "Meldingen":
-  - **Afspraken** (first, Wim 2026-12-05; then Verjaardagen, Taken, Timer): switch "Afspraken en tijdsloten", one global switch (default on). When on, Planner follows each
+  - **Afspraken** (first, Wim 2026-12-05; then Verjaardagen, Taken, Timer): switch "Afspraken en blokken" ("Afspraken en tijdsloten" until 2026-12-15), one global switch (default on). When on, Planner follows each
     event's own Google reminders (`reminders.useDefault` → that calendar's `defaultReminders`
     from `calendarList`; method `popup` only), for visible calendars only. A link "Herinneringen
     aanpassen in Google Agenda" opens https://calendar.google.com/calendar/r/settings.
@@ -1626,7 +1682,8 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
     (push, section 5).
   - **Per calendar and per project** (Wim, 2026-12-07, #176, synced): with more than one, a
     switch per calendar that is on in Settings under Afspraken (and per birthdays calendar under
-    Verjaardagen), and a switch per project under Taken. A calendar switched off gives no event or
+    Verjaardagen), and a switch per project ("Taken en timers"; under Taken on Meldingen until
+    2026-12-15, now in the Meldingen section of the project's own page). A calendar switched off gives no event or
     birthday notifications; a project switched off gives none for its tasks (planning, deadline) or
     its long-running timer. Stored as `notify: false` on `cal.<id>` and on the project, written only
     when off (a missing key means on, so older apps and documents are unaffected).
@@ -1671,7 +1728,7 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
     Planning list does not swipe (it scrolls on without end).
   - Press and hold an empty spot in the day, 3-day or week grid, then drag up or down, to mark a
     time range in quarter hours (the range shows with its times); letting go opens the same choice
-    as a tap (Afspraak · Tijdslot · Taak · Timer) for that range.
+    as a tap (Afspraak · Taak · Routine · Timer) for that range.
   - The day, 3-day and week grid always covers 00:00-24:00, as on the PC; "Dag begint om" sets
     where it opens (today: an hour before now). Android's Settings offer only "Dag begint om": the
     PC's "Dag eindigt om" fits its hour rows to the window, and the phone keeps a fixed row height.
@@ -1696,12 +1753,13 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
     keeps them) and no timer button: a new timer is made with +. While the Taken sheet is pulled up the + button rides on its top edge (the sheet never slides under it) and hides once the sheet opens fully; it also hides while a panel is open.
   - Month: a chosen day without events shows "Geen afspraken" (adding goes through +), in an area
     of fixed height so the weeks above don't move.
-  - Every edit screen (afspraak, tijdslot, taak, tijdregistratie, Toggl entry, project) saves with
+  - Every edit screen (afspraak, blok, taak, tijdregistratie, Toggl entry, project) saves with
     "Opslaan" in a bar at the bottom of the screen, with "Verwijderen" next to it where the item can
     be deleted (Wim, 2026-12-05), as the side panel's footer on the PC. The top bar keeps close and
     the icons (open in the service, restart, stop).
-  - Afspraak and Tijdslot form as in Google Calendar: a large title without a box ("Titel
-    toevoegen"; a slot shows its project there), then rows led by
+  - Afspraak form (also for a block) as in Google Calendar: the Project row first (redesign,
+    2026-12-15), a large title without a box ("Titel
+    toevoegen"; a block without a title of its own shows its project there), then rows led by
     an icon and separated by dividers: Hele dag, start date and time, end date and time, calendar
     (dot and name) or the slot's tasks, Bezet/Beschikbaar, Locatie toevoegen (from 3 typed
     characters, after a quarter second, up to 5 Google Maps places: addresses, businesses and
@@ -1773,7 +1831,7 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   1. **Planning** (Wim, 2026-11-28, like Google Agenda's Planning widget): everything in the next
      14 days, per day (only days with something on them); title the date (no week number since
      2026-12-09) with the day line's icons, "+"
-     opens the app with the same choice as "+" there (Afspraak, Tijdslot, Taak, Timer) in a bottom
+     opens the app with the same choice as "+" there (Afspraak, Taak, Routine, Timer) in a bottom
      sheet, then that form (Wim, 2026-12-05; on every widget with a "+"); tap a day heading to open
      that day. An event shows its time with its place or "Videogesprek", and the tasks in a slot or
      meeting a line each under it; the event going on now sits in a tonal block marked "Nu" (no
@@ -1859,14 +1917,18 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   New on the watch (Wim, 2026-12-09: "onnozel dat je wel timers kan starten maar geen events of
   taken kan maken"; stable and neat before more features): "+" at the foot of Kalender makes an
   appointment, at the foot of Taken a task. The title is asked at once with Wear OS's own input
-  (speech or keyboard). An appointment: Datum (today and the next two weeks), Begin (Wear OS's time
+  (speech or keyboard). An appointment: **Project** (Wim, 2026-12-15, redesign; only when there are
+  projects: Geen project, the default, or one of the phone's projects, which the phone sends with
+  their colours), Datum (today and the next two weeks), Begin (Wear OS's time
   picker in the phone's clock format; the next whole hour), Duur (15 min to 3 h, an hour, or Hele dag)
   and Agenda (the calendars you can write to and show, not birthdays or time slot calendars; the
-  main account's primary first). A task: Project (every database or list "+" → Taak offers) and
+  main account's primary first). A timed appointment with a project is a block: the phone saves it
+  in the project's calendar for blocks as its own form does, so the watch then asks no Agenda.
+  The watch calls a block "Blok" (its detail and screen reader label; "Tijdslot" before). A task: Project (every database or list "+" → Taak offers) and
   Datum (none, today or the next two weeks): its deadline where the list keeps one, else planned for
   that whole day. The calendar and list chosen last are remembered on the watch. Maken sends it to
   the phone, which makes it as its own forms do (busy, no guests; a Notion database's fields at their
-  defaults) and confirms. Time slots, places, guests and other fields stay on the phone. A task's
+  defaults) and confirms. Tasks in a block, places, guests and other fields stay on the phone. A task's
   detail also shows the deadline's time, its people and its notes (Google Tasks, at most 300
   characters); a planned task whose day has passed shows that day in red on today, as on the phone.
   **Filter** on the watch (Wim, 2026-12-14: "We need filters on watch, like we already have for

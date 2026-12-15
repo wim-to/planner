@@ -35,12 +35,12 @@ ask you to sign in again too.
 
 | Tool | What it does |
 | --- | --- |
-| `list_calendars` | Your calendars (main and extra Google accounts), which Planner shows, which can be changed and which projects keep their time slots in each |
-| `list_events` | Events in a period (at most two months), from the calendars Planner shows or the ones named |
-| `create_event` | A new event; a day without a time makes an all-day event |
-| `update_event` | Changes the title, times, description or location; a moved event keeps its length |
+| `list_calendars` | Your calendars (main and extra Google accounts), which Planner shows, which can be changed and which projects keep their blocks in each |
+| `list_events` | Events in a period (at most two months), from the calendars Planner shows or the ones named. An event with a Planner project also gives `project` (its name), `project_id` and `block: true`: a block, time for that project that counts toward its weekly goal (a planned routine or a Google status event never is one) |
+| `create_event` | A new event; a day without a time makes an all-day event. With `project` (a project's id or name) it is a block, as the apps make one: saved in the project's calendar (unless `calendar_id` is given), busy or free as the project says, in the Google colour nearest the project's, with the project kept on the event (`plannerProject`), and without a description of its own the one Planner lists a block's tasks in. The title may then be left out: it is the project's name |
+| `update_event` | Changes the title, times, description or location; a moved event keeps its length. `project` sets the event's project (making it a block) or takes it off (`""`), as the apps' Project field: only the project and its colour change (a colour of its own stays); the calendar and busy/free stay as they are |
 | `delete_event` | Deletes an event (Claude is told to ask first) |
-| `list_projects` | Planner's projects, their task sources, their time slot calendar and busy/free, and how they track time |
+| `list_projects` | Every project (also one without task sources or time tracking): its task sources, the calendar its new blocks go in and whether they show as busy or free, how it tracks time, and `routine_minutes`, how long its routine moments last (the project's `routineMinutes`, 15 when not set) |
 | `list_tasks` | Open tasks (or also recent completed ones) of every project or one project, from Notion, ClickUp and Google Tasks, with status, planning and deadline |
 | `get_running_timers` | The timers running in the projects' Notion time databases |
 | `start_timer` | Starts a timer in a project, optionally linked to a Notion task; the running timer stops first, as when you switch timers in Planner (unless `keep_running`) |
@@ -54,7 +54,7 @@ ask you to sign in again too.
 Times without an offset are in your own time zone (that of your main Google calendar). A timer
 started or stopped from Claude shows on your phone like one from the PC (timer notification).
 
-Not yet: Toggl timers, creating or changing tasks, planning a task into a time slot and Google Tasks
+Not yet: Toggl timers, creating or changing tasks, planning a task into a block and Google Tasks
 times. They can be added as tools later.
 
 ## How it works
