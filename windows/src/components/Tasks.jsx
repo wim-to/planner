@@ -556,10 +556,13 @@ export function TaskActions() {
     const hidden = useStore((s) => s.device.tasksHidden);
     const facetFilter = useStore((s) => s.device.tasksFilter);
     const dates = useStore((s) => s.device.tasksDates);
+    // Niet ingepland is a filter too (it left the list's top, Wim 2026-12-15).
+    const unplanned = useStore((s) => s.device.tasksScope === "unplanned");
     const active =
         filterActive(hidden, projects) ||
         filterOn(facetFilter) ||
-        datesChanged(dates);
+        datesChanged(dates) ||
+        unplanned;
     const title = t("filter.tasks");
     return (
         <>
@@ -695,7 +698,7 @@ export function TabFilterPanel({ tab, onClose, className = "" }) {
                     className="btn"
                     disabled={
                         !(tab === "time"
-                            ? timeChanged(device)
+                            ? timeChanged(device, projects)
                             : tasksChanged(device))
                     }
                     onClick={() =>

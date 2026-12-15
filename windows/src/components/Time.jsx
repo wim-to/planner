@@ -17,6 +17,7 @@ import { canTrackTime, timerLinkable } from '../lib/newKinds.js';
 import { filterActive } from '../lib/projectFilter.js';
 import { entryFacets, filterOn, passes } from '../lib/facets.js';
 import { columnKey, periodChanged, periodRange, timeColumns, timeDateColumns } from '../lib/timePeriod.js';
+import { invoiceScopeOn } from '../lib/filterReset.js';
 import { dragSlotMinutes, weekGoals } from '../lib/weekGoal.js';
 import { startDrag } from '../dnd.js';
 import { periodLabel } from './TabTop.jsx';
@@ -287,7 +288,9 @@ export function TimeFilterButton() {
   const projects = useStore((s) => s.settings.projects);
   const hidden = useStore((s) => s.device.timeHidden);
   const facetFilter = useStore((s) => s.device.timeFilter);
-  const active = filterActive(hidden, projects) || filterOn(facetFilter) || periodChanged(period);
+  // Niet gefactureerd is a filter too (it left the list's top, Wim 2026-12-15).
+  const uninvoiced = useStore((s) => invoiceScopeOn(s.device, s.settings.projects));
+  const active = filterActive(hidden, projects) || filterOn(facetFilter) || periodChanged(period) || uninvoiced;
   const title = t('filter.time');
   return (
     <IconButton label={active ? t('filter.activeLabel', { title }) : title} className={`icon-btn${active ? ' has-dot' : ''}`} onClick={() => openPanel({ type: 'timeFilter' })}>

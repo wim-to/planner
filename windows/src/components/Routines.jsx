@@ -393,7 +393,8 @@ export function RoutinesBoard() {
 /** The Routines filter button, at the end of the list's row and beside the calendar (as Taken's). */
 export function RoutineActions() {
   const t = useT();
-  const on = useStore((s) => routinesFilterOn(s.device.routinesFilter) || periodChanged(s.device.routinesPeriod));
+  // Niet ingepland is a filter too (it left the list's top, Wim 2026-12-15).
+  const on = useStore((s) => routinesFilterOn(s.device.routinesFilter) || periodChanged(s.device.routinesPeriod) || s.device.routinesScope === 'unplanned');
   const title = t('filter.routines');
   return (
     <IconButton label={on ? t('filter.activeLabel', { title }) : title} className={`icon-btn${on ? ' has-dot' : ''}`} onClick={() => useStore.getState().openPanel({ type: 'routinesFilter' })}>
@@ -416,6 +417,7 @@ export function RoutinesFilterPanel({ onClose }) {
   const cats = routineCategories(list, order);
   const withNone = list.some((r) => !r.category);
   const period = useStore((s) => s.device.routinesPeriod);
+  const unplanned = useStore((s) => s.device.routinesScope === 'unplanned');
   const toggle = (cat, show) => setDevice({ routinesFilter: { ...filter, hidden: show ? filter.hidden.filter((x) => x !== cat) : [...filter.hidden, cat] } });
   return (
     <SidePanel title={t('filter.routines')} onClose={onClose}>
@@ -463,8 +465,8 @@ export function RoutinesFilterPanel({ onClose }) {
         <button
           type="button"
           className="btn"
-          disabled={!routinesFilterOn(filter) && !periodChanged(period)}
-          onClick={() => setDevice({ routinesFilter: normalizeRoutinesFilter(null), ...(periodChanged(period) ? { routinesPeriod: { kind: 'week' } } : {}) })}
+          disabled={!routinesFilterOn(filter) && !periodChanged(period) && !unplanned}
+          onClick={() => setDevice({ routinesFilter: normalizeRoutinesFilter(null), routinesScope: 'all', ...(periodChanged(period) ? { routinesPeriod: { kind: 'week' } } : {}) })}
         >
           {t('filter.reset')}
         </button>

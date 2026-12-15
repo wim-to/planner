@@ -322,7 +322,8 @@ function PartPage({ id, part }) {
         <span className="ellipsis">{p.name}</span>
       </h3>
       {part === 'slots' ? <SlotFields project={p} /> : part === 'sources' ? <ProjectSources project={p} /> : <TimeTracking project={p} onChanged={loadTime} />}
-      {part === 'time' && <WeekGoalField project={p} />}
+      {/* The weekly goal belongs to the hours a project records: only with time tracking set up. */}
+      {part === 'time' && (p.time || p.toggl) && <WeekGoalField project={p} />}
     </Section>
   );
 }

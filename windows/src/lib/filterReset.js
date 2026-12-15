@@ -5,42 +5,52 @@ import { QUICK_RANGES, normalizeDates } from "./taskRange.js";
 import { filterOn as facetsOn } from "./facets.js";
 import { periodChanged } from "./timePeriod.js";
 import { plannerCalendars } from "./planning.js";
+import { invoicingUsed } from "./timeTracking.js";
 
 /**
- * Whether Taken's date filter is set beyond the bar's buttons (Wim, 2026-12-14: the period and
- * Niet ingepland / Alle are quick buttons on every tab, so they light no filter mark): by planning,
- * or a period that is not Deze week, Deze maand or Alle.
+ * Whether Taken's date filter is set beyond the bar's buttons (Wim, 2026-12-14: the period's quick
+ * buttons light no filter mark): by planning, or a period that is not Deze week, Deze maand or Alle.
  */
 export function datesChanged(dates) {
     const d = normalizeDates(dates);
     return d.field !== "deadline" || !QUICK_RANGES.includes(d.range);
 }
 
-/** Whether Taken's filters (projects, dates, properties) differ from their start. */
+/**
+ * Whether Taken's filters (projects, dates, properties, Niet ingepland) differ from their start.
+ * Niet ingepland left the list's top for the filter (Wim, 2026-12-15): it is a filter like the others.
+ */
 export function tasksChanged(device) {
     return (
         (device.tasksHidden || []).length > 0 ||
         facetsOn(device.tasksFilter) ||
-        datesChanged(device.tasksDates)
+        datesChanged(device.tasksDates) ||
+        device.tasksScope === "unplanned"
     );
 }
 
+/** Niet gefactureerd narrows Tijd's list: only where a project keeps an invoiced status at all. */
+export function invoiceScopeOn(device, projects) {
+    return device.timeInvoiced === false && invoicingUsed(projects || []);
+}
+
 /**
- * Whether Tijd's filters (projects, a period beyond the bar's buttons, properties) differ from their
- * start. Niet gefactureerd / Alle is a button on the bar like Taken's Niet ingepland / Alle: no mark.
+ * Whether Tijd's filters (projects, a period beyond the bar's buttons, properties, Niet
+ * gefactureerd where `projects` use invoicing) differ from their start.
  */
-export function timeChanged(device) {
+export function timeChanged(device, projects = []) {
     return (
         (device.timeHidden || []).length > 0 ||
         facetsOn(device.timeFilter) ||
-        periodChanged(device.timePeriod)
+        periodChanged(device.timePeriod) ||
+        invoiceScopeOn(device, projects)
     );
 }
 
 /**
  * The device values that put Taken's (`tab` 'tasks') or Tijd's ('time') filters back at their start.
- * What the bar's buttons show stays (the period when it is Deze week, Deze maand or Alle, and the
- * scope); another period goes back to this week (Tijd) or Alle (Taken). `current` = Tijd's period or
+ * What the bar's buttons show stays (the period when it is Deze week, Deze maand or Alle); another
+ * period goes back to this week (Tijd) or Alle (Taken). Niet ingepland and Niet gefactureerd go off. `current` = Tijd's period or
  * Taken's date filter.
  */
 export function resetPatch(tab, current = null) {
@@ -49,12 +59,14 @@ export function resetPatch(tab, current = null) {
             timeHidden: [],
             timeFilter: {},
             timePeriod: current && !periodChanged(current) ? current : { kind: "week" },
+            timeInvoiced: true,
         };
     const d = normalizeDates(current);
     return {
         tasksHidden: [],
         tasksFilter: {},
         tasksDates: normalizeDates(QUICK_RANGES.includes(d.range) ? { range: d.range } : null),
+        tasksScope: "all",
     };
 }
 
