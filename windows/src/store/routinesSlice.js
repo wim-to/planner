@@ -150,16 +150,21 @@ export function routinesSlice(set, get, { N, toast, t, errText, google }) {
 
   // Google Calendar (lib/routineEvents.js): planned moments are events in the category's calendar.
   const tz = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
-  const placeOf = (r) => routinePlace(r, conf());
+  // The routines' setup with the projects, as routinePlace reads which project holds a category (2026-12-15).
+  const confP = () => {
+    const c = conf();
+    return c && { ...c, projects: get().settings.projects };
+  };
+  const placeOf = (r) => routinePlace(r, confP());
   const evOf = (m) => {
     const e = m && m.log && m.log.event;
     return e ? get().events.find((x) => x.calId === e.calId && x.id === e.id) || null : null;
   };
   /** Writes [r]'s "Altijd inplannen" series after it changed from [before] (null: new); a failure only says so. */
-  const syncSeries = async (before, after, confBefore = conf()) => {
+  const syncSeries = async (before, after, confBefore = confP()) => {
     const g = google();
     if (!get().accounts.google.connected) return;
-    const { write, remove } = seriesChanges(before, after, conf(), new Date(), tz(), confBefore);
+    const { write, remove } = seriesChanges(before, after, confP(), new Date(), tz(), confBefore);
     if (!write.length && !remove.length) return;
     try {
       for (const x of remove) await g.remove(x.cal, x.id, 'none').catch((e) => (e && (e.status === 404 || e.status === 410) ? null : Promise.reject(e)));
@@ -380,7 +385,7 @@ export function routinesSlice(set, get, { N, toast, t, errText, google }) {
     routineLogs: allLogs,
 
     /** Routines whose "Altijd inplannen" moments come from Google (calendarMoments' [series]). */
-    routineSeries: () => seriesRoutines(get().routines.list, conf()),
+    routineSeries: () => seriesRoutines(get().routines.list, confP()),
 
     /** Writes missing "Altijd inplannen" series (after the events are loaded). */
     ensureRoutineSeries: ensureSeries,
@@ -470,8 +475,29 @@ export function routinesSlice(set, get, { N, toast, t, errText, google }) {
      * A category's settings ([name], "" = Zonder categorie): {cal, free, color, minutes}. The repeating
      * events of its routines move along when its calendar, busy/free, colour or length changes.
      */
+    /**
+     * Puts category [name] ("" = Geen categorie) in project [projectId], out of every other project;
+     * null: in none (Wim, 2026-12-15). Its routines' repeating events move along.
+     */
+    async setCategoryProject(name, projectId) {
+      const before = confP();
+      get().updateSettings((s) => ({
+        ...s,
+        projects: s.projects.map((p) => {
+          const had = Array.isArray(p.routineCats) ? p.routineCats : [];
+          const rest = had.filter((c) => c !== name);
+          const next = p.id === projectId ? [...rest, name] : rest;
+          return next.length === had.length && next.every((c, i) => c === had[i]) && (p.id !== projectId || had.includes(name)) ? p : { ...p, routineCats: next };
+        }),
+      }));
+      if (!before) return;
+      const touched = get().routines.list.filter((r) => r.always && (r.category || '') === name);
+      for (const r of touched) await syncSeries(r, r, before);
+      get().loadEvents({ quiet: true, fresh: true });
+    },
+
     async setRoutineCat(name, patch) {
-      const before = conf();
+      const before = confP();
       if (!before) return;
       const cats = { ...(before.cats || {}), [name]: { ...(before.cats && before.cats[name]), ...patch } };
       get().updateSettings((s) => ({ ...s, routines: { ...s.routines, cats } }));

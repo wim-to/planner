@@ -38,6 +38,7 @@ import { RoutinesSettings, useRoutineOrder } from './Routines.jsx';
 import { OrderLists, WithOrder } from './OrderLists.jsx';
 import { weekGoalFromField } from '../lib/weekGoal.js';
 import { slotCalOf } from '../lib/slotCal.js';
+import { categoryProjects } from '../lib/routineEvents.js';
 import { ROUNDING, VIEWS, acctOf, exportSettings, googleAcctOf, importSettings, sourceFields } from '../lib/settings.js';
 import { DATE_FORMATS } from '../lib/format.js';
 import { popPage, pushPage } from '../lib/settingsNav.js';
@@ -221,11 +222,11 @@ function timeSummary(t, projects) {
   return set.map((x) => t(`service.${x}`)).join(', ');
 }
 
-const PART_ICONS = { slots: <CalendarClock20Regular aria-hidden="true" />, sources: <TaskListLtr20Regular aria-hidden="true" />, time: <Timer20Regular aria-hidden="true" />, notes: <DocumentText20Regular aria-hidden="true" /> };
+const PART_ICONS = { slots: <CalendarClock20Regular aria-hidden="true" />, sources: <TaskListLtr20Regular aria-hidden="true" />, routines: <ArrowRepeatAll20Regular aria-hidden="true" />, time: <Timer20Regular aria-hidden="true" />, notes: <DocumentText20Regular aria-hidden="true" /> };
 
 /** A project's parts, each its own page: from the project's page and from Kalender, Taken and Tijd (Wim, 2026-12-14; notes under Kalender 2026-12-15). */
-const PARTS = ['slots', 'sources', 'time', 'notes'];
-const PART_TITLES = { slots: 'settings.slots', sources: 'settings.sources', time: 'settings.timeTracking', notes: 'notes.title' };
+const PARTS = ['slots', 'sources', 'routines', 'time', 'notes'];
+const PART_TITLES = { slots: 'settings.slots', sources: 'settings.sources', routines: 'main.routines', time: 'settings.timeTracking', notes: 'notes.title' };
 
 /** What a project has set in one part: the line under its row. */
 function partSummary(t, p, part, calendars) {
@@ -234,6 +235,7 @@ function partSummary(t, p, part, calendars) {
     const cal = calendars.find((c) => c.id === id);
     return id ? `${cal ? cal.name : id} · ${t(p.slotFree ? 'event.free' : 'event.busy')}` : t('settings.slotCalNone');
   }
+  if (part === 'routines') return (p.routineCats || []).map((c) => c || t('routines.noCategory')).join(', ') || t('settings.slotCalNone');
   if (part === 'notes') return (p.notes && p.notes.db && (p.notes.dbTitle || p.notes.db)) || t('settings.slotCalNone');
   if (part === 'time') {
     const where = p.time ? [t('service.notion'), p.time.dbTitle] : p.toggl ? [t('service.toggl')] : [];
@@ -335,10 +337,46 @@ function PartPage({ id, part }) {
         <span className="sq" style={{ '--c': p.color }} aria-hidden="true" />
         <span className="ellipsis">{p.name}</span>
       </h3>
-      {part === 'slots' ? <SlotFields project={p} /> : part === 'sources' ? <ProjectSources project={p} /> : part === 'notes' ? <MeetingNotes project={p} /> : <TimeTracking project={p} onChanged={loadTime} />}
+      {part === 'slots' ? <SlotFields project={p} /> : part === 'sources' ? <ProjectSources project={p} /> : part === 'notes' ? <MeetingNotes project={p} /> : part === 'routines' ? <ProjectRoutines project={p} /> : <TimeTracking project={p} onChanged={loadTime} />}
       {/* The weekly goal belongs to the hours a project records: only with time tracking set up. */}
       {part === 'time' && (p.time || p.toggl) && <WeekGoalField project={p} />}
     </Section>
+  );
+}
+
+/**
+ * The routine categories this project holds (Wim, 2026-12-15): its routines take the project's
+ * Projecttijd calendar, busy or free and colour, and show under the project. A category is in one
+ * project at most: ticking it here takes it out of the other.
+ */
+function ProjectRoutines({ project: p }) {
+  const t = useT();
+  const list = useStore((s) => s.routines.list);
+  const ready = useStore((s) => !!(s.settings.routines && s.settings.routines.db && s.settings.routines.log));
+  const projects = useStore((s) => s.settings.projects);
+  const order = useRoutineOrder();
+  if (!ready) return <p className="muted small">{t('routines.off')}</p>;
+  const owner = categoryProjects(projects);
+  const names = [...new Set([...routineCategories(list, order), ...(p.routineCats || [])])];
+  return (
+    <div className="stack" style={{ gap: 4 }}>
+      {names.map((c) => {
+        const other = owner[c] && owner[c].id !== p.id ? owner[c] : null;
+        return (
+          <Check
+            key={c || '-'}
+            label={
+              <span>
+                {c || t('routines.noCategory')}
+                {other && <span className="muted small"> · {other.name}</span>}
+              </span>
+            }
+            checked={(p.routineCats || []).includes(c)}
+            onChange={(v) => useStore.getState().setCategoryProject(c, v ? p.id : null)}
+          />
+        );
+      })}
+    </div>
   );
 }
 

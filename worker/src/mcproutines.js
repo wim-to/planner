@@ -81,10 +81,11 @@ async function load(ctx, ToolError, { logs = true } = {}) {
   const [pages, logPages, events] = await Promise.all([
     queryAll(c.db, {}),
     logs ? queryAll(c.log, logQuery(ymdOf(from), logV)) : [],
-    logs ? routineEvents(ctx, c, tz, from, new Date(now.getFullYear(), now.getMonth(), now.getDate() + AHEAD_DAYS)) : [],
+    logs ? routineEvents(ctx, c, tz, from, new Date(now.getFullYear(), now.getMonth(), now.getDate() + AHEAD_DAYS), settings.projects) : [],
   ]);
   return {
     c,
+    projects: Array.isArray(settings.projects) ? settings.projects : [],
     notion,
     tz,
     now,
@@ -124,8 +125,8 @@ export function eventIn(item, calId, tz) {
 }
 
 /** The routines' events between [from] and [to] (wall dates) in the calendars of the categories. */
-async function routineEvents(ctx, c, tz, from, to) {
-  const ids = [...routineCalendars(c)];
+async function routineEvents(ctx, c, tz, from, to, projects = null) {
+  const ids = [...routineCalendars(c, projects)];
   if (!ids.length || !ctx.calendars) return [];
   const calendars = await ctx.calendars();
   const iso = (d) => `${ymdOf(d)}T00:00:00${offsetOn(ymdOf(d), tz)}`;
@@ -292,8 +293,8 @@ export function routineTools({ ToolError }) {
       else await writeLog(d, r, entry, null);
       return { removed: true, routine_id: r.id, date: day, time: entry.time };
     }
-    const place = routinePlace(r, d.c);
-    if (!place.cal) throw new ToolError(`There is no calendar for "${r.name}" yet. Choose one for its category in Planner (Settings › Routines).`);
+    const place = routinePlace(r, d.c, d.projects);
+    if (!place.cal) throw new ToolError(`There is no calendar for "${r.name}" yet. Choose one for its project or category in Planner (Settings).`);
     const created = await googleCal(ctx, place.cal, 'events', { method: 'POST', body: momentBody(r, place, day, time, d.tz) });
     return { planned: true, calendar_id: place.cal, event_id: created.id, routine_id: r.id, date: day, time, minutes: time ? place.minutes : null };
   }

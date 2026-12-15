@@ -20,6 +20,7 @@ import to.wim.planner.data.model.HcUnit
 import to.wim.planner.data.model.HealthLinks
 import to.wim.planner.data.model.jsonOf
 import to.wim.planner.data.model.PlannerSettings
+import to.wim.planner.data.model.Project
 import to.wim.planner.data.model.Routine
 import to.wim.planner.data.model.RoutineLog
 import to.wim.planner.data.model.Routines
@@ -174,6 +175,8 @@ data class RoutinesState(
     val events: List<RoutineLog> = emptyList(),
     /** The categories' settings (settings `routines.cats`). */
     val cats: Map<String, RoutineCat> = emptyMap(),
+    /** The projects, for the categories they hold ([RoutineEvents.routineProject]). */
+    val projects: List<Project> = emptyList(),
     /** Shown from the offline copy ([RoutineStore.restore]) and not loaded from Notion since. */
     val cached: Boolean = false,
 ) {
@@ -181,7 +184,7 @@ data class RoutinesState(
     val all: List<RoutineLog> by lazy { RoutineEvents.withEventLogs(logs, events) }
 
     /** The routines whose "Altijd inplannen" moments come from Google as repeating events. */
-    val series: Set<String> by lazy { RoutineEvents.seriesRoutines(list, cats) }
+    val series: Set<String> by lazy { RoutineEvents.seriesRoutines(list, cats, projects) }
 }
 
 /** A tick from Health Connect: [routine] got [units] (named [label]); [undo] puts the log back ("Ongedaan maken"). */
@@ -372,7 +375,7 @@ class RoutineStore(
             vocabKey = key
         }
         shownKey = key
-        _state.update { it.copy(list = c.list, logs = c.logs, loading = false, error = null, loaded = true, cats = conf()?.cats.orEmpty(), cached = true) }
+        _state.update { it.copy(list = c.list, logs = c.logs, loading = false, error = null, loaded = true, cats = conf()?.cats.orEmpty(), projects = settings().projects, cached = true) }
     }
 
     suspend fun load() {
@@ -396,7 +399,7 @@ class RoutineStore(
             val loaded = logPages.filter { it.b("archived") != true }.mapNotNull { Routines.logFromPage(it, logVocab) }
             if (dbKey() != key) return
             // A tick-off that waits in the offline queue stays until it is sent.
-            _state.update { RoutinesState(list, Routines.keepWaitingLogs(loaded, it.logs) { id -> Outbox.isTempId(id) }, loading = false, error = null, loaded = true, events = it.events, cats = c.cats) }
+            _state.update { RoutinesState(list, Routines.keepWaitingLogs(loaded, it.logs) { id -> Outbox.isTempId(id) }, loading = false, error = null, loaded = true, events = it.events, cats = c.cats, projects = settings().projects) }
         } catch (e: Exception) {
             val api = e as? ApiException
             _state.update { it.copy(loading = false, loaded = true, error = LoadError(null, "Notion", api?.offline == true, e.message)) }
@@ -539,7 +542,7 @@ class RoutineStore(
     }
 
     /** Where and how [routine] is planned: its category's calendar, busy or free and length ([RoutineEvents.place]). */
-    fun place(routine: Routine): RoutinePlace = RoutineEvents.place(routine, conf()?.cats.orEmpty())
+    fun place(routine: Routine): RoutinePlace = RoutineEvents.place(routine, conf()?.cats.orEmpty(), settings().projects)
 
     private fun cal(): RoutineCalendar = calendar ?: throw RoutineWriteException(IllegalStateException("no calendar"), google = true)
 
@@ -555,7 +558,7 @@ class RoutineStore(
     /** The planned moments Google Calendar holds now (the app's loaded events with a routine). */
     fun setEvents(events: List<CalEvent>) {
         val entries = RoutineEvents.eventLogs(events, zone())
-        _state.update { it.copy(events = entries, cats = conf()?.cats.orEmpty()) }
+        _state.update { it.copy(events = entries, cats = conf()?.cats.orEmpty(), projects = settings().projects) }
     }
 
     private fun putEvent(ev: CalEvent?) {
@@ -657,8 +660,8 @@ class RoutineStore(
     }
 
     /** Writes the "Altijd inplannen" series when [before] becomes [after] ([RoutineEvents.seriesChanges]). */
-    private suspend fun syncSeries(before: Routine?, after: Routine?, catsBefore: Map<String, RoutineCat> = conf()?.cats.orEmpty()) {
-        val ch = RoutineEvents.seriesChanges(before, after, conf()?.cats.orEmpty(), now().toLocalDate(), zone(), catsBefore)
+    private suspend fun syncSeries(before: Routine?, after: Routine?, catsBefore: Map<String, RoutineCat> = conf()?.cats.orEmpty(), projectsBefore: List<Project> = settings().projects) {
+        val ch = RoutineEvents.seriesChanges(before, after, conf()?.cats.orEmpty(), now().toLocalDate(), zone(), catsBefore, settings().projects, projectsBefore)
         if (ch.write.isEmpty() && ch.remove.isEmpty()) return
         val c = calendar ?: return
         google {
@@ -704,6 +707,18 @@ class RoutineStore(
                 writeLog(item.routine, item.log, null)
             }
         }
+    }
+
+    /**
+     * Puts category [name] ("" = Geen categorie) in project [projectId] and out of every other one;
+     * null: in none (Wim, 2026-12-15). The series of its "Altijd inplannen" routines move along.
+     */
+    suspend fun setCategoryProject(name: String, projectId: String?) {
+        val before = settings().projects
+        updateSettings { s -> s.copy(projects = RoutineEvents.withCategoryProject(s.projects, name, projectId)) }
+        _state.update { it.copy(projects = settings().projects) }
+        val touched = _state.value.list.filter { it.always && it.category == name }
+        for (r in touched) runCatching { syncSeries(r, r, projectsBefore = before) }
     }
 
     /**

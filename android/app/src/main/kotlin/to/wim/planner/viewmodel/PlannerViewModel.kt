@@ -857,6 +857,11 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** A routine category's calendar, busy or free, colour and length ("" = Geen categorie). */
+    /** Puts routine category [name] in project [projectId] (null: none), out of every other project (Wim, 2026-12-15). */
+    fun setCategoryProject(name: String, projectId: String?) {
+        viewModelScope.launch { routineCalWrite { routineStore.setCategoryProject(name, projectId) } }
+    }
+
     fun setRoutineCat(name: String, cat: to.wim.planner.data.model.RoutineCat) {
         viewModelScope.launch { routineCalWrite { routineStore.setCat(name, cat) } }
     }

@@ -96,9 +96,12 @@ val LocalRoutineMoment = staticCompositionLocalOf<(CalMoment) -> Unit> { {} }
 /** The categories' settings ("" = Geen categorie), for the colour of a routine's icon and calendar items. */
 val LocalRoutineCats = staticCompositionLocalOf<Map<String, RoutineCat>> { emptyMap() }
 
-/** The colour of [r]'s category (Instellingen › Routines), or null when it has none. Windows: useRoutineColor. */
+/** The projects, for the routine categories they hold ([RoutineEvents.routineProject], 2026-12-15). */
+val LocalRoutineProjects = staticCompositionLocalOf<List<to.wim.planner.data.model.Project>> { emptyList() }
+
+/** The colour of [r]'s project, else of its category (Instellingen › Routines), or null when it has none. Windows: useRoutineColor. */
 @Composable
-fun routineCatColor(r: Routine): Color? = RoutineEvents.cat(LocalRoutineCats.current, r.category).color?.let { hexColor(it) }
+fun routineCatColor(r: Routine): Color? = RoutineEvents.place(r, LocalRoutineCats.current, LocalRoutineProjects.current).color?.let { hexColor(it) }
 
 /** A routine's icon tint: its category's colour, else [fallback]. */
 @Composable

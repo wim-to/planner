@@ -153,6 +153,11 @@ function normalizeTime(t) {
   });
 }
 
+/** A list of routine category names: trimmed, each once, "" (Geen categorie) allowed. */
+export function normalizeCatNames(x) {
+  return [...new Set((Array.isArray(x) ? x : []).filter((c) => typeof c === 'string').map((c) => c.trim()))];
+}
+
 /**
  * `legacySlotCal` is the one time slot calendar of before 2026-12-08 (top-level `slotCal`): a
  * project that has no `slotCal` key of its own yet keeps its slots there.
@@ -177,6 +182,8 @@ function normalizeProject(p, i, legacySlotCal = null) {
   if ('notes' in p) out.notes = normalizeNotes(p.notes);
   // The weekly goal in hours (2026-12-15, lib/weekGoal.js), only once set; null = no goal.
   if ('weekGoal' in p) out.weekGoal = normalizeWeekGoal(p.weekGoal);
+  // The routine categories this project holds (2026-12-15, lib/routineEvents.js routineProject), only once set.
+  if ('routineCats' in p) out.routineCats = normalizeCatNames(p.routineCats);
   return out;
 }
 

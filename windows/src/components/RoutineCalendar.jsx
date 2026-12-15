@@ -25,7 +25,7 @@ import { routinePlace } from '../lib/routineEvents.js';
 export const ROUTINE_COLOR = 'var(--text-2)';
 
 /** A routine's colour in the calendar: its category's (as a task takes its project's), else ROUTINE_COLOR. */
-export const routineColor = (r, conf) => routinePlace(r, conf).color || ROUTINE_COLOR;
+export const routineColor = (r, conf, projects = null) => routinePlace(r, conf, projects).color || ROUTINE_COLOR;
 
 /** "08:00" in the user's time format. */
 const timeText = (hhmm) => fmtTime(new Date(2000, 0, 1, Number(hhmm.slice(0, 2)), Number(hhmm.slice(3, 5))));
@@ -62,7 +62,7 @@ function momentLabel(m, t) {
 export function RoutineBlock({ block, hourH, rowH }) {
   const t = useT();
   const m = block.moment;
-  const color = useStore((s) => routineColor(m.routine, s.settings.routines));
+  const color = useStore((s) => routineColor(m.routine, s.settings.routines, s.settings.projects));
   const width = 100 / block.cols;
   const onPointerDown = (e) => {
     e.stopPropagation();
@@ -108,7 +108,7 @@ export function RoutineBlock({ block, hourH, rowH }) {
 export function RoutineChip({ block, className = 'chip-ev', when = null, drag = true }) {
   const t = useT();
   const m = block.moment;
-  const color = useStore((s) => routineColor(m.routine, s.settings.routines));
+  const color = useStore((s) => routineColor(m.routine, s.settings.routines, s.settings.projects));
   return (
     <button
       type="button"

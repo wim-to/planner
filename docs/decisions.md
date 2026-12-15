@@ -2916,3 +2916,12 @@ Connect, weekly goals, the calendar with one list), then changed:
   the device's hidden calendars as `rc:<category>`; nothing synced, nothing new stored elsewhere.
 - **Privacy:** nothing new is stored or sent; `PRIVACY.md` is unchanged.
 - **Other apps:** nothing here goes to the template.
+
+## 2026-12-15: Routines under projects
+
+Wim: routine categories duplicated what a project already has (calendar, busy or free, colour).
+A project now lists the routine categories it holds (`routineCats`, synced, written only once
+set). Its routines are planned in the project's Projecttijd calendar, in its colour; a category in
+no project keeps its own settings, so nothing has to be moved and older apps keep working. A
+separate routines database per project was considered and left out for now: every routines
+database needs its own log database, and one database with categories covers the need.
