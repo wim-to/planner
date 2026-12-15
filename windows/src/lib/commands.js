@@ -82,6 +82,23 @@ export const SHORTCUTS = [
   ['?', 'help'],
 ];
 
+/**
+ * The ? list per place (step4-6.md section 2): what works everywhere, then Plannen's keys (they open
+ * Plannen when needed, and the calendar's own keys), then Overzicht's (Back out of its pages). Each
+ * {place: 'all' | 'plan' | 'overview', rows: [[keys, translation key]]}; every SHORTCUTS action is in one group.
+ */
+export function shortcutGroups(local = []) {
+  const row = (action) => {
+    const hit = SHORTCUTS.find(([, a]) => a === action);
+    return [hit[0], `shortcuts.${action}`];
+  };
+  return [
+    { place: 'all', rows: ['place:today', 'place:plan', 'place:overview', 'new', 'search', 'escape', 'help'].map(row) },
+    { place: 'plan', rows: [...['view:day', 'view:3day', 'view:week', 'view:month', 'today', 'next', 'prev'].map(row), ...local] },
+    { place: 'overview', rows: [['Alt+←', 'shortcuts.back']] },
+  ];
+}
+
 /** The undo of the last action: one entry, kept for `ms` (the snackbar's life). */
 export function createUndo({ ms = 6000, now = () => Date.now() } = {}) {
   let entry = null;

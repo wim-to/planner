@@ -1240,4 +1240,8 @@ export default {
   'notes.loadFailed': 'Verslagen niet geladen: {error}',
   'onboarding.routinesLater': 'Routines uit Notion stel je later in onder Koppelingen › Notion.',
   'onboarding.homeBody': 'Hier opent Planner, ook als je na 10 minuten terugkomt. Je kunt dit later wijzigen onder Instellingen › Weergave.',
+  'plan.dropCancel': 'Hier loslaten om te annuleren',
+  'today.grid': 'Agenda van vandaag',
+  'shortcuts.everywhere': 'Overal',
+  'shortcuts.back': 'Terug uit een pagina (Alle taken, een project)',
 };

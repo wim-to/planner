@@ -277,9 +277,11 @@ async function walk() {
     await click('Sluiten');
     await waitFor('the search box to be gone', () => evaluate("document.querySelector('#search-input') === null"));
   });
-  await step(flow, 'Keyboard shortcuts', 'The "?" key opens the list "Sneltoetsen", with Esc and the keys of a block and the small calendar', async () => {
+  await step(flow, 'Keyboard shortcuts', 'The "?" key opens the list "Sneltoetsen", grouped per place (Overal, Plannen, Overzicht), with Esc and the keys of a block and the small calendar', async () => {
     await press('?');
     await waitText('Sneltoetsen');
+    const heads = await evaluate("[...document.querySelectorAll('.shortcut-group h3')].map((h) => h.textContent.trim())");
+    if (heads.join('|') !== 'Overal|Plannen|Overzicht') throw new Error(`The headings are ${heads.join(', ')}`);
     await waitText('Menu, venster of paneel sluiten');
     await waitText('Acties van een blok tonen');
     await waitText('Vorige of volgende maand in de kleine kalender');

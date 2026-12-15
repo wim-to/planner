@@ -33,7 +33,7 @@ import { useStore } from "./store/useStore.js";
 import { AllPage, MiniToday, OverviewPeriod, OverviewPlace, PlaceNav, PlanPanel, ProjectPlace, TodayPlace } from "./components/Places.jsx";
 import { pageTitleKey, plusKindOf } from "./lib/placeLinks.js";
 import { parseYMD, periodTitle, shiftAnchor, todayInView, viewRange } from "./lib/dates.js";
-import { SHORTCUTS, shortcutFor } from "./lib/commands.js";
+import { shortcutFor, shortcutGroups } from "./lib/commands.js";
 import { ONBOARDING_KEY, currentStep } from "./lib/onboarding.js";
 import { intlLocale, resolveLang } from "./i18n.js";
 import {
@@ -349,6 +349,11 @@ function useShortcuts({ blocked, openHelp }) {
             if (s.panel) return false;
             if (s.page) {
                 s.closePage();
+                return true;
+            }
+            // Under 900 px an open Te plannen sheet folds first, as on the phone.
+            if (s.device.place === "plan" && window.innerWidth < 900 && s.device.dockOpen && !s.monthOpen) {
+                s.setDevice({ dockOpen: false });
                 return true;
             }
             if (s.device.place === "plan" && s.backTo) {
@@ -929,10 +934,8 @@ const LOCAL_SHORTCUTS = [
 /** "?": the keyboard shortcuts. Information with OK only, so a pop-up. */
 function HelpDialog({ onClose }) {
     const t = useT();
-    const rows = [
-        ...SHORTCUTS.map(([keys, action]) => [keys, `shortcuts.${action}`]),
-        ...LOCAL_SHORTCUTS,
-    ];
+    // One heading per place: everywhere, Plannen (with the calendar's own keys), Overzicht.
+    const groups = shortcutGroups(LOCAL_SHORTCUTS);
     return (
         <Dialog
             title={t("shortcuts.title")}
@@ -940,16 +943,21 @@ function HelpDialog({ onClose }) {
             labelledBy="help-title"
         >
             <h2 id="help-title">{t("shortcuts.title")}</h2>
-            <dl className="shortcut-list">
-                {rows.map(([keys, label]) => (
-                    <div key={label} className="row">
-                        <dt>
-                            <kbd>{keys}</kbd>
-                        </dt>
-                        <dd className="grow">{t(label)}</dd>
-                    </div>
-                ))}
-            </dl>
+            {groups.map((g) => (
+                <section key={g.place} className="shortcut-group" aria-labelledby={`keys-${g.place}`}>
+                    <h3 id={`keys-${g.place}`}>{t(g.place === "all" ? "shortcuts.everywhere" : `nav.${g.place}`)}</h3>
+                    <dl className="shortcut-list">
+                        {g.rows.map(([keys, label]) => (
+                            <div key={label} className="row">
+                                <dt>
+                                    <kbd>{keys}</kbd>
+                                </dt>
+                                <dd className="grow">{t(label)}</dd>
+                            </div>
+                        ))}
+                    </dl>
+                </section>
+            ))}
             <div className="acts">
                 <button type="button" className="btn primary" onClick={onClose}>
                     {t("common.close")}

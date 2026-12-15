@@ -1240,4 +1240,8 @@ export default {
   'notes.loadFailed': 'Protokolle nicht geladen: {error}',
   'onboarding.routinesLater': 'Routinen aus Notion richtest du später unter Verbindungen › Notion ein.',
   'onboarding.homeBody': 'Hier startet Planner, auch wenn du nach 10 Minuten zurückkommst. Du kannst das später unter Einstellungen › Darstellung ändern.',
+  'plan.dropCancel': 'Hier loslassen zum Abbrechen',
+  'today.grid': 'Heutiger Kalender',
+  'shortcuts.everywhere': 'Überall',
+  'shortcuts.back': 'Zurück aus einer Seite (Alle Aufgaben, ein Projekt)',
 };

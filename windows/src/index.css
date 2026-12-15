@@ -5004,6 +5004,39 @@ fieldset > legend.section-title {
     margin: 4px 0 0;
     font-size: 13px;
 }
+/* Dragged out of the Te plannen sheet: the sheet folds to its head, which then cancels a drop (as the phone). */
+.plan-cancel {
+    display: none;
+}
+body.drag-from-sheet .plan-dock .pane {
+    display: none;
+}
+body.drag-from-sheet .plan-dock .plan-cancel {
+    display: inline;
+    margin-left: auto;
+    font-weight: 400;
+    color: var(--text-2);
+}
+/* Vandaag from 1400 px: a third column with today's day grid to drag onto. */
+@media (min-width: 1400px) {
+    .today-place.with-grid {
+        grid-template-columns: minmax(0, 720px) minmax(0, 1fr) minmax(280px, 340px);
+    }
+}
+.today-grid {
+    position: sticky;
+    top: 0;
+    height: calc(100vh - 140px);
+    min-height: 420px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+}
+.shortcut-group h3 {
+    margin: 12px 0 4px;
+    font-size: 13px;
+    color: var(--text-2);
+}
 /* A planned task or routine moment dragged over Te plannen: dropped, it leaves the calendar. */
 .plan-panel.drop-target,
 .plan-dock.drop-target,

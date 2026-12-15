@@ -1240,4 +1240,8 @@ export default {
   'notes.loadFailed': 'Verbali non caricati: {error}',
   'onboarding.routinesLater': 'Le routine da Notion si impostano più tardi in Connessioni › Notion.',
   'onboarding.homeBody': 'Planner si apre qui, anche quando torni dopo 10 minuti. Puoi cambiarlo più tardi in Impostazioni › Aspetto.',
+  'plan.dropCancel': 'Rilascia qui per annullare',
+  'today.grid': 'Calendario di oggi',
+  'shortcuts.everywhere': 'Ovunque',
+  'shortcuts.back': 'Indietro da una pagina (Tutte le attività, un progetto)',
 };

@@ -455,7 +455,17 @@ function useGridZoom(scroller, hourH) {
     return anchor;
 }
 
-function TimeGrid({ days }) {
+/**
+ * Today's day grid on Vandaag from 1400 px (step4-6.md section 4): the calendar's own day column, so
+ * a task or routine dragged onto it is planned there, as in Plannen. Its date opens Plannen on today.
+ */
+export function TodayGrid() {
+    const todayKey = useStore((s) => ymd(new Date(s.now)));
+    const days = useMemo(() => [parseYMD(todayKey)], [todayKey]);
+    return <TimeGrid days={days} inPlace />;
+}
+
+function TimeGrid({ days, inPlace = false }) {
     const t = useT();
     const hours = useStore((s) => s.settings.hours);
     const timeFormat = useStore((s) => s.settings.timeFormat);
@@ -521,8 +531,9 @@ function TimeGrid({ days }) {
         anchor.current = null;
         el.scrollTop = a
             ? anchorScroll(a.scroll, a.focus, a.hour, hourH)
-            : Math.max(0, hours.from * hourH - 10);
-    }, [hours.from, hourH, days.length, anchor]);
+            : // On Vandaag it opens at the hour before now.
+              Math.max(0, (inPlace ? Math.max(hours.from, new Date().getHours() - 1) : hours.from) * hourH - 10);
+    }, [hours.from, hourH, days.length, anchor, inPlace]);
 
     return (
         <div
@@ -548,7 +559,11 @@ function TimeGrid({ days }) {
                         past={pastDay(d, today)}
                         total={totals[ymd(d)]}
                         labels={blocks[i].labels}
-                        onOpen={() => openDay(d)}
+                        onOpen={() => {
+                            // On Vandaag: Plannen opens on that day.
+                            if (inPlace) useStore.getState().setPlace("plan");
+                            openDay(d);
+                        }}
                     />
                 ))}
             </div>

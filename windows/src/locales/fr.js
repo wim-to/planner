@@ -1240,4 +1240,8 @@ export default {
   'notes.loadFailed': 'Comptes rendus non chargés : {error}',
   'onboarding.routinesLater': 'Les routines de Notion se configurent plus tard dans Connexions › Notion.',
   'onboarding.homeBody': 'Planner s’ouvre ici, aussi quand vous revenez après 10 minutes. Vous pourrez le modifier plus tard dans Paramètres › Apparence.',
+  'plan.dropCancel': 'Déposer ici pour annuler',
+  'today.grid': 'Agenda du jour',
+  'shortcuts.everywhere': 'Partout',
+  'shortcuts.back': 'Revenir d’une page (Toutes les tâches, un projet)',
 };

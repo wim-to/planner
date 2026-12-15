@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createUndo, joinLink, rsvpAttendees, search, shortcutFor } from './commands.js';
+import { SHORTCUTS, createUndo, joinLink, rsvpAttendees, search, shortcutFor, shortcutGroups } from './commands.js';
 import { endSeriesBefore, shiftSeriesTimes, untilBefore } from './recurring.js';
 
 test('search: every word, accents ignored, title starts first', () => {
@@ -24,6 +24,14 @@ test('shortcuts like Google Calendar, never while typing', () => {
   assert.equal(shortcutFor(key('w', { ctrlKey: true })), null);
   // 1, 2, 3: the places (step4-6.md section 2).
   assert.deepEqual(['1', '2', '3'].map((k) => shortcutFor(key(k))), ['place:today', 'place:plan', 'place:overview']);
+});
+
+test('the ? list: one group per place, every shortcut in exactly one', () => {
+  const groups = shortcutGroups([['Enter', 'shortcuts.open']]);
+  assert.deepEqual(groups.map((g) => g.place), ['all', 'plan', 'overview']);
+  const used = groups.flatMap((g) => g.rows.map(([, k]) => k));
+  for (const [, a] of SHORTCUTS) assert.equal(used.filter((k) => k === `shortcuts.${a}`).length, 1, a);
+  assert.deepEqual(groups[1].rows.at(-1), ['Enter', 'shortcuts.open']);
 });
 
 test('search also finds projects and routines, after dated matches of the same kind of match', () => {

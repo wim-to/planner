@@ -41,9 +41,10 @@ import { dragSlotMinutes, weekGoals } from '../lib/weekGoal.js';
 import { canTrackTime } from '../lib/newKinds.js';
 import { noteUrl } from '../lib/meetingNotes.js';
 import { isKeyboardClick, joinParts } from '../lib/uiHelpers.js';
-import { startDrag, useDropTarget } from '../dnd.js';
-import { IconButton, Segmented, SidePanel, DateInput, fmtDate, fmtTime, useBusy, useDuration, useFolded, useLocale, useMedia, useT } from './ui.jsx';
+import { dragFromSheet, startDrag, useDropTarget } from '../dnd.js';
+import { IconButton, Segmented, SidePanel, DateInput, useLayer, fmtDate, fmtTime, useBusy, useDuration, useFolded, useLocale, useMedia, useT } from './ui.jsx';
 import { TaskCard, TasksBoard } from './Tasks.jsx';
+import { TodayGrid } from './Calendar.jsx';
 import { CountRow, PausedRow, RoutineIcon, RoutinesBoard, Switch, TodayRow, useRepeatText, useRoutineOrder } from './Routines.jsx';
 import { RoutinePlanRow, routineColor } from './RoutineCalendar.jsx';
 import { GoalBar, MiniTimer, RunningTimers, TimeBoard, TimeCard, goalText, useTimeData } from './Time.jsx';
@@ -403,8 +404,10 @@ export function TodayPlace() {
   const view = useToday();
   const google = useStore((s) => s.accounts.google.connected);
   const loading = useStore((s) => s.loadingEvents && !s.events.length);
+  // From 1400 px a small day grid of today: drag a task or routine onto a time without leaving Vandaag.
+  const grid = useMedia('(min-width: 1400px)') && google;
   return (
-    <div className="place-body today-place">
+    <div className={`place-body today-place${grid ? ' with-grid' : ''}`}>
       <div className="today-col">
         <NowCard view={view} />
         <PlaceSection title={t('today.later')} count={view.later.items.length}>
@@ -442,6 +445,11 @@ export function TodayPlace() {
           </PlaceSection>
         )}
       </div>
+      {grid && (
+        <section className="cal-wrap today-grid" aria-label={t('today.grid')}>
+          <TodayGrid />
+        </section>
+      )}
     </div>
   );
 }
@@ -566,11 +574,18 @@ export function PlanPanel({ sheet = false }) {
   const { setDevice, openPanel, unplan, unplanRoutine, planAccess } = useStore.getState();
   const repeatText = useRepeatText();
   const count = groups.reduce((n, g) => n + g.tasks.length + g.routines.length, 0);
+  // A drag out of the sheet folds it (CSS, body.drag-from-sheet); dropped back on it, nothing happens: it cancels.
   const drop = useDropTarget({
-    accepts: (p) => (p.type === 'task' && !!p.task.ps && planAccess(p.task) !== 'none') || (p.type === 'routine' && !!p.moment && p.moment.log && p.moment.log.state === 'planned'),
-    onDrop: (_pt, p) => (p.type === 'task' ? unplan(p.task) : unplanRoutine(p.moment)),
+    accepts: (p) => (sheet && dragFromSheet()) || (p.type === 'task' && !!p.task.ps && planAccess(p.task) !== 'none') || (p.type === 'routine' && !!p.moment && p.moment.log && p.moment.log.state === 'planned'),
+    onDrop: (_pt, p) => {
+      if (sheet && dragFromSheet()) return;
+      if (p.type === 'task') unplan(p.task);
+      else unplanRoutine(p.moment);
+    },
   });
   const toggle = () => (sheet ? setDevice({ dockOpen: !open }) : setDevice({ planFolded: open }));
+  // Back and Esc fold the open sheet, as on the phone (the topmost layer goes first).
+  useLayer(() => setDevice({ dockOpen: false }), sheet && open);
   const filterButton = (
     <IconButton label={filterOn ? t('filter.activeLabel', { title: t('plan.filter') }) : t('plan.filter')} className={`icon-btn${filterOn ? ' has-dot' : ''}`} onClick={() => openPanel({ type: 'planFilter' })}>
       {filterOn ? <Filter20Filled /> : <Filter20Regular />}
@@ -608,13 +623,14 @@ export function PlanPanel({ sheet = false }) {
     </div>
   );
   return (
-    <aside className={sheet ? `dock plan-dock${open ? '' : ' closed'}` : 'sidebar plan-panel'} aria-label={t('plan.title')} ref={drop}>
+    <aside className={sheet ? `dock plan-dock${open ? '' : ' closed'}` : 'sidebar plan-panel'} aria-label={t('plan.title')} ref={drop} data-sheet={sheet ? '' : undefined}>
       <div className="tabs side-head plan-head">
         {sheet ? (
           <button type="button" className="plan-handle grow" aria-expanded={open} onClick={toggle}>
             <span className="handle-bar" aria-hidden="true" />
             <span className="plan-title">{t('plan.title')}</span>
             <span className="count">{count}</span>
+            <span className="plan-cancel">{t('plan.dropCancel')}</span>
           </button>
         ) : (
           <h2 className="grow plan-title">

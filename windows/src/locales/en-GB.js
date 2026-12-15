@@ -1240,4 +1240,8 @@ export default {
   'notes.loadFailed': 'Notes not loaded: {error}',
   'onboarding.routinesLater': 'Routines from Notion are set up later under Connections › Notion.',
   'onboarding.homeBody': 'Planner opens here, also when you come back after 10 minutes. You can change this later under Settings › Appearance.',
+  'plan.dropCancel': 'Drop here to cancel',
+  'today.grid': 'Today’s calendar',
+  'shortcuts.everywhere': 'Everywhere',
+  'shortcuts.back': 'Back out of a page (All tasks, a project)',
 };
