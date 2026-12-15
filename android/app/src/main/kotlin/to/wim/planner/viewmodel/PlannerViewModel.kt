@@ -94,6 +94,8 @@ data class ViewState(
     val timeHidden: Set<String> = emptySet(),
     /** Calendars the calendar's own filter leaves out (this device only, #171); Settings › Agenda's decides what is in Planner at all. */
     val calHidden: Set<String> = emptySet(),
+    /** Private mode (this device, Wim 2026-12-15): items of private projects and calendars are hidden while presenting. */
+    val hidePrivate: Boolean = false,
     /**
      * Kalender, or one of the lists (Taken, Tijd, Routines) opened over the whole screen (Wim,
      * 2026-12-15: no main tabs). The app always starts on Kalender.
@@ -303,6 +305,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
                 tasksHidden = PanelFilter.decode(device.get(KEY_TASKS_HIDDEN)),
                 timeHidden = PanelFilter.decode(device.get(KEY_TIME_HIDDEN)),
                 calHidden = PanelFilter.decode(device.get(DeviceKeys.CAL_HIDDEN)),
+                hidePrivate = device.get(DeviceKeys.HIDE_PRIVATE) == "1",
                 main = MainTab.CALENDAR,
                 side = MainTab.list(device.get(KEY_SIDE)),
                 sheetOpen = device.get(KEY_SHEET_OPEN) == "1",
@@ -634,6 +637,12 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     /** The calendar filter's Wissen: every calendar shown again. */
     fun resetCalendarFilter() {
         setCalHidden(emptySet())
+    }
+
+    /** Private mode on this device ([to.wim.planner.data.model.PrivateMode]). */
+    fun setHidePrivate(on: Boolean) {
+        _view.value = _view.value.copy(hidePrivate = on)
+        viewModelScope.launch { device.set(DeviceKeys.HIDE_PRIVATE, if (on) "1" else "0") }
     }
 
     /** The calendar's own filter of calendars (this device, #171). */

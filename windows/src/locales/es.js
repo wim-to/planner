@@ -1192,4 +1192,8 @@ export default {
   'goal.done': 'Objetivo alcanzado',
   'goal.extra': '{d} de más',
   'time.planNone': 'Aún no hay proyectos con registro de tiempo o tiempo de proyecto.',
+  'private.label': 'Privado',
+  'private.hide': 'Ocultar lo privado',
+  'private.show': 'Mostrar lo privado',
+  'private.summary': 'Oculto mientras lo privado esté oculto',
 };

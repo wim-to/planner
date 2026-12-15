@@ -1196,4 +1196,8 @@
     <string name="goal_done">Objetivo alcanzado</string>
     <string name="goal_extra">%1$s de más</string>
     <string name="time_plan_none">Aún no hay proyectos con registro de tiempo o tiempo de proyecto.</string>
+    <string name="private_label">Privado</string>
+    <string name="private_hide">Ocultar lo privado</string>
+    <string name="private_show">Mostrar lo privado</string>
+    <string name="private_summary">Oculto mientras lo privado esté oculto</string>
 </resources>

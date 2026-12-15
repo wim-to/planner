@@ -44,6 +44,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material3.IconToggleButton
+import to.wim.planner.data.model.PrivateMode
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.automirrored.outlined.ListAlt
 import androidx.compose.material.icons.outlined.AddTask
@@ -352,8 +356,9 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     val routinesReady = vm.routinesReady()
     // Loaded once at the start too, for the moments planned in the calendar.
     LaunchedEffect(routinesReady) { if (routinesReady && !routinesNow.loaded && !routinesNow.loading) vm.loadRoutines() }
-    val model = remember(state, settings, now, zone, view.calHidden, routineList, routinesNow.all, routinesNow.series) {
-        CalendarModel(state, settings, now, zone, view.calHidden, routineList, routinesNow.all, routinesNow.series)
+    val privateLabel = stringResource(R.string.private_label)
+    val model = remember(state, settings, now, zone, view.calHidden, routineList, routinesNow.all, routinesNow.series, view.hidePrivate, privateLabel) {
+        CalendarModel(state, settings, now, zone, view.calHidden, routineList, routinesNow.all, routinesNow.series, hidePrivate = view.hidePrivate, privateLabel = privateLabel)
     }
     val days = CalendarRange.days(view.view, view.anchor, settings.weekStart, view.scheduleWeeks)
     val today = Dates.dayOf(now, zone)
@@ -608,8 +613,9 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
         }
     }
 
-    val openEvent = { e: CalEvent -> eventTarget = EventTarget.Existing(e) }
-    val openTask = { t: Task -> taskPlan = false; taskOpen = t }
+    // Private mode: a private item shows without its details and doesn't open (Wim, 2026-12-15).
+    val openEvent = { e: CalEvent -> if (!model.masked(e)) eventTarget = EventTarget.Existing(e) }
+    val openTask = { t: Task -> if (!model.masked(t)) { taskPlan = false; taskOpen = t } }
     val openEntry = { e: TimeEntry -> entryOpen = e }
     // A timer that started opens its own screen, also after a single tap on ▶ (Wim, 2026-12-11).
     LaunchedEffect(Unit) { vm.started.collect { e -> taskOpen = null; entryOpen = e } }
@@ -757,6 +763,15 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                             IconTooltip(stringResource(R.string.previous)) { IconButton(onClick = { vm.step(false) }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.ChevronLeft, contentDescription = stringResource(R.string.previous)) } }
                             IconTooltip(stringResource(R.string.next)) { IconButton(onClick = { vm.step(true) }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.ChevronRight, contentDescription = stringResource(R.string.next)) } }
                         }
+                        // Private mode (Wim, 2026-12-15): only once a project or calendar is private, or while it is on.
+                        if (view.hidePrivate || PrivateMode.any(settings)) {
+                            val label = stringResource(if (view.hidePrivate) R.string.private_show else R.string.private_hide)
+                            IconTooltip(label) {
+                                IconToggleButton(checked = view.hidePrivate, onCheckedChange = vm::setHidePrivate, shapes = IconButtonDefaults.toggleableShapes()) {
+                                    Icon(if (view.hidePrivate) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility, contentDescription = label)
+                                }
+                            }
+                        }
                         IconTooltip(stringResource(R.string.search)) { IconButton(onClick = { search = true }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.Search, contentDescription = stringResource(R.string.search)) } }
                         // Tijd: a page of its own for a quick look at the registered time (Notion stays the place to invoice).
                         IconTooltip(stringResource(R.string.time)) { IconButton(onClick = { vm.setMain(MainTab.TIME) }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Outlined.BarChart, contentDescription = stringResource(R.string.time)) } }
@@ -791,7 +806,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             // monthMax: the room the folded-out month may take. On a phone that is the space above the
             // Taken sheet's peek, so the sheet never covers its last week; on a very short screen it scrolls.
             val calendar: @Composable (Modifier, Dp) -> Unit = { mod, monthMax ->
-                CompositionLocalProvider(LocalRoutineMoment provides { m: CalMoment -> routinePlan = false; routineMoment = m; routineOpen = m.routine.id }) {
+                CompositionLocalProvider(LocalRoutineMoment provides { m: CalMoment -> if (!model.masked(m.routine)) { routinePlan = false; routineMoment = m; routineOpen = m.routine.id } }) {
                 Column(mod) {
                     AnimatedVisibility(monthOpen, enter = expandVertically(), exit = shrinkVertically()) {
                         // A dot per colour of what is on a day: the shown events and planned tasks.
@@ -902,7 +917,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                         }
                     } else {
                         RoutinePlanList(
-                            routinesNow.list, routinesNow.loaded, routinesNow.error?.let { it.detail ?: it.label }, drag,
+                            if (view.hidePrivate) routinesNow.list.filterNot(model::masked) else routinesNow.list, routinesNow.loaded, routinesNow.error?.let { it.detail ?: it.label }, drag,
                             onOpen = { r -> routineMoment = null; routinePlan = false; routineOpen = r.id },
                             onPlan = { r -> routineMoment = null; routinePlan = true; routineOpen = r.id },
                             onNew = { routineMoment = null; routinePlan = false; routineOpen = "" },

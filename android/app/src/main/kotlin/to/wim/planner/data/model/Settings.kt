@@ -133,6 +133,8 @@ data class CalendarPref(
     val away: Boolean = true,
     /** Working location of this calendar on the day line (`location`); stored only when off. */
     val location: Boolean = true,
+    /** Private (`private`, 2026-12-15): hidden while presenting ([PrivateMode]); stored only when on. */
+    val private: Boolean = false,
     val raw: JsonObject = JsonObject(emptyMap()),
 )
 
@@ -156,6 +158,8 @@ data class Project(
     val weekGoal: Double? = null,
     /** The routine categories this project holds (2026-12-15, [RoutineEvents.routineProject]; "" = Geen categorie); null: never set. */
     val routineCats: List<String>? = null,
+    /** Private (`private`, 2026-12-15): its items are hidden while presenting ([PrivateMode]); stored only once set. */
+    val private: Boolean = false,
     val raw: JsonObject = JsonObject(emptyMap()),
 ) {
     /** Time tracking in a Notion database: choosing it turns Toggl off. */
@@ -312,7 +316,7 @@ object SettingsCodec {
         val hours = d.o("hours")
         val cal = d.o("cal")?.mapNotNull { (id, v) ->
             val o = v as? JsonObject ?: return@mapNotNull null
-            id to CalendarPref(on = o.b("on") ?: true, color = o.s("color")?.takeIf(::isHex), notify = o.b("notify") ?: true, compact = o.b("compact"), icon = o.s("icon")?.takeIf(IconSearch::isIcon), away = o.b("away") ?: true, location = o.b("location") ?: true, raw = o)
+            id to CalendarPref(on = o.b("on") ?: true, color = o.s("color")?.takeIf(::isHex), notify = o.b("notify") ?: true, compact = o.b("compact"), icon = o.s("icon")?.takeIf(IconSearch::isIcon), away = o.b("away") ?: true, location = o.b("location") ?: true, private = o.b("private") == true, raw = o)
         }?.toMap().orEmpty()
         val from = (hours.i("from") ?: 7).coerceIn(0, 23)
         val to = (hours.i("to") ?: 20).coerceIn(from + 1, 24)
@@ -400,6 +404,7 @@ object SettingsCodec {
             notes = decodeNotes(o.o("notes")),
             weekGoal = WeekGoal.parse(o.s("weekGoal")),
             routineCats = if ("routineCats" in o) o.a("routineCats").mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content?.trim() }.distinct() else null,
+            private = o.b("private") == true,
             raw = o,
         )
     }
@@ -509,7 +514,7 @@ object SettingsCodec {
             "weekStart" to JsonPrimitive(if (s.weekStart == 7) 0 else s.weekStart),
             "hours" to overlay(s.raw.o("hours") ?: JsonObject(emptyMap()), mapOf("from" to JsonPrimitive(s.hoursFrom), "to" to JsonPrimitive(s.hoursTo))),
             "view" to JsonPrimitive(s.view),
-            "cal" to JsonObject(s.cal.mapValues { (_, c) -> overlay(c.raw, mapOf("on" to JsonPrimitive(c.on), "color" to (c.color?.let(::JsonPrimitive) ?: JsonNull), "notify" to notifyKey(c.notify), "compact" to c.compact?.let(::JsonPrimitive), "icon" to c.icon?.let(::JsonPrimitive), "away" to notifyKey(c.away), "location" to notifyKey(c.location))) }),
+            "cal" to JsonObject(s.cal.mapValues { (_, c) -> overlay(c.raw, mapOf("on" to JsonPrimitive(c.on), "color" to (c.color?.let(::JsonPrimitive) ?: JsonNull), "notify" to notifyKey(c.notify), "compact" to c.compact?.let(::JsonPrimitive), "icon" to c.icon?.let(::JsonPrimitive), "away" to notifyKey(c.away), "location" to notifyKey(c.location), "private" to privateKey(c.private, c.raw))) }),
             // The one time slot calendar of before 2026-12-08 is folded into the projects when read (decodeProject) and no longer written.
             "slotCal" to null,
             "projects" to JsonArray(s.projects.map(::encodeProject)),
@@ -532,6 +537,9 @@ object SettingsCodec {
     /** Only written when off: a missing key means on, so documents without it stay as they are. */
     private fun notifyKey(on: Boolean): JsonElement? = if (on) null else JsonPrimitive(false)
 
+    /** `private`: written while on, or as false once it was there, so an older document stays as it was. */
+    private fun privateKey(on: Boolean, raw: JsonObject): JsonElement? = if (on || "private" in raw) JsonPrimitive(on) else null
+
     private fun encodeProject(p: Project): JsonObject = overlay(
         p.raw,
         mapOf(
@@ -549,6 +557,7 @@ object SettingsCodec {
             "notes" to if (p.notes == null && "notes" !in p.raw) null else (p.notes?.let(::encodeNotes) ?: JsonNull),
             "weekGoal" to if (p.weekGoal == null && "weekGoal" !in p.raw) null else (WeekGoal.normalize(p.weekGoal)?.let { JsonPrimitive(it) } ?: JsonNull),
             "routineCats" to p.routineCats?.let { l -> JsonArray(l.map { JsonPrimitive(it) }) },
+            "private" to privateKey(p.private, p.raw),
         ),
     )
 

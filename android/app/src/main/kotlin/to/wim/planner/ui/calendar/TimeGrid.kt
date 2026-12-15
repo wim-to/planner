@@ -157,17 +157,36 @@ data class CalendarModel(
     val routineLogs: List<RoutineLog> = emptyList(),
     /** The routines whose "Altijd inplannen" moments are repeating events in Google ([RoutineEvents.seriesRoutines]). */
     val routineSeries: Set<String> = emptySet(),
+    /** Private mode on this device ([PrivateMode], 2026-12-15): private items show as [privateLabel]. */
+    val hidePrivate: Boolean = false,
+    val privateLabel: String = "",
 ) {
     /** What the calendar draws; a planned routine's event is drawn as the routine ([routineMoments]), not as an event. */
     val data: PlannerData by lazy {
-        if (routines.isEmpty()) state.data else state.data.copy(events = state.data.events.filter { it.routineId == null }, ahead = state.data.ahead.filter { it.routineId == null })
+        val d = if (routines.isEmpty()) state.data else state.data.copy(events = state.data.events.filter { it.routineId == null }, ahead = state.data.ahead.filter { it.routineId == null })
+        if (hidePrivate) to.wim.planner.data.model.PrivateMode.mask(d, settings, privateLabel) else d
     }
+
+    private val privateProjects: Set<String> by lazy { if (hidePrivate) to.wim.planner.data.model.PrivateMode.projects(settings) else emptySet() }
+
+    /** Whether private mode hides [e]: shown without details and not opened. */
+    fun masked(e: CalEvent): Boolean = hidePrivate && to.wim.planner.data.model.PrivateMode.event(e, settings, privateProjects)
+
+    /** Whether private mode hides task [t]: out of the lists, titled [privateLabel] in the calendar, not opened. */
+    fun masked(t: Task): Boolean = hidePrivate && t.projectId in privateProjects
+
+    /** Whether private mode hides time entry [e]: out of search and Tijd. */
+    fun masked(e: TimeEntry): Boolean = hidePrivate && e.projectId in privateProjects
+
+    /** Whether private mode hides routine [r]. */
+    fun masked(r: Routine): Boolean = hidePrivate && to.wim.planner.data.model.PrivateMode.routine(r, settings)
 
     /** The routine moments shown on [day] ([Routines.calendarMoments]); Windows: dayBlocks routineMoments. */
     fun routineMoments(day: LocalDate): List<CalMoment> =
         if (routines.isEmpty()) emptyList()
         else Routines.calendarMoments(routines, routineLogs, day, java.time.LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(now), zone), routineSeries)
             .filter { to.wim.planner.viewmodel.PanelFilter.routineShown(calHidden, it.routine.category) }
+            .map { if (masked(it.routine)) it.copy(routine = it.routine.copy(name = privateLabel, icon = "")) else it }
 
     /** Where timed moment [m] starts, in ms. */
     fun momentStart(m: CalMoment): Long? = m.time?.let { Dates.at(LocalDate.parse(m.day), Routines.minutes(it), zone) }

@@ -2,6 +2,7 @@
 // one-row block (with a time) or a chip (the whole day). As a task: a click opens the routine (with
 // the moment in its Planning card) and a drag moves it. The side panel's Routines tab lists the
 // routines as cards, to drag on or to plan with the calendar button.
+import { routinePrivate } from '../lib/privateMode.js';
 import { useMemo } from 'react';
 import {
   Add20Regular,
@@ -155,7 +156,10 @@ export function RoutinePlanList() {
   // The Routines filter and grouping apply here too, as Taken's do to the tasks beside the calendar.
   const scope = useStore((s) => s.device.routinesScope);
   const order = useRoutineOrder();
-  const active = useMemo(() => filterRoutines(list, filter).filter((r) => !r.paused), [list, filter]);
+  // Private mode leaves the private projects' routines out (lib/privateMode.js).
+  const hidePrivate = useStore((s) => s.device.hidePrivate);
+  const settings = useStore((s) => s.settings);
+  const active = useMemo(() => filterRoutines(list, filter).filter((r) => !r.paused && !(hidePrivate && routinePrivate(r, settings))), [list, filter, hidePrivate, settings]);
   // Niet ingepland: only the routines not planned yet in their current period (Wim, 2026-12-14).
   const sections = useMemo(() => {
     const now = new Date(hour * 3600000);

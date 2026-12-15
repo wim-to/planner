@@ -493,7 +493,8 @@ internal fun rememberTimeData(model: CalendarModel, vm: PlannerViewModel, view: 
         val byId = LinkedHashMap<String, TimeEntry>()
         board.entries.forEach { byId[it.id] = it }
         (model.data.entries + model.state.toggl).forEach { e -> if (e.id in byId || e.running || e.start in from until to) byId[e.id] = e }
-        byId.values.toList()
+        // Private mode leaves the private projects' time out of Tijd.
+        byId.values.filterNot(model::masked)
     }
     val linked = remember(model.data.tasks, board.linked) { Facets.linkedMap(model.data.tasks, board.linked) }
     // Tijd's property filter (this device): the summary follows it, not Niet gefactureerd (Wim, 2026-12-15).
@@ -503,8 +504,9 @@ internal fun rememberTimeData(model: CalendarModel, vm: PlannerViewModel, view: 
     val minutes = remember(all, settings.projects, from, to, model.now) {
         TimePeriods.columns(all, settings.projects, emptySet(), from, to, model.now).columns.mapNotNull { c -> c.project?.let { it.id to c.minutes } }.toMap()
     }
-    val goals = remember(minutes, settings, model.data.events, view.timePeriod, from, to, model.now, model.data.rangeFrom, model.data.rangeTo) {
-        WeekGoal.week(settings, minutes, model.data.events, view.timePeriod, from, to, model.now, model.data.rangeFrom, model.data.rangeTo)
+    val goals = remember(minutes, settings, model.data.events, model.hidePrivate, view.timePeriod, from, to, model.now, model.data.rangeFrom, model.data.rangeTo) {
+        val shown = if (model.hidePrivate) settings.copy(projects = settings.projects.filterNot { it.private }) else settings
+        WeekGoal.week(shown, minutes, model.data.events, view.timePeriod, from, to, model.now, model.data.rangeFrom, model.data.rangeTo)
     }
     return TimeData(from, to, pool, minutes, goals)
 }

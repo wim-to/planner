@@ -2925,3 +2925,12 @@ set). Its routines are planned in the project's Projecttijd calendar, in its col
 no project keeps its own settings, so nothing has to be moved and older apps keep working. A
 separate routines database per project was considered and left out for now: every routines
 database needs its own log database, and one database with categories covers the need.
+
+## 2026-12-15: Private mode for presenting
+
+Wim asked for private projects and a toggle to hide them while presenting ("it should not impact
+widgets, watch or notifications"). Projects and calendars get a synced `private` switch (written
+only once set); the toggle itself is per device, because presenting happens on one screen. Private
+items show with the title "Privé" instead of blurred text: a blur can still be read
+at some sizes and costs a custom effect on every platform. They can't be opened, and the lists,
+search and Tijd leave them out.

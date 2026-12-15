@@ -1168,4 +1168,8 @@
     <string name="goal_done">Doel gehaald</string>
     <string name="goal_extra">%1$s extra</string>
     <string name="time_plan_none">Nog geen projecten met tijdregistratie of projecttijd.</string>
+    <string name="private_label">Privé</string>
+    <string name="private_hide">Privé verbergen</string>
+    <string name="private_show">Privé tonen</string>
+    <string name="private_summary">Verborgen zolang privé verborgen is</string>
 </resources>
