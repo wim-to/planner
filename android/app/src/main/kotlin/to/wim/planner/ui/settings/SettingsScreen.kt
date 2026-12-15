@@ -389,6 +389,8 @@ fun SettingsScreen(
                     SettingsPage.PROJECT_TIME -> project?.let { p ->
                         ProjectHeading(p)
                         TimeEditor(p, vm, connected(Service.NOTION), connected(Service.GOOGLE), connected(Service.TOGGL)) { np -> vm.updateProject(p.id) { it.copy(time = np.time, toggl = np.toggl) } }
+                        // The weekly goal belongs to the hours a project records: only with time tracking set up.
+                        if (to.wim.planner.data.model.WeekGoal.has(p.copy(weekGoal = 1.0))) WeekGoalField(vm, p)
                     }
                     SettingsPage.CALENDAR -> Unit
                     SettingsPage.ORDER -> OrderPage(vm, settings, calendars, accountLists[Service.GOOGLE].orEmpty(), statusCals)
@@ -524,15 +526,6 @@ private fun SettingsHub(
             onClick = { onOpen(SettingsPage.SOURCES) },
         )
     }
-    SectionTitle(stringResource(R.string.main_routines))
-    TileGroup {
-        SettingRow(
-            title = stringResource(R.string.main_routines),
-            subtitle = stringResource(if (settings.routines?.ready == true) R.string.routine_connected else R.string.off),
-            icon = Icons.Outlined.Repeat,
-            onClick = { onOpen(SettingsPage.ROUTINES) },
-        )
-    }
     SectionTitle(stringResource(R.string.time))
     TileGroup {
         SettingRow(
@@ -540,6 +533,15 @@ private fun SettingsHub(
             subtitle = timeServices.joinToString(", ") { Format.service(res, it) }.ifEmpty { null },
             icon = Icons.Outlined.Timer,
             onClick = { onOpen(SettingsPage.TIME) },
+        )
+    }
+    SectionTitle(stringResource(R.string.main_routines))
+    TileGroup {
+        SettingRow(
+            title = stringResource(R.string.main_routines),
+            subtitle = stringResource(if (settings.routines?.ready == true) R.string.routine_connected else R.string.off),
+            icon = Icons.Outlined.Repeat,
+            onClick = { onOpen(SettingsPage.ROUTINES) },
         )
     }
     SectionTitle(stringResource(R.string.settings_general))
@@ -713,9 +715,45 @@ private fun partSummary(p: Project, part: SettingsPage, calendars: List<Calendar
             (calendars.firstOrNull { it.id == id }?.name ?: id) + " \u00b7 " + stringResource(if (p.slotFree) R.string.availability_free else R.string.availability_busy)
         } ?: stringResource(R.string.none)
         SettingsPage.PROJECT_SOURCES -> p.sources.joinToString(", ") { it.title }.ifEmpty { stringResource(R.string.none) }
-        else -> p.time?.let { t -> listOf(Format.service(res, Service.NOTION), t.dbTitle.orEmpty()).filter { it.isNotBlank() }.joinToString(" \u00b7 ") }
-            ?: p.toggl?.let { Format.service(res, Service.TOGGL) }
-            ?: stringResource(R.string.none)
+        else -> {
+            val place = p.time?.let { t -> listOf(Format.service(res, Service.NOTION), t.dbTitle.orEmpty()).filter { it.isNotBlank() }.joinToString(" \u00b7 ") }
+                ?: p.toggl?.let { Format.service(res, Service.TOGGL) }
+            // The weekly goal too, while the project records time.
+            val goal = p.weekGoal?.takeIf { place != null }?.let { stringResource(R.string.goal_value, to.wim.planner.data.model.WeekGoal.text(it).replace('.', ',')) }
+            listOfNotNull(place, goal).joinToString(" \u00b7 ").ifEmpty { stringResource(R.string.none) }
+        }
+    }
+}
+
+/**
+ * A project's weekly goal in hours ([to.wim.planner.data.model.WeekGoal]): Tijd shows what is left
+ * to do and to plan that week. Empty: no goal. Saved once typing pauses, as the project's name.
+ */
+@Composable
+private fun WeekGoalField(vm: PlannerViewModel, p: Project) {
+    val shown = { v: Double? -> to.wim.planner.data.model.WeekGoal.text(v).replace('.', ',') }
+    var text by rememberSaveable(p.id) { mutableStateOf(shown(p.weekGoal)) }
+    val parsed = to.wim.planner.data.model.WeekGoal.parse(text)
+    LaunchedEffect(text) {
+        if (parsed == p.weekGoal) return@LaunchedEffect
+        // Something typed that is no number is not saved (and does not wipe the goal).
+        if (parsed == null && text.isNotBlank()) return@LaunchedEffect
+        kotlinx.coroutines.delay(600)
+        vm.updateProject(p.id) { it.copy(weekGoal = parsed) }
+    }
+    Spacer(Modifier.size(16.dp))
+    TileGroup {
+        Tile {
+            OutlinedTextField(
+                text, { text = it.take(6) },
+                label = { Text(stringResource(R.string.goal_label)) },
+                suffix = { Text(stringResource(R.string.goal_hours)) },
+                singleLine = true,
+                isError = text.isNotBlank() && parsed == null,
+                keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
     }
 }
 

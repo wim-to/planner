@@ -192,14 +192,13 @@ fun RoutinesBoard(
         // The period, the summary and the list's row on top, sliding away with the list as on Taken and Tijd.
         else -> ScrollAwayHeader(
             header = {
-                // The same top on every tab (Wim, 2026-12-15): the period, the summary, then Niet ingepland / Alle
-                // with the filter at the row's end.
+                // The same top on every list (Wim, 2026-12-15): the period with the filter at its end, then the summary.
                 to.wim.planner.ui.tasks.TabTop(
                     view.routinesPeriod.kind,
                     { vm.setRoutinesPeriod(to.wim.planner.data.model.TimePeriod(it)) },
                     strip = { RoutinesOverview(vm, settings, stripList, state.all, now) },
-                    filter = { RoutinesFilterButton(view.routinesFilter, onFilter) },
-                ) { to.wim.planner.ui.tasks.TaskScopeToggle(view.routinesUnplanned, vm::setRoutinesUnplanned, fill = false) }
+                    filter = { RoutinesFilterButton(view.routinesFilter, onFilter, view.routinesUnplanned) },
+                )
             },
             modifier = modifier,
         ) {

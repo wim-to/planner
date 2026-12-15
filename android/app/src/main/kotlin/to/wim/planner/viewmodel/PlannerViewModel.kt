@@ -94,8 +94,15 @@ data class ViewState(
     val timeHidden: Set<String> = emptySet(),
     /** Calendars the calendar's own filter leaves out (this device only, #171); Settings › Agenda's decides what is in Planner at all. */
     val calHidden: Set<String> = emptySet(),
-    /** The main tab: Kalender, Taken or Tijd (this device only, remembered across restarts). */
+    /**
+     * Kalender, or one of the lists (Taken, Tijd, Routines) opened over the whole screen (Wim,
+     * 2026-12-15: no main tabs). The app always starts on Kalender.
+     */
     val main: MainTab = MainTab.CALENDAR,
+    /** The list under (phone) or beside (tablet) the calendar: Taken, Tijd or Routines (this device, remembered). */
+    val side: MainTab = MainTab.TASKS,
+    /** On a phone the list under the calendar is half open (else folded down to its buttons; this device, remembered). */
+    val sheetOpen: Boolean = false,
     /** The period the Tijd tab shows (this device only). */
     val timePeriod: TimePeriod = TimePeriod(),
     /** Taken's and Tijd's property filters ([to.wim.planner.data.model.Facets], this device only). */
@@ -145,12 +152,24 @@ enum class TasksGroup(val id: String) {
     }
 }
 
-/** The tabs of the bottom bar, as the PC's top bar; [id] is what this device stores. */
+/**
+ * The calendar and the three lists that open under, beside or over it, in the order shown
+ * everywhere: Taken, Tijd, Routines (Wim, 2026-12-15). [id] is what this device stores and what
+ * widgets, shortcuts and notifications open ("tab:<id>").
+ */
 enum class MainTab(val id: String) {
     CALENDAR("calendar"),
     TASKS("tasks"),
-    ROUTINES("routines"),
     TIME("time"),
+    ROUTINES("routines");
+
+    companion object {
+        /** The lists, in their order. */
+        val LISTS: List<MainTab> = listOf(TASKS, TIME, ROUTINES)
+
+        /** A stored list choice; anything else is Taken. */
+        fun list(id: String?): MainTab = LISTS.firstOrNull { it.id == id } ?: TASKS
+    }
 }
 
 /** The Tijd tab's entries of its period ([from], [to]), loaded apart from the calendar's range. */
@@ -284,6 +303,8 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
                 timeHidden = PanelFilter.decode(device.get(KEY_TIME_HIDDEN)),
                 calHidden = PanelFilter.decode(device.get(DeviceKeys.CAL_HIDDEN)),
                 main = MainTab.CALENDAR,
+                side = MainTab.list(device.get(KEY_SIDE)),
+                sheetOpen = device.get(KEY_SHEET_OPEN) == "1",
                 timePeriod = TimePeriods.decode(device.get(KEY_TIME_PERIOD)),
                 tasksFilter = Facets.decode(device.get(KEY_TASKS_FILTER)),
                 timeFilter = Facets.decode(device.get(KEY_TIME_FILTER)),
@@ -593,11 +614,12 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { device.set(DeviceKeys.TASKS_SCOPE, PanelFilter.encodeScope(unplanned)) }
     }
 
-    /** Taken's Wissen: every filter back at its start (projects, dates, properties); the grouping and Niet ingepland stay. */
+    /** Taken's Wissen: every filter back at its start (projects, dates, properties, Niet ingepland); the grouping stays. */
     fun resetTasksFilters() {
         setTasksHidden(emptySet())
         setTasksFilter(emptyMap())
         setTasksDates(PanelFilter.resetDates(_view.value.tasksDates))
+        setTasksUnplanned(false)
     }
 
     /** Tijd's Wissen: projects, properties and a period beyond the bar's buttons back at their start; the bar's buttons stay. */
@@ -605,6 +627,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         setTimeHidden(emptySet())
         setTimeFilter(emptyMap())
         if (TimePeriods.changed(_view.value.timePeriod)) setTimePeriod(TimePeriod())
+        setTimeInvoiced(true)
     }
 
     /** The calendar filter's Wissen: every calendar shown again. */
@@ -618,10 +641,29 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { device.set(DeviceKeys.CAL_HIDDEN, PanelFilter.encode(ids)) }
     }
 
-    /** A tab of the bottom bar; the Tijd tab loads its period when it shows ([loadTimeBoard]). */
+    /**
+     * Kalender, or a list over the whole screen; that list is then also the one under or beside the
+     * calendar ([setSide]). Tijd loads its period when it shows ([loadTimeBoard]).
+     */
     fun setMain(tab: MainTab) {
         _view.value = _view.value.copy(main = tab)
-        if (tab == MainTab.ROUTINES) loadRoutines()
+        if (tab != MainTab.CALENDAR) setSide(tab)
+    }
+
+    /** The list under or beside the calendar: Taken, Tijd or Routines (this device, remembered). */
+    fun setSide(tab: MainTab) {
+        val list = if (tab in MainTab.LISTS) tab else MainTab.TASKS
+        if (list == MainTab.ROUTINES) loadRoutines()
+        if (_view.value.side == list) return
+        _view.value = _view.value.copy(side = list)
+        viewModelScope.launch { device.set(KEY_SIDE, list.id) }
+    }
+
+    /** The phone's list under the calendar half open or folded down (this device, remembered). */
+    fun setSheetOpen(open: Boolean) {
+        if (_view.value.sheetOpen == open) return
+        _view.value = _view.value.copy(sheetOpen = open)
+        viewModelScope.launch { device.set(KEY_SHEET_OPEN, if (open) "1" else null) }
     }
 
     // Routines (docs/planner-spec.md, "Routines"): kept in the person's own Notion ([RoutineStore]).
@@ -1214,6 +1256,11 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         planTask(task, plan, host?.key, index)
     }
 
+    /** A project's card dropped on an hour: a new time slot of that project ([PlannerRepository.dropProject]). */
+    fun dropProject(projectId: String, start: Long, minutes: Int) {
+        viewModelScope.launch { repo.dropProject(projectId, start, minutes) }
+    }
+
     fun planAllDay(task: Task, day: LocalDate) {
         planTask(task, Plan(Dates.startOfDay(day, zone), Dates.startOfDay(day.plusDays(1), zone), true))
     }
@@ -1634,6 +1681,8 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         private const val KEY_ROUTINES_GROUP = "routines_group"
         private const val KEY_ROUTINES_PERIOD = "routines_period"
         private const val KEY_ROUTINES_SCOPE = "routines_scope"
+        private const val KEY_SIDE = "side_list"
+        private const val KEY_SHEET_OPEN = "sheet_open"
         private const val KEY_GRID_ZOOM = "grid_zoom"
         private const val KEY_TIME_COLLAPSED = "time_collapsed"
         private const val KEY_TASKS_COLLAPSED = "tasks_collapsed"

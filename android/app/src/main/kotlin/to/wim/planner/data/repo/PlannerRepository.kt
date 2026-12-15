@@ -1665,6 +1665,16 @@ class PlannerRepository(
     }
 
     /**
+     * A project's card dropped on an hour (Tijd beside the calendar): a new, empty time slot of
+     * that project, [minutes] long. Its Ongedaan maken deletes it again (spec 4.4).
+     */
+    suspend fun dropProject(projectId: String, start: Long, minutes: Int): CalEvent? {
+        val ev = createSlot(projectId, start, start + minutes * Dates.MINUTE, quiet = true) ?: return null
+        _notices.emit(Notice.SlotMade { deleteEvent(ev, notify = false, quiet = true) })
+        return ev
+    }
+
+    /**
      * A task dropped at [start] (lasting [length]) on or against [targetKey], a planned task or a
      * slot of its own project (desktop: mergeIntoSlot / snapIntoSlot). A task: the two become one
      * new slot of that project, from the earlier start for both lengths together. A slot: the task

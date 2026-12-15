@@ -25,6 +25,9 @@ sealed interface Notice {
 
     data object SlotCreated : Notice
 
+    /** A time slot made by dropping a project's card on the calendar; [undo] deletes it again. */
+    data class SlotMade(val undo: (suspend () -> Unit)? = null) : Notice
+
     data object TimerCreated : Notice
 
     /** A task snapped into a time slot of its project (a new one or one it touched); [undo] takes it back out. */

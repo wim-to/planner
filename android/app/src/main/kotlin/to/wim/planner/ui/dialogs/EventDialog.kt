@@ -192,8 +192,9 @@ sealed interface EventTarget {
     /**
      * [imported]: an event from a calendar file or link, filled in (with its place, description and repeat rule).
      * [allDay]: a tap on the all-day row: the event starts as a whole day.
+     * [project]: the project a new time slot starts with (from that project's card on Tijd).
      */
-    data class New(val start: Long, val slot: Boolean, val end: Long? = null, val imported: ImportedEvent? = null, val allDay: Boolean = false) : EventTarget
+    data class New(val start: Long, val slot: Boolean, val end: Long? = null, val imported: ImportedEvent? = null, val allDay: Boolean = false, val project: String? = null) : EventTarget
 }
 
 /**
@@ -232,7 +233,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
     var endMin by rememberSaveable { mutableIntStateOf(Dates.minuteOfDay(end0, zone)) }
     var allDay by rememberSaveable { mutableStateOf(allDay0) }
     var cal by rememberSaveable {
-        mutableStateOf(existing?.calendarId ?: if (isSlot) (model.settings.project(slotInfo?.projectId) ?: model.settings.projects.firstOrNull())?.slotCal.orEmpty() else (writable.firstOrNull { it.primary } ?: writable.firstOrNull())?.id.orEmpty())
+        mutableStateOf(existing?.calendarId ?: if (isSlot) (model.settings.project(slotInfo?.projectId ?: (target as? EventTarget.New)?.project) ?: model.settings.projects.firstOrNull())?.slotCal.orEmpty() else (writable.firstOrNull { it.primary } ?: writable.firstOrNull())?.id.orEmpty())
     }
     // A new whole-day event starts free, as in Google Calendar (Wim, 2026-12-09); until busy/free is chosen it follows Hele dag.
     var free by rememberSaveable { mutableStateOf(existing?.free ?: (!isSlot && NewKinds.defaultFree(allDay0))) }
@@ -257,7 +258,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
     LaunchedEffect(writable.isEmpty()) {
         if (cal.isEmpty() && !isSlot) (writable.firstOrNull { it.primary } ?: writable.firstOrNull())?.let { cal = it.id }
     }
-    var project by rememberSaveable { mutableStateOf(slotInfo?.projectId ?: model.settings.projects.firstOrNull()?.id) }
+    var project by rememberSaveable { mutableStateOf(slotInfo?.projectId ?: (target as? EventTarget.New)?.project?.takeIf { model.settings.project(it) != null } ?: model.settings.projects.firstOrNull()?.id) }
     // A new slot is saved in its project's time slot calendar and starts busy or free as the project says.
     LaunchedEffect(project) {
         if (existing == null && isSlot) {

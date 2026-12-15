@@ -420,6 +420,7 @@ fun TimeGrid(
                 is DragItem.TaskItem -> dragLength(d.task, model)
                 is DragItem.EventItem -> if (d.event.allDay) Dates.HOUR else d.event.end - d.event.start
                 is DragItem.RoutineItem -> ROUTINE_MINUTES * Dates.MINUTE
+                is DragItem.ProjectItem -> d.minutes * Dates.MINUTE
                 null -> Dates.HOUR
             }
             val length = (lengthMs / Dates.MINUTE).toInt().coerceAtLeast(Planning.SNAP_MINUTES)
@@ -536,7 +537,7 @@ fun TimeGrid(
         }
         Column(swipeInput) {
             val hitAllDay = (drag.hit as? DropHit.AllDay)?.day
-            val draggingTask = drag.item is DragItem.TaskItem || drag.item is DragItem.RoutineItem
+            val draggingTask = drag.item is DragItem.TaskItem || drag.item is DragItem.RoutineItem || drag.item is DragItem.ProjectItem
             // Weekday, date (today in a filled circle) and logged time on one line per day.
             Row(Modifier.fillMaxWidth()) {
                 Spacer(Modifier.width(GUTTER))
@@ -1228,6 +1229,7 @@ private fun DayColumn(
                 is DragItem.EventItem -> dragged.event.end - dragged.event.start
                 is DragItem.TaskItem -> dragLength(dragged.task, model)
                 is DragItem.RoutineItem -> ROUTINE_MINUTES * Dates.MINUTE
+                is DragItem.ProjectItem -> dragged.minutes * Dates.MINUTE
                 null -> Dates.HOUR
             }
             val target = hitHere.snapKey?.let { k -> blocks.firstOrNull { it.key == k } }
@@ -1236,7 +1238,7 @@ private fun DayColumn(
                 target.task != null -> SlotSnap.merged(hitHere.start to len, target.start to dragLength(target.task, model))
                 else -> target.start to target.end + len
             }
-            val tint = if (target != null && dragged is DragItem.TaskItem) model.taskColor(dragged.task) else MaterialTheme.colorScheme.primary
+            val tint = if (target != null && dragged is DragItem.TaskItem) model.taskColor(dragged.task) else if (dragged is DragItem.ProjectItem) hexColor(dragged.project.color) else MaterialTheme.colorScheme.primary
             val top = yOf(pStart, day, from, to, zone, hourPx)
             val bottom = yOf(pEnd, day, from, to, zone, hourPx)
             Box(
