@@ -66,6 +66,10 @@ object PanelFilter {
     fun timeChanged(hidden: Set<String>, filter: Map<String, List<String>>, period: TimePeriod = TimePeriod()): Boolean =
         hidden.isNotEmpty() || Facets.on(filter) || TimePeriods.changed(period)
 
+    /** Niet gefactureerd narrows Tijd's list: only where a project keeps an invoiced status at all. */
+    fun invoiceScopeOn(invoicedShown: Boolean, projects: List<to.wim.planner.data.model.Project>): Boolean =
+        !invoicedShown && to.wim.planner.data.model.TimeTracking.invoicingUsed(projects)
+
     /**
      * Whether Tijd shows "Geen registraties met deze filters." with Filter wissen (as the PC's
      * timeBoardState 'filtered'): no entry in any block, nothing loading, and a filter that hides some:

@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { NEW_KINDS, canTrackTime, newEventTransparency, newItemTransparency, plusDay, deadlineHasTime, deadlineValue, initialKind, plusKind, newTaskStartOnly, offeredKinds, taskFieldDefs, linkPickable, taskTargets, timerLinkable, timerMode } from './newKinds.js';
 
 test('"+" offers Afspraak, Tijdslot, Taak and, with time tracking, Timer', () => {
-  assert.deepEqual(NEW_KINDS, ['event', 'slot', 'task', 'routine', 'timer']);
-  assert.deepEqual(offeredKinds({ canTrack: true }), ['event', 'slot', 'task', 'routine', 'timer']);
+  assert.deepEqual(NEW_KINDS, ['event', 'slot', 'task', 'timer', 'routine']);
+  assert.deepEqual(offeredKinds({ canTrack: true }), ['event', 'slot', 'task', 'timer', 'routine']);
   assert.deepEqual(offeredKinds({ canTrack: false }), ['event', 'slot', 'task', 'routine']);
   // Routine everywhere, also on a whole day: a new routine at a picked time is planned there.
   assert.deepEqual(offeredKinds({ canTrack: false, allDay: true }), ['event', 'task', 'routine']);

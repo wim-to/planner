@@ -50,6 +50,9 @@ object DemoSetup {
                 device.set(PlannerViewModel.KEY_ANCHOR, options.anchor?.toString())
                 // The app opens on today; a test that needs another day names it here.
                 device.set(PlannerViewModel.KEY_OPEN_ON, options.anchor?.toString())
+                // The list under the calendar starts shut on Taken, whatever the test before left open.
+                device.set(PlannerViewModel.KEY_SIDE, null)
+                device.set(PlannerViewModel.KEY_SHEET_OPEN, null)
             }
             File(context.noBackupFilesDir, DataFiles.CACHE).delete()
             marker.writeText(today.toString())

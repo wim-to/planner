@@ -2812,3 +2812,31 @@ routine categories work; until then the rings are grey.
 - **Not changed:** the task "Taak voltooien?" question (Wim's decision of 2026-12-06), the PC task
   card's project bar (`design.md`), the Windows auto-update signing, rate limits and the other low
   security notes (`docs/audit/` of this branch's PR).
+
+## 2026-12-15: No main tabs, one list with the calendar, weekly goal per project
+
+- **What:** the main tabs (Kalender, Taken, Routines, Tijd) are gone on the phone, the PC and the
+  website. The calendar always shows and one list goes with it, Taken | Tijd | Routines, in three
+  sizes (shut, short, full). The order Taken, Tijd, Routines holds everywhere: the list, "+"
+  (Afspraak, Tijdslot, Taak, Timer, Routine), settings, the watch's pages. A project gets
+  **Weekdoel** (hours per week) with "te presteren" and "in te plannen". Rules in
+  `planner-spec.md`, section 6.
+- **Why:** Wim's design of 2026-12-15 (mockups in the project files, `week-goal/`): the list under
+  the calendar and the tab did the same work twice; one list that grows keeps planning (drag to
+  the calendar) and managing (the board) in one place.
+- **Synced data:** `weekGoal` (a number, hours) is a new optional field of a project in the synced
+  settings, approved by Wim on 2026-12-15. Older versions ignore it and keep it when they save.
+  Nothing new is stored on the server and no network access was added, so `PRIVACY.md` is unchanged.
+- **Device state:** the chosen list and its size are kept per device (Windows `side`,
+  `sideClosed`, `main`; Android `side_list`, `sheet_open`, never synced, never backed up).
+- **Scope is a filter:** Niet ingepland / Niet gefactureerd left the rows above the lists and live
+  in the filter panel only; they now count as a filter (dot, Wissen). This replaces "two rows of
+  buttons on every tab" (2026-12-14) and "a view choice, no filter mark".
+- **Deliberate differences:** a wide Android screen has two sizes (panel and full), no icon strip.
+  On the phone the step from short to full is a tap (the chosen button or the arrow), not a
+  continuous drag, because the full list is its own screen with its own scrolling header.
+  The phone's full list has no settings button; settings is with the calendar. The watch shows no
+  weekly goal. Dragging a project onto the phone's month or a whole day opens the form.
+- **Not built from the mockups:** the line "Weekdoel: daarna nog … in te plannen" in the time slot
+  form.
+- **Other apps:** nothing here goes to the template.

@@ -127,8 +127,8 @@
         cal: { [ME]: { on: true, color: '#2D7FF9' }, [TEAM]: { on: true, color: '#00796B' }, [HOLIDAYS]: { on: true, color: '#C2185B' }, [SLOTS]: { on: true, color: '#455A64' } },
         slotCal: null,
         projects: [
-          { id: 'p1', name: 'Klant Delta', color: '#2D7FF9', slotCal: SLOTS, sources: [{ type: 'notion', db: DB1, title: 'Taken Delta', planning: 'Planning', deadline: 'Deadline', manual: true }], time: { db: TDB, title: 'Omschrijving', date: 'Datum', status: 'Status', running: 'Loopt', done: 'Klaar', taskRelation: 'Taak', dbTitle: 'Tijd Delta', roundingMinutes: 15, extraProps: [{ propName: 'Fase', type: 'select', required: true, defaultValue: null }, { propName: 'Factureerbaar', type: 'checkbox', required: false, defaultValue: null }, { propName: 'Notitie', type: 'rich_text', required: false, defaultValue: null }] } },
-          { id: 'p2', name: 'Website herwerken', color: '#B5531C', slotCal: SLOTS, sources: [{ type: 'clickup', level: 'list', id: 'l1', title: 'Sprint', team: 't1', mine: false }] },
+          { id: 'p1', name: 'Klant Delta', color: '#2D7FF9', slotCal: SLOTS, weekGoal: 20, sources: [{ type: 'notion', db: DB1, title: 'Taken Delta', planning: 'Planning', deadline: 'Deadline', manual: true }], time: { db: TDB, title: 'Omschrijving', date: 'Datum', status: 'Status', running: 'Loopt', done: 'Klaar', taskRelation: 'Taak', dbTitle: 'Tijd Delta', roundingMinutes: 15, extraProps: [{ propName: 'Fase', type: 'select', required: true, defaultValue: null }, { propName: 'Factureerbaar', type: 'checkbox', required: false, defaultValue: null }, { propName: 'Notitie', type: 'rich_text', required: false, defaultValue: null }] } },
+          { id: 'p2', name: 'Website herwerken', color: '#B5531C', slotCal: SLOTS, weekGoal: 6, sources: [{ type: 'clickup', level: 'list', id: 'l1', title: 'Sprint', team: 't1', mine: false }] },
           { id: 'p3', name: 'Administratie met een heel lange projectnaam', color: '#7B1FA2', sources: [{ type: 'notion', db: DB3, title: 'Admin', planning: 'Planning', deadline: 'Deadline', manual: true }] },
         ],
         groupByProject: false,

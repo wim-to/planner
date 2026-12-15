@@ -941,7 +941,6 @@
     <string name="routine_unplan">Quitar del calendario</string>
     <string name="routine_plan_day">Día</string>
     <string name="routine_plan_all_day">Todo el día</string>
-    <string name="routine_side_tabs">Tareas o rutinas</string>
     <string name="notify_routine_text">Rutina a las %1$s</string>
     <string name="notify_routine_count">Faltan %1$d</string>
     <string name="widget_routines_name">Rutinas</string>
@@ -1180,4 +1179,19 @@
     <string name="state_expanded">Expandido</string>
     <string name="state_collapsed">Contraído</string>
     <string name="time_filtered">No hay registros de tiempo con estos filtros.</string>
+    <!-- The lists under or beside the calendar (Taken, Tijd, Routines) and a project's weekly goal. -->
+    <string name="side_label">Tareas, tiempo o rutinas</string>
+    <string name="side_open">Abrir lista</string>
+    <string name="side_wide">Mostrar lista completa</string>
+    <string name="side_narrow">Volver al calendario</string>
+    <string name="goal_label">Objetivo semanal</string>
+    <string name="goal_hours">horas por semana</string>
+    <string name="goal_value">%1$s h por semana</string>
+    <string name="goal_of">%1$s / %2$s</string>
+    <string name="goal_left">%1$s por hacer</string>
+    <string name="goal_to_plan">%1$s por planificar</string>
+    <string name="goal_all_planned">todo planificado</string>
+    <string name="goal_done">Objetivo alcanzado</string>
+    <string name="goal_extra">%1$s de más</string>
+    <string name="time_plan_none">Aún no hay proyectos con registro de tiempo o franjas.</string>
 </resources>

@@ -921,7 +921,6 @@
     <string name="routine_unplan">Remove from calendar</string>
     <string name="routine_plan_day">Day</string>
     <string name="routine_plan_all_day">All day</string>
-    <string name="routine_side_tabs">Tasks or routines</string>
     <string name="notify_routine_text">Routine at %1$s</string>
     <string name="notify_routine_count">%1$d to go</string>
     <string name="widget_routines_name">Routines</string>
@@ -1155,4 +1154,19 @@
     <string name="state_collapsed">Collapsed</string>
     <string name="time_filtered">No time entries with these filters.</string>
     <string name="all_day_more" translatable="false">+%1$d</string>
+    <!-- The lists under or beside the calendar (Taken, Tijd, Routines) and a project's weekly goal. -->
+    <string name="side_label">Tasks, time or routines</string>
+    <string name="side_open">Open list</string>
+    <string name="side_wide">Show full list</string>
+    <string name="side_narrow">Back to calendar</string>
+    <string name="goal_label">Weekly goal</string>
+    <string name="goal_hours">hours per week</string>
+    <string name="goal_value">%1$s h per week</string>
+    <string name="goal_of">%1$s / %2$s</string>
+    <string name="goal_left">%1$s to do</string>
+    <string name="goal_to_plan">%1$s to plan</string>
+    <string name="goal_all_planned">all planned</string>
+    <string name="goal_done">Goal reached</string>
+    <string name="goal_extra">%1$s extra</string>
+    <string name="time_plan_none">No projects with time tracking or time slots yet.</string>
 </resources>

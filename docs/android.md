@@ -143,7 +143,7 @@ Every widget shows the coming days whatever the app has open (see "The coming da
 | What | Where | Backed up |
 |---|---|---|
 | Synced settings and their sync state | DataStore `planner_settings` | Yes (Android backup) |
-| Device-only state: view, date, main tab, Tijd period, Taken/Tijd filters and grouping, the planning document, remembered choices, the push token the server has, Dynamische kleuren | DataStore `planner_device` | No |
+| Device-only state: view, date, the chosen list and its size (`side_list`, `sheet_open`), Tijd period, Taken/Tijd filters and grouping, the planning document, remembered choices, the push token the server has, Dynamische kleuren | DataStore `planner_device` | No |
 | Sign-ins (the main Google account; for the other accounts only the access token, the server keeps the rest). Keys `<service>_*` for the main Google account and account `0`, `<service>:<acct>_*` for the others, the list in `<service>_accts`, disconnects still to send in `<service>_unlink` | EncryptedSharedPreferences `planner_tokens` | No |
 | Last loaded data (offline copy, with Recent, the option lists of opdrachten, people and related pages, and the timer chosen with "Hier verdergaan") | One JSON file in the no-backup folder | No |
 | Last loaded routines and their log, with the names of their Notion columns (offline copy) | `planner_routines.json` in the no-backup folder | No |

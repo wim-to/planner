@@ -35,6 +35,7 @@ import { IconPicker, useUsedIcons } from './IconPicker.jsx';
 import { useStore } from '../store/useStore.js';
 import { RoutinesSettings, useRoutineOrder } from './Routines.jsx';
 import { OrderLists, WithOrder } from './OrderLists.jsx';
+import { normalizeWeekGoal } from '../lib/weekGoal.js';
 import { ROUNDING, VIEWS, acctOf, exportSettings, googleAcctOf, importSettings, sourceFields } from '../lib/settings.js';
 import { DATE_FORMATS } from '../lib/format.js';
 import { popPage, pushPage } from '../lib/settingsNav.js';
@@ -130,8 +131,8 @@ export function Settings({ onClose, start = null }) {
     { id: 'calview', group: 'calendar', title: t('settings.calendarView'), icon: <CalendarSettings20Regular />, summary: `${t(`view.${s.view}`)} · ${weekdayName(s.weekStart, locale).toLocaleLowerCase(locale)}`, body: <CalendarView /> },
     google && { id: 'slots', group: 'calendar', title: t('settings.slots'), icon: <CalendarClock20Regular />, summary: slotCalendarNames(s.projects, calendars).join(', '), body: <ProjectSlots /> },
     { id: 'tasks', group: 'tasks', title: t('settings.sources'), icon: <TaskListLtr20Regular />, summary: sourcesSummary(t, s.projects), body: <ProjectsSources /> },
-    google && { id: 'routines', group: 'routines', title: t('main.routines'), icon: <ArrowRepeatAll20Regular />, summary: s.routines && s.routines.db && s.routines.log ? t('routines.connected') : t('routines.off'), body: <RoutinesSettings NotionPicker={NotionPicker} /> },
     { id: 'time', group: 'time', title: t('settings.timeTracking'), icon: <Timer20Regular />, summary: timeSummary(t, s.projects), body: <TimeSettings /> },
+    google && { id: 'routines', group: 'routines', title: t('main.routines'), icon: <ArrowRepeatAll20Regular />, summary: s.routines && s.routines.db && s.routines.log ? t('routines.connected') : t('routines.off'), body: <RoutinesSettings NotionPicker={NotionPicker} /> },
     { id: 'notify', group: 'general', title: t('notifySet.title'), icon: <Alert20Regular />, summary: notify.length ? notify.join(', ') : t('notifySet.off'), body: <Notifications /> },
     { id: 'display', group: 'general', title: t('settings.display'), icon: <PaintBrush20Regular />, summary: s.lang && s.lang !== 'system' && LANGUAGE_NAMES[s.lang] ? `${theme} · ${LANGUAGE_NAMES[s.lang]}` : theme, body: <Display /> },
     !phone && { id: 'calsync', group: 'general', title: t('calsync.title'), icon: <ArrowSync20Regular />, summary: '', body: <CalendarSync /> },
@@ -202,8 +203,8 @@ export function Settings({ onClose, start = null }) {
   );
 }
 
-/** The heading of each group of settings pages with more than one page: the main tabs, after Projecten. */
-const GROUP_TITLES = { projects: 'settings.projects', calendar: 'main.calendar', tasks: 'main.tasks', routines: 'main.routines', time: 'main.time', general: 'settings.general' };
+/** The heading of each group of settings pages with more than one page: the calendar and its lists (Taken, Tijd, Routines), after Projecten. */
+const GROUP_TITLES = { projects: 'settings.projects', calendar: 'main.calendar', tasks: 'main.tasks', time: 'main.time', routines: 'main.routines', general: 'settings.general' };
 
 /** "Takenbronnen" on the list: how many sources the projects read. */
 function sourcesSummary(t, projects) {
@@ -229,7 +230,11 @@ function partSummary(t, p, part, calendars) {
     const cal = calendars.find((c) => c.id === p.slotCal);
     return p.slotCal ? `${cal ? cal.name : p.slotCal} · ${t(p.slotFree ? 'event.free' : 'event.busy')}` : t('settings.slotCalNone');
   }
-  if (part === 'time') return p.time ? [t('service.notion'), p.time.dbTitle].filter(Boolean).join(' · ') : p.toggl ? t('service.toggl') : t('settings.slotCalNone');
+  if (part === 'time') {
+    const where = p.time ? [t('service.notion'), p.time.dbTitle] : p.toggl ? [t('service.toggl')] : [];
+    const goal = p.weekGoal && (p.time || p.toggl) ? t('goal.value', { h: String(p.weekGoal).replace('.', ',') }) : '';
+    return [...where, goal].filter(Boolean).join(' · ') || t('settings.slotCalNone');
+  }
   return p.sources.map((x) => x.title).join(', ') || t('settings.slotCalNone');
 }
 
@@ -317,7 +322,34 @@ function PartPage({ id, part }) {
         <span className="ellipsis">{p.name}</span>
       </h3>
       {part === 'slots' ? <SlotFields project={p} /> : part === 'sources' ? <ProjectSources project={p} /> : <TimeTracking project={p} onChanged={loadTime} />}
+      {/* The weekly goal belongs to the hours a project records: only with time tracking set up. */}
+      {part === 'time' && (p.time || p.toggl) && <WeekGoalField project={p} />}
     </Section>
+  );
+}
+
+/**
+ * The project's weekly goal in hours (lib/weekGoal.js): Tijd shows what is left to do and to plan
+ * that week. Empty: no goal.
+ */
+function WeekGoalField({ project: p }) {
+  const t = useT();
+  const save = (e) => {
+    const weekGoal = normalizeWeekGoal(e.target.value);
+    e.target.value = weekGoal == null ? '' : String(weekGoal).replace('.', ',');
+    if (weekGoal !== (p.weekGoal ?? null)) updateProject(p.id, (x) => ({ ...x, weekGoal }));
+  };
+  return (
+    <SourceCard>
+      <div className="grid2">
+        <Field label={t('goal.label')}>
+          <span className="row" style={{ gap: 8 }}>
+            <input key={p.weekGoal ?? ''} className="input" style={{ width: 88 }} inputMode="decimal" aria-label={`${t('goal.label')}, ${t('goal.hours')}`} defaultValue={p.weekGoal == null ? '' : String(p.weekGoal).replace('.', ',')} onBlur={save} onKeyDown={(e) => e.key === 'Enter' && e.target.blur()} />
+            <span className="muted">{t('goal.hours')}</span>
+          </span>
+        </Field>
+      </div>
+    </SourceCard>
   );
 }
 

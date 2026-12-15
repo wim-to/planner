@@ -98,8 +98,25 @@ import to.wim.planner.ui.components.statsPeriodDays
 import to.wim.planner.ui.components.statsPeriodText
 import to.wim.planner.ui.tasks.TabTop
 import to.wim.planner.ui.FilterButton
-import to.wim.planner.ui.tasks.InvoiceScopeToggle
 import to.wim.planner.data.model.Stats
+import to.wim.planner.data.model.GoalRow
+import to.wim.planner.data.model.Project
+import to.wim.planner.data.model.WeekGoal
+import to.wim.planner.data.model.WeekGoals
+import to.wim.planner.ui.drag.DragController
+import to.wim.planner.ui.drag.DragItem
+import to.wim.planner.ui.drag.dragSource
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.outlined.EditCalendar
+import androidx.compose.material.icons.rounded.DragIndicator
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import to.wim.planner.ui.dialogs.DeleteEntryConfirm
 import to.wim.planner.viewmodel.PlannerViewModel
@@ -126,20 +143,10 @@ fun TimeBoard(
     val res = LocalResources.current
     val board by vm.timeBoard.collectAsState()
     val settings = model.settings
-    // A start, stop, edit or delete reloads "Recent": the period follows (as on the PC).
-    LaunchedEffect(model.data.recent, view.timePeriod, settings.projects, settings.weekStart) { vm.loadTimeBoard() }
-    val (firstDay, endDay) = TimePeriods.range(view.timePeriod, Dates.dayOf(model.now, model.zone), settings.weekStart)
-    val from = Dates.startOfDay(firstDay, model.zone)
-    val to = Dates.startOfDay(endDay, model.zone)
-    // What this device just changed (the calendar's entries, Toggl's list) wins over the period's copy.
-    val linked = remember(model.data.tasks, board.linked) { Facets.linkedMap(model.data.tasks, board.linked) }
-    // Tijd's property filter (this device): the summary follows it, not Niet gefactureerd (Wim, 2026-12-15).
-    val pool = remember(board.entries, model.data.entries, model.state.toggl, from, to, view.timeFilter, settings, linked) {
-        val byId = LinkedHashMap<String, TimeEntry>()
-        board.entries.forEach { byId[it.id] = it }
-        (model.data.entries + model.state.toggl).forEach { e -> if (e.id in byId || e.running || e.start in from until to) byId[e.id] = e }
-        byId.values.filter { e -> Facets.passes(e, view.timeFilter) { Facets.entryFacets(it, settings::extraType, linked) } }
-    }
+    val time = rememberTimeData(model, vm, view)
+    val from = time.from
+    val to = time.to
+    val pool = time.pool
     // The list: also Niet gefactureerd / Alle (this device).
     val merged = remember(pool, view.timeInvoiced) { TimeTracking.withoutInvoiced(pool, view.timeInvoiced) }
     val result = if (view.timeGroup == TimeGrouping.DATE) {
@@ -166,18 +173,24 @@ fun TimeBoard(
     // The period, the summary and the list's row on top, sliding away with the list as on Taken and Routines.
     ScrollAwayHeader(
         header = {
-            // The same top on every tab (Wim, 2026-12-15): the period, the summary, then (with invoicing)
-            // Niet gefactureerd / Alle with the filter at the row's end.
+            // The same top on every list (Wim, 2026-12-15): the period with the filter at its end, then the summary.
             TabTop(
                 view.timePeriod.kind,
                 { vm.setTimePeriod(TimePeriod(it)) },
-                strip = { if (settings.showStats) TimeOverview(model, vm, view, pool, hour) },
-                filter = { FilterButton(true, view, settings, onFilter) },
-                scope = if (TimeTracking.invoicingUsed(settings.projects)) {
-                    { InvoiceScopeToggle(view.timeInvoiced, vm::setTimeInvoiced, fill = false) }
-                } else {
-                    null
+                strip = {
+                    if (settings.showStats) TimeOverview(model, vm, view, pool, hour)
+                    // Only with several goals: one project's own line already says it.
+                    val total = time.goals.total
+                    if (total != null && time.goals.rows.size > 1 && total.left > 0) {
+                        Text(
+                            goalText(WeekGoal.row(total.left, 0, total.toPlan?.let { total.left - it }, total.past), hour),
+                            Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 4.dp),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 },
+                filter = { FilterButton(true, view, settings, onFilter) },
             )
         },
         modifier = modifier,
@@ -200,7 +213,7 @@ fun TimeBoard(
                     }
                 }
             } else {
-                result.columns.forEach { c -> timeBlock(c, model, vm, board.loading, hour, collapsed = c.key in view.timeCollapsed, listColor, onOpenEntry, onDelete = { confirmDelete = it }) }
+                result.columns.forEach { c -> timeBlock(c, model, vm, board.loading, hour, collapsed = c.key in view.timeCollapsed, listColor, onOpenEntry, onDelete = { confirmDelete = it }, goal = c.project?.takeIf { c.bucket == null }?.let { time.goals.rows[it.id] }) }
             }
         }
     }
@@ -242,17 +255,32 @@ private fun LazyListScope.timeBlock(
     color: androidx.compose.ui.graphics.Color,
     onOpenEntry: (TimeEntry) -> Unit,
     onDelete: (TimeEntry) -> Unit,
+    /** The project's weekly goal in a week period: its total reads "6 u 30 / 20 u 00", with the bar and what is left under it. */
+    goal: GoalRow? = null,
 ) {
     stickyHeader(key = "h:" + c.key, contentType = "heading") {
         val name = c.bucket?.let { stringResource(bucketLabel(it)) } ?: c.project?.name ?: stringResource(R.string.time_no_project)
-        GroupHeading(
-            name,
-            color,
-            dot = if (c.bucket == null) hexColor(c.project?.color) else null,
-            folded = collapsed,
-            onFold = { vm.setTimeCollapsed(c.key, it) },
-            end = { Text(Format.duration(c.minutes, hour), style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum")) },
-        )
+        val total = Format.duration(c.minutes, hour)
+        Column {
+            GroupHeading(
+                name,
+                color,
+                dot = if (c.bucket == null) hexColor(c.project?.color) else null,
+                folded = collapsed,
+                onFold = { vm.setTimeCollapsed(c.key, it) },
+                end = {
+                    Text(
+                        if (goal != null) stringResource(R.string.goal_of, total, Format.duration(goal.goal, hour)) else total,
+                        style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+                    )
+                },
+            )
+            if (goal != null) {
+                Surface(color = color, modifier = Modifier.fillMaxWidth()) {
+                    GoalLine(goal, hexColor(c.project?.color), hour, Modifier.padding(start = 32.dp, end = 32.dp, bottom = 8.dp))
+                }
+            }
+        }
     }
     if (collapsed) return
     if (c.entries.isEmpty()) {
@@ -430,5 +458,172 @@ private fun TimeOverview(model: CalendarModel, vm: PlannerViewModel, view: ViewS
             colorOf = { k -> settings.projects.firstOrNull { it.id == k }?.color?.let { hexColor(it) } },
             picked = shown.singleOrNull(),
         ) { k -> if (k.isNotEmpty()) vm.setTimeHidden(Stats.pickOne(ids, view.timeHidden, k).toSet()) }
+    }
+}
+
+/** What Tijd shows of its period, for the full list and the short one beside the calendar. */
+internal class TimeData(
+    val from: Long,
+    val to: Long,
+    /** The period's entries that pass Tijd's property filter (not yet Niet gefactureerd). */
+    val pool: List<TimeEntry>,
+    /** Tracked minutes per project in the period, whatever the filters say: a goal counts all of it. */
+    val minutes: Map<String, Long>,
+    val goals: WeekGoals,
+)
+
+/**
+ * Tijd's period loaded and read once for both lists (Windows: useTimeData): the entries, the
+ * minutes per project and the weekly goals ([WeekGoal]) of a week period.
+ */
+@Composable
+internal fun rememberTimeData(model: CalendarModel, vm: PlannerViewModel, view: ViewState): TimeData {
+    val board by vm.timeBoard.collectAsState()
+    val settings = model.settings
+    // A start, stop, edit or delete reloads "Recent": the period follows (as on the PC).
+    LaunchedEffect(model.data.recent, view.timePeriod, settings.projects, settings.weekStart) { vm.loadTimeBoard() }
+    val (firstDay, endDay) = TimePeriods.range(view.timePeriod, Dates.dayOf(model.now, model.zone), settings.weekStart)
+    val from = Dates.startOfDay(firstDay, model.zone)
+    val to = Dates.startOfDay(endDay, model.zone)
+    // What this device just changed (the calendar's entries, Toggl's list) wins over the period's copy.
+    val all = remember(board.entries, model.data.entries, model.state.toggl, from, to) {
+        val byId = LinkedHashMap<String, TimeEntry>()
+        board.entries.forEach { byId[it.id] = it }
+        (model.data.entries + model.state.toggl).forEach { e -> if (e.id in byId || e.running || e.start in from until to) byId[e.id] = e }
+        byId.values.toList()
+    }
+    val linked = remember(model.data.tasks, board.linked) { Facets.linkedMap(model.data.tasks, board.linked) }
+    // Tijd's property filter (this device): the summary follows it, not Niet gefactureerd (Wim, 2026-12-15).
+    val pool = remember(all, view.timeFilter, settings, linked) {
+        all.filter { e -> Facets.passes(e, view.timeFilter) { Facets.entryFacets(it, settings::extraType, linked) } }
+    }
+    val minutes = remember(all, settings.projects, from, to, model.now) {
+        TimePeriods.columns(all, settings.projects, emptySet(), from, to, model.now).columns.mapNotNull { c -> c.project?.let { it.id to c.minutes } }.toMap()
+    }
+    val goals = remember(minutes, settings, model.data.events, view.timePeriod, from, to, model.now, model.data.rangeFrom, model.data.rangeTo) {
+        WeekGoal.week(settings, minutes, model.data.events, view.timePeriod, from, to, model.now, model.data.rangeFrom, model.data.rangeTo)
+    }
+    return TimeData(from, to, pool, minutes, goals)
+}
+
+/** A goal in words: "13 u 30 te presteren · 4 u 30 in te plannen", "… · alles ingepland" or "Doel gehaald · 30 min extra". */
+@Composable
+internal fun goalText(row: GoalRow, hour: String): String {
+    if (row.state == GoalRow.State.DONE) {
+        return listOfNotNull(stringResource(R.string.goal_done), if (row.extra >= 1) stringResource(R.string.goal_extra, Format.duration(row.extra, hour)) else null).joinToString(" · ")
+    }
+    val left = stringResource(R.string.goal_left, Format.duration(row.left, hour))
+    val toPlan = row.toPlan
+    if (row.past || toPlan == null) return left
+    return left + " · " + if (row.state == GoalRow.State.PLANNED) stringResource(R.string.goal_all_planned) else stringResource(R.string.goal_to_plan, Format.duration(toPlan, hour))
+}
+
+/** The goal's bar: tracked (solid), planned in time slots (striped), the rest still to plan. */
+@Composable
+internal fun GoalBar(row: GoalRow, color: Color, modifier: Modifier = Modifier) {
+    val track = MaterialTheme.colorScheme.surfaceContainerHighest
+    Canvas(modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(track)) {
+        val h = size.height
+        val done = size.width * row.barDone.coerceIn(0f, 1f)
+        val planned = (size.width * row.barPlanned.coerceIn(0f, 1f)).coerceAtMost(size.width - done)
+        if (done > 0f) drawRect(color, size = Size(done, h))
+        if (planned > 0f) {
+            drawRect(color.copy(alpha = 0.3f), topLeft = Offset(done, 0f), size = Size(planned, h))
+            clipRect(done, 0f, done + planned, h) {
+                val step = 5.dp.toPx()
+                var x = done - h
+                while (x < done + planned) {
+                    drawLine(color, Offset(x, h), Offset(x + h, 0f), strokeWidth = 1.5.dp.toPx())
+                    x += step
+                }
+            }
+        }
+    }
+}
+
+/** A goal's bar with what is left under it. */
+@Composable
+internal fun GoalLine(row: GoalRow, color: Color, hour: String, modifier: Modifier = Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        GoalBar(row, color)
+        Text(goalText(row, hour), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/**
+ * Tijd under (phone) or beside (tablet) the calendar: a card per project that tracks time, has a
+ * time slot calendar or a weekly goal, with its time in Tijd's period and its goal. The card is
+ * as a task's and a routine's there: drag handle, the row itself, the plan button. Dragged onto an
+ * hour it becomes a time slot of that project; the plan button opens Nieuw tijdslot with the
+ * project filled in; a tap opens Tijd in full. Most still to plan first. Windows: TimePlanList.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun TimePlanList(
+    model: CalendarModel,
+    vm: PlannerViewModel,
+    view: ViewState,
+    drag: DragController,
+    onOpen: () -> Unit,
+    onPlan: (Project) -> Unit,
+    onSetup: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val board by vm.timeBoard.collectAsState()
+    val time = rememberTimeData(model, vm, view)
+    val hour = stringResource(R.string.hour_short)
+    val rows = remember(model.settings.projects, view.timeHidden, time.goals, time.minutes) {
+        model.settings.projects
+            .filter { p -> p.id !in view.timeHidden && (TimePeriods.tracks(p) || p.slotCal != null || time.goals.rows[p.id] != null) }
+            // Most still to plan first, then the projects in their own order.
+            .sortedByDescending { time.goals.rows[it.id]?.toPlan ?: 0 }
+    }
+    if (rows.isEmpty()) {
+        Column(modifier.verticalScroll(rememberScrollState())) {
+            EmptyState(Icons.Outlined.Timer, stringResource(R.string.time_not_set_up_title), body = stringResource(if (board.loading) R.string.loading else R.string.time_plan_none)) {
+                Button(onClick = onSetup) { Text(stringResource(R.string.time_open_settings)) }
+            }
+        }
+        return
+    }
+    val headingColor = MaterialTheme.colorScheme.surfaceContainerLow
+    val period = stringResource(periodLabel(view.timePeriod.kind))
+    LazyColumn(modifier, contentPadding = PaddingValues(vertical = 4.dp)) {
+        stickyHeader(key = "period", contentType = "title") { GroupHeading(period, headingColor) }
+        itemsIndexed(rows, key = { _, p -> p.id }, contentType = { _, _ -> "project" }) { i, p ->
+            ProjectRow(p, time.goals.rows[p.id], time.minutes[p.id] ?: 0, hour, drag, to.wim.planner.ui.theme.tileShape(i, rows.size), onOpen, onPlan)
+        }
+    }
+}
+
+/** One project in the list beside the calendar, as a task's and a routine's row there. */
+@Composable
+private fun ProjectRow(p: Project, goal: GoalRow?, minutes: Long, hour: String, drag: DragController, shape: androidx.compose.ui.graphics.Shape, onOpen: () -> Unit, onPlan: (Project) -> Unit) {
+    val color = hexColor(p.color)
+    val tracked = Format.duration(minutes, hour)
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 1.dp).clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHigh).heightIn(min = 64.dp)
+            .clickable(onClickLabel = stringResource(R.string.side_wide)) { onOpen() }
+            // A long press let go without moving makes nothing (no slot behind the list).
+            .dragSource(drag, onHold = {}) { DragItem.ProjectItem(p, WeekGoal.dragSlotMinutes(goal)) }
+            .padding(start = 4.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Rounded.DragIndicator, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.outline)
+        Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) { ColorDot(color, size = 12) }
+        Spacer(Modifier.width(6.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(p.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    if (goal != null) stringResource(R.string.goal_of, tracked, Format.duration(goal.goal, hour)) else tracked,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (goal != null) GoalLine(goal, color, hour)
+        }
+        IconButton(onClick = { onPlan(p) }) { Icon(Icons.Outlined.EditCalendar, stringResource(R.string.plan_for, p.name)) }
     }
 }

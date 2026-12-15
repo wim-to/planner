@@ -2,7 +2,7 @@
 // calendar's sidebar and as columns on the Taken tab, the Tonen filter (calendar only), Taken's own
 // project filter and the task form of "+". The list is also the drop target to unplan a task.
 import { TaskStats } from "./StatsStrip.jsx";
-import { BoardHead, ListBar, PeriodButtons, PeriodField, ScopeField } from "./TabTop.jsx";
+import { PeriodField, ScopeField, TabBar } from "./TabTop.jsx";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
     CalendarAdd20Regular,
@@ -556,10 +556,13 @@ export function TaskActions() {
     const hidden = useStore((s) => s.device.tasksHidden);
     const facetFilter = useStore((s) => s.device.tasksFilter);
     const dates = useStore((s) => s.device.tasksDates);
+    // Niet ingepland is a filter too (it left the list's top, Wim 2026-12-15).
+    const unplanned = useStore((s) => s.device.tasksScope === "unplanned");
     const active =
         filterActive(hidden, projects) ||
         filterOn(facetFilter) ||
-        datesChanged(dates);
+        datesChanged(dates) ||
+        unplanned;
     const title = t("filter.tasks");
     return (
         <>
@@ -574,26 +577,19 @@ export function TaskActions() {
     );
 }
 
-/** The Taken tab: the period, the summary, the scope and filter row, then every deadline bucket as a column. */
+/** The Taken board: the period with the filter button, the summary, then every deadline bucket as a column. */
 export function TasksBoard() {
-    const t = useT();
     const { strip } = useTakenTasks();
     const stats = <TaskStats listed={strip} />;
     return (
         <div className="board-view">
-            <BoardHead>
-                {/* No "+" of its own: the top bar's "+" opens Nieuw on Taak here (Wim, 2026-12-11). */}
-                <div className="board-bar tasks-head">
-                    <h2>{t("main.tasks")}</h2>
-                    <PeriodButtons tab="tasks" />
-                </div>
-            </BoardHead>
+            {/* No "+" of its own: the top bar's "+" opens Nieuw on Taak here (Wim, 2026-12-11). */}
+            <TabBar tab="tasks">
+                <TaskActions />
+            </TabBar>
             <div className="board-body">
                 <SourceErrors />
                 {stats}
-                <ListBar tab="tasks">
-                    <TaskActions />
-                </ListBar>
                 <TaskList board />
             </div>
         </div>
@@ -702,7 +698,7 @@ export function TabFilterPanel({ tab, onClose, className = "" }) {
                     className="btn"
                     disabled={
                         !(tab === "time"
-                            ? timeChanged(device)
+                            ? timeChanged(device, projects)
                             : tasksChanged(device))
                     }
                     onClick={() =>

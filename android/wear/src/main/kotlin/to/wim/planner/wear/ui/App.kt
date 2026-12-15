@@ -180,8 +180,8 @@ fun PlannerWearApp(request: MutableState<MainActivity.Opened?>, notifications: N
             when {
                 screen == MainActivity.SCREEN_CALENDAR -> page.intValue = 0
                 screen == MainActivity.SCREEN_TASKS -> page.intValue = 1
-                screen == MainActivity.SCREEN_ROUTINES -> page.intValue = 2
-                screen == MainActivity.SCREEN_TIME -> page.intValue = 3
+                screen == MainActivity.SCREEN_ROUTINES -> page.intValue = 3
+                screen == MainActivity.SCREEN_TIME -> page.intValue = 2
                 screen == MainActivity.SCREEN_TIMER -> nav.navigate(Routes.TIMER)
                 screen == MainActivity.SCREEN_START -> nav.navigate(Routes.START)
                 screen == MainActivity.SCREEN_FILTER -> nav.navigate(Routes.FILTER)

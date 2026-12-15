@@ -80,7 +80,8 @@ Windows app and website (one React UI, `windows/src/`) follow Fluent 2:
 - Google's status events look as in Google Calendar (Wim, 2026-12-07): out of office striped
   with a plane, focus time with headphones, a working location an outlined label above the day
   with a house, building or pin. The phone draws the same (`ui/calendar/StatusLook.kt`).
-- Layout: a top bar (brand, main tabs, the running timer, search, new, refresh, settings), the
+- Layout (Wim, 2026-12-15): no main tabs. The list beside the calendar (Taken | Tijd | Routines) has three widths: a strip of icons, the 360 px panel, and the full board with the calendar folded to one Planning column. Its head holds the three buttons, the chosen list's filter and an arrow to widen or narrow. Under 900 px the list is the dock at the bottom, under 600 px it follows the phone.
+- Before 2026-12-15: a top bar (brand, main tabs, the running timer, search, new, refresh, settings), the
   calendar with its own toolbar inside its frame (arrows, the period as the page title, Vandaag,
   views, the Agenda filter; Wim, 2026-12-03), and a Taken / Tijd sidebar from 900 px (the
   button that opens Taken as a board sits on the tab row); under 900
@@ -227,11 +228,19 @@ switch on Android 12+ (device-only, off by default).
   are Title Small with the number of open tasks. Loading shows still placeholder rows; no
   projects or no open tasks show the empty state (`EmptyState`).
 - The + button, the one way to make something new, opens a menu of extended FABs over a scrim
-  (Afspraak, Tijdslot, Taak, Routine, Timer, in the order of the main tabs, each with its icon); it closes with back, a tap outside or
+  (Afspraak, Tijdslot, Taak, Timer, Routine, in the order of the lists, each with its icon); it closes with back, a tap outside or
   the button itself (which turns into a close button). A tap on a free time in the calendar
   opens the same choice in a bottom sheet, at that time. No other "new task" or "new timer"
-  buttons (Taken, the Tijd screen and the top bar have none). While Taken is pulled up, + rides on
-  the sheet's top edge instead of the sheet sliding under it.
+  buttons (Taken, the Tijd screen and the top bar have none). + rides on the list's top edge in
+  every size, also when the list is full.
+- No navigation bar (Wim, 2026-12-15). The calendar's bottom sheet is the navigation: its head
+  holds Taken | Tijd | Routines (connected buttons), the chosen list's filter button and an arrow.
+  Shut it shows only that head (112 dp peek); pulled up it takes about half the screen; full it
+  covers the calendar under a bar with the same three buttons, search and an arrow down. The sheet
+  never slides under the system's gesture area. One card for the three lists: drag handle, colour,
+  title and one line of facts, plan button last. A project's card on Tijd carries its weekly
+  goal: "6 u 30 van 20 u", a 6 dp bar (solid tracked, striped planned) and "te presteren · in te
+  plannen".
 - One icon per concept on every screen (Wim, 2026-12-05): a project is a folder (Projecten in
   Settings, the Project field of a new task and a new timer), a time slot is the list icon
   (`ListAlt`: the + menu, calendar blocks, Planning and the Tijdslot field of a task), Bezet/Vrij

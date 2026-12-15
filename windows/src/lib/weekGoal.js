@@ -1,0 +1,112 @@
+// A project's weekly goal (Wim, 2026-12-15; spec section 6, "Weekdoel"): hours per week set on the
+// project. Tijd then shows per project what is still to do ("te presteren": the goal minus the time
+// tracked that week, a running timer included) and what is still to plan ("in te plannen": that,
+// minus the project's time slots from now to the end of the week). Android: WeekGoal.kt.
+
+import { isSlot } from './planning.js';
+
+/** The most hours a week holds. */
+export const MAX_WEEK_GOAL = 168;
+
+/** A weekly goal as stored on the project: hours (quarters), or null when there is none. */
+export function normalizeWeekGoal(v) {
+  const n = typeof v === 'string' ? Number(v.replace(',', '.')) : v;
+  if (typeof n !== 'number' || !Number.isFinite(n) || n <= 0) return null;
+  return Math.min(MAX_WEEK_GOAL, Math.round(n * 4) / 4);
+}
+
+/** The periods a weekly goal shows in: a whole week (this, last, next). */
+export const GOAL_PERIODS = ['week', 'lastWeek', 'nextWeek'];
+export const goalPeriod = (period) => !!period && GOAL_PERIODS.includes(period.kind);
+
+/**
+ * The project a time slot belongs to: the one that keeps its slots in the event's calendar and is
+ * named as the slot (several projects can share a calendar). Null for anything that is no slot.
+ */
+export function slotProjectId(ev, projects) {
+  if (!isSlot(ev, projects)) return null;
+  const title = String(ev.title || '').trim().toLowerCase();
+  const users = projects.filter((p) => p && p.slotCal && p.slotCal === ev.calId);
+  const named = users.find((p) => String(p.name || '').trim().toLowerCase() === title);
+  if (named) return named.id;
+  return users.length === 1 ? users[0].id : null;
+}
+
+/**
+ * Minutes of time slots per project inside [from, to): only the part of a slot inside it counts,
+ * so of a slot that is going on now only what is still to come (what is over counts when it was
+ * tracked). Whole-day items are no slots. Returns {projectId: minutes}.
+ */
+export function plannedSlotMinutes(events, projects, from, to) {
+  const out = {};
+  const f = from.getTime();
+  const t = to.getTime();
+  const seen = new Set();
+  for (const ev of events || []) {
+    const id = slotProjectId(ev, projects);
+    if (!id) continue;
+    // An event loaded twice (two stretches that overlap) counts once.
+    const key = ev.id ? `${ev.calId}/${ev.id}` : null;
+    if (key && seen.has(key)) continue;
+    if (key) seen.add(key);
+    const start = Math.max(f, new Date(ev.start).getTime());
+    const end = Math.min(t, new Date(ev.end).getTime());
+    // Whole minutes per slot, as the phone counts (WeekGoal.kt).
+    if (end > start) out[id] = (out[id] || 0) + Math.floor((end - start) / 60000);
+  }
+  return out;
+}
+
+/**
+ * One project's goal read-out, all in minutes. `planned` null: the week's slots are not known (not
+ * loaded), so only what is left to do shows.
+ * state: 'done' (goal reached; `extra` over it), 'planned' (everything left is planned) or 'open'.
+ * barDone / barPlanned: the shares (0–1) of the bar that are tracked and planned.
+ */
+export function goalRow(goalMinutes, tracked, planned = null) {
+  const goal = Math.max(0, goalMinutes);
+  const done = Math.max(0, tracked);
+  const left = Math.max(0, goal - done);
+  const known = planned != null;
+  const plan = known ? Math.min(left, Math.max(0, planned)) : 0;
+  const toPlan = known ? left - plan : null;
+  const state = left <= 0 ? 'done' : known && toPlan <= 0 ? 'planned' : 'open';
+  return { goal, tracked: done, left, planned: known ? plan : null, toPlan, state, extra: Math.max(0, done - goal), barDone: goal ? Math.min(1, done / goal) : 0, barPlanned: goal ? plan / goal : 0 };
+}
+
+/**
+ * The goals of a week. `minutes`: tracked minutes per project in the period ({projectId: minutes});
+ * `from`/`to`: the period's week; `loaded`: the stretch of the calendar that is loaded ({from, to}
+ * or null). Slots count from `now` (a week that is over has none left; next week counts whole).
+ * Returns {rows: {projectId: goalRow}, total: {left, toPlan} | null}; toPlan null when the slots
+ * of the week are not all loaded.
+ */
+export function weekGoals({ projects, minutes = {}, events = [], period, from, to, now = new Date(), loaded = null }) {
+  if (!goalPeriod(period)) return { rows: {}, total: null };
+  // A goal counts tracked time, so only for a project that tracks time (Notion or Toggl).
+  const withGoal = projects.filter((p) => (p.time || p.toggl) && normalizeWeekGoal(p.weekGoal));
+  if (!withGoal.length) return { rows: {}, total: null };
+  const start = new Date(Math.max(from.getTime(), now.getTime()));
+  const past = start >= to;
+  const known = past || (!!loaded && new Date(loaded.from) <= start && new Date(loaded.to) >= to);
+  const slots = known && !past ? plannedSlotMinutes(events, projects, start, to) : {};
+  const rows = {};
+  let left = 0;
+  let toPlan = 0;
+  for (const p of withGoal) {
+    const row = goalRow(normalizeWeekGoal(p.weekGoal) * 60, minutes[p.id] || 0, known ? slots[p.id] || 0 : null);
+    rows[p.id] = { ...row, past };
+    left += row.left;
+    toPlan += row.toPlan || 0;
+  }
+  return { rows, total: { left, toPlan: known ? toPlan : null, past } };
+}
+
+/**
+ * How long a new time slot dragged from a project's card is: the usual length, shorter when less is
+ * still to plan (at least a quarter, in quarters).
+ */
+export function dragSlotMinutes(row, usual = 120) {
+  if (!row || row.toPlan == null || row.toPlan <= 0) return usual;
+  return Math.max(15, Math.min(usual, Math.ceil(row.toPlan / 15) * 15));
+}

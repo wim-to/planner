@@ -28,12 +28,14 @@ import to.wim.planner.viewmodel.PlannerViewModel
 
 /** The Routines filter button, with a dot while the filter leaves something out (as Taken's). */
 @Composable
-fun RoutinesFilterButton(filter: RoutinesFilter, onClick: () -> Unit) {
+fun RoutinesFilterButton(filter: RoutinesFilter, onClick: () -> Unit, unplanned: Boolean = false) {
+    // Niet ingepland is a filter too (Wim, 2026-12-15: it left the list's top).
+    val on = filter.on || unplanned
     val label = stringResource(R.string.filter_routines)
     val activeLabel = stringResource(R.string.filter_active)
     IconButton(onClick = onClick) {
-        BadgedBox(badge = { if (filter.on) Badge(containerColor = MaterialTheme.colorScheme.primary) }) {
-            Icon(Icons.Outlined.FilterList, if (filter.on) "$label, $activeLabel" else label)
+        BadgedBox(badge = { if (on) Badge(containerColor = MaterialTheme.colorScheme.primary) }) {
+            Icon(Icons.Outlined.FilterList, if (on) "$label, $activeLabel" else label)
         }
     }
 }
@@ -55,9 +57,10 @@ fun RoutinesFilterSheet(vm: PlannerViewModel, onDismiss: () -> Unit) {
         title = stringResource(R.string.filter_routines),
         onDismiss = onDismiss,
         primary = PanelAction(stringResource(R.string.action_done), onClick = onDismiss),
-        // Wissen puts the filters back and a period beyond the bar's buttons to Deze week; the grouping and the scope stay (as Taken's).
-        secondary = PanelAction(stringResource(R.string.action_clear), enabled = f.on || TimePeriods.changed(view.routinesPeriod), onClick = {
+        // Wissen puts the filters back (Niet ingepland too) and a period beyond the bar's buttons to Deze week; the grouping stays (as Taken's).
+        secondary = PanelAction(stringResource(R.string.action_clear), enabled = f.on || view.routinesUnplanned || TimePeriods.changed(view.routinesPeriod), onClick = {
             vm.setRoutinesFilter(RoutinesFilter())
+            vm.setRoutinesUnplanned(false)
             if (TimePeriods.changed(view.routinesPeriod)) vm.setRoutinesPeriod(TimePeriod())
         }),
     ) {
@@ -69,7 +72,7 @@ fun RoutinesFilterSheet(vm: PlannerViewModel, onDismiss: () -> Unit) {
                 onChoose = vm::setRoutinesByCategory,
             )
         }
-        // The same settings as the tab's buttons (Wim, 2026-12-14): Niet ingepland / Alle and the period, as Taken's and Tijd's.
+        // Niet ingepland / Alle and the period, as Taken's and Tijd's.
         to.wim.planner.ui.tasks.TaskScopeChoice(view.routinesUnplanned, vm::setRoutinesUnplanned)
         TimePeriodChoice(view.routinesPeriod, settings.weekStart, vm.routineNow().toLocalDate(), onChange = vm::setRoutinesPeriod)
         CheckRow(

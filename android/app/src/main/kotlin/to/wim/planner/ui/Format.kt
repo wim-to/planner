@@ -195,6 +195,7 @@ object Format {
         )
         is Notice.EventCreated -> res.getString(R.string.notice_event_created)
         Notice.SlotCreated -> res.getString(R.string.notice_slot_created)
+        is Notice.SlotMade -> res.getString(R.string.notice_slot_created)
         Notice.TimerCreated -> res.getString(R.string.notice_timer_created)
         is Notice.Merged -> res.getString(R.string.notice_merged)
         is Notice.SlotAction -> res.getString(

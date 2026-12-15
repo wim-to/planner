@@ -94,16 +94,13 @@ fun PanelFilterSheet(
     }
 }
 
-/**
- * Taken's Niet ingepland / Alle (Wim, 2026-12-06): the same toggle as on Taken's tab, one value on
- * this device, so the two never disagree.
- */
+/** Niet ingepland / Alle in Taken's and Routines' filter (Wim, 2026-12-15: only there, no row of its own on the list). */
 @Composable
 fun TaskScopeChoice(unplanned: Boolean, onChoose: (Boolean) -> Unit) {
     FilterSection(stringResource(R.string.filter_date_planning)) { TaskScopeToggle(unplanned, onChoose) }
 }
 
-/** The connected buttons Niet ingepland / Alle, on Taken's and Routines' tabs and in their filters. */
+/** The connected buttons Niet ingepland / Alle, in Taken's and Routines' filters. */
 @Composable
 fun TaskScopeToggle(unplanned: Boolean, onChoose: (Boolean) -> Unit, modifier: Modifier = Modifier, fill: Boolean = true) {
     ConnectedChoice(
@@ -116,7 +113,7 @@ fun TaskScopeToggle(unplanned: Boolean, onChoose: (Boolean) -> Unit, modifier: M
     )
 }
 
-/** Tijd's Niet gefactureerd / Alle (Wim, 2026-12-14), on its tab and in its filter: [all] shows invoiced entries too. */
+/** Tijd's Niet gefactureerd / Alle (Wim, 2026-12-14), in its filter: [all] shows invoiced entries too. */
 @Composable
 fun InvoiceScopeToggle(all: Boolean, onChoose: (Boolean) -> Unit, modifier: Modifier = Modifier, fill: Boolean = true) {
     ConnectedChoice(
@@ -136,32 +133,31 @@ fun InvoiceScopeChoice(all: Boolean, onChoose: (Boolean) -> Unit) {
 }
 
 /**
- * The top of Taken, Routines and Tijd, the same on all three (Wim, 2026-12-15), top to bottom: the
- * period (Deze week / Deze maand / Alle; another period, set in the filter, lights none), which the
- * summary and the list both follow; the summary ([strip], which ignores the scope); then the list's
- * own row: the [scope] (Niet ingepland / Alle, Niet gefactureerd / Alle) and at its end the tab's
- * [filter] button.
+ * The top of Taken, Routines and Tijd, the same on all three (Wim, 2026-12-15): one row with the
+ * period (Deze week / Deze maand / Alle; another period, set in the filter, lights none) and at
+ * its end the list's [filter] button, then the summary ([strip]). Niet ingepland and Niet
+ * gefactureerd are choices in the filter, not buttons here.
  */
 @Composable
-fun TabTop(period: TimePeriod.Kind?, onPeriod: (TimePeriod.Kind) -> Unit, strip: @Composable () -> Unit, filter: @Composable () -> Unit, scope: (@Composable () -> Unit)? = null) {
+fun TabTop(period: TimePeriod.Kind?, onPeriod: (TimePeriod.Kind) -> Unit, strip: @Composable () -> Unit, filter: @Composable () -> Unit) {
     Column {
-        ConnectedChoice(
-            options = TimePeriods.QUICK,
-            selected = period?.takeIf { it in TimePeriods.QUICK },
-            optionLabel = { stringResource(periodLabel(it!!)) },
-            onChoose = { it?.let(onPeriod) },
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
-            fill = false,
-        )
-        strip()
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 16.dp, end = 4.dp),
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Box(Modifier.weight(1f)) { scope?.invoke() }
+            Box(Modifier.weight(1f)) {
+                ConnectedChoice(
+                    options = TimePeriods.QUICK,
+                    selected = period?.takeIf { it in TimePeriods.QUICK },
+                    optionLabel = { stringResource(periodLabel(it!!)) },
+                    onChoose = { it?.let(onPeriod) },
+                    fill = false,
+                )
+            }
             filter()
         }
+        strip()
     }
 }
 

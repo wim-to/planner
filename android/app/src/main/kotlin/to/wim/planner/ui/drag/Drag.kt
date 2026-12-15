@@ -18,11 +18,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import java.time.LocalDate
 import to.wim.planner.data.model.CalEvent
+import to.wim.planner.data.model.Project
 import to.wim.planner.data.model.Task
 import to.wim.planner.data.model.CalMoment
 import to.wim.planner.data.model.Routine
 
-/** What is being dragged: a task (to plan, reorder or unplan) or an event (to move it). */
+/** What is being dragged: a task (to plan, reorder or unplan), an event (to move it), a routine or a project (a new time slot). */
 sealed interface DragItem {
     val title: String
 
@@ -38,6 +39,23 @@ sealed interface DragItem {
     data class RoutineItem(val routine: Routine, val moment: CalMoment?) : DragItem {
         override val title: String get() = routine.name
     }
+
+    /** A project from the Tijd list beside the calendar: dropped on an hour it becomes a time slot of [minutes]. */
+    data class ProjectItem(val project: Project, val minutes: Int) : DragItem {
+        override val title: String get() = project.name
+    }
+
+    /**
+     * Lifted from the list under or beside the calendar (a task or routine not planned yet, a
+     * project): its cancel zone lies on that list, where the finger starts (Wim, 2026-12-15).
+     */
+    val fromList: Boolean
+        get() = when (this) {
+            is TaskItem -> task.ps == null && fromHost == null
+            is RoutineItem -> moment == null
+            is ProjectItem -> true
+            is EventItem -> false
+        }
 }
 
 /** Where the finger is now. */
@@ -63,7 +81,7 @@ sealed interface DropHit {
     /** Back to the Routines tab of the sheet or side panel (a planned routine leaves the calendar). */
     data object Routines : DropHit
 
-    /** The cancel zone at the top of the screen: the drag ends without a change. */
+    /** The cancel zone (over the top bar, or on the list the item was lifted from): the drag ends without a change. */
     data object Cancel : DropHit
 }
 

@@ -68,6 +68,8 @@ class DemoSeed(
                     "tdb", "Omschrijving", "Datum", "Status", "Loopt", "Klaar", dbTitle = "Tijd Delta",
                     extraProps = listOf(ExtraProp("Fase", "select", true), ExtraProp("Factureerbaar", "checkbox"), ExtraProp("Notitie", "rich_text")),
                 ),
+                // A weekly goal, so Tijd shows what is left to do and to plan.
+                weekGoal = 20.0,
             ),
             Project("p2", "Website herwerken", "#B5531C", slotCal = SLOTS, sources = listOf(ClickUpSource("list", "l1", "Sprint", team = "t1"))),
             Project("p3", "Administratie met een heel lange projectnaam", "#7B1FA2", sources = listOf(NotionSource("db3", "Admin", "Planning", "Deadline"))),

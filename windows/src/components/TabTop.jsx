@@ -1,9 +1,8 @@
 // The top of Taken, Routines and Tijd, the same on every tab (Wim, 2026-12-14; owner, 2026-12-15),
 // top to bottom: the bar with the period (Deze week / Deze maand / Alle), which the summary and the
-// list both follow; the summary (StatsStrip.jsx), which names that period; the list's own row with
-// the scope (Niet ingepland / Alle on Taken and Routines, Niet gefactureerd / Alle on Tijd) and the
-// tab's filter button at its end; then the list. The scope narrows only the list. The buttons and
-// the tab's filter set the same device values, so they never disagree.
+// list both follow, and the tab's filter button at its end; the summary (StatsStrip.jsx), which
+// names that period; then the list. The scope (Niet ingepland / Alle on Taken and Routines, Niet
+// gefactureerd / Alle on Tijd) is a choice in the tab's filter and narrows only the list.
 import { useStore } from '../store/useStore.js';
 import { DateInput, Segmented, useMedia, useT } from './ui.jsx';
 import { Select } from './Select.jsx';
@@ -74,16 +73,18 @@ export function ScopeButtons({ tab }) {
 }
 
 /**
- * The list's own row, between the summary and the list: the scope, which narrows only the list, and
- * at its end the tab's filter button (`children`).
+ * The tab's bar (owner, 2026-12-15): the period and, at its end, the tab's filter button
+ * (`children`). The scope (Niet ingepland / Niet gefactureerd) lives in that filter only.
  */
-export function ListBar({ tab, children }) {
+export function TabBar({ tab, period = true, children }) {
   return (
-    <div className="list-bar">
-      <ScopeButtons tab={tab} />
-      <span className="grow" />
-      {children}
-    </div>
+    <BoardHead>
+      <div className={`board-bar ${tab}-head`}>
+        {period && <PeriodButtons tab={tab} />}
+        <span className="grow" />
+        {children}
+      </div>
+    </BoardHead>
   );
 }
 
@@ -146,7 +147,7 @@ export function PeriodField({ tab }) {
 }
 
 /**
- * The header of Taken, Routines and Tijd: the bar with the tab's name and the period. On a narrow
+ * The header of Taken, Routines and Tijd: the bar with the period and the filter button. On a narrow
  * window (under 600 px) it scrolls away while the list scrolls down and comes back as soon as it
  * scrolls up, with the top bar (lib/scrollAway.js, owner 2026-12-14); the summary and the list's
  * row scroll with the list.

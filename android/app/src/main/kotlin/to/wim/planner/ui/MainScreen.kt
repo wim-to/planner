@@ -7,7 +7,6 @@ import to.wim.planner.data.model.Routine
 import to.wim.planner.data.model.Routines
 import to.wim.planner.data.model.CalMoment
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material.icons.outlined.FitScreen
 import to.wim.planner.ui.calendar.GridZoom
@@ -63,19 +62,15 @@ import to.wim.planner.ui.time.TimeBoard
 import to.wim.planner.viewmodel.MainTab
 import to.wim.planner.viewmodel.ViewState
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.windowInsetsBottomHeight
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.foundation.layout.height
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.TaskAlt
-import androidx.compose.material.icons.filled.Timer
-import androidx.compose.material.icons.outlined.CalendarMonth
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
 import to.wim.planner.ui.tasks.PanelFilterSheet
-import to.wim.planner.data.model.TaskGrouping
 import to.wim.planner.data.model.Facets
 import to.wim.planner.data.model.NotionSource
 import to.wim.planner.data.model.Toggl
@@ -86,7 +81,6 @@ import to.wim.planner.ui.tasks.TaskDatesChoice
 import to.wim.planner.ui.tasks.TimePeriodChoice
 import to.wim.planner.ui.tasks.TasksGroupChoice
 import to.wim.planner.ui.tasks.TaskScopeChoice
-import to.wim.planner.ui.tasks.TaskScopeToggle
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.outlined.AddTask
 import androidx.compose.material.icons.outlined.FilterList
@@ -273,26 +267,33 @@ private val VIEWS = listOf(
     ViewOption(CalView.SCHEDULE, R.string.view_schedule, Icons.Outlined.ViewAgenda, Icons.Rounded.ViewAgenda),
 )
 
-/** The tabs of the bottom bar (navigation rail on a wide screen), as the PC's Kalender, Taken and Tijd. */
-private data class TabOption(val tab: MainTab, val label: Int, val icon: ImageVector, val selectedIcon: ImageVector)
-
-private val MAIN_TABS = listOf(
-    TabOption(MainTab.CALENDAR, R.string.main_calendar, Icons.Outlined.CalendarMonth, Icons.Filled.CalendarMonth),
-    TabOption(MainTab.TASKS, R.string.tasks, Icons.Outlined.TaskAlt, Icons.Filled.TaskAlt),
-    TabOption(MainTab.ROUTINES, R.string.main_routines, Icons.Outlined.Repeat, Icons.Filled.Repeat),
-    TabOption(MainTab.TIME, R.string.time, Icons.Outlined.Timer, Icons.Filled.Timer),
-)
-
-/** The height of the M3 navigation bar (above the system's own navigation bar). */
-private val NAV_BAR = 80.dp
-
 /** Room under a list's last row for "+" (56dp and its 16dp margins). */
 private val FAB_SPACE = 88.dp
 
-/** How much of the Taken sheet shows on a phone while it is folded down. */
-private val SHEET_PEEK = 128.dp
+/**
+ * How much of the list under the calendar shows on a phone while it is folded shut: its handle (48dp)
+ * and the row with Taken | Tijd | Routines (64dp), nothing of the list itself.
+ */
+private val SHEET_PEEK = 112.dp
 
-/** The planner: top bar, calendar, Taken (sheet on a phone, pane on a tablet), FAB, timer bar. */
+/** How much of the screen's height the half open list under the calendar takes. */
+private const val SHEET_HALF = 0.55f
+
+/** The row with Taken | Tijd | Routines, under and beside the calendar and on top of an opened list. */
+private val LIST_HEAD = 64.dp
+
+/** The name of a list (Taken, Tijd, Routines). */
+private fun listLabel(tab: MainTab): Int = when (tab) {
+    MainTab.TIME -> R.string.time
+    MainTab.ROUTINES -> R.string.main_routines
+    else -> R.string.tasks
+}
+
+/**
+ * The planner: the calendar with one list under it (a sheet on a phone) or beside it (a tablet):
+ * Taken, Tijd or Routines. The list has three positions on a phone: shut (only its buttons), half
+ * open (a short list to drag from) and opened over the whole screen ([MainTab]); no tabs (Wim, 2026-12-15).
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
@@ -366,11 +367,11 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     // A routine opened from its moment in the calendar, or with a row's calendar button.
     var routineMoment by remember { mutableStateOf<CalMoment?>(null) }
     var routinePlan by remember { mutableStateOf(false) }
-    // The calendar's sheet or side panel: 0 Taken, 1 Routines (this device, not kept).
-    var sideTab by rememberSaveable { mutableIntStateOf(0) }
+    // The list under or beside the calendar: Taken, Tijd or Routines (this device, remembered).
+    val side = view.side
     var search by rememberSaveable { mutableStateOf(false) }
     val main = view.main
-    // The filter sheet open for Taken (0) or Tijd (1), or none.
+    // The filter sheet open for Taken (0), Tijd (1), the calendar (2) or Routines (3), or none.
     var panelFilter by rememberSaveable { mutableStateOf<Int?>(null) }
     var fabOpen by rememberSaveable { mutableStateOf(false) }
     // The lists of Taken, Routines and Tijd: their "+" shows its label at the top of the list and
@@ -423,10 +424,14 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             }
             "time" -> state.data.entries.firstOrNull { it.id == id }?.let { entryOpen = it }
             "play" -> state.data.tasks.firstOrNull { it.id == id }?.let { vm.startTimer(it.projectId, it.title, it) }
-            // The launcher shortcuts (notify/Shortcuts.kt): Taken, and Stop as the timer bar's; the Tijd and Dag widgets: Tijd.
+            // The launcher shortcuts (notify/Shortcuts.kt), the widgets and the watch: the list opened over the whole screen.
             "tab" -> MainTab.entries.firstOrNull { it.id == id }?.let { vm.setMain(it) }
             "timer" -> if (id == "stop") state.data.running?.let { run -> if (Toggl.togglId(run.id) != null) vm.stopTogglTimer(run) else vm.stopTimer(run) }
-            "day" -> runCatching { java.time.LocalDate.parse(id) }.getOrNull()?.let { vm.openDay(it) }
+            "day" -> runCatching { java.time.LocalDate.parse(id) }.getOrNull()?.let {
+                // A day is the calendar's: a list open over the whole screen makes room.
+                vm.setMain(MainTab.CALENDAR)
+                vm.openDay(it)
+            }
             // A widget's "+" asks first what to make, as "+" in the app.
             "new" -> if (id == NewKinds.CHOOSE) chooseNew = true else when (NewKinds.ofTarget(id)) {
                 NewKind.EVENT -> eventTarget = EventTarget.New(Dates.at(Dates.dayOf(now, zone), Dates.minuteOfDay(now, zone) / 60 * 60 + 60, zone), false)
@@ -494,6 +499,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 is Notice.TaskSaved -> n.undo
                 is Notice.EventSaved -> n.undo
                 is Notice.EventCreated -> n.undo
+                is Notice.SlotMade -> n.undo
                 is Notice.NoteChanged -> n.undo
                 is Notice.TimerSaved -> n.undo
                 is Notice.TaskCompleted -> n.undo
@@ -540,6 +546,22 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 is DropHit.Day -> vm.dropRoutine(item.routine, item.moment, hit.day, item.moment?.time)
                 DropHit.Routines -> item.moment?.let { vm.unplanRoutine(it) }
                 DropHit.Taken, DropHit.Cancel, null -> {}
+            }
+            // A project from Tijd's list: a new time slot of that project. Without a calendar for its
+            // slots the form opens with the project chosen, to pick one.
+            is DragItem.ProjectItem -> {
+                val nextHour = { day: LocalDate -> Dates.at(day, (Dates.minuteOfDay(now, zone) / 60 + 1) * 60 % (24 * 60), zone) }
+                when (hit) {
+                    is DropHit.Time -> if (item.project.slotCal != null) {
+                        vm.dropProject(item.project.id, hit.start, item.minutes)
+                    } else {
+                        eventTarget = EventTarget.New(hit.start, true, hit.start + item.minutes * Dates.MINUTE, project = item.project.id)
+                    }
+                    // A day without an hour: the form, on that day.
+                    is DropHit.AllDay -> eventTarget = EventTarget.New(nextHour(hit.day), true, project = item.project.id)
+                    is DropHit.Day -> eventTarget = EventTarget.New(nextHour(hit.day), true, project = item.project.id)
+                    DropHit.Taken, DropHit.Routines, DropHit.Cancel, null -> {}
+                }
             }
             is DragItem.EventItem -> {
                 // A time in the grid, or a day in the all-day row: an all-day event starts on that
@@ -609,33 +631,48 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             }
         }
     }
-    // Open tasks still waiting in Taken, for the count next to the calendar sheet's title (it has no summary).
-    val openCount = model.data.tasks.count { !it.done && TaskGrouping.inPanel(it, view.tasksPanelFilter, today, settings.weekStart, zone) }
-
     run {
-        // A new state whenever Kalender is left: back from Taken, Tijd, Settings or Search, the Taken
-        // sheet is folded down to its peek again (Wim, 2026-12-04). Turning the phone keeps it as it was.
-        val away = showSettings || search
-        val sheet = key(main, away) { rememberBottomSheetScaffoldState(rememberStandardBottomSheetState(skipHiddenState = true)) }
+        // Shut or half open is remembered on this device (Wim, 2026-12-15), also after a list was opened
+        // over the whole screen: lowering it from there leaves the sheet half open.
+        val sheet = key(main) {
+            rememberBottomSheetScaffoldState(
+                rememberStandardBottomSheetState(initialValue = if (view.sheetOpen) SheetValue.Expanded else SheetValue.PartiallyExpanded, skipHiddenState = true),
+            )
+        }
         BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { root[0] = it }) {
             val wide = maxWidth >= 840.dp
             val narrow = maxWidth < 400.dp
             // The timer bar leaves room at its right end for "+" on the same line (Wim, 2026-12-08).
             val fabBesideBar = FabPlacement.besideTimerBar(wide, main == MainTab.CALENDAR) && (main != MainTab.TIME || canTime)
-            // Taken, Routines and Tijd: their title, offline and search (date and view only on Kalender). Their
-            // filter sits at the end of the list's own row on the tab, by the scope (Wim, 2026-12-15).
-            val tabBar: @Composable () -> Unit = {
-                TopAppBar(
-                    title = {
-                        // Only the name, the same on every tab (Wim, 2026-12-14): the summary on top gives the count.
-                        Text(stringResource(when (main) { MainTab.TIME -> R.string.time; MainTab.ROUTINES -> R.string.main_routines; else -> R.string.tasks }), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    },
-                    actions = {
-                        if (offline || waiting > 0) OfflineIndicator(offline, waiting, state.data.onlineAt ?: state.data.updatedAt, vm::pullToRefresh)
-                        IconButton(onClick = { search = true }) { Icon(Icons.Rounded.Search, stringResource(R.string.search)) }
-                        SettingsButton { showSettings = true }
-                    },
-                )
+            // A list opened over the whole screen: Taken | Tijd | Routines to change it, offline, search and
+            // the button that brings the calendar back with the list half open under it. A list's own
+            // filter sits at the end of its period row (Wim, 2026-12-15).
+            val lower = { vm.setSheetOpen(true); vm.setMain(MainTab.CALENDAR) }
+            val offlineShown = offline || waiting > 0
+            val listBar: @Composable () -> Unit = {
+                val label = stringResource(R.string.side_label)
+                Surface(color = MaterialTheme.colorScheme.surface) {
+                    Row(
+                        Modifier.fillMaxWidth().statusBarsPadding().heightIn(min = LIST_HEAD).padding(start = 16.dp, end = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(Modifier.weight(1f).padding(end = 4.dp)) {
+                            ConnectedChoice(
+                                options = MainTab.LISTS,
+                                selected = main,
+                                optionLabel = { stringResource(listLabel(it)) },
+                                onChoose = { vm.setMain(it) },
+                                modifier = Modifier.widthIn(max = 420.dp).semantics { contentDescription = label },
+                            )
+                        }
+                        if (offlineShown) OfflineIndicator(offline, waiting, state.data.onlineAt ?: state.data.updatedAt, vm::pullToRefresh)
+                        // A narrow phone has no room for both next to the three lists.
+                        if (!(narrow && offlineShown)) IconButton(onClick = { search = true }) { Icon(Icons.Rounded.Search, stringResource(R.string.search)) }
+                        // A phone has Instellingen with the calendar, one step down.
+                        if (wide) SettingsButton { showSettings = true }
+                        IconButton(onClick = lower) { Icon(Icons.Rounded.ExpandMore, stringResource(R.string.side_narrow)) }
+                    }
+                }
             }
             // The month is cut short when the buttons beside it leave no room for it in full
             // (a phone shows four, five with the offline sign; a wide window has its own layout).
@@ -685,18 +722,13 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                     },
                 )
             }
-            // On a phone the views are a row of buttons under the bar (Wim, 2026-12-14). It slides away
-            // while the Taken sheet is pulled up, so the sheet gets its room, and comes back when it folds down.
+            // On a phone the views are a row of buttons under the bar (Wim, 2026-12-14). It stays while the
+            // list under the calendar is half open: the calendar above it is still the one being planned in.
             val calendarTop: @Composable () -> Unit = {
                 Column {
                     calendarBar()
                     if (!wide) {
-                        // It follows the sheet once it has settled, not halfway through a drag (audit S-7).
-                        AnimatedVisibility(
-                            sheet.bottomSheetState.currentValue != SheetValue.Expanded,
-                            enter = expandVertically() + fadeIn(),
-                            exit = shrinkVertically() + fadeOut(),
-                        ) {
+                        run {
                             Row(Modifier.padding(start = 16.dp, end = if (zoomed) 4.dp else 16.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                                 LabelOrIconChoice(
                                     options = VIEWS,
@@ -713,7 +745,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                     }
                 }
             }
-            val topBar: @Composable () -> Unit = { if (main == MainTab.CALENDAR) calendarTop() else tabBar() }
+            val topBar: @Composable () -> Unit = { if (main == MainTab.CALENDAR) calendarTop() else listBar() }
             // monthMax: the room the folded-out month may take. On a phone that is the space above the
             // Taken sheet's peek, so the sheet never covers its last week; on a very short screen it scrolls.
             val calendar: @Composable (Modifier, Dp) -> Unit = { mod, monthMax ->
@@ -771,60 +803,79 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 }
                 }
             }
-            // Kalender's sheet (phone) or side panel (wide): only the tasks, to drag into the calendar.
-            // While a task is dragged it is the "back to Taken" drop zone.
-            val tasks: @Composable (Modifier) -> Unit = { mod ->
-                val header: @Composable () -> Unit = {
+            // The list under the calendar (a phone's sheet) or beside it (a tablet): Taken, Tijd or Routines,
+            // to drag into the calendar. Its first row chooses the list, holds that list's filter and opens
+            // it one step further. A planned task or routine dragged back onto its list leaves the calendar.
+            val sheetOpen = !wide && sheet.bottomSheetState.targetValue == SheetValue.Expanded
+            val raise: () -> Unit = {
+                if (wide || sheet.bottomSheetState.currentValue == SheetValue.Expanded) vm.setMain(side) else { scope.launch { sheet.bottomSheetState.expand() } }
+            }
+            val nextHourOn = { day: LocalDate -> Dates.at(day, (Dates.minuteOfDay(now, zone) / 60 + 1) * 60 % (24 * 60), zone) }
+            val lists: @Composable (Modifier) -> Unit = { mod ->
+                val head: @Composable () -> Unit = {
+                    val label = stringResource(R.string.side_label)
                     Row(
-                        Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 20.dp, end = 4.dp),
+                        Modifier.fillMaxWidth().heightIn(min = LIST_HEAD).padding(start = 16.dp, end = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Text(stringResource(R.string.tasks), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
-                        if (openCount > 0) CountBadge(openCount)
-                        Spacer(Modifier.weight(1f))
-                        // No new-task button here: the Taken tab and "+" make tasks.
-                        FilterButton(false, view, settings) { panelFilter = 0 }
+                        ConnectedChoice(
+                            options = MainTab.LISTS,
+                            selected = side,
+                            optionLabel = { stringResource(listLabel(it)) },
+                            // Another list: the shut sheet opens on it. The chosen one again: one step further open.
+                            onChoose = {
+                                vm.setSide(it)
+                                if (!wide && !sheetOpen) scope.launch { sheet.bottomSheetState.expand() }
+                            },
+                            onReselect = { raise() },
+                            modifier = Modifier.weight(1f).padding(end = 4.dp).semantics { contentDescription = label },
+                        )
+                        when (side) {
+                            MainTab.TIME -> FilterButton(true, view, settings) { panelFilter = 1 }
+                            MainTab.ROUTINES -> if (routinesReady) to.wim.planner.ui.routines.RoutinesFilterButton(view.routinesFilter, { panelFilter = 3 }, view.routinesUnplanned)
+                            else -> FilterButton(false, view, settings) { panelFilter = 0 }
+                        }
+                        IconButton(onClick = raise) {
+                            Icon(
+                                if (wide) Icons.Rounded.OpenInFull else Icons.Rounded.ExpandLess,
+                                stringResource(if (wide || sheetOpen) R.string.side_wide else R.string.side_open),
+                            )
+                        }
                     }
                 }
-                // With routines set up, secondary tabs Taken | Routines: drag a routine into the
-                // calendar to plan it (docs/planner-spec.md, "Routines", "In the calendar").
-                val withRoutines = vm.routinesReady()
-                // On the phone a tap on Taken or Routines opens the folded sheet (Wim, 2026-12-14).
-                fun openSheet() {
-                    if (!wide && sheet.bottomSheetState.currentValue != SheetValue.Expanded) scope.launch { sheet.bottomSheetState.expand() }
-                }
-                val tabs: @Composable () -> Unit = {
-                    if (withRoutines) {
-                        val label = stringResource(R.string.routine_side_tabs)
-                        // A segmented button, as Niet ingepland / Alle on Taken (docs/design.md, "Side panel").
-                        ConnectedChoice(
-                            options = listOf(0, 1),
-                            selected = sideTab,
-                            optionLabel = { stringResource(if (it == 0) R.string.tasks else R.string.main_routines) },
-                            onChoose = { sideTab = it; if (it == 1) vm.loadRoutines(); openSheet() },
-                            onReselect = { openSheet() },
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).semantics { contentDescription = label },
+                when (side) {
+                    // Tijd: a project per row, with its weekly goal; dragged onto an hour it becomes a time slot.
+                    MainTab.TIME -> Column(mod) {
+                        head()
+                        to.wim.planner.ui.time.TimePlanList(
+                            model, vm, view, drag,
+                            onOpen = { vm.setMain(MainTab.TIME) },
+                            onPlan = { p -> eventTarget = EventTarget.New(nextHourOn(NewKinds.plusDay(days, view.anchor, today)), true, project = p.id) },
+                            onSetup = { showSettings = true },
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
                         )
                     }
-                }
-                if (withRoutines && sideTab == 1) {
-                    Column(mod) {
-                        tabs()
-                        Row(
-                            Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 20.dp, end = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(stringResource(R.string.main_routines), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).semantics { heading() })
-                            to.wim.planner.ui.routines.RoutinesFilterButton(view.routinesFilter) { panelFilter = 3 }
+                    MainTab.ROUTINES -> if (!routinesReady) {
+                        Column(mod) {
+                            head()
+                            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+                                to.wim.planner.ui.theme.EmptyState(
+                                    Icons.Outlined.Repeat,
+                                    stringResource(R.string.routine_connect_notion),
+                                    body = stringResource(if (vm.routinesNotionConnected()) R.string.routine_no_dbs else R.string.routine_no_notion),
+                                ) {
+                                    Button(onClick = { settingsStart = SettingsPage.ROUTINES; showSettings = true }) { Text(stringResource(R.string.time_open_settings)) }
+                                }
+                            }
                         }
+                    } else {
                         RoutinePlanList(
                             routinesNow.list, routinesNow.loaded, routinesNow.error?.let { it.detail ?: it.label }, drag,
                             onOpen = { r -> routineMoment = null; routinePlan = false; routineOpen = r.id },
                             onPlan = { r -> routineMoment = null; routinePlan = true; routineOpen = r.id },
                             onNew = { routineMoment = null; routinePlan = false; routineOpen = "" },
                             onRetry = vm::loadRoutines,
-                            modifier = Modifier.weight(1f),
+                            modifier = mod,
                             filter = view.routinesFilter,
                             onClearFilter = { vm.setRoutinesFilter(to.wim.planner.data.model.RoutinesFilter()) },
                             logs = routinesNow.all,
@@ -834,15 +885,15 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                             unplanned = view.routinesUnplanned,
                             order = remember(settings.routineOrder, settings.routineCatOrder) { to.wim.planner.data.model.RoutineOrder.of(settings) },
                             folded = view.routinesCollapsed, onFold = { k, shut -> vm.setFolded(to.wim.planner.data.model.FoldList.ROUTINES, k, shut) },
+                            header = head,
                         )
                     }
-                } else {
-                    TasksPanel(model, drag, openTask, play, onSetup = { showSettings = true }, onRetry = vm::reload, filter = view.tasksPanelFilter, group = view.tasksGroup, modifier = mod, header = { tabs(); header() }, onComplete = { t, status -> vm.completeTask(t, status) }, canComplete = vm::canComplete, completeChoices = vm::completeChoices,
+                    else -> TasksPanel(model, drag, openTask, play, onSetup = { showSettings = true }, onRetry = vm::reload, filter = view.tasksPanelFilter, group = view.tasksGroup, modifier = mod, header = head, onComplete = { t, status -> vm.completeTask(t, status) }, canComplete = vm::canComplete, completeChoices = vm::completeChoices,
                         onPlan = { t -> taskPlan = true; taskOpen = t }, canPlan = { t -> vm.repo.planAccess(t) != to.wim.planner.data.model.GtaskTimes.Access.NONE },
                         folded = view.tasksCollapsed, onFold = { k, shut -> vm.setFolded(to.wim.planner.data.model.FoldList.TASKS, k, shut) })
                 }
             }
-            // The Taken tab: the task list over the whole screen, with its own filter (on the list's row) and new task ("+").
+            // Taken opened over the whole screen: the task list, with its own filter (on the list's row) and new task ("+").
             val tasksTab: @Composable (Modifier) -> Unit = { mod ->
                 Column(mod) {
                     RefreshBox(isRefreshing = refreshShown && !state.initial, onRefresh = vm::pullToRefresh, modifier = Modifier.weight(1f)) {
@@ -850,14 +901,13 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                         // and comes back on the first scroll up, the same on Taken, Routines and Tijd.
                         ScrollAwayHeader(
                             header = {
-                                // The same top on every tab (Wim, 2026-12-15): the period, the summary, then
-                                // Niet ingepland / Alle (also in Taken's filter) with the filter at its end.
+                                // The same top on every list (Wim, 2026-12-15): the period with the filter at its end, then the summary.
                                 to.wim.planner.ui.tasks.TabTop(
                                     view.tasksDates.range.kind,
                                     { k -> vm.setTasksDates(view.tasksDates.copy(range = to.wim.planner.data.model.TaskDateRange.of(k), from = null, to = null)) },
                                     strip = { to.wim.planner.ui.tasks.TaskOverview(model, vm) },
                                     filter = { FilterButton(false, view, settings) { panelFilter = 0 } },
-                                ) { TaskScopeToggle(view.tasksUnplanned, vm::setTasksUnplanned, fill = false) }
+                                )
                             },
                             // A readable column on a tablet.
                             modifier = Modifier.fillMaxHeight().readableWidth(),
@@ -878,7 +928,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                     TimerBar(model, vm, onOpen = openEntry, besideFab = fabBesideBar)
                 }
             }
-            // The Tijd tab: the chosen period per project, with its own filter (on the list's row) and a new timer ("+").
+            // Tijd opened over the whole screen: the chosen period per project, with its own filter (on the list's row) and a new timer ("+").
             val timeTab: @Composable (Modifier) -> Unit = { mod ->
                 Column(mod) {
                     val board by vm.timeBoard.collectAsState()
@@ -892,7 +942,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                     TimerBar(model, vm, onOpen = openEntry, besideFab = fabBesideBar)
                 }
             }
-            // The Routines tab: today's routines, the counted ones and the paused ones (docs/planner-spec.md, "Routines").
+            // Routines opened over the whole screen: today's routines, the counted ones and the paused ones (docs/planner-spec.md, "Routines").
             val routinesTab: @Composable (Modifier) -> Unit = { mod ->
                 Column(mod) {
                     val routinesState by vm.routines.collectAsState()
@@ -910,122 +960,99 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                     TimerBar(model, vm, onOpen = openEntry, besideFab = fabBesideBar)
                 }
             }
-            // Back on Taken or Tijd goes to Kalender, the first tab.
-            BackHandler(main != MainTab.CALENDAR) { vm.setMain(MainTab.CALENDAR) }
+            // Back on a list opened over the whole screen brings the calendar back, the list half open under it.
+            BackHandler(main != MainTab.CALENDAR) { lower() }
             // A day opened from the week or month: Back returns there (as Google Calendar).
             BackHandler(main == MainTab.CALENDAR && view.backTo != null) { vm.back() }
-            // Back with the Taken sheet pulled up folds it down to its peek first.
-            val sheetExpanded = sheet.bottomSheetState.targetValue == SheetValue.Expanded
-            BackHandler(!wide && main == MainTab.CALENDAR && sheetExpanded) { scope.launch { sheet.bottomSheetState.partialExpand() } }
+            // Back with the list half open folds it shut first.
+            BackHandler(!wide && main == MainTab.CALENDAR && sheetOpen) { scope.launch { sheet.bottomSheetState.partialExpand() } }
             var sheetAreaHeight by remember { mutableIntStateOf(0) }
+            val full: @Composable (Modifier) -> Unit = { mod ->
+                when (main) {
+                    MainTab.TIME -> timeTab(mod)
+                    MainTab.ROUTINES -> routinesTab(mod)
+                    else -> tasksTab(mod)
+                }
+            }
 
             if (wide) {
-                // A navigation rail on the side; Kalender keeps its tasks panel next to the calendar.
-                Row(Modifier.fillMaxSize()) {
-                    NavigationRail(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
-                        Spacer(Modifier.height(8.dp))
-                        MAIN_TABS.forEach { o ->
-                            val selected = main == o.tab
-                            NavigationRailItem(
-                                selected = selected,
-                                onClick = { vm.setMain(o.tab) },
-                                icon = { Icon(if (selected) o.selectedIcon else o.icon, null) },
-                                label = { Text(stringResource(o.label)) },
-                            )
+                // A tablet: the calendar with the list beside it, or the list over the whole screen (no rail).
+                Scaffold(topBar = topBar, snackbarHost = { BaseSnackbarHost(Modifier.padding(bottom = maxOf(80, snackLift).dp)) }) { pad ->
+                    if (main == MainTab.CALENDAR) {
+                        Row(Modifier.padding(pad).fillMaxSize()) {
+                            calendar(Modifier.weight(1f).fillMaxHeight(), Dp.Unspecified)
+                            VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            lists(Modifier.width(360.dp).fillMaxHeight().background(MaterialTheme.colorScheme.surfaceContainerLow))
                         }
-                    }
-                    Scaffold(topBar = topBar, snackbarHost = { BaseSnackbarHost(Modifier.padding(bottom = maxOf(80, snackLift).dp)) }, modifier = Modifier.weight(1f)) { pad ->
-                        when (main) {
-                            MainTab.CALENDAR -> Row(Modifier.padding(pad).fillMaxSize()) {
-                                calendar(Modifier.weight(1f).fillMaxHeight(), Dp.Unspecified)
-                                VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                                tasks(Modifier.width(360.dp).fillMaxHeight().background(MaterialTheme.colorScheme.surfaceContainerLow))
-                            }
-                            MainTab.TASKS -> tasksTab(Modifier.padding(pad).fillMaxSize())
-                            MainTab.ROUTINES -> routinesTab(Modifier.padding(pad).fillMaxSize())
-                            MainTab.TIME -> timeTab(Modifier.padding(pad).fillMaxSize())
-                        }
+                    } else {
+                        full(Modifier.padding(pad).fillMaxSize())
                     }
                 }
-            } else {
-                // The tabs at the bottom; above them the screen of the chosen tab.
-                Scaffold(
-                    contentWindowInsets = WindowInsets(0, 0, 0, 0),
-                    bottomBar = {
-                        NavigationBar {
-                            MAIN_TABS.forEach { o ->
-                                val selected = main == o.tab
-                                NavigationBarItem(
-                                    selected = selected,
-                                    onClick = {
-                                        // Kalender tapped on Kalender folds the Taken sheet down to its peek (Wim, 2026-12-04).
-                                        if (o.tab == MainTab.CALENDAR && main == MainTab.CALENDAR) scope.launch { sheet.bottomSheetState.partialExpand() }
-                                        vm.setMain(o.tab)
-                                    },
-                                    icon = { Icon(if (selected) o.selectedIcon else o.icon, null) },
-                                    label = { Text(stringResource(o.label)) },
-                                )
-                            }
+            } else if (main == MainTab.CALENDAR) {
+                // While something is dragged the half open list folds shut, so the calendar is free (and the
+                // list is where a planned item goes back); after the drop it opens again for the next one.
+                var foldedForDrag by remember { mutableStateOf(false) }
+                LaunchedEffect(drag.dragging) {
+                    if (drag.dragging) {
+                        if (sheet.bottomSheetState.currentValue == SheetValue.Expanded) {
+                            foldedForDrag = true
+                            sheet.bottomSheetState.partialExpand()
                         }
-                    },
-                ) { outer ->
-                    Box(Modifier.padding(outer).fillMaxSize()) {
-                        when (main) {
-                            MainTab.CALENDAR -> {
-                                LaunchedEffect(drag.dragging) {
-                                    // While dragging from the sheet, fold it down so the calendar is free; it is the drop zone again.
-                                    if (drag.dragging && sheet.bottomSheetState.currentValue == SheetValue.Expanded) sheet.bottomSheetState.partialExpand()
-                                }
-                                // The month folded out under the title and the pulled-up Taken sheet don't fit together:
-                                // opening the month folds the sheet down to its peek, pulling the sheet up folds the month back.
-                                LaunchedEffect(monthOpen) {
-                                    if (monthOpen && sheet.bottomSheetState.currentValue == SheetValue.Expanded) sheet.bottomSheetState.partialExpand()
-                                }
-                                LaunchedEffect(sheet.bottomSheetState.targetValue) {
-                                    if (sheet.bottomSheetState.targetValue == SheetValue.Expanded) monthOpen = false
-                                }
-                                BottomSheetScaffold(
-                                    scaffoldState = sheet,
-                                    topBar = topBar,
-                                    snackbarHost = { BaseSnackbarHost(Modifier.padding(bottom = FabPlacement.overSheet(snackLift, SHEET_PEEK.value.toInt()).dp)) },
-                                    sheetPeekHeight = SHEET_PEEK,
-                                    sheetContent = { tasks(Modifier.fillMaxWidth().heightIn(min = 300.dp).fillMaxHeight(0.85f)) },
-                                    modifier = Modifier.onSizeChanged { sheetAreaHeight = it.height },
-                                ) { pad ->
-                                    BoxWithConstraints(Modifier.padding(pad).fillMaxSize()) {
-                                        calendar(Modifier.fillMaxSize(), (maxHeight - SHEET_PEEK).coerceAtLeast(96.dp))
-                                    }
-                                }
-                            }
-                            MainTab.TASKS -> Scaffold(topBar = topBar, snackbarHost = { BaseSnackbarHost(Modifier.padding(bottom = snackLift.dp)) }, contentWindowInsets = WindowInsets.statusBars) { pad ->
-                                tasksTab(Modifier.padding(pad).fillMaxSize())
-                            }
-                            MainTab.ROUTINES -> Scaffold(topBar = topBar, snackbarHost = { BaseSnackbarHost(Modifier.padding(bottom = snackLift.dp)) }, contentWindowInsets = WindowInsets.statusBars) { pad ->
-                                routinesTab(Modifier.padding(pad).fillMaxSize())
-                            }
-                            MainTab.TIME -> Scaffold(topBar = topBar, snackbarHost = { BaseSnackbarHost(Modifier.padding(bottom = snackLift.dp)) }, contentWindowInsets = WindowInsets.statusBars) { pad ->
-                                timeTab(Modifier.padding(pad).fillMaxSize())
-                            }
+                    } else if (foldedForDrag) {
+                        // Also when the opening is interrupted (a swipe, Back): the fold is over.
+                        try { sheet.bottomSheetState.expand() } finally { foldedForDrag = false }
+                    }
+                }
+                // Shut or half open is kept for the next time, once the sheet has settled.
+                val settled = sheet.bottomSheetState.currentValue
+                LaunchedEffect(settled, drag.dragging, foldedForDrag) {
+                    if (!drag.dragging && !foldedForDrag) vm.setSheetOpen(settled == SheetValue.Expanded)
+                }
+                // The month folded out under the title and the half open list don't fit together:
+                // opening the month folds the list shut, opening the list folds the month back.
+                LaunchedEffect(monthOpen) {
+                    if (monthOpen && sheet.bottomSheetState.currentValue == SheetValue.Expanded) sheet.bottomSheetState.partialExpand()
+                }
+                LaunchedEffect(sheet.bottomSheetState.targetValue) {
+                    if (sheet.bottomSheetState.targetValue == SheetValue.Expanded) monthOpen = false
+                }
+                Column(Modifier.fillMaxSize()) {
+                    BottomSheetScaffold(
+                        scaffoldState = sheet,
+                        topBar = topBar,
+                        snackbarHost = { BaseSnackbarHost(Modifier.padding(bottom = FabPlacement.overSheet(snackLift, SHEET_PEEK.value.toInt()).dp)) },
+                        sheetPeekHeight = SHEET_PEEK,
+                        sheetContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        sheetContent = { lists(Modifier.fillMaxWidth().heightIn(min = 300.dp).fillMaxHeight(SHEET_HALF)) },
+                        modifier = Modifier.weight(1f).onSizeChanged { sheetAreaHeight = it.height },
+                    ) { pad ->
+                        BoxWithConstraints(Modifier.padding(pad).fillMaxSize()) {
+                            calendar(Modifier.fillMaxSize(), (maxHeight - SHEET_PEEK).coerceAtLeast(96.dp))
                         }
                     }
+                    // The system's navigation area, in the sheet's own colour: the sheet stands on it.
+                    Spacer(Modifier.fillMaxWidth().windowInsetsBottomHeight(WindowInsets.navigationBars).background(MaterialTheme.colorScheme.surfaceContainerLow))
+                }
+            } else {
+                Scaffold(topBar = topBar, snackbarHost = { BaseSnackbarHost(Modifier.padding(bottom = snackLift.dp)) }, contentWindowInsets = WindowInsets.systemBars) { pad ->
+                    full(Modifier.padding(pad).fillMaxSize())
                 }
             }
 
             // "+" and its menu, over a scrim while open: on Kalender the choice of what to make, on
             // Taken a new task, on Tijd a new timer (as the PC's tabs).
-            // Hidden while dragging, while Taken is pulled up and while a panel covers the screen.
+            // Hidden while dragging and while a panel covers the screen; with the list half open it rides on the list's top edge.
             val onCalendar = main == MainTab.CALENDAR
-            val sheetUp = !wide && onCalendar && (sheet.bottomSheetState.targetValue == SheetValue.Expanded || sheet.bottomSheetState.currentValue == SheetValue.Expanded)
             val panelOpen = eventTarget != null || taskOpen != null || entryOpen != null || newTimer || newAt != null || chooseNew || timerAt != null || quickAdd != null || showSettings || search || routineOpen != null
-            val fabVisible = !drag.dragging && !sheetUp && !panelOpen && (main != MainTab.TIME || canTime)
+            val fabVisible = !drag.dragging && !panelOpen && (main != MainTab.TIME || canTime)
             LaunchedEffect(fabVisible, main) { if (!fabVisible || !onCalendar) fabOpen = false }
-            // Above the bottom bar and the Taken sheet's peek on a phone; while a timer runs on the timer
+            // Above the shut list under the calendar on a phone; while a timer runs on the timer
             // bar's line beside it (or above it on Kalender on a tablet). The same timer the bar shows, a running Toggl timer too.
             val timerBoard by vm.timeBoard.collectAsState()
             val timerShown = Toggl.barTimer(running, timerBoard.entries) != null
-            val fabBase = if (wide) 0.dp else NAV_BAR + (if (onCalendar) SHEET_PEEK else 0.dp)
+            val fabBase = if (!wide && onCalendar) SHEET_PEEK else 0.dp
             val fabBottom = FabPlacement.bottom(fabBase.value.toInt(), timerShown, fabBesideBar).dp
-            SideEffect { snackLift = FabPlacement.snackbarLift(fabVisible, fabBottom.value.toInt() - (if (wide) 0 else NAV_BAR.value.toInt())) }
+            SideEffect { snackLift = FabPlacement.snackbarLift(fabVisible, fabBottom.value.toInt()) }
             FabScrim(fabOpen && fabVisible) { fabOpen = false }
             // On a phone "+" rides on the Taken sheet's top edge while the sheet is pulled up, so the
             // sheet never slides under it (its shadow drawn over the sheet looked broken).
@@ -1070,8 +1097,13 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 }
             }
 
-            // While something is dragged, a cancel zone over the top bar: drop it there to change nothing.
-            if (drag.dragging) CancelZone(drag, Modifier.align(Alignment.TopCenter))
+            // While something is dragged, a cancel zone: drop it there to change nothing. For an item lifted
+            // from the list under the calendar it lies on that (shut) list, where the finger started
+            // (Wim, 2026-12-15); for one from the calendar, or beside it on a tablet, over the top bar.
+            if (drag.dragging) {
+                if (!wide && drag.item?.fromList == true) CancelZone(drag, Modifier.align(Alignment.BottomCenter), onSheet = true)
+                else CancelZone(drag, Modifier.align(Alignment.TopCenter))
+            }
 
             // The lifted item follows the finger, a little above and beside it so the finger does not cover it.
             val lift = with(LocalDensity.current) { IntOffset(16.dp.roundToPx(), 32.dp.roundToPx()) }
@@ -1081,6 +1113,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                     is DragItem.TaskItem -> model.taskColor(item.task)
                     is DragItem.EventItem -> model.eventColor(item.event)
                     is DragItem.RoutineItem -> MaterialTheme.colorScheme.outline
+                    is DragItem.ProjectItem -> hexColor(item.project.color)
                 }
                 Surface(
                     shape = MaterialTheme.shapes.medium,
@@ -1159,11 +1192,11 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             val linked = remember(state.data.tasks, board.linked) { Facets.linkedMap(state.data.tasks, board.linked) }
             PanelFilterSheet(
                 stringResource(R.string.filter_time), settings.projects.filter(TimePeriods::tracks), view.timeHidden, vm::setTimeHidden, onDismiss = { panelFilter = null },
-                changed = PanelFilter.timeChanged(view.timeHidden, view.timeFilter, view.timePeriod), onReset = vm::resetTimeFilters,
+                changed = PanelFilter.timeChanged(view.timeHidden, view.timeFilter, view.timePeriod) || PanelFilter.invoiceScopeOn(view.timeInvoiced, settings.projects), onReset = vm::resetTimeFilters,
                 extra = {
                     to.wim.planner.ui.tasks.TimeGroupChoice(view.timeGroup, vm::setTimeGroup)
                     TimePeriodChoice(view.timePeriod, settings.weekStart, Dates.dayOf(model.now, model.zone), onChange = vm::setTimePeriod)
-                    // Niet gefactureerd / Alle, as on the tab (Wim, 2026-12-14); only when a project has an invoiced status.
+                    // Niet gefactureerd / Alle (Wim, 2026-12-14); only when a project has an invoiced status.
                     if (TimeTracking.invoicingUsed(settings.projects)) {
                         to.wim.planner.ui.tasks.InvoiceScopeChoice(view.timeInvoiced, vm::setTimeInvoiced)
                     }
@@ -1185,7 +1218,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
         } else {
             PanelFilterSheet(
                 stringResource(R.string.filter_tasks), settings.projects, view.tasksHidden, vm::setTasksHidden, onDismiss = { panelFilter = null },
-                changed = PanelFilter.tasksChanged(view.tasksHidden, view.tasksFilter, view.tasksDates), onReset = vm::resetTasksFilters,
+                changed = PanelFilter.tasksChanged(view.tasksHidden, view.tasksFilter, view.tasksDates) || view.tasksUnplanned, onReset = vm::resetTasksFilters,
                 extra = {
                     TaskScopeChoice(view.tasksUnplanned, vm::setTasksUnplanned)
                     TasksGroupChoice(view.tasksGroup, vm::setTasksGroup)
@@ -1237,7 +1270,12 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
 @Composable
 internal fun FilterButton(time: Boolean, view: ViewState, settings: to.wim.planner.data.model.PlannerSettings, onClick: () -> Unit) {
     val ids = settings.projects.map { it.id }
-    val active = if (time) PanelFilter.timeChanged(view.timeHidden.filter { it in ids }.toSet(), view.timeFilter, view.timePeriod) else view.tasksHidden.any { it in ids } || Facets.on(view.tasksFilter) || PanelFilter.datesChanged(view.tasksDates)
+    // Niet gefactureerd and Niet ingepland are filters too (Wim, 2026-12-15: they left the list's top).
+    val active = if (time) {
+        PanelFilter.timeChanged(view.timeHidden.filter { it in ids }.toSet(), view.timeFilter, view.timePeriod) || PanelFilter.invoiceScopeOn(view.timeInvoiced, settings.projects)
+    } else {
+        view.tasksHidden.any { it in ids } || Facets.on(view.tasksFilter) || PanelFilter.datesChanged(view.tasksDates) || view.tasksUnplanned
+    }
     val label = stringResource(if (time) R.string.filter_time else R.string.filter_tasks)
     val activeLabel = stringResource(R.string.filter_active)
     IconButton(onClick = onClick) {
@@ -1247,15 +1285,12 @@ internal fun FilterButton(time: Boolean, view: ViewState, settings: to.wim.plann
     }
 }
 
-/** The number of open tasks next to "Taken". */
+/**
+ * Drop here to cancel the drag: a band over the top bar while something is dragged, or ([onSheet])
+ * over the shut list under the calendar, as high as that list and the system's navigation area.
+ */
 @Composable
-private fun CountBadge(count: Int) {
-    Badge(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest, contentColor = MaterialTheme.colorScheme.onSurfaceVariant) { Text(count.toString()) }
-}
-
-/** Drop here to cancel the drag: a band over the top bar while something is dragged. */
-@Composable
-private fun CancelZone(drag: DragController, modifier: Modifier = Modifier) {
+private fun CancelZone(drag: DragController, modifier: Modifier = Modifier, onSheet: Boolean = false) {
     val coords = remember { arrayOfNulls<LayoutCoordinates>(1) }
     DisposableEffect(drag) {
         drag.register("cancel") { p ->
@@ -1269,11 +1304,12 @@ private fun CancelZone(drag: DragController, modifier: Modifier = Modifier) {
     Surface(
         color = if (over) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
         contentColor = if (over) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface,
+        shape = if (onSheet) MaterialTheme.shapes.extraLarge.copy(bottomStart = androidx.compose.foundation.shape.CornerSize(0.dp), bottomEnd = androidx.compose.foundation.shape.CornerSize(0.dp)) else androidx.compose.ui.graphics.RectangleShape,
         shadowElevation = 3.dp,
         modifier = modifier.fillMaxWidth().onGloballyPositioned { coords[0] = it },
     ) {
         Row(
-            Modifier.statusBarsPadding().heightIn(min = 64.dp).padding(horizontal = 16.dp),
+            (if (onSheet) Modifier.navigationBarsPadding().height(SHEET_PEEK) else Modifier.statusBarsPadding().heightIn(min = 64.dp)).padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
         ) {
@@ -1284,7 +1320,7 @@ private fun CancelZone(drag: DragController, modifier: Modifier = Modifier) {
     }
 }
 
-/** Instellingen, at the end of every tab's top bar (the PC has it in the same place). */
+/** Instellingen, at the end of the top bar (the PC has it in the same place). */
 @Composable
 private fun SettingsButton(onClick: () -> Unit) {
     IconButton(onClick = onClick) { Icon(Icons.Outlined.Settings, stringResource(R.string.settings)) }

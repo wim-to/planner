@@ -2658,6 +2658,7 @@ function NewPanel({
     task,
     timer = null,
     prefill,
+    project = null,
     onClose,
 }) {
     const t = useT();
@@ -2753,6 +2754,7 @@ function NewPanel({
                     allDay={allDay}
                     day={day}
                     prefill={prefill}
+                    project={project}
                     title={text}
                     onTitle={setText}
                     dirtyRef={formDirty}
@@ -2775,6 +2777,7 @@ function TimeForm({
     allDay = false,
     day = null,
     prefill,
+    project = null,
     title,
     onTitle: setTitle,
     dirtyRef = null,
@@ -2811,8 +2814,9 @@ function TimeForm({
     );
     const recurrence =
         (kind === "event" && prefill && prefill.recurrence) || [];
+    // `project`: the project a slot is asked for (its card on Tijd), else the first one.
     const [projectName, setProjectName] = useState(
-        (settings.projects[0] || {}).name || "",
+        (settings.projects.find((p) => p.name === project) || settings.projects[0] || {}).name || "",
     );
     const [guests, setGuests] = useState([]);
     const [style, setStyle] = useState({ projectId: "", color: "" });
@@ -3489,7 +3493,7 @@ export function Panel() {
         const kind = panel.type === "newTimer" ? "timer" : panel.kind;
         return (
             <NewPanel
-                key={`${kind}:${panel.start || panel.day || ""}:${panel.task ? panel.task.key : ""}:${panel.timer ? `${panel.timer.projectId}/${panel.timer.description}` : ""}:${panel.seq || ""}`}
+                key={`${kind}:${panel.start || panel.day || ""}:${panel.task ? panel.task.key : ""}:${panel.timer ? `${panel.timer.projectId}/${panel.timer.description}` : ""}:${panel.project || ""}:${panel.seq || ""}`}
                 start={panel.start}
                 end={panel.end}
                 moment={!!panel.moment}
@@ -3499,6 +3503,7 @@ export function Panel() {
                 task={panel.task}
                 timer={panel.timer}
                 prefill={panel.prefill}
+                project={panel.project}
                 onClose={close}
             />
         );

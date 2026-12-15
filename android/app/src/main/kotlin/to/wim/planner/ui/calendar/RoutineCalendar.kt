@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -208,6 +209,8 @@ fun RoutinePlanList(
     /** The categories folded shut on this device ([to.wim.planner.data.model.Fold.categoryKey]), shared with the Routines tab, and how to fold one. */
     folded: Set<String> = emptySet(),
     onFold: ((String, Boolean) -> Unit)? = null,
+    /** The row above the list (Taken | Tijd | Routines), part of the area a planned routine is dropped back on. */
+    header: @Composable () -> Unit = {},
 ) {
     val coords = remember { arrayOfNulls<LayoutCoordinates>(1) }
     DisposableEffect(drag) {
@@ -221,7 +224,7 @@ fun RoutinePlanList(
     // The Routines filter and grouping apply here too, as Taken's do to the tasks beside the calendar.
     val active = Routines.filter(routines, filter).filter { !it.paused }
     // Niet ingepland: only the routines not planned yet in their current period (Wim, 2026-12-14). The
-    // buttons are on the Routines tab only, as Taken's (Wim, 2026-12-14); the choice applies here too.
+    // buttons are in the Routines filter, as Taken's (Wim, 2026-12-14); the choice applies here too.
     val sections = remember(active, logs, byCategory, now, weekStart, unplanned, order) {
         val shown = if (unplanned) active.filter { !Routines.plannedNow(it, logs, now, weekStart) } else active
         Routines.planSections(shown, logs, byCategory, now, weekStart, order)
@@ -241,6 +244,8 @@ fun RoutinePlanList(
         modifier.onGloballyPositioned { coords[0] = it }
             .then(if (dropping) Modifier.dashedBorder(MaterialTheme.colorScheme.outline, 12.dp) else Modifier),
     ) {
+        Column(Modifier.fillMaxSize()) {
+        header()
         when {
             active.isNotEmpty() -> LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(vertical = 4.dp)) {
                 if (sections.isEmpty()) {
@@ -295,6 +300,7 @@ fun RoutinePlanList(
                     }
                 }
             }
+        }
         }
     }
 }
