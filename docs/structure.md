@@ -69,7 +69,7 @@ planner/
 │       ├── platform/                 The only place the UI touches the system: electron.js (window.plannerAPI),
 │       │                             web.js (redirect sign-in, localStorage), storage.js
 │       ├── store/useStore.js         All state and actions (Zustand): load, plan, save, undo, timers, sync
-│       ├── components/               Places (the navigation rail or bottom bar, Vandaag, Te plannen, Overzicht and its full pages, the project page, the Windows mini Vandaag), Calendar, Tasks, Time (with Lopende timers, Recent, the Windows mini timer), Panels (event, slot, task, time, "+", Tonen, Zoeken, stop, Settings), Settings, BlockMenu (a calendar block's right-click menu), FormParts (an item form's cards, status button, read-only field), DateChips (deadline and planning labels), ui (SidePanel: the one panel shell), Onboarding, ui
+│       ├── components/               Calendar, Tasks, Time (with Lopende timers, Recent, the Windows mini timer), Panels (event, slot, task, time, "+", Tonen, Zoeken, stop, Settings), Settings, BlockMenu (a calendar block's right-click menu), FormParts (an item form's cards, status button, read-only field), DateChips (deadline and planning labels), ui (SidePanel: the one panel shell), Onboarding, ui
 │       ├── lib/                      Plain modules, each with a *.test.js where it has logic
 │       │   ├── google.js, notion.js, clickup.js   The Calendar, Notion and ClickUp clients (through the platform's request door)
 │       │   ├── gtasks.js             Google Tasks client and task mapping (with the Google sign-in)
@@ -89,11 +89,8 @@ planner/
 │       │   ├── timerPush.js          Tells the phones about timer actions (POST /push/timer)
 │       │   ├── notify.js             Which reminders to show when
 │       │   ├── statusEvents.js       Out of office, focus time, working location: where Google takes them, their fields
-│       │   ├── commands.js           Search, keyboard shortcuts (the ? list per place), undo
-│       │   ├── placeLinks.js         The three places and their pages: links into the app (place:, overview:, project:, day:, old tab names), keys 1/2/3, "+" per place, Te plannen folded or not
-│       │   ├── placeViews.js         What each place shows: Vandaag (today), Te plannen (toPlan), Overzicht (overview), a project page's tabs (projectPage); Android: PlaceViews.kt, the same test cases
-│       │   ├── startView.js          Where Planner opens and comes back to after 10 minutes away (the start place, today)
-│       │   ├── newKinds.js           What "+" offers (Afspraak, Taak, Routine, Timer), timer now or for a chosen range, where a task can go
+│       │   ├── commands.js           Search, keyboard shortcuts, undo
+│       │   ├── newKinds.js           What "+" offers (Afspraak, Tijdslot, Taak, Timer), timer now or for a chosen range, where a task can go
 │       │   ├── calendarImport.js     Calendar files (.ics) and links (Google Calendar, Outlook, webcal) opened, dropped or pasted
 │       │   ├── recurring.js          "This event / this and following / all" edits; the new series of a split (its COUNT or UNTIL)
 │       │   ├── layers.js             The open layers (panels, pop-ups, menus): Escape closes the top one only
@@ -102,7 +99,7 @@ planner/
 │       │   ├── uiHelpers.js          Interface rules without a window: keyboard clicks, arrow keys, Tab inside a modal layer
 │       │   ├── guests.js             Guest chips, suggestions and the attendees written to Google
 │       │   ├── calendars.js          Calendars of others: grouping, busy-only events; a calendar's Google account, moving or copying an event between calendars
-│       │   ├── onboarding.js         First-run steps (Google, Agenda's, Koppelingen, first project, Startscherm)
+│       │   ├── onboarding.js         First-run steps
 │       │   ├── loadedSpan.js         The weeks kept loaded; the load guard (an older load never overwrites newer state)
 │       │   ├── webSession.js         The website's sign-ins and request door (same path check as apiRequest.cjs)
 │       │   ├── timeoutFetch.js       The 30 second limit on every request of the website
@@ -146,15 +143,13 @@ planner/
             │   ├── data/
             │   │   ├── api/          GoogleCalendarClient, GoogleTasksClient, GoogleScope, NotionClient, ClickUpClient, SyncClient, PushClient, Http (retries)
             │   │   ├── auth/         Accounts and Auth: PKCE sign-in through the server, token renewal
-            │   │   ├── model/        Plain logic: PlaceViews (what Vandaag, Te plannen, Overzicht and a project page show; as placeViews.js), Navigation (the places, links into the app, "+" per place), Settings, DisplayFormat, Slots, Membership, EventKinds (what an event is), Planning, PlanForm (the task's Wanneer card), TimeTracking, NewKinds, RemoteTimer, Reminders, Recurrence, Guests, Agenda, LoadedSpan (weeks kept loaded), WatchData (what the watch shows), TaskProps, TaskCompletion (ticking a task off), SyncMerge, Outbox (offline writes), EventCopy (an event copied to a calendar of another Google account), CalendarImport (.ics files and calendar links)
+            │   │   ├── model/        Plain logic: Settings, DisplayFormat, Slots, Membership, Planning, PlanForm (the task's Wanneer card), TimeTracking, NewKinds, RemoteTimer, Reminders, Recurrence, Guests, Agenda, LoadedSpan (weeks kept loaded), WatchData (what the watch shows), TaskProps, TaskCompletion (ticking a task off), SyncMerge, Outbox (offline writes), EventCopy (an event copied to a calendar of another Google account), CalendarImport (.ics files and calendar links)
             │   │   └── repo/         PlannerRepository, DocSyncer (synced documents), PushRegistrar (push token), AndroidStores (DataStore, tokens, offline copy, outbox file), Notices
-            │   ├── health/           Health Connect: reading (HealthConnect), ticking routines off (HealthSync), its privacy link
             │   ├── notify/           Notifications, Alarms, Background (reschedule, timer notification), Receivers (reminder, Stop, boot, refresh job), TimerPushService (timer pushes)
             │   ├── widget/           Widgets.kt: the eight Glance widgets and their receivers
             │   ├── watch/            WatchSync (snapshot to the watch), WatchListener and WatchActions (the watch's taps)
             │   ├── ui/
-            │   │   ├── places/       The three places (Vandaag, Plannen with Te plannen, Overzicht and its pages, the project page)
-│   │   ├── calendar/     TimeGrid (day, 3 days, week; sideways swipe, marking a range), MonthView, MiniMonth, ScheduleView, DayDots, TimeMark
+            │   │   ├── calendar/     TimeGrid (day, 3 days, week; sideways swipe, marking a range), MonthView, MiniMonth, ScheduleView, DayDots, TimeMark
             │   │   ├── tasks/        TasksPanel (the Tasks sheet or pane), PanelFilterSheet (Taken's and Tijd's own filter)
             │   │   ├── dialogs/      EventDialog, TaskDialog (with its Wanneer card), TimeDialogs (time entry; the new timer, timer-for-a-time, stop and new task sheets), AsSlotSheet (an event into a time slot, from the block menu), ImportSheet (several events of a calendar file)
             │   │   ├── settings/     SettingsScreen (the list of pages and the pages), SettingsOverview, ThemePreview, ProjectEditor, ColorPicker

@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { asDates, fromGoogle, toGoogleRaw } from './google.js';
 import { isWholeDays } from './dates.js';
+import { eventCopyBody } from './calendars.js';
 
 // Times in the computer's zone, so midnight is midnight wherever the test runs.
 const at = (y, m, d, h = 0, min = 0) => new Date(y, m - 1, d, h, min);
@@ -36,6 +37,7 @@ test('Google keeps its times: what Planner writes for it stays timed', () => {
   assert.equal(asDates(ev, true), false);
   assert.ok(toGoogleRaw(ev).start.dateTime);
   assert.equal(toGoogleRaw(ev).start.date, undefined);
+  assert.ok(eventCopyBody(ev).start.dateTime);
   // The answer to an offline change reads back the same.
   assert.deepEqual(fromGoogle(toGoogleRaw(ev), 'cal'), ev);
   // A real all-day event and a timed one switched to all-day are written as dates.

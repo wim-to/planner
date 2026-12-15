@@ -45,14 +45,6 @@ object WidgetData {
     /** Logged time on a day, as minutes from midnight, for the strip beside the Dag timeline. */
     data class Worked(val projectId: String, val from: Int, val to: Int, val running: Boolean)
 
-    /**
-     * From this width (dp) Agenda en taken puts the agenda and the due tasks side by side, each
-     * column scrolling on its own (Wim, 2026-12-14); narrower, one list with the tasks under the days.
-     */
-    const val SIDE_BY_SIDE_MIN_WIDTH_DP = 260
-
-    fun sideBySide(widthDp: Float): Boolean = widthDp >= SIDE_BY_SIDE_MIN_WIDTH_DP
-
     /** The shortest a block is drawn (minutes), so a short meeting or a task without an end stays readable. */
     const val MIN_BLOCK_MINUTES = 20
 
@@ -137,24 +129,6 @@ object WidgetData {
             .map { (p, w) -> p to w.sumOf { (it.to - it.from).toLong() } }
             .filter { it.second > 0 }
             .sortedByDescending { it.second }
-
-    /**
-     * This week's goals together, for the Tijd widget: the minutes tracked so far by the projects
-     * with a weekly goal and the minutes of those goals ([WeekGoal]). Null without a goal, and
-     * while the loaded stretch ([loadedFrom] up to [loadedTo]) does not hold the week so far:
-     * never a number that is too low. [hidden]: the projects this widget leaves out; their goals
-     * don't count either.
-     */
-    fun weekGoal(settings: PlannerSettings, entries: List<TimeEntry>, today: LocalDate, now: Long, zone: ZoneId, loadedFrom: Long, loadedTo: Long, hidden: Set<String> = emptySet()): Pair<Long, Long>? {
-        val first = Dates.weekStartOf(today, settings.weekStart)
-        val from = Dates.startOfDay(first, zone)
-        val to = Dates.startOfDay(first.plusDays(7), zone)
-        if (loadedTo <= loadedFrom || loadedFrom > from || loadedTo < now) return null
-        val minutes = TimePeriods.columns(entries, settings.projects, emptySet(), from, to, now).columns.mapNotNull { c -> c.project?.let { it.id to c.minutes } }.toMap()
-        val rows = WeekGoal.week(settings, minutes, emptyList(), TimePeriod(TimePeriod.Kind.WEEK), from, to, now, loadedFrom, loadedTo).rows.filterKeys { it !in hidden }.values
-        if (rows.isEmpty()) return null
-        return rows.sumOf { it.tracked } to rows.sumOf { it.goal }
-    }
 
     /** The days of the week [today] is in, from [weekStart] (1 = Monday … 7 = Sunday). */
     fun week(today: LocalDate, weekStart: Int): List<LocalDate> {

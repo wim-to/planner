@@ -6,16 +6,12 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const src = readFileSync(new URL("Tasks.jsx", import.meta.url), "utf8");
-// The period and scope fields every tab's filter shares (Wim, 2026-12-14) live in TabTop.jsx.
-const top = readFileSync(new URL("TabTop.jsx", import.meta.url), "utf8");
 
-/** The source of the top-level function `name` in Tasks.jsx or TabTop.jsx, up to the next top-level declaration. */
+/** The source of the top-level function `name` in Tasks.jsx, up to the next top-level declaration. */
 function body(name) {
-    const re = new RegExp(`^(export )?function ${name}\\(`, "m");
-    const file = re.test(src) ? src : top;
-    const start = file.search(re);
-    assert.ok(start >= 0, `${name} not found in Tasks.jsx or TabTop.jsx`);
-    const rest = file.slice(start + 1);
+    const start = src.search(new RegExp(`^(export )?function ${name}\\(`, "m"));
+    assert.ok(start >= 0, `${name} not found in Tasks.jsx`);
+    const rest = src.slice(start + 1);
     const next = rest.search(/^(export )?(function|const|let) /m);
     return next < 0 ? rest : rest.slice(0, next);
 }
@@ -23,8 +19,8 @@ function body(name) {
 const FILTERS = [
     "FilterPanel",
     "TabFilterPanel",
-    "ScopeField",
-    "PeriodField",
+    "TaskScope",
+    "PeriodFilter",
     "DateFilter",
     "FacetFilters",
 ];

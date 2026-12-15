@@ -1,5 +1,5 @@
 // The menu of a block in the calendar: right-click, the keyboard's menu key or Shift+F10. It only
-// holds actions found nowhere else (copy an event as a block, split or fit a block); opening,
+// holds actions found nowhere else (make a time slot of an event, split or fit a slot); opening,
 // deleting and the timer stay in the side panel.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';

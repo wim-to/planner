@@ -38,7 +38,6 @@
     <string name="pick_duration">Duration</string>
     <string name="pick_calendar">Calendar</string>
     <string name="pick_project">Project</string>
-    <string name="pick_no_project">No project</string>
     <string name="pick_no_date">No date</string>
     <string name="create">Create</string>
     <string name="done_event_created">Event created</string>
@@ -56,11 +55,10 @@
     <string name="complication_day_and_date">Day and date</string>
     <string name="complication_day_and_month">Day and month</string>
     <string name="complication_time_and_date">Time and date</string>
-    <string name="tile_tasks">To do today</string>
+    <string name="tile_tasks">Due today</string>
     <string name="channel_timer">Timer</string>
     <string name="channel_events">Events</string>
     <string name="channel_tasks">Tasks</string>
-    <string name="channel_routines">Routines</string>
     <string name="channel_timer_alert">Long-running timer</string>
     <string name="notifications_off">Notifications are off</string>
     <string name="group_late">Overdue</string>
@@ -77,19 +75,24 @@
     <string name="now">Now</string>
     <string name="time_now">now</string>
     <string name="hour_short">h</string>
+    <string name="next">Next</string>
     <string name="video_call">Video call</string>
-    <string name="slot_tasks">Tasks in this block</string>
+    <string name="slot_tasks">Tasks in this slot</string>
     <string name="meeting_tasks">Tasks for this event</string>
     <string name="field_deadline">Deadline</string>
     <string name="task_planned">Planned</string>
     <string name="field_status">Status</string>
     <string name="no_title">(no title)</string>
-    <string name="kind_block">Block</string>
+    <string name="kind_slot">Time slot</string>
     <string name="field_calendar">Calendar</string>
     <string name="invitation">Invitation</string>
     <string name="availability_free">Free</string>
     <string name="field_description">Description</string>
     <string name="guests">Guests</string>
+    <plurals name="tasks_today">
+        <item quantity="one">%d task today</item>
+        <item quantity="other">%d tasks today</item>
+    </plurals>
     <plurals name="tasks_count">
         <item quantity="one">%d task</item>
         <item quantity="other">%d tasks</item>
@@ -99,25 +102,4 @@
     <string name="kind_location">Working location</string>
     <!-- An appointment's place, tapped on its screen. -->
     <string name="open_maps">Open in Google Maps</string>
-    <!-- The watch's own Filter: which calendars and projects it shows. -->
-    <string name="filter">Filter</string>
-    <string name="filter_calendars">Calendars</string>
-    <string name="filter_projects">Projects</string>
-    <string name="filter_count">%1$d of %2$d shown</string>
-    <string name="routines_none_today">Nothing to do today.</string>
-    <string name="done_routine">Done</string>
-    <string name="plus_one" translatable="false">+1</string>
-    <!-- The three pages (redesign step 5): Vandaag, Agenda, Overzicht. -->
-    <string name="overview">Overview</string>
-    <string name="all_tasks">All tasks</string>
-    <string name="today_later">Later today</string>
-    <string name="today_todo">Still to do</string>
-    <string name="today_next">Up next</string>
-    <string name="routines_done">Routines done: %1$d of %2$d</string>
-    <string name="goal_of">%1$s of %2$s</string>
-    <string name="tile_now_next">Now and next</string>
-    <plurals name="todo_today">
-        <item quantity="one">%d to do today</item>
-        <item quantity="other">%d to do today</item>
-    </plurals>
 </resources>

@@ -32,6 +32,7 @@ class SettingsAndMergeTest {
         assertEquals(8, s.hoursFrom)
         assertEquals("3day", s.view)
         assertEquals(false, s.cal["other"]!!.on)
+        assertEquals("slots", s.legacySlotCal)
         val p = s.projects.single()
         // A project from before the choice per project keeps its slots in the one calendar of then.
         assertEquals("slots", p.slotCal)
@@ -40,10 +41,6 @@ class SettingsAndMergeTest {
         assertEquals("t1", (p.sources[1] as ClickUpSource).team)
         assertEquals(10, p.time!!.roundingMinutes)
         assertNull(p.time.opdracht)
-        // The one calendar of then is folded into the projects and no longer written at the top.
-        val out = SettingsCodec.encode(s)
-        assertNull(out["slotCal"])
-        assertEquals("slots", (out["projects"] as kotlinx.serialization.json.JsonArray).let { (it[0] as kotlinx.serialization.json.JsonObject)["slotCal"].toString().trim('"') })
     }
 
     @Test
@@ -186,8 +183,6 @@ class SettingsAndMergeTest {
         assertEquals("24h", d.timeFormat)
         assertEquals(true, d.showNotionLink)
         assertEquals(true, d.showArchiveAction)
-        // Overzicht bovenaan is gone: an older document's key is taken out when written.
-        assertEquals(null, SettingsCodec.encode(SettingsCodec.decode(json("""{"showStats":false}""")))["showStats"])
         val s = SettingsCodec.decode(json("""{"dateFormat":"YYYY-MM-DD","timeFormat":"12h","showNotionLink":false,"showArchiveAction":false}"""))
         assertEquals("YYYY-MM-DD", s.dateFormat)
         assertEquals("12h", s.timeFormat)
@@ -201,15 +196,6 @@ class SettingsAndMergeTest {
         assertEquals(JsonPrimitive("12h"), out["timeFormat"])
         assertEquals(JsonPrimitive(false), out["showNotionLink"])
         assertEquals(JsonPrimitive(false), out["showArchiveAction"])
-    }
-
-    @Test
-    fun `the start screen is Vandaag unless Plannen is chosen`() {
-        assertEquals("today", SettingsCodec.decode(json("""{}""")).home)
-        assertEquals("plan", SettingsCodec.decode(json("""{"home":"plan"}""")).home)
-        assertEquals("today", SettingsCodec.decode(json("""{"home":"tasks"}""")).home)
-        assertEquals(JsonPrimitive("plan"), SettingsCodec.encode(SettingsCodec.decode(json("""{}""")).copy(home = "plan"))["home"])
-        assertEquals(JsonPrimitive("today"), SettingsCodec.encode(SettingsCodec.decode(json("""{}""")))["home"])
     }
 
     @Test
@@ -347,10 +333,38 @@ class SettingsAndMergeTest {
         assertEquals(listOf("werk" to true, null to false, "old" to false), s.projects.map { it.slotCal to it.slotFree })
         assertEquals(setOf("werk", "old"), s.slotCalendars)
         val out = SettingsCodec.encode(s)
-        // Written per project; the top-level value of before is folded in and no longer written (2026-12-15).
-        assertNull(out["slotCal"])
+        // Written per project; the top-level value stays for older apps.
+        assertEquals("old", out.s("slotCal"))
         assertEquals(listOf("werk", null, "old"), out.a("projects").map { (it as JsonObject).s("slotCal") })
         assertEquals(true, (out.a("projects")[0] as JsonObject).b("slotFree"))
         assertNull(SettingsCodec.decode(json("""{"projects":[{"id":"a","name":"A","color":"#000000"}]}""")).projects.single().slotCal)
+    }
+
+    // Planner 3.1.0 is 1.53.3 again (Wim, 2026-12-15). It must read a document that 3.0.0 wrote:
+    // version 2, routines, a start place, weekly goals and projects made from routine categories,
+    // and keep what it doesn't know so nothing is lost.
+    @Test
+    fun `a settings document from 3_0_0 is read and its newer keys stay`() {
+        val newer = json(
+            """
+            {"v":2,"theme":"dark","view":"week","home":"today",
+             "cal":{"me":{"on":true,"color":"#039BE5","icon":"pill"}},
+             "routines":{"notion":{"routines":"r1","log":"l1"}},"routineOrder":["x"],
+             "projects":[{"id":"p1","name":"Werk","color":"#039BE5","slotCal":"slots","weekGoal":"10h","routineMinutes":15,
+                          "sources":[{"type":"notion","db":"d1"}]},
+                         {"id":"r-medicatie","name":"Medicatie","color":"#0B8043","routineMinutes":5}]}
+            """,
+        )
+        val s = SettingsCodec.decode(newer)
+        assertEquals("week", s.view)
+        assertEquals(listOf("p1", "r-medicatie"), s.projects.map { it.id })
+        assertEquals("slots", s.projects[0].slotCal)
+        val back = SettingsCodec.encode(s)
+        assertEquals(newer["home"], back["home"])
+        assertEquals(newer["routines"], back["routines"])
+        assertEquals(newer["routineOrder"], back["routineOrder"])
+        val p1 = back["projects"].toString()
+        org.junit.Assert.assertTrue("\"weekGoal\":\"10h\"" in p1)
+        org.junit.Assert.assertTrue("\"routineMinutes\":15" in p1)
     }
 }

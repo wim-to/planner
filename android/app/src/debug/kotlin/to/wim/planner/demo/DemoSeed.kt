@@ -20,14 +20,7 @@ import to.wim.planner.data.model.SourceKind
 import to.wim.planner.data.model.Task
 import to.wim.planner.data.model.TimeConfig
 import to.wim.planner.data.model.TimeEntry
-import to.wim.planner.data.repo.MemoryRoutines
 import to.wim.planner.data.repo.PlannerData
-import to.wim.planner.data.model.Routine
-import to.wim.planner.data.model.RoutineLog
-import to.wim.planner.data.model.RoutineMove
-import to.wim.planner.data.model.Routines
-import to.wim.planner.data.model.RoutinesConf
-import to.wim.planner.data.model.s
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.ZoneId
@@ -55,13 +48,10 @@ class DemoSeed(
     val from: LocalDate get() = minOf(today.minusDays(60), yearEnd.minusDays(40))
     val to: LocalDate get() = maxOf(today.plusDays(120), yearEnd.plusDays(40))
 
-    fun settings(theme: String = "system", lang: String = "nl", view: String = "week", home: String = "today") = PlannerSettings(
-        // The routines follow projects already (redesign step 3), so the one-time move never asks (as testers/desktop/demo-api.js).
-        v = RoutineMove.VERSION,
+    fun settings(theme: String = "system", lang: String = "nl", view: String = "week") = PlannerSettings(
         theme = theme,
         lang = lang,
         view = view,
-        home = home,
         cal = mapOf(ME to CalendarPref(true, "#2D7FF9"), TEAM to CalendarPref(true, "#00796B"), HOLIDAYS to CalendarPref(true, "#C2185B")),
         projects = listOf(
             Project(
@@ -72,61 +62,11 @@ class DemoSeed(
                     "tdb", "Omschrijving", "Datum", "Status", "Loopt", "Klaar", dbTitle = "Tijd Delta",
                     extraProps = listOf(ExtraProp("Fase", "select", true), ExtraProp("Factureerbaar", "checkbox"), ExtraProp("Notitie", "rich_text")),
                 ),
-                // A weekly goal, so Tijd shows what is left to do and to plan.
-                weekGoal = 20.0,
             ),
             Project("p2", "Website herwerken", "#B5531C", slotCal = SLOTS, sources = listOf(ClickUpSource("list", "l1", "Sprint", team = "t1"))),
             Project("p3", "Administratie met een heel lange projectnaam", "#7B1FA2", sources = listOf(NotionSource("db3", "Admin", "Planning", "Deadline"))),
-            // The routines' projects, as the PC demo's.
-            Project(RoutineMove.projectId(HEALTH), HEALTH, "#33B679", routineMinutes = 15),
-            Project(RoutineMove.projectId(HOME), HOME, "#F6BF26"),
         ),
-        routines = RoutinesConf("0", ROUTINES_DB, ROUTINES_LOG, "Routines", "Routines log"),
     )
-
-    /**
-     * The demo's routines (Settings › Routines points at their two databases): medication twice a
-     * day, vitamin D, plants on Wednesday and Saturday, water 8 times a day, sport 3 times a week and
-     * a paused one, with three weeks of log (a missed evening and a skipped day among them).
-     */
-    fun routines(): MemoryRoutines {
-        val m = MemoryRoutines()
-        m.databases[ROUTINES_DB] = "Routines" to Routines.routinesDbProps()
-        m.databases[ROUTINES_LOG] = "Routines log" to Routines.logDbProps(ROUTINES_DB)
-        if (empty) return m
-        val list = listOf(
-            // Every routine has a project (the Notion column "Project"), as the PC demo's.
-            Routine(name = "Medicatie", icon = "pill", times = listOf("08:00", "20:00"), keep = true, project = HEALTH),
-            Routine(name = "Vitamine D", icon = "health", times = listOf("08:00"), project = HEALTH),
-            Routine(name = "Planten water geven", icon = "plant", times = listOf("18:00"), repeat = "days", days = listOf(3, 6), always = true, project = HOME),
-            Routine(name = "Glas water", icon = "drop", repeat = "count", count = 8, period = "day", project = HEALTH),
-            Routine(name = "Sporten", icon = "fitness", repeat = "count", count = 3, period = "week", project = HEALTH),
-            Routine(name = "Back-up controleren", icon = "save", times = listOf("09:00"), repeat = "every", every = 7, from = today.toString(), paused = true, project = HOME),
-        ).map { r -> Routines.normalize(r).let { it.copy(id = m.add(ROUTINES_DB, Routines.props(it, projectColumn = true)).s("id")) } }
-        val (meds, vitD, plants, water, sport) = list
-        fun log(r: Routine, d: LocalDate, time: String?, state: String = "done", count: Int = 1) {
-            m.add(ROUTINES_LOG, Routines.logProps(r, RoutineLog("", r.key, d.toString(), time, state, count), Routines.zoneOffset(d, zone)))
-        }
-        for (i in 1..20L) {
-            val d = today.minusDays(i)
-            when (i) {
-                9L -> { log(meds, d, "08:00", "skipped"); log(meds, d, "20:00", "skipped") }
-                5L -> log(meds, d, "08:00")
-                else -> { log(meds, d, "08:00"); log(meds, d, "20:00") }
-            }
-            if (i != 3L && i != 11L) log(vitD, d, "08:00")
-            if (Routines.isDue(plants, d) && i != 4L) log(plants, d, "18:00")
-            log(water, d, null, count = 5 + (i % 4).toInt())
-            if (d.dayOfWeek.value in setOf(1, 3, 5)) log(sport, d, null)
-        }
-        log(meds, today, "08:00")
-        log(water, today, null, count = 3)
-        // Planned in the calendar (as testers/desktop/demo-api.js): sport tonight and tomorrow morning, plants without a time.
-        log(sport, today, "18:30", "planned")
-        log(sport, today.plusDays(1), "07:00", "planned")
-        log(plants, today.plusDays(2), null, "planned")
-        return m
-    }
 
     fun data(): PlannerData {
         val calendars = listOf(
@@ -301,11 +241,6 @@ class DemoSeed(
         const val TEAM = "team"
         const val HOLIDAYS = "feestdagen"
         const val SLOTS = "slots"
-        const val ROUTINES_DB = "r0000000000000000000000000000001"
-        const val ROUTINES_LOG = "r0000000000000000000000000000002"
-        /** The routines' projects (ids r-gezondheid and r-huis, as the one-time move names them). */
-        const val HEALTH = "Gezondheid"
-        const val HOME = "Huis"
         private const val TIME_URL = "https://www.notion.so/tijd"
 
         /** A Notion page id as Planner keeps it: 32 lowercase hex characters. */

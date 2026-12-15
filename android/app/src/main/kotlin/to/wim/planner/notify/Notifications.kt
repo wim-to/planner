@@ -15,15 +15,12 @@ import to.wim.planner.data.model.Reminder
 import to.wim.planner.data.model.ReminderKind
 import to.wim.planner.data.model.TimeEntry
 import to.wim.planner.ui.Format
-import to.wim.planner.watch.ReminderRules
 import to.wim.planner.watch.WatchCodec
 
 /** Channels and the notifications Planner shows (spec section 6, "Meldingen"). */
 object Notifications {
     const val CH_EVENTS = "events"
     const val CH_TASKS = "tasks"
-    /** Routines' own channel and icon (Wim, 2026-12-14); they stay in the tasks bundle ([NotifyGroups]). */
-    const val CH_ROUTINES = "routines"
     const val CH_TIMER = "timer"
     const val CH_TIMER_ALERT = "timer_alert"
     const val TIMER_ID = 1
@@ -35,7 +32,6 @@ object Notifications {
             listOf(
                 NotificationChannel(CH_EVENTS, ctx.getString(R.string.channel_events), NotificationManager.IMPORTANCE_HIGH),
                 NotificationChannel(CH_TASKS, ctx.getString(R.string.channel_tasks), NotificationManager.IMPORTANCE_HIGH),
-                NotificationChannel(CH_ROUTINES, ctx.getString(R.string.channel_routines), NotificationManager.IMPORTANCE_HIGH),
                 NotificationChannel(CH_TIMER, ctx.getString(R.string.channel_timer), NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) },
                 NotificationChannel(CH_TIMER_ALERT, ctx.getString(R.string.channel_timer_alert), NotificationManager.IMPORTANCE_DEFAULT),
             ),
@@ -44,9 +40,6 @@ object Notifications {
 
     /** The notification to take away when the app opens (a quick action that opens the app). */
     const val EXTRA_CANCEL = "cancel"
-
-    /** A reminder notification's extra: the reminder ids it is about ([to.wim.planner.data.model.Reminders.partIds]). */
-    const val EXTRA_PARTS = "to.wim.planner.parts"
 
     /** Opens the app at [target] ("event:<key>", "task:<id>", "time:<id>", "new:…"); [cancel]: a notification it clears. */
     fun openIntent(ctx: Context, target: String?, request: Int, cancel: Int? = null): PendingIntent {
@@ -67,33 +60,11 @@ object Notifications {
         return reminderTextIn(ctx, r, now)
     }
 
-    /**
-     * The title of [r]'s notification: its own, or for reminders of the same moment combined
-     * ([to.wim.planner.data.model.Reminders.combine]) how many with the project: "3 taken · Werk".
-     */
-    fun reminderTitle(context: Context, r: Reminder): String {
-        if (!r.combined) return r.title
-        val res = context.inAppLanguage().resources
-        val n = r.parts.size
-        return when {
-            !r.routinesGroup -> res.getQuantityString(R.plurals.notify_group_tasks, n, n, r.title)
-            r.title.isBlank() -> res.getQuantityString(R.plurals.notify_group_routines_plain, n, n)
-            else -> res.getQuantityString(R.plurals.notify_group_routines, n, n, r.title)
-        }
-    }
-
-    /** A combined reminder's lines: each part's title with what its own notification says. */
-    private fun lines(ctx: Context, r: Reminder, now: Long): List<String> =
-        r.parts.map { p -> "${p.title.ifBlank { ctx.getString(R.string.no_title) }} · ${reminderTextIn(ctx, p, now)}" }
-
-    private fun reminderTextIn(ctx: Context, r: Reminder, now: Long = System.currentTimeMillis()): String = if (r.combined) {
-        r.parts.joinToString(", ") { it.title.ifBlank { ctx.getString(R.string.no_title) } }
-    } else when (r.kind) {
+    private fun reminderTextIn(ctx: Context, r: Reminder, now: Long = System.currentTimeMillis()): String = when (r.kind) {
         ReminderKind.EVENT, ReminderKind.PLANNING -> if (r.allDay) ctx.getString(R.string.all_day) else Format.time(r.whenMs)
         ReminderKind.OVERDUE -> ctx.getString(R.string.notify_overdue_text, Format.dayMedium(Dates.dayOf(r.whenMs, java.time.ZoneId.systemDefault())))
         ReminderKind.DEADLINE -> ctx.getString(R.string.notify_deadline_text, if (r.allDay) Format.dayMedium(java.time.Instant.ofEpochMilli(r.whenMs).atZone(java.time.ZoneId.systemDefault()).toLocalDate()) else Format.time(r.whenMs))
         ReminderKind.LONG_RUNNING -> ctx.resources.getQuantityString(R.plurals.notify_long_running_text, r.hours, r.hours)
-        ReminderKind.ROUTINE -> if (to.wim.planner.data.model.Reminders.isSupply(r)) ctx.getString(R.string.notify_routine_supply, r.detail) else if (to.wim.planner.data.model.Reminders.isCount(r)) ctx.getString(R.string.notify_routine_count, r.hours) else ctx.getString(R.string.notify_routine_text, Format.time(r.whenMs))
         ReminderKind.BIRTHDAY -> {
             val zone = java.time.ZoneId.systemDefault()
             val days = java.time.temporal.ChronoUnit.DAYS.between(Dates.dayOf(now, zone), Dates.dayOf(r.whenMs, zone)).toInt()
@@ -124,30 +95,21 @@ object Notifications {
         val channel = when (r.kind) {
             ReminderKind.EVENT, ReminderKind.BIRTHDAY -> CH_EVENTS
             ReminderKind.LONG_RUNNING -> CH_TIMER_ALERT
-            ReminderKind.ROUTINE -> CH_ROUTINES
             else -> CH_TASKS
         }
-        // The status bar shows what it is about with the tab's icon: Kalender, Taken, Routines or Tijd.
+        // The status bar shows what it is about with the tab's icon: Kalender, Taken or Tijd.
         val icon = when (r.kind) {
             ReminderKind.EVENT, ReminderKind.BIRTHDAY -> R.drawable.ic_notify_event
             ReminderKind.LONG_RUNNING -> R.drawable.ic_notify_timer
-            ReminderKind.ROUTINE -> R.drawable.ic_notify_routine
             else -> R.drawable.ic_notify_task
         }
-        val bundle = bundleKey(ctx, r.kind)
+        val group = NotifyGroups.of(r.kind)
         val n = NotificationCompat.Builder(ctx, channel)
             .setSmallIcon(icon)
             .ownIcon()
-            .setGroup(bundle)
-            .setContentTitle(reminderTitle(ctx, r).ifBlank { ctx.getString(R.string.no_title) })
+            .setGroup(group.key)
+            .setContentTitle(r.title.ifBlank { ctx.getString(R.string.no_title) })
             .setContentText(text)
-            .apply {
-                // Combined: one line per task or routine when expanded.
-                if (r.combined && problem == null) {
-                    setStyle(NotificationCompat.InboxStyle().also { s -> lines(ctx, r, System.currentTimeMillis()).forEach { s.addLine(it) } })
-                    setNumber(r.parts.size)
-                }
-            }
             .setWhen(r.whenMs)
             .setShowWhen(r.kind != ReminderKind.LONG_RUNNING && r.kind != ReminderKind.BIRTHDAY)
             .setCategory(if (r.kind == ReminderKind.EVENT) NotificationCompat.CATEGORY_EVENT else NotificationCompat.CATEGORY_REMINDER)
@@ -157,109 +119,38 @@ object Notifications {
             .setLocalOnly(onWatch)
             // With it, swiping one away clears both.
             .extend(NotificationCompat.WearableExtender().setDismissalId(WatchCodec.dismissalId(r.id)))
-            // What it reminds of, so a later "Blijven herinneren" reminder can take its place.
-            .addExtras(android.os.Bundle().apply { putStringArray(EXTRA_PARTS, to.wim.planner.data.model.Reminders.partIds(r).toTypedArray()) })
             .setSilent(quiet)
             .apply {
                 for (a in actions.actions) {
                     val pi = QuickActionReceiver.intentFor(ctx, a, r, actions.location, actions.joinUrl) ?: continue
-                    addAction(0, ctx.getString(label(a, r.combined)), pi)
+                    addAction(0, ctx.getString(label(a)), pi)
                 }
             }
             .build()
-        return NotifyGroups.post({ postSummary(ctx, r.kind, bundle, onWatch) }) { post(ctx, r.id.hashCode(), n) }
-            .also { if (it) clearReplaced(ctx, r.id.hashCode(), to.wim.planner.data.model.Reminders.partIds(r)) }
-    }
-
-    /**
-     * "Blijven herinneren" reminds of a routine again every 30 minutes: the notification of an earlier
-     * reminder of the same moment goes once the new one shows ([ReminderRules.replaces], Wim,
-     * 2026-12-14), so they don't pile up. Cleared after the new one is posted, so its bundle is
-     * never left without a notification (Android would then take its summary away).
-     */
-    private fun clearReplaced(ctx: Context, id: Int, parts: List<String>) {
-        if (parts.none { ReminderRules.routineMoment(it) != null }) return
-        val nm = ctx.getSystemService(android.app.NotificationManager::class.java) ?: return
-        runCatching {
-            nm.activeNotifications
-                .filter { it.id != id && it.tag == null }
-                .filter { ReminderRules.replaces(parts, it.notification.extras.getStringArray(EXTRA_PARTS)?.toList().orEmpty()) }
-                .forEach { NotificationManagerCompat.from(ctx).cancel(it.id) }
-        }
-    }
-
-    /** The group key for a new notification of [kind] ([NotifyGroups.keyFor]). */
-    fun bundleKey(ctx: Context, kind: ReminderKind): String {
-        val group = NotifyGroups.of(kind)
-        val nm = ctx.getSystemService(android.app.NotificationManager::class.java)
-        val showing = runCatching { nm?.activeNotifications.orEmpty().filter { it.id == group.summaryId }.map { it.notification.group } }
-            .getOrDefault(emptyList())
-        return NotifyGroups.keyFor(group, showing, System.currentTimeMillis())
-    }
-
-    /**
-     * The summary of [kind]'s own bundle [bundle] (#175): without one Android stacks every kind
-     * together under the app icon. Posted before each notification of the bundle
-     * ([NotifyGroups.post]), with the bundle as its tag ([NotifyGroups.keyFor]). [onlyIfMissing]:
-     * leaves a summary that is showing as it is (a quick action's answer, which stays on the phone).
-     */
-    fun postSummary(context: Context, kind: ReminderKind, bundle: String, onWatch: Boolean = false, onlyIfMissing: Boolean = false) {
-        val group = NotifyGroups.of(kind)
-        if (onlyIfMissing && isShowing(context, bundle, group.summaryId)) return
-        val ctx = context.inAppLanguage()
-        // Only routines in the bundle: the summary is the Routines one, not an empty "Taken".
-        val routines = NotifyGroups.routinesOnly(shown(ctx), bundle, kind == ReminderKind.ROUTINE, CH_ROUTINES)
-        val (channel, icon, label) = when {
-            group == NotifyGroups.Group.EVENTS -> Triple(CH_EVENTS, R.drawable.ic_notify_event, R.string.channel_events)
-            routines -> Triple(CH_ROUTINES, R.drawable.ic_notify_routine, R.string.channel_routines)
-            else -> Triple(CH_TASKS, R.drawable.ic_notify_task, R.string.channel_tasks)
+        if (!post(ctx, r.id.hashCode(), n)) return false
+        // The kind's own bundle (#175): without a summary Android stacks every kind together.
+        val label = when (group) {
+            NotifyGroups.Group.EVENTS -> R.string.channel_events
+            NotifyGroups.Group.BIRTHDAYS -> R.string.calendar_birthdays
+            NotifyGroups.Group.TASKS -> R.string.channel_tasks
+            NotifyGroups.Group.TIMER -> R.string.channel_timer_alert
         }
         val summary = NotificationCompat.Builder(ctx, channel)
             .setSmallIcon(icon)
             .ownIcon()
             .setContentTitle(ctx.getString(label))
-            .setGroup(bundle)
+            .setGroup(group.key)
             .setGroupSummary(true)
             .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
             .setSilent(true)
             .setAutoCancel(true)
             .setLocalOnly(onWatch)
             .build()
-        post(ctx, group.summaryId, summary, tag = bundle)
+        post(ctx, group.summaryId, summary)
+        return true
     }
 
-    /** Planner's notifications that show now ([NotifyGroups.Shown]); empty when Android doesn't say. */
-    private fun shown(ctx: Context): List<NotifyGroups.Shown> {
-        val nm = ctx.getSystemService(android.app.NotificationManager::class.java) ?: return emptyList()
-        return runCatching {
-            nm.activeNotifications.map { sbn ->
-                val n = sbn.notification
-                NotifyGroups.Shown(sbn.id, sbn.tag, n.group, n.flags and android.app.Notification.FLAG_GROUP_SUMMARY != 0, n.channelId)
-            }
-        }.getOrDefault(emptyList())
-    }
-
-    /**
-     * Takes away the reminder notification [id] (a button's answer or the reminder itself), and with
-     * it its bundle's summary when it was the last one there ([NotifyGroups.summariesLeft]), so no
-     * empty "Taken" notification shows for a moment.
-     */
-    fun cancelReminder(ctx: Context, id: Int) {
-        val nm = NotificationManagerCompat.from(ctx)
-        NotifyGroups.summariesLeft(shown(ctx), id).forEach { nm.cancel(it.tag, it.id) }
-        nm.cancel(id)
-    }
-
-    private fun isShowing(ctx: Context, tag: String, id: Int): Boolean {
-        val nm = ctx.getSystemService(android.app.NotificationManager::class.java) ?: return false
-        return runCatching { nm.activeNotifications.any { it.id == id && it.tag == tag } }.getOrDefault(false)
-    }
-
-    /** A button's label; on a combined reminder ([all]) Voltooien, Gedaan and Overslaan are for all of them. */
-    private fun label(a: QuickAction, all: Boolean = false): Int = when (a) {
-        QuickAction.COMPLETE if all -> R.string.action_complete_all
-        QuickAction.DONE if all -> R.string.action_done_all
-        QuickAction.SKIP if all -> R.string.action_skip_all
+    private fun label(a: QuickAction): Int = when (a) {
         QuickAction.JOIN -> R.string.join_call
         QuickAction.ROUTE -> R.string.action_route
         QuickAction.SNOOZE -> R.string.action_snooze
@@ -268,9 +159,6 @@ object Notifications {
         QuickAction.TOMORROW -> R.string.group_tomorrow
         QuickAction.PLAN -> R.string.action_plan
         QuickAction.STOP -> R.string.timer_stop
-        QuickAction.DONE -> R.string.routine_done
-        QuickAction.SKIP -> R.string.routine_skip
-        QuickAction.ADD -> R.string.routine_plus_one
     }
 
     /** What the running-timer notification shows. */
@@ -362,10 +250,10 @@ object Notifications {
         android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU ||
             androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED
 
-    fun post(ctx: Context, id: Int, n: android.app.Notification, tag: String? = null): Boolean {
+    fun post(ctx: Context, id: Int, n: android.app.Notification): Boolean {
         if (!hasPermission(ctx)) return false
         return try {
-            NotificationManagerCompat.from(ctx).notify(tag, id, n)
+            NotificationManagerCompat.from(ctx).notify(id, n)
             true
         } catch (_: SecurityException) {
             // The user took the permission away; nothing to show.

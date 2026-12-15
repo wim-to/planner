@@ -292,20 +292,4 @@ class PlanningTest {
         assertFalse(Planning.isLate(task(deadline = "2026-12-04").copy(statusGroup = "complete"), now, zone))
         assertFalse(Planning.isLate(task(), now, zone))
     }
-
-    @Test
-    fun `a timed task dropped on a Planning day keeps its time of day`() {
-        val t = task(ps = "2026-12-14T09:30:00+01:00", pe = "2026-12-14T11:00:00+01:00")
-        assertEquals(at("2026-12-20", "09:30"), Planning.keepTimeOnDay(t, LocalDate.of(2026, 12, 20), zone))
-        assertEquals(at("2026-12-10", "09:30"), Planning.keepTimeOnDay(t, LocalDate.of(2026, 12, 10), zone))
-        // Across the clock change it is still 9:30 on the clock.
-        val spring = task(ps = "2026-03-27T09:30:00+01:00", pe = "2026-03-27T10:30:00+01:00")
-        assertEquals(at("2026-03-30", "09:30"), Planning.keepTimeOnDay(spring, LocalDate.of(2026, 3, 30), zone))
-    }
-
-    @Test
-    fun `a whole-day or unplanned task dropped on a Planning day gets the whole day`() {
-        assertNull(Planning.keepTimeOnDay(task(ps = "2026-12-14"), LocalDate.of(2026, 12, 15), zone))
-        assertNull(Planning.keepTimeOnDay(task(), LocalDate.of(2026, 12, 15), zone))
-    }
 }

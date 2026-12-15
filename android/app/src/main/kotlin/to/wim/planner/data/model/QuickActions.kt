@@ -5,7 +5,7 @@ import java.time.Instant
 import java.time.ZoneId
 
 /** A button on a reminder notification (spec section 6, "Meldingen", quick actions). */
-enum class QuickAction { JOIN, ROUTE, SNOOZE, START, COMPLETE, TOMORROW, PLAN, STOP, DONE, SKIP, ADD }
+enum class QuickAction { JOIN, ROUTE, SNOOZE, START, COMPLETE, TOMORROW, PLAN, STOP }
 
 /**
  * Which buttons a reminder gets and what they change. Plain, so it runs on the JVM. Android shows
@@ -22,21 +22,15 @@ object QuickActions {
      * The buttons for a reminder of [kind]. [hasJoin]: the event has a video call link,
      * [hasLocation]: a location, [canComplete]: the task can be ticked off from Planner,
      * [canStart]: its project tracks time (an event's or slot's: EventTimer, Wim 2026-12-10). An
-     * event with a call link, a place and a project drops Snooze for Timer starten. [count]: a count
-     * routine that is behind ("+1" and Later).
+     * event with a call link, a place and a project drops Snooze for Timer starten.
      */
-    /** The buttons of several tasks of one project at the same moment ([Reminders.combine]): Alles voltooien and Morgen. */
-    fun combined(canComplete: Boolean): List<QuickAction> = listOfNotNull(QuickAction.COMPLETE.takeIf { canComplete }, QuickAction.TOMORROW)
-
-    fun of(kind: ReminderKind, hasJoin: Boolean = false, hasLocation: Boolean = false, canComplete: Boolean = false, canStart: Boolean = false, count: Boolean = false): List<QuickAction> {
+    fun of(kind: ReminderKind, hasJoin: Boolean = false, hasLocation: Boolean = false, canComplete: Boolean = false, canStart: Boolean = false): List<QuickAction> {
         val list = when (kind) {
             ReminderKind.EVENT -> listOfNotNull(QuickAction.JOIN.takeIf { hasJoin }, QuickAction.START.takeIf { canStart }, QuickAction.ROUTE.takeIf { hasLocation }, QuickAction.SNOOZE)
             ReminderKind.BIRTHDAY -> listOf(QuickAction.SNOOZE)
             ReminderKind.PLANNING -> listOfNotNull(QuickAction.START.takeIf { canStart }, QuickAction.COMPLETE.takeIf { canComplete }, QuickAction.TOMORROW, QuickAction.PLAN)
             ReminderKind.DEADLINE, ReminderKind.OVERDUE -> listOfNotNull(QuickAction.COMPLETE.takeIf { canComplete }, QuickAction.TOMORROW, QuickAction.PLAN)
             ReminderKind.LONG_RUNNING -> listOf(QuickAction.STOP)
-            // A routine: Gedaan, Later (15 min) and Overslaan, without asking (docs/planner-spec.md, "Routines").
-            ReminderKind.ROUTINE -> if (count) listOf(QuickAction.ADD, QuickAction.SNOOZE) else listOf(QuickAction.DONE, QuickAction.SNOOZE, QuickAction.SKIP)
         }
         return list.take(3)
     }

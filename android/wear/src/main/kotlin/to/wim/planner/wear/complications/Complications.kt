@@ -95,19 +95,19 @@ class NextComplication : SuspendingComplicationDataSourceService() {
     }
 }
 
-/** How many tasks and routine moments are still open today (Vandaag's, [WatchView.todoToday]). */
+/** How many tasks are open for today (late, due and planned today). */
 class TasksComplication : SuspendingComplicationDataSourceService() {
     override suspend fun onComplicationRequest(request: ComplicationRequest): ComplicationData? {
         val snap = WatchStore.current(this) ?: return NoDataComplicationData()
-        return data(WatchView.todoToday(snap, ZoneId.systemDefault(), System.currentTimeMillis()).size, PhoneLook.context(this, snap))
+        return data(WatchView.todayTasks(snap, ZoneId.systemDefault(), System.currentTimeMillis()).size, PhoneLook.context(this, snap))
     }
 
     override fun getPreviewData(type: ComplicationType): ComplicationData? = data(3, this)
 
     private fun data(count: Int, ctx: Context): ComplicationData =
-        ShortTextComplicationData.Builder(plain(count.toString()), plain(ctx.resources.getQuantityString(R.plurals.todo_today, count, count)))
+        ShortTextComplicationData.Builder(plain(count.toString()), plain(ctx.resources.getQuantityString(R.plurals.tasks_today, count, count)))
             .setMonochromaticImage(image(R.drawable.ic_notify_task))
-            .setTapAction(Surfaces.open(this, MainActivity.SCREEN_TODAY, code = 12))
+            .setTapAction(Surfaces.open(this, MainActivity.SCREEN_TASKS, code = 12))
             .build()
 }
 

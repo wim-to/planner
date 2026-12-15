@@ -29,24 +29,20 @@ export function deadlineLabel(value, now = new Date()) {
 }
 
 /**
- * The words of a label. `long`: the task form ("Nog 6 dagen", "Vandaag"); short: Taken's rows and
- * chips (the date for a later deadline, "vandaag" and "morgen" in lowercase). `fmtDate`/`fmtTime`
- * format a Date.
+ * The words of a label. `long`: the task form ("Nog 6 dagen"); short: Taken's rows (the date for
+ * a later deadline). `fmtDate`/`fmtTime` format a Date.
  */
 export function deadlineText(label, t, fmtDate, fmtTime, long = false) {
   if (!label) return '';
   const at = label.time ? `, ${fmtTime(label.date)}` : '';
-  // Rows and chips write today and tomorrow in lowercase, like every date there.
-  const today = t(long ? 'deadline.today' : 'deadline.todayRow');
-  const tomorrow = t(long ? 'deadline.tomorrow' : 'deadline.tomorrowRow');
   switch (label.kind) {
     case 'late':
-      if (label.days === 0) return today + at;
+      if (label.days === 0) return t('deadline.today') + at;
       return label.days === 1 ? t('deadline.lateOne') : t('deadline.lateDays', { n: label.days });
     case 'today':
-      return today + at;
+      return t('deadline.today') + at;
     case 'tomorrow':
-      return tomorrow + at;
+      return t('deadline.tomorrow') + at;
     default:
       if (long) return t('deadline.leftDays', { n: label.days });
       return fmtDate(label.date) + at;

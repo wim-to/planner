@@ -53,28 +53,5 @@ class SettingsOverviewTest {
         assertEquals(listOf(NotifyPart.EVENTS, NotifyPart.PLANNING, NotifyPart.DEADLINE), SettingsOverview.notifyParts(NotifySettings()))
         assertEquals(listOf(NotifyPart.DEADLINE), SettingsOverview.notifyParts(NotifySettings(events = false, taskPlanning = false)))
         assertEquals(emptyList<NotifyPart>(), SettingsOverview.notifyParts(NotifySettings(events = false, taskPlanning = false, taskDeadline = false)))
-        // Routines only once they are set up.
-        assertEquals(listOf(NotifyPart.ROUTINES), SettingsOverview.notifyParts(NotifySettings(events = false, taskPlanning = false, taskDeadline = false), routines = true))
-        assertEquals(emptyList<NotifyPart>(), SettingsOverview.notifyParts(NotifySettings(events = false, taskPlanning = false, taskDeadline = false, routines = false), routines = true))
-    }
-
-    @Test
-    fun `the settings list holds the app's pages, without groups and without detours`() {
-        // Redesign 2026-12-15: Tijdsloten, Taakbronnen, Tijdregistratie and Kalenderweergave are gone;
-        // Routines too (step 3: its databases and Health Connect are in Koppelingen).
-        assertEquals(
-            listOf(SettingsPage.ACCOUNTS, SettingsPage.CALENDARS, SettingsPage.PROJECTS, SettingsPage.NOTIFICATIONS, SettingsPage.DISPLAY, SettingsPage.CLAUDE, SettingsPage.BACKUP),
-            SettingsOverview.HUB,
-        )
-    }
-
-    @Test
-    fun `a project's page is never drawn as a Google account page`() {
-        // 1.58.0: the project's id rode along as the page's second key and the pages came out blank.
-        assertEquals(SettingsOverview.Sub.NONE, SettingsOverview.sub(SettingsPage.PROJECT, "p1"))
-        assertEquals(SettingsOverview.Sub.GOOGLE_ACCOUNT, SettingsOverview.sub(SettingsPage.ACCOUNTS, "acct2"))
-        assertEquals(SettingsOverview.Sub.CALENDAR, SettingsOverview.sub(SettingsPage.CALENDAR, "cal1"))
-        assertEquals(SettingsOverview.Sub.NONE, SettingsOverview.sub(SettingsPage.ACCOUNTS, null))
-        assertEquals(SettingsOverview.Sub.NONE, SettingsOverview.sub(null, null))
     }
 }

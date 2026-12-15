@@ -11,38 +11,14 @@ enum class TaskDateField(val id: String) { DEADLINE("deadline"), PLANNING("plann
 
 /** The periods of Taken's date filter, relative to today; [id] is what this device stores (as Windows). */
 enum class TaskDateRange(val id: String) {
-    // The same periods and order as Tijd and Routines (Wim, 2026-12-14), plus Taken's own Achterstallig and Zonder datum.
+    ANY("any"),
+    OVERDUE("overdue"),
     TODAY("today"),
-    LAST_WEEK("lastWeek"),
     THIS_WEEK("thisWeek"),
     NEXT_WEEK("nextWeek"),
     THIS_MONTH("thisMonth"),
-    OVERDUE("overdue"),
     NONE("none"),
     CUSTOM("custom"),
-    ANY("any"),
-    ;
-
-    /** The shared period this range is (Taken's bar buttons and the summary), or null for Achterstallig and Zonder datum. */
-    val kind: TimePeriod.Kind?
-        get() = when (this) {
-            TODAY -> TimePeriod.Kind.DAY
-            LAST_WEEK -> TimePeriod.Kind.LAST_WEEK
-            THIS_WEEK -> TimePeriod.Kind.WEEK
-            NEXT_WEEK -> TimePeriod.Kind.NEXT_WEEK
-            THIS_MONTH -> TimePeriod.Kind.MONTH
-            CUSTOM -> TimePeriod.Kind.CUSTOM
-            ANY -> TimePeriod.Kind.ALL
-            OVERDUE, NONE -> null
-        }
-
-    companion object {
-        /** Taken's range for a shared period. */
-        fun of(kind: TimePeriod.Kind): TaskDateRange = entries.first { it.kind == kind }
-
-        /** The ranges Taken's bar shows as buttons (Deze week, Deze maand, Alle): they light no filter mark. */
-        val QUICK = listOf(THIS_WEEK, THIS_MONTH, ANY)
-    }
 }
 
 /** Taken's date filter: [field] in [range], or ([TaskDateRange.CUSTOM]) between [from] and [to] (both days included, either may be open). */
@@ -93,7 +69,6 @@ object TaskRange {
         return when (range) {
             TaskDateRange.OVERDUE -> LocalDate.MIN to today
             TaskDateRange.TODAY -> today to today.plusDays(1)
-            TaskDateRange.LAST_WEEK -> week.minusDays(7) to week
             TaskDateRange.THIS_WEEK -> week to week.plusDays(7)
             TaskDateRange.NEXT_WEEK -> week.plusDays(7) to week.plusDays(14)
             TaskDateRange.THIS_MONTH -> today.withDayOfMonth(1) to today.withDayOfMonth(1).plusMonths(1)

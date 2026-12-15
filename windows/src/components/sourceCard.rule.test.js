@@ -27,15 +27,9 @@ test('only SourceCard draws the card', () => {
   assert.equal(outside.includes('className="card-s" style={{ padding: 10'), false, 'use <SourceCard>');
 });
 
-test('one project page: Agenda, Taken, Tijd, Vergaderverslagen, Meldingen, each under its heading (redesign 2026-12-15)', () => {
-  const page = body(settings, 'ProjectEditor');
-  const at = ['<SlotFields ', '<ProjectSources ', '<TimeTracking ', '<WeekGoalField ', '<MeetingNotes ', "t('settings.projectNotify')", "t('settings.deleteProject')"].map((x) => page.lastIndexOf(x));
-  assert.ok(at.every((i) => i > 0), 'every section is on the project page');
-  assert.deepEqual([...at].sort((a, b) => a - b), at, 'in this order');
-  for (const id of ['pp-calendar', 'pp-sources', 'pp-time', 'pp-notes', 'pp-notify']) assert.match(page, new RegExp(`<h3 id="${id}">`));
-  // The detours are gone: no page per part, no list of projects per part.
-  assert.equal(body(settings, 'PartPage'), '');
-  assert.equal(body(settings, 'ProjectList'), '');
+test('time tracking has its own heading, as task sources do', () => {
+  assert.match(settings, /<h3>\{t\('settings\.sources'\)\}<\/h3>/);
+  assert.match(settings, /<h3>\{t\('settings\.timeTracking'\)\}<\/h3>\s*<TimeTracking /);
 });
 
 test('the rule sees a function without the card', () => {

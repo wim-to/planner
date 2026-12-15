@@ -1,27 +1,42 @@
 package to.wim.planner.ui.dialogs
 
+import to.wim.planner.ui.components.StatusChoice
+import to.wim.planner.ui.components.StatusButton
+import to.wim.planner.ui.components.DeadlineChip
+import to.wim.planner.data.api.GoogleCalendarClient
+import to.wim.planner.data.model.EventForm
+import to.wim.planner.data.model.EventTimer
+import to.wim.planner.data.model.EventStyle
+import to.wim.planner.data.model.EventReminders
+import to.wim.planner.data.model.QuickActions
+import to.wim.planner.data.model.Project
+import to.wim.planner.data.model.SettingsCodec
+import to.wim.planner.ui.settings.ColorPicker
+import to.wim.planner.ui.settings.googleColorLabel
+import to.wim.planner.ui.components.PanelAction
+import to.wim.planner.ui.components.OptionsMenu
+import to.wim.planner.ui.components.ChipRow
+import to.wim.planner.ui.components.GoogleMapsAttribution
+import to.wim.planner.ui.components.ConnectedChoice
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.ui.graphics.Color
+import to.wim.planner.ui.components.InputSheet
 import android.content.Intent
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -29,40 +44,61 @@ import androidx.compose.material.icons.automirrored.outlined.Notes
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Category
 import androidx.compose.material.icons.outlined.EventBusy
+import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.HowToReg
-import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material.icons.outlined.WorkOutline
 import androidx.compose.material.icons.rounded.ArrowDropDown
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DragIndicator
-import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.ui.draw.clip
+import to.wim.planner.ui.components.ErrorText
+import to.wim.planner.ui.components.openWeb
+import to.wim.planner.ui.components.rememberKept
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import to.wim.planner.data.model.GtaskTimes
+import to.wim.planner.data.model.CalendarOrder
+import to.wim.planner.data.model.ListReorder
+import to.wim.planner.data.model.NewKinds
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.Checkbox
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
+import to.wim.planner.data.model.BlockMenu
+import to.wim.planner.ui.calendar.blockActionLabel
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -70,191 +106,132 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.toggleableState
-import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.zIndex
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import to.wim.planner.R
 import to.wim.planner.data.api.EventDraft
-import to.wim.planner.data.api.GoogleCalendarClient
 import to.wim.planner.data.auth.Service
-import to.wim.planner.data.model.BlockMenu
 import to.wim.planner.data.model.CalEvent
-import to.wim.planner.data.model.CalendarOrder
+import to.wim.planner.data.model.ImportedEvent
 import to.wim.planner.data.model.Contacts
 import to.wim.planner.data.model.Dates
-import to.wim.planner.data.model.EventForm
-import to.wim.planner.data.model.EventReminders
-import to.wim.planner.data.model.EventStyle
-import to.wim.planner.data.model.EventTimer
-import to.wim.planner.data.model.GoalRow
-import to.wim.planner.data.model.GtaskTimes
 import to.wim.planner.data.model.Guest
 import to.wim.planner.data.model.Guests
-import to.wim.planner.data.model.ImportedEvent
-import to.wim.planner.data.model.ListReorder
-import to.wim.planner.data.model.MeetingNotes
-import to.wim.planner.data.model.NewKinds
-import to.wim.planner.data.model.NoteChoice
-import to.wim.planner.data.model.PlaceSearch
-import to.wim.planner.data.model.PlaceSuggestion
-import to.wim.planner.data.model.Places
 import to.wim.planner.data.model.Plan
 import to.wim.planner.data.model.Planning
-import to.wim.planner.data.model.Project
-import to.wim.planner.data.model.QuickActions
-import to.wim.planner.data.model.Recurrence
 import to.wim.planner.data.model.SeriesScope
-import to.wim.planner.data.model.SettingsCodec
-import to.wim.planner.data.model.SlotCalendar
 import to.wim.planner.data.model.SlotDone
 import to.wim.planner.data.model.Slots
 import to.wim.planner.data.model.StatusEvents
 import to.wim.planner.data.model.Task
-import to.wim.planner.data.model.TimePeriods
-import to.wim.planner.data.model.WeekGoal
 import to.wim.planner.ui.Format
 import to.wim.planner.ui.calendar.CalendarModel
-import to.wim.planner.ui.calendar.blockActionLabel
-import to.wim.planner.ui.components.AddRow
 import to.wim.planner.ui.components.CheckSwitch
-import to.wim.planner.ui.components.ChipRow
 import to.wim.planner.ui.components.ColorDot
+import to.wim.planner.ui.components.LocalTileColor
+import to.wim.planner.ui.components.Tile
+import to.wim.planner.ui.components.TileGroup
+import to.wim.planner.ui.components.AddRow
+import to.wim.planner.ui.components.SectionTitle
+import to.wim.planner.ui.theme.AppShapes
+import to.wim.planner.data.model.MeetingNotes
+import to.wim.planner.data.model.NoteChoice
+import to.wim.planner.ui.components.tile
+import to.wim.planner.ui.components.tileListItemColors
 import to.wim.planner.ui.components.ConfirmDialog
-import to.wim.planner.ui.components.ConnectedChoice
 import to.wim.planner.ui.components.DateText
-import to.wim.planner.ui.components.DeadlineChip
-import to.wim.planner.ui.components.ErrorText
 import to.wim.planner.ui.components.FormIndent
 import to.wim.planner.ui.components.FormRow
 import to.wim.planner.ui.components.FullScreenDialog
-import to.wim.planner.ui.components.GoogleMapsAttribution
-import to.wim.planner.ui.components.IconTooltip
-import to.wim.planner.ui.components.InputSheet
 import to.wim.planner.ui.components.LinkField
-import to.wim.planner.ui.components.LinkedSection
-import to.wim.planner.ui.components.LocalTileColor
-import to.wim.planner.ui.components.OptionsMenu
-import to.wim.planner.ui.components.PanelAction
 import to.wim.planner.ui.components.PlainField
-import to.wim.planner.ui.components.SectionTitle
+import androidx.compose.material.icons.rounded.Search
 import to.wim.planner.ui.components.SheetRow
-import to.wim.planner.ui.components.StatusButton
-import to.wim.planner.ui.components.StatusChoice
-import to.wim.planner.ui.components.Tile
-import to.wim.planner.ui.components.TileGroup
+import to.wim.planner.ui.components.LinkedSection
 import to.wim.planner.ui.components.TimeText
 import to.wim.planner.ui.components.hexColor
-import to.wim.planner.ui.components.openWeb
-import to.wim.planner.ui.components.rememberKept
-import to.wim.planner.ui.components.tile
-import to.wim.planner.ui.components.tileListItemColors
-import to.wim.planner.ui.settings.ColorPicker
-import to.wim.planner.ui.settings.googleColorLabel
-import to.wim.planner.ui.theme.AppShapes
 import to.wim.planner.viewmodel.PlannerViewModel
 import java.time.LocalDate
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import to.wim.planner.data.model.PlaceSearch
+import to.wim.planner.data.model.PlaceSuggestion
+import to.wim.planner.data.model.Places
 
-/** What the event dialog edits: an existing event, or a new Afspraak at [start]. */
+/** What the event dialog edits: an existing event, or a new Afspraak or Tijdslot at [start]. */
 sealed interface EventTarget {
     data class Existing(val event: CalEvent) : EventTarget
 
     /**
      * [imported]: an event from a calendar file or link, filled in (with its place, description and repeat rule).
      * [allDay]: a tap on the all-day row: the event starts as a whole day.
-     * [project]: the project the new appointment starts with, which makes it a block (from that
-     * project's card on Tijd, "Blok plannen").
      */
-    data class New(val start: Long, val end: Long? = null, val imported: ImportedEvent? = null, val allDay: Boolean = false, val project: String? = null) : EventTarget
+    data class New(val start: Long, val slot: Boolean, val end: Long? = null, val imported: ImportedEvent? = null, val allDay: Boolean = false) : EventTarget
 }
 
 /**
- * Afspraak, laid out like Google Calendar's form: the project first, a large title without a
- * box, then rows led by an icon and separated by dividers (all day, start, end, calendar,
- * busy/free, location, description). A new appointment with a project is a block (redesign
- * "Afspraak = Tijdslot", 2026-12-15): saved in the project's calendar, busy or free as the project
- * says, with the weekly goal's line and its ordered tasks, as a time slot was. An existing event
- * that gets a project stays in its own calendar. Your answer to an invitation is a button under
- * the title; then Deelnemen and the guests.
+ * Afspraak and Tijdslot, laid out like Google Calendar's form: a large title without a box,
+ * then rows led by an icon and separated by dividers (all day, start, end, calendar or project,
+ * busy/free, location, description). A time slot shows its project and ordered tasks; an
+ * your answer to an invitation as a button under the title, Deelnemen and the guests.
  */
 @Composable
 fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel, onOpenTask: (Task) -> Unit, onAction: (CalEvent, BlockMenu.Action) -> Unit, onDismiss: () -> Unit, onStartTimer: (EventTimer.Start) -> Unit = {}) {
     val zone = model.zone
     val existing = (target as? EventTarget.Existing)?.event
-    // An existing time slot: a block Planner keeps its tasks in (in its description).
-    val existingSlot = existing?.let(model::isSlot) == true
-    val newTarget = target as? EventTarget.New
-    val start0 = existing?.start ?: newTarget!!.start
-    val end0 = existing?.end ?: newTarget!!.end?.takeIf { it > start0 } ?: (start0 + Dates.HOUR)
-    val imported = newTarget?.imported
-    val allDay0 = existing?.allDay ?: imported?.allDay ?: newTarget!!.allDay
+    val isSlot = existing?.let(model::isSlot) ?: (target as EventTarget.New).slot
+    val start0 = existing?.start ?: (target as EventTarget.New).start
+    val end0 = existing?.end ?: (target as EventTarget.New).end?.takeIf { it > start0 } ?: (start0 + Dates.HOUR)
+    val imported = (target as? EventTarget.New)?.imported
+    val allDay0 = existing?.allDay ?: imported?.allDay ?: (target as EventTarget.New).allDay
     val recurrence = imported?.recurrence.orEmpty()
-    val slotInfo = existing?.takeIf { existingSlot }?.let { Slots.parse(it, model.settings) }
+    val slotInfo = existing?.let { Slots.parse(it.description, it.title, model.settings) }
     val writable = CalendarOrder.sort(model.data.calendars.filter { it.writable }, model.settings)
-    val primaryCal = (writable.firstOrNull { it.primary } ?: writable.firstOrNull())?.id.orEmpty()
     val canEdit = existing == null || (model.data.calendars.firstOrNull { it.id == existing.calendarId }?.writable == true && existing.organizerSelf)
     // The project and colour also on an invitation: they stay on your own copy (EventStyle.canSet).
-    val canStyle = existing == null || EventStyle.canSet(model.data.calendars.firstOrNull { it.id == existing.calendarId }?.writable == true, existingSlot, existing.onDevice)
+    val canStyle = existing == null || EventStyle.canSet(model.data.calendars.firstOrNull { it.id == existing.calendarId }?.writable == true, isSlot, existing.onDevice)
+    // Its own reminders also on an invitation: they are yours alone in Google (EventReminders.canSet).
+    val canRemind = if (existing == null) !isSlot else EventReminders.canSet(model.data.calendars.firstOrNull { it.id == existing.calendarId }?.writable == true, isSlot, StatusEvents.isStatus(existing), existing.onDevice)
+    val canSave = canEdit || canStyle || canRemind
     // Guests are edited only on your own events (an invitation keeps its list and RSVP), never on a slot.
-    val editGuests = canEdit && !existingSlot && existing?.let(StatusEvents::isStatus) != true && Guests.canEdit(existing == null, existing?.organizerSelf ?: true, existing?.guests?.isNotEmpty() == true)
+    val editGuests = canEdit && !isSlot && existing?.let(StatusEvents::isStatus) != true && Guests.canEdit(existing == null, existing?.organizerSelf ?: true, existing?.guests?.isNotEmpty() == true)
     val context = LocalContext.current
 
-    // The event's project: a slot's, else the one kept on the event (EventStyle); a new one starts
-    // with the project it was opened for, else none (an ordinary appointment).
-    val project0 = slotInfo?.projectId ?: existing?.projectId ?: newTarget?.project?.takeIf { model.settings.project(it) != null }
-    var project by rememberSaveable { mutableStateOf(project0) }
-    // A block named after its project shows an empty title: it follows the project.
-    var title by rememberSaveable {
-        mutableStateOf(existing?.title?.takeUnless { existingSlot && it.trim().equals(model.settings.project(project0)?.name?.trim(), ignoreCase = true) } ?: imported?.title.orEmpty())
-    }
+    var title by rememberSaveable { mutableStateOf(existing?.title ?: imported?.title.orEmpty()) }
     var day by rememberSaveable { mutableStateOf(Dates.dayOf(start0, zone).toString()) }
     // An all-day end is exclusive in Google; the form shows the last day itself.
     var endDay by rememberSaveable { mutableStateOf(Dates.dayOf(if (allDay0) end0 - 1 else end0, zone).toString()) }
     var startMin by rememberSaveable { mutableIntStateOf(Dates.minuteOfDay(start0, zone)) }
     var endMin by rememberSaveable { mutableIntStateOf(Dates.minuteOfDay(end0, zone)) }
     var allDay by rememberSaveable { mutableStateOf(allDay0) }
-    val newBlock0 = existing == null && imported == null && project0 != null && !allDay0
     var cal by rememberSaveable {
-        mutableStateOf(existing?.calendarId ?: if (newBlock0) SlotCalendar.of(model.settings.project(project0), model.data.calendars).orEmpty() else primaryCal)
+        mutableStateOf(existing?.calendarId ?: if (isSlot) (model.settings.project(slotInfo?.projectId) ?: model.settings.projects.firstOrNull())?.slotCal.orEmpty() else (writable.firstOrNull { it.primary } ?: writable.firstOrNull())?.id.orEmpty())
     }
     // A new whole-day event starts free, as in Google Calendar (Wim, 2026-12-09); until busy/free is chosen it follows Hele dag.
-    var free by rememberSaveable { mutableStateOf(existing?.free ?: if (newBlock0) model.settings.project(project0)?.slotFree == true else NewKinds.defaultFree(allDay0)) }
+    var free by rememberSaveable { mutableStateOf(existing?.free ?: (!isSlot && NewKinds.defaultFree(allDay0))) }
     var freeChosen by rememberSaveable { mutableStateOf(false) }
     var location by rememberSaveable { mutableStateOf(existing?.location ?: imported?.location.orEmpty()) }
     var description by rememberSaveable { mutableStateOf(existing?.description ?: imported?.description.orEmpty()) }
@@ -264,14 +241,6 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
     // Out of office, focus time or a working location (StatusEvents): an existing one keeps its type;
     // a new one can be one only on a work account's own primary calendar.
     var chosenType by rememberSaveable { mutableStateOf("default") }
-    var guests by rememberSaveable(stateSaver = GuestListSaver) { mutableStateOf(existing?.let { Guests.of(it.attendees) }.orEmpty()) }
-    var guestText by rememberSaveable { mutableStateOf("") }
-    // A new appointment with a project and without guests is a block: made as a time slot is
-    // (in the project's calendar, its tasks in its description). With guests it is a meeting with a project.
-    val isSlot = existingSlot || (existing == null && imported == null && project != null && !allDay && guests.isEmpty() && chosenType == "default")
-    // Its own reminders also on an invitation: they are yours alone in Google (EventReminders.canSet).
-    val canRemind = if (existing == null) !isSlot else EventReminders.canSet(model.data.calendars.firstOrNull { it.id == existing.calendarId }?.writable == true, existingSlot, StatusEvents.isStatus(existing), existing.onDevice)
-    val canSave = canEdit || canStyle || canRemind
     val statusOk = existing == null && !isSlot && imported == null && StatusEvents.canHold(model.data.calendars.firstOrNull { it.id == cal })
     val statusType = existing?.eventType?.takeIf { existing.let(StatusEvents::isStatus) } ?: chosenType.takeIf { statusOk && it != "default" }
     var autoDecline by rememberSaveable { mutableStateOf(existing?.autoDecline ?: false) }
@@ -282,20 +251,19 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
     val statusName = to.wim.planner.ui.calendar.statusKindName(existing ?: statusType?.let { CalEvent("", "", "", start = 0, end = 0, eventType = it) })
     // The calendars can arrive after the form opened (Planner started with a calendar file).
     LaunchedEffect(writable.isEmpty()) {
-        if (cal.isEmpty() && project == null) primaryCal.takeIf { it.isNotEmpty() }?.let { cal = it }
+        if (cal.isEmpty() && !isSlot) (writable.firstOrNull { it.primary } ?: writable.firstOrNull())?.let { cal = it.id }
     }
-    // A new appointment with a project goes into the project's calendar and starts busy or free as the
-    // project says; without one, back to your own calendar (until busy/free is chosen).
-    var appliedProject by rememberSaveable { mutableStateOf(project0) }
+    var project by rememberSaveable { mutableStateOf(slotInfo?.projectId ?: model.settings.projects.firstOrNull()?.id) }
+    // A new slot is saved in its project's time slot calendar and starts busy or free as the project says.
     LaunchedEffect(project) {
-        if (existing == null && imported == null && project != appliedProject) {
-            appliedProject = project
+        if (existing == null && isSlot) {
             val p = model.settings.project(project)
-            cal = if (p != null) SlotCalendar.of(p, model.data.calendars).orEmpty() else primaryCal
-            if (!freeChosen) free = if (p != null && !allDay) p.slotFree else NewKinds.defaultFree(allDay)
+            cal = p?.slotCal.orEmpty()
+            free = p?.slotFree ?: false
         }
     }
-    // An event's own colour, kept on the Google event (EventStyle).
+    // An event's own project and colour, kept on the Google event (EventStyle).
+    var eventProject by rememberSaveable { mutableStateOf(existing?.projectId) }
     var eventColor by rememberSaveable { mutableStateOf(existing?.let(EventStyle::ownColor)) }
     var pickColor by rememberSaveable { mutableStateOf(false) }
     val slotTasks = rememberKept { mutableStateListOf<Task>().apply { existing?.let { addAll(model.state.membership.members[it.key].orEmpty()) } } }
@@ -304,6 +272,8 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
     var picking by rememberSaveable { mutableStateOf(false) }
     var pickingMeeting by rememberSaveable { mutableStateOf(false) }
     var pickingNote by rememberSaveable { mutableStateOf(false) }
+    var guests by rememberSaveable(stateSaver = GuestListSaver) { mutableStateOf(existing?.let { Guests.of(it.attendees) }.orEmpty()) }
+    var guestText by rememberSaveable { mutableStateOf("") }
     val contacts by vm.repo.contacts.collectAsState()
     LaunchedEffect(editGuests) { if (editGuests) vm.repo.loadContacts() }
     val knownGuests = remember(model.data.events, contacts.list) { Contacts.merge(Guests.known(model.data.events), contacts.list) }
@@ -315,7 +285,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     // What the form held when it opened: closing it with something else in it asks first.
-    val filled = listOf(title, day, endDay, startMin, endMin, allDay, cal, free, location, description, project, eventColor, guests.joinToString { it.email }, guestText, slotTasks.joinToString { it.id }, slotDone.joinToString { it.id }, chosenType, autoDecline, declineMessage, place, placeLabel, reminderText).joinToString("\u0001")
+    val filled = listOf(title, day, endDay, startMin, endMin, allDay, cal, free, location, description, project, eventProject, eventColor, guests.joinToString { it.email }, guestText, slotTasks.joinToString { it.id }, slotDone.joinToString { it.id }, chosenType, autoDecline, declineMessage, place, placeLabel, reminderText).joinToString("\u0001")
     val opened = rememberSaveable { filled }
     val changed = filled != opened
     // Ja / Nee / Misschien waiting for "Versturen": the answer, then the rest of the form is saved with it.
@@ -339,7 +309,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
     // A changed guest list asks whether Google should email the guests; another change to an event
     // with guests asks whether to tell them; a repeating one asks which part. The project or colour
     // alone stays on your own copy: the guests aren't told, and an invitation's series can't be
-    // split into a new event of your own. Deleting asks its own single question (DeleteEventDialog).
+    // split into a new event of your own.
     fun withChoices(guestsChanged: Boolean, styleOnly: Boolean, action: (notify: Boolean, scope: SeriesScope) -> Unit) {
         val hasGuests = existing?.guests?.isNotEmpty() == true
         val run = { scope: SeriesScope ->
@@ -360,27 +330,25 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
         val finalGuests = if (editGuests) Guests.add(guests, guestText, ownAddresses, knownGuests).list else guests
         val changedGuests = editGuests && Guests.changed(existing?.let { Guests.of(it.attendees) }.orEmpty(), finalGuests)
         val status = StatusEvents.Settings(autoDecline, declineMessage, place, placeLabel)
-        // An address still in the guest field makes a new appointment a meeting, not a block.
-        val block = isSlot && (existing != null || finalGuests.isEmpty())
         val draft = EventDraft(
             title = when {
                 // A working location is named after its place, as Google Calendar names it.
                 statusType == StatusEvents.WORK_LOCATION -> StatusEvents.placeName(place, placeLabel.trim(), "", words)
-                block -> title.ifBlank { model.settings.project(project)?.name.orEmpty() }
+                isSlot -> title.ifBlank { model.settings.project(project)?.name.orEmpty() }
                 else -> title.ifBlank { statusName.orEmpty() }
             },
             start = startMs,
             end = endMs,
             allDay = allDay,
-            description = if (block) null else description.takeIf { existing == null || it != existing.description },
+            description = if (isSlot) null else description.takeIf { existing == null || it != existing.description },
             location = location.takeIf { existing == null || it != existing.location },
             free = free,
             guests = if (changedGuests) finalGuests else null,
             recurrence = if (existing == null) recurrence else emptyList(),
             statusType = statusType,
             status = status,
-            style = EventStyle.Choice(project, eventColor).takeIf {
-                !block && (existing == null || project != existing.projectId || eventColor != EventStyle.ownColor(existing))
+            style = EventStyle.Choice(eventProject, eventColor).takeIf {
+                !isSlot && (existing == null || eventProject != existing.projectId || eventColor != EventStyle.ownColor(existing))
             },
             reminders = EventReminders.Choice(reminders).takeIf {
                 canRemind && statusType == null && (if (existing == null) reminders != null else !EventReminders.same(reminders, existing.reminders))
@@ -388,11 +356,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
         )
         withChoices(changedGuests, existing != null && EventStyle.onlyStyle(existing, cal, draft, zone)) { notify, scope ->
             saving = true
-            // A project's first block: the calendar it goes in becomes the project's own.
-            if (block && existing == null) vm.keepSlotCalendar(project)
-            // A new appointment that is no block links its tasks as a meeting does, once it is made.
-            val linked = slotTasks.toList().takeIf { !block && existing == null && !allDay && statusType == null }
-            vm.saveEvent(existing, cal, draft, notify, if (block) project else null, if (block) slotTasks.toList() else null, scope, slotDone = if (block) slotDone.toList() else null, newTasks = linked) { ok ->
+            vm.saveEvent(existing, cal, draft, notify, if (isSlot) project else null, if (isSlot) slotTasks.toList() else null, scope, slotDone = if (isSlot) slotDone.toList() else null) { ok ->
                 saving = false
                 if (ok) onDismiss()
             }
@@ -409,15 +373,19 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
         onConfirm = { save() },
         onDelete = if (existing != null && canEdit) {
             {
-                // One question (as on the PC): for a repeating event "this / following / all" is the confirmation.
-                confirmDelete = true
+                // A repeating event: the "this / following / all" question is the confirmation (as on the PC).
+                if (existing.recurringEventId != null) {
+                    withChoices(false, false) { notify, scope -> vm.deleteEvent(existing, notify, scope) { ok -> if (ok) onDismiss() } }
+                } else {
+                    confirmDelete = true
+                }
             }
         } else {
             null
         },
         actions = {
             existing?.htmlLink?.let { link ->
-                IconTooltip(stringResource(R.string.open_in_google)) { IconButton(onClick = { context.openWeb(link) }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = stringResource(R.string.open_in_google)) } }
+                IconButton(onClick = { context.openWeb(link) }) { Icon(Icons.AutoMirrored.Outlined.OpenInNew, stringResource(R.string.open_in_google)) }
             }
             if (existing?.onDevice == true) {
                 // A phone calendar's event opens in the phone's calendar app (Planner only reads it).
@@ -434,7 +402,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
             }
             // "Timer starten" for an event or slot with a project that tracks time (Wim, 2026-12-10).
             existing?.let { e -> EventTimer.of(e, isSlot, slotInfo?.projectId, model.state.membership.members[e.key].orEmpty(), model.settings.projects) }?.let { start ->
-                IconTooltip(stringResource(R.string.timer_start)) { IconButton(onClick = { onStartTimer(start) }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.PlayArrow, contentDescription = stringResource(R.string.timer_start)) } }
+                IconButton(onClick = { onStartTimer(start) }) { Icon(Icons.Rounded.PlayArrow, stringResource(R.string.timer_start)) }
             }
             // The same actions as the block's long-press menu in the calendar.
             if (existing != null) {
@@ -444,11 +412,11 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
                     existing.guests.isNotEmpty() -> BlockMenu.Kind.MEETING
                     else -> BlockMenu.Kind.EVENT
                 }
-                val actions = BlockMenu.actions(kind, existing.allDay, model.state.membership.members[existing.key].orEmpty().size, canEdit && !existing.onDevice)
+                val actions = BlockMenu.actions(kind, existing.allDay, existing.recurringEventId != null, canEdit && !existing.onDevice, model.state.membership.members[existing.key].orEmpty().size)
                 if (actions.isNotEmpty()) {
                     var more by remember { mutableStateOf(false) }
                     Box {
-                        IconTooltip(stringResource(R.string.more_actions)) { IconButton(onClick = { more = true }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.more_actions)) } }
+                        IconButton(onClick = { more = true }) { Icon(Icons.Rounded.MoreVert, stringResource(R.string.more_actions)) }
                         DropdownMenu(more, onDismissRequest = { more = false }) {
                             actions.forEach { a ->
                                 DropdownMenuItem(
@@ -467,27 +435,27 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
         },
     ) {
         val heading = MaterialTheme.typography.headlineSmall
-        // The project first (redesign, 2026-12-15): with one, the appointment is a block. A slot
-        // always keeps one; a working location has none.
-        if (statusType != StatusEvents.WORK_LOCATION && model.settings.projects.isNotEmpty()) {
-            TileGroup {
-                ProjectRow(
-                    model = model,
-                    projectId = project,
-                    allowNone = !existingSlot,
-                    enabled = if (existingSlot) canEdit else canStyle,
-                    onProject = { project = it },
-                )
+        if (isSlot) TileGroup {
+            // A time slot is named after its project: the project is its title.
+            val p = model.settings.project(project)
+            MenuRow(
+                icon = null,
+                leading = { ColorDot(hexColor(p?.color), size = 18) },
+                label = stringResource(R.string.field_project),
+                options = model.settings.projects,
+                optionLabel = { it.name },
+                optionLeading = { ColorDot(hexColor(it.color)) },
+                onChoose = { project = it.id },
+                enabled = canEdit,
+                named = false,
+            ) {
+                Text(p?.name ?: stringResource(R.string.field_project), style = heading, color = if (p == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
-            FormDivider()
-        }
-        if (statusType == StatusEvents.WORK_LOCATION) {
+        } else if (statusType == StatusEvents.WORK_LOCATION) {
             // A working location is named after its place.
             Text(StatusEvents.placeName(place, placeLabel.trim(), "", words), Modifier.fillMaxWidth().padding(horizontal = 32.dp), style = heading)
         } else {
-            // A block without a title of its own is named after its project.
-            val hint = model.settings.project(project)?.name?.takeIf { isSlot } ?: statusName ?: stringResource(R.string.event_title_hint)
-            PlainField(title, { title = it }, hint, Modifier.fillMaxWidth().padding(horizontal = 32.dp), style = heading, enabled = canEdit, singleLine = false)
+            PlainField(title, { title = it }, statusName ?: stringResource(R.string.event_title_hint), Modifier.fillMaxWidth().padding(horizontal = 32.dp), style = heading, enabled = canEdit, singleLine = false)
         }
         // Under the title one state (Wim, 2026-12-12): your answer to an invitation, or a slot's progress.
         val me = existing?.selfAttendee
@@ -553,47 +521,25 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
         }
         FormDivider()
         TileGroup {
-        if (!existingSlot) {
+        if (!isSlot) {
             FormRow(Icons.Outlined.Schedule, Modifier.toggleable(allDay, enabled = canEdit, role = Role.Switch) { on ->
                 allDay = on
                 if (ed < d) endDay = day
                 // A whole day made into a timed one ends after its start (it began 00:00 to 00:00).
-                if (existing == null && !freeChosen) free = model.settings.project(project)?.takeIf { !on && imported == null }?.slotFree ?: NewKinds.defaultFree(on)
+                if (existing == null && !isSlot && !freeChosen) free = NewKinds.defaultFree(on)
                 if (!on && endDay == day && endMin <= startMin) endMin = (startMin + 60).coerceAtMost(24 * 60 - 1)
             }) {
                 Text(stringResource(R.string.all_day), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
                 CheckSwitch(allDay, enabled = canEdit)
             }
         }
-        FormRow(if (existingSlot) Icons.Outlined.Schedule else null) {
+        FormRow(if (isSlot) Icons.Outlined.Schedule else null) {
             DateText(stringResource(R.string.field_start_date), d, Format.dayMedium(d), { nd -> moveStart(if (allDay) Dates.startOfDay(nd, zone) else Dates.at(nd, startMin, zone)) }, enabled = canEdit, modifier = Modifier.weight(1f))
             if (!allDay) TimeText(stringResource(R.string.field_start), startMin, { m -> moveStart(Dates.at(d, m, zone)) }, enabled = canEdit)
         }
         FormRow(null) {
             DateText(stringResource(R.string.field_end_date), ed, Format.dayMedium(ed), { endDay = it.toString() }, enabled = canEdit, modifier = Modifier.weight(1f))
             if (!allDay) TimeText(stringResource(R.string.field_end), endMin, { endMin = it }, enabled = canEdit)
-        }
-        // An appointment with a project whose week has a goal: what is left to plan once it is saved
-        // (every timed event with a project counts as planned time). Toggl's time counts too, as in
-        // Tijd and on the PC.
-        val goalProject = model.settings.project(project)?.takeIf { !allDay && statusType == null && existing?.declined != true }
-        if (goalProject != null) {
-            val p = goalProject
-            val first = Dates.weekStartOf(d, model.settings.weekStart)
-            val from = Dates.startOfDay(first, zone)
-            val to = Dates.startOfDay(first.plusDays(7), zone)
-            val tracked = TimePeriods.columns((model.data.entries + model.state.toggl).distinctBy { it.id }, model.settings.projects, emptySet(), from, to, model.now).columns.firstOrNull { it.project?.id == p.id }?.minutes ?: 0
-            val row = WeekGoal.afterBlock(p, model.settings, tracked, model.data.events, startMs, endMs, from, to, model.now, model.data.rangeFrom, model.data.rangeTo, skip = existing?.key)
-            if (row != null && row.state != GoalRow.State.DONE) {
-                val left = row.toPlan ?: 0
-                Tile(padding = PaddingValues(start = FormIndent, end = 16.dp, top = 4.dp, bottom = 12.dp)) {
-                    Text(
-                        if (left > 0) stringResource(R.string.goal_after_slot, Format.duration(left, stringResource(R.string.hour_short))) else stringResource(R.string.goal_after_slot_all),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
         }
         if (recurrence.isNotEmpty()) {
             FormRow(Icons.Outlined.Repeat) {
@@ -606,34 +552,10 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
         }
         FormDivider()
         if (isSlot) {
-            TileGroup {
-                // A new block goes into its project's calendar.
-                if (existing == null) {
-                    val c = model.data.calendars.firstOrNull { it.id == cal }
-                    MenuRow(
-                        icon = null,
-                        leading = { ColorDot(hexColor(c?.let { model.settings.cal[it.id]?.color ?: it.color }), size = 14) },
-                        label = stringResource(R.string.field_calendar),
-                        options = emptyList<Unit>(),
-                        optionLabel = { "" },
-                        onChoose = {},
-                        enabled = false,
-                    ) { Text(c?.name ?: stringResource(R.string.none), style = MaterialTheme.typography.bodyLarge) }
-                }
-                // A block starts busy or free as its project says, and can be changed here (Wim, 2026-12-09).
-                AvailabilityRow(free, canEdit) { free = it; freeChosen = true }
-            }
+            // A slot starts busy or free as its project says, and can be changed here (Wim, 2026-12-09).
+            TileGroup { AvailabilityRow(free, canEdit) { free = it } }
             FormDivider()
-            // Guests make a new block a meeting with a project.
-            if (editGuests) {
-                TileGroup {
-                    GuestEditor(guests, { guests = it }, guestText, { guestText = it }, ownAddresses, knownGuests, contacts.reauth) {
-                        context.openWeb(vm.signInUrl(Service.GOOGLE))
-                    }
-                }
-                FormDivider()
-            }
-            SlotTasks(slotTasks, slotDone, model = model, onOpenTask = onOpenTask, onAdd = { picking = true }, title = stringResource(R.string.slot_tasks))
+            SlotTasks(slotTasks, slotDone, model = model, onOpenTask = onOpenTask, onAdd = { picking = true })
         } else {
             SectionTitle(stringResource(R.string.field_calendar), padding = PaddingValues(start = 32.dp, end = 32.dp, bottom = 8.dp))
             TileGroup {
@@ -647,18 +569,19 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
                     optionLabel = { it.name },
                     optionLeading = { ColorDot(hexColor(model.settings.cal[it.id]?.color ?: it.color)) },
                     onChoose = { cal = it.id },
-                    // An event stays in its calendar; a new one with a project goes into the project's.
-                    enabled = existing == null && project == null,
+                    // An event stays in its calendar.
+                    enabled = existing == null,
                 ) { Text(c?.name ?: stringResource(R.string.none), style = MaterialTheme.typography.bodyLarge) }
             }
             // Google sets busy or free for a status event itself.
             if (statusType == null) AvailabilityRow(free, canEdit) { free = it; freeChosen = true }
-            if (statusType != StatusEvents.WORK_LOCATION) EventColorRow(
+            if (statusType != StatusEvents.WORK_LOCATION) EventStyleRows(
                 model = model,
-                projectId = project,
+                projectId = eventProject,
                 color = eventColor,
                 calendarColor = model.data.calendars.firstOrNull { it.id == cal }?.let { model.settings.cal[it.id]?.color ?: it.color },
                 enabled = canStyle,
+                onProject = { eventProject = it },
                 onPickColor = { pickColor = true },
             )
             }
@@ -681,11 +604,6 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
                 LinkField(description, { description = it }, stringResource(R.string.description_hint), Modifier.weight(1f), enabled = canEdit)
             }
             if (existing != null) Invitation(existing, context, showGuests = !editGuests)
-            }
-            // Every timed appointment can hold tasks: a new one links them once it is made.
-            if (existing == null && !allDay && statusType == null) {
-                FormDivider()
-                SlotTasks(slotTasks, slotDone, model = model, onOpenTask = onOpenTask, onAdd = { picking = true }, title = stringResource(R.string.meeting_tasks))
             }
             if (existing != null && !existing.allDay && !model.isSlot(existing) && !StatusEvents.takesNoTasks(existing)) {
                 // The tasks linked to this event live in Planner's own synced storage (any timed event, as a meeting).
@@ -763,7 +681,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
             model = model,
             // A meeting gives the task its time: only tasks whose time Planner can write (Wim, 2026-12-04).
             // An event with a project offers that project's tasks.
-            tasks = NewKinds.linkPickable(model.data.tasks, linked, project, model.zone).filter { t -> model.taskVisible(t) && vm.repo.planAccess(t) == GtaskTimes.Access.ALL },
+            tasks = NewKinds.linkPickable(model.data.tasks, linked, eventProject, model.zone).filter { t -> model.taskVisible(t) && vm.repo.planAccess(t) == GtaskTimes.Access.ALL },
             onPick = { t -> pickingMeeting = false; vm.planTask(t, Plan(existing.start, existing.end, false), existing.key) },
             onDismiss = { pickingMeeting = false },
         )
@@ -777,7 +695,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
         )
     }
     if (pickColor) {
-        val p = model.settings.project(project)
+        val p = model.settings.project(eventProject)
         ColorPicker(
             current = eventColor?.let { GoogleCalendarClient.EVENT_COLORS[it] },
             onPick = { hex ->
@@ -785,6 +703,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
                 pickColor = false
             },
             onDismiss = { pickColor = false },
+            allowCustom = false,
             defaultLabel = stringResource(if (p != null) R.string.color_project else R.string.color_default),
         )
     }
@@ -793,8 +712,8 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
             onDismissRequest = { askNotify = null },
             title = { Text(stringResource(R.string.notify_guests_title)) },
             text = { Text(stringResource(R.string.notify_guests_body)) },
-            confirmButton = { TextButton(onClick = { askNotify = null; go(false) }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.notify_guests_no)) } },
-            dismissButton = { TextButton(onClick = { askNotify = null; go(true) }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.notify_guests_yes)) } },
+            confirmButton = { TextButton(onClick = { askNotify = null; go(false) }) { Text(stringResource(R.string.notify_guests_no)) } },
+            dismissButton = { TextButton(onClick = { askNotify = null; go(true) }) { Text(stringResource(R.string.notify_guests_yes)) } },
         )
     }
     askInvite?.let { go ->
@@ -802,8 +721,8 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
             onDismissRequest = { askInvite = null },
             title = { Text(stringResource(R.string.invite_guests_title)) },
             text = { Text(stringResource(if (existing == null) R.string.invite_guests_body_new else R.string.invite_guests_body_changed)) },
-            confirmButton = { TextButton(onClick = { askInvite = null; go(true) }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.notify_guests_yes)) } },
-            dismissButton = { TextButton(onClick = { askInvite = null; go(false) }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.notify_guests_no)) } },
+            confirmButton = { TextButton(onClick = { askInvite = null; go(true) }) { Text(stringResource(R.string.notify_guests_yes)) } },
+            dismissButton = { TextButton(onClick = { askInvite = null; go(false) }) { Text(stringResource(R.string.notify_guests_no)) } },
         )
     }
     askScope?.let { go -> ScopeDialog(onPick = { askScope = null; go(it) }, onDismiss = { askScope = null }, following = scopeFollowing) }
@@ -829,13 +748,16 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
         )
     }
     if (confirmDelete && existing != null) {
-        DeleteEventDialog(
-            existing,
-            onDelete = { scope, notify ->
+        ConfirmDialog(
+            title = stringResource(R.string.delete_event_title),
+            text = existing.title,
+            confirm = stringResource(R.string.action_delete),
+            onConfirm = {
                 confirmDelete = false
-                vm.deleteEvent(existing, notify, scope) { ok -> if (ok) onDismiss() }
+                withChoices(false, false) { notify, scope -> vm.deleteEvent(existing, notify, scope) { ok -> if (ok) onDismiss() } }
             },
             onDismiss = { confirmDelete = false },
+            destructive = true,
         )
     }
 }
@@ -888,14 +810,21 @@ private fun StatusRows(
 }
 
 /**
- * An appointment's Planner project, first in its form: with one it is a block. [allowNone]: an
- * appointment can be without one (a time slot can't). Kept on the Google event ([EventStyle]) or,
- * for a block, also in its description ([Slots]).
+ * An event's Planner project and its own colour ([EventStyle]), both kept on the Google event.
+ * Without a colour of its own the event shows its project's colour, else its calendar's.
  */
 @Composable
-private fun ProjectRow(model: CalendarModel, projectId: String?, allowNone: Boolean, enabled: Boolean, onProject: (String?) -> Unit) {
+private fun EventStyleRows(
+    model: CalendarModel,
+    projectId: String?,
+    color: String?,
+    calendarColor: String?,
+    enabled: Boolean,
+    onProject: (String?) -> Unit,
+    onPickColor: () -> Unit,
+) {
     val p = model.settings.project(projectId)
-    val choices = (if (allowNone) listOf<Project?>(null) else emptyList()) + model.settings.projects
+    val choices = listOf<Project?>(null) + model.settings.projects
     val none = stringResource(R.string.none)
     MenuRow(
         icon = null,
@@ -907,22 +836,6 @@ private fun ProjectRow(model: CalendarModel, projectId: String?, allowNone: Bool
         onChoose = { onProject(it?.id) },
         enabled = enabled,
     ) { Text(p?.name ?: none, style = MaterialTheme.typography.bodyLarge, color = if (p == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface) }
-}
-
-/**
- * An event's own colour ([EventStyle]), kept on the Google event. Without a colour of its own the
- * event shows its project's colour, else its calendar's.
- */
-@Composable
-private fun EventColorRow(
-    model: CalendarModel,
-    projectId: String?,
-    color: String?,
-    calendarColor: String?,
-    enabled: Boolean,
-    onPickColor: () -> Unit,
-) {
-    val p = model.settings.project(projectId)
     val shown = color?.let { GoogleCalendarClient.EVENT_COLORS[it] } ?: p?.color ?: calendarColor
     MenuRowLook(
         label = stringResource(R.string.color),
@@ -960,8 +873,8 @@ internal fun FormDivider() = Spacer(Modifier.height(12.dp))
 
 /**
  * A form row that opens a menu of [options] (calendar, project, status): the same look as
- * [ChoiceField], the [label] small above the value. [named] = false where the value says what it
- * is by itself (a reminder).
+ * [ChoiceField], the [label] small above the value. [named] = false only where the value is the
+ * form's heading (a time slot's project).
  */
 @Composable
 internal fun <T> MenuRow(
@@ -1050,14 +963,14 @@ internal fun <T> MultiMenuRow(
  * checked and struck through, without a handle: they keep their place at the end.
  */
 @Composable
-private fun SlotTasks(slotTasks: MutableList<Task>, slotDone: MutableList<SlotDone>, model: CalendarModel, onOpenTask: (Task) -> Unit, onAdd: () -> Unit, title: String) {
+private fun SlotTasks(slotTasks: MutableList<Task>, slotDone: MutableList<SlotDone>, model: CalendarModel, onOpenTask: (Task) -> Unit, onAdd: () -> Unit) {
     var dragging by remember { mutableIntStateOf(-1) }
     var offset by remember { mutableFloatStateOf(0f) }
     // A row and the 2dp gap to the next one.
     val rowPx = with(LocalDensity.current) { (TaskRowHeight + 2.dp).toPx() }
     val up = stringResource(R.string.move_up)
     val down = stringResource(R.string.move_down)
-    LinkedSection(title, stringResource(R.string.slot_add_task), onAdd = onAdd) {
+    LinkedSection(stringResource(R.string.slot_tasks), stringResource(R.string.slot_add_task), onAdd = onAdd) {
     val tile = LocalTileColor.current
     slotTasks.forEachIndexed { i, t ->
         key(t.id) {
@@ -1131,7 +1044,7 @@ private fun DoneTaskRow(done: SlotDone, model: CalendarModel, tile: Color, onRem
                 }
             }
         },
-        trailingContent = { IconTooltip(stringResource(R.string.remove_from_slot)) { IconButton(onClick = onRemove, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.remove_from_slot)) } } },
+        trailingContent = { IconButton(onClick = onRemove) { Icon(Icons.Rounded.Close, stringResource(R.string.remove_from_slot)) } },
         colors = androidx.compose.material3.ListItemDefaults.colors(containerColor = tile),
         modifier = Modifier
             .fillMaxWidth()
@@ -1209,7 +1122,7 @@ private fun Invitation(e: CalEvent, context: android.content.Context, showGuests
     if (e.joinUrl == null && (e.guests.isEmpty() || !showGuests)) return
     e.joinUrl?.let { url ->
         FormRow(Icons.Outlined.Videocam) {
-            FilledTonalButton(onClick = { context.openWeb(url) }, shapes = ButtonDefaults.shapes()) {
+            FilledTonalButton(onClick = { context.openWeb(url) }) {
                 Text(stringResource(R.string.join_call))
             }
         }
@@ -1283,7 +1196,7 @@ private fun GuestEditor(guests: List<Guest>, onChange: (List<Guest>) -> Unit, te
     if (reauth) {
         Row(Modifier.fillMaxWidth().tile(LocalTileColor.current).padding(start = FormIndent, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.guests_contacts_reauth), Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-            TextButton(onClick = onSignIn, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.action_sign_in_again)) }
+            TextButton(onClick = onSignIn) { Text(stringResource(R.string.action_sign_in_again)) }
         }
     }
     Guests.suggest(known, text, guests, own).forEach { g ->
@@ -1368,107 +1281,22 @@ private fun LocationField(value: String, onChange: (String) -> Unit, search: Pla
 }
 
 /**
- * "Deze afspraak / Deze en volgende / Alle afspraken" before changing a repeating event: Material's
- * dialog with a list of choices (as Google Calendar and the PC ask it), answered with OK.
+ * "Deze afspraak / Deze en volgende / Alle afspraken" for a repeating event: a question with an
+ * answer button each (as the question on Windows and the web), no fields.
  */
 @Composable
 fun ScopeDialog(onPick: (SeriesScope) -> Unit, onDismiss: () -> Unit, following: Boolean = true) {
-    SeriesQuestion(
-        title = stringResource(R.string.scope_edit_title),
-        text = null,
-        choices = Recurrence.scopeChoices(following),
-        confirm = stringResource(R.string.action_ok),
-        destructive = false,
-        notifyOption = false,
-        onAnswer = { scope, _ -> onPick(scope) },
-        onDismiss = onDismiss,
-    )
-}
-
-/**
- * The one question before deleting an event (as on the PC): for a repeating one the "this /
- * following / all" radio list, else "Deze afspraak verwijderen?" with its title; Verwijderen in
- * the error colour. An event with guests adds "Gasten mailen" (off at first): Google then emails
- * them the cancellation. Only the organizer can delete, so its guests are the ones to tell.
- */
-@Composable
-fun DeleteEventDialog(event: CalEvent, onDelete: (SeriesScope, Boolean) -> Unit, onDismiss: () -> Unit) {
-    val series = event.recurringEventId != null
-    SeriesQuestion(
-        title = stringResource(if (series) R.string.scope_delete_title else R.string.delete_event_title),
-        text = if (series) null else event.title,
-        choices = if (series) Recurrence.scopeChoices(true) else emptyList(),
-        confirm = stringResource(R.string.action_delete),
-        destructive = true,
-        notifyOption = event.guests.isNotEmpty(),
-        onAnswer = onDelete,
-        onDismiss = onDismiss,
-    )
-}
-
-/**
- * Material's basic dialog: headline, optional supporting text, a radio list of [choices] (the
- * first chosen when it opens; none means [SeriesScope.THIS]), an optional "Gasten mailen"
- * checkbox, then Annuleren and [confirm] as text buttons.
- */
-@Composable
-private fun SeriesQuestion(
-    title: String,
-    text: String?,
-    choices: List<SeriesScope>,
-    confirm: String,
-    destructive: Boolean,
-    notifyOption: Boolean,
-    onAnswer: (SeriesScope, Boolean) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    var picked by rememberSaveable { mutableStateOf(choices.firstOrNull() ?: SeriesScope.THIS) }
-    var notify by rememberSaveable { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = if (text == null && choices.isEmpty() && !notifyOption) null else {
-            {
-                Column {
-                    text?.let { Text(it) }
-                    if (choices.isNotEmpty()) {
-                        Column(Modifier.selectableGroup()) {
-                            choices.forEach { s ->
-                                Row(
-                                    Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(selected = picked == s, role = Role.RadioButton) { picked = s },
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    RadioButton(selected = picked == s, onClick = null)
-                                    Spacer(Modifier.width(12.dp))
-                                    Text(
-                                        stringResource(
-                                            when (s) {
-                                                SeriesScope.THIS -> R.string.scope_this
-                                                SeriesScope.FOLLOWING -> R.string.scope_following
-                                                SeriesScope.ALL -> R.string.scope_all
-                                            },
-                                        ),
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    if (notifyOption) {
-                        if (text != null && choices.isEmpty()) Spacer(Modifier.height(8.dp))
-                        Row(
-                            Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(value = notify, role = Role.Checkbox) { notify = it },
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Checkbox(checked = notify, onCheckedChange = null)
-                            Spacer(Modifier.width(12.dp))
-                            Text(stringResource(R.string.delete_notify_guests))
-                        }
-                    }
+        title = { Text(stringResource(R.string.scope_title)) },
+        confirmButton = {
+            Column(horizontalAlignment = Alignment.End) {
+                listOfNotNull(SeriesScope.THIS to R.string.scope_this, (SeriesScope.FOLLOWING to R.string.scope_following).takeIf { following }, SeriesScope.ALL to R.string.scope_all).forEach { (s, label) ->
+                    TextButton(onClick = { onPick(s) }) { Text(stringResource(label)) }
                 }
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
             }
         },
-        confirmButton = { TextButton(onClick = { onAnswer(picked, notifyOption && notify) }, shapes = ButtonDefaults.shapes(), colors = if (destructive) ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error) else ButtonDefaults.textButtonColors()) { Text(confirm) } },
-        dismissButton = { TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.action_cancel)) } },
     )
 }
 
@@ -1569,7 +1397,7 @@ fun TaskPicker(model: CalendarModel, tasks: List<Task>, onPick: (Task) -> Unit, 
 
 /** Busy or free: a choice of two, so the connected buttons, as Tonen als on the PC. */
 @Composable
-internal fun AvailabilityRow(free: Boolean, canEdit: Boolean, onChoose: (Boolean) -> Unit) {
+private fun AvailabilityRow(free: Boolean, canEdit: Boolean, onChoose: (Boolean) -> Unit) {
     FormRow(Icons.Outlined.WorkOutline) {
         if (canEdit) {
             ConnectedChoice(

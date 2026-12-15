@@ -1,21 +1,19 @@
-// The "+" panel: the one place to make something new (Afspraak, Taak, Routine, Timer). An Afspraak
-// with a project is a block (redesign 2026-12-15: "Afspraak = Tijdslot").
+// The "+" panel: the one place to make something new (Afspraak, Tijdslot, Taak, Timer).
 
 import { accountConnected, acctOf, sourceConnected } from './settings.js';
 import { offsetISO } from './dates.js';
 import { sourceDateModel } from './taskDates.js';
 import { sortTasks } from './taskOrder.js';
 
-/** Every kind, in the order the "+" panel shows them: Afspraak, then the app's order (Taken, Routines, Tijd; redesign 2026-12-15). */
-export const NEW_KINDS = ['event', 'task', 'routine', 'timer'];
+/** Every kind, in the order the "+" panel shows them. */
+export const NEW_KINDS = ['event', 'slot', 'task', 'timer'];
 
 /**
  * The kinds "+" offers: Timer only when time tracking is set up (Notion connected, a project with time).
- * For a whole day (a click on the all-day row) only Afspraak, Taak and Routine: a timer needs times.
- * Routine also at a time picked in the calendar: the new routine is planned there (Wim, 2026-12-14).
+ * For a whole day (a click on the all-day row) only Afspraak and Taak: a time slot and a timer need times.
  */
 export function offeredKinds({ canTrack, allDay = false }) {
-  return NEW_KINDS.filter((k) => (k !== 'timer' || canTrack) && (!allDay || k !== 'timer'));
+  return NEW_KINDS.filter((k) => (k !== 'timer' || canTrack) && (!allDay || k === 'event' || k === 'task'));
 }
 
 /** Google's busy/free for a new event: a whole day starts free ("transparent"), as in Google Calendar (Wim, 2026-12-09). */
@@ -24,11 +22,11 @@ export function newEventTransparency(allDay) {
 }
 
 /**
- * Busy or free a new Afspraak starts with until it is chosen: with a project (a block) as the project
- * says (Blokken in the project's settings), without one as newEventTransparency (Wim, 2026-12-09).
+ * Busy or free a new item starts with until it is chosen: a time slot as its project says (Tijdsloten
+ * in the project's settings), anything else as newEventTransparency (Wim, 2026-12-09).
  */
-export function newItemTransparency(allDay, project) {
-  if (project) return project.slotFree ? 'transparent' : 'opaque';
+export function newItemTransparency(kind, allDay, slotProject) {
+  if (kind === 'slot') return slotProject && slotProject.slotFree ? 'transparent' : 'opaque';
   return newEventTransparency(allDay);
 }
 
@@ -48,6 +46,16 @@ export function plusDay(days, anchor, today) {
  */
 export function initialKind(requested, kinds) {
   return requested && kinds.includes(requested) ? requested : 'event';
+}
+
+/**
+ * What the top bar's "+" makes on each tab, as the phone's "+" (Wim, issue #245): on Taken a task,
+ * on Tijd a timer (when time tracking is set up). Null: the panel opens on Afspraak.
+ */
+export function plusKind(main, canTrack) {
+  if (main === 'tasks') return 'task';
+  if (main === 'time' && canTrack) return 'timer';
+  return null;
 }
 
 /** A timer starts now, unless a time range was chosen in the calendar: then it records that range. */

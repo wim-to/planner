@@ -2,7 +2,7 @@
 
 const SERVICES = ['google', 'notion', 'clickup', 'toggl'];
 
-/** The services with a connected account, in the order of the Koppelingen page. */
+/** The services with a connected account, in the order of the Accounts page. */
 export function connectedServices(accounts) {
   const a = accounts || {};
   return SERVICES.filter((s) => (a[s] && a[s].connected) || ((a.list && a.list[s]) || []).some((x) => !x.expired));
@@ -21,12 +21,8 @@ export function projectNames(projects, max = 3) {
   return { names: names.slice(0, max), more: Math.max(0, names.length - max) };
 }
 
-/**
- * The notifications that are on, in the order of the Notifications page: 'events', 'planning',
- * 'deadline' and, once routines are set up ([routines]), 'routines'.
- */
-export function notifyParts(notify, routines = false) {
+/** The notifications that are on, in the order of the Notifications page: 'events', 'planning', 'deadline'. */
+export function notifyParts(notify) {
   const n = notify && typeof notify === 'object' ? notify : {};
-  return [n.events !== false && 'events', n.taskPlanning !== false && 'planning', n.taskDeadline !== false && 'deadline', routines && n.routines !== false && 'routines'].filter(Boolean);
+  return [n.events !== false && 'events', n.taskPlanning !== false && 'planning', n.taskDeadline !== false && 'deadline'].filter(Boolean);
 }
-

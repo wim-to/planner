@@ -4,21 +4,15 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 /** What "+" can make: the one place to create anything (as "+" on Windows and the web). */
-/**
- * Afspraak, Taak, Routine, Timer (redesign, Wim, 2026-12-15): a time slot is no kind of its own any
- * more, it is an Afspraak with a project (a block).
- */
-enum class NewKind { EVENT, TASK, ROUTINE, TIMER }
+enum class NewKind { EVENT, SLOT, TASK, TIMER }
 
 object NewKinds {
     /**
      * The kinds "+" offers, in this order: Timer only when time tracking is set up. For a whole day
-     * (a tap on the all-day row) only Afspraak, Taak and Routine: a timer needs times.
-     * Routine also at a time picked in the calendar, where the new routine is then planned (Wim,
-     * 2026-12-14; as the PC's offeredKinds).
+     * (a tap on the all-day row) only Afspraak and Taak: a time slot and a timer need times.
      */
     fun offered(canTime: Boolean, allDay: Boolean = false): List<NewKind> =
-        NewKind.entries.filter { (it != NewKind.TIMER || canTime) && (!allDay || it == NewKind.EVENT || it == NewKind.TASK || it == NewKind.ROUTINE) }
+        NewKind.entries.filter { (it != NewKind.TIMER || canTime) && (!allDay || it == NewKind.EVENT || it == NewKind.TASK) }
 
     /** Whether a new event starts free (Google's "transparent"): a whole day does, as in Google Calendar. */
     fun defaultFree(allDay: Boolean): Boolean = allDay
@@ -36,20 +30,14 @@ object NewKinds {
     /** What "+" on a widget opens: the same choice as "+" in the app, then the chosen form (Wim, 2026-12-05). */
     const val CHOOSE = "choose"
 
-    /**
-     * The kind a "new:<id>" target (a widget, a notification) opens at once; null for [CHOOSE] and
-     * unknown ids. The old "slot" opens Afspraak, where the project makes it a block.
-     */
-    fun ofTarget(id: String): NewKind? = when (id.substringBefore(':')) {
-        "event", "slot" -> NewKind.EVENT
+    /** The kind a "new:<id>" target (a widget, a notification) opens at once; null for [CHOOSE] and unknown ids. */
+    fun ofTarget(id: String): NewKind? = when (id) {
+        "event" -> NewKind.EVENT
+        "slot" -> NewKind.SLOT
         "task" -> NewKind.TASK
         "timer" -> NewKind.TIMER
-        "routine" -> NewKind.ROUTINE
         else -> null
     }
-
-    /** The project of a "new:<kind>:<project>" target's id ("event:p1": "p1"); null without one. */
-    fun targetProject(id: String): String? = id.substringAfter(':', "").trim().ifEmpty { null }
 
     /**
      * Where "+" → Taak can put a task: every Notion database, ClickUp list and Google Tasks list of

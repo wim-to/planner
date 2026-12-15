@@ -5,10 +5,6 @@ import { STEPS, advance, currentStep, returningUser, skip } from './onboarding.j
 const signedIn = { google: { connected: true } };
 const signedOut = { google: { connected: false } };
 
-test('9 first run: Google, Agenda\'s, Koppelingen, the first project, Startscherm', () => {
-  assert.deepEqual(STEPS, ['google', 'calendars', 'tasks', 'project', 'home']);
-});
-
 test('a new device starts at the Google step', () => {
   assert.equal(currentStep(null, signedOut), 0);
   assert.equal(currentStep({}, signedIn), 0);

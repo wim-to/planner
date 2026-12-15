@@ -6,10 +6,10 @@ test('the tray shows the running timer and offers stop; idle offers start', () =
   const timer = cleanTimerState({ running: true, description: 'Offerte', startedAt: 0 });
   assert.equal(tooltip(timer, 'nl', 65 * 60000), 'Timer loopt 1:05: Offerte');
   const items = menuItems(timer, { locale: 'en', autostart: true, now: 65 * 60000 });
-  assert.deepEqual(items.map((i) => i.id || i.type), ['open', 'today', 'separator', 'status', 'stop', 'mini', 'separator', 'new-event', 'new-task', 'separator', 'autostart', 'separator', 'quit']);
+  assert.deepEqual(items.map((i) => i.id || i.type), ['open', 'tasks', 'separator', 'status', 'stop', 'mini', 'separator', 'new-event', 'new-task', 'separator', 'autostart', 'separator', 'quit']);
   assert.deepEqual(items[3], { id: 'status', label: 'Offerte · 1:05', enabled: false });
   const idle = menuItems({ running: false }, { locale: 'nl', autostart: true });
-  assert.deepEqual(idle.map((i) => i.label || i.type), ['Planner openen', 'Vandaag', 'separator', 'Timer starten', 'Mini Vandaag', 'separator', 'Nieuwe afspraak', 'Nieuwe taak', 'separator', 'Start bij aanmelden', 'separator', 'Afsluiten']);
+  assert.deepEqual(idle.map((i) => i.label || i.type), ['Planner openen', 'Taken', 'separator', 'Timer starten', 'Mini-timer', 'separator', 'Nieuwe afspraak', 'Nieuwe taak', 'separator', 'Start bij aanmelden', 'separator', 'Afsluiten']);
   assert.equal(idle.find((i) => i.id === 'autostart').type, 'checkbox');
   assert.equal(idle.find((i) => i.id === 'autostart').checked, true);
   assert.equal(menuItems({ running: false }, { locale: 'nl', autostart: false }).find((i) => i.id === 'autostart').checked, false);
@@ -19,7 +19,7 @@ test('the tray shows the running timer and offers stop; idle offers start', () =
 
 test("the jump list has the tray's four actions in the tray's order, and the command line only opens those", () => {
   assert.deepEqual(jumpTasks({ running: false }, 'nl'), [
-    { id: 'today', title: 'Vandaag' },
+    { id: 'tasks', title: 'Taken' },
     { id: 'start', title: 'Timer starten' },
     { id: 'new-event', title: 'Nieuwe afspraak' },
     { id: 'new-task', title: 'Nieuwe taak' },
@@ -43,9 +43,7 @@ test('what the window sends is cleaned', () => {
   assert.equal(cleanTimerState({ running: true, color: '#039BE5' }).color, '#039BE5');
   assert.equal(cleanTimerState({ running: true, color: 'url(x)' }).color, null);
   assert.equal(cleanNotification({ id: 1, title: 'x' }), null);
-  assert.deepEqual(cleanNotification({ id: 'a', title: 'T', body: 7 }), { id: 'a', title: 'T', body: '', replaces: [] });
-  assert.deepEqual(cleanNotification({ id: 'b', title: 'T', replaces: ['rt:1', 7, 'x'.repeat(300)] }).replaces, ['rt:1', 'x'.repeat(200)]);
-  assert.deepEqual(cleanNotification({ id: 'b', title: 'T', replaces: 'rt:1' }).replaces, []);
+  assert.deepEqual(cleanNotification({ id: 'a', title: 'T', body: 7 }), { id: 'a', title: 'T', body: '' });
 });
 
 test('the tray speaks every language of the window, and falls back to Dutch', () => {

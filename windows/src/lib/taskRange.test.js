@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { QUICK_RANGES, RANGE_OF_KIND, TASK_PERIODS, datesOn, kindOfRange, normalizeDates, normalizeScope, passesDates, passesScope, rangeDays, stillToPlan } from './taskRange.js';
+import { datesOn, normalizeDates, normalizeScope, passesDates, passesScope, stillToPlan } from './taskRange.js';
 
 const today = new Date(2026, 11, 3, 15, 0); // Thursday 3 December 2026
 const t = (deadline, ps = null) => ({ deadline, ps });
@@ -61,19 +61,4 @@ test('Niet ingepland: no planning, or a planning that ended before today', () =>
   assert.equal(passesScope(t(null, '2026-12-09'), 'all', today), true);
   assert.equal(passesScope(t(null, '2026-12-09'), 'unplanned', today), false);
   assert.equal(passesScope(t('2026-12-09'), 'unplanned', today), true);
-});
-
-test('Taken ranges map onto the shared periods and back', () => {
-  assert.equal(kindOfRange('thisWeek'), 'week');
-  assert.equal(kindOfRange('any'), 'all');
-  assert.equal(kindOfRange('overdue'), 'overdue');
-  assert.deepEqual(TASK_PERIODS, ['day', 'lastWeek', 'week', 'nextWeek', 'month', 'overdue', 'none', 'custom', 'all']);
-  for (const k of Object.keys(RANGE_OF_KIND)) assert.equal(kindOfRange(RANGE_OF_KIND[k]), k);
-  assert.deepEqual(QUICK_RANGES.map(kindOfRange), ['week', 'month', 'all']);
-});
-
-test('last week runs from the week start before this one', () => {
-  const [a, b] = rangeDays('lastWeek', new Date(2026, 11, 16), 1);
-  assert.equal(a.getDate(), 7);
-  assert.equal(b.getDate(), 14);
 });

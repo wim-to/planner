@@ -140,10 +140,6 @@ dependencies {
     // The watch app (wear/): the Data Layer between phone and watch, see docs/decisions.md.
     implementation(libs.play.services.wearable)
 
-    // Health Connect: a routine linked to workouts, steps, water, mindfulness or sleep ticks
-    // itself off (health/HealthSync.kt). Read only, see docs/decisions.md and PRIVACY.md.
-    implementation(libs.androidx.health.connect.client)
-
     testImplementation(libs.junit)
 }
 

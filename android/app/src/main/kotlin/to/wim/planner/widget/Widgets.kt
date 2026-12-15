@@ -77,15 +77,10 @@ import to.wim.planner.data.model.Dates
 import to.wim.planner.data.model.DayLabels
 import to.wim.planner.data.model.StatusEvents
 import to.wim.planner.data.model.DeadlineGroup
-import to.wim.planner.data.model.GoalRow
-import to.wim.planner.data.model.NewKind
 import to.wim.planner.data.model.NewKinds
-import to.wim.planner.data.model.PlaceViews
 import to.wim.planner.data.model.Planning
-import to.wim.planner.data.model.TimePeriod
-import to.wim.planner.data.model.WeekGoal
-import to.wim.planner.data.model.WidgetPlaces
 import to.wim.planner.data.model.PanelTaskFilter
+import to.wim.planner.data.model.PlanningColumns
 import to.wim.planner.data.model.PlannerSettings
 import to.wim.planner.data.model.ScheduleInput
 import to.wim.planner.data.model.Task
@@ -96,11 +91,6 @@ import to.wim.planner.data.model.TimeTracking
 import to.wim.planner.data.model.WidgetData
 import to.wim.planner.data.model.WidgetLine
 import to.wim.planner.data.repo.PlannerState
-import to.wim.planner.data.repo.RoutinesState
-import to.wim.planner.data.model.Routines
-import to.wim.planner.data.model.WidgetRoutine
-import to.wim.planner.watch.CompactIcons
-import to.wim.planner.watch.RoutineIcons
 import to.wim.planner.viewmodel.PanelFilter
 import to.wim.planner.notify.Notifications
 import to.wim.planner.notify.TimerReceiver
@@ -108,7 +98,6 @@ import to.wim.planner.ui.Format
 import to.wim.planner.ui.components.hexColor
 import to.wim.planner.ui.theme.DarkColors
 import to.wim.planner.ui.theme.LightColors
-import to.wim.planner.ui.theme.Tint
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -128,15 +117,13 @@ object Widgets {
 
     private fun all(): List<Pair<GlanceAppWidget, Class<*>>> = listOf(
         PlanningWidget() to PlanningWidgetReceiver::class.java,
-        TodayPlaceWidget() to OverviewWidgetReceiver::class.java,
+        OverviewWidget() to OverviewWidgetReceiver::class.java,
         TasksWidget() to TasksWidgetReceiver::class.java,
         NowWidget() to NextWidgetReceiver::class.java,
         DayWidget() to TodayWidgetReceiver::class.java,
         WeekWidget() to WeekWidgetReceiver::class.java,
-        OverviewPlaceWidget() to TimerWidgetReceiver::class.java,
+        TimeWidget() to TimerWidgetReceiver::class.java,
         MonthWidget() to MonthWidgetReceiver::class.java,
-        RoutinesWidget() to RoutinesWidgetReceiver::class.java,
-        ProjectWidget() to ProjectWidgetReceiver::class.java,
     )
 
     private suspend fun draw(ctx: Context, widget: GlanceAppWidget, receiver: Class<*>) {
@@ -175,7 +162,18 @@ object Widgets {
 private val zone: ZoneId get() = ZoneId.systemDefault()
 
 /** [st] with only what the widget's own choice shows ([WidgetScope], #173); all of it when it has none. */
-private fun scoped(st: PlannerState, scope: WidgetScope?): PlannerState = scope?.state(st) ?: st
+private fun scoped(st: PlannerState, scope: WidgetScope?): PlannerState {
+    if (scope == null) return st
+    val d = st.data
+    val data = d.copy(
+        events = scope.events(d.events),
+        ahead = scope.events(d.ahead),
+        tasks = scope.tasks(d.tasks),
+        entries = scope.entries(d.entries),
+        recent = scope.entries(d.recent),
+    )
+    return st.copy(data = data, toggl = scope.entries(st.toggl))
+}
 
 private fun input(s: PlannerState) = ScheduleInput(s.data.calendars, s.data.events, s.data.tasks, s.data.entries)
 
@@ -223,18 +221,11 @@ private fun Header(
     count: Int? = null,
     labels: List<DayLabels.Group<AgendaItem>> = emptyList(),
     labelDay: LocalDate? = null,
-    titleAction: androidx.glance.action.Action? = null,
-    /** A project's colour, as a dot before the title (the Project widget). */
-    dot: String? = null,
 ) {
     val ctx = LocalContext.current
     Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        // A tap on the title opens the app (Wim, 2026-11-29), at its place (docs/redesign/desktop-watch-widgets.md 3.3); 40 dp high like the + so it is easy to hit.
-        Row(GlanceModifier.defaultWeight().height(40.dp).clickable(titleAction ?: Widgets.openApp(ctx)), verticalAlignment = Alignment.CenterVertically) {
-            if (dot != null) {
-                Box(GlanceModifier.size(10.dp).cornerRadius(5.dp).background(tint(dot))) {}
-                Spacer(GlanceModifier.width(8.dp))
-            }
+        // A tap on the title opens the app (Wim, 2026-11-29); 40 dp high like the + so it is easy to hit.
+        Row(GlanceModifier.defaultWeight().height(40.dp).clickable(Widgets.openApp(ctx)), verticalAlignment = Alignment.CenterVertically) {
             Text(title, style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Bold), maxLines = 1)
             if (sub != null) {
                 Spacer(GlanceModifier.width(6.dp))
@@ -358,13 +349,12 @@ private const val PLANNING_DAYS = 14
 private fun LabelIcons(groups: List<DayLabels.Group<AgendaItem>>, modifier: GlanceModifier = GlanceModifier) {
     val (shown, more) = DayLabels.widgetIcons(groups)
     if (shown.isEmpty()) return
-    val px = (16 * LocalContext.current.resources.displayMetrics.density).toInt().coerceAtLeast(1)
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         shown.forEachIndexed { i, g ->
             if (i > 0) Spacer(GlanceModifier.width(6.dp))
             val first = g.items[0]
             Image(
-                labelImage(g, first, px),
+                ImageProvider(labelDrawable(g, first)),
                 g.items.joinToString(", ") { it.title },
                 GlanceModifier.size(16.dp),
                 colorFilter = ColorFilter.tint(tint(first.labelColor ?: first.color)),
@@ -382,18 +372,27 @@ private fun LabelIcons(groups: List<DayLabels.Group<AgendaItem>>, modifier: Glan
     }
 }
 
-/** A label's icon: a compact calendar's icon of the set as a bitmap (Glance draws no vector icons), else a fixed drawable. */
-private fun labelImage(g: DayLabels.Group<AgendaItem>, a: AgendaItem, px: Int): ImageProvider = when (g.kind) {
-    DayLabels.Kind.CALENDAR -> ImageProvider(IconBitmaps.of(CompactIcons.of(a.labelIcon), px))
-    DayLabels.Kind.AWAY -> ImageProvider(R.drawable.ic_w_flight)
-    DayLabels.Kind.LOCATION -> ImageProvider(
-        when (a.event?.place) {
-            StatusEvents.OFFICE -> R.drawable.ic_w_business
-            StatusEvents.CUSTOM -> R.drawable.ic_w_place
-            else -> R.drawable.ic_w_home
-        },
-    )
+private fun labelDrawable(g: DayLabels.Group<AgendaItem>, a: AgendaItem): Int = when (g.kind) {
+    DayLabels.Kind.CALENDAR -> COMPACT_DRAWABLES[a.labelIcon] ?: R.drawable.ic_w_c_event
+    DayLabels.Kind.AWAY -> R.drawable.ic_w_flight
+    DayLabels.Kind.LOCATION -> when (a.event?.place) {
+        StatusEvents.OFFICE -> R.drawable.ic_w_business
+        StatusEvents.CUSTOM -> R.drawable.ic_w_place
+        else -> R.drawable.ic_w_home
+    }
 }
+
+/** A compact calendar's icon ([DayLabels.ICONS]) as a widget drawable (Glance draws no vector icons). */
+private val COMPACT_DRAWABLES = mapOf(
+    "cake" to R.drawable.ic_w_c_cake, "flag" to R.drawable.ic_w_c_flag, "celebration" to R.drawable.ic_w_c_celebration,
+    "gift" to R.drawable.ic_w_c_gift, "school" to R.drawable.ic_w_c_school, "beach" to R.drawable.ic_w_c_beach,
+    "recycle" to R.drawable.ic_w_c_recycle, "trash" to R.drawable.ic_w_c_trash, "sport" to R.drawable.ic_w_c_sport,
+    "fitness" to R.drawable.ic_w_c_fitness, "music" to R.drawable.ic_w_c_music, "ticket" to R.drawable.ic_w_c_ticket,
+    "star" to R.drawable.ic_w_c_star, "heart" to R.drawable.ic_w_c_heart, "pets" to R.drawable.ic_w_c_pets,
+    "people" to R.drawable.ic_w_c_people, "health" to R.drawable.ic_w_c_health, "money" to R.drawable.ic_w_c_money,
+    "food" to R.drawable.ic_w_c_food, "leaf" to R.drawable.ic_w_c_leaf, "tree" to R.drawable.ic_w_c_tree,
+    "car" to R.drawable.ic_w_c_car, "luggage" to R.drawable.ic_w_c_luggage, "event" to R.drawable.ic_w_c_event,
+)
 
 /**
  * The widgets' lists without the day line's items, and those items per day as groups. A day that
@@ -405,23 +404,10 @@ private fun splitLabels(days: List<Pair<LocalDate, List<AgendaItem>>>, today: Lo
     return rest to labels
 }
 
-private fun targetOf(a: AgendaItem): String = a.event?.let { "event:${it.key}" } ?: a.task?.let { "task:${it.id}" } ?: a.routine?.let { Routines.openTarget(it.routine, it) } ?: ""
-
-/** [list] with the planned routine moments of [count] days ([Agenda.withRoutines]) when Routines is set up and loaded. */
-private fun withRoutines(list: List<Pair<LocalDate, List<AgendaItem>>>, routines: RoutinesState?, now: Long, count: Int = PLANNING_DAYS): List<Pair<LocalDate, List<AgendaItem>>> =
-    if (routines == null || !routines.loaded) list else Agenda.withRoutines(list, count, routines.list, routines.all, java.time.LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(now), zone), zone)
+private fun targetOf(a: AgendaItem): String = a.event?.let { "event:${it.key}" } ?: a.task?.let { "task:${it.id}" } ?: ""
 
 /** A widget colour from a service's hex colour, [alpha] for a tinted fill. */
 private fun tint(hex: String?, alpha: Float = 1f): ColorProvider = fixed(hexColor(hex).copy(alpha = alpha))
-
-/**
- * A block's fill in [hex], as the app's blocks (docs/redesign/visual.md, rule 2): the colour over the
- * widget's background at 20 % by day and 38 % by night ([Tint]), [amount] scaling it.
- */
-private fun blockTint(hex: String?, amount: Float = 1f): ColorProvider {
-    val c = hexColor(hex)
-    return androidx.glance.color.ColorProvider(day = c.copy(alpha = Tint.LIGHT * amount), night = c.copy(alpha = Tint.DARK * amount))
-}
 
 /** Stops [run] through the timer's own receiver, as the notification does. */
 private fun stopAction(ctx: Context, run: TimeEntry) =
@@ -573,7 +559,6 @@ private fun AgendaLine(a: AgendaItem, now: Long, settings: PlannerSettings) {
         // A task (Wim, 2026-12-04): one small line, its start time first, no "Hele dag".
         WidgetLine.Kind.TASK -> Row(GlanceModifier.fillMaxWidth().clickable(Widgets.open(ctx, target)), verticalAlignment = Alignment.CenterVertically) {
             if (a.task != null) TaskMark(a.color)
-            a.routine?.let { RoutineMark(it, settings) }
             if (a.overdue && a.task != null) {
                 // Planned before today and not done (Wim, 2026-12-08): its old day in the error
                 // colour where the time would be, no heading of its own and no slot (Wim, 2026-12-12).
@@ -644,17 +629,6 @@ private fun AgendaLine(a: AgendaItem, now: Long, settings: PlannerSettings) {
     }
 }
 
-/** A planned routine's icon before its time, in its project's colour (neutral without one), as in the calendar. */
-@Composable
-private fun RoutineMark(m: to.wim.planner.data.model.CalMoment, settings: PlannerSettings) {
-    val cat = Routines.colorOf(m.routine, settings.projects)
-    val ctx = LocalContext.current
-    val px = (14 * ctx.resources.displayMetrics.density).toInt().coerceAtLeast(1)
-    Box(GlanceModifier.width(TASK_MARK_SLOT).height(24.dp), contentAlignment = Alignment.CenterStart) {
-        Image(ImageProvider(IconBitmaps.of(RoutineIcons.of(m.routine.icon), px)), null, GlanceModifier.size(14.dp), colorFilter = ColorFilter.tint(if (cat != null) tint(cat) else GlanceTheme.colors.onSurfaceVariant))
-    }
-}
-
 /** The icon before an event's title (slot, meeting or appointment, as in the app), with a small gap after it. */
 @Composable
 private fun KindMark(a: AgendaItem, size: androidx.compose.ui.unit.Dp = 13.dp) {
@@ -691,10 +665,10 @@ private fun InnerTasks(a: AgendaItem, settings: PlannerSettings) {
 
 /** Days with their items under a heading each (today without one), or a line saying nothing is planned. */
 @Composable
-private fun DayList(days: List<Pair<LocalDate, List<AgendaItem>>>, today: LocalDate, now: Long, settings: PlannerSettings, labels: Map<LocalDate, List<DayLabels.Group<AgendaItem>>> = emptyMap(), modifier: GlanceModifier = GlanceModifier, tail: (androidx.glance.appwidget.lazy.LazyListScope.(WidgetData.ListIds) -> Unit)? = null) {
+private fun DayList(days: List<Pair<LocalDate, List<AgendaItem>>>, today: LocalDate, now: Long, settings: PlannerSettings, labels: Map<LocalDate, List<DayLabels.Group<AgendaItem>>> = emptyMap(), tail: (androidx.glance.appwidget.lazy.LazyListScope.(WidgetData.ListIds) -> Unit)? = null) {
     val ctx = LocalContext.current
     val ids = WidgetData.ListIds()
-    LazyColumn(modifier) {
+    LazyColumn {
         if (days.isEmpty()) item(ids.id("empty")) { Muted(ctx.getString(R.string.widget_planning_empty)) }
         days.forEachIndexed { i, (d, items) ->
             if (d != today) item(ids.id("day:$d")) { DayHeading(d, today, i == 0, labels[d].orEmpty()) }
@@ -702,6 +676,17 @@ private fun DayList(days: List<Pair<LocalDate, List<AgendaItem>>>, today: LocalD
             items(items.size, itemId = { rowIds[it] }) { j -> AgendaLine(items[j], now, settings) }
         }
         tail?.invoke(this, ids)
+    }
+}
+
+/** One column of [PlanningColumns.flow]: day headings and agenda lines, nothing scrolls. */
+@Composable
+private fun FlowLines(lines: List<PlanningColumns.Line>, today: LocalDate, now: Long, settings: PlannerSettings, labels: Map<LocalDate, List<DayLabels.Group<AgendaItem>>> = emptyMap()) {
+    Chunked(lines.size) { i ->
+        when (val line = lines[i]) {
+            is PlanningColumns.Line.Heading -> DayHeading(line.day, today, i == 0, labels[line.day].orEmpty())
+            is PlanningColumns.Line.Item -> AgendaLine(line.item, now, settings)
+        }
     }
 }
 
@@ -730,11 +715,27 @@ private fun At(x: Float, y: Float, content: @Composable () -> Unit) {
     Box(GlanceModifier.fillMaxSize().padding(start = x.coerceAtLeast(0f).dp, top = y.coerceAtLeast(0f).dp)) { content() }
 }
 
+/** The open tasks that are overdue or due today, grouped (Agenda en taken). */
+private fun dueTasks(st: PlannerState, settings: PlannerSettings, today: LocalDate) =
+    TaskGrouping.dueToday(st.data.tasks.filter { !it.done }, today, settings.weekStart, settings.projects.map { it.id })
+
+@Composable
+private fun DueHeading(top: Boolean, count: Int) {
+    Row(GlanceModifier.fillMaxWidth().padding(top = if (top) 0.dp else 10.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(LocalContext.current.getString(R.string.widget_due_tasks), style = TextStyle(color = GlanceTheme.colors.primary, fontSize = 12.sp, fontWeight = FontWeight.Medium), maxLines = 1)
+        if (count > 0) {
+            Spacer(GlanceModifier.width(6.dp))
+            Badge(count)
+        }
+    }
+}
+
 // ------------------------------------------------------------------ 1. Planning
 
 /**
  * The coming two weeks day by day (Wim, 2026-12-06: takes over Vandaag and Planning in twee
- * kolommen), one list that scrolls at every width (Wim, 2026-12-14: no two columns).
+ * kolommen). Narrow, one list that scrolls; from [PlanningColumns.TWO_COLUMNS_MIN_WIDTH_DP] wide,
+ * one list running on into a second column, showing what fits without scrolling.
  */
 class PlanningWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Exact
@@ -748,69 +749,58 @@ class PlanningWidget : GlanceAppWidget() {
             val settings by app.repository.settings.collectAsState()
             val device by app.device.values.collectAsState(start)
             val scope = WidgetScope.decode(device[WidgetScope.key(widgetId)])
-            val routines by app.routines.state.collectAsState()
-            InAppLanguage(settings.lang) { PlanningContent(app.repository.withAhead(scoped(st, scope)), settings, System.currentTimeMillis(), routines.takeIf { app.routines.ready() }) }
+            InAppLanguage(settings.lang) { PlanningContent(app.repository.withAhead(scoped(st, scope)), settings, System.currentTimeMillis()) }
         }
     }
 }
 
 @Composable
-internal fun PlanningContent(st: PlannerState, settings: PlannerSettings, now: Long, routines: RoutinesState? = null) {
+internal fun PlanningContent(st: PlannerState, settings: PlannerSettings, now: Long) {
     val ctx = LocalContext.current
     val today = Dates.dayOf(now, zone)
     val (days, labels) = splitLabels(
-        withRoutines(Agenda.upcoming(now, PLANNING_DAYS, input(st), st.membership, settings, zone), routines, now)
+        Agenda.upcoming(now, PLANNING_DAYS, input(st), st.membership, settings, zone)
             .map { (d, items) -> d to if (d == today) items.filter { Agenda.stillShown(it, now - Dates.HOUR) } else items },
         today,
         settings,
     )
+    val size = LocalSize.current
+    val two = PlanningColumns.twoColumns(size.width.value)
     Frame {
         Column(GlanceModifier.fillMaxSize()) {
-            Header(dayTitle(today), Widgets.open(ctx, "new:${NewKinds.CHOOSE}"), ctx.getString(R.string.action_new), labels = labels[today].orEmpty(), labelDay = today, titleAction = Widgets.open(ctx, "place:plan"))
+            Header(dayTitle(today), Widgets.open(ctx, "new:${NewKinds.CHOOSE}"), ctx.getString(R.string.action_new), labels = labels[today].orEmpty(), labelDay = today)
             Spacer(GlanceModifier.height(6.dp))
-            DayList(days, today, now, settings, labels)
+            if (!two) {
+                DayList(days, today, now, settings, labels)
+            } else if (days.isEmpty()) {
+                Muted(ctx.getString(R.string.widget_planning_empty))
+            } else {
+                // The frame's padding (2 × 12), the header (40) and the space under it (6).
+                val room = size.height.value - 70f
+                val flow = PlanningColumns.flow(days, 2, room, ctx.resources.configuration.fontScale, noHeading = today, now = now)
+                Row(GlanceModifier.fillMaxSize()) {
+                    flow.forEachIndexed { c, lines ->
+                        if (c > 0) Spacer(GlanceModifier.width(16.dp))
+                        Column(GlanceModifier.defaultWeight().fillMaxHeight()) { FlowLines(lines, today, now, settings, labels) }
+                    }
+                }
+            }
         }
     }
 }
 
-// ------------------------------------------------------------------ 2. Vandaag
-
-/** How long a widget waits for this week's entries ([to.wim.planner.data.repo.PlannerRepository.weekEntries]) before it draws without. */
-private const val WEEK_WAIT_MS = 8_000L
-
-/** This week's entries for Overzicht and Project (cached in the repository); empty when they don't come in time. */
-private suspend fun weekEntries(app: PlannerApp): List<TimeEntry> =
-    withTimeoutOrNull(WEEK_WAIT_MS) { runCatching { app.repository.weekEntries().entries }.getOrNull() }.orEmpty()
-
-/** Routines loaded for a widget that shows them, when Routines is set up. */
-private suspend fun routinesLoaded(app: PlannerApp) {
-    val store = app.routines
-    if (store.ready() && !store.state.value.loaded) runCatching { store.load() }
-}
-
-/** [r] with only the routines of the projects [scope] shows (routines follow their project). */
-private fun scopedRoutines(r: RoutinesState, scope: WidgetScope?, settings: PlannerSettings): RoutinesState =
-    if (scope == null) r else r.copy(list = scope.routines(r.list, settings.projects))
-
-/** Vandaag's data for a widget (docs/redesign/step4-6.md 1.1), from what is loaded, as the app's own. */
-private fun placeToday(st: PlannerState, settings: PlannerSettings, now: Long, routines: RoutinesState?): PlaceViews.Today {
-    val entries = (st.data.entries + st.data.recent + st.toggl).distinctBy { it.id }
-    val r = routines?.takeIf { it.loaded }
-    return PlaceViews.today(now, ScheduleInput(st.data.calendars, st.data.events, st.data.tasks, entries), st.membership, r?.list.orEmpty(), r?.all.orEmpty(), settings, zone)
-}
+// ------------------------------------------------------------------ 2. Agenda en taken
 
 /**
- * Vandaag (docs/redesign/desktop-watch-widgets.md 3.2): the Nu block, today in time order (routine
- * moments with Gedaan, meetings, blocks, planned tasks), Nog te doen (tasks with ▶, count routines
- * with +1) and "Te laat (2)", which opens Vandaag; from 4 cells wide the timeline left and Nog te
- * doen right. Takes over the receiver of Agenda en taken, its own calendars and projects too.
+ * The coming days and the tasks due today or overdue (Wim, 2026-12-06: takes over Agenda naast
+ * taken). Narrow, one list with the tasks under the days; wide, agenda left and tasks right, each
+ * showing what fits.
  */
-class TodayPlaceWidget : GlanceAppWidget() {
+class OverviewWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val app = started(context)
-        routinesLoaded(app)
         val widgetId = GlanceAppWidgetManager(context).getAppWidgetId(id)
         val start = deviceNow(app)
         provideContent {
@@ -818,172 +808,65 @@ class TodayPlaceWidget : GlanceAppWidget() {
             val settings by app.repository.settings.collectAsState()
             val device by app.device.values.collectAsState(start)
             val scope = WidgetScope.decode(device[WidgetScope.key(widgetId)])
-            val routines by app.routines.state.collectAsState()
-            val shown = routines.takeIf { app.routines.ready() }?.let { scopedRoutines(it, scope, settings) }
-            InAppLanguage(settings.lang) { TodayPlaceContent(scoped(st, scope), settings, System.currentTimeMillis(), shown) }
+            InAppLanguage(settings.lang) { OverviewContent(app.repository.withAhead(scoped(st, scope)), settings, System.currentTimeMillis()) }
         }
     }
 }
 
 @Composable
-internal fun TodayPlaceContent(st: PlannerState, settings: PlannerSettings, now: Long, routines: RoutinesState? = null) {
+internal fun OverviewContent(st: PlannerState, settings: PlannerSettings, now: Long) {
     val ctx = LocalContext.current
     val today = Dates.dayOf(now, zone)
-    val t = placeToday(st, settings, now, routines)
-    val labels = Agenda.labelGroups(Agenda.day(today, input(st), st.membership, settings, zone, today), settings)
+    val (days, labels) = splitLabels(
+        Agenda.upcoming(now, PLANNING_DAYS, input(st), st.membership, settings, zone)
+            .map { (d, items) -> d to if (d == today) items.filter { Agenda.stillShown(it, now) } else items },
+        today,
+        settings,
+    )
+    val due = dueTasks(st, settings, today)
     val run = st.data.running
-    val open = Widgets.open(ctx, "place:today")
-    val todoCount = t.todo.size
+    val count = due.sumOf { it.open.size }
+    val size = LocalSize.current
     Frame {
         Column(GlanceModifier.fillMaxSize()) {
-            Header(
-                ctx.getString(R.string.place_today) + " · " + dayTitle(today),
-                Widgets.open(ctx, "new:${NewKinds.CHOOSE}"),
-                ctx.getString(R.string.action_new),
-                labels = labels,
-                labelDay = today,
-                titleAction = open,
-            )
+            Header(dayTitle(today), Widgets.open(ctx, "new:${NewKinds.CHOOSE}"), ctx.getString(R.string.action_new), labels = labels[today].orEmpty(), labelDay = today)
             Spacer(GlanceModifier.height(6.dp))
-            if (!WidgetData.sideBySide(LocalSize.current.width.value)) {
-                val ids = WidgetData.ListIds()
-                LazyColumn(GlanceModifier.fillMaxSize()) {
-                    timeline(t, now, settings, run, ids)
-                    todoList(t, settings, run, ids, todoCount, top = false)
+            if (!PlanningColumns.twoColumns(size.width.value)) {
+                DayList(days, today, now, settings, labels) { ids ->
+                    item(ids.id("due")) { DueHeading(top = false, count = count) }
+                    if (due.isEmpty()) item(ids.id("due:none")) { Muted(ctx.getString(R.string.widget_no_due)) }
+                    due.forEach { g ->
+                        if (g.group == DeadlineGroup.Late) item(ids.id("group:${g.group}")) { GroupHead(Format.group(ctx.resources, g.group), g.open.size, late = true, top = false) }
+                        val rowIds = g.open.map { ids.id("task:${it.id}") }
+                        items(g.open.size, itemId = { rowIds[it] }) { j -> TaskRow(g.open[j], settings, run) }
+                    }
                 }
             } else {
-                // The timeline left and Nog te doen right, each scrolling on its own.
+                val room = size.height.value - 70f
+                val fontScale = ctx.resources.configuration.fontScale
+                val agenda = PlanningColumns.flow(days, 1, room, fontScale, noHeading = today, now = now).first()
                 Row(GlanceModifier.fillMaxSize()) {
-                    val left = WidgetData.ListIds()
-                    LazyColumn(GlanceModifier.defaultWeight().fillMaxHeight()) { timeline(t, now, settings, run, left) }
+                    Column(GlanceModifier.defaultWeight().fillMaxHeight()) {
+                        if (days.isEmpty()) Muted(ctx.getString(R.string.widget_planning_empty)) else FlowLines(agenda, today, now, settings, labels)
+                    }
                     Spacer(GlanceModifier.width(16.dp))
-                    val right = WidgetData.ListIds()
-                    LazyColumn(GlanceModifier.defaultWeight().fillMaxHeight()) { todoList(t, settings, run, right, todoCount, top = true) }
+                    Column(GlanceModifier.defaultWeight().fillMaxHeight()) {
+                        DueHeading(top = true, count = count)
+                        if (due.isEmpty()) Muted(ctx.getString(R.string.widget_no_due))
+                        // Group heads (24) and rows, as many as fit.
+                        val rows = due.flatMap { g -> listOf<Pair<Task?, DeadlineGroup>>(null to g.group) + g.open.map { it to g.group } }
+                        val heights = rows.map { (t, _) -> if (t == null) 24f else PlanningColumns.dueHeight(settings.project(t.projectId)?.time?.ready == true, fontScale) }
+                        val shown = rows.take(PlanningColumns.fitting(heights, room - 20f * maxOf(1f, fontScale))).let { r -> if (r.lastOrNull()?.first == null) r.dropLast(1) else r }
+                        Chunked(shown.size) { i ->
+                            val (t, group) = shown[i]
+                            if (t == null) {
+                                GroupHead(Format.group(ctx.resources, group), due.first { it.group == group }.open.size, group == DeadlineGroup.Late, top = false)
+                            } else {
+                                TaskRow(t, settings, run)
+                            }
+                        }
+                    }
                 }
-            }
-        }
-    }
-}
-
-/** Vandaag's timeline: the Nu block (or Hierna), today's all-day line, then the rest of today in time order. */
-private fun androidx.glance.appwidget.lazy.LazyListScope.timeline(t: PlaceViews.Today, now: Long, settings: PlannerSettings, run: TimeEntry?, ids: WidgetData.ListIds) {
-    val cur = t.now
-    if (cur != null) {
-        item(ids.id("now")) { NowBlock(cur, now, settings, run) }
-    } else {
-        item(ids.id("next")) { NextLine(t.idle?.next) }
-    }
-    if (t.allDay.isNotEmpty()) item(ids.id("allday")) { Muted(t.allDay.joinToString(" · ") { it.title }) }
-    val next = t.idle?.next?.item?.key
-    t.later.filter { it.item.key != next }.forEach { x ->
-        item(ids.id("later:${x.item.key}")) { LaterLine(x, now, settings) }
-        x.routines.forEach { m -> item(ids.id("moment:${m.id}")) { MomentRow(m, settings) } }
-    }
-}
-
-/** Nog te doen (tasks with ▶, count routines with +1, whole-day moments with Gedaan), then "Te laat (n)", which opens Vandaag. */
-private fun androidx.glance.appwidget.lazy.LazyListScope.todoList(t: PlaceViews.Today, settings: PlannerSettings, run: TimeEntry?, ids: WidgetData.ListIds, count: Int, top: Boolean) {
-    item(ids.id("todo")) { SectionHead(LocalContext.current.getString(R.string.today_todo), count, late = false, top = top) }
-    if (t.todo.isEmpty()) item(ids.id("todo:none")) { Muted(LocalContext.current.getString(R.string.today_empty)) }
-    t.todo.forEach { r ->
-        when {
-            r.task != null -> item(ids.id("task:${r.task.id}")) { TaskRow(r.task, settings, run) }
-            r.routine != null && r.progress != null -> item(ids.id("count:${r.routine.key}")) {
-                RoutineWidgetRow(WidgetRoutine(r.routine, count = r.progress), Widgets.open(LocalContext.current, Routines.openTarget(r.routine)), Routines.colorOf(r.routine, settings.projects))
-            }
-            r.moment != null -> item(ids.id("moment:${r.moment.id}")) { MomentRow(r.moment, settings) }
-        }
-    }
-    if (t.late.isNotEmpty()) item(ids.id("late")) {
-        val ctx = LocalContext.current
-        Row(GlanceModifier.fillMaxWidth().height(MIN_TAP).clickable(Widgets.open(ctx, "place:today")), verticalAlignment = Alignment.CenterVertically) {
-            Text(Format.group(ctx.resources, DeadlineGroup.Late) + " (" + t.late.size + ")", style = TextStyle(color = GlanceTheme.colors.error, fontSize = 13.sp, fontWeight = FontWeight.Medium), maxLines = 1)
-        }
-    }
-}
-
-/** A heading with its count: Nog te doen; [late] in the error colour. */
-@Composable
-private fun SectionHead(label: String, count: Int, late: Boolean, top: Boolean) {
-    Row(GlanceModifier.fillMaxWidth().padding(top = if (top) 0.dp else 10.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, style = TextStyle(color = if (late) GlanceTheme.colors.error else GlanceTheme.colors.primary, fontSize = 12.sp, fontWeight = FontWeight.Medium), maxLines = 1)
-        if (count > 0) {
-            Spacer(GlanceModifier.width(6.dp))
-            Badge(count, error = late)
-        }
-    }
-}
-
-/**
- * The Nu block (Vandaag's Nu card): the block or appointment going on, tinted in its colour, with
- * its open tasks (▶ / ■) and its routine moments (Gedaan), and the timer when it runs in it; or the
- * running timer alone, with ■ and the time so far.
- */
-@Composable
-private fun NowBlock(n: PlaceViews.Now, now: Long, settings: PlannerSettings, run: TimeEntry?) {
-    val ctx = LocalContext.current
-    val a = n.item?.item
-    val color = a?.color ?: settings.project(n.timer?.projectId ?: n.projectId)?.color
-    Column(GlanceModifier.fillMaxWidth().cornerRadius(16.dp).background(blockTint(color)).padding(horizontal = 10.dp, vertical = 6.dp)) {
-        Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(GlanceModifier.defaultWeight().clickable(Widgets.open(ctx, if (a != null) targetOf(a) else "time:${n.timer?.id}"))) {
-                Text(ctx.getString(R.string.now), style = TextStyle(color = GlanceTheme.colors.primary, fontSize = 11.sp, fontWeight = FontWeight.Bold), maxLines = 1)
-                val title = a?.title?.ifBlank { null } ?: n.timer?.description?.ifBlank { null } ?: settings.project(n.timer?.projectId)?.name ?: ctx.getString(R.string.no_title)
-                Text(title, style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Medium), maxLines = 1)
-                if (a != null) Text(ctx.getString(R.string.today_until, Format.time(a.end)), style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 12.sp), maxLines = 1)
-            }
-            val timer = n.timer ?: run?.takeIf { a == null }
-            if (timer != null) {
-                Chrono(timer)
-                StopButton(timer)
-            }
-        }
-        if (n.tasks.isNotEmpty()) Chunked(n.tasks.size) { i -> TaskRow(n.tasks[i], settings, run) }
-        if (n.routines.isNotEmpty()) Chunked(n.routines.size) { i -> MomentRow(n.routines[i], settings) }
-    }
-}
-
-/** Idle: "Hierna" and the next timed item of today with its time, or that nothing is planned any more. */
-@Composable
-private fun NextLine(next: PlaceViews.Item?) {
-    val ctx = LocalContext.current
-    Column(GlanceModifier.fillMaxWidth().padding(bottom = 4.dp).clickable(Widgets.open(ctx, next?.let { targetOf(it.item) } ?: "place:today"))) {
-        Text(ctx.getString(R.string.today_next), style = TextStyle(color = GlanceTheme.colors.primary, fontSize = 12.sp, fontWeight = FontWeight.Medium), maxLines = 1)
-        if (next == null) {
-            Muted(ctx.getString(R.string.today_nothing_next))
-        } else {
-            Text(Format.range(next.item) + "  " + next.item.title.ifBlank { ctx.getString(R.string.no_title) }, style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Medium), maxLines = 1)
-        }
-    }
-}
-
-/** One item of Straks: a routine moment with Gedaan, otherwise as Planning's lines (blocks with their tasks, appointments, planned tasks). */
-@Composable
-private fun LaterLine(it: PlaceViews.Item, now: Long, settings: PlannerSettings) {
-    val m = it.item.routine
-    if (m != null) MomentRow(m, settings) else AgendaLine(it.item, now, settings)
-}
-
-/** A routine moment of today: its icon in the project colour, its time and name, and Gedaan while it is still open. */
-@Composable
-private fun MomentRow(m: to.wim.planner.data.model.CalMoment, settings: PlannerSettings) {
-    val ctx = LocalContext.current
-    val done = m.state == "done" || m.state == "skipped"
-    Row(GlanceModifier.fillMaxWidth().clickable(Widgets.open(ctx, Routines.openTarget(m.routine, m))), verticalAlignment = Alignment.CenterVertically) {
-        RoutineMark(m, settings)
-        if (m.time != null) {
-            Text(m.time, style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 13.sp), maxLines = 1)
-            Spacer(GlanceModifier.width(6.dp))
-        }
-        Text(m.routine.name, GlanceModifier.defaultWeight(), style = TextStyle(color = if (done) GlanceTheme.colors.onSurfaceVariant else GlanceTheme.colors.onSurface, fontSize = 13.sp), maxLines = 1)
-        if (!done) {
-            Box(GlanceModifier.size(MIN_TAP).clickable(actionRunCallback<TickRoutineAction>(actionParametersOf(ROUTINE to m.routine.key))), contentAlignment = Alignment.Center) {
-                Image(
-                    ImageProvider(R.drawable.ic_w_check),
-                    ctx.getString(R.string.routine_done) + ": " + m.routine.name,
-                    GlanceModifier.size(36.dp).cornerRadius(18.dp).background(GlanceTheme.colors.primaryContainer).padding(8.dp),
-                    colorFilter = ColorFilter.tint(GlanceTheme.colors.onPrimaryContainer),
-                )
             }
         }
     }
@@ -1019,7 +902,7 @@ internal fun TasksContent(st: PlannerState, settings: PlannerSettings, now: Long
     val groups = TaskGrouping.forWidget(TaskGrouping.group(tasks, today, settings.weekStart, settings.projects.map { it.id }) { !Planning.inTaken(it, now, zone) })
     Frame {
         Column(GlanceModifier.fillMaxSize()) {
-            Header(ctx.getString(R.string.tasks), Widgets.open(ctx, "new:${NewKinds.CHOOSE}"), ctx.getString(R.string.action_new), count = groups.sumOf { it.open.size }, titleAction = Widgets.open(ctx, "overview:tasks"))
+            Header(ctx.getString(R.string.tasks), Widgets.open(ctx, "new:${NewKinds.CHOOSE}"), ctx.getString(R.string.action_new), count = groups.sumOf { it.open.size })
             Spacer(GlanceModifier.height(4.dp))
             if (groups.isEmpty()) Muted(ctx.getString(R.string.tasks_empty))
             val ids = WidgetData.ListIds()
@@ -1062,16 +945,15 @@ class RestartTimerAction : ActionCallback {
 // ------------------------------------------------------------------ 4. Nu
 
 /**
- * Vandaag's Nu card (docs/redesign/desktop-watch-widgets.md 3.2). Running: a large ■, the project's
- * dot and the description, the time so far and the block it runs in. Idle: a large ▶ (a new timer),
- * what comes next with its time and Recent chips (one, two when wide). 2×1: only ■ or ▶ with the time.
+ * The running timer large with its stop, or play with today's total and the last few things
+ * timed to start again; wide, also what comes next (Wim, 2026-12-06: takes over Volgende and
+ * Timer).
  */
 class NowWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val app = started(context)
-        routinesLoaded(app)
         val widgetId = GlanceAppWidgetManager(context).getAppWidgetId(id)
         val start = deviceNow(app)
         provideContent {
@@ -1079,9 +961,7 @@ class NowWidget : GlanceAppWidget() {
             val settings by app.repository.settings.collectAsState()
             val device by app.device.values.collectAsState(start)
             val scope = WidgetScope.decode(device[WidgetScope.key(widgetId)])
-            val routines by app.routines.state.collectAsState()
-            val shown = routines.takeIf { app.routines.ready() }?.let { scopedRoutines(it, scope, settings) }
-            InAppLanguage(settings.lang) { NowContent(scoped(st, scope), settings, System.currentTimeMillis(), shown) }
+            InAppLanguage(settings.lang) { NowContent(app.repository.withAhead(scoped(st, scope)), settings, System.currentTimeMillis()) }
         }
     }
 }
@@ -1090,14 +970,14 @@ class NowWidget : GlanceAppWidget() {
 private fun allEntries(st: PlannerState): List<TimeEntry> = (st.data.entries + st.toggl).distinctBy { it.id }
 
 @Composable
-internal fun NowContent(st: PlannerState, settings: PlannerSettings, now: Long, routines: RoutinesState? = null) {
+internal fun NowContent(st: PlannerState, settings: PlannerSettings, now: Long) {
     val ctx = LocalContext.current
     val run = st.data.running
+    val today = Dates.dayOf(now, zone)
     val size = LocalSize.current
-    // 2×1: only ■ or ▶ with the time.
-    val small = size.width < 180.dp
+    val wide = size.width >= 250.dp
     val tall = size.height >= 96.dp
-    val t = placeToday(st, settings, now, routines)
+    val next = Agenda.next(now, input(st), st.membership, settings, zone)
     Frame {
         Row(GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
             if (run != null) {
@@ -1105,53 +985,43 @@ internal fun NowContent(st: PlannerState, settings: PlannerSettings, now: Long, 
                 Spacer(GlanceModifier.width(10.dp))
                 val project = settings.project(run.projectId)
                 Column(GlanceModifier.defaultWeight().clickable(Widgets.open(ctx, "time:${run.id}"))) {
-                    if (!small) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(GlanceModifier.size(8.dp).cornerRadius(4.dp).background(tint(project?.color))) {}
-                            Spacer(GlanceModifier.width(6.dp))
-                            Text(run.description.ifBlank { project?.name.orEmpty() }, style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 13.sp), maxLines = 1)
-                        }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(GlanceModifier.size(8.dp).cornerRadius(4.dp).background(tint(project?.color))) {}
+                        Spacer(GlanceModifier.width(6.dp))
+                        Text(run.description.ifBlank { project?.name.orEmpty() }, style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 13.sp), maxLines = 1)
                     }
-                    Chrono(run, large = tall && !small)
-                    // The block or appointment it runs in, as Vandaag's Nu card.
-                    if (!small) WidgetPlaces.blockName(t)?.let { Text(it, style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 12.sp), maxLines = 1) }
+                    Chrono(run, large = tall)
                 }
             } else {
                 PlayButton(Widgets.open(ctx, "new:timer"), ctx.getString(R.string.timer_start), size = 52.dp, strong = true)
                 Spacer(GlanceModifier.width(10.dp))
-                val next = t.idle?.next
-                val recent = if (small) emptyList() else t.idle?.recent.orEmpty()
-                    .filter { settings.project(it.projectId)?.time?.ready == true && it.description.isNotBlank() }
-                    .take(if (size.width >= 420.dp) 2 else 1)
-                Column(GlanceModifier.defaultWeight().clickable(Widgets.open(ctx, next?.let { targetOf(it.item) } ?: "place:today"))) {
-                    when {
-                        next == null -> Text(ctx.getString(if (small) R.string.widget_no_timer else R.string.today_nothing_next), style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 13.sp), maxLines = 2)
-                        small -> Text(Format.time(next.start), style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Bold), maxLines = 1)
-                        else -> {
-                            Text(ctx.getString(R.string.today_next) + " · " + Format.range(next.item), style = TextStyle(color = GlanceTheme.colors.primary, fontSize = 12.sp, fontWeight = FontWeight.Medium), maxLines = 1)
-                            Text(next.item.title.ifBlank { ctx.getString(R.string.no_title) }, style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Medium), maxLines = 1)
+                val minutes = WidgetData.perProject(allEntries(st), today, now, zone).sumOf { it.second }
+                val recent = WidgetData.recent((st.data.recent + st.data.entries).distinctBy { it.id }, if (size.width >= 420.dp) 2 else 1)
+                    .filter { settings.project(it.projectId)?.time?.ready == true }
+                Column(GlanceModifier.defaultWeight()) {
+                    if (tall || recent.isEmpty()) {
+                        Text(
+                            if (minutes > 0) Format.duration(minutes, ctx.getString(R.string.hour_short)) else ctx.getString(R.string.widget_no_timer),
+                            GlanceModifier.clickable(Widgets.openApp(ctx)),
+                            style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = if (minutes > 0) 22.sp else 14.sp, fontWeight = if (minutes > 0) FontWeight.Bold else FontWeight.Normal),
+                            maxLines = 1,
+                        )
+                    }
+                    if (recent.isNotEmpty()) {
+                        if (tall) Spacer(GlanceModifier.height(4.dp))
+                        Row {
+                            recent.forEachIndexed { i, e ->
+                                if (i > 0) Spacer(GlanceModifier.width(6.dp))
+                                RecentChip(e, settings)
+                            }
                         }
                     }
-                    if (tall && recent.isNotEmpty()) {
-                        Spacer(GlanceModifier.height(4.dp))
-                        RecentChips(recent, settings)
-                    }
-                }
-                if (!tall && recent.isNotEmpty()) {
-                    Spacer(GlanceModifier.width(8.dp))
-                    RecentChips(recent, settings)
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun RecentChips(recent: List<TimeEntry>, settings: PlannerSettings) {
-    Row {
-        recent.forEachIndexed { i, e ->
-            if (i > 0) Spacer(GlanceModifier.width(6.dp))
-            RecentChip(e, settings)
+            if (wide) {
+                Spacer(GlanceModifier.width(12.dp))
+                NextBlock(next, today)
+            }
         }
     }
 }
@@ -1168,6 +1038,23 @@ private fun RecentChip(e: TimeEntry, settings: PlannerSettings) {
         Box(GlanceModifier.size(8.dp).cornerRadius(4.dp).background(tint(settings.project(e.projectId)?.color))) {}
         Spacer(GlanceModifier.width(6.dp))
         Text(e.description, GlanceModifier.width(84.dp), style = TextStyle(color = GlanceTheme.colors.onSecondaryContainer, fontSize = 12.sp), maxLines = 1)
+    }
+}
+
+/** What comes next, beside the timer: "Volgende", its title and when. */
+@Composable
+private fun NextBlock(next: AgendaItem?, today: LocalDate) {
+    val ctx = LocalContext.current
+    Column(GlanceModifier.width(112.dp).clickable(if (next != null) Widgets.open(ctx, targetOf(next)) else Widgets.openApp(ctx))) {
+        Text(ctx.getString(R.string.widget_next), style = TextStyle(color = GlanceTheme.colors.primary, fontSize = 11.sp, fontWeight = FontWeight.Medium), maxLines = 1)
+        if (next == null) {
+            Text(ctx.getString(R.string.widget_nothing_next), style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 12.sp), maxLines = 2)
+        } else {
+            Text(next.title.ifBlank { ctx.getString(R.string.no_title) }, style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 13.sp, fontWeight = FontWeight.Medium), maxLines = 1)
+            val day = Dates.dayOf(next.start, zone)
+            val time = Format.range(next)
+            Text(if (day == today) time else Format.dayMedium(day) + " " + time, style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 12.sp), maxLines = 1)
+        }
     }
 }
 
@@ -1189,8 +1076,7 @@ class DayWidget : GlanceAppWidget() {
             val settings by app.repository.settings.collectAsState()
             val device by app.device.values.collectAsState(start)
             val scope = WidgetScope.decode(device[WidgetScope.key(widgetId)])
-            val routines by app.routines.state.collectAsState()
-            InAppLanguage(settings.lang) { DayContent(app.repository.withAhead(scoped(st, scope)), settings, System.currentTimeMillis(), routines.takeIf { app.routines.ready() }) }
+            InAppLanguage(settings.lang) { DayContent(app.repository.withAhead(scoped(st, scope)), settings, System.currentTimeMillis()) }
         }
     }
 }
@@ -1202,10 +1088,10 @@ private const val MIN_HOUR_DP = 18f
 private const val LABEL_DP = 26f
 
 @Composable
-internal fun DayContent(st: PlannerState, settings: PlannerSettings, now: Long, routines: RoutinesState? = null) {
+internal fun DayContent(st: PlannerState, settings: PlannerSettings, now: Long) {
     val ctx = LocalContext.current
     val today = Dates.dayOf(now, zone)
-    val dayItems = withRoutines(listOf(today to Agenda.day(today, input(st), st.membership, settings, zone, today)), routines, now, count = 1).firstOrNull()?.second.orEmpty()
+    val dayItems = Agenda.day(today, input(st), st.membership, settings, zone, today)
     // Holidays, birthdays and the like are icons on the title line instead (Wim, 2026-12-09).
     val labels = Agenda.labelGroups(dayItems, settings)
     val items = Agenda.unlabelled(dayItems)
@@ -1225,12 +1111,12 @@ internal fun DayContent(st: PlannerState, settings: PlannerSettings, now: Long, 
     val nowMinute = ((now - Dates.startOfDay(today, zone)) / Dates.MINUTE).toInt()
     Frame {
         Column(GlanceModifier.fillMaxSize()) {
-            Header(dayTitle(today), Widgets.open(ctx, "new:${NewKinds.CHOOSE}"), ctx.getString(R.string.action_new), labels = labels, labelDay = today, titleAction = Widgets.open(ctx, "day:$today"))
+            Header(dayTitle(today), Widgets.open(ctx, "new:${NewKinds.CHOOSE}"), ctx.getString(R.string.action_new), labels = labels, labelDay = today)
             if (allDay.isNotEmpty()) {
                 Row(GlanceModifier.fillMaxWidth().height(26.dp).padding(bottom = 4.dp)) {
                     allDay.take(3).forEachIndexed { i, a ->
                         if (i > 0) Spacer(GlanceModifier.width(4.dp))
-                        Box(GlanceModifier.defaultWeight().fillMaxHeight().cornerRadius(8.dp).background(if (a.routine != null) GlanceTheme.colors.surfaceVariant else blockTint(a.color)).padding(horizontal = 6.dp).clickable(Widgets.open(ctx, targetOf(a))), contentAlignment = Alignment.CenterStart) {
+                        Box(GlanceModifier.defaultWeight().fillMaxHeight().cornerRadius(8.dp).background(tint(a.color, 0.28f)).padding(horizontal = 6.dp).clickable(Widgets.open(ctx, targetOf(a))), contentAlignment = Alignment.CenterStart) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 if (a.overdue && a.task != null) {
                                     Text(Format.overdueSince(a.task), style = TextStyle(color = GlanceTheme.colors.error, fontSize = 11.sp, fontWeight = FontWeight.Bold), maxLines = 1)
@@ -1265,7 +1151,7 @@ internal fun DayContent(st: PlannerState, settings: PlannerSettings, now: Long, 
                         At(LABEL_DP + lane * b.lane, top) {
                             Box(
                                 GlanceModifier.width((lane - 2f).coerceAtLeast(4f).dp).height((h - 1f).dp).cornerRadius(6.dp)
-                                    .background(if (b.item.routine != null) GlanceTheme.colors.surfaceVariant else blockTint(b.item.color, WidgetLine.alpha(b.item, if (ongoing) 1.5f else 1f))).padding(horizontal = 4.dp)
+                                    .background(tint(b.item.color, WidgetLine.alpha(b.item, if (ongoing) 0.55f else 0.3f))).padding(horizontal = 4.dp)
                                     .clickable(Widgets.open(ctx, targetOf(b.item))),
                             ) {
                                 if (h >= 14f) {
@@ -1339,7 +1225,7 @@ internal fun WeekContent(st: PlannerState, settings: PlannerSettings, now: Long)
     val title = ctx.getString(R.string.widget_week_number, WidgetData.weekNumber(today, settings.weekStart)).replaceFirstChar { it.titlecase(ctx.resources.configuration.locales[0]) }
     Frame {
         Column(GlanceModifier.fillMaxSize()) {
-            Header(title, Widgets.open(ctx, "new:${NewKinds.CHOOSE}"), ctx.getString(R.string.action_new), sub = Format.monthTitle(today, today, short = true), titleAction = Widgets.open(ctx, "place:plan"))
+            Header(title, Widgets.open(ctx, "new:${NewKinds.CHOOSE}"), ctx.getString(R.string.action_new), sub = Format.monthTitle(today, today, short = true))
             Spacer(GlanceModifier.height(4.dp))
             if (size.height >= 250.dp) {
                 WeekRows(days, agenda, due, today, settings, size.width.value - 24f)
@@ -1422,21 +1308,17 @@ private fun WeekColumns(days: List<LocalDate>, agenda: Map<LocalDate, List<Agend
     }
 }
 
-// ------------------------------------------------------------------ 7. Overzicht
+// ------------------------------------------------------------------ 7. Tijd
 
 /**
- * Overzicht for this week (docs/redesign/desktop-watch-widgets.md 3.2): a row per project with its
- * late tasks, routines done of due and the goal bar (a tap opens the project's page), and at the
- * foot today's total with ■ or ▶. 2×2: the week against all goals, routines done and late tasks.
- * Takes over Tijd's receiver, its own projects too.
+ * Time worked today per project, with the running timer; wide, also a bar per day of this week
+ * (Wim, 2026-12-06: takes over Timer).
  */
-class OverviewPlaceWidget : GlanceAppWidget() {
+class TimeWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val app = started(context)
-        routinesLoaded(app)
-        val week = weekEntries(app)
         val widgetId = GlanceAppWidgetManager(context).getAppWidgetId(id)
         val start = deviceNow(app)
         provideContent {
@@ -1444,221 +1326,98 @@ class OverviewPlaceWidget : GlanceAppWidget() {
             val settings by app.repository.settings.collectAsState()
             val device by app.device.values.collectAsState(start)
             val scope = WidgetScope.decode(device[WidgetScope.key(widgetId)])
-            val routines by app.routines.state.collectAsState()
-            val shown = routines.takeIf { app.routines.ready() }?.let { scopedRoutines(it, scope, settings) }
-            InAppLanguage(settings.lang) {
-                OverviewPlaceContent(scoped(st, scope), settings, System.currentTimeMillis(), shown, scope?.entries(week) ?: week, scope?.hiddenProjects.orEmpty())
-            }
+            InAppLanguage(settings.lang) { TimeContent(scoped(st, scope), settings, System.currentTimeMillis()) }
         }
     }
 }
 
 @Composable
-internal fun OverviewPlaceContent(st: PlannerState, settings: PlannerSettings, now: Long, routines: RoutinesState?, week: List<TimeEntry>, hiddenProjects: Set<String> = emptySet()) {
+internal fun TimeContent(st: PlannerState, settings: PlannerSettings, now: Long) {
     val ctx = LocalContext.current
     val today = Dates.dayOf(now, zone)
     val run = st.data.running
+    val entries = allEntries(st)
+    val per = WidgetData.perProject(entries, today, now, zone)
+    val total = per.sumOf { it.second }
     val hour = ctx.getString(R.string.hour_short)
-    val shownSettings = settings.copy(projects = settings.projects.filter { it.id !in hiddenProjects })
-    val r = routines?.takeIf { it.loaded }
-    val o = PlaceViews.overview(
-        TimePeriod(TimePeriod.Kind.WEEK), now, st.data.tasks.filter { !it.calendarOnly }, r?.list.orEmpty(), r?.all.orEmpty(),
-        (week + allEntries(st)).distinctBy { it.id }, shownSettings, zone, st.data.events, st.data.rangeFrom, st.data.rangeTo,
-    )
     val size = LocalSize.current
-    val open = Widgets.open(ctx, "overview:")
-    // "Deze week · 14–20 dec".
-    val first = o.window.from.toLocalDate()
-    val last = o.window.to.toLocalDate().minusDays(1)
-    val title = ctx.getString(R.string.period_week) + " · " + weekRange(first, last)
-    val worked = WidgetData.perProject(allEntries(st), today, now, zone).sumOf { it.second }
+    val wide = size.width >= 250.dp
+    val left = if (wide) (size.width.value - 24f) * 0.55f else size.width.value - 24f
+    // Room for the legend: the frame (24), title (40), total (32), bar (16) and the timer line (40).
+    val legendRows = ((size.height.value - 24f - 40f - 32f - 16f - 40f) / 18f).toInt().coerceIn(0, 4)
     Frame {
-        Column(GlanceModifier.fillMaxSize()) {
-            if (size.width < 250.dp) {
-                // 2×2: the week against all goals, routines done, late tasks, and ■ / ▶.
-                val c = WidgetPlaces.compact(o)
-                Header(ctx.getString(R.string.place_overview), null, "", titleAction = open)
-                Column(GlanceModifier.fillMaxWidth().defaultWeight().clickable(open)) {
-                    if (c.tracked != null) {
-                        Text(
-                            if (c.goal != null) ctx.getString(R.string.goal_of, Format.duration(c.tracked, hour), Format.duration(c.goal, hour)) else Format.duration(c.tracked, hour),
-                            style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 18.sp, fontWeight = FontWeight.Bold), maxLines = 1,
-                        )
+        Row(GlanceModifier.fillMaxSize()) {
+            Column(GlanceModifier.width(left.dp).fillMaxHeight()) {
+                Header(ctx.getString(R.string.time), null, "", sub = Format.dayHeading(today))
+                Text(Format.duration(total, hour), GlanceModifier.clickable(Widgets.open(ctx, "tab:time")), style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 24.sp, fontWeight = FontWeight.Bold), maxLines = 1)
+                Spacer(GlanceModifier.height(4.dp))
+                Row(GlanceModifier.width(left.dp).height(10.dp).cornerRadius(5.dp).background(GlanceTheme.colors.surfaceVariant)) {
+                    if (total > 0) per.take(9).forEach { (p, m) ->
+                        Box(GlanceModifier.width((left * m / total).dp).fillMaxHeight().background(tint(settings.project(p)?.color))) {}
                     }
-                    if (c.routinesDue != null) Muted(ctx.getString(R.string.overview_routines_done, c.routinesDone ?: 0, c.routinesDue))
-                    if (c.late > 0) Text(Format.group(ctx.resources, DeadlineGroup.Late) + " (" + c.late + ")", style = TextStyle(color = GlanceTheme.colors.error, fontSize = 13.sp), maxLines = 1)
                 }
-                TimerLine(run, null)
-                return@Column
+                Spacer(GlanceModifier.height(6.dp))
+                per.take(legendRows).forEach { (p, m) ->
+                    Row(GlanceModifier.fillMaxWidth().height(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(GlanceModifier.size(8.dp).cornerRadius(4.dp).background(tint(settings.project(p)?.color))) {}
+                        Spacer(GlanceModifier.width(6.dp))
+                        Text(settings.project(p)?.name.orEmpty(), GlanceModifier.defaultWeight(), style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 12.sp), maxLines = 1)
+                        Text(Format.duration(m, hour), style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 12.sp), maxLines = 1)
+                    }
+                }
+                Spacer(GlanceModifier.defaultWeight())
+                Row(GlanceModifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (run != null) {
+                        StopButton(run)
+                        Spacer(GlanceModifier.width(6.dp))
+                        Column(GlanceModifier.defaultWeight().clickable(Widgets.open(ctx, "time:${run.id}"))) {
+                            Chrono(run)
+                        }
+                    } else {
+                        PlayButton(Widgets.open(ctx, "new:timer"), ctx.getString(R.string.timer_start))
+                        Spacer(GlanceModifier.width(6.dp))
+                        Text(ctx.getString(R.string.widget_no_timer), style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 12.sp), maxLines = 1)
+                    }
+                }
             }
-            Header(title, null, "", titleAction = open)
-            val ids = WidgetData.ListIds()
-            LazyColumn(GlanceModifier.fillMaxWidth().defaultWeight()) {
-                if (o.cards.isEmpty()) item(ids.id("none")) { Muted(ctx.getString(R.string.project_page_empty)) }
-                items(o.cards.size, itemId = { ids.id("card:${o.cards[it].project.id}") }) { i -> CardRow(o.cards[i], size.width.value - 24f) }
+            if (wide) {
+                Spacer(GlanceModifier.width(12.dp))
+                WeekBars(st, entries, today, now, settings, size.height.value - 24f)
             }
-            TimerLine(run, worked)
         }
     }
 }
 
-/** "14–20 dec", or "28 dec–3 jan" across two months. */
-private fun weekRange(first: LocalDate, last: LocalDate): String {
-    val f = java.time.format.DateTimeFormatter.ofPattern("d MMM", Locale.getDefault())
-    return (if (first.month == last.month) first.dayOfMonth.toString() else f.format(first).replace(".", "")) + "–" + f.format(last).replace(".", "")
-}
-
-/** One project of Overzicht: dot and name, late tasks, routines done of due, and the goal bar (or the time tracked). A tap opens its page. */
+/** A bar per day of this week for the time worked; a day whose time isn't loaded stays empty. */
 @Composable
-private fun CardRow(c: PlaceViews.Card, width: Float) {
+private fun WeekBars(st: PlannerState, entries: List<TimeEntry>, today: LocalDate, now: Long, settings: PlannerSettings, height: Float) {
     val ctx = LocalContext.current
-    val hour = ctx.getString(R.string.hour_short)
-    Column(GlanceModifier.fillMaxWidth().padding(vertical = 4.dp).clickable(Widgets.open(ctx, "project:${c.project.id}"))) {
-        Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Box(GlanceModifier.size(8.dp).cornerRadius(4.dp).background(tint(c.project.color))) {}
+    val days = WidgetData.week(today, settings.weekStart)
+    val minutes = WidgetData.perDay(entries, days, now, zone) { d ->
+        d <= today && Agenda.eventsLoaded(st.data.rangeFrom, st.data.rangeTo, Dates.startOfDay(d, zone), Dates.startOfDay(d.plusDays(1), zone))
+    }
+    val max = (minutes.filterNotNull().maxOrNull() ?: 0L).coerceAtLeast(60L)
+    // Title (40), the day letters (16).
+    val bar = (height - 40f - 18f).coerceAtLeast(16f)
+    Column(GlanceModifier.fillMaxSize()) {
+        Row(GlanceModifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(ctx.getString(R.string.widget_week_number, WidgetData.weekNumber(today, settings.weekStart)), style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 12.sp), maxLines = 1)
             Spacer(GlanceModifier.width(6.dp))
-            Text(c.project.name, GlanceModifier.defaultWeight(), style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Medium), maxLines = 1)
-            val late = c.tasks?.late ?: 0
-            if (late > 0) {
-                Spacer(GlanceModifier.width(6.dp))
-                Badge(late, error = true)
-            }
-            c.routines?.let { rp ->
-                Spacer(GlanceModifier.width(6.dp))
-                Text("${rp.done}/${rp.total}", style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 12.sp), maxLines = 1)
-            }
+            Text(Format.duration(minutes.filterNotNull().sum(), ctx.getString(R.string.hour_short)), style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 12.sp, fontWeight = FontWeight.Bold), maxLines = 1)
         }
-        val goal = c.goal
-        if (goal != null) {
-            GoalBar(goal, c.project.color, width - 110f)
-        } else if (c.tracked != null) {
-            Text(Format.duration(c.tracked, hour), style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 12.sp), maxLines = 1)
-        }
-    }
-}
-
-/** A weekly goal as a bar (tracked solid, planned lighter) and "6 u 30 / 20 u". */
-@Composable
-private fun GoalBar(g: GoalRow, color: String?, width: Float) {
-    val ctx = LocalContext.current
-    val hour = ctx.getString(R.string.hour_short)
-    val w = width.coerceAtLeast(40f)
-    Row(GlanceModifier.fillMaxWidth().height(18.dp), verticalAlignment = Alignment.CenterVertically) {
-        Row(GlanceModifier.width(w.dp).height(6.dp).cornerRadius(3.dp).background(GlanceTheme.colors.surfaceVariant)) {
-            val done = (w * g.barDone).coerceIn(0f, w)
-            val planned = (w * g.barPlanned).coerceIn(0f, w - done)
-            if (done > 0f) Box(GlanceModifier.width(done.dp).fillMaxHeight().background(tint(color))) {}
-            if (planned > 0f) Box(GlanceModifier.width(planned.dp).fillMaxHeight().background(tint(color, 0.4f))) {}
-        }
-        Spacer(GlanceModifier.width(8.dp))
-        Text(ctx.getString(R.string.goal_of, Format.duration(g.tracked, hour), Format.duration(g.goal, hour)), style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 12.sp), maxLines = 1)
-    }
-}
-
-/** The foot of Overzicht: today's total ([worked]; null: left out) and ■ with the time so far, or ▶. */
-@Composable
-private fun TimerLine(run: TimeEntry?, worked: Long?) {
-    val ctx = LocalContext.current
-    Row(GlanceModifier.fillMaxWidth().height(MIN_TAP), verticalAlignment = Alignment.CenterVertically) {
-        if (worked != null) {
-            Text(ctx.getString(R.string.period_day) + " " + Format.duration(worked, ctx.getString(R.string.hour_short)), GlanceModifier.defaultWeight(), style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 12.sp), maxLines = 1)
-        } else {
-            Spacer(GlanceModifier.defaultWeight())
-        }
-        if (run != null) {
-            Box(GlanceModifier.clickable(Widgets.open(ctx, "time:${run.id}"))) { Chrono(run) }
-            StopButton(run)
-        } else {
-            PlayButton(Widgets.open(ctx, "new:timer"), ctx.getString(R.string.timer_start))
-        }
-    }
-}
-
-// ------------------------------------------------------------------ 10. Project
-
-/**
- * One project (docs/redesign/desktop-watch-widgets.md 3.2), chosen when it is placed: its weekly
- * goal with Blok plannen and ▶ / ■ when it tracks time, its tasks for today and late ones, and its
- * routines of today. A part it doesn't have is left out; the title opens the project's page.
- */
-class ProjectWidget : GlanceAppWidget() {
-    override val sizeMode = SizeMode.Exact
-
-    override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val app = started(context)
-        routinesLoaded(app)
-        val week = weekEntries(app)
-        val widgetId = GlanceAppWidgetManager(context).getAppWidgetId(id)
-        val start = deviceNow(app)
-        provideContent {
-            val st by app.repository.state.collectAsState()
-            val settings by app.repository.settings.collectAsState()
-            val device by app.device.values.collectAsState(start)
-            val scope = WidgetScope.decode(device[WidgetScope.key(widgetId)])
-            val routines by app.routines.state.collectAsState()
-            InAppLanguage(settings.lang) { ProjectContent(st, settings, System.currentTimeMillis(), routines.takeIf { app.routines.ready() }, week, scope?.project, app.routines.now()) }
-        }
-    }
-}
-
-@Composable
-internal fun ProjectContent(st: PlannerState, settings: PlannerSettings, now: Long, routines: RoutinesState?, week: List<TimeEntry>, projectId: String?, nowAt: java.time.LocalDateTime) {
-    val ctx = LocalContext.current
-    val p = projectId?.let { settings.project(it) }
-    if (p == null) {
-        // Not set up (or the project was removed): a long press on the widget picks one.
-        Frame(Widgets.openApp(ctx)) { Muted(ctx.getString(R.string.widget_project_choose)) }
-        return
-    }
-    val r = routines?.takeIf { it.loaded }
-    val t = placeToday(st, settings, now, routines)
-    val rows = if (r != null) Routines.widgetRows(Routines.overview(r.list, r.all, nowAt, settings.weekStart, to.wim.planner.data.model.RoutineOrder.of(settings))) else emptyList()
-    val goal = if (WeekGoal.normalize(p.weekGoal) == null) null else PlaceViews.overview(
-        TimePeriod(TimePeriod.Kind.WEEK), now, emptyList(), emptyList(), emptyList(), (week + allEntries(st)).distinctBy { it.id },
-        settings.copy(projects = listOf(p)), zone, st.data.events, st.data.rangeFrom, st.data.rangeTo,
-    ).cards.firstOrNull()?.goal
-    val d = WidgetPlaces.projectToday(p, t, rows, settings.projects, goal, r?.list.orEmpty())
-    val run = st.data.running
-    val size = LocalSize.current
-    Frame {
-        Column(GlanceModifier.fillMaxSize()) {
-            Header(
-                p.name,
-                Widgets.open(ctx, if (d.plus == NewKind.ROUTINE) "new:routine" else "new:task"),
-                ctx.getString(if (d.plus == NewKind.ROUTINE) R.string.routine_new else R.string.action_new),
-                titleAction = Widgets.open(ctx, "project:${p.id}"),
-                dot = p.color,
-            )
-            if (d.tracks) {
-                Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Column(GlanceModifier.defaultWeight()) {
-                        if (d.goal != null) GoalBar(d.goal, p.color, size.width.value - 24f - 200f)
+        Row(GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.Bottom) {
+            days.forEachIndexed { i, d ->
+                Column(GlanceModifier.defaultWeight().fillMaxHeight().clickable(Widgets.open(ctx, "day:$d")), horizontalAlignment = Alignment.CenterHorizontally, verticalAlignment = Alignment.Bottom) {
+                    val m = minutes[i]
+                    if (m != null && m > 0) {
+                        Box(GlanceModifier.width(10.dp).height((bar * m / max).coerceAtLeast(3f).dp).cornerRadius(5.dp).background(if (d == today) GlanceTheme.colors.primary else GlanceTheme.colors.secondary)) {}
                     }
-                    Box(
-                        GlanceModifier.height(MIN_TAP).cornerRadius(20.dp).background(GlanceTheme.colors.secondaryContainer).padding(horizontal = 12.dp)
-                            .clickable(Widgets.open(ctx, "new:event:${p.id}")),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(ctx.getString(R.string.project_plan_block), style = TextStyle(color = GlanceTheme.colors.onSecondaryContainer, fontSize = 13.sp, fontWeight = FontWeight.Medium), maxLines = 1)
-                    }
-                    if (run != null && run.projectId == p.id) StopButton(run) else PlayButton(Widgets.open(ctx, "new:timer:${p.id}"), ctx.getString(R.string.timer_start_for, p.name))
-                }
-            }
-            val ids = WidgetData.ListIds()
-            LazyColumn(GlanceModifier.fillMaxWidth().defaultWeight()) {
-                if (d.empty) item(ids.id("none")) { Muted(ctx.getString(R.string.today_empty)) }
-                items(d.tasks.size, itemId = { ids.id("task:${d.tasks[it].id}") }) { i -> TaskRow(d.tasks[i], settings, run) }
-                if (d.late.isNotEmpty()) item(ids.id("late")) { SectionHead(Format.group(ctx.resources, DeadlineGroup.Late), d.late.size, late = true, top = d.tasks.isEmpty()) }
-                items(d.late.size, itemId = { ids.id("late:${d.late[it].task.id}") }) { i -> TaskRow(d.late[i].task, settings, run) }
-                items(d.routines.size, itemId = { ids.id("routine:${d.routines[it].routine.key}") }) { i ->
-                    RoutineWidgetRow(d.routines[i], Widgets.open(ctx, Routines.openTarget(d.routines[i].routine)), p.color)
+                    Text(Format.dayShort(d).take(2), style = TextStyle(color = if (d == today) GlanceTheme.colors.primary else GlanceTheme.colors.onSurfaceVariant, fontSize = 10.sp, fontWeight = if (d == today) FontWeight.Bold else FontWeight.Normal), maxLines = 1)
                 }
             }
         }
     }
 }
-
-
 
 // ------------------------------------------------------------------ 8. Maand
 
@@ -1697,7 +1456,7 @@ internal fun MonthContent(st: PlannerState, settings: PlannerSettings, now: Long
     val rowHeight = ((size.height.value - 24f - 40f - 16f) / rows.size).coerceAtLeast(20f)
     Frame {
         Column(GlanceModifier.fillMaxSize()) {
-            Header(Format.monthTitle(today, today), Widgets.open(ctx, "new:${NewKinds.CHOOSE}"), ctx.getString(R.string.action_new), titleAction = Widgets.open(ctx, "place:plan"))
+            Header(Format.monthTitle(today, today), Widgets.open(ctx, "new:${NewKinds.CHOOSE}"), ctx.getString(R.string.action_new))
             Row(GlanceModifier.fillMaxWidth().height(16.dp)) {
                 rows.first().forEach { d ->
                     Text(Format.dayShort(d).take(2), GlanceModifier.defaultWeight(), style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 10.sp, textAlign = androidx.glance.text.TextAlign.Center), maxLines = 1)
@@ -1713,7 +1472,7 @@ internal fun MonthContent(st: PlannerState, settings: PlannerSettings, now: Long
                                 val fit = ((rowHeight - 24f) / 14f).toInt().coerceIn(0, 3)
                                 items.take(fit).forEach { a ->
                                     Box(GlanceModifier.fillMaxWidth().height(13.dp).padding(horizontal = 1.dp)) {
-                                        Box(GlanceModifier.fillMaxSize().cornerRadius(3.dp).background(blockTint(a.color)).padding(horizontal = 2.dp)) {
+                                        Box(GlanceModifier.fillMaxSize().cornerRadius(3.dp).background(tint(a.color, 0.3f)).padding(horizontal = 2.dp)) {
                                             Text(a.title, style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 9.sp), maxLines = 1)
                                         }
                                     }
@@ -1755,132 +1514,9 @@ private fun MonthDay(d: LocalDate, today: LocalDate, deadline: Boolean, inMonth:
     }
 }
 
-// ------------------------------------------------------------------ 9. Routines
-
-/**
- * Today's routines and the counted ones, each with one button: Gedaan (the next moment) or +1
- * (docs/planner-spec.md, "Routines"). The ones with something left first; a tap on a row or the
- * title opens the Routines tab.
- */
-class RoutinesWidget : GlanceAppWidget() {
-    override val sizeMode = SizeMode.Exact
-
-    override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val app = started(context)
-        val store = app.routines
-        if (store.ready() && !store.state.value.loaded) runCatching { store.load() }
-        val widgetId = GlanceAppWidgetManager(context).getAppWidgetId(id)
-        val start = deviceNow(app)
-        provideContent {
-            val st by store.state.collectAsState()
-            val settings by app.repository.settings.collectAsState()
-            val device by app.device.values.collectAsState(start)
-            // This widget's own projects (as a Taken widget's own projects).
-            val scope = WidgetScope.decode(device[WidgetScope.key(widgetId)])
-            val shown = if (scope == null) st else st.copy(list = scope.routines(st.list, settings.projects))
-            InAppLanguage(settings.lang) { RoutinesContent(shown, store.ready(), store.now(), settings.weekStart, to.wim.planner.data.model.RoutineOrder.of(settings), settings.projects) }
-        }
-    }
-}
-
-@Composable
-internal fun RoutinesContent(st: RoutinesState, ready: Boolean, now: java.time.LocalDateTime, weekStart: Int, order: to.wim.planner.data.model.RoutineOrder = to.wim.planner.data.model.RoutineOrder(), projects: List<to.wim.planner.data.model.Project> = emptyList()) {
-    val ctx = LocalContext.current
-    // Today's routines are on Vandaag (docs/redesign/desktop-watch-widgets.md 3.3).
-    val open = Widgets.open(ctx, "place:today")
-    val rows = if (ready) Routines.widgetRows(Routines.overview(st.list, st.all, now, weekStart, order)) else emptyList()
-    Frame {
-        Column(GlanceModifier.fillMaxSize()) {
-            Header(
-                ctx.getString(R.string.main_routines),
-                Widgets.open(ctx, "new:${NewKinds.CHOOSE}"),
-                ctx.getString(R.string.action_new),
-                count = rows.count { !it.finished },
-                titleAction = open,
-            )
-            Spacer(GlanceModifier.height(4.dp))
-            when {
-                !ready -> Box(GlanceModifier.fillMaxWidth().clickable(open)) { Muted(ctx.getString(R.string.routine_no_notion)) }
-                rows.isEmpty() -> Muted(ctx.getString(if (st.list.isEmpty()) R.string.routine_empty_title else R.string.routine_none_today))
-                else -> {
-                    val ids = WidgetData.ListIds()
-                    // Per project in the project order when it shows more than one.
-                    val groups = WidgetPlaces.routineGroups(rows, projects)
-                    LazyColumn {
-                        groups.forEachIndexed { g, (p, list) ->
-                            if (groups.size > 1) item(ids.id("project:${p?.id.orEmpty()}")) {
-                                SectionHead(p?.name ?: ctx.getString(R.string.time_no_project), list.count { !it.finished }, late = false, top = g == 0)
-                            }
-                            items(list.size, itemId = { ids.id("routine:${list[it].routine.key}") }) { i ->
-                                RoutineWidgetRow(list[i], Widgets.open(ctx, Routines.openTarget(list[i].routine)), Routines.colorOf(list[i].routine, projects))
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-private val ROUTINE = ActionParameters.Key<String>("routine")
-
-@Composable
-private fun RoutineWidgetRow(row: WidgetRoutine, open: androidx.glance.action.Action, cat: String? = null) {
-    val ctx = LocalContext.current
-    val r = row.routine
-    Row(GlanceModifier.fillMaxWidth().padding(vertical = 2.dp).clickable(open), verticalAlignment = Alignment.CenterVertically) {
-        val px = (20 * ctx.resources.displayMetrics.density).toInt().coerceAtLeast(1)
-        // The icon in a circle of its colour at 30 %, in a darker shade of it (as in the app, RoutineBadge).
-        val c = cat?.let { hexColor(it) }
-        Image(
-            ImageProvider(IconBitmaps.of(RoutineIcons.of(r.icon), px)),
-            null,
-            GlanceModifier.size(32.dp).cornerRadius(16.dp).background(if (c != null) tint(cat, Tint.ICON_CIRCLE) else GlanceTheme.colors.secondaryContainer).padding(6.dp),
-            colorFilter = ColorFilter.tint(
-                if (c != null) androidx.glance.color.ColorProvider(day = Tint.shade(c, LightColors.onSurface), night = Tint.shade(c, DarkColors.onSurface))
-                else GlanceTheme.colors.onSecondaryContainer,
-            ),
-        )
-        Spacer(GlanceModifier.width(10.dp))
-        Column(GlanceModifier.defaultWeight()) {
-            Text(r.name, style = TextStyle(color = if (row.finished) GlanceTheme.colors.onSurfaceVariant else GlanceTheme.colors.onSurface, fontSize = 14.sp), maxLines = 1)
-            val sub = Routines.rowDetail(row, ctx.getString(R.string.routine_today)) { done, target -> ctx.getString(R.string.routine_progress, done, target) }
-            if (sub.isNotEmpty()) Text(sub, style = TextStyle(color = if (Routines.rowLate(row)) GlanceTheme.colors.error else GlanceTheme.colors.onSurfaceVariant, fontSize = 12.sp), maxLines = 1)
-        }
-        if (row.finished) {
-            Box(GlanceModifier.size(MIN_TAP), contentAlignment = Alignment.Center) {
-                Image(ImageProvider(R.drawable.ic_w_check), ctx.getString(R.string.routine_all_done), GlanceModifier.size(24.dp), colorFilter = ColorFilter.tint(GlanceTheme.colors.primary))
-            }
-        } else {
-            val label = if (row.count != null) ctx.getString(R.string.routine_plus_one_label, r.name) else ctx.getString(R.string.routine_done) + ": " + r.name
-            Box(GlanceModifier.size(MIN_TAP).clickable(actionRunCallback<TickRoutineAction>(actionParametersOf(ROUTINE to r.key))), contentAlignment = Alignment.Center) {
-                Image(
-                    ImageProvider(if (row.count != null) R.drawable.ic_w_add else R.drawable.ic_w_check),
-                    label,
-                    GlanceModifier.size(40.dp).cornerRadius(20.dp).background(GlanceTheme.colors.primaryContainer).padding(8.dp),
-                    colorFilter = ColorFilter.tint(GlanceTheme.colors.onPrimaryContainer),
-                )
-            }
-        }
-    }
-}
-
-/** Gedaan or +1 on a routine: the next moment of today done, or one more for a counted one. */
-class TickRoutineAction : ActionCallback {
-    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
-        val app = started(context)
-        val store = app.routines
-        if (!store.ready()) return
-        if (!store.state.value.loaded || store.state.value.error != null) store.load()
-        val r = store.state.value.list.firstOrNull { it.key == parameters[ROUTINE] } ?: return
-        runCatching { store.tick(r) }
-    }
-}
-
 // ------------------------------------------------------------------ receivers
 // The class names stay those of the first widgets, so widgets already placed keep working
-// (Wim, 2026-12-06): Vandaag became Dag, Volgende became Nu, Timer became Tijd. Redesign step 5:
-// Agenda en taken (OverviewWidgetReceiver) became Vandaag, Tijd (TimerWidgetReceiver) Overzicht.
+// (Wim, 2026-12-06): Vandaag became Dag, Volgende became Nu, Timer became Tijd.
 
 /** Every Planner widget: a widget that is removed takes its own choice of calendars and projects with it. */
 abstract class PlannerWidgetReceiver : GlanceAppWidgetReceiver() {
@@ -1902,9 +1538,8 @@ class PlanningWidgetReceiver : PlannerWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = PlanningWidget()
 }
 
-/** Vandaag (was Agenda en taken). */
 class OverviewWidgetReceiver : PlannerWidgetReceiver() {
-    override val glanceAppWidget: GlanceAppWidget = TodayPlaceWidget()
+    override val glanceAppWidget: GlanceAppWidget = OverviewWidget()
 }
 
 class TasksWidgetReceiver : PlannerWidgetReceiver() {
@@ -1925,19 +1560,11 @@ class WeekWidgetReceiver : PlannerWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = WeekWidget()
 }
 
-/** Overzicht (was Tijd). */
+/** Tijd. */
 class TimerWidgetReceiver : PlannerWidgetReceiver() {
-    override val glanceAppWidget: GlanceAppWidget = OverviewPlaceWidget()
-}
-
-class ProjectWidgetReceiver : PlannerWidgetReceiver() {
-    override val glanceAppWidget: GlanceAppWidget = ProjectWidget()
+    override val glanceAppWidget: GlanceAppWidget = TimeWidget()
 }
 
 class MonthWidgetReceiver : PlannerWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = MonthWidget()
-}
-
-class RoutinesWidgetReceiver : PlannerWidgetReceiver() {
-    override val glanceAppWidget: GlanceAppWidget = RoutinesWidget()
 }

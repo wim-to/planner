@@ -90,8 +90,8 @@ test('entries of a removed project share a last column', () => {
   assert.equal(columns[2].minutes, 10);
 });
 
-test('Alle covers every entry; only periods the bar has no button for count as a filter', () => {
-  assert.deepEqual(PERIOD_KINDS, ['day', 'lastWeek', 'week', 'nextWeek', 'month', 'custom', 'all']);
+test('Altijd covers every entry; only Aangepast counts as a filter, the bar toggles do not', () => {
+  assert.deepEqual(PERIOD_KINDS, ['week', 'month', 'all', 'custom']);
   assert.deepEqual(normalizePeriod({ kind: 'all' }), { kind: 'all' });
   const r = periodRange({ kind: 'all' }, new Date(2026, 11, 5));
   assert.ok(r.from <= new Date(2001, 0, 1) && r.to >= new Date(2099, 0, 1));
@@ -101,19 +101,6 @@ test('Alle covers every entry; only periods the bar has no button for count as a
   assert.equal(periodChanged({ kind: 'custom', from: '2026-12-01', to: '2026-12-03' }), true);
   assert.deepEqual(QUICK_PERIODS, ['week', 'month', 'all']);
   assert.equal(periodChanged(null), false);
-  assert.equal(periodChanged({ kind: 'day' }), true);
-  assert.equal(periodChanged({ kind: 'nextWeek' }), true);
-});
-
-test('the shared periods: Vandaag, Vorige week and Volgende week', () => {
-  const now = new Date(2026, 11, 16, 10); // Wednesday
-  const r = (kind) => { const x = periodRange({ kind }, now, 1); return [ymd(x.from), ymd(x.to)]; };
-  assert.deepEqual(r('day'), ['2026-12-16', '2026-12-17']);
-  assert.deepEqual(r('lastWeek'), ['2026-12-07', '2026-12-14']);
-  assert.deepEqual(r('week'), ['2026-12-14', '2026-12-21']);
-  assert.deepEqual(r('nextWeek'), ['2026-12-21', '2026-12-28']);
-  assert.deepEqual(normalizePeriod({ kind: 'lastWeek' }), { kind: 'lastWeek' });
-  assert.deepEqual(normalizePeriod({ kind: 'bogus' }), { kind: 'week' });
 });
 
 test('Toggl Track is asked for at most three months back', () => {

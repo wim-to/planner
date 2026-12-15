@@ -124,6 +124,6 @@ class StatusEventsTest {
         assertTrue(StatusEvents.takesNoTasks(away))
         assertFalse(StatusEvents.takesNoTasks(focus))
         assertTrue(StatusEvents.takesNoTasks(loc))
-        assertTrue(BlockMenu.actions(BlockMenu.Kind.STATUS, false, 0, true).isEmpty())
+        assertTrue(BlockMenu.actions(BlockMenu.Kind.STATUS, false, false, true, 0).isEmpty())
     }
 }

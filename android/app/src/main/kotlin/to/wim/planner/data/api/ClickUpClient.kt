@@ -87,23 +87,6 @@ class ClickUpClient(private val caller: ServiceCaller, private val base: String 
         return out
     }
 
-    /**
-     * The done (and closed) tasks of a source changed since [since] (ms), all pages, for the summary
-     * on top of Taken ([Stats]); also when the source loads open tasks only.
-     */
-    suspend fun doneTasks(source: ClickUpSource, team: String, me: String?, since: Long): List<JsonObject> {
-        val out = mutableListOf<JsonObject>()
-        var page = 0
-        while (page < 20) {
-            val url = "$base/team/$team/task?" + query(source.copy(openOnly = false), me) + "&date_updated_gt=$since&page=$page"
-            val r = caller.obj("GET", url)
-            r.a("tasks").forEach { (it as? JsonObject)?.let(out::add) }
-            if (r.b("last_page") != false || r.a("tasks").isEmpty()) break
-            page++
-        }
-        return out
-    }
-
     suspend fun task(id: String): JsonObject = caller.obj("GET", "$base/task/$id")
 
     /** One task with its description (markdown), checklists, subtasks and attachments, for the task form. */
@@ -250,7 +233,6 @@ class ClickUpClient(private val caller: ServiceCaller, private val base: String 
                 listId = o.o("list").s("id"),
                 priority = o.o("priority").s("priority"),
                 tags = o.a("tags").mapNotNull { (it as? JsonObject).s("name")?.takeIf { n -> n.isNotEmpty() } },
-                doneAt = o.l("date_done") ?: o.l("date_closed"),
             )
         }
     }

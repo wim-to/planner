@@ -7,9 +7,6 @@ import { useEffect, useRef } from 'react';
 const targets = new Map();
 let nextId = 1;
 let active = null;
-// The drag started in a bottom sheet (an element with data-sheet): the sheet folds while it lasts,
-// and its folded head is where a drop cancels (Te plannen, step4-6.md section 3).
-let fromSheet = false;
 
 export function useDropTarget(handlers) {
   const ref = useRef(null);
@@ -47,12 +44,9 @@ export function startDrag(e, payload, { label, onClick, source } = {}) {
   let holdTimer = null;
   let cancelled = false;
 
-  const sheet = !!(source && source.closest && source.closest('[data-sheet]'));
   const begin = () => {
     dragging = true;
     active = payload;
-    fromSheet = sheet;
-    if (sheet) document.body.classList.add('drag-from-sheet');
     ghost = document.createElement('div');
     ghost.className = 'drag-ghost';
     ghost.textContent = label || '';
@@ -118,9 +112,7 @@ export function startDrag(e, payload, { label, onClick, source } = {}) {
     }
     if (source) source.classList.remove('dragging');
     document.body.classList.remove(`dragging-${payload.type}`);
-    if (dragging && sheet) document.body.classList.remove('drag-from-sheet');
     document.body.style.userSelect = '';
-    if (dragging) fromSheet = false;
     active = null;
     over = null;
   }
@@ -136,6 +128,3 @@ export function startDrag(e, payload, { label, onClick, source } = {}) {
 }
 
 export const isDragging = () => !!active;
-
-/** Whether the drag going on started in a bottom sheet (see fromSheet). */
-export const dragFromSheet = () => !!active && fromSheet;

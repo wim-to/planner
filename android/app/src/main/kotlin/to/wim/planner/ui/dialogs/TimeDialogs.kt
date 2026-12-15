@@ -1,135 +1,133 @@
 package to.wim.planner.ui.dialogs
 
-import androidx.compose.foundation.clickable
+import to.wim.planner.ui.components.RunningChip
+import to.wim.planner.ui.components.PanelAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material.icons.automirrored.outlined.Assignment
-import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
 import androidx.compose.material.icons.automirrored.outlined.Label
 import androidx.compose.material.icons.automirrored.outlined.Notes
-import androidx.compose.material.icons.automirrored.outlined.OpenInNew
-import androidx.compose.material.icons.outlined.ArrowDropDownCircle
-import androidx.compose.material.icons.outlined.AttachFile
 import androidx.compose.material.icons.outlined.CheckBox
-import androidx.compose.material.icons.outlined.DonutLarge
 import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.Event
 import androidx.compose.material.icons.outlined.EventAvailable
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Link
-import androidx.compose.material.icons.outlined.NorthEast
 import androidx.compose.material.icons.outlined.Numbers
+import androidx.compose.material.icons.outlined.AttachFile
+import androidx.compose.material.icons.outlined.NorthEast
 import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
+import androidx.compose.material.icons.outlined.ArrowDropDownCircle
+import androidx.compose.material.icons.outlined.DonutLarge
 import androidx.compose.material.icons.outlined.Phone
-import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.TaskAlt
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.ui.graphics.vector.ImageVector
+import to.wim.planner.data.model.ExtraDef
+import to.wim.planner.ui.components.SheetRow
+import to.wim.planner.ui.components.openWeb
+import to.wim.planner.ui.components.rememberKept
+import to.wim.planner.ui.components.ErrorText
+import androidx.compose.runtime.collectAsState
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
+import to.wim.planner.data.model.NewKinds
+import to.wim.planner.data.model.EventTimer
+import to.wim.planner.ui.components.InputSheet
+import to.wim.planner.ui.components.WhenRow
+import to.wim.planner.ui.components.TimerWhenRow
+import to.wim.planner.ui.components.requiredLabel
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.rememberUpdatedState
+import kotlinx.coroutines.delay
+import to.wim.planner.data.model.ExtraFields
+import to.wim.planner.data.repo.PlannerRepository
+import to.wim.planner.ui.components.ExtraFieldInputs
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.WorkOutline
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import to.wim.planner.ui.components.FormIndent
+import to.wim.planner.ui.components.FormRow
+import to.wim.planner.ui.components.Tile
+import to.wim.planner.ui.components.TileGroup
+import to.wim.planner.data.model.Toggl
+import to.wim.planner.data.model.TogglChoice
+import to.wim.planner.ui.components.PlainField
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
 import to.wim.planner.R
-import to.wim.planner.data.model.CalEvent
 import to.wim.planner.data.model.Dates
-import to.wim.planner.data.model.EventTimer
-import to.wim.planner.data.model.ExtraDef
-import to.wim.planner.data.model.ExtraFields
-import to.wim.planner.data.model.GoogleTasksSource
-import to.wim.planner.data.model.NewKinds
 import to.wim.planner.data.model.NotionSource
-import to.wim.planner.data.model.Plan
-import to.wim.planner.data.model.PlanFields
-import to.wim.planner.data.model.PlanForm
-import to.wim.planner.data.model.Task
+import to.wim.planner.data.model.GoogleTasksSource
 import to.wim.planner.data.model.TaskSource
+import to.wim.planner.data.model.Plan
+import to.wim.planner.data.model.Task
 import to.wim.planner.data.model.TimeEntry
 import to.wim.planner.data.model.TimeTracking
-import to.wim.planner.data.model.Toggl
-import to.wim.planner.data.model.TogglChoice
-import to.wim.planner.data.repo.PlannerRepository
 import to.wim.planner.ui.Format
 import to.wim.planner.ui.calendar.CalendarModel
 import to.wim.planner.ui.components.ChoiceField
 import to.wim.planner.ui.components.ColorDot
-import to.wim.planner.ui.components.ConfirmDialog
-import to.wim.planner.ui.components.ErrorText
-import to.wim.planner.ui.components.ExtraFieldInputs
-import to.wim.planner.ui.components.FormIndent
-import to.wim.planner.ui.components.FormRow
-import to.wim.planner.ui.components.FullScreenDialog
-import to.wim.planner.ui.components.IconTooltip
-import to.wim.planner.ui.components.InputSheet
-import to.wim.planner.ui.components.PanelAction
 import to.wim.planner.ui.components.Place
-import to.wim.planner.ui.components.PlainField
 import to.wim.planner.ui.components.ProjectLine
-import to.wim.planner.ui.components.RunningChip
-import to.wim.planner.ui.components.SheetRow
-import to.wim.planner.ui.components.Tile
-import to.wim.planner.ui.components.TileGroup
-import to.wim.planner.ui.components.TimerWhenRow
-import to.wim.planner.ui.components.WhenRow
+import to.wim.planner.ui.components.ConfirmDialog
+import to.wim.planner.ui.components.FullScreenDialog
 import to.wim.planner.ui.components.hexColor
-import to.wim.planner.ui.components.openWeb
-import to.wim.planner.ui.components.rememberKept
-import to.wim.planner.ui.components.requiredLabel
 import to.wim.planner.viewmodel.PlannerViewModel
 import to.wim.planner.viewmodel.TimerPrompt
 import java.time.LocalDate
+import to.wim.planner.data.model.PlanForm
+import to.wim.planner.data.model.PlanFields
+import to.wim.planner.data.model.CalEvent
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.material3.SuggestionChip
 
 /**
  * Tijd: edit a time entry, running or logged, laid out like the event form: description, project,
@@ -248,10 +246,10 @@ fun TimeEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewModel
         },
         actions = {
             // ▶ starts a stopped entry again (as Time Tracker's Recent).
-            if (!running) IconTooltip(stringResource(R.string.timer_restart)) { IconButton(onClick = { vm.restartEntry(entry); onDismiss() }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.PlayArrow, contentDescription = stringResource(R.string.timer_restart)) } }
+            if (!running) IconButton(onClick = { vm.restartEntry(entry); onDismiss() }) { Icon(Icons.Rounded.PlayArrow, stringResource(R.string.timer_restart)) }
             val url = entry.url
             if (model.settings.showNotionLink && url != null) {
-                IconTooltip(stringResource(R.string.open_in_notion)) { IconButton(onClick = { context.openWeb(url) }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = stringResource(R.string.open_in_notion)) } }
+                IconButton(onClick = { context.openWeb(url) }) { Icon(Icons.AutoMirrored.Outlined.OpenInNew, stringResource(R.string.open_in_notion)) }
             }
         },
         // A running timer is discarded, never blocked by what a stop would require.
@@ -659,8 +657,8 @@ fun TimerPromptDialog(prompt: TimerPrompt, vm: PlannerViewModel) {
             onDismissRequest = vm::dismissPrompt,
             title = { Text(stringResource(R.string.timer_switch_title)) },
             text = { Text(stringResource(R.string.timer_switch_body, prompt.running.description.ifBlank { "…" })) },
-            confirmButton = { TextButton(onClick = vm::confirmSwitch, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.timer_switch_confirm)) } },
-            dismissButton = { TextButton(onClick = vm::dismissPrompt, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.action_cancel)) } },
+            confirmButton = { TextButton(onClick = vm::confirmSwitch) { Text(stringResource(R.string.timer_switch_confirm)) } },
+            dismissButton = { TextButton(onClick = vm::dismissPrompt) { Text(stringResource(R.string.action_cancel)) } },
         )
         is TimerPrompt.PickOpdracht -> {
             var pick by rememberSaveable { mutableStateOf<String?>(null) }
@@ -899,7 +897,7 @@ private fun PlanRows(f: PlanFields, onFields: (PlanFields) -> Unit, slot: CalEve
     if (slots.isNotEmpty()) {
         SheetRow(null) {
             ChoiceField(
-                label = stringResource(R.string.kind_block),
+                label = stringResource(R.string.kind_slot),
                 value = slot?.let { slotText(it, zone) } ?: stringResource(R.string.none),
                 options = listOf<CalEvent?>(null) + slots,
                 optionLabel = { it?.let { e -> slotText(e, zone) } ?: stringResource(R.string.none) },

@@ -28,7 +28,7 @@ seed() {
   adb shell am start -W -n $DEMO ${1:+--es data $1} > /dev/null
   sleep 2
 }
-# open [screen]: the app on a screen (calendar, tasks, time, timer, start, filter, task/<id>, item/<key>).
+# open [screen]: the app on a screen (calendar, tasks, time, timer, start, task/<id>, item/<key>).
 open() {
   adb shell am start -W -n $MAIN ${1:+--es screen $1} > /dev/null
   sleep 4
@@ -55,8 +55,6 @@ for theme in round; do
   open item/ev:lunch;   shot item-place; up; shot item-place-scrolled
   open item/ev:roadmap; shot item-invite; up; shot item-invite-scrolled
   open item/ev:slot;    shot item-slot
-  open tasks;     up; up; up; up; shot tasks-end
-  open filter;    shot filter; up; shot filter-scrolled
   FLOW=idle
   seed idle
   open time;  shot time

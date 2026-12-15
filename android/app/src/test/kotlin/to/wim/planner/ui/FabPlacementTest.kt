@@ -23,19 +23,6 @@ class FabPlacementTest {
     }
 
     @Test
-    fun `Vandaag sits left of plus with level bottoms, above the timer bar when plus is on its line`() {
-        assertEquals(true, FabPlacement.todayBeside(timerShown = false, besideBar = true))
-        assertEquals(true, FabPlacement.todayBeside(timerShown = true, besideBar = false))
-        assertEquals(false, FabPlacement.todayBeside(timerShown = true, besideBar = true))
-        // 16dp margin + 56dp "+" + 12dp gap from the edge beside "+"; else the usual 16dp.
-        assertEquals(84, FabPlacement.todayEnd(beside = true))
-        assertEquals(16, FabPlacement.todayEnd(beside = false))
-        // Beside: the same bottom as "+". Above the bar: past its 64dp line and margins, 16dp more.
-        assertEquals(96, FabPlacement.todayBottom(80, fabBottom = 96, beside = true))
-        assertEquals(80 + 8 + 8 + 64 + 16, FabPlacement.todayBottom(80, fabBottom = 92, beside = false))
-    }
-
-    @Test
     fun `a snackbar keeps above plus while it shows`() {
         // "+" 16dp above the bottom: the snackbar starts 8dp above its top.
         assertEquals(16 + 56 + 8, FabPlacement.snackbarLift(fabVisible = true, fabAbove = 16))

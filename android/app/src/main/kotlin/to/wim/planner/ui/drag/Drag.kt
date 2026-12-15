@@ -18,12 +18,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import java.time.LocalDate
 import to.wim.planner.data.model.CalEvent
-import to.wim.planner.data.model.Project
 import to.wim.planner.data.model.Task
-import to.wim.planner.data.model.CalMoment
-import to.wim.planner.data.model.Routine
 
-/** What is being dragged: a task (to plan, reorder or unplan), an event (to move it), a routine or a project (a new time slot). */
+/** What is being dragged: a task (to plan, reorder or unplan) or an event (to move it). */
 sealed interface DragItem {
     val title: String
 
@@ -34,28 +31,6 @@ sealed interface DragItem {
     data class EventItem(val event: CalEvent) : DragItem {
         override val title: String get() = event.title
     }
-
-    /** A routine from the Routines tab ([moment] null: plan it) or a moment already in the calendar (move it). */
-    data class RoutineItem(val routine: Routine, val moment: CalMoment?) : DragItem {
-        override val title: String get() = routine.name
-    }
-
-    /** A project from the Tijd list beside the calendar: dropped on an hour it becomes a time slot of [minutes]. */
-    data class ProjectItem(val project: Project, val minutes: Int) : DragItem {
-        override val title: String get() = project.name
-    }
-
-    /**
-     * Lifted from the list under or beside the calendar (a task or routine not planned yet, a
-     * project): its cancel zone lies on that list, where the finger starts (Wim, 2026-12-15).
-     */
-    val fromList: Boolean
-        get() = when (this) {
-            is TaskItem -> task.ps == null && fromHost == null
-            is RoutineItem -> moment == null
-            is ProjectItem -> true
-            is EventItem -> false
-        }
 }
 
 /** Where the finger is now. */
@@ -69,19 +44,10 @@ sealed interface DropHit {
 
     data class AllDay(val day: LocalDate) : DropHit
 
-    /**
-     * A day of the Planning list, which has no hours (Wim, 2026-12-14): a task, routine or event
-     * planned at a time keeps that time on [day]; one without a time gets the whole day.
-     */
-    data class Day(val day: LocalDate) : DropHit
-
     /** Back to Taken (unplan). */
     data object Taken : DropHit
 
-    /** Back to the Routines tab of the sheet or side panel (a planned routine leaves the calendar). */
-    data object Routines : DropHit
-
-    /** The cancel zone (over the top bar, or on the list the item was lifted from): the drag ends without a change. */
+    /** The cancel zone at the top of the screen: the drag ends without a change. */
     data object Cancel : DropHit
 }
 
@@ -168,7 +134,7 @@ class DragController {
     }
 
     // The cancel zone wins, then Taken: on a phone it lies over the calendar.
-    private fun resolve(p: Offset): DropHit? = targets["cancel"]?.invoke(p) ?: targets["taken"]?.invoke(p) ?: targets["routines"]?.invoke(p) ?: targets.values.firstNotNullOfOrNull { it(p) }
+    private fun resolve(p: Offset): DropHit? = targets["cancel"]?.invoke(p) ?: targets["taken"]?.invoke(p) ?: targets.values.firstNotNullOfOrNull { it(p) }
 }
 
 /**

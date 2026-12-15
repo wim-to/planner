@@ -24,7 +24,6 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import to.wim.planner.watch.WatchAction
 import to.wim.planner.watch.WatchCodec
-import to.wim.planner.watch.WatchFilter
 import to.wim.planner.watch.WatchResult
 import to.wim.planner.watch.WatchSnapshot
 
@@ -118,37 +117,6 @@ object WatchStore {
     }
 
     fun newId(): String = UUID.randomUUID().toString()
-
-    private const val FILTER_FILE = "filter.json"
-    private val filterState = MutableStateFlow(WatchFilter())
-    @Volatile private var filterLoaded = false
-
-    /** What this watch leaves out (its Filter), read from its file the first time. */
-    fun filter(context: Context): StateFlow<WatchFilter> {
-        if (!filterLoaded) {
-            synchronized(this) {
-                if (!filterLoaded) {
-                    val file = File(context.filesDir, FILTER_FILE)
-                    if (file.exists()) WatchCodec.filter(file.readBytes())?.let { filterState.value = it }
-                    filterLoaded = true
-                }
-            }
-        }
-        return filterState.asStateFlow()
-    }
-
-    /**
-     * A switch in Filter changed: keep it here and put it on the Data Layer. The phone sends a
-     * snapshot without what is left out; out of reach, it gets the choice when they meet again.
-     */
-    suspend fun setFilter(context: Context, filter: WatchFilter) {
-        filter(context)
-        filterState.value = filter
-        val bytes = WatchCodec.encode(filter)
-        runCatching { File(context.filesDir, FILTER_FILE).writeBytes(bytes) }
-        val request = PutDataRequest.create(WatchCodec.FILTER_PATH).setData(bytes).setUrgent()
-        runCatching { Wearable.getDataClient(context).putDataItem(request).await() }
-    }
 
 }
 

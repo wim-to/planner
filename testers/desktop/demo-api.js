@@ -71,32 +71,6 @@
       },
     };
   }
-  // Routines (Instellingen › Routines): the routines database and its log, as lib/routines.js makes them.
-  const opts3 = (names) => ({ options: names.map((name) => ({ id: name, name, color: 'default' })) });
-  function routinesSchema() {
-    return {
-      object: 'database', id: RDB, url: 'https://www.notion.so/rdb', title: rich('Routines'),
-      properties: {
-        Naam: { id: 'title', type: 'title', title: {} }, Icoon: { id: 'ic', type: 'rich_text', rich_text: {} }, Tijden: { id: 'ti', type: 'rich_text', rich_text: {} },
-        Herhalen: { id: 'he', type: 'select', select: opts3(['Elke dag', 'Bepaalde dagen', 'Om de X dagen', 'X keer per periode']) },
-        Dagen: { id: 'da', type: 'multi_select', multi_select: opts3(['Ma', 'Di', 'Wo', 'Do', 'Vr', 'Za', 'Zo']) },
-        'Om de': { id: 'od', type: 'number', number: {} }, Vanaf: { id: 'va', type: 'date', date: {} }, Aantal: { id: 'aa', type: 'number', number: {} },
-        Periode: { id: 'pe', type: 'select', select: opts3(['Dag', 'Week', 'Maand']) },
-        'Altijd inplannen': { id: 'al', type: 'checkbox', checkbox: {} }, Herinneren: { id: 'hr', type: 'checkbox', checkbox: {} }, 'Blijven herinneren': { id: 'bh', type: 'checkbox', checkbox: {} }, Gepauzeerd: { id: 'gp', type: 'checkbox', checkbox: {} }, Project: { id: 'ca', type: 'select', select: { options: [{ id: 'Gezondheid', name: 'Gezondheid', color: 'default' }, { id: 'Huis', name: 'Huis', color: 'default' }] } },
-      },
-    };
-  }
-  function logSchema() {
-    return {
-      object: 'database', id: LDB, url: 'https://www.notion.so/ldb', title: rich('Routines-logboek'),
-      properties: {
-        Naam: { id: 'title', type: 'title', title: {} }, Routine: { id: 'ro', type: 'relation', relation: { database_id: RDB } }, Moment: { id: 'mo', type: 'date', date: {} },
-        Status: { id: 'st', type: 'select', select: opts3(['Gedaan', 'Ingepland', 'Overgeslagen']) }, Aantal: { id: 'aa', type: 'number', number: {} },
-      },
-    };
-  }
-  const RDB = 'rdb00000000000000000000000000001';
-  const LDB = 'ldb00000000000000000000000000001';
   const DB1 = 'db100000000000000000000000000001';
   const DB3 = 'db300000000000000000000000000003';
   const TDB = 'tdb0000000000000000000000000000a';
@@ -108,7 +82,7 @@
     const db = {
       calendars: [cal(ME, 'Wim', '#9fc6e7', 'owner', true), cal(TEAM, 'Team kalender', '#42d692', 'writer'), cal(HOLIDAYS, 'Feestdagen in België', '#ac725e', 'reader'), cal(SLOTS, 'Planner tijdsloten', '#c2c2c2', 'owner')],
       events: {},
-      dbs: { [DB1]: taskSchema(DB1, 'Taken Delta'), [DB3]: taskSchema(DB3, 'Admin'), [TDB]: timeSchema(), [RDB]: routinesSchema(), [LDB]: logSchema() },
+      dbs: { [DB1]: taskSchema(DB1, 'Taken Delta'), [DB3]: taskSchema(DB3, 'Admin'), [TDB]: timeSchema() },
       pages: {},
       cuTasks: {},
       docs: {},
@@ -123,18 +97,15 @@
     db.docs.settings = {
       updatedAt: Date.now(),
       data: {
-        v: 2, theme: opts.theme, lang: opts.lang, weekStart: 1, hours: { from: 7, to: 20 }, view: opts.view,
+        v: 1, theme: opts.theme, lang: opts.lang, weekStart: 1, hours: { from: 7, to: 20 }, view: opts.view,
         cal: { [ME]: { on: true, color: '#2D7FF9' }, [TEAM]: { on: true, color: '#00796B' }, [HOLIDAYS]: { on: true, color: '#C2185B' }, [SLOTS]: { on: true, color: '#455A64' } },
         slotCal: null,
         projects: [
-          { id: 'p1', name: 'Klant Delta', color: '#2D7FF9', slotCal: SLOTS, weekGoal: 20, sources: [{ type: 'notion', db: DB1, title: 'Taken Delta', planning: 'Planning', deadline: 'Deadline', manual: true }], time: { db: TDB, title: 'Omschrijving', date: 'Datum', status: 'Status', running: 'Loopt', done: 'Klaar', taskRelation: 'Taak', dbTitle: 'Tijd Delta', roundingMinutes: 15, extraProps: [{ propName: 'Fase', type: 'select', required: true, defaultValue: null }, { propName: 'Factureerbaar', type: 'checkbox', required: false, defaultValue: null }, { propName: 'Notitie', type: 'rich_text', required: false, defaultValue: null }] } },
-          { id: 'p2', name: 'Website herwerken', color: '#B5531C', slotCal: SLOTS, weekGoal: 6, sources: [{ type: 'clickup', level: 'list', id: 'l1', title: 'Sprint', team: 't1', mine: false }] },
+          { id: 'p1', name: 'Klant Delta', color: '#2D7FF9', slotCal: SLOTS, sources: [{ type: 'notion', db: DB1, title: 'Taken Delta', planning: 'Planning', deadline: 'Deadline', manual: true }], time: { db: TDB, title: 'Omschrijving', date: 'Datum', status: 'Status', running: 'Loopt', done: 'Klaar', taskRelation: 'Taak', dbTitle: 'Tijd Delta', roundingMinutes: 15, extraProps: [{ propName: 'Fase', type: 'select', required: true, defaultValue: null }, { propName: 'Factureerbaar', type: 'checkbox', required: false, defaultValue: null }, { propName: 'Notitie', type: 'rich_text', required: false, defaultValue: null }] } },
+          { id: 'p2', name: 'Website herwerken', color: '#B5531C', slotCal: SLOTS, sources: [{ type: 'clickup', level: 'list', id: 'l1', title: 'Sprint', team: 't1', mine: false }] },
           { id: 'p3', name: 'Administratie met een heel lange projectnaam', color: '#7B1FA2', sources: [{ type: 'notion', db: DB3, title: 'Admin', planning: 'Planning', deadline: 'Deadline', manual: true }] },
-          { id: 'r-gezondheid', name: 'Gezondheid', color: '#33B679', sources: [], time: null, routineMinutes: 15 },
-          { id: 'r-huis', name: 'Huis', color: '#F6BF26', sources: [], time: null },
         ],
         groupByProject: false,
-        routines: { acct: '0', db: RDB, log: LDB, dbTitle: 'Routines', logTitle: 'Routines-logboek' },
       },
     };
     db.docs.planning = { updatedAt: Date.now(), data: { v: 1, cu: { 'cu:abc8': { ps: ymd(addDays(t, 1)) } } } };
@@ -191,10 +162,6 @@
       task(5, 'Belastingaangifte', DB3, { dl: ymd(addDays(t, 5)), status: 'Bezig', color: 'blue' }),
       task(9, 'Archief opruimen', DB3),
       task(10, 'Backup controleren', DB3, { ps: iso(addDays(t, 2), 15), pe: iso(addDays(t, 2), 16) }),
-      // Done ones, for the summary on top of Taken ("Overzicht bovenaan").
-      task(11, 'Offerte Vandenberghe versturen', DB1, { dl: ymd(t), status: 'Klaar', color: 'green' }),
-      task(12, 'Btw-aangifte', DB3, { dl: ymd(addDays(t, -9)), status: 'Klaar', color: 'green' }),
-      task(13, 'Kast opruimen', DB3, { status: 'Klaar', color: 'green' }),
     ];
     for (const p of pages) db.pages[p.id] = p;
     // Time entries (Android: entries + recent).
@@ -214,40 +181,7 @@
     ]) db.pages[e.id] = e;
     // ClickUp tasks.
     const cu = (n, name, due = null, status = 'to do', type = 'open', color = '#87909e') => ({ id: `abc${n}`, name, url: `https://app.clickup.com/t/abc${n}`, status: { status, color, type }, due_date: due ? String(at(due, 4).getTime()) : null, list: { id: 'l1', name: 'Sprint' }, assignees: [{ id: 1, username: 'Wim' }], tags: [], priority: null, date_updated: String(Date.now()) });
-    const closed = { ...cu(14, 'Logo aanleveren', addDays(t, -1), 'complete', 'closed', '#6bc950'), date_done: String(at(t, 9).getTime()) };
-    for (const c of [cu(6, 'Homepage ontwerp', addDays(t, 1)), cu(7, 'Contactformulier testen'), cu(8, 'SEO-check'), closed]) db.cuTasks[c.id] = c;
-    // Routines and the last days of their log.
-    const routine = (n, name, icon, props) => {
-      const id = `rt${n}`.padEnd(32, '0');
-      db.pages[id] = { object: 'page', id, url: `https://www.notion.so/${id}`, parent: { type: 'database_id', database_id: RDB }, created_time: new Date().toISOString(), last_edited_time: new Date().toISOString(), archived: false, properties: { Naam: v.title(name), Icoon: v.text(icon), Tijden: v.text(props.times || ''), Herhalen: v.select(props.repeat || 'Elke dag'), Dagen: { type: 'multi_select', multi_select: (props.days || []).map((d) => ({ id: d, name: d, color: 'default' })) }, 'Om de': { type: 'number', number: null }, Vanaf: v.date(null), Aantal: { type: 'number', number: props.count ?? null }, Periode: v.select(props.period || null), 'Altijd inplannen': v.check(false), Herinneren: v.check(true), 'Blijven herinneren': v.check(!!props.keep), Gepauzeerd: v.check(!!props.paused), Project: v.select(props.project || null) } };
-      return id;
-    };
-    // Every routine has a project (redesign step 3; the settings are already moved, v 2).
-    const med = routine(1, 'Medicatie', 'pill', { times: '08:00, 20:00', keep: true, project: 'Gezondheid' });
-    const vit = routine(2, 'Vitamine D', 'drop', { times: '08:00', project: 'Gezondheid' });
-    const plant = routine(3, 'Planten water geven', 'plant', { times: '18:00', repeat: 'Bepaalde dagen', days: ['Wo', 'Za'], project: 'Huis' });
-    const water = routine(4, 'Glas water', 'food', { repeat: 'X keer per periode', count: 6, period: 'Dag', project: 'Gezondheid' });
-    const sport = routine(5, 'Sporten', 'fitness', { repeat: 'X keer per periode', count: 3, period: 'Week', project: 'Gezondheid' });
-    routine(6, 'Back-up controleren', 'save', { times: '09:00', paused: true, project: 'Huis' });
-    let logN = 0;
-    const log = (r, day, time, state = 'Gedaan', count = 1) => {
-      const id = `lg${String(++logN).padStart(4, '0')}`.padEnd(32, '0');
-      db.pages[id] = { object: 'page', id, url: `https://www.notion.so/${id}`, parent: { type: 'database_id', database_id: LDB }, created_time: new Date().toISOString(), last_edited_time: new Date().toISOString(), archived: false, properties: { Naam: v.title(''), Routine: v.rel([r]), Moment: v.date(time ? offsetIso(at(day, Number(time.slice(0, 2)), Number(time.slice(3)))) : ymd(day)), Status: v.select(state), Aantal: { type: 'number', number: count } } };
-    };
-    for (let i = 1; i <= 20; i++) {
-      const d = addDays(t, -i);
-      log(med, d, '08:00');
-      if (i !== 4) log(med, d, '20:00');
-      if (i % 6 !== 0) log(vit, d, '08:00');
-      log(water, d, null, 'Gedaan', 4 + (i % 3));
-      if (i % 2 === 0) log(sport, d, null);
-    }
-    log(med, t, '08:00');
-    log(water, t, null, 'Gedaan', 2);
-    // Planned on the calendar (Ingepland): today at a time, tomorrow at a time and a whole day.
-    log(sport, t, '18:30', 'Ingepland');
-    log(sport, addDays(t, 1), '07:00', 'Ingepland');
-    log(plant, addDays(t, 2), null, 'Ingepland');
+    for (const c of [cu(6, 'Homepage ontwerp', addDays(t, 1)), cu(7, 'Contactformulier testen'), cu(8, 'SEO-check')]) db.cuTasks[c.id] = c;
     return db;
   }
 
@@ -414,8 +348,6 @@
     if (path === 'users') return ok({ object: 'list', results: [WIM], has_more: false, next_cursor: null });
     if (path === 'search') {
       const text = (body.query || '').toLowerCase();
-      // Pages to hold new databases: one page "Thuis" (Instellingen › Routines).
-      if (body.filter && body.filter.value === 'page') return ok({ object: 'list', results: [{ object: 'page', id: 'home0000000000000000000000000001', parent: { type: 'workspace' }, archived: false, properties: { title: v.title('Thuis') } }].filter((pg) => 'thuis'.includes(text)), has_more: false, next_cursor: null });
       const results = Object.values(db.dbs).filter((d) => plain(d.title).toLowerCase().includes(text));
       return ok({ object: 'list', results, has_more: false, next_cursor: null });
     }
@@ -424,14 +356,6 @@
     if (m) {
       const schema = Object.values(db.dbs).find((d) => norm(d.id) === norm(m[1]));
       if (!schema) return notFound('Could not find database');
-      if (!m[2] && method === 'PATCH') {
-        // A new column (the routines' optional "Health Connect").
-        for (const [name, conf] of Object.entries(body.properties || {})) {
-          const type = Object.keys(conf)[0];
-          schema.properties[name] = { id: name, type, [type]: conf[type] };
-        }
-        save();
-      }
       if (!m[2]) return ok(schema);
       const results = Object.values(db.pages).filter((p) => !p.archived && norm(p.parent.database_id) === norm(schema.id) && matches(p, body.filter));
       const sorts = body.sorts || [];
@@ -442,17 +366,6 @@
       }
       const size = body.page_size || 100;
       return ok({ object: 'list', results: results.slice(0, size), has_more: false, next_cursor: null });
-    }
-    if (path === 'databases' && method === 'POST') {
-      const id = newId('db').padEnd(32, '0').slice(0, 32);
-      const properties = {};
-      for (const [name, conf] of Object.entries(body.properties || {})) {
-        const type = Object.keys(conf)[0];
-        properties[name] = { id: name, type, [type]: conf[type] };
-      }
-      db.dbs[id] = { object: 'database', id, url: `https://www.notion.so/${id}`, title: body.title || [], properties };
-      save();
-      return ok(db.dbs[id]);
     }
     if (path === 'pages' && method === 'POST') {
       const dbId = Object.keys(db.dbs).find((k) => norm(k) === norm(body.parent?.database_id || '')) || body.parent?.database_id;

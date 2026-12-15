@@ -1,14 +1,17 @@
-// Instellingen: connections (Koppelingen), calendars, projects (each with one page: calendar, task
-// sources, time tracking, meeting notes, notifications), display, notifications, the Google Tasks
-// times test, calendar sync and Windows start-up (PC) and the JSON backup.
+// Instellingen: accounts, calendars, projects (task sources and time tracking), display,
+// notifications, the Google Tasks times test and calendar sync (desktop and web), Windows start-up and the JSON backup.
 // Everything except accounts and "Start bij aanmelden" is in the synced settings document.
 import { notionChoices } from '../lib/taskCompletion.js';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import {
   Alert20Regular,
   Bot20Regular,
+  ArrowDown16Regular,
+  ArrowSort16Regular,
+  Checkmark16Regular,
   ArrowSwap16Regular,
   ArrowSync20Regular,
+  ArrowUp16Regular,
   CalendarClock16Regular,
   CalendarLtr20Regular,
   ChevronRight16Regular,
@@ -25,18 +28,12 @@ import {
   Save20Regular,
 } from '@fluentui/react-icons';
 import { busyOnly, calendarsByAccount, moveItem, orderCalendars, withCalOrder } from '../lib/calendars.js';
-import { calIcon, compactEntries, compactPreview, compactOn, entryRank, hasTypes, typeCalendars, typeOn, withCompact, withIcon, withOrder, withType } from '../lib/dayLabels.js';
-import { CompactIcon } from './compactIcons.jsx';
-import { IconPicker, useUsedIcons } from './IconPicker.jsx';
+import { COMPACT_ICONS, calIcon, compactEntries, compactPreview, compactOn, entryRank, hasTypes, typeCalendars, typeOn, withCompact, withIcon, withOrder, withType } from '../lib/dayLabels.js';
+import { COMPACT_ICON, CompactIcon } from './compactIcons.jsx';
 import { useStore } from '../store/useStore.js';
-import { ProjectRoutines, RoutinesSettings } from './Routines.jsx';
-import { OrderLists, WithOrder } from './OrderLists.jsx';
-import { weekGoalFromField } from '../lib/weekGoal.js';
-import { slotCalOf } from '../lib/slotCal.js';
-import { HOMES, ROUNDING, VIEWS, acctOf, exportSettings, googleAcctOf, importSettings, nextProjectColor, sourceFields } from '../lib/settings.js';
+import { ROUNDING, VIEWS, acctOf, exportSettings, googleAcctOf, importSettings, sourceFields } from '../lib/settings.js';
 import { DATE_FORMATS } from '../lib/format.js';
-import { popPage, pushPage } from '../lib/settingsNav.js';
-import { plannerCalendars } from '../lib/planning.js';
+import { slotCalendars } from '../lib/planning.js';
 import { LANGUAGE_CHOICES, LANGUAGE_NAMES } from '../lib/language.js';
 import { BIRTHDAY_DAYS, BIRTHDAY_MAX, calNotifyOn, LEADS, LONG_RUNNING, nextBirthdayAlert, normalizeNotify, withNotify } from '../lib/notify.js';
 import { calendarsShown, connectedServices, notifyParts, projectNames } from '../lib/settingsOverview.js';
@@ -65,180 +62,93 @@ const OpenSub = createContext(null);
  * pages, each with what is set there now, and one page at a time. The arrow in the header and
  * Escape go back to the list; the focus returns to the page's row.
  */
-export function Settings({ onClose, start = null, sub: startSub = null, focus = null }) {
-  // Opened at one part of a page (Routines instellen: Koppelingen › Notion › Routines): it scrolls into view.
-  useEffect(() => {
-    if (focus) document.getElementById(`s-notion-${focus}`)?.scrollIntoView({ block: 'start' });
-  }, [focus]);
+export function Settings({ onClose }) {
   const t = useT();
   const phone = useMedia('(max-width: 599px)');
   const platform = useStore((s) => s.platform);
   const accounts = useStore((s) => s.accounts);
   const calendars = useStore((s) => s.calendars);
   const s = useStore((x) => x.settings);
-  const [page, setPage] = useState(start);
-  // The pages opened inside a page (a calendar, a Google account, a project and its parts), deepest
-  // last, each with where the page under it was scrolled to (lib/settingsNav.js).
-  // A project page's ✎ opens Projecten with that project's page on top (step4-6.md section 5).
-  const [subs, setSubs] = useState(() => (startSub ? pushPage([], startSub, null, 0) : []));
-  const sub = subs.length ? subs[subs.length - 1] : null;
+  const [page, setPage] = useState(null);
+  // A page inside the page (a Google account's own page on Accounts): {acct, title, from}.
+  const [sub, setSub] = useState(null);
   const last = useRef(null);
-  // Where the list of pages was scrolled to when a page opened.
-  const listScroll = useRef(0);
-  // After going back: the spot to return to, applied once the page under it is drawn.
-  const restore = useRef(null);
-  const body = () => document.querySelector('.panel.settings-panel .panel-body');
-  const openPage = (id) => {
-    last.current = id;
-    listScroll.current = body()?.scrollTop || 0;
-    setSubs([]);
-    setPage(id);
-  };
-  const openSub = (next, from) => {
-    setSubs((list) => pushPage(list, next, from, body()?.scrollTop || 0));
-    restore.current = { scroll: 0, from: null };
-  };
-  const back = () => {
-    if (subs.length) {
-      const { stack, spot } = popPage(subs);
-      restore.current = spot;
-      setSubs(stack);
-    } else {
-      restore.current = { scroll: listScroll.current, from: `set-${last.current}` };
-      setPage(null);
-    }
-  };
-  // After the SidePanel's own reset (it runs first): the spot, then the focus on the row without scrolling.
+  const lastSub = useRef(null);
   useEffect(() => {
-    const spot = restore.current;
-    if (!spot) return;
-    restore.current = null;
-    const b = body();
-    if (b) b.scrollTop = spot.scroll;
-    if (spot.from) document.getElementById(spot.from)?.focus({ preventScroll: true });
-  }, [page, subs]);
+    if (!page && last.current) document.getElementById(`set-${last.current}`)?.focus();
+  }, [page]);
   const google = !!accounts.google?.connected;
   const connected = connectedServices(accounts);
   const cals = calendarsShown(calendars, s.cal);
   const projects = projectNames(s.projects);
-  const notify = notifyParts(s.notify, !!(s.routines && s.routines.db && s.routines.log)).map((k) => t({ events: 'notifySet.events', planning: 'task.planning', deadline: 'task.deadline', routines: 'main.routines' }[k]));
+  const notify = notifyParts(s.notify).map((k) => t({ events: 'notifySet.events', planning: 'task.planning', deadline: 'task.deadline' }[k]));
   const theme = t(`theme.${['light', 'dark'].includes(s.theme) ? s.theme : 'system'}`);
-  // One list, no groups (redesign 2026-12-15, docs/redesign/mobile-proposal.md 7.2): what is about the
-  // app, the connections and the calendars. Everything about a project is on the project's own page.
-  // Routines stays after Projecten until its parts move to Koppelingen and the projects.
   const pages = [
-    { id: 'accounts', title: t('settings.connections'), icon: <Person20Regular />, summary: connected.length ? connected.map((x) => t(`service.${x}`)).join(', ') : t('account.notConnected'), body: <Accounts /> },
+    { id: 'accounts', title: t('settings.accounts'), icon: <Person20Regular />, summary: connected.length ? connected.map((x) => t(`service.${x}`)).join(', ') : t('account.notConnected'), body: <Accounts /> },
     google && { id: 'calendars', title: t('settings.calendars'), icon: <CalendarLtr20Regular />, summary: cals.all ? t('settings.calendarsShown', { n: cals.shown, m: cals.all }) : '', body: <Calendars /> },
     { id: 'projects', title: t('settings.projects'), icon: <Folder20Regular />, summary: projects.names.join(', ') + (projects.more ? ` ${t('cal.more', { n: projects.more })}` : ''), body: <Projects /> },
     { id: 'notify', title: t('notifySet.title'), icon: <Alert20Regular />, summary: notify.length ? notify.join(', ') : t('notifySet.off'), body: <Notifications /> },
     { id: 'display', title: t('settings.display'), icon: <PaintBrush20Regular />, summary: s.lang && s.lang !== 'system' && LANGUAGE_NAMES[s.lang] ? `${theme} · ${LANGUAGE_NAMES[s.lang]}` : theme, body: <Display /> },
-    { id: 'claude', title: t('claude.title'), icon: <Bot20Regular />, summary: '', body: <ClaudeConnector /> },
-    { id: 'backup', title: t('backup.title'), icon: <Save20Regular />, summary: '', body: <Backup /> },
-    // As now: Agendasynchronisatie on the PC and the website (not a phone-sized window), Windows on the PC only.
     !phone && { id: 'calsync', title: t('calsync.title'), icon: <ArrowSync20Regular />, summary: '', body: <CalendarSync /> },
     platform.kind === 'windows' && { id: 'windows', title: t('settings.windows'), icon: <Desktop20Regular />, summary: '', body: <WindowsStart /> },
+    { id: 'claude', title: t('claude.title'), icon: <Bot20Regular />, summary: '', body: <ClaudeConnector /> },
+    { id: 'backup', title: t('backup.title'), icon: <Save20Regular />, summary: '', body: <Backup /> },
   ].filter(Boolean);
   const current = pages.find((x) => x.id === page);
   const inner = current && sub;
+  useEffect(() => {
+    if (!sub && current && lastSub.current) {
+      document.getElementById(lastSub.current)?.focus();
+      lastSub.current = null;
+    }
+  }, [sub, current]);
   return (
     <SidePanel
-      className="settings-panel"
       title={inner ? sub.title : current ? current.title : t('settings.title')}
       onClose={onClose}
-      onBack={current ? back : null}
-      backLabel={inner ? (subs.length > 1 ? subs[subs.length - 2].title : current.title) : t('settings.title')}
+      onBack={inner ? () => setSub(null) : current ? () => setPage(null) : null}
+      backLabel={inner ? current.title : t('settings.title')}
     >
       {inner ? (
-        <OpenSub.Provider value={openSub}>
-          <InPage.Provider value={true}>
-            {sub.kind === 'calendar' ? (
-              <CalendarPage calId={sub.calId} />
-            ) : sub.kind === 'project' ? (
-              <ProjectPage id={sub.id} onDeleted={back} />
-            ) : (
-              <GoogleAccountPage acct={sub.acct} />
-            )}
-          </InPage.Provider>
-        </OpenSub.Provider>
+        <InPage.Provider value={true}>
+          {sub.kind === 'calendar' ? <CalendarPage calId={sub.calId} /> : <GoogleAccountPage acct={sub.acct} />}
+        </InPage.Provider>
       ) : current ? (
-        <OpenSub.Provider value={openSub}>
+        <OpenSub.Provider
+          value={(next, from) => {
+            lastSub.current = from;
+            setSub(next);
+          }}
+        >
           <InPage.Provider value={true}>{current.body}</InPage.Provider>
         </OpenSub.Provider>
       ) : (
         <nav className="setting-cards" aria-label={t('settings.title')}>
           {pages.map((x) => (
-            <div key={x.id} className="setting-card-wrap">
-              <button
-                id={`set-${x.id}`}
-                type="button"
-                className="setting-card"
-                onClick={() => openPage(x.id)}
-              >
-                <span className="setting-card-icon" aria-hidden="true">
-                  {x.icon}
-                </span>
-                <span className="setting-card-text">
-                  <span className="setting-card-title">{x.title}</span>
-                  {x.summary && <span className="setting-card-sub ellipsis">{x.summary}</span>}
-                </span>
-                <ChevronRight16Regular aria-hidden="true" />
-              </button>
-            </div>
+            <button
+              key={x.id}
+              id={`set-${x.id}`}
+              type="button"
+              className="setting-card"
+              onClick={() => {
+                last.current = x.id;
+                setSub(null);
+                setPage(x.id);
+              }}
+            >
+              <span className="setting-card-icon" aria-hidden="true">
+                {x.icon}
+              </span>
+              <span className="setting-card-text">
+                <span className="setting-card-title">{x.title}</span>
+                {x.summary && <span className="setting-card-sub ellipsis">{x.summary}</span>}
+              </span>
+              <ChevronRight16Regular aria-hidden="true" />
+            </button>
           ))}
         </nav>
       )}
     </SidePanel>
-  );
-}
-
-/** One row that opens a project's part ([part]); `lead` is the project's colour or the part's icon. */
-function PartRow({ id, title, sub, lead, onOpen }) {
-  return (
-    <button type="button" id={id} className="list-row list-link" onClick={(e) => onOpen(e.currentTarget.id)}>
-      {lead}
-      <span className="grow project-name">
-        <span className="ellipsis">{title}</span>
-        <span className="muted small ellipsis">{sub}</span>
-      </span>
-      <ChevronRight16Regular aria-hidden="true" />
-    </button>
-  );
-}
-
-/**
- * The project's weekly goal in hours (lib/weekGoal.js): Tijd shows what is left to do and to plan
- * that week. Empty: no goal.
- */
-function WeekGoalField({ project: p }) {
-  const t = useT();
-  const save = (e) => {
-    // Text that is no number keeps the goal it had (the phone shows an error and doesn't save).
-    const weekGoal = weekGoalFromField(e.target.value, p.weekGoal);
-    e.target.value = weekGoal == null ? '' : String(weekGoal).replace('.', ',');
-    if (weekGoal !== (p.weekGoal ?? null)) updateProject(p.id, (x) => ({ ...x, weekGoal }));
-  };
-  return (
-    <SourceCard>
-      <div className="grid2">
-        <Field label={t('goal.label')}>
-          <span className="row" style={{ gap: 8 }}>
-            <input key={p.weekGoal ?? ''} className="input" style={{ width: 88 }} inputMode="decimal" aria-label={`${t('goal.label')}, ${t('goal.hours')}`} defaultValue={p.weekGoal == null ? '' : String(p.weekGoal).replace('.', ',')} onBlur={save} onKeyDown={(e) => e.key === 'Enter' && e.target.blur()} />
-            <span className="muted">{t('goal.hours')}</span>
-          </span>
-        </Field>
-      </div>
-    </SourceCard>
-  );
-}
-
-/** One project's own page (from Projecten). */
-function ProjectPage({ id, onDeleted }) {
-  const p = useStore((s) => s.settings.projects.find((x) => x.id === id));
-  if (!p) return null;
-  return (
-    <Section id="s-project" title={p.name}>
-      <ProjectEditor project={p} onDeleted={onDeleted} />
-    </Section>
   );
 }
 
@@ -344,7 +254,7 @@ function Accounts() {
   };
   const add = (svc) => (svc === 'toggl' ? setTogglKey(true) : signIn(svc, { add: true }));
   return (
-    <Section id="s-accounts" title={t('settings.connections')}>
+    <Section id="s-accounts" title={t('settings.accounts')}>
       {ACCOUNT_SERVICES.map((svc) => {
         const list = ((accounts.list && accounts.list[svc]) || []).filter((a) => !a.main);
         const main = svc === 'google' ? (accounts.list?.google || []).find((a) => a.main) : null;
@@ -367,9 +277,7 @@ function Accounts() {
                   ) : (
                     <span className="grow">
                       <strong className="ellipsis" style={{ display: 'block' }}>{google ? primary || t('account.connected') : t(accounts.google?.expired ? 'account.expired' : 'account.notConnected')}</strong>
-                      {(google || signingIn === 'google') && (
-                        <span className="small muted">{google ? t('account.main') : t('settings.signingIn')}</span>
-                      )}
+                      <span className={`small ${!google && accounts.google?.expired ? 'text-danger' : 'muted'}`}>{google ? t('account.main') : signingIn === 'google' ? t('settings.signingIn') : t('account.mainHint')}</span>
                     </span>
                   )}
                   {google ? (
@@ -433,8 +341,6 @@ function Accounts() {
               {svc !== 'google' && !google && <span className="muted small">{t('account.needsGoogle')}</span>}
               {svc === 'notion' && google && list.length > 0 && <span className="muted small">{t('account.notionPagesHint')}</span>}
             </div>
-            {/* Koppelingen › Notion › Routines (docs/redesign/step3.md section 3): the routines databases. */}
-            {svc === 'notion' && google && <RoutinesSettings NotionPicker={NotionPicker} />}
           </div>
         );
       })}
@@ -598,6 +504,8 @@ function OrderEditor({ onDone }) {
   const calColor = useStore((s) => s.calColor);
   const events = useStore((s) => s.events);
   const googleAccounts = useStore((s) => s.accounts.list?.google || []);
+  const done = useRef(null);
+  useEffect(() => done.current?.focus(), []);
   const several = googleAccounts.length > 1;
   const acctName = (c) => (several ? (googleAccounts.find((a) => a.acct === (c.acct || 'main')) || googleAccounts[0])?.name || '' : '');
   const plain = orderCalendars(calendars, settings.calOrder || []).filter((c) => !compactOn(settings, c.id));
@@ -605,30 +513,53 @@ function OrderEditor({ onDone }) {
   const { updateSettings } = useStore.getState();
   const moveCal = (i, to) => updateSettings((s) => withCalOrder(s, moveItem(plain.map((c) => c.id), i, to)));
   const moveEntry = (i, to) => updateSettings((s) => withOrder(s, moveItem(entries.map((e) => e.key), i, to)));
+  const row = (key, name, hint, lead, i, count, move) => (
+    <div key={key} className="list-row">
+      <span className="list-row-open" style={{ cursor: 'default' }}>
+        {lead}
+        <span className="grow setting-row-text">
+          <span className="ellipsis">{name}</span>
+          {hint && <span className="setting-row-hint ellipsis">{hint}</span>}
+        </span>
+      </span>
+      <IconButton label={t('settings.moveUp', { name })} disabled={i === 0} onClick={() => move(i, i - 1)}>
+        <ArrowUp16Regular />
+      </IconButton>
+      <IconButton label={t('settings.moveDown', { name })} disabled={i === count - 1} onClick={() => move(i, i + 1)}>
+        <ArrowDown16Regular />
+      </IconButton>
+    </div>
+  );
   return (
-    <OrderLists
-      onDone={onDone}
-      sections={[
-        {
-          key: 'cals',
-          title: t('settings.calendars'),
-          items: plain.map((c) => ({ key: c.id, name: c.name, hint: acctName(c), lead: <span className="color-dot" style={{ '--c': calColor(c.id) }} aria-hidden="true" /> })),
-          onMove: moveCal,
-        },
-        {
-          key: 'compact',
-          title: t('settings.compactSection'),
-          items: entries.map((e) => {
-            const name = e.kind === 'calendar' ? e.cal.name : t(`kind.${e.kind}`);
-            // A type's row names its calendar; with several accounts every row names its account.
-            const hint = [e.kind === 'calendar' ? '' : e.cal.name, acctName(e.cal)].filter(Boolean).join(' · ');
-            return { key: e.key, name, hint, lead: <EntryIcon entry={e} settings={settings} color={calColor(e.calId)} /> };
-          }),
-          onMove: moveEntry,
-          note: t('settings.compactOrder'),
-        },
-      ]}
-    />
+    <div className="stack">
+      <div className="row" style={{ justifyContent: 'flex-end' }}>
+        <button type="button" ref={done} className="btn primary small" onClick={onDone}>
+          <Checkmark16Regular /> {t('common.done')}
+        </button>
+      </div>
+      {plain.length > 0 && (
+        <div className="stack" style={{ gap: 6 }}>
+          <h3 className="section-title">{t('settings.calendars')}</h3>
+          <div className="list">
+            {plain.map((c, i) => row(c.id, c.name, acctName(c), <span className="color-dot" style={{ '--c': calColor(c.id) }} aria-hidden="true" />, i, plain.length, moveCal))}
+          </div>
+        </div>
+      )}
+      {entries.length > 0 && (
+        <div className="stack" style={{ gap: 6 }}>
+          <h3 className="section-title">{t('settings.compactSection')}</h3>
+          <div className="list">
+            {entries.map((e, i) => {
+              const name = e.kind === 'calendar' ? e.cal.name : t(`kind.${e.kind}`);
+              // A type's row names its calendar; with several accounts every row names its account.
+              const hint = [e.kind === 'calendar' ? '' : e.cal.name, acctName(e.cal)].filter(Boolean).join(' · ');
+              return row(e.key, name, hint, <EntryIcon entry={e} settings={settings} color={calColor(e.calId)} />, i, entries.length, moveEntry);
+            })}
+          </div>
+          <p className="small muted" style={{ margin: 0 }}>{t('settings.compactOrder')}</p>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -642,7 +573,6 @@ function CalendarPage({ calId }) {
   const calendars = useStore((s) => s.calendars);
   const calColor = useStore((s) => s.calColor);
   const events = useStore((s) => s.events);
-  const used = useUsedIcons();
   const cal = calendars.find((c) => c.id === calId);
   if (!cal) return null;
   const { updateSettings } = useStore.getState();
@@ -663,7 +593,13 @@ function CalendarPage({ calId }) {
       {compact && (
         <>
           <h3 className="section-title">{t('settings.icon')}</h3>
-          <IconPicker value={icon} onChange={(k) => setPref((p) => withIcon(p, calId, k))} used={used} label={t('settings.icon')} color={color} />
+          <div className="icon-grid" role="radiogroup" aria-label={t('settings.icon')}>
+            {COMPACT_ICONS.filter((k) => COMPACT_ICON[k]).map((k) => (
+              <button key={k} type="button" role="radio" aria-checked={icon === k} aria-label={t(`icon.${k}`)} title={t(`icon.${k}`)} className={icon === k ? 'icon-pick on' : 'icon-pick'} onClick={() => setPref((p) => withIcon(p, calId, k))}>
+                <CompactIcon name={k} size={20} color={icon === k ? color : undefined} />
+              </button>
+            ))}
+          </div>
         </>
       )}
       {types && (
@@ -761,18 +697,16 @@ function SlotFields({ project: p }) {
       <div className="grid2">
         <Field label={t('settings.slotCal')}>
           <Select
-            value={slotCalOf(p, calendars) || ''}
+            value={p.slotCal || ''}
             onChange={(v) => {
-              if (!v) return;
-              updateProject(p.id, (x) => ({ ...x, slotCal: v }));
+              updateProject(p.id, (x) => ({ ...x, slotCal: v || null }));
               useStore.getState().loadEvents({ quiet: true, fresh: true });
             }}
-            options={choices}
+            options={[['', t('settings.slotCalNone')], ...choices]}
           />
         </Field>
         <Field label={t('settings.slotShowAs')}>
-          <Segmented
-            label={t('settings.slotShowAs')}
+          <Select
             value={p.slotFree ? 'free' : 'busy'}
             onChange={(v) => updateProject(p.id, (x) => ({ ...x, slotFree: v === 'free' }))}
             options={[
@@ -790,17 +724,35 @@ function Calendars() {
   const t = useT();
   const google = useStore((s) => s.accounts.google.connected);
   const loadCalendars = useStore((s) => s.loadCalendars);
+  const [ordering, setOrdering] = useState(false);
+  const orderButton = useRef(null);
+  const wasOrdering = useRef(false);
+  useEffect(() => {
+    // Back from Volgorde: the focus returns to its button.
+    if (!ordering && wasOrdering.current) orderButton.current?.focus();
+    wasOrdering.current = ordering;
+  }, [ordering]);
   if (!google) return null;
+  if (ordering) {
+    return (
+      <Section id="s-cals" title={t('settings.calendars')}>
+        <OrderEditor onDone={() => setOrdering(false)} />
+      </Section>
+    );
+  }
   return (
     <Section id="s-cals" title={t('settings.calendars')}>
-      <WithOrder editor={(done) => <OrderEditor onDone={done} />}>
-        <CalendarList />
-        <div>
-          <button type="button" className="btn small" onClick={loadCalendars}>
-            {t('settings.reloadCalendars')}
-          </button>
-        </div>
-      </WithOrder>
+      <div className="row" style={{ justifyContent: 'flex-end' }}>
+        <button type="button" ref={orderButton} className="btn small" onClick={() => setOrdering(true)}>
+          <ArrowSort16Regular /> {t('settings.order')}
+        </button>
+      </div>
+      <CalendarList />
+      <div>
+        <button type="button" className="btn small" onClick={loadCalendars}>
+          {t('settings.reloadCalendars')}
+        </button>
+      </div>
     </Section>
   );
 }
@@ -810,112 +762,92 @@ const updateProject = (id, fn) => useStore.getState().updateSettings((s) => ({ .
 function Projects() {
   const t = useT();
   const projects = useStore((s) => s.settings.projects);
-  const { addProject, updateSettings } = useStore.getState();
-  // A project opens its own page.
-  const openSub = useContext(OpenSub);
-  const open = (id, title, from) => openSub({ kind: 'project', id, title }, from);
+  const { addProject, updateSettings, loadTasks } = useStore.getState();
+  const [open, setOpen] = useState(null);
   const [name, setName] = useState('');
-  // Null: the next free colour (lib/settings.js nextProjectColor).
-  const [color, setColor] = useState(null);
-  const nextColor = nextProjectColor(projects);
-  const move = (i, to) => updateSettings((s) => ({ ...s, projects: moveItem(s.projects, i, to) }));
-  // Volgorde, as for the calendars and the routines (Wim, 2026-12-14).
-  const editor = (done) => (
-    <OrderLists
-      onDone={done}
-      sections={[{ key: 'projects', items: projects.map((p) => ({ key: p.id, name: p.name, lead: <span className="sq" style={{ '--c': p.color }} aria-hidden="true" /> })), onMove: move }]}
-    />
-  );
+  const move = (i, d) =>
+    updateSettings((s) => {
+      const list = [...s.projects];
+      const [p] = list.splice(i, 1);
+      list.splice(i + d, 0, p);
+      return { ...s, projects: list };
+    });
   return (
     <Section id="s-projects" title={t('settings.projects')}>
-      <WithOrder editor={editor} enabled={projects.length > 1}>
       {projects.length > 0 && (
         <div className="list">
-          {projects.map((p) => (
-            // The row opens the project (owner rule: clicking an item opens it), as Agenda's do.
-            <PartRow
-              key={p.id}
-              id={`pe-${p.id}`}
-              title={p.name}
-              sub={`${t(p.sources.length === 1 ? 'settings.sourceCount1' : 'settings.sourceCount', { n: p.sources.length })}${p.time ? `, ${t('settings.timeOn')}` : p.toggl ? `, ${t('service.toggl')}` : ''}`}
-              lead={<span className="sq" style={{ '--c': p.color }} aria-hidden="true" />}
-              onOpen={(from) => open(p.id, p.name, from)}
-            />
+          {projects.map((p, i) => (
+            <div key={p.id}>
+              <div className="list-row">
+                <span className="sq" style={{ '--c': p.color }} aria-hidden="true" />
+                <span className="grow project-name">
+                  <span className="ellipsis">{p.name}</span>
+                  <span className="muted small">{t(p.sources.length === 1 ? 'settings.sourceCount1' : 'settings.sourceCount', { n: p.sources.length })}{p.time ? `, ${t('settings.timeOn')}` : p.toggl ? `, ${t('service.toggl')}` : ''}</span>
+                </span>
+                <IconButton label={t('settings.moveUp', { name: p.name })} disabled={i === 0} onClick={() => move(i, -1)}>
+                  <ArrowUp16Regular />
+                </IconButton>
+                <IconButton label={t('settings.moveDown', { name: p.name })} disabled={i === projects.length - 1} onClick={() => move(i, 1)}>
+                  <ArrowDown16Regular />
+                </IconButton>
+                <button type="button" className="btn small" aria-expanded={open === p.id} onClick={() => setOpen(open === p.id ? null : p.id)}>
+                  {open === p.id ? t('common.close') : t('settings.edit')}
+                </button>
+              </div>
+              {open === p.id && (
+                <div style={{ padding: '0 10px 10px' }}>
+                  <ProjectEditor project={p} onDeleted={() => setOpen(null)} />
+                </div>
+              )}
+            </div>
           ))}
         </div>
       )}
-      {/* Nieuw project asks only its name and colour, then opens its page (redesign 2026-12-15). */}
       <form
         className="row add-row"
         onSubmit={(e) => {
           e.preventDefault();
           if (!name.trim()) return;
-          const id = addProject(name.trim(), color);
-          open(id, name.trim(), null);
+          setOpen(addProject(name.trim()));
           setName('');
-          setColor(null);
+          loadTasks();
         }}
       >
         <label className="field grow">
           <span>{t('settings.newProject')}</span>
           <input className="input" value={name} onChange={(e) => setName(e.target.value)} />
         </label>
-        <div className="field">
-          <span>{t('settings.projectColor')}</span>
-          <ColorPicker value={color || nextColor} label={t('settings.projectColor')} onChange={setColor} />
-        </div>
         <button type="submit" className="btn" disabled={!name.trim()}>
           {t('settings.addProject')}
         </button>
       </form>
-      </WithOrder>
     </Section>
   );
 }
 
 export function ProjectEditor({ project: p, onDeleted, compact = false }) {
   const t = useT();
-  const loadTime = useStore((s) => s.loadTime);
-  const projects = useStore((s) => s.settings.projects);
-  // Its routines (the Notion column Project holds its name; docs/redesign/step3.md section 3).
-  const routineCount = useStore((s) => s.routines.list.filter((r) => String(r.project || '').trim().toLowerCase() === p.name.trim().toLowerCase()).length);
-  const { ask, updateSettings, loadTasks, moveRoutinesToProject } = useStore.getState();
+  const accounts = useStore((s) => s.accounts);
+  const { ask, updateSettings, loadTasks, loadTime } = useStore.getState();
+  const [picker, setPicker] = useState(null);
+  const missing = ['notion', 'clickup', 'google'].filter((svc) => !accounts[svc].connected);
   const remove = async () => {
-    // A project with routines: they move to another project first (a routine always has one).
-    let target = null;
-    if (routineCount) {
-      const others = projects.filter((x) => x.id !== p.id);
-      const answer = await ask({
-        title: t('settings.deleteProjectTitle', { name: p.name }),
-        body: t('settings.deleteProjectRoutines', { n: routineCount }),
-        pick: { options: others.map((x) => ({ value: x.name, label: x.name })), confirm: t('common.delete'), danger: true, other: { label: t('settings.newProject') } },
-        cancel: true,
-      });
-      if (!answer) return;
-      target = answer.other || answer;
-      if (answer.other && !projects.some((x) => x.name.trim().toLowerCase() === target.trim().toLowerCase())) useStore.getState().addProject(target);
-      if (!(await moveRoutinesToProject(p.name, target))) return;
-    } else {
-      const ok = await ask({ title: t('settings.deleteProjectTitle', { name: p.name }), body: t('settings.deleteProjectBody'), options: [{ value: true, label: t('common.delete'), danger: true }], cancel: true });
-      if (!ok) return;
-    }
+    const ok = await ask({ title: t('settings.deleteProjectTitle', { name: p.name }), body: t('settings.deleteProjectBody'), options: [{ value: true, label: t('common.delete'), danger: true }], cancel: true });
+    if (!ok) return;
     updateSettings((s) => ({ ...s, projects: s.projects.filter((x) => x.id !== p.id) }));
     loadTasks();
     if (onDeleted) onDeleted();
   };
-  // A new name: its routines get it too (their Project value in Notion).
-  const rename = (e) => {
-    const name = e.target.value.trim();
-    if (!name || name === p.name) return;
-    const old = p.name;
-    updateProject(p.id, (x) => ({ ...x, name }));
-    if (routineCount) moveRoutinesToProject(old, name);
+  const addSource = (src) => {
+    updateProject(p.id, (x) => ({ ...x, sources: [...x.sources, src] }));
+    setPicker(null);
+    loadTasks();
   };
   return (
     <div className="sub">
       <div className="grid2">
         <Field label={t('settings.projectName')}>
-          <input className="input" defaultValue={p.name} onBlur={rename} />
+          <input className="input" defaultValue={p.name} onBlur={(e) => e.target.value.trim() && updateProject(p.id, (x) => ({ ...x, name: e.target.value.trim() }))} />
         </Field>
         <div className="field">
           <span>{t('settings.projectColor')}</span>
@@ -923,63 +855,10 @@ export function ProjectEditor({ project: p, onDeleted, compact = false }) {
         </div>
       </div>
 
-      {compact ? (
-        <>
-          <h3>{t('settings.slots')}</h3>
-          <SlotFields project={p} />
-          <h3>{t('settings.sources')}</h3>
-          <ProjectSources project={p} />
-        </>
-      ) : (
-        <>
-          {/* One page, saved as you go, in the app's order (redesign 2026-12-15, mobile-proposal.md 7.2):
-              Agenda, Taken, Routines (with routines), Tijd, Vergaderverslagen, Meldingen, then Project verwijderen. */}
-          <h3 id="pp-calendar">{t('event.calendar')}</h3>
-          <SlotFields project={p} />
-          <h3 id="pp-sources">{t('main.tasks')}</h3>
-          <ProjectSources project={p} />
-          {routineCount > 0 && <h3 id="pp-routines">{t('main.routines')}</h3>}
-          {routineCount > 0 && <ProjectRoutines project={p} />}
-          <h3 id="pp-time">{t('main.time')}</h3>
-          <TimeTracking project={p} onChanged={loadTime} />
-          {/* The weekly goal belongs to the hours a project records: only with time tracking set up. */}
-          {(p.time || p.toggl) && <WeekGoalField project={p} />}
-          <h3 id="pp-notes">{t('notes.title')}</h3>
-          <MeetingNotes project={p} />
-          <h3 id="pp-notify">{t('notifySet.title')}</h3>
-          <Toggle
-            label={t('settings.projectNotify')}
-            checked={p.notify !== false}
-            onChange={(on) => {
-              updateProject(p.id, (x) => withNotify(x, on));
-              useStore.getState().scheduleNotifications();
-            }}
-          />
-          <div>
-            <button type="button" className="btn small danger" onClick={remove}>
-              <Delete16Regular /> {t('settings.deleteProject')}
-            </button>
-          </div>
-        </>
-      )}
-    </div>
-  );
-}
+      <h3>{t('settings.slots')}</h3>
+      <SlotFields project={p} />
 
-/** A project's task sources: each in its own card, and buttons to add one. */
-function ProjectSources({ project: p }) {
-  const t = useT();
-  const accounts = useStore((s) => s.accounts);
-  const { loadTasks } = useStore.getState();
-  const [picker, setPicker] = useState(null);
-  const missing = ['notion', 'clickup', 'google'].filter((svc) => !accounts[svc].connected);
-  const addSource = (src) => {
-    updateProject(p.id, (x) => ({ ...x, sources: [...x.sources, src] }));
-    setPicker(null);
-    loadTasks();
-  };
-  return (
-    <>
+      <h3>{t('settings.sources')}</h3>
       {p.sources.map((src, i) => (
         <SourceRow key={`${src.type}:${src.db || src.id}`} project={p} index={i} src={src} />
       ))}
@@ -999,7 +878,21 @@ function ProjectSources({ project: p }) {
       {picker === 'notion' && <NotionPicker title={t('settings.addNotion')} onClose={() => setPicker(null)} onPick={(db) => addSource({ type: 'notion', db: db.id, title: db.title, planning: null, deadline: null, acct: db.acct })} />}
       {picker === 'gtasks' && <GoogleTasksPicker onClose={() => setPicker(null)} onPick={(list) => addSource({ type: 'gtasks', id: list.id, title: list.name, ...(list.acct && list.acct !== 'main' ? { acct: list.acct } : {}) })} />}
       {picker === 'clickup' && <ClickUpPicker onClose={() => setPicker(null)} onPick={(level, item) => addSource({ type: 'clickup', level, id: item.id, title: item.name, mine: true, acct: item.acct })} />}
-    </>
+
+      {!compact && (
+        <>
+          <h3>{t('settings.timeTracking')}</h3>
+          <TimeTracking project={p} onChanged={loadTime} />
+          <h3>{t('notes.title')}</h3>
+          <MeetingNotes project={p} />
+          <div>
+            <button type="button" className="btn small danger" onClick={remove}>
+              <Delete16Regular /> {t('settings.deleteProject')}
+            </button>
+          </div>
+        </>
+      )}
+    </div>
   );
 }
 
@@ -1126,7 +1019,7 @@ function DateIsField({ project, index, src }) {
   return (
     <>
       <Field label={t('settings.dateIs')}>
-        <Segmented label={t('settings.dateIs')} value={src.dateIs} onChange={(v) => updateSource(project.id, index, { dateIs: v })} options={[['deadline', t('settings.dateIsDeadline')], ['planning', t('settings.dateIsPlanning')]]} />
+        <Select value={src.dateIs} onChange={(v) => updateSource(project.id, index, { dateIs: v })} options={[['deadline', t('settings.dateIsDeadline')], ['planning', t('settings.dateIsPlanning')]]} />
       </Field>
       <p className="muted small" style={{ margin: 0 }}>{t(src.dateIs === 'planning' ? 'settings.datesPlanningOnly' : 'settings.datesDeadlineOnly')}</p>
     </>
@@ -1854,14 +1747,9 @@ function ExtraDefault({ def, value, onChange }) {
   );
 }
 
-/**
- * Weergave: theme, language and how dates and times read everywhere; the start screen; the calendar's
- * first weekday, default view and hours (once Kalenderweergave); the time entries' buttons (once on
- * Tijdregistratie). Redesign 2026-12-15, mobile-proposal.md 7.2.
- */
 function Display() {
-  const t = useT();
   const locale = useLocale();
+  const t = useT();
   const s = useStore((x) => x.settings);
   const { updateSettings, setView } = useStore.getState();
   const set = (patch) => updateSettings((x) => ({ ...x, ...patch }));
@@ -1878,21 +1766,6 @@ function Display() {
         <Field label={t('settings.language')}>
           <Select value={s.lang} onChange={(v) => set({ lang: v })} options={LANGUAGE_CHOICES.map((l) => [l, l === 'system' ? t('settings.langSystem') : LANGUAGE_NAMES[l]])} />
         </Field>
-        <Field label={t('settings.dateFormat')}>
-          <Select value={s.dateFormat} onChange={(v) => set({ dateFormat: v })} options={DATE_FORMATS.map((f) => [f, f])} />
-        </Field>
-        <Field label={t('settings.timeFormat')}>
-          <Segmented label={t('settings.timeFormat')} value={s.timeFormat} onChange={(v) => set({ timeFormat: v })} options={[['24h', t('settings.time24')], ['12h', t('settings.time12')]]} />
-        </Field>
-      </div>
-      <div className="field">
-        <span>{t('settings.home')}</span>
-        <div>
-          <Segmented label={t('settings.home')} value={s.home} onChange={(v) => set({ home: v })} options={HOMES.map((h) => [h, t(`home.${h}`)])} />
-        </div>
-      </div>
-      <h3 id="s-display-calendar">{t('event.calendar')}</h3>
-      <div className="grid2">
         <Field label={t('settings.weekStart')}>
           <Select value={String(s.weekStart)} onChange={(v) => set({ weekStart: Number(v) })} options={WEEK_STARTS.map((d) => [String(d), weekdayName(d, locale)])} />
         </Field>
@@ -1912,8 +1785,14 @@ function Display() {
         <Field label={t('settings.hoursTo')}>
           <Select value={String(s.hours.to)} onChange={(v) => set({ hours: { ...s.hours, to: Number(v) } })} options={hours.slice(s.hours.from + 1)} />
         </Field>
+        <Field label={t('settings.dateFormat')}>
+          <Select value={s.dateFormat} onChange={(v) => set({ dateFormat: v })} options={DATE_FORMATS.map((f) => [f, f])} />
+        </Field>
+        <Field label={t('settings.timeFormat')}>
+          <Select value={s.timeFormat} onChange={(v) => set({ timeFormat: v })} options={[['24h', t('settings.time24')], ['12h', t('settings.time12')]]} />
+        </Field>
       </div>
-      <h3 id="s-display-time">{t('settings.timeEntries')}</h3>
+      <h3>{t('notifySet.time')}</h3>
       <Toggle label={t('settings.showNotionLink')} checked={s.showNotionLink} onChange={(v) => set({ showNotionLink: v })} />
       <Toggle label={t('settings.showArchiveAction')} checked={s.showArchiveAction} onChange={(v) => set({ showArchiveAction: v })} />
     </Section>
@@ -1928,14 +1807,11 @@ function Notifications() {
   const settings = useStore((s) => s.settings);
   const allCalendars = useStore((s) => s.calendars);
   // Calendars on in Settings (and the projects' time slot calendars), each with its own switch (#176, synced).
-  const slotCals = plannerCalendars(settings);
+  const slotCals = slotCalendars(settings.projects);
   const shownCals = allCalendars.filter((c) => settings.cal?.[c.id]?.on !== false || slotCals.has(c.id));
   const eventCals = shownCals.filter((c) => !c.birthdays);
   const birthdayCals = shownCals.filter((c) => c.birthdays);
   const birthdaysShown = birthdayCals.length > 0;
-  // Routines (Wim, 2026-12-14): all of them and the low supply; per project on the project's own page
-  // (one switch for its tasks, timers and routines; docs/redesign/step3.md section 3).
-  const routinesOn = !!(settings.routines && settings.routines.db && settings.routines.log);
   const { updateSettings, scheduleNotifications } = useStore.getState();
   const n = normalizeNotify(raw);
   const [perm, setPerm] = useState(null);
@@ -1948,6 +1824,10 @@ function Notifications() {
   };
   const setCal = (id, on) => {
     updateSettings((s) => ({ ...s, cal: { ...s.cal, [id]: withNotify(s.cal?.[id] || { on: true, color: null }, on) } }));
+    scheduleNotifications();
+  };
+  const setProject = (id, on) => {
+    updateSettings((s) => ({ ...s, projects: s.projects.map((p) => (p.id === id ? withNotify(p, on) : p)) }));
     scheduleNotifications();
   };
   const calToggles = (list) => list.map((c) => <Toggle key={c.id} label={c.name} checked={calNotifyOn(settings, c.id)} onChange={(v) => setCal(c.id, v)} />);
@@ -2017,12 +1897,12 @@ function Notifications() {
           <TimeInput value={n.allDayTime} onChange={(v) => v && set({ allDayTime: v })} />
         </Field>
       </div>
-      {routinesOn && (
-        <>
-          <h3>{t('main.routines')}</h3>
-          <Toggle label={t('notifySet.routinesSwitch')} checked={n.routines} onChange={(v) => set({ routines: v })} />
-          {n.routines && <Toggle label={t('notifySet.routineSupply')} checked={n.routineSupply} onChange={(v) => set({ routineSupply: v })} />}
-        </>
+      {settings.projects.length > 1 && (
+        <div className="sub">
+          {settings.projects.map((p) => (
+            <Toggle key={p.id} label={p.name} checked={p.notify !== false} onChange={(v) => setProject(p.id, v)} />
+          ))}
+        </div>
       )}
       <h3>{t('kind.timer')}</h3>
       <div className="grid2">

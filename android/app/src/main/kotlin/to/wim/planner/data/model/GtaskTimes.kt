@@ -82,15 +82,7 @@ object GtaskTimes {
     fun startOnly(task: Task?): Boolean = task != null && task.planIn == TaskDates.SERVICE
 
     /** What Planner can change of a planning or deadline: day and time, a day, or nothing. */
-    enum class Access {
-        ALL, DAY, NONE;
-
-        /** A drag may move it to another day (also back to Taken). */
-        val canMove get() = this != NONE
-
-        /** It may get a time: a slot or meeting takes it (Windows: canTime). */
-        val takesTime get() = this == ALL
-    }
+    enum class Access { ALL, DAY, NONE }
 
     /**
      * Whether Google's sync service (Google Tasks times) can write this task's time: connected, and
