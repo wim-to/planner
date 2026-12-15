@@ -882,6 +882,8 @@ private fun ProjectPage(vm: PlannerViewModel, p: Project, calendars: List<Calend
     // The same switch as on Meldingen (#176): this project's tasks and running timers.
     TileGroup {
         SwitchRow(title = stringResource(R.string.settings_notifications), checked = p.notify, onChange = { on -> vm.updateProject(p.id) { it.copy(notify = on) } })
+        // Private mode (Wim, 2026-12-15): hidden while presenting, with the eye icon above the calendar.
+        SwitchRow(title = stringResource(R.string.private_label), subtitle = stringResource(R.string.private_summary), checked = p.private, onChange = { on -> vm.updateProject(p.id) { it.copy(private = on) } })
     }
     if (pickColor) ColorPicker(p.color, onPick = { c -> c?.let { color -> vm.updateProject(p.id) { it.copy(color = color) } }; pickColor = false }, onDismiss = { pickColor = false }, allowDefault = false)
 }
@@ -1185,6 +1187,11 @@ private fun CalendarPage(vm: PlannerViewModel, settings: PlannerSettings, calend
                 leading = { Icon(Icons.Outlined.Home, null, tint = color) },
             )
         }
+    }
+    Spacer(Modifier.size(16.dp))
+    // Private mode (Wim, 2026-12-15): this calendar's events show without details while presenting.
+    TileGroup {
+        SwitchRow(title = stringResource(R.string.private_label), subtitle = stringResource(R.string.private_summary), checked = pref.private, onChange = { on -> update { it.copy(private = on) } })
     }
     Spacer(Modifier.size(16.dp))
 }

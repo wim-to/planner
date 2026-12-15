@@ -11,6 +11,8 @@ object DeviceKeys {
     const val TIME_HIDDEN = "time_hidden"
     /** Calendars the calendar's filter leaves out on this device (Wim, 2026-12-07, #171). */
     const val CAL_HIDDEN = "cal_hidden"
+    /** "1" while private mode is on (Wim, 2026-12-15, [to.wim.planner.data.model.PrivateMode]; a view choice, not tied to an account). */
+    const val HIDE_PRIVATE = "hide_private"
     const val TASKS_FILTER = "tasks_filter"
     const val TASKS_DATES = "tasks_dates"
     /** Taken's Niet ingepland / Alle toggle: "unplanned" or "all" (a view choice, not tied to an account). */

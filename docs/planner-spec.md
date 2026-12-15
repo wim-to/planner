@@ -93,7 +93,7 @@ height, panel widths, the Google sign-in) is NOT in the synced document. Setting
   theme: "system"|"light"|"dark", lang: "system"|"nl"|"en"|"fr"|"de"|"es"|"it", weekStart: 0..6, hours: {from: 7, to: 20},
   dateFormat: "DD/MM/YYYY"|"MM/DD/YYYY"|"YYYY-MM-DD", timeFormat: "24h"|"12h",
   showNotionLink: true, showArchiveAction: true, showStats: true,
-  view: "day"|"3day"|"week"|"month", cal: { <calendarId>: {on: bool, color: "#hex"|null, notify?: false, compact?: bool, icon?: "cake"|"flag"|…, away?: false, location?: false} },
+  view: "day"|"3day"|"week"|"month", cal: { <calendarId>: {on: bool, color: "#hex"|null, notify?: false, compact?: bool, icon?: "cake"|"flag"|…, away?: false, location?: false, private?: bool} },   // private: only written once set (2026-12-15)
   compactOrder?: ["<calendarId>", "<calendarId>::away", "<calendarId>::location", …],
   calOrder?: ["<calendarId>", …],      // the user's order of the ordinary calendars (2026-12-12)
   routineOrder?: ["<routineId>", …],   // the user's order of the routines: Notion page ids without dashes (2026-12-14)
@@ -124,7 +124,8 @@ height, panel widths, the Google sign-in) is NOT in the synced document. Setting
                      scope: "workspace"|"client"|"project", id: <number>|null, name: <text>|null, acct? },
      notes?: null | { db: <meeting notes databaseId>, dbTitle, title: <title prop>,   // only written once set (2026-12-10)
                       date: <date prop>|null, people: <people prop>|null, acct? },
-     routineCats?: [ <routine category> ] } ],   // only written once set (2026-12-15); "" = Geen categorie
+     routineCats?: [ <routine category> ],   // only written once set (2026-12-15); "" = Geen categorie
+     private?: bool } ],                     // only written once set (2026-12-15), see "Private mode"
   groupByProject: false }
 ```
 **Time slot calendar per project** (Wim, 2026-12-08): each project chooses the Google calendar its
@@ -158,6 +159,16 @@ routine of a project is planned in the project's Projecttijd calendar (`slotCal`
 its length still comes from the routine, else its category's `minutes`. A category in no project
 keeps its own `routines.cats` settings. Set in Instellingen › Routines › Categorieën (a Project
 choice per category) or on the project's own page › Routines.
+**Private mode** (Wim, 2026-12-15, "a temporary toggle for when presenting"): a project or a calendar
+can be marked private (`private`, synced, a switch on the project's page and on the calendar's own
+page). An eye button in the top bar (shown once something is private, or while it is on) turns
+private mode on or off on this device only (Android `planner_device` key `hide_private`, Windows
+`device.hidePrivate`). While it is on, the calendar shows the events of private calendars, events
+and time slots of private projects, planned tasks of private projects and moments of routines whose
+category is in a private project with the title "Privé" (en Private) and no details, and they don't
+open; Taken, the routines list, search and Tijd (entries and weekly goals) leave them out. Widgets,
+the watch and notifications don't change. Logic: `windows/src/lib/privateMode.js`, Android
+`data/model/PrivateMode.kt`.
 `weekStart` is the first day of the week: 0 = Sunday, 1 = Monday (the default) … 6 = Saturday. Every
 app writes these numbers; a reader takes 7 as Sunday (Android wrote Sunday that way before
 2026-12-03) and anything else as Monday. Settings offers every weekday on Windows, the website and
