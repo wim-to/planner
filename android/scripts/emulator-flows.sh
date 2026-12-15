@@ -407,7 +407,13 @@ back
 # then the task opens again without a planning. "Backup controleren" (planned, no deadline, in no
 # slot): no other flow uses it, and the flows share the demo's saved state. Its group, Zonder
 # deadline, is at the end of the list.
-adb shell input swipe 540 1700 540 700 400; sleep 1.5
+# The first swipe folds the summary above the list away, so swipe until the task shows.
+for i in 1 2 3 4; do
+  dump
+  $UI find "$OUT/ui.xml" "Backup controleren" > /dev/null && break
+  adb shell input swipe 540 1700 540 700 400
+  sleep 1.5
+done
 check_tap unplan-open "Backup controleren"
 check_text unplan-planned "15:00"
 check_tap unplan-picker "15:00–16:00" --contains
@@ -459,7 +465,8 @@ for i in 1 2; do
 done
 check_text settings-gtasktimes "Google Tasks (geavanceerd)"
 back
-check_tap settings-projects-page Projecten
+# The group heading is called Projecten too: the row is the last one on screen.
+check_tap settings-projects-page Projecten --last
 for i in 1 2 3; do
   dump
   $UI find "$OUT/ui.xml" "Klant Delta" > /dev/null && break
