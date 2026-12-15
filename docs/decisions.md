@@ -5,7 +5,7 @@
 - The Android app's icon-only buttons show their label in a tooltip on long press (`IconTooltip`
   in `ui/components/Common.kt`) and use Material's press shape (`IconButtonDefaults.shapes()`);
   text buttons use `ButtonDefaults.shapes()`. Nothing changes at rest. The Windows app and website
-  are unchanged: their buttons already show a tooltip on hover.
+  are unchanged.
 
 ## 2026-12-08: Invoiced time entries
 
