@@ -39,27 +39,6 @@ class UiRulesTest {
     }
 
     @Test
-    fun `a lazy list in a full-screen dialog has a bounded height`() {
-        // FullScreenDialog's page scrolls; a LazyColumn in it without a maximum height is measured
-        // with an infinite height and crashes the app (picking training types, Wim 2026-12-14).
-        val files = kt(listOf(ui)).filter { f -> f.name != "Common.kt" && f.readText().contains("FullScreenDialog(") }
-        val found = hits(files, Regex("""\bLazy(Column|VerticalGrid|VerticalStaggeredGrid)\(""")).filter { !it.contains("heightIn(max") }
-        assertNone("A lazy list in a full-screen dialog without heightIn(max = …); use a Column", found)
-    }
-
-    @Test
-    fun `a choice of two is connected buttons, not a drop-down`() {
-        // "Two or three options": Bezet / Beschikbaar and other yes-or-no choices are ConnectedChoice
-        // or ConnectedRow, never a ChoiceRow or ChoiceField over listOf(false, true) (audit 2026-12-14).
-        val found = kt(listOf(ui)).flatMap { f ->
-            val text = f.readText()
-            Regex("""\b(ChoiceRow|ChoiceField)\((?:(?!\n\s*\)).)*?options = listOf\((false, true|true, false|TaskSource\.DEADLINE, TaskSource\.PLANNING)\)""", RegexOption.DOT_MATCHES_ALL)
-                .findAll(text).map { "${f.path.substringAfter("src/main/")}:${text.substring(0, it.range.first).count { c -> c == '\n' } + 1}" }.toList()
-        }
-        assertNone("A choice of two is a drop-down; use ConnectedRow or ConnectedChoice", found)
-    }
-
-    @Test
     fun `forms have no boxed text fields`() {
         // Title = PlainField as the heading; other text = PlainField in a FormRow or SheetRow.
         assertNone("A form uses an outlined or filled text field", hits(kt(forms), Regex("""\b(Outlined)?TextField\(""")))
@@ -107,13 +86,13 @@ class UiRulesTest {
     @Test
     fun `text sizes and weights come from the type scale`() {
         // MaterialTheme.typography, not a size or weight per screen. The calendar grids are drawn by hand and keep theirs.
-        val screens = kt(listOf(ui)).filter { "/calendar/" !in it.invariantSeparatorsPath && "/theme/" !in it.invariantSeparatorsPath }
+        val screens = kt(listOf(ui)).filter { "/calendar/" !in it.path && "/theme/" !in it.path }
         assertNone("A screen sets its own text size or weight", hits(screens, Regex("""\bfontSize\s*=|\bfontWeight\s*=|\b\d+(\.\d+)?\.sp\b""")))
     }
 
     @Test
     fun `colours come from the theme`() {
-        val screens = kt(listOf(ui)).filter { "/theme/" !in it.invariantSeparatorsPath && it.name != "Common.kt" }
+        val screens = kt(listOf(ui)).filter { "/theme/" !in it.path && it.name != "Common.kt" }
         assertNone("A screen sets a colour of its own", hits(screens, Regex("""\bColor\(0x""")))
     }
 

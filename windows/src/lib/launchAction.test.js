@@ -19,7 +19,6 @@ test('only stop waits for the loaded timer', () => {
 test('the website takes the same actions from its app shortcuts (?open=…), nothing else (UX-6)', () => {
   assert.equal(urlLaunchAction('?open=new-task'), 'new-task');
   assert.equal(urlLaunchAction('?x=1&open=tasks'), 'tasks');
-  assert.equal(urlLaunchAction('?open=today'), 'today');
   assert.equal(urlLaunchAction('?open=quit'), null);
   assert.equal(urlLaunchAction(''), null);
   assert.equal(urlLaunchAction(undefined), null);

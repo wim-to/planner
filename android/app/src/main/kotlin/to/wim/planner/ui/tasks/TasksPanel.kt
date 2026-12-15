@@ -4,11 +4,9 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,79 +16,73 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.KeyboardReturn
 import androidx.compose.material.icons.outlined.Contrast
-import androidx.compose.material.icons.outlined.EditCalendar
-import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.EventAvailable
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material.icons.outlined.TaskAlt
+import androidx.compose.material.icons.automirrored.outlined.KeyboardReturn
 import androidx.compose.material.icons.rounded.DragIndicator
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material3.Button
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import to.wim.planner.R
+import to.wim.planner.ui.components.CompleteTaskDialog
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.foundation.shape.CircleShape
 import to.wim.planner.data.model.Dates
-import to.wim.planner.data.model.DeadlineGroup
 import to.wim.planner.data.model.Facets
-import to.wim.planner.data.model.PanelTaskFilter
+import to.wim.planner.viewmodel.TasksGroup
+import to.wim.planner.data.model.DeadlineGroup
 import to.wim.planner.data.model.Planning
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import to.wim.planner.data.model.Task
+import to.wim.planner.data.model.PanelTaskFilter
 import to.wim.planner.data.model.TaskGrouping
 import to.wim.planner.ui.Format
 import to.wim.planner.ui.calendar.CalendarModel
 import to.wim.planner.ui.components.ColorDot
-import to.wim.planner.ui.components.CompleteTaskDialog
 import to.wim.planner.ui.components.DeadlineChip
-import to.wim.planner.ui.components.GroupCount
-import to.wim.planner.ui.components.GroupHeading
-import to.wim.planner.ui.components.IconTooltip
 import to.wim.planner.ui.components.PlanChip
 import to.wim.planner.ui.components.hexColor
+import to.wim.planner.ui.theme.EmptyState
+import to.wim.planner.ui.theme.SkeletonLine
+import to.wim.planner.ui.theme.tileShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Shape
+import to.wim.planner.ui.theme.loadingSemantics
 import to.wim.planner.ui.drag.DragController
 import to.wim.planner.ui.drag.DragItem
 import to.wim.planner.ui.drag.DropHit
 import to.wim.planner.ui.drag.dragSource
-import to.wim.planner.ui.theme.EmptyState
-import to.wim.planner.ui.theme.SkeletonLine
-import to.wim.planner.ui.theme.loadingSemantics
-import to.wim.planner.ui.theme.tileShape
-import to.wim.planner.viewmodel.TasksGroup
 
 /**
  * Taken: every open task in one list, grouped by deadline (Te laat, per day, Volgende week, Later,
@@ -124,17 +116,6 @@ fun TasksPanel(
     canComplete: (Task) -> Boolean = { false },
     /** The statuses "Taak voltooien?" asks to choose from (a Notion database without "Status bij voltooien"). */
     completeChoices: (Task) -> List<String> = { emptyList() },
-    /** The calendar button next to the calendar: opens the task with its planning picker; null: none. */
-    onPlan: ((Task) -> Unit)? = null,
-    /** Whether Planner can change a task's planning (no calendar button where it can't). */
-    canPlan: (Task) -> Boolean = { true },
-    /** The first row of the list, scrolling with it (the Taken tab's summary, [TaskOverview]). */
-    top: (@Composable () -> Unit)? = null,
-    /** Per project: the groups folded shut on this device ([to.wim.planner.data.model.Fold.projectKey]) and how to fold one. */
-    folded: Set<String> = emptySet(),
-    onFold: ((String, Boolean) -> Unit)? = null,
-    /** The list's scroll position (the Taken tab's "+" shrinks while it is scrolled down). */
-    listState: LazyListState = rememberLazyListState(),
 ) {
     val res = LocalResources.current
     val zone = model.zone
@@ -162,29 +143,21 @@ fun TasksPanel(
             when {
                 model.state.initial && model.state.loading -> LoadingRows()
                 groups.isEmpty() -> EmptyTasks(model, onSetup, onRetry, filter.unplanned)
-                byProject != null -> LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = bottomSpace)) {
-                    if (top != null) item(key = "top") { top() }
+                byProject != null -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottomSpace)) {
                     byProject.forEach { g ->
-                        // A tap on the heading folds the project shut or open (this device; Windows: Tasks.jsx Bucket).
-                        val foldKey = to.wim.planner.data.model.Fold.projectKey(g.projectId)
-                        val shut = onFold != null && foldKey in folded
                         stickyHeader(key = "p:${g.projectId}") {
-                            GroupHeader(
-                                g.project?.name ?: noProject, g.tasks.size, late = false, color = containerColor, dot = hexColor(g.project?.color),
-                                folded = shut, onFold = onFold?.let { f -> { s: Boolean -> f(foldKey, s) } },
-                            )
+                            GroupHeader(g.project?.name ?: noProject, g.tasks.size, late = false, color = containerColor, dot = hexColor(g.project?.color))
                         }
-                        if (!shut) itemsIndexed(g.tasks, key = { _, t -> "t:${t.id}" }) { i, t -> TaskRow(t, model, drag, onOpenTask, onPlay, draggable, tileColor, tileShape(i, g.tasks.size), onComplete.takeIf { canComplete(t) }, completeChoices, onPlan?.takeIf { canPlan(t) }) }
+                        itemsIndexed(g.tasks, key = { _, t -> "t:${t.id}" }) { i, t -> TaskRow(t, model, drag, onOpenTask, onPlay, draggable, tileColor, tileShape(i, g.tasks.size), onComplete.takeIf { canComplete(t) }, completeChoices) }
                     }
                 }
-                else -> LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = bottomSpace)) {
-                    if (top != null) item(key = "top") { top() }
+                else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottomSpace)) {
                     groups.forEach { g ->
                         val key = g.group.toString()
                         stickyHeader(key = "h:$key") {
                             GroupHeader(Format.group(res, g.group), g.open.size, late = g.group == DeadlineGroup.Late, color = containerColor)
                         }
-                        itemsIndexed(g.open, key = { _, t -> "t:${t.id}" }) { i, t -> TaskRow(t, model, drag, onOpenTask, onPlay, draggable, tileColor, tileShape(i, g.open.size), onComplete.takeIf { canComplete(t) }, completeChoices, onPlan?.takeIf { canPlan(t) }) }
+                        itemsIndexed(g.open, key = { _, t -> "t:${t.id}" }) { i, t -> TaskRow(t, model, drag, onOpenTask, onPlay, draggable, tileColor, tileShape(i, g.open.size), onComplete.takeIf { canComplete(t) }, completeChoices) }
                     }
                 }
             }
@@ -219,7 +192,7 @@ private fun EmptyTasks(model: CalendarModel, onSetup: () -> Unit, onRetry: () ->
             EmptyState(
                 Icons.Outlined.FolderOpen,
                 stringResource(if (model.settings.projects.isEmpty()) R.string.tasks_no_projects else R.string.tasks_no_source),
-            ) { Button(onClick = onSetup, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.tasks_setup)) } }
+            ) { Button(onClick = onSetup) { Text(stringResource(R.string.tasks_setup)) } }
         }
         TaskGrouping.Empty.ERROR -> Column {
             val errors = model.state.errors.filterKeys { it.startsWith("src:") }.values
@@ -227,26 +200,47 @@ private fun EmptyTasks(model: CalendarModel, onSetup: () -> Unit, onRetry: () ->
                 Icons.Outlined.ErrorOutline,
                 stringResource(R.string.tasks_error),
                 body = errors.joinToString("\n") { Format.loadError(res, it) },
-            ) { Button(onClick = onRetry, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.action_retry)) } }
+            ) { Button(onClick = onRetry) { Text(stringResource(R.string.action_retry)) } }
         }
         TaskGrouping.Empty.ALL_PLANNED -> EmptyState(Icons.Outlined.EventAvailable, stringResource(R.string.tasks_all_planned))
         TaskGrouping.Empty.EMPTY -> EmptyState(Icons.Outlined.TaskAlt, stringResource(R.string.tasks_empty))
     }
 }
 
-/**
- * Group title with the number of open tasks in it; "Late" reads in the error colour. With [onFold]
- * (a project) a tap folds the group shut or open, a chevron at its end. The shared [GroupHeading],
- * as Routines and Tijd.
- */
+/** Group title with the number of open tasks in it; "Late" reads in the error colour. */
 @Composable
-private fun GroupHeader(title: String, count: Int, late: Boolean, color: Color, dot: Color? = null, folded: Boolean = false, onFold: ((Boolean) -> Unit)? = null) {
-    GroupHeading(title, color, late = late, dot = dot, folded = folded, onFold = onFold, end = { if (count > 0) GroupCount(count, late) })
+private fun GroupHeader(title: String, count: Int, late: Boolean, color: Color, dot: Color? = null) {
+    // Same colour as the list behind it: the sticky header covers rows, it is not a band of its own.
+    Surface(color = color, modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(start = 32.dp, end = 32.dp, top = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (dot != null) {
+                ColorDot(dot, size = 10)
+                Spacer(Modifier.width(8.dp))
+            }
+            Text(
+                title,
+                style = MaterialTheme.typography.titleSmall,
+                color = if (late) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            if (count > 0) {
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    count.toString(),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (late) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .background(if (late) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(8.dp))
+                        .padding(horizontal = 6.dp, vertical = 1.dp),
+                )
+            }
+        }
+    }
 }
 
-/** Still placeholder rows shaped like task rows while the first load runs (also Routines and Tijd). */
+/** Still placeholder rows shaped like task rows while the first load runs. */
 @Composable
-internal fun LoadingRows() {
+private fun LoadingRows() {
     val label = stringResource(R.string.loading)
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp).loadingSemantics(label)) {
         repeat(4) { i ->
@@ -287,8 +281,6 @@ fun TaskRow(
     /** The status circle ticks the task off, after "Taak voltooien?" (Wim, 2026-12-06). */
     onComplete: ((Task, String?) -> Unit)? = null,
     completeChoices: (Task) -> List<String> = { emptyList() },
-    /** The calendar button (Inplannen): opens the task with its planning picker, as a routine's row. */
-    onPlan: ((Task) -> Unit)? = null,
 ) {
     val project = model.settings.project(t.projectId)
     var askComplete by remember { mutableStateOf(false) }
@@ -300,7 +292,7 @@ fun TaskRow(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 1.dp).clip(shape).background(tileColor).heightIn(min = 64.dp)
             .clickable { onOpenTask(t) }
             .then(if (draggable) Modifier.dragSource(drag) { DragItem.TaskItem(t, model.state.membership.hostOf[t.id]) } else Modifier)
-            .padding(start = 4.dp, end = if (playable || onPlan != null) 8.dp else 16.dp, top = 8.dp, bottom = 8.dp),
+            .padding(start = 4.dp, end = if (playable) 8.dp else 16.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // Shows the row can be dragged (press and hold) onto the calendar.
@@ -309,17 +301,17 @@ fun TaskRow(
         } else {
             Spacer(Modifier.width(2.dp))
         }
-        // The status circle; on an open task that can be ticked off, a 48dp tap target that asks first.
+        // The status circle; on an open task that can be ticked off, a 40dp tap target that asks first.
         val tick = onComplete?.takeIf { !t.done }
         val label = stringResource(R.string.task_complete_for, t.title)
         Box(
-            Modifier.size(48.dp).clip(CircleShape)
+            Modifier.size(40.dp).clip(CircleShape)
                 .then(if (tick != null) Modifier.clickable(role = Role.Button, onClickLabel = label) { askComplete = true }.semantics { contentDescription = label } else Modifier),
             contentAlignment = Alignment.Center,
         ) {
             Icon(statusIcon(t.statusGroup), if (tick != null) null else t.status, Modifier.size(20.dp), tint = color)
         }
-        Spacer(Modifier.width(2.dp))
+        Spacer(Modifier.width(6.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(t.title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (project != null) {
@@ -340,12 +332,9 @@ fun TaskRow(
                 }
             }
         }
-        if (onPlan != null) {
-            IconTooltip(stringResource(R.string.plan_for, t.title)) { IconButton(onClick = { onPlan(t) }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Outlined.EditCalendar, contentDescription = stringResource(R.string.plan_for, t.title)) } }
-        }
         if (playable) {
             // The same plain icon button as Start on a Tijd row (docs/ui-rules.md).
-            IconTooltip(stringResource(R.string.timer_start_for, t.title)) { IconButton(onClick = { onPlay(t) }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.PlayArrow, contentDescription = stringResource(R.string.timer_start_for, t.title)) } }
+            IconButton(onClick = { onPlay(t) }) { Icon(Icons.Rounded.PlayArrow, stringResource(R.string.timer_start_for, t.title)) }
         }
     }
     if (askComplete && onComplete != null) {

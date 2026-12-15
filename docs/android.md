@@ -21,7 +21,7 @@ Google account, and the two synced documents.
 | UI | `ui/` | Calendar (day, 3 days, week, month, planning), Tasks sheet or pane, dialogs, settings, onboarding, search, drag and drop, the Tijd screen (`ui/time/TimeScreen.kt`: Lopende timers, Recent); "+" (FAB menu, or a bottom sheet at a tapped free time) is the only way to make something new, forms are bottom sheets (`InputSheet`) or full screens |
 | Notifications | `notify/` | Alarms for reminders, the ongoing timer notification with Stop, the periodic background refresh, the boot receiver, timer pushes from Windows and the website (`TimerPushService`, Firebase Cloud Messaging) |
 | Timer pushes | `data/repo/PushRegistrar.kt`, `data/api/PushClient.kt`, `data/model/RemoteTimer.kt` | Registers the phone's Firebase push token with the Planner server while signed in with Google; applies a pushed timer to the loaded entries ([architecture.md](architecture.md#timer-notifications-on-the-phone-firebase-cloud-messaging)) |
-| Widgets | `widget/Widgets.kt` | Planning, Agenda en taken, Taken, Nu, Dag, Week, Tijd, Maand and Routines home-screen widgets (Glance) |
+| Widgets | `widget/Widgets.kt` | Planning, Agenda en taken, Taken, Nu, Dag, Week, Tijd and Maand home-screen widgets (Glance) |
 | Phone calendars | `data/repo/DeviceCalendarStore.kt`, `data/model/DeviceCalendars.kt` | Reads the phone's own calendars through Android's Calendar Provider (read only), when turned on in Settings |
 
 ## Flow
@@ -65,7 +65,7 @@ Google account, and the two synced documents.
   and starts a new one with the same rule.
 - **Undo:** moving or deleting an event and saving a task show a snackbar with Undo for 6 seconds.
 - **Moving around:** tap the month in the top bar to fold out the months (`ui/calendar/MiniMonth.kt`; as many side by side as fit, `MiniMonthLayout.kt`, with a band under the days on screen)
-  and tap a day to go there. The view (Dag, 3 dagen, Week, Maand, Planning: `ui/calendar/ScheduleView.kt`) is chosen in the row of buttons under the top bar (it slides away while the Taken sheet is pulled up), or on a wide screen (tablet, unfolded phone) with the
+  and tap a day to go there. The view (Dag, 3 dagen, Week, Maand, Planning: `ui/calendar/ScheduleView.kt`) is chosen in the menu, or on a wide screen (tablet, unfolded phone) with the
   segmented buttons in the top bar.
 - **Time:** the menu's **Tijd** opens Recent (the last 15 stopped entries, with ▶) and, when more
   than one timer runs, Lopende timers ("Hier verdergaan" makes one this phone's timer for the
@@ -107,15 +107,14 @@ Glance widgets, refreshed by `Background.update`:
 
 | Widget (receiver) | Shows | Taps |
 |---|---|---|
-| Planning (`PlanningWidgetReceiver`) | The next 14 days per day, one list that scrolls | An item opens it; a day heading opens that day; + the "+" choice |
-| Agenda en taken (`OverviewWidgetReceiver`) | The coming days and the tasks late or due today; from 260dp side by side, each column scrolling on its own | An item or task opens it; ▶ starts a timer; + the "+" choice |
+| Planning (`PlanningWidgetReceiver`) | The next 14 days per day; from 260dp two columns without scrolling | An item opens it; a day heading opens that day; + the "+" choice |
+| Agenda en taken (`OverviewWidgetReceiver`) | The coming days and the tasks late or due today; from 260dp side by side | An item or task opens it; ▶ starts a timer; + the "+" choice |
 | Taken (`TasksWidgetReceiver`) | Open tasks by deadline group with counts, with Taken's own filters | ▶ starts a timer (or opens the app when one runs), ■ stops it; a task opens it |
 | Nu (`NextWidgetReceiver`) | The running timer large, or play with today's total and the last thing timed; wide, what comes next | ■ stops; ▶ opens the new-timer form; the chip starts that entry again |
 | Dag (`TodayWidgetReceiver`) | Today as a timeline with a now line; wide, the time worked beside it | A block opens it; the strip opens Tijd |
 | Week (`WeekWidgetReceiver`) | This week: rows with load, titles and deadlines, or seven mini timelines | A day opens it in the day view |
 | Tijd (`TimerWidgetReceiver`) | Time worked today per project, the running timer; wide, a bar per day of the week | ■ stops; ▶ opens the new-timer form |
 | Maand (`MonthWidgetReceiver`) | This month, today, deadline rings, dots or first titles | A day opens it |
-| Routines (`RoutinesWidgetReceiver`) | Today's routines and the counted ones, the icon drawn from the app's own icons (`IconBitmaps`) | Gedaan or +1 ticks it off; a row or the title opens the Routines tab; + a new routine |
 
 The receivers keep the class names of the first widgets so widgets already on a home screen keep
 working. What the widgets compute (timeline blocks and lanes, hours shown, worked time, week and
@@ -143,10 +142,9 @@ Every widget shows the coming days whatever the app has open (see "The coming da
 | What | Where | Backed up |
 |---|---|---|
 | Synced settings and their sync state | DataStore `planner_settings` | Yes (Android backup) |
-| Device-only state: view, date, the chosen list and its size (`side_list`, `sheet_open`), Tijd period, Taken/Tijd filters and grouping, the planning document, remembered choices, the push token the server has, Dynamische kleuren | DataStore `planner_device` | No |
+| Device-only state: view, date, main tab, Tijd period, Taken/Tijd filters and grouping, the planning document, remembered choices, the push token the server has, Dynamische kleuren | DataStore `planner_device` | No |
 | Sign-ins (the main Google account; for the other accounts only the access token, the server keeps the rest). Keys `<service>_*` for the main Google account and account `0`, `<service>:<acct>_*` for the others, the list in `<service>_accts`, disconnects still to send in `<service>_unlink` | EncryptedSharedPreferences `planner_tokens` | No |
-| Last loaded data (offline copy, with Recent, the option lists of opdrachten, people and related pages, and the timer chosen with "Hier verdergaan") | One JSON file in the no-backup folder | No |
-| Last loaded routines and their log, with the names of their Notion columns (offline copy) | `planner_routines.json` in the no-backup folder | No |
+| Last loaded data (offline copy, with Recent and the timer chosen with "Hier verdergaan") | One JSON file in the no-backup folder | No |
 | Changes made offline that wait to be sent (outbox) | `planner_outbox.json` in the no-backup folder | No |
 | "Calendars on this phone" switch | DataStore `planner_device` | No |
 | Scheduled reminder ids | SharedPreferences `planner_alarms` | No |
@@ -183,7 +181,7 @@ does every call and the watch only shows what the phone sent and asks the phone 
 - `WatchStore` keeps the last snapshot in memory and in a file, so the app, tiles and
   complications show it at once; `PhoneListener` receives snapshots and answers, also while the
   app is closed. Opening the app asks the phone for a fresh snapshot.
-- The app: Kalender, Taken, Routines and Tijd as four pages to swipe, in the order of the phone's tabs (Routines: a tap is Gedaan or +1, sent to the phone as `WatchAction.ROUTINE`). A task opens
+- The app: Kalender, Taken and Tijd as three pages to swipe, as the phone's tabs. A task opens
   with its project, planning, deadline and status; **Voltooien** asks "Taak voltooien?" first,
   **Starten** (edge button) starts a timer and asks "Timer wisselen?" when one runs. An
   appointment or time slot opens with its time, place and tasks. The timer screen shows the time

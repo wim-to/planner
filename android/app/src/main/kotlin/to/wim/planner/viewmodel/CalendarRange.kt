@@ -93,16 +93,6 @@ object CalendarRange {
     fun flickVelocity(tracked: Float, moved: Float, durationMs: Long): Float =
         if (tracked != 0f || durationMs <= 0L || durationMs > FLICK_MS) tracked else moved * 1000f / durationMs
 
-    /**
-     * Whether [today] is in view (Wim, 2026-12-15: Vandaag shows only when it is not): Maand on
-     * today's month, the other views when [days] hold today. Planning scrolls, so its list reports
-     * whether today's row is on screen itself; this is only its answer before the list is laid out.
-     */
-    fun todayInView(view: CalView, anchor: LocalDate, days: List<LocalDate>, today: LocalDate): Boolean = when (view) {
-        CalView.MONTH -> anchor.year == today.year && anchor.month == today.month
-        else -> today in days
-    }
-
     /** The anchor one step back or forward: a day, three days, a week or a month. */
     fun step(view: CalView, anchor: LocalDate, forward: Boolean): LocalDate {
         val n = if (forward) 1L else -1L

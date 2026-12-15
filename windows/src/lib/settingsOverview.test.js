@@ -27,10 +27,3 @@ test('notifyParts: what is on, and everything is on until it is turned off', () 
   assert.deepEqual(notifyParts({ events: false, taskDeadline: false }), ['planning']);
   assert.deepEqual(notifyParts({ events: false, taskPlanning: false, taskDeadline: false }), []);
 });
-
-test('notifyParts: routines once they are set up', () => {
-  assert.deepEqual(notifyParts({ events: false, taskPlanning: false, taskDeadline: false }, true), ['routines']);
-  assert.deepEqual(notifyParts({ events: false, taskPlanning: false, taskDeadline: false, routines: false }, true), []);
-  assert.deepEqual(notifyParts({ events: false, taskPlanning: false, taskDeadline: false }), []);
-});
-

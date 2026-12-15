@@ -1,14 +1,12 @@
 package to.wim.planner.data.model
 
-import to.wim.planner.watch.IconSearch
-
 /**
  * The day line (Wim, 2026-12-09; redesigned 2026-12-10): all-day events of compact calendars, a
  * whole day out of office and the working location show on one quiet line at the date, as an icon
  * and a name, instead of taking a line in the all-day row.
  *
  * Every calendar can be compact (`compact` on `cal.<id>`; on by default for Google's holiday
- * calendars and the birthdays calendars) with an icon of its own (`icon`, a key of [IconSearch]). Out of
+ * calendars and the birthdays calendars) with an icon of its own (`icon`, one of [ICONS]). Out of
  * office and working location are Google event types of a person's calendar: each has its own
  * switch on that calendar's page (`away`, `location`, on unless false). Every compact calendar and
  * every switched-on type of a calendar is one entry of the Compact list in Settings › Agenda's; its
@@ -24,6 +22,13 @@ object DayLabels {
 
     /** A label's entry kind: an all-day event of a compact calendar, out of office, or a working location. */
     enum class Kind { CALENDAR, AWAY, LOCATION }
+
+    /** The icons a compact calendar can take, by their key in the settings (the same keys on Windows). */
+    val ICONS = listOf(
+        "cake", "flag", "celebration", "gift", "school", "beach", "recycle", "trash",
+        "sport", "fitness", "music", "ticket", "star", "heart", "pets", "people",
+        "health", "money", "food", "leaf", "tree", "car", "luggage", "event",
+    )
 
     fun isHolidays(calId: String): Boolean = calId.endsWith(HOLIDAYS)
 
@@ -43,7 +48,7 @@ object DayLabels {
     }
 
     /** A calendar's icon on the day line: its `icon` when it is a known one, else the default. */
-    fun calIcon(settings: PlannerSettings, id: String): String = settings.cal[id]?.icon?.takeIf(IconSearch::isIcon) ?: defaultIcon(id)
+    fun calIcon(settings: PlannerSettings, id: String): String = settings.cal[id]?.icon?.takeIf { it in ICONS } ?: defaultIcon(id)
 
     private val PERSONAL = Regex("@(gmail|googlemail)\\.com$", RegexOption.IGNORE_CASE)
 
@@ -181,7 +186,7 @@ object DayLabels {
 
     /** A calendar's settings with [icon]: kept only when it differs from the calendar's default. */
     fun withIcon(pref: CalendarPref, id: String, icon: String): CalendarPref =
-        pref.copy(icon = icon.takeIf { IconSearch.isIcon(it) && it != defaultIcon(id) })
+        pref.copy(icon = icon.takeIf { it in ICONS && it != defaultIcon(id) })
 
     /** One sample of [preview]: [kind] is "calendar", "away", "location" or "meeting". */
     data class Sample(val kind: String, val hour: Int = 0)

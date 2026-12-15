@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -36,7 +35,6 @@ import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.outlined.WorkOutline
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Stop
@@ -51,7 +49,6 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
@@ -81,7 +78,6 @@ import androidx.wear.compose.material3.EdgeButton
 import androidx.wear.compose.material3.HorizontalPagerScaffold
 import androidx.wear.compose.material3.Icon
 import androidx.wear.compose.material3.ListHeader
-import androidx.wear.compose.material3.LocalContentColor
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.SurfaceTransformation
@@ -94,15 +90,14 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Locale
 import kotlinx.coroutines.delay
+import to.wim.planner.watch.WatchEntry
 import to.wim.planner.watch.WatchItem
-import to.wim.planner.watch.WatchRoutine
 import to.wim.planner.watch.WatchSnapshot
 import to.wim.planner.watch.WatchStart
 import to.wim.planner.watch.WatchTask
 import to.wim.planner.wear.R
 import to.wim.planner.wear.WatchView
 import to.wim.planner.watch.CompactIcons
-import to.wim.planner.watch.RoutineIcons
 
 /** Now, ticking every second while a screen shows it. */
 @Composable
@@ -301,7 +296,7 @@ private fun TransformingLazyColumnItemScope.EventCard(item: WatchItem, extra: St
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (item.slot) {
-                Icon(Icons.AutoMirrored.Outlined.ListAlt, contentDescription = stringResource(R.string.kind_block), modifier = Modifier.size(14.dp))
+                Icon(Icons.AutoMirrored.Outlined.ListAlt, contentDescription = stringResource(R.string.kind_slot), modifier = Modifier.size(14.dp))
                 Spacer(Modifier.width(4.dp))
             }
             Text(span(item), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -375,228 +370,19 @@ private fun newButton(show: Boolean, description: Int, onClick: () -> Unit): (@C
         }
     }
 
-/**
- * Vandaag, Agenda and Overzicht as three pages (docs/redesign/desktop-watch-widgets.md 2.1): the
- * watch is for doing, so it follows Vandaag closely and keeps the coming days for a glance.
- */
+/** Kalender, Taken and Tijd as three pages, swiped as the phone's tabs. */
 @Composable
 fun HomePager(snapshot: WatchSnapshot?, page: MutableIntState, notifications: NotificationsPrompt, open: (String) -> Unit) {
-    val pager = rememberPagerState(initialPage = page.intValue) { Pages.COUNT }
+    val pager = rememberPagerState(initialPage = page.intValue) { 3 }
     LaunchedEffect(page.intValue) { pager.scrollToPage(page.intValue) }
     LaunchedEffect(pager.currentPage) { page.intValue = pager.currentPage }
     HorizontalPagerScaffold(pagerState = pager) {
         HorizontalPager(state = pager) { index ->
             when (index) {
-                Pages.TODAY -> TodayPage(snapshot, notifications, open)
-                Pages.AGENDA -> CalendarPage(snapshot, open)
-                else -> OverviewPage(snapshot, open)
+                0 -> CalendarPage(snapshot, notifications, open)
+                1 -> TasksPage(snapshot, open)
+                else -> TimePage(snapshot, open)
             }
-        }
-    }
-}
-
-/**
- * Vandaag (the phone's, [WatchSnapshot.today]): Nu (the current block or the running timer, with
- * its tasks and routines), then today in time order, Nog te doen and Te laat. A tap opens the task,
- * routine or appointment; the edge button the timer.
- */
-@Composable
-private fun TodayPage(snapshot: WatchSnapshot?, notifications: NotificationsPrompt, open: (String) -> Unit) {
-    val t = snapshot?.today
-    val tasks = snapshot?.tasks.orEmpty().associateBy { it.id }
-    val routines = snapshot?.routines.orEmpty().associateBy { it.key }
-    val running = snapshot?.running
-    val now = now()
-    val empty = t == null || (t.now == null && t.later.isEmpty() && t.todo.isEmpty() && t.late.isEmpty())
-    ListScreen(
-        edge = {
-            EdgeButton(onClick = { open(if (running != null) Routes.TIMER else Routes.START) }) {
-                Icon(
-                    if (running != null) Icons.Outlined.Timer else Icons.Rounded.PlayArrow,
-                    contentDescription = stringResource(if (running != null) R.string.timer else R.string.timer_start),
-                )
-            }
-        },
-        centered = empty && running == null,
-    ) {
-        if (notifications.off.value) notificationsRow(notifications)
-        header { stringResource(R.string.today) }
-        when {
-            snapshot == null || !snapshot.signedIn -> note(R.string.open_phone)
-            t == null -> note(R.string.nothing_planned)
-        }
-        // Nu: the running timer, then the block or appointment going on with its tasks and routines.
-        if (running != null) item { RunningButton(running, now) { open(Routes.TIMER) } }
-        t?.now?.item?.let { key ->
-            val item = t.later.firstOrNull { it.key == key } ?: snapshot.days.flatMap { it.items }.firstOrNull { it.key == key }
-            if (item != null) item { EventCard(item, extra = stringResource(R.string.now), onClick = { open(Routes.item(item.key)) }) }
-            t.now.taskIds.mapNotNull { tasks[it] }.forEach { task -> item { TaskButton(task) { open(Routes.task(task.id)) } } }
-            t.now.routines.mapNotNull { routines[it] }.forEach { r -> item { RoutineButton(r) { open(Routes.routine(r.key)) } } }
-        }
-        if (t != null && t.now == null && running == null) {
-            val next = t.next?.let { k -> t.later.firstOrNull { it.key == k } }
-            header { stringResource(R.string.today_next) }
-            if (next == null) note(R.string.nothing_planned)
-        }
-        t?.later?.takeIf { it.isNotEmpty() }?.let { later ->
-            if (t.now != null || running != null) header { stringResource(R.string.today_later) }
-            later.forEach { i -> laterRow(i, tasks, routines, open) }
-        }
-        if (t != null && t.todo.isNotEmpty()) {
-            header { stringResource(R.string.today_todo) }
-            t.todo.forEach { r ->
-                r.task?.let { tasks[it] }?.let { task -> item { TaskButton(task) { open(Routes.task(task.id)) } } }
-                r.routine?.let { routines[it] }?.let { rt -> item { RoutineButton(rt) { open(Routes.routine(rt.key)) } } }
-            }
-        }
-        if (t != null && t.late.isNotEmpty()) {
-            item {
-                ListHeader { Text(groupLabel("Late"), color = MaterialTheme.colorScheme.error, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-            }
-            t.late.mapNotNull { tasks[it] }.forEach { task -> item { TaskButton(task) { open(Routes.task(task.id)) } } }
-        }
-        filterButton(snapshot, open)
-    }
-}
-
-/** One item of today: a routine moment (its routine), a planned task, or an appointment's card. */
-private fun TransformingLazyColumnScope.laterRow(i: WatchItem, tasks: Map<String, WatchTask>, routines: Map<String, WatchRoutine>, open: (String) -> Unit) {
-    val routine = i.routine?.let { routines[it] }
-    val task = i.taskId?.let { tasks[it] }
-    item {
-        when {
-            routine != null -> RoutineButton(routine, time = clock(i.start)) { open(Routes.routine(routine.key)) }
-            task != null -> TaskButton(task.copy(color = task.color ?: i.color), secondary = span(i)) { open(Routes.task(task.id)) }
-            else -> EventCard(i, extra = listOfNotNull(where(i), i.taskIds.size.takeIf { it > 0 }?.let { n -> pluralTasks(n) }).joinToString(" · ").ifEmpty { null }, onClick = { open(Routes.item(i.key)) })
-        }
-    }
-}
-
-/** The running timer as the phone's timer bar: primaryContainer, the project's dot, the time so far. */
-@Composable
-private fun TransformingLazyColumnItemScope.RunningButton(running: to.wim.planner.watch.WatchTimer, now: Long, onClick: () -> Unit) {
-    Button(
-        onClick = onClick,
-        modifier = fit(),
-        transformation = morph(),
-        colors = ButtonDefaults.buttonColors(
-            containerColor = MaterialTheme.colorScheme.primaryContainer,
-            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-            secondaryContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-        ),
-        icon = { Dot(running.color, size = 12) },
-        secondaryLabel = { Text(WatchView.elapsed(now - running.start)) },
-        label = { Text(running.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-    )
-}
-
-/** A routine as on the phone: its icon in its project's colour, its name and what is left ([time]: a moment's time first). */
-@Composable
-private fun TransformingLazyColumnItemScope.RoutineButton(r: WatchRoutine, time: String? = null, onClick: () -> Unit) {
-    val detail = listOfNotNull(time, r.detail.takeIf { it.isNotEmpty() }).joinToString(" · ")
-    Button(
-        onClick = onClick,
-        modifier = fit(),
-        transformation = morph(),
-        colors = if (r.finished) ButtonDefaults.outlinedButtonColors() else ButtonDefaults.filledTonalButtonColors(),
-        border = if (r.finished) ButtonDefaults.outlinedButtonBorder(enabled = true) else null,
-        icon = { RoutineIcon(r.icon, if (r.finished) null else r.color) },
-        secondaryLabel = detail.takeIf { it.isNotEmpty() }?.let { { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (r.late) MaterialTheme.colorScheme.error else Color.Unspecified) } },
-        label = { Text(r.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-    )
-}
-
-/** Without notifications the phone's reminders can't open here: a tap allows them. */
-private fun TransformingLazyColumnScope.notificationsRow(notifications: NotificationsPrompt) {
-    item {
-        Button(
-            onClick = notifications.allow,
-            modifier = fit(),
-            transformation = morph(),
-            colors = ButtonDefaults.filledTonalButtonColors(),
-            icon = { Icon(Icons.Outlined.NotificationsOff, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize)) },
-            label = { Text(stringResource(R.string.notifications_off), maxLines = 2, overflow = TextOverflow.Ellipsis) },
-        )
-    }
-}
-
-/**
- * Overzicht: Alle taken (the open count; it opens the tasks by deadline), routines done this week,
- * worked today and this week, and per project with a weekly goal "6 u 30 van 20 u" with a thin bar.
- */
-@Composable
-private fun OverviewPage(snapshot: WatchSnapshot?, open: (String) -> Unit) {
-    val o = snapshot?.overview
-    val running = snapshot?.running
-    val now = now()
-    ListScreen(
-        edge = {
-            EdgeButton(onClick = { open(if (running != null) Routes.TIMER else Routes.START) }) {
-                Icon(
-                    if (running != null) Icons.Outlined.Timer else Icons.Rounded.PlayArrow,
-                    contentDescription = stringResource(if (running != null) R.string.timer else R.string.timer_start),
-                )
-            }
-        },
-    ) {
-        header { stringResource(R.string.overview) }
-        if (snapshot == null || !snapshot.signedIn) note(R.string.open_phone)
-        if (snapshot != null) {
-            val count = o?.openTasks ?: snapshot.groups.sumOf { it.ids.size }
-            item {
-                Button(
-                    onClick = { open(Routes.TASKS) },
-                    modifier = fit(),
-                    transformation = morph(),
-                    colors = ButtonDefaults.filledTonalButtonColors(),
-                    secondaryLabel = { Text(pluralTasks(count), maxLines = 1) },
-                    label = { Text(stringResource(R.string.all_tasks), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                )
-            }
-            val done = o?.routinesDone
-            val due = o?.routinesDue
-            if (done != null && due != null) item { Line(stringResource(R.string.routines_done, done, due)) }
-            val runningMinutes = running?.let { (now - it.start).coerceAtLeast(0) / 60_000 } ?: 0
-            item { Line(stringResource(R.string.worked_today, WatchView.duration(snapshot.workedMinutes + runningMinutes, hourShort()))) }
-            snapshot.weekMinutes?.let { week -> item { Line(stringResource(R.string.worked_week, WatchView.duration(week + runningMinutes, hourShort()))) } }
-            if (running != null) item { RunningButton(running, now) { open(Routes.TIMER) } }
-            o?.goals.orEmpty().forEach { g -> item { GoalLine(g) } }
-        }
-    }
-}
-
-/** A quiet centred line of Overzicht. */
-@Composable
-private fun Line(text: String) {
-    Text(
-        text,
-        modifier = textPadding(),
-        textAlign = TextAlign.Center,
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        maxLines = 2,
-        overflow = TextOverflow.Ellipsis,
-    )
-}
-
-/** A project's weekly goal: its dot and name, "6 u 30 van 20 u" and a thin bar in its colour. */
-@Composable
-private fun GoalLine(g: to.wim.planner.watch.WatchGoal) {
-    val hour = hourShort()
-    Column(textPadding().padding(vertical = 2.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Dot(g.color, size = 8)
-            Spacer(Modifier.width(6.dp))
-            Text(g.project, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        Text(
-            stringResource(R.string.goal_of, WatchView.duration(g.tracked, hour), WatchView.duration(g.goal, hour)),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-        )
-        Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
-            Box(Modifier.fillMaxWidth(WatchView.goalShare(g.tracked, g.goal)).height(4.dp).clip(CircleShape).background(colorOf(g.color)))
         }
     }
 }
@@ -605,22 +391,33 @@ private fun GoalLine(g: to.wim.planner.watch.WatchGoal) {
 @Composable
 private fun where(item: WatchItem): String? = item.place ?: if (item.call) stringResource(R.string.video_call) else null
 
-/** Agenda: the coming days from tomorrow on (today is on Vandaag), "+" a new appointment at the foot. */
 @Composable
-private fun CalendarPage(snapshot: WatchSnapshot?, open: (String) -> Unit) {
+private fun CalendarPage(snapshot: WatchSnapshot?, notifications: NotificationsPrompt, open: (String) -> Unit) {
     val tasks = snapshot?.tasks.orEmpty().associateBy { it.id }
+    val off = notifications.off.value
     val today = LocalDate.now(ZoneId.systemDefault())
-    // A phone that sends no Vandaag: today stays here.
-    val days = snapshot?.days.orEmpty().filter { snapshot?.today == null || it.date > today.toString() }
     ListScreen(
         edge = newButton(snapshot?.calendars.orEmpty().isNotEmpty(), R.string.new_event) { open(Routes.NEW_EVENT) },
-        centered = days.all { it.items.isEmpty() },
+        centered = snapshot?.days.orEmpty().all { it.items.isEmpty() },
     ) {
+        // Without notifications the phone's reminders can't open here: a tap allows them.
+        if (off) {
+            item {
+                Button(
+                    onClick = notifications.allow,
+                    modifier = fit(),
+                    transformation = morph(),
+                    colors = ButtonDefaults.filledTonalButtonColors(),
+                    icon = { Icon(Icons.Outlined.NotificationsOff, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize)) },
+                    label = { Text(stringResource(R.string.notifications_off), maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                )
+            }
+        }
         when {
             snapshot == null || !snapshot.signedIn -> note(R.string.open_phone)
-            days.all { it.items.isEmpty() } -> note(R.string.nothing_planned)
+            snapshot.days.all { it.items.isEmpty() } -> note(R.string.nothing_planned)
         }
-        days.filter { it.items.isNotEmpty() }.forEach { day ->
+        snapshot?.days.orEmpty().filter { it.items.isNotEmpty() }.forEach { day ->
             header { dayHeader(day.date) }
             // Holidays, birthdays, out of office and the working location: one short line, not cards.
             WatchView.labelLine(day.items).let { (shown, more) -> if (shown.isNotEmpty()) item { DayLabelLine(shown, more) } }
@@ -646,7 +443,6 @@ private fun CalendarPage(snapshot: WatchSnapshot?, open: (String) -> Unit) {
                 }
             }
         }
-        filterButton(snapshot, open)
     }
 }
 
@@ -694,9 +490,8 @@ private fun labelIcon(l: WatchItem): ImageVector = when (l.label) {
 @Composable
 private fun pluralTasks(n: Int): String = LocalResources.current.getQuantityString(R.plurals.tasks_count, n, n)
 
-/** Overzicht › Alle taken: the open tasks by deadline group, as the phone's Taken, "+" a new task at the foot. */
 @Composable
-fun TasksScreen(snapshot: WatchSnapshot?, open: (String) -> Unit) {
+private fun TasksPage(snapshot: WatchSnapshot?, open: (String) -> Unit) {
     val tasks = snapshot?.tasks.orEmpty().associateBy { it.id }
     ListScreen(
         edge = newButton(snapshot?.targets.orEmpty().isNotEmpty(), R.string.new_task) { open(Routes.NEW_TASK) },
@@ -722,30 +517,102 @@ fun TasksScreen(snapshot: WatchSnapshot?, open: (String) -> Unit) {
                 item { TaskButton(task) { open(Routes.task(task.id)) } }
             }
         }
-        filterButton(snapshot, open)
-    }
-}
-
-/**
- * A routine's icon as on the phone (docs/redesign/visual.md, rule 4): in a circle of its colour at
- * 30 %, the icon in a shade of it pulled toward onSurface (the phone's Tint.circle and Tint.shade).
- * Without a colour (or once finished) the plain icon.
- */
-@Composable
-private fun RoutineIcon(icon: String?, color: String?) {
-    if (color == null) {
-        Icon(RoutineIcons.of(icon), contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize), tint = LocalContentColor.current)
-        return
-    }
-    val c = colorOf(color)
-    val scheme = MaterialTheme.colorScheme
-    Box(Modifier.size(32.dp).clip(CircleShape).background(lerp(scheme.surfaceContainer, c, 0.30f)), contentAlignment = Alignment.Center) {
-        Icon(RoutineIcons.of(icon), contentDescription = null, modifier = Modifier.size(20.dp), tint = lerp(scheme.onSurface, c, 0.55f))
     }
 }
 
 @Composable
 private fun hourShort() = stringResource(R.string.hour_short)
+
+@Composable
+private fun TimePage(snapshot: WatchSnapshot?, open: (String) -> Unit) {
+    val running = snapshot?.running
+    val now = now()
+    ListScreen(
+        edge = {
+            EdgeButton(onClick = { open(if (running != null) Routes.TIMER else Routes.START) }) {
+                Icon(
+                    if (running != null) Icons.Outlined.Timer else Icons.Rounded.PlayArrow,
+                    contentDescription = stringResource(if (running != null) R.string.timer else R.string.timer_start),
+                )
+            }
+        },
+    ) {
+        if (snapshot == null || !snapshot.signedIn) note(R.string.open_phone)
+        if (snapshot != null) {
+            val runningMinutes = running?.let { (now - it.start).coerceAtLeast(0) / 60_000 } ?: 0
+            val worked = snapshot.workedMinutes + runningMinutes
+            header { stringResource(R.string.worked_today, WatchView.duration(worked, hourShort())) }
+            snapshot.weekMinutes?.let { week ->
+                item {
+                    Text(
+                        stringResource(R.string.worked_week, WatchView.duration(week + runningMinutes, hourShort())),
+                        modifier = textPadding(),
+                        textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+        if (running != null) {
+            item {
+                Button(
+                    onClick = { open(Routes.TIMER) },
+                    modifier = fit(),
+                    transformation = morph(),
+                    // The phone's running timer bar: primaryContainer, the project's dot, the time so far.
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        secondaryContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    ),
+                    icon = { Dot(running.color, size = 12) },
+                    secondaryLabel = { Text(WatchView.elapsed(now - running.start)) },
+                    label = { Text(running.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                )
+            }
+        }
+        snapshot?.entries.orEmpty().forEach { entry ->
+            item { EntryCard(entry) }
+        }
+    }
+}
+
+/**
+ * A logged entry as on the phone's Tijd: the title, its times and length, and the project's dot
+ * and name. Only shown: changing it is done on the phone.
+ */
+@Composable
+private fun TransformingLazyColumnItemScope.EntryCard(entry: WatchEntry) {
+    Card(
+        onClick = {},
+        enabled = false,
+        modifier = fit(),
+        transformation = morph(),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        ),
+    ) {
+        Text(entry.title.ifBlank { stringResource(R.string.no_title) }, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(
+            range(entry.start, entry.end) + " · " + WatchView.duration((entry.end - entry.start).coerceAtLeast(0) / 60_000, hourShort()),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        entry.project?.let { project ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Dot(entry.color, size = 8)
+                Spacer(Modifier.width(6.dp))
+                Text(project, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
 
 /** A deadline's time of day (minutes) in the phone's clock format. */
 @Composable
@@ -761,33 +628,6 @@ private fun planText(task: WatchTask): String? {
         task.planAllDay -> day
         task.planNoEnd || task.planEnd == null -> "$day ${clock(start)}"
         else -> "$day ${range(start, task.planEnd)}"
-    }
-}
-
-/** One routine of today: its name and what is left; Gedaan (the next moment) or +1, as the phone's buttons. */
-@Composable
-fun RoutineScreen(snapshot: WatchSnapshot?, key: String, phone: Phone) {
-    val r = snapshot?.routines?.firstOrNull { it.key == key }
-    ListScreen(centered = true) {
-        if (r == null) {
-            note(R.string.problem_gone)
-            return@ListScreen
-        }
-        title(r.name)
-        if (r.detail.isNotEmpty()) detail(RoutineIcons.of(r.icon), { null }, { r.detail })
-        if (!r.finished) {
-            item {
-                Button(
-                    onClick = { phone.routine(r.key) },
-                    enabled = !phone.busy,
-                    modifier = fit(),
-                    transformation = morph(),
-                    colors = ButtonDefaults.filledTonalButtonColors(),
-                    icon = { Icon(if (r.count) Icons.Rounded.Add else Icons.Rounded.Check, contentDescription = null) },
-                    label = { Text(stringResource(if (r.count) R.string.plus_one else R.string.done_routine)) },
-                )
-            }
-        }
     }
 }
 
@@ -889,7 +729,7 @@ fun ItemScreen(snapshot: WatchSnapshot?, key: String, phone: Phone, open: (Strin
         title(item.title.ifBlank { noTitle })
         item.project?.let { projectLine(it, item.projectColor) }
         if (item.slot) {
-            detail(Icons.AutoMirrored.Outlined.ListAlt, { null }, { stringResource(R.string.kind_block) })
+            detail(Icons.AutoMirrored.Outlined.ListAlt, { null }, { stringResource(R.string.kind_slot) })
         }
         detail(Icons.Outlined.Schedule, { null }, { dayMedium(dayOf(item.start)) + if (item.allDay) "" else " " + range(item.start, item.end, item.noEnd) })
         item.calendar?.let { name -> colorDetail(item.calendarColor, { stringResource(R.string.field_calendar) }, name) }

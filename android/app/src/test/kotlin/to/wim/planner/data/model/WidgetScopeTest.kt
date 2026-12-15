@@ -33,23 +33,4 @@ class WidgetScopeTest {
     fun `the key is per widget`() {
         assertEquals("widget_42", WidgetScope.key(42))
     }
-
-    @Test
-    fun `the Routines widget follows the project choice, a stored category line of before is left out`() {
-        val projects = listOf(Project("p1", "Gezondheid", "#e67c73"), Project("p2", "Huis", "#33b679"))
-        val s = WidgetScope().withProject("p1", false)
-        val list = listOf(Routine(id = "a", project = "gezondheid"), Routine(id = "b"), Routine(id = "c", project = "Huis"))
-        assertEquals(listOf("b", "c"), s.routines(list, projects).map { it.id })
-        assertEquals(WidgetScope(hiddenProjects = setOf("p1")), WidgetScope.decode("\np1\nMedicatie"))
-        assertEquals("\n", WidgetScope().encode())
-    }
-
-    @Test
-    fun `the Project widget keeps its one project on a fourth line`() {
-        val s = WidgetScope(project = "p2")
-        assertEquals(s, WidgetScope.decode(s.encode()))
-        // The other widgets' choices are as before, and an old third line is no project.
-        assertEquals(null, WidgetScope.decode("\np1\nMedicatie")!!.project)
-        assertEquals(WidgetScope(setOf("a"), setOf("p1"), "p3"), WidgetScope.decode(WidgetScope(setOf("a"), setOf("p1"), "p3").encode()))
-    }
 }

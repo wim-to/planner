@@ -64,25 +64,3 @@ export function weekLayout(days, fit, key) {
   const moreLine = Array.from({ length: n }, (_, c) => (hidden[c] ? Math.max(0, ...on(shown, c).map((b) => b.line + 1)) : 0));
   return { bars: shown, hidden, moreLine };
 }
-
-/** Item lines the all-day row of Dag, 3 dagen and Week shows on a narrow window before "+N" (PC-04). */
-export const ALLDAY_LINES = 3;
-
-/**
- * The all-day row of the day views: every item (an item on several days as one bar, weekLayout),
- * or, [folded], at most ALLDAY_LINES lines and "+N" on the line under them for a day with more.
- * Returns weekLayout's { bars, hidden, moreLine } and [lines]: the lines the row takes;
- * [foldable]: whether the items need more lines than a folded row has.
- */
-export function allDayRow(days, folded, key) {
-  const all = weekLayout(days, Infinity, key);
-  const need = all.bars.reduce((n, b) => Math.max(n, b.line + 1), 0);
-  const foldable = need > ALLDAY_LINES + 1;
-  const layout = folded && foldable ? weekLayout(days, ALLDAY_LINES + 1, key) : all;
-  const lines = Math.max(
-    0,
-    ...layout.bars.map((b) => b.line + 1),
-    ...layout.hidden.map((n, c) => (n ? layout.moreLine[c] + 1 : 0)),
-  );
-  return { ...layout, lines, foldable };
-}

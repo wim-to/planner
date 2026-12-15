@@ -1,19 +1,14 @@
-// The shell (docs/redesign/step4-6.md section 2): the three places Vandaag, Plannen and Overzicht
-// behind a navigation rail (a bar at the bottom on a phone-width window), one top bar per place,
-// the pages inside a place (Overzicht's Alle taken / routines / registraties, a project's page),
-// panels, keyboard shortcuts, settings and the first-run setup. Forms open in the side panel
-// (Panels.jsx); the places themselves are in components/Places.jsx.
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+// The shell: the top bar with the tabs Kalender, Taken and Tijd, the calendar with the Taken
+// sidebar (wide) or dock (narrow), the Taken and Tijd boards, panels, keyboard shortcuts, settings
+// and the first-run setup. Forms open in the side panel (Panels.jsx).
+import { useEffect, useRef, useState } from "react";
 import {
     Add20Regular,
     ArrowClockwise20Regular,
-    ArrowLeft20Regular,
-    Calendar3Day20Regular,
-    CalendarAgenda20Regular,
-    CalendarDay20Regular,
-    CalendarMonth20Regular,
-    CalendarWorkWeek20Regular,
+    CalendarLtr20Regular,
     CalendarToday20Regular,
+    Clock20Regular,
+    TaskListLtr20Regular,
     CloudArrowUp20Regular,
     CloudOff20Regular,
     ChevronDown16Regular,
@@ -25,15 +20,10 @@ import {
     PictureInPicture20Regular,
     Search20Regular,
     Settings20Regular,
-    ZoomFit20Regular,
 } from "@fluentui/react-icons";
-import { isZoomed } from "./lib/gridZoom.js";
-import { SCROLL_START, scrollStep } from "./lib/scrollAway.js";
 import { useStore } from "./store/useStore.js";
-import { AllPage, MiniToday, OverviewPeriod, OverviewPlace, PlaceNav, PlanPanel, ProjectPlace, TodayPlace } from "./components/Places.jsx";
-import { pageTitleKey, plusKindOf } from "./lib/placeLinks.js";
-import { parseYMD, periodTitle, shiftAnchor, todayInView, viewRange } from "./lib/dates.js";
-import { shortcutFor, shortcutGroups } from "./lib/commands.js";
+import { parseYMD, periodTitle, shiftAnchor, viewRange } from "./lib/dates.js";
+import { SHORTCUTS, shortcutFor } from "./lib/commands.js";
 import { ONBOARDING_KEY, currentStep } from "./lib/onboarding.js";
 import { intlLocale, resolveLang } from "./i18n.js";
 import {
@@ -50,26 +40,25 @@ import {
 } from "./components/ui.jsx";
 import { Select } from "./components/Select.jsx";
 import { Calendar } from "./components/Calendar.jsx";
-import { TimerChip } from "./components/Time.jsx";
+import { TaskActions, TaskList, TasksBoard } from "./components/Tasks.jsx";
+import { MiniTimer, TimeBoard, TimerChip } from "./components/Time.jsx";
 import { Panel } from "./components/Panels.jsx";
 import { Onboarding } from "./components/Onboarding.jsx";
 import { defaultView } from "./lib/settings.js";
-import { labelsFit } from "./lib/viewRow.js";
-import { radioStep } from "./lib/uiHelpers.js";
 import { formatDate, formatTime } from "./lib/format.js";
 import { ymd } from "./lib/dates.js";
-import { canTrackTime, plusDay } from "./lib/newKinds.js";
+import { canTrackTime, plusDay, plusKind } from "./lib/newKinds.js";
 
 /**
- * "+" opens the four kinds on the one that fits the place (step4-6.md section 2): Vandaag a task,
- * Overzicht a timer, Plannen an appointment on the day the calendar shows rather than today (Wim,
- * 2026-12-09; a day other than today goes to the panel, which starts its forms on that day).
+ * "+": in Kalender on the day it shows rather than today (Wim, 2026-12-09); a day other than
+ * today goes to the panel, which starts its forms on that day. On Taken a task and on Tijd a
+ * timer, as the phone's "+" on those tabs (issue #245).
  */
 function openNew(s) {
-    const kind = plusKindOf(s.device.place, canTrackTime(s.settings.projects, s.accounts));
+    const kind = plusKind(s.device.main, canTrackTime(s.settings.projects, s.accounts));
     if (kind) return s.openPanel({ type: "new", kind });
     let day = null;
-    if (s.device.place === "plan") {
+    if (s.device.main === "calendar") {
         const view = s.device.view || defaultView(s.settings.view, window.innerWidth);
         const shown = viewRange(view, parseYMD(s.device.anchor), s.settings.weekStart).days.map(ymd);
         const d = plusDay(shown, s.device.anchor, ymd(new Date()));
@@ -135,7 +124,6 @@ export function App() {
         openHelp: () => setHelp(true),
     });
     useCalendarDrop();
-    useScrollAway();
 
     if (!ready) return <p className="empty">{t("common.loading")}</p>;
     if (step !== null)
@@ -143,7 +131,7 @@ export function App() {
     if (mini) {
         return (
             <div className="app mini-app">
-                <MiniToday />
+                <MiniTimer />
                 <Panel />
                 <Confirm />
                 <Toasts />
@@ -160,51 +148,6 @@ export function App() {
             <Toasts />
         </div>
     );
-}
-
-/** The main scrollers whose scroll moves the top bar and the header rows away (narrow window). */
-const SCROLL_AWAY_FROM = ".board-body, .place-body, .cal-wrap .scroller, .cal-wrap .month, .cal-wrap .schedule";
-
-/**
- * Narrow window (under 600 px): the top bar, Kalender's view row and the header rows of Taken,
- * Routines and Tijd scroll away while the list or calendar scrolls down and come back as soon as
- * it scrolls up (lib/scrollAway.js). Every scroll of a main scroller is watched in one place; a
- * wider window, another tab or view and reduced motion alike start with everything shown.
- */
-function useScrollAway() {
-    const narrow = useMedia("(max-width: 599px)");
-    const main = useStore((s) => `${s.device.place}:${s.page ? s.page.type : ""}`);
-    const view = useStore((s) => s.device.view);
-    useEffect(() => {
-        const { setScrolledAway } = useStore.getState();
-        setScrolledAway(false);
-        if (!narrow) return undefined;
-        let state = SCROLL_START;
-        let from = null;
-        const onScroll = (e) => {
-            const el = e.target;
-            if (!(el instanceof Element) || !el.matches(SCROLL_AWAY_FROM)) return;
-            // Another scroller (a new view, the list after a tab change): start from where it is.
-            if (el !== from) {
-                from = el;
-                state = { ...state, last: el.scrollTop, acc: 0 };
-                return;
-            }
-            const spare = [...document.querySelectorAll("[data-scroll-away]")].reduce((sum, x) => sum + x.offsetHeight, 0);
-            state = scrollStep(state, {
-                top: el.scrollTop,
-                room: el.scrollHeight - el.clientHeight,
-                spare,
-                now: performance.now(),
-            });
-            setScrolledAway(state.hidden);
-        };
-        document.addEventListener("scroll", onScroll, { capture: true, passive: true });
-        return () => {
-            document.removeEventListener("scroll", onScroll, { capture: true });
-            setScrolledAway(false);
-        };
-    }, [narrow, main, view]);
 }
 
 /**
@@ -309,17 +252,15 @@ function useShortcuts({ blocked, openHelp }) {
                 return;
             }
             if (s.panel && action !== "help") return;
-            // 1, 2, 3: the places (step4-6.md section 2).
-            if (action.startsWith("place:")) {
-                e.preventDefault();
-                s.setPlace(action.slice(6));
+            // The calendar's keys (views, today, next, previous) work on the Kalender tab only.
+            if (
+                s.device.main !== "calendar" &&
+                (action.startsWith("view:") ||
+                    action === "today" ||
+                    action === "next" ||
+                    action === "prev")
+            )
                 return;
-            }
-            const onCalendar = s.device.place === "plan" && !s.page;
-            // Next and previous move the calendar only where it is shown.
-            if (!onCalendar && (action === "next" || action === "prev")) return;
-            // D, X, W, M and T go to Plannen first.
-            if (!onCalendar && (action.startsWith("view:") || action === "today")) s.setPlace("plan");
             e.preventDefault();
             const view =
                 s.device.view ||
@@ -341,32 +282,24 @@ function useShortcuts({ blocked, openHelp }) {
         return () => window.removeEventListener("keydown", onKey);
     }, []);
 
-    // Back (the mouse's back button or Alt+Left, no panel open): out of a page inside a place, or,
-    // in Plannen, after a day clicked in the week or month (as Google Calendar).
+    // Back after a day clicked in the week or month (as Google Calendar): the mouse's back button or
+    // Alt+Left, on the Kalender tab with no panel open.
     useEffect(() => {
-        const goBack = () => {
+        const ok = () => {
             const s = useStore.getState();
-            if (s.panel) return false;
-            if (s.page) {
-                s.closePage();
-                return true;
-            }
-            // Under 900 px an open Te plannen sheet folds first, as on the phone.
-            if (s.device.place === "plan" && window.innerWidth < 900 && s.device.dockOpen && !s.monthOpen) {
-                s.setDevice({ dockOpen: false });
-                return true;
-            }
-            if (s.device.place === "plan" && s.backTo) {
-                s.back();
-                return true;
-            }
-            return false;
+            return s.device.main === "calendar" && !s.panel && s.backTo;
         };
         const onMouse = (e) => {
-            if (e.button === 3 && goBack()) e.preventDefault();
+            if (e.button === 3 && ok()) {
+                e.preventDefault();
+                useStore.getState().back();
+            }
         };
         const onKey = (e) => {
-            if (e.altKey && e.key === "ArrowLeft" && goBack()) e.preventDefault();
+            if (e.altKey && e.key === "ArrowLeft" && ok()) {
+                e.preventDefault();
+                useStore.getState().back();
+            }
         };
         window.addEventListener("mouseup", onMouse);
         window.addEventListener("keydown", onKey);
@@ -375,6 +308,55 @@ function useShortcuts({ blocked, openHelp }) {
             window.removeEventListener("keydown", onKey);
         };
     }, []);
+}
+
+/** Kalender, Taken and Tijd: the app's three tabs, next to its name. */
+function MainTabs() {
+    const t = useT();
+    const main = useStore((s) => s.device.main);
+    const setMain = useStore((s) => s.setMain);
+    const tabs = [
+        ["calendar", t("main.calendar"), <CalendarLtr20Regular key="i" />],
+        ["tasks", t("main.tasks"), <TaskListLtr20Regular key="i" />],
+        ["time", t("main.time"), <Clock20Regular key="i" />],
+    ];
+    const onKey = (e) => {
+        if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+        e.preventDefault();
+        const i = tabs.findIndex(([id]) => id === main);
+        const next =
+            tabs[
+                (i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) %
+                    tabs.length
+            ][0];
+        setMain(next);
+        document.getElementById(`main-${next}`)?.focus();
+    };
+    return (
+        <nav
+            className="main-tabs"
+            role="tablist"
+            aria-label={t("main.label")}
+            onKeyDown={onKey}
+        >
+            {tabs.map(([id, label, icon]) => (
+                <button
+                    key={id}
+                    id={`main-${id}`}
+                    type="button"
+                    role="tab"
+                    aria-selected={main === id}
+                    aria-controls="main-pane"
+                    tabIndex={main === id ? 0 : -1}
+                    title={label}
+                    onClick={() => setMain(id)}
+                >
+                    {icon}
+                    <span className="main-tab-label">{label}</span>
+                </button>
+            ))}
+        </nav>
+    );
 }
 
 /** The calendar's own controls: Vandaag, previous, next and the period (Kalender tab only). */
@@ -399,9 +381,25 @@ function CalendarNav() {
     );
     const monthOpen = useStore((s) => s.monthOpen);
     const toggleMonth = useStore((s) => s.toggleMonth);
-    const shown = useTodayShown();
     return (
         <>
+            {phone ? (
+                // On a phone the top bar has room for two rows only: Vandaag is an icon there, as in Google Calendar.
+                <IconButton
+                    label={t("view.today")}
+                    onClick={() => setAnchor(new Date())}
+                >
+                    <CalendarToday20Regular />
+                </IconButton>
+            ) : (
+                <button
+                    type="button"
+                    className="btn"
+                    onClick={() => setAnchor(new Date())}
+                >
+                    {t("view.today")}
+                </button>
+            )}
             <IconButton
                 label={t("view.prev")}
                 onClick={() => setAnchor(shiftAnchor(view, a, -1))}
@@ -414,7 +412,7 @@ function CalendarNav() {
             >
                 <ChevronRight20Regular />
             </IconButton>
-            <h2 className="period ellipsis" aria-live="polite">
+            <h1 className="period ellipsis" aria-live="polite">
                 {/* Tapping the period folds a month out below it, as in Google Calendar; not in Maand, which already is the month (Wim, 2026-12-05). */}
                 {view === "month" ? (
                     <span className="ellipsis">{title}</span>
@@ -434,53 +432,8 @@ function CalendarNav() {
                         )}
                     </button>
                 )}
-            </h2>
-            {/* Naar vandaag only while today is out of view (Wim, 2026-12-15), after the period so the arrows and
-                the title never move: an icon button, as "Vandaag" is a place now (step4-6.md section 3).
-                On a phone it floats at the bottom instead (TodayFab). */}
-            {!phone && !shown && (
-                <IconButton
-                    label={t("view.toToday")}
-                    className="icon-btn today-btn"
-                    onClick={() => setAnchor(new Date())}
-                >
-                    <CalendarToday20Regular />
-                </IconButton>
-            )}
+            </h1>
         </>
-    );
-}
-
-/** Whether today is in view: the shown days or month, or Planning's own report of today's row on screen. */
-function useTodayShown() {
-    const view = useStore(
-        (s) => s.device.view || defaultView(s.settings.view, window.innerWidth),
-    );
-    const anchor = useStore((s) => s.device.anchor);
-    const weekStart = useStore((s) => s.settings.weekStart);
-    const now = useStore((s) => s.now);
-    const scheduleToday = useStore((s) => s.scheduleToday);
-    if (view === "schedule") return scheduleToday;
-    return todayInView(view, parseYMD(anchor), weekStart, new Date(now));
-}
-
-/**
- * Naar vandaag on a phone-width window (Wim, 2026-12-15, as the phone app's small button beside "+"):
- * an icon button floating at the bottom right of the calendar, only while today is out of view.
- */
-function TodayFab() {
-    const t = useT();
-    const shown = useTodayShown();
-    const { setAnchor } = useStore.getState();
-    if (shown) return null;
-    return (
-        <IconButton
-            label={t("view.toToday")}
-            className="btn today-fab"
-            onClick={() => setAnchor(new Date())}
-        >
-            <CalendarToday20Regular />
-        </IconButton>
     );
 }
 
@@ -519,116 +472,8 @@ function ViewSwitch() {
     );
 }
 
-/** Back to the normal hour height, only while Dag, 3 dagen or Week is zoomed (Ctrl + scroll, a pinch). */
-function ResetZoom() {
-    const t = useT();
-    const shown = useStore((s) => {
-        const view =
-            s.device.view || defaultView(s.settings.view, window.innerWidth);
-        return TIMED_VIEWS.includes(view) && isZoomed(s.device.gridZoom);
-    });
-    if (!shown) return null;
-    return (
-        <IconButton
-            label={t("view.resetZoom")}
-            onClick={() => useStore.getState().setGridZoom(1)}
-        >
-            <ZoomFit20Regular />
-        </IconButton>
-    );
-}
-
-const TIMED_VIEWS = ["day", "3day", "week"];
-
-const VIEW_ICONS = {
-    day: CalendarDay20Regular,
-    "3day": Calendar3Day20Regular,
-    week: CalendarWorkWeek20Regular,
-    month: CalendarMonth20Regular,
-    schedule: CalendarAgenda20Regular,
-};
-
-/**
- * Phone-width window: the views as a row of buttons under the calendar's toolbar, as on the phone
- * (Wim, 2026-12-14). It folds away while the Taken dock is open. When the labels don't all fit
- * (lib/viewRow.js), only the chosen view keeps its label and the others show their icon.
- */
-function ViewRow() {
-    const t = useT();
-    const view = useStore(
-        (s) => s.device.view || defaultView(s.settings.view, window.innerWidth),
-    );
-    const setView = useStore((s) => s.setView);
-    // It folds away while the Taken dock is open, and goes with the top bar when the calendar scrolls down.
-    const folded = useStore((s) => (s.device.dockOpen && !s.monthOpen) || s.scrolledAway);
-    const ref = useRef(null);
-    const [all, setAll] = useState(true);
-    const views = [
-        ["day", t("view.day")],
-        ["3day", t("view.3day")],
-        ["week", t("view.week")],
-        ["month", t("view.month")],
-        ["schedule", t("view.schedule")],
-    ];
-    const labels = views.map(([, l]) => l).join("|");
-    useLayoutEffect(() => {
-        const row = ref.current;
-        if (!row) return undefined;
-        const ctx = document.createElement("canvas").getContext("2d");
-        const measure = () => {
-            const button = row.querySelector("button");
-            if (!button || !row.clientWidth) return;
-            ctx.font = getComputedStyle(button).font;
-            const widths = labels.split("|").map((l) => ctx.measureText(l).width);
-            setAll(labelsFit(widths, row.clientWidth, 16, 2));
-        };
-        measure();
-        const ro = new ResizeObserver(measure);
-        ro.observe(row);
-        return () => ro.disconnect();
-    }, [labels]);
-    const current = views.findIndex(([v]) => v === view);
-    const onKeyDown = (e) => {
-        const next = radioStep(e.key, current, views.length);
-        if (next === -1) return;
-        e.preventDefault();
-        e.stopPropagation();
-        setView(views[next][0]);
-        ref.current.querySelectorAll('[role="radio"]')[next]?.focus();
-    };
-    return (
-        <div
-            className={`view-row${folded ? " folded" : ""}${all ? "" : " icons"}`}
-            role="radiogroup"
-            aria-label={t("view.label")}
-            aria-hidden={folded || undefined}
-            ref={ref}
-            onKeyDown={onKeyDown}
-        >
-            {views.map(([v, l], i) => {
-                const on = v === view;
-                const Icon = VIEW_ICONS[v];
-                return (
-                    <button
-                        key={v}
-                        type="button"
-                        role="radio"
-                        aria-checked={on}
-                        aria-label={l}
-                        title={l}
-                        tabIndex={folded ? -1 : i === Math.max(0, current) ? 0 : -1}
-                        onClick={() => setView(v)}
-                    >
-                        {all || on ? l : <Icon />}
-                    </button>
-                );
-            })}
-        </div>
-    );
-}
-
 /** The calendar's own toolbar, inside its frame: Vandaag, the arrows, the period, the view switch and the Agenda filter. */
-function CalendarHead({ narrow = false }) {
+function CalendarHead() {
     const t = useT();
     const google = useStore((s) => s.accounts.google.connected);
     const { openPanel } = useStore.getState();
@@ -655,9 +500,7 @@ function CalendarHead({ narrow = false }) {
                     </>
                 )}
             </span>
-            {/* Beside a board the calendar is one Planning column: nothing to switch or zoom. */}
-            {!narrow && <ViewSwitch />}
-            {!narrow && <ResetZoom />}
+            <ViewSwitch />
             {google && (
                 <IconButton
                     label={
@@ -673,19 +516,10 @@ function CalendarHead({ narrow = false }) {
     );
 }
 
-/**
- * The top bar of every place (step4-6.md section 2): Back and the page's title inside a place, else
- * the place's title; the place's own action (Overzicht: its period); then the timer chip, search,
- * "+", refresh, the mini window (Windows) and Instellingen.
- */
 function TopBar() {
     const t = useT();
     const { openPanel, refreshNow, platform } = useStore.getState();
     const google = useStore((s) => s.accounts.google.connected);
-    const phone = useMedia("(max-width: 599px)");
-    const place = useStore((s) => s.device.place);
-    const page = useStore((s) => (s.page && s.page.place === s.device.place ? s.page : null));
-    const project = useStore((s) => (page && page.type === "project" ? s.settings.projects.find((p) => p.id === page.id) : null));
     const [refreshing, setRefreshing] = useState(false);
     const refresh = async () => {
         setRefreshing(true);
@@ -695,30 +529,13 @@ function TopBar() {
             setRefreshing(false);
         }
     };
-    // Narrow window: it scrolls away with the list and comes back on the first scroll up (useScrollAway).
-    const away = useStore((s) => s.scrolledAway) && phone;
-    const title = project ? project.name : t(pageTitleKey(place, page));
     return (
-        <header
-            className={`topbar${away ? " away" : ""}`}
-            data-scroll-away=""
-            onFocus={() => useStore.getState().setScrolledAway(false)}
-        >
-            {page ? (
-                <IconButton label={t("common.back")} onClick={() => useStore.getState().closePage()}>
-                    <ArrowLeft20Regular />
-                </IconButton>
-            ) : (
-                <span className="brand" aria-hidden="true">
-                    <BrandMark />
-                </span>
-            )}
-            <h1 className="place-title ellipsis">{title}</h1>
-            {place === "overview" && !page && (
-                <span className="top-action hide-phone">
-                    <OverviewPeriod />
-                </span>
-            )}
+        <header className="topbar">
+            <div className="brand">
+                <BrandMark />
+                <span>Planner</span>
+            </div>
+            {google && <MainTabs />}
             <span className="grow top-grow" />
             <TimerChip />
             <IconButton
@@ -829,97 +646,135 @@ function RefreshButton({ refresh, refreshing }) {
     );
 }
 
-/** Google is needed first: the sign-in card instead of the places. */
-function SignIn() {
-    const t = useT();
-    const signIn = useStore((s) => s.signIn);
-    const signingIn = useStore((s) => s.signingIn);
-    return (
-        <main className="welcome">
-            <div className="card-s">
-                <h2>{t("signin.title")}</h2>
-                <p className="muted" style={{ margin: 0 }}>
-                    {t("signin.body")}
-                </p>
-                <div className="row">
-                    <button
-                        type="button"
-                        className="btn primary"
-                        onClick={() => signIn("google")}
-                        disabled={signingIn === "google"}
-                    >
-                        {signingIn === "google"
-                            ? t("settings.signingIn")
-                            : t("signin.google")}
-                    </button>
-                </div>
-            </div>
-        </main>
-    );
-}
-
-/**
- * The navigation and the place shown (step4-6.md sections 2–5): a rail on the left (a bar at the
- * bottom under 600 px), then Vandaag, Plannen (the calendar with Te plannen) or Overzicht, or the
- * page open in the place (Alle taken / routines / registraties, a project).
- */
 function Main() {
     const t = useT();
     const wide = useMedia("(min-width: 900px)");
-    const phone = useMedia("(max-width: 599px)");
     const google = useStore((s) => s.accounts.google.connected);
-    const place = useStore((s) => s.device.place);
-    const page = useStore((s) => (s.page && s.page.place === s.device.place ? s.page : null));
-    let body;
-    // Plannen needs Google; Vandaag and Overzicht show what the other accounts give.
-    if (!google && place === "plan" && !page) body = <SignIn />;
-    else if (page && page.type === "all")
-        body = (
-            <main className="main-board place-page" id="main-pane" aria-label={t(`all.${page.which}`)}>
-                <AllPage which={page.which} />
-            </main>
-        );
-    else if (page && page.type === "project")
-        body = (
-            <main className="place-page" id="main-pane" aria-label={t("project.page")}>
-                <ProjectPlace id={page.id} tab={page.tab} />
-            </main>
-        );
-    else if (place === "today")
-        body = (
-            <main className="place-page" id="main-pane" aria-label={t("nav.today")}>
-                <TodayPlace />
-            </main>
-        );
-    else if (place === "overview")
-        body = (
-            <main className="place-page" id="main-pane" aria-label={t("nav.overview")}>
-                {phone && (
-                    <div className="ov-phone-period">
-                        <OverviewPeriod />
+    const signIn = useStore((s) => s.signIn);
+    const signingIn = useStore((s) => s.signingIn);
+    const main = useStore((s) => s.device.main);
+    if (!google) {
+        return (
+            <main className="welcome">
+                <div className="card-s">
+                    <h2>{t("signin.title")}</h2>
+                    <p className="muted" style={{ margin: 0 }}>
+                        {t("signin.body")}
+                    </p>
+                    <div className="row">
+                        <button
+                            type="button"
+                            className="btn primary"
+                            onClick={() => signIn("google")}
+                            disabled={signingIn === "google"}
+                        >
+                            {signingIn === "google"
+                                ? t("settings.signingIn")
+                                : t("signin.google")}
+                        </button>
                     </div>
-                )}
-                <OverviewPlace />
+                </div>
             </main>
         );
-    else
-        body = (
-            <div className="main" id="main-pane">
-                <main className="cal-wrap" aria-label={t("cal.label")}>
-                    <CalendarHead />
-                    {phone && <ViewRow />}
-                    <Calendar />
-                    {phone && <TodayFab />}
-                </main>
-                <PlanPanel sheet={!wide} />
-            </div>
+    }
+    if (main === "tasks") {
+        return (
+            <main
+                className="main-board"
+                id="main-pane"
+                role="tabpanel"
+                aria-labelledby="main-tasks"
+            >
+                <TasksBoard />
+            </main>
         );
+    }
+    if (main === "time") {
+        return (
+            <main
+                className="main-board"
+                id="main-pane"
+                role="tabpanel"
+                aria-labelledby="main-time"
+            >
+                <TimeBoard />
+            </main>
+        );
+    }
     return (
-        <div className={`places${phone ? " with-bar" : ""}`}>
-            {!phone && <PlaceNav />}
-            <div className="place-main">{body}</div>
-            {phone && <PlaceNav bar />}
+        <div
+            className="main"
+            id="main-pane"
+            role="tabpanel"
+            aria-labelledby="main-calendar"
+        >
+            <main className="cal-wrap" aria-label={t("cal.label")}>
+                <CalendarHead />
+                <Calendar />
+            </main>
+            {wide ? <Sidebar /> : <Dock />}
         </div>
+    );
+}
+
+/** The heading of the Taken sidebar or dock: "Taken" with its add and filter buttons. */
+function TasksHead({ children }) {
+    const t = useT();
+    return (
+        <div className="tabs side-head">
+            <h2 className="grow">{t("main.tasks")}</h2>
+            <TaskActions />
+            {children}
+        </div>
+    );
+}
+
+/** Next to the calendar: the tasks to drag onto it (and the drop zone to unplan one). */
+function Sidebar() {
+    const t = useT();
+    return (
+        <aside className="sidebar" aria-label={t("main.tasks")}>
+            <TasksHead />
+            <div className="pane">
+                <TaskList />
+            </div>
+        </aside>
+    );
+}
+
+function Dock() {
+    const t = useT();
+    const dockOpen = useStore((s) => s.device.dockOpen);
+    const monthOpen = useStore((s) => s.monthOpen);
+    const toggleMonth = useStore((s) => s.toggleMonth);
+    const setDevice = useStore((s) => s.setDevice);
+    // While the month is folded out under the title, the dock folds down to its heading so the whole
+    // month fits above it (on a phone there is no room for both). Opening the dock folds the month back.
+    const open = dockOpen && !monthOpen;
+    const show = (patch) => {
+        if (monthOpen && patch.dockOpen) toggleMonth();
+        setDevice(patch);
+    };
+    return (
+        <section
+            className={`dock ${open ? "" : "closed"}`}
+            aria-label={t("main.tasks")}
+        >
+            <TasksHead>
+                <IconButton
+                    label={open ? t("dock.close") : t("dock.open")}
+                    aria-expanded={open}
+                    onClick={() => show({ dockOpen: !open })}
+                >
+                    {open ? <ChevronDown16Regular /> : <ChevronUp16Regular />}
+                </IconButton>
+            </TasksHead>
+            {open && (
+                <div className="pane">
+                    <TaskList />
+                </div>
+            )}
+        </section>
     );
 }
 
@@ -934,8 +789,10 @@ const LOCAL_SHORTCUTS = [
 /** "?": the keyboard shortcuts. Information with OK only, so a pop-up. */
 function HelpDialog({ onClose }) {
     const t = useT();
-    // One heading per place: everywhere, Plannen (with the calendar's own keys), Overzicht.
-    const groups = shortcutGroups(LOCAL_SHORTCUTS);
+    const rows = [
+        ...SHORTCUTS.map(([keys, action]) => [keys, `shortcuts.${action}`]),
+        ...LOCAL_SHORTCUTS,
+    ];
     return (
         <Dialog
             title={t("shortcuts.title")}
@@ -943,21 +800,16 @@ function HelpDialog({ onClose }) {
             labelledBy="help-title"
         >
             <h2 id="help-title">{t("shortcuts.title")}</h2>
-            {groups.map((g) => (
-                <section key={g.place} className="shortcut-group" aria-labelledby={`keys-${g.place}`}>
-                    <h3 id={`keys-${g.place}`}>{t(g.place === "all" ? "shortcuts.everywhere" : `nav.${g.place}`)}</h3>
-                    <dl className="shortcut-list">
-                        {g.rows.map(([keys, label]) => (
-                            <div key={label} className="row">
-                                <dt>
-                                    <kbd>{keys}</kbd>
-                                </dt>
-                                <dd className="grow">{t(label)}</dd>
-                            </div>
-                        ))}
-                    </dl>
-                </section>
-            ))}
+            <dl className="shortcut-list">
+                {rows.map(([keys, label]) => (
+                    <div key={label} className="row">
+                        <dt>
+                            <kbd>{keys}</kbd>
+                        </dt>
+                        <dd className="grow">{t(label)}</dd>
+                    </div>
+                ))}
+            </dl>
             <div className="acts">
                 <button type="button" className="btn primary" onClick={onClose}>
                     {t("common.close")}

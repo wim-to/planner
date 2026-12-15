@@ -22,34 +22,27 @@ import to.wim.planner.wear.R
 import to.wim.planner.wear.WatchStore
 import to.wim.planner.wear.WatchView
 
-/**
- * Te doen vandaag (was Taken vandaag; docs/redesign/desktop-watch-widgets.md 2.2): how many tasks
- * and routine moments are still open today, and the first ones; a tap opens the task (ticking off
- * asks first) or Vandaag for a routine.
- */
+/** Taken voor vandaag: how many, and the first two; a tap opens the task (ticking off asks first). */
 class TasksTile : Material3TileService(defaultColorScheme = tileColors) {
     override suspend fun MaterialScope.tileResponse(requestParams: TileRequest): Tile {
         val snap = WatchStore.current(this@TasksTile)
         val ctx = PhoneLook.context(this@TasksTile, snap)
-        val todo = snap?.let { WatchView.todoToday(it, ZoneId.systemDefault(), System.currentTimeMillis()) }.orEmpty()
+        val tasks = snap?.let { WatchView.todayTasks(it, ZoneId.systemDefault(), System.currentTimeMillis()) }.orEmpty()
         val layout = primaryLayout(
-            titleSlot = { text(ctx.resources.getQuantityString(R.plurals.todo_today, todo.size, todo.size).layoutString) },
+            titleSlot = { text(ctx.resources.getQuantityString(R.plurals.tasks_today, tasks.size, tasks.size).layoutString) },
             mainSlot = {
-                if (todo.isEmpty()) {
-                    text(ctx.getString(if (snap == null) R.string.open_phone else R.string.routines_none_today).layoutString, maxLines = 3)
+                if (tasks.isEmpty()) {
+                    text(ctx.getString(if (snap == null) R.string.open_phone else R.string.no_tasks).layoutString, maxLines = 3)
                 } else {
-                    val shown = todo.take(rows())
+                    val shown = tasks.take(rows())
                     stack(
-                        shown.mapIndexed { i, d ->
-                            val t = d.task
-                            val r = d.routine
+                        shown.mapIndexed { i, t ->
                             button(
-                                onClick = if (t != null) ctx.open("task$i", MainActivity.task(t.id)) else ctx.open("routine$i", MainActivity.SCREEN_TODAY),
-                                labelContent = { text((t?.title ?: r?.name).orEmpty().ifBlank { ctx.getString(R.string.no_title) }.layoutString, maxLines = if (shown.size == 1) 2 else 1) },
-                                secondaryLabelContent = (t?.project ?: listOfNotNull(d.at?.let { PhoneLook.clock(it, snap) }, r?.detail?.takeIf { it.isNotEmpty() }).joinToString(" · ").ifEmpty { null })
-                                    ?.let { p -> { text(p.layoutString, maxLines = 1) } },
-                                // A task's status circle in its project's colour, as every task row on the phone; a routine's dot in its project's.
-                                iconContent = { if (t != null) mark(markOf(t.statusGroup), t.color) else mark(R.drawable.ic_w_circle, r?.color) },
+                                onClick = ctx.open("task$i", MainActivity.task(t.id)),
+                                labelContent = { text(t.title.ifBlank { ctx.getString(R.string.no_title) }.layoutString, maxLines = if (shown.size == 1) 2 else 1) },
+                                secondaryLabelContent = t.project?.let { p -> { text(p.layoutString, maxLines = 1) } },
+                                // The status circle in the project's colour, as every task row on the phone and its widgets.
+                                iconContent = { mark(markOf(t.statusGroup), t.color) },
                                 width = expand(),
                                 height = expand(),
                                 colors = filledTonalButtonColors(),
@@ -59,7 +52,7 @@ class TasksTile : Material3TileService(defaultColorScheme = tileColors) {
                 }
             },
             bottomSlot = {
-                iconEdgeButton(onClick = ctx.open("today", MainActivity.SCREEN_TODAY)) {
+                iconEdgeButton(onClick = ctx.open("tasks", MainActivity.SCREEN_TASKS)) {
                     icon(imageResource(androidImageResource(R.drawable.ic_notify_task)))
                 }
             },

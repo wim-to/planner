@@ -8,7 +8,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -23,7 +22,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import to.wim.planner.R
-import to.wim.planner.ui.components.IconTooltip
 
 /**
  * The optional time of a deadline (Notion and ClickUp keep one, Google Tasks does not): "none"
@@ -37,7 +35,7 @@ fun DeadlineTimeButton(minute: Int?, enabled: Boolean, onChange: (Int?) -> Unit,
     val none = stringResource(R.string.none)
     if (minute != null && enabled) {
         TimeText(label, minute, { onChange(it) }, modifier)
-        IconTooltip(stringResource(R.string.action_clear)) { IconButton(onClick = { onChange(null) }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.action_clear)) } }
+        IconButton(onClick = { onChange(null) }) { Icon(Icons.Rounded.Close, stringResource(R.string.action_clear)) }
     } else {
         // The value as text at the end of the row, as every time in a form (docs/ui-rules.md).
         Box(

@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 import to.wim.planner.data.model.BlockMenu.Action.CLONE
+import to.wim.planner.data.model.BlockMenu.Action.CONVERT
 import to.wim.planner.data.model.BlockMenu.Action.FIT
 import to.wim.planner.data.model.BlockMenu.Action.SPLIT
 import to.wim.planner.data.model.BlockMenu.Kind
@@ -11,15 +12,14 @@ import to.wim.planner.data.model.BlockMenu.Kind
 class BlockMenuTest {
     @Test
     fun onlyActionsFoundNowhereElse() {
-        // No "Omzetten naar tijdslot" any more: the project field in the form does that (redesign, 2026-12-15).
-        assertEquals(listOf(CLONE), BlockMenu.actions(Kind.EVENT, allDay = false, tasks = 0, writable = true))
-        assertEquals(listOf(CLONE), BlockMenu.actions(Kind.EVENT, allDay = false, tasks = 0, writable = false))
-        assertEquals(listOf(CLONE), BlockMenu.actions(Kind.MEETING, allDay = false, tasks = 2, writable = true))
-        assertEquals(listOf(SPLIT, FIT), BlockMenu.actions(Kind.SLOT, allDay = false, tasks = 2, writable = true))
-        assertEquals(emptyList<BlockMenu.Action>(), BlockMenu.actions(Kind.SLOT, allDay = false, tasks = 0, writable = true))
-        assertEquals(emptyList<BlockMenu.Action>(), BlockMenu.actions(Kind.SLOT, allDay = false, tasks = 2, writable = false))
-        assertEquals(emptyList<BlockMenu.Action>(), BlockMenu.actions(Kind.EVENT, allDay = true, tasks = 0, writable = true))
-        assertEquals(emptyList<BlockMenu.Action>(), BlockMenu.actions(Kind.STATUS, allDay = false, tasks = 0, writable = true))
+        assertEquals(listOf(CONVERT, CLONE), BlockMenu.actions(Kind.EVENT, allDay = false, recurring = false, writable = true, tasks = 0))
+        assertEquals(listOf(CLONE), BlockMenu.actions(Kind.EVENT, allDay = false, recurring = false, writable = false, tasks = 0))
+        assertEquals(listOf(CLONE), BlockMenu.actions(Kind.EVENT, allDay = false, recurring = true, writable = true, tasks = 0))
+        assertEquals(listOf(CLONE), BlockMenu.actions(Kind.MEETING, allDay = false, recurring = false, writable = true, tasks = 2))
+        assertEquals(listOf(SPLIT, FIT), BlockMenu.actions(Kind.SLOT, allDay = false, recurring = false, writable = true, tasks = 2))
+        assertEquals(emptyList<BlockMenu.Action>(), BlockMenu.actions(Kind.SLOT, allDay = false, recurring = false, writable = true, tasks = 0))
+        assertEquals(emptyList<BlockMenu.Action>(), BlockMenu.actions(Kind.SLOT, allDay = false, recurring = false, writable = false, tasks = 2))
+        assertEquals(emptyList<BlockMenu.Action>(), BlockMenu.actions(Kind.EVENT, allDay = true, recurring = false, writable = true, tasks = 0))
     }
 
     @Test

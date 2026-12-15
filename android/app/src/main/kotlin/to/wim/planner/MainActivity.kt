@@ -77,7 +77,7 @@ class MainActivity : ComponentActivity() {
                 if (settings.lang != language && vm.view.first { it.ready }.ready) recreate()
             }
             PlannerTheme(settings.theme, view.dynamicColor) {
-                CompositionLocalProvider(LocalWeekStart provides settings.weekStart, to.wim.planner.ui.calendar.LocalRoutineProjects provides settings.projects) {
+                CompositionLocalProvider(LocalWeekStart provides settings.weekStart) {
                     PlannerRoot(vm)
                 }
             }
@@ -112,7 +112,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         // Inplannen on a reminder: the reminder goes once the task is open.
-        intent.getIntExtra(Notifications.EXTRA_CANCEL, 0).takeIf { it != 0 }?.let { Notifications.cancelReminder(this, it) }
+        intent.getIntExtra(Notifications.EXTRA_CANCEL, 0).takeIf { it != 0 }?.let { androidx.core.app.NotificationManagerCompat.from(this).cancel(it) }
         vm.open(intent.getStringExtra(Notifications.EXTRA_OPEN))
     }
 
@@ -137,8 +137,6 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         vm.setForeground(true)
-        // Back from a workout or Health Connect: what was logged ticks routines off (only when linked).
-        vm.syncHealth()
     }
 
     override fun onPause() {

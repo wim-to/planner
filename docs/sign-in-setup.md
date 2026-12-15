@@ -130,9 +130,7 @@ refresh.
    *properties updated*, *moved*, *deleted* and *undeleted*. **Create subscription**.
 3. Press **Verify**. Notion sends a code to the server. Open `https://planner.wim.to/push/notion`
    in a browser (within half an hour): it shows only that code. Paste it into Notion and press
-   **Verify subscription**. The server keeps only the first code it gets and stops showing it once
-   `NOTION_WEBHOOK_SECRET` is set (step 4); to set it up again, remove that secret and wait half an
-   hour for the old code to expire.
+   **Verify subscription**.
 4. In Cloudflare, worker **planner → Settings → Variables and Secrets → Add**, type **Secret**, name
    `NOTION_WEBHOOK_SECRET`, the same code as the value, deploy.
 
@@ -172,7 +170,7 @@ Check: open a new appointment, type "Groenplaats" under Locatie: Google Maps pla
 | `POST /push/timer` | Windows or the website tells the account's phones about a started, changed or stopped timer, as a Firebase data message (`src/fcm.js`, secret `FCM_SERVICE_ACCOUNT`). Nothing is kept; without the secret nothing is sent. |
 | `GET /push/watch`, `POST /push/calendar` | Google Calendar push channels made by the phones: the signed address token (`STATE_SECRET`) and Google's change notes, passed on to the account's phones as `{type: 'calendar'}`. Nothing is kept. |
 | `POST /push/hook?s=<clickup\|toggl>&t=…` | ClickUp and Toggl webhooks made by the phones, with the same signed token; passed on as `{type: 'tasks'}` or `{type: 'time'}`. Toggl's validation ping is answered. Nothing is kept. |
-| `GET`/`POST /push/notion` | Notion's webhook (section 6): events signed with `NOTION_WEBHOOK_SECRET` go to the phones of the Google accounts filed under the event's Notion workspace (`nw:<workspace id>` in KV, kept up to date by `/tokens`). `GET` shows Notion's verification code for 30 minutes after it arrives, only while `NOTION_WEBHOOK_SECRET` is not set; a second code is refused (409) while one is waiting or once the secret is set. |
+| `GET`/`POST /push/notion` | Notion's webhook (section 6): events signed with `NOTION_WEBHOOK_SECRET` go to the phones of the Google accounts filed under the event's Notion workspace (`nw:<workspace id>` in KV, kept up to date by `/tokens`). `GET` shows Notion's verification code for 30 minutes after it arrives. |
 | `POST /places/autocomplete` `{input, session, language?, region?}`, `POST /places/pick` `{id, session, main, text}` | Place suggestions for an event's location (`src/places.js`, Bearer Google access token, secret `PLACES_API_KEY`): Google's Autocomplete (New) answers up to 5 places; a pick asks Place Details (New) for the address only (an Essentials field) with the same session token, which ends the session, and answers "Name, address". Nothing is kept; without the secret the answer is 503 and the apps show no suggestions. |
 | anything else | The web version (`web/public/`). |
 

@@ -9,7 +9,7 @@ object WidgetLine {
     enum class Kind { TASK, ALL_DAY, EVENT }
 
     fun of(a: AgendaItem): Kind = when {
-        a.task != null || a.routine != null -> Kind.TASK
+        a.task != null -> Kind.TASK
         a.allDay -> Kind.ALL_DAY
         else -> Kind.EVENT
     }

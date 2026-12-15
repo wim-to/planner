@@ -23,28 +23,6 @@ object Planning {
         return (Dates.parse(value, zone) ?: return false) < now
     }
 
-    /** How long the planning of a task that is no longer loaded stays in the planning document. */
-    const val PLAN_KEEP_DAYS = 90L
-
-    private fun planKey(id: String) = id.replace("-", "").lowercase()
-
-    /**
-     * The `plans` of the synced planning document without the plannings of tasks that are no
-     * longer loaded (completed or deleted in their service) and that ended more than [days] before
-     * [today], so the document does not keep growing (structure analysis 3, 2026-12-15). Only call
-     * it after every source loaded. Returns the same map when nothing goes (Windows: prunePlans).
-     */
-    fun prunePlans(plans: Map<String, PlanValues>, loadedIds: Collection<String>, today: LocalDate, days: Long = PLAN_KEEP_DAYS): Map<String, PlanValues> {
-        val loaded = loadedIds.mapTo(HashSet()) { planKey(it) }
-        val limit = today.minusDays(days)
-        val gone = plans.filter { (id, plan) ->
-            if (planKey(id) in loaded) return@filter false
-            val last = Dates.parseDay(plan.pe?.takeIf { it.isNotBlank() } ?: plan.ps)
-            last == null || last.isBefore(limit)
-        }.keys
-        return if (gone.isEmpty()) plans else plans - gone
-    }
-
     const val SNAP_MINUTES = 15
 
     /**
@@ -82,17 +60,6 @@ object Planning {
     }
 
     fun planOf(task: Task, zone: ZoneId): Plan? = planOf(task.ps, task.pe, zone)
-
-    /**
-     * Where a task dropped on a whole day in Planning starts (Wim, 2026-12-14): Planning has no hours,
-     * so a task planned at a time keeps that time of day on [day]; null when it has no time (not
-     * planned, or for whole days), and it gets the whole day. Windows: keepTimeOnDay in lib/planning.js.
-     */
-    fun keepTimeOnDay(task: Task, day: LocalDate, zone: ZoneId): Long? {
-        val plan = planOf(task, zone)?.takeIf { !it.allDay } ?: return null
-        val at = java.time.Instant.ofEpochMilli(plan.start).atZone(zone)
-        return day.atTime(at.toLocalTime()).atZone(zone).toInstant().toEpochMilli()
-    }
 
     /**
      * Niet ingepland on Taken (Wim, 2026-12-06): no planning, or one that ended before [today] (it has

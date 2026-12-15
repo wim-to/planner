@@ -182,22 +182,6 @@ class ApiClientsTest {
     }
 
     @Test
-    fun `notion done tasks for the summary - done by deadline from the day, without deadline by last edit`() {
-        val sc = NotionClient.parseSchema(database)
-        val since = java.time.Instant.parse("2026-12-07T00:00:00Z").toEpochMilli()
-        val done = """{"property":"Status","status":{"equals":"Klaar"}}"""
-        assertEquals(
-            """{"or":[{"and":[$done,{"property":"Deadline","date":{"on_or_after":"2026-12-07"}}]},""" +
-                """{"and":[$done,{"property":"Deadline","date":{"is_empty":true}},{"timestamp":"last_edited_time","last_edited_time":{"on_or_after":"2026-12-07T00:00:00Z"}}]}]}""",
-            NotionClient.doneFilter(NotionSource("db", "Taken"), sc, null, since, "Deadline").toString(),
-        )
-        assertEquals(
-            """{"and":[$done,{"timestamp":"last_edited_time","last_edited_time":{"on_or_after":"2026-12-07T00:00:00Z"}},{"property":"Wie","people":{"contains":"me1"}}]}""",
-            NotionClient.doneFilter(NotionSource("db", "Taken", mine = true), sc, "me1", since, null).toString(),
-        )
-    }
-
-    @Test
     fun `notion task filter adds assigned to me only with mine and a known user`() {
         val sc = NotionClient.parseSchema(database)
         val open = """{"property":"Status","status":{"does_not_equal":"Klaar"}}"""
@@ -274,28 +258,5 @@ class ApiClientsTest {
         // With a time: that moment, and due_date_time true.
         val at = LocalDate.parse("2026-11-30").atTime(14, 30).atZone(ny).toInstant().toEpochMilli()
         assertEquals("""{"due_date":$at,"due_date_time":true}""", ClickUpClient.dueFields(LocalDate.parse("2026-11-30"), ny, 14 * 60 + 30).toString())
-    }
-
-    @Test
-    fun `routines - pages to hold databases leave rows out, a new database goes under the page`() = runBlocking {
-        val store = MemoryTokenStore().apply { save(Service.NOTION, StoredAccount("nt", null, null)) }
-        val bodies = mutableListOf<String?>()
-        val http = FakeHttp { _, url, _, body ->
-            bodies += body
-            if (url.endsWith("/search")) {
-                HttpResponse(200, """{"results":[
-                  {"object":"page","id":"p1","parent":{"type":"workspace"},"properties":{"title":{"type":"title","title":[{"plain_text":"Thuis"}]}}},
-                  {"object":"page","id":"p2","parent":{"type":"database_id"},"properties":{}},
-                  {"object":"page","id":"p3","archived":true,"parent":{"type":"page_id"},"properties":{}}]}""")
-            } else {
-                HttpResponse(200, """{"object":"database","id":"db1"}""")
-            }
-        }
-        val client = NotionClient(ServiceCaller(http, Accounts(store, FakeAuthApi()), Service.NOTION))
-        assertEquals(listOf(DatabaseHit("p1", "Thuis")), client.searchPages("th"))
-        assertTrue(bodies[0]!!.contains("\"value\":\"page\""))
-        assertEquals(DatabaseHit("db1", "Routines"), client.createDatabase("aa-bb", "Routines", JsonObject(emptyMap())))
-        assertTrue(http.requests[1].startsWith("POST https://api.notion.com/v1/databases "))
-        assertTrue(bodies[1]!!.contains("\"page_id\":\"aabb\""))
     }
 }

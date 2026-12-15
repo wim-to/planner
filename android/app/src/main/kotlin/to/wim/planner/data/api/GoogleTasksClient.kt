@@ -29,22 +29,6 @@ class GoogleTasksClient(private val caller: ServiceCaller, private val base: Str
         return out
     }
 
-    /** The tasks of a list completed since [since] (ms), all pages (at most 20): the summary on top of Taken ([Stats]). */
-    suspend fun doneTasks(listId: String, since: Long): List<JsonObject> {
-        val out = mutableListOf<JsonObject>()
-        var page: String? = null
-        var n = 0
-        val min = java.time.Instant.ofEpochMilli(since).toString()
-        do {
-            val url = "$base/lists/${enc(listId)}/tasks?showCompleted=true&showHidden=true&maxResults=100&completedMin=${enc(min)}" +
-                (page?.let { "&pageToken=${enc(it)}" } ?: "")
-            val r = caller.obj("GET", url)
-            r.a("items").forEach { (it as? JsonObject)?.let(out::add) }
-            page = r.s("nextPageToken")
-        } while (page != null && ++n < 20)
-        return out
-    }
-
     /** The tasks of a list, all pages (at most 20): open ones only, or ([openOnly] false) completed ones too. */
     suspend fun tasks(listId: String, openOnly: Boolean = true): List<JsonObject> {
         val out = mutableListOf<JsonObject>()

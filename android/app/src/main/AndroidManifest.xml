@@ -13,19 +13,6 @@
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <!-- Read the calendars on the phone, only after the user turns them on in Settings. Never written. -->
     <uses-permission android:name="android.permission.READ_CALENDAR" />
-    <!-- Health Connect, read only and asked only when a routine is linked to it: workouts,
-         steps, water, mindfulness and sleep tick routines off (PRIVACY.md). Never written. -->
-    <uses-permission android:name="android.permission.health.READ_EXERCISE" />
-    <uses-permission android:name="android.permission.health.READ_STEPS" />
-    <uses-permission android:name="android.permission.health.READ_HYDRATION" />
-    <uses-permission android:name="android.permission.health.READ_MINDFULNESS" />
-    <uses-permission android:name="android.permission.health.READ_SLEEP" />
-    <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND" />
-    <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_HISTORY" />
-
-    <queries>
-        <package android:name="com.google.android.apps.healthdata" />
-    </queries>
 
     <application
         android:name=".PlannerApp"
@@ -147,14 +134,6 @@
                     android:pathPrefix="/planner/action"
                     android:scheme="wear" />
             </intent-filter>
-            <!-- What the watch's Filter leaves out (WatchFilter). -->
-            <intent-filter>
-                <action android:name="com.google.android.gms.wearable.DATA_CHANGED" />
-                <data
-                    android:host="*"
-                    android:path="/planner/filter"
-                    android:scheme="wear" />
-            </intent-filter>
         </service>
         <service
             android:name=".notify.RefreshJob"
@@ -208,7 +187,7 @@
         <receiver
             android:name=".widget.TimerWidgetReceiver"
             android:exported="false"
-            android:label="@string/place_overview">
+            android:label="@string/widget_time_name">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
@@ -241,7 +220,7 @@
         <receiver
             android:name=".widget.OverviewWidgetReceiver"
             android:exported="false"
-            android:label="@string/place_today">
+            android:label="@string/widget_overview_name">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
@@ -260,48 +239,6 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_month" />
         </receiver>
-        <receiver
-            android:name=".widget.RoutinesWidgetReceiver"
-            android:exported="false"
-            android:label="@string/widget_routines_name">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/widget_routines" />
-        </receiver>
-        <receiver
-            android:name=".widget.ProjectWidgetReceiver"
-            android:exported="false"
-            android:label="@string/widget_project_name">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/widget_project" />
-        </receiver>
-        <!-- Health Connect's "why does Planner need this" link: opens the privacy page. -->
-        <activity
-            android:name=".health.HealthPrivacyActivity"
-            android:exported="true"
-            android:excludeFromRecents="true"
-            android:theme="@android:style/Theme.Translucent.NoTitleBar">
-            <intent-filter>
-                <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
-            </intent-filter>
-        </activity>
-        <activity-alias
-            android:name=".health.HealthPermissionUsage"
-            android:exported="true"
-            android:permission="android.permission.START_VIEW_PERMISSION_USAGE"
-            android:targetActivity=".health.HealthPrivacyActivity">
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW_PERMISSION_USAGE" />
-                <category android:name="android.intent.category.HEALTH_PERMISSIONS" />
-            </intent-filter>
-        </activity-alias>
     </application>
 
 </manifest>

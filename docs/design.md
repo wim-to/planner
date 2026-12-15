@@ -55,14 +55,10 @@ every screen alike (fields, titles, choices, buttons, words) are in `docs/ui-rul
   number of slots, followed by a 4dp dot in onSurfaceVariant when there are more (Wim, 2026-12-12,
   instead of "+n"). The phone month draws its icons at 12dp, 2dp apart, as small as the date's
   digits, so two icons and the dot fit. On a day before today the icons fade halfway to the
-  surface, as past events do. A calendar's page and a routine's form share one icon picker
-  (Wim, 2026-12-14): a search field (app language and English, synonyms, accents ignored), the
-  groups as filter chips ("In gebruik" first: the icons routines and compact calendars already
-  have; on the PC a list on the left from 480px) and a grid of 48dp radio targets (40px on the
-  PC), the chosen one tinted in the calendar's colour on a 16% wash of it. Above that, a
+  surface, as past events do. A calendar's page shows the 24 icons as a grid of 48dp radio
+  targets, the chosen one tinted in the calendar's colour on a 16% wash of it. Above that, a
   "Voorbeeld" card holds a small sample day in the calendar's colour (outlined, 12dp corners) that
   shows what the switches do, instead of help text under them (Wim, 2026-12-12).
-- No help text that says where something is stored or which services it never goes to ("Alleen in je eigen Notion, nooit in …"), on any platform (Wim, 2026-12-14, after asking more than once). That belongs in PRIVACY.md, not on a screen.
 - The Windows app is described in its own section below. Its timer follows the same order in Fluent
   terms (Subtitle workspace title as a drop-down button, the time in Title Large on a card with
   Start or Stop as the card's action, a card with every field; presets made and edited from
@@ -73,56 +69,25 @@ every screen alike (fields, titles, choices, buttons, words) are in `docs/ui-rul
 The bullets above describe the Time Tracker for Notion Android app still in `android/`. Planner's
 Windows app and website (one React UI, `windows/src/`) follow Fluent 2:
 
-- Segoe UI Variable, 4 to 8 px corner radius, in the phone's Material tonal palette (2026-12-15,
-  `docs/redesign/visual.md`): accent `#2B5BB5` light (white on it 6.4:1) and `#B0C6FF` dark, its
-  container (`#D9E2FF` / `#1F4594`) for the chosen view and segment; tinted surfaces (`#F3F3FA`
-  page, `#F9F9FF` cards, `#EDEDF4` → `#E1E2E9` containers; dark `#121318` → `#33353A`). Blocks are
-  their colour mixed 20 % (light) or 38 % (dark) into the surface (`--tint`), with normal text.
-  State labels are pastel: done `#DCFCE7`/`#166534`, late `#FFDAD6`/`#BA1A1A`, today and tomorrow
-  `#FFEDD5`/`#AA4F08`, planned secondaryContainer. Light and dark follow the system unless chosen
-  in Settings. Every text pair in `src/index.css` is checked for 4.5:1 (`src/palette.test.js`).
+- Segoe UI Variable, 4 to 8 px corner radius, accent `#2D7FF9`; text and fills on the accent use
+  `#1A66D9` (white on it is 5.3:1). Light and dark follow the system unless chosen in Settings.
+  Every text pair in `src/index.css` is checked for 4.5:1.
 - The icon is d-kalender-taart: a calendar page with a pie-chart slice.
 - Google's status events look as in Google Calendar (Wim, 2026-12-07): out of office striped
   with a plane, focus time with headphones, a working location an outlined label above the day
   with a house, building or pin. The phone draws the same (`ui/calendar/StatusLook.kt`).
-- Layout (Wim, 2026-12-15, redesign steps 4–6, `docs/redesign/step4-6.md`; `components/Places.jsx`):
-  three places, **Vandaag**, **Plannen** and **Overzicht**, in a navigation rail on the left with
-  Fluent icons, labels from 1200 px and icons only below (the labels stay for screen readers);
-  under 600 px the phone's bar at the bottom. The chosen place has the accent container. One top bar
-  per place: the title (Back and the page's title inside Alle taken, Alle routines, Alle
-  registraties or a project page), the place's own action (Overzicht: Week / Maand / Aangepast),
-  then the timer chip, search, "+", refresh, Mini Vandaag (Windows) and Instellingen. Plannen keeps
-  the calendar's own toolbar (arrows, period, Naar vandaag as an icon button, views, Agenda filter)
-  and puts **Te plannen** on the right: a 360 px panel from 1200 px, folded to a strip of icons by
-  default from 900 to 1199 px, a sheet at the bottom (peek and half, a handle) under 900 px. Te
-  plannen's project headers carry their goal bar and drag as a block. Vandaag is one column, two
-  from 900 px (Nu and Straks left, Nog te doen and Te laat right), with a small day grid of today
-  as a third from 1400 px; the Nu card is tinted in its project's colour. Overzicht's totals sit in a
-  row of figures, its project cards in a grid (two columns from 900 px, three from 1400 px), then the
-  three rows to its full pages. A project page: colour dot, name, goal bar, Blok plannen and Timer
-  starten as buttons, ✎, then its tabs as a segmented row.
-- Before the three places (2026-12-15, briefly): the list beside the calendar (Taken | Tijd | Routines) had three widths: a strip of icons, the 360 px panel, and the full board with the calendar folded to one Planning column.
-- Before 2026-12-15: a top bar (brand, main tabs, the running timer, search, new, refresh, settings), the
-  calendar with its own toolbar inside its frame (arrows, the period as the page title, Vandaag,
+- Layout: a top bar (brand, main tabs, the running timer, search, new, refresh, settings), the
+  calendar with its own toolbar inside its frame (Vandaag, arrows, the period as the page title,
   views, the Agenda filter; Wim, 2026-12-03), and a Taken / Tijd sidebar from 900 px (the
   button that opens Taken as a board sits on the tab row); under 900
-  px the sidebar becomes a dock at the bottom that folds away. Vandaag shows only while today is out of
-  view (Wim, 2026-12-15), after the period so the arrows and title never move; under 600 px it floats
-  at the bottom right of the calendar (40 px high, secondary colour), as on the phone. Under 600 px the period and the view list get shorter (ending in …) rather than wrapping.
+  px the sidebar becomes a dock at the bottom that folds away. Under 600 px Vandaag is a calendar icon (as in Google
+  Calendar) and the period and the view list get shorter (ending in …) rather than wrapping.
 - A block takes its calendar's colour, or its project's colour for tasks and time slots. Kinds of
   appointment are told apart by an icon (plain, meeting with guests, time slot with its tasks), not
   by colour alone. Past blocks are faded; the current time is a red line; tracked time shows as a
   thin bar beside each day. The time line on a block is the text colour mixed 85% into the surface,
   not the lighter secondary text, so it reads on every tint. While events load, a small ring shows
   in the calendar toolbar, in a place that is always kept free so the toolbar does not jump.
-- A block narrower than 72dp/px (every day of Week on a phone, events side by side) gives its
-  title the room, in Maand's chip text (11sp medium, 14sp lines): an event drops its icon (as in
-  Maand), a time slot or task keeps it inside the title's first line (phone; PC drops it), the
-  title wraps over the block's height, hyphenated where the language allows, and the time line
-  goes because the grid already shows it. A one-line title is cut off rather than ended with "…",
-  as in Maand, so it shows as many letters. Week's logged-time lane is 5dp instead of 7dp
-  (`BlockText.kt`, `@container (max-width: 72px)` in `index.css`). Tasks in a narrow slot drop
-  their task icon and handle.
 - A task card has a drag handle (`ReOrderDotsVertical16Regular`) after its colour bar, shown on
   hover or keyboard focus (always on touch screens); the whole card drags.
   Tasks inside a time slot or meeting in the calendar are chips, as on the phone: a light
@@ -199,17 +164,6 @@ Windows app and website (one React UI, `windows/src/`) follow Fluent 2:
   What is typed is taken when it is complete, on Enter or on leaving the field; anything that is
   not a date or time falls back to the last value.
 - An empty screen shows an icon in a round surface above its one line and its one way out.
-- Next to the calendar (Wim, 2026-12-14): Taken and Routines switch with a segmented button over
-  the panel's width (PC/web `Segmented`, phone `ConnectedChoice`, as Niet ingepland / Alle), not
-  tabs. Routines there are cards like the task cards beside them. A card opens its item on a click
-  or tap; its calendar button (Inplannen) opens it at the Planning card; dragging plans it. No
-  right-click or long-press menu on a task or routine.
-- Routines (2026-12-14, UX review): list rows in one framed list per section (Vandaag, Per dag,
-  Deze week, Deze maand, Gepauzeerd), never a card per routine. A row: icon in a round surface,
-  name, today's moments as small labels (done green with a tick, missed red, skipped struck
-  through) or a progress bar with "1 van 3", and its action at the end (Gedaan, +1, Hervatten;
-  Overslaan as an icon button). The whole row except the action opens the routine's panel.
-  Weekdays of "Bepaalde dagen" are toggle buttons in a row; the icon is picked from a grid.
 - The desktop stays Fluent. What it shares with the phone is the structure (Settings as pages
   with the same summaries, switches for on and off, the same order of fields), not Material's
   shapes or colours.
@@ -226,15 +180,9 @@ switch on Android 12+ (device-only, off by default).
   Wim, 2026-12-04: as Assistant's widget, not the near-white app surface), with 28dp corners
   and a bold 16sp title, like the app's heavier titles.
 - Top app bar: menu, the month as the title (the year only when it isn't this year) as a button
-  that opens a date picker, the filter, search, settings. On a phone Naar vandaag (an icon since the
-  redesign, so it isn't confused with the place Vandaag; 40dp, secondary container) is a small FAB left of "+", bottoms level, 12dp apart; above the timer bar's line
-  while "+" sits on it. It shows only while today is out of view (Wim, 2026-12-15) and hides with "+"
-  (Te plannen pulled up, dragging, a panel open) and while "+"'s menu is open. On wide windows it is an
-  icon in the bar beside the arrows, with the same rule. On wide windows (840dp and up) the
+  that opens a date picker, Vandaag, previous, next, search. On wide windows (840dp and up) the
   view switch (Dag / 3 dagen / Week / Maand) is a connected button group in the bar; on a phone it is
-  a full-width connected button group under the bar, each button as wide as its label; when the
-  labels don't all fit (German, Italian on a narrow phone) only the chosen view keeps its label and
-  the others show their icon. It slides away while the Taken sheet is pulled up.
+  in the drawer, where the chosen view has a filled icon.
 - Calendar blocks are tonal: the calendar or project colour mixed into the surface (20% light,
   38% dark) with a thin border in the colour and onSurface text, so text reads on any colour.
   Time slots have the same colour as events, with the slot icon in front of the title (also on
@@ -249,22 +197,11 @@ switch on Android 12+ (device-only, off by default).
   are Title Small with the number of open tasks. Loading shows still placeholder rows; no
   projects or no open tasks show the empty state (`EmptyState`).
 - The + button, the one way to make something new, opens a menu of extended FABs over a scrim
-  (Afspraak, Taak, Routine, Timer, each with its icon); it closes with back, a tap outside or
+  (Afspraak, Tijdslot, Taak, Timer, each with its icon); it closes with back, a tap outside or
   the button itself (which turns into a close button). A tap on a free time in the calendar
   opens the same choice in a bottom sheet, at that time. No other "new task" or "new timer"
-  buttons (the places and the top bar have none). + sits on the navigation's line (on the timer
-  bar's line while that shows) and rides on Te plannen's top edge in Plannen.
-- Navigation (Wim, 2026-12-15, redesign steps 4–6; replaces the calendar's bottom sheet as
-  navigation): Material 3's navigation bar with **Vandaag** (`today`), **Plannen**
-  (`calendar_month`) and **Overzicht** (`insights`), one top bar per place (title, the place's own
-  action, search, Instellingen), "+" as the FAB on the bar's line, and the running timer as a bar just
-  above the navigation on Plannen and Overzicht (inside its block or its own Nu card on Vandaag).
-  Plannen's bottom sheet is **Te plannen** only, in two sizes (peek: handle, title and count; half),
-  never full screen and without an arrow; it never slides under the system's gesture area. Its
-  rows keep the one card (drag handle, colour, title and one line of facts); a project's header
-  carries its weekly goal: "6 u 30 van 20 u", a 6 dp bar (solid tracked, striped planned) and "te
-  presteren · in te plannen". Vandaag's Nu card and Overzicht's project cards are tinted in the
-  project's colour (visual.md rule 2).
+  buttons (Taken, the Tijd screen and the top bar have none). While Taken is pulled up, + rides on
+  the sheet's top edge instead of the sheet sliding under it.
 - One icon per concept on every screen (Wim, 2026-12-05): a project is a folder (Projecten in
   Settings, the Project field of a new task and a new timer), a time slot is the list icon
   (`ListAlt`: the + menu, calendar blocks, Planning and the Tijdslot field of a task), Bezet/Vrij
@@ -299,8 +236,6 @@ switch on Android 12+ (device-only, off by default).
 - Pop-ups (AlertDialog) only for a yes / no / OK question; input goes in a bottom sheet or a
   full-screen form. Every bottom sheet is the one `InputSheet` (`ui/components/Common.kt`): a
   Title Large heading, the fields 8dp apart with 24dp side margins, then its `PanelActions`.
-- A main action that can't be used yet (`btn primary` disabled, e.g. Opslaan before a change) is
-  grey on Windows and the web too, not a faded blue (2026-12-14, UX review).
 - Panel buttons (Wim, 2026-12-05: "zeker die buttons is echt de absolute basics"): every bottom
   sheet and full-screen form ends with the one `PanelActions` row (`ui/components/Common.kt`), on
   the right: delete or discard outlined in the error colour, then the way out or secondary action
@@ -342,11 +277,7 @@ switch on Android 12+ (device-only, off by default).
 - A warning that needs an action (notifications or exact alarms not allowed) is a tile in
   errorContainer at the top of its page, with its button.
 - The colour picker's chosen colour carries a check. A calendar's picker offers Google's 24 calendar
-  colours, a project's Google's 11 event colours, and nothing else ("Andere kleur" is gone since
-  2026-12-15; `GoogleColors.snap` / `snapToGoogleColor` move an old colour to the nearest one).
-- A routine's icon sits in a circle of its colour at 30 %, the icon in a darker shade of it
-  (`ui/theme/Tint.kt`); today's moments are pastel labels (done green, missed error, planned
-  secondaryContainer, open outlined); a count routine's bar is 6dp in its colour.
+  colours, a project's Google's 11 event colours; both also take any other colour.
 - Search: a rounded search field; results start with a 40dp tile in the item's colour with a task
   or event icon.
 - Closing a form with changes asks first ("Wijzigingen weggooien?": Weggooien or Verder
@@ -379,7 +310,7 @@ switch on Android 12+ (device-only, off by default).
   only a start in the calendar shows only its start time, as on the phone.
 - Round screens first: lists scale at the edges (TransformingLazyColumn), the main action of a
   screen is the edge button at the bottom (Starten, Stoppen), headers are short list headers.
-- Kalender, Taken, Routines and Tijd are four pages, in the phone's tab order, with a page indicator, the watch's version of tabs.
+- Kalender, Taken and Tijd are three pages with a page indicator, the watch's version of tabs.
   No page titles (Wim, 2026-12-06): as in Google's watch apps, the time sits on top and the first
   list header says where you are: "Vandaag zo 6" on Kalender, the first group on Taken,
   "Vandaag 3 u 52" (worked today) on Tijd.
@@ -397,15 +328,3 @@ switch on Android 12+ (device-only, off by default).
   the tile picker (`drawable-nodpi/tile_preview_*.png`, language-neutral, drawn with Planner's blue).
 - Yes/no questions (Taak voltooien?, Timer wisselen?) are Wear's alert dialog with ✓ and ✕; what the
   phone answered shows as Wear's short confirmation (success or failure), never as a form.
-
-## Audit of 2026-12-15 (phone, PC, website)
-
-- **Tops of Taken, Routines and Tijd** (since the redesign Overzicht › Alle taken, Alle routines and Alle registraties, without the summary): period row, summary (calendar icon + period and days), the list's row (scope + filter button), list. On the phone the three sit in one shared header (`ScrollAwayHeader`) that slides away while the list scrolls down and comes back on the first scroll up; on a website under 600 px the top bar and the tab's bar do the same (`lib/scrollAway.js`), the summary scrolls with the list. Reduced motion is respected.
-- **Extended FAB** on Taken, Routines and Tijd (phone; replaced by the one "+" per place in the redesign): an icon with a short label that shrinks to the icon while the list is scrolled, icon-only next to the timer bar. Kalender keeps its menu FAB.
-- **All-day row** in Dag, 3 dagen and Week: at most 3 lines, more fold into "+N"; "+N" opens all, a chevron in the hour column folds them again (phone and narrow website).
-- **Sticky group headings** with a count (Tijd: total) on every grouped list.
-- **Bottom sheets:** fields scroll, the buttons stay visible underneath.
-- **PC between 600 and 899 px:** the main tabs show only their icons (with a label for screen readers) so Instellingen stays in reach. Since the redesign the navigation rail does the same below 1200 px.
-- **Narrow Week columns:** a block too narrow for a word shows the start of its title, never one letter per line.
-- **Linked tasks in a slot's panel** take two lines (title; deadline and project), as on the phone.
-- **Search** sorts by score, then the nearest date, then title.

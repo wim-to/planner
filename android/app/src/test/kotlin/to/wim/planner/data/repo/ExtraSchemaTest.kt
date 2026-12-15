@@ -29,20 +29,4 @@ class ExtraSchemaTest {
     fun `neither gives null, the form says the fields could not be loaded`() = runBlocking {
         assertNull(PlannerRepository.extraSchema(null) { throw IOException("offline") })
     }
-
-    private val kept = listOf("p1" to "Opdracht A")
-
-    @Test
-    fun `option lists load fresh, and offline the list that loaded last is used`() = runBlocking {
-        assertEquals(listOf("p2" to "B"), PlannerRepository.optionsOrKept(kept) { listOf("p2" to "B") })
-        assertEquals(kept, PlannerRepository.optionsOrKept(kept) { throw IOException("offline") })
-        assertEquals(kept, PlannerRepository.optionsOrKept(kept) { throw to.wim.planner.data.api.ApiException(null, 0, "offline") })
-    }
-
-    @Test
-    fun `a refusal or no list from before still fails`() = runBlocking {
-        val refused = runCatching { PlannerRepository.optionsOrKept(kept) { throw to.wim.planner.data.api.ApiException(null, 403, "no access") } }
-        assertEquals(403, (refused.exceptionOrNull() as to.wim.planner.data.api.ApiException).code)
-        assertEquals(true, runCatching { PlannerRepository.optionsOrKept(null) { throw IOException("offline") } }.isFailure)
-    }
 }

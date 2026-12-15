@@ -53,10 +53,8 @@ that a test can see (end of this page). `docs/design.md` has the rest of the loo
   word must match. Up to 8 options stay a plain list (Windows/web: the system's select). Never a
   hand-built `<select>` or a `DropdownMenu` over a list of data; a plain `DropdownMenu` is only
   for a fixed menu of actions.
-- **Two or three options** are a connected choice (Android `ConnectedChoice`, or `ConnectedRow`
-  for a settings row with its name above the buttons) or a segmented control (Windows/web
-  `Segmented`), never a drop-down, in forms and in settings alike. Bezet / Beschikbaar is one;
-  so are 24 / 12 uur, Dag / Week / Maand and "De datum is" Deadline / Planning.
+- **Two or three options** are a connected choice (Android `ConnectedChoice`) or a segmented
+  control (Windows/web `Segmented`), never a drop-down. Bezet / Beschikbaar is one.
 - **Labels** are the plain field name in the same style on every panel. Shared words: Begin and
   Einde (never Starttijd / Eindtijd / Van / Tot), Opslaan (never Bewaren), Wissen, Annuleren,
   Klaar, Uitloggen.
@@ -96,7 +94,7 @@ that a test can see (end of this page). `docs/design.md` has the rest of the loo
 - **Row details are an icon and a value**, never a sentence: a planned task shows the
   calendar-check icon and "za 5 dec 10:00–11:00", not "Ingepland op …".
 - **A task row starts with its status circle** in its project's colour, in every list and every
-  widget, whether or not the task can be ticked off. A colour bar marks an event, never a task (exception: the PC task card's project bar, `docs/design.md`). In
+  widget, whether or not the task can be ticked off. A colour bar marks an event, never a task. In
   a widget the circle is only a mark: no widget control smaller than 48dp reacts to a tap.
 - **Day labels** in lists are written out the same way ("za 5 dec").
 
@@ -117,15 +115,14 @@ that a test can see (end of this page). `docs/design.md` has the rest of the loo
   in forms; no filled or tonal icon buttons in Taken and Tijd rows; no dividers in forms; no
   `fontSize` / `fontWeight` / `.sp` or `Color(0x…)` outside the theme and shared components; no
   "Bewaren", "Starttijd" or "Eindtijd" in Dutch; every item screen uses `ProjectLine`; no
-  "Ingepland op"; no string that is only a question word; no drop-down over a choice of two
-  (`listOf(false, true)`, deadline or planning). `PanelActionsRuleTest` guards the buttons, `DependentFieldsRuleTest` the
+  "Ingepland op"; no string that is only a question word. `PanelActionsRuleTest` guards the buttons, `DependentFieldsRuleTest` the
   indented fields of the project panel, `RequiredFieldsRuleTest` the required marks, `WidgetTaskRowRuleTest` that every widget task row
   starts with the same circle (`TaskMark`), never a colour bar, and that no widget button is smaller
   than 48dp, `ThemeRuleTest` that every window follows Dynamic color like the app, `FiltersApplyRuleTest`
   that the filter sheets keep no draft, Klaar only closes them and what the calendar remembers is
   keyed on the filter, `WidgetFirstFrameRuleTest` that a widget draws with this phone's values already read.
-- Windows/web `select.rule.test.js`: no `<select>` outside `Select.jsx`, the long-list
-  search stays in `Select` and the multi-select, and no `Select` with two or three fixed options. `uiRules.test.js`: every `Field` and hand-made field label on an item panel has its
+- Windows/web `select.rule.test.js`: no `<select>` outside `Select.jsx`, and the long-list
+  search stays in `Select` and the multi-select. `uiRules.test.js`: every `Field` and hand-made field label on an item panel has its
   icon, no title in a labelled field, the shared Dutch words, `ProjectLine` on every item panel and
   a timer's and a time entry's description as its title, no string that is only a question word.
   `panelActions.rule.test.js` guards
@@ -134,11 +131,3 @@ that a test can see (end of this page). `docs/design.md` has the rest of the loo
   time tracking are the same card, `filters.rule.test.js` that the filter panels keep no draft,
   every control writes on change and Klaar only closes the panel. Android `UiRulesTest` checks the
   same cards in the project editor.
-
-## Audit of 2026-12-15
-
-- The day field is called **Dag** everywhere; an empty value shows **Geen**, never a format hint ("DD/MM/YYYY") or "Kiezen…".
-- A delete question's confirm button is the filled red button, on every platform.
-- A group heading (Taken, Routines, Tijd, the sheet and side panel beside the calendar) is one shared heading: fold chevron, count or total, its open/closed state announced to screen readers (`GroupHeading` on Android, `FoldHeading` on the PC).
-- Tap targets are at least 48dp, also the task's status circle and the summary's legend rows; a picked legend row shows a check, not only a tint.
-- Settings show a group heading only above two or more pages (no "Projecten" over a single "Projecten").

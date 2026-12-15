@@ -45,9 +45,6 @@ object DataFiles {
     /** Last loaded calendars, events, tasks and time entries, for offline reading. Never backed up. */
     const val CACHE = "planner_cache.json"
 
-    /** Last loaded routines and their log (Notion), for offline reading. Never backed up. */
-    const val ROUTINES = "planner_routines.json"
-
     /** Writes made offline, waiting to be sent (data/model/Outbox.kt). Never backed up. */
     const val OUTBOX = "planner_outbox.json"
 
@@ -107,9 +104,9 @@ class DevicePrefs(private val context: Context) {
     }
 }
 
-/** The offline cache: one JSON file in the no-backup folder ([DataFiles.CACHE], or [name]). */
-class CacheFile(context: Context, name: String = DataFiles.CACHE) {
-    private val file = File(context.noBackupFilesDir, name)
+/** The offline cache: one JSON file in the no-backup folder. */
+class CacheFile(context: Context) {
+    private val file = File(context.noBackupFilesDir, DataFiles.CACHE)
 
     suspend fun read(): String? = withContext(Dispatchers.IO) { runCatching { file.readText() }.getOrNull() }
 

@@ -1,138 +1,136 @@
 package to.wim.planner.ui.dialogs
 
-import androidx.compose.foundation.clickable
+import to.wim.planner.data.model.NotionBlocks
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.height
+import androidx.compose.material.icons.outlined.Lock
+import to.wim.planner.ui.components.DeadlineChip
+import to.wim.planner.ui.components.StatusChoice
+import to.wim.planner.ui.components.StatusButton
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import to.wim.planner.ui.components.ColorDot
+import to.wim.planner.ui.components.hexColor
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ListAlt
-import androidx.compose.material.icons.automirrored.outlined.Notes
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
-import androidx.compose.material.icons.outlined.AttachFile
-import androidx.compose.material.icons.outlined.CheckBox
-import androidx.compose.material.icons.outlined.CheckBoxOutlineBlank
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.Checklist
-import androidx.compose.material.icons.outlined.EventAvailable
-import androidx.compose.material.icons.outlined.Flag
-import androidx.compose.material.icons.outlined.Groups
-import androidx.compose.material.icons.outlined.HourglassEmpty
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.RadioButtonUnchecked
-import androidx.compose.material.icons.outlined.Schedule
-import androidx.compose.material.icons.outlined.Start
-import androidx.compose.material.icons.outlined.Timer
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.material3.SuggestionChip
+import to.wim.planner.ui.components.LoadFailed
+import to.wim.planner.ui.components.TileGroup
+import to.wim.planner.ui.components.openWeb
+import to.wim.planner.ui.components.tileListItemColors
+import to.wim.planner.ui.components.rememberKept
+import java.time.LocalDate
+import java.time.ZoneId
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import to.wim.planner.R
+import to.wim.planner.data.model.TaskDates
+import to.wim.planner.data.model.Facets
+import to.wim.planner.data.model.NewKinds
+import to.wim.planner.data.model.NotionProps
 import to.wim.planner.data.api.ClickUpClient
 import to.wim.planner.data.api.CuStatus
 import to.wim.planner.data.api.NotionSchema
-import to.wim.planner.data.model.CalEvent
-import to.wim.planner.data.model.ClickUpDetails
 import to.wim.planner.data.model.Dates
-import to.wim.planner.data.model.DeadlineLabel
-import to.wim.planner.data.model.Facets
-import to.wim.planner.data.model.GtaskTimes
-import to.wim.planner.data.model.NewKinds
-import to.wim.planner.data.model.NotionBlocks
-import to.wim.planner.data.model.NotionProps
-import to.wim.planner.data.model.People
 import to.wim.planner.data.model.Person
+import to.wim.planner.data.model.People
 import to.wim.planner.data.model.Plan
 import to.wim.planner.data.model.PlanChange
 import to.wim.planner.data.model.PlanFields
 import to.wim.planner.data.model.PlanForm
+import to.wim.planner.data.model.CalEvent
 import to.wim.planner.data.model.Planning
+import to.wim.planner.data.model.GtaskTimes
 import to.wim.planner.data.model.SourceKind
 import to.wim.planner.data.model.Task
-import to.wim.planner.data.model.TaskDates
 import to.wim.planner.data.model.TaskProps
 import to.wim.planner.data.model.TimeEntry
 import to.wim.planner.data.model.TimeTracking
 import to.wim.planner.data.model.o
 import to.wim.planner.ui.Format
 import to.wim.planner.ui.calendar.CalendarModel
-import to.wim.planner.ui.components.CheckSwitch
-import to.wim.planner.ui.components.ColorDot
 import to.wim.planner.ui.components.CompleteTaskDialog
 import to.wim.planner.ui.components.ConfirmDialog
-import to.wim.planner.ui.components.DateText
-import to.wim.planner.ui.components.DeadlineChip
+import to.wim.planner.ui.components.PanelAction
 import to.wim.planner.ui.components.DeadlineTimeButton
+import to.wim.planner.ui.components.Place
+import to.wim.planner.ui.components.DateText
+import to.wim.planner.ui.components.FullScreenDialog
+import to.wim.planner.ui.components.SectionTitle
+import to.wim.planner.ui.components.WhenRow
+import to.wim.planner.viewmodel.PlannerViewModel
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material.icons.automirrored.outlined.Notes
+import androidx.compose.material.icons.outlined.EventAvailable
+import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.Groups
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material.icons.automirrored.outlined.ListAlt
+import to.wim.planner.ui.components.CheckSwitch
 import to.wim.planner.ui.components.FormIndent
 import to.wim.planner.ui.components.FormRow
-import to.wim.planner.ui.components.FullScreenDialog
-import to.wim.planner.ui.components.IconTooltip
-import to.wim.planner.ui.components.LinkField
-import to.wim.planner.ui.components.LoadFailed
-import to.wim.planner.ui.components.PanelAction
-import to.wim.planner.ui.components.Place
 import to.wim.planner.ui.components.PlaceIcon
-import to.wim.planner.ui.components.PlainField
-import to.wim.planner.ui.components.PriorityChip
 import to.wim.planner.ui.components.ProjectLine
-import to.wim.planner.ui.components.SectionTitle
-import to.wim.planner.ui.components.StatusButton
-import to.wim.planner.ui.components.StatusChoice
+import to.wim.planner.ui.components.LinkField
+import to.wim.planner.ui.components.PlainField
+import androidx.compose.material.icons.outlined.Start
+import androidx.compose.material.icons.outlined.HourglassEmpty
+import androidx.compose.material.icons.outlined.Checklist
+import androidx.compose.material.icons.outlined.CheckBox
+import androidx.compose.material.icons.outlined.CheckBoxOutlineBlank
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.RadioButtonUnchecked
+import androidx.compose.material.icons.outlined.AttachFile
+import androidx.compose.ui.text.style.TextDecoration
+import to.wim.planner.data.model.ClickUpDetails
+import to.wim.planner.data.model.DeadlineLabel
+import to.wim.planner.ui.components.PriorityChip
 import to.wim.planner.ui.components.TagChip
-import to.wim.planner.ui.components.TileGroup
-import to.wim.planner.ui.components.WhenRow
-import to.wim.planner.ui.components.hexColor
-import to.wim.planner.ui.components.openWeb
-import to.wim.planner.ui.components.rememberKept
-import to.wim.planner.ui.components.tileListItemColors
-import to.wim.planner.viewmodel.PlannerViewModel
-import java.time.LocalDate
-import java.time.ZoneId
 
 /** What the task screen holds while it is open: the loaded choices and what was changed. Kept over a rotation. */
 private class TaskForm(task: Task, cuDueMinute: Int?) {
@@ -164,7 +162,7 @@ private class PlanDraft(val saved: PlanFields, val savedSlot: CalEvent?) {
 
 /** Taak: the status beside the project, the Deadline and Planning cards, then Eigenschappen, then Tijd. */
 @Composable
-fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEntry: (TimeEntry) -> Unit, onStartTimer: (Task) -> Unit, onDismiss: () -> Unit, planFirst: Boolean = false) {
+fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEntry: (TimeEntry) -> Unit, onStartTimer: (Task) -> Unit, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val zone = model.zone
     // ClickUp keeps the deadline's time in its account's time zone.
@@ -375,19 +373,13 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
         onDelete = if (task.kind == SourceKind.GTASKS && task.gOnly) null else ({ confirmDelete = true }),
         // Ticking off, after "Taak voltooien?", for every source that can hold it (Wim, 2026-12-06).
         secondary = if (vm.canComplete(task)) PanelAction(stringResource(R.string.action_complete), enabled = !saving) { confirmComplete = true } else null,
-        actions = { IconTooltip(stringResource(
+        actions = { IconButton(onClick = { context.openWeb(task.url) }) { Icon(Icons.AutoMirrored.Outlined.OpenInNew, stringResource(
             when (task.kind) {
                 SourceKind.NOTION -> R.string.open_in_notion
                 SourceKind.CLICKUP -> R.string.open_in_clickup
                 SourceKind.GTASKS -> R.string.open_in_gtasks
             },
-        )) { IconButton(onClick = { context.openWeb(task.url) }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = stringResource(
-            when (task.kind) {
-                SourceKind.NOTION -> R.string.open_in_notion
-                SourceKind.CLICKUP -> R.string.open_in_clickup
-                SourceKind.GTASKS -> R.string.open_in_gtasks
-            },
-        )) } } },
+        )) } },
     ) {
         // The title gets room to wrap here instead of being cut off in the top bar.
         val project = model.settings.project(task.projectId)
@@ -455,7 +447,6 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                         deadlineMinute = dlMin,
                         withTime = true,
                         planAccess = planAccess,
-                        openPicker = planFirst,
                     )
                 }
                 SourceKind.GTASKS -> WhenSection(
@@ -467,11 +458,9 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                     planAccess = planAccess,
                     deadlineEditable = gtDueEditable,
                     hint = whenHint,
-                    openPicker = planFirst,
                 )
                 SourceKind.CLICKUP -> WhenSection(
                     task, model, planDraft, slots, meeting, cuDue, !task.calendarOnly, { d, m -> cuDue = d; cuDueMin = m }, { vm.repo.ownMinutes(task) }, cuDueMin, true, planAccess,
-                    openPicker = planFirst,
                     extra = cu?.takeIf { it.start != null || it.estimateMin != null }?.let { d ->
                         {
                             // ClickUp's start date and time estimate, read-only in the planning card.
@@ -486,18 +475,6 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                         }
                     },
                 )
-            }
-            // Tijd blokkeren (redesign step 3): a block of its project at exactly its planned times,
-            // with the task inside; for the planning as saved, not in a block or meeting yet.
-            val hostKey = model.state.membership.hostOf[task.id]
-            if (planChange == PlanChange.None && to.wim.planner.data.model.TimeBlock.offerTask(task, hostKey, model.settings.projects, zone)) {
-                Spacer(Modifier.size(8.dp))
-                TileGroup {
-                    to.wim.planner.ui.components.AddRow(stringResource(R.string.block_time)) {
-                        vm.blockTask(task)
-                        onDismiss()
-                    }
-                }
             }
         }
         when {
@@ -547,7 +524,7 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                                 FormRow(fieldIcon(p.type)) {
                                     Text(p.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     DateText(p.name, day, if (v == null) stringResource(R.string.none) else Format.value(v), { values[p.name] = if (withTime) NewKinds.deadlineValue(it, minute, zone) else it.toString() }, end = true)
-                                    if (v != null) IconTooltip(stringResource(R.string.action_clear)) { IconButton(onClick = { values[p.name] = null }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.action_clear)) } }
+                                    if (v != null) IconButton(onClick = { values[p.name] = null }) { Icon(Icons.Rounded.Close, stringResource(R.string.action_clear)) }
                                 }
                                 if (withTime) FormRow(null) {
                                     Text(stringResource(R.string.field_deadline_time), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
@@ -676,8 +653,6 @@ private fun WhenSection(
     deadlineEditable: Boolean = true,
     hint: String? = null,
     extra: (@Composable () -> Unit)? = null,
-    /** Opened with the calendar button: the planning picker opens at once. */
-    openPicker: Boolean = false,
 ) {
     val zone = model.zone
     val f = draft.fields
@@ -768,7 +743,6 @@ private fun WhenSection(
             withEnd = true,
             noStart = stringResource(R.string.all_day),
             noEnd = GtaskTimes.startOnly(task),
-            startOpen = openPicker,
             onPick = { picked ->
                 var next = picked
                 val inSlot = draft.slot
@@ -794,7 +768,7 @@ private fun WhenSection(
     if (slots.isNotEmpty() && !dayOnly) {
         MenuRow(
             icon = Icons.AutoMirrored.Outlined.ListAlt,
-            label = stringResource(R.string.kind_block),
+            label = stringResource(R.string.kind_slot),
             options = listOf<CalEvent?>(null) + slots,
             optionLabel = { it?.let { e -> slotLabel(e, zone) } ?: stringResource(R.string.none) },
             onChoose = { picked ->
@@ -816,7 +790,7 @@ private fun WhenSection(
                 Text(stringResource(R.string.field_meeting), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(meeting.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            IconTooltip(stringResource(R.string.leave_meeting)) { IconButton(onClick = { draft.leaveMeeting = true }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.leave_meeting)) } }
+            IconButton(onClick = { draft.leaveMeeting = true }) { Icon(Icons.Rounded.Close, stringResource(R.string.leave_meeting)) }
         }
     }
     }
@@ -856,7 +830,7 @@ private fun TimeSection(task: Task, model: CalendarModel, onOpenEntry: (TimeEntr
             Modifier.weight(1f),
             style = MaterialTheme.typography.bodyLarge,
         )
-        IconTooltip(stringResource(R.string.timer_start_for, task.title)) { IconButton(onClick = { onStartTimer(task) }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.PlayArrow, contentDescription = stringResource(R.string.timer_start_for, task.title)) } }
+        IconButton(onClick = { onStartTimer(task) }) { Icon(Icons.Rounded.PlayArrow, stringResource(R.string.timer_start_for, task.title)) }
     }
     entries.forEach { e ->
         ListItem(

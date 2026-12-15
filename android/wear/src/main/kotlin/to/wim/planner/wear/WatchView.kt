@@ -6,8 +6,6 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import to.wim.planner.watch.WatchItem
-import to.wim.planner.watch.WatchNow
-import to.wim.planner.watch.WatchRoutine
 import to.wim.planner.watch.WatchSnapshot
 import to.wim.planner.watch.WatchTask
 
@@ -28,22 +26,6 @@ object WatchView {
             "event" -> if (s?.days.orEmpty().any { d -> d.items.any { it.key == id } }) "item/$id" else MainActivity.SCREEN_CALENDAR
             "task" -> if (s?.tasks.orEmpty().any { it.id == id }) "task/$id" else MainActivity.SCREEN_TASKS
             "time" -> if (s?.running?.entryId == id) MainActivity.SCREEN_TIMER else MainActivity.SCREEN_TIME
-            // A routine's reminder: Vandaag holds today's routines.
-            "routine" -> MainActivity.SCREEN_TODAY
-            // Several tasks of a project or several routines in one reminder (docs/redesign/step4-6.md section 2).
-            "place" -> when (id) {
-                "plan" -> MainActivity.SCREEN_CALENDAR
-                "overview" -> MainActivity.SCREEN_TIME
-                else -> MainActivity.SCREEN_TODAY
-            }
-            "overview" -> if (id == "tasks") MainActivity.SCREEN_TASKS else MainActivity.SCREEN_TIME
-            "project" -> MainActivity.SCREEN_TIME
-            // From a phone of before the redesign.
-            "tab" -> when (id) {
-                "routines" -> MainActivity.SCREEN_TODAY
-                "time" -> MainActivity.SCREEN_TIME
-                else -> MainActivity.SCREEN_TASKS
-            }
             else -> MainActivity.SCREEN_CALENDAR
         }
     }
@@ -186,62 +168,6 @@ object WatchView {
         }
         return ids.mapNotNull { byId[it] }
     }
-
-    /** One line of "Te doen vandaag": an open [task], or a [routine] still to do today ([at]: its moment, null for a whole day or a count). */
-    data class Todo(val task: WatchTask? = null, val routine: WatchRoutine? = null, val at: Long? = null)
-
-    /**
-     * What is still open today (the Te doen vandaag tile and the tasks-today complication, redesign
-     * step 5): Vandaag's tasks (in the Nu block, at a time, Nog te doen, Te laat) and its routine
-     * moments still to do, each once; a counted routine counts once. Without Vandaag (a phone of
-     * before) the open tasks for today ([todayTasks]).
-     */
-    fun todoToday(s: WatchSnapshot, zone: ZoneId, now: Long): List<Todo> {
-        val t = s.today ?: return todayTasks(s, zone, now).map { Todo(task = it) }
-        val tasks = s.tasks.associateBy { it.id }
-        val routines = s.routines.orEmpty().associateBy { it.key }
-        val open = { key: String -> routines[key]?.takeIf { !it.finished } }
-        val out = mutableListOf<Todo>()
-        val seenTasks = HashSet<String>()
-        val seenMoments = HashSet<String>()
-        fun task(id: String) { if (seenTasks.add(id)) tasks[id]?.let { out += Todo(task = it) } }
-        fun routine(key: String, at: Long?, moment: String) { if (seenMoments.add(moment)) open(key)?.let { out += Todo(routine = it, at = at) } }
-        t.now?.let { n ->
-            n.taskIds.forEach(::task)
-            n.routines.forEach { routine(it, n.start, "now:$it") }
-        }
-        t.later.forEach { i ->
-            val key = i.routine
-            if (key != null) routine(key, i.start, i.key) else {
-                i.taskId?.let(::task)
-                i.taskIds.forEach(::task)
-            }
-        }
-        t.todo.forEach { r ->
-            r.task?.let(::task)
-            r.routine?.let { routine(it, null, "todo:$it") }
-        }
-        t.late.forEach(::task)
-        return out
-    }
-
-    /** The Nu en straks tile: what goes on [now] (a block, appointment or the running timer alone), what comes [next], and a [routine] due now (Gedaan there). */
-    data class NowNext(val now: WatchNow?, val next: WatchItem?, val routine: WatchRoutine?)
-
-    fun nowNext(s: WatchSnapshot, now: Long): NowNext {
-        val t = s.today ?: return NowNext(null, next(s, now), null)
-        val routines = s.routines.orEmpty().associateBy { it.key }
-        val cur = t.now?.takeIf { it.item != null || s.running != null }
-        val next = t.later.firstOrNull { it.routine == null && it.start > now && !it.allDay }
-            ?: t.next?.let { k -> t.later.firstOrNull { it.key == k } }
-        val due = t.later.filter { it.routine != null && it.start <= now }
-            .mapNotNull { i -> routines[i.routine]?.takeIf { !it.finished } }.firstOrNull()
-            ?: cur?.routines?.firstNotNullOfOrNull { k -> routines[k]?.takeIf { !it.finished } }
-        return NowNext(cur, next, due)
-    }
-
-    /** A weekly goal's bar: [tracked] of [goal], 0..1. */
-    fun goalShare(tracked: Long, goal: Long): Float = if (goal <= 0) 0f else (tracked.toFloat() / goal).coerceIn(0f, 1f)
 
     /** The colour the phone gives what has none of its own (Common.kt hexColor). */
     const val FALLBACK = 0xFF039BE5.toInt()

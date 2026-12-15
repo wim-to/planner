@@ -1,201 +1,189 @@
 package to.wim.planner.ui.settings
 
+import androidx.compose.material.icons.outlined.Flag
+import to.wim.planner.data.model.DayLabels
 import android.Manifest
-import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.CalendarViewWeek
+import androidx.compose.material.icons.outlined.SmartToy
+import to.wim.planner.data.model.ClaudeConnector
+import android.app.Activity
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.scrollBy
+import to.wim.planner.ui.components.tile
+import to.wim.planner.ui.components.OptionsMenu
+import to.wim.planner.ui.components.LocalTileColor
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material3.Surface
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.OpenInNew
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.CalendarMonth
-import androidx.compose.material.icons.outlined.CalendarViewWeek
-import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.DateRange
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.DateRange
 import androidx.compose.material.icons.outlined.Event
-import androidx.compose.material.icons.outlined.ExpandLess
-import androidx.compose.material.icons.outlined.ExpandMore
-import androidx.compose.material.icons.outlined.FileDownload
-import androidx.compose.material.icons.outlined.FileUpload
-import androidx.compose.material.icons.outlined.Flag
-import androidx.compose.material.icons.outlined.FlightTakeoff
 import androidx.compose.material.icons.outlined.Folder
-import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Person
-import androidx.compose.material.icons.outlined.Repeat
-import androidx.compose.material.icons.outlined.Schedule
-import androidx.compose.material.icons.outlined.SmartToy
-import androidx.compose.material.icons.outlined.Smartphone
-import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material.icons.outlined.WbTwilight
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
+import to.wim.planner.BuildConfig
+import to.wim.planner.ui.components.ChoiceRow
+import to.wim.planner.ui.components.ConnectedChoice
+import to.wim.planner.ui.components.MainSwitchRow
+import to.wim.planner.ui.components.Tile
+import to.wim.planner.ui.components.TileGroup
+import to.wim.planner.ui.components.TimePickerDialogFor
+import to.wim.planner.ui.theme.AppShapes
+import to.wim.planner.ui.theme.Motion
+import to.wim.planner.ui.theme.rememberReducedMotion
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.material.icons.rounded.DragIndicator
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.VerticalDivider
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.zIndex
+import to.wim.planner.data.model.CalendarOrder
+import to.wim.planner.data.model.ListReorder
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.FileDownload
+import androidx.compose.material.icons.outlined.FileUpload
+import androidx.compose.material.icons.outlined.ArrowDownward
+import androidx.compose.material.icons.outlined.ArrowUpward
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.Smartphone
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import to.wim.planner.data.model.SharedCalendars
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.LaunchedEffect
+import to.wim.planner.data.model.AppLanguage
+import to.wim.planner.data.model.DisplayFormat
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import to.wim.planner.ui.components.openWeb
+import to.wim.planner.ui.components.rememberKept
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.zIndex
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.net.toUri
-import kotlinx.coroutines.launch
-import to.wim.planner.BuildConfig
 import to.wim.planner.R
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material3.OutlinedButton
 import to.wim.planner.data.api.GtaskTimesException
-import to.wim.planner.data.auth.AccountInfo
-import to.wim.planner.data.auth.AccountState
-import to.wim.planner.data.auth.AccountStatus
-import to.wim.planner.data.auth.Accounts
-import to.wim.planner.data.auth.Service
-import to.wim.planner.data.model.AccountGroups
-import to.wim.planner.data.model.AppLanguage
-import to.wim.planner.data.model.BirthdayAlert
-import to.wim.planner.data.model.CalendarInfo
-import to.wim.planner.data.model.CalendarOrder
-import to.wim.planner.data.model.CalendarPref
-import to.wim.planner.data.model.ClaudeConnector
-import to.wim.planner.data.model.DayLabels
-import to.wim.planner.data.model.DeviceCalendars
-import to.wim.planner.data.model.DisplayFormat
 import to.wim.planner.data.model.GoogleTasksSource
 import to.wim.planner.data.model.GtaskTimes
 import to.wim.planner.data.model.GttError
-import to.wim.planner.data.model.ListReorder
+import to.wim.planner.data.auth.AccountInfo
+import to.wim.planner.data.auth.AccountState
+import to.wim.planner.data.auth.Accounts
+import to.wim.planner.data.model.AccountGroups
+import to.wim.planner.data.repo.TogglConnect
+import to.wim.planner.ui.components.ConfirmDialog
+import to.wim.planner.ui.components.InputSheet
+import to.wim.planner.ui.components.PanelAction
+import androidx.compose.material3.Button
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import kotlinx.coroutines.launch
+import to.wim.planner.data.auth.AccountStatus
+import to.wim.planner.data.auth.Service
+import to.wim.planner.data.model.CalendarInfo
+import to.wim.planner.data.model.CalendarPref
+import to.wim.planner.data.model.DeviceCalendars
+import to.wim.planner.data.model.BirthdayAlert
 import to.wim.planner.data.model.NotifySettings
 import to.wim.planner.data.model.PlannerSettings
 import to.wim.planner.data.model.Project
 import to.wim.planner.data.model.SettingsCodec
-import to.wim.planner.data.model.SharedCalendars
 import to.wim.planner.data.repo.Notice
-import to.wim.planner.data.repo.TogglConnect
 import to.wim.planner.ui.Format
-import to.wim.planner.ui.components.CheckSwitch
-import to.wim.planner.ui.components.ChoiceRow
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import java.time.LocalDate
 import to.wim.planner.ui.components.ColorDot
-import to.wim.planner.ui.components.ConfirmDialog
-import to.wim.planner.ui.components.ConnectedChoice
-import to.wim.planner.ui.components.ConnectedRow
 import to.wim.planner.ui.components.FullScreenDialog
-import to.wim.planner.ui.components.IconPicker
-import to.wim.planner.ui.components.IconTooltip
-import to.wim.planner.ui.components.InputSheet
-import to.wim.planner.ui.components.LocalPageScrollArea
-import to.wim.planner.ui.components.LocalTileColor
-import to.wim.planner.ui.components.MainSwitchRow
-import to.wim.planner.ui.components.OptionsMenu
-import to.wim.planner.ui.components.PanelAction
 import to.wim.planner.ui.components.Place
 import to.wim.planner.ui.components.PlaceIcon
 import to.wim.planner.ui.components.SectionTitle
 import to.wim.planner.ui.components.SettingRow
 import to.wim.planner.ui.components.SwitchRow
-import to.wim.planner.ui.components.Tile
-import to.wim.planner.ui.components.TileGroup
-import to.wim.planner.ui.components.TimePickerDialogFor
 import to.wim.planner.ui.components.hexColor
-import to.wim.planner.ui.components.openWeb
-import to.wim.planner.ui.components.rememberKept
-import to.wim.planner.ui.components.tile
-import to.wim.planner.ui.routines.usedIcons
-import to.wim.planner.ui.theme.AppShapes
-import to.wim.planner.ui.theme.Motion
-import to.wim.planner.ui.theme.rememberReducedMotion
 import to.wim.planner.viewmodel.CalView
 import to.wim.planner.viewmodel.PlannerViewModel
-import to.wim.planner.watch.CompactIcons
-import java.time.LocalDate
 import java.util.UUID
+import androidx.compose.material.icons.outlined.FlightTakeoff
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.Color
+import to.wim.planner.ui.components.CheckSwitch
+import to.wim.planner.watch.CompactIcons
 
 /** Instellingen: accounts, calendars, projects, notifications, display, export and import. */
 @Composable
@@ -208,16 +196,12 @@ fun SettingsScreen(
     onDismiss: () -> Unit,
     /** The calendars with an out of office or working location among the loaded events ([DayLabels.typeCalendars]). */
     statusCals: Set<String> = emptySet(),
-    /** The page to open on (the Routines tab's setup opens Routines). */
-    start: SettingsPage? = null,
-    /** A project page's ✎: its settings open alone, and Back closes them (redesign step 4). */
-    startProject: String? = null,
 ) {
     val accountLists by vm.accountLists.collectAsState()
     val context = LocalContext.current
     val view by vm.view.collectAsState()
+    var editing by rememberKept { mutableStateOf<Project?>(null) }
     var colorFor by rememberSaveable { mutableStateOf<String?>(null) }
-    val connected = { svc: Service -> accounts[svc]?.status == AccountStatus.CONNECTED }
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         uri ?: return@rememberLauncherForActivityResult
         runCatching { context.contentResolver.openOutputStream(uri)?.use { it.write(vm.repo.exportSettings().toByteArray()) } }
@@ -243,77 +227,43 @@ fun SettingsScreen(
         )
     }
 
-    var page by rememberSaveable { mutableStateOf(if (startProject != null) SettingsPage.PROJECT else start) }
+    var page by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
     // The calendar whose own page is open (SettingsPage.CALENDAR).
     var calPage by rememberSaveable { mutableStateOf<String?>(null) }
-    // A Google account's own page inside Koppelingen (Google Tasks, advanced): its acct.
+    // A Google account's own page inside Accounts (Google Tasks, advanced): its acct.
     var googleAcct by rememberSaveable { mutableStateOf<String?>(null) }
-    // The project whose settings are open (SettingsPage.PROJECT).
-    var projectId by rememberSaveable { mutableStateOf(startProject) }
-    val project = settings.projects.firstOrNull { it.id == projectId }
-    var deleteProject by rememberSaveable { mutableStateOf(false) }
-    // Nieuw project: only a name and a colour, then the project's own page.
-    var naming by rememberSaveable { mutableStateOf(false) }
     val openAccount = accountLists[Service.GOOGLE].orEmpty().firstOrNull { it.acct == googleAcct }.takeIf { page == SettingsPage.ACCOUNTS }
     val reduced = rememberReducedMotion()
-    val subKey = openAccount?.acct ?: calPage.takeIf { page == SettingsPage.CALENDAR } ?: projectId.takeIf { page == SettingsPage.PROJECT }
     FullScreenDialog(
         title = openAccount?.let { it.label ?: accounts[Service.GOOGLE]?.label ?: Format.service(LocalResources.current, Service.GOOGLE) } ?: stringResource(
             when (page) {
                 SettingsPage.ACCOUNTS -> R.string.settings_accounts
                 SettingsPage.CALENDARS -> R.string.settings_calendars
                 SettingsPage.PROJECTS -> R.string.settings_projects
-                SettingsPage.ROUTINES -> R.string.main_routines
-                SettingsPage.HEALTH -> R.string.hc_source
                 SettingsPage.NOTIFICATIONS -> R.string.settings_notifications
                 SettingsPage.DISPLAY -> R.string.settings_display
                 SettingsPage.CLAUDE -> R.string.claude_title
-                SettingsPage.BACKUP -> R.string.settings_backup
                 SettingsPage.CALENDAR -> R.string.settings_calendars
-                SettingsPage.ORDER, SettingsPage.PROJECT_ORDER -> R.string.settings_order
-                SettingsPage.PROJECT -> R.string.settings_projects
+                SettingsPage.ORDER -> R.string.settings_order
                 null -> R.string.settings
             },
-        ).let { title ->
-            when {
-                page == SettingsPage.CALENDAR && openAccount == null -> calendars.firstOrNull { it.id == calPage }?.name ?: title
-                page == SettingsPage.PROJECT -> project?.name?.ifBlank { null } ?: title
-                else -> title
-            }
-        },
-        // Volgorde ends with Klaar, back on its page (Agenda's, Projecten or Routines; Wim, 2026-12-12 and 2026-12-14).
-        confirm = if (page in ORDER_PAGES) stringResource(R.string.action_done) else null,
-        // Back on an account's page returns to Koppelingen, on a page to the list of pages; on the list it closes Settings.
+        ).let { title -> if (page == SettingsPage.CALENDAR && openAccount == null) calendars.firstOrNull { it.id == calPage }?.name ?: title else title },
+        // Volgorde ends with Klaar, back on Agenda's (Wim, 2026-12-12).
+        confirm = if (page == SettingsPage.ORDER) stringResource(R.string.action_done) else null,
+        // Back on an account's page returns to Accounts, on a page to the list of pages; on the list it closes Settings.
         onDismiss = {
             when {
                 openAccount != null -> googleAcct = null
-                // Opened from a project's page (✎): Back returns there.
-                startProject != null && page == SettingsPage.PROJECT && projectId == startProject -> onDismiss()
                 page == SettingsPage.CALENDAR || page == SettingsPage.ORDER -> page = SettingsPage.CALENDARS
-                page == SettingsPage.PROJECT_ORDER || page == SettingsPage.PROJECT -> page = SettingsPage.PROJECTS
-                // Notion's Routines and Health Connect are parts of Koppelingen (redesign step 3).
-                page == SettingsPage.ROUTINES || page == SettingsPage.HEALTH -> page = SettingsPage.ACCOUNTS
                 page != null -> page = null
                 else -> onDismiss()
             }
         },
-        onConfirm = {
-            page = when (page) {
-                SettingsPage.ORDER -> SettingsPage.CALENDARS
-                SettingsPage.PROJECT_ORDER -> SettingsPage.PROJECTS
-                else -> page
-            }
-        },
+        onConfirm = { if (page == SettingsPage.ORDER) page = SettingsPage.CALENDARS },
         actions = {
-            // Volgorde opens the order of every account's calendars (Wim, 2026-12-12) or of the projects;
-            // a project's routines are ordered on its own page (redesign step 3).
-            val orderPage = when {
-                page == SettingsPage.CALENDARS && openAccount == null && calendars.isNotEmpty() -> SettingsPage.ORDER
-                page == SettingsPage.PROJECTS && settings.projects.size > 1 -> SettingsPage.PROJECT_ORDER
-                else -> null
-            }
-            if (orderPage != null) {
-                TextButton(onClick = { page = orderPage }, shapes = ButtonDefaults.shapes()) {
+            // Agenda's: Volgorde opens the order of every account's calendars (Wim, 2026-12-12).
+            if (page == SettingsPage.CALENDARS && openAccount == null && calendars.isNotEmpty()) {
+                TextButton(onClick = { page = SettingsPage.ORDER }) {
                     Icon(Icons.Outlined.SwapVert, null, Modifier.size(ButtonDefaults.IconSize))
                     Spacer(Modifier.width(ButtonDefaults.IconSpacing))
                     Text(stringResource(R.string.settings_order))
@@ -322,18 +272,12 @@ fun SettingsScreen(
         },
         large = true,
         back = true,
-        pageKey = page to subKey,
+        pageKey = page to (openAccount?.acct ?: calPage.takeIf { page == SettingsPage.CALENDAR }),
     ) {
         val slidePx = with(LocalDensity.current) { Motion.SharedAxisSlide.roundToPx() }
-        val depth = { k: Pair<SettingsPage?, String?> ->
-            when {
-                k.first == null -> 0
-                k.second == null && k.first != SettingsPage.CALENDAR && k.first !in ORDER_PAGES && k.first != SettingsPage.HEALTH && k.first != SettingsPage.ROUTINES -> 1
-                else -> 2
-            }
-        }
+        val depth = { k: Pair<SettingsPage?, String?> -> if (k.first == null) 0 else if (k.second == null && k.first != SettingsPage.CALENDAR && k.first != SettingsPage.ORDER) 1 else 2 }
         AnimatedContent(
-            targetState = page to subKey,
+            targetState = page to (openAccount?.acct ?: calPage.takeIf { page == SettingsPage.CALENDAR }),
             transitionSpec = {
                 // Forward into a page, back to the list (Material 3 "forward and backward").
                 if (reduced) Motion.fadeOnly() else Motion.sharedAxisX(forward = depth(targetState) > depth(initialState), slidePx = slidePx)
@@ -341,12 +285,11 @@ fun SettingsScreen(
             label = "settingsPage",
         ) { (shown, acct) ->
             Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                val sub = SettingsOverview.sub(shown, acct)
-                if (acct != null && sub == SettingsOverview.Sub.CALENDAR) {
+                if (acct != null && shown == SettingsPage.CALENDAR) {
                     CalendarPage(vm, settings, calendars, acct, acct in statusCals, onColor = { colorFor = it })
                     return@Column
                 }
-                if (acct != null && sub == SettingsOverview.Sub.GOOGLE_ACCOUNT) {
+                if (acct != null) {
                     GoogleAccountPage(vm, acct, accountLists[Service.GOOGLE].orEmpty(), accounts[Service.GOOGLE]?.label)
                     return@Column
                 }
@@ -357,58 +300,38 @@ fun SettingsScreen(
                         accounts = accounts,
                         accountLists = accountLists,
                         onOpen = { googleAcct = null; page = it },
+                        onExport = { export.launch("planner-settings.json") },
+                        onImport = { import.launch(arrayOf("application/json", "text/plain")) },
                     )
-                    SettingsPage.ACCOUNTS -> AccountsSection(
-                        vm, accounts, accountLists, onSignIn, onOpenGoogle = { googleAcct = it },
-                        routinesReady = settings.routines?.ready == true,
-                        onOpenRoutines = { page = SettingsPage.ROUTINES },
-                        onOpenHealth = { page = SettingsPage.HEALTH },
-                    )
+                    SettingsPage.ACCOUNTS -> AccountsSection(vm, accounts, accountLists, onSignIn, onOpenGoogle = { googleAcct = it })
                     SettingsPage.CALENDARS -> CalendarsPage(vm, settings, calendars, accountLists[Service.GOOGLE].orEmpty(), statusCals, onOpen = { calPage = it; page = SettingsPage.CALENDAR })
-                    SettingsPage.PROJECT -> project?.let { p -> ProjectPage(vm, p, connected, onDelete = { deleteProject = true }) }
                     SettingsPage.CALENDAR -> Unit
                     SettingsPage.ORDER -> OrderPage(vm, settings, calendars, accountLists[Service.GOOGLE].orEmpty(), statusCals)
-                    SettingsPage.PROJECT_ORDER -> ProjectsOrderPage(vm, settings)
-                    SettingsPage.PROJECTS -> ProjectsPage(settings, onOpen = { projectId = it.id; page = SettingsPage.PROJECT }, onAdd = { naming = true })
-                    SettingsPage.ROUTINES -> to.wim.planner.ui.routines.RoutinesSettingsPage(vm, settings, onSignIn)
-                    SettingsPage.HEALTH -> to.wim.planner.ui.routines.HealthSettingsPage(vm)
+                    SettingsPage.PROJECTS -> ProjectsPage(vm, settings, onEdit = { editing = it })
                     SettingsPage.NOTIFICATIONS -> NotifySection(settings, calendars, vm)
                     SettingsPage.DISPLAY -> DisplayPage(vm, settings, view.dynamicColor)
                     SettingsPage.CLAUDE -> ClaudePage()
-                    SettingsPage.BACKUP -> TileGroup {
-                        SettingRow(title = stringResource(R.string.action_export), icon = Icons.Outlined.FileUpload, onClick = { export.launch("planner-settings.json") })
-                        SettingRow(title = stringResource(R.string.action_import), icon = Icons.Outlined.FileDownload, onClick = { import.launch(arrayOf("application/json", "text/plain")) })
-                    }
                 }
             }
         }
     }
 
-    if (deleteProject && project != null) {
-        val routines = vm.routines.collectAsState().value.list
-        val own = remember(routines, project) { to.wim.planner.data.model.Routines.ofProject(routines, project) }
-        if (own.isEmpty()) {
-            ConfirmDialog(stringResource(R.string.project_delete_title), project.name, stringResource(R.string.action_delete), onConfirm = {
-                deleteProject = false
-                page = SettingsPage.PROJECTS
-                vm.deleteProject(project, null)
-            }, onDismiss = { deleteProject = false }, destructive = true)
-        } else {
-            // Its routines can't be left without a project: they move to the one chosen (redesign step 3).
-            DeleteWithRoutinesDialog(vm, settings, project, settings.projects.filter { it.id != project.id }, onDelete = { to ->
-                deleteProject = false
-                page = SettingsPage.PROJECTS
-                vm.deleteProject(project, to)
-            }, onDismiss = { deleteProject = false })
-        }
-    }
-    if (naming) {
-        NewProjectSheet(settings, onDismiss = { naming = false }) { p ->
-            naming = false
-            vm.updateSettings { s -> s.copy(projects = s.projects + p) }
-            projectId = p.id
-            page = SettingsPage.PROJECT
-        }
+    editing?.let { p ->
+        ProjectEditor(
+            project = p,
+            isNew = settings.projects.none { it.id == p.id },
+            vm = vm,
+            notionConnected = accounts[Service.NOTION]?.status == AccountStatus.CONNECTED,
+            clickUpConnected = accounts[Service.CLICKUP]?.status == AccountStatus.CONNECTED,
+            googleConnected = accounts[Service.GOOGLE]?.status == AccountStatus.CONNECTED,
+            togglConnected = accounts[Service.TOGGL]?.status == AccountStatus.CONNECTED,
+            onSave = { np ->
+                vm.updateSettings { s -> s.copy(projects = if (s.projects.any { it.id == np.id }) s.projects.map { if (it.id == np.id) np else it } else s.projects + np) }
+                editing = null
+            },
+            onDelete = { vm.updateSettings { s -> s.copy(projects = s.projects.filter { it.id != p.id }) }; editing = null },
+            onDismiss = { editing = null },
+        )
     }
     colorFor?.let { id ->
         val info = calendars.firstOrNull { it.id == id }
@@ -424,10 +347,7 @@ fun SettingsScreen(
     }
 }
 
-/**
- * Instellingen: one row per page, without groups (redesign, 2026-12-15), each with what is set
- * there now; Back-up holds export and import.
- */
+/** The list of settings pages: each with what is set there, then the backup of all of it. */
 @Composable
 private fun SettingsHub(
     settings: PlannerSettings,
@@ -435,65 +355,69 @@ private fun SettingsHub(
     accounts: Map<Service, AccountState>,
     accountLists: Map<Service, List<AccountInfo>>,
     onOpen: (SettingsPage) -> Unit,
+    onExport: () -> Unit,
+    onImport: () -> Unit,
 ) {
     val res = LocalResources.current
     val connected = SettingsOverview.connected(accounts, accountLists)
     val (shown, all) = SettingsOverview.calendarsShown(calendars, settings.cal)
     val (names, more) = SettingsOverview.projectNames(settings.projects)
-    val notify = SettingsOverview.notifyParts(settings.notify, routines = settings.routines?.ready == true).map {
+    val notify = SettingsOverview.notifyParts(settings.notify).map {
         stringResource(
             when (it) {
                 SettingsOverview.NotifyPart.EVENTS -> R.string.events
                 SettingsOverview.NotifyPart.PLANNING -> R.string.planning
                 SettingsOverview.NotifyPart.DEADLINE -> R.string.field_deadline
-                SettingsOverview.NotifyPart.ROUTINES -> R.string.main_routines
             },
         )
     }
     val theme = stringResource(themeLabel(settings.theme.takeIf { it == "light" || it == "dark" } ?: "system"))
     val language = AppLanguage.NAMES[AppLanguage.normalize(settings.lang)]
     TileGroup {
-        SettingsOverview.HUB.forEach { page ->
-            when (page) {
-                SettingsPage.ACCOUNTS -> SettingRow(
-                    title = stringResource(R.string.settings_accounts),
-                    subtitle = if (connected.isEmpty()) stringResource(R.string.account_disconnected) else connected.joinToString(", ") { Format.service(res, it) },
-                    icon = Icons.Outlined.Person,
-                    onClick = { onOpen(page) },
-                )
-                SettingsPage.CALENDARS -> SettingRow(
-                    title = stringResource(R.string.settings_calendars),
-                    subtitle = if (all == 0) null else stringResource(R.string.settings_calendars_summary, shown, all),
-                    icon = Icons.Outlined.CalendarMonth,
-                    onClick = { onOpen(page) },
-                )
-                SettingsPage.PROJECTS -> SettingRow(
-                    title = stringResource(R.string.settings_projects),
-                    subtitle = when {
-                        names.isEmpty() -> null
-                        more > 0 -> names.joinToString(", ") + " " + pluralStringResource(R.plurals.month_more, more, more)
-                        else -> names.joinToString(", ")
-                    },
-                    icon = Icons.Outlined.Folder,
-                    onClick = { onOpen(page) },
-                )
-                SettingsPage.NOTIFICATIONS -> SettingRow(
-                    title = stringResource(R.string.settings_notifications),
-                    subtitle = if (notify.isEmpty()) stringResource(R.string.off) else notify.joinToString(", "),
-                    icon = Icons.Outlined.Notifications,
-                    onClick = { onOpen(page) },
-                )
-                SettingsPage.DISPLAY -> SettingRow(
-                    title = stringResource(R.string.settings_display),
-                    subtitle = if (language != null) "$theme \u00b7 $language" else theme,
-                    icon = Icons.Outlined.Palette,
-                    onClick = { onOpen(page) },
-                )
-                SettingsPage.CLAUDE -> SettingRow(title = stringResource(R.string.claude_title), icon = Icons.Outlined.SmartToy, onClick = { onOpen(page) })
-                SettingsPage.BACKUP -> SettingRow(title = stringResource(R.string.settings_backup), icon = Icons.Outlined.FileUpload, onClick = { onOpen(page) })
-                else -> Unit
-            }
-        }
+        SettingRow(
+            title = stringResource(R.string.settings_accounts),
+            subtitle = if (connected.isEmpty()) stringResource(R.string.account_disconnected) else connected.joinToString(", ") { Format.service(res, it) },
+            icon = Icons.Outlined.Person,
+            onClick = { onOpen(SettingsPage.ACCOUNTS) },
+        )
+        SettingRow(
+            title = stringResource(R.string.settings_calendars),
+            subtitle = if (all == 0) null else stringResource(R.string.settings_calendars_summary, shown, all),
+            icon = Icons.Outlined.CalendarMonth,
+            onClick = { onOpen(SettingsPage.CALENDARS) },
+        )
+        SettingRow(
+            title = stringResource(R.string.settings_projects),
+            subtitle = when {
+                names.isEmpty() -> null
+                more > 0 -> names.joinToString(", ") + " " + pluralStringResource(R.plurals.month_more, more, more)
+                else -> names.joinToString(", ")
+            },
+            icon = Icons.Outlined.Folder,
+            onClick = { onOpen(SettingsPage.PROJECTS) },
+        )
+        SettingRow(
+            title = stringResource(R.string.settings_notifications),
+            subtitle = if (notify.isEmpty()) stringResource(R.string.off) else notify.joinToString(", "),
+            icon = Icons.Outlined.Notifications,
+            onClick = { onOpen(SettingsPage.NOTIFICATIONS) },
+        )
+        SettingRow(
+            title = stringResource(R.string.settings_display),
+            subtitle = if (language != null) "$theme \u00b7 $language" else theme,
+            icon = Icons.Outlined.Palette,
+            onClick = { onOpen(SettingsPage.DISPLAY) },
+        )
+        SettingRow(
+            title = stringResource(R.string.claude_title),
+            icon = Icons.Outlined.SmartToy,
+            onClick = { onOpen(SettingsPage.CLAUDE) },
+        )
+    }
+    SectionTitle(stringResource(R.string.settings_backup))
+    TileGroup {
+        SettingRow(title = stringResource(R.string.action_export), icon = Icons.Outlined.FileUpload, onClick = onExport)
+        SettingRow(title = stringResource(R.string.action_import), icon = Icons.Outlined.FileDownload, onClick = onImport)
     }
     Column(Modifier.fillMaxWidth().padding(top = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleSmall)
@@ -615,113 +539,6 @@ private fun CalendarsPage(
     TileGroup { DeviceCalendarsSwitch(vm) }
 }
 
-/** Changes one project in the synced settings, right away (the pages that hold a part of each project). */
-private fun PlannerViewModel.updateProject(id: String, change: (Project) -> Project) =
-    updateSettings { s -> s.copy(projects = s.projects.map { if (it.id == id) change(it) else it }) }
-
-/**
- * A project's weekly goal in hours ([to.wim.planner.data.model.WeekGoal]): Tijd shows what is left
- * to do and to plan that week. Empty: no goal. Saved once typing pauses, as the project's name.
- */
-@Composable
-private fun WeekGoalField(vm: PlannerViewModel, p: Project) {
-    val shown = { v: Double? -> to.wim.planner.data.model.WeekGoal.text(v).replace('.', ',') }
-    var text by rememberSaveable(p.id) { mutableStateOf(shown(p.weekGoal)) }
-    val parsed = to.wim.planner.data.model.WeekGoal.parse(text)
-    LaunchedEffect(text) {
-        if (parsed == p.weekGoal) return@LaunchedEffect
-        // Something typed that is no number is not saved (and does not wipe the goal).
-        if (parsed == null && text.isNotBlank()) return@LaunchedEffect
-        kotlinx.coroutines.delay(600)
-        vm.updateProject(p.id) { it.copy(weekGoal = parsed) }
-    }
-    // Leaving the page within that pause still saves what was typed.
-    val pending = androidx.compose.runtime.rememberUpdatedState(if (parsed != p.weekGoal && (parsed != null || text.isBlank())) parsed to true else null to false)
-    androidx.compose.runtime.DisposableEffect(p.id) {
-        onDispose { pending.value.let { (goal, changed) -> if (changed) vm.updateProject(p.id) { it.copy(weekGoal = goal) } } }
-    }
-    Spacer(Modifier.size(16.dp))
-    TileGroup {
-        Tile {
-            OutlinedTextField(
-                text, { text = it.take(6) },
-                label = { Text(stringResource(R.string.goal_label)) },
-                suffix = { Text(stringResource(R.string.goal_hours)) },
-                singleLine = true,
-                isError = text.isNotBlank() && parsed == null,
-                keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal),
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-    }
-}
-
-/**
- * A project's settings: one page that saves by itself (redesign, 2026-12-15), the same from
- * Instellingen › Projecten and later from the project's own page. In the app's order: its name and
- * colour; Agenda (the calendar for its blocks, busy or free); Taken (its task sources); Tijd (time
- * tracking and the weekly goal); Vergaderverslagen; Meldingen (one switch for its tasks and timers);
- * then Project verwijderen. A project may have no task sources and no time tracking.
- */
-@Composable
-private fun ProjectPage(vm: PlannerViewModel, p: Project, connected: (Service) -> Boolean, onDelete: () -> Unit) {
-    var name by rememberSaveable(p.id) { mutableStateOf(p.name) }
-    var pickColor by rememberSaveable { mutableStateOf(false) }
-    // The name is saved once typing pauses, not at every letter (each save reloads the projects).
-    LaunchedEffect(name) {
-        if (name.isBlank() || name.trim() == p.name) return@LaunchedEffect
-        kotlinx.coroutines.delay(600)
-        val old = p.name
-        vm.updateProject(p.id) { it.copy(name = name.trim()) }
-        // Its routines hold the project's name: they get the new one in Notion (redesign step 3).
-        vm.renameProjectRoutines(old, name.trim())
-    }
-    TileGroup {
-        Tile { OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.field_name)) }, singleLine = true, isError = name.isBlank(), modifier = Modifier.fillMaxWidth()) }
-        SettingRow(title = stringResource(R.string.color), onClick = { pickColor = true }) { ColorDot(hexColor(p.color), size = 24) }
-    }
-    SectionTitle(stringResource(R.string.field_calendar))
-    SlotFields(p.slotCal, p.slotFree, vm, onCal = { c -> vm.updateProject(p.id) { it.copy(slotCal = c) } }, onFree = { f -> vm.updateProject(p.id) { it.copy(slotFree = f) } })
-    SectionTitle(stringResource(R.string.tasks))
-    SourcesEditor(p.sources, vm, connected(Service.NOTION), connected(Service.CLICKUP), connected(Service.GOOGLE)) { list -> vm.updateProject(p.id) { it.copy(sources = list) } }
-    // Between Taken and Tijd, when it has routines.
-    ProjectRoutines(vm, p)
-    SectionTitle(stringResource(R.string.time))
-    TimeEditor(p, vm, connected(Service.NOTION), connected(Service.GOOGLE), connected(Service.TOGGL)) { np -> vm.updateProject(p.id) { it.copy(time = np.time, toggl = np.toggl) } }
-    // The weekly goal belongs to the hours a project records: only with time tracking set up.
-    if (to.wim.planner.data.model.WeekGoal.has(p.copy(weekGoal = 1.0))) WeekGoalField(vm, p)
-    // An event of this project links a note from this database or makes a new one.
-    SectionTitle(stringResource(R.string.notes_title))
-    NotesEditor(p.notes, vm, connected(Service.NOTION)) { n -> vm.updateProject(p.id) { it.copy(notes = n) } }
-    SectionTitle(stringResource(R.string.settings_notifications))
-    TileGroup {
-        SwitchRow(title = stringResource(R.string.project_notify), checked = p.notify, onChange = { on -> vm.updateProject(p.id) { it.copy(notify = on) } })
-    }
-    Spacer(Modifier.size(16.dp))
-    TileGroup {
-        SettingRow(title = stringResource(R.string.project_delete), icon = Icons.Outlined.Delete, onClick = onDelete)
-    }
-    if (pickColor) ColorPicker(p.color, onPick = { c -> c?.let { color -> vm.updateProject(p.id) { it.copy(color = color) } }; pickColor = false }, onDismiss = { pickColor = false }, allowDefault = false)
-}
-
-/** Nieuw project: only its name and colour; Maken adds it and opens its settings. */
-@Composable
-internal fun NewProjectSheet(settings: PlannerSettings, onDismiss: () -> Unit, onCreate: (Project) -> Unit) {
-    val blank = remember { newProject(settings) }
-    var name by rememberSaveable { mutableStateOf("") }
-    var color by rememberSaveable { mutableStateOf(blank.color) }
-    var pickColor by rememberSaveable { mutableStateOf(false) }
-    InputSheet(
-        title = stringResource(R.string.project_new),
-        onDismiss = onDismiss,
-        primary = PanelAction(stringResource(R.string.action_create), enabled = name.isNotBlank()) { onCreate(blank.copy(name = name.trim(), color = color)) },
-    ) {
-        OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.field_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        SettingRow(title = stringResource(R.string.color), onClick = { pickColor = true }) { ColorDot(hexColor(color), size = 24) }
-    }
-    if (pickColor) ColorPicker(color, onPick = { c -> c?.let { color = it }; pickColor = false }, onDismiss = { pickColor = false }, allowDefault = false)
-}
-
 /** One row of [OrderPage]. */
 private class OrderItem(val key: String, val title: String, val subtitle: String?, val leading: @Composable () -> Unit)
 
@@ -777,125 +594,6 @@ private fun OrderPage(vm: PlannerViewModel, settings: PlannerSettings, calendars
     }
 }
 
-/** Projecten › Volgorde (Wim, 2026-12-14): the order of the task list and every project choice, as the calendars' [OrderPage]. */
-@Composable
-private fun ProjectsOrderPage(vm: PlannerViewModel, settings: PlannerSettings) {
-    OrderList(
-        settings.projects.map { p ->
-            OrderItem(p.id, p.name.ifBlank { stringResource(R.string.no_title) }, p.sources.joinToString(", ") { it.title }.ifEmpty { null }) {
-                Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { ColorDot(hexColor(p.color), size = 20) }
-            }
-        },
-    ) { from, to -> vm.updateSettings { s -> s.copy(projects = ListReorder.move(s.projects, from, to)) } }
-}
-
-/**
- * A project's Routines section (redesign step 3), shown when it has routines: the length of a
- * routine moment (`routineMinutes`, 5 to 240 minutes; empty: 15) and, from two routines, Volgorde:
- * its routines (paused ones too) moved by their handle, as the calendars' [OrderPage]. Windows:
- * Settings.jsx ProjectRoutines.
- */
-@Composable
-private fun ProjectRoutines(vm: PlannerViewModel, p: Project) {
-    val state by vm.routines.collectAsState()
-    val settings by vm.settings.collectAsState()
-    val order = to.wim.planner.data.model.RoutineOrder.of(settings)
-    val own = to.wim.planner.data.model.Routines.sorted(to.wim.planner.data.model.Routines.ofProject(state.list, p), order)
-    if (own.isEmpty()) return
-    SectionTitle(stringResource(R.string.main_routines))
-    TileGroup {
-        Tile {
-            var text by rememberSaveable(p.id) { mutableStateOf(p.routineMinutes?.toString().orEmpty()) }
-            val parsed = text.toIntOrNull()
-            val valid = text.isBlank() || (parsed != null && parsed in to.wim.planner.data.model.RoutineMove.MIN_MINUTES..to.wim.planner.data.model.RoutineMove.MAX_MINUTES)
-            OutlinedTextField(
-                text,
-                { v ->
-                    text = v.filter(Char::isDigit).take(3)
-                    val m = text.toIntOrNull()
-                    if (text.isBlank()) vm.updateProject(p.id) { it.copy(routineMinutes = null) }
-                    else if (m != null && m in to.wim.planner.data.model.RoutineMove.MIN_MINUTES..to.wim.planner.data.model.RoutineMove.MAX_MINUTES) vm.updateProject(p.id) { it.copy(routineMinutes = m) }
-                },
-                label = { Text(stringResource(R.string.project_routine_minutes)) },
-                placeholder = { Text(to.wim.planner.data.model.Routines.DEFAULT_MIN.toString()) },
-                isError = !valid,
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-    }
-    if (own.size > 1) {
-        SectionTitle(stringResource(R.string.settings_order))
-        OrderList(
-            own.map { r ->
-                OrderItem(r.id ?: r.name, r.name, null) {
-                    Icon(to.wim.planner.watch.RoutineIcons.of(r.icon), null, Modifier.size(24.dp), tint = to.wim.planner.ui.calendar.routineTint(r))
-                }
-            },
-        ) { from, target -> vm.updateSettings { s -> s.copy(routineOrder = to.wim.planner.data.model.Routines.reorderInProject(state.list, own, from, target, to.wim.planner.data.model.RoutineOrder.of(s))) } }
-    }
-}
-
-/**
- * Deleting a project with routines (redesign step 3): its routines can't be left without
- * a project, so the dialog asks which of [others] they move to, with Nieuw project (as the PC);
- * the new one is chosen at once.
- */
-@Composable
-private fun DeleteWithRoutinesDialog(vm: PlannerViewModel, settings: PlannerSettings, project: Project, others: List<Project>, onDelete: (Project) -> Unit, onDismiss: () -> Unit) {
-    var to by rememberSaveable { mutableStateOf(others.firstOrNull()?.id) }
-    var naming by rememberSaveable { mutableStateOf(false) }
-    androidx.compose.material3.AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.project_delete_title)) },
-        text = {
-            Column(Modifier.selectableGroup()) {
-                Text(
-                    if (others.isEmpty()) stringResource(R.string.project_delete_routines_none) else stringResource(R.string.project_delete_routines),
-                    Modifier.padding(bottom = 8.dp),
-                )
-                others.forEach { o ->
-                    Row(
-                        Modifier.fillMaxWidth().height(48.dp).selectable(selected = to == o.id, role = Role.RadioButton) { to = o.id },
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        androidx.compose.material3.RadioButton(selected = to == o.id, onClick = null)
-                        Spacer(Modifier.width(12.dp))
-                        ColorDot(hexColor(o.color), size = 12)
-                        Spacer(Modifier.width(8.dp))
-                        Text(o.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-                TextButton(onClick = { naming = true }, shapes = ButtonDefaults.shapes()) {
-                    Icon(Icons.Outlined.Add, null)
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.project_new))
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = { others.firstOrNull { it.id == to }?.let(onDelete) },
-                enabled = others.any { it.id == to },
-                shapes = ButtonDefaults.shapes(),
-                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-            ) { Text(stringResource(R.string.action_delete)) }
-        },
-        dismissButton = { TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.action_cancel)) } },
-    )
-    if (naming) {
-        NewProjectSheet(settings, onDismiss = { naming = false }) { p ->
-            naming = false
-            vm.updateSettings { s -> s.copy(projects = s.projects + p) }
-            to = p.id
-        }
-    }
-}
-
-/** The pages that set an order; each ends with Klaar. */
-private val ORDER_PAGES = setOf(SettingsPage.ORDER, SettingsPage.PROJECT_ORDER)
-
 /** Rows that move by dragging their handle (as a slot's tasks), or with TalkBack's up and down. */
 @Composable
 private fun OrderList(items: List<OrderItem>, onMove: (Int, Int) -> Unit) {
@@ -906,34 +604,11 @@ private fun OrderList(items: List<OrderItem>, onMove: (Int, Int) -> Unit) {
     val up = stringResource(R.string.move_up)
     val down = stringResource(R.string.move_down)
     val handleLabel = stringResource(R.string.drag_to_reorder)
-    // The page this list is on: held near its top or bottom edge, a row scrolls it on, as Planning does
-    // (audit A-6). The lifted row follows the finger in the window, plus what the page scrolled since.
-    val page = LocalPageScrollArea.current
-    val edge = with(LocalDensity.current) { 56.dp.toPx() }
-    val step = with(LocalDensity.current) { 12.dp.toPx() }
-    // The finger in the window, where it started, and the page's scroll when the drag started.
-    val finger = remember { FloatArray(3) }
-    LaunchedEffect(dragging, page) {
-        val area = page ?: return@LaunchedEffect
-        while (dragging >= 0) {
-            withFrameNanos { }
-            val view = area.viewport?.takeIf { it.isAttached }?.boundsInWindow() ?: continue
-            val by = ListReorder.edgeScroll(finger[0], view.top, view.bottom, edge, step)
-            if (by != 0f) {
-                area.state.scrollBy(by)
-                offset = finger[0] - finger[1] + (area.state.value - finger[2])
-            }
-        }
-    }
-    val target = if (dragging >= 0) ListReorder.target(dragging, offset, rowPx, items.size) else -1
     TileGroup {
         val tile = LocalTileColor.current
         items.forEachIndexed { i, item ->
             key(item.key) {
                 val lifted = dragging == i
-                // The other rows step aside to show where the held row will land.
-                val aside by animateFloatAsState(ListReorder.shift(i, dragging, target) * rowPx, label = "order-aside")
-                val handle = remember { arrayOfNulls<LayoutCoordinates>(1) }
                 ListItem(
                     headlineContent = { Text(item.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     supportingContent = item.subtitle?.let { { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis) } },
@@ -941,16 +616,9 @@ private fun OrderList(items: List<OrderItem>, onMove: (Int, Int) -> Unit) {
                     trailingContent = {
                         // The handle: a 48dp target at the row's end, as Material's reorderable lists.
                         Box(
-                            Modifier.size(48.dp).onGloballyPositioned { handle[0] = it }.pointerInput(item.key, i, items.size) {
+                            Modifier.size(48.dp).pointerInput(item.key, i, items.size) {
                                 detectDragGestures(
-                                    onDragStart = { at ->
-                                        val y = handle[0]?.takeIf { it.isAttached }?.localToWindow(at)?.y ?: 0f
-                                        finger[0] = y
-                                        finger[1] = y
-                                        finger[2] = page?.state?.value?.toFloat() ?: 0f
-                                        dragging = i
-                                        offset = 0f
-                                    },
+                                    onDragStart = { dragging = i; offset = 0f },
                                     onDragEnd = {
                                         val to = ListReorder.target(i, offset, rowPx, items.size)
                                         dragging = -1
@@ -960,13 +628,7 @@ private fun OrderList(items: List<OrderItem>, onMove: (Int, Int) -> Unit) {
                                     onDragCancel = { dragging = -1; offset = 0f },
                                 ) { change, amount ->
                                     change.consume()
-                                    val at = handle[0]?.takeIf { it.isAttached }?.localToWindow(change.position)?.y
-                                    if (at != null && page != null) {
-                                        finger[0] = at
-                                        offset = finger[0] - finger[1] + (page.state.value - finger[2])
-                                    } else {
-                                        offset += amount.y
-                                    }
+                                    offset += amount.y
                                 }
                             },
                             contentAlignment = Alignment.Center,
@@ -977,7 +639,7 @@ private fun OrderList(items: List<OrderItem>, onMove: (Int, Int) -> Unit) {
                     colors = ListItemDefaults.colors(containerColor = if (lifted) MaterialTheme.colorScheme.surfaceContainerHighest else tile),
                     modifier = Modifier
                         .zIndex(if (lifted) 1f else 0f)
-                        .graphicsLayer { translationY = if (lifted) offset else aside }
+                        .graphicsLayer { translationY = if (lifted) offset else 0f }
                         .fillMaxWidth()
                         .height(OrderRowHeight)
                         .semantics {
@@ -1031,6 +693,18 @@ private fun CalendarRow(
     }
 }
 
+/** The label of a compact calendar's icon ([DayLabels.ICONS]), for screen readers. */
+private val ICON_LABELS = mapOf(
+    "cake" to R.string.icon_cake, "flag" to R.string.icon_flag, "celebration" to R.string.icon_celebration,
+    "gift" to R.string.icon_gift, "school" to R.string.icon_school, "beach" to R.string.icon_beach,
+    "recycle" to R.string.icon_recycle, "trash" to R.string.icon_trash, "sport" to R.string.icon_sport,
+    "fitness" to R.string.icon_fitness, "music" to R.string.icon_music, "ticket" to R.string.icon_ticket,
+    "star" to R.string.icon_star, "heart" to R.string.icon_heart, "pets" to R.string.icon_pets,
+    "people" to R.string.icon_people, "health" to R.string.icon_health, "money" to R.string.icon_money,
+    "food" to R.string.icon_food, "leaf" to R.string.icon_leaf, "tree" to R.string.icon_tree,
+    "car" to R.string.icon_car, "luggage" to R.string.icon_luggage, "event" to R.string.icon_event,
+)
+
 /**
  * A calendar's own page (Wim, 2026-12-10): its colour, "Compact tonen" and, when on, its icon; for
  * a person's calendar also whether out of office and working location show compactly. Windows:
@@ -1066,8 +740,22 @@ private fun CalendarPage(vm: PlannerViewModel, settings: PlannerSettings, calend
         val chosen = DayLabels.calIcon(settings, calId)
         SectionTitle(stringResource(R.string.compact_icon))
         TileGroup {
-            Tile {
-                IconPicker(chosen, { key -> update { DayLabels.withIcon(it, calId, key) } }, usedIcons(vm, settings), stringResource(R.string.compact_icon), color)
+            Tile(padding = PaddingValues(8.dp)) {
+                FlowRow(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    DayLabels.ICONS.forEach { key ->
+                        val on = key == chosen
+                        val label = stringResource(ICON_LABELS.getValue(key))
+                        Box(
+                            Modifier.size(48.dp).clip(CircleShape)
+                                .background(if (on) color.copy(alpha = 0.16f) else Color.Transparent)
+                                .selectable(on, role = Role.RadioButton) { update { DayLabels.withIcon(it, calId, key) } }
+                                .semantics { contentDescription = label },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(CompactIcons.of(key), null, tint = if (on) color else MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
             }
         }
     }
@@ -1181,27 +869,33 @@ private fun CompactPreview(preview: DayLabels.Preview, iconKey: String, color: C
     }
 }
 
-/** Projects: in the order of the task list (Volgorde in the top bar), each opening its settings, and Nieuw project. */
+/** Projects: in the order of the task list, each opening its editor, and a row to add one. */
 @Composable
-private fun ProjectsPage(settings: PlannerSettings, onOpen: (Project) -> Unit, onAdd: () -> Unit) {
+private fun ProjectsPage(vm: PlannerViewModel, settings: PlannerSettings, onEdit: (Project) -> Unit) {
     TileGroup {
-        settings.projects.forEach { p ->
+        settings.projects.forEachIndexed { i, p ->
             SettingRow(
                 title = p.name.ifBlank { stringResource(R.string.no_title) },
                 subtitle = p.sources.joinToString(", ") { it.title }.ifEmpty { null },
-                onClick = { onOpen(p) },
+                onClick = { onEdit(p) },
                 // The colour leads, as for the calendars.
                 leading = { Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { ColorDot(hexColor(p.color), size = 20) } },
-            )
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { vm.updateSettings { s -> s.copy(projects = s.projects.toMutableList().apply { add(i - 1, removeAt(i)) }) } }, enabled = i > 0) {
+                        Icon(Icons.Outlined.ArrowUpward, stringResource(R.string.move_up))
+                    }
+                    IconButton(onClick = { vm.updateSettings { s -> s.copy(projects = s.projects.toMutableList().apply { add(i + 1, removeAt(i)) }) } }, enabled = i < settings.projects.size - 1) {
+                        Icon(Icons.Outlined.ArrowDownward, stringResource(R.string.move_down))
+                    }
+                }
+            }
         }
-        SettingRow(title = stringResource(R.string.project_new), icon = Icons.Outlined.Add, onClick = onAdd)
+        SettingRow(title = stringResource(R.string.project_add), icon = Icons.Outlined.Add, onClick = { onEdit(newProject(settings)) })
     }
 }
 
-/**
- * Weergave: theme and colours, language and how dates and times read, the start screen, the
- * calendar (first weekday, default view, first hour) and what the time entries show.
- */
+/** Display: theme and colours, language and how dates and times read, and what the Time screen shows. */
 @Composable
 private fun DisplayPage(vm: PlannerViewModel, settings: PlannerSettings, dynamicColor: Boolean) {
     val theme = settings.theme.takeIf { it == "light" || it == "dark" } ?: "system"
@@ -1240,45 +934,6 @@ private fun DisplayPage(vm: PlannerViewModel, settings: PlannerSettings, dynamic
             icon = Icons.Outlined.Language,
             selected = lang,
         )
-        ChoiceRow(
-            title = stringResource(R.string.date_format),
-            value = settings.dateFormat,
-            options = DisplayFormat.DATE_FORMATS,
-            optionLabel = { it },
-            onChoose = { f -> vm.updateSettings { it.copy(dateFormat = f) } },
-            icon = Icons.Outlined.Event,
-            selected = settings.dateFormat,
-        )
-        Tile {
-            // Led by an icon as the rows above it, so the names line up.
-            Row(Modifier.padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.Schedule, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(stringResource(R.string.time_format), style = MaterialTheme.typography.titleMedium)
-            }
-            ConnectedChoice(
-                options = DisplayFormat.TIME_FORMATS,
-                selected = settings.timeFormat,
-                optionLabel = { stringResource(if (it == "12h") R.string.time_12h else R.string.time_24h) },
-                onChoose = { f -> vm.updateSettings { it.copy(timeFormat = f) } },
-            )
-        }
-    }
-
-    // The place the app opens on (synced, `home`); Vandaag and Plannen come with the new places.
-    Spacer(Modifier.size(16.dp))
-    TileGroup {
-        ConnectedRow(
-            title = stringResource(R.string.home_screen),
-            options = SettingsCodec.HOMES,
-            optionLabel = { stringResource(if (it == "plan") R.string.place_plan else R.string.place_today) },
-            onChoose = { h -> vm.updateSettings { it.copy(home = h) } },
-            selected = settings.home,
-        )
-    }
-
-    // Formerly Kalenderweergave: the first day of the week, the view a new device opens in and the grid's first hour.
-    SectionTitle(stringResource(R.string.field_calendar))
-    TileGroup {
         val locale = LocalConfiguration.current.locales[0]
         ChoiceRow(
             title = stringResource(R.string.week_start),
@@ -1315,10 +970,32 @@ private fun DisplayPage(vm: PlannerViewModel, settings: PlannerSettings, dynamic
             icon = Icons.Outlined.WbTwilight,
             selected = settings.hoursFrom,
         )
+        ChoiceRow(
+            title = stringResource(R.string.date_format),
+            value = settings.dateFormat,
+            options = DisplayFormat.DATE_FORMATS,
+            optionLabel = { it },
+            onChoose = { f -> vm.updateSettings { it.copy(dateFormat = f) } },
+            icon = Icons.Outlined.Event,
+            selected = settings.dateFormat,
+        )
+        Tile {
+            // Led by an icon as the rows above it, so the names line up.
+            Row(Modifier.padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.Schedule, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.time_format), style = MaterialTheme.typography.titleMedium)
+            }
+            ConnectedChoice(
+                options = DisplayFormat.TIME_FORMATS,
+                selected = settings.timeFormat,
+                optionLabel = { stringResource(if (it == "12h") R.string.time_12h else R.string.time_24h) },
+                onChoose = { f -> vm.updateSettings { it.copy(timeFormat = f) } },
+            )
+        }
     }
 
-    // What the time entries show (formerly on Tijdregistratie).
-    SectionTitle(stringResource(R.string.time_entries_section))
+    // "Tijdregistratie": its own heading in the display section, as on the PC.
+    SectionTitle(stringResource(R.string.time_tracking))
     TileGroup {
         SwitchRow(title = stringResource(R.string.show_notion_link), checked = settings.showNotionLink, onChange = { v -> vm.updateSettings { it.copy(showNotionLink = v) } })
         SwitchRow(title = stringResource(R.string.show_archive_action), checked = settings.showArchiveAction, onChange = { v -> vm.updateSettings { it.copy(showArchiveAction = v) } })
@@ -1390,7 +1067,7 @@ private fun themeLabel(t: String) = when (t) {
 private fun NotifySection(settings: PlannerSettings, calendars: List<CalendarInfo>, vm: PlannerViewModel) {
     val n = settings.notify
     // Calendars on in Settings (and the projects' time slot calendars), each with its own switch (#176, synced).
-    val shown = calendars.filter { settings.cal[it.id]?.on != false || it.id in settings.plannerCalendars }
+    val shown = calendars.filter { settings.cal[it.id]?.on != false || it.id in settings.slotCalendars }
     val birthdayCals = shown.filter { it.birthdays }
     val eventCals = shown.filter { !it.birthdays }
     val birthdaysShown = birthdayCals.isNotEmpty()
@@ -1466,14 +1143,17 @@ private fun NotifySection(settings: PlannerSettings, calendars: List<CalendarInf
             TimePickerDialogFor(stringResource(R.string.notify_all_day_at), n.allDayMinute, { m -> set { it.copy(allDayTime = Format.minuteText(m)) } }, onDismiss = { pickAllDay = false })
         }
     }
-    // A project's own switch for its tasks and timers is on its settings page (redesign, 2026-12-15).
-    // Routines (Wim, 2026-12-14): all of them and the low supply; a project's own switch is on its page (step 3).
-    if (settings.routines?.ready == true) {
-        SectionTitle(stringResource(R.string.main_routines))
+    // One switch per project: its tasks and its running timers (#176, synced).
+    if (settings.projects.size > 1) {
+        Spacer(Modifier.size(8.dp))
         TileGroup {
-            SwitchRow(title = stringResource(R.string.notify_routines), checked = n.routines, onChange = { v -> set { it.copy(routines = v) } })
-            if (n.routines) {
-                SwitchRow(title = stringResource(R.string.notify_routines_supply), checked = n.routineSupply, onChange = { v -> set { it.copy(routineSupply = v) } })
+            settings.projects.forEach { p ->
+                SwitchRow(
+                    title = p.name,
+                    checked = p.notify,
+                    onChange = { on -> vm.updateSettings { s -> s.copy(projects = s.projects.map { if (it.id == p.id) it.copy(notify = on) else it }) } },
+                    leading = { Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { ColorDot(hexColor(p.color), size = 20) } },
+                )
             }
         }
     }
@@ -1517,7 +1197,7 @@ private fun BirthdayAlertRow(alert: BirthdayAlert, canRemove: Boolean, onChange:
             onClick = { menu = true },
         ) {
             if (canRemove) {
-                IconTooltip(stringResource(R.string.birthday_remove)) { IconButton(onClick = onRemove, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Outlined.Delete, contentDescription = stringResource(R.string.birthday_remove)) } }
+                IconButton(onClick = onRemove) { Icon(Icons.Outlined.Delete, stringResource(R.string.birthday_remove)) }
             }
         }
         val days = NotifySettings.BIRTHDAY_DAYS
@@ -1578,11 +1258,9 @@ private fun leadLabel(m: Int): String = when (m) {
 private fun longLabel(h: Int): String = if (h == 0) stringResource(R.string.off) else pluralStringResource(R.plurals.after_hours, h, h)
 
 /**
- * Instellingen › Koppelingen (spec "Connections"): the main Google account first, labelled
- * Hoofdaccount, with only Uitloggen; then per service every connected account with Loskoppelen
- * (after a yes/no question) and one "Account toevoegen". The other accounts need the main sign-in
- * first. Notion also holds Routines (its databases), and Health Connect has a row of its own
- * (redesign step 3).
+ * Settings › Accounts (spec "Connections"): the main Google account first, labelled Hoofdaccount,
+ * with only Uitloggen; then per service every connected account with Loskoppelen (after a yes/no
+ * question) and one "Account toevoegen". The other accounts need the main sign-in first.
  */
 @Composable
 private fun AccountsSection(
@@ -1591,9 +1269,6 @@ private fun AccountsSection(
     lists: Map<Service, List<AccountInfo>>,
     onSignIn: (Service) -> Unit,
     onOpenGoogle: (String) -> Unit,
-    routinesReady: Boolean,
-    onOpenRoutines: () -> Unit,
-    onOpenHealth: () -> Unit,
 ) {
     val context = LocalContext.current
     val res = LocalResources.current
@@ -1626,9 +1301,9 @@ private fun AccountsSection(
             error = main.status == AccountStatus.EXPIRED,
         ) {
             when (main.status) {
-                AccountStatus.CONNECTED -> TextButton(onClick = { signOut = true }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.action_sign_out)) }
-                AccountStatus.EXPIRED -> TextButton(onClick = { onSignIn(Service.GOOGLE) }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.action_sign_in_again)) }
-                AccountStatus.DISCONNECTED -> TextButton(onClick = { onSignIn(Service.GOOGLE) }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.action_connect)) }
+                AccountStatus.CONNECTED -> TextButton(onClick = { signOut = true }) { Text(stringResource(R.string.action_sign_out)) }
+                AccountStatus.EXPIRED -> TextButton(onClick = { onSignIn(Service.GOOGLE) }) { Text(stringResource(R.string.action_sign_in_again)) }
+                AccountStatus.DISCONNECTED -> TextButton(onClick = { onSignIn(Service.GOOGLE) }) { Text(stringResource(R.string.action_connect)) }
             }
         }
     }
@@ -1668,11 +1343,11 @@ private fun AccountsSection(
                 onClick = if (service == Service.GOOGLE) ({ onOpenGoogle(a.acct) }) else null,
             ) {
                 when {
-                    a.status == AccountStatus.EXPIRED -> TextButton(onClick = again, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.action_sign_in_again)) }
+                    a.status == AccountStatus.EXPIRED -> TextButton(onClick = again) { Text(stringResource(R.string.action_sign_in_again)) }
                     // As Time Tracker: Notion's own page picker again, to share more (or fewer) pages with Planner.
-                    service == Service.NOTION -> TextButton(onClick = again, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.action_choose_pages)) }
+                    service == Service.NOTION -> TextButton(onClick = again) { Text(stringResource(R.string.action_choose_pages)) }
                 }
-                TextButton(onClick = { unlink = service to a }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.action_disconnect)) }
+                TextButton(onClick = { unlink = service to a }) { Text(stringResource(R.string.action_disconnect)) }
             }
         }
         val addRow: @Composable () -> Unit = {
@@ -1692,20 +1367,8 @@ private fun AccountsSection(
         TileGroup {
             list.forEach { accountTile(it) }
             addRow()
-            // Notion's Routines part: the routines database and its log (redesign step 3).
-            if (service == Service.NOTION) {
-                SettingRow(
-                    title = stringResource(R.string.main_routines),
-                    subtitle = stringResource(if (routinesReady) R.string.routine_connected else R.string.off),
-                    icon = Icons.Outlined.Repeat,
-                    onClick = onOpenRoutines,
-                )
-            }
         }
     }
-    // Health Connect is a connection too, not an account (phone only).
-    SectionTitle(stringResource(R.string.hc_source))
-    TileGroup { to.wim.planner.ui.routines.HealthSettingsRow(onOpenHealth) }
     unlink?.let { (service, a) ->
         ConfirmDialog(
             title = stringResource(R.string.account_disconnect_title, a.label ?: Format.service(res, service)),
@@ -1832,7 +1495,7 @@ private fun GoogleAccountPage(vm: PlannerViewModel, acct: String, googleAccounts
                     pluralStringResource(R.plurals.gtt_repeating, view.counts.recurring, view.counts.recurring),
                 ),
             ) {
-                TextButton(onClick = { confirm = true }, shapes = ButtonDefaults.shapes(), enabled = !busy) { Text(stringResource(R.string.action_disconnect)) }
+                TextButton(onClick = { confirm = true }, enabled = !busy) { Text(stringResource(R.string.action_disconnect)) }
             }
         }
     } else {
@@ -1840,7 +1503,6 @@ private fun GoogleAccountPage(vm: PlannerViewModel, acct: String, googleAccounts
             Text("1. " + stringResource(R.string.gtt_step1), style = MaterialTheme.typography.bodyMedium)
             OutlinedButton(
                 onClick = { context.openWeb(GtaskTimes.EMBEDDED_SETUP) },
-                shapes = ButtonDefaults.shapes(),
                 contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
             ) {
                 Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, Modifier.size(ButtonDefaults.IconSize))

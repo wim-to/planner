@@ -73,7 +73,7 @@ export function TimeFields({
                                 <span className="row" style={{ gap: 4, flexWrap: "nowrap" }}>
                                     <TimeInput
                                         value={end ? hm(end) : ""}
-                                        placeholder={noEnd ? t("common.none") : undefined}
+                                        placeholder={noEnd ? "—" : undefined}
                                         aria-invalid={!!problem || undefined}
                                         aria-describedby={described}
                                         onChange={(v) =>

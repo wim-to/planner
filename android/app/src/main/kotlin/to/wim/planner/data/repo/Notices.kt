@@ -25,15 +25,12 @@ sealed interface Notice {
 
     data object SlotCreated : Notice
 
-    /** A time slot made by dropping a project's card on the calendar; [undo] deletes it again. */
-    data class SlotMade(val undo: (suspend () -> Unit)? = null) : Notice
-
     data object TimerCreated : Notice
 
     /** A task snapped into a time slot of its project (a new one or one it touched); [undo] takes it back out. */
     data class Merged(val undo: (suspend () -> Unit)? = null) : Notice
 
-    /** A block-menu action: [action] is "clone", "split" or "fit". */
+    /** A block-menu action on a time slot: [action] is "convert", "clone", "split" or "fit". */
     data class SlotAction(val action: String, val undo: (suspend () -> Unit)? = null) : Notice
 
     data class EventDeleted(val undo: (suspend () -> Unit)? = null) : Notice
@@ -136,40 +133,6 @@ sealed interface Notice {
     data class SignInFailed(val service: Service, val detail: String) : Notice
 
     data class SignedIn(val service: Service) : Notice
-
-    /** A routine's moment was ticked off ([skipped]: skipped); [undo] puts it back. */
-    data class RoutineTicked(val name: String, val skipped: Boolean, val undo: (suspend () -> Unit)? = null) : Notice
-
-    /** Health Connect ticked [name] off for [label] ([count]: a "X keer per …" routine, +1); [undo] takes it back. */
-    data class RoutineAutoTicked(val name: String, val label: String, val count: Boolean, val undo: (suspend () -> Unit)? = null) : Notice
-
-    /** Planner gave back every Health Connect permission. */
-    data object HealthDisconnected : Notice
-
-    /** Geschiedenis ophalen ended: [count] ticks made, null when Health Connect could not be read. */
-    data class HealthHistory(val count: Int?) : Notice
-
-    /** A routine was planned in the calendar ([unplanned]: taken out of it), with Ongedaan maken. */
-    data class RoutinePlanned(val name: String, val unplanned: Boolean = false, val undo: (suspend () -> Unit)? = null) : Notice
-
-    data class RoutinePaused(val name: String, val paused: Boolean) : Notice
-
-    /** The one-time move ended: "Routinecategorieën zijn nu projecten" (docs/redesign/step3.md, section 2). */
-    data object RoutinesMoved : Notice
-
-    /** A moment done or skipped is to do again ("Nog te doen"); [undo] takes it back. */
-    data class RoutineReopened(val name: String, val undo: (suspend () -> Unit)? = null) : Notice
-
-    data class RoutineDeleted(val name: String) : Notice
-
-    /** Aangevuld: [name]'s supply got one pack more; [undo] takes it back. */
-    data class RoutineRestocked(val name: String, val undo: (suspend () -> Unit)? = null) : Notice
-
-    /** A database chosen for routines lacks properties ([props], comma separated). */
-    data class RoutinesMissing(val name: String, val props: String) : Notice
-
-    /** Instellingen › Routines made the two databases in Notion. */
-    data object RoutineDbsCreated : Notice
 
     data class SignInExpired(val service: Service) : Notice
 }

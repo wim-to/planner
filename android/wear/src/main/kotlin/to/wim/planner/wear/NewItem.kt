@@ -37,18 +37,12 @@ object NewItem {
 
     fun target(options: List<WatchTarget>, last: String?): WatchTarget? = pick(options, last) { it.key }
 
-    /**
-     * [minutes] [ALL_DAY]: the whole of [day]; otherwise from [time] on [day] for that long.
-     * [project]: with one it is a block (the phone puts a timed one in the project's calendar).
-     */
-    fun event(id: String, title: String, calendar: String, day: LocalDate, time: LocalTime, minutes: Int, zone: ZoneId, project: String? = null): WatchAction {
-        if (minutes == ALL_DAY) return WatchAction(id, WatchAction.NEW_EVENT, title = title.trim(), calendar = calendar, date = day.toString(), project = project)
+    /** [minutes] [ALL_DAY]: the whole of [day]; otherwise from [time] on [day] for that long. */
+    fun event(id: String, title: String, calendar: String, day: LocalDate, time: LocalTime, minutes: Int, zone: ZoneId): WatchAction {
+        if (minutes == ALL_DAY) return WatchAction(id, WatchAction.NEW_EVENT, title = title.trim(), calendar = calendar, date = day.toString())
         val start = day.atTime(time).atZone(zone).toInstant().toEpochMilli()
-        return WatchAction(id, WatchAction.NEW_EVENT, title = title.trim(), calendar = calendar, start = start, end = start + minutes * 60_000L, project = project)
+        return WatchAction(id, WatchAction.NEW_EVENT, title = title.trim(), calendar = calendar, start = start, end = start + minutes * 60_000L)
     }
-
-    /** A timed appointment with a project is a block: the phone saves it in the project's calendar, so no calendar is asked. */
-    fun isBlock(project: String?, minutes: Int): Boolean = project != null && minutes != ALL_DAY
 
     /** [day] null: a task without a date. */
     fun task(id: String, title: String, target: WatchTarget, day: LocalDate?): WatchAction =

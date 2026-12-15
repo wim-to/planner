@@ -1,5 +1,6 @@
 package to.wim.planner.ui.dialogs
 
+import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -21,22 +22,23 @@ import to.wim.planner.ui.components.PanelAction
 import to.wim.planner.ui.components.hexColor
 
 /**
- * "Kopiëren als blok" from the block menu: a new block of a project is made at [e]'s time, the
- * event itself stays as it is. Only the project is asked (desktop: AsSlotPanel).
+ * From the block menu: [e] becomes a time slot ([convert]: it moves to the project's time slot calendar, keeps its
+ * time and takes the project's name) or a new slot is made at its time. Only the project is asked
+ * (desktop: AsSlotPanel).
  */
 @Composable
-fun AsSlotSheet(e: CalEvent, projects: List<Project>, calendars: List<to.wim.planner.data.model.CalendarInfo>, onDone: (String) -> Unit, onDismiss: () -> Unit) {
+fun AsSlotSheet(e: CalEvent, convert: Boolean, projects: List<Project>, onDone: (String) -> Unit, onDismiss: () -> Unit) {
     var projectId by rememberSaveable(e.key) { mutableStateOf(BlockMenu.defaultProject(projects, e.title)?.id) }
     val project = projects.firstOrNull { it.id == projectId }
-    // The block goes into the project's own calendar.
-    val hasSlotCalendar = to.wim.planner.data.model.SlotCalendar.of(project, calendars) != null
+    // The slot goes into the project's own time slot calendar.
+    val hasSlotCalendar = project?.slotCal != null
     InputSheet(
-        title = stringResource(R.string.menu_clone),
+        title = stringResource(if (convert) R.string.menu_convert else R.string.menu_clone),
         onDismiss = onDismiss,
-        primary = PanelAction(stringResource(R.string.menu_clone_do), enabled = project != null && hasSlotCalendar) { projectId?.let(onDone) },
+        primary = PanelAction(stringResource(if (convert) R.string.menu_convert_do else R.string.menu_clone_do), enabled = project != null && hasSlotCalendar) { projectId?.let(onDone) },
     ) {
         Text("${e.title.ifBlank { stringResource(R.string.no_title) }} · ${Format.range(e.start, e.end)}", style = MaterialTheme.typography.bodyLarge)
-        Text(stringResource(R.string.menu_clone_hint), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(stringResource(if (convert) R.string.menu_convert_hint else R.string.menu_clone_hint), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (project != null && !hasSlotCalendar) Text(stringResource(R.string.notice_no_slot_calendar), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
         ChoiceField(
             label = stringResource(R.string.field_project),

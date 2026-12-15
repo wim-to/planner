@@ -48,7 +48,7 @@ export function StatusButton({ value, options, onChange }) {
                 className="status-sel"
                 label={t("task.status")}
                 value={value}
-                placeholder={t("common.none")}
+                placeholder="—"
                 onChange={onChange}
                 options={options.map((o) => [o.name, o.name])}
             />
@@ -61,7 +61,6 @@ export function StatusButton({ value, options, onChange }) {
  * button. `options`: `[value, label, colour]`.
  */
 export function StateButton({ value, options, label, onChange }) {
-    const t = useT();
     const current = options.find((o) => o[0] === value);
     const color = statusColor(current && current[2]);
     return (
@@ -77,7 +76,7 @@ export function StateButton({ value, options, label, onChange }) {
                 className="status-sel"
                 label={label}
                 value={value || ""}
-                placeholder={t("common.none")}
+                placeholder="—"
                 onChange={onChange}
                 options={options.map((o) => [o[0], o[1]])}
             />

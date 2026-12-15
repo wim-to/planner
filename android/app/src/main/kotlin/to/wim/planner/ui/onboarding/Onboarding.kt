@@ -13,13 +13,10 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -34,14 +31,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import to.wim.planner.R
+import androidx.compose.material3.FilledTonalButton
+import to.wim.planner.ui.components.ErrorText
 import to.wim.planner.data.auth.AccountState
 import to.wim.planner.data.auth.AccountStatus
 import to.wim.planner.data.auth.Service
@@ -49,18 +46,20 @@ import to.wim.planner.data.model.CalendarInfo
 import to.wim.planner.data.model.CalendarPref
 import to.wim.planner.data.model.FirstRun
 import to.wim.planner.data.model.PlannerSettings
-import to.wim.planner.ui.components.ColorDot
-import to.wim.planner.ui.components.ErrorText
-import to.wim.planner.ui.components.hexColor
 import to.wim.planner.ui.components.tile
-import to.wim.planner.ui.settings.NewProjectSheet
 import to.wim.planner.ui.theme.AppShapes
+import androidx.compose.ui.draw.clip
+import to.wim.planner.ui.settings.ProjectEditor
+import to.wim.planner.ui.settings.newProject
 import to.wim.planner.viewmodel.PlannerViewModel
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
+import to.wim.planner.ui.components.ColorDot
+import to.wim.planner.ui.components.hexColor
 
 /**
- * First run: sign in to Google, choose calendars, connect Notion or ClickUp (the routines databases
- * come later, in Koppelingen › Notion), make a first project, choose the start screen. Everything
- * after Google can be skipped; never shown again.
+ * First run: sign in to Google, choose calendars, choose the time-slot calendar, connect Notion
+ * or ClickUp, make a first project. Everything after Google can be skipped; never shown again.
  */
 @Composable
 fun Onboarding(
@@ -75,12 +74,7 @@ fun Onboarding(
     var step by rememberSaveable { mutableIntStateOf(0) }
     var project by rememberSaveable { mutableStateOf(false) }
     val current = if (!google) 0 else step.coerceAtLeast(1)
-    // Google → Agenda's → Koppelingen → first project → Startscherm (docs/redesign/step4-6.md section 9).
-    val last = 4
-    val finish = {
-        vm.setPlace(to.wim.planner.data.model.Place.home(settings))
-        vm.markOnboarded()
-    }
+    val last = 3
     // A returning user: once Google is connected and the synced settings arrive, there is nothing to set up.
     val skip = FirstRun.skipSetup(google, step, settings)
     LaunchedEffect(skip) { if (skip) vm.markOnboarded() }
@@ -100,7 +94,7 @@ fun Onboarding(
                         Image(painterResource(R.drawable.ic_launcher_foreground), null, Modifier.size(96.dp))
                         Text(stringResource(R.string.onboarding_welcome), style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
                         Text(stringResource(R.string.onboarding_welcome_body), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
-                        Button(onClick = { onSignIn(Service.GOOGLE) }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.onboarding_google)) }
+                        Button(onClick = { onSignIn(Service.GOOGLE) }) { Text(stringResource(R.string.onboarding_google)) }
                         Text(stringResource(R.string.onboarding_returning), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
                         if (accounts[Service.GOOGLE]?.status == AccountStatus.EXPIRED) ErrorText(stringResource(R.string.account_expired))
                     }
@@ -132,39 +126,26 @@ fun Onboarding(
                         Text(stringResource(R.string.onboarding_sources_body))
                         listOf(Service.NOTION to R.string.place_notion, Service.CLICKUP to R.string.place_clickup).forEach { (s, label) ->
                             val on = accounts[s]?.status == AccountStatus.CONNECTED
-                            OutlinedButton(onClick = { onSignIn(s) }, shapes = ButtonDefaults.shapes(), enabled = !on) {
+                            OutlinedButton(onClick = { onSignIn(s) }, enabled = !on) {
                                 Text(if (on) stringResource(R.string.onboarding_connected, stringResource(label)) else stringResource(R.string.onboarding_connect, stringResource(label)))
                             }
                         }
-                        // The routines databases are optional: set up later in Koppelingen › Notion.
-                        Text(stringResource(R.string.onboarding_routines_later), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    3 -> {
+                    else -> {
                         Text(stringResource(R.string.onboarding_project), style = MaterialTheme.typography.headlineSmall)
                         Text(stringResource(R.string.onboarding_project_body))
                         settings.projects.forEach { Text("• " + it.name) }
-                        FilledTonalButton(onClick = { project = true }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.project_new)) }
-                    }
-                    else -> {
-                        // Startscherm: where Planner opens (Weergave › Startscherm, `home`).
-                        Text(stringResource(R.string.home_screen), style = MaterialTheme.typography.headlineSmall)
-                        Text(stringResource(R.string.onboarding_home_body))
-                        to.wim.planner.ui.components.ConnectedChoice(
-                            options = listOf(to.wim.planner.data.model.Place.TODAY, to.wim.planner.data.model.Place.PLAN),
-                            selected = to.wim.planner.data.model.Place.home(settings),
-                            optionLabel = { stringResource(if (it == to.wim.planner.data.model.Place.PLAN) R.string.place_plan else R.string.place_today) },
-                            onChoose = { p -> vm.updateSettings { it.copy(home = p.id) } },
-                        )
+                        FilledTonalButton(onClick = { project = true }) { Text(stringResource(R.string.project_add)) }
                     }
                 }
             }
             // "Overslaan" skips the setup steps. The welcome screen has none: the phone app needs the Google sign-in.
             if (current > 0) {
                 Row(Modifier.fillMaxWidth().widthIn(max = 560.dp), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = finish, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.action_skip)) }
+                    TextButton(onClick = { vm.markOnboarded() }) { Text(stringResource(R.string.action_skip)) }
                     Spacer(Modifier.weight(1f))
-                    if (current > 1) TextButton(onClick = { step = current - 1 }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.action_back)) }
-                    Button(onClick = { if (current >= last) finish() else step = current + 1 }, shapes = ButtonDefaults.shapes()) {
+                    if (current > 1) TextButton(onClick = { step = current - 1 }) { Text(stringResource(R.string.action_back)) }
+                    Button(onClick = { if (current >= last) vm.markOnboarded() else step = current + 1 }) {
                         Text(stringResource(if (current >= last) R.string.action_done else R.string.action_next))
                     }
                 }
@@ -172,7 +153,17 @@ fun Onboarding(
         }
     }
     if (project) {
-        // Only a name and a colour; the rest is set on the project's settings page.
-        NewProjectSheet(settings, onDismiss = { project = false }) { p -> vm.updateSettings { it.copy(projects = it.projects + p) }; project = false }
+        ProjectEditor(
+            project = newProject(settings),
+            isNew = true,
+            vm = vm,
+            notionConnected = accounts[Service.NOTION]?.status == AccountStatus.CONNECTED,
+            clickUpConnected = accounts[Service.CLICKUP]?.status == AccountStatus.CONNECTED,
+            googleConnected = accounts[Service.GOOGLE]?.status == AccountStatus.CONNECTED,
+            togglConnected = accounts[Service.TOGGL]?.status == AccountStatus.CONNECTED,
+            onSave = { p -> vm.updateSettings { it.copy(projects = it.projects + p) }; project = false },
+            onDelete = { project = false },
+            onDismiss = { project = false },
+        )
     }
 }

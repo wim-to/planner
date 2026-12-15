@@ -67,10 +67,4 @@ class RecurrenceTest {
         assertEquals("abc", Recurrence.targetId(e, SeriesScope.ALL))
         assertEquals("single", Recurrence.targetId(e.copy(id = "single", recurringEventId = null), SeriesScope.ALL))
     }
-
-    @Test
-    fun `the scope question offers this, following and all, without following when it can't split`() {
-        assertEquals(listOf(SeriesScope.THIS, SeriesScope.FOLLOWING, SeriesScope.ALL), Recurrence.scopeChoices(true))
-        assertEquals(listOf(SeriesScope.THIS, SeriesScope.ALL), Recurrence.scopeChoices(false))
-    }
 }

@@ -14,14 +14,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.BasicAlertDialog
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DatePicker
+import androidx.compose.material3.BasicAlertDialog
 import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.DatePickerState
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SelectableDates
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -112,10 +111,8 @@ fun WhenRow(
     noEnd: Boolean = false,
     today: LocalDate = LocalDate.now(),
     rules: WhenRules = WhenRules(),
-    /** Opens the picker at once: the calendar button (Inplannen) on a task or routine row. */
-    startOpen: Boolean = false,
 ) {
-    var open by remember { mutableStateOf(startOpen) }
+    var open by remember { mutableStateOf(false) }
     val text = whenText(f, empty, noEnd)
     // The value as text at the end of the row, as every date and time in a form (docs/ui-rules.md).
     val button: @Composable () -> Unit = {
@@ -265,11 +262,11 @@ private fun WhenActions(clear: Pair<String, () -> Unit>?, valid: Boolean, onCanc
         itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         if (clear != null) {
-            TextButton(onClick = clear.second, shapes = ButtonDefaults.shapes()) { Text(clear.first) }
+            TextButton(onClick = clear.second) { Text(clear.first) }
             Spacer(Modifier.weight(1f))
         }
-        TextButton(onClick = onCancel, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.action_cancel)) }
-        TextButton(onClick = onOk, shapes = ButtonDefaults.shapes(), enabled = valid) { Text(stringResource(R.string.action_ok)) }
+        TextButton(onClick = onCancel) { Text(stringResource(R.string.action_cancel)) }
+        TextButton(onClick = onOk, enabled = valid) { Text(stringResource(R.string.action_ok)) }
     }
 }
 

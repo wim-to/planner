@@ -4,7 +4,6 @@ import android.app.Application
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -49,8 +48,6 @@ import to.wim.planner.data.repo.DocApi
 import to.wim.planner.data.repo.DocSyncer
 import to.wim.planner.data.repo.EncryptedTokenStore
 import to.wim.planner.data.repo.PlannerRepository
-import to.wim.planner.data.repo.NotionRoutines
-import to.wim.planner.data.repo.RoutineStore
 import to.wim.planner.demo.DemoSetup
 import to.wim.planner.data.repo.OutboxFile
 import to.wim.planner.data.repo.PushRegistrar
@@ -73,15 +70,7 @@ class PlannerApp : Application() {
     lateinit var accounts: Accounts
         private set
     lateinit var repository: PlannerRepository
-
-    /** Routines in the person's own Notion (docs/planner-spec.md, "Routines"). */
-    lateinit var routines: RoutineStore
-
-    /** The one-time move of routine categories into projects (docs/redesign/step3.md, section 2). */
-    lateinit var routineMover: to.wim.planner.data.repo.RoutineMover
         private set
-
-    private val routinesCache by lazy { CacheFile(this, to.wim.planner.data.repo.DataFiles.ROUTINES) }
     lateinit var device: DevicePrefs
         private set
     lateinit var deviceCalendars: DeviceCalendarStore
@@ -116,8 +105,6 @@ class PlannerApp : Application() {
     suspend fun ensureStarted() = startLock.withLock {
         if (!started) {
             repository.start()
-            // The routines as loaded last, for the databases chosen in the settings just read.
-            routines.restore(routinesCache.read())
             started = true
             // A sign-out that Android ended halfway is finished first.
             if (device.get(DeviceKeys.SIGNING_OUT) == "1") finishSignOut()
@@ -141,8 +128,6 @@ class PlannerApp : Application() {
     private suspend fun finishSignOut() {
         accounts.disconnect(Service.GOOGLE, Accounts.MAIN)
         repository.clear()
-        routines.clear()
-        routinesCache.write("")
         device.clearAccountKeys()
         device.set(DeviceKeys.SIGNING_OUT, null)
     }
@@ -218,45 +203,6 @@ class PlannerApp : Application() {
             gtaskTimesClient = if (demo == null) GtaskTimesClient(googleCaller) else null,
             placesClient = if (demo == null) PlacesClient(googleCaller) else null,
         )
-        routines = RoutineStore(
-            backend = demo?.server?.routines ?: NotionRoutines(NotionClient(notionCaller)),
-            settings = { repository.settings.value },
-            updateSettings = repository::updateSettings,
-            connected = { acct -> accounts.isConnected(Service.NOTION, acct) },
-        )
-        // A block's routine moments follow it: their pages Ingepland get its new times (redesign step 3).
-        repository.routineFollow = { ids, oldStart, start, end -> routines.followBlock(ids, oldStart, start, end) }
-        routineMover = to.wim.planner.data.repo.RoutineMover(
-            store = routines,
-            settings = { repository.settings.value },
-            updateSettings = repository::updateSettings,
-            calendarsLoaded = { repository.state.value.data.updatedAt != null && repository.state.value.data.calendars.isNotEmpty() },
-            events = repository::routineEvents,
-            deleteEvent = repository::deleteRoutineEvent,
-            today = { java.time.LocalDate.now(java.time.ZoneId.systemDefault()) },
-            zone = { java.time.ZoneId.systemDefault() },
-        )
-        // The offline copy of the routines, saved a second after they change ([RoutineStore.snapshot]).
-        appScope.launch {
-            @OptIn(kotlinx.coroutines.FlowPreview::class)
-            routines.state.debounce(1000).collect { routines.snapshot()?.let { routinesCache.write(it) } }
-        }
-        // A block's lines that name a routine are routine moments, not tasks.
-        appScope.launch {
-            routines.state.map { st -> st.list.mapNotNull { r -> r.key.takeIf { it.isNotEmpty() }?.lowercase() }.toSet() }
-                .distinctUntilChanged()
-                .collect { repository.routineKeys = it }
-        }
-        // The one-time move of routine categories into projects, once the settings, the routines and the calendars are loaded.
-        appScope.launch {
-            kotlinx.coroutines.flow.combine(
-                repository.settings.map { it.routinesMoved },
-                routines.state.map { it.loaded && !it.cached },
-                repository.state.map { it.data.updatedAt != null },
-            ) { moved, loaded, calendars -> !moved && loaded && calendars }
-                .distinctUntilChanged()
-                .collect { due -> if (due && routineMover.run()) repository.emit(to.wim.planner.data.repo.Notice.RoutinesMoved) }
-        }
         val watchApi = CalendarWatchApi(googleCaller, GoogleCalendarClient(googleCaller))
         calendarWatcher = if (demo == null) CalendarWatcher(watchApi, DeviceWatchStore(device)) else null
         // Its own ClickUp caller: webhook calls never go through the outbox.

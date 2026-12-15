@@ -1,6 +1,5 @@
 package to.wim.planner.ui.calendar
 
-import to.wim.planner.data.model.CalMoment
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -111,10 +110,7 @@ fun MonthView(
         Agenda.days(shown, input, model.state.membership, model.viewSettings, model.zone, today)
     }
     // What the chips show: everything not on the day line (its items are icons beside the number).
-    // Planned routine moments come after a day's items (Windows: MonthCell).
-    val chips: Map<LocalDate, List<Any>> = remember(agendas, model.routines, model.routineLogs) {
-        agendas.mapValues { (d, items) -> Agenda.unlabelled(items) + (if (model.eventsLoaded(d)) model.routineMoments(d) else emptyList()) }
-    }
+    val chips = remember(agendas) { agendas.mapValues { (_, items) -> Agenda.unlabelled(items) } }
     // Drop target: a task dragged from the task list and dropped on a day is planned on it for the
     // whole day.
     val weeksArea = remember { arrayOfNulls<LayoutCoordinates>(1) }
@@ -167,7 +163,7 @@ fun MonthView(
             val colW = maxWidth / 7
             Column(Modifier.fillMaxSize()) {
                 weeks.forEach { week ->
-                    val layout = remember(week, agendas, fit) { MonthLayout.week(week.map { chips[it].orEmpty() }, fit) { (it as? AgendaItem)?.key ?: (it as CalMoment).id } }
+                    val layout = remember(week, agendas, fit) { MonthLayout.week(week.map { chips[it].orEmpty() }, fit) { it.key } }
                     Box(Modifier.fillMaxWidth().weight(1f)) {
                         Row(Modifier.fillMaxSize()) {
                             week.forEach { d ->
@@ -182,12 +178,11 @@ fun MonthView(
                             }
                         }
                         layout.bars.forEach { bar ->
-                            val place = Modifier.offset(x = colW * bar.first + MONTH_GAP + 1.dp, y = MONTH_GAP + MONTH_HEAD + MONTH_LINE * bar.line)
-                                .width(colW * (bar.last - bar.first + 1) - MONTH_GAP * 2 - 2.dp)
-                            when (val item = bar.item) {
-                                is AgendaItem -> MonthChip(item, model, place)
-                                is CalMoment -> RoutineChip(item, drag, place.height(MONTH_CHIP))
-                            }
+                            MonthChip(
+                                bar.item, model,
+                                Modifier.offset(x = colW * bar.first + MONTH_GAP + 1.dp, y = MONTH_GAP + MONTH_HEAD + MONTH_LINE * bar.line)
+                                    .width(colW * (bar.last - bar.first + 1) - MONTH_GAP * 2 - 2.dp),
+                            )
                         }
                         layout.hidden.forEachIndexed { col, n ->
                             if (n > 0) {
@@ -297,7 +292,7 @@ private fun MonthChip(a: AgendaItem, model: CalendarModel, modifier: Modifier) {
             Icon(Icons.Outlined.CheckCircleOutline, null, tint = text, modifier = Modifier.size(11.dp))
             Spacer(Modifier.width(2.dp))
         } else if (a.slot) {
-            Icon(Icons.AutoMirrored.Outlined.ListAlt, stringResource(R.string.kind_block), tint = text, modifier = Modifier.size(11.dp))
+            Icon(Icons.AutoMirrored.Outlined.ListAlt, stringResource(R.string.kind_slot), tint = text, modifier = Modifier.size(11.dp))
             Spacer(Modifier.width(2.dp))
         }
         Text(

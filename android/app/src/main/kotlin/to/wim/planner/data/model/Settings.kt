@@ -1,6 +1,5 @@
 package to.wim.planner.data.model
 
-import to.wim.planner.watch.IconSearch
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -20,6 +19,12 @@ data class PlannerSettings(
     val hoursTo: Int = 20,
     val view: String = "week",
     val cal: Map<String, CalendarPref> = emptyMap(),
+    /**
+     * The one time slot calendar of before 2026-12-08 (top-level `slotCal`), kept as it was for
+     * older apps. Each project now has its own [Project.slotCal]; a project saved before then
+     * without one takes this value when read.
+     */
+    val legacySlotCal: String? = null,
     val projects: List<Project> = emptyList(),
     val groupByProject: Boolean = false,
     val notify: NotifySettings = NotifySettings(),
@@ -31,8 +36,6 @@ data class PlannerSettings(
     val showNotionLink: Boolean = true,
     /** Time entries show delete (and running ones discard) in lists and the entry dialog. */
     val showArchiveAction: Boolean = true,
-    /** Weergave › Startscherm (top-level `home`): the place the app opens on, "today" (Vandaag) or "plan" (Plannen). */
-    val home: String = SettingsCodec.HOMES[0],
     /**
      * The order of the Compact list in Settings › Agenda's (top-level `compactOrder`, spec section 3):
      * entry keys ([DayLabels.entryKey]), the order of the day line's icons everywhere.
@@ -40,27 +43,12 @@ data class PlannerSettings(
     val compactOrder: List<String> = emptyList(),
     /** The user's order of the calendars (top-level `calOrder`, spec section 3, [CalendarOrder]): calendar ids. */
     val calOrder: List<String> = emptyList(),
-    /** The user's order of the routines (top-level `routineOrder`, [RoutineOrder]): routine ids without dashes. */
-    val routineOrder: List<String> = emptyList(),
-    /** The Notion databases of Routines (top-level `routines`, spec section 3); null: not set up. */
-    val routines: RoutinesConf? = null,
-    /**
-     * The document's version (top-level `v`): 2 once the one-time move of routine categories into
-     * projects has finished ([RoutineMove]); 1 or missing: not done yet.
-     */
-    val v: Int = 1,
     val raw: JsonObject = JsonObject(emptyMap()),
 ) {
     fun project(id: String?): Project? = projects.firstOrNull { it.id == id }
 
-    /** The calendars the projects keep their blocks in (several projects may share one). */
+    /** The calendars the projects keep their time slots in (several projects may share one). */
     val slotCalendars: Set<String> get() = projects.mapNotNull { it.slotCal }.toSet()
-
-    /** The calendars Planner writes in on its own: every project's calendar for blocks (always loaded). */
-    val plannerCalendars: Set<String> get() = slotCalendars
-
-    /** Whether the one-time move of routine categories into projects has finished ([RoutineMove]). */
-    val routinesMoved: Boolean get() = v >= RoutineMove.VERSION
 
     /** The type an extra field of a project's time database was chosen with (for the filters), or null. */
     fun extraType(projectId: String, name: String): String? = project(projectId)?.time?.extraProps?.firstOrNull { it.propName == name }?.type
@@ -93,10 +81,6 @@ data class NotifySettings(
     val lead: Int = 15,
     val allDayTime: String = "09:00",
     val longRunningHours: Int = 8,
-    /** Routines with Herinneren remind (spec "Routines"); off: none of them, the low supply included. */
-    val routines: Boolean = true,
-    /** A routine's low supply reminds (once a day). */
-    val routineSupply: Boolean = true,
     val raw: JsonObject = JsonObject(emptyMap()),
 ) {
     /** Minute of the day of [allDayTime]. */
@@ -131,7 +115,7 @@ data class CalendarPref(
     val notify: Boolean = true,
     /** "Compact tonen" (spec section 3, `compact`): null follows [DayLabels.compactByDefault]. */
     val compact: Boolean? = null,
-    /** The icon of a compact calendar (spec section 3, `icon`, a key of [IconSearch]); null: [DayLabels.defaultIcon]. */
+    /** The icon of a compact calendar (spec section 3, `icon`, one of [DayLabels.ICONS]); null: [DayLabels.defaultIcon]. */
     val icon: String? = null,
     /** Out of office of this calendar on the day line (`away`); stored only when off. */
     val away: Boolean = true,
@@ -144,7 +128,7 @@ data class Project(
     val id: String,
     val name: String,
     val color: String,
-    /** Notifications for this project's tasks, running timers and routines (spec section 3, `notify`). */
+    /** Notifications for this project's tasks and running timers (spec section 3, `notify`). */
     val notify: Boolean = true,
     val sources: List<TaskSource> = emptyList(),
     val time: TimeConfig? = null,
@@ -156,10 +140,6 @@ data class Project(
     val slotFree: Boolean = false,
     /** The project's meeting notes database (2026-12-10, [MeetingNotes]); null: none. */
     val notes: NotesConfig? = null,
-    /** Hours per week this project aims for (2026-12-15, [WeekGoal]); null: no goal. */
-    val weekGoal: Double? = null,
-    /** The length of its routines' moments in minutes (redesign step 3); null: [Routines.DEFAULT_MIN]. */
-    val routineMinutes: Int? = null,
     val raw: JsonObject = JsonObject(emptyMap()),
 ) {
     /** Time tracking in a Notion database: choosing it turns Toggl off. */
@@ -316,7 +296,7 @@ object SettingsCodec {
         val hours = d.o("hours")
         val cal = d.o("cal")?.mapNotNull { (id, v) ->
             val o = v as? JsonObject ?: return@mapNotNull null
-            id to CalendarPref(on = o.b("on") ?: true, color = o.s("color")?.takeIf(::isHex), notify = o.b("notify") ?: true, compact = o.b("compact"), icon = o.s("icon")?.takeIf(IconSearch::isIcon), away = o.b("away") ?: true, location = o.b("location") ?: true, raw = o)
+            id to CalendarPref(on = o.b("on") ?: true, color = o.s("color")?.takeIf(::isHex), notify = o.b("notify") ?: true, compact = o.b("compact"), icon = o.s("icon")?.takeIf { it in DayLabels.ICONS }, away = o.b("away") ?: true, location = o.b("location") ?: true, raw = o)
         }?.toMap().orEmpty()
         val from = (hours.i("from") ?: 7).coerceIn(0, 23)
         val to = (hours.i("to") ?: 20).coerceIn(from + 1, 24)
@@ -328,6 +308,7 @@ object SettingsCodec {
             hoursTo = to,
             view = d.s("view")?.takeIf { it in VIEWS } ?: "week",
             cal = cal,
+            legacySlotCal = d.s("slotCal")?.takeIf { it.isNotBlank() },
             projects = d.a("projects").mapNotNull { decodeProject(it as? JsonObject, d.s("slotCal")?.takeIf { it.isNotBlank() }) },
             groupByProject = d.b("groupByProject") ?: false,
             notify = decodeNotify(d.o("notify")),
@@ -335,12 +316,8 @@ object SettingsCodec {
             timeFormat = d.s("timeFormat")?.takeIf { it in DisplayFormat.TIME_FORMATS } ?: DisplayFormat.TIME_FORMATS[0],
             showNotionLink = d.b("showNotionLink") ?: true,
             showArchiveAction = d.b("showArchiveAction") ?: true,
-            home = d.s("home")?.takeIf { it in HOMES } ?: HOMES[0],
             compactOrder = d.a("compactOrder").mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content },
             calOrder = d.a("calOrder").mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content },
-            routineOrder = d.a("routineOrder").mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content },
-            routines = Routines.decodeConf(d.o("routines")),
-            v = d.i("v") ?: 1,
             raw = d,
         )
     }
@@ -361,16 +338,13 @@ object SettingsCodec {
             lead = n.i("lead")?.takeIf { it in NotifySettings.LEADS } ?: 15,
             allDayTime = n.s("allDayTime")?.takeIf(NotifySettings::isTime) ?: "09:00",
             longRunningHours = n.i("longRunningHours")?.takeIf { it in NotifySettings.LONG_RUNNING } ?: 8,
-            routines = n.b("routines") ?: true,
-            routineSupply = n.b("routineSupply") ?: true,
             raw = n,
         )
     }
 
-    /** [moved]: the one-time move has finished, so the muted routine categories of before go. */
-    private fun encodeNotify(n: NotifySettings, moved: Boolean): JsonObject = overlay(
+    private fun encodeNotify(n: NotifySettings): JsonObject = overlay(
         n.raw,
-        (if (moved) mapOf("routinesMuted" to null) else emptyMap()) + mapOf(
+        mapOf(
             "birthdays" to JsonPrimitive(n.birthdays),
             "birthdayAlerts" to JsonArray(n.birthdayAlerts.map { jsonOf("days" to it.days, "time" to it.time) }),
             "events" to JsonPrimitive(n.events),
@@ -379,15 +353,10 @@ object SettingsCodec {
             "lead" to JsonPrimitive(n.lead),
             "allDayTime" to JsonPrimitive(n.allDayTime),
             "longRunningHours" to JsonPrimitive(n.longRunningHours),
-            "routines" to JsonPrimitive(n.routines),
-            "routineSupply" to JsonPrimitive(n.routineSupply),
         ),
     )
 
     val VIEWS = listOf("day", "3day", "week", "month", "schedule")
-
-    /** The start screens (`home`): Vandaag, then Plannen; the first is the default. */
-    val HOMES = listOf("today", "plan")
 
     /** [legacySlotCal]: the one time slot calendar of before, for a project without its own `slotCal` key. */
     private fun decodeProject(o: JsonObject?, legacySlotCal: String? = null): Project? {
@@ -404,8 +373,6 @@ object SettingsCodec {
             slotCal = if ("slotCal" in o) o.s("slotCal")?.takeIf { it.isNotBlank() } else legacySlotCal,
             slotFree = o.b("slotFree") ?: false,
             notes = decodeNotes(o.o("notes")),
-            weekGoal = WeekGoal.parse(o.s("weekGoal")),
-            routineMinutes = o.i("routineMinutes")?.let(RoutineMove::clampMinutes),
             raw = o,
         )
     }
@@ -507,9 +474,8 @@ object SettingsCodec {
 
     fun encode(s: PlannerSettings): JsonObject = overlay(
         s.raw,
-        // Once the one-time move has finished, the routine categories of before leave the document.
-        (if (s.routinesMoved) mapOf("routineCatOrder" to null) else emptyMap()) + mapOf(
-            "v" to JsonPrimitive(s.v),
+        mapOf(
+            "v" to JsonPrimitive(1),
             "theme" to JsonPrimitive(s.theme),
             "lang" to JsonPrimitive(s.lang),
             // Stored as 0 = Sunday, 1 = Monday ... 6 = Saturday, as Windows writes it.
@@ -517,23 +483,17 @@ object SettingsCodec {
             "hours" to overlay(s.raw.o("hours") ?: JsonObject(emptyMap()), mapOf("from" to JsonPrimitive(s.hoursFrom), "to" to JsonPrimitive(s.hoursTo))),
             "view" to JsonPrimitive(s.view),
             "cal" to JsonObject(s.cal.mapValues { (_, c) -> overlay(c.raw, mapOf("on" to JsonPrimitive(c.on), "color" to (c.color?.let(::JsonPrimitive) ?: JsonNull), "notify" to notifyKey(c.notify), "compact" to c.compact?.let(::JsonPrimitive), "icon" to c.icon?.let(::JsonPrimitive), "away" to notifyKey(c.away), "location" to notifyKey(c.location))) }),
-            // The one time slot calendar of before 2026-12-08 is folded into the projects when read (decodeProject) and no longer written.
-            "slotCal" to null,
+            "slotCal" to (s.legacySlotCal?.let(::JsonPrimitive) ?: JsonNull),
             "projects" to JsonArray(s.projects.map(::encodeProject)),
             "groupByProject" to JsonPrimitive(s.groupByProject),
-            "notify" to encodeNotify(s.notify, s.routinesMoved),
+            "notify" to encodeNotify(s.notify),
             "dateFormat" to JsonPrimitive(s.dateFormat),
             "timeFormat" to JsonPrimitive(s.timeFormat),
             "showNotionLink" to JsonPrimitive(s.showNotionLink),
             "showArchiveAction" to JsonPrimitive(s.showArchiveAction),
-            "home" to JsonPrimitive(s.home),
-            // Overzicht bovenaan is gone (redesign 2026-12-15): the key is taken out of the document.
-            "showStats" to null,
             // Only written once the user has ordered the list, so older documents stay as they are.
             "compactOrder" to if (s.compactOrder.isEmpty() && "compactOrder" !in s.raw) null else JsonArray(s.compactOrder.map(::JsonPrimitive)),
             "calOrder" to if (s.calOrder.isEmpty() && "calOrder" !in s.raw) null else JsonArray(s.calOrder.map(::JsonPrimitive)),
-            "routineOrder" to if (s.routineOrder.isEmpty() && "routineOrder" !in s.raw) null else JsonArray(s.routineOrder.map(::JsonPrimitive)),
-            "routines" to if (s.routines == null && "routines" !in s.raw) null else Routines.encodeConf(s.routines, s.routinesMoved),
         ),
     )
 
@@ -555,8 +515,6 @@ object SettingsCodec {
             "slotFree" to JsonPrimitive(p.slotFree),
             // Only written once set (or was), so an older document stays as it was.
             "notes" to if (p.notes == null && "notes" !in p.raw) null else (p.notes?.let(::encodeNotes) ?: JsonNull),
-            "weekGoal" to if (p.weekGoal == null && "weekGoal" !in p.raw) null else (WeekGoal.normalize(p.weekGoal)?.let { JsonPrimitive(it) } ?: JsonNull),
-            "routineMinutes" to if (p.routineMinutes == null && "routineMinutes" !in p.raw) null else (p.routineMinutes?.let { JsonPrimitive(it) } ?: JsonNull),
         ),
     )
 

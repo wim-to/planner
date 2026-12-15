@@ -11,7 +11,6 @@ import to.wim.planner.data.repo.PlannerData
 import to.wim.planner.data.repo.PlannerState
 import to.wim.planner.watch.WatchAction
 import to.wim.planner.watch.WatchCodec
-import to.wim.planner.watch.WatchFilter
 import to.wim.planner.watch.WatchItem
 import to.wim.planner.watch.WatchNotice
 import to.wim.planner.watch.WatchResult
@@ -33,85 +32,6 @@ class WatchDataTest {
 
     private fun build(data: PlannerData, now: Long = at("10:00"), canComplete: (Task) -> Boolean = { true }) =
         WatchData.build(PlannerState(data = data), settings, PanelTaskFilter(), now, zone, signedIn = true, canComplete = canComplete)
-
-    @Test
-    fun `the watch gets the phone's Vandaag and Overzicht, its routine rows only for routines it has`() {
-        val pill = Routines.normalize(Routine(id = "r1", name = "Pil", times = listOf("20:00"), project = "Privé"))
-        val gone = Routines.normalize(Routine(id = "r2", name = "Elders", times = listOf("21:00"), project = "Privé"))
-        val late = task("laat", deadline = "2026-12-03")
-        val due = task("vandaag", deadline = "2026-12-07")
-        val data = PlannerData(
-            events = listOf(CalEvent("werk", "b1", "Blok", start = at("09:00"), end = at("11:00"), projectId = "p")),
-            tasks = listOf(late, due),
-        )
-        val m = MembershipRules.compute(data.events, data.tasks, settings, emptyMap(), zone)
-        val place = PlaceViews.today(at("10:00"), ScheduleInput(emptyList(), data.events, data.tasks, emptyList()), m, listOf(pill, gone), emptyList(), settings, zone)
-        val routines = listOf(to.wim.planner.watch.WatchRoutine(pill.key, "Pil"))
-        val overview = PlaceViews.overview(TimePeriod(TimePeriod.Kind.WEEK), at("10:00"), data.tasks, listOf(pill), emptyList(), emptyList(), settings, zone)
-        val snap = WatchData.build(
-            PlannerState(data = data), settings, PanelTaskFilter(), at("10:00"), zone, signedIn = true, canComplete = { true },
-            routines = routines, place = place, overview = overview,
-        )
-        val t = snap.today!!
-        assertEquals("werk|b1".substringAfter('|'), t.now?.item?.substringAfter('|'))
-        assertEquals("Blok", t.now?.title)
-        // Pil at 20:00 is later today; the routine the watch doesn't list is left out.
-        assertEquals(listOf(pill.key), t.later.mapNotNull { it.routine })
-        assertEquals(listOf("vandaag"), t.todo.mapNotNull { it.task })
-        assertEquals(listOf("laat"), t.late)
-        // Every task Vandaag names is in the snapshot's tasks.
-        assertTrue(snap.tasks.map { it.id }.containsAll(listOf("laat", "vandaag")))
-        val o = snap.overview!!
-        assertEquals(2, o.openTasks)
-        assertEquals(1, o.lateTasks)
-        // No project has a weekly goal here.
-        assertTrue(o.goals.isEmpty())
-        // Without them (an older build of the phone) the watch gets none.
-        assertNull(build(data).today)
-    }
-
-    @Test
-    fun `the watch's Filter leaves out its calendars and projects, but never the running timer`() {
-        val werk = CalendarInfo("werk", "Werk", color = "#7986CB")
-        val feest = CalendarInfo("feest", "Feestdagen", color = "#8E24AA")
-        val data = PlannerData(
-            calendars = listOf(werk, feest),
-            events = listOf(
-                CalEvent("werk", "e1", "Overleg", start = at("11:00"), end = at("12:00")),
-                CalEvent("feest", "e2", "Feest", start = at("13:00"), end = at("14:00")),
-            ),
-            tasks = listOf(task("klant", deadline = "2026-12-07"), task("prive", project = "q", deadline = "2026-12-07")),
-            entries = listOf(
-                TimeEntry("run", "q", "Lezen", at("09:30"), running = true),
-                TimeEntry("done", "q", "Mails", at("08:00"), at("09:00")),
-            ),
-        )
-        val filter = WatchFilter().withCal("feest", false).withProject("q", false)
-        val snap = WatchData.build(PlannerState(data = data), settings, PanelTaskFilter(), at("10:00"), zone, signedIn = true, canComplete = { true }, scope = WidgetScope.of(filter))
-        assertEquals(listOf("Overleg"), snap.days.flatMap { d -> d.items.map { it.title } })
-        assertEquals(listOf("klant"), snap.groups.flatMap { it.ids })
-        assertEquals(0L, snap.workedMinutes)
-        assertEquals("run", snap.running?.entryId)
-        // Everything stays in Filter's lists, so it can be switched on again.
-        assertEquals(setOf("werk", "feest"), snap.filterCalendars.map { it.id }.toSet())
-        assertEquals(listOf("p", "q"), snap.filterProjects.map { it.id })
-        assertEquals(2 to 4, filter.count(snap))
-        val all = build(data)
-        assertEquals(2, all.days.sumOf { it.items.size })
-        assertEquals(60L, all.workedMinutes)
-    }
-
-    @Test
-    fun `the watch's Filter goes to the phone and back unchanged`() {
-        val f = WatchFilter().withCal("b", false).withCal("a", false).withProject("p", false).withProject("p", false)
-        assertEquals(listOf("a", "b"), f.hiddenCals)
-        assertEquals(listOf("p"), f.hiddenProjects)
-        assertEquals(f, WatchCodec.filter(WatchCodec.encode(f)))
-        assertEquals(WatchFilter(), f.withCal("a", true).withCal("b", true).withProject("p", true))
-        assertNull(WatchCodec.filter("nee".toByteArray()))
-        assertEquals(WidgetScope(setOf("a", "b"), setOf("p")), WidgetScope.of(f))
-        assertEquals(WidgetScope(), WidgetScope.of(null))
-    }
 
     @Test
     fun `an event starts a timer from the watch only for a project with a Notion time database`() {
@@ -237,8 +157,6 @@ class WatchDataTest {
         assertEquals(WatchNotice("r1", WatchNotice.EVENT, "Overleg", "10:00", at("10:00"), true, "event:cal|e1"), event)
         assertEquals(WatchNotice.TASK, WatchData.notice(r(ReminderKind.DEADLINE, "task:t"), "x").kind)
         assertEquals(WatchNotice.TASK, WatchData.notice(r(ReminderKind.PLANNING, "task:t"), "x").kind)
-        // Routines have their own channel and icon on the watch too (Wim, 2026-12-14).
-        assertEquals(WatchNotice.ROUTINE, WatchData.notice(r(ReminderKind.ROUTINE, "routine:r1"), "x").kind)
         val birthday = WatchData.notice(r(ReminderKind.BIRTHDAY, "event:b|1"), "Vandaag")
         assertEquals(WatchNotice.BIRTHDAY, birthday.kind)
         assertFalse(birthday.showWhen)

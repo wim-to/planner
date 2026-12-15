@@ -34,28 +34,16 @@ import to.wim.planner.ui.Format
 import to.wim.planner.ui.theme.DeadlineColors
 import java.time.ZoneId
 
-/**
- * "Today" and "tomorrow" in a deadline's label: lowercase in rows and chips, like every date there
- * (docs/planner-spec.md), capitalised in the long form. Windows: `deadlineText` in lib/deadlineLabel.js.
- */
-object DeadlineWords {
-    fun today(long: Boolean): Int = if (long) R.string.deadline_today else R.string.deadline_today_row
-    fun tomorrow(long: Boolean): Int = if (long) R.string.deadline_tomorrow else R.string.deadline_tomorrow_row
-}
-
-/** The words of a deadline's label: "4 dagen te laat", "vandaag, 17:00", "morgen" or the day
- * (capitalised in the long form). */
+/** The words of a deadline's label: "4 dagen te laat", "Vandaag, 17:00", "Morgen" or the day. */
 @Composable
 fun deadlineText(label: DeadlineLabel.Label, zone: ZoneId, long: Boolean = false): String {
     val time = if (label.hasTime) ", " + Format.time(label.at) else ""
-    val today = stringResource(DeadlineWords.today(long))
-    val tomorrow = stringResource(DeadlineWords.tomorrow(long))
     return when (label.kind) {
         DeadlineLabel.Kind.Late ->
-            if (label.days == 0) today + time
+            if (label.days == 0) stringResource(R.string.deadline_today) + time
             else pluralStringResource(R.plurals.deadline_late_days, label.days, label.days)
-        DeadlineLabel.Kind.Today -> today + time
-        DeadlineLabel.Kind.Tomorrow -> tomorrow + time
+        DeadlineLabel.Kind.Today -> stringResource(R.string.deadline_today) + time
+        DeadlineLabel.Kind.Tomorrow -> stringResource(R.string.deadline_tomorrow) + time
         DeadlineLabel.Kind.Left -> {
             val day = Format.dayMedium(Dates.dayOf(label.at, zone))
             if (long || label.hasTime) day + time else day
@@ -76,7 +64,7 @@ fun DeadlineChip(value: String?, now: Long, zone: ZoneId, long: Boolean = false,
     val scheme = MaterialTheme.colorScheme
     val dark = scheme.surface.luminance() < 0.5f
     val (bg, fg) = when (label.urgency) {
-        DeadlineLabel.Urgency.Late -> scheme.errorContainer to scheme.error
+        DeadlineLabel.Urgency.Late -> scheme.errorContainer to scheme.onErrorContainer
         DeadlineLabel.Urgency.Soon -> if (dark) DeadlineColors.SoonDark else DeadlineColors.SoonLight
         DeadlineLabel.Urgency.Later -> Color.Transparent to scheme.onSurfaceVariant
     }
@@ -88,7 +76,7 @@ fun DeadlineChip(value: String?, now: Long, zone: ZoneId, long: Boolean = false,
 @Composable
 fun PlanChip(text: String, past: Boolean) {
     val scheme = MaterialTheme.colorScheme
-    val (bg, fg) = if (past) scheme.errorContainer to scheme.error else scheme.secondaryContainer to scheme.onSecondaryContainer
+    val (bg, fg) = if (past) scheme.errorContainer to scheme.onErrorContainer else scheme.secondaryContainer to scheme.onSecondaryContainer
     DateLabel(Icons.Outlined.EventAvailable, stringResource(R.string.task_planned), text, bg, fg)
 }
 

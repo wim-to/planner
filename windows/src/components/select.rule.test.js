@@ -46,21 +46,3 @@ test("dropdown option rows keep the focus when pressed", () => {
     const select = readFileSync(new URL("Select.jsx", import.meta.url), "utf8");
     assert.match(select, /role="option"[\s\S]*?onMouseDown=\{\(e\) => e\.preventDefault\(\)\}/);
 });
-
-// docs/ui-rules.md, "Two or three options": a choice of two or three is the segmented control
-// (Segmented in ui.jsx), never a dropdown (Bezet / Beschikbaar, 24 / 12 uur, Dag / Week / Maand).
-// The calendar sync's choices are left out: they are a desktop-only page with long labels.
-test("a choice of two or three options is Segmented, not a Select", () => {
-    const found = [];
-    for (const url of sources(SRC)) {
-        const src = readFileSync(url, "utf8");
-        for (const m of src.matchAll(/<Select\b/g)) {
-            const tag = src.slice(m.index, src.indexOf("/>", m.index));
-            const opts = tag.match(/options=\{\[([\s\S]*)\]\}/);
-            if (!opts || opts[1].includes("...") || /calsync\./.test(opts[1])) continue;
-            const count = (opts[1].match(/\[\s*["'`]/g) || []).length;
-            if (count >= 2 && count <= 3) found.push(`${url.pathname.split("/src/")[1]}:${src.slice(0, m.index).split("\n").length}`);
-        }
-    }
-    assert.deepEqual(found, [], "use <Segmented> for two or three options");
-});

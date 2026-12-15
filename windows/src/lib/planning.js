@@ -6,7 +6,6 @@
 import { isStatus, statusKind } from './statusEvents.js';
 import { labelKind } from './dayLabels.js';
 import { byDeadline } from './taskOrder.js';
-import { nearestIndex } from './googleColors.js';
 import { addDays, addMinutes, dayStart, offsetISO, parseAny, isDateOnly, ymd, minutesOfDay, sameDay } from './dates.js';
 
 export const SLOT_HEADER = 'Tijdslot van de Planner';
@@ -116,9 +115,6 @@ export function slotDescription(projectName, tasks) {
 /** The calendars the projects keep their time slots in (each project picks one; several may share it). */
 export const slotCalendars = (projects) => new Set((projects || []).map((p) => p && p.slotCal).filter(Boolean));
 
-/** The calendars Planner writes in on its own: every project's calendar for its blocks (always loaded and a filter row). */
-export const plannerCalendars = (settings) => slotCalendars(settings && settings.projects);
-
 /** Google's busy/free for a new time slot of `project`: busy unless the project says free. */
 /** An event or time slot shown as free (Beschikbaar) gets a dashed border in the calendar (Wim, 2026-12-09). */
 export const showsFree = (ev) => !!ev && ev.transparency === 'transparent';
@@ -142,77 +138,6 @@ export function isSlot(ev, projects) {
   const title = String(ev.title || '').trim().toLowerCase();
   return !!title && users.some((p) => String(p.name || '').trim().toLowerCase() === title);
 }
-
-const lower = (x) => String(x || '').trim().toLowerCase();
-
-/**
- * The project of a time slot (Android: Slots.parse). In this order: the project id Planner writes on
- * the event itself (`extendedProperties.private.plannerProject`, as on every other event, since
- * 2026-12-15), the "Project:" line of its description (a name no project has: none), its title, and the
- * one project that keeps its slots in the event's calendar. Matched by id first, so a renamed project keeps its slots. Null when
- * none fits. Only meaningful for an event that is a slot (isSlot).
- */
-export function slotProject(ev, projects) {
-  const list = (projects || []).filter(Boolean);
-  if (!ev) return null;
-  if (ev.projectId) {
-    const byId = list.find((p) => p.id === ev.projectId);
-    if (byId) return byId;
-  }
-  const named = (name) => (lower(name) && list.find((p) => lower(p.name) === lower(name))) || null;
-  // A "Project:" line names the project, also one that no longer exists (then none).
-  const line = parseSlot(ev.description, '').project;
-  if (line) return named(line);
-  const byTitle = named(ev.title);
-  if (byTitle) return byTitle;
-  const users = list.filter((p) => p.slotCal && p.slotCal === ev.calId);
-  return users.length === 1 ? users[0] : null;
-}
-
-/**
- * The hidden property that ties a time slot to its project (lib/eventStyle.js PROJECT_PROP): written
- * with every slot Planner makes or changes, so the slot keeps its project when the project is renamed.
- */
-export const slotProjectProp = (project) => (project && project.id ? { extendedProperties: { private: { plannerProject: project.id } } } : {});
-
-/**
- * What an event is for Planner (docs/planner-spec.md, section 4, "Recognising events"): the one place
- * that decides it on Windows and the web (Android: EventKinds.of). In this order: 'away' / 'focus' /
- * 'location' (Google's status events), 'slot' (isSlot), 'meeting' (has guests) or 'event'. Routine
- * moments are no events since the redesign (2026-12-15): they are Ingepland log pages in Notion (lib/routines.js).
- */
-export function eventKind(ev, projects) {
-  if (!ev) return null;
-  const status = statusKind(ev);
-  if (status) return status;
-  if (isSlot(ev, projects)) return 'slot';
-  return ev.hasGuests ? 'meeting' : 'event';
-}
-
-/** The Planner project of an event: a slot's (slotProject), else the one kept on the event (eventStyle.js). */
-export function eventProjectId(ev, projects) {
-  if (!ev) return null;
-  if (isSlot(ev, projects)) return slotProject(ev, projects)?.id || null;
-  return ev.projectId || null;
-}
-
-/**
- * Whether an event is a block (redesign 2026-12-15, "Afspraak = Tijdslot"): a time slot, or any
- * other event with a project that exists. Never a Google status event. A meeting with a project is
- * a block too (drawn as a meeting). Android: EventKinds.
- */
-export function isBlock(ev, projects) {
-  if (!ev || statusKind(ev)) return false;
-  if (isSlot(ev, projects)) return true;
-  return !!ev.projectId && (projects || []).some((p) => p && p.id === ev.projectId);
-}
-
-/** The name of a block's project, or '' when it has none that is known. */
-export function blockProjectName(ev, projects) {
-  const id = eventProjectId(ev, projects);
-  return ((projects || []).find((p) => p && p.id === id) || {}).name || (isSlot(ev, projects) ? parseSlot(ev.description, ev.title).project || '' : '');
-}
-
 export const isMeeting = (ev) => !!ev.hasGuests;
 /**
  * Whether tasks can be linked to an event (links in planning.meetings): every timed event that is
@@ -221,113 +146,6 @@ export const isMeeting = (ev) => !!ev.hasGuests;
  * out of office and a working location don't.
  */
 export const hostsTasks = (ev, projects) => !!ev && !isSlot(ev, projects) && statusKind(ev) !== 'away' && statusKind(ev) !== 'location' && (isMeeting(ev) || !ev.allDay);
-
-/**
- * Which time slot holds which task (Android: MembershipRules.compute, the slot part). A slot's
- * description lists its tasks, but the task's own planning decides: a task is in the slot only while
- * it is open and planned on the slot's day (at a time, not for the whole day); planned on another day
- * or not planned at all, it is not drawn in the slot (it shows at its own planning instead). A task
- * listed in two slots of its day is in the first. A member whose planning differs from the slot's
- * times follows the slot: `corrections` lists it with the planning to write (a task that keeps only a
- * start is compared by its start). `events`: the loaded events; only slots count.
- * Returns {members: {blockId: [task]}, hostOf: {taskKey: blockId}, corrections: [{task, ps, pe}]},
- * blockId = "ev:<calId>:<eventId>" as in dayBlocks.
- */
-export function slotMembership({ events, tasks, projects }) {
-  const byKey = Object.fromEntries((tasks || []).map((t) => [t.key, t]));
-  const members = {};
-  const hostOf = {};
-  const corrections = [];
-  for (const ev of events || []) {
-    if (!isSlot(ev, projects)) continue;
-    const id = `ev:${ev.calId}:${ev.id}`;
-    const list = [];
-    for (const key of parseSlot(ev.description, ev.title).keys) {
-      const task = byKey[key];
-      if (!slotTaskOpen(task) || hostOf[key]) continue;
-      const tt = taskTimes(task);
-      if (!tt || tt.allDay || !sameDay(tt.start, ev.start)) continue;
-      hostOf[key] = id;
-      list.push(task);
-      const start = new Date(ev.start);
-      const end = new Date(ev.end);
-      const off = tt.start.getTime() !== start.getTime() || (!noEnd(task) && tt.end.getTime() !== end.getTime());
-      if (off) corrections.push({ task, ps: offsetISO(start), pe: offsetISO(end) });
-    }
-    members[id] = list;
-  }
-  return { members, hostOf, corrections };
-}
-
-/** A routine's key in a time slot's description: its Notion page link reads as a Notion key (keyFromUrl). */
-export const routineSlotKey = (routine) => taskKey('notion', routine.id);
-
-/**
- * Which time slot holds which routine moment (docs/redesign/step3.md section 4): a slot's
- * description lists a routine like a task (a numbered line with its Notion page link), and the same
- * rules as tasks apply: a moment is inside while it is open (not done or skipped) and planned at a
- * time on the slot's day, in at most one slot (the first), and it follows the slot. `moments`: the
- * day's routine moments (lib/routines.js calendarMoments), the slot's day only. Only a planned moment
- * (its Ingepland log page) can follow: `corrections` lists one whose time or length differs, with the
- * slot's times. Returns {members: {blockId: [moment]}, hostOf: {momentId: blockId},
- * corrections: [{moment, start, end}]}.
- */
-export function slotRoutines({ events, moments, projects }) {
-  const members = {};
-  const hostOf = {};
-  const corrections = [];
-  for (const ev of events || []) {
-    if (!isSlot(ev, projects) || ev.allDay) continue;
-    const id = `ev:${ev.calId}:${ev.id}`;
-    const keys = parseSlot(ev.description, ev.title).keys;
-    const list = [];
-    const startMin = minutesOfDay(new Date(ev.start));
-    const open = (m) => !hostOf[m.id] && !!m.time && m.state !== 'done' && m.state !== 'skipped' && m.day === ymd(new Date(ev.start));
-    const toMin = (hhmm) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
-    for (const key of keys) {
-      // One moment of a routine per slot: the one nearest to the slot's start.
-      const m = (moments || []).filter((x) => open(x) && routineSlotKey(x.routine) === key).sort((a, b) => Math.abs(toMin(a.time) - startMin) - Math.abs(toMin(b.time) - startMin))[0];
-      if (!m) continue;
-      hostOf[m.id] = id;
-      list.push(m);
-      const start = new Date(ev.start);
-      const end = new Date(ev.end);
-      const minutes = Math.round((end - start) / 60000);
-      const page = m.log && m.log.state === 'planned' ? m.log : null;
-      if (page && (page.time !== `${String(start.getHours()).padStart(2, '0')}:${String(start.getMinutes()).padStart(2, '0')}` || page.minutes !== minutes)) corrections.push({ moment: m, start, end });
-    }
-    members[id] = list;
-  }
-  return { members, hostOf, corrections };
-}
-
-/** How long a planning Planner keeps for a task that is no longer loaded stays (days after it ended). */
-export const PLAN_KEEP_DAYS = 90;
-
-/**
- * The `plans` of the synced planning document (task id -> {ps, pe}) without the plannings of tasks
- * that are no longer loaded (completed or deleted in their service) and that ended more than
- * `days` before `today`, so the document does not keep growing (Wim, 2026-12-15, structure
- * analysis 3). Only call it after every source loaded. `loadedIds`: the ids of the loaded tasks.
- * Returns the same object when nothing goes (Android: Planning.prunePlans).
- */
-const planKey = (id) => String(id || '').replace(/-/g, '').toLowerCase();
-
-export function prunePlans(plans, loadedIds, today, days = PLAN_KEEP_DAYS) {
-  const loaded = new Set((loadedIds || []).map(planKey));
-  const limit = addDays(dayStart(today), -days);
-  let out = null;
-  for (const [id, plan] of Object.entries(plans || {})) {
-    if (loaded.has(planKey(id))) continue;
-    const last = parseAny((plan && (plan.pe || plan.ps)) || '');
-    // Never readable: it holds nothing.
-    const gone = !last || Number.isNaN(last.getTime()) || last < limit;
-    if (!gone) continue;
-    if (!out) out = { ...plans };
-    delete out[id];
-  }
-  return out || plans;
-}
 
 /**
  * The planning value for a timed range or for whole days. Whole days: `ps` is the first day and
@@ -360,19 +178,6 @@ export function taskTimes(task) {
   let end = task.pe ? parseAny(task.pe) : null;
   if (!end || Number.isNaN(end.getTime()) || end <= start) end = new Date(start.getTime() + DEFAULT_TASK_MINUTES * 60000);
   return { start, end, allDay: false };
-}
-
-/**
- * Where a task dropped on a whole day in Planning lands (Wim, 2026-12-14): Planning has no hours, so
- * a task planned at a time keeps that time of day on the new day, with `minutes` as its length
- * (null: it keeps having no end). One without a time (or planned for whole days) gets the whole
- * day: null.
- */
-export function keepTimeOnDay(task, day, minutes) {
-  const tt = taskTimes(task);
-  if (!tt || tt.allDay) return null;
-  const days = Math.round((dayStart(day) - dayStart(tt.start)) / 86400000);
-  return { start: addDays(tt.start, days), minutes: noEnd(task) ? null : minutes };
 }
 
 /**
@@ -619,12 +424,8 @@ export function overdueTasks(tasks, today) {
  * in the all-day row, loose, as a block with `overdue: true` (Wim, 2026-12-08).
  * `labels`: what goes on the day line instead (a working location, a whole day away, an all-day
  * event of a compact calendar; `compact(calId, type)` from lib/dayLabels.js), each {type: 'label', id, kind, event}.
- * `routineMoments(day)`: the routines planned on the day (lib/routines.js calendarMoments), each a
- * block {type: 'routine', id, moment}: with a time as long as it is planned, or one row high (as a
- * task without an end), without one in the all-day row; a moment a slot holds (slotRoutines) is in
- * that slot's `routines` instead.
  */
-export function dayBlocks({ day, events, tasks, meetings, loadedRange, projects, today, compact, routineMoments }) {
+export function dayBlocks({ day, events, tasks, meetings, loadedRange, projects, today, compact }) {
   const d0 = dayStart(day);
   const d1 = addDays(d0, 1);
   const byKey = Object.fromEntries(tasks.map((t) => [t.key, t]));
@@ -639,13 +440,10 @@ export function dayBlocks({ day, events, tasks, meetings, loadedRange, projects,
     const from = start < d0 ? 0 : minutesOfDay(start);
     return { start: from, end: end >= d1 ? 1440 : Math.max(minutesOfDay(end), from + 15) };
   };
-  // Which slot holds which task (Android: Membership): only the slots of this day can hold a task planned on it.
-  const members = slotMembership({ events: events.filter((ev) => ev.start < d1 && ev.end > d0), tasks, projects });
-  for (const k of Object.keys(members.hostOf)) inSlot.add(k);
-
-  // The day's routine moments, and which of them a slot holds (slotRoutines, step3.md section 4).
-  const moments = routineMoments ? routineMoments(d0) : [];
-  const inBlock = slotRoutines({ events: events.filter((ev) => ev.start < d1 && ev.end > d0), moments, projects });
+  const projectIdOf = (name) => {
+    const want = String(name || '').trim().toLowerCase();
+    return (want && (projects || []).find((p) => String(p.name || '').trim().toLowerCase() === want)?.id) || null;
+  };
 
   for (const ev of events) {
     if (!(ev.start < d1 && ev.end > d0)) continue;
@@ -654,18 +452,15 @@ export function dayBlocks({ day, events, tasks, meetings, loadedRange, projects,
       labels.push({ type: 'label', id: `ev:${ev.calId}:${ev.id}`, kind: label, event: ev });
       continue;
     }
-    const kind = eventKind(ev, projects);
-    const block = { type: 'event', id: `ev:${ev.calId}:${ev.id}`, event: ev, kind, tasks: [] };
-    // Routine moments in a slot are drawn inside it, after its tasks.
-    if (inBlock.members[block.id] && inBlock.members[block.id].length) block.routines = inBlock.members[block.id];
-    // Any event with a project is a block (isBlock): the block look, and "Blok" where the kind is named.
-    if (isBlock(ev, projects)) block.isBlock = true;
+    const block = { type: 'event', id: `ev:${ev.calId}:${ev.id}`, event: ev, kind: statusKind(ev) || (isSlot(ev, projects) ? 'slot' : isMeeting(ev) ? 'meeting' : 'event'), tasks: [] };
     if (block.kind === 'slot') {
-      const project = slotProject(ev, projects);
-      block.project = project ? project.name : parseSlot(ev.description, ev.title).project;
-      block.projectId = project ? project.id : null;
-      // Only the tasks the slot holds now (slotMembership): open, and still planned on the slot's day.
-      block.tasks = members.members[block.id] || [];
+      const parsed = parseSlot(ev.description, ev.title);
+      block.project = parsed.project;
+      block.projectId = projectIdOf(parsed.project);
+      // Only open tasks show in the calendar: a completed one (or one Planner no longer has among the
+      // open tasks) stays in the slot's description and its panel only (Wim, 2026-12-11).
+      block.tasks = parsed.keys.map((k) => byKey[k]).filter((x) => x && !x.done);
+      parsed.keys.forEach((k) => inSlot.add(k));
     } else if (hostsTasks(ev, projects)) {
       block.tasks = meetingTasks(meetings, ev, byKey);
     }
@@ -690,21 +485,6 @@ export function dayBlocks({ day, events, tasks, meetings, loadedRange, projects,
     if (tt.allDay) allDay.push(block);
     else if (noEnd(task)) timed.push({ ...block, noEnd: true, ...clip(tt.start, addMinutes(tt.start, NO_END_MINUTES)) });
     else timed.push({ ...block, ...clip(tt.start, tt.end) });
-  }
-  for (const m of moments) {
-    // Inside a slot: drawn there.
-    if (inBlock.hostOf[m.id]) continue;
-    const block = { type: 'routine', id: m.id, moment: m };
-    if (!m.time) {
-      allDay.push(block);
-      continue;
-    }
-    const [h, min] = m.time.split(':').map(Number);
-    const start = addMinutes(d0, h * 60 + min);
-    // A planned moment lasts as long as its Ingepland page says; else one row, as a task without an end.
-    const minutes = m.log && m.log.state === 'planned' && m.log.minutes;
-    if (minutes) timed.push({ ...block, ...clip(start, addMinutes(start, minutes)) });
-    else timed.push({ ...block, noEnd: true, ...clip(start, addMinutes(start, NO_END_MINUTES)) });
   }
   return { allDay, timed: layoutColumns(timed), labels };
 }
@@ -887,27 +667,40 @@ export function slotAfterLeave(slot, items, key) {
 /** Google Calendar's 11 event colours (colorId to hex). */
 export const GOOGLE_EVENT_COLORS = { 1: '#7986CB', 2: '#33B679', 3: '#8E24AA', 4: '#E67C73', 5: '#F6BF26', 6: '#F4511E', 7: '#039BE5', 8: '#616161', 9: '#3F51B5', 10: '#0B8043', 11: '#D50000' };
 
-/**
- * The Google event colour (colorId) nearest to a project colour `#RRGGBB`, or null. The distance is
- * the one of lib/googleColors.js, used by every snap to a Google colour (step3.md section 1).
- */
+/** The Google event colour (colorId) nearest to a project colour `#RRGGBB`, or null. */
 export function nearestEventColor(hex) {
-  const ids = Object.keys(GOOGLE_EVENT_COLORS);
-  const i = nearestIndex(hex, ids.map((id) => GOOGLE_EVENT_COLORS[id]));
-  return i < 0 ? null : ids[i];
+  const rgb = (h) => {
+    const m = /^#?([0-9a-f]{6})$/i.exec(String(h || ''));
+    return m ? [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16)) : null;
+  };
+  const want = rgb(hex);
+  if (!want) return null;
+  let best = null;
+  let bestD = Infinity;
+  for (const [id, c] of Object.entries(GOOGLE_EVENT_COLORS)) {
+    const [r, g, b] = rgb(c);
+    // Weighted distance: closer to how far apart two colours look than plain RGB.
+    const rm = (want[0] + r) / 2;
+    const d = (2 + rm / 256) * (want[0] - r) ** 2 + 4 * (want[1] - g) ** 2 + (2 + (255 - rm) / 256) * (want[2] - b) ** 2;
+    if (d < bestD) {
+      bestD = d;
+      best = id;
+    }
+  }
+  return best;
 }
 
 /**
  * The actions in a calendar block's menu (right-click on the PC, long-press on the phone). Only
- * actions found nowhere else: an event or meeting can be copied as a block (the only way for one you
- * can't change; its Project field makes an event you can change a block), a block split into its
- * tasks or fitted to them (redesign 2026-12-15: "Omzetten naar tijdslot" is gone).
+ * actions found nowhere else: an event without guests can be converted into a time slot or cloned
+ * as one, an event with guests only cloned, a time slot split into its tasks or fitted to them.
  * `b`: {kind: 'event'|'meeting'|'slot', allDay, recurring, writable, tasks (count)}.
  */
 export function blockMenu(b) {
   if (!b || b.allDay) return [];
   if (b.kind === 'slot') return b.writable && b.tasks > 0 ? ['split', 'fit'] : [];
-  if (b.kind === 'meeting' || b.kind === 'event') return ['clone'];
+  if (b.kind === 'meeting') return ['clone'];
+  if (b.kind === 'event') return b.writable && !b.recurring ? ['convert', 'clone'] : ['clone'];
   return [];
 }
 

@@ -70,58 +70,6 @@ check_tap() {
   fi
 }
 
-# open_list STEP NAME: the full list of NAME (Taken, Tijd, Routines): Overzicht › Alle taken, Alle
-# registraties or Alle routines (redesign step 4: the lists are pages of Overzicht), from anywhere.
-open_list() {
-  local step=$1 name=$2 ok=1 row
-  case $name in
-    Taken) row="Alle taken" ;;
-    Tijd) row="Alle registraties" ;;
-    *) row="Alle routines" ;;
-  esac
-  dump
-  # A page open already (Back in its top bar): back to the place first.
-  $UI find "$OUT/ui.xml" Terug > /dev/null && back
-  tap Overzicht --last || ok=0
-  sleep 1
-  dump
-  # The three rows are under the project cards: scroll until the row shows.
-  for i in 1 2 3; do
-    $UI find "$OUT/ui.xml" "$row" > /dev/null && break
-    adb shell input swipe 540 1600 540 700 300; sleep 1; dump
-  done
-  tap "$row" || ok=0
-  dump
-  $UI find "$OUT/ui.xml" Terug > /dev/null || ok=0
-  shot "$FLOW-$step"
-  if [ $ok = 1 ]; then result OK "$step" "$row opened" "$FLOW-$step.png"
-  else result FAIL "$step" "$row did not open" "$FLOW-$step.png"; fi
-}
-
-# to_calendar STEP: Plannen with Te plannen at its peek, from wherever the app is.
-to_calendar() {
-  dump
-  $UI find "$OUT/ui.xml" Terug > /dev/null && back
-  tap Plannen --last
-  sleep 1
-  dump
-  # Te plannen half open: Back folds it to its peek (its list rows then go out of view).
-  shot "$FLOW-$1"
-  if $UI find "$OUT/ui.xml" "Te plannen" > /dev/null; then result OK "$1" "Plannen, with Te plannen" "$FLOW-$1.png"
-  else result FAIL "$1" "not on Plannen" "$FLOW-$1.png"; fi
-}
-
-# new_kind STEP KIND: "+" and then KIND (Afspraak, Taak, Routine, Timer) from its menu.
-new_kind() {
-  local ok=1
-  tap Nieuw || ok=0
-  sleep 1
-  tap "$2" --last || ok=0
-  shot "$FLOW-$1"
-  if [ $ok = 1 ]; then result OK "$1" "+ › $2" "$FLOW-$1.png"
-  else result FAIL "$1" "+ › $2 not on screen" "$FLOW-$1.png"; fi
-}
-
 # check_tap_scroll STEP LABEL: as check_tap, scrolling the side menu up first when LABEL is below it.
 check_tap_scroll() {
   dump
@@ -201,7 +149,7 @@ hswipe() {
     adb shell input swipe "$1" "$Y" "$2" "$((Y + ${4:-0}))" "$3"
     sleep 2.5
     dump
-    $UI find "$OUT/ui.xml" Routine > /dev/null || return 0
+    $UI find "$OUT/ui.xml" Tijdslot > /dev/null || return 0
     log "the swipe arrived as a tap (try $try), closing the Nieuw sheet"
     back
   done
@@ -236,13 +184,10 @@ rec_stop() {
   adb pull "/sdcard/$1.mp4" "$OUT/video/" > /dev/null 2>&1
 }
 
-# demo_start OPTIONS: (re)starts the app in demo mode with these options and fresh settings. The
-# calendar flows start on Plannen (home=plan) unless OPTIONS name the start place themselves.
+# demo_start OPTIONS: (re)starts the app in demo mode with these options and fresh settings.
 demo_start() {
-  local opts=$1
-  case $opts in *home=*) ;; *) opts="${opts}home=plan\n" ;; esac
   adb shell am force-stop $PKG
-  adb shell "run-as $PKG sh -c 'mkdir -p files && rm -f files/demo.seeded && printf \"$opts\" > files/demo'"
+  adb shell "run-as $PKG sh -c 'mkdir -p files && rm -f files/demo.seeded && printf \"$1\" > files/demo'"
   adb shell am start -W -n $ACT > /dev/null
   sleep 8
 }
@@ -265,7 +210,7 @@ demo_start "anchor=$ANCHOR\nview=week\ntheme=light\nlang=nl\n"
 adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS > /dev/null
 check_pref opens view week
 check_pref date anchor $ANCHOR
-check_text tasks-sheet "Te plannen" 20
+check_text tasks-sheet Taken 20
 # The first seconds after start the app is still busy loading; a swipe then can get lost.
 sleep 3
 
@@ -370,9 +315,8 @@ adb shell input swipe 540 1700 540 700 400
 sleep 2
 shot views-schedule-scrolled
 result OK schedule-scroll "scrolled down" views-schedule-scrolled.png
-# Naar vandaag in Planning: the list goes to today (2026-12-05: it did nothing). Today has "Verjaardag Lies".
-# (Since the redesign an icon button in the top bar; "Vandaag" is the place in the navigation bar.)
-check_tap schedule-today "Naar vandaag"
+# Vandaag in Planning: the list goes to today (2026-12-05: it did nothing). Today has "Verjaardag Lies".
+check_tap schedule-today Vandaag
 check_text schedule-today-shows "Verjaardag Lies"
 # Scrolled away from today, Vandaag (the list already starts there) scrolls back to it. The swipes
 # stay on the list, above the timer bar and the Taken sheet.
@@ -388,16 +332,16 @@ else
   shot "$FLOW-schedule-away"
   result OK schedule-away "today scrolled out of view" "$FLOW-schedule-away.png"
 fi
-check_tap schedule-today-2 "Naar vandaag"
+check_tap schedule-today-2 Vandaag
 check_text schedule-today-back "Verjaardag Lies"
 check_tap view-5 Weergave --contains
 check_tap week Week
 check_pref week-view view week
 # The filter has its own icon in the top bar, next to the view button (Wim, 2026-12-03).
 check_tap filter Agenda
-check_text filter-open "Agenda’s"
+check_text filter-open "Agenda's"
 back
-check_tap today "Naar vandaag"
+check_tap today Vandaag
 check_pref today-date anchor "$(adb shell date +%Y-%m-%d | tr -d '\r')"
 rec_stop views
 
@@ -414,8 +358,8 @@ $UI find "$OUT/ui.xml" Stand-up > /dev/null || { adb shell input swipe 300 1450 
 check_tap open-event Stand-up
 check_text event-details Stand-up
 back
-# Taken opened over the whole screen (no tabs since 2026-12-15: the list under the calendar opens).
-open_list tasks Taken
+# The bottom bar's tab, not the tasks sheet's title above it.
+check_tap tasks Taken --last
 check_text tasks-list "Offerte uitwerken"
 check_tap open-task "Facturen nakijken"
 check_text task-details Status
@@ -427,13 +371,7 @@ back
 # then the task opens again without a planning. "Backup controleren" (planned, no deadline, in no
 # slot): no other flow uses it, and the flows share the demo's saved state. Its group, Zonder
 # deadline, is at the end of the list.
-# The first swipe folds the summary above the list away, so swipe until the task shows.
-for i in 1 2 3 4; do
-  dump
-  $UI find "$OUT/ui.xml" "Backup controleren" > /dev/null && break
-  adb shell input swipe 540 1700 540 700 400
-  sleep 1.5
-done
+adb shell input swipe 540 1700 540 700 400; sleep 1.5
 check_tap unplan-open "Backup controleren"
 check_text unplan-planned "15:00"
 check_tap unplan-picker "15:00–16:00" --contains
@@ -447,7 +385,7 @@ check_tap unplan-reopen "Backup controleren"
 # The row itself: Taken's own "Niet ingepland" filter is on screen too.
 check_text unplan-stays "Planning: Niet ingepland"
 back
-open_list time Tijd
+check_tap time Tijd --last
 check_text time-running "Offerte uitwerken"
 # A time entry shows the task it is linked to (Wim, 2026-12-05), and a tap opens that task.
 check_tap open-entry "Offerte uitwerken"
@@ -460,7 +398,8 @@ back
 FLOW=more
 # A fresh start, so these steps don't depend on where the ones before left the app.
 demo_start "anchor=$ANCHOR\nview=week\ntheme=light\nlang=nl\n"
-to_calendar calendar
+# The app keeps its tab, and the flow before ends on Tijd.
+check_tap calendar Kalender --last
 check_tap new Nieuw
 back
 check_tap search Zoeken
@@ -485,8 +424,7 @@ for i in 1 2; do
 done
 check_text settings-gtasktimes "Google Tasks (geavanceerd)"
 back
-# The group heading is called Projecten too: the row is the last one on screen.
-check_tap settings-projects-page Projecten --last
+check_tap settings-projects-page Projecten
 for i in 1 2 3; do
   dump
   $UI find "$OUT/ui.xml" "Klant Delta" > /dev/null && break
@@ -533,15 +471,13 @@ back
 
 # ------------------------------------------------------------------ block menu
 # Long-press a block and let go without moving: its menu opens (Wim, 2026-12-03), with only the
-# actions found nowhere else. A meeting and an event without guests can be copied as a block; none
-# is converted any more (its Project field does that). (The demo slot holds no tasks the app links to it, so it has no
+# actions found nowhere else. A meeting can only be cloned as a time slot; an event without guests
+# can be converted or cloned. (The demo slot holds no tasks the app links to it, so it has no
 # menu; split and fit are covered by unit tests.) Long-press and move still drags (the week-swipe and items
 # flows would catch a block that no longer opens or drags).
 FLOW=block-menu
 demo_start "anchor=$ANCHOR\nview=day\ntheme=light\nlang=nl\n"
-# To today: "Naar vandaag" shows only while today is out of view.
-dump
-$UI find "$OUT/ui.xml" "Naar vandaag" > /dev/null && check_tap today "Naar vandaag"
+check_tap today Vandaag
 # The block menu is a popup that doesn't take focus (so the end handle under it can still be
 # dragged), and a plain `uiautomator dump` reads only the window with focus. check_menu reads every
 # window (`--windows`, Android 13 and later) and looks for TEXT there.
@@ -581,7 +517,7 @@ hold() {
   sleep 1.5
 }
 if hold "Stand-up" --contains; then
-  check_menu meeting-clone "Kopiëren als blok"
+  check_menu meeting-clone "Kopiëren als tijdslot"
   check_menu meeting-no-convert "Omzetten naar tijdslot" absent
   back
 else
@@ -603,8 +539,8 @@ shaky_hold() {
   sleep 1.5
 }
 if shaky_hold "Lunch met Sarah" --contains; then
-  check_menu event-clone "Kopiëren als blok"
-  check_menu event-no-convert "Omzetten naar tijdslot" absent
+  check_menu event-convert "Omzetten naar tijdslot"
+  check_menu event-clone "Kopiëren als tijdslot"
   # The selected block has a handle on its end: dragged down past 14:00, it shows the new end
   # (how far 140 px reaches depends on the screen's density, so only the hour is checked).
   dump
@@ -703,7 +639,7 @@ check_text kept-again "Verjaardag Lies"
 adb shell "run-as $PKG sh -c 'printf \"view=day\ntheme=light\nlang=nl\n\" > files/demo'"
 
 # ------------------------------------------------------------------ a widget on the home screen
-# A real Dag widget (Vandaag before the redesign) on the launcher keeps showing today through what a phone does to an app in
+# A real Vandaag widget on the launcher keeps showing today through what a phone does to an app in
 # the background (Wim, 2026-12-03: "the widget keeps losing its data"): the app killed, a refresh
 # without network, Doze, and a restart of the phone.
 FLOW=widget
@@ -820,7 +756,7 @@ front
 # ------------------------------------------------------------------ bottom sheets
 # A sheet tall enough to reach the status bar stood still (before 2026-12-04 it jumped up and down
 # without end: Material's sheet padded itself for the status bar only while under it). And the
-# list under the calendar is shut, half open or opened over the whole screen, and Back goes one step down.
+# Taken sheet pulled up on Kalender is folded down again after a visit to another tab.
 FLOW=sheets
 demo_start "anchor=$ANCHOR\nview=week\ntheme=light\nlang=nl\n"
 
@@ -844,19 +780,19 @@ check_steady() {
 }
 
 # The filters of Taken and Tijd, the new task and the new timer: every kind of sheet in the app.
-open_list tasks Taken
+check_tap tasks Taken --last
 check_tap tasks-filter "Taken filteren" --contains
 check_steady tasks-filter-still Klaar
 back
-new_kind new-task Taak
+check_tap new-task "Nieuwe taak"
 # The new-task sheet closes with Annuleren (2026-12-05, PR #122).
 check_steady new-task-still Annuleren
 check_tap new-task-close Annuleren
-open_list time Tijd
+check_tap time Tijd --last
 check_tap time-filter "Tijd filteren" --contains
 check_steady time-filter-still Klaar
 back
-new_kind new-timer Timer
+check_tap new-timer "Timer starten"
 check_steady new-timer-still Annuleren
 # The day and times of a timer in one row without a label ("zo 6 dec, 12:17") and the task
 # planning's picker (2026-12-06); found by its ", HH:" part.
@@ -866,43 +802,38 @@ back
 check_text new-timer-when-closed Annuleren
 check_tap new-timer-cancel Annuleren
 
-# Te plannen under the calendar (redesign step 4): two sizes, peek and half, never full screen. A tap
-# on its title switches; "+" stays (on the sheet's edge); Back folds it to its peek again.
-to_calendar calendar
-check_tap sheet-half "Te plannen"
-check_text sheet-half-group "Klant Delta"
-check_text sheet-half-plus Nieuw
-back
-check_text sheet-peek "Te plannen"
-# The sheet's own filter: projects and "Ook ingeplande tonen".
-check_tap sheet-filter "Te plannen filteren" --contains
-check_text sheet-filter-planned "Ook ingeplande tonen"
-back
-
-# ------------------------------------------------------------------ places
-# The three places (redesign step 4): the app starts on Vandaag (Weergave › Startscherm), the
-# navigation bar goes to Plannen and Overzicht, and Overzicht's rows open their full pages with Back.
-FLOW=places
-demo_start "anchor=$ANCHOR\nview=week\ntheme=light\nlang=nl\nhome=today\n"
-check_text today-open "Overzicht" 20
-# The demo's timer runs: the Nu card holds it, with Stop.
-check_text today-nu Stoppen
-check_tap to-plan Plannen --last
-check_text plan-sheet "Te plannen"
-check_tap to-overview Overzicht --last
-check_text overview-week "Deze week"
-check_text overview-projects "Projecten"
-open_list overview-all-tasks Taken
-back
-check_text overview-back "Deze week"
-# A project card opens the project's page, with its tabs and ✎.
-check_tap overview-project "Klant Delta"
-check_text project-page "Blok plannen"
-check_text project-edit "Project bewerken"
-back
-# Back on another place than the start place goes to Vandaag.
-back
-check_text back-to-today Stoppen
+# Pull the Taken sheet up on Kalender ("+" hides while it is up), visit Tijd, come back: down again.
+check_tap calendar Kalender --last
+dump
+if at=$($UI find "$OUT/ui.xml" Taken); then
+  adb shell input swipe ${at% *} ${at#* } ${at% *} 300 600
+  sleep 2
+fi
+dump
+if $UI find "$OUT/ui.xml" Nieuw > /dev/null; then
+  shot "$FLOW-sheet-up"
+  result FAIL sheet-up "the Taken sheet didn't come up" "$FLOW-sheet-up.png"
+else
+  shot "$FLOW-sheet-up"
+  result OK sheet-up "the Taken sheet is up" "$FLOW-sheet-up.png"
+fi
+check_tap away Tijd --last
+check_tap back-on-calendar Kalender --last
+check_text sheet-down-again Nieuw
+# Up again, then Kalender tapped while on Kalender: down as well.
+dump
+if at=$($UI find "$OUT/ui.xml" Taken); then
+  adb shell input swipe ${at% *} ${at#* } ${at% *} 300 600
+  sleep 2
+fi
+dump
+if $UI find "$OUT/ui.xml" Nieuw > /dev/null; then
+  result FAIL sheet-up-again "the Taken sheet didn't come up"
+else
+  result OK sheet-up-again "the Taken sheet is up"
+fi
+check_tap calendar-again Kalender --last
+check_text sheet-down-on-tap Nieuw
 
 # ------------------------------------------------------------------ day and time picker
 # "Hele dag" under the time dial was cut off and pressed against Annuleren/OK (Wim, 2026-12-05):
@@ -913,8 +844,8 @@ for scale in 1.0 2.0; do
   adb shell settings put system font_scale $scale
   sleep 2
   front
-  open_list tasks-$scale Taken
-  new_kind new-task-$scale Taak
+  check_tap tasks-$scale Taken --last
+  check_tap new-task-$scale "Nieuwe taak"
   check_tap planning-$scale "Planning:" --contains
   # The start tab, "Tijd toevoegen" while there is none, gives the planning a time and opens the dial.
   check_tap start-$scale "Tijd toevoegen"
@@ -976,21 +907,18 @@ demo_start "anchor=$ANCHOR\nview=week\ntheme=light\nlang=nl\ndata=empty\n"
 check_pref opens view week
 
 # ------------------------------------------------------------------ every widget and the launcher shortcuts
-# A picture of each widget on the home screen, in light and dark, and the launcher's shortcuts as
-# Android lists them (Wim, 2026-12-11: "don't forget widgets ... launcher shortcuts"). Redesign
-# step 5: Vandaag, Overzicht and Project (set to Klant Delta) are among them.
+# A picture of each of the eight widgets on the home screen, in light and dark, and the launcher's
+# shortcuts as Android lists them (Wim, 2026-12-11: "don't forget widgets ... launcher shortcuts").
 # Only pictures and what Android reports; the widget flow above checks what a widget keeps.
 FLOW=gallery
 demo_start "anchor=$ANCHOR\nview=week\ntheme=light\nlang=nl\n"
 adb shell input keyevent KEYCODE_HOME
 sleep 1
-for w in planning today tasks now week overview month routines project; do
+for w in planning overview tasks now week time month; do
   adb shell am start -n $PKG/to.wim.planner.demo.PinWidgetActivity --es widget $w > /dev/null
   sleep 3
   tap "Add to home screen" || tap "Add automatically" || tap "Add" || log "no confirmation to tap for $w"
   sleep 3
-  # The Project widget asks for its project first.
-  [ $w = project ] && { tap "Klant Delta" > /dev/null 2>&1 || log "no project to pick"; }
   # The widget's own settings open first on some launchers: keep what they suggest.
   tap "Klaar" > /dev/null 2>&1 || true
   sleep 2
@@ -1023,7 +951,7 @@ adb shell dumpsys shortcut > "$OUT/shortcuts.txt" 2> /dev/null
 labels=$(grep -A400 "Package: $PKG" "$OUT/shortcuts.txt" | grep -m4 "shortLabel=" | sed 's/.*shortLabel=\([^,]*\),.*/\1/' | paste -sd '|')
 if [ -z "$labels" ]; then
   result FAIL shortcuts "Android lists no launcher shortcuts for Planner (shortcuts.txt)"
-elif echo "$labels" | grep -q "Vandaag" && echo "$labels" | grep -q "Nieuwe taak"; then
+elif echo "$labels" | grep -q "Taken" && echo "$labels" | grep -q "Nieuwe taak"; then
   result OK shortcuts "launcher shortcuts in Dutch: $labels"
 else
   result FAIL shortcuts "launcher shortcuts not in the app's language: $labels"

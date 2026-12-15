@@ -1,35 +1,34 @@
 package to.wim.planner.ui.components
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -47,62 +46,56 @@ import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.UnfoldMore
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.ExpandLess
-import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.ToggleButtonDefaults
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DatePickerState
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LargeTopAppBar
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.PlainTooltip
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.TimePickerLayoutType
-import androidx.compose.material3.ToggleButton
-import androidx.compose.material3.ToggleButtonDefaults
-import androidx.compose.material3.TooltipAnchorPosition
-import androidx.compose.material3.TooltipBox
-import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberTimePickerState
-import androidx.compose.material3.rememberTooltipState
 import androidx.compose.material3.rememberTopAppBarState
-import androidx.compose.runtime.Composable
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -110,30 +103,27 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.isSpecified
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextOverflow
@@ -150,6 +140,7 @@ import to.wim.planner.ui.theme.AppShapes
 import to.wim.planner.ui.theme.Motion
 import to.wim.planner.ui.theme.ReadableWidth
 import to.wim.planner.ui.theme.readableWidth
+
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -188,17 +179,6 @@ fun PlaceIcon(place: Place, modifier: Modifier = Modifier, glyph: Dp = 16.dp) {
         }
     }
 }
-
-/**
- * A [FullScreenDialog] page's scroll and its visible part ([viewport], in the window), for a row
- * dragged on the page that scrolls it on near the edges (the Volgorde pages, audit A-6).
- */
-class PageScrollArea(val state: androidx.compose.foundation.ScrollState) {
-    var viewport: androidx.compose.ui.layout.LayoutCoordinates? = null
-}
-
-/** The page a row sits on, inside a [FullScreenDialog]; null elsewhere. */
-val LocalPageScrollArea = androidx.compose.runtime.staticCompositionLocalOf<PageScrollArea?> { null }
 
 /**
  * Inside a [TileGroup] this is the tiles' colour, and every row draws itself as a tile on it;
@@ -240,119 +220,6 @@ fun tileListItemColors(): androidx.compose.material3.ListItemColors {
 @Composable
 fun Tile(modifier: Modifier = Modifier, padding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 12.dp), content: @Composable ColumnScope.() -> Unit) {
     Column(modifier.fillMaxWidth().tile(LocalTileColor.current).padding(padding), content = content)
-}
-
-/**
- * The heading of a group that folds (Taken's projects, Routines' categories), as [SectionTitle] with
- * a chevron at its end: a tap folds the group shut ([folded]) or open, kept on this device
- * ([to.wim.planner.data.model.Fold]). [lead] goes before the text (a project's colour dot).
- */
-@Composable
-fun FoldTitle(
-    text: String,
-    folded: Boolean,
-    onFold: (Boolean) -> Unit,
-    modifier: Modifier = Modifier,
-    top: androidx.compose.ui.unit.Dp = 16.dp,
-    lead: (@Composable () -> Unit)? = null,
-    end: (@Composable () -> Unit)? = null,
-) {
-    val state = stringResource(if (folded) R.string.state_collapsed else R.string.state_expanded)
-    Row(
-        modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = top)
-            .heightIn(min = 48.dp)
-            .clip(MaterialTheme.shapes.medium)
-            .clickable(onClickLabel = stringResource(if (folded) R.string.action_expand else R.string.action_collapse)) { onFold(!folded) }
-            .padding(start = 16.dp, end = 8.dp)
-            // TalkBack says whether the group is open, as aria-expanded on the PC (audit A-10).
-            .semantics(mergeDescendants = true) { heading(); stateDescription = state },
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (lead != null) {
-            lead()
-            Spacer(Modifier.width(8.dp))
-        }
-        Text(text, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-        if (end != null) {
-            Spacer(Modifier.width(8.dp))
-            end()
-        }
-        Spacer(Modifier.width(8.dp))
-        Icon(
-            if (folded) Icons.Rounded.ExpandMore else Icons.Rounded.ExpandLess,
-            null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-}
-
-/**
- * The sticky heading of a group in Taken, Routines and Tijd (one look on all three, audit S-2):
- * Title Small in the primary colour ([late]: the error colour) with [end] (a count or a total) on a
- * band of [color], the list's own colour, so it covers the rows scrolling under it. With [onFold] it
- * is a [FoldTitle]: a tap folds the group shut or open, a chevron at its end.
- */
-@Composable
-fun GroupHeading(
-    title: String,
-    color: Color,
-    late: Boolean = false,
-    dot: Color? = null,
-    folded: Boolean = false,
-    onFold: ((Boolean) -> Unit)? = null,
-    end: (@Composable () -> Unit)? = null,
-) {
-    androidx.compose.material3.Surface(color = color, modifier = Modifier.fillMaxWidth()) {
-        if (onFold != null) {
-            FoldTitle(
-                title, folded, onFold, Modifier.padding(bottom = 4.dp), top = 8.dp,
-                lead = dot?.let { d -> { ColorDot(d, size = 10) } },
-                end = end,
-            )
-        } else {
-            Row(Modifier.padding(start = 32.dp, end = 32.dp, top = 16.dp, bottom = 8.dp).semantics(mergeDescendants = true) { heading() }, verticalAlignment = Alignment.CenterVertically) {
-                if (dot != null) {
-                    ColorDot(dot, size = 10)
-                    Spacer(Modifier.width(8.dp))
-                }
-                Text(
-                    title,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = if (late) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                if (end != null) {
-                    Spacer(Modifier.width(8.dp))
-                    end()
-                }
-            }
-        }
-    }
-}
-
-/** The number of items of a group, on a small pill ([late]: in the error colours). */
-@Composable
-fun GroupCount(count: Int, late: Boolean = false) {
-    Text(
-        count.toString(),
-        style = MaterialTheme.typography.labelMedium,
-        color = if (late) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier
-            .background(if (late) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(8.dp))
-            .padding(horizontal = 6.dp, vertical = 1.dp),
-    )
-}
-
-/**
- * One row of a group in a lazy list, as a tile: 16dp from the edges, a 2dp gap to the next row, the
- * group's large corners on its first and last row ([index] of [count]). Rows that draw themselves
- * as a tile ([Modifier.tile]) take [color] from here, as inside a [TileGroup].
- */
-@Composable
-fun TileItem(index: Int, count: Int, color: Color = MaterialTheme.colorScheme.surfaceContainer, content: @Composable () -> Unit) {
-    CompositionLocalProvider(LocalTileColor provides color) {
-        Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 1.dp).clip(to.wim.planner.ui.theme.tileShape(index, count)).background(color)) { content() }
-    }
 }
 
 /** Section heading in settings and dialogs (Title Small, primary), lined up with the text of the tiles under it, with an optional place icon on its right. [padding]: a screen with its own margins (onboarding) passes less. */
@@ -656,22 +523,14 @@ fun FullScreenDialog(
         val barState = rememberTopAppBarState()
         val scroll = if (large) TopAppBarDefaults.exitUntilCollapsedScrollBehavior(barState) else TopAppBarDefaults.pinnedScrollBehavior(barState)
         val scrollState = rememberScrollState()
-        // A page opened forward starts at its top; back on a page returns to where it was scrolled to
-        // (PageScroll); after a rotation the same page keeps its place.
+        // Only a new page starts at its top; after a rotation the same page keeps its place.
         var shownPage by rememberSaveable { mutableStateOf(pageKey?.toString()) }
-        var behind by rememberSaveable { mutableStateOf(listOf<String>()) }
         LaunchedEffect(pageKey) {
-            val to = pageKey?.toString()
-            if (to == shownPage) return@LaunchedEffect
-            val left = PageScroll.Spot(shownPage.orEmpty(), scrollState.value, barState.heightOffset, barState.contentOffset)
-            val (stack, open) = PageScroll.move(behind.mapNotNull(PageScroll::decode), left, to.orEmpty())
-            behind = stack.map(PageScroll::encode)
-            shownPage = to
-            // The page's content is measured over the next frames: wait until it is tall enough.
-            repeat(30) { if (scrollState.maxValue >= open.pos) return@repeat; withFrameNanos { } }
-            scrollState.scrollTo(open.pos)
-            barState.heightOffset = open.barHeight
-            barState.contentOffset = open.barContent
+            if (pageKey?.toString() == shownPage) return@LaunchedEffect
+            shownPage = pageKey?.toString()
+            scrollState.scrollTo(0)
+            barState.heightOffset = 0f
+            barState.contentOffset = 0f
         }
         // The bar keeps the screen's colour when the content scrolls under it: the tiles are the tinted layer.
         val barColors = TopAppBarDefaults.topAppBarColors(scrolledContainerColor = MaterialTheme.colorScheme.surface)
@@ -713,10 +572,9 @@ fun FullScreenDialog(
                 }
             },
         ) { pad ->
-            val area = remember(scrollState) { PageScrollArea(scrollState) }
-            Column(Modifier.padding(pad).fillMaxSize().onGloballyPositioned { area.viewport = it }.verticalScroll(scrollState).padding(bottom = 32.dp)) {
+            Column(Modifier.padding(pad).fillMaxSize().verticalScroll(scrollState).padding(bottom = 32.dp)) {
                 // A dialog opened from inside a tile starts flat again.
-                CompositionLocalProvider(LocalTileColor provides Color.Unspecified, LocalPageScrollArea provides area) {
+                CompositionLocalProvider(LocalTileColor provides Color.Unspecified) {
                     Column(Modifier.readableWidth()) { content() }
                 }
             }
@@ -765,8 +623,8 @@ fun CompleteTaskDialog(title: String, onConfirm: (String?) -> Unit, onDismiss: (
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { picked?.let(onConfirm) }, shapes = ButtonDefaults.shapes(), enabled = picked != null) { Text(stringResource(R.string.action_complete)) } },
-        dismissButton = { TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.action_cancel)) } },
+        confirmButton = { TextButton(onClick = { picked?.let(onConfirm) }, enabled = picked != null) { Text(stringResource(R.string.action_complete)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     )
 }
 
@@ -791,7 +649,7 @@ fun LoadFailed(text: String, onRetry: () -> Unit, modifier: Modifier = Modifier)
         Icon(Icons.Outlined.ErrorOutline, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.error)
         Spacer(Modifier.width(12.dp))
         Text(text, Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
-        TextButton(onClick = onRetry, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.action_retry)) }
+        TextButton(onClick = onRetry) { Text(stringResource(R.string.action_retry)) }
     }
 }
 
@@ -851,16 +709,13 @@ fun InputSheet(
         // Kept out of the status bar from the start, the sheet's height no longer depends on where it is.
         modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)),
     ) {
-        // The fields scroll; the buttons stay under them, always in sight on a tall sheet (audit S-8).
-        Column(Modifier.fillMaxWidth().imePadding()) {
-            Column(
-                Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 8.dp).semantics { heading() })
-                CompositionLocalProvider(LocalTileColor provides Color.Unspecified) { content() }
-            }
-            PanelActions(primary = primary, secondary = way, destructive = destructive, modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 16.dp))
+        Column(
+            Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 8.dp).semantics { heading() })
+            CompositionLocalProvider(LocalTileColor provides Color.Unspecified) { content() }
+            PanelActions(primary = primary, secondary = way, destructive = destructive, modifier = Modifier.padding(top = 8.dp))
             FormSnackbarHost()
         }
     }
@@ -892,16 +747,15 @@ fun PanelActions(primary: PanelAction?, secondary: PanelAction? = null, destruct
         destructive?.let { a ->
             OutlinedButton(
                 onClick = a.onClick,
-                shapes = ButtonDefaults.shapes(),
                 enabled = a.enabled && !a.busy,
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
             ) { Text(a.label, maxLines = 1, softWrap = false) }
         }
         secondary?.let { a ->
-            OutlinedButton(onClick = a.onClick, shapes = ButtonDefaults.shapes(), enabled = a.enabled && !a.busy) { Text(a.label, maxLines = 1, softWrap = false) }
+            OutlinedButton(onClick = a.onClick, enabled = a.enabled && !a.busy) { Text(a.label, maxLines = 1, softWrap = false) }
         }
         primary?.let { a ->
-            Button(onClick = a.onClick, shapes = ButtonDefaults.shapes(), enabled = a.enabled && !a.busy) {
+            Button(onClick = a.onClick, enabled = a.enabled && !a.busy) {
                 if (a.busy) {
                     CircularProgressIndicator(Modifier.size(ButtonDefaults.IconSize), color = LocalContentColor.current, strokeWidth = 2.dp)
                     Spacer(Modifier.width(ButtonDefaults.IconSpacing))
@@ -950,11 +804,10 @@ fun ConfirmDialog(title: String, text: String?, confirm: String, onConfirm: () -
         confirmButton = {
             TextButton(
                 onClick = onConfirm,
-                shapes = ButtonDefaults.shapes(),
                 colors = if (destructive) ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error) else ButtonDefaults.textButtonColors(),
             ) { Text(confirm) }
         },
-        dismissButton = { TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text(dismiss) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(dismiss) } },
     )
 }
 
@@ -987,7 +840,7 @@ fun DatePickerDialogFor(day: LocalDate?, onPick: (LocalDate) -> Unit, onDismiss:
                 onDismiss()
             }) { Text(stringResource(R.string.action_ok)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.action_cancel)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     ) { DatePicker(state) }
 }
 
@@ -999,7 +852,6 @@ fun DatePickerButton(label: String, day: LocalDate?, text: String, onPick: (Loca
     var open by remember { mutableStateOf(false) }
     OutlinedButton(
         onClick = { open = true },
-        shapes = ButtonDefaults.shapes(),
         contentPadding = PickerPadding,
         modifier = modifier.semantics { contentDescription = "$label: $text" },
     ) {
@@ -1016,7 +868,6 @@ fun TimePickerButton(label: String, minute: Int, onPick: (Int) -> Unit, modifier
     var open by remember { mutableStateOf(false) }
     OutlinedButton(
         onClick = { open = true },
-        shapes = ButtonDefaults.shapes(),
         contentPadding = PickerPadding,
         modifier = modifier.semantics { contentDescription = "$label: $text" },
     ) {
@@ -1043,7 +894,7 @@ fun TimePickerDialogFor(label: String, minute: Int, onPick: (Int) -> Unit, onDis
                 onDismiss()
             }) { Text(stringResource(R.string.action_ok)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.action_cancel)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     )
 }
 
@@ -1368,16 +1219,7 @@ fun <T> ChoiceRow(
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun <T> ConnectedChoice(
-    options: List<T>,
-    selected: T,
-    optionLabel: @Composable (T) -> String,
-    onChoose: (T) -> Unit,
-    modifier: Modifier = Modifier,
-    fill: Boolean = true,
-    /** A tap on the option that is already chosen (the calendar sheet opens on it). */
-    onReselect: ((T) -> Unit)? = null,
-) {
+fun <T> ConnectedChoice(options: List<T>, selected: T, optionLabel: @Composable (T) -> String, onChoose: (T) -> Unit, modifier: Modifier = Modifier, fill: Boolean = true) {
     val labels = options.map { optionLabel(it) }
     val style = MaterialTheme.typography.labelLarge
     val measurer = androidx.compose.ui.text.rememberTextMeasurer()
@@ -1403,7 +1245,7 @@ fun <T> ConnectedChoice(
                 val on = o == selected
                 ToggleButton(
                     checked = on,
-                    onCheckedChange = { if (!on) onChoose(o) else onReselect?.invoke(o) },
+                    onCheckedChange = { if (!on) onChoose(o) },
                     modifier = if (fill) Modifier.weight(1f) else Modifier,
                     colors = connectedChoiceColors(),
                     shapes = when (i) {
@@ -1424,83 +1266,6 @@ fun <T> ConnectedChoice(
                 }
             }
         }
-    }
-}
-
-/**
- * A full-width connected button group whose buttons are as wide as their labels (the calendar's
- * views on a phone, Wim 2026-12-14). When the labels don't all fit, only the chosen option keeps
- * its label and the others show their icon (the same rule as the website, lib/viewRow.js).
- */
-@Composable
-fun <T> LabelOrIconChoice(
-    options: List<T>,
-    selected: T,
-    optionLabel: @Composable (T) -> String,
-    optionIcon: (T, Boolean) -> ImageVector,
-    onChoose: (T) -> Unit,
-    groupLabel: String,
-    modifier: Modifier = Modifier,
-) {
-    val labels = options.map { optionLabel(it) }
-    val style = MaterialTheme.typography.labelLarge
-    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
-    val density = LocalDensity.current
-    val pad = 8.dp
-    val gap = ButtonGroupDefaults.ConnectedSpaceBetween
-    BoxWithConstraints(modifier.fillMaxWidth()) {
-        val widths = with(density) { labels.map { measurer.measure(it, style, maxLines = 1, softWrap = false).size.width.toDp().value } }
-        val all = ConnectedFit.labelsFit(widths, maxWidth.value, 2 * pad.value, gap.value)
-        Row(
-            Modifier.fillMaxWidth().selectableGroup().semantics { contentDescription = groupLabel },
-            horizontalArrangement = Arrangement.spacedBy(gap),
-        ) {
-            options.forEachIndexed { i, o ->
-                val on = o == selected
-                val text = all || on
-                ToggleButton(
-                    checked = on,
-                    onCheckedChange = { if (!on) onChoose(o) },
-                    modifier = if (text) Modifier.weight(widths[i] + 2 * pad.value) else Modifier.width(48.dp),
-                    colors = connectedChoiceColors(),
-                    shapes = when (i) {
-                        0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                        options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                        else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                    },
-                    contentPadding = PaddingValues(horizontal = pad),
-                ) {
-                    if (text) {
-                        Text(labels[i], style = style, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-                    } else {
-                        Icon(optionIcon(o, on), labels[i], Modifier.size(ToggleButtonDefaults.IconSize))
-                    }
-                }
-            }
-        }
-    }
-}
-
-/**
- * A setting with two or three options (docs/ui-rules.md, "Two or three options"): its name, led by
- * [icon] when the rows around it have one, over the connected buttons. The one look for Bezet /
- * Beschikbaar, Per dag / week / maand and the like in settings and forms; never a drop-down.
- */
-@Composable
-fun <T> ConnectedRow(
-    title: String,
-    options: List<T>,
-    selected: T,
-    optionLabel: @Composable (T) -> String,
-    onChoose: (T) -> Unit,
-    icon: ImageVector? = null,
-) {
-    Tile {
-        Row(Modifier.padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (icon != null) Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(title, style = MaterialTheme.typography.titleMedium)
-        }
-        ConnectedChoice(options, selected, optionLabel, onChoose)
     }
 }
 
@@ -1556,24 +1321,3 @@ private fun connectedChoiceColors() =
         containerColor = MaterialTheme.colorScheme.secondaryContainer,
         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
     )
-
-/**
- * Shows [label] in a plain tooltip on long press or hover over an icon-only button.
- * TooltipBox wraps the anchor in its own Box, so a parent-scope modifier such as align() goes on an outer Box.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun IconTooltip(
-    label: String,
-    modifier: Modifier = Modifier,
-    content: @Composable () -> Unit,
-) {
-    Box(modifier) {
-        TooltipBox(
-            positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Below),
-            tooltip = { PlainTooltip { Text(label) } },
-            state = rememberTooltipState(),
-            content = content,
-        )
-    }
-}

@@ -4,10 +4,10 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import java.time.LocalDate
 
-/** The period a tab shows (Taken, Routines, Tijd): a stretch around today, always, or two chosen days ([from] up to and including [to]). */
+/** The period the Tijd tab shows: this week, this month, always, or two chosen days ([from] up to and including [to]). */
 data class TimePeriod(val kind: Kind = Kind.WEEK, val from: LocalDate? = null, val to: LocalDate? = null) {
-    /** In the order every tab's filter offers them (Wim, 2026-12-14: the same list on Taken, Routines and Tijd). */
-    enum class Kind(val id: String) { DAY("day"), LAST_WEEK("lastWeek"), WEEK("week"), NEXT_WEEK("nextWeek"), MONTH("month"), CUSTOM("custom"), ALL("all") }
+    /** In the order Tijd's filter offers them (Wim, 2026-12-05: as Taken's date filter). */
+    enum class Kind(val id: String) { WEEK("week"), MONTH("month"), ALL("all"), CUSTOM("custom") }
 }
 
 /**
@@ -52,11 +52,11 @@ object TimePeriods {
     private val ALL_FROM: LocalDate = LocalDate.of(2000, 1, 1)
     private val ALL_TO: LocalDate = LocalDate.of(2100, 1, 1)
 
-    /** The periods every tab's bar offers as buttons (Wim, 2026-12-06 for Tijd, 2026-12-14 for all); the rest is in the filter. */
+    /** The periods Tijd's bar offers as toggles (Wim, 2026-12-06); Aangepast, two chosen days, stays in Tijd's filter. */
     val QUICK: List<TimePeriod.Kind> = listOf(TimePeriod.Kind.WEEK, TimePeriod.Kind.MONTH, TimePeriod.Kind.ALL)
 
-    /** The period shown as changed in a filter: one the bar's buttons don't show. */
-    fun changed(p: TimePeriod): Boolean = normalize(p).kind !in QUICK
+    /** The period shown as changed in Tijd's filter: only Aangepast, which the filter sets; the bar's toggles show themselves. */
+    fun changed(p: TimePeriod): Boolean = normalize(p).kind == TimePeriod.Kind.CUSTOM
 
     /** Toggl Track gives time entries of at most three months back: the start it can be asked for. */
     fun togglFrom(from: Long, today: Long): Long = maxOf(from, today - 89 * Dates.DAY)
@@ -69,13 +69,19 @@ object TimePeriods {
         if (kind == TimePeriod.Kind.CUSTOM.id && a != null && b != null) {
             return if (a <= b) TimePeriod(TimePeriod.Kind.CUSTOM, a, b) else TimePeriod(TimePeriod.Kind.CUSTOM, b, a)
         }
-        return TimePeriod(TimePeriod.Kind.entries.firstOrNull { it.id == kind && it != TimePeriod.Kind.CUSTOM } ?: TimePeriod.Kind.WEEK)
+        return TimePeriod(
+            when (kind) {
+                TimePeriod.Kind.MONTH.id -> TimePeriod.Kind.MONTH
+                TimePeriod.Kind.ALL.id -> TimePeriod.Kind.ALL
+                else -> TimePeriod.Kind.WEEK
+            },
+        )
     }
 
     /** [p] made valid: a custom period without both days is this week, its days in order. */
     fun normalize(p: TimePeriod): TimePeriod = normalize(p.kind.id, p.from?.toString(), p.to?.toString())
 
-    /** The period as stored on this device: "week", "nextWeek", … or "custom:2026-12-01:2026-12-10". */
+    /** The period as stored on this device: "week", "month" or "custom:2026-12-01:2026-12-10". */
     fun encode(p: TimePeriod): String {
         val n = normalize(p)
         return if (n.kind == TimePeriod.Kind.CUSTOM) "custom:${n.from}:${n.to}" else n.kind.id
@@ -94,10 +100,7 @@ object TimePeriods {
             TimePeriod.Kind.MONTH -> today.withDayOfMonth(1) to today.withDayOfMonth(1).plusMonths(1)
             // "Altijd": every entry, from long before Planner up to far ahead.
             TimePeriod.Kind.ALL -> ALL_FROM to ALL_TO
-            TimePeriod.Kind.DAY -> today to today.plusDays(1)
             TimePeriod.Kind.WEEK -> Dates.weekStartOf(today, weekStart).let { it to it.plusDays(7) }
-            TimePeriod.Kind.LAST_WEEK -> Dates.weekStartOf(today, weekStart).minusDays(7).let { it to it.plusDays(7) }
-            TimePeriod.Kind.NEXT_WEEK -> Dates.weekStartOf(today, weekStart).plusDays(7).let { it to it.plusDays(7) }
         }
     }
 
