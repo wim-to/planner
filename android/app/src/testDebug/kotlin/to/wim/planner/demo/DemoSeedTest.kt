@@ -79,9 +79,27 @@ class DemoSeedTest {
         val running = data.entries.filter { it.running }
         assertEquals(1, running.size)
         assertTrue(running[0].start < now)
-        val projects = seed.settings().projects.map { it.id }
+        // Every project with task sources (the routines' projects have none).
+        val projects = seed.settings().projects.filter { it.sources.isNotEmpty() }.map { it.id }
+        assertEquals(3, projects.size)
         assertTrue(projects.all { p -> data.tasks.any { it.projectId == p } })
         assertTrue(data.recent.isNotEmpty())
+    }
+
+    @Test
+    fun theRoutinesFollowProjectsSoTheOneTimeMoveNeverAsks() {
+        // As testers/desktop/demo-api.js: settings v 2, projects Gezondheid and Huis, every routine in one.
+        val settings = seed.settings()
+        assertFalse(to.wim.planner.data.model.RoutineMove.pending(settings))
+        assertFalse(to.wim.planner.data.model.RoutineMove.pending(SettingsCodec.decode(SettingsCodec.encode(settings))))
+        assertEquals(
+            listOf("r-gezondheid" to "#33B679", "r-huis" to "#F6BF26"),
+            settings.projects.filter { it.id.startsWith("r-") }.map { it.id to it.color },
+        )
+        val store = seed.routines()
+        val list = runBlocking { store.query("0", DemoSeed.ROUTINES_DB, null, null) }.map { it.toString() }
+        assertEquals(6, list.size)
+        assertTrue(list.all { "Gezondheid" in it || "Huis" in it })
     }
 
     @Test

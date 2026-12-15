@@ -40,13 +40,16 @@ object NewKinds {
      * The kind a "new:<id>" target (a widget, a notification) opens at once; null for [CHOOSE] and
      * unknown ids. The old "slot" opens Afspraak, where the project makes it a block.
      */
-    fun ofTarget(id: String): NewKind? = when (id) {
+    fun ofTarget(id: String): NewKind? = when (id.substringBefore(':')) {
         "event", "slot" -> NewKind.EVENT
         "task" -> NewKind.TASK
         "timer" -> NewKind.TIMER
         "routine" -> NewKind.ROUTINE
         else -> null
     }
+
+    /** The project of a "new:<kind>:<project>" target's id ("event:p1": "p1"); null without one. */
+    fun targetProject(id: String): String? = id.substringAfter(':', "").trim().ifEmpty { null }
 
     /**
      * Where "+" → Taak can put a task: every Notion database, ClickUp list and Google Tasks list of

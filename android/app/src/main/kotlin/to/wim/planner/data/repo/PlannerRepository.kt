@@ -1115,6 +1115,40 @@ class PlannerRepository(
         TimeTracking.mergeRecent(lists) to failed
     }
 
+    private val weekLock = kotlinx.coroutines.sync.Mutex()
+    @Volatile private var weekCache: WeekEntries? = null
+
+    /** This week's entries and the week before ([from] its first moment), loaded at [at]. */
+    data class WeekEntries(val from: Long, val to: Long, val at: Long, val entries: List<TimeEntry>)
+
+    /**
+     * This week's time entries and the week before's (Overzicht's comparison), for the widgets and
+     * the watch (redesign step 5): [loadPeriod] at most once every [maxAgeMs] for the same week, so
+     * redrawing the widgets doesn't ask Notion and Toggl each time. What this phone just changed
+     * (the running timer, its own entries) wins over the copy.
+     */
+    suspend fun weekEntries(maxAgeMs: Long = 10 * Dates.MINUTE): WeekEntries = weekLock.withLock {
+        val z = zone()
+        val now = clock()
+        val s = _settings.value
+        val today = Dates.dayOf(now, z)
+        val week = to.wim.planner.data.model.TimePeriod(to.wim.planner.data.model.TimePeriod.Kind.WEEK)
+        val (first, end) = TimePeriods.range(week, today, s.weekStart)
+        val win = to.wim.planner.data.model.Stats.window(week, java.time.LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(now), z), s.weekStart)
+        val from = minOf(Dates.startOfDay(first, z), Dates.startOfDay(to.wim.planner.data.model.Stats.since(win).toLocalDate(), z))
+        val to = Dates.startOfDay(end, z)
+        val old = weekCache?.takeIf { it.from == from && it.to == to }
+        val loaded = if (old != null && now - old.at < maxAgeMs) old else {
+            val r = runCatching { loadPeriod(from, to, old?.entries.orEmpty()) }.getOrNull()
+            if (r == null) old ?: WeekEntries(from, to, 0, emptyList()) else WeekEntries(from, to, now, r.entries).also { weekCache = it }
+        }
+        val st = _state.value
+        val byId = LinkedHashMap<String, TimeEntry>()
+        loaded.entries.forEach { byId[it.id] = it }
+        (st.data.entries + st.toggl).forEach { e -> if (e.id in byId || e.running) byId[e.id] = e }
+        loaded.copy(entries = byId.values.toList())
+    }
+
     /** When the Tijd tab last asked each Toggl account for its period (see [loadPeriod]). */
     private val togglPeriodStamps = java.util.concurrent.ConcurrentHashMap<String, TogglStamp>()
 

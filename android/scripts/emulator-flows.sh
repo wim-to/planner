@@ -703,7 +703,7 @@ check_text kept-again "Verjaardag Lies"
 adb shell "run-as $PKG sh -c 'printf \"view=day\ntheme=light\nlang=nl\n\" > files/demo'"
 
 # ------------------------------------------------------------------ a widget on the home screen
-# A real Vandaag widget on the launcher keeps showing today through what a phone does to an app in
+# A real Dag widget (Vandaag before the redesign) on the launcher keeps showing today through what a phone does to an app in
 # the background (Wim, 2026-12-03: "the widget keeps losing its data"): the app killed, a refresh
 # without network, Doze, and a restart of the phone.
 FLOW=widget
@@ -976,18 +976,21 @@ demo_start "anchor=$ANCHOR\nview=week\ntheme=light\nlang=nl\ndata=empty\n"
 check_pref opens view week
 
 # ------------------------------------------------------------------ every widget and the launcher shortcuts
-# A picture of each of the eight widgets on the home screen, in light and dark, and the launcher's
-# shortcuts as Android lists them (Wim, 2026-12-11: "don't forget widgets ... launcher shortcuts").
+# A picture of each widget on the home screen, in light and dark, and the launcher's shortcuts as
+# Android lists them (Wim, 2026-12-11: "don't forget widgets ... launcher shortcuts"). Redesign
+# step 5: Vandaag, Overzicht and Project (set to Klant Delta) are among them.
 # Only pictures and what Android reports; the widget flow above checks what a widget keeps.
 FLOW=gallery
 demo_start "anchor=$ANCHOR\nview=week\ntheme=light\nlang=nl\n"
 adb shell input keyevent KEYCODE_HOME
 sleep 1
-for w in planning overview tasks now week time month; do
+for w in planning today tasks now week overview month routines project; do
   adb shell am start -n $PKG/to.wim.planner.demo.PinWidgetActivity --es widget $w > /dev/null
   sleep 3
   tap "Add to home screen" || tap "Add automatically" || tap "Add" || log "no confirmation to tap for $w"
   sleep 3
+  # The Project widget asks for its project first.
+  [ $w = project ] && { tap "Klant Delta" > /dev/null 2>&1 || log "no project to pick"; }
   # The widget's own settings open first on some launchers: keep what they suggest.
   tap "Klaar" > /dev/null 2>&1 || true
   sleep 2

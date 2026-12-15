@@ -425,9 +425,16 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             "play" -> state.data.tasks.firstOrNull { it.id == id }?.let { vm.startTimer(it.projectId, it.title, it) }
             "timer" -> if (id == "stop") state.data.running?.let { run -> if (Toggl.togglId(run.id) != null) vm.stopTogglTimer(run) else vm.stopTimer(run) }
             // A widget's "+" asks first what to make, as "+" in the app.
-            "new" -> if (id == NewKinds.CHOOSE) chooseNew = true else when (NewKinds.ofTarget(id)) {
-                NewKind.EVENT -> eventTarget = EventTarget.New(Dates.at(Dates.dayOf(now, zone), Dates.minuteOfDay(now, zone) / 60 * 60 + 60, zone))
-                NewKind.TIMER -> newTimer = true
+            // "new:<kind>:<project>": the Project widget's Blok plannen and ▶ fill in its project.
+            "new" -> if (id == NewKinds.CHOOSE) chooseNew = true else when (NewKinds.ofTarget(id.substringBefore(':'))) {
+                NewKind.EVENT -> eventTarget = EventTarget.New(
+                    Dates.at(Dates.dayOf(now, zone), Dates.minuteOfDay(now, zone) / 60 * 60 + 60, zone),
+                    project = NewKinds.targetProject(id)?.takeIf { p -> settings.projects.any { it.id == p } },
+                )
+                NewKind.TIMER -> {
+                    NewKinds.targetProject(id)?.let { p -> newTimerEvent = EventTimer.Start(p, "", null) }
+                    newTimer = true
+                }
                 NewKind.TASK -> quickAdd = QuickAdd()
                 NewKind.ROUTINE -> routineOpen = ""
                 null -> Unit

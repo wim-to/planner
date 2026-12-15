@@ -35,7 +35,7 @@ class ReminderCombineTest {
         assertTrue(grp.combined)
         assertFalse(grp.routinesGroup)
         assertEquals("Werk", grp.title)
-        assertEquals("tab:tasks", grp.target)
+        assertEquals("overview:tasks", grp.target)
         assertEquals(listOf("task:a", "task:b"), grp.parts.map { it.target })
         assertEquals(at("09:45"), grp.at)
         assertEquals("grp:t:${at("09:45")}:p1", grp.id)
@@ -70,7 +70,7 @@ class ReminderCombineTest {
         // Grouped by the project (its name matched without case), titled with its name.
         val work = r.first { it.title == "Werk" }
         assertTrue(work.routinesGroup)
-        assertEquals("tab:routines", work.target)
+        assertEquals("place:today", work.target)
         assertEquals(3, work.parts.size)
         // Routines without a known project are one group too.
         val none = r.first { it.combined && it.title == "" }

@@ -54,7 +54,7 @@
     <string name="complication_day_and_date">Dag en datum</string>
     <string name="complication_day_and_month">Dag en maand</string>
     <string name="complication_time_and_date">Tijd en datum</string>
-    <string name="tile_tasks">Taken voor vandaag</string>
+    <string name="tile_tasks">Te doen vandaag</string>
     <string name="channel_timer">Timer</string>
     <string name="channel_events">Afspraken</string>
     <string name="channel_tasks">Taken</string>
@@ -75,7 +75,6 @@
     <string name="now">Nu</string>
     <string name="time_now">nu</string>
     <string name="hour_short">u</string>
-    <string name="next">Volgende</string>
     <string name="video_call">Videogesprek</string>
     <string name="slot_tasks">Taken in dit blok</string>
     <string name="meeting_tasks">Taken voor deze afspraak</string>
@@ -89,10 +88,6 @@
     <string name="availability_free">Beschikbaar</string>
     <string name="field_description">Beschrijving</string>
     <string name="guests">Gasten</string>
-    <plurals name="tasks_today">
-        <item quantity="one">%d taak vandaag</item>
-        <item quantity="other">%d taken vandaag</item>
-    </plurals>
     <plurals name="tasks_count">
         <item quantity="one">%d taak</item>
         <item quantity="other">%d taken</item>
@@ -107,7 +102,19 @@
     <string name="filter_calendars">Agenda\'s</string>
     <string name="filter_projects">Projecten</string>
     <string name="filter_count">%1$d van %2$d zichtbaar</string>
-    <string name="routines_off">Stel Routines in via Planner op je telefoon</string>
     <string name="routines_none_today">Vandaag niets te doen.</string>
     <string name="done_routine">Gedaan</string>
+    <!-- The three pages (redesign step 5): Vandaag, Agenda, Overzicht. -->
+    <string name="overview">Overzicht</string>
+    <string name="all_tasks">Alle taken</string>
+    <string name="today_later">Straks</string>
+    <string name="today_todo">Nog te doen</string>
+    <string name="today_next">Hierna</string>
+    <string name="routines_done">Routines gedaan: %1$d van %2$d</string>
+    <string name="goal_of">%1$s van %2$s</string>
+    <string name="tile_now_next">Nu en straks</string>
+    <plurals name="todo_today">
+        <item quantity="one">%d te doen vandaag</item>
+        <item quantity="other">%d te doen vandaag</item>
+    </plurals>
 </resources>

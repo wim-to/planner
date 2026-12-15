@@ -409,23 +409,20 @@
     <string name="widget_week_description">De komende zeven dagen in één oogopslag</string>
     <string name="widget_planning_name">Planning</string>
     <string name="widget_planning_description">Alles wat eraan komt, per dag</string>
-    <string name="widget_overview_name">Agenda en taken</string>
-    <string name="widget_overview_description">De agenda van vandaag en de taken die vandaag af moeten</string>
+    <string name="widget_today_description">Wat nu loopt, de rest van vandaag en wat nog te doen is</string>
     <string name="widget_day_name">Dag</string>
     <string name="widget_day_description">Vandaag als tijdlijn, met je gewerkte tijd</string>
     <string name="widget_now_name">Nu</string>
-    <string name="widget_now_description">De lopende timer en wat volgt</string>
-    <string name="widget_time_name">Tijd</string>
-    <string name="widget_time_description">Gewerkte tijd vandaag en deze week</string>
+    <string name="widget_now_description">De lopende timer, of wat volgt</string>
+    <string name="widget_overview_description">Deze week per project: taken, routines en weekdoel</string>
+    <string name="widget_project_name">Project</string>
+    <string name="widget_project_description">Eén project: weekdoel, taken en routines van vandaag</string>
+    <string name="widget_project_choose">Houd de widget ingedrukt om een project te kiezen.</string>
     <string name="widget_month_name">Maand</string>
     <string name="widget_month_description">De maand met wat er per dag is</string>
     <string name="widget_week_number">week %1$d</string>
     <string name="widget_video_call">Videogesprek</string>
-    <string name="widget_next">Volgende</string>
     <string name="widget_planning_empty">Niets gepland de komende twee weken</string>
-    <string name="widget_due_tasks">Taken voor vandaag</string>
-    <string name="widget_no_due">Geen taken voor vandaag</string>
-    <string name="widget_nothing_next">Niets meer vandaag</string>
     <string name="widget_no_timer">Geen timer actief</string>
 
     <!-- Plurals -->
@@ -577,7 +574,6 @@
     <string name="error_sync">Je instellingen konden niet gesynchroniseerd worden met de Planner-server (%1$s). Planner probeert het zo opnieuw.</string>
     <string name="error_sync_offline">Offline: je instellingen worden gesynchroniseerd zodra er verbinding is.</string>
     <string name="drop_to_cancel">Laat hier los om te annuleren</string>
-    <string name="task_add">Nieuwe taak</string>
     <string name="filter_tasks">Taken filteren</string>
     <string name="filter_time">Tijd filteren</string>
     <string name="filter_invoiced">Facturatie</string>
@@ -804,8 +800,6 @@
     <string name="routine_per_day">Per dag</string>
     <string name="routine_this_week">Deze week</string>
     <string name="routine_this_month">Deze maand</string>
-    <string name="routine_not_today">Niet vandaag</string>
-    <string name="routine_all_planned">Alle routines zijn ingepland.</string>
     <string name="routine_paused">Gepauzeerd</string>
     <string name="routine_none_today">Vandaag niets te doen.</string>
     <string name="routine_new">Nieuwe routine</string>
@@ -909,7 +903,6 @@
     <string name="routine_planned_toast">%1$s ingepland</string>
     <string name="routine_unplanned_toast">%1$s uit de kalender gehaald</string>
     <string name="plan_for">%1$s inplannen</string>
-    <string name="routine_side_all_paused">Al je routines staan op pauze.</string>
     <string name="routine_unplan_at">%1$s uit de kalender halen</string>
     <string name="routine_planned_list">Ingepland</string>
     <string name="routine_unplan">Uit de kalender</string>
@@ -1138,10 +1131,6 @@
     <string name="state_collapsed">Ingeklapt</string>
     <string name="time_filtered">Geen tijdregistraties met deze filters.</string>
     <!-- The lists under or beside the calendar (Taken, Tijd, Routines) and a project's weekly goal. -->
-    <string name="side_label">Taken, tijd of routines</string>
-    <string name="side_open">Lijst openen</string>
-    <string name="side_wide">Volledige lijst tonen</string>
-    <string name="side_narrow">Terug naar kalender</string>
     <string name="goal_label">Weekdoel</string>
     <string name="goal_hours">uur per week</string>
     <string name="goal_of">%1$s / %2$s</string>
@@ -1152,7 +1141,6 @@
     <string name="goal_after_slot_all">Weekdoel: daarmee alles ingepland</string>
     <string name="goal_done">Doel gehaald</string>
     <string name="goal_extra">%1$s extra</string>
-    <string name="time_plan_none">Nog geen projecten met tijdregistratie of blokken.</string>
     <!-- The three places (redesign step 4) -->
     <string name="place_overview">Overzicht</string>
     <string name="to_today">Naar vandaag</string>

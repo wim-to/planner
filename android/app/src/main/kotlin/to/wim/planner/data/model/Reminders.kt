@@ -201,7 +201,8 @@ object Reminders {
                     title = projectName(key.third).orEmpty(),
                     whenMs = parts.minOf { it.whenMs },
                     allDay = parts.all { it.allDay },
-                    target = if (tasks) "tab:tasks" else "tab:routines",
+                    // Overzicht › Alle taken, or Vandaag (docs/redesign/step4-6.md section 2); the watch reads these too.
+            target = if (tasks) "overview:tasks" else "place:today",
                     group = key.third,
                     parts = parts,
                 ),

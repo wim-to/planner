@@ -54,6 +54,15 @@ class NewKindsTest {
     }
 
     @Test
+    fun `the project widget's Blok plannen and play fill in its project`() {
+        assertEquals(NewKind.EVENT, NewKinds.ofTarget("event:p1"))
+        assertEquals(NewKind.TIMER, NewKinds.ofTarget("timer:p1"))
+        assertEquals("p1", NewKinds.targetProject("event:p1"))
+        assertEquals(null, NewKinds.targetProject("event"))
+        assertEquals(null, NewKinds.targetProject("timer: "))
+    }
+
+    @Test
     fun `a timer starts now unless a time was picked`() {
         assertTrue(NewKinds.timerStartsNow(null))
         assertFalse(NewKinds.timerStartsNow(0L))

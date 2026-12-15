@@ -14,6 +14,9 @@ import to.wim.planner.notify.inAppLanguage
 import to.wim.planner.R
 import to.wim.planner.data.auth.Service
 import to.wim.planner.data.model.AppLanguage
+import to.wim.planner.data.model.PlaceViews
+import to.wim.planner.data.model.ScheduleInput
+import to.wim.planner.data.model.TimePeriod
 import to.wim.planner.data.model.WatchData
 import to.wim.planner.data.model.WidgetScope
 import to.wim.planner.viewmodel.PanelFilter
@@ -34,22 +37,57 @@ object WatchSync {
         val repo = app.repository
         val device = app.device.values.first()
         val scope = WidgetScope.of(filter(app))
+        val st = repo.withAhead(repo.state.value)
+        val settings = repo.settings.value
+        val now = System.currentTimeMillis()
+        val zone = ZoneId.systemDefault()
+        val (place, overview) = places(app, st, settings, scope, now, zone)
         val snapshot = WatchData.build(
-            st = repo.withAhead(repo.state.value),
-            settings = repo.settings.value,
+            st = st,
+            settings = settings,
             filter = PanelFilter.tasks(device::get),
-            now = System.currentTimeMillis(),
-            zone = ZoneId.systemDefault(),
+            now = now,
+            zone = zone,
             signedIn = app.accounts.isConnected(Service.GOOGLE),
             canComplete = repo::canComplete,
-            lang = AppLanguage.locale(repo.settings.value.lang, Locale.getDefault()).toLanguageTag(),
+            lang = AppLanguage.locale(settings.lang, Locale.getDefault()).toLanguageTag(),
             scope = scope,
             routines = routines(app, scope),
+            place = place,
+            overview = overview,
         )
         if (!force && WatchData.same(last, snapshot)) return
         val request = PutDataRequest.create(WatchCodec.SNAPSHOT_PATH).setData(WatchCodec.encode(snapshot)).setUrgent()
         // A phone without Google Play services, or no watch at all: the watch app simply has nothing new.
         if (runCatching { Wearable.getDataClient(app).putDataItem(request).await() }.isSuccess) last = snapshot
+    }
+
+    /**
+     * The watch's Vandaag and Overzicht (redesign step 5) as the phone's own, with the watch's Filter
+     * applied: this week's entries come from the repository's copy ([to.wim.planner.data.repo.PlannerRepository.weekEntries]).
+     */
+    private suspend fun places(
+        app: PlannerApp,
+        st: to.wim.planner.data.repo.PlannerState,
+        settings: to.wim.planner.data.model.PlannerSettings,
+        scope: WidgetScope,
+        now: Long,
+        zone: ZoneId,
+    ): Pair<PlaceViews.Today, PlaceViews.Overview> {
+        val shown = scope.state(st)
+        val d = shown.data
+        val store = app.routines
+        val rs = store.state.value.takeIf { store.ready() && it.loaded }
+        val list = rs?.let { scope.routines(it.list, settings.projects) }.orEmpty()
+        val logs = rs?.all.orEmpty()
+        val entries = (d.entries + d.recent + shown.toggl).distinctBy { it.id }
+        val today = PlaceViews.today(now, ScheduleInput(d.calendars, d.events, d.tasks, entries), st.membership, list, logs, settings, zone)
+        val week = withTimeoutOrNull(8_000) { runCatching { app.repository.weekEntries().entries }.getOrNull() }.orEmpty()
+        val overview = PlaceViews.overview(
+            TimePeriod(TimePeriod.Kind.WEEK), now, d.tasks.filter { !it.calendarOnly }, list, logs, scope.entries((week + entries).distinctBy { it.id }),
+            settings.copy(projects = settings.projects.filter { scope.projectShown(it.id) }), zone, d.events, st.data.rangeFrom, st.data.rangeTo,
+        )
+        return today to overview
     }
 
     /** The Routines page, in the app's language; null when Routines is not set up (or not loaded yet). */

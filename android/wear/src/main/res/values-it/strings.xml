@@ -54,7 +54,7 @@
     <string name="complication_day_and_date">Giorno e data</string>
     <string name="complication_day_and_month">Giorno e mese</string>
     <string name="complication_time_and_date">Ora e data</string>
-    <string name="tile_tasks">In scadenza oggi</string>
+    <string name="tile_tasks">Da fare oggi</string>
     <string name="channel_timer">Timer</string>
     <string name="channel_events">Eventi</string>
     <string name="channel_tasks">Attività</string>
@@ -75,7 +75,6 @@
     <string name="now">Adesso</string>
     <string name="time_now">ora</string>
     <string name="hour_short">h</string>
-    <string name="next">Successivo</string>
     <string name="video_call">Videochiamata</string>
     <string name="slot_tasks">Attività in questo blocco</string>
     <string name="meeting_tasks">Attività per questo evento</string>
@@ -89,11 +88,6 @@
     <string name="availability_free">Disponibile</string>
     <string name="field_description">Descrizione</string>
     <string name="guests">Invitati</string>
-    <plurals name="tasks_today">
-        <item quantity="one">%d attività oggi</item>
-        <item quantity="many">%d attività oggi</item>
-        <item quantity="other">%d attività oggi</item>
-    </plurals>
     <plurals name="tasks_count">
         <item quantity="one">%d attività</item>
         <item quantity="many">%d attività</item>
@@ -109,7 +103,20 @@
     <string name="filter_calendars">Calendari</string>
     <string name="filter_projects">Progetti</string>
     <string name="filter_count">%1$d di %2$d visibili</string>
-    <string name="routines_off">Configura le routine in Planner sul telefono</string>
     <string name="routines_none_today">Niente da fare oggi.</string>
     <string name="done_routine">Fatto</string>
+    <!-- The three pages (redesign step 5): Vandaag, Agenda, Overzicht. -->
+    <string name="overview">Panoramica</string>
+    <string name="all_tasks">Tutte le attività</string>
+    <string name="today_later">Più tardi</string>
+    <string name="today_todo">Da fare</string>
+    <string name="today_next">Dopo</string>
+    <string name="routines_done">Routine fatte: %1$d su %2$d</string>
+    <string name="goal_of">%1$s su %2$s</string>
+    <string name="tile_now_next">Adesso e dopo</string>
+    <plurals name="todo_today">
+        <item quantity="one">%d da fare oggi</item>
+        <item quantity="many">%d da fare oggi</item>
+        <item quantity="other">%d da fare oggi</item>
+    </plurals>
 </resources>

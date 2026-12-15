@@ -133,8 +133,18 @@ class Phone(private val scope: CoroutineScope, private val context: Context) {
 /** [off]: notifications are not allowed on the watch, so its reminders can't show here; [allow] asks. */
 class NotificationsPrompt(val off: androidx.compose.runtime.State<Boolean>, val allow: () -> Unit)
 
+/** The home pager's pages, in this order. */
+object Pages {
+    const val TODAY = 0
+    const val AGENDA = 1
+    const val OVERVIEW = 2
+    const val COUNT = 3
+}
+
 object Routes {
     const val HOME = "home"
+    /** Overzicht › Alle taken. */
+    const val TASKS = "tasks"
     const val TASK = "task/{id}"
     const val ITEM = "item/{key}"
     const val TIMER = "timer"
@@ -178,21 +188,23 @@ fun PlannerWearApp(request: MutableState<MainActivity.Opened?>, notifications: N
             } else {
                 opened.screen
             }
+            // Vandaag, Agenda and Overzicht (redesign step 5); Alle taken opens from Overzicht.
             when {
-                screen == MainActivity.SCREEN_CALENDAR -> page.intValue = 0
-                screen == MainActivity.SCREEN_TASKS -> page.intValue = 1
-                screen == MainActivity.SCREEN_ROUTINES -> page.intValue = 3
-                screen == MainActivity.SCREEN_TIME -> page.intValue = 2
+                screen == MainActivity.SCREEN_TODAY -> page.intValue = Pages.TODAY
+                screen == MainActivity.SCREEN_CALENDAR -> page.intValue = Pages.AGENDA
+                screen == MainActivity.SCREEN_TIME -> page.intValue = Pages.OVERVIEW
+                screen == MainActivity.SCREEN_TASKS -> { page.intValue = Pages.OVERVIEW; nav.navigate(Routes.TASKS) }
                 screen == MainActivity.SCREEN_TIMER -> nav.navigate(Routes.TIMER)
                 screen == MainActivity.SCREEN_START -> nav.navigate(Routes.START)
                 screen == MainActivity.SCREEN_FILTER -> nav.navigate(Routes.FILTER)
-                screen.startsWith("task/") -> { page.intValue = 1; nav.navigate(Routes.task(screen.removePrefix("task/"))) }
-                screen.startsWith("item/") -> { page.intValue = 0; nav.navigate(Routes.item(screen.removePrefix("item/"))) }
+                screen.startsWith("task/") -> { page.intValue = Pages.TODAY; nav.navigate(Routes.task(screen.removePrefix("task/"))) }
+                screen.startsWith("item/") -> { page.intValue = Pages.TODAY; nav.navigate(Routes.item(screen.removePrefix("item/"))) }
             }
             val action = opened.action
             val snap = WatchStore.snapshot.value
             when {
                 action == MainActivity.ACTION_STOP -> snap?.running?.let { phone.stop(it.entryId) }
+                action != null && action.startsWith("routine:") -> phone.routine(action.removePrefix("routine:"))
                 action != null && action.startsWith("start:") -> {
                     val parts = action.split(":", limit = 3)
                     if (parts.size == 3) {
@@ -219,6 +231,12 @@ fun PlannerWearApp(request: MutableState<MainActivity.Opened?>, notifications: N
                             Routes.NEW_EVENT -> { draft.newEvent(context, snapshot); forTask = false }
                             Routes.NEW_TASK -> { draft.newTask(context, snapshot); forTask = true }
                         }
+                        nav.navigate(route)
+                    })
+                }
+                composable(Routes.TASKS) {
+                    TasksScreen(snapshot, open = { route ->
+                        if (route == Routes.NEW_TASK) { draft.newTask(context, snapshot); forTask = true }
                         nav.navigate(route)
                     })
                 }

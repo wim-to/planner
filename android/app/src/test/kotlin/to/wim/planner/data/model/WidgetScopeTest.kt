@@ -43,4 +43,13 @@ class WidgetScopeTest {
         assertEquals(WidgetScope(hiddenProjects = setOf("p1")), WidgetScope.decode("\np1\nMedicatie"))
         assertEquals("\n", WidgetScope().encode())
     }
+
+    @Test
+    fun `the Project widget keeps its one project on a fourth line`() {
+        val s = WidgetScope(project = "p2")
+        assertEquals(s, WidgetScope.decode(s.encode()))
+        // The other widgets' choices are as before, and an old third line is no project.
+        assertEquals(null, WidgetScope.decode("\np1\nMedicatie")!!.project)
+        assertEquals(WidgetScope(setOf("a"), setOf("p1"), "p3"), WidgetScope.decode(WidgetScope(setOf("a"), setOf("p1"), "p3").encode()))
+    }
 }

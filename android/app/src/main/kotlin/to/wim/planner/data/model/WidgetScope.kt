@@ -9,7 +9,12 @@ import to.wim.planner.watch.WatchFilter
  * phone only (device store, key [key]); the calendars come from the ones on in Settings.
  * Plain, so it runs on the JVM.
  */
-data class WidgetScope(val hiddenCals: Set<String> = emptySet(), val hiddenProjects: Set<String> = emptySet()) {
+data class WidgetScope(
+    val hiddenCals: Set<String> = emptySet(),
+    val hiddenProjects: Set<String> = emptySet(),
+    /** The Project widget's one project (redesign step 5); null for every other widget. */
+    val project: String? = null,
+) {
     fun calShown(id: String) = id !in hiddenCals
 
     fun projectShown(id: String) = id !in hiddenProjects
@@ -42,8 +47,12 @@ data class WidgetScope(val hiddenCals: Set<String> = emptySet(), val hiddenProje
     fun routines(list: List<Routine>, projects: List<Project>): List<Routine> =
         if (hiddenProjects.isEmpty()) list else list.filter { projectShown(Routines.projectIdOf(it, projects)) }
 
-    /** Two lines: the hidden calendar ids, then the hidden project ids, each separated by tabs. */
-    fun encode(): String = hiddenCals.sorted().joinToString(SEP) + "\n" + hiddenProjects.sorted().joinToString(SEP)
+    /**
+     * Two lines: the hidden calendar ids, then the hidden project ids, each separated by tabs; the
+     * Project widget's project on a fourth (the third held routine categories before).
+     */
+    fun encode(): String = hiddenCals.sorted().joinToString(SEP) + "\n" + hiddenProjects.sorted().joinToString(SEP) +
+        (project?.let { "\n\n$it" } ?: "")
 
     companion object {
         const val PREFIX = "widget_"
@@ -66,7 +75,7 @@ data class WidgetScope(val hiddenCals: Set<String> = emptySet(), val hiddenProje
             val lines = text.split("\n")
             fun ids(i: Int) = lines.getOrNull(i).orEmpty().split(SEP).filter { it.isNotBlank() }.toSet()
             // A third line of routine categories of before is left out: the widget follows projects now.
-            return WidgetScope(ids(0), ids(1))
+            return WidgetScope(ids(0), ids(1), lines.getOrNull(3)?.trim()?.ifEmpty { null })
         }
     }
 }

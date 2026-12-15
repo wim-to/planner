@@ -412,23 +412,20 @@
     <string name="widget_week_description">I prossimi sette giorni a colpo d’occhio</string>
     <string name="widget_planning_name">Programma</string>
     <string name="widget_planning_description">Tutto ciò che arriva, giorno per giorno</string>
-    <string name="widget_overview_name">Agenda e attività</string>
-    <string name="widget_overview_description">L’agenda di oggi e le attività in scadenza oggi</string>
+    <string name="widget_today_description">Ciò che è in corso, il resto della giornata e ciò che resta da fare</string>
     <string name="widget_day_name">Giorno</string>
     <string name="widget_day_description">Oggi come linea del tempo, con il tempo lavorato</string>
     <string name="widget_now_name">Adesso</string>
-    <string name="widget_now_description">Il timer in corso e cosa viene dopo</string>
-    <string name="widget_time_name">Tempo</string>
-    <string name="widget_time_description">Tempo lavorato oggi e questa settimana</string>
+    <string name="widget_now_description">Il timer in corso, o cosa viene dopo</string>
+    <string name="widget_overview_description">Questa settimana per progetto: attività, routine e obiettivo settimanale</string>
+    <string name="widget_project_name">Progetto</string>
+    <string name="widget_project_description">Un progetto: obiettivo settimanale, attività e routine di oggi</string>
+    <string name="widget_project_choose">Tieni premuto il widget per scegliere un progetto.</string>
     <string name="widget_month_name">Mese</string>
     <string name="widget_month_description">Il mese con gli impegni di ogni giorno</string>
     <string name="widget_week_number">sett. %1$d</string>
     <string name="widget_video_call">Videochiamata</string>
-    <string name="widget_next">Successivo</string>
     <string name="widget_planning_empty">Niente in programma nelle prossime due settimane</string>
-    <string name="widget_due_tasks">In scadenza oggi</string>
-    <string name="widget_no_due">Nessuna attività in scadenza oggi</string>
-    <string name="widget_nothing_next">Nient’altro oggi</string>
     <string name="widget_no_timer">Nessun timer in corso</string>
 
     <!-- Plurals -->
@@ -586,7 +583,6 @@
     <string name="error_sync">Non è stato possibile sincronizzare le impostazioni con il server di Planner (%1$s). Planner riproverà a breve.</string>
     <string name="error_sync_offline">Offline: le impostazioni verranno sincronizzate appena c’è connessione.</string>
     <string name="drop_to_cancel">Rilascia qui per annullare</string>
-    <string name="task_add">Nuova attività</string>
     <string name="filter_tasks">Filtra attività</string>
     <string name="filter_time">Filtra tempo</string>
     <string name="filter_invoiced">Fatturazione</string>
@@ -825,8 +821,6 @@
     <string name="routine_per_day">Al giorno</string>
     <string name="routine_this_week">Questa settimana</string>
     <string name="routine_this_month">Questo mese</string>
-    <string name="routine_not_today">Non oggi</string>
-    <string name="routine_all_planned">Tutte le routine sono pianificate.</string>
     <string name="routine_paused">In pausa</string>
     <string name="routine_none_today">Niente da fare oggi.</string>
     <string name="routine_new">Nuova routine</string>
@@ -930,7 +924,6 @@
     <string name="routine_planned_toast">%1$s pianificata</string>
     <string name="routine_unplanned_toast">%1$s tolta dal calendario</string>
     <string name="plan_for">Pianifica %1$s</string>
-    <string name="routine_side_all_paused">Tutte le tue routine sono in pausa.</string>
     <string name="routine_unplan_at">Togli %1$s dal calendario</string>
     <string name="routine_planned_list">Pianificato</string>
     <string name="routine_unplan">Togli dal calendario</string>
@@ -1165,10 +1158,6 @@
     <string name="state_collapsed">Compresso</string>
     <string name="time_filtered">Nessuna voce di tempo con questi filtri.</string>
     <!-- The lists under or beside the calendar (Taken, Tijd, Routines) and a project's weekly goal. -->
-    <string name="side_label">Attività, tempo o routine</string>
-    <string name="side_open">Apri elenco</string>
-    <string name="side_wide">Mostra elenco completo</string>
-    <string name="side_narrow">Torna al calendario</string>
     <string name="goal_label">Obiettivo settimanale</string>
     <string name="goal_hours">ore a settimana</string>
     <string name="goal_of">%1$s / %2$s</string>
@@ -1179,7 +1168,6 @@
     <string name="goal_after_slot_all">Obiettivo settimanale: con questo tutto pianificato</string>
     <string name="goal_done">Obiettivo raggiunto</string>
     <string name="goal_extra">%1$s in più</string>
-    <string name="time_plan_none">Ancora nessun progetto con registrazione del tempo o blocchi.</string>
     <!-- The three places (redesign step 4) -->
     <string name="place_overview">Panoramica</string>
     <string name="to_today">Vai a oggi</string>
