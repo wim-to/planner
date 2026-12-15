@@ -2837,6 +2837,17 @@ routine categories work; until then the rings are grey.
   continuous drag, because the full list is its own screen with its own scrolling header.
   The phone's full list has no settings button; settings is with the calendar. The watch shows no
   weekly goal. Dragging a project onto the phone's month or a whole day opens the form.
-- **Not built from the mockups:** the line "Weekdoel: daarna nog … in te plannen" in the time slot
-  form.
+- **Other apps:** nothing here goes to the template.
+
+## 2026-12-15: Time slot calendar mandatory, weekly goal in the slot form
+
+- **Mandatory slot calendar** (Wim: "We kunnen dat ook gewoon verplicht maken"): the project
+  setting "Agenda voor tijdsloten" has no "Geen" any more. A project without a choice uses the main
+  Google account's own calendar; the apps save it on the project when its first slot is made. This
+  reverses "no default, a new project has none" of 2026-12-08. No change to the format of the
+  synced settings: `slotCal` is the same key, only filled in earlier.
+- **Slot form:** "Weekdoel: daarna nog … in te plannen" under the times of a new time slot, for a
+  project with a weekly goal (the line the 2026-12-15 navigation entry listed as not built).
+- **"+" keeps Tijdslot** (Wim, after weighing taking it out): "+" makes every new item that can
+  stand in the calendar; the plan button and dragging place what already exists.
 - **Other apps:** nothing here goes to the template.

@@ -547,16 +547,11 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 DropHit.Routines -> item.moment?.let { vm.unplanRoutine(it) }
                 DropHit.Taken, DropHit.Cancel, null -> {}
             }
-            // A project from Tijd's list: a new time slot of that project. Without a calendar for its
-            // slots the form opens with the project chosen, to pick one.
+            // A project from Tijd's list: a new time slot of that project.
             is DragItem.ProjectItem -> {
                 val nextHour = { day: LocalDate -> Dates.at(day, (Dates.minuteOfDay(now, zone) / 60 + 1) * 60 % (24 * 60), zone) }
                 when (hit) {
-                    is DropHit.Time -> if (item.project.slotCal != null) {
-                        vm.dropProject(item.project.id, hit.start, item.minutes)
-                    } else {
-                        eventTarget = EventTarget.New(hit.start, true, hit.start + item.minutes * Dates.MINUTE, project = item.project.id)
-                    }
+                    is DropHit.Time -> vm.dropProject(item.project.id, hit.start, item.minutes)
                     // A day without an hour: the form, on that day.
                     is DropHit.AllDay -> eventTarget = EventTarget.New(nextHour(hit.day), true, project = item.project.id)
                     is DropHit.Day -> eventTarget = EventTarget.New(nextHour(hit.day), true, project = item.project.id)
@@ -1234,7 +1229,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     prompt?.let { TimerPromptDialog(it, vm) }
     asSlot?.let { (e, convert) ->
         AsSlotSheet(
-            e, convert, settings.projects,
+            e, convert, settings.projects, state.data.calendars,
             onDone = { id ->
                 asSlot = null
                 if (convert) vm.convertToSlot(e, id) else vm.cloneAsSlot(e, id)

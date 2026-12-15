@@ -4,6 +4,10 @@ import to.wim.planner.ui.components.StatusChoice
 import to.wim.planner.ui.components.StatusButton
 import to.wim.planner.ui.components.DeadlineChip
 import to.wim.planner.data.api.GoogleCalendarClient
+import to.wim.planner.data.model.SlotCalendar
+import to.wim.planner.data.model.TimePeriods
+import to.wim.planner.data.model.GoalRow
+import to.wim.planner.data.model.WeekGoal
 import to.wim.planner.data.model.EventForm
 import to.wim.planner.data.model.EventTimer
 import to.wim.planner.data.model.EventStyle
@@ -233,7 +237,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
     var endMin by rememberSaveable { mutableIntStateOf(Dates.minuteOfDay(end0, zone)) }
     var allDay by rememberSaveable { mutableStateOf(allDay0) }
     var cal by rememberSaveable {
-        mutableStateOf(existing?.calendarId ?: if (isSlot) (model.settings.project(slotInfo?.projectId ?: (target as? EventTarget.New)?.project) ?: model.settings.projects.firstOrNull())?.slotCal.orEmpty() else (writable.firstOrNull { it.primary } ?: writable.firstOrNull())?.id.orEmpty())
+        mutableStateOf(existing?.calendarId ?: if (isSlot) SlotCalendar.of(model.settings.project(slotInfo?.projectId ?: (target as? EventTarget.New)?.project) ?: model.settings.projects.firstOrNull(), model.data.calendars).orEmpty() else (writable.firstOrNull { it.primary } ?: writable.firstOrNull())?.id.orEmpty())
     }
     // A new whole-day event starts free, as in Google Calendar (Wim, 2026-12-09); until busy/free is chosen it follows Hele dag.
     var free by rememberSaveable { mutableStateOf(existing?.free ?: (!isSlot && NewKinds.defaultFree(allDay0))) }
@@ -263,7 +267,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
     LaunchedEffect(project) {
         if (existing == null && isSlot) {
             val p = model.settings.project(project)
-            cal = p?.slotCal.orEmpty()
+            cal = SlotCalendar.of(p, model.data.calendars).orEmpty()
             free = p?.slotFree ?: false
         }
     }
@@ -361,6 +365,8 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
         )
         withChoices(changedGuests, existing != null && EventStyle.onlyStyle(existing, cal, draft, zone)) { notify, scope ->
             saving = true
+            // A project's first slot: the calendar it goes in becomes the project's own.
+            if (isSlot && existing == null) vm.keepSlotCalendar(project)
             vm.saveEvent(existing, cal, draft, notify, if (isSlot) project else null, if (isSlot) slotTasks.toList() else null, scope, slotDone = if (isSlot) slotDone.toList() else null) { ok ->
                 saving = false
                 if (ok) onDismiss()
@@ -541,6 +547,25 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
         FormRow(null) {
             DateText(stringResource(R.string.field_end_date), ed, Format.dayMedium(ed), { endDay = it.toString() }, enabled = canEdit, modifier = Modifier.weight(1f))
             if (!allDay) TimeText(stringResource(R.string.field_end), endMin, { endMin = it }, enabled = canEdit)
+        }
+        // A new slot of a project with a weekly goal: what is left to plan once it is saved.
+        if (isSlot && existing == null && !allDay) {
+            val p = model.settings.project(project)
+            val first = Dates.weekStartOf(d, model.settings.weekStart)
+            val from = Dates.startOfDay(first, zone)
+            val to = Dates.startOfDay(first.plusDays(7), zone)
+            val tracked = TimePeriods.columns(model.data.entries, model.settings.projects, emptySet(), from, to, model.now).columns.firstOrNull { it.project?.id == p?.id }?.minutes ?: 0
+            val row = WeekGoal.afterSlot(p, model.settings, tracked, model.data.events, startMs, endMs, from, to, model.now, model.data.rangeFrom, model.data.rangeTo)
+            if (row != null && row.state != GoalRow.State.DONE) {
+                val left = row.toPlan ?: 0
+                Tile(padding = PaddingValues(start = FormIndent, end = 16.dp, top = 4.dp, bottom = 12.dp)) {
+                    Text(
+                        if (left > 0) stringResource(R.string.goal_after_slot, Format.duration(left, stringResource(R.string.hour_short))) else stringResource(R.string.goal_after_slot_all),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
         }
         if (recurrence.isNotEmpty()) {
             FormRow(Icons.Outlined.Repeat) {

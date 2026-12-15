@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dragSlotMinutes, goalPeriod, goalRow, normalizeWeekGoal, plannedSlotMinutes, slotProjectId, weekGoals } from './weekGoal.js';
+import { dragSlotMinutes, goalAfterSlot, goalPeriod, goalRow, normalizeWeekGoal, plannedSlotMinutes, slotProjectId, weekGoals } from './weekGoal.js';
 import { SLOT_HEADER } from './planning.js';
 
 const projects = [
@@ -101,4 +101,23 @@ test('a slot counts in whole minutes and an event loaded twice counts once', () 
   const from = new Date(2026, 11, 16, 9, 0, 10);
   assert.deepEqual(plannedSlotMinutes([ev], projects, from, at(21, 0)), { web: 60 });
   assert.deepEqual(plannedSlotMinutes([ev, { ...ev }], projects, from, at(21, 0)), { web: 60 });
+});
+
+test('the slot form: what is left to plan once this slot is saved', () => {
+  const week = { from: at(14, 0), to: at(21, 0) };
+  const loaded = { from: at(7, 0), to: at(28, 0) };
+  const web = projects[0];
+  const other = slot('Website', 'c1', at(17, 9), at(17, 11), { id: 'o' });
+  const base = { project: web, projects, tracked: 390, events: [other], ...week, now: at(15, 9), loaded };
+  // 20 h goal, 6 h 30 tracked, 2 h planned elsewhere, this slot 3 h: 8 h 30 left to plan.
+  assert.equal(goalAfterSlot({ ...base, start: at(16, 9), end: at(16, 12) }).toPlan, 510);
+  // Editing the other slot itself: it is not counted twice.
+  assert.equal(goalAfterSlot({ ...base, start: at(17, 9), end: at(17, 11), skip: other }).toPlan, 690);
+  // Of a slot that is going on only what is still to come counts.
+  assert.equal(goalAfterSlot({ ...base, events: [], start: at(15, 8), end: at(15, 10) }).toPlan, 750);
+  // No goal, a slot that is over, another week, a week that is not loaded: no line.
+  assert.equal(goalAfterSlot({ ...base, project: projects[2], start: at(16, 9), end: at(16, 12) }), null);
+  assert.equal(goalAfterSlot({ ...base, start: at(14, 9), end: at(14, 12) }), null);
+  assert.equal(goalAfterSlot({ ...base, start: at(22, 9), end: at(22, 12) }), null);
+  assert.equal(goalAfterSlot({ ...base, loaded: { from: at(15, 0), to: at(28, 0) }, start: at(16, 9), end: at(16, 12) }), null);
 });

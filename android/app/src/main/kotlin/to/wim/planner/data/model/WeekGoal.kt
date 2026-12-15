@@ -151,6 +151,34 @@ object WeekGoal {
     }
 
     /**
+     * For the time slot form: what is still to plan of [project]'s weekly goal once the new slot
+     * [start] up to [end] is saved. [tracked]: the project's minutes tracked in the slot's week
+     * [from] up to [to]. Null without a goal, for a slot that is over or outside that week, and
+     * while the week is not all loaded (Windows/web: goalAfterSlot).
+     */
+    fun afterSlot(
+        project: Project?,
+        settings: PlannerSettings,
+        tracked: Long,
+        events: List<CalEvent>,
+        start: Long,
+        end: Long,
+        from: Long,
+        to: Long,
+        now: Long,
+        loadedFrom: Long,
+        loadedTo: Long,
+    ): GoalRow? {
+        if (project == null || !has(project)) return null
+        if (end <= start || end <= now || start < from || start >= to) return null
+        if (loadedTo <= loadedFrom || loadedFrom > from || loadedTo < to) return null
+        val since = maxOf(from, now)
+        val planned = plannedSlotMinutes(events, settings, since, to)[project.id] ?: 0
+        val own = ((minOf(end, to) - maxOf(start, since)) / Dates.MINUTE).coerceAtLeast(0)
+        return row((normalize(project.weekGoal)!! * 60).roundToLong(), tracked, planned + own)
+    }
+
+    /**
      * How long a new time slot dragged from a project's card is: the usual length, shorter when less
      * is still to plan (at least a quarter, in quarters).
      */

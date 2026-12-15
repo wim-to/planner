@@ -1257,6 +1257,11 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** A project's card dropped on an hour: a new time slot of that project ([PlannerRepository.dropProject]). */
+    /** A project's time slot calendar is saved on it once a slot is made there ([to.wim.planner.data.model.SlotCalendar]). */
+    fun keepSlotCalendar(projectId: String?) {
+        repo.slotCalFor(settings.value.project(projectId))
+    }
+
     fun dropProject(projectId: String, start: Long, minutes: Int) {
         viewModelScope.launch { repo.dropProject(projectId, start, minutes) }
     }

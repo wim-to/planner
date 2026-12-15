@@ -1184,6 +1184,8 @@ export default {
   'goal.left': '{d} to do',
   'goal.toPlan': '{d} to plan',
   'goal.allPlanned': 'all planned',
+  'goal.afterSlot': 'Weekly goal: {d} left to plan after this',
+  'goal.afterSlotAll': 'Weekly goal: all planned with this',
   'goal.done': 'Goal reached',
   'goal.extra': '{d} extra',
   'time.planNone': 'No projects with time tracking or time slots yet.',

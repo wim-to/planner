@@ -1184,6 +1184,8 @@ export default {
   'goal.left': '{d} zu leisten',
   'goal.toPlan': '{d} einzuplanen',
   'goal.allPlanned': 'alles eingeplant',
+  'goal.afterSlot': 'Wochenziel: danach noch {d} einzuplanen',
+  'goal.afterSlotAll': 'Wochenziel: damit alles eingeplant',
   'goal.done': 'Ziel erreicht',
   'goal.extra': '{d} zusätzlich',
   'time.planNone': 'Noch keine Projekte mit Zeiterfassung oder Zeitfenstern.',

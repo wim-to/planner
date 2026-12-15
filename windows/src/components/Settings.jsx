@@ -36,6 +36,7 @@ import { useStore } from '../store/useStore.js';
 import { RoutinesSettings, useRoutineOrder } from './Routines.jsx';
 import { OrderLists, WithOrder } from './OrderLists.jsx';
 import { normalizeWeekGoal } from '../lib/weekGoal.js';
+import { slotCalOf } from '../lib/slotCal.js';
 import { ROUNDING, VIEWS, acctOf, exportSettings, googleAcctOf, importSettings, sourceFields } from '../lib/settings.js';
 import { DATE_FORMATS } from '../lib/format.js';
 import { popPage, pushPage } from '../lib/settingsNav.js';
@@ -227,8 +228,9 @@ const PART_TITLES = { slots: 'settings.slots', sources: 'settings.sources', time
 /** What a project has set in one part: the line under its row. */
 function partSummary(t, p, part, calendars) {
   if (part === 'slots') {
-    const cal = calendars.find((c) => c.id === p.slotCal);
-    return p.slotCal ? `${cal ? cal.name : p.slotCal} · ${t(p.slotFree ? 'event.free' : 'event.busy')}` : t('settings.slotCalNone');
+    const id = slotCalOf(p, calendars);
+    const cal = calendars.find((c) => c.id === id);
+    return id ? `${cal ? cal.name : id} · ${t(p.slotFree ? 'event.free' : 'event.busy')}` : t('settings.slotCalNone');
   }
   if (part === 'time') {
     const where = p.time ? [t('service.notion'), p.time.dbTitle] : p.toggl ? [t('service.toggl')] : [];
@@ -877,12 +879,13 @@ function SlotFields({ project: p }) {
       <div className="grid2">
         <Field label={t('settings.slotCal')}>
           <Select
-            value={p.slotCal || ''}
+            value={slotCalOf(p, calendars) || ''}
             onChange={(v) => {
-              updateProject(p.id, (x) => ({ ...x, slotCal: v || null }));
+              if (!v) return;
+              updateProject(p.id, (x) => ({ ...x, slotCal: v }));
               useStore.getState().loadEvents({ quiet: true, fresh: true });
             }}
-            options={[['', t('settings.slotCalNone')], ...choices]}
+            options={choices}
           />
         </Field>
         <Field label={t('settings.slotShowAs')}>

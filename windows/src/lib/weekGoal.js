@@ -110,3 +110,21 @@ export function dragSlotMinutes(row, usual = 120) {
   if (!row || row.toPlan == null || row.toPlan <= 0) return usual;
   return Math.max(15, Math.min(usual, Math.ceil(row.toPlan / 15) * 15));
 }
+
+/**
+ * For the time slot form: what is still to plan of `project`'s weekly goal once the slot
+ * [start, end) is saved, as a goalRow (its `toPlan` and `state`). `tracked`: the project's minutes
+ * tracked in the slot's week [from, to); `skip`: the slot being edited, which is not counted twice.
+ * Null without a goal, for a slot that is over or outside [from, to), and while the week is not
+ * all loaded.
+ */
+export function goalAfterSlot({ project, projects, tracked = 0, events = [], start, end, from, to, now = new Date(), loaded = null, skip = null }) {
+  const goal = project && (project.time || project.toggl) ? normalizeWeekGoal(project.weekGoal) : null;
+  if (!goal || !(end > start) || end <= now || start < from || start >= to) return null;
+  if (!loaded || new Date(loaded.from) > from || new Date(loaded.to) < to) return null;
+  const since = new Date(Math.max(from.getTime(), now.getTime()));
+  const others = (events || []).filter((ev) => !(skip && ev.id === skip.id && ev.calId === skip.calId));
+  const planned = plannedSlotMinutes(others, projects, since, to)[project.id] || 0;
+  const own = Math.max(0, Math.floor((Math.min(end.getTime(), to.getTime()) - Math.max(start.getTime(), since.getTime())) / 60000));
+  return goalRow(goal * 60, tracked, planned + own);
+}

@@ -160,6 +160,9 @@ import {
 } from "../lib/guests.js";
 import { mergeGuestLists } from "../lib/contacts.js";
 import { calendarAcct, calendarsByAccount } from "../lib/calendars.js";
+import { slotCalOf } from "../lib/slotCal.js";
+import { goalAfterSlot } from "../lib/weekGoal.js";
+import { periodRange, timeColumns } from "../lib/timePeriod.js";
 import { togglEditProblem } from "../lib/toggl.js";
 import { mergeClean, rangeProblem } from "../lib/formState.js";
 import { taskRevert } from "../lib/undoEdits.js";
@@ -176,14 +179,47 @@ import { startOnly } from "../lib/gtasktimes.js";
 
 // One empty list for selectors: a new [] on every call would make React render again and again.
 const NO_ACCOUNTS = [];
+/**
+ * Under a time slot's times: what is left to plan of the project's weekly goal once this slot is
+ * saved (lib/weekGoal.js, goalAfterSlot). Nothing without a goal or outside a week that is loaded.
+ */
+function SlotGoalLine({ projectName, when }) {
+    const t = useT();
+    const dur = useDuration();
+    const projects = useStore((s) => s.settings.projects);
+    const weekStart = useStore((s) => s.settings.weekStart);
+    const events = useStore((s) => s.events);
+    const entries = useStore((s) => s.entries);
+    const toggl = useStore((s) => s.togglEntries);
+    const loaded = useStore((s) => s.loadedRange);
+    const now = new Date(useStore((s) => s.now));
+    const project = projects.find((p) => p.name === projectName);
+    if (!project || !(when.start instanceof Date) || !(when.end instanceof Date)) return null;
+    const { from, to } = periodRange({ kind: "week" }, when.start, weekStart);
+    const tracked =
+        timeColumns({ entries: [...entries, ...toggl], projects, from, to, now }).columns.find(
+            (c) => c.projectId === project.id,
+        )?.minutes || 0;
+    const row = goalAfterSlot({ project, projects, tracked, events, start: when.start, end: when.end, from, to, now, loaded });
+    if (!row || row.state === "done") return null;
+    return (
+        <p className="muted small">
+            {row.toPlan > 0 ? t("goal.afterSlot", { d: dur(row.toPlan) }) : t("goal.afterSlotAll")}
+        </p>
+    );
+}
+
 /** The time slot calendar of the project named `name`, or null. */
 const slotCalOfName = (projects, name) => {
     const want = String(name || "").trim().toLowerCase();
     return (
         (want &&
-            projects.find(
-                (p) => String(p.name || "").trim().toLowerCase() === want,
-            )?.slotCal) ||
+            slotCalOf(
+                projects.find(
+                    (p) => String(p.name || "").trim().toLowerCase() === want,
+                ),
+                useStore.getState().calendars,
+            )) ||
         null
     );
 };
@@ -3007,6 +3043,9 @@ function TimeForm({
                 onChange={setWhen}
                 allowAllDay={kind === "event"}
             />
+            {kind === "slot" && !when.allDay && (
+                <SlotGoalLine projectName={projectName} when={when} />
+            )}
             {recurrence.length > 0 && (
                 <p className="muted small">{t("event.repeats")}</p>
             )}
