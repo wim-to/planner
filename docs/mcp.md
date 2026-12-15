@@ -45,9 +45,9 @@ ask you to sign in again too.
 | `get_running_timers` | The timers running in the projects' Notion time databases |
 | `start_timer` | Starts a timer in a project, optionally linked to a Notion task; the running timer stops first, as when you switch timers in Planner (unless `keep_running`) |
 | `stop_timer` | Stops the running timer, rounded as the project rounds, optionally with a description and an end time |
-| `list_routines` | The routines (medication, habits) with today's moments and states, progress of "X keer per …", planned in the current period, streak, 30-day rate and supply |
-| `mark_routine` | Gedaan, Overslaan or open again (undo) on today's next moment, or +1/−1 for a counted routine; uses up or gives back supply as the apps do |
-| `plan_routine` | Plans a routine on a day and time as an event in its category's Google Calendar, or takes it out again |
+| `list_routines` | The routines (medication, habits) in project order, each with its `project`, today's moments and states, progress of "X keer per …", planned in the current period, streak, 30-day rate and supply. `project` (an id or name from `list_projects`) shows only that project's routines; a name no project has is an error |
+| `mark_routine` | Gedaan, Overslaan or open again (undo) on today's next moment, or +1/−1 for a counted routine, as the apps do: Gedaan first uses up a moment planned in the current period (that Ingepland log page becomes Gedaan, dated at the time of ticking off), Overslaan turns a planned moment into Overgeslagen; uses up or gives back supply |
+| `plan_routine` | Plans a routine on a day (and time) as the apps do: a log page with status Ingepland in the routine's Notion log, not a Google Calendar event, lasting the routine's own Duur, else its project's `routine_minutes`. The answer has the page's `entry_id`. With `remove` it archives that planned moment |
 | `restock_routine` | Adds one pack (Aangevuld) or a specific amount to a routine's stock |
 | `routine_history` | A routine's log of the last days with its streak and rate |
 

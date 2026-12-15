@@ -89,20 +89,19 @@ height, panel widths, the Google sign-in) is NOT in the synced document. Setting
 (docs/mcp.md; Windows/web `lib/claude.js`, Android `ClaudeConnector`).
 
 ```
-{ v: 1,
+{ v: 2,                                // 1 (or missing): the routines' one-time move is not done yet
   theme: "system"|"light"|"dark", lang: "system"|"nl"|"en"|"fr"|"de"|"es"|"it", weekStart: 0..6, hours: {from: 7, to: 20},
   dateFormat: "DD/MM/YYYY"|"MM/DD/YYYY"|"YYYY-MM-DD", timeFormat: "24h"|"12h",
   showNotionLink: true, showArchiveAction: true, home: "today"|"plan",
-  view: "day"|"3day"|"week"|"month", cal: { <calendarId>: {on: bool, color: "#hex"|null, notify?: false, compact?: bool, icon?: "cake"|"flag"|…, away?: false, location?: false} },
+  view: "day"|"3day"|"week"|"month", cal: { <calendarId>: {on: bool, color: "#hex"|null /* one of Google's 24 calendar colours */, notify?: false, compact?: bool, icon?: "cake"|"flag"|…, away?: false, location?: false} },
   compactOrder?: ["<calendarId>", "<calendarId>::away", "<calendarId>::location", …],
   calOrder?: ["<calendarId>", …],      // the user's order of the ordinary calendars (2026-12-12)
-  routineOrder?: ["<routineId>", …],   // the user's order of the routines: Notion page ids without dashes (2026-12-14)
-  routineCatOrder?: ["<category>", …], // the user's order of the routine categories (2026-12-14)
-  routines?: {acct, db, log, dbTitle, logTitle, cats?: {<category>: {cal, free, color, minutes}}}|null,  // Routines (2026-12-14)
-  projects: [ { id, name, color: "#hex", notify?: false,
+  routineOrder?: ["<routineId>", …],   // the user's order of the routines within their project: Notion page ids without dashes (2026-12-14)
+  routines?: {acct, db, log, dbTitle, logTitle}|null,  // Routines (2026-12-14)
+  projects: [ { id, name, color: "#hex" /* one of Google's 11 event colours */, notify?: false,
      slotCal: <calendarId>|null,         // where this project's new blocks are saved (2026-12-08)
      slotFree: bool,                     // new blocks of this project show as free (default busy)
-     routineMinutes?: <minutes>,         // how long its routine moments last (2026-12-15; default 15)
+     routineMinutes?: <minutes>|null,    // how long its routine moments last: 5–240 (2026-12-15; empty = 15)
      sources: [ {type: "notion", db: <databaseId>, title, planning: <date prop>|null, deadline: <date prop>|null,
                  manual: bool, mine: bool, assignee: <people prop>|null, openOnly: bool,
                  doneStatus: <Complete status>|null, acct?},
@@ -147,12 +146,19 @@ with a project is a block"): the keys keep their names, and the project's settin
 2026-12-08) is dropped when read (2026-12-15).
 `routines` (Wim, 2026-12-14): the Notion account (`acct`) and the two databases of Routines, the
 routines (`db`) and their log (`log`), with their titles; absent or null when Routines is not set
-up. Routines and their log are never in the settings or planning documents (see "Routines").
-`routines.cats` (Wim, 2026-12-14, "a routine category is kinda like a project"): per routine
-category its Google Calendar (`cal`, a calendar id), whether a planned moment is free (`free`,
-default busy), its colour (`color`, "#hex", from the project palette) and its default duration in
-minutes (`minutes`); the key `""` holds the defaults for routines without a category. Older apps
-ignore it.
+up. Routines and their log, planned moments included, are never in the settings or planning
+documents (see "Routines").
+**Version 2** (Wim, 2026-12-15, redesign step 3, `docs/redesign/step3.md`): `v` becomes 2 once the
+routines' one-time move ("Routine categories become projects" in section 6) has finished; 1 or
+missing means it hasn't run yet. The move removes `routines.cats` (per routine category a calendar,
+busy/free, colour and length), `routineCatOrder` (the categories' order) and `notify.routinesMuted`
+(categories whose reminders stayed quiet): a routine category is now a project. Until the move has
+run the apps keep those keys untouched for it. A backup with `v` 1 or 2 can be imported.
+**Google colours only** (Wim, 2026-12-15, `docs/redesign/visual.md`): a project's `color` is one of
+Google Calendar's 11 event colours and a calendar's `cal.<id>.color` one of its 24 calendar colours,
+so the app and Google Calendar always show the same colour. The one-time move snaps any other
+colour to the nearest Google one (Windows/web `snapToGoogleColor` in `lib/settings.js`, Android
+`GoogleColors.snap`).
 `weekStart` is the first day of the week: 0 = Sunday, 1 = Monday (the default) … 6 = Saturday. Every
 app writes these numbers; a reader takes 7 as Sunday (Android wrote Sunday that way before
 2026-12-03) and anything else as Monday. Settings offers every weekday on Windows, the website and
@@ -178,7 +184,9 @@ redesign, `docs/redesign/mobile-proposal.md` section 9). `showStats` (Weergave �
 summaries on top of the lists (redesign, 2026-12-15: the totals move to Overzicht): the apps drop
 it when they read the settings or import a backup, and no longer write it.
 `routineMinutes` on a project (Wim, 2026-12-15, redesign): how long a planned routine moment of
-that project lasts when the routine has no Duur of its own; a whole number above 0, else 15.
+that project lasts when the routine has no Duur of its own: whole minutes from 5 to 240, written
+only once set; empty or anything else reads as 15. Set in the Routines section of the project's
+settings ("Duur van een routinemoment").
 Device-only, not synced: Android's "Dynamische
 kleuren" and Windows' "Mini-timer altijd bovenop".
 **Task sources, one model** (Wim, 2026-12-03). There is no "Automatisch" any more: a Notion source
@@ -506,15 +514,23 @@ a start and no end) once per session, and says "1 task moved along" / "{n} tasks
 A task planned on another day shows there and not in the slot. Windows/web `slotMembership` (used
 by `dayBlocks` and `followSlots`), Android `MembershipRules.compute`.
 
+**Routines in a block** (Wim, 2026-12-15, redesign step 3): a block's description lists a routine
+moment like a task, a numbered line with the routine's Notion page link. The same rules: it is
+inside while it is open (not done or skipped), timed and planned on the block's day (of several,
+the one nearest the block's start), in one block at most, and a routine moment inside a block
+moves with it (its Ingepland log page gets the new date). Windows/web `slotRoutines`
+(`lib/planning.js`), Android `TimeBlock.routineHosts`.
+
 **Recognising events** (one function per platform: Windows/web `eventKind` / `eventProjectId` in
-`lib/planning.js`, Android `EventKinds`), in this order: a planned routine moment
-(`plannerRoutine`); Google's status events (out of office, focus time, working location); a time
-slot; a meeting (it has guests); an ordinary event. An event's project is its slot project for a
-slot, else its `plannerProject`.
+`lib/planning.js`, Android `EventKinds`), in this order: Google's status events (out of office,
+focus time, working location); a time slot; a meeting (it has guests); an ordinary event. An
+event's project is its slot project for a slot, else its `plannerProject`. Since 2026-12-15
+(redesign step 3) a planned routine moment is no Google event: it is a log page in Notion (section
+6, "Routines"), so the `plannerRoutine` kind is gone.
 
 **Blocks** (Wim, 2026-12-15, redesign "Afspraak = Tijdslot"): an event is a **blok** (block) when
 it is a time slot, or any other event whose project (`plannerProject`) is one of the projects in
-the settings; never a planned routine moment or a status event. A meeting with a project is a
+the settings; never a status event. A meeting with a project is a
 block too, still drawn as a meeting (its guest icon); other blocks get the block icon, and a screen
 reader hears "Blok van <project>". Windows/web `isBlock` (`lib/planning.js`), Android
 `EventKinds`; the MCP server's `list_events` uses the same rule (`block: true`). Under the hood
@@ -808,7 +824,8 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   the week (of a block that is running only the rest). **Every timed event with a project counts
   as planned** (Wim, 2026-12-15, redesign; before, only time slots did): a time slot, an
   appointment and a meeting with guests that has the project (section 4, "Blocks"). Not counted:
-  whole-day events, planned routine moments, status events (out of office, focus time, working
+  whole-day events, planned routine moments (no Google events since 2026-12-15; a block they sit
+  in counts, whatever is in it), status events (out of office, focus time, working
   location), cancelled events, invitations you declined and events whose project no longer
   exists; an event loaded twice counts once;
   *in te plannen* = te presteren − ingepland. Never below zero; past the goal it reads "Doel
@@ -856,12 +873,15 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   or empty. The watch's new appointment has an optional Project row too (see "Wear OS watch app").
 - **Routines** (Wim, 2026-12-13/14; mockups and review in project files `routines/`). Things done
   again and again (medication, vitamins, plants, a backup), never shown among tasks. Stored only in
-  the person's own Notion, in two databases Planner makes under Instellingen › Routines (the
-  `routines` setting): the routines (properties `Naam` title, `Icoon` (a key of the icon set), `Tijden` text "08:00, 20:00",
+  the person's own Notion, in two databases Planner makes under Instellingen › Koppelingen › Notion
+  › **Routines** (the `routines` setting; Instellingen › Routines until 2026-12-15): the routines
+  (properties `Naam` title, `Icoon` (a key of the icon set), `Tijden` text "08:00, 20:00",
   `Herhalen` select Elke dag / Bepaalde dagen / Om de X dagen / X keer per periode, `Dagen`
   multi-select Ma…Zo, `Om de` number, `Vanaf` date, `Aantal` number, `Periode` select Dag / Week /
-  Maand, `Altijd inplannen`, `Herinneren`, `Blijven herinneren`, `Gepauzeerd` checkboxes) and the
-  log (`Naam` title, `Routine` relation, `Moment` date with time when the moment has one, `Status`
+  Maand, `Altijd inplannen`, `Herinneren`, `Blijven herinneren`, `Gepauzeerd` checkboxes, and
+  `Project` select, see "Every routine has a project" below) and the
+  log (`Naam` title, `Routine` relation, `Moment` date with time when the moment has one and, for a
+  planned moment with a length, its end, `Status`
   select Gedaan / Ingepland / Overgeslagen, `Aantal` number). Both may also have the optional
   rich-text column `Health Connect` (see "Automatisch afvinken" below); it is never required. These
   are the Dutch names; every app language has its own (Wim, 2026-12-14; `lib/routineNames.js`,
@@ -875,7 +895,38 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   own language. Notion's API can't rename options, so existing databases are never translated.
   One log page per moment done, skipped or planned; a "X keer per …" routine keeps one log page per
   day with `Aantal` (each +1 adds one). Missed moments are never stored: a moment is missed on a
-  past day, or 60 minutes after its time, or once the next moment of the day has come.
+  past day, or 60 minutes after its time, or once the next moment of the day has come; a planned
+  (Ingepland) page whose time has passed without being ticked off is missed too.
+  **Every routine has a project** (Wim, 2026-12-15, redesign step 3, `docs/redesign/step3.md`;
+  replaces the categories of 2026-12-14): the routines database's select column **`Project`** (in
+  the database's language: nl Project, en Project, de Projekt, fr Projet, es Proyecto, it Progetto)
+  holds the project's **name**; a routine belongs to the project whose name matches (trimmed, in any
+  case). The routine form's **Project** field is required: the projects in project order, with Nieuw
+  project. A routine takes its project's colour (its icon too, everywhere) and routines sort by the
+  project order, then by `routineOrder` within the project, then by name; a routine whose project
+  is unknown ("Zonder project") comes last. **Renaming a project** rewrites the `Project` value of
+  its routines in Notion; **deleting a project** with routines first asks which project they move
+  to (or a new one), since a routine can't be left without one. Before the one-time move a
+  routine's project is read from the old column `Categorie` (in any of the six languages).
+  **Planned moments are log pages** (Wim, 2026-12-15, redesign step 3; reversing "Planning is a
+  Google Calendar event" of 2026-12-14): planning a routine (a drag, the Planning card, "+" at a
+  picked time, Tijd blokkeren's routine, the MCP server's `plan_routine`) makes a log page with
+  status **Ingepland** whose `Moment` holds the day, or the start and, when timed, the end; moving
+  it changes that date and clearing it archives the page, as a Notion task keeps its planning in
+  Notion. Nothing about routines is written to Google Calendar or the planning document. A
+  moment's length is the routine's own **Duur** (an optional Notion number column in the app's
+  language, added on first need), else its project's `routineMinutes`, else 15 minutes; there is
+  no busy/free per moment any more. **Altijd inplannen** routines show their fixed times in
+  Planner's calendar on every due day, computed, never stored. Windows/web `lib/routines.js`
+  (`calendarMoments`, `planChanges`), Android `Routines.kt`.
+  **Ticking off uses up the period's plan**: Gedaan (or a count routine's +1) turns one of the
+  routine's Ingepland pages of the current period into **Gedaan**, dated at the moment it was
+  ticked off: today's earliest open one first, else the period's earliest open one (a count
+  routine's day, week or month; a fixed-moment routine's period is the day; a whole-day page
+  counts as the start of its day). Only without one is a new Gedaan page made. Overslaan on a
+  planned moment turns that page into **Overgeslagen**. Ongedaan maken puts the page back to
+  Ingepland with its old date. Windows/web `planToUseUp`, Android `Routines.planToUseUp`; the MCP
+  server's `mark_routine` does the same.
   The Routines tab: **Vandaag** (today's routines with fixed moments, by first time; each moment a
   small label with its state; **Gedaan** and **Overslaan** act on the next open moment), **Per
   dag**, **Deze week**, **Deze maand** (the counted routines with a bar and "1 van 3", and +1; the
@@ -889,37 +940,34 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   and Verwijderen there asks first (red) and archives the routine and every log page. Unlike a
   task, whose panel is its form, a routine's panel is for planning it. A routine can be planned
   any number of times: every drag onto the calendar adds a moment, and the Planning card lists
-  every moment planned from today, each with its own day, time and Bezet/Vrij, a remove button
+  every moment planned from today, each with its own day and time (no Bezet/Vrij since
+  2026-12-15), a remove button
   when there are several, and **Moment toevoegen** for one more (Wim, 2026-12-14: "I can't
-  schedule more than one entry"; Opslaan moves, removes and adds them, `planChanges`). "+" offers Routine as a fifth kind, also at a time picked in the calendar or on the
+  schedule more than one entry"; Opslaan moves, removes and adds them, `planChanges`). "+" offers
+  Routine (after Taak), also at a time picked in the calendar or on the
   all-day row (Wim, 2026-12-14): the new routine is then planned there once made; on the Routines
-  tab "+" opens on it. The PC and website show it as a fifth tab in Nieuw. Rules: Windows/web
+  tab "+" opens on it. Without the routines databases, "+" › Routine and an empty Routines list
+  show **Routines instellen**, which opens Instellingen › Koppelingen › Notion. Rules: Windows/web
   `lib/routines.js`, Android `Routines.kt`, with the same cases tested in both.
-  **Categories and filter** (Wim, 2026-12-14: "categories, and filters like tasks"): a routine
-  has an optional **Categorie** (pick one in use, none, or type a new one; a Notion select column
-  `Categorie` in the app's language, added to the database the first time a category is set). The
+  **Filter** (Wim, 2026-12-14: "filters like tasks"; since 2026-12-15 by project): the
   Routines tab has a filter button like Taken's (a dot while it leaves something out), kept on
-  this device: **Groeperen** Periode (the sections above) or Categorie (one section per
-  category in the user's order, then Geen categorie, then Gepauzeerd), **Niet ingepland / Alle** and **Periode** (the
+  this device: **Groeperen** Periode (the sections above) or Project (one section per project in
+  project order, then routines without a known project, then Gepauzeerd), **Niet ingepland / Alle** and **Periode** (the
   same as the tab's buttons, see "Two rows of buttons on every tab"),
-  **Gepauzeerde routines tonen**, and a
-  checkbox per category with **Geen categorie** last; Wissen puts the filters back, the grouping
-  stays. As Taken's filter does for the tasks, it also filters the Routines side list beside the
+  **Gepauzeerde routines tonen**, and a checkbox per project that has routines; Wissen puts the
+  filters back, the grouping stays. The category filter of before is not read. As Taken's filter
+  does for the tasks, it also filters the Routines side list beside the
   calendar (with its own filter button); nothing left: "Geen routines met deze filters." with
-  Filters wissen. The Routines widget has its own categories instead (as a Taken widget's own
-  projects), and the watch's Filter has a Routinecategorieën group.
-  **Volgorde** (Wim, 2026-12-14, phone and PC/web): Instellingen › Routines has the same Volgorde
-  button as Agenda's and Projecten (top bar on the phone, top of the page on the PC and website;
-  shown with two or more routines). It opens **Categorieën** (with two or more; Geen categorie is
-  always last and not in the list) and then the routines, paused ones included: one list when the
-  Routines tab groups by Periode, one list per category (in category order) when it groups by
-  Categorie, so a routine moves within its category. Rows move with up/down buttons on the PC and
-  the website and by their drag handle (or TalkBack's up and down) on the phone; **Klaar** goes
-  back. The order is synced (`routineOrder`, `routineCatOrder`); routines and categories not in it
-  follow by name. It is the order everywhere routines are listed: the Routines tab (Vandaag stays
-  in time order, routines at the same time follow the order), the list beside the calendar, the
-  widget, the watch, the filter and notification switches, the category choice in the form and
-  Claude's `list_routines`. The phone's "+" on the Routines tab shows the Routines icon with a
+  Filters wissen. The Routines widget has its own choice of projects (as a Taken widget's own
+  projects), and the watch's Filter has no routine group of its own: its Projecten switches cover
+  the routines too.
+  **Volgorde** (Wim, 2026-12-14; since 2026-12-15 per project): the Routines section of a project's
+  settings has **Volgorde** for its routines, paused ones included (from two routines). Rows move
+  with up/down buttons on the PC and the website and by their drag handle (or TalkBack's up and
+  down) on the phone; **Klaar** goes back. The order is synced (`routineOrder`); routines not in it
+  follow by name. With the project order it is the order everywhere routines are listed: the
+  Routines tab (Vandaag stays in time order, routines at the same time follow the order), the list
+  beside the calendar, the widget, the watch, the filter and Claude's `list_routines`. The phone's "+" on the Routines tab shows the Routines icon with a
   small plus (as Taken's shows its own add-task icon).
   **Overzicht bovenaan** (the summary on top of Routines, Taken and Tijd, 2026-12-14) is gone
   (Wim, 2026-12-15, redesign): the totals move to the place Overzicht in a later step of the
@@ -941,13 +989,15 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   Per keer, Verpakking, Waarschuwen bij, Waarschuwen dagen), added the first time a routine gets a
   supply.
   **In the calendar** only planned moments show (no counter or row of everything due): a log page
-  in state Ingepland (from before 2026-12-14), a Google Calendar event of a routine, and every
-  moment of an "Altijd inplannen" routine. They look exactly like planned tasks (Wim, 2026-12-14:
-  "just make it look like scheduled tasks"): a task's block with the category's colour (as a task
+  in state Ingepland, every moment of an "Altijd inplannen" routine, and a moment that was planned
+  at a time of its own and then done or skipped. They look exactly like planned tasks (Wim, 2026-12-14:
+  "just make it look like scheduled tasks"): a task's block with the project's colour (as a task
   takes its project's; neutral without one) and the routine's icon in place of the task icon, one
   line with name and time, without a time in the all-day row (and in the month and the Planning
-  list as a planned task is). A routine's **icon takes its category's colour** everywhere
-  (Routines tab, side list, calendar, widgets, watch, Volgorde; Wim, 2026-12-14); a symbol beside the name says done (check) or skipped (cross);
+  list as a planned task is). A routine moment inside a block is drawn in it, as a task is
+  (section 4, "Routines in a block"). A routine's **icon takes its project's colour** everywhere
+  (Routines tab, side list, calendar, widgets, watch, Volgorde; Wim, 2026-12-14), in a round tint of
+  that colour (`docs/design.md`); a symbol beside the name says done (check) or skipped (cross);
   a missed one has its name in the overdue colour, as an overdue task's date, without a symbol
   (Wim, 2026-12-14: no "!", also not in the widget, on the watch or in the 4-week grid, where a
   missed day has the error fill and border); done and skipped ones fade. A planned page on a past day
@@ -956,12 +1006,12 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   tap on either side opens the folded bottom sheet (phone) or dock (narrow website). The
   Routines side lists every active routine as a card like a task's (drag handle, icon, name, how
   often), in sections that follow the Routines grouping (Wim, 2026-12-14): per period (Vandaag,
-  Per dag, Deze week, Deze maand, Niet vandaag) or per category. The Routines tab's **Niet
+  Per dag, Deze week, Deze maand, Niet vandaag) or per project. The Routines tab's **Niet
   ingepland / Alle** applies here (no buttons of its own, as Taken's beside the calendar): Niet ingepland hides a routine already planned in its current
   period (a moment in the calendar today, "Altijd inplannen" included; for "X keer per …" a page
   Ingepland in its day, week or month). On PC/web the Routines tab shows its sections as columns,
   as Taken's deadline columns, and choosing another main tab closes the open side panel (a form
-  with unsaved changes asks first); a routine dragged from there onto the grid is planned at that time (a new event, see below), onto a day (the all-day row, a month day, a Planning day) for that day without a
+  with unsaved changes asks first); a routine dragged from there onto the grid is planned at that time (a new Ingepland log page, see "Planned moments are log pages"), onto a day (the all-day row, a month day, a Planning day) for that day without a
   time (a moment moved to another Planning day keeps its time). A moment in the calendar drags to another time or day, and back onto the Routines side to
   leave the calendar. **Routines work as tasks** (Wim, 2026-12-14): a click or tap on a routine,
   anywhere (calendar moment, side list, Routines tab, widget, watch), opens its details, never a
@@ -969,7 +1019,7 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   in the task panel's order (Wim, 2026-12-14: "experience should be exactly the same"): the
   name, the status (**Gedaan** / **Overgeslagen**, also for a routine that is not planned, at the
   current time; Overslaan not for a per-day count routine), the **Planning** card as a task's
-  (day, time, duration, Bezet/Vrij, one block per planned moment; opened from a calendar moment
+  (day, time, duration, one block per planned moment; opened from a calendar moment
   that moment comes first, clearing a day or removing a block takes it out of the calendar as for
   a task, so there is no Uit de kalender button),
   then the history, then Voorraad. The day and time are saved with Opslaan. Every task card and routine card next to the
@@ -978,25 +1028,41 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   side use the app's empty state (icon, text, button). Each change shows a toast with
   Ongedaan maken. A per-day count routine ticked in the calendar adds one to its day and its
   planned page goes.
-  **Planning is a Google Calendar event** (Wim, 2026-12-14, reversing "never in Google Calendar"):
-  planning a routine (drag, the Planning card, "+" Nieuw at a picked time, the MCP server) creates
-  an event in its category's calendar (`routines.cats`, falling back to the `""` defaults), busy
-  or free as the category says (changeable per moment, as for a task; nothing is stored per
-  routine), coloured with the nearest Google event colour to the category's colour, without
-  reminders (Planner reminds itself). Its length is the routine's own **Duur** (an optional Notion
-  number column in the app's language, added on first need), else the category's, else 15
-  minutes. The event carries the routine's id in its private extended properties
-  (`plannerRoutine`), so every app finds it again; moving it moves the event, clearing it deletes
-  the event. Without a calendar for the category, planning says so and opens nothing in Google.
-  **Altijd inplannen** puts the fixed-time moments in as a recurring Google series per time
-  (`plannerRoutineAt` HH:MM, ids `rt<routine><HHMM>`), rewritten when the times or days change
-  and removed when the routine pauses, stops always-planning or is deleted. Ticking a planned
-  moment off writes the log page (Gedaan / Overgeslagen) and keeps the event. Log pages Ingepland
-  from before become events (2026-12-15): once the routines and the calendar are loaded, each such
-  page gets an event in its category's calendar (none when an event already holds that moment) and
-  the page goes; a category without a calendar keeps its pages until it gets one (Windows/web
-  `migratePlannedRoutines`, Android `RoutineStore.migratePlanned`, both from `legacyPlanned`). Widgets, the watch and the MCP server read the same
-  events.
+  "Planning is a Google Calendar event" (2026-12-14) is gone (see "Planned moments are log pages"
+  above): widgets, the watch and the MCP server read the same Ingepland log pages.
+  **Routine categories become projects: the one-time move** (Wim, 2026-12-15, redesign step 3,
+  `docs/redesign/step3.md` section 2; every platform, the same test cases: Windows/web
+  `lib/routineMove.js`, Android `data/model/RoutineMove.kt` with `repo/RoutineMover.kt`). It runs
+  on the first device where the settings (`v` below 2), the routines and the calendar list are
+  loaded. Each part first checks whether anything is left to do, so running it twice, or on two
+  devices at once, does nothing the second time:
+  1. Every category (the keys of `routines.cats` and every `Categorie` value, in the old category
+     order, then by name) becomes a project. A project with that name (trimmed, any case) keeps
+     everything and only takes the category's length as `routineMinutes` when it has none. Otherwise
+     a new project is added at the end with id `r-<slug of the name>` (the same on every device, so
+     the merge joins them), the category's colour snapped to a Google colour (else the next free
+     one), its calendar and busy/free as `slotCal` / `slotFree`, its length as `routineMinutes`, no
+     task sources or time tracking, and `notify: false` when the category was muted.
+  2. Routines without a category: the app asks once ("Bij welk project horen je routines zonder
+     categorie?", the projects and Nieuw project) and writes that project's name on them. Until it
+     is answered the move stops here and asks again at the next start.
+  3. The Notion column `Categorie` (in any of the six languages) is renamed to `Project` in the
+     database's language; without such a column a select `Project` is added when the first value is
+     written.
+  4. Every Google event of a routine (private property `plannerRoutine`, in every calendar a
+     category used): single moments ending today or later become Ingepland log pages (unless one
+     already holds that moment); the `plannerRoutineAt` series (Altijd inplannen) need nothing.
+     Then every such event, past ones and series too, is deleted (404/410 counts as done).
+  5. The settings: colours snapped to Google's (section 3), `routines.cats`, `routineCatOrder` and
+     `notify.routinesMuted` removed, `v: 2`. A short message says "Routinecategorieën zijn nu
+     projecten"; no other dialog.
+  **Tijd blokkeren** (Wim, 2026-12-15, redesign step 3; en Block time, de Zeit blocken, fr Bloquer
+  du temps, es Bloquear tiempo, it Blocca tempo): a planned task or routine moment with a time has
+  it in its menu (PC right-click, phone long press) and panel. It makes a block of the item's
+  project at exactly its start and end, in the project's calendar for blocks with its busy/free,
+  with the item inside, and shows the usual block toast (Ongedaan maken). Not offered when the item
+  is already in a block (or a task linked to a meeting), has no project, or is done. Windows/web
+  `blockTimeOf` / `blockTime` (store), Android `TimeBlock`.
   **Reminders** (Wim, 2026-12-13/14): a routine with Herinneren reminds at each of its times
   that is still open or planned (and at a moment planned at another time or day), with Blijven
   herinneren again every 30 minutes for the rest of the day (Wim, 2026-12-14; until midnight, or
@@ -1035,7 +1101,8 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   automatic tick shows a toast "Sporten +1: Hardlopen, 32 min" with Ongedaan maken; a heart marks
   automatic ticks on the Routines tab and in a routine's history (**Health Connect · …** or
   **Zelf**, on every platform). Permissions are asked only for the kind a routine is linked to,
-  when it is linked. Instellingen › Routines › **Health Connect** (phone only): connected or not,
+  when it is linked. Instellingen › Koppelingen › **Health Connect** (phone only; under Instellingen ›
+  Routines until 2026-12-15): connected or not,
   **Wat Planner mag lezen** per kind and **Op de achtergrond**, **Rechten in Health Connect** and
   **Loskoppelen** (gives every permission back). Without Health Connect the switch is
   off with "Health Connect staat niet op deze telefoon". **History** (Wim, 2026-12-14): when a
@@ -1424,11 +1491,11 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   keeps Lopende timers and Recent; on every platform a "Lopende timers" list shows on top of Tijd
   when more than one timer runs (PC and website since 2026-12-09).
 - **Groepen inklappen** (Wim, 2026-12-14, phone, PC and website): every project group of Taken
-  (Groeperen › Project), category group of Routines (Groeperen › Categorie, Gepauzeerd
-  included) and project block of Tijd folds shut or open with a tap on its heading, a chevron at
+  (Groeperen › Project), project group of Routines (Groeperen › Project, Gepauzeerd
+  included; by category until 2026-12-15) and project block of Tijd folds shut or open with a tap on its heading, a chevron at
   its end, as Tijd's blocks (#170). Since the audit of 2026-12-15 every grouping folds (Taken's deadline columns, Routines' period sections too), every heading shows its count (Tijd: its total), headings stick to the top while their group scrolls (phone), and a screen reader hears whether a group is open. The same groups beside the calendar (Taken's and Routines' side
   list or bottom sheet, the PC's Recent per project) share the choice with their tab. Kept on this
-  device per list by key (`p:<project id>`, `c:<category>`, `paused`): Windows/web
+  device per list by key (`p:<project id>`, also for Routines' project groups; `paused`): Windows/web
   `device.tasksCollapsed`, `routinesCollapsed`, `timeCollapsed`; Android `tasks_collapsed`,
   `routines_collapsed`, `time_collapsed`. Deadline and period groups don't fold.
 - **Vernieuwen** (Windows and web, top bar, as Time Tracker's refresh): takes the sign-ins from the
@@ -1444,10 +1511,11 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   project.** One list without groups, phone and PC/web alike, in this order:
   **Koppelingen** (named Accounts until 2026-12-15: Google, Notion, ClickUp and Toggl Track:
   connect / disconnect / status, Notion's "Pagina's kiezen" while connected, a Google account's
-  Google Tasks (geavanceerd)); **Agenda's** (on, colour, compact, order; see "Shared calendars"
-  below); **Projecten**; **Routines** (the databases, categories, Volgorde and, on the phone, Health
-  Connect; for now: it moves to Koppelingen and the projects in a later step of the redesign);
-  **Meldingen**; **Weergave**; **AI-assistenten**; **Back-up** (Exporteren, Importeren). The PC and
+  Google Tasks (geavanceerd); under Notion a part **Routines**: the routines database and log, with
+  "Databases aanmaken in Notion" while there are none and "Bestaande database koppelen"; on the
+  phone a row **Health Connect** of its own); **Agenda's** (on, colour, compact, order; see "Shared calendars"
+  below); **Projecten**; **Meldingen**; (the Routines row is gone since step 3 of the redesign:
+  its databases and Health Connect are in Koppelingen, its order on each project); **Weergave**; **AI-assistenten**; **Back-up** (Exporteren, Importeren). The PC and
   the website (not a phone-sized window) also have **Agendasynchronisatie**, the Windows app
   **Windows**. Each row's line under it shows its current state.
   **Weergave** holds everything about how the app looks: theme (Android 12+ also "Dynamische
@@ -1463,11 +1531,14 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   Project toevoegen), then opens the new project's page; the first-run setup on the phone uses the
   same sheet. **A project's page** is one page that saves by
   itself, in the app's order: Naam and Kleur; **Agenda** (Agenda voor blokken, Tonen als
-  Bezet / Vrij); **Taken** (its task sources and the buttons to add one); **Tijd** (time tracking in
+  Bezet / Vrij); **Taken** (its task sources and the buttons to add one); **Routines** (only once
+  it has routines: **Duur van een routinemoment**, `routineMinutes`, 5–240 min, and from two routines
+  **Volgorde**); **Tijd** (time tracking in
   Notion or Toggl Track, and once it tracks time its Weekdoel); **Vergaderverslagen**;
-  **Meldingen** (one switch, "Taken en timers": its tasks' reminders and its long-running timer;
-  it moved here from Meldingen, see "Per calendar and per project"); then **Project verwijderen**
-  (asks first). A project may have no task sources and no time tracking. Forward opens a page at its top. Back (the phone's system or predictive back, Esc or the back
+  **Meldingen** (one switch, "Taken, timers en routines": its tasks' reminders, its long-running
+  timer and its routines' reminders; it moved here from Meldingen, see "Per calendar and per
+  project"); then **Project verwijderen** (asks first; a project with routines asks which project
+  they move to). Renaming a project also renames it on its routines in Notion. A project may have no task sources and no time tracking. Forward opens a page at its top. Back (the phone's system or predictive back, Esc or the back
   arrow on PC/web) returns to the page it came from at the same scroll position, with focus on
   the row; the PC/web settings panel keeps its own back stack, not the browser history.
 - **Shared calendars** (Wim, 2026-11-30; Windows, web and Android alike). Every calendar in your
@@ -1624,15 +1695,15 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
     "Melding bij planning"; `notify.js` kind `overdue`, Android `ReminderKind.OVERDUE`).
   - **Routines** (Wim, 2026-12-14; only once routines are set up; between Taken and Timer):
     switch "Melding bij routines" (all routine reminders, the low supply included), switch
-    "Melding bij bijna op" (the daily low-supply reminder) and, with two or more categories, one
-    switch per category ("Geen categorie" for routines without one), as projects have. A routine's
-    own "Herinneren" still decides whether it reminds at all. Keys in `notify`: `routines`,
-    `routineSupply` (both default true) and `routinesMuted` (category names that stay quiet, `""`
-    for none). Synced like the rest of `notify`. `notify.js` routineNotifyOn, Android `Reminders.routines`.
+    "Melding bij bijna op" (the daily low-supply reminder). The switches per category are gone
+    (2026-12-15): a project's own switch (`notify: false`) silences its routines too. A routine's
+    own "Herinneren" still decides whether it reminds at all. Keys in `notify`: `routines` and
+    `routineSupply` (both default true; `routinesMuted` was removed by the one-time move). Synced
+    like the rest of `notify`. `notify.js` routineNotifyOn, Android `Reminders.routines`.
   - **Combined reminders** (Wim, 2026-12-14): reminders of tasks of the same project at the same
     moment (planning, overdue and deadline) come as one notification, and so do routines of the
-    same category (all routines without a category together). Title "3 taken · <project>" /
-    "3 routines · <category>" ("3 routines" without one), the names under it, one line each when
+    same project (all routines without a known project together; by category until 2026-12-15).
+    Title "3 taken · <project>" / "3 routines · <project>" ("3 routines" without one), the names under it, one line each when
     expanded (Android). A count routine's and a low supply's reminder stay apart, as do events,
     birthdays and timers. Android's own notification bundles are not used for this (Android 16+
     takes an app's bundles apart from three small ones on, see `NotifyGroups`): it is one
@@ -1682,10 +1753,10 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
     (push, section 5).
   - **Per calendar and per project** (Wim, 2026-12-07, #176, synced): with more than one, a
     switch per calendar that is on in Settings under Afspraken (and per birthdays calendar under
-    Verjaardagen), and a switch per project ("Taken en timers"; under Taken on Meldingen until
+    Verjaardagen), and a switch per project ("Taken, timers en routines"; under Taken on Meldingen until
     2026-12-15, now in the Meldingen section of the project's own page). A calendar switched off gives no event or
-    birthday notifications; a project switched off gives none for its tasks (planning, deadline) or
-    its long-running timer. Stored as `notify: false` on `cal.<id>` and on the project, written only
+    birthday notifications; a project switched off gives none for its tasks (planning, deadline),
+    its long-running timer or its routines (since 2026-12-15). Stored as `notify: false` on `cal.<id>` and on the project, written only
     when off (a missing key means on, so older apps and documents are unaffected).
   - Android keeps the calendar and tasks in their own bundles (Wim, 2026-12-07, #175): events and
     birthdays share the calendar bundle, tasks (planning and deadline) and the long-running timer
@@ -1787,8 +1858,10 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
     toevoegen" (a bottom sheet), the last row of the same block. Empty, the block holds only that
     row: no "nothing yet" line. An event's tasks ("Taken voor deze afspraak", "Taak koppelen")
     look the same (`LinkedSection`; `LinkedSection` in Panels.jsx on Windows and the website).
-  - Colours: Google Calendar's eleven event colours (Tomaat … Grafiet, in Google's order) plus
-    "Andere kleur" (hue or hex), for projects and calendars. New projects take them in the order
+  - Colours (Wim, 2026-12-15, `docs/redesign/visual.md`): a project takes one of Google Calendar's
+    eleven event colours (Tomaat … Grafiet, in Google's order), a calendar one of its 24 calendar
+    colours, and nothing else: "Andere kleur" (hue or hex) is gone on every platform, and an old
+    custom colour is snapped to the nearest Google one by the one-time move. New projects take them in the order
     #039BE5, #0B8043, #F4511E, #8E24AA, #D50000, #3F51B5, #F6BF26, #E67C73, #33B679, #7986CB,
     #616161; a project without a valid colour shows #039BE5. Same lists as the website.
   - Tijd: a running entry is edited like a stopped one (description, opdracht, date, start);
@@ -1864,10 +1937,10 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
      the routine's icon; the ones with something left first, with the count in the title. Each
      row has one 48dp button: Gedaan (the next moment of today) or +1; a finished one shows a
      check. A row or the title opens the Routines tab, "+" a new routine. Not set up: "Verbind
-     met Notion" text that opens the app. Its own categories, chosen when it is placed or with a
-     long press (paused routines never show). Rules: `Routines.widgetRows`, `WidgetScope.routines`.
+     met Notion" text that opens the app. Its own projects (categories until 2026-12-15), chosen
+     when it is placed or with a long press (paused routines never show). Rules: `Routines.widgetRows`, `WidgetScope.routines`.
   Planned routine moments (the ones the calendar shows) are also in Planning, Agenda en taken
-  and Dag: a one-line row with the routine's icon (in its category's colour) and time like a task, and
+  and Dag: a one-line row with the routine's icon (in its project's colour) and time like a task, and
   a whole-day one with the all-day items; a tap opens the routine with that moment, as a task row
   opens its task (`Agenda.withRoutines`, `Routines.openTarget`). A row of the Routines widget opens
   its routine too.
@@ -1934,9 +2007,9 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   **Filter** on the watch (Wim, 2026-12-14: "We need filters on watch, like we already have for
   widgets on phone"; set on the watch only): a Filter button at the foot of Kalender and Taken, with
   "6 van 8 zichtbaar", opens one list of switches: Agenda's (the calendars a widget can show, in the
-  phone's order), Projecten and, with two or more in use, Routinecategorieën (Geen categorie last;
-  what is off leaves the Routines page). What is off leaves the whole watch: its appointments and slots, its
-  tasks and logged time, also on the tiles and complications; the running timer always stays and
+  phone's order) and Projecten (the group Routinecategorieën is gone since 2026-12-15).
+  What is off leaves the whole watch: its appointments and slots, its
+  tasks, routines and logged time, also on the tiles and complications; the running timer always stays and
   reminders don't change. The choice is kept on the watch and handed to the phone over the Data
   Layer, also later when they meet again; the phone leaves those out before it builds what it sends,
   so the watch's limited lists go to what is shown.
