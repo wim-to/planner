@@ -2,7 +2,7 @@
 // calendar's sidebar and as columns on the Taken tab, the Tonen filter (calendar only), Taken's own
 // project filter and the task form of "+". The list is also the drop target to unplan a task.
 import { TaskStats } from "./StatsStrip.jsx";
-import { PeriodField, ScopeField, TabButtons } from "./TabTop.jsx";
+import { BoardHead, ListBar, PeriodButtons, PeriodField, ScopeField } from "./TabTop.jsx";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
     CalendarAdd20Regular,
@@ -63,7 +63,7 @@ import {
     useLocale,
     useT,
 } from "./ui.jsx";
-import { projectFoldKey } from "../lib/fold.js";
+import { projectFoldKey, sectionFoldKey } from "../lib/fold.js";
 import { Select } from "./Select.jsx";
 import { FIELD_ICON } from "./fieldIcons.jsx";
 import {
@@ -78,11 +78,8 @@ import { useColors } from "./Calendar.jsx";
 import { ExtraFields, usePeopleNames } from "./ExtraFields.jsx";
 import { PERSON_PREFIX, personFacetText } from "../lib/people.js";
 import { bucketTasks } from "../lib/taskDates.js";
-import {
-    datesOn,
-    passesDates,
-    passesScope,
-} from "../lib/taskRange.js";
+import { datesOn, passesDates } from "../lib/taskRange.js";
+import { taskScopeSplit } from "../lib/stats.js";
 import { mergeLoadErrors, taskListState } from "../lib/emptyStates.js";
 import { isKeyboardClick } from "../lib/uiHelpers.js";
 import { DeadlineChip, PlanChip } from "./DateChips.jsx";
@@ -103,6 +100,7 @@ import {
 } from "../lib/facets.js";
 
 /** The tasks Taken lists, every one of its filters applied (also what the summary on top counts). */
+/** Taken's tasks: `list` with every filter, `strip` (the summary) without the scope row. */
 export function useTakenTasks() {
     const tasksMap = useStore((s) => s.tasks);
     // Taken's own filter (this device), not "Tonen": that one only filters the calendar.
@@ -117,20 +115,21 @@ export function useTakenTasks() {
         const seen = new Set();
         const now = new Date(hour * 3600000);
         // Complete tasks (from sources that load them) only when the status filter picks their status.
-        return withoutHidden(
+        const base = withoutHidden(
             bucketTasks(Object.values(tasksMap).flatMap((v) => v.list)),
             hidden,
         )
             .filter((x) => !seen.has(x.key) && seen.add(x.key))
             .filter((x) => !x.done || doneChosen(x, filter))
             .filter((x) => passes(x, filter, taskFacets))
-            .filter((x) => passesDates(x, dates, now, weekStart))
-            .filter((x) => passesScope(x, scope, now));
+            .filter((x) => passesDates(x, dates, now, weekStart));
+        // The summary leaves out only the scope row; the list follows it too (owner, 2026-12-15).
+        return taskScopeSplit(base, scope, now);
     }, [tasksMap, hidden, filter, dates, scope, weekStart, hour]);
 }
 
 function useBuckets() {
-    const tasks = useTakenTasks();
+    const tasks = useTakenTasks().list;
     const group = useStore((s) => s.device.tasksGroup);
     const projects = useStore((s) => s.settings.projects);
     const weekStart = useStore((s) => s.settings.weekStart);
@@ -293,9 +292,9 @@ export function TaskCard({ task, plan = false }) {
  */
 function Bucket({ b, plan = false }) {
     const t = useT();
-    const key = projectFoldKey(b.project ? b.project.id : null);
-    const folded = useFolded("tasks", key);
-    const shut = b.kind === "project" && folded;
+    // Every group folds, by deadline as per project (as Routines and Tijd do; audit 2026-12-14).
+    const key = b.kind === "project" ? projectFoldKey(b.project ? b.project.id : null) : sectionFoldKey(b.kind);
+    const shut = useFolded("tasks", key);
     // The number of tasks in it, as the phone's group headers show (audit 2026-12-14).
     const count = b.tasks.length > 0 && (
         <span className="count" aria-hidden="true">
@@ -304,8 +303,8 @@ function Bucket({ b, plan = false }) {
     );
     return (
         <section className={`bucket${shut ? " collapsed" : ""}`} aria-label={bucketTitle(b, t)}>
-            {b.kind === "project" ? (
-                <FoldHeading list="tasks" foldKey={key} shut={shut}>
+            <FoldHeading list="tasks" foldKey={key} shut={shut} className={b.kind === "overdue" ? "late" : ""}>
+                {b.kind === "project" && (
                     <span
                         className="sq"
                         style={{
@@ -313,15 +312,10 @@ function Bucket({ b, plan = false }) {
                         }}
                         aria-hidden="true"
                     />
-                    <span className="grow ellipsis">{bucketTitle(b, t)}</span>
-                    {count}
-                </FoldHeading>
-            ) : (
-                <h3 className={b.kind === "overdue" ? "late" : ""}>
-                    {bucketTitle(b, t)}
-                    {count}
-                </h3>
-            )}
+                )}
+                <span className="grow ellipsis">{bucketTitle(b, t)}</span>
+                {count}
+            </FoldHeading>
             {!shut &&
                 b.tasks.map((task) => (
                     <TaskCard key={task.key} task={task} plan={plan} />
@@ -580,22 +574,26 @@ export function TaskActions() {
     );
 }
 
-/** The Taken tab: every deadline bucket as a column, with Taken's buttons above. */
+/** The Taken tab: the period, the summary, the scope and filter row, then every deadline bucket as a column. */
 export function TasksBoard() {
     const t = useT();
-    const listed = useTakenTasks();
+    const { strip } = useTakenTasks();
+    const stats = <TaskStats listed={strip} />;
     return (
         <div className="board-view">
-            <div className="board-bar tasks-head">
-                <h2>{t("main.tasks")}</h2>
-                <TabButtons tab="tasks" />
-                <span className="grow bar-gap" />
+            <BoardHead>
                 {/* No "+" of its own: the top bar's "+" opens Nieuw on Taak here (Wim, 2026-12-11). */}
-                <TaskActions />
-            </div>
+                <div className="board-bar tasks-head">
+                    <h2>{t("main.tasks")}</h2>
+                    <PeriodButtons tab="tasks" />
+                </div>
+            </BoardHead>
             <div className="board-body">
                 <SourceErrors />
-                <TaskStats listed={listed} />
+                {stats}
+                <ListBar tab="tasks">
+                    <TaskActions />
+                </ListBar>
                 <TaskList board />
             </div>
         </div>
@@ -623,9 +621,8 @@ export function TabFilterPanel({ tab, onClose, className = "" }) {
             onClose={onClose}
             className={className}
         >
-            {/* The bar's two rows here too (Wim, 2026-12-14: "quick filter = filter"). */}
-            <PeriodField tab={tab} />
-            <ScopeField tab={tab} />
+            {/* The same order on Taken, Routines and Tijd: Groeperen, Periode, Planning, then the lists
+                (audit 2026-12-14). The bar's two rows are here too (Wim, 2026-12-14: "quick filter = filter"). */}
             {tab !== "time" && (
                 <div className="field">
                     <span>{t("filter.group")}</span>
@@ -658,7 +655,9 @@ export function TabFilterPanel({ tab, onClose, className = "" }) {
                     </div>
                 </div>
             )}
+            <PeriodField tab={tab} />
             {tab !== "time" && <DateFilter />}
+            <ScopeField tab={tab} />
             {list.length > 0 && (
                 <fieldset
                     className="stack"
@@ -869,19 +868,18 @@ export function FilterPanel({ onClose }) {
     const groups = calendarsByAccount(calendars, googleAccounts || [], settings.calOrder || []);
     return (
         <SidePanel title={t("filter.title")} onClose={onClose}>
-            {groups.map((g, i) => (
+            {groups.map((g) => (
                 <fieldset
                     key={g.acct}
                     className="stack"
                     style={{ border: 0, padding: 0, margin: 0, gap: 0 }}
                 >
-                    {/* More than one Google account: the calendars per account, headed by its e-mail. */}
-                    <legend className="section-title">
+                    {/* More than one Google account: the calendars per account, headed by its e-mail. With
+                        one, the panel's title already names them: the heading is only for screen readers. */}
+                    <legend className={groups.length > 1 ? "section-title" : "sr-only"}>
                         {groups.length > 1
                             ? g.name || t("service.google")
-                            : i === 0
-                              ? t("filter.calendars")
-                              : ""}
+                            : t("filter.calendars")}
                     </legend>
                     {g.calendars.map((c) => (
                         <label key={c.id} className="check">
@@ -1230,9 +1228,10 @@ export function DeadlineInputs({
             field
         );
     }
-    // The time sits beside its day, as Van and Tot do in an appointment, so "Uur" reads as the deadline's.
+    // The time sits beside its day, as Van and Tot do in an appointment, so "Uur" reads as the deadline's;
+    // in a narrow panel it goes under the day rather than being cut to ":00".
     return (
-        <div className="row" style={{ alignItems: "flex-end" }}>
+        <div className="row deadline-row" style={{ alignItems: "flex-end" }}>
             <Field label={label} icon={<Flag16Regular />}>
                 <DateInput value={day} onChange={onDay} />
             </Field>
@@ -1281,7 +1280,7 @@ export function PlanInputs({
         const at = (hhmm) => fmtTime(parseAny(`${when.day}T${hhmm}`));
         const shown = when.day
             ? `${fmtDate(parseAny(when.day), locale)}${when.start ? `, ${at(when.start)}${when.end && !noEnd ? `–${at(when.end)}` : ""}` : ""}`
-            : "—";
+            : t("common.none");
         return (
             <div className="grid2">
                 {beside}
@@ -1354,7 +1353,7 @@ export function PlanInputs({
                             >
                                 <TimeInput
                                     value={when.end}
-                                    placeholder="—"
+                                    placeholder={t("common.none")}
                                     aria-invalid={
                                         plan.endBeforeStart || undefined
                                     }

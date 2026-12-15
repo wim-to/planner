@@ -138,7 +138,7 @@
     <string name="tasks_scope_unplanned">Non pianificate</string>
     <string name="tasks_scope_all">Tutte</string>
     <string name="tasks_no_projects">Ancora nessun progetto. Aggiungine uno in Impostazioni.</string>
-    <string name="tasks_no_source">Ancora nessuna fonte di attività. Collega un database Notion o un elenco ClickUp a un progetto.</string>
+    <string name="tasks_no_source">Aggiungi a un progetto un database Notion, un elenco ClickUp o un elenco Google Tasks per vedere qui le tue attività.</string>
     <string name="tasks_setup">Configura i progetti</string>
     <string name="tasks_error">Impossibile caricare le attività</string>
     <string name="drop_to_tasks">Rilascia qui per toglierlo dal calendario</string>
@@ -155,7 +155,7 @@
     <string name="group_done">Completate</string>
     <string name="not_planned">Non pianificata</string>
     <string name="field_meeting">Appuntamento</string>
-    <string name="leave_meeting">Scollega dall\'appuntamento</string>
+    <string name="leave_meeting">Scollega dall’appuntamento</string>
     <string name="planning">Pianificazione</string>
     <string name="task_properties">Proprietà</string>
     <string name="task_load_failed">Impossibile caricare l’attività.</string>
@@ -163,7 +163,7 @@
     <string name="open_in_notion">Apri in Notion</string>
     <string name="open_in_clickup">Apri in ClickUp</string>
     <string name="quick_add_task">Nuova attività</string>
-    <string name="quick_add_no_source">Prima aggiungi un database Notion o un elenco ClickUp a un progetto.</string>
+    <string name="quick_add_no_source">Prima aggiungi a un progetto un database Notion, un elenco ClickUp o un elenco Google Tasks.</string>
 
     <!-- Time tracking -->
     <string name="time_logged">%1$s registrato</string>
@@ -290,12 +290,12 @@
     <string name="sources_none">Ancora nessuna fonte.</string>
     <string name="sources_connect_first">Prima collega Notion o ClickUp.</string>
     <string name="source_add_notion">Aggiungi database Notion</string>
-    <string name="source_add_clickup">Aggiungi posizione ClickUp</string>
+    <string name="source_add_clickup">Aggiungi ClickUp</string>
     <string name="source_remove">Rimuovi fonte</string>
     <string name="source_mine">Solo le attività assegnate a me</string>
-    <string name="source_open_only">Solo attività non completate</string>
-    <string name="field_planning_property">Campo di pianificazione</string>
-    <string name="field_deadline_property">Campo di scadenza</string>
+    <string name="source_open_only">Solo attività aperte</string>
+    <string name="field_planning_property">Pianificazione</string>
+    <string name="field_deadline_property">Scadenza</string>
     <string name="pick_database">Scegli un database</string>
     <string name="databases_none">Nessun database trovato. Condividine uno con la connessione Planner in Notion.</string>
     <string name="clickup_empty">Qui non c’è niente.</string>
@@ -305,17 +305,17 @@
     <string name="level_folder">Cartella</string>
     <string name="level_list">Elenco</string>
     <string name="time_tracking">Monitoraggio del tempo</string>
-    <string name="time_tracking_remove">Rimuovi il monitoraggio del tempo</string>
+    <string name="time_tracking_remove">Disattiva il monitoraggio del tempo</string>
     <string name="time_database">Database delle voci di tempo</string>
-    <string name="time_date_prop">Campo data</string>
-    <string name="time_status_prop">Campo stato</string>
-    <string name="time_running_option">Stato mentre il timer è in corso</string>
+    <string name="time_date_prop">Data</string>
+    <string name="time_status_prop">Stato</string>
+    <string name="time_running_option">Stato mentre è in corso</string>
     <string name="time_done_option">Stato dopo l’arresto</string>
     <string name="time_invoiced_option">Stato dopo la fatturazione</string>
-    <string name="time_invoice_on_stop">Segna subito le registrazioni completate come fatturate</string>
-    <string name="time_task_relation">Relazione con l’attività</string>
+    <string name="time_invoice_on_stop">Fatturato all’arresto</string>
+    <string name="time_task_relation">Collegamento all’attività</string>
     <string name="time_description_required">Titolo obbligatorio</string>
-    <string name="time_rounding">Arrotonda a</string>
+    <string name="time_rounding">Arrotondamento</string>
     <string name="time_incomplete">Scegli il database, il campo data e il campo stato.</string>
     <string name="theme">Tema</string>
     <string name="theme_system">Sistema</string>
@@ -365,8 +365,8 @@
     <string name="notify_planning">Avvisa all’ora pianificata</string>
     <string name="notify_deadline">Avvisa alla scadenza</string>
     <string name="notify_lead">Prima</string>
-    <string name="notify_all_day_at">Avviso per elementi di tutto il giorno alle</string>
-    <string name="notify_long_running">Ricorda dopo</string>
+    <string name="notify_all_day_at">Tutto il giorno: avviso alle</string>
+    <string name="notify_long_running">Timer lungo dopo</string>
     <string name="calendar_birthdays">Compleanni</string>
     <string name="notify_birthdays">Notifica per i compleanni</string>
     <string name="birthday_on_the_day">Il giorno stesso</string>
@@ -390,17 +390,17 @@
 
     <!-- Onboarding -->
     <string name="onboarding_welcome">Benvenuto in Planner</string>
-    <string name="onboarding_welcome_body">Planner mette le tue attività di Notion e ClickUp nel tuo Google Calendar e registra il tuo tempo in Notion. Inizia con il tuo account Google.</string>
+    <string name="onboarding_welcome_body">Planner mette le tue attività di Notion, ClickUp e Google Tasks nel tuo Google Calendar e registra il tuo tempo in Notion o Toggl Track. Inizia con il tuo account Google.</string>
     <string name="onboarding_google">Accedi con Google</string>
     <string name="onboarding_returning">Hai già usato Planner? Accedi con lo stesso account Google: le tue impostazioni ti seguono e questi passi vengono saltati.</string>
     <string name="onboarding_connect">Collega %1$s</string>
     <string name="onboarding_connected">%1$s collegato</string>
-    <string name="onboarding_calendars">Quali calendari?</string>
+    <string name="onboarding_calendars">I tuoi calendari</string>
     <string name="onboarding_calendars_body">Scegli i calendari da mostrare. Puoi cambiarlo più tardi.</string>
-    <string name="onboarding_sources">Dove sono le tue attività?</string>
-    <string name="onboarding_sources_body">Collega Notion, ClickUp o entrambi. Puoi saltare questo passo.</string>
+    <string name="onboarding_sources">Le tue attività</string>
+    <string name="onboarding_sources_body">Collega Notion, ClickUp o entrambi. Google Tasks funziona già con il tuo account Google. Puoi farlo anche più tardi.</string>
     <string name="onboarding_project">Il tuo primo progetto</string>
-    <string name="onboarding_project_body">Un progetto raggruppa attività di Notion o ClickUp sotto un nome e un colore.</string>
+    <string name="onboarding_project_body">Un progetto raggruppa fonti di attività e riceve un colore nel calendario.</string>
 
     <!-- Widgets -->
     <string name="widget_tasks_name">Attività</string>
@@ -472,7 +472,7 @@
     <string name="timer_needs_description">Aggiungi un titolo nell’app per fermare questo timer.</string>
     <string name="event_add">Aggiungi evento</string>
     <string name="time_db_change">Altro database</string>
-    <string name="time_not_time_db">%1$s non ha un campo data e uno stato, quindi non può contenere voci di tempo.</string>
+    <string name="time_not_time_db">«%1$s» non ha una proprietà data e una di stato, quindi non può registrare il tempo.</string>
     <plurals name="month_more">
         <item quantity="one">+%1$d altro</item>
         <item quantity="many">+%1$d altri</item>
@@ -542,13 +542,13 @@
     <string name="time_format">Formato ora</string>
     <string name="time_24h">24 ore</string>
     <string name="time_12h">12 ore</string>
-    <string name="show_notion_link">Mostra \"Apri in Notion\" sulle registrazioni di tempo</string>
+    <string name="show_notion_link">Mostra «Apri in Notion» sulle registrazioni di tempo</string>
     <string name="show_archive_action">Mostra il pulsante Elimina sulle registrazioni di tempo</string>
     <string name="dynamic_color">Colori dinamici</string>
-    <string name="dynamic_color_help">Usa i colori dello sfondo (solo questo dispositivo)</string>
+    <string name="dynamic_color_help">Usa i colori dello sfondo</string>
     <string name="action_choose_pages">Scegli pagine</string>
     <string name="opdracht_later">Scegli quando fermi</string>
-    <string name="drag_to_reorder">Trascina per riordinare</string>
+    <string name="drag_to_reorder">Riordina</string>
     <string name="place_toggl">Toggl Track</string>
     <string name="error_toggl_rate_limited">Toggl non accetta altre richieste per il momento. Riprova tra qualche minuto.</string>
     <string name="time_tracking_notion">Database Notion</string>
@@ -569,7 +569,7 @@
     <string name="account_main">Account principale</string>
     <string name="action_sign_out">Esci</string>
     <string name="sign_out_title">Uscire da Planner?</string>
-    <string name="sign_out_body">Torni alla schermata iniziale. Le tue attività e i tuoi eventi restano in Google, Notion e ClickUp.</string>
+    <string name="sign_out_body">Torni alla schermata iniziale. Le tue attività e i tuoi eventi restano nel loro servizio.</string>
     <string name="account_add">Aggiungi account</string>
     <string name="account_disconnect_title">Scollegare %1$s?</string>
     <string name="account_disconnect_text">Questo account viene scollegato su tutti i tuoi dispositivi. I progetti che lo usano smettono di caricarlo.</string>
@@ -584,7 +584,7 @@
     <string name="toggl_delete_title">Eliminare questa voce di Toggl?</string>
     <string name="toggl_delete_text">Viene eliminata anche in Toggl Track.</string>
     <string name="error_sync">Non è stato possibile sincronizzare le impostazioni con il server di Planner (%1$s). Planner riproverà a breve.</string>
-    <string name="error_sync_offline">Offline: le impostazioni verranno sincronizzate appena c\'è connessione.</string>
+    <string name="error_sync_offline">Offline: le impostazioni verranno sincronizzate appena c’è connessione.</string>
     <string name="drop_to_cancel">Rilascia qui per annullare</string>
     <string name="task_add">Nuova attività</string>
     <string name="filter_tasks">Filtra attività</string>
@@ -603,8 +603,8 @@
     <string name="menu_clone">Copia come fascia oraria</string>
     <string name="menu_split">Dividi in attività</string>
     <string name="menu_fit">Adatta la durata alle attività</string>
-    <string name="menu_convert_hint">L\'evento passa al calendario delle fasce orarie, alla stessa ora. Prende il nome del progetto e le attività collegate entrano nella fascia.</string>
-    <string name="menu_clone_hint">Viene creata una nuova fascia oraria alla stessa ora. L\'evento resta com\'è.</string>
+    <string name="menu_convert_hint">L’evento passa al calendario delle fasce orarie, alla stessa ora. Prende il nome del progetto e le attività collegate entrano nella fascia.</string>
+    <string name="menu_clone_hint">Viene creata una nuova fascia oraria alla stessa ora. L’evento resta com’è.</string>
     <string name="menu_convert_do">Converti</string>
     <string name="menu_clone_do">Crea fascia oraria</string>
     <string name="notice_converted">Convertito in fascia oraria</string>
@@ -618,18 +618,18 @@
     <string name="period_all">Tutto</string>
     <string name="period_label">Periodo</string>
     <string name="period_custom">Personalizzato</string>
-    <string name="period_from">Dal</string>
-    <string name="period_to">Al</string>
+    <string name="period_from">Inizio</string>
+    <string name="period_to">Fine</string>
     <string name="period_none">Nessuna registrazione in questo periodo</string>
     <string name="time_now">ora</string>
-    <string name="time_not_set_up">Collega Notion e scegli un database per il monitoraggio del tempo per un progetto.</string>
+    <string name="time_not_set_up">Scegli per un progetto un database Notion o Toggl Track per registrare il tuo tempo.</string>
     <string name="time_not_set_up_title">Nessun monitoraggio del tempo</string>
-    <string name="time_open_settings">Vai alle impostazioni</string>
+    <string name="time_open_settings">Apri impostazioni</string>
     <string name="filter_projects">Progetti</string>
     <string name="filter_group">Raggruppa</string>
-    <string name="filter_group_deadline">Per scadenza</string>
-    <string name="filter_group_project">Per progetto</string>
-    <string name="filter_group_date">Per data</string>
+    <string name="filter_group_deadline">Scadenza</string>
+    <string name="filter_group_project">Progetto</string>
+    <string name="filter_group_date">Data</string>
     <string name="time_bucket_today">Oggi</string>
     <string name="time_bucket_yesterday">Ieri</string>
     <string name="time_bucket_earlier_this_week">Prima questa settimana</string>
@@ -643,7 +643,7 @@
     <string name="filter_dates">Data</string>
     <string name="filter_date_deadline">Scadenza</string>
     <string name="filter_date_planning">Pianificazione</string>
-    <string name="filter_range_overdue">Passate</string>
+    <string name="filter_range_overdue">In ritardo</string>
     <string name="filter_range_none">Senza data</string>
     <string name="facet_src">Origine</string>
     <string name="facet_status">Stato</string>
@@ -661,7 +661,7 @@
     <string name="source_date_is_deadline">La scadenza</string>
     <string name="source_date_is_planning">La pianificazione</string>
     <string name="source_dates_none">Senza una proprietà data, Planner non può pianificare né ordinare queste attività.</string>
-    <string name="source_dates_deadline_only">Planner conserva la pianificazione da solo. Le attività compaiono in Attività in base alla scadenza.</string>
+    <string name="source_dates_deadline_only">Le attività compaiono in Attività in base alla scadenza.</string>
     <string name="source_dates_planning_only">La data è la pianificazione: queste attività compaiono solo nel calendario, non in Attività né nella barra laterale.</string>
     <!-- Google Tasks times (data/model/GtaskTimes.kt) -->
     <string name="gtt_title">Google Tasks (avanzato)</string>
@@ -796,6 +796,8 @@
     <string name="notify_complete_in_app">Apri l’attività per scegliere quale stato riceve un’attività completata.</string>
     <string name="deadline_today">Oggi</string>
     <string name="deadline_tomorrow">Domani</string>
+    <string name="deadline_today_row">oggi</string>
+    <string name="deadline_tomorrow_row">domani</string>
     <plurals name="deadline_late_days">
         <item quantity="one">%1$d giorno di ritardo</item>
         <item quantity="many">%1$d giorni di ritardo</item>
@@ -1080,8 +1082,8 @@
     <string name="routine_show_paused">Mostra routine in pausa</string>
     <string name="routine_filtered">Nessuna routine con questi filtri.</string>
     <string name="filter_routines">Filtra routine</string>
-    <string name="filter_group_period">Per periodo</string>
-    <string name="filter_group_category">Per categoria</string>
+    <string name="filter_group_period">Periodo</string>
+    <string name="filter_group_category">Categoria</string>
     <string name="routine_no_categories">Ancora nessuna categoria</string>
     <string name="routine_edit_title">Modifica routine</string>
     <string name="routine_supply">Scorta</string>
@@ -1112,7 +1114,7 @@
     <string name="routine_no_calendar">Questa categoria non ha ancora un calendario. Scegline uno in Impostazioni › Routine.</string>
     <string name="routine_toast_open">%1$s di nuovo da fare</string>
     <string name="routine_cat_cal">Calendario</string>
-    <string name="routine_cat_cal_default">Come Nessuna categoria</string>
+    <string name="routine_cat_cal_default">Predefinito</string>
     <string name="routine_duration">Durata (minuti)</string>
     <!-- Reminders of the same moment, combined per project or routine category. -->
     <plurals name="notify_group_tasks">
@@ -1175,4 +1177,7 @@
     <string name="stats_of">%1$d di %2$d</string>
     <string name="stats_low_stock">%1$s · quasi finito</string>
     <string name="settings_show_stats">Riepilogo in alto</string>
+    <string name="state_expanded">Espanso</string>
+    <string name="state_collapsed">Compresso</string>
+    <string name="time_filtered">Nessuna voce di tempo con questi filtri.</string>
 </resources>

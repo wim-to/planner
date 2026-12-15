@@ -214,7 +214,7 @@ every source:
   Openen in Google Tasks opens tasks.google.com for them. A repeating task's date and time are
   read-only in Planner;
 - neither: the task has no dates in the service; its planning goes in the `planning` document.
-`openOnly` on every source (Wim, 2026-12-03, "Alleen onvoltooide taken", default true; missing =
+`openOnly` on every source (Wim, 2026-12-03, "Alleen open taken", default true; missing =
 true): off, complete tasks load too (Notion: the complete pages edited in the last 90 days;
 ClickUp `include_closed=true`; Google Tasks `showCompleted=true&showHidden=true`).
 `mine` on a Notion source (Wim, 2026-12-03, "Alleen taken die aan mij toegewezen zijn"): only
@@ -393,7 +393,7 @@ The apps (web, Windows, Android, the same behaviour):
   bij Planner?"). Under it, per service (Google, Notion, ClickUp,
   Toggl Track), every connected account with its label and **Loskoppelen** (a yes/no confirmation;
   `DELETE` on the server and locally, sent on the next sync when the server can't be reached), and
-  one **+ Account toevoegen** per service (Google and Notion and ClickUp open the sign-in page,
+  one **Account toevoegen** per service (Google and Notion and ClickUp open the sign-in page,
   Toggl asks for the API key in the side panel / bottom sheet; on Windows and the website that key
   form is the only place a Toggl key is typed: a project's time card opens it with
   "Toggl-account toevoegen"). Adding an account that is already
@@ -425,7 +425,7 @@ a workspace scope starts without a Toggl project. Starting a timer marks the acc
 running entries as stopped (Toggl stops them itself).
 
 - **The key**: Toggl's personal API token (Toggl: Profile settings → API Token). Several Toggl
-  accounts can be connected (Settings › Accounts › Toggl Track › + Account toevoegen, or in the
+  accounts can be connected (Settings › Accounts › Toggl Track › Account toevoegen, or in the
   project's time card when none is connected), each kept by the Planner server
   (`POST /tokens/toggl` with `{access_token: <API token>, account_key: <me.id>, workspace_name:
   <me.email>}`; no renewal: a refused key (401/403) only fetches `GET /tokens` again). Before it is
@@ -622,7 +622,7 @@ running entries as stopped (Toggl stops them itself).
   filter and never switches a calendar on in Settings. Since 2026-12-08 (Wim) it has no projects:
   time slots are filtered by the calendar they are in, a project's time slot calendar is a filter
   row also when it is off in Settings (its slots show, its other events don't), and planned tasks
-  of every project show. Taken and Tijd each have their own filter button at the end of their tab row: a
+  of every project show. Taken, Routines and Tijd each have their own filter button at the end of the list's row under the summary (Wim, 2026-12-15; no longer in the top bar): a
   checkbox per project, kept on this device only (not synced), with a dot while a project is left
   out. Next to it Taken has a "Nieuwe taak" button and Tijd a "Timer starten" button.
   The filter panels of Taken and Tijd also filter on what the service tells (Wim, 2026-12-03, kept
@@ -645,7 +645,7 @@ running entries as stopped (Toggl stops them itself).
   **relation** properties are no filters (Wim, 2026-12-05). **Two rows of buttons on every tab** (Wim, 2026-12-14,
   Taken, Routines and Tijd alike, phone and PC/web): the period **Deze week / Deze maand / Alle**
   and the scope, **Niet ingepland / Alle** (Taken, Routines) or **Niet gefactureerd / Alle** (Tijd,
-  only when a project has an invoiced status); Alle is the default scope. Each tab's filter holds
+  only when a project has an invoiced status); Alle is the default scope. Order on every tab (Wim, 2026-12-15): the period row, the summary, then the list's row with the scope and the filter button at its end, then the list. The scope narrows only the list, never the summary. On a phone and a narrow website the rows scroll away with the list and come back on the first scroll up. Each tab's filter holds
   the same settings ("quick filter = filter"): the scope, and **Periode** with the same list on
   every tab: Vandaag, Vorige week, Deze week, Volgende week, Deze maand, Aangepast (a from and a to
   day) and Alle; Taken also keeps Achterstallig and Zonder datum. A period outside the three
@@ -656,8 +656,8 @@ running entries as stopped (Toggl stops them itself).
   "Factureerbaar" or "Niet gefactureerd"). Only then do Tijd's bar and filter show
   **Niet gefactureerd / Alle** (Alle by default, this device only: Windows/web
   `device.timeInvoiced`, Android `time_invoiced`); Niet gefactureerd leaves the invoiced entries out
-  of Tijd and its summary. Like Taken's scope it is a view choice: no filter mark, Wissen keeps it. With "Voltooide registraties
-  meteen als gefactureerd markeren" on, a stopped timer and time saved afterwards get the invoiced
+  of Tijd and its summary. Like Taken's scope it is a view choice: no filter mark, Wissen keeps it. With "Meteen gefactureerd bij
+  stoppen" on, a stopped timer and time saved afterwards get the invoiced
   value instead of the done value (also the MCP server's stop_timer). Recent lists done and
   invoiced entries. **Niet ingepland / Alle** (Wim, 2026-12-06) is a toggle on Taken's tab and in
   Taken's filter, one value on the device (`tasksScope`, "unplanned" or "all", default Alle).
@@ -668,7 +668,7 @@ running entries as stopped (Toggl stops them itself).
   from the date filter, so it combines with a deadline range. Taken's filter has a **date filter** (Wim,
   2026-12-03, device-only): Deadline or Planning, and the shared period list above plus
   Achterstallig and Zonder datum. Complete tasks, from sources
-  with "Alleen onvoltooide taken" switched off, show only when Taken's status filter picks their
+  with "Alleen open taken" switched off, show only when Taken's status filter picks their
   status (Google Tasks: "Voltooid"; no separate switch, Wim 2026-12-03), in a last bucket "Voltooid".
 - **Ticking a task off** (Wim, 2026-12-06: always after a confirmation, on the phone, the PC, the
   website and the widgets): the status circle at the start of a task row in Taken (and the tasks
@@ -754,7 +754,7 @@ running entries as stopped (Toggl stops them itself).
   has an optional **Categorie** (pick one in use, none, or type a new one; a Notion select column
   `Categorie` in the app's language, added to the database the first time a category is set). The
   Routines tab has a filter button like Taken's (a dot while it leaves something out), kept on
-  this device: **Groeperen** Per periode (the sections above) or Per categorie (one section per
+  this device: **Groeperen** Periode (the sections above) or Categorie (one section per
   category in the user's order, then Geen categorie, then Gepauzeerd), **Niet ingepland / Alle** and **Periode** (the
   same as the tab's buttons, see "Two rows of buttons on every tab"),
   **Gepauzeerde routines tonen**, and a
@@ -767,8 +767,8 @@ running entries as stopped (Toggl stops them itself).
   button as Agenda's and Projecten (top bar on the phone, top of the page on the PC and website;
   shown with two or more routines). It opens **Categorieën** (with two or more; Geen categorie is
   always last and not in the list) and then the routines, paused ones included: one list when the
-  Routines tab groups Per periode, one list per category (in category order) when it groups Per
-  categorie, so a routine moves within its category. Rows move with up/down buttons on the PC and
+  Routines tab groups by Periode, one list per category (in category order) when it groups by
+  Categorie, so a routine moves within its category. Rows move with up/down buttons on the PC and
   the website and by their drag handle (or TalkBack's up and down) on the phone; **Klaar** goes
   back. The order is synced (`routineOrder`, `routineCatOrder`); routines and categories not in it
   follow by name. It is the order everywhere routines are listed: the Routines tab (Vandaag stays
@@ -778,15 +778,14 @@ running entries as stopped (Toggl stops them itself).
   small plus (as Taken's shows its own add-task icon).
   **Overzicht bovenaan** (Wim, 2026-12-14, phone and PC/web; Weergave › Overzicht bovenaan, on by
   default, `showStats`): the first row of the Routines, Taken and Tijd lists (it scrolls along),
-  under the tab's two rows of buttons, sums up exactly the list under it for the tab's period. One
-  design for all three: the period's name and days ("Deze week · 14 – 20 dec"; a tap opens the
-  tab's filter), a big number with a small unit, a line of detail (its red part for what went
+  between the period row and the list's row, sums up the tab's period with its project or category filters, not the scope (Niet ingepland / Niet gefactureerd narrow only the list; Wim, 2026-12-15). One
+  design for all three: a calendar icon and the period's name and days ("Deze week · 14–20 dec", as Intl formatRange writes them; a read-out, not a control), a big number with a small unit, a line of detail (its red part for what went
   wrong), the comparison with the same point of the period before ("↑ 3 meer dan vorige week";
   none for Alle and Volgende week), one bar split per project or category with the legend as a list
   (dot, name, value on the right; more than five parts fold the smallest into a grey **Overig**),
   and a bottom line. It stays when the period is empty (zero). **Tijd**: the time of the list
   ("12 u 30", the app's own duration format everywhere), bar per project, "a gefactureerd · b nog
-  niet" when a project has an invoiced status and the scope is Alle. **Taken**: the open tasks of
+  niet" when a project has an invoiced status, with either scope. **Taken**: the open tasks of
   the list ("8 open"), "x van y afgerond" for a period with bounds (the period's done tasks pass the
   same date filter; a ClickUp or Google task counts at its own done time, a Notion one at its
   deadline, without one at its last edit), "n te laat" in red (a deadline before today), bar per
@@ -905,7 +904,7 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   **Zelf**, on every platform). Permissions are asked only for the kind a routine is linked to,
   when it is linked. Instellingen › Routines › **Health Connect** (phone only): connected or not,
   **Wat Planner mag lezen** per kind and **Op de achtergrond**, **Rechten in Health Connect** and
-  **Verbinding verbreken** (gives every permission back). Without Health Connect the switch is
+  **Loskoppelen** (gives every permission back). Without Health Connect the switch is
   off with "Health Connect staat niet op deze telefoon". **History** (Wim, 2026-12-14): when a
   routine is linked (or saved with a new link), Planner also reads the days before yesterday once,
   up to 120 days back with Health Connect's "Eerdere gegevens" permission, else the 30 days Health
@@ -931,7 +930,7 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   link; onto another slot or meeting = out of the old one, into the new one (slot: at the
   insertion line); inside their own slot or meeting = reorder (slot: the description order;
   meeting: the links' order numbers `o`, section 4); the event panel lists a slot's and a
-  meeting's tasks the same way, with Hoger / Lager as the keyboard way to reorder. The insertion
+  meeting's tasks the same way, with Omhoog / Omlaag as the keyboard way to reorder. The insertion
   index counts the rows as drawn, the dragged one included. A slot only takes or lets go of tasks
   when its calendar is writable; a meeting always can, because its links live in the `planning`
   document and the meeting is never written. Planning a task at a time of its own (a drop on the
@@ -1273,7 +1272,7 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   entry, also without an end (it then takes no time). The same on every platform (2026-12-03).
 - **Tijd** (Wim, 2026-12-03, every platform): a board with a column (Android: a block) per project
   that tracks time, in the order of Settings, entries without a project last. Above it the tab's
-  two rows of buttons (period and Niet gefactureerd / Alle) and the summary, see "Two rows of
+  period row, the summary and the list's row (Niet gefactureerd / Alle, filter button), see "Two rows of
   buttons on every tab" and "Overzicht bovenaan"; the period is kept on the device (no separate
   total any more, Wim 2026-12-14). Toggl gives at most about three months back, so Alle shows Toggl entries of the last 89
   days. Each column shows the project colour, name and
@@ -1286,8 +1285,8 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   account, within the 5-minute limit), and what this device just changed wins over the period's
   copy. The synced `groupByProject` is no longer used (older apps keep it).
   Tijd's filter has **Groeperen** like Taken (Wim, 2026-12-07, #170; this device only, Windows/web
-  `device.timeGroup`, Android `time_group`): **Per project** (the columns above, the default) or
-  **Op datum**: the same entries and total in a block per stretch of days, from today back:
+  `device.timeGroup`, Android `time_group`): **Project** (the columns above, the default) or
+  **Datum**: the same entries and total in a block per stretch of days, from today back:
   Vandaag (a day ahead counts as today), Gisteren, Eerder deze week, Vorige week, Eerder deze
   maand, Vorige maand, Eerder (the first that fits; an entry counts on the day it starts), each
   entry with its project's colour. A tap on a block's heading folds it shut or open (a chevron;
@@ -1295,9 +1294,9 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   keeps Lopende timers and Recent; on every platform a "Lopende timers" list shows on top of Tijd
   when more than one timer runs (PC and website since 2026-12-09).
 - **Groepen inklappen** (Wim, 2026-12-14, phone, PC and website): every project group of Taken
-  (Groeperen › Per project), category group of Routines (Groeperen › Per categorie, Gepauzeerd
+  (Groeperen › Project), category group of Routines (Groeperen › Categorie, Gepauzeerd
   included) and project block of Tijd folds shut or open with a tap on its heading, a chevron at
-  its end, as Tijd's blocks (#170). The same groups beside the calendar (Taken's and Routines' side
+  its end, as Tijd's blocks (#170). Since the audit of 2026-12-15 every grouping folds (Taken's deadline columns, Routines' period sections too), every heading shows its count (Tijd: its total), headings stick to the top while their group scrolls (phone), and a screen reader hears whether a group is open. The same groups beside the calendar (Taken's and Routines' side
   list or bottom sheet, the PC's Recent per project) share the choice with their tab. Kept on this
   device per list by key (`p:<project id>`, `c:<category>`, `paused`): Windows/web
   `device.tasksCollapsed`, `routinesCollapsed`, `timeCollapsed`; Android `tasks_collapsed`,
@@ -1474,7 +1473,7 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
     cover birthdays.
   - **Taken**: switch "Melding bij planning" (at the planned start, minus the lead time) and
     switch "Melding bij deadline"; "Vooraf": Op het moment zelf / 5 / 10 / 15 / 30 min / 1 uur /
-    1 dag (default 15 min, applies to timed items); "Om … bij een hele dag" time picker (default
+    1 dag (default 15 min, applies to timed items); "Hele dag: melding om" time picker (default
     09:00) for date-only planning/deadlines (on that day; 1 dag vooraf = the day before at that
     time). Done tasks never notify. An open task without a deadline whose planning ended before today
     (the same rule as "stays in sight on today", `carriesOver`) notifies again every following day at the "bij een hele
@@ -1514,11 +1513,11 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
     its own (a Live Update on Wear OS 7, an Ongoing Activity before that). Stop
     writes the end to Notion itself, so it works with the
     app closed; failed stop → failed state with retry. Improvement over Time Tracker: a reminder
-    "Timer loopt al <n> uur" after 8 hours (setting "Melding als een timer langer loopt dan" on
-    Windows and the website, "Herinnering na" on Android: Uit / 4 / 8 / 10 uur).
+    "Timer loopt al <n> uur" after 8 hours (setting "Lang lopende timer na" on
+    Windows, the website and Android: Uit / 4 / 8 / 10 uur).
   - **Quick actions** (Android, Wim 2026-12-09; `QuickActions`): a reminder carries at most three
     buttons. Afspraak: Deelnemen (video link), Timer starten (a project with a Notion time
-    database, see "Timer from an event"), Route (location), Snooze 15 min (the first three that
+    database, see "Timer from an event"), Route (location), 15 min later (the first three that
     apply); Verjaardag: Snooze
     15 min; Taak at its planning: Timer starten (project with time tracking), Voltooien, Morgen;
     deadline or overdue: Voltooien, Morgen, Inplannen (opens the task); Timer loopt al n uur:
@@ -1529,7 +1528,7 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
     running timer first, as ▶ does; one that needs a description or field says to open the task
     (an event's: to open the appointment).
     Windows and the website have no buttons (see `docs/decisions.md`).
-    When the project requires a linked task ("Verplicht" next to Relatie naar taak), a timer
+    When the project requires a linked task ("Verplicht" next to Koppeling met de taak), a timer
     only starts with one: Starten on the new-timer form waits for a task, and a start without one
     (▶ on an entry without a task) says "Dit project vraagt een gekoppelde taak." Saving time with an end on
     the new-timer form needs the task as well. A timer already running and a logged entry are not
@@ -1833,7 +1832,7 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
        radio list with Voltooien. Sending an answer to an invitation asks,
        since Google emails the organizer.
      - Every finished save, create, delete, stop or answer is confirmed with a short toast/snackbar
-       ("Afspraak bewaard", "Afspraak verwijderd", "Timer gestopt", "Tijdregistratie verwijderd",
+       ("Afspraak opgeslagen", "Afspraak verwijderd", "Timer gestopt", "Tijdregistratie verwijderd",
        "Antwoord verstuurd", ...). Errors stay in a toast/snackbar with Opnieuw proberen where a
        retry helps. "Timer wisselen" says it once, "Timer gewisseld" when the new timer runs (not
        "Timer gestopt" first); ▶ on the task whose timer already runs asks nothing and says "Deze
@@ -1963,7 +1962,7 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   - **Showing it:** offline, or while changes wait, the refresh button becomes a cloud icon
     (Windows/web: "Offline" and the number of waiting changes; Android: the icon with a badge);
     its label says when the data was last updated and how many changes wait, and pressing it tries
-    again. After sending: "Offline wijziging bewaard" / "N offline wijzigingen bewaard".
+    again. After sending: "Offline wijziging opgeslagen" / "N offline wijzigingen opgeslagen".
 
 ## 7. Identity
 

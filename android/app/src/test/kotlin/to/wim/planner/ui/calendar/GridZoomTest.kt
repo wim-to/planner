@@ -42,4 +42,12 @@ class GridZoomTest {
         assertEquals(0f, GridZoom.anchorScroll(0f, 0f, 100f, 50f), 0f)
         assertEquals(10f, GridZoom.anchorScroll(10f, 0f, 0f, 50f), 0f)
     }
+
+    @Test
+    fun aPinchCutShortIsStillKept() {
+        assertTrue(GridZoom.unsaved(1.6f, 1f))
+        assertFalse(GridZoom.unsaved(1f, 1f))
+        // Beyond the limits both read the same level: nothing new to keep.
+        assertFalse(GridZoom.unsaved(9f, 4f))
+    }
 }

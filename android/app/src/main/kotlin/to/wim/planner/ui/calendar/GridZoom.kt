@@ -22,6 +22,12 @@ object GridZoom {
     fun decode(text: String?): Float = clamp(text?.toFloatOrNull())
 
     /**
+     * Whether the pinched level [live] still has to be kept: it differs from the [saved] one. A pinch
+     * cut short (a drag starting under the fingers restarts the gesture) keeps its level too (audit B7).
+     */
+    fun unsaved(live: Float, saved: Float): Boolean = abs(clamp(live) - clamp(saved)) > 0.001f
+
+    /**
      * The scroll position that keeps the same time under the fingers: [focus] px below the top of
      * the visible grid, the hour [oldHour] px high before and [newHour] px after.
      */

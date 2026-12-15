@@ -113,4 +113,18 @@ class PanelFilterTest {
     fun `the calendar filter is tied to the account`() {
         assertEquals(true, DeviceKeys.accountBound(DeviceKeys.CAL_HIDDEN))
     }
+
+    @Test
+    fun `Tijd says its filters hide everything only when a filter hides something`() {
+        val projects = listOf("a", "b")
+        // A hidden project, a property filter or Niet gefactureerd, and no entry left: the filter state.
+        assertEquals(true, PanelFilter.timeFilteredAway(false, false, setOf("a"), emptyMap(), true, projects))
+        assertEquals(true, PanelFilter.timeFilteredAway(false, false, emptySet(), mapOf("Status" to listOf("Klaar")), true, projects))
+        assertEquals(true, PanelFilter.timeFilteredAway(false, false, emptySet(), emptyMap(), false, projects))
+        // No filter, entries left, still loading, or only a project that no longer exists hidden: not.
+        assertEquals(false, PanelFilter.timeFilteredAway(false, false, emptySet(), emptyMap(), true, projects))
+        assertEquals(false, PanelFilter.timeFilteredAway(true, false, setOf("a"), emptyMap(), true, projects))
+        assertEquals(false, PanelFilter.timeFilteredAway(false, true, setOf("a"), emptyMap(), true, projects))
+        assertEquals(false, PanelFilter.timeFilteredAway(false, false, setOf("gone"), mapOf("Status" to emptyList()), true, projects))
+    }
 }

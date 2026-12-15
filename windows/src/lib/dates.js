@@ -104,7 +104,8 @@ export function clock(ms) {
 export function periodTitle(view, anchor, days, locale, short = false, now = new Date()) {
   // Short (a phone's top bar): no year when it is this year, and a short day name and month.
   const year = (d) => (short && d.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' });
-  if (view === 'month') return dayStart(anchor).toLocaleDateString(locale, { month: short ? 'short' : 'long', ...year(dayStart(anchor)) });
+  // A month is always written out ("december"), also short: it is the whole title.
+  if (view === 'month') return dayStart(anchor).toLocaleDateString(locale, { month: 'long', ...year(dayStart(anchor)) });
   const first = days[0];
   const last = days[days.length - 1];
   if (days.length === 1) return first.toLocaleDateString(locale, short ? { weekday: 'short', day: 'numeric', month: 'short' } : { weekday: 'long', day: 'numeric', month: 'long' });

@@ -4,6 +4,8 @@ import to.wim.planner.ui.components.PanelAction
 import to.wim.planner.ui.components.ConnectedChoice
 import to.wim.planner.ui.components.ChipRow
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -134,20 +136,32 @@ fun InvoiceScopeChoice(all: Boolean, onChoose: (Boolean) -> Unit) {
 }
 
 /**
- * The two rows of buttons at the top of Taken, Routines and Tijd (Wim, 2026-12-14): the period
- * (Deze week / Deze maand / Alle; another period, set in the filter, lights none) and the scope.
+ * The top of Taken, Routines and Tijd, the same on all three (Wim, 2026-12-15), top to bottom: the
+ * period (Deze week / Deze maand / Alle; another period, set in the filter, lights none), which the
+ * summary and the list both follow; the summary ([strip], which ignores the scope); then the list's
+ * own row: the [scope] (Niet ingepland / Alle, Niet gefactureerd / Alle) and at its end the tab's
+ * [filter] button.
  */
 @Composable
-fun TabButtons(period: TimePeriod.Kind?, onPeriod: (TimePeriod.Kind) -> Unit, modifier: Modifier = Modifier, scope: (@Composable () -> Unit)? = null) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+fun TabTop(period: TimePeriod.Kind?, onPeriod: (TimePeriod.Kind) -> Unit, strip: @Composable () -> Unit, filter: @Composable () -> Unit, scope: (@Composable () -> Unit)? = null) {
+    Column {
         ConnectedChoice(
             options = TimePeriods.QUICK,
             selected = period?.takeIf { it in TimePeriods.QUICK },
             optionLabel = { stringResource(periodLabel(it!!)) },
             onChoose = { it?.let(onPeriod) },
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
             fill = false,
         )
-        scope?.invoke()
+        strip()
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 16.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Box(Modifier.weight(1f)) { scope?.invoke() }
+            filter()
+        }
     }
 }
 

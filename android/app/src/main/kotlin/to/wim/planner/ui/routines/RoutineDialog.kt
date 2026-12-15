@@ -4,6 +4,10 @@ import androidx.compose.foundation.layout.Arrangement
 import to.wim.planner.ui.components.openWeb
 import to.wim.planner.ui.components.WhenRow
 import to.wim.planner.data.model.PlanFields
+import to.wim.planner.data.model.PlanForm
+import androidx.compose.foundation.layout.PaddingValues
+import to.wim.planner.ui.components.ErrorText
+import to.wim.planner.ui.components.FormIndent
 import to.wim.planner.data.model.CalMoment
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.OutlinedButton
@@ -261,26 +265,18 @@ private fun RoutinePanel(
     val changes = Routines.planChanges(startRows, rows)
     val planDirty = changes.isNotEmpty()
     val dirty = planDirty || st != startState || (title.isNotBlank() && title.trim() != stored.name)
+    // A moment whose end is at or before its start can't be saved, as on the PC (audit B3).
+    val plansValid = to.wim.planner.data.model.RoutineSave.plansValid(rows)
     FullScreenDialog(
         title = "",
         confirm = stringResource(R.string.action_save),
-        confirmEnabled = dirty && !saving,
+        confirmEnabled = dirty && !saving && plansValid,
         dirty = dirty,
         saving = saving,
         onDismiss = onDismiss,
         onConfirm = {
-            if (title.isNotBlank() && title.trim() != stored.name) vm.saveRoutine(stored.copy(name = title.trim()))
-            if (st != startState) vm.setRoutineState(stored, startM, st)
-            changes.forEach { c ->
-                val p = c.plan
-                val d = p?.day
-                val minutes = if (p?.start != null && p.end != null) (p.end - p.start).takeIf { it > 0 } else null
-                when {
-                    c.op == "unplan" || d == null -> c.m?.let { vm.unplanRoutine(it) }
-                    c.m != null -> vm.dropRoutine(stored, c.m, d, p.start?.let { toHhmm(it) }, minutes, c.free)
-                    else -> vm.planRoutine(stored, d, p.start?.let { toHhmm(it) }, minutes, c.free)
-                }
-            }
+            // One after the other, stopping at the first that fails, as the PC (audit B4).
+            vm.saveRoutineSteps(to.wim.planner.data.model.RoutineSave.steps(stored, title, startM, startState, st, changes))
             onDismiss()
         },
         onDelete = onDelete,
@@ -350,6 +346,9 @@ private fun RoutinePanel(
                                     Icon(Icons.Outlined.Delete, stringResource(R.string.routine_remove_moment))
                                 }
                             }
+                        }
+                        if (!PlanForm.valid(row.plan)) {
+                            Tile(padding = PaddingValues(start = FormIndent, end = 16.dp, top = 4.dp, bottom = 12.dp)) { ErrorText(stringResource(R.string.error_end_before_start)) }
                         }
                         if (row.plan.day != null && row.plan.start != null && place.cal != null) {
                             // Busy or free as on an appointment: the connected buttons (docs/ui-rules.md).

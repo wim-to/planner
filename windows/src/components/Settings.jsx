@@ -171,7 +171,14 @@ export function Settings({ onClose, start = null }) {
         <nav className="setting-cards" aria-label={t('settings.title')}>
           {pages.map((x, i) => (
             <div key={x.id} className="setting-card-wrap">
-              {x.group && x.group !== (pages[i - 1] || {}).group && <h3 className="setting-group">{t(GROUP_TITLES[x.group])}</h3>}
+              {/* A group of two or more pages gets its heading; a single page is set apart by space only,
+                  as a heading over one card of almost the same name says nothing (audit 2026-12-14). */}
+              {x.group && x.group !== (pages[i - 1] || {}).group &&
+                (pages.filter((y) => y.group === x.group).length > 1 ? (
+                  <h3 className="setting-group">{t(GROUP_TITLES[x.group])}</h3>
+                ) : (
+                  i > 0 && <span className="setting-group-gap" aria-hidden="true" />
+                ))}
               <button
                 id={`set-${x.id}`}
                 type="button"
@@ -195,7 +202,7 @@ export function Settings({ onClose, start = null }) {
   );
 }
 
-/** The heading of each group of settings pages: the main tabs, after Projecten. */
+/** The heading of each group of settings pages with more than one page: the main tabs, after Projecten. */
 const GROUP_TITLES = { projects: 'settings.projects', calendar: 'main.calendar', tasks: 'main.tasks', routines: 'main.routines', time: 'main.time', general: 'settings.general' };
 
 /** "Takenbronnen" on the list: how many sources the projects read. */
@@ -446,7 +453,9 @@ function Accounts() {
                   ) : (
                     <span className="grow">
                       <strong className="ellipsis" style={{ display: 'block' }}>{google ? primary || t('account.connected') : t(accounts.google?.expired ? 'account.expired' : 'account.notConnected')}</strong>
-                      <span className={`small ${!google && accounts.google?.expired ? 'text-danger' : 'muted'}`}>{google ? t('account.main') : signingIn === 'google' ? t('settings.signingIn') : t('account.mainHint')}</span>
+                      {(google || signingIn === 'google') && (
+                        <span className="small muted">{google ? t('account.main') : t('settings.signingIn')}</span>
+                      )}
                     </span>
                   )}
                   {google ? (
@@ -903,18 +912,15 @@ function Projects() {
       {projects.length > 0 && (
         <div className="list">
           {projects.map((p) => (
-            <div key={p.id}>
-              <div className="list-row">
-                <span className="sq" style={{ '--c': p.color }} aria-hidden="true" />
-                <span className="grow project-name">
-                  <span className="ellipsis">{p.name}</span>
-                  <span className="muted small">{t(p.sources.length === 1 ? 'settings.sourceCount1' : 'settings.sourceCount', { n: p.sources.length })}{p.time ? `, ${t('settings.timeOn')}` : p.toggl ? `, ${t('service.toggl')}` : ''}</span>
-                </span>
-                <button type="button" id={`pe-${p.id}`} className="btn small" onClick={(e) => open(p.id, p.name, e.currentTarget.id)}>
-                  {t('settings.edit')}
-                </button>
-              </div>
-            </div>
+            // The row opens the project (owner rule: clicking an item opens it), as Agenda's do.
+            <PartRow
+              key={p.id}
+              id={`pe-${p.id}`}
+              title={p.name}
+              sub={`${t(p.sources.length === 1 ? 'settings.sourceCount1' : 'settings.sourceCount', { n: p.sources.length })}${p.time ? `, ${t('settings.timeOn')}` : p.toggl ? `, ${t('service.toggl')}` : ''}`}
+              lead={<span className="sq" style={{ '--c': p.color }} aria-hidden="true" />}
+              onOpen={(from) => open(p.id, p.name, from)}
+            />
           ))}
         </div>
       )}

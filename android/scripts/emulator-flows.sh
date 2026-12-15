@@ -339,7 +339,7 @@ check_tap week Week
 check_pref week-view view week
 # The filter has its own icon in the top bar, next to the view button (Wim, 2026-12-03).
 check_tap filter Agenda
-check_text filter-open "Agenda's"
+check_text filter-open "Agenda’s"
 back
 check_tap today Vandaag
 check_pref today-date anchor "$(adb shell date +%Y-%m-%d | tr -d '\r')"

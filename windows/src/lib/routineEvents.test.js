@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DEFAULT_ROUTINE_MIN, eventLogs, momentEvent, routineCalendars, routinePlace, seriesChanges, seriesEvents, seriesId, seriesRoutines, seriesRule, seriesStartDay, withEventLogs } from './routineEvents.js';
-import { calendarMoments, normalizeRoutine } from './routines.js';
+import { calendarMoments, normalizeRoutine, overview, unplannedOnly } from './routines.js';
 import { dayBlocks } from './planning.js';
 
 const r = (x) => normalizeRoutine({ id: 'aaaa-bbbb', name: 'Pil', times: '08:00', ...x });
@@ -94,4 +94,18 @@ test('a single planned moment: its length, busy or free, the whole day', () => {
   const day = momentEvent(r({}), place, '2026-12-14', null, null);
   assert.equal(day.allDay, true);
   assert.deepEqual([day.start.getDate(), day.end.getDate()], [14, 15]);
+});
+
+test('Niet ingepland: a routine whose only planned moment is an event in Google Calendar counts as planned', () => {
+  const pill = r({});
+  const now = new Date(2026, 11, 14, 7, 0);
+  const planned = ev({ start: new Date(2026, 11, 14, 8, 0), end: new Date(2026, 11, 14, 8, 5) });
+  // The Notion log alone has nothing for today: the routine would still show.
+  assert.deepEqual(unplannedOnly([pill], [], 'unplanned', now).map((x) => x.id), [pill.id]);
+  // With the store's routineLogs() (withEventLogs), the event makes it planned.
+  assert.deepEqual(unplannedOnly([pill], withEventLogs([], [planned]), 'unplanned', now), []);
+  // Alle shows it either way, and the overview sees the moment as planned.
+  assert.equal(unplannedOnly([pill], withEventLogs([], [planned]), 'all', now).length, 1);
+  const [today] = overview([pill], withEventLogs([], [planned]), now).today;
+  assert.equal(today.states[0].state, 'planned');
 });

@@ -345,4 +345,10 @@ class GtaskTimesTest {
         assertEquals(listOf("A@x.be", "b@x.be"), gone.expiredEmails)
         assertEquals(listOf("c@x.be"), GtaskTimes.allExpired(null, listOf("c@x.be")).expiredEmails)
     }
+
+    @Test
+    fun `only a task that can take a time goes into a slot or meeting, a read-only one doesn't drag`() {
+        assertEquals(listOf(true, true, false), GtaskTimes.Access.entries.map { it.canMove })
+        assertEquals(listOf(true, false, false), GtaskTimes.Access.entries.map { it.takesTime })
+    }
 }

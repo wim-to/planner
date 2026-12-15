@@ -15,7 +15,7 @@ import {
 import { useStore } from '../store/useStore.js';
 import { startDrag, useDropTarget } from '../dnd.js';
 import { isKeyboardClick } from '../lib/uiHelpers.js';
-import { filterRoutines, normalizeRoutinesFilter, planSections, plannedNow, routinesFilterOn } from '../lib/routines.js';
+import { filterRoutines, normalizeRoutinesFilter, planSections, routinesFilterOn, unplannedOnly } from '../lib/routines.js';
 import { RoutineIcon, useRepeatText, useRoutineOrder } from './Routines.jsx';
 import { FoldHeading, IconButton, fmtTime, useBusy, useFolded, useT } from './ui.jsx';
 import { categoryFoldKey } from '../lib/fold.js';
@@ -159,8 +159,7 @@ export function RoutinePlanList() {
   // Niet ingepland: only the routines not planned yet in their current period (Wim, 2026-12-14).
   const sections = useMemo(() => {
     const now = new Date(hour * 3600000);
-    const shown = scope === 'unplanned' ? active.filter((r) => !plannedNow(r, logs, now, weekStart)) : active;
-    return planSections(shown, logs, group, now, weekStart, order);
+    return planSections(unplannedOnly(active, logs, scope, now, weekStart), logs, group, now, weekStart, order);
   }, [active, logs, group, hour, weekStart, scope, order]);
   const filteredOut = !active.length && list.some((r) => !r.paused) && routinesFilterOn(filter);
   const drop = useDropTarget({

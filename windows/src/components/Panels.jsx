@@ -6,6 +6,9 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
     Add20Regular,
     ArrowDown16Regular,
+    CalendarLtr16Regular,
+    Circle16Regular,
+    TaskListLtr20Regular,
     ArrowUp16Regular,
     Checkmark16Regular,
     CheckmarkCircle16Filled,
@@ -47,7 +50,7 @@ import {
 } from "../lib/planning.js";
 import { propText } from "../lib/notion.js";
 import { pageKey } from "../lib/facets.js";
-import { canStyle, hasChanges, ownColor } from "../lib/eventStyle.js";
+import { canStyle, eventColor, hasChanges, ownColor } from "../lib/eventStyle.js";
 import { canLinkNote, noteUrl, notesOfProject } from "../lib/meetingNotes.js";
 import {
     ColorPicker,
@@ -374,7 +377,7 @@ function LinkedSection({ title, add, children }) {
  * The tasks of a time slot or a meeting, in their order: open, up, down (the keyboard way to the
  * drag in the calendar) and remove. Both kinds use the same rows, inside a LinkedSection.
  */
-function LinkedTasks({ items, onOpen, onReorder, onRemove }) {
+function LinkedTasks({ items, onOpen, onReorder, onRemove, ownProject = null }) {
     const t = useT();
     const projects = useStore((s) => s.settings.projects);
     // A slot's completed tasks (`done`) come last, checked and struck through; they keep their place
@@ -383,17 +386,22 @@ function LinkedTasks({ items, onOpen, onReorder, onRemove }) {
     return (
         <>
             {items.map((it, i) => {
-                const project = it.task && projects.find((p) => p.id === it.task.projectId);
+                const task = it.task || it;
+                // The slot's or meeting's own project is not repeated on its tasks.
+                const project =
+                    task.projectId && task.projectId !== ownProject
+                        ? projects.find((p) => p.id === task.projectId)
+                        : null;
+                const deadline = task.deadline;
                 return (
                 <li key={it.key} className={it.done ? "list-row done" : "list-row"}>
-                    {/* The look of a task's time entries: the title, then the project in small muted text. */}
+                    {/* Two lines, as on the phone: the title, then its deadline and project (docs/design.md). */}
                     <button
                         type="button"
-                        className="btn subtle grow"
-                        style={{ justifyContent: "space-between", gap: 8, minWidth: 0 }}
+                        className="btn subtle grow linked-task"
                         onClick={() => onOpen(it)}
                     >
-                        <span className="row ellipsis" style={{ gap: 6 }}>
+                        <span className="row linked-title" style={{ gap: 6 }}>
                             {it.done && (
                                 <CheckmarkCircle16Filled
                                     className="done-icon"
@@ -404,18 +412,20 @@ function LinkedTasks({ items, onOpen, onReorder, onRemove }) {
                                 {it.title || t("slot.unknownTask")}
                             </span>
                         </span>
-                        <span className="row" style={{ flex: "none", gap: 6 }}>
-                            {/* Its deadline label, as in Taken (Wim, 2026-12-12). */}
-                            {it.task && it.task.deadline && (
-                                <DeadlineChip value={it.task.deadline} done={!!it.done} />
-                            )}
-                            {project && (
-                                <span className="muted small row" style={{ gap: 6 }}>
-                                    <span className="sq" style={{ "--c": project.color }} aria-hidden="true" />
-                                    {project.name}
-                                </span>
-                            )}
-                        </span>
+                        {(deadline || project) && (
+                            <span className="row linked-meta">
+                                {/* Its deadline label, as in Taken (Wim, 2026-12-12). */}
+                                {deadline && (
+                                    <DeadlineChip value={deadline} done={!!it.done} />
+                                )}
+                                {project && (
+                                    <span className="muted small row ellipsis" style={{ gap: 6 }}>
+                                        <span className="sq" style={{ "--c": project.color }} aria-hidden="true" />
+                                        <span className="ellipsis">{project.name}</span>
+                                    </span>
+                                )}
+                            </span>
+                        )}
                     </button>
                     <IconButton
                         label={t("slot.up")}
@@ -982,7 +992,7 @@ function EventPanel({ calId, id, onClose }) {
             )}
             </FormCard>
             {(canEdit || (!isSlot && status !== "location")) && (
-                <FormCard title={t("event.calendar")}>
+                <FormCard>
             {canEdit && status && (
                 <StatusFields
                     type={ev.eventType}
@@ -1134,6 +1144,11 @@ function EventPanel({ calId, id, onClose }) {
                 >
                     <LinkedTasks
                         items={items}
+                        ownProject={
+                            (settings.projects.find(
+                                (p) => p.name === form.project,
+                            ) || {}).id || null
+                        }
                         onOpen={(it) =>
                             it.task && openPanel({ type: "task", key: it.key })
                         }
@@ -1162,6 +1177,7 @@ function EventPanel({ calId, id, onClose }) {
                 >
                     <LinkedTasks
                         items={linked}
+                        ownProject={form.projectId || null}
                         onOpen={(task) =>
                             openPanel({ type: "task", key: task.key })
                         }
@@ -1721,7 +1737,7 @@ function TaskPanel({ taskKey, plan = false, onClose }) {
                 <span className="input" aria-readonly="true">
                     {task.deadline
                         ? `${fmtDate(parseAny(task.deadline), locale)}${isDateOnly(task.deadline) ? "" : `, ${fmtTime(parseAny(task.deadline))}`}`
-                        : "—"}
+                        : t("common.none")}
                 </span>
             </Field>
         ));
@@ -2303,6 +2319,8 @@ function TimePanel({ id, onClose }) {
     const [busy, run] = useBusy();
     // Stop was tried: the required fields that are still empty show their error.
     const [tried, setTried] = useState(false);
+    // Opslaan stays grey until something is changed, as on every other panel (docs/design.md).
+    const [edited, setEdited] = useState(false);
     // Fields the user changed that are not saved yet: a reload (the 60 s poll) never overwrites them.
     const dirty = useRef(new Set());
     const pending = useRef(new Map());
@@ -2391,6 +2409,7 @@ function TimePanel({ id, onClose }) {
     const flush = () => Promise.all([...pending.current.keys()].map(saveNow));
     const change = (patch) => {
         setForm((f) => ({ ...f, ...patch }));
+        setEdited(true);
         if ("description" in patch) {
             dirty.current.add("description");
             later("description", DESCRIPTION_AUTOSAVE_DELAY_MS, () =>
@@ -2409,6 +2428,7 @@ function TimePanel({ id, onClose }) {
     };
     const changeExtra = (name, value) => {
         setForm((f) => ({ ...f, extra: { ...f.extra, [name]: value } }));
+        setEdited(true);
         // Leaving the field saves at once, before React has the new form: keep the reference current.
         if (formRef.current)
             formRef.current = {
@@ -2438,8 +2458,10 @@ function TimePanel({ id, onClose }) {
                     opdrachtId: opdrachtArg,
                     extraValues: form.extra,
                 })
-            )
+            ) {
                 dirty.current.clear();
+                setEdited(false);
+            }
         });
     // "Stop" saves what is still pending first. An end before the start time asks whether the next day is meant.
     const stop = () => run(stopNow);
@@ -2535,7 +2557,7 @@ function TimePanel({ id, onClose }) {
                 <button
                     type="button"
                     className={running ? "btn" : "btn primary"}
-                    disabled={busy || !!problem || descMissing}
+                    disabled={busy || !edited || !!problem || descMissing}
                     aria-busy={(!running && busy) || undefined}
                     onClick={save}
                 >
@@ -2942,7 +2964,7 @@ function TimeForm({
                             }));
                         }}
                         options={[
-                            ["default", t("kind.event")],
+                            ["default", t("kind.standard")],
                             [AWAY, t("kind.away")],
                             [FOCUS, t("kind.focus")],
                             [WORK_LOCATION, t("kind.location")],
@@ -3071,6 +3093,7 @@ function TimeForm({
                     }
                 >
                     <LinkedTasks
+                        ownProject={slotProjectId}
                         items={slotTasks.map((x) => ({
                             key: x.key,
                             title: x.title,
@@ -3335,6 +3358,12 @@ function SearchPanel({ onClose }) {
             .getElementById(`sr-${sel}`)
             ?.scrollIntoView({ block: "nearest" });
     }, [sel]);
+    const calColor = useStore((s) => s.calColor);
+    const projectColor = (id) => (projects.find((p) => p.id === id) || {}).color;
+    const resultColor = (r) =>
+        r.type === "task"
+            ? projectColor(r.item.projectId) || "var(--text-2)"
+            : eventColor(r.item, projectColor(r.item.projectId), calColor(r.item.calId));
     const when = (r) => {
         if (!r.when) return "";
         const d =
@@ -3386,7 +3415,17 @@ function SearchPanel({ onClose }) {
                         onClick={() => open(r)}
                         onMouseEnter={() => setSel(i)}
                     >
-                        <span className="chip">
+                        {/* The item's own icon in its colour, as on the phone (docs/design.md, "Search"); the kind for screen readers. */}
+                        <span className="result-icon" style={{ color: resultColor(r) }} aria-hidden="true">
+                            {r.type === "task" ? (
+                                <Circle16Regular />
+                            ) : isSlotEvent(r.item, projects) ? (
+                                <TaskListLtr20Regular style={{ fontSize: 16, width: 16, height: 16 }} />
+                            ) : (
+                                <CalendarLtr16Regular />
+                            )}
+                        </span>
+                        <span className="sr-only">
                             {t(
                                 r.type === "task"
                                     ? "search.task"

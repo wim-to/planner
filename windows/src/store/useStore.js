@@ -426,6 +426,8 @@ export const useStore = create((set, get) => {
     panel: null,
     // The month folded out under the period title (as Google Calendar); this window only.
     monthOpen: false,
+    /** Narrow window: the top bar and the tab's header rows have scrolled away (lib/scrollAway.js). */
+    scrolledAway: false,
     // Planning's list: whether today's row is on screen, so Vandaag shows only while it is not.
     scheduleToday: true,
     /** Days the Planning list shows from the chosen day; grows as it is scrolled (moreSchedule). */
@@ -958,6 +960,7 @@ export const useStore = create((set, get) => {
       loadShown();
     },
     toggleMonth: () => set((s) => ({ monthOpen: !s.monthOpen })),
+    setScrolledAway: (away) => get().scrolledAway !== away && set({ scrolledAway: away }),
     setScheduleToday: (v) => set((s) => (s.scheduleToday === v ? s : { scheduleToday: v })),
     // Another panel replaces the open one; one with unsaved changes asks first (lib/leaveGuard.js).
     openPanel: (panel) => {

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { FOLD_LISTS, categoryFoldKey, projectFoldKey, setFolded } from './fold.js';
+import { FOLD_LISTS, categoryFoldKey, projectFoldKey, sectionFoldKey, setFolded } from './fold.js';
 import { columnKey } from './timePeriod.js';
 
 test('a project group has the same key as Tijd\'s project column', () => {
@@ -27,4 +27,11 @@ test('setFolded shuts and opens a group without duplicates', () => {
 
 test('each list keeps its own device setting', () => {
   assert.deepEqual(FOLD_LISTS, { tasks: 'tasksCollapsed', routines: 'routinesCollapsed', time: 'timeCollapsed' });
+});
+
+test('deadline, period and date groups fold too, with keys of their own', () => {
+  assert.equal(sectionFoldKey('today'), 's:today');
+  assert.equal(sectionFoldKey('overdue'), 's:overdue');
+  const keys = [sectionFoldKey('paused'), categoryFoldKey(null), projectFoldKey('s'), categoryFoldKey('today')];
+  assert.equal(new Set(keys).size, keys.length);
 });

@@ -2,14 +2,15 @@
 // mini timer's list (running timers and recent entries), the new-timer form (shown by "+" and the
 // Tijd tab) and the stop panel when Notion needs an opdracht or a description first.
 import { TimeStats } from './StatsStrip.jsx';
-import { TabButtons } from './TabTop.jsx';
+import { BoardHead, ListBar, PeriodButtons } from './TabTop.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowClockwise20Regular, ChevronDown16Regular, ChevronUp16Regular, Delete16Regular, Delete20Regular, ErrorCircle16Regular, Filter20Filled, Filter20Regular, Filter24Regular, FullScreenMaximize20Regular, Open16Regular, Play16Filled, Stop16Filled, Timer24Regular } from '@fluentui/react-icons';
+import { ArrowClockwise20Regular, Delete16Regular, Delete20Regular, ErrorCircle16Regular, Filter20Filled, Filter20Regular, Filter24Regular, FullScreenMaximize20Regular, Open16Regular, Play16Filled, Stop16Filled, Timer24Regular } from '@fluentui/react-icons';
 import { LAST_TIME_PROJECT_KEY, useStore } from '../store/useStore.js';
 import { clock, sameDay, ymd } from '../lib/dates.js';
 import { Field, FoldHeading, IconButton, PanelActions, PanelForm, PlaceIcon, SidePanel, TitleInput, fmtDate, fmtTime, useBusy, useDuration, useFolded, useLocale, useT } from './ui.jsx';
 import { projectFoldKey } from '../lib/fold.js';
-import { currentRunning, recentList, runningTimers, taskMissing, withoutInvoiced } from '../lib/timeTracking.js';
+import { currentRunning, recentList, runningTimers, taskMissing } from '../lib/timeTracking.js';
+import { timeScopeSplit } from '../lib/stats.js';
 import { Select } from './Select.jsx';
 import { groupByProject } from '../lib/timeGroups.js';
 import { canTrackTime, timerLinkable } from '../lib/newKinds.js';
@@ -275,8 +276,8 @@ function RecentEntries() {
   );
 }
 
-/** The Tijd tab's bar: the period and Niet gefactureerd / Alle (as on Taken and Routines) and Tijd's own filter. */
-function TimeBar() {
+/** Tijd's filter button, at the end of the list's row (as Taken's and Routines'). */
+function TimeFilterButton() {
   const t = useT();
   const period = useStore((s) => s.device.timePeriod);
   const openPanel = useStore((s) => s.openPanel);
@@ -285,17 +286,10 @@ function TimeBar() {
   const facetFilter = useStore((s) => s.device.timeFilter);
   const active = filterActive(hidden, projects) || filterOn(facetFilter) || periodChanged(period);
   const title = t('filter.time');
-  // The total is the summary's on top (Wim, 2026-12-14: it was shown twice).
   return (
-    <div className="board-bar time-head">
-      <h2>{t('main.time')}</h2>
-      <TabButtons tab="time" />
-      <span className="grow bar-gap" />
-      {/* No start button of its own: the top bar's "+" opens Nieuw on Timer here (Wim, 2026-12-11). */}
-      <IconButton label={active ? t('filter.activeLabel', { title }) : title} className={`icon-btn${active ? ' has-dot' : ''}`} onClick={() => openPanel({ type: 'timeFilter' })}>
-        {active ? <Filter20Filled /> : <Filter20Regular />}
-      </IconButton>
-    </div>
+    <IconButton label={active ? t('filter.activeLabel', { title }) : title} className={`icon-btn${active ? ' has-dot' : ''}`} onClick={() => openPanel({ type: 'timeFilter' })}>
+      {active ? <Filter20Filled /> : <Filter20Regular />}
+    </IconButton>
   );
 }
 
@@ -388,30 +382,43 @@ export function TimeBoard() {
   }, [recent, loadTimeBoard]);
   const { from, to } = periodRange(period, new Date(now), weekStart);
   // What this device just changed (the calendar's entries, Toggl's list) wins over the period's copy.
-  const merged = useMemo(() => {
+  const { strip, list: merged } = useMemo(() => {
     const byId = new Map(board.entries.map((e) => [e.id, e]));
     for (const e of [...live, ...togglLive]) if (byId.has(e.id) || e.running || (e.start >= from && e.start < to)) byId.set(e.id, e);
-    return withoutInvoiced([...byId.values()], showInvoiced).filter((e) => passes(e, facetFilter, (x) => entryFacets(x, linked)));
+    // The summary leaves out only Niet gefactureerd / Alle; the list follows it too (owner, 2026-12-15).
+    return timeScopeSplit([...byId.values()].filter((e) => passes(e, facetFilter, (x) => entryFacets(x, linked))), showInvoiced);
   }, [board.entries, live, togglLive, from, to, facetFilter, linked, showInvoiced]);
   const group = useStore((s) => s.device.timeGroup);
   const collapsed = useStore((s) => s.device.timeCollapsed) || [];
   // Per project or by date (this device, Wim 2026-12-07, #170).
   const args = { entries: merged, projects, hidden, from, to, now: new Date(now), weekStart };
   const { columns } = group === 'date' ? timeDateColumns(args) : timeColumns(args);
-  const fold = (key, shut) => useStore.getState().setFolded('time', key, shut);
   const errors = { ...notionErrors, ...board.errors };
   const tracked = projects.filter((p) => p.time || p.toggl);
   const filtersOn = filterActive(hidden, projects) || filterOn(facetFilter) || !showInvoiced;
   // Only when no column has an entry: why there is nothing to see.
   const state = columns.some((c) => c.entries.length) ? null : timeBoardState({ tracking: tracked.length > 0, loading: board.loading, filtersOn });
+  const stats = state !== 'setup' ? <TimeStats entries={strip} /> : null;
   return (
     <div className="board-view">
-      <TimeBar />
+      <BoardHead>
+        {/* No start button of its own: the top bar's "+" opens Nieuw on Timer here (Wim, 2026-12-11).
+            The total is the summary's (Wim, 2026-12-14: it was shown twice). */}
+        <div className="board-bar time-head">
+          <h2>{t('main.time')}</h2>
+          <PeriodButtons tab="time" />
+        </div>
+      </BoardHead>
       <div className="board-body">
         <TimeErrors errors={errors} total={tracked.length} onRetry={() => Promise.all([useStore.getState().loadTime({ fresh: true }), loadTimeBoard({ force: true })])} />
         {/* More than one timer runs: "Lopende timers" on top, as on the phone and in the mini timer. */}
         <RunningTimers />
-        {state !== 'setup' && <TimeStats entries={merged} />}
+        {stats}
+        {state !== 'setup' && (
+          <ListBar tab="time">
+            <TimeFilterButton />
+          </ListBar>
+        )}
         {state === 'setup' ? (
           <TimeSetupHint />
         ) : state === 'filtered' ? (
@@ -434,19 +441,21 @@ export function TimeBoard() {
               const colorOf = (e) => (c.bucket ? projects.find((p) => p.id === e.projectId)?.color : c.project ? c.project.color : undefined);
               return (
                 <section key={key} className={`bucket${shut ? ' collapsed' : ''}`} aria-label={`${name}, ${dur(c.minutes)}`}>
-                  {/* A tap on the heading folds the block shut or open (this device, #170). */}
-                  <h3>
-                    <button type="button" className="fold" aria-expanded={!shut} title={t(shut ? 'common.expand' : 'common.collapse')} onClick={() => fold(key, !shut)}>
-                      {!c.bucket && <span className="sq" style={{ '--c': c.project ? c.project.color : undefined }} aria-hidden="true" />}
-                      <span className="grow ellipsis">{name}</span>
-                      <span className="col-total">{dur(c.minutes)}</span>
-                      {shut ? <ChevronDown16Regular aria-hidden="true" /> : <ChevronUp16Regular aria-hidden="true" />}
-                    </button>
-                  </h3>
+                  {/* A tap on the heading folds the block shut or open (this device, #170), as in Taken and Routines. */}
+                  <FoldHeading list="time" foldKey={key} shut={shut}>
+                    {!c.bucket && <span className="sq" style={{ '--c': c.project ? c.project.color : undefined }} aria-hidden="true" />}
+                    <span className="grow ellipsis">{name}</span>
+                    {c.entries.length > 0 && (
+                      <span className="count" aria-hidden="true">
+                        {c.entries.length}
+                      </span>
+                    )}
+                    <span className="col-total">{dur(c.minutes)}</span>
+                  </FoldHeading>
                   {!shut && c.entries.map((e) => (
                     <TimeCard key={e.id} e={e} color={colorOf(e)} />
                   ))}
-                  {!shut && !c.entries.length && <p className="muted small" style={{ margin: '4px 2px' }}>{board.loading ? t('common.loading') : t('period.none')}</p>}
+                  {!shut && !c.entries.length && <p className="muted small bucket-empty">{board.loading ? t('common.loading') : t('period.none')}</p>}
                 </section>
               );
             })}

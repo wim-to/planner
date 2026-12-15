@@ -77,6 +77,13 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import to.wim.planner.ui.components.LocalPageScrollArea
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
@@ -893,11 +900,34 @@ private fun OrderList(items: List<OrderItem>, onMove: (Int, Int) -> Unit) {
     val up = stringResource(R.string.move_up)
     val down = stringResource(R.string.move_down)
     val handleLabel = stringResource(R.string.drag_to_reorder)
+    // The page this list is on: held near its top or bottom edge, a row scrolls it on, as Planning does
+    // (audit A-6). The lifted row follows the finger in the window, plus what the page scrolled since.
+    val page = LocalPageScrollArea.current
+    val edge = with(LocalDensity.current) { 56.dp.toPx() }
+    val step = with(LocalDensity.current) { 12.dp.toPx() }
+    // The finger in the window, where it started, and the page's scroll when the drag started.
+    val finger = remember { FloatArray(3) }
+    LaunchedEffect(dragging, page) {
+        val area = page ?: return@LaunchedEffect
+        while (dragging >= 0) {
+            withFrameNanos { }
+            val view = area.viewport?.takeIf { it.isAttached }?.boundsInWindow() ?: continue
+            val by = ListReorder.edgeScroll(finger[0], view.top, view.bottom, edge, step)
+            if (by != 0f) {
+                area.state.scrollBy(by)
+                offset = finger[0] - finger[1] + (area.state.value - finger[2])
+            }
+        }
+    }
+    val target = if (dragging >= 0) ListReorder.target(dragging, offset, rowPx, items.size) else -1
     TileGroup {
         val tile = LocalTileColor.current
         items.forEachIndexed { i, item ->
             key(item.key) {
                 val lifted = dragging == i
+                // The other rows step aside to show where the held row will land.
+                val aside by animateFloatAsState(ListReorder.shift(i, dragging, target) * rowPx, label = "order-aside")
+                val handle = remember { arrayOfNulls<LayoutCoordinates>(1) }
                 ListItem(
                     headlineContent = { Text(item.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     supportingContent = item.subtitle?.let { { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis) } },
@@ -905,9 +935,16 @@ private fun OrderList(items: List<OrderItem>, onMove: (Int, Int) -> Unit) {
                     trailingContent = {
                         // The handle: a 48dp target at the row's end, as Material's reorderable lists.
                         Box(
-                            Modifier.size(48.dp).pointerInput(item.key, i, items.size) {
+                            Modifier.size(48.dp).onGloballyPositioned { handle[0] = it }.pointerInput(item.key, i, items.size) {
                                 detectDragGestures(
-                                    onDragStart = { dragging = i; offset = 0f },
+                                    onDragStart = { at ->
+                                        val y = handle[0]?.takeIf { it.isAttached }?.localToWindow(at)?.y ?: 0f
+                                        finger[0] = y
+                                        finger[1] = y
+                                        finger[2] = page?.state?.value?.toFloat() ?: 0f
+                                        dragging = i
+                                        offset = 0f
+                                    },
                                     onDragEnd = {
                                         val to = ListReorder.target(i, offset, rowPx, items.size)
                                         dragging = -1
@@ -917,7 +954,13 @@ private fun OrderList(items: List<OrderItem>, onMove: (Int, Int) -> Unit) {
                                     onDragCancel = { dragging = -1; offset = 0f },
                                 ) { change, amount ->
                                     change.consume()
-                                    offset += amount.y
+                                    val at = handle[0]?.takeIf { it.isAttached }?.localToWindow(change.position)?.y
+                                    if (at != null && page != null) {
+                                        finger[0] = at
+                                        offset = finger[0] - finger[1] + (page.state.value - finger[2])
+                                    } else {
+                                        offset += amount.y
+                                    }
                                 }
                             },
                             contentAlignment = Alignment.Center,
@@ -928,7 +971,7 @@ private fun OrderList(items: List<OrderItem>, onMove: (Int, Int) -> Unit) {
                     colors = ListItemDefaults.colors(containerColor = if (lifted) MaterialTheme.colorScheme.surfaceContainerHighest else tile),
                     modifier = Modifier
                         .zIndex(if (lifted) 1f else 0f)
-                        .graphicsLayer { translationY = if (lifted) offset else 0f }
+                        .graphicsLayer { translationY = if (lifted) offset else aside }
                         .fillMaxWidth()
                         .height(OrderRowHeight)
                         .semantics {

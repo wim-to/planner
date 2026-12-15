@@ -2,7 +2,7 @@
 // in its own panel) and Instellingen › Routines. The rules are in lib/routines.js, the reads and
 // writes in store/routinesSlice.js.
 import { RoutinesOverview } from './StatsStrip.jsx';
-import { PeriodField, ScopeField, TabButtons } from './TabTop.jsx';
+import { BoardHead, ListBar, PeriodButtons, PeriodField, ScopeField } from './TabTop.jsx';
 import { useEffect, useMemo, useState } from 'react';
 import {
   Add16Regular,
@@ -25,7 +25,7 @@ import {
 } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
 import { ColorPicker, Field, FoldHeading, IconButton, ProjectLine, Segmented, PanelActions, PanelForm, PlaceIcon, SidePanel, TimeInput, DateInput, TitleInput, fmtDate, useBusy, useFocusPlan, useFolded, useLeaveGuard, useLocale, useT } from './ui.jsx';
-import { categoryFoldKey } from '../lib/fold.js';
+import { categoryFoldKey, sectionFoldKey } from '../lib/fold.js';
 import { Select } from './Select.jsx';
 import { FormCard, StateButton } from './FormParts.jsx';
 import { PlanInputs } from './Tasks.jsx';
@@ -35,12 +35,13 @@ import { HealthFields, LogSource } from './HealthFields.jsx';
 import { IconPicker, SetIcon, useUsedIcons } from './IconPicker.jsx';
 import { vocabFor } from '../lib/routineNames.js';
 import { resolveLang } from '../lib/language.js';
-import { COUNT_REMIND_AT, DAY_NAMES, PERIODS, REPEATS, categorySections, daysLeft, formatStock, restocked, supplyLow, filterRoutines, grid, missingProps, momentStates, normalizeRoutine, normalizeRoutinesFilter, moveInGroups, orderGroups, overview, planChanges, plannedAhead, plannedNow, rate, routineCategories, routinesFilterOn, streak, withCategoryOrder, withRoutineOrder } from '../lib/routines.js';
+import { COUNT_REMIND_AT, DAY_NAMES, PERIODS, REPEATS, categorySections, daysLeft, formatStock, restocked, supplyLow, filterRoutines, grid, missingProps, momentStates, normalizeRoutine, normalizeRoutinesFilter, moveInGroups, orderGroups, overview, planChanges, plannedAhead, rate, routineCategories, routinesFilterOn, streak, withCategoryOrder, withRoutineOrder } from '../lib/routines.js';
+import { routineScopeSplit } from '../lib/stats.js';
 import { parseYMD, ymd } from '../lib/dates.js';
 import { periodChanged } from '../lib/timePeriod.js';
 import { calendarsByAccount, moveItem } from '../lib/calendars.js';
 import { OrderLists, WithOrder } from './OrderLists.jsx';
-import { DEFAULT_ROUTINE_MIN, routinePlace } from '../lib/routineEvents.js';
+import { DEFAULT_ROUTINE_MIN, catSettings, routinePlace } from '../lib/routineEvents.js';
 
 /** The user's order of the routines and their categories (synced settings, Settings › Routines › Volgorde), for routineRank and categoryRank. */
 export function useRoutineOrder() {
@@ -124,7 +125,7 @@ function TodayRow({ item }) {
           <RoutineIcon name={r.icon} routine={r} />
         </span>
         <span className="routine-text">
-          <span className="routine-name ellipsis">{r.name}</span>
+          <span className="routine-name">{r.name}</span>
           <span className="routine-moments">
             {states.map((m, i) => (
               <Moment key={i} m={m} />
@@ -199,7 +200,7 @@ function CountRow({ item }) {
           <RoutineIcon name={r.icon} routine={r} />
         </span>
         <span className="routine-text">
-          <span className="routine-name ellipsis">{r.name}</span>
+          <span className="routine-name">{r.name}</span>
           <span className="routine-progress">
             <span className="routine-bar" aria-hidden="true">
               <span style={{ width: `${Math.min(100, Math.round((p.done / p.target) * 100))}%` }} />
@@ -235,7 +236,7 @@ function PausedRow({ routine: r }) {
           <RoutineIcon name={r.icon} routine={r} />
         </span>
         <span className="routine-text">
-          <span className="routine-name ellipsis">{r.name}</span>
+          <span className="routine-name">{r.name}</span>
           <span className="muted small ellipsis">{text(r)}</span>
         </span>
       </button>
@@ -248,24 +249,23 @@ function PausedRow({ routine: r }) {
   );
 }
 
-/** A column of the Routines tab, as Taken's deadline columns (Wim, 2026-12-14). */
-function Section({ title, children }) {
-  return (
-    <section className="bucket routine-section" aria-label={title}>
-      <h3>{title}</h3>
-      <div className="routine-list">{children}</div>
-    </section>
-  );
-}
-
-/** A category's column (Groeperen › Per categorie): its heading folds it shut or open, as Taken's projects (this device). */
-function CategorySection({ category, title, children }) {
-  const key = categoryFoldKey(category);
-  const shut = useFolded('routines', key);
+/**
+ * A column of the Routines tab, as Taken's columns (Wim, 2026-12-14): every column folds shut or
+ * open (this device), and its heading shows how many routines it holds; a category's heading has
+ * the category's colour (audit 2026-12-14: Taken, Routines and Tijd fold alike).
+ */
+function Section({ foldKey, title, count, color, children }) {
+  const shut = useFolded('routines', foldKey);
   return (
     <section className={`bucket routine-section${shut ? ' collapsed' : ''}`} aria-label={title}>
-      <FoldHeading list="routines" foldKey={key} shut={shut}>
+      <FoldHeading list="routines" foldKey={foldKey} shut={shut}>
+        {color !== undefined && <span className="sq" style={{ '--c': color || undefined }} aria-hidden="true" />}
         <span className="grow ellipsis">{title}</span>
+        {count > 0 && (
+          <span className="count" aria-hidden="true">
+            {count}
+          </span>
+        )}
       </FoldHeading>
       {!shut && <div className="routine-list">{children}</div>}
     </section>
@@ -304,25 +304,27 @@ export function RoutinesBoard() {
   const filter = useStore((s) => s.device.routinesFilter);
   const group = useStore((s) => s.device.routinesGroup);
   const scope = useStore((s) => s.device.routinesScope);
+  const conf = useStore((s) => s.settings.routines);
   // Niet ingepland (Wim, 2026-12-14): as beside the calendar, the routines with nothing planned now.
-  const shown = useMemo(
-    () => filterRoutines(state.list, filter).filter((r) => scope !== 'unplanned' || !plannedNow(r, state.logs, new Date(now), weekStart)),
-    [state.list, state.logs, filter, scope, now, weekStart],
-  );
+  // The log with the moments planned in Google Calendar, as beside the calendar and on the phone.
+  const logs = useStore((s) => s.routineLogs());
+  // The summary follows the filter but not Niet ingepland / Alle, which narrows only the list (owner, 2026-12-15).
+  const { strip, list: shown } = useMemo(() => routineScopeSplit(filterRoutines(state.list, filter), logs, scope, new Date(now), weekStart), [state.list, logs, filter, scope, now, weekStart]);
   const order = useRoutineOrder();
-  const ov = useMemo(() => overview(shown, state.logs, new Date(now), weekStart, order), [shown, state.logs, now, weekStart, order]);
+  const ov = useMemo(() => overview(shown, logs, new Date(now), weekStart, order), [shown, logs, now, weekStart, order]);
   const none = !state.list.length;
   const filteredOut = !none && !shown.length;
+  const summary = ready && !none ? <RoutinesOverview routines={strip} /> : null;
   const row = ({ kind, item }) =>
     kind === 'today' ? <TodayRow key={item.routine.id} item={item} /> : kind === 'count' ? <CountRow key={item.routine.id} item={item} /> : <PausedRow key={item.id} routine={item} />;
   return (
     <div className="board-view">
-      <div className="board-bar routines-head">
-        <h2>{t('main.routines')}</h2>
-        {ready && <TabButtons tab="routines" />}
-        <span className="grow bar-gap" />
-        {ready && <RoutineActions />}
-      </div>
+      <BoardHead>
+        <div className="board-bar routines-head">
+          <h2>{t('main.routines')}</h2>
+          {ready && <PeriodButtons tab="routines" />}
+        </div>
+      </BoardHead>
       <div className="board-body">
         {!ready ? (
           <RoutinesSetup />
@@ -351,7 +353,12 @@ export function RoutinesBoard() {
                 )}
               </div>
             )}
-            {!none && <RoutinesOverview routines={shown} />}
+            {summary}
+            {!none && (
+              <ListBar tab="routines">
+                <RoutineActions />
+              </ListBar>
+            )}
             {filteredOut && (
               <div className="empty">
                 <p>{t('routines.filtered')}</p>
@@ -363,21 +370,27 @@ export function RoutinesBoard() {
             {!none && !filteredOut && group === 'category' && (
               <div className="cols">
                 {categorySections(ov, order).map((sec) => (
-                  <CategorySection key={sec.category ?? '\u0000paused'} category={sec.category} title={sec.category === null ? t('routines.paused') : sec.category || t('routines.noCategory')}>
+                  <Section
+                    key={sec.category ?? '\u0000paused'}
+                    foldKey={categoryFoldKey(sec.category)}
+                    title={sec.category === null ? t('routines.paused') : sec.category || t('routines.noCategory')}
+                    count={sec.items.length}
+                    color={sec.category === null ? undefined : catSettings(conf, sec.category).color || null}
+                  >
                     {sec.items.map(row)}
-                  </CategorySection>
+                  </Section>
                 ))}
               </div>
             )}
             {!none && !filteredOut && group !== 'category' && (
               <div className="cols">
-                <Section title={t('routines.today')}>
+                <Section foldKey={sectionFoldKey('today')} title={t('routines.today')} count={ov.today.length}>
                   {ov.today.length ? ov.today.map((x) => <TodayRow key={x.routine.id} item={x} />) : <p className="muted small routine-empty">{t('routines.noneToday')}</p>}
                 </Section>
-                {ov.day.length > 0 && <Section title={t('routines.perDay')}>{ov.day.map((x) => <CountRow key={x.routine.id} item={x} />)}</Section>}
-                {ov.week.length > 0 && <Section title={t('routines.thisWeek')}>{ov.week.map((x) => <CountRow key={x.routine.id} item={x} />)}</Section>}
-                {ov.month.length > 0 && <Section title={t('routines.thisMonth')}>{ov.month.map((x) => <CountRow key={x.routine.id} item={x} />)}</Section>}
-                {ov.paused.length > 0 && <Section title={t('routines.paused')}>{ov.paused.map((r) => <PausedRow key={r.id} routine={r} />)}</Section>}
+                {ov.day.length > 0 && <Section foldKey={sectionFoldKey('day')} title={t('routines.perDay')} count={ov.day.length}>{ov.day.map((x) => <CountRow key={x.routine.id} item={x} />)}</Section>}
+                {ov.week.length > 0 && <Section foldKey={sectionFoldKey('week')} title={t('routines.thisWeek')} count={ov.week.length}>{ov.week.map((x) => <CountRow key={x.routine.id} item={x} />)}</Section>}
+                {ov.month.length > 0 && <Section foldKey={sectionFoldKey('month')} title={t('routines.thisMonth')} count={ov.month.length}>{ov.month.map((x) => <CountRow key={x.routine.id} item={x} />)}</Section>}
+                {ov.paused.length > 0 && <Section foldKey={categoryFoldKey(null)} title={t('routines.paused')} count={ov.paused.length}>{ov.paused.map((r) => <PausedRow key={r.id} routine={r} />)}</Section>}
               </div>
             )}
           </>
@@ -387,7 +400,7 @@ export function RoutinesBoard() {
   );
 }
 
-/** The Routines filter button, at the end of the Routines bar and beside the calendar (as Taken's). */
+/** The Routines filter button, at the end of the list's row and beside the calendar (as Taken's). */
 export function RoutineActions() {
   const t = useT();
   const on = useStore((s) => routinesFilterOn(s.device.routinesFilter) || periodChanged(s.device.routinesPeriod));
@@ -1095,8 +1108,9 @@ function RoutineCats() {
         return (
           <div key={name || '-'} className="card-s stack" style={{ padding: 10, gap: 8 }}>
             <div className="row">
+              {/* A category without a colour of its own is grey in the calendar (ROUTINE_COLOR): shown so. */}
               {name ? (
-                <ColorPicker value={c.color || null} label={t('settings.projectColorOf', { name })} onChange={(color) => set(name, { color })} />
+                <ColorPicker value={c.color || null} label={t('settings.projectColorOf', { name })} fallback={{ label: t('common.none'), color: 'var(--text-2)' }} onChange={(color) => set(name, { color: color || null })} />
               ) : null}
               <strong className="grow ellipsis">{name || t('routines.noCategory')}</strong>
             </div>

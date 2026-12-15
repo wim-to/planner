@@ -165,4 +165,37 @@ class StatsTest {
         assertEquals(listOf("D", "A", "B", "C", Stats.OTHER), s.parts.map { it.key })
         assertEquals(StatsPart(Stats.OTHER, 0, 6, listOf("E", "F")), s.parts[4])
     }
+
+    @Test
+    fun theStripFollowsThePeriodAndProjectsButNotTheScope() {
+        val today = now.toLocalDate()
+        // Taken: a planned task is left out of the list by Niet ingepland, not out of the strip.
+        val planned = task("p", SourceKind.NOTION, "a", done = false, deadline = "2026-12-18", ps = "2026-12-17T09:00:00+01:00", pe = "2026-12-17T10:00:00+01:00")
+        val loose = task("l", SourceKind.NOTION, "a", done = false, deadline = "2026-12-18")
+        val hiddenB = task("h", SourceKind.NOTION, "b", done = false, deadline = "2026-12-18")
+        val list = PanelTaskFilter(hidden = setOf("b"), dates = TaskDateFilter(range = TaskDateRange.THIS_WEEK), unplanned = true)
+        val tasks = listOf(planned, loose, hiddenB)
+        assertEquals(listOf("l"), tasks.filter { TaskGrouping.inPanel(it, list, today, 1, zone) }.map { it.id })
+        val strip = Stats.taskStripFilter(list)
+        assertEquals(listOf("p", "l"), tasks.filter { TaskGrouping.inPanel(it, strip, today, 1, zone) }.map { it.id })
+        assertEquals(list.dates, strip.dates)
+        assertEquals(list.hidden, strip.hidden)
+
+        // Routines: the category filter counts, the scope does not.
+        val pills = Routines.normalize(Routine(id = "r1", name = "Pillen", times = listOf("08:00"), category = "Medicatie"))
+        val plants = Routines.normalize(Routine(id = "r2", name = "Planten", times = listOf("18:00")))
+        assertEquals(listOf("r2"), Stats.routineStripList(listOf(pills, plants), RoutinesFilter(hidden = setOf("Medicatie"))).map { it.id })
+
+        // Tijd: invoiced entries count too; hidden projects don't.
+        val entries = listOf(
+            TimeEntry("1", "a", "", at(14, 9), at(14, 11), invoiced = true),
+            TimeEntry("2", "a", "", at(15, 9), at(15, 10)),
+            TimeEntry("3", "b", "", at(15, 11), at(15, 12)),
+        )
+        val shown = Stats.timeStripEntries(entries, setOf("b"))
+        assertEquals(listOf("1", "2"), shown.map { it.id })
+        val s = Stats.time(shown, projects, week, nowMs, zone)
+        assertEquals(180L, s.value)
+        assertEquals(120L, s.invoiced)
+    }
 }

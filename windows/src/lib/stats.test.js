@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { STATS_MAX, doneSince, foldParts, normalizeRoutinesPeriod, routineStats, statsWindow, taskDoneSince, taskOverview, taskPeriod, timeStats } from './stats.js';
+import { STATS_MAX, doneSince, foldParts, normalizeRoutinesPeriod, periodDays, periodDaysText, routineScopeSplit, routineStats, statsWindow, taskDoneSince, taskOverview, taskPeriod, taskScopeSplit, timeScopeSplit, timeStats } from './stats.js';
 import { normalizeRoutine } from './routines.js';
 import { ymd } from './dates.js';
 
@@ -151,4 +151,52 @@ test('more than five routine categories fold the smallest into Overig', () => {
   assert.deepEqual(s.parts.slice(0, 2).map((p) => p.key), ['A', 'F']);
   // The two smallest (no moment done, three due each) together.
   assert.deepEqual(s.parts[4], { key: 'other', value: 0, done: 0, total: 6, keys: ['D', 'E'] });
+});
+
+// Owner, 2026-12-15: the strip follows the period and the project or category filters, never the
+// scope row (Niet ingepland / Niet gefactureerd); only the list is narrowed by it.
+test('Taken: Niet ingepland narrows the list, the strip still counts the planned tasks', () => {
+  const tasks = [
+    { key: 'p', projectId: 'a', deadline: '2026-12-18', ps: '2026-12-18T09:00:00', pe: '2026-12-18T10:00:00' },
+    { key: 'u', projectId: 'a', deadline: '2026-12-17' },
+  ];
+  const { strip, list } = taskScopeSplit(tasks, 'unplanned', NOW);
+  assert.deepEqual(list.map((x) => x.key), ['u']);
+  assert.deepEqual(strip.map((x) => x.key), ['p', 'u']);
+  const s = taskOverview(strip, [], projects, { range: 'thisWeek' }, NOW, 1);
+  assert.equal(s.planned, 1);
+  assert.equal(s.unplanned, 1);
+  // Alle: the list and the strip are the same.
+  assert.deepEqual(taskScopeSplit(tasks, 'all', NOW).list, tasks);
+});
+
+test('Routines: Niet ingepland narrows the list, the strip keeps every routine of the filter', () => {
+  const planned = { ...normalizeRoutine({ id: 'r1', name: 'Pillen', times: ['08:00'] }), always: true };
+  const open = normalizeRoutine({ id: 'r2', name: 'Planten', times: ['18:00'] });
+  const { strip, list } = routineScopeSplit([planned, open], [], 'unplanned', NOW, 1);
+  assert.deepEqual(list.map((r) => r.id), ['r2']);
+  assert.deepEqual(strip.map((r) => r.id), ['r1', 'r2']);
+  assert.equal(routineScopeSplit([planned, open], [], 'all', NOW, 1).list.length, 2);
+});
+
+test('Tijd: Niet gefactureerd narrows the list, the strip still splits invoiced and not yet', () => {
+  const entries = [
+    { id: 1, projectId: 'a', start: at(14, 9), end: at(14, 11), invoiced: true },
+    { id: 2, projectId: 'a', start: at(15, 9), end: at(15, 10) },
+  ];
+  const { strip, list } = timeScopeSplit(entries, false);
+  assert.deepEqual(list.map((e) => e.id), [2]);
+  const s = timeStats(strip, projects, statsWindow({ kind: 'week' }, NOW, 1), NOW);
+  assert.equal(s.value, 180);
+  assert.equal(s.invoiced, 120);
+  assert.equal(timeScopeSplit(entries, true).list.length, 2);
+});
+
+test("the strip's period read-out: the period's days in the language's short form, none for Alle", () => {
+  assert.equal(periodDaysText(periodDays({ kind: 'week' }, NOW, 1), 'nl'), '14–20 dec');
+  assert.equal(periodDaysText(periodDays({ kind: 'day' }, NOW, 1), 'nl'), '16 dec');
+  assert.equal(periodDaysText(periodDays({ kind: 'month' }, NOW, 1), 'nl'), '1–31 dec');
+  assert.equal(periodDaysText(periodDays({ kind: 'custom', from: '2026-12-03', to: '2026-12-09' }, NOW, 1), 'nl'), '3–9 dec');
+  assert.equal(periodDays({ kind: 'custom', from: '2026-12-03' }, NOW, 1), null);
+  for (const kind of ['all', 'overdue', 'none']) assert.equal(periodDaysText(periodDays({ kind }, NOW, 1), 'nl'), '');
 });

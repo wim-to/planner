@@ -346,11 +346,17 @@ test('a signed Notion event reaches the phones of every account filed under its 
   assert.equal((await post(JSON.stringify({ verification_token: 'secret_abc' }))).status, 200);
   const shown = await handleRequest(new Request(`${ORIGIN}/push/notion`), env, services.fetchImpl);
   assert.equal(await shown.text(), 'secret_abc');
+  // Nobody can replace the waiting code.
+  assert.equal((await post(JSON.stringify({ verification_token: 'forged' }))).status, 409);
+  assert.equal(await (await handleRequest(new Request(`${ORIGIN}/push/notion`), env, services.fetchImpl)).text(), 'secret_abc');
 
   const event = JSON.stringify({ type: 'page.properties_updated', workspace_id: ws, entity: { id: 'p', type: 'page' } });
   // Not yet set up in Cloudflare: nothing sent.
   assert.deepEqual(await (await post(event, 'sha256=00')).json(), { sent: 0 });
   env.NOTION_WEBHOOK_SECRET = 'secret_abc';
+  // Set up: the code is no longer shown and no new one is taken.
+  assert.equal((await handleRequest(new Request(`${ORIGIN}/push/notion`), env, services.fetchImpl)).status, 404);
+  assert.equal((await post(JSON.stringify({ verification_token: 'other' }))).status, 409);
   assert.equal((await post(event, 'sha256=00')).status, 401);
   const key = await crypto.subtle.importKey('raw', new TextEncoder().encode('secret_abc'), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   const mac = Buffer.from(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(event))).toString('hex');

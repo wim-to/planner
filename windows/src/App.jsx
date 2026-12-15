@@ -29,6 +29,7 @@ import {
     ZoomFit20Regular,
 } from "@fluentui/react-icons";
 import { isZoomed } from "./lib/gridZoom.js";
+import { SCROLL_START, scrollStep } from "./lib/scrollAway.js";
 import { useStore } from "./store/useStore.js";
 import { RoutineActions, RoutinesBoard } from "./components/Routines.jsx";
 import { parseYMD, periodTitle, shiftAnchor, todayInView, viewRange } from "./lib/dates.js";
@@ -136,6 +137,7 @@ export function App() {
         openHelp: () => setHelp(true),
     });
     useCalendarDrop();
+    useScrollAway();
 
     if (!ready) return <p className="empty">{t("common.loading")}</p>;
     if (step !== null)
@@ -161,6 +163,51 @@ export function App() {
             <Toasts />
         </div>
     );
+}
+
+/** The main scrollers whose scroll moves the top bar and the header rows away (narrow window). */
+const SCROLL_AWAY_FROM = ".board-body, .cal-wrap .scroller, .cal-wrap .month, .cal-wrap .schedule";
+
+/**
+ * Narrow window (under 600 px): the top bar, Kalender's view row and the header rows of Taken,
+ * Routines and Tijd scroll away while the list or calendar scrolls down and come back as soon as
+ * it scrolls up (lib/scrollAway.js). Every scroll of a main scroller is watched in one place; a
+ * wider window, another tab or view and reduced motion alike start with everything shown.
+ */
+function useScrollAway() {
+    const narrow = useMedia("(max-width: 599px)");
+    const main = useStore((s) => s.device.main);
+    const view = useStore((s) => s.device.view);
+    useEffect(() => {
+        const { setScrolledAway } = useStore.getState();
+        setScrolledAway(false);
+        if (!narrow) return undefined;
+        let state = SCROLL_START;
+        let from = null;
+        const onScroll = (e) => {
+            const el = e.target;
+            if (!(el instanceof Element) || !el.matches(SCROLL_AWAY_FROM)) return;
+            // Another scroller (a new view, the list after a tab change): start from where it is.
+            if (el !== from) {
+                from = el;
+                state = { ...state, last: el.scrollTop, acc: 0 };
+                return;
+            }
+            const spare = [...document.querySelectorAll("[data-scroll-away]")].reduce((sum, x) => sum + x.offsetHeight, 0);
+            state = scrollStep(state, {
+                top: el.scrollTop,
+                room: el.scrollHeight - el.clientHeight,
+                spare,
+                now: performance.now(),
+            });
+            setScrolledAway(state.hidden);
+        };
+        document.addEventListener("scroll", onScroll, { capture: true, passive: true });
+        return () => {
+            document.removeEventListener("scroll", onScroll, { capture: true });
+            setScrolledAway(false);
+        };
+    }, [narrow, main, view]);
 }
 
 /**
@@ -374,6 +421,7 @@ function MainTabs({ bottom = false }) {
                     aria-controls="main-pane"
                     tabIndex={main === id ? 0 : -1}
                     title={label}
+                    aria-label={label}
                     onClick={() => setMain(id)}
                 >
                     {icon}
@@ -567,7 +615,8 @@ function ViewRow() {
         (s) => s.device.view || defaultView(s.settings.view, window.innerWidth),
     );
     const setView = useStore((s) => s.setView);
-    const folded = useStore((s) => s.device.dockOpen && !s.monthOpen);
+    // It folds away while the Taken dock is open, and goes with the top bar when the calendar scrolls down.
+    const folded = useStore((s) => (s.device.dockOpen && !s.monthOpen) || s.scrolledAway);
     const ref = useRef(null);
     const [all, setAll] = useState(true);
     const views = [
@@ -693,8 +742,14 @@ function TopBar() {
             setRefreshing(false);
         }
     };
+    // Narrow window: it scrolls away with the list and comes back on the first scroll up (useScrollAway).
+    const away = useStore((s) => s.scrolledAway) && phone;
     return (
-        <header className="topbar">
+        <header
+            className={`topbar${away ? " away" : ""}`}
+            data-scroll-away=""
+            onFocus={() => useStore.getState().setScrolledAway(false)}
+        >
             <div className="brand">
                 <BrandMark />
                 <span>Planner</span>
