@@ -49,4 +49,9 @@ Today a project or calendar can also take any colour ("Andere kleur"); Planner t
 *nearest* Google colour to the event, so the app and Google Calendar show different colours.
 Rule 1 says every colour is a Google colour, so the redesign **removes "Andere kleur"** for
 projects (11 event colours) and calendars (24 calendar colours). The one-time move snaps an
-existing custom colour to its nearest Google colour.
+existing custom colour to its nearest Google colour. Decided by the owner on 2026-12-15.
+
+## Order of work
+
+Step 7 of `mobile-proposal.md`, section 9, after the desktop layout: the palette and the removal
+of "Andere kleur" on every platform, with the snap added to the one-time move of step 3.

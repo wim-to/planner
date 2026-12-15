@@ -377,6 +377,8 @@ checks run after each step so a problem shows where it came from:
    bovenaan goes.
 6. **Desktop and website layout**: the three places as a left rail; Plannen with the calendar
    and Te plannen side by side.
+7. **The softer look** (`visual.md`): tints, the tonal palette on the PC and website, and only
+   Google colours ("Andere kleur" goes).
 
 The watch, widgets and MCP changes go into the step they belong to
 (`desktop-watch-widgets.md`, section 5). The pull request updates `docs/planner-spec.md`,
