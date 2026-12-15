@@ -35,7 +35,7 @@ import { IconPicker, useUsedIcons } from './IconPicker.jsx';
 import { useStore } from '../store/useStore.js';
 import { RoutinesSettings, useRoutineOrder } from './Routines.jsx';
 import { OrderLists, WithOrder } from './OrderLists.jsx';
-import { normalizeWeekGoal } from '../lib/weekGoal.js';
+import { weekGoalFromField } from '../lib/weekGoal.js';
 import { slotCalOf } from '../lib/slotCal.js';
 import { ROUNDING, VIEWS, acctOf, exportSettings, googleAcctOf, importSettings, sourceFields } from '../lib/settings.js';
 import { DATE_FORMATS } from '../lib/format.js';
@@ -337,7 +337,8 @@ function PartPage({ id, part }) {
 function WeekGoalField({ project: p }) {
   const t = useT();
   const save = (e) => {
-    const weekGoal = normalizeWeekGoal(e.target.value);
+    // Text that is no number keeps the goal it had (the phone shows an error and doesn't save).
+    const weekGoal = weekGoalFromField(e.target.value, p.weekGoal);
     e.target.value = weekGoal == null ? '' : String(weekGoal).replace('.', ',');
     if (weekGoal !== (p.weekGoal ?? null)) updateProject(p.id, (x) => ({ ...x, weekGoal }));
   };

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dragSlotMinutes, goalAfterSlot, goalPeriod, goalRow, normalizeWeekGoal, plannedSlotMinutes, slotProjectId, weekGoals } from './weekGoal.js';
+import { dragSlotMinutes, goalAfterSlot, goalPeriod, goalRow, normalizeWeekGoal,
+  weekGoalFromField, plannedSlotMinutes, slotProjectId, weekGoals } from './weekGoal.js';
 import { SLOT_HEADER } from './planning.js';
 
 const projects = [
@@ -120,4 +121,13 @@ test('the slot form: what is left to plan once this slot is saved', () => {
   assert.equal(goalAfterSlot({ ...base, start: at(14, 9), end: at(14, 12) }), null);
   assert.equal(goalAfterSlot({ ...base, start: at(22, 9), end: at(22, 12) }), null);
   assert.equal(goalAfterSlot({ ...base, loaded: { from: at(15, 0), to: at(28, 0) }, start: at(16, 9), end: at(16, 12) }), null);
+});
+
+test('weekGoalFromField: blank clears, a number saves, anything else keeps the old goal', () => {
+  assert.equal(weekGoalFromField('', 8), null);
+  assert.equal(weekGoalFromField('  ', 8), null);
+  assert.equal(weekGoalFromField('7,5', 8), 7.5);
+  assert.equal(weekGoalFromField('7.5h', 8), 8);
+  assert.equal(weekGoalFromField('0', 8), 8);
+  assert.equal(weekGoalFromField('abc', null), null);
 });
