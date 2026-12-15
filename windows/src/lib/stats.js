@@ -5,7 +5,7 @@
 import { addDays, dayStart, parseAny, parseYMD, ymd } from './dates.js';
 import { normalizePeriod, periodRange } from './timePeriod.js';
 import { entryMinutes } from './timeGroups.js';
-import { momentStates, countProgress, isDue, unplannedOnly } from './routines.js';
+import { momentStates, countProgress, isDue, routineProjectId, unplannedOnly } from './routines.js';
 import { datesOn, normalizeDates, passesDates, passesScope, rangeDays, stillToPlan } from './taskRange.js';
 import { withoutInvoiced } from './timeTracking.js';
 
@@ -208,10 +208,11 @@ const pct = (d, t) => (t ? Math.round((d / t) * 100) : null);
 
 /**
  * Routines: the share done in the period (percent, null when nothing was due yet), the same for the
- * stretch before, and per category ("" = without one) its share, biggest group first. Paused
- * routines don't count. Parts carry `value` (percent) and `total` (moments).
+ * stretch before, and per project (its id; "" = without a known one, [projects] the settings'
+ * projects) its share, biggest group first. Paused routines don't count. Parts carry `value`
+ * (percent) and `total` (moments).
  */
-export function routineStats(routines, logs, win, now = new Date(), weekStart = 1) {
+export function routineStats(routines, logs, win, now = new Date(), weekStart = 1, projects = []) {
   const active = routines.filter((r) => !r.paused);
   // Alle: from the first logged day on (at most a year back), not from the year 2000.
   const first = logs.reduce((m, l) => (l.day && l.day < m ? l.day : m), ymd(now));
@@ -225,8 +226,11 @@ export function routineStats(routines, logs, win, now = new Date(), weekStart = 
   const prevEnd = win.prevFrom ? addDays(dayStart(win.prevTo), win.prevTo > dayStart(win.prevTo) ? 1 : 0) : null;
   const before = win.prevFrom ? sum(win.prevFrom, prevEnd, active) : null;
   const cats = new Map();
-  for (const r of active) cats.set(r.category || '', [...(cats.get(r.category || '') || []), r]);
-  // A bar per category like Taken's and Tijd's (Wim, 2026-12-14): its size = moments done; the
+  for (const r of active) {
+    const k = routineProjectId(r, projects);
+    cats.set(k, [...(cats.get(k) || []), r]);
+  }
+  // A bar per project like Taken's and Tijd's (Wim, 2026-12-14): its size = moments done; the
   // legend shows "done of total". More than five fold the smallest into Overig.
   const parts = [...cats]
     .map(([key, list]) => ({ key, ...sum(win.from, win.to, list) }))

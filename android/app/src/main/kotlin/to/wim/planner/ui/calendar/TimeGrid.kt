@@ -155,18 +155,28 @@ data class CalendarModel(
     /** The routines and their log, for the moments planned in the calendar ([routineMoments]). */
     val routines: List<Routine> = emptyList(),
     val routineLogs: List<RoutineLog> = emptyList(),
-    /** The routines whose "Altijd inplannen" moments are repeating events in Google ([RoutineEvents.seriesRoutines]). */
-    val routineSeries: Set<String> = emptySet(),
 ) {
-    /** What the calendar draws; a planned routine's event is drawn as the routine ([routineMoments]), not as an event. */
-    val data: PlannerData by lazy {
-        if (routines.isEmpty()) state.data else state.data.copy(events = state.data.events.filter { it.routineId == null }, ahead = state.data.ahead.filter { it.routineId == null })
-    }
+    /** What the calendar draws (routine moments are Planner's own, [routineMoments]). */
+    val data: PlannerData get() = state.data
 
     /** The routine moments shown on [day] ([Routines.calendarMoments]); Windows: dayBlocks routineMoments. */
     fun routineMoments(day: LocalDate): List<CalMoment> =
         if (routines.isEmpty()) emptyList()
-        else Routines.calendarMoments(routines, routineLogs, day, java.time.LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(now), zone), routineSeries)
+        else Routines.calendarMoments(routines, routineLogs, day, java.time.LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(now), zone))
+
+    /** The routine moments of [day] drawn inside a block: moment id → block key ([TimeBlock.routineHosts]). */
+    fun routineHosts(day: LocalDate): Map<String, String> =
+        to.wim.planner.data.model.TimeBlock.routineHosts(routineMoments(day), data.events.filter { visible(it) }, settings, zone)
+
+    /** The routine moments drawn inside block [e] (after its tasks). */
+    fun shownRoutines(e: CalEvent): List<CalMoment> {
+        if (routines.isEmpty() || e.allDay) return emptyList()
+        val day = Dates.dayOf(e.start, zone)
+        val moments = routineMoments(day)
+        val hosts = to.wim.planner.data.model.TimeBlock.routineHosts(moments, data.events.filter { visible(it) }, settings, zone)
+        val byId = moments.associateBy { it.id }
+        return hosts.filterValues { it == e.key }.keys.mapNotNull { byId[it] }
+    }
 
     /** Where timed moment [m] starts, in ms. */
     fun momentStart(m: CalMoment): Long? = m.time?.let { Dates.at(LocalDate.parse(m.day), Routines.minutes(it), zone) }
@@ -973,12 +983,15 @@ private fun blocks(day: LocalDate, model: CalendarModel): List<Block> {
         val end = Planning.shownEnd(t, p)
         if (p.allDay || p.start >= to || end <= from) null else Block("task:${t.id}", maxOf(p.start, from), minOf(end, to), task = t, noEnd = Planning.noEnd(t))
     }
-    // Planned routine moments with a time: as long as their Google event, else one row like a task without an end.
+    // Planned routine moments with a time: as long as they were planned, else (Altijd inplannen) the
+    // routine's own length, its project's, or 15 minutes (redesign step 3).
+    // A moment inside a block is drawn in the block's list instead ([CalendarModel.shownRoutines]).
+    val hosted = if (!loaded) emptyMap() else model.routineHosts(day)
     val routines = if (!loaded) emptyList() else model.routineMoments(day).mapNotNull { m ->
+        if (m.id in hosted) return@mapNotNull null
         val at = model.momentStart(m) ?: return@mapNotNull null
-        val minutes = m.log?.event?.minutes
-        if (minutes != null) Block(m.id, at, minOf(at + minutes * Dates.MINUTE, to), moment = m)
-        else Block(m.id, at, minOf(at + ROUTINE_MINUTES * Dates.MINUTE, to), noEnd = true, moment = m)
+        val minutes = m.log?.minutes ?: Routines.minutesOf(m.routine, model.settings.projects)
+        Block(m.id, at, minOf(at + minutes * Dates.MINUTE, to), moment = m)
     }
     return (events + tasks + routines).sortedBy { it.start }
 }
@@ -1304,7 +1317,9 @@ private fun EventBlock(
         e.free -> Modifier.dashedBorder(color, BLOCK_RADIUS)
         else -> Modifier.border(1.dp, color.copy(alpha = 0.6f), shape)
     }
-    val kids = model.shownTasks(e)
+    // Its tasks, then its routine moments (redesign step 3), each drawn as a chip of its list.
+    val tasks = model.shownTasks(e)
+    val kids: List<Any> = tasks + model.shownRoutines(e)
     val icon = statusIcon(e) ?: when {
         slot -> Icons.AutoMirrored.Outlined.ListAlt
         e.guests.isNotEmpty() -> Icons.Outlined.Groups
@@ -1326,7 +1341,7 @@ private fun EventBlock(
         e.guests.isNotEmpty() -> BlockMenu.Kind.MEETING
         else -> BlockMenu.Kind.EVENT
     }
-    val actions = BlockMenu.actions(menuKind, e.allDay, kids.size, writable)
+    val actions = BlockMenu.actions(menuKind, e.allDay, tasks.size, writable)
     var menuOpen by remember { mutableStateOf(false) }
     // A long press let go selects the block: its menu opens and its end gets a handle.
     val resizable = canResize(e, model)
@@ -1336,9 +1351,12 @@ private fun EventBlock(
     // Narrow with no tasks: the title takes the whole block, wrapped, and the time goes (the grid shows it).
     val wrap = narrow && kids.isEmpty()
     val oneLine = if (lay != null) inline else compact
-    val chip: @Composable (Int, Task, Modifier, Boolean) -> Unit = { i, t, m, alone ->
+    val chip: @Composable (Int, Any, Modifier, Boolean) -> Unit = { i, t, m, alone ->
         if (!alone && insertAt == i) Box(Modifier.width(3.dp).height(SLOT_ROW).background(MaterialTheme.colorScheme.primary, RoundedCornerShape(2.dp)))
-        TaskChip(t, m, accent, fg, grip = alone && model.takesTasks(e) && !narrow, drags = model.takesTasks(e), drag, e.key, onOpenTask, narrow = narrow)
+        when (t) {
+            is Task -> TaskChip(t, m, accent, fg, grip = alone && model.takesTasks(e) && !narrow, drags = model.takesTasks(e), drag, e.key, onOpenTask, narrow = narrow)
+            is CalMoment -> RoutineInBlockChip(t, m, fg, drag, narrow = narrow)
+        }
     }
     Column(
         modifier.clip(shape).background(fill).awayStripes(e, color).then(outline)
@@ -1492,29 +1510,57 @@ private fun TaskChip(
     }
 }
 
+/**
+ * A routine moment inside a block (redesign step 3, "Routines in a block"): a chip like a task's,
+ * with the routine's icon in its project's colour; it opens the routine and drags as the moment.
+ */
+@Composable
+private fun RoutineInBlockChip(m: CalMoment, modifier: Modifier, fg: Color, drag: DragController, narrow: Boolean) {
+    val open = LocalRoutineMoment.current
+    val tint = routineTint(m.routine)
+    Row(
+        modifier.height(SLOT_ROW).clip(RoundedCornerShape(4.dp)).background(MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.7f))
+            .clickable { open(m) }
+            .dragSource(drag) { DragItem.RoutineItem(m.routine, m) }
+            .padding(horizontal = if (narrow) 2.dp else 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (!narrow) {
+            Icon(to.wim.planner.watch.RoutineIcons.of(m.routine.icon), null, tint = tint, modifier = Modifier.size(11.dp))
+            Spacer(Modifier.width(3.dp))
+        }
+        Text(m.routine.name, color = if (m.state == "missed") MaterialTheme.colorScheme.error else fg, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
 @Composable
 private fun TaskBlock(t: Task, color: Color, drag: DragController, modifier: Modifier, grab: (Offset) -> Double, startAt: Long? = null, narrow: Boolean = false, height: Dp = 0.dp, onOpen: () -> Unit) {
     val surface = MaterialTheme.colorScheme.surfaceContainerLowest
     val shape = RoundedCornerShape(BLOCK_RADIUS)
     // A task with no end ([startAt] set) is one line: title, then its start time.
     val oneLine = startAt != null
+    // Its menu (a long press let go): Tijd blokkeren (redesign step 3).
+    val block = LocalBlockTime.current.task(t)
+    var menu by rememberSaveable { mutableStateOf(false) }
+    val hold: (() -> Unit)? = block?.let { { menu = true } }
     if (narrow) {
         // A narrow column: the icon inside the title, wrapped over the block; no start time (the grid shows it).
         Box(
             modifier.clip(shape).background(surface).border(1.5.dp, color, shape)
                 .clickable(onClick = onOpen)
-                .dragSource(drag, grab) { DragItem.TaskItem(t, null) }
+                .dragSource(drag, grab, onHold = hold) { DragItem.TaskItem(t, null) }
                 .padding(horizontal = 2.dp, vertical = if (oneLine) 0.dp else NARROW_PAD),
             contentAlignment = if (oneLine) Alignment.CenterStart else Alignment.TopStart,
         ) {
             NarrowTitle(Icons.Outlined.TaskAlt, blockAccent(color), t.title, MaterialTheme.colorScheme.onSurface, if (oneLine) null else height, stringResource(R.string.kind_task))
+            BlockTimeMenu(menu, block) { menu = false }
         }
         return
     }
     Row(
         modifier.clip(shape).background(surface).border(1.5.dp, color, shape)
             .clickable(onClick = onOpen)
-            .dragSource(drag, grab) { DragItem.TaskItem(t, null) }
+            .dragSource(drag, grab, onHold = hold) { DragItem.TaskItem(t, null) }
             .padding(horizontal = 4.dp, vertical = if (oneLine) 0.dp else 2.dp),
         verticalAlignment = if (oneLine) Alignment.CenterVertically else Alignment.Top,
     ) {
@@ -1532,5 +1578,6 @@ private fun TaskBlock(t: Task, color: Color, drag: DragController, modifier: Mod
             Spacer(Modifier.width(4.dp))
             Text(Format.time(startAt), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
         }
+        BlockTimeMenu(menu, block) { menu = false }
     }
 }

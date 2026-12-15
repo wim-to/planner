@@ -59,7 +59,9 @@ test('export and import round-trip; other files are refused', () => {
   assert.deepEqual(importSettings(exportSettings(s)), s);
   assert.equal(importSettings(JSON.stringify({ theme: 'light' })).theme, 'light');
   assert.throws(() => importSettings('{"hello": 1}'));
-  assert.throws(() => importSettings('{"v": 2, "theme": "dark"}'));
+  // Version 2 is the settings after the routines' one-time move (step3.md 1); a later one is refused.
+  assert.equal(importSettings('{"v": 2, "theme": "dark"}').v, 2);
+  assert.throws(() => importSettings('{"v": 3, "theme": "dark"}'));
   assert.throws(() => importSettings('not json'));
 });
 
@@ -229,11 +231,11 @@ test('the calendar order keeps its ids and drops anything else', () => {
   assert.equal('calOrder' in normalizeSettings({}), false);
 });
 
-test('the routine and category order keep their ids and names and drop anything else', () => {
+test('the routine order keeps its ids; the category order stays only until the one-time move (step3.md 1)', () => {
   assert.deepEqual(normalizeSettings({ routineOrder: ['a', 1, 'b'] }).routineOrder, ['a', 'b']);
-  assert.deepEqual(normalizeSettings({ routineCatOrder: ['Huis', '', null, 'Medicatie'] }).routineCatOrder, ['Huis', 'Medicatie']);
   assert.equal('routineOrder' in normalizeSettings({}), false);
-  assert.equal('routineCatOrder' in normalizeSettings({}), false);
+  assert.deepEqual(normalizeSettings({ routineCatOrder: ['Huis'] }).routineCatOrder, ['Huis']);
+  assert.equal('routineCatOrder' in normalizeSettings({ v: 2, routineCatOrder: ['Huis'] }), false);
 });
 
 test('a new project gets a colour no project has yet', () => {
@@ -243,14 +245,23 @@ test('a new project gets a colour no project has yet', () => {
   assert.equal(nextProjectColor(PROJECT_COLORS.map((color) => ({ color }))), '#039BE5');
 });
 
-test('routines settings keep the account and the two databases; anything else is dropped', async () => {
+test('routines settings keep the account and the two databases; the categories only until the move', async () => {
   const { normalizeSettings } = await import('./settings.js');
-  assert.deepEqual(normalizeSettings({ routines: { acct: '1', db: 'a', log: 'b', dbTitle: 'R', extra: 1 } }).routines, { acct: '1', db: 'a', log: 'b', dbTitle: 'R', logTitle: '', cats: {} });
-  // Per category its calendar, busy/free, colour and length (lib/routineEvents.js).
-  const cats = normalizeSettings({ routines: { db: 'a', log: 'b', cats: { Medicatie: { cal: 'c@x', free: true, color: '#AABBCC', minutes: 5, x: 1 }, '': { minutes: 'nope' } } } }).routines.cats;
-  assert.deepEqual(cats, { Medicatie: { cal: 'c@x', free: true, color: '#aabbcc', minutes: 5 }, '': { cal: null, free: false, color: null, minutes: null } });
+  assert.deepEqual(normalizeSettings({ v: 2, routines: { acct: '1', db: 'a', log: 'b', dbTitle: 'R', extra: 1, cats: { A: {} } } }).routines, { acct: '1', db: 'a', log: 'b', dbTitle: 'R', logTitle: '' });
+  // Before the move (v 1) the categories stay as they are, for the move.
+  assert.deepEqual(normalizeSettings({ routines: { db: 'a', log: 'b', cats: { Medicatie: { cal: 'c@x' } } } }).routines.cats, { Medicatie: { cal: 'c@x' } });
   assert.equal(normalizeSettings({ routines: { acct: '1' } }).routines, null);
   assert.equal('routines' in normalizeSettings({}), false);
+});
+
+test('v is 2 once the move is done, else 1; a project keeps its routine length (5–240 min)', () => {
+  assert.equal(normalizeSettings({}).v, 1);
+  assert.equal(normalizeSettings({ v: 2 }).v, 2);
+  assert.equal(normalizeSettings({ v: 7 }).v, 2);
+  assert.equal(importSettings(exportSettings({ ...defaultSettings(), v: 2 })).v, 2);
+  const p = (routineMinutes) => normalizeSettings({ projects: [{ id: 'a', name: 'A', routineMinutes }] }).projects[0].routineMinutes;
+  assert.deepEqual([p(20), p(1), p(999), p(''), p(null)], [20, 5, 240, null, null]);
+  assert.equal('routineMinutes' in normalizeSettings({ projects: [{ id: 'a', name: 'A' }] }).projects[0], false);
 });
 
 test('the start screen is Vandaag unless Plannen is chosen; showStats is gone (redesign 2026-12-15)', () => {

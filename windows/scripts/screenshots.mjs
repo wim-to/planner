@@ -257,7 +257,8 @@ async function walk() {
       if (!(await evaluate(`document.getElementById(${JSON.stringify(id)}) !== null`))) throw new Error(`The settings row ${id} is missing`);
     }
     // Tijdsloten, Taakbronnen, Tijdregistratie and Kalenderweergave are gone: they are on each project and on Weergave.
-    for (const id of ['set-slots', 'set-tasks', 'set-time', 'set-calview']) {
+    // Routines too since step 3: its databases are under Koppelingen › Notion, the rest on each project.
+    for (const id of ['set-slots', 'set-tasks', 'set-time', 'set-calview', 'set-routines']) {
       if (await evaluate(`document.getElementById(${JSON.stringify(id)}) !== null`)) throw new Error(`The settings row ${id} is still there`);
     }
     if (await evaluate("document.querySelector('.setting-group') !== null")) throw new Error('The settings list still has group headings');

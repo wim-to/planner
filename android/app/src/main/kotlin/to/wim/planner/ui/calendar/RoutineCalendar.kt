@@ -42,7 +42,9 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,9 +63,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import to.wim.planner.R
 import to.wim.planner.data.model.CalMoment
+import to.wim.planner.data.model.Project
 import to.wim.planner.data.model.Routine
-import to.wim.planner.data.model.RoutineCat
-import to.wim.planner.data.model.RoutineEvents
 import to.wim.planner.data.model.Routines
 import to.wim.planner.ui.components.GroupCount
 import to.wim.planner.ui.components.GroupHeading
@@ -93,20 +94,47 @@ val LocalRoutineMoment = staticCompositionLocalOf<(CalMoment) -> Unit> { {} }
  * colour. Held, it drags to another time or day, or back to the Routines list. Windows:
  * components/RoutineCalendar.jsx RoutineBlock / RoutineChip.
  */
-/** The categories' settings ("" = Geen categorie), for the colour of a routine's icon and calendar items. */
-val LocalRoutineCats = staticCompositionLocalOf<Map<String, RoutineCat>> { emptyMap() }
+/**
+ * Tijd blokkeren from the calendar's menu (redesign step 3, section 4): for a planned task and a
+ * routine moment, what blocks its time, or null when it isn't offered (no project, not at a time,
+ * in a block already). MainScreen provides it.
+ */
+class BlockTimeActions(val task: (to.wim.planner.data.model.Task) -> (() -> Unit)?, val moment: (CalMoment) -> (() -> Unit)?)
 
-/** The colour of [r]'s category (Instellingen › Routines), or null when it has none. Windows: useRoutineColor. */
+val LocalBlockTime = staticCompositionLocalOf { BlockTimeActions({ null }, { null }) }
+
+/**
+ * The calendar's menu of a planned task or routine moment: opened by a long press let go without
+ * moving (long-press and move still drags). Only Tijd blokkeren, when [block] is set.
+ */
 @Composable
-fun routineCatColor(r: Routine): Color? = RoutineEvents.cat(LocalRoutineCats.current, r.category).color?.let { hexColor(it) }
+fun BlockTimeMenu(open: Boolean, block: (() -> Unit)?, onDismiss: () -> Unit) {
+    val label = stringResource(R.string.block_time)
+    to.wim.planner.ui.components.OptionsMenu(open && block != null, onDismiss, listOf(label), listOf(label)) {
+        androidx.compose.material3.DropdownMenuItem(
+            text = { Text(label) },
+            onClick = {
+                onDismiss()
+                block?.invoke()
+            },
+        )
+    }
+}
 
-/** A routine's icon tint: its category's colour, else [fallback]. */
+/** The projects, for the colour of a routine's icon and calendar items (a routine takes its project's colour). */
+val LocalRoutineProjects = staticCompositionLocalOf<List<Project>> { emptyList() }
+
+/** The colour of [r]'s project, or null when it has none. Windows: useRoutineColor. */
+@Composable
+fun routineCatColor(r: Routine): Color? = Routines.colorOf(r, LocalRoutineProjects.current)?.let { hexColor(it) }
+
+/** A routine's icon tint: its project's colour, else [fallback]. */
 @Composable
 fun routineTint(r: Routine, fallback: Color = MaterialTheme.colorScheme.onSurfaceVariant): Color = routineCatColor(r) ?: fallback
 
 /**
  * A planned moment in the time grid, the all-day row and the month: drawn as a planned task's block
- * (TaskBlock), its border in the category's colour (neutral without one) and the routine's icon in
+ * (TaskBlock), its border in the project's colour (neutral without one) and the routine's icon in
  * place of the task icon; one line with the time after the name.
  */
 @Composable
@@ -122,10 +150,12 @@ fun RoutineChip(m: CalMoment, drag: DragController, modifier: Modifier = Modifie
         else -> MaterialTheme.colorScheme.onSurface
     }
     val state = stringResource(stateName(m.state))
+    val block = LocalBlockTime.current.moment(m)
+    var menu by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
     Row(
         modifier.clip(shape).background(MaterialTheme.colorScheme.surfaceContainerLowest).border(1.5.dp, color, shape)
             .clickable(role = Role.Button) { open(m) }
-            .dragSource(drag, grab) { DragItem.RoutineItem(m.routine, m) }
+            .dragSource(drag, grab, onHold = block?.let { { menu = true } }) { DragItem.RoutineItem(m.routine, m) }
             .semantics { contentDescription = listOfNotNull(m.routine.name, m.time, state).joinToString(", ") }
             .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -138,6 +168,7 @@ fun RoutineChip(m: CalMoment, drag: DragController, modifier: Modifier = Modifie
             Text(m.time, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
         }
         StateMark(m.state)
+        BlockTimeMenu(menu, block) { menu = false }
     }
 }
 
@@ -159,7 +190,7 @@ fun RoutineScheduleRow(m: CalMoment, drag: DragController?) {
     val open = LocalRoutineMoment.current
     val shape = RoundedCornerShape(BLOCK_RADIUS)
     val state = stringResource(stateName(m.state))
-    // As a planned task's item in the list (ScheduleItem): filled with the category's colour.
+    // As a planned task's item in the list (ScheduleItem): filled with the project's colour.
     val color = pastColor(routineCatColor(m.routine) ?: MaterialTheme.colorScheme.outline, m.state == "done" || m.state == "skipped")
     Row(
         Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(shape).background(blockFill(color))
@@ -204,12 +235,12 @@ fun RoutinePlanList(
     filter: to.wim.planner.data.model.RoutinesFilter = to.wim.planner.data.model.RoutinesFilter(),
     onClearFilter: () -> Unit = {},
     logs: List<to.wim.planner.data.model.RoutineLog> = emptyList(),
-    byCategory: Boolean = false,
+    byProject: Boolean = false,
     now: java.time.LocalDateTime = java.time.LocalDateTime.now(),
     weekStart: Int = 1,
     unplanned: Boolean = false,
     order: to.wim.planner.data.model.RoutineOrder = to.wim.planner.data.model.RoutineOrder(),
-    /** The categories folded shut on this device ([to.wim.planner.data.model.Fold.categoryKey]), shared with the Routines tab, and how to fold one. */
+    /** The projects folded shut on this device ([to.wim.planner.data.model.Fold.categoryKey]), shared with the Routines tab, and how to fold one. */
     folded: Set<String> = emptySet(),
     onFold: ((String, Boolean) -> Unit)? = null,
     /** The row above the list (Taken | Tijd | Routines), part of the area a planned routine is dropped back on. */
@@ -225,19 +256,20 @@ fun RoutinePlanList(
         onDispose { drag.unregister("routines") }
     }
     // The Routines filter and grouping apply here too, as Taken's do to the tasks beside the calendar.
-    val active = Routines.filter(routines, filter).filter { !it.paused }
+    val projects = LocalRoutineProjects.current
+    val active = Routines.filter(routines, filter, projects).filter { !it.paused }
     // Niet ingepland: only the routines not planned yet in their current period (Wim, 2026-12-14). The
     // buttons are in the Routines filter, as Taken's (Wim, 2026-12-14); the choice applies here too.
-    val sections = remember(active, logs, byCategory, now, weekStart, unplanned, order) {
+    val sections = remember(active, logs, byProject, now, weekStart, unplanned, order, projects) {
         val shown = if (unplanned) active.filter { !Routines.plannedNow(it, logs, now, weekStart) } else active
-        Routines.planSections(shown, logs, byCategory, now, weekStart, order)
+        Routines.planSections(shown, logs, byProject, now, weekStart, order, projects)
     }
     val filteredOut = active.isEmpty() && routines.any { !it.paused } && filter.on
     val dropping = (drag.item as? DragItem.RoutineItem)?.moment?.log?.state == "planned"
     // The sheet's own colour behind the sticky headings, as Taken's list beside it.
     val headingColor = MaterialTheme.colorScheme.surfaceContainerLow
     // Read here: the list's content lambda is not composable, its sticky headings get plain text.
-    val labelNoCategory = stringResource(R.string.routine_no_category)
+    val labelNoProject = stringResource(R.string.time_no_project)
     val labelToday = stringResource(R.string.routine_today)
     val labelPerDay = stringResource(R.string.routine_per_day)
     val labelWeek = stringResource(R.string.routine_this_week)
@@ -255,28 +287,28 @@ fun RoutinePlanList(
                     item(key = "all-planned") { EmptyState(Icons.Outlined.EventAvailable, stringResource(R.string.routine_all_planned)) }
                 }
                 sections.forEach { sec ->
-                    val foldKey = to.wim.planner.data.model.Fold.categoryKey(sec.category.orEmpty())
-                    val shut = sec.kind == "category" && onFold != null && foldKey in folded
-                    // Sticky headings, as Taken's beside it and the Routines tab (audit S-2); a category folds.
+                    val foldKey = to.wim.planner.data.model.Fold.categoryKey(sec.project.orEmpty())
+                    val shut = sec.kind == "project" && onFold != null && foldKey in folded
+                    // Sticky headings, as Taken's beside it and the Routines tab (audit S-2); a project folds.
                     val title = when (sec.kind) {
-                        "category" -> sec.category?.ifEmpty { null } ?: labelNoCategory
+                        "project" -> sec.project?.ifEmpty { null } ?: labelNoProject
                         "today" -> labelToday
                         "day" -> labelPerDay
                         "week" -> labelWeek
                         "month" -> labelMonth
                         else -> labelNotToday
                     }
-                    stickyHeader(key = "sec:" + sec.kind + ":" + sec.category.orEmpty(), contentType = "title") {
+                    stickyHeader(key = "sec:" + sec.kind + ":" + sec.project.orEmpty(), contentType = "title") {
                         GroupHeading(
                             title,
                             headingColor,
                             folded = shut,
-                            onFold = onFold?.takeIf { sec.kind == "category" }?.let { f -> { s: Boolean -> f(foldKey, s) } },
+                            onFold = onFold?.takeIf { sec.kind == "project" }?.let { f -> { s: Boolean -> f(foldKey, s) } },
                             end = { GroupCount(sec.routines.size) },
                         )
                     }
                     if (!shut) itemsIndexed(sec.routines, key = { _, r -> sec.kind + ":" + r.id.orEmpty() }) { i, r ->
-                        RoutineRow(r, drag, tileShape(i, sec.routines.size), onOpen, onPlan, showCategory = !byCategory)
+                        RoutineRow(r, drag, tileShape(i, sec.routines.size), onOpen, onPlan, showProject = !byProject)
                     }
                 }
             }
@@ -310,7 +342,8 @@ fun RoutinePlanList(
 
 /** One routine in the sheet, as a task's row: drag handle, icon, name and how often, the calendar button. */
 @Composable
-private fun RoutineRow(r: Routine, drag: DragController, shape: Shape, onOpen: (Routine) -> Unit, onPlan: (Routine) -> Unit, showCategory: Boolean = true) {
+private fun RoutineRow(r: Routine, drag: DragController, shape: Shape, onOpen: (Routine) -> Unit, onPlan: (Routine) -> Unit, showProject: Boolean = true) {
+    val project = Routines.projectOf(r, LocalRoutineProjects.current)?.name
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 1.dp).clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHigh).heightIn(min = 64.dp)
             .clickable { onOpen(r) }
@@ -325,7 +358,7 @@ private fun RoutineRow(r: Routine, drag: DragController, shape: Shape, onOpen: (
         Spacer(Modifier.width(6.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(r.name, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(if (r.category.isEmpty() || !showCategory) repeatText(r) else repeatText(r) + " · " + r.category, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(if (project == null || !showProject) repeatText(r) else repeatText(r) + " · " + project, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         IconTooltip(stringResource(R.string.plan_for, r.name)) { IconButton(onClick = { onPlan(r) }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Outlined.EditCalendar, contentDescription = stringResource(R.string.plan_for, r.name)) } }
     }

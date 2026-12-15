@@ -320,8 +320,8 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     val routinesReady = vm.routinesReady()
     // Loaded once at the start too, for the moments planned in the calendar.
     LaunchedEffect(routinesReady) { if (routinesReady && !routinesNow.loaded && !routinesNow.loading) vm.loadRoutines() }
-    val model = remember(state, settings, now, zone, view.calHidden, routineList, routinesNow.all, routinesNow.series) {
-        CalendarModel(state, settings, now, zone, view.calHidden, routineList, routinesNow.all, routinesNow.series)
+    val model = remember(state, settings, now, zone, view.calHidden, routineList, routinesNow.all) {
+        CalendarModel(state, settings, now, zone, view.calHidden, routineList, routinesNow.all)
     }
     val days = CalendarRange.days(view.view, view.anchor, settings.weekStart, view.scheduleWeeks)
     val today = Dates.dayOf(now, zone)
@@ -417,7 +417,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             "task" -> state.data.tasks.firstOrNull { it.id == id }?.let { taskOpen = it }
             // A routine row of a widget opens the routine, as a task row opens the task.
             "routine" -> if (routinesNow.loaded) {
-                Routines.fromTarget(id, routinesNow.list, routinesNow.all, vm.routineNow(), routinesNow.series)?.let { (r, m) ->
+                Routines.fromTarget(id, routinesNow.list, routinesNow.all, vm.routineNow())?.let { (r, m) ->
                     routinePlan = false
                     routineMoment = m
                     routineOpen = r.id
@@ -743,7 +743,23 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             // monthMax: the room the folded-out month may take. On a phone that is the space above the
             // Taken sheet's peek, so the sheet never covers its last week; on a very short screen it scrolls.
             val calendar: @Composable (Modifier, Dp) -> Unit = { mod, monthMax ->
-                CompositionLocalProvider(LocalRoutineMoment provides { m: CalMoment -> routinePlan = false; routineMoment = m; routineOpen = m.routine.id }) {
+                // Tijd blokkeren in the calendar's menu of a planned task or routine moment (redesign step 3).
+                val blockTime = to.wim.planner.ui.calendar.BlockTimeActions(
+                    task = { t ->
+                        if (!to.wim.planner.data.model.TimeBlock.offerTask(t, model.state.membership.hostOf[t.id], settings.projects, zone)) null else ({ vm.blockTask(t) })
+                    },
+                    moment = { m ->
+                        val start = model.momentStart(m)
+                        val inBlock = start == null || m.id in model.routineHosts(java.time.LocalDate.parse(m.day))
+                        if (start == null || !to.wim.planner.data.model.TimeBlock.offerRoutine(m.routine, m.time, settings.projects, inBlock)) {
+                            null
+                        } else {
+                            val minutes = m.log?.minutes ?: to.wim.planner.data.model.Routines.minutesOf(m.routine, settings.projects)
+                            ({ vm.blockRoutine(m.routine, start, start + minutes * to.wim.planner.data.model.Dates.MINUTE) })
+                        }
+                    },
+                )
+                CompositionLocalProvider(LocalRoutineMoment provides { m: CalMoment -> routinePlan = false; routineMoment = m; routineOpen = m.routine.id }, to.wim.planner.ui.calendar.LocalBlockTime provides blockTime) {
                 Column(mod) {
                     AnimatedVisibility(monthOpen, enter = expandVertically(), exit = shrinkVertically()) {
                         // A dot per colour of what is on a day: the shown events and planned tasks.
@@ -858,7 +874,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                                     stringResource(R.string.routine_connect_notion),
                                     body = stringResource(if (vm.routinesNotionConnected()) R.string.routine_no_dbs else R.string.routine_no_notion),
                                 ) {
-                                    Button(onClick = { settingsStart = SettingsPage.ROUTINES; showSettings = true }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.time_open_settings)) }
+                                    Button(onClick = { settingsStart = SettingsPage.ROUTINES; showSettings = true }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.routine_set_up)) }
                                 }
                             }
                         }
@@ -873,11 +889,11 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                             filter = view.routinesFilter,
                             onClearFilter = { vm.setRoutinesFilter(to.wim.planner.data.model.RoutinesFilter()) },
                             logs = routinesNow.all,
-                            byCategory = view.routinesByCategory,
+                            byProject = view.routinesByCategory,
                             now = remember(model.now / 3_600_000) { vm.routineNow() },
                             weekStart = settings.weekStart,
                             unplanned = view.routinesUnplanned,
-                            order = remember(settings.routineOrder, settings.routineCatOrder) { to.wim.planner.data.model.RoutineOrder.of(settings) },
+                            order = remember(settings.routineOrder, settings.projects) { to.wim.planner.data.model.RoutineOrder.of(settings) },
                             folded = view.routinesCollapsed, onFold = { k, shut -> vm.setFolded(to.wim.planner.data.model.FoldList.ROUTINES, k, shut) },
                             header = head,
                         )
@@ -1226,6 +1242,13 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
         }
     }
     prompt?.let { TimerPromptDialog(it, vm) }
+    // The one-time move of routine categories into projects asks once where routines without a
+    // category go (docs/redesign/step3.md, section 2, point 2); "Later" asks again on the next start.
+    val moveAsks by vm.routineMoveAsk.collectAsState()
+    var moveLater by rememberSaveable { mutableStateOf(false) }
+    if (moveAsks && !moveLater) {
+        to.wim.planner.ui.routines.RoutineMoveDialog(vm, settings, onAnswer = { vm.answerRoutineMove(it) }, onLater = { moveLater = true })
+    }
     asSlot?.let { e ->
         AsSlotSheet(
             e, settings.projects, state.data.calendars,

@@ -26,10 +26,10 @@ import to.wim.planner.wear.WatchStore
 
 /**
  * "Filter" at the foot of Kalender and Taken (Wim, 2026-12-14): opens [FilterScreen], with how many
- * calendars, projects and routine categories are shown. Only when the phone sent something to choose from.
+ * calendars and projects are shown. Only when the phone sent something to choose from.
  */
 internal fun TransformingLazyColumnScope.filterButton(snapshot: WatchSnapshot?, open: (String) -> Unit) {
-    if (snapshot == null || !snapshot.signedIn || snapshot.filterCalendars.isEmpty() && snapshot.filterProjects.isEmpty() && snapshot.filterCategories.isEmpty()) return
+    if (snapshot == null || !snapshot.signedIn || snapshot.filterCalendars.isEmpty() && snapshot.filterProjects.isEmpty()) return
     item {
         val context = LocalContext.current
         val filter by WatchStore.filter(context).collectAsState()
@@ -69,23 +69,17 @@ fun FilterScreen(snapshot: WatchSnapshot?) {
             header { stringResource(R.string.filter_projects) }
             projects.forEach { p -> item { OptionSwitch(p, filter.projectShown(p.id)) { set(filter.withProject(p.id, it)) } } }
         }
-        // The Routines page's categories (no colour of their own).
-        val categories = snapshot?.filterCategories.orEmpty()
-        if (categories.isNotEmpty()) {
-            header { stringResource(R.string.filter_categories) }
-            categories.forEach { c -> item { OptionSwitch(c, filter.categoryShown(c.id), dot = false) { set(filter.withCategory(c.id, it)) } } }
-        }
     }
 }
 
 @Composable
-private fun androidx.wear.compose.foundation.lazy.TransformingLazyColumnItemScope.OptionSwitch(option: WatchOption, shown: Boolean, dot: Boolean = true, onChange: (Boolean) -> Unit) {
+private fun androidx.wear.compose.foundation.lazy.TransformingLazyColumnItemScope.OptionSwitch(option: WatchOption, shown: Boolean, onChange: (Boolean) -> Unit) {
     SwitchButton(
         checked = shown,
         onCheckedChange = onChange,
         modifier = fit(),
         transformation = morph(),
-        icon = if (dot) ({ DotIcon(option.color) }) else null,
+        icon = { DotIcon(option.color) },
         label = { Text(option.name.ifBlank { stringResource(R.string.no_title) }, maxLines = 2, overflow = TextOverflow.Ellipsis) },
     )
 }

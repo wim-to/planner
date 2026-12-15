@@ -153,22 +153,23 @@ object Reminders {
      * count routine that is behind ([isCount]) says how many are left (in [Reminder.hours]) and has +1 and Snooze.
      * A low supply ([isSupply]) says what is left ([Reminder.detail]).
      */
-    fun routines(list: List<Routines.Due>, zone: ZoneId, n: NotifySettings = NotifySettings()): List<Reminder> = list.filter { d ->
-        // Settings › Notifications › Routines (synced): all of them, the low supply, a category.
-        n.routines && d.routine.category !in n.routinesMuted && (!d.supply || n.routineSupply)
+    fun routines(list: List<Routines.Due>, zone: ZoneId, n: NotifySettings = NotifySettings(), projects: List<Project> = emptyList()): List<Reminder> = list.filter { d ->
+        // Settings › Notifications › Routines (synced): all of them, the low supply; a project's own
+        // switch silences its routines too (redesign step 3).
+        n.routines && Routines.projectOf(d.routine, projects)?.notify != false && (!d.supply || n.routineSupply)
     }.map { d ->
         val whenMs = Dates.at(java.time.LocalDate.parse(d.day), Routines.minutes(d.time), zone)
-        Reminder(d.id, d.at, ReminderKind.ROUTINE, d.routine.name, whenMs, false, Routines.openTarget(d.routine), if (d.count) d.left else 0, if (d.supply) d.routine.supply?.let { Routines.stockText(it) }.orEmpty() else "", group = d.routine.category)
+        Reminder(d.id, d.at, ReminderKind.ROUTINE, d.routine.name, whenMs, false, Routines.openTarget(d.routine), if (d.count) d.left else 0, if (d.supply) d.routine.supply?.let { Routines.stockText(it) }.orEmpty() else "", group = Routines.projectIdOf(d.routine, projects))
     }
 
     /**
      * Reminders of the same moment as one notification (Wim, 2026-12-14): tasks of the same project
-     * (planning, overdue and deadline) and routines of the same category (also all without one). A
+     * (planning, overdue and deadline) and routines of the same project (also all without one). A
      * count routine's and a low supply's reminder stay apart, as do events, birthdays and timers.
      * Android's own bundles are not used for this: Android 16 and later take an app's bundles apart
      * from three small ones on ([to.wim.planner.notify.NotifyGroups]). A combined reminder's id is
      * "grp:<t|r>:<at>:<group>", so it keeps its id when one of its parts goes; [Reminder.title] is the
-     * project's name ([projectName]) or the category, the notification counts the parts. The same
+     * project's name ([projectName]), the notification counts the parts. The same
      * rules as notify.js combineSchedule.
      */
     fun combine(list: List<Reminder>, projectName: (String) -> String?): List<Reminder> {
@@ -196,7 +197,8 @@ object Reminders {
                     id = "grp:${key.first}:${key.second}:${key.third}",
                     at = r.at,
                     kind = parts.first().kind,
-                    title = if (tasks) projectName(key.third).orEmpty() else key.third,
+                    // Routines are grouped by their project too since step 3.
+                    title = projectName(key.third).orEmpty(),
                     whenMs = parts.minOf { it.whenMs },
                     allDay = parts.all { it.allDay },
                     target = if (tasks) "tab:tasks" else "tab:routines",

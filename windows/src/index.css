@@ -1399,6 +1399,15 @@ body.dragging-task .allday .cell {
     padding: 0;
     list-style: none;
 }
+/* Routine moments inside a slot (docs/redesign/step3.md section 4), under its tasks. */
+.block .block-routines {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin: 2px 0 0;
+    padding: 0;
+    list-style: none;
+}
 .block li {
     position: relative;
     min-width: 0;

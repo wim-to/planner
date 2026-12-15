@@ -204,15 +204,15 @@ class RoutinesTest {
         val list = WatchData.routines(rows, "vandaag") { d, t -> "$d van $t" }
         assertEquals(listOf("Pillen" to "✓ 08:00  20:00", "Water" to "3 van 8"), list.map { it.name to it.detail })
         assertEquals(listOf(false, true), list.map { it.count })
-        // The icon takes the category's colour (Wim, 2026-12-14); none without one.
-        val med = Routines.widgetRows(Routines.overview(listOf(pills.copy(category = "Medicatie"), water), logs, at(14, 9)))
-        val tinted = WatchData.routines(med, "vandaag", mapOf("Medicatie" to RoutineCat(color = "#e67c73"))) { d, t -> "$d van $t" }
+        // The icon takes its project's colour (step 3); none without a known project.
+        val med = Routines.widgetRows(Routines.overview(listOf(pills.copy(project = "medicatie"), water), logs, at(14, 9)))
+        val tinted = WatchData.routines(med, "vandaag", listOf(Project("p1", "Medicatie", "#e67c73"))) { d, t -> "$d van $t" }
         assertEquals(listOf("#e67c73", null), tinted.map { it.color })
     }
 
     @Test fun `settings - the routines databases are read and written, a missing one stays missing`() {
         val s = SettingsCodec.decode(jsonOf("routines" to mapOf("acct" to "1", "db" to "d1", "log" to "l1", "dbTitle" to "Routines")))
-        assertEquals(RoutinesConf("1", "d1", "l1", "Routines", ""), s.routines)
+        assertEquals(RoutinesConf("1", "d1", "l1", "Routines", ""), s.routines!!.copy(raw = JsonObject(emptyMap())))
         assertEquals("l1", SettingsCodec.encode(s).o("routines").s("log"))
         assertFalse(SettingsCodec.encode(SettingsCodec.decode(jsonOf())).containsKey("routines"))
         assertNull(SettingsCodec.decode(jsonOf("routines" to mapOf("acct" to "1"))).routines)
@@ -333,48 +333,68 @@ class RoutinesTest {
         assertNull(Routines.fromTarget("gone", listOf(pills), emptyList(), at(14, 10)))
     }
 
-    @Test fun `a category goes to Notion only when the database has the column, and back`() {
-        val r = Routines.normalize(Routine(id = "r1", name = "Pil", category = "  Medicatie "))
-        assertEquals("Medicatie", r.category)
-        assertFalse(Routines.props(r).containsKey("Categorie"))
-        val props = Routines.props(r, catColumn = true)
-        assertEquals("Medicatie", props.o("Categorie")!!.o("select")!!.s("name"))
-        assertEquals(kotlinx.serialization.json.JsonNull, Routines.props(r.copy(category = ""), catColumn = true).o("Categorie")!!["select"])
-        assertEquals("Medicatie", Routines.fromPage(jsonOf("id" to "r1", "properties" to asRead(props))).category)
-        assertEquals("", Routines.fromPage(jsonOf("id" to "r1", "properties" to JsonObject(emptyMap()))).category)
+    @Test fun `a project goes to Notion only when the database has the column, and back`() {
+        val r = Routines.normalize(Routine(id = "r1", name = "Pil", project = "  Gezondheid "))
+        assertEquals("Gezondheid", r.project)
+        assertFalse(Routines.props(r).containsKey("Project"))
+        val props = Routines.props(r, projectColumn = true)
+        assertEquals("Gezondheid", props.o("Project")!!.o("select")!!.s("name"))
+        assertEquals(kotlinx.serialization.json.JsonNull, Routines.props(r.copy(project = ""), projectColumn = true).o("Project")!!["select"])
+        assertEquals("Gezondheid", Routines.fromPage(jsonOf("id" to "r1", "properties" to asRead(props))).project)
+        assertEquals("", Routines.fromPage(jsonOf("id" to "r1", "properties" to JsonObject(emptyMap()))).project)
     }
 
-    @Test fun `the Routines filter hides categories and paused routines, categories sort by name`() {
+    @Test fun `a routine belongs to the project of its name, without case, and takes its colour and length`() {
+        val projects = listOf(Project("p1", "Gezondheid", "#e67c73", routineMinutes = 30), Project("p2", "Huis", "#33b679"))
+        val r = Routines.normalize(Routine(id = "r1", name = "Pil", project = "gezondheid "))
+        assertEquals("p1", Routines.projectIdOf(r, projects))
+        assertEquals("#e67c73", Routines.colorOf(r, projects))
+        assertEquals(30, Routines.minutesOf(r, projects))
+        // The routine's own length wins; a project without one: 15 minutes.
+        assertEquals(10, Routines.minutesOf(r.copy(minutes = 10), projects))
+        assertEquals(Routines.DEFAULT_MIN, Routines.minutesOf(r.copy(project = "Huis"), projects))
+        assertEquals("", Routines.projectIdOf(r.copy(project = "Weg"), projects))
+        assertEquals(listOf("r1"), Routines.ofProject(listOf(r, r.copy(id = "r2", project = "Huis")), projects[0]).map { it.id })
+        // The form needs a project (every routine has one since step 3).
+        assertTrue(Routines.valid(r))
+        assertFalse(Routines.valid(r.copy(project = " ")))
+    }
+
+    @Test fun `the Routines filter hides projects and paused routines`() {
+        val projects = listOf(Project("p1", "Huis", "#33b679"), Project("p2", "Gezondheid", "#e67c73"))
         val list = listOf(
-            Routines.normalize(Routine(id = "a", name = "A", category = "Planten")),
-            Routines.normalize(Routine(id = "b", name = "B", category = "Medicatie")),
-            Routines.normalize(Routine(id = "c", name = "C")),
-            Routines.normalize(Routine(id = "d", name = "D", category = "Medicatie", paused = true)),
+            Routines.normalize(Routine(id = "a", name = "A", project = "Huis")),
+            Routines.normalize(Routine(id = "b", name = "B", project = "Gezondheid")),
+            Routines.normalize(Routine(id = "c", name = "C", project = "Weg")),
+            Routines.normalize(Routine(id = "d", name = "D", project = "gezondheid", paused = true)),
         )
-        assertEquals(listOf("Medicatie", "Planten"), Routines.categories(list))
-        fun ids(f: RoutinesFilter) = Routines.filter(list, f).map { it.id }
+        assertEquals(listOf("p1", "p2"), Routines.projectsWithRoutines(list, projects).map { it.id })
+        assertTrue(Routines.anyWithoutProject(list, projects))
+        fun ids(f: RoutinesFilter) = Routines.filter(list, f, projects).map { it.id }
         assertEquals(listOf("a", "b", "c", "d"), ids(RoutinesFilter()))
-        assertEquals(listOf("a", "c"), ids(RoutinesFilter(hidden = setOf("Medicatie"))))
+        assertEquals(listOf("a", "c"), ids(RoutinesFilter(hidden = setOf("p2"))))
         assertEquals(listOf("a", "b", "d"), ids(RoutinesFilter(hidden = setOf(""))))
         assertEquals(listOf("a", "b", "c"), ids(RoutinesFilter(paused = false)))
         assertFalse(RoutinesFilter().on)
         assertNull(RoutinesFilter().encode())
-        val f = RoutinesFilter(setOf("Medicatie", ""), paused = false)
+        val f = RoutinesFilter(setOf("p2", ""), paused = false)
         assertTrue(f.on)
         assertEquals(f, RoutinesFilter.decode(f.encode()))
         assertEquals(RoutinesFilter(), RoutinesFilter.decode(null))
     }
 
-    @Test fun `grouped by category - categories by name, then without one, then paused`() {
+    @Test fun `grouped by project - in the project order, then without a known one, then paused`() {
+        val projects = listOf(Project("p1", "Planten", "#33b679"), Project("p2", "Medicatie", "#e67c73"))
         val list = listOf(
-            Routines.normalize(Routine(id = "a", name = "Water", category = "Planten", repeat = "count", count = 2, period = "week")),
-            Routines.normalize(Routine(id = "b", name = "Pil", category = "Medicatie", times = listOf("08:00"))),
+            Routines.normalize(Routine(id = "a", name = "Water", project = "Planten", repeat = "count", count = 2, period = "week")),
+            Routines.normalize(Routine(id = "b", name = "Pil", project = "medicatie", times = listOf("08:00"))),
             Routines.normalize(Routine(id = "c", name = "Backup", times = listOf("20:00"))),
             Routines.normalize(Routine(id = "d", name = "Oud", paused = true)),
         )
-        val secs = Routines.categorySections(Routines.overview(list, emptyList(), at(14, 7)))
-        assertEquals(listOf("Medicatie", "Planten", "", null), secs.map { it.category })
-        assertEquals(listOf(TodayRoutine::class, CountRoutine::class, TodayRoutine::class, Routine::class), secs.map { it.items.single()::class })
+        val order = RoutineOrder(projects = projects.map { it.name })
+        val secs = Routines.projectSections(Routines.overview(list, emptyList(), at(14, 7)), projects, order)
+        assertEquals(listOf("Planten", "Medicatie", "", null), secs.map { it.project })
+        assertEquals(listOf(CountRoutine::class, TodayRoutine::class, TodayRoutine::class, Routine::class), secs.map { it.items.single()::class })
     }
 
     @Test fun `supply - decimals per tick-off, a pack, one warning (count left wins over days)`() {
@@ -443,14 +463,17 @@ class RoutinesTest {
 
     @Test
     fun `planSections - the routines beside the calendar follow the grouping`() {
-        val plants = Routines.normalize(Routine(id = "r9", name = "Planten", times = listOf("18:00"), repeat = "days", days = listOf(3), category = "Huis"))
-        val vit = Routines.normalize(Routine(id = "r10", name = "Vitamines", times = listOf("09:00"), category = "Gezondheid"))
+        val plants = Routines.normalize(Routine(id = "r9", name = "Planten", times = listOf("18:00"), repeat = "days", days = listOf(3), project = "Huis"))
+        val vit = Routines.normalize(Routine(id = "r10", name = "Vitamines", times = listOf("09:00"), project = "Gezondheid"))
         val off = Routines.normalize(Routine(id = "r11", name = "Weg", times = listOf("10:00"), paused = true))
         val list = listOf(pills, water, sport, plants, vit, off)
+        val projects = listOf(Project("p1", "Huis", "#33b679"), Project("p2", "Gezondheid", "#e67c73"))
         val now = at(14, 7) // a Monday: Planten (Wednesday) is not due today
-        fun show(secs: List<PlanSection>) = secs.map { s -> (if (s.kind == "category") s.category!!.ifEmpty { "-" } else s.kind) + ": " + s.routines.joinToString(", ") { it.name } }
+        fun show(secs: List<PlanSection>) = secs.map { s -> (if (s.kind == "project") s.project!!.ifEmpty { "-" } else s.kind) + ": " + s.routines.joinToString(", ") { it.name } }
         assertEquals(listOf("today: Pillen, Vitamines", "day: Water", "week: Sporten", "other: Planten"), show(Routines.planSections(list, emptyList(), false, now)))
-        assertEquals(listOf("Gezondheid: Vitamines", "Huis: Planten", "-: Pillen, Sporten, Water"), show(Routines.planSections(list, emptyList(), true, now)))
+        // Per project in the project order, routines without a known project last.
+        val order = RoutineOrder(projects = projects.map { it.name })
+        assertEquals(listOf("Huis: Planten", "Gezondheid: Vitamines", "-: Pillen, Sporten, Water"), show(Routines.planSections(list, emptyList(), true, now, 1, order, projects)))
     }
 
     @Test
@@ -478,46 +501,35 @@ class RoutinesTest {
         val names = listOf("Zeta", "apple", "École", "Werk", "eten")
         val routines = names.mapIndexed { i, n -> Routines.normalize(Routine(id = "r$i", name = n, times = listOf("08:00"))) }
         assertEquals(listOf("apple", "École", "eten", "Werk", "Zeta"), Routines.sorted(routines, RoutineOrder()).map { it.name })
-        assertEquals(listOf("apple", "École", "eten", "Werk", "Zeta", ""), (names + "").sortedWith(Routines.categoryRank(RoutineOrder())))
+        assertEquals(listOf("apple", "École", "eten", "Werk", "Zeta", ""), (names + "").sortedWith(Routines.projectRank(RoutineOrder())))
     }
 
-    @Test fun `the user's order of routines and categories, the rest by name, no category last`() {
-        val a = Routines.normalize(Routine(id = "aa-1", name = "Alfa", times = listOf("08:00"), category = "Huis"))
-        val b = Routines.normalize(Routine(id = "bb-2", name = "Beta", times = listOf("08:00"), category = "Medicatie"))
+    @Test fun `the order - by project in the project order, then the user's routine order, the rest by name`() {
+        val a = Routines.normalize(Routine(id = "aa-1", name = "Alfa", times = listOf("08:00"), project = "Huis"))
+        val b = Routines.normalize(Routine(id = "bb-2", name = "Beta", times = listOf("08:00"), project = "Medicatie"))
         val c = Routines.normalize(Routine(id = "cc-3", name = "Gamma", times = listOf("08:00")))
-        val d = Routines.normalize(Routine(id = "dd-4", name = "Delta", repeat = "count", count = 2, period = "week", category = "Medicatie"))
-        val order = RoutineOrder(listOf("cc3", "bb-2", "gone"), listOf("Medicatie", "weg"))
-        assertEquals(listOf("Gamma", "Beta", "Alfa", "Delta"), Routines.sorted(listOf(a, b, c, d), order).map { it.name })
-        assertEquals(listOf("Alfa", "Beta", "Delta", "Gamma"), Routines.sorted(listOf(d, c, b, a), RoutineOrder()).map { it.name })
-        assertEquals(listOf("Medicatie", "Huis", ""), listOf("", "Huis", "Medicatie").sortedWith(Routines.categoryRank(order)))
-        assertEquals(listOf("Medicatie", "Huis"), Routines.categories(listOf(a, b, c), order))
+        val d = Routines.normalize(Routine(id = "dd-4", name = "Delta", repeat = "count", count = 2, period = "week", project = "medicatie"))
+        val order = RoutineOrder(listOf("dd4", "bb-2", "gone"), listOf("Medicatie", "Huis"))
+        assertEquals(listOf("Delta", "Beta", "Alfa", "Gamma"), Routines.sorted(listOf(a, b, c, d), order).map { it.name })
+        assertEquals(listOf("medicatie ", "Huis", ""), listOf("", "Huis", "medicatie ").sortedWith(Routines.projectRank(order)))
         val now = at(14, 7)
-        assertEquals(listOf("Gamma", "Beta", "Alfa"), Routines.overview(listOf(a, b, c, d), emptyList(), now, 1, order).today.map { it.routine.name })
-        assertEquals(listOf("Medicatie", "Huis", ""), Routines.categorySections(Routines.overview(listOf(a, b, c, d), emptyList(), now, 1, order), order).map { it.category })
-        assertEquals(
-            listOf("Medicatie: Beta, Delta", "Huis: Alfa", ": Gamma"),
-            Routines.planSections(listOf(a, b, c, d), emptyList(), true, now, 1, order).map { "${it.category}: ${it.routines.joinToString(", ") { r -> r.name }}" },
-        )
-        assertEquals(listOf(listOf("Gamma", "Beta", "Alfa", "Delta")), Routines.orderGroups(listOf(a, b, c, d), order, false).map { g -> g.routines.map { it.name } })
-        val groups = Routines.orderGroups(listOf(a, b, c, d), order, true)
-        assertEquals(listOf("Medicatie", "Huis", ""), groups.map { it.category })
-        val moved = Routines.moveInGroups(groups, 0, 1, 0)
-        assertEquals(listOf("Delta", "Beta", "Alfa", "Gamma"), moved.map { it.name })
-        assertEquals(listOf("dd4", "bb2", "aa1", "cc3"), Routines.orderIds(moved))
-        assertEquals(listOf("Beta", "Delta", "Alfa", "Gamma"), Routines.moveInGroups(groups, 0, 5, 0).map { it.name })
+        // At the same time: the project order first.
+        assertEquals(listOf("Beta", "Alfa", "Gamma"), Routines.overview(listOf(a, b, c, d), emptyList(), now, 1, order).today.map { it.routine.name })
+        // A project's settings › Routines › Volgorde: Beta moves before Delta, the rest stays.
+        val med = Routines.sorted(Routines.ofProject(listOf(a, b, c, d), Project("p", "Medicatie", "#e67c73")), order)
+        assertEquals(listOf("Delta", "Beta"), med.map { it.name })
+        val ids = Routines.reorderInProject(listOf(a, b, c, d), med, 1, 0, order)
+        assertEquals(listOf("Beta", "Delta", "Alfa", "Gamma"), Routines.sorted(listOf(a, b, c, d), RoutineOrder(ids, order.projects)).map { it.name })
     }
 
-    @Test fun `the routine and category order are kept in the synced settings and only written once set`() {
+    @Test fun `the routine order is kept in the synced settings and only written once set`() {
         val doc = JsonObject(mapOf(
             "routineOrder" to JsonArray(listOf(JsonPrimitive("a"), JsonPrimitive(1), JsonPrimitive("b"))),
-            "routineCatOrder" to JsonArray(listOf(JsonPrimitive("Huis"), JsonPrimitive(""), JsonPrimitive("Medicatie"))),
         ))
         val s = SettingsCodec.decode(doc)
         assertEquals(listOf("a", "b"), s.routineOrder)
-        assertEquals(listOf("Huis", "Medicatie"), s.routineCatOrder)
-        assertEquals(RoutineOrder(listOf("a", "b"), listOf("Huis", "Medicatie")), RoutineOrder.of(SettingsCodec.decode(SettingsCodec.encode(s))))
+        assertEquals(listOf("a", "b"), RoutineOrder.of(SettingsCodec.decode(SettingsCodec.encode(s))).routines)
         assertFalse("routineOrder" in SettingsCodec.encode(PlannerSettings()))
-        assertFalse("routineCatOrder" in SettingsCodec.encode(PlannerSettings()))
     }
 
     @Test fun `the Planning card holds several moments - removed or cleared ones leave, changed ones move, added ones are planned`() {
@@ -526,29 +538,67 @@ class RoutinesTest {
         val m2 = CalMoment("rt:b", "2026-12-18", pills, null, "planned", null)
         val m3 = CalMoment("rt:c", "2026-12-19", pills, "09:00", "planned", null)
         val start = listOf(
-            RoutinePlanRow("a", m1, PlanFields(d(16), 660, 750), false),
-            RoutinePlanRow("b", m2, PlanFields(d(18), null, null), false),
-            RoutinePlanRow("c", m3, PlanFields(d(19), 540, null), false),
+            RoutinePlanRow("a", m1, PlanFields(d(16), 660, 750)),
+            RoutinePlanRow("b", m2, PlanFields(d(18), null, null)),
+            RoutinePlanRow("c", m3, PlanFields(d(19), 540, null)),
         )
-        // Nothing touched: nothing to do (free on a whole-day moment doesn't count).
-        assertEquals(emptyList<RoutinePlanChange>(), Routines.planChanges(start, start.mapIndexed { i, r -> if (i == 1) r.copy(free = true) else r }))
+        // Nothing touched: nothing to do.
+        assertEquals(emptyList<RoutinePlanChange>(), Routines.planChanges(start, start))
         val ops = Routines.planChanges(start, listOf(
-            RoutinePlanRow("a", m1, PlanFields(d(17), 660, 750), false),
-            RoutinePlanRow("c", m3, PlanFields(null, null, null), false),
-            RoutinePlanRow("n1", null, PlanFields(d(20), 1080, 1140), true),
-            RoutinePlanRow("n2", null, PlanFields(null, null, null), false),
+            RoutinePlanRow("a", m1, PlanFields(d(17), 660, 750)),
+            RoutinePlanRow("c", m3, PlanFields(null, null, null)),
+            RoutinePlanRow("n1", null, PlanFields(d(20), 1080, 1140)),
+            RoutinePlanRow("n2", null, PlanFields(null, null, null)),
         ))
         assertEquals(
             listOf(
-                RoutinePlanChange("move", m1, PlanFields(d(17), 660, 750), false),
+                RoutinePlanChange("move", m1, PlanFields(d(17), 660, 750)),
                 RoutinePlanChange("unplan", m2),
                 RoutinePlanChange("unplan", m3),
-                RoutinePlanChange("plan", null, PlanFields(d(20), 1080, 1140), true),
+                RoutinePlanChange("plan", null, PlanFields(d(20), 1080, 1140)),
             ),
             ops,
         )
-        // Only busy/free changed on a timed moment: it moves to the same time with the new choice.
-        assertEquals(listOf(RoutinePlanChange("move", m1, start[0].plan, true)), Routines.planChanges(listOf(start[0]), listOf(start[0].copy(free = true))))
+    }
+
+    // Ticking off uses up the period's plan (docs/redesign/step3.md section 1). Windows: routines.test.js, the same cases.
+    private fun plan(routine: String, d: Int, time: String? = null) = RoutineLog("pl-$routine-$d-$time", routine, "2026-12-%02d".format(d), time, "planned", 1)
+
+    @Test fun `use up - Gedaan takes today's earliest open Ingepland page`() {
+        val logs = listOf(plan("r1", 14, "20:00"), plan("r1", 14, "13:00"), plan("r1", 15, "08:00"), done("r1", 14, "08:00"))
+        assertEquals("pl-r1-14-13:00", Routines.planToUseUp(pills, logs, at(14, 9))?.id)
+        // A whole-day page counts as the start of its day.
+        assertEquals("pl-r1-14-null", Routines.planToUseUp(pills, logs + plan("r1", 14), at(14, 9))?.id)
+    }
+
+    @Test fun `use up - a fixed-moment routine only uses up a page of today (its period is the day)`() {
+        assertNull(Routines.planToUseUp(pills, listOf(plan("r1", 15, "08:00"), plan("r1", 13, "08:00")), at(14, 9)))
+    }
+
+    @Test fun `use up - a count routine takes today's page first, else the period's earliest open one`() {
+        // 2026-12-14 is a Monday; the week runs to the 20th.
+        val logs = listOf(plan("r3", 18, "07:00"), plan("r3", 16, "18:00"), plan("r3", 16, "09:00"), plan("r3", 21, "08:00"), plan("r3", 13, "08:00"))
+        assertEquals("pl-r3-16-09:00", Routines.planToUseUp(sport, logs, at(14, 10))?.id)
+        assertEquals("pl-r3-14-22:00", Routines.planToUseUp(sport, logs + plan("r3", 14, "22:00"), at(14, 10))?.id)
+        // A per-day count routine: only today.
+        assertNull(Routines.planToUseUp(water, listOf(plan("r2", 15, "08:00")), at(14, 10)))
+        assertEquals("pl-r2-14-08:00", Routines.planToUseUp(water, listOf(plan("r2", 14, "08:00")), at(14, 10))?.id)
+    }
+
+    @Test fun `use up - none open in the period (done, skipped, other routines) gives null - a new Gedaan page is made`() {
+        val logs = listOf(done("r3", 14, "08:00"), plan("r3", 15, "08:00").copy(state = "skipped"), plan("r1", 15, "08:00"))
+        assertNull(Routines.planToUseUp(sport, logs, at(14, 10)))
+        assertNull(Routines.planToUseUp(sport, emptyList(), at(14, 10)))
+    }
+
+    @Test fun `a timed Ingepland page holds its end, read back as its length`() {
+        val r = Routines.normalize(Routine(id = "r1", name = "Pil"))
+        val props = Routines.logProps(r, RoutineLog("", "r1", "2026-12-15", "08:00", "planned", minutes = 20), "+01:00")
+        assertEquals("2026-12-15T08:20:00+01:00", props.o(Routines.LogProps.MOMENT).o("date").s("end"))
+        val read = Routines.logFromPage(jsonOf("id" to "p", "properties" to asRead(props)))!!
+        assertEquals(20, read.minutes)
+        // Gedaan (its length cleared): no end.
+        assertEquals(kotlinx.serialization.json.JsonNull, Routines.logProps(r, RoutineLog("", "r1", "2026-12-15", "08:00", "done")).o(Routines.LogProps.MOMENT).o("date")!!["end"])
     }
 
     @Test fun `a load keeps the tick-offs that wait in the offline queue`() {

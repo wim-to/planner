@@ -1,6 +1,6 @@
 /**
  * Folded groups (docs/planner-spec.md, "Groepen inklappen"): every group of Taken, Routines and Tijd
- * (a project, a category, a deadline, a period or a date) folds shut with a tap on its heading. Kept on this device per list, by key.
+ * (a project, a deadline, a period or a date) folds shut with a tap on its heading. Kept on this device per list, by key.
  * Android: data/model/Fold.kt.
  */
 
@@ -10,8 +10,8 @@ export const FOLD_LISTS = { tasks: 'tasksCollapsed', routines: 'routinesCollapse
 /** A project's group: "p:" and its id ("" for no project), as Tijd's columns (timePeriod.columnKey). */
 export const projectFoldKey = (projectId) => `p:${projectId && projectId !== 'none' ? projectId : ''}`;
 
-/** A category's group of Routines: "c:" and its name ("" for no category); the paused routines: "paused". */
-export const categoryFoldKey = (category) => (category === null ? 'paused' : `c:${category || ''}`);
+/** A project's group of Routines: as Taken's (projectFoldKey, "" for no known project); the paused routines: "paused". */
+export const routineFoldKey = (projectId) => (projectId === null ? 'paused' : projectFoldKey(projectId || ''));
 
 /** A group by deadline (Taken) or by period (Routines): "s:" and its kind ("s:today"). Tijd's date groups: "d:" (timePeriod.js). */
 export const sectionFoldKey = (kind) => `s:${kind}`;

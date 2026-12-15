@@ -143,7 +143,7 @@ fun RoutinesBoard(
                 stringResource(R.string.routine_connect_notion),
                 body = stringResource(if (vm.routinesNotionConnected()) R.string.routine_no_dbs else R.string.routine_no_notion),
             ) {
-                Button(onClick = onSetup, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.time_open_settings)) }
+                Button(onClick = onSetup, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.routine_set_up)) }
             }
         }
         return
@@ -151,10 +151,10 @@ fun RoutinesBoard(
     // The Routines filter (this device), as Taken's filter (docs/planner-spec.md, "Routines", "Filter").
     val view by vm.view.collectAsState()
     // Niet ingepland / Alle (Wim, 2026-12-14), as on Taken: the routines not planned yet in their period.
-    val shown = remember(state.list, state.all, view.routinesFilter, view.routinesUnplanned, now, settings.weekStart) {
-        Routines.filter(state.list, view.routinesFilter).filter { !view.routinesUnplanned || !Routines.plannedNow(it, state.all, now, settings.weekStart) }
+    val shown = remember(state.list, state.all, view.routinesFilter, view.routinesUnplanned, now, settings.weekStart, settings.projects) {
+        Routines.filter(state.list, view.routinesFilter, settings.projects).filter { !view.routinesUnplanned || !Routines.plannedNow(it, state.all, now, settings.weekStart) }
     }
-    val order = remember(settings.routineOrder, settings.routineCatOrder) { to.wim.planner.data.model.RoutineOrder.of(settings) }
+    val order = remember(settings.routineOrder, settings.projects) { to.wim.planner.data.model.RoutineOrder.of(settings) }
     val overview = remember(shown, state.all, now, settings.weekStart, order) { Routines.overview(shown, state.all, now, settings.weekStart, order) }
     val error = state.error
     val listColor = MaterialTheme.colorScheme.surface
@@ -202,20 +202,20 @@ fun RoutinesBoard(
                         }
                     }
                 }
-                // Per category: a sticky heading that folds, with the number of routines in it, as Taken's projects.
+                // Per project: a sticky heading that folds, with the number of routines in it, as Taken's projects.
                 view.routinesByCategory -> LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 88.dp)) {
                     errorItem()
-                    Routines.categorySections(overview, order).forEach { sec ->
-                        // A tap on a category's heading folds it shut or open (this device; Windows: Routines.jsx CategorySection).
-                        val foldKey = to.wim.planner.data.model.Fold.categoryKey(sec.category)
+                    Routines.projectSections(overview, settings.projects, order).forEach { sec ->
+                        // A tap on a project's heading folds it shut or open (this device; Windows: Routines.jsx ProjectSection).
+                        val foldKey = to.wim.planner.data.model.Fold.categoryKey(sec.project)
                         val shut = foldKey in view.routinesCollapsed
-                        val key = "cat-" + (sec.category ?: "\u0000paused")
+                        val key = "cat-" + (sec.project ?: "\u0000paused")
                         stickyHeader(key = key) {
                             GroupHeading(
                                 when {
-                                    sec.category == null -> stringResource(R.string.routine_paused)
-                                    sec.category.isEmpty() -> stringResource(R.string.routine_no_category)
-                                    else -> sec.category
+                                    sec.project == null -> stringResource(R.string.routine_paused)
+                                    sec.project.isEmpty() -> stringResource(R.string.time_no_project)
+                                    else -> sec.project
                                 },
                                 listColor,
                                 folded = shut,
@@ -286,7 +286,7 @@ private fun LazyListScope.countSection(key: String, title: Int, list: List<Count
     routineRows("count-$key", list, onOpen, vm)
 }
 
-/** A routine's icon in a round tonal container (the repeat arrows when it has none), in its category's colour. */
+/** A routine's icon in a round tonal container (the repeat arrows when it has none), in its project's colour. */
 @Composable
 fun RoutineBadge(routine: Routine, done: Boolean = false) {
     val cat = to.wim.planner.ui.calendar.routineCatColor(routine)

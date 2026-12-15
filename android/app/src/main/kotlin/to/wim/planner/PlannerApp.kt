@@ -76,6 +76,9 @@ class PlannerApp : Application() {
 
     /** Routines in the person's own Notion (docs/planner-spec.md, "Routines"). */
     lateinit var routines: RoutineStore
+
+    /** The one-time move of routine categories into projects (docs/redesign/step3.md, section 2). */
+    lateinit var routineMover: to.wim.planner.data.repo.RoutineMover
         private set
 
     private val routinesCache by lazy { CacheFile(this, to.wim.planner.data.repo.DataFiles.ROUTINES) }
@@ -220,31 +223,39 @@ class PlannerApp : Application() {
             settings = { repository.settings.value },
             updateSettings = repository::updateSettings,
             connected = { acct -> accounts.isConnected(Service.NOTION, acct) },
-            // Planned moments are events in the category's Google Calendar ([RoutineEvents]).
-            calendar = object : to.wim.planner.data.repo.RoutineCalendar {
-                override suspend fun insert(cal: String, body: kotlinx.serialization.json.JsonObject, series: Boolean) = repository.putRoutineEvent(cal, body, series)
-
-                override suspend fun patch(cal: String, id: String, body: kotlinx.serialization.json.JsonObject) = repository.patchRoutineEvent(cal, id, body)
-
-                override suspend fun delete(cal: String, id: String) = repository.deleteRoutineEvent(cal, id)
-
-                override suspend fun reload() = repository.routineReload()
-            },
+        )
+        // A block's routine moments follow it: their pages Ingepland get its new times (redesign step 3).
+        repository.routineFollow = { ids, oldStart, start, end -> routines.followBlock(ids, oldStart, start, end) }
+        routineMover = to.wim.planner.data.repo.RoutineMover(
+            store = routines,
+            settings = { repository.settings.value },
+            updateSettings = repository::updateSettings,
+            calendarsLoaded = { repository.state.value.data.updatedAt != null && repository.state.value.data.calendars.isNotEmpty() },
+            events = repository::routineEvents,
+            deleteEvent = repository::deleteRoutineEvent,
+            today = { java.time.LocalDate.now(java.time.ZoneId.systemDefault()) },
+            zone = { java.time.ZoneId.systemDefault() },
         )
         // The offline copy of the routines, saved a second after they change ([RoutineStore.snapshot]).
         appScope.launch {
             @OptIn(kotlinx.coroutines.FlowPreview::class)
             routines.state.debounce(1000).collect { routines.snapshot()?.let { routinesCache.write(it) } }
         }
-        // The routines see the planned moments the calendar loaded, write missing series once and turn old pages Ingepland into events.
+        // A block's lines that name a routine are routine moments, not tasks.
         appScope.launch {
-            repository.state.map { st -> st.data.eventsAhead.filter { it.routineId != null } }
+            routines.state.map { st -> st.list.mapNotNull { r -> r.key.takeIf { it.isNotEmpty() }?.lowercase() }.toSet() }
                 .distinctUntilChanged()
-                .collect { evs ->
-                    routines.setEvents(evs)
-                    routines.ensureSeries()
-                    runCatching { routines.migratePlanned() }
-                }
+                .collect { repository.routineKeys = it }
+        }
+        // The one-time move of routine categories into projects, once the settings, the routines and the calendars are loaded.
+        appScope.launch {
+            kotlinx.coroutines.flow.combine(
+                repository.settings.map { it.routinesMoved },
+                routines.state.map { it.loaded && !it.cached },
+                repository.state.map { it.data.updatedAt != null },
+            ) { moved, loaded, calendars -> !moved && loaded && calendars }
+                .distinctUntilChanged()
+                .collect { due -> if (due && routineMover.run()) repository.emit(to.wim.planner.data.repo.Notice.RoutinesMoved) }
         }
         val watchApi = CalendarWatchApi(googleCaller, GoogleCalendarClient(googleCaller))
         calendarWatcher = if (demo == null) CalendarWatcher(watchApi, DeviceWatchStore(device)) else null

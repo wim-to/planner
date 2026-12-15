@@ -108,7 +108,6 @@
     <string name="filter">Filtro</string>
     <string name="filter_calendars">Calendarios</string>
     <string name="filter_projects">Proyectos</string>
-    <string name="filter_categories">Categorías de rutinas</string>
     <string name="filter_count">%1$d de %2$d visibles</string>
     <string name="routines_off">Configura las rutinas en Planner en tu teléfono</string>
     <string name="routines_none_today">Nada que hacer hoy.</string>

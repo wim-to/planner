@@ -32,7 +32,8 @@ object MeetingOrder {
 
 /**
  * The second synced document, `planning` (spec section 4): ClickUp planning (kept by Planner
- * only, never written to ClickUp) and the explicit task-to-meeting links.
+ * only, never written to ClickUp) and the explicit task-to-meeting links. Planned routine moments
+ * are not in it: they are Notion log pages Ingepland (redesign step 3).
  */
 data class PlanningDoc(
     val plans: Map<String, PlanValues> = emptyMap(),

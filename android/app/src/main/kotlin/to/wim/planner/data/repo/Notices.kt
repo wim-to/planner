@@ -154,8 +154,8 @@ sealed interface Notice {
 
     data class RoutinePaused(val name: String, val paused: Boolean) : Notice
 
-    /** A routine's category has no calendar, so it can't be planned (Instellingen › Routines). */
-    data object NoRoutineCalendar : Notice
+    /** The one-time move ended: "Routinecategorieën zijn nu projecten" (docs/redesign/step3.md, section 2). */
+    data object RoutinesMoved : Notice
 
     /** A moment done or skipped is to do again ("Nog te doen"); [undo] takes it back. */
     data class RoutineReopened(val name: String, val undo: (suspend () -> Unit)? = null) : Notice

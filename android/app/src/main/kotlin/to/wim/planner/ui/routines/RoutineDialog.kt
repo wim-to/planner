@@ -90,7 +90,7 @@ import to.wim.planner.watch.RoutineIcons
 import java.time.LocalDate
 
 /** A new routine can be saved once it has a name, and "Bepaalde dagen" at least one day. */
-internal fun routineValid(r: Routine): Boolean = r.name.isNotBlank() && (r.repeat != "days" || r.days.isNotEmpty()) && (r.supply == null || r.supply.stock.isFinite())
+internal fun routineValid(r: Routine): Boolean = Routines.valid(r)
 
 /**
  * A routine, as the PC's RoutinePanel / NewRoutineForm. An existing one opens on its planning card
@@ -162,15 +162,15 @@ fun RoutineDialog(
                     Modifier.fillMaxWidth().padding(horizontal = 32.dp),
                     style = MaterialTheme.typography.headlineSmall,
                 )
-                CategoryRow(vm, r.category) { r = r.copy(category = it) }
-                // How long a planned moment lasts; empty: its category's.
+                RoutineProjectRow(vm, settings, r.project) { r = r.copy(project = it) }
+                // How long a planned moment lasts; empty: its project's.
                 TileGroup {
                     Tile {
                         OutlinedTextField(
                             r.minutes?.toString().orEmpty(),
                             { v -> r = r.copy(minutes = v.filter(Char::isDigit).take(4).toIntOrNull()?.takeIf { it > 0 }?.coerceAtMost(1440)) },
                             label = { Text(stringResource(R.string.routine_duration)) },
-                            placeholder = { Text(vm.routinePlace(r.copy(minutes = null)).minutes.toString()) },
+                            placeholder = { Text(Routines.minutesOf(r.copy(minutes = null), settings.projects).toString()) },
                             singleLine = true,
                             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
                             modifier = Modifier.fillMaxWidth(),
@@ -204,25 +204,25 @@ private fun panelMoment(r: Routine, moment: CalMoment?, logs: List<to.wim.planne
 
 private var rowSeq = 0
 
-/** A new, empty row of the Planning card (Moment toevoegen), busy or free as the category says. Windows: emptyRow. */
-private fun emptyRow(free: Boolean) = to.wim.planner.data.model.RoutinePlanRow("new${++rowSeq}", null, PlanFields(null, null, null), free)
+/** A new, empty row of the Planning card (Moment toevoegen). Windows: emptyRow. */
+private fun emptyRow() = to.wim.planner.data.model.RoutinePlanRow("new${++rowSeq}", null, PlanFields(null, null, null))
 
 /**
  * The rows of a routine's Planning card: the moment it was opened from, then every moment planned
  * from today, and an empty row when none is planned or the calendar button opened it ([another]).
  * Windows: planRows.
  */
-private fun planRows(r: Routine, moment: CalMoment?, logs: List<to.wim.planner.data.model.RoutineLog>, today: LocalDate, free: Boolean, another: Boolean): List<to.wim.planner.data.model.RoutinePlanRow> {
+private fun planRows(r: Routine, moment: CalMoment?, logs: List<to.wim.planner.data.model.RoutineLog>, today: LocalDate, another: Boolean): List<to.wim.planner.data.model.RoutinePlanRow> {
     val moments = (listOfNotNull(moment) + Routines.plannedAhead(r, logs, today, 20)).distinctBy { it.id }
-    val rows = moments.map { m -> to.wim.planner.data.model.RoutinePlanRow(m.id, m, whenOf(m), m.log?.event?.free ?: free) }
-    return if (rows.isEmpty() || another) rows + emptyRow(free) else rows
+    val rows = moments.map { m -> to.wim.planner.data.model.RoutinePlanRow(m.id, m, whenOf(m)) }
+    return if (rows.isEmpty() || another) rows + emptyRow() else rows
 }
 
 /** The Planning fields of a moment (day, start and end as a task's). Windows: whenOf. */
 private fun whenOf(m: CalMoment?): PlanFields {
     if (m == null) return PlanFields(null, null, null)
     val start = m.time?.let { toMinute(it) } ?: return PlanFields(LocalDate.parse(m.day), null, null)
-    val min = m.log?.event?.minutes ?: return PlanFields(LocalDate.parse(m.day), start, null)
+    val min = m.log?.minutes ?: return PlanFields(LocalDate.parse(m.day), start, null)
     return PlanFields(LocalDate.parse(m.day), start, start + min)
 }
 
@@ -259,9 +259,8 @@ private fun RoutinePanel(
     // What the screen shows when opened; the draft starts from it and Opslaan writes the difference.
     val startM = remember(stored.id, moment) { panelMoment(stored, moment, state.all, now.toLocalDate()) }
     val startState = remember(stored.id, moment) { stateOf(stored, startM, state.all, now) }
-    val place = vm.routinePlace(stored)
     // The Planning card: the moment it was opened from and every one planned from today (Wim, 2026-12-14: several per routine).
-    val startRows = remember(stored.id, moment) { planRows(stored, moment, state.all, now.toLocalDate(), place.free, planFirst && moment == null) }
+    val startRows = remember(stored.id, moment) { planRows(stored, moment, state.all, now.toLocalDate(), planFirst && moment == null) }
     var rows by remember(stored.id, moment) { mutableStateOf(startRows) }
     var title by rememberSaveable(stored.id) { mutableStateOf(stored.name) }
     var st by rememberSaveable(stored.id, moment) { mutableStateOf(startState) }
@@ -303,7 +302,7 @@ private fun RoutinePanel(
                 Modifier.fillMaxWidth().padding(horizontal = 32.dp),
                 style = MaterialTheme.typography.headlineSmall,
             )
-            // The status first, then the category, as a task's status before its project.
+            // The status first, then the project, as a task's status before its project.
             val status: @Composable () -> Unit = {
                 if (stored.isCount) {
                     val p = remember(state.all, stored) { Routines.countProgress(stored, now.toLocalDate(), state.all, settings.weekStart) }
@@ -322,8 +321,8 @@ private fun RoutinePanel(
                     to.wim.planner.ui.components.StatusButton(names[st], options) { chosen -> names.entries.firstOrNull { it.value == chosen }?.let { st = it.key } }
                 }
             }
-            val cat = vm.routinePlace(stored).color
-            if (stored.category.isNotEmpty()) to.wim.planner.ui.components.ProjectLine(to.wim.planner.ui.components.hexColor(cat), stored.category, null, leading = status)
+            val project = Routines.projectOf(stored, settings.projects)
+            if (stored.project.isNotEmpty()) to.wim.planner.ui.components.ProjectLine(to.wim.planner.ui.components.hexColor(project?.color), project?.name ?: stored.project, null, leading = status)
             else Row(Modifier.fillMaxWidth().padding(start = 32.dp, end = 32.dp, bottom = 8.dp)) { status() }
             if (!stored.paused) {
                 SectionTitle(stringResource(R.string.task_planning))
@@ -353,18 +352,29 @@ private fun RoutinePanel(
                         if (!PlanForm.valid(row.plan)) {
                             Tile(padding = PaddingValues(start = FormIndent, end = 16.dp, top = 4.dp, bottom = 12.dp)) { ErrorText(stringResource(R.string.error_end_before_start)) }
                         }
-                        if (row.plan.day != null && row.plan.start != null && place.cal != null) {
-                            // Busy or free as on an appointment: the connected buttons (docs/ui-rules.md).
-                            to.wim.planner.ui.dialogs.AvailabilityRow(row.free, canEdit = true) { f ->
-                                rows = rows.mapIndexed { j, x -> if (j == i) x.copy(free = f) else x }
-                            }
-                        }
-                    }
-                    if (rows.any { it.plan.day != null } && place.cal == null) {
-                        Tile { Text(stringResource(R.string.routine_no_calendar), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
                     }
                     if (rows.all { it.plan.day != null }) {
-                        AddRow(stringResource(R.string.routine_add_moment)) { rows = rows + emptyRow(place.free) }
+                        AddRow(stringResource(R.string.routine_add_moment)) { rows = rows + emptyRow() }
+                    }
+                }
+                // Tijd blokkeren (redesign step 3): a block of its project at exactly the moment's
+                // times, for the moment as saved (not while the card has changes).
+                val events = vm.state.collectAsState().value.data.events
+                val saved = startRows.firstOrNull { it.m != null && it.plan.day != null && it.plan.start != null }
+                if (!planDirty && saved != null) {
+                    val day = saved.plan.day!!
+                    val zone = java.time.ZoneId.systemDefault()
+                    val start = day.atTime(saved.plan.start!! / 60, saved.plan.start % 60).atZone(zone).toInstant().toEpochMilli()
+                    val end = start + (saved.plan.end?.let { it - saved.plan.start } ?: Routines.minutesOf(stored, settings.projects)) * 60_000L
+                    val inBlock = remember(events, start) { to.wim.planner.data.model.TimeBlock.routineInBlock(stored, start, events, settings, zone) }
+                    if (to.wim.planner.data.model.TimeBlock.offerRoutine(stored, saved.m?.time, settings.projects, inBlock)) {
+                        Spacer(Modifier.size(8.dp))
+                        TileGroup {
+                            AddRow(stringResource(R.string.block_time)) {
+                                vm.blockRoutine(stored, start, end)
+                                onDismiss()
+                            }
+                        }
                     }
                 }
             }
@@ -710,43 +720,33 @@ private fun LogSource(l: to.wim.planner.data.model.RoutineLog) {
     }
 }
 
-/** Marks "Nieuwe categorie" among the category choices. */
-private const val NEW_CATEGORY = "\u0000new"
-
 /**
- * Categorie (optional), as the PC's CategoryField: none, one of the categories in use, or a new
- * one typed in a small dialog.
+ * Project (required; redesign step 3): a picker of the projects in the project order, with Nieuw
+ * project (name and colour, then chosen here). Its name is what the routine's `Project` column holds.
  */
 @Composable
-private fun CategoryRow(vm: PlannerViewModel, value: String, onChange: (String) -> Unit) {
-    val state by vm.routines.collectAsState()
-    val cats = remember(state.list, value) { (Routines.categories(state.list, to.wim.planner.data.model.RoutineOrder.of(vm.settings.value)) + listOf(value)).filter { it.isNotEmpty() }.distinct() }
-    var typing by remember { mutableStateOf(false) }
-    val none = stringResource(R.string.routine_no_category)
-    val newLabel = stringResource(R.string.routine_new_category)
+internal fun RoutineProjectRow(vm: PlannerViewModel, settings: PlannerSettings, value: String, onChange: (String) -> Unit) {
+    var naming by remember { mutableStateOf(false) }
+    val current = settings.projects.firstOrNull { Routines.nameKey(it.name) == Routines.nameKey(value) }
+    val newLabel = stringResource(R.string.project_new)
+    // null stands for Nieuw project.
+    val options: List<to.wim.planner.data.model.Project?> = settings.projects + listOf(null)
     TileGroup {
         ChoiceRow(
-            title = stringResource(R.string.routine_category),
-            value = value.ifEmpty { none },
-            options = listOf("") + cats + NEW_CATEGORY,
-            optionLabel = { when (it) { "" -> none; NEW_CATEGORY -> newLabel; else -> it } },
-            onChoose = { if (it == NEW_CATEGORY) typing = true else onChange(it) },
+            title = requiredLabel(stringResource(R.string.field_project)),
+            value = current?.name ?: value.ifEmpty { stringResource(R.string.routine_choose_project) },
+            options = options,
+            optionLabel = { it?.name ?: newLabel },
+            onChoose = { p -> if (p == null) naming = true else onChange(p.name) },
             icon = Icons.AutoMirrored.Outlined.Label,
-            selected = value,
+            selected = current,
         )
     }
-    if (typing) {
-        var text by remember { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = { typing = false },
-            title = { Text(newLabel) },
-            text = {
-                OutlinedTextField(text, { text = it.replace(",", " ") }, label = { Text(stringResource(R.string.routine_category)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            },
-            confirmButton = {
-                TextButton(onClick = { onChange(text.trim().take(100)); typing = false }, shapes = ButtonDefaults.shapes(), enabled = text.isNotBlank()) { Text(stringResource(R.string.action_save)) }
-            },
-            dismissButton = { TextButton(onClick = { typing = false }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.action_cancel)) } },
-        )
+    if (naming) {
+        to.wim.planner.ui.settings.NewProjectSheet(settings, onDismiss = { naming = false }) { p ->
+            naming = false
+            vm.updateSettings { s -> s.copy(projects = s.projects + p) }
+            onChange(p.name)
+        }
     }
 }

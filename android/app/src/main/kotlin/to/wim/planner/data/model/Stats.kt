@@ -66,8 +66,8 @@ object Stats {
     /** Taken: the list's filter without Niet ingepland. */
     fun taskStripFilter(f: PanelTaskFilter): PanelTaskFilter = f.copy(unplanned = false)
 
-    /** Routines: the routines the category filter shows, planned or not. */
-    fun routineStripList(routines: List<Routine>, f: RoutinesFilter): List<Routine> = Routines.filter(routines, f)
+    /** Routines: the routines the project filter shows, planned or not. */
+    fun routineStripList(routines: List<Routine>, f: RoutinesFilter, projects: List<Project> = emptyList()): List<Routine> = Routines.filter(routines, f, projects)
 
     /** Tijd: the entries of the shown projects, invoiced or not ([entries]: before Niet gefactureerd). */
     fun timeStripEntries(entries: List<TimeEntry>, hidden: Collection<String>): List<TimeEntry> = entries.filter { it.projectId !in hidden }
@@ -199,9 +199,9 @@ object Stats {
             val end = pt.toLocalDate().let { if (pt.isAfter(it.atStartOfDay())) it.plusDays(1) else it }
             sum(pf.toLocalDate(), end)
         }
-        // A bar per category like Taken's and Tijd's (Wim, 2026-12-14): its size = moments done; the
-        // legend shows "done of total". More than five fold the smallest into Overig.
-        val parts = active.groupBy { it.category }.map { (cat, list) ->
+        // A bar per project (the name its routines hold) like Taken's and Tijd's (Wim, 2026-12-14): its
+        // size = moments done; the legend shows "done of total". More than five fold the smallest into Overig.
+        val parts = active.groupBy { it.project }.map { (cat, list) ->
             val (d, t) = sum(start, w.to.toLocalDate(), list)
             Triple(cat, d, t)
         }.filter { it.third > 0 }.sortedWith(compareByDescending<Triple<String, Int, Int>> { it.second }.thenByDescending { it.third }.thenBy { it.first })

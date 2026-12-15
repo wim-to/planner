@@ -119,8 +119,8 @@ test("Taken's done tasks are asked from the period's first day, at most two week
   assert.equal(ymd(taskDoneSince({ range: 'any' }, NOW, 1)), '2026-12-02');
 });
 
-test('Routines: share of past moments done this week, last week up to today, per category', () => {
-  const pills = normalizeRoutine({ id: 'r1', name: 'Pillen', times: ['08:00', '20:00'], category: 'Medicatie' });
+test('Routines: share of past moments done this week, last week up to today, per project', () => {
+  const pills = normalizeRoutine({ id: 'r1', name: 'Pillen', times: ['08:00', '20:00'], project: 'medicatie' });
   const plants = normalizeRoutine({ id: 'r2', name: 'Planten', times: ['18:00'] });
   const off = normalizeRoutine({ id: 'r3', name: 'Oud', times: ['07:00'], paused: true });
   const log = (r, day, time, state = 'done') => ({ routine: r, day, time, state, count: 1 });
@@ -132,21 +132,21 @@ test('Routines: share of past moments done this week, last week up to today, per
     log('r1', '2026-12-07', '08:00'), log('r1', '2026-12-08', '08:00'), log('r1', '2026-12-09', '08:00'), log('r1', '2026-12-09', '20:00'),
   ];
   const w = statsWindow({ kind: 'week' }, NOW, 1);
-  const s = routineStats([pills, plants, off], logs, w, NOW, 1);
+  const s = routineStats([pills, plants, off], logs, w, NOW, 1, [{ id: 'pm', name: 'Medicatie' }]);
   // This week: pills 4 of 5 past moments (Wednesday 20:00 is still ahead), plants 1 of 1 (skipped left out).
   assert.equal(s.value, 83);
   // Last week Monday-Wednesday: pills 4 of 6, plants 0 of 3.
   assert.equal(s.prev, 44);
   assert.equal(s.done, 5);
   assert.equal(s.total, 6);
-  assert.deepEqual(s.parts, [{ key: 'Medicatie', value: 4, done: 4, total: 5 }, { key: '', value: 1, done: 1, total: 1 }]);
+  assert.deepEqual(s.parts, [{ key: 'pm', value: 4, done: 4, total: 5 }, { key: '', value: 1, done: 1, total: 1 }]);
 });
 
-test('more than five routine categories fold the smallest into Overig', () => {
-  const r = (id, category) => normalizeRoutine({ id, name: id, times: ['08:00'], category });
+test('more than five routine projects fold the smallest into Overig', () => {
+  const r = (id, project) => normalizeRoutine({ id, name: id, times: ['08:00'], project });
   const routines = [r('a', 'A'), r('a2', 'A'), r('b', 'B'), r('c', 'C'), r('d', 'D'), r('e', 'E'), r('f', 'F')];
   const logs = [{ routine: 'a', day: '2026-12-14', time: '08:00', state: 'done', count: 1 }, { routine: 'f', day: '2026-12-14', time: '08:00', state: 'done', count: 1 }];
-  const s = routineStats(routines, logs, statsWindow({ kind: 'week' }, NOW, 1), NOW, 1);
+  const s = routineStats(routines, logs, statsWindow({ kind: 'week' }, NOW, 1), NOW, 1, ['A', 'B', 'C', 'D', 'E', 'F'].map((n) => ({ id: n, name: n })));
   assert.equal(s.parts.length, 5);
   assert.deepEqual(s.parts.slice(0, 2).map((p) => p.key), ['A', 'F']);
   // The two smallest (no moment done, three due each) together.

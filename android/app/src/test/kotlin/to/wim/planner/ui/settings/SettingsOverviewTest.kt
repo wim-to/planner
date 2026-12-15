@@ -59,19 +59,11 @@ class SettingsOverviewTest {
     }
 
     @Test
-    fun `routine categories for their switches come by name, without category last`() {
-        val list = listOf("planten", "", "Medicatie", "planten").mapIndexed { i, c -> to.wim.planner.data.model.Routine(id = "r$i", name = "R", category = c) }
-        assertEquals(listOf("Medicatie", "planten", ""), SettingsOverview.routineCategories(list))
-        // In the user's order once set (Routines › Volgorde).
-        assertEquals(listOf("planten", "Medicatie", ""), SettingsOverview.routineCategories(list, to.wim.planner.data.model.RoutineOrder(categories = listOf("planten"))))
-    }
-
-    @Test
     fun `the settings list holds the app's pages, without groups and without detours`() {
         // Redesign 2026-12-15: Tijdsloten, Taakbronnen, Tijdregistratie and Kalenderweergave are gone;
-        // Routines stays until its parts move to Koppelingen and the projects.
+        // Routines too (step 3: its databases and Health Connect are in Koppelingen).
         assertEquals(
-            listOf(SettingsPage.ACCOUNTS, SettingsPage.CALENDARS, SettingsPage.PROJECTS, SettingsPage.ROUTINES, SettingsPage.NOTIFICATIONS, SettingsPage.DISPLAY, SettingsPage.CLAUDE, SettingsPage.BACKUP),
+            listOf(SettingsPage.ACCOUNTS, SettingsPage.CALENDARS, SettingsPage.PROJECTS, SettingsPage.NOTIFICATIONS, SettingsPage.DISPLAY, SettingsPage.CLAUDE, SettingsPage.BACKUP),
             SettingsOverview.HUB,
         )
     }

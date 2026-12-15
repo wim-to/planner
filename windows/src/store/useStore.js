@@ -28,7 +28,7 @@ import { addDays, addMinutes, dayStart, hm, isDateOnly, loadWindow, offsetISO, p
 import { currentZone, followZone } from '../lib/allDayZone.js';
 import { AHEAD_WEEKS, createLoadGuard, loadedSpan, mergeLoaded, nearEdge } from '../lib/loadedSpan.js';
 import { createTaskEdits, timesWithDone } from '../lib/taskEdits.js';
-import { checkMeetingLink, isSlot, openFirst, slotTaskOpen, slotTasksToPlan, plannerCalendars, slotTransparency, dropIntoList, linkToMeeting, meetingLinkStep, slotSequence, orderMeeting, parseSlot, placeInMeeting, planRange, nearestEventColor, taskKey, prunePlans, slotAfterLeave, slotDescription, slotMembership, slotProject, slotProjectProp, taskMinutes, taskTimes, unlinkFromMeeting } from '../lib/planning.js';
+import { checkMeetingLink, isBlock, isSlot, noEnd, routineSlotKey, slotRoutines, openFirst, slotTaskOpen, slotTasksToPlan, plannerCalendars, slotTransparency, dropIntoList, linkToMeeting, meetingLinkStep, slotSequence, orderMeeting, parseSlot, placeInMeeting, planRange, nearestEventColor, taskKey, prunePlans, slotAfterLeave, slotDescription, slotMembership, slotProject, slotProjectProp, taskMinutes, taskTimes, unlinkFromMeeting } from '../lib/planning.js';
 import { currentRunning, deleteConfirmKeys, dropStale, editProperties, entryFromPage, isPageGone, mergeRecent, newEntryTitle, pickOpdracht, recentQuery, reconcileEntries, restartDetails, roundEntry, panelAfterStart, startProperties, stopBlocker, sameTimer, stopProperties, stoppedStatus, taskMissing } from '../lib/timeTracking.js';
 import { formatTime } from '../lib/format.js';
 import { extraFieldDefs, extraProperties, initialExtraValues, missingRequired, autoFillRelations, withProperties } from '../lib/extraFields.js';
@@ -43,7 +43,7 @@ import { guestsChanged, guestsOf, mergeAttendees } from '../lib/guests.js';
 import { CONTACTS_TTL_MS, createContacts, mergeGuestLists } from '../lib/contacts.js';
 import { calendarAcct, mergeAccountCalendars, withBusyTitles } from '../lib/calendars.js';
 import { deleteQuestion, endSeriesBefore, followingSeriesBody, hasCount, scopeQuestion, shiftSeriesTimes, splitRecurrence } from '../lib/recurring.js';
-import { formatStock, normalizeRoutinesFilter, routineReminders } from '../lib/routines.js';
+import { calendarMoments, formatStock, normalizeRoutinesFilter, routineProjectId, routineReminders } from '../lib/routines.js';
 import { buildSchedule, calNotifyOn, combineSchedule, createNotifier, daysUntil, notificationParts, rememberTarget, replacedNotifications, normalizeNotify, projectNotifyOn, routineNotifyOn } from '../lib/notify.js';
 import { createTimerPush } from '../lib/timerPush.js';
 import { launchPanel, waitsForData } from '../lib/launchAction.js';
@@ -182,7 +182,7 @@ function readDevice(storage) {
   const ids = (x) => (Array.isArray(x) ? x.filter((v) => typeof v === 'string') : []);
   // main: the tab of the top bar (Kalender, Taken, Tijd); timePeriod: the period the Tijd tab shows.
   // Planner always opens on Kalender, on today (Wim, 2026-12-04), whatever was shown when it closed.
-  return { main: 'calendar', side: SIDE_TABS.includes(d.side) ? d.side : 'tasks', sideClosed: d.sideClosed === true, view: d.view || null, dayView: d.dayView === 'schedule' ? 'schedule' : 'day', anchor: ymd(new Date()), dockOpen: d.dockOpen !== false, tasksHidden: ids(d.tasksHidden), timeHidden: ids(d.timeHidden), calHidden: ids(d.calHidden), timeGroup: normalizeTimeGroup(d.timeGroup), timeCollapsed: ids(d.timeCollapsed), tasksCollapsed: ids(d.tasksCollapsed), routinesCollapsed: ids(d.routinesCollapsed), timePeriod: normalizePeriod(d.timePeriod), tasksFilter: normalizeFilter(d.tasksFilter), timeFilter: normalizeFilter(d.timeFilter), tasksGroup: d.tasksGroup === 'project' ? 'project' : 'deadline', tasksDates: normalizeDates(d.tasksDates), tasksScope: normalizeScope(d.tasksScope), timeInvoiced: d.timeInvoiced !== false, routinesFilter: normalizeRoutinesFilter(d.routinesFilter), routinesGroup: d.routinesGroup === 'category' ? 'category' : 'period', routinesScope: normalizeScope(d.routinesScope), routinesPeriod: normalizeRoutinesPeriod(d.routinesPeriod), gridZoom: clampZoom(d.gridZoom) };
+  return { main: 'calendar', side: SIDE_TABS.includes(d.side) ? d.side : 'tasks', sideClosed: d.sideClosed === true, view: d.view || null, dayView: d.dayView === 'schedule' ? 'schedule' : 'day', anchor: ymd(new Date()), dockOpen: d.dockOpen !== false, tasksHidden: ids(d.tasksHidden), timeHidden: ids(d.timeHidden), calHidden: ids(d.calHidden), timeGroup: normalizeTimeGroup(d.timeGroup), timeCollapsed: ids(d.timeCollapsed), tasksCollapsed: ids(d.tasksCollapsed), routinesCollapsed: ids(d.routinesCollapsed), timePeriod: normalizePeriod(d.timePeriod), tasksFilter: normalizeFilter(d.tasksFilter), timeFilter: normalizeFilter(d.timeFilter), tasksGroup: d.tasksGroup === 'project' ? 'project' : 'deadline', tasksDates: normalizeDates(d.tasksDates), tasksScope: normalizeScope(d.tasksScope), timeInvoiced: d.timeInvoiced !== false, routinesFilter: normalizeRoutinesFilter(d.routinesFilter), routinesGroup: d.routinesGroup === 'project' || d.routinesGroup === 'category' ? 'project' : 'period', routinesScope: normalizeScope(d.routinesScope), routinesPeriod: normalizeRoutinesPeriod(d.routinesPeriod), gridZoom: clampZoom(d.gridZoom) };
 }
 
 export const useStore = create((set, get) => {
@@ -704,8 +704,7 @@ export const useStore = create((set, get) => {
       await get().flushOutbox();
       await Promise.all([docs.settings.pull(), docs.planning.pull()]);
       await Promise.all([get().loadTime({ fresh }), get().loadRecent(), get().loadEvents({ quiet: true, fresh }), get().loadRoutines()]);
-      get().ensureRoutineSeries();
-      get().migratePlannedRoutines();
+      get().runRoutineMove();
       get().scheduleNotifications();
     },
     /** The refresh button: the sign-ins from the server again, then calendars, events, tasks, time entries and Recent. */
@@ -725,8 +724,7 @@ export const useStore = create((set, get) => {
       await Promise.all([get().loadEvents({ quiet, fresh: true }), get().loadTasks(), get().loadTime({ fresh: true }), get().loadRecent(), get().loadRoutines()]);
       await get().reconcileMeetings();
       await get().followSlots();
-      get().ensureRoutineSeries();
-      get().migratePlannedRoutines();
+      get().runRoutineMove();
       get().scheduleNotifications();
     },
 
@@ -1277,7 +1275,7 @@ export const useStore = create((set, get) => {
         if (changes.calId && changes.calId !== ev.calId) saved = await api.google.move(ev.calId, ev.id, changes.calId);
         set((s) => ({ events: s.events.map((x) => (x.calId === ev.calId && x.id === ev.id ? saved : x)) }));
         if (get().panel && get().panel.type === 'event' && get().panel.id === ev.id) set({ panel: { type: 'event', calId: saved.calId, id: saved.id } });
-        if (changes.start && parseSlot(ev.description).keys.length && get().isSlotEvent(saved)) await get().planSlotTasks(saved);
+        if (changes.start && parseSlot(ev.description).keys.length && get().isSlotEvent(saved)) await get().planSlotTasks(saved, ev);
         // "Ongedaan maken" after a drag or Opslaan: the changed fields go back (lib/undoEdits.js).
         const back = changes.noUndo ? null : eventRevert(ev, changes);
         if (back) get().pushUndo(t(eventUndoLabel(changes)), () => get().saveEvent(get().currentEvent(saved) || saved, { ...back, noUndo: true }));
@@ -1428,7 +1426,7 @@ export const useStore = create((set, get) => {
       const now = Date.now();
       // Routine moments remind too (their own "Herinneren"), with the reminders of the calendar and tasks.
       const routineItems = s.routines.loaded && s.settings.routines
-        ? routineReminders(s.routines.list, s.routineLogs(), new Date(now), undefined, s.settings.weekStart).filter((r) => routineNotifyOn(s.settings.notify, r)).map((r) => ({ id: r.id, group: r.routine.category || '', at: r.at, kind: r.supply ? 'routineSupply' : r.count ? 'routineCount' : 'routine', left: r.supply ? `${formatStock(r.routine.supply.stock, intlLocale(s.settings.lang))} ${r.routine.supply.unit}`.trim() : r.left, title: r.routine.name, when: new Date(`${r.day}T${r.time}:00`).getTime(), allDay: false, target: { type: 'routine', id: r.routine.id } }))
+        ? routineReminders(s.routines.list, s.routineLogs(), new Date(now), undefined, s.settings.weekStart).filter((r) => routineNotifyOn(s.settings.notify, r, s.settings.projects)).map((r) => ({ id: r.id, group: routineProjectId(r.routine, s.settings.projects), at: r.at, kind: r.supply ? 'routineSupply' : r.count ? 'routineCount' : 'routine', left: r.supply ? `${formatStock(r.routine.supply.stock, intlLocale(s.settings.lang))} ${r.routine.supply.unit}`.trim() : r.left, title: r.routine.name, when: new Date(`${r.day}T${r.time}:00`).getTime(), allDay: false, target: { type: 'routine', id: r.routine.id } }))
         : [];
       const items = buildSchedule({ events: s.events, tasks: allTasks(), entries: s.entries, calendars: s.calendars, isVisible: (id) => s.calOn(id), calNotify: (id) => calNotifyOn(s.settings, id), projectNotify: (id) => projectNotifyOn(s.settings, id), notify: s.settings.notify, now });
       const projectName = (id) => s.settings.projects.find((p) => p.id === id)?.name || '';
@@ -1973,17 +1971,24 @@ export const useStore = create((set, get) => {
       const parsed = parseSlot(ev.description, ev.title);
       const items = parsed.items.map((it) => {
         const task = findTask(it.key);
+        // A routine is listed like a task (step3.md section 4): open while the routine is there.
+        const routine = !task && get().slotRoutineOf(it.key);
+        if (routine) return { key: it.key, title: routine.name, url: it.url, minutes: it.minutes, routine, done: false };
         const done = !slotTaskOpen(task);
         return task ? { key: it.key, title: task.title, url: task.url, minutes: it.minutes, task, done } : { ...it, done };
       });
       return openFirst(items, (x) => !x.done);
     },
+    /** The routine a time slot's line [key] names (its Notion page link), or null. */
+    slotRoutineOf(key) {
+      return get().routines.list.find((r) => !r.paused && routineSlotKey(r) === key) || null;
+    },
     async writeSlot(ev, items, projectName, times) {
       // The slot's project: the one chosen now, else the one it has (by id first, lib/planning.js slotProject).
       const project = projectName !== undefined ? get().projectByName(projectName) : slotProject(ev, get().settings.projects);
       const name = project ? project.name : projectName ?? parseSlot(ev.description, ev.title).project;
-      // The completed tasks stay in the description, after the open ones.
-      const description = slotDescription(name, openFirst(items, (x) => slotTaskOpen(findTask(x.key))));
+      // The completed tasks stay in the description, after the open ones; a routine counts as open.
+      const description = slotDescription(name, openFirst(items, (x) => slotTaskOpen(findTask(x.key)) || !!get().slotRoutineOf(x.key)));
       const colorId = project ? nearestEventColor(project.color) : null;
       // The project's id on the event itself, so a renamed project keeps its slots (spec section 4).
       const prop = project && project.id !== ev.projectId ? slotProjectProp(project) : {};
@@ -1996,7 +2001,7 @@ export const useStore = create((set, get) => {
         const body = { description, ...prop, ...(rename ? { summary: projectName } : {}), ...(colorId && colorId !== ev.colorId ? { colorId } : {}), ...(times ? toGoogleTimes(times.start, times.end, false) : {}) };
         const saved = await api.google.patch(ev.calId, ev.id, body, 'none');
         set((s) => ({ events: s.events.map((x) => (x.calId === ev.calId && x.id === ev.id ? saved : x)) }));
-        if (times) await get().planSlotTasks(saved);
+        if (times) await get().planSlotTasks(saved, ev);
         return saved;
       });
     },
@@ -2078,10 +2083,12 @@ export const useStore = create((set, get) => {
       }
     },
     /** A slot moved: its tasks follow. */
-    async planSlotTasks(ev) {
+    async planSlotTasks(ev, before = null) {
       for (const task of slotTasksToPlan(parseSlot(ev.description).keys, findTask)) {
         await get().setPlanning(task, offsetISO(ev.start), offsetISO(ev.end));
       }
+      // Its routine moments come along (step3.md section 4): those planned in the slot as it was.
+      await get().moveSlotRoutines(before, ev);
     },
     /**
      * The calendar `project` keeps its time slots in (lib/slotCal.js). A project that never chose one
@@ -2133,6 +2140,46 @@ export const useStore = create((set, get) => {
     /** The tasks picked in the form of a new event without a time slot join it in their order (planning.meetings). */
     async linkNewEvent(ev, tasks) {
       for (const [i, x] of tasks.entries()) await get().linkMeeting(findTask(x.key) || x, get().currentEvent(ev) || ev, i);
+    },
+
+    /**
+     * What Tijd blokkeren (docs/redesign/step3.md section 4) would make for [item] ({task} or {moment},
+     * a routine moment of calendarMoments): {project, start, end, entry}, or null when it is hidden:
+     * no time, no project, or already in a block.
+     */
+    blockTimeOf(item) {
+      const s = get();
+      if (item.task) {
+        const task = item.task;
+        const tt = taskTimes(task);
+        const project = s.settings.projects.find((p) => p.id === task.projectId);
+        if (!tt || tt.allDay || !project || task.done) return null;
+        const hosts = s.hostsOf(task);
+        const link = hosts.link && s.events.find((ev) => ev.calId === hosts.link.cal && ev.id === hosts.link.ev);
+        if (hosts.slots.length || (link && isBlock(link, s.settings.projects))) return null;
+        const end = noEnd(task) ? addMinutes(tt.start, taskMinutes(task)) : tt.end;
+        return { project, start: tt.start, end, entry: { key: task.key, title: task.title, url: task.url, minutes: Math.round((end - tt.start) / 60000) } };
+      }
+      const m = item.moment;
+      if (!m || !m.time || m.state === 'done' || m.state === 'skipped') return null;
+      const project = s.routineProjectOf(m.routine);
+      if (!project) return null;
+      const day = parseYMD(m.day);
+      const moments = calendarMoments(s.routines.list, s.routineLogs(), day, new Date());
+      const slots = s.events.filter((ev) => !ev.allDay && ymd(new Date(ev.start)) === m.day);
+      if (slotRoutines({ events: slots, moments, projects: s.settings.projects }).hostOf[m.id]) return null;
+      const [h, min] = m.time.split(':').map(Number);
+      const start = new Date(day.getFullYear(), day.getMonth(), day.getDate(), h, min);
+      const minutes = (m.log && m.log.state === 'planned' && m.log.minutes) || s.routineMinutesOf(m.routine);
+      return { project, start, end: addMinutes(start, minutes), entry: { key: routineSlotKey(m.routine), title: m.routine.name, url: `https://www.notion.so/${String(m.routine.id).replace(/-/g, '')}`, minutes } };
+    },
+    /** Tijd blokkeren: a block of the item's project at exactly its start and end, with the item inside. */
+    async blockTime(item) {
+      const info = get().blockTimeOf(item);
+      if (!info) return null;
+      const ev = await get().createSlot({ start: info.start, end: info.end, projectName: info.project.name, tasks: [info.entry] });
+      if (ev) get().pushUndo(t('new.createdSlot'), () => get().removeEventQuietly(ev));
+      return ev;
     },
 
     /**
@@ -2317,7 +2364,46 @@ export const useStore = create((set, get) => {
         if (await get().setPlanning(c.task, c.ps, c.pe)) moved++;
       }
       if (moved) toast(moved === 1 ? t('toast.followedOne') : t('toast.followedMany', { n: moved }));
+      await get().followSlotRoutines();
     },
+    /**
+     * A time slot moved from [before] (null: unknown) to [after]: the routine moments it held move
+     * with it (their Ingepland pages get its new times).
+     */
+    async moveSlotRoutines(before, after) {
+      const s = get();
+      if (!before || !s.routines.loaded) return get().followSlotRoutines([after]);
+      const moments = calendarMoments(s.routines.list, s.routineLogs(), new Date(before.start), new Date());
+      const { members } = slotRoutines({ events: [before], moments, projects: s.settings.projects });
+      const held = (members[`ev:${before.calId}:${before.id}`] || []).filter((m) => m.log && m.log.state === 'planned');
+      if (!held.length) return get().followSlotRoutines([after]);
+      const start = new Date(after.start);
+      const minutes = Math.round((new Date(after.end) - start) / 60000);
+      for (const m of held) await get().moveRoutineMoment(m, start, hm(start), { minutes, quiet: true });
+    },
+    /**
+     * A routine moment in a time slot follows the slot (lib/planning.js slotRoutines, step3.md
+     * section 4): its Ingepland page gets the slot's times. [only]: just these slots.
+     */
+    async followSlotRoutines(only = null) {
+      const s = get();
+      if (!s.routines.loaded) return;
+      const slots = (only || s.events).filter((ev) => !ev.allDay && s.isSlotEvent(ev));
+      if (!slots.length) return;
+      const days = [...new Set(slots.map((ev) => ymd(new Date(ev.start))))];
+      const logs = s.routineLogs();
+      const now = new Date();
+      const moments = days.flatMap((d) => calendarMoments(s.routines.list, logs, parseYMD(d), now));
+      const { corrections } = slotRoutines({ events: slots, moments, projects: s.settings.projects });
+      for (const c of corrections) {
+        // Each correction once per session, as tasks' (followedSlots).
+        const id = `${c.moment.log.id}@${c.start.getTime()}-${c.end.getTime()}`;
+        if (followedSlots.has(id)) continue;
+        followedSlots.add(id);
+        await get().moveRoutineMoment(c.moment, c.start, hm(c.start), { minutes: Math.round((c.end - c.start) / 60000), quiet: true });
+      }
+    },
+
     /**
      * After loading: planning follows moved meetings; links to gone meetings are dropped. A link
      * whose calendar is not loaded is left alone (planning.js meetingLinkStep).

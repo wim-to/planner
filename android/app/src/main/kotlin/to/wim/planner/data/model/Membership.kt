@@ -54,6 +54,8 @@ object MembershipRules {
         settings: PlannerSettings,
         meetings: Map<String, MeetingLink>,
         zone: ZoneId,
+        /** The routines' keys: a block's line with one of these is a routine moment, never a task ([Routines.pageKey]). */
+        routineKeys: Set<String> = emptySet(),
     ): Membership {
         val byId = tasks.associateBy { it.id }
         val byMeetingKey = tasks.associateBy { it.meetingKey }
@@ -69,6 +71,7 @@ object MembershipRules {
             val list = mutableListOf<Task>()
             val finished = mutableListOf<SlotDone>()
             for (id in info.taskIds) {
+                if (Routines.pageKey(id) in routineKeys) continue
                 val t = byId[id]
                 if (t == null || t.done) {
                     finished += SlotDone(id, t?.title ?: info.titles[id].orEmpty(), t?.url ?: info.urls[id].orEmpty(), t)

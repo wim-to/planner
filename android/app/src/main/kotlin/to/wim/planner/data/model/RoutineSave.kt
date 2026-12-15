@@ -12,8 +12,8 @@ object RoutineSave {
         data class Rename(val routine: Routine) : Step
         data class State(val routine: Routine, val moment: CalMoment?, val state: String) : Step
         data class Unplan(val moment: CalMoment) : Step
-        data class Move(val routine: Routine, val moment: CalMoment, val day: LocalDate, val time: String?, val minutes: Int?, val free: Boolean) : Step
-        data class Plan(val routine: Routine, val day: LocalDate, val time: String?, val minutes: Int?, val free: Boolean) : Step
+        data class Move(val routine: Routine, val moment: CalMoment, val day: LocalDate, val time: String?, val minutes: Int?) : Step
+        data class Plan(val routine: Routine, val day: LocalDate, val time: String?, val minutes: Int?) : Step
     }
 
     /**
@@ -31,8 +31,8 @@ object RoutineSave {
             val time = p?.start?.let { "%02d:%02d".format(it / 60, it % 60) }
             when {
                 c.op == "unplan" || d == null -> c.m?.let { out += Step.Unplan(it) }
-                c.m != null -> out += Step.Move(stored, c.m, d, time, minutes, c.free)
-                else -> out += Step.Plan(stored, d, time, minutes, c.free)
+                c.m != null -> out += Step.Move(stored, c.m, d, time, minutes)
+                else -> out += Step.Plan(stored, d, time, minutes)
             }
         }
         return out

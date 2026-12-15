@@ -35,12 +35,12 @@ class WidgetScopeTest {
     }
 
     @Test
-    fun `hidden routine categories, also none, survive a round trip and filter the Routines widget`() {
-        val s = WidgetScope().withCategory("Medicatie", false).withCategory("", false)
-        assertEquals(s, WidgetScope.decode(s.encode()))
-        // Without categories the stored text stays as before.
+    fun `the Routines widget follows the project choice, a stored category line of before is left out`() {
+        val projects = listOf(Project("p1", "Gezondheid", "#e67c73"), Project("p2", "Huis", "#33b679"))
+        val s = WidgetScope().withProject("p1", false)
+        val list = listOf(Routine(id = "a", project = "gezondheid"), Routine(id = "b"), Routine(id = "c", project = "Huis"))
+        assertEquals(listOf("b", "c"), s.routines(list, projects).map { it.id })
+        assertEquals(WidgetScope(hiddenProjects = setOf("p1")), WidgetScope.decode("\np1\nMedicatie"))
         assertEquals("\n", WidgetScope().encode())
-        val list = listOf(Routine(id = "a", category = "Medicatie"), Routine(id = "b"), Routine(id = "c", category = "Planten"))
-        assertEquals(listOf("c"), s.routines(list).map { it.id })
     }
 }

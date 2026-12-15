@@ -214,7 +214,6 @@ fun SettingsScreen(
     val accountLists by vm.accountLists.collectAsState()
     val context = LocalContext.current
     val view by vm.view.collectAsState()
-    val routineCount = vm.routines.collectAsState().value.list.size
     var colorFor by rememberSaveable { mutableStateOf<String?>(null) }
     val connected = { svc: Service -> accounts[svc]?.status == AccountStatus.CONNECTED }
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
@@ -269,7 +268,7 @@ fun SettingsScreen(
                 SettingsPage.CLAUDE -> R.string.claude_title
                 SettingsPage.BACKUP -> R.string.settings_backup
                 SettingsPage.CALENDAR -> R.string.settings_calendars
-                SettingsPage.ORDER, SettingsPage.PROJECT_ORDER, SettingsPage.ROUTINE_ORDER -> R.string.settings_order
+                SettingsPage.ORDER, SettingsPage.PROJECT_ORDER -> R.string.settings_order
                 SettingsPage.PROJECT -> R.string.settings_projects
                 null -> R.string.settings
             },
@@ -288,7 +287,8 @@ fun SettingsScreen(
                 openAccount != null -> googleAcct = null
                 page == SettingsPage.CALENDAR || page == SettingsPage.ORDER -> page = SettingsPage.CALENDARS
                 page == SettingsPage.PROJECT_ORDER || page == SettingsPage.PROJECT -> page = SettingsPage.PROJECTS
-                page == SettingsPage.ROUTINE_ORDER || page == SettingsPage.HEALTH -> page = SettingsPage.ROUTINES
+                // Notion's Routines and Health Connect are parts of Koppelingen (redesign step 3).
+                page == SettingsPage.ROUTINES || page == SettingsPage.HEALTH -> page = SettingsPage.ACCOUNTS
                 page != null -> page = null
                 else -> onDismiss()
             }
@@ -297,17 +297,15 @@ fun SettingsScreen(
             page = when (page) {
                 SettingsPage.ORDER -> SettingsPage.CALENDARS
                 SettingsPage.PROJECT_ORDER -> SettingsPage.PROJECTS
-                SettingsPage.ROUTINE_ORDER -> SettingsPage.ROUTINES
                 else -> page
             }
         },
         actions = {
-            // Volgorde opens the order of every account's calendars (Wim, 2026-12-12), of the projects
-            // or of the routines and their categories (Wim, 2026-12-14): one page for all three.
+            // Volgorde opens the order of every account's calendars (Wim, 2026-12-12) or of the projects;
+            // a project's routines are ordered on its own page (redesign step 3).
             val orderPage = when {
                 page == SettingsPage.CALENDARS && openAccount == null && calendars.isNotEmpty() -> SettingsPage.ORDER
                 page == SettingsPage.PROJECTS && settings.projects.size > 1 -> SettingsPage.PROJECT_ORDER
-                page == SettingsPage.ROUTINES && settings.routines?.ready == true && routineCount > 1 -> SettingsPage.ROUTINE_ORDER
                 else -> null
             }
             if (orderPage != null) {
@@ -326,7 +324,7 @@ fun SettingsScreen(
         val depth = { k: Pair<SettingsPage?, String?> ->
             when {
                 k.first == null -> 0
-                k.second == null && k.first != SettingsPage.CALENDAR && k.first !in ORDER_PAGES && k.first != SettingsPage.HEALTH -> 1
+                k.second == null && k.first != SettingsPage.CALENDAR && k.first !in ORDER_PAGES && k.first != SettingsPage.HEALTH && k.first != SettingsPage.ROUTINES -> 1
                 else -> 2
             }
         }
@@ -356,15 +354,19 @@ fun SettingsScreen(
                         accountLists = accountLists,
                         onOpen = { googleAcct = null; page = it },
                     )
-                    SettingsPage.ACCOUNTS -> AccountsSection(vm, accounts, accountLists, onSignIn, onOpenGoogle = { googleAcct = it })
+                    SettingsPage.ACCOUNTS -> AccountsSection(
+                        vm, accounts, accountLists, onSignIn, onOpenGoogle = { googleAcct = it },
+                        routinesReady = settings.routines?.ready == true,
+                        onOpenRoutines = { page = SettingsPage.ROUTINES },
+                        onOpenHealth = { page = SettingsPage.HEALTH },
+                    )
                     SettingsPage.CALENDARS -> CalendarsPage(vm, settings, calendars, accountLists[Service.GOOGLE].orEmpty(), statusCals, onOpen = { calPage = it; page = SettingsPage.CALENDAR })
                     SettingsPage.PROJECT -> project?.let { p -> ProjectPage(vm, p, connected, onDelete = { deleteProject = true }) }
                     SettingsPage.CALENDAR -> Unit
                     SettingsPage.ORDER -> OrderPage(vm, settings, calendars, accountLists[Service.GOOGLE].orEmpty(), statusCals)
                     SettingsPage.PROJECT_ORDER -> ProjectsOrderPage(vm, settings)
-                    SettingsPage.ROUTINE_ORDER -> RoutinesOrderPage(vm, settings)
                     SettingsPage.PROJECTS -> ProjectsPage(settings, onOpen = { projectId = it.id; page = SettingsPage.PROJECT }, onAdd = { naming = true })
-                    SettingsPage.ROUTINES -> to.wim.planner.ui.routines.RoutinesSettingsPage(vm, settings, onSignIn, onOpenHealth = { page = SettingsPage.HEALTH })
+                    SettingsPage.ROUTINES -> to.wim.planner.ui.routines.RoutinesSettingsPage(vm, settings, onSignIn)
                     SettingsPage.HEALTH -> to.wim.planner.ui.routines.HealthSettingsPage(vm)
                     SettingsPage.NOTIFICATIONS -> NotifySection(settings, calendars, vm)
                     SettingsPage.DISPLAY -> DisplayPage(vm, settings, view.dynamicColor)
@@ -379,11 +381,22 @@ fun SettingsScreen(
     }
 
     if (deleteProject && project != null) {
-        ConfirmDialog(stringResource(R.string.project_delete_title), project.name, stringResource(R.string.action_delete), onConfirm = {
-            deleteProject = false
-            page = SettingsPage.PROJECTS
-            vm.updateSettings { s -> s.copy(projects = s.projects.filter { it.id != project.id }) }
-        }, onDismiss = { deleteProject = false }, destructive = true)
+        val routines = vm.routines.collectAsState().value.list
+        val own = remember(routines, project) { to.wim.planner.data.model.Routines.ofProject(routines, project) }
+        if (own.isEmpty()) {
+            ConfirmDialog(stringResource(R.string.project_delete_title), project.name, stringResource(R.string.action_delete), onConfirm = {
+                deleteProject = false
+                page = SettingsPage.PROJECTS
+                vm.deleteProject(project, null)
+            }, onDismiss = { deleteProject = false }, destructive = true)
+        } else {
+            // Its routines can't be left without a project: they move to the one chosen (redesign step 3).
+            DeleteWithRoutinesDialog(vm, settings, project, settings.projects.filter { it.id != project.id }, onDelete = { to ->
+                deleteProject = false
+                page = SettingsPage.PROJECTS
+                vm.deleteProject(project, to)
+            }, onDismiss = { deleteProject = false })
+        }
     }
     if (naming) {
         NewProjectSheet(settings, onDismiss = { naming = false }) { p ->
@@ -458,12 +471,6 @@ private fun SettingsHub(
                         else -> names.joinToString(", ")
                     },
                     icon = Icons.Outlined.Folder,
-                    onClick = { onOpen(page) },
-                )
-                SettingsPage.ROUTINES -> SettingRow(
-                    title = stringResource(R.string.main_routines),
-                    subtitle = stringResource(if (settings.routines?.ready == true) R.string.routine_connected else R.string.off),
-                    icon = Icons.Outlined.Repeat,
                     onClick = { onOpen(page) },
                 )
                 SettingsPage.NOTIFICATIONS -> SettingRow(
@@ -660,7 +667,10 @@ private fun ProjectPage(vm: PlannerViewModel, p: Project, connected: (Service) -
     LaunchedEffect(name) {
         if (name.isBlank() || name.trim() == p.name) return@LaunchedEffect
         kotlinx.coroutines.delay(600)
+        val old = p.name
         vm.updateProject(p.id) { it.copy(name = name.trim()) }
+        // Its routines hold the project's name: they get the new one in Notion (redesign step 3).
+        vm.renameProjectRoutines(old, name.trim())
     }
     TileGroup {
         Tile { OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.field_name)) }, singleLine = true, isError = name.isBlank(), modifier = Modifier.fillMaxWidth()) }
@@ -670,6 +680,8 @@ private fun ProjectPage(vm: PlannerViewModel, p: Project, connected: (Service) -
     SlotFields(p.slotCal, p.slotFree, vm, onCal = { c -> vm.updateProject(p.id) { it.copy(slotCal = c) } }, onFree = { f -> vm.updateProject(p.id) { it.copy(slotFree = f) } })
     SectionTitle(stringResource(R.string.tasks))
     SourcesEditor(p.sources, vm, connected(Service.NOTION), connected(Service.CLICKUP), connected(Service.GOOGLE)) { list -> vm.updateProject(p.id) { it.copy(sources = list) } }
+    // Between Taken and Tijd, when it has routines.
+    ProjectRoutines(vm, p)
     SectionTitle(stringResource(R.string.time))
     TimeEditor(p, vm, connected(Service.NOTION), connected(Service.GOOGLE), connected(Service.TOGGL)) { np -> vm.updateProject(p.id) { it.copy(time = np.time, toggl = np.toggl) } }
     // The weekly goal belongs to the hours a project records: only with time tracking set up.
@@ -774,45 +786,111 @@ private fun ProjectsOrderPage(vm: PlannerViewModel, settings: PlannerSettings) {
 }
 
 /**
- * Routines › Volgorde (Wim, 2026-12-14), as the calendars' [OrderPage]: the categories (with two or
- * more), then the routines; grouped per category when the Routines tab is (Groeperen › Per
- * categorie), so a routine moves within its category. Paused routines are in it too. Windows:
- * Routines.jsx RoutinesOrder.
+ * A project's Routines section (redesign step 3), shown when it has routines: the length of a
+ * routine moment (`routineMinutes`, 5 to 240 minutes; empty: 15) and, from two routines, Volgorde:
+ * its routines (paused ones too) moved by their handle, as the calendars' [OrderPage]. Windows:
+ * Settings.jsx ProjectRoutines.
  */
 @Composable
-private fun RoutinesOrderPage(vm: PlannerViewModel, settings: PlannerSettings) {
+private fun ProjectRoutines(vm: PlannerViewModel, p: Project) {
     val state by vm.routines.collectAsState()
-    val view by vm.view.collectAsState()
+    val settings by vm.settings.collectAsState()
     val order = to.wim.planner.data.model.RoutineOrder.of(settings)
-    val cats = to.wim.planner.data.model.Routines.categories(state.list, order)
-    val groups = to.wim.planner.data.model.Routines.orderGroups(state.list, order, view.routinesByCategory)
-    val noCategory = stringResource(R.string.routine_no_category)
-    if (cats.size > 1) {
-        SectionTitle(stringResource(R.string.routine_categories))
-        OrderList(cats.map { OrderItem(it, it, null) { Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { ColorDot(hexColor(settings.routines?.cats?.get(it)?.color), size = 20) } } }) { from, to ->
-            vm.updateSettings { s -> s.copy(routineCatOrder = ListReorder.move(cats, from, to)) }
+    val own = to.wim.planner.data.model.Routines.sorted(to.wim.planner.data.model.Routines.ofProject(state.list, p), order)
+    if (own.isEmpty()) return
+    SectionTitle(stringResource(R.string.main_routines))
+    TileGroup {
+        Tile {
+            var text by rememberSaveable(p.id) { mutableStateOf(p.routineMinutes?.toString().orEmpty()) }
+            val parsed = text.toIntOrNull()
+            val valid = text.isBlank() || (parsed != null && parsed in to.wim.planner.data.model.RoutineMove.MIN_MINUTES..to.wim.planner.data.model.RoutineMove.MAX_MINUTES)
+            OutlinedTextField(
+                text,
+                { v ->
+                    text = v.filter(Char::isDigit).take(3)
+                    val m = text.toIntOrNull()
+                    if (text.isBlank()) vm.updateProject(p.id) { it.copy(routineMinutes = null) }
+                    else if (m != null && m in to.wim.planner.data.model.RoutineMove.MIN_MINUTES..to.wim.planner.data.model.RoutineMove.MAX_MINUTES) vm.updateProject(p.id) { it.copy(routineMinutes = m) }
+                },
+                label = { Text(stringResource(R.string.project_routine_minutes)) },
+                placeholder = { Text(to.wim.planner.data.model.Routines.DEFAULT_MIN.toString()) },
+                isError = !valid,
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
-        Spacer(Modifier.size(16.dp))
     }
-    groups.forEachIndexed { g, group ->
-        // One list without the categories above it needs no heading.
-        when {
-            group.category != null -> SectionTitle(group.category.ifEmpty { noCategory })
-            cats.size > 1 -> SectionTitle(stringResource(R.string.main_routines))
-        }
+    if (own.size > 1) {
+        SectionTitle(stringResource(R.string.settings_order))
         OrderList(
-            group.routines.map { r ->
-                OrderItem(r.id ?: r.name, r.name, r.category.takeIf { group.category == null && it.isNotEmpty() }) {
+            own.map { r ->
+                OrderItem(r.id ?: r.name, r.name, null) {
                     Icon(to.wim.planner.watch.RoutineIcons.of(r.icon), null, Modifier.size(24.dp), tint = to.wim.planner.ui.calendar.routineTint(r))
                 }
             },
-        ) { from, target -> vm.updateSettings { s -> s.copy(routineOrder = to.wim.planner.data.model.Routines.orderIds(to.wim.planner.data.model.Routines.moveInGroups(groups, g, from, target))) } }
-        Spacer(Modifier.size(16.dp))
+        ) { from, target -> vm.updateSettings { s -> s.copy(routineOrder = to.wim.planner.data.model.Routines.reorderInProject(state.list, own, from, target, to.wim.planner.data.model.RoutineOrder.of(s))) } }
+    }
+}
+
+/**
+ * Deleting a project with routines (redesign step 3): its routines can't be left without
+ * a project, so the dialog asks which of [others] they move to, with Nieuw project (as the PC);
+ * the new one is chosen at once.
+ */
+@Composable
+private fun DeleteWithRoutinesDialog(vm: PlannerViewModel, settings: PlannerSettings, project: Project, others: List<Project>, onDelete: (Project) -> Unit, onDismiss: () -> Unit) {
+    var to by rememberSaveable { mutableStateOf(others.firstOrNull()?.id) }
+    var naming by rememberSaveable { mutableStateOf(false) }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.project_delete_title)) },
+        text = {
+            Column(Modifier.selectableGroup()) {
+                Text(
+                    if (others.isEmpty()) stringResource(R.string.project_delete_routines_none) else stringResource(R.string.project_delete_routines),
+                    Modifier.padding(bottom = 8.dp),
+                )
+                others.forEach { o ->
+                    Row(
+                        Modifier.fillMaxWidth().height(48.dp).selectable(selected = to == o.id, role = Role.RadioButton) { to = o.id },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        androidx.compose.material3.RadioButton(selected = to == o.id, onClick = null)
+                        Spacer(Modifier.width(12.dp))
+                        ColorDot(hexColor(o.color), size = 12)
+                        Spacer(Modifier.width(8.dp))
+                        Text(o.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                TextButton(onClick = { naming = true }, shapes = ButtonDefaults.shapes()) {
+                    Icon(Icons.Outlined.Add, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.project_new))
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { others.firstOrNull { it.id == to }?.let(onDelete) },
+                enabled = others.any { it.id == to },
+                shapes = ButtonDefaults.shapes(),
+                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+            ) { Text(stringResource(R.string.action_delete)) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.action_cancel)) } },
+    )
+    if (naming) {
+        NewProjectSheet(settings, onDismiss = { naming = false }) { p ->
+            naming = false
+            vm.updateSettings { s -> s.copy(projects = s.projects + p) }
+            to = p.id
+        }
     }
 }
 
 /** The pages that set an order; each ends with Klaar. */
-private val ORDER_PAGES = setOf(SettingsPage.ORDER, SettingsPage.PROJECT_ORDER, SettingsPage.ROUTINE_ORDER)
+private val ORDER_PAGES = setOf(SettingsPage.ORDER, SettingsPage.PROJECT_ORDER)
 
 /** Rows that move by dragging their handle (as a slot's tasks), or with TalkBack's up and down. */
 @Composable
@@ -1385,27 +1463,13 @@ private fun NotifySection(settings: PlannerSettings, calendars: List<CalendarInf
         }
     }
     // A project's own switch for its tasks and timers is on its settings page (redesign, 2026-12-15).
-    // Routines (Wim, 2026-12-14): all of them, the low supply, and a switch per category.
+    // Routines (Wim, 2026-12-14): all of them and the low supply; a project's own switch is on its page (step 3).
     if (settings.routines?.ready == true) {
-        val routines by vm.routines.collectAsState()
-        val categories = SettingsOverview.routineCategories(routines.list, to.wim.planner.data.model.RoutineOrder.of(settings))
         SectionTitle(stringResource(R.string.main_routines))
         TileGroup {
             SwitchRow(title = stringResource(R.string.notify_routines), checked = n.routines, onChange = { v -> set { it.copy(routines = v) } })
             if (n.routines) {
                 SwitchRow(title = stringResource(R.string.notify_routines_supply), checked = n.routineSupply, onChange = { v -> set { it.copy(routineSupply = v) } })
-            }
-        }
-        if (n.routines && categories.size > 1) {
-            Spacer(Modifier.size(8.dp))
-            TileGroup {
-                categories.forEach { c ->
-                    SwitchRow(
-                        title = c.ifEmpty { stringResource(R.string.routine_no_category) },
-                        checked = c !in n.routinesMuted,
-                        onChange = { on -> set { it.copy(routinesMuted = if (on) it.routinesMuted - c else (it.routinesMuted + c).distinct()) } },
-                    )
-                }
             }
         }
     }
@@ -1510,9 +1574,11 @@ private fun leadLabel(m: Int): String = when (m) {
 private fun longLabel(h: Int): String = if (h == 0) stringResource(R.string.off) else pluralStringResource(R.plurals.after_hours, h, h)
 
 /**
- * Settings › Accounts (spec "Connections"): the main Google account first, labelled Hoofdaccount,
- * with only Uitloggen; then per service every connected account with Loskoppelen (after a yes/no
- * question) and one "Account toevoegen". The other accounts need the main sign-in first.
+ * Instellingen › Koppelingen (spec "Connections"): the main Google account first, labelled
+ * Hoofdaccount, with only Uitloggen; then per service every connected account with Loskoppelen
+ * (after a yes/no question) and one "Account toevoegen". The other accounts need the main sign-in
+ * first. Notion also holds Routines (its databases), and Health Connect has a row of its own
+ * (redesign step 3).
  */
 @Composable
 private fun AccountsSection(
@@ -1521,6 +1587,9 @@ private fun AccountsSection(
     lists: Map<Service, List<AccountInfo>>,
     onSignIn: (Service) -> Unit,
     onOpenGoogle: (String) -> Unit,
+    routinesReady: Boolean,
+    onOpenRoutines: () -> Unit,
+    onOpenHealth: () -> Unit,
 ) {
     val context = LocalContext.current
     val res = LocalResources.current
@@ -1619,8 +1688,20 @@ private fun AccountsSection(
         TileGroup {
             list.forEach { accountTile(it) }
             addRow()
+            // Notion's Routines part: the routines database and its log (redesign step 3).
+            if (service == Service.NOTION) {
+                SettingRow(
+                    title = stringResource(R.string.main_routines),
+                    subtitle = stringResource(if (routinesReady) R.string.routine_connected else R.string.off),
+                    icon = Icons.Outlined.Repeat,
+                    onClick = onOpenRoutines,
+                )
+            }
         }
     }
+    // Health Connect is a connection too, not an account (phone only).
+    SectionTitle(stringResource(R.string.hc_source))
+    TileGroup { to.wim.planner.ui.routines.HealthSettingsRow(onOpenHealth) }
     unlink?.let { (service, a) ->
         ConfirmDialog(
             title = stringResource(R.string.account_disconnect_title, a.label ?: Format.service(res, service)),

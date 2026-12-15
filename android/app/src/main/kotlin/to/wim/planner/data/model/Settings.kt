@@ -42,19 +42,25 @@ data class PlannerSettings(
     val calOrder: List<String> = emptyList(),
     /** The user's order of the routines (top-level `routineOrder`, [RoutineOrder]): routine ids without dashes. */
     val routineOrder: List<String> = emptyList(),
-    /** The user's order of the routine categories (top-level `routineCatOrder`, [RoutineOrder]): names. */
-    val routineCatOrder: List<String> = emptyList(),
     /** The Notion databases of Routines (top-level `routines`, spec section 3); null: not set up. */
     val routines: RoutinesConf? = null,
+    /**
+     * The document's version (top-level `v`): 2 once the one-time move of routine categories into
+     * projects has finished ([RoutineMove]); 1 or missing: not done yet.
+     */
+    val v: Int = 1,
     val raw: JsonObject = JsonObject(emptyMap()),
 ) {
     fun project(id: String?): Project? = projects.firstOrNull { it.id == id }
 
-    /** The calendars the projects keep their time slots in (several projects may share one). */
+    /** The calendars the projects keep their blocks in (several projects may share one). */
     val slotCalendars: Set<String> get() = projects.mapNotNull { it.slotCal }.toSet()
 
-    /** The calendars Planner writes in on its own: every time slot calendar and every routine category's calendar (always loaded). */
-    val plannerCalendars: Set<String> get() = slotCalendars + RoutineEvents.calendars(routines?.cats.orEmpty())
+    /** The calendars Planner writes in on its own: every project's calendar for blocks (always loaded). */
+    val plannerCalendars: Set<String> get() = slotCalendars
+
+    /** Whether the one-time move of routine categories into projects has finished ([RoutineMove]). */
+    val routinesMoved: Boolean get() = v >= RoutineMove.VERSION
 
     /** The type an extra field of a project's time database was chosen with (for the filters), or null. */
     fun extraType(projectId: String, name: String): String? = project(projectId)?.time?.extraProps?.firstOrNull { it.propName == name }?.type
@@ -91,8 +97,6 @@ data class NotifySettings(
     val routines: Boolean = true,
     /** A routine's low supply reminds (once a day). */
     val routineSupply: Boolean = true,
-    /** Routine categories that don't remind ("" for routines without one), as projects' own switch. */
-    val routinesMuted: List<String> = emptyList(),
     val raw: JsonObject = JsonObject(emptyMap()),
 ) {
     /** Minute of the day of [allDayTime]. */
@@ -140,7 +144,7 @@ data class Project(
     val id: String,
     val name: String,
     val color: String,
-    /** Notifications for this project's tasks and running timers (spec section 3, `notify`). */
+    /** Notifications for this project's tasks, running timers and routines (spec section 3, `notify`). */
     val notify: Boolean = true,
     val sources: List<TaskSource> = emptyList(),
     val time: TimeConfig? = null,
@@ -154,6 +158,8 @@ data class Project(
     val notes: NotesConfig? = null,
     /** Hours per week this project aims for (2026-12-15, [WeekGoal]); null: no goal. */
     val weekGoal: Double? = null,
+    /** The length of its routines' moments in minutes (redesign step 3); null: [Routines.DEFAULT_MIN]. */
+    val routineMinutes: Int? = null,
     val raw: JsonObject = JsonObject(emptyMap()),
 ) {
     /** Time tracking in a Notion database: choosing it turns Toggl off. */
@@ -333,8 +339,8 @@ object SettingsCodec {
             compactOrder = d.a("compactOrder").mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content },
             calOrder = d.a("calOrder").mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content },
             routineOrder = d.a("routineOrder").mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content },
-            routineCatOrder = d.a("routineCatOrder").mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content?.ifEmpty { null } },
             routines = Routines.decodeConf(d.o("routines")),
+            v = d.i("v") ?: 1,
             raw = d,
         )
     }
@@ -357,14 +363,14 @@ object SettingsCodec {
             longRunningHours = n.i("longRunningHours")?.takeIf { it in NotifySettings.LONG_RUNNING } ?: 8,
             routines = n.b("routines") ?: true,
             routineSupply = n.b("routineSupply") ?: true,
-            routinesMuted = n.a("routinesMuted").mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }.distinct(),
             raw = n,
         )
     }
 
-    private fun encodeNotify(n: NotifySettings): JsonObject = overlay(
+    /** [moved]: the one-time move has finished, so the muted routine categories of before go. */
+    private fun encodeNotify(n: NotifySettings, moved: Boolean): JsonObject = overlay(
         n.raw,
-        mapOf(
+        (if (moved) mapOf("routinesMuted" to null) else emptyMap()) + mapOf(
             "birthdays" to JsonPrimitive(n.birthdays),
             "birthdayAlerts" to JsonArray(n.birthdayAlerts.map { jsonOf("days" to it.days, "time" to it.time) }),
             "events" to JsonPrimitive(n.events),
@@ -375,7 +381,6 @@ object SettingsCodec {
             "longRunningHours" to JsonPrimitive(n.longRunningHours),
             "routines" to JsonPrimitive(n.routines),
             "routineSupply" to JsonPrimitive(n.routineSupply),
-            "routinesMuted" to JsonArray(n.routinesMuted.map { JsonPrimitive(it) }),
         ),
     )
 
@@ -400,6 +405,7 @@ object SettingsCodec {
             slotFree = o.b("slotFree") ?: false,
             notes = decodeNotes(o.o("notes")),
             weekGoal = WeekGoal.parse(o.s("weekGoal")),
+            routineMinutes = o.i("routineMinutes")?.let(RoutineMove::clampMinutes),
             raw = o,
         )
     }
@@ -501,8 +507,9 @@ object SettingsCodec {
 
     fun encode(s: PlannerSettings): JsonObject = overlay(
         s.raw,
-        mapOf(
-            "v" to JsonPrimitive(1),
+        // Once the one-time move has finished, the routine categories of before leave the document.
+        (if (s.routinesMoved) mapOf("routineCatOrder" to null) else emptyMap()) + mapOf(
+            "v" to JsonPrimitive(s.v),
             "theme" to JsonPrimitive(s.theme),
             "lang" to JsonPrimitive(s.lang),
             // Stored as 0 = Sunday, 1 = Monday ... 6 = Saturday, as Windows writes it.
@@ -514,7 +521,7 @@ object SettingsCodec {
             "slotCal" to null,
             "projects" to JsonArray(s.projects.map(::encodeProject)),
             "groupByProject" to JsonPrimitive(s.groupByProject),
-            "notify" to encodeNotify(s.notify),
+            "notify" to encodeNotify(s.notify, s.routinesMoved),
             "dateFormat" to JsonPrimitive(s.dateFormat),
             "timeFormat" to JsonPrimitive(s.timeFormat),
             "showNotionLink" to JsonPrimitive(s.showNotionLink),
@@ -526,8 +533,7 @@ object SettingsCodec {
             "compactOrder" to if (s.compactOrder.isEmpty() && "compactOrder" !in s.raw) null else JsonArray(s.compactOrder.map(::JsonPrimitive)),
             "calOrder" to if (s.calOrder.isEmpty() && "calOrder" !in s.raw) null else JsonArray(s.calOrder.map(::JsonPrimitive)),
             "routineOrder" to if (s.routineOrder.isEmpty() && "routineOrder" !in s.raw) null else JsonArray(s.routineOrder.map(::JsonPrimitive)),
-            "routineCatOrder" to if (s.routineCatOrder.isEmpty() && "routineCatOrder" !in s.raw) null else JsonArray(s.routineCatOrder.map(::JsonPrimitive)),
-            "routines" to if (s.routines == null && "routines" !in s.raw) null else Routines.encodeConf(s.routines),
+            "routines" to if (s.routines == null && "routines" !in s.raw) null else Routines.encodeConf(s.routines, s.routinesMoved),
         ),
     )
 
@@ -550,6 +556,7 @@ object SettingsCodec {
             // Only written once set (or was), so an older document stays as it was.
             "notes" to if (p.notes == null && "notes" !in p.raw) null else (p.notes?.let(::encodeNotes) ?: JsonNull),
             "weekGoal" to if (p.weekGoal == null && "weekGoal" !in p.raw) null else (WeekGoal.normalize(p.weekGoal)?.let { JsonPrimitive(it) } ?: JsonNull),
+            "routineMinutes" to if (p.routineMinutes == null && "routineMinutes" !in p.raw) null else (p.routineMinutes?.let { JsonPrimitive(it) } ?: JsonNull),
         ),
     )
 

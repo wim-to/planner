@@ -7,8 +7,9 @@ import kotlinx.serialization.json.JsonPrimitive
 import to.wim.planner.data.model.Attendee
 import to.wim.planner.data.model.Birthdays
 import to.wim.planner.data.model.CalEvent
-import to.wim.planner.data.model.RoutineEvents
 import to.wim.planner.data.model.CalendarInfo
+import to.wim.planner.data.model.ColorSnap
+import to.wim.planner.data.model.RoutineMove
 import to.wim.planner.data.model.Dates
 import to.wim.planner.data.model.EventReminders
 import to.wim.planner.data.model.EventStyle
@@ -91,6 +92,31 @@ class GoogleCalendarClient(private val caller: ServiceCaller, private val base: 
     }
 
     private fun eventsUrl(calendarId: String) = "$base/calendars/${enc(sourceCalendar(calendarId))}/events"
+
+    /**
+     * The routine moments of before in [calendarId]: every event whose private extended property
+     * `plannerRoutine` is [routineId] (single moments and "Altijd inplannen" series, past ones too),
+     * for the one-time move into Planner's own planning ([RoutineMove]).
+     */
+    suspend fun routineEvents(calendarId: String, routineId: String, zone: ZoneId): List<RoutineMove.FoundEvent> {
+        val out = mutableListOf<RoutineMove.FoundEvent>()
+        var page: String? = null
+        var n = 0
+        do {
+            val url = "${eventsUrl(calendarId)}?maxResults=250&privateExtendedProperty=${enc(RoutineMove.ROUTINE_PROP + "=" + routineId)}" +
+                (page?.let { "&pageToken=${enc(it)}" } ?: "")
+            val r = caller.obj("GET", url)
+            r.a("items").forEach { item ->
+                val o = item as? JsonObject ?: return@forEach
+                if (o.s("status") == "cancelled") return@forEach
+                val ev = parseEvent(calendarId, o, zone) ?: return@forEach
+                val series = o.a("recurrence").isNotEmpty() || o.o("extendedProperties").o("private").s(RoutineMove.SERIES_PROP) != null
+                out += RoutineMove.FoundEvent(calendarId, ev.id, routineId, ev.start, ev.end, ev.allDay, ev.startDate, ev.endDate, series)
+            }
+            page = r.s("nextPageToken")
+        } while (page != null && ++n < 8)
+        return out
+    }
 
     /** One event, or null when it was deleted (404/410 or status cancelled). */
     suspend fun event(calendarId: String, eventId: String, zone: ZoneId): CalEvent? = try {
@@ -392,8 +418,6 @@ class GoogleCalendarClient(private val caller: ServiceCaller, private val base: 
                 place = status?.place?.takeIf { o.s("eventType") == StatusEvents.WORK_LOCATION },
                 placeLabel = status?.placeLabel.orEmpty(),
                 birthdayContact = Birthdays.contactOf(o),
-                routineId = o.o("extendedProperties").o("private").s(RoutineEvents.ROUTINE_PROP)?.takeIf { it.isNotEmpty() },
-                routineAt = o.o("extendedProperties").o("private").s(RoutineEvents.SERIES_PROP)?.takeIf { it.isNotEmpty() },
             )
         }
 
@@ -418,10 +442,8 @@ class GoogleCalendarClient(private val caller: ServiceCaller, private val base: 
             }
             m["transparency"] = JsonPrimitive(if (e.free) "transparent" else "opaque")
             e.colorId?.let { m["colorId"] = JsonPrimitive(it) }
-            if (e.projectId != null || e.autoColor != null || e.noteId != null || e.routineId != null) {
+            if (e.projectId != null || e.autoColor != null || e.noteId != null) {
                 val priv = LinkedHashMap<String, JsonElement>()
-                e.routineId?.let { priv[RoutineEvents.ROUTINE_PROP] = JsonPrimitive(it) }
-                e.routineAt?.let { priv[RoutineEvents.SERIES_PROP] = JsonPrimitive(it) }
                 e.projectId?.let { priv[EventStyle.PROJECT] = JsonPrimitive(it) }
                 e.autoColor?.let { priv[EventStyle.AUTO_COLOR] = JsonPrimitive(it) }
                 e.noteId?.let {
@@ -481,19 +503,8 @@ class GoogleCalendarClient(private val caller: ServiceCaller, private val base: 
          * Google Calendar gets its project's colour as near as Google allows (nearestEventColor on Windows).
          */
         fun nearestColor(hex: String?): String? {
-            fun rgb(h: String?): IntArray? {
-                val m = Regex("^#?([0-9a-fA-F]{6})$").find(h ?: return null) ?: return null
-                val v = m.groupValues[1]
-                return intArrayOf(v.substring(0, 2).toInt(16), v.substring(2, 4).toInt(16), v.substring(4, 6).toInt(16))
-            }
-            val want = rgb(hex) ?: return null
-            return EVENT_COLORS.minByOrNull { (_, c) ->
-                val o = rgb(c)!!
-                val rm = (want[0] + o[0]) / 2.0
-                (2 + rm / 256) * sq(want[0] - o[0]) + 4.0 * sq(want[1] - o[1]) + (2 + (255 - rm) / 256) * sq(want[2] - o[2])
-            }?.key
+            ColorSnap.distance(hex, hex) ?: return null
+            return EVENT_COLORS.minByOrNull { (_, c) -> ColorSnap.distance(hex, c) ?: Double.MAX_VALUE }?.key
         }
-
-        private fun sq(x: Int) = (x * x).toDouble()
     }
 }

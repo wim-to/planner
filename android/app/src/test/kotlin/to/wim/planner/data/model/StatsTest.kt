@@ -132,8 +132,8 @@ class StatsTest {
     }
 
     @Test
-    fun routinesShareDonePerCategory() {
-        val pills = Routines.normalize(Routine(id = "r1", name = "Pillen", times = listOf("08:00", "20:00"), category = "Medicatie"))
+    fun routinesShareDonePerProject() {
+        val pills = Routines.normalize(Routine(id = "r1", name = "Pillen", times = listOf("08:00", "20:00"), project = "Medicatie"))
         val plants = Routines.normalize(Routine(id = "r2", name = "Planten", times = listOf("18:00")))
         val off = Routines.normalize(Routine(id = "r3", name = "Oud", times = listOf("07:00"), paused = true))
         fun log(r: String, day: String, time: String, state: String = "done") = RoutineLog("$r$day$time", r, day, time, state)
@@ -156,8 +156,8 @@ class StatsTest {
     }
 
     @Test
-    fun moreThanFiveCategoriesFoldIntoOther() {
-        fun r(id: String, cat: String) = Routines.normalize(Routine(id = id, name = id, times = listOf("08:00"), category = cat))
+    fun moreThanFiveProjectsFoldIntoOther() {
+        fun r(id: String, cat: String) = Routines.normalize(Routine(id = id, name = id, times = listOf("08:00"), project = cat))
         val routines = listOf(r("a", "A"), r("a2", "A"), r("b", "B"), r("c", "C"), r("d", "D"), r("e", "E"), r("f", "F"))
         val logs = listOf(RoutineLog("x", "d", "2026-12-14", "08:00"))
         val s = Stats.routines(routines, logs, week, now, 1)
@@ -181,10 +181,10 @@ class StatsTest {
         assertEquals(list.dates, strip.dates)
         assertEquals(list.hidden, strip.hidden)
 
-        // Routines: the category filter counts, the scope does not.
-        val pills = Routines.normalize(Routine(id = "r1", name = "Pillen", times = listOf("08:00"), category = "Medicatie"))
+        // Routines: the project filter counts, the scope does not.
+        val pills = Routines.normalize(Routine(id = "r1", name = "Pillen", times = listOf("08:00"), project = "Medicatie"))
         val plants = Routines.normalize(Routine(id = "r2", name = "Planten", times = listOf("18:00")))
-        assertEquals(listOf("r2"), Stats.routineStripList(listOf(pills, plants), RoutinesFilter(hidden = setOf("Medicatie"))).map { it.id })
+        assertEquals(listOf("r2"), Stats.routineStripList(listOf(pills, plants), RoutinesFilter(hidden = setOf("pm")), listOf(Project("pm", "Medicatie", "#e67c73"))).map { it.id })
 
         // Tijd: invoiced entries count too; hidden projects don't.
         val entries = listOf(

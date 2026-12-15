@@ -42,6 +42,8 @@ import to.wim.planner.data.model.Dates
 import to.wim.planner.data.model.LoadedSpan
 import to.wim.planner.data.model.Plan
 import to.wim.planner.data.model.PlannerSettings
+import to.wim.planner.data.model.Project
+import to.wim.planner.data.model.Routines
 import to.wim.planner.data.model.Planning
 import to.wim.planner.data.model.PlanningDoc
 import to.wim.planner.data.model.SeriesScope
@@ -123,9 +125,9 @@ data class ViewState(
     val tasksDates: TaskDateFilter = TaskDateFilter(),
     /** Taken's Niet ingepland / Alle toggle (this device only; [PanelTaskFilter.unplanned]). */
     val tasksUnplanned: Boolean = false,
-    /** The Routines filter (this device only): categories left out, paused routines shown. */
+    /** The Routines filter (this device only): projects left out, paused routines shown. */
     val routinesFilter: to.wim.planner.data.model.RoutinesFilter = to.wim.planner.data.model.RoutinesFilter(),
-    /** The Routines tab by period (false) or by category (this device only). */
+    /** The Routines tab by period (false) or by project (this device only; stored as "category" as before). */
     val routinesByCategory: Boolean = false,
     /** The period of the summary on top of Routines: this week, this month or two days (this device only, [Stats]). */
     val routinesPeriod: TimePeriod = TimePeriod(),
@@ -682,10 +684,52 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     fun loadRoutines() {
         viewModelScope.launch {
             routineStore.load()
-            runCatching { routineStore.ensureSeries() }
-            runCatching { routineStore.migratePlanned() }
             syncHealth()
         }
+    }
+
+    /** The one-time move of routine categories into projects ([to.wim.planner.data.repo.RoutineMover]). */
+    private val routineMover = container.routineMover
+
+    /** True while routines without a category wait for the answer which project they join. */
+    val routineMoveAsk: StateFlow<Boolean> = routineMover.ask
+
+    /** The answer: the routines without a category join the project named [name]; the move goes on. */
+    fun answerRoutineMove(name: String) {
+        viewModelScope.launch { if (routineMover.answer(name)) _notices.emit(Notice.RoutinesMoved) }
+    }
+
+    /**
+     * A project renamed from [old] to [new]: its routines get the new name in Notion (redesign step 3).
+     * Called once the name is saved.
+     */
+    fun renameProjectRoutines(old: String, new: String) {
+        viewModelScope.launch { routineWrite { routineStore.renameProject(old, new) } }
+    }
+
+    /**
+     * Deletes project [project]; its routines move to [to] first (they can't be left without one).
+     * [to] null: it has no routines.
+     */
+    fun deleteProject(project: Project, to: Project?) {
+        viewModelScope.launch {
+            if (to != null) {
+                val routines = Routines.ofProject(routineStore.state.value.list, project)
+                if (routineWrite { routineStore.setProject(routines, to.name) } == null) return@launch
+            }
+            updateSettings { s -> s.copy(projects = s.projects.filter { it.id != project.id }) }
+        }
+    }
+
+    /** Tijd blokkeren for a planned task: a block of its project at exactly its times, with the task inside. */
+    fun blockTask(task: Task) {
+        viewModelScope.launch { repo.blockTask(task) }
+    }
+
+    /** Tijd blokkeren for routine moment [m] of [r] from [start] to [end]: a block of its project with the routine inside. */
+    fun blockRoutine(r: Routine, start: Long, end: Long) {
+        val p = Routines.projectOf(r, settings.value.projects) ?: return
+        viewModelScope.launch { repo.blockRoutine(p.id, r.name, r.url, start, end) }
     }
 
     /** Ticks linked routines off for what Health Connect logged (health/HealthSync.kt). */
@@ -736,8 +780,8 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
                     is to.wim.planner.data.model.RoutineSave.Step.Rename -> saveRoutineNow(step.routine) != null
                     is to.wim.planner.data.model.RoutineSave.Step.State -> setRoutineStateNow(step.routine, step.moment, step.state)
                     is to.wim.planner.data.model.RoutineSave.Step.Unplan -> unplanRoutineNow(step.moment)
-                    is to.wim.planner.data.model.RoutineSave.Step.Move -> dropRoutineNow(step.routine, step.moment, step.day, step.time, step.minutes, step.free)
-                    is to.wim.planner.data.model.RoutineSave.Step.Plan -> planRoutineNow(step.routine, step.day, step.time, step.minutes, step.free)
+                    is to.wim.planner.data.model.RoutineSave.Step.Move -> dropRoutineNow(step.routine, step.moment, step.day, step.time, step.minutes)
+                    is to.wim.planner.data.model.RoutineSave.Step.Plan -> planRoutineNow(step.routine, step.day, step.time, step.minutes)
                 }
             }
         }
@@ -773,50 +817,41 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Where and how [r] is planned: its category's calendar, busy or free and length. */
-    fun routinePlace(r: Routine) = routineStore.place(r)
+    /** A routine moment's length: its own, else its project's, else 15 minutes. */
+    fun routineMinutes(r: Routine) = routineStore.minutes(r)
 
-    /** A failed write of a planned moment: Google's message when it was Google, else Notion's. */
+    /** A failed write of a planned moment (Notion, for a page Ingepland of before). */
     private suspend fun <T> routineCalWrite(block: suspend () -> T): T? = try {
         block()
     } catch (e: RoutineWriteException) {
-        _notices.emit(Notice.WriteFailed(if (e.google) Service.GOOGLE else Service.NOTION, e.offline, e.message))
+        _notices.emit(Notice.WriteFailed(Service.NOTION, e.offline, e.message))
         null
     }
 
     /**
-     * Inplannen: [r] in the calendar on [day] at [time] ("HH:MM", null: the whole day), an event in
-     * its category's calendar for [minutes] (null: its length), busy or [free]. Without a calendar
-     * nothing is planned and the person is told where to choose one.
+     * Inplannen: [r] in the calendar on [day] at [time] ("HH:MM", null: the whole day) for [minutes]
+     * (null: its length): a log page Ingepland (redesign step 3).
      */
-    fun planRoutine(r: Routine, day: LocalDate, time: String?, minutes: Int? = null, free: Boolean? = null) {
-        viewModelScope.launch { planRoutineNow(r, day, time, minutes, free) }
+    fun planRoutine(r: Routine, day: LocalDate, time: String?, minutes: Int? = null) {
+        viewModelScope.launch { planRoutineNow(r, day, time, minutes) }
     }
 
     /** [planRoutine], waited for: whether it was planned. */
-    private suspend fun planRoutineNow(r: Routine, day: LocalDate, time: String?, minutes: Int?, free: Boolean?): Boolean {
-        if (routineStore.place(r).cal == null) {
-            _notices.emit(Notice.NoRoutineCalendar)
-            return false
-        }
-        val undo = routineCalWrite { routineStore.plan(r, day, time, minutes, free) } ?: return false
+    private suspend fun planRoutineNow(r: Routine, day: LocalDate, time: String?, minutes: Int?): Boolean {
+        val undo = routineCalWrite { routineStore.plan(r, day, time, minutes) } ?: return false
         _notices.emit(Notice.RoutinePlanned(r.name, undo = { routineCalWrite { undo() } }))
         return true
     }
 
     /** A routine dropped on the calendar: [m] (a moment already there) moves, else [r] is planned. */
-    fun dropRoutine(r: Routine, m: CalMoment?, day: LocalDate, time: String?, minutes: Int? = null, free: Boolean? = null) {
-        if (m == null) return planRoutine(r, day, time, minutes, free)
-        viewModelScope.launch { dropRoutineNow(r, m, day, time, minutes, free) }
+    fun dropRoutine(r: Routine, m: CalMoment?, day: LocalDate, time: String?, minutes: Int? = null) {
+        if (m == null) return planRoutine(r, day, time, minutes)
+        viewModelScope.launch { dropRoutineNow(r, m, day, time, minutes) }
     }
 
     /** [dropRoutine] of a moment already there, waited for: whether it moved. */
-    private suspend fun dropRoutineNow(r: Routine, m: CalMoment, day: LocalDate, time: String?, minutes: Int?, free: Boolean?): Boolean {
-        if (m.log?.event == null && routineStore.place(r).cal == null) {
-            _notices.emit(Notice.NoRoutineCalendar)
-            return false
-        }
-        val undo = routineCalWrite { routineStore.move(m, day, time, minutes, free) } ?: return false
+    private suspend fun dropRoutineNow(r: Routine, m: CalMoment, day: LocalDate, time: String?, minutes: Int?): Boolean {
+        val undo = routineCalWrite { routineStore.move(m, day, time, minutes) } ?: return false
         _notices.emit(Notice.RoutinePlanned(r.name, undo = { routineCalWrite { undo() } }))
         return true
     }
@@ -853,11 +888,6 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         val wrapped: suspend () -> Unit = { routineWrite { undo() } }
         _notices.emit(if (state == "open") Notice.RoutineReopened(r.name, wrapped) else Notice.RoutineTicked(r.name, state == "skipped", wrapped))
         return true
-    }
-
-    /** A routine category's calendar, busy or free, colour and length ("" = Geen categorie). */
-    fun setRoutineCat(name: String, cat: to.wim.planner.data.model.RoutineCat) {
-        viewModelScope.launch { routineCalWrite { routineStore.setCat(name, cat) } }
     }
 
     /** Notion pages of account [acct] to hold new routines databases. */

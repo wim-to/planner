@@ -96,6 +96,7 @@ import to.wim.planner.data.model.PlannerJson
 import to.wim.planner.data.model.PlannerSettings
 import to.wim.planner.data.model.Planning
 import to.wim.planner.data.model.PlanningDoc
+import to.wim.planner.data.model.RoutineMove
 import to.wim.planner.data.model.Recurrence
 import to.wim.planner.data.model.RemoteTimer
 import to.wim.planner.data.model.RemoteTimerEvent
@@ -359,6 +360,11 @@ class PlannerRepository(
     }
 
     private val _notices = MutableSharedFlow<Notice>(extraBufferCapacity = 16)
+
+    /** Tells the user [n] (a snackbar), from outside the repository (the one-time routine move). */
+    fun emit(n: Notice) {
+        _notices.tryEmit(n)
+    }
     val notices: SharedFlow<Notice> = _notices.asSharedFlow()
 
     private val loadMutex = Mutex()
@@ -1251,7 +1257,7 @@ class PlannerRepository(
     }
 
     private fun membershipOf(d: PlannerData): Membership = MembershipRules.compute(
-        d.events, d.tasks, _settings.value, _planning.value.meetings, zone(),
+        d.events, d.tasks, _settings.value, _planning.value.meetings, zone(), routineKeys,
     )
 
     /**
@@ -1571,6 +1577,7 @@ class PlannerRepository(
         try {
             cal(e.calendarId).patch(e.calendarId, e.id, JsonObject(GoogleCalendarClient.times(start, end, GoogleCalendarClient.asDates(e), z)), z, if (notify) "all" else "none")?.let(::replaceEvent)
             for (t in kids) planTask(t, Plan(start, end, false), keepHosts = true, quiet = true)
+            followBlock(e, start, end)
             val moved = event(e.key) ?: e.copy(start = start, end = end)
             if (!quiet) _notices.emit(Notice.EventMoved(kids.size) { moveEvent(moved, e.start, e.end, notify) })
             return true
@@ -1599,6 +1606,31 @@ class PlannerRepository(
         return null
     }
 
+    /**
+     * The routine moments inside block [e] (its description lists them as it lists tasks) move with
+     * it when it moves to [start]..[end] (redesign step 3, "Routines in a block").
+     */
+    private suspend fun followBlock(e: CalEvent, start: Long, end: Long) {
+        if (!isSlot(e) || (e.start == start && e.end == end)) return
+        val ids = Slots.parse(e, _settings.value).taskIds
+        // Their pages Ingepland get the block's new times (the routine store, set by PlannerApp).
+        runCatching { routineFollow?.invoke(ids, e.start, start, end) }
+    }
+
+    /** Moves the pages Ingepland of the routines [ids] that started at a block's old start to its new times. */
+    @Volatile var routineFollow: (suspend (ids: List<String>, oldStart: Long, start: Long, end: Long) -> Unit)? = null
+
+    /** The routine keys Planner knows (the loaded routines): a block's lines with these ids are routine moments, not tasks. */
+    @Volatile var routineKeys: Set<String> = emptySet()
+        set(value) {
+            if (field == value) return
+            field = value
+            _state.update { st -> st.copy(membership = membershipOf(st.data)) }
+        }
+
+    /** The routine moments of before in [calendarId] ([RoutineMove], the one-time move). Throws when Google refuses it. */
+    suspend fun routineEvents(calendarId: String, routineId: String): List<RoutineMove.FoundEvent> = cal(calendarId).routineEvents(calendarId, routineId, zone())
+
     private fun putEvents(evs: List<CalEvent>, gone: Set<String> = emptySet()) {
         _state.update { st ->
             val keys = evs.mapTo(HashSet()) { it.key } + gone
@@ -1607,37 +1639,10 @@ class PlannerRepository(
         }
     }
 
-    /**
-     * Writes a planned routine's event ([RoutineEvents]): one with a fixed id (an "Altijd inplannen"
-     * series) that exists already, also deleted before, is brought back and updated. A series is not
-     * shown until the calendar is read again ([routineReload]). Throws when Google refuses it.
-     */
-    suspend fun putRoutineEvent(calendarId: String, body: JsonObject, series: Boolean = false): CalEvent? {
-        val id = body.s("id")
-        val ev = try {
-            cal(calendarId).insertRaw(calendarId, body, zone())
-        } catch (e: ApiException) {
-            if (e.code != 409 || id == null) throw e
-            cal(calendarId).patch(calendarId, id, JsonObject(body - "id" + ("status" to JsonPrimitive("confirmed"))), zone())
-        }
-        if (ev != null && !series) putEvents(listOf(ev))
-        return ev
-    }
-
-    /** Changes fields of a planned routine's event. Throws when Google refuses it. */
-    suspend fun patchRoutineEvent(calendarId: String, eventId: String, fields: JsonObject): CalEvent? =
-        cal(calendarId).patch(calendarId, eventId, fields, zone())?.also { putEvents(listOf(it)) }
-
-    /** Deletes a planned routine's event (one already gone is fine). Throws when Google refuses it. */
+    /** Deletes a routine moment's event of before (one already gone is fine; the one-time move). Throws when Google refuses it. */
     suspend fun deleteRoutineEvent(calendarId: String, eventId: String) {
         putEvents(emptyList(), setOf("$calendarId|$eventId"))
         cal(calendarId).delete(calendarId, eventId)
-    }
-
-    /** Reads the calendars of the range the app shows again (a series written or deleted). */
-    suspend fun routineReload() {
-        val d = _state.value.data
-        if (d.rangeTo > d.rangeFrom) refresh(d.rangeFrom, d.rangeTo)
     }
 
     /** A Planner project's colour by its id, or null. */
@@ -1675,17 +1680,31 @@ class PlannerRepository(
     /**
      * A new time slot of [projectId] in that project's time slot calendar, busy or free as the
      * project says (unless [free] is given), optionally holding [tasks]. It is named after the
-     * project unless the appointment form gave it a [title].
+     * project unless the appointment form gave it a [title]. [routines]: routine moments inside it, as
+     * (name, Notion page link) lines after the tasks (redesign step 3, "Routines in a block").
      */
-    suspend fun createSlot(projectId: String?, start: Long, end: Long, tasks: List<Task> = emptyList(), quiet: Boolean = false, minutes: List<Int?> = emptyList(), free: Boolean? = null, title: String? = null): CalEvent? {
+    suspend fun createSlot(projectId: String?, start: Long, end: Long, tasks: List<Task> = emptyList(), quiet: Boolean = false, minutes: List<Int?> = emptyList(), free: Boolean? = null, title: String? = null, routines: List<Pair<String, String>> = emptyList()): CalEvent? {
         val project = _settings.value.project(projectId)
         val cal = slotCalFor(project) ?: return null.also { _notices.emit(Notice.NoSlotCalendar) }
         project ?: return null
-        val desc = Slots.format(project.name, tasks.map { it.title to it.url }, minutes)
+        val desc = Slots.format(project.name, tasks.map { it.title to it.url } + routines, minutes)
         val ev = createEvent(cal, EventDraft(title?.takeIf { it.isNotBlank() } ?: project.name, start, end, false, desc, free = free ?: project.slotFree, colorId = GoogleCalendarClient.nearestColor(project.color)), quiet = quiet, created = Notice.SlotCreated, extra = Slots.projectProp(project.id)) ?: return null
         for (t in tasks) planTask(t, Plan(start, end, false), keepHosts = true, quiet = true)
         return ev
     }
+
+    /**
+     * Tijd blokkeren (redesign step 3, section 4): a block of [task]'s project at exactly its planned
+     * start and end, with the task inside. Null when it can't ([TimeBlock.offerTask] says when it is offered).
+     */
+    suspend fun blockTask(task: Task): CalEvent? {
+        val plan = Planning.planOf(task, zone())?.takeIf { !it.allDay } ?: return null
+        return createSlot(task.projectId, plan.start, Planning.shownEnd(task, plan), listOf(task))
+    }
+
+    /** Tijd blokkeren for a routine moment from [start] to [end]: a block of [projectId] holding the routine's line. */
+    suspend fun blockRoutine(projectId: String, name: String, url: String, start: Long, end: Long): CalEvent? =
+        createSlot(projectId, start, end, routines = listOf(name to url))
 
     /**
      * A project's card dropped on an hour (Tijd beside the calendar): a new, empty time slot of
@@ -1834,6 +1853,7 @@ class PlannerRepository(
                 val p = Planning.planOf(t, z)
                 if (p == null || p.start != draft.start || p.end != draft.end) planTask(t, Plan(draft.start, draft.end, false), keepHosts = true, quiet = true)
             }
+            if (!draft.allDay) followBlock(e, draft.start, draft.end)
             if (!quiet) {
                 // Undo writes the old values back, for one event (not a series) whose guest list stayed.
                 val back = if (series == null || scope == SeriesScope.THIS) UndoEdits.eventDraft(e, draft) else null

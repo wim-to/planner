@@ -89,6 +89,7 @@ import { isKeyboardClick, joinParts } from "../lib/uiHelpers.js";
 import { BlockMenu } from "./BlockMenu.jsx";
 import { RoutineBlock, RoutineChip, routineColor } from "./RoutineCalendar.jsx";
 import { calendarMoments } from "../lib/routines.js";
+import { RoutineIcon } from "./Routines.jsx";
 import { hourLabel } from "../lib/format.js";
 import { defaultView } from "../lib/settings.js";
 import { allDayRow, linesThatFit, weekLayout } from "../lib/monthCells.js";
@@ -193,10 +194,10 @@ export function useVisibleData() {
                 type ? typeOn(settings, id, type) : compactOn(settings, id),
             // Open tasks planned before today show on today (lib/planning.js dayBlocks).
             today: parseYMD(todayKey),
-            // Only planned routines (and "Altijd inplannen" ones) are in the calendar (lib/routines.js).
-            // Planned ones are Google events (lib/routineEvents.js), drawn as the routine.
+            // Only planned routines (and "Altijd inplannen" ones) are in the calendar (lib/routines.js):
+            // their Ingepland log pages in Notion, drawn as the routine.
             routineMoments: (day) =>
-                calendarMoments(routines.list, useStore.getState().routineLogs(), day, new Date(), useStore.getState().routineSeries()),
+                calendarMoments(routines.list, useStore.getState().routineLogs(), day, new Date()),
         };
         // calOn reads settings.cal; calHidden is the filter of this device (#171).
     }, [events, tasksMap, settings, calOn, calHidden, planning, loadedRange, todayKey, routines]);
@@ -217,7 +218,7 @@ export function useColors() {
             taskColor: (task) =>
                 (byId[task.projectId] || {}).color || "#6B7280",
             blockColor: (b) => {
-                if (b.type === "routine") return routineColor(b.moment.routine, settings.routines);
+                if (b.type === "routine") return routineColor(b.moment.routine, settings.projects);
                 if (b.type === "task")
                     return (byId[b.task.projectId] || {}).color || "#6B7280";
                 if (
@@ -1484,6 +1485,8 @@ function Block({ block, hourH, now, snap }) {
     const blockRef = useRef(null);
     const splitSlot = useStore((s) => s.splitSlot);
     const fitSlot = useStore((s) => s.fitSlot);
+    // A planned task: Tijd blokkeren (docs/redesign/step3.md section 4), unless it has no project or is in a block.
+    const blockable = useStore((s) => !isEvent && !!s.blockTimeOf({ task: block.task }));
     const actions = isEvent
         ? blockMenu({
               kind: block.kind,
@@ -1492,7 +1495,9 @@ function Block({ block, hourH, now, snap }) {
               writable,
               tasks: tasks.length,
           })
-        : [];
+        : blockable
+          ? ["blockTime"]
+          : [];
     const run = {
         clone: () =>
             openPanel({
@@ -1502,6 +1507,7 @@ function Block({ block, hourH, now, snap }) {
             }),
         split: () => splitSlot(ev),
         fit: () => fitSlot(ev),
+        blockTime: () => useStore.getState().blockTime({ task: block.task }),
     };
     const menuItems = actions.map((id) => ({
         id,
@@ -1667,6 +1673,29 @@ function Block({ block, hourH, now, snap }) {
             )}
             {block.kind === "slot" && !tasks.length && ins !== null && (
                 <div className="ins" />
+            )}
+            {/* Routine moments in the slot (docs/redesign/step3.md section 4): a click opens the routine. */}
+            {(block.routines || []).length > 0 && (
+                <ul className="block-routines">
+                    {block.routines.map((m) => (
+                        <li key={m.id}>
+                            <button
+                                type="button"
+                                className="block-task"
+                                onPointerDown={(e) => e.stopPropagation()}
+                                onClick={(e) => {
+                                    e.stopPropagation();
+                                    openPanel({ type: "routine", id: m.routine.id, moment: m });
+                                }}
+                            >
+                                <span className="rt-icon" aria-hidden="true">
+                                    <RoutineIcon name={m.routine.icon} size={14} routine={m.routine} />
+                                </span>
+                                <span className="ellipsis">{m.routine.name}</span>
+                            </button>
+                        </li>
+                    ))}
+                </ul>
             )}
             {resizable && (
                 <div

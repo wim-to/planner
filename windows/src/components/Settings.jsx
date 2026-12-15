@@ -9,7 +9,6 @@ import {
   Bot20Regular,
   ArrowSwap16Regular,
   ArrowSync20Regular,
-  ArrowRepeatAll20Regular,
   CalendarClock16Regular,
   CalendarLtr20Regular,
   ChevronRight16Regular,
@@ -30,7 +29,7 @@ import { calIcon, compactEntries, compactPreview, compactOn, entryRank, hasTypes
 import { CompactIcon } from './compactIcons.jsx';
 import { IconPicker, useUsedIcons } from './IconPicker.jsx';
 import { useStore } from '../store/useStore.js';
-import { RoutinesSettings, useRoutineOrder } from './Routines.jsx';
+import { ProjectRoutines, RoutinesSettings } from './Routines.jsx';
 import { OrderLists, WithOrder } from './OrderLists.jsx';
 import { weekGoalFromField } from '../lib/weekGoal.js';
 import { slotCalOf } from '../lib/slotCal.js';
@@ -40,7 +39,7 @@ import { popPage, pushPage } from '../lib/settingsNav.js';
 import { plannerCalendars } from '../lib/planning.js';
 import { LANGUAGE_CHOICES, LANGUAGE_NAMES } from '../lib/language.js';
 import { BIRTHDAY_DAYS, BIRTHDAY_MAX, calNotifyOn, LEADS, LONG_RUNNING, nextBirthdayAlert, normalizeNotify, withNotify } from '../lib/notify.js';
-import { calendarsShown, connectedServices, notifyParts, projectNames, routineCategories } from '../lib/settingsOverview.js';
+import { calendarsShown, connectedServices, notifyParts, projectNames } from '../lib/settingsOverview.js';
 import { EVENT_COLORS, FREQUENCIES, needsReauth, newJob, newSource, normalizeCalsync, tagForDestination } from '../lib/calsync.js';
 import { detectTimeConfig, timeFieldOptions, withStatus } from '../lib/timeTracking.js';
 import { detectNotesConfig, notesFieldOptions } from '../lib/meetingNotes.js';
@@ -66,7 +65,11 @@ const OpenSub = createContext(null);
  * pages, each with what is set there now, and one page at a time. The arrow in the header and
  * Escape go back to the list; the focus returns to the page's row.
  */
-export function Settings({ onClose, start = null }) {
+export function Settings({ onClose, start = null, focus = null }) {
+  // Opened at one part of a page (Routines instellen: Koppelingen › Notion › Routines): it scrolls into view.
+  useEffect(() => {
+    if (focus) document.getElementById(`s-notion-${focus}`)?.scrollIntoView({ block: 'start' });
+  }, [focus]);
   const t = useT();
   const phone = useMedia('(max-width: 599px)');
   const platform = useStore((s) => s.platform);
@@ -126,7 +129,6 @@ export function Settings({ onClose, start = null }) {
     { id: 'accounts', title: t('settings.connections'), icon: <Person20Regular />, summary: connected.length ? connected.map((x) => t(`service.${x}`)).join(', ') : t('account.notConnected'), body: <Accounts /> },
     google && { id: 'calendars', title: t('settings.calendars'), icon: <CalendarLtr20Regular />, summary: cals.all ? t('settings.calendarsShown', { n: cals.shown, m: cals.all }) : '', body: <Calendars /> },
     { id: 'projects', title: t('settings.projects'), icon: <Folder20Regular />, summary: projects.names.join(', ') + (projects.more ? ` ${t('cal.more', { n: projects.more })}` : ''), body: <Projects /> },
-    google && { id: 'routines', title: t('main.routines'), icon: <ArrowRepeatAll20Regular />, summary: s.routines && s.routines.db && s.routines.log ? t('routines.connected') : t('routines.off'), body: <RoutinesSettings NotionPicker={NotionPicker} /> },
     { id: 'notify', title: t('notifySet.title'), icon: <Alert20Regular />, summary: notify.length ? notify.join(', ') : t('notifySet.off'), body: <Notifications /> },
     { id: 'display', title: t('settings.display'), icon: <PaintBrush20Regular />, summary: s.lang && s.lang !== 'system' && LANGUAGE_NAMES[s.lang] ? `${theme} · ${LANGUAGE_NAMES[s.lang]}` : theme, body: <Display /> },
     { id: 'claude', title: t('claude.title'), icon: <Bot20Regular />, summary: '', body: <ClaudeConnector /> },
@@ -430,6 +432,8 @@ function Accounts() {
               {svc !== 'google' && !google && <span className="muted small">{t('account.needsGoogle')}</span>}
               {svc === 'notion' && google && list.length > 0 && <span className="muted small">{t('account.notionPagesHint')}</span>}
             </div>
+            {/* Koppelingen › Notion › Routines (docs/redesign/step3.md section 3): the routines databases. */}
+            {svc === 'notion' && google && <RoutinesSettings NotionPicker={NotionPicker} />}
           </div>
         );
       })}
@@ -871,19 +875,46 @@ function Projects() {
 export function ProjectEditor({ project: p, onDeleted, compact = false }) {
   const t = useT();
   const loadTime = useStore((s) => s.loadTime);
-  const { ask, updateSettings, loadTasks } = useStore.getState();
+  const projects = useStore((s) => s.settings.projects);
+  // Its routines (the Notion column Project holds its name; docs/redesign/step3.md section 3).
+  const routineCount = useStore((s) => s.routines.list.filter((r) => String(r.project || '').trim().toLowerCase() === p.name.trim().toLowerCase()).length);
+  const { ask, updateSettings, loadTasks, moveRoutinesToProject } = useStore.getState();
   const remove = async () => {
-    const ok = await ask({ title: t('settings.deleteProjectTitle', { name: p.name }), body: t('settings.deleteProjectBody'), options: [{ value: true, label: t('common.delete'), danger: true }], cancel: true });
-    if (!ok) return;
+    // A project with routines: they move to another project first (a routine always has one).
+    let target = null;
+    if (routineCount) {
+      const others = projects.filter((x) => x.id !== p.id);
+      const answer = await ask({
+        title: t('settings.deleteProjectTitle', { name: p.name }),
+        body: t('settings.deleteProjectRoutines', { n: routineCount }),
+        pick: { options: others.map((x) => ({ value: x.name, label: x.name })), confirm: t('common.delete'), danger: true, other: { label: t('settings.newProject') } },
+        cancel: true,
+      });
+      if (!answer) return;
+      target = answer.other || answer;
+      if (answer.other && !projects.some((x) => x.name.trim().toLowerCase() === target.trim().toLowerCase())) useStore.getState().addProject(target);
+      if (!(await moveRoutinesToProject(p.name, target))) return;
+    } else {
+      const ok = await ask({ title: t('settings.deleteProjectTitle', { name: p.name }), body: t('settings.deleteProjectBody'), options: [{ value: true, label: t('common.delete'), danger: true }], cancel: true });
+      if (!ok) return;
+    }
     updateSettings((s) => ({ ...s, projects: s.projects.filter((x) => x.id !== p.id) }));
     loadTasks();
     if (onDeleted) onDeleted();
+  };
+  // A new name: its routines get it too (their Project value in Notion).
+  const rename = (e) => {
+    const name = e.target.value.trim();
+    if (!name || name === p.name) return;
+    const old = p.name;
+    updateProject(p.id, (x) => ({ ...x, name }));
+    if (routineCount) moveRoutinesToProject(old, name);
   };
   return (
     <div className="sub">
       <div className="grid2">
         <Field label={t('settings.projectName')}>
-          <input className="input" defaultValue={p.name} onBlur={(e) => e.target.value.trim() && updateProject(p.id, (x) => ({ ...x, name: e.target.value.trim() }))} />
+          <input className="input" defaultValue={p.name} onBlur={rename} />
         </Field>
         <div className="field">
           <span>{t('settings.projectColor')}</span>
@@ -901,11 +932,13 @@ export function ProjectEditor({ project: p, onDeleted, compact = false }) {
       ) : (
         <>
           {/* One page, saved as you go, in the app's order (redesign 2026-12-15, mobile-proposal.md 7.2):
-              Agenda, Taken, Tijd, Vergaderverslagen, Meldingen, then Project verwijderen. */}
+              Agenda, Taken, Routines (with routines), Tijd, Vergaderverslagen, Meldingen, then Project verwijderen. */}
           <h3 id="pp-calendar">{t('event.calendar')}</h3>
           <SlotFields project={p} />
           <h3 id="pp-sources">{t('main.tasks')}</h3>
           <ProjectSources project={p} />
+          {routineCount > 0 && <h3 id="pp-routines">{t('main.routines')}</h3>}
+          {routineCount > 0 && <ProjectRoutines project={p} />}
           <h3 id="pp-time">{t('main.time')}</h3>
           <TimeTracking project={p} onChanged={loadTime} />
           {/* The weekly goal belongs to the hours a project records: only with time tracking set up. */}
@@ -1899,11 +1932,9 @@ function Notifications() {
   const eventCals = shownCals.filter((c) => !c.birthdays);
   const birthdayCals = shownCals.filter((c) => c.birthdays);
   const birthdaysShown = birthdayCals.length > 0;
-  // Routines (Wim, 2026-12-14): all of them, the low supply, and a switch per category.
+  // Routines (Wim, 2026-12-14): all of them and the low supply; per project on the project's own page
+  // (one switch for its tasks, timers and routines; docs/redesign/step3.md section 3).
   const routinesOn = !!(settings.routines && settings.routines.db && settings.routines.log);
-  const routineList = useStore((s) => s.routines.list);
-  const routineOrder = useRoutineOrder();
-  const categories = routineCategories(routineList, routineOrder);
   const { updateSettings, scheduleNotifications } = useStore.getState();
   const n = normalizeNotify(raw);
   const [perm, setPerm] = useState(null);
@@ -1990,13 +2021,6 @@ function Notifications() {
           <h3>{t('main.routines')}</h3>
           <Toggle label={t('notifySet.routinesSwitch')} checked={n.routines} onChange={(v) => set({ routines: v })} />
           {n.routines && <Toggle label={t('notifySet.routineSupply')} checked={n.routineSupply} onChange={(v) => set({ routineSupply: v })} />}
-          {n.routines && categories.length > 1 && (
-            <div className="sub">
-              {categories.map((c) => (
-                <Toggle key={c || '-'} label={c || t('routines.noCategory')} checked={!n.routinesMuted.includes(c)} onChange={(v) => set({ routinesMuted: v ? n.routinesMuted.filter((x) => x !== c) : [...n.routinesMuted, c] })} />
-              ))}
-            </div>
-          )}
         </>
       )}
       <h3>{t('kind.timer')}</h3>

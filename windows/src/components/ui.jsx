@@ -855,12 +855,16 @@ export function Confirm() {
  * the right with the main one last. With `pick` the answers are a radio list instead (Material's
  * dialog with a list of choices), answered with one button (`pick.confirm`, red with `pick.danger`).
  * With `check` a checkbox follows (off at first) and the answer comes as { value, check }.
+ * With `pick.other` ({label}) the list ends with a choice that takes a name of its own (Nieuw
+ * project); picking it answers { other: "<the name>" }.
  */
+const OTHER = "\u0000other";
 function ConfirmDialog({ confirm }) {
     const answer = useStore((s) => s.answer);
     const t = useT();
     const pick = confirm.pick;
     const [picked, setPicked] = useState(pick ? (pick.value ?? null) : null);
+    const [other, setOther] = useState("");
     const [checked, setChecked] = useState(false);
     const reply = (value) =>
         answer(confirm.check ? { value, check: checked } : value);
@@ -898,6 +902,27 @@ function ConfirmDialog({ confirm }) {
                             <span>{o.label}</span>
                         </label>
                     ))}
+                    {pick.other && (
+                        <label className="radio-row">
+                            <input
+                                type="radio"
+                                name="confirm-pick"
+                                checked={picked === OTHER}
+                                onChange={() => setPicked(OTHER)}
+                            />
+                            <span>{pick.other.label}</span>
+                        </label>
+                    )}
+                    {pick.other && picked === OTHER && (
+                        <input
+                            className="input"
+                            aria-label={pick.other.label}
+                            value={other}
+                            autoFocus
+                            maxLength={100}
+                            onChange={(e) => setOther(e.target.value)}
+                        />
+                    )}
                 </div>
             )}
             {confirm.check && (
@@ -926,8 +951,8 @@ function ConfirmDialog({ confirm }) {
                     <button
                         type="button"
                         className={`btn ${pick.danger ? "danger-filled" : "primary"}`}
-                        disabled={picked === null}
-                        onClick={() => reply(picked)}
+                        disabled={picked === null || (picked === OTHER && !other.trim())}
+                        onClick={() => reply(picked === OTHER ? { other: other.trim() } : picked)}
                     >
                         {pick.confirm}
                     </button>

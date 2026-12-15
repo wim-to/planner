@@ -8,7 +8,7 @@ import { normalizeLang } from './language.js';
 import { normalizeToggl } from './toggl.js';
 import { normalizeNotes } from './meetingNotes.js';
 import { normalizeWeekGoal } from './weekGoal.js';
-import { normalizeRoutineCats } from './routineEvents.js';
+import { normalizeRoutineMinutes } from './routines.js';
 
 export const VIEWS = ['day', '3day', 'week', 'month', 'schedule'];
 export const ROUNDING = [0, 5, 10, 15, 30];
@@ -180,6 +180,8 @@ function normalizeProject(p, i, legacySlotCal = null) {
   if ('notes' in p) out.notes = normalizeNotes(p.notes);
   // The weekly goal in hours (2026-12-15, lib/weekGoal.js), only once set; null = no goal.
   if ('weekGoal' in p) out.weekGoal = normalizeWeekGoal(p.weekGoal);
+  // How long a routine moment of the project lasts (5–240 min, redesign 2026-12-15), only once set; null = 15.
+  if ('routineMinutes' in p) out.routineMinutes = normalizeRoutineMinutes(p.routineMinutes);
   return out;
 }
 
@@ -192,11 +194,15 @@ export function normalizeWeekStart(value) {
   return Number.isInteger(value) && value >= 0 && value <= 6 ? value : 1;
 }
 
-/** Any stored, synced or imported value -> a valid settings document (v1). */
+/**
+ * Any stored, synced or imported value -> a valid settings document. `v` is 2 once the routines'
+ * one-time move is done (docs/redesign/step3.md section 1), else 1.
+ */
 export function normalizeSettings(input) {
   const d = defaultSettings();
   const x = input && typeof input === 'object' && !Array.isArray(input) ? input : {};
-  const out = { ...x, v: 1 };
+  const moved = Number(x.v) >= 2;
+  const out = { ...x, v: moved ? 2 : 1 };
   out.theme = ['system', 'light', 'dark'].includes(x.theme) ? x.theme : d.theme;
   out.lang = normalizeLang(x.lang);
   out.weekStart = normalizeWeekStart(x.weekStart);
@@ -234,23 +240,25 @@ export function normalizeSettings(input) {
   if ('compactOrder' in x) out.compactOrder = Array.isArray(x.compactOrder) ? x.compactOrder.filter((k) => typeof k === 'string') : [];
   // The user's order of the calendars (Settings › Agenda's › Volgorde, lib/calendars.js): ids.
   if ('calOrder' in x) out.calOrder = Array.isArray(x.calOrder) ? x.calOrder.filter((k) => typeof k === 'string') : [];
-  // The user's order of the routines and their categories (Settings › Routines › Volgorde, lib/routines.js): ids and names.
+  // The user's order of the routines within their project (a project's settings › Routines › Volgorde, lib/routines.js): ids.
   if ('routineOrder' in x) out.routineOrder = Array.isArray(x.routineOrder) ? x.routineOrder.filter((k) => typeof k === 'string') : [];
-  if ('routineCatOrder' in x) out.routineCatOrder = Array.isArray(x.routineCatOrder) ? x.routineCatOrder.filter((k) => typeof k === 'string' && k) : [];
   // Routines (lib/routines.js): the Notion account and the two databases; nothing else about them is
   // kept here, the routines and their log live in Notion.
-  if ('routines' in x) out.routines = normalizeRoutinesConf(x.routines);
+  if ('routines' in x) out.routines = normalizeRoutinesConf(x.routines, moved);
+  // The routine categories' order is gone with the one-time move (lib/routineMove.js); kept until then.
+  if (moved) delete out.routineCatOrder;
   return out;
 }
 
 /**
- * Settings' `routines`: {acct, db, log, dbTitle, logTitle, cats} with the ids as strings, or null when
- * unset. `cats`: per category its calendar, busy/free, colour and length (lib/routineEvents.js).
+ * Settings' `routines`: {acct, db, log, dbTitle, logTitle} with the ids as strings, or null when
+ * unset. Before the one-time move ([moved] false) the old `cats` stay as they are, for the move.
  */
-export function normalizeRoutinesConf(r) {
+export function normalizeRoutinesConf(r, moved = true) {
   if (!r || typeof r !== 'object') return null;
   const str = (v) => (typeof v === 'string' && v ? v : null);
-  const out = { acct: str(r.acct) || '0', db: str(r.db), log: str(r.log), dbTitle: str(r.dbTitle) || '', logTitle: str(r.logTitle) || '', cats: normalizeRoutineCats(r.cats) };
+  const out = { acct: str(r.acct) || '0', db: str(r.db), log: str(r.log), dbTitle: str(r.dbTitle) || '', logTitle: str(r.logTitle) || '' };
+  if (!moved && r.cats && typeof r.cats === 'object' && !Array.isArray(r.cats)) out.cats = r.cats;
   return out.db || out.log ? out : null;
 }
 
@@ -334,7 +342,7 @@ export const exportSettings = (settings) => JSON.stringify({ planner: 'settings'
 export function importSettings(text) {
   const parsed = JSON.parse(text);
   const data = parsed && parsed.planner === 'settings' ? parsed.data : parsed;
-  if (!data || typeof data !== 'object' || Array.isArray(data) || (data.v !== undefined && data.v !== 1)) throw new Error('Not a Planner settings file');
+  if (!data || typeof data !== 'object' || Array.isArray(data) || (data.v !== undefined && data.v !== 1 && data.v !== 2)) throw new Error('Not a Planner settings file');
   if (!Array.isArray(data.projects) && !data.cal && !data.theme) throw new Error('Not a Planner settings file');
   return normalizeSettings(data);
 }

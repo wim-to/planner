@@ -44,7 +44,6 @@ test('every event with a project is a block for the goal, also a meeting in its 
   assert.equal(blockProjectId(ev({ hasGuests: true }), projects), 'web');
   // Not: a whole day, a routine moment, a status event, declined, a project that is gone.
   assert.equal(blockProjectId(ev({ allDay: true }), projects), null);
-  assert.equal(blockProjectId(ev({ routineId: 'r1' }), projects), null);
   assert.equal(blockProjectId(ev({ eventType: 'outOfOffice' }), projects), null);
   assert.equal(blockProjectId(ev({ eventType: 'focusTime' }), projects), null);
   assert.equal(blockProjectId(ev({ eventType: 'workingLocation' }), projects), null);

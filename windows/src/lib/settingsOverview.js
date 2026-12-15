@@ -1,7 +1,5 @@
 // What the list of settings pages says under each page's name (the same lines as the phone app).
 
-import { categoryRank } from './routines.js';
-
 const SERVICES = ['google', 'notion', 'clickup', 'toggl'];
 
 /** The services with a connected account, in the order of the Koppelingen page. */
@@ -30,10 +28,5 @@ export function projectNames(projects, max = 3) {
 export function notifyParts(notify, routines = false) {
   const n = notify && typeof notify === 'object' ? notify : {};
   return [n.events !== false && 'events', n.taskPlanning !== false && 'planning', n.taskDeadline !== false && 'deadline', routines && n.routines !== false && 'routines'].filter(Boolean);
-}
-
-/** The routines' categories for their notification switches: in the user's order ([order], categoryRank), '' (Geen categorie) last. Android: SettingsOverview.routineCategories. */
-export function routineCategories(list, order = null) {
-  return [...new Set((list || []).map((r) => r.category || ''))].sort(categoryRank(order));
 }
 

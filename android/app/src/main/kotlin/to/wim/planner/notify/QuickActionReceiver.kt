@@ -169,7 +169,7 @@ class QuickActionReceiver : BroadcastReceiver() {
         val store = app.routines
         val routine = store.state.value.list.firstOrNull { it.key == key } ?: return true
         val now = store.now()
-        val moment = Routines.calendarMoments(listOf(routine), store.state.value.all, java.time.LocalDate.parse(day), now, store.state.value.series).firstOrNull { it.time == time }
+        val moment = Routines.calendarMoments(listOf(routine), store.state.value.all, java.time.LocalDate.parse(day), now).firstOrNull { it.time == time }
         return runCatching {
             when {
                 moment != null -> store.tickMoment(moment, state)
@@ -368,7 +368,7 @@ class QuickActionReceiver : BroadcastReceiver() {
         fun actionsFor(app: PlannerApp, r: Reminder): Notifications.Buttons {
             val repo = app.repository
             return when {
-                // Several routines of one category: Alles gedaan, Later, Alles overslaan.
+                // Several routines of one project: Alles gedaan, Later, Alles overslaan.
                 r.routinesGroup -> Notifications.Buttons(QuickActions.of(ReminderKind.ROUTINE))
                 // Several tasks of one project: Alles voltooien (when each can be) and Morgen.
                 r.combined -> {

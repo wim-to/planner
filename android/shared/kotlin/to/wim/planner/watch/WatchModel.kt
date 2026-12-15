@@ -45,10 +45,8 @@ data class WatchSnapshot(
     val projects: List<WatchOption> = emptyList(),
     /** What the watch's Filter can leave out: the calendars a widget can show, in the phone's order. */
     val filterCalendars: List<WatchOption> = emptyList(),
-    /** What the watch's Filter can leave out: the projects, in the phone's order. */
+    /** What the watch's Filter can leave out: the projects, in the phone's order (their tasks, time and routines). */
     val filterProjects: List<WatchOption> = emptyList(),
-    /** What the watch's Filter can leave out: the routine categories, "" (named in the app's language) last. */
-    val filterCategories: List<WatchOption> = emptyList(),
     /** The Routines page: today's routines and the counted ones; null when Routines is not set up on the phone. */
     val routines: List<WatchRoutine>? = null,
 )
@@ -68,7 +66,7 @@ data class WatchRoutine(
     val count: Boolean = false,
     /** A moment of today was missed: [detail] in the error colour, as an overdue task's date. */
     val late: Boolean = false,
-    /** The colour of the routine's category ("#rrggbb"), for its icon; null: none. */
+    /** The colour of the routine's project ("#rrggbb"), for its icon; null: none. */
     val color: String? = null,
 )
 
@@ -89,24 +87,20 @@ data class WatchOption(
  * stays.
  */
 @Serializable
-data class WatchFilter(val hiddenCals: List<String> = emptyList(), val hiddenProjects: List<String> = emptyList(), val hiddenCategories: List<String> = emptyList()) {
+data class WatchFilter(val hiddenCals: List<String> = emptyList(), val hiddenProjects: List<String> = emptyList()) {
     fun calShown(id: String) = id !in hiddenCals
 
+    /** A project's tasks, time and routines (redesign step 3: routines follow their project). */
     fun projectShown(id: String) = id !in hiddenProjects
 
     fun withCal(id: String, shown: Boolean) = copy(hiddenCals = (if (shown) hiddenCals - id else hiddenCals + id).distinct().sorted())
 
     fun withProject(id: String, shown: Boolean) = copy(hiddenProjects = (if (shown) hiddenProjects - id else hiddenProjects + id).distinct().sorted())
 
-    /** Routines of [category] ("" = none) on the Routines page. */
-    fun categoryShown(category: String) = category !in hiddenCategories
-
-    fun withCategory(category: String, shown: Boolean) = copy(hiddenCategories = (if (shown) hiddenCategories - category else hiddenCategories + category).distinct().sorted())
-
-    /** How many of the snapshot's calendars, projects and routine categories are shown, and how many there are. */
+    /** How many of the snapshot's calendars and projects are shown, and how many there are. */
     fun count(snapshot: WatchSnapshot): Pair<Int, Int> {
-        val total = snapshot.filterCalendars.size + snapshot.filterProjects.size + snapshot.filterCategories.size
-        val shown = snapshot.filterCalendars.count { calShown(it.id) } + snapshot.filterProjects.count { projectShown(it.id) } + snapshot.filterCategories.count { categoryShown(it.id) }
+        val total = snapshot.filterCalendars.size + snapshot.filterProjects.size
+        val shown = snapshot.filterCalendars.count { calShown(it.id) } + snapshot.filterProjects.count { projectShown(it.id) }
         return shown to total
     }
 }

@@ -77,7 +77,7 @@ class WidgetConfigActivity : ComponentActivity() {
         // Placed either way: backing out keeps the widget, showing everything.
         setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId))
         val projectsOnly = info.provider.className in PROJECTS_ONLY
-        // The Routines widget: only its categories.
+        // The Routines widget: only its projects.
         val routinesOnly = info.provider.className == RoutinesWidgetReceiver::class.java.name
         val title = info.loadLabel(packageManager)
         val app = application as PlannerApp
@@ -109,7 +109,7 @@ class WidgetConfigActivity : ComponentActivity() {
                     },
                 ) {
                     if (routinesOnly) {
-                        RoutinesChoice(routines.list, to.wim.planner.data.model.RoutineOrder.of(settings), choice) { choice = it }
+                        RoutinesChoice(routines.list, settings, choice) { choice = it }
                     } else {
                         WidgetChoice(
                             calendars = if (projectsOnly) emptyList() else shownCalendars(state.data.calendars, settings),
@@ -162,26 +162,27 @@ private fun WidgetChoice(calendars: List<CalendarInfo>, settings: PlannerSetting
     }
 }
 
-/** The Routines widget's categories, "Geen categorie" last (paused routines never show there). */
+/** The Routines widget's own projects: the ones with routines, in the project order (redesign step 3). */
 @Composable
-private fun RoutinesChoice(list: List<to.wim.planner.data.model.Routine>, order: to.wim.planner.data.model.RoutineOrder, choice: WidgetScope, onChange: (WidgetScope) -> Unit) {
-    val cats = to.wim.planner.data.model.Routines.categories(list, order) + if (list.any { it.category.isEmpty() }) listOf("") else emptyList()
-    if (cats.size < 2 && choice.hiddenCategories.isEmpty()) {
+private fun RoutinesChoice(list: List<to.wim.planner.data.model.Routine>, settings: PlannerSettings, choice: WidgetScope, onChange: (WidgetScope) -> Unit) {
+    val projects = to.wim.planner.data.model.Routines.projectsWithRoutines(list.filter { !it.paused }, settings.projects)
+    if (projects.size < 2 && choice.hiddenProjects.isEmpty()) {
         Text(
-            stringResource(R.string.routine_no_categories),
+            stringResource(R.string.routine_no_projects),
             Modifier.padding(horizontal = 32.dp, vertical = 16.dp),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         return
     }
-    SectionTitle(stringResource(R.string.routine_categories))
+    SectionTitle(stringResource(R.string.settings_projects))
     TileGroup {
-        (cats + choice.hiddenCategories.filter { it !in cats }).forEach { c ->
+        projects.forEach { p ->
             SwitchRow(
-                title = c.ifEmpty { stringResource(R.string.routine_no_category) },
-                checked = choice.categoryShown(c),
-                onChange = { onChange(choice.withCategory(c, it)) },
+                title = p.name,
+                checked = choice.projectShown(p.id),
+                onChange = { onChange(choice.withProject(p.id, it)) },
+                leading = { Dot(p.color) },
             )
         }
     }

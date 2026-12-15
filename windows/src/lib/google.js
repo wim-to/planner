@@ -110,9 +110,6 @@ export function fromGoogle(item, calId) {
     ...styleOf(item),
     // Its linked meeting note (lib/meetingNotes.js).
     ...noteOf(item),
-    // A planned routine (lib/routineEvents.js): its Notion page id, and the time of an "Altijd inplannen" series.
-    routineId: (item.extendedProperties && item.extendedProperties.private && item.extendedProperties.private.plannerRoutine) || null,
-    routineAt: (item.extendedProperties && item.extendedProperties.private && item.extendedProperties.private.plannerRoutineAt) || null,
     htmlLink: item.htmlLink || '',
     eventType: item.eventType || 'default',
     // A birthday's contact, for its age (lib/birthdays.js).
@@ -150,8 +147,8 @@ export function toGoogleRaw(ev) {
     transparency: ev.transparency,
     colorId: ev.colorId || undefined,
     extendedProperties:
-      ev.projectId || ev.autoColor || ev.noteId || ev.routineId
-        ? { private: { ...(ev.projectId ? { [PROJECT_PROP]: ev.projectId } : {}), ...(ev.autoColor ? { [AUTO_COLOR_PROP]: ev.autoColor } : {}), ...(ev.noteId ? { [NOTE_PROP]: ev.noteId, [NOTE_TITLE_PROP]: ev.noteTitle || '' } : {}), ...(ev.routineId ? { plannerRoutine: ev.routineId } : {}), ...(ev.routineAt ? { plannerRoutineAt: ev.routineAt } : {}) } }
+      ev.projectId || ev.autoColor || ev.noteId
+        ? { private: { ...(ev.projectId ? { [PROJECT_PROP]: ev.projectId } : {}), ...(ev.autoColor ? { [AUTO_COLOR_PROP]: ev.autoColor } : {}), ...(ev.noteId ? { [NOTE_PROP]: ev.noteId, [NOTE_TITLE_PROP]: ev.noteTitle || '' } : {}) } }
         : undefined,
     htmlLink: ev.htmlLink,
     eventType: ev.eventType,
@@ -261,6 +258,36 @@ export function createGoogle(request, { acctOf = () => undefined } = {}) {
         pages += 1;
       } while (pageToken && pages < 10);
       return ages(calId, out.filter((e) => e.status !== 'cancelled' && e.start).map((e) => fromGoogle(e, calId)));
+    },
+    /**
+     * The events of routine [routineId] (the Notion page id without dashes) that Planner wrote before
+     * the redesign (private property `plannerRoutine`, docs/redesign/step3.md section 2, point 4), series
+     * as one event: [{calId, id, routineId, series, start, end, allDay}]. Only for the one-time move.
+     */
+    async routineEvents(calId, routineId) {
+      const out = [];
+      let pageToken;
+      let pages = 0;
+      do {
+        const data = await forCal(calId, { path: `calendars/${enc(calId)}/events`, query: { privateExtendedProperty: `plannerRoutine=${routineId}`, maxResults: 2500, pageToken } });
+        for (const item of data.items || []) {
+          if (item.status === 'cancelled' || !item.start) continue;
+          const priv = (item.extendedProperties && item.extendedProperties.private) || {};
+          const allDay = !!item.start.date;
+          out.push({
+            calId,
+            id: item.id,
+            routineId: priv.plannerRoutine || routineId,
+            series: priv.plannerRoutineAt || (item.recurrence && item.recurrence.length ? 'series' : null),
+            allDay,
+            start: allDay ? parseYMD(item.start.date) : new Date(item.start.dateTime),
+            end: allDay ? parseYMD((item.end && item.end.date) || item.start.date) : new Date((item.end && item.end.dateTime) || item.start.dateTime),
+          });
+        }
+        pageToken = data.nextPageToken;
+        pages += 1;
+      } while (pageToken && pages < 10);
+      return out;
     },
     /** A few events matching a text (for the calendar sync label). */
     search: async (calId, q, maxResults = 10) => ((await forCal(calId, { path: `calendars/${enc(calId)}/events`, query: { q, maxResults, singleEvents: true } })).items || []).map((e) => ({ id: e.id, title: e.summary || '', description: e.description || '' })),

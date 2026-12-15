@@ -69,7 +69,7 @@ object Notifications {
 
     /**
      * The title of [r]'s notification: its own, or for reminders of the same moment combined
-     * ([to.wim.planner.data.model.Reminders.combine]) how many with the project or category: "3 taken · Werk".
+     * ([to.wim.planner.data.model.Reminders.combine]) how many with the project: "3 taken · Werk".
      */
     fun reminderTitle(context: Context, r: Reminder): String {
         if (!r.combined) return r.title

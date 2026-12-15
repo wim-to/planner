@@ -395,7 +395,7 @@ private fun targetOf(a: AgendaItem): String = a.event?.let { "event:${it.key}" }
 
 /** [list] with the planned routine moments of [count] days ([Agenda.withRoutines]) when Routines is set up and loaded. */
 private fun withRoutines(list: List<Pair<LocalDate, List<AgendaItem>>>, routines: RoutinesState?, now: Long, count: Int = PLANNING_DAYS): List<Pair<LocalDate, List<AgendaItem>>> =
-    if (routines == null || !routines.loaded) list else Agenda.withRoutines(list, count, routines.list, routines.all, java.time.LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(now), zone), zone, routines.series)
+    if (routines == null || !routines.loaded) list else Agenda.withRoutines(list, count, routines.list, routines.all, java.time.LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(now), zone), zone)
 
 /** A widget colour from a service's hex colour, [alpha] for a tinted fill. */
 private fun tint(hex: String?, alpha: Float = 1f): ColorProvider = fixed(hexColor(hex).copy(alpha = alpha))
@@ -621,10 +621,10 @@ private fun AgendaLine(a: AgendaItem, now: Long, settings: PlannerSettings) {
     }
 }
 
-/** A planned routine's icon before its time, in its category's colour (neutral without one), as in the calendar. */
+/** A planned routine's icon before its time, in its project's colour (neutral without one), as in the calendar. */
 @Composable
 private fun RoutineMark(m: to.wim.planner.data.model.CalMoment, settings: PlannerSettings) {
-    val cat = routineCatHex(m.routine, settings.routines?.cats.orEmpty())
+    val cat = Routines.colorOf(m.routine, settings.projects)
     val ctx = LocalContext.current
     val px = (14 * ctx.resources.displayMetrics.density).toInt().coerceAtLeast(1)
     Box(GlanceModifier.width(TASK_MARK_SLOT).height(24.dp), contentAlignment = Alignment.CenterStart) {
@@ -1513,16 +1513,16 @@ class RoutinesWidget : GlanceAppWidget() {
             val st by store.state.collectAsState()
             val settings by app.repository.settings.collectAsState()
             val device by app.device.values.collectAsState(start)
-            // This widget's own categories (as a Taken widget's own projects).
+            // This widget's own projects (as a Taken widget's own projects).
             val scope = WidgetScope.decode(device[WidgetScope.key(widgetId)])
-            val shown = if (scope == null) st else st.copy(list = scope.routines(st.list))
-            InAppLanguage(settings.lang) { RoutinesContent(shown, store.ready(), store.now(), settings.weekStart, to.wim.planner.data.model.RoutineOrder.of(settings), settings.routines?.cats.orEmpty()) }
+            val shown = if (scope == null) st else st.copy(list = scope.routines(st.list, settings.projects))
+            InAppLanguage(settings.lang) { RoutinesContent(shown, store.ready(), store.now(), settings.weekStart, to.wim.planner.data.model.RoutineOrder.of(settings), settings.projects) }
         }
     }
 }
 
 @Composable
-internal fun RoutinesContent(st: RoutinesState, ready: Boolean, now: java.time.LocalDateTime, weekStart: Int, order: to.wim.planner.data.model.RoutineOrder = to.wim.planner.data.model.RoutineOrder(), cats: Map<String, to.wim.planner.data.model.RoutineCat> = emptyMap()) {
+internal fun RoutinesContent(st: RoutinesState, ready: Boolean, now: java.time.LocalDateTime, weekStart: Int, order: to.wim.planner.data.model.RoutineOrder = to.wim.planner.data.model.RoutineOrder(), projects: List<to.wim.planner.data.model.Project> = emptyList()) {
     val ctx = LocalContext.current
     val open = Widgets.open(ctx, "tab:routines")
     val rows = if (ready) Routines.widgetRows(Routines.overview(st.list, st.all, now, weekStart, order)) else emptyList()
@@ -1543,7 +1543,7 @@ internal fun RoutinesContent(st: RoutinesState, ready: Boolean, now: java.time.L
                     val ids = WidgetData.ListIds()
                     val rowIds = rows.map { ids.id("routine:${it.routine.key}") }
                     LazyColumn {
-                        items(rows.size, itemId = { rowIds[it] }) { i -> RoutineWidgetRow(rows[i], Widgets.open(ctx, Routines.openTarget(rows[i].routine)), routineCatHex(rows[i].routine, cats)) }
+                        items(rows.size, itemId = { rowIds[it] }) { i -> RoutineWidgetRow(rows[i], Widgets.open(ctx, Routines.openTarget(rows[i].routine)), Routines.colorOf(rows[i].routine, projects)) }
                     }
                 }
             }
@@ -1552,10 +1552,6 @@ internal fun RoutinesContent(st: RoutinesState, ready: Boolean, now: java.time.L
 }
 
 private val ROUTINE = ActionParameters.Key<String>("routine")
-
-/** The colour of a routine's category as hex, or null (RoutineEvents.cat). */
-private fun routineCatHex(r: to.wim.planner.data.model.Routine, cats: Map<String, to.wim.planner.data.model.RoutineCat>): String? =
-    to.wim.planner.data.model.RoutineEvents.cat(cats, r.category).color
 
 @Composable
 private fun RoutineWidgetRow(row: WidgetRoutine, open: androidx.glance.action.Action, cat: String? = null) {

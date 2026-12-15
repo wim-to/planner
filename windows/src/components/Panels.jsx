@@ -1855,6 +1855,16 @@ function TaskPanel({ taskKey, plan = false, onClose }) {
                         <Play16Filled /> {t("timer.start")}
                     </button>
                 )}
+                {/* Tijd blokkeren (docs/redesign/step3.md section 4): a block of its project at its times. */}
+                {!changed && useStore.getState().blockTimeOf({ task }) && (
+                    <button
+                        type="button"
+                        className="btn"
+                        onClick={() => useStore.getState().blockTime({ task }).then((ev) => ev && onClose())}
+                    >
+                        {t("menu.blockTime")}
+                    </button>
+                )}
             </PanelActions>
             <PanelForm id="task-form" onSubmit={save}>
                 {/* The title itself is edited in place (Wim, 2026-12-05), read-only where the service can't change it. */}
@@ -3585,7 +3595,7 @@ export function Panel() {
         );
     if (panel.type === "timeFilter")
         return <TabFilterPanel tab="time" onClose={close} />;
-    if (panel.type === "settings") return <Settings key={panel.page || ""} start={panel.page} onClose={close} />;
+    if (panel.type === "settings") return <Settings key={`${panel.page || ""}:${panel.focus || ""}`} start={panel.page} focus={panel.focus || null} onClose={close} />;
     if (panel.type === "routine")
         return (
             <RoutinePanel

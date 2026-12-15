@@ -2,7 +2,8 @@
 // one-row block (with a time) or a chip (the whole day). As a task: a click opens the routine (with
 // the moment in its Planning card) and a drag moves it. The side panel's Routines tab lists the
 // routines as cards, to drag on or to plan with the calendar button.
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
+import { BlockMenu } from './BlockMenu.jsx';
 import {
   Add20Regular,
   ArrowRepeatAll24Regular,
@@ -15,17 +16,16 @@ import {
 import { useStore } from '../store/useStore.js';
 import { startDrag, useDropTarget } from '../dnd.js';
 import { isKeyboardClick } from '../lib/uiHelpers.js';
-import { filterRoutines, normalizeRoutinesFilter, planSections, routinesFilterOn, unplannedOnly } from '../lib/routines.js';
+import { filterRoutines, normalizeRoutinesFilter, planSections, routineProject, routinesFilterOn, unplannedOnly } from '../lib/routines.js';
 import { RoutineIcon, useRepeatText, useRoutineOrder } from './Routines.jsx';
 import { FoldHeading, IconButton, fmtTime, useBusy, useFolded, useT } from './ui.jsx';
-import { categoryFoldKey } from '../lib/fold.js';
-import { routinePlace } from '../lib/routineEvents.js';
+import { routineFoldKey } from '../lib/fold.js';
 
-/** The neutral colour of a routine in the calendar: it belongs to no project or calendar. */
+/** The neutral colour of a routine without a known project in the calendar. */
 export const ROUTINE_COLOR = 'var(--text-2)';
 
-/** A routine's colour in the calendar: its category's (as a task takes its project's), else ROUTINE_COLOR. */
-export const routineColor = (r, conf) => routinePlace(r, conf).color || ROUTINE_COLOR;
+/** A routine's colour in the calendar: its project's, as a task takes its project's (step3.md section 3); else ROUTINE_COLOR. */
+export const routineColor = (r, projects) => (routineProject(r, projects) || {}).color || ROUTINE_COLOR;
 
 /** "08:00" in the user's time format. */
 const timeText = (hhmm) => fmtTime(new Date(2000, 0, 1, Number(hhmm.slice(0, 2)), Number(hhmm.slice(3, 5))));
@@ -62,8 +62,18 @@ function momentLabel(m, t) {
 export function RoutineBlock({ block, hourH, rowH }) {
   const t = useT();
   const m = block.moment;
-  const color = useStore((s) => routineColor(m.routine, s.settings.routines));
+  const color = useStore((s) => routineColor(m.routine, s.settings.projects));
   const width = 100 / block.cols;
+  // Its menu: Tijd blokkeren (docs/redesign/step3.md section 4), unless it has no project or is in a block.
+  const [menu, setMenu] = useState(null);
+  const blockable = useStore((s) => !!s.blockTimeOf({ moment: m }));
+  const items = blockable ? [{ id: 'blockTime', label: t('menu.blockTime'), run: () => useStore.getState().blockTime({ moment: m }) }] : [];
+  const onContextMenu = (e) => {
+    if (!items.length) return;
+    e.preventDefault();
+    e.stopPropagation();
+    setMenu({ x: e.clientX, y: e.clientY });
+  };
   const onPointerDown = (e) => {
     e.stopPropagation();
     if (e.button !== 0 && e.pointerType === 'mouse') return;
@@ -86,8 +96,24 @@ export function RoutineBlock({ block, hourH, rowH }) {
         '--c': color,
       }}
       onPointerDown={onPointerDown}
+      onContextMenu={onContextMenu}
     >
-      <button type="button" className="block-open" aria-label={momentLabel(m, t)} onClick={(e) => isKeyboardClick(e) && openMoment(m)}>
+      {menu && <BlockMenu at={menu} items={items} label={m.routine.name} onClose={() => setMenu(null)} />}
+      <button
+        type="button"
+        className="block-open"
+        aria-label={momentLabel(m, t)}
+        aria-haspopup={items.length ? 'menu' : undefined}
+        aria-keyshortcuts={items.length ? 'Shift+F10' : undefined}
+        onKeyDown={(e) => {
+          if (items.length && (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) {
+            e.preventDefault();
+            const r = e.currentTarget.getBoundingClientRect();
+            setMenu({ x: r.left + 8, y: r.top + 8 });
+          }
+        }}
+        onClick={(e) => isKeyboardClick(e) && openMoment(m)}
+      >
         <span className="bt">
           <span className="rt-icon" aria-hidden="true">
             <RoutineIcon name={m.routine.icon} size={14} routine={m.routine} />
@@ -108,7 +134,7 @@ export function RoutineBlock({ block, hourH, rowH }) {
 export function RoutineChip({ block, className = 'chip-ev', when = null, drag = true }) {
   const t = useT();
   const m = block.moment;
-  const color = useStore((s) => routineColor(m.routine, s.settings.routines));
+  const color = useStore((s) => routineColor(m.routine, s.settings.projects));
   return (
     <button
       type="button"
@@ -155,7 +181,8 @@ export function RoutinePlanList() {
   // The Routines filter and grouping apply here too, as Taken's do to the tasks beside the calendar.
   const scope = useStore((s) => s.device.routinesScope);
   const order = useRoutineOrder();
-  const active = useMemo(() => filterRoutines(list, filter).filter((r) => !r.paused), [list, filter]);
+  const projects = order.projects;
+  const active = useMemo(() => filterRoutines(list, filter, projects).filter((r) => !r.paused), [list, filter, projects]);
   // Niet ingepland: only the routines not planned yet in their current period (Wim, 2026-12-14).
   const sections = useMemo(() => {
     const now = new Date(hour * 3600000);
@@ -214,12 +241,14 @@ export function RoutinePlanList() {
       {/* No Niet ingepland / Alle row here, as Taken has none (Wim, 2026-12-14): it is on the Routines tab. */}
       {!sections.length && <p className="empty">{t('routines.allPlanned')}</p>}
       {sections.map((sec) => {
-        const title = sec.kind === 'category' ? sec.category || t('routines.noCategory') : t(SECTION_TITLE[sec.kind]);
+        const p = sec.kind === 'project' ? projects.find((x) => x.id === sec.project) : null;
+        const title = sec.kind === 'project' ? (p ? p.name : t('routines.noProject')) : t(SECTION_TITLE[sec.kind]);
         return (
-          <PlanSection key={sec.kind === 'category' ? `c:${sec.category}` : sec.kind} sec={sec} title={title}>
-            {sec.routines.map((r) => (
-              <RoutinePlanRow key={r.id} routine={r} sub={r.category && group !== 'category' ? `${repeatText(r)} · ${r.category}` : repeatText(r)} />
-            ))}
+          <PlanSection key={sec.kind === 'project' ? `p:${sec.project}` : sec.kind} sec={sec} title={title}>
+            {sec.routines.map((r) => {
+              const own = routineProject(r, projects);
+              return <RoutinePlanRow key={r.id} routine={r} sub={own && group !== 'project' ? `${repeatText(r)} · ${own.name}` : repeatText(r)} />;
+            })}
           </PlanSection>
         );
       })}
@@ -227,14 +256,14 @@ export function RoutinePlanList() {
   );
 }
 
-/** A group beside the calendar; a category's heading folds it shut or open, shared with the Routines tab (this device). */
+/** A group beside the calendar; a project's heading folds it shut or open, shared with the Routines tab (this device). */
 function PlanSection({ sec, title, children }) {
-  const key = categoryFoldKey(sec.category || '');
+  const key = routineFoldKey(sec.project || '');
   const folded = useFolded('routines', key);
-  const shut = sec.kind === 'category' && folded;
+  const shut = sec.kind === 'project' && folded;
   return (
     <section className={`bucket${shut ? ' collapsed' : ''}`} aria-label={title}>
-      {sec.kind === 'category' ? (
+      {sec.kind === 'project' ? (
         <FoldHeading list="routines" foldKey={key} shut={shut}>
           <span className="grow ellipsis">{title}</span>
         </FoldHeading>
@@ -251,8 +280,9 @@ function RoutinePlanRow({ routine: r, sub }) {
   const t = useT();
   const open = () => useStore.getState().openPanel({ type: 'routine', id: r.id });
   const drag = (e) => startDrag(e, { type: 'routine', routine: r, moment: null, offset: 0 }, { label: r.name, onClick: open, source: e.currentTarget.closest('.card') });
+  const color = useStore((s) => routineColor(r, s.settings.projects));
   return (
-    <li className="card routine-card" style={{ '--c': ROUTINE_COLOR }}>
+    <li className="card routine-card" style={{ '--c': color }}>
       <span className="grip" aria-hidden="true" onPointerDown={drag}>
         <ReOrderDotsVertical16Regular />
       </span>

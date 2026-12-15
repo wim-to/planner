@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { VOCABS, VOCAB_LANGS, dayNumber, detectVocab, optionKey, vocabFor } from './routineNames.js';
+import { LEGACY_CATEGORY, VOCABS, VOCAB_LANGS, dayNumber, detectVocab, legacyCategoryColumn, optionKey, vocabFor } from './routineNames.js';
 import { LANGUAGES } from './language.js';
 import { logDbProps, logFromPage, logProps, logQuery, missingProps, routineFromPage, routineProps, routinesDbProps } from './routines.js';
 
@@ -62,6 +62,15 @@ test('a Dutch database stays Dutch, also when picked with another app language',
   delete less['En pause'];
   assert.deepEqual(missingProps('routines', schema(less), VOCABS.en), ['En pause']);
   assert.deepEqual(missingProps('log', schema({}), VOCABS.it), Object.keys(logDbProps('x', VOCABS.it)).filter((n) => n !== 'Health Connect'));
+});
+
+test('the routine column is Project in each language; the old Categorie column is found in any language (step3.md 1)', () => {
+  assert.deepEqual(VOCAB_LANGS.map((l) => VOCABS[l].props.project), ['Project', 'Project', 'Projet', 'Projekt', 'Proyecto', 'Progetto']);
+  assert.deepEqual(VOCAB_LANGS.map((l) => LEGACY_CATEGORY[l]), ['Categorie', 'Category', 'Catégorie', 'Kategorie', 'Categoría', 'Categoria']);
+  assert.equal(legacyCategoryColumn(['Naam', 'Categorie']), 'Categorie');
+  assert.equal(legacyCategoryColumn(['Nombre', 'Categoría']), 'Categoría');
+  assert.equal(legacyCategoryColumn(['Naam', 'Project']), null);
+  assert.equal(legacyCategoryColumn(undefined), null);
 });
 
 test('the Android app has the same names', () => {

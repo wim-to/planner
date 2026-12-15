@@ -45,7 +45,7 @@ object WatchSync {
             lang = AppLanguage.locale(repo.settings.value.lang, Locale.getDefault()).toLanguageTag(),
             scope = scope,
             routines = routines(app, scope),
-        ).copy(filterCategories = categories(app))
+        )
         if (!force && WatchData.same(last, snapshot)) return
         val request = PutDataRequest.create(WatchCodec.SNAPSHOT_PATH).setData(WatchCodec.encode(snapshot)).setUrgent()
         // A phone without Google Play services, or no watch at all: the watch app simply has nothing new.
@@ -58,21 +58,10 @@ object WatchSync {
         val st = store.state.value
         if (!store.ready() || !st.loaded) return null
         val words = app.inAppLanguage()
-        // The watch's Filter leaves out its hidden categories (as a Routines widget's own choice).
-        val rows = to.wim.planner.data.model.Routines.widgetRows(to.wim.planner.data.model.Routines.overview(scope.routines(st.list), st.all, store.now(), app.repository.settings.value.weekStart, to.wim.planner.data.model.RoutineOrder.of(app.repository.settings.value)))
-        return WatchData.routines(rows, words.getString(R.string.routine_today), app.repository.settings.value.routines?.cats.orEmpty()) { done, target -> words.getString(R.string.routine_progress, done, target) }
-    }
-
-    /** The routine categories the watch's Filter offers, "Geen categorie" last; none with fewer than two. */
-    private fun categories(app: PlannerApp): List<to.wim.planner.watch.WatchOption> {
-        val store = app.routines
-        val st = store.state.value
-        if (!store.ready() || !st.loaded) return emptyList()
-        val list = st.list.filter { !it.paused }
-        val cats = to.wim.planner.data.model.Routines.categories(list, to.wim.planner.data.model.RoutineOrder.of(app.repository.settings.value)) + if (list.any { it.category.isEmpty() }) listOf("") else emptyList()
-        if (cats.size < 2) return emptyList()
-        val none = app.inAppLanguage().getString(R.string.routine_no_category)
-        return cats.map { to.wim.planner.watch.WatchOption(it, it.ifEmpty { none }) }
+        // The watch's Filter leaves out the routines of its hidden projects (as a Routines widget's own choice).
+        val settings = app.repository.settings.value
+        val rows = to.wim.planner.data.model.Routines.widgetRows(to.wim.planner.data.model.Routines.overview(scope.routines(st.list, settings.projects), st.all, store.now(), settings.weekStart, to.wim.planner.data.model.RoutineOrder.of(settings)))
+        return WatchData.routines(rows, words.getString(R.string.routine_today), settings.projects) { done, target -> words.getString(R.string.routine_progress, done, target) }
     }
 
     @Volatile private var watchFilter: WatchFilter? = null

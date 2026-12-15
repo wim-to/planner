@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  PROPS, LOG_PROPS, categorySections, categoryRank, moveInGroups, orderGroups, routineRank, sortRoutines, withCategoryOrder, withRoutineOrder, planSections, plannedNow, filterRoutines, normalizeRoutinesFilter, routineCategories, routinesFilterOn, parseTimes, normalizeRoutine, routineFromPage, routineProps, logFromPage, logProps, missingProps,
+  PROPS, LOG_PROPS, projectSections, moveInProject, projectRoutines, routineProject, routineProjectId, routineProjectIds, routineRank, sortRoutines, withRoutineOrder, planSections, plannedNow, filterRoutines, normalizeRoutinesFilter, routinesFilterOn, parseTimes, normalizeRoutine, routineFromPage, routineProps, logFromPage, logProps, missingProps,
   routinesDbProps, logDbProps, isDue, momentsOn, periodRange, momentStates, countProgress, dayEntry, dayState, streak,
   rate, grid, overview, nextMoment, zoneOffset, calendarMoments, routineReminders, countBehind, countLeft, COUNT_REMIND_AT, planChanges, plannedAhead,
   normalizeSupply, stockDelta, usesPerDay, daysLeft, supplyLow, restocked, formatStock, supplyProps, supplyDbProps, hasSupplyColumns, SUPPLY_REMIND_AT,
   packRoutinesCache, unpackRoutinesCache, keepWaitingLogs,
+  planToUseUp, momentMinutes, normalizeRoutineMinutes, DEFAULT_ROUTINE_MIN,
 } from './routines.js';
 
 process.env.TZ = 'Europe/Brussels';
@@ -61,7 +62,7 @@ test('log pages: relation, day, time, state and count; a page without routine is
   const props = logProps({ id: 'ab-cd', name: 'Pillen' }, { day: '2026-12-14', time: '08:00', state: 'skipped', count: 1 }, '+01:00');
   assert.equal(props[LOG_PROPS.moment].date.start, '2026-12-14T08:00:00+01:00');
   const page = { id: 'l1', properties: { [LOG_PROPS.routine]: { relation: [{ id: 'ab-cd' }] }, [LOG_PROPS.moment]: { date: { start: '2026-12-14T08:00:00.000+01:00' } }, [LOG_PROPS.status]: { select: { name: 'Overgeslagen' } }, [LOG_PROPS.count]: { number: 1 } } };
-  assert.deepEqual(logFromPage(page), { id: 'l1', routine: 'abcd', day: '2026-12-14', time: '08:00', state: 'skipped', count: 1 });
+  assert.deepEqual(logFromPage(page), { id: 'l1', routine: 'abcd', day: '2026-12-14', time: '08:00', state: 'skipped', count: 1, minutes: null });
   assert.equal(logFromPage({ id: 'x', properties: {} }), null);
 });
 
@@ -237,45 +238,60 @@ test("a routine's Planning card lists its planned moments from today, soonest fi
   assert.equal(plannedAhead(pills, logs, at('14T10:00'), 1).length, 1);
 });
 
-test('a category round-trips through Notion only when the database has the column', () => {
-  const r = normalizeRoutine({ id: 'r1', name: 'Pil', category: '  Medicatie ' });
-  assert.equal(r.category, 'Medicatie');
-  assert.equal('Categorie' in routineProps(r), false);
-  const props = routineProps(r, { category: true });
-  assert.deepEqual(props.Categorie, { select: { name: 'Medicatie' } });
-  assert.deepEqual(routineProps({ ...r, category: '' }, { category: true }).Categorie, { select: null });
-  assert.equal(routineFromPage({ id: 'r1', properties: props }).category, 'Medicatie');
-  assert.equal(routineFromPage({ id: 'r1', properties: {} }).category, '');
+test('a routine\'s project round-trips through Notion only when the database has the column; the old Categorie is read until the move renames it', () => {
+  const r = normalizeRoutine({ id: 'r1', name: 'Pil', project: '  Gezondheid ' });
+  assert.equal(r.project, 'Gezondheid');
+  assert.equal('Project' in routineProps(r), false);
+  const props = routineProps(r, { project: true });
+  assert.deepEqual(props.Project, { select: { name: 'Gezondheid' } });
+  assert.deepEqual(routineProps({ ...r, project: '' }, { project: true }).Project, { select: null });
+  assert.equal(routineFromPage({ id: 'r1', properties: props }).project, 'Gezondheid');
+  assert.equal(routineFromPage({ id: 'r1', properties: {} }).project, '');
+  // Before the move: the column Categorie (any language) holds the project's name.
+  assert.equal(routineFromPage({ id: 'r1', properties: { ...props, Project: undefined, Categorie: { select: { name: 'Medicatie' } } } }).project, 'Medicatie');
+  assert.equal(routineFromPage({ id: 'r1', properties: { Name: { title: [{ plain_text: 'X' }] }, Category: { select: { name: 'Health' } } } }).project, 'Health');
 });
 
-test('the Routines filter hides categories and paused routines; categories sort by name', () => {
+const PROJECTS = [{ id: 'pm', name: 'Medicatie' }, { id: 'ph', name: 'Huis' }, { id: 'pp', name: 'Planten' }];
+
+test('a routine belongs to the project named like its Project value (trimmed, any case)', () => {
+  assert.equal(routineProject({ project: ' medicatie' }, PROJECTS).id, 'pm');
+  assert.equal(routineProject({ project: 'Weg' }, PROJECTS), null);
+  assert.equal(routineProject({ project: '' }, PROJECTS), null);
+  assert.equal(routineProjectId({ project: 'HUIS' }, PROJECTS), 'ph');
+  assert.equal(routineProjectId({}, PROJECTS), '');
+});
+
+test('the Routines filter hides projects and paused routines (the project filter, step3.md 3)', () => {
   const list = [
-    normalizeRoutine({ id: 'a', name: 'A', category: 'Planten' }),
-    normalizeRoutine({ id: 'b', name: 'B', category: 'Medicatie' }),
+    normalizeRoutine({ id: 'a', name: 'A', project: 'Planten' }),
+    normalizeRoutine({ id: 'b', name: 'B', project: 'Medicatie' }),
     normalizeRoutine({ id: 'c', name: 'C' }),
-    normalizeRoutine({ id: 'd', name: 'D', category: 'Medicatie', paused: true }),
+    normalizeRoutine({ id: 'd', name: 'D', project: 'Medicatie', paused: true }),
   ];
-  assert.deepEqual(routineCategories(list), ['Medicatie', 'Planten']);
-  const ids = (f) => filterRoutines(list, normalizeRoutinesFilter(f)).map((r) => r.id);
+  assert.deepEqual(routineProjectIds(list, PROJECTS), ['pm', 'pp', '']);
+  const ids = (f) => filterRoutines(list, normalizeRoutinesFilter(f), PROJECTS).map((r) => r.id);
   assert.deepEqual(ids(null), ['a', 'b', 'c', 'd']);
-  assert.deepEqual(ids({ hidden: ['Medicatie'] }), ['a', 'c']);
-  assert.deepEqual(ids({ hidden: [''] }), ['a', 'b', 'd']);
+  assert.deepEqual(ids({ hiddenProjects: ['pm'] }), ['a', 'c']);
+  assert.deepEqual(ids({ hiddenProjects: [''] }), ['a', 'b', 'd']);
   assert.deepEqual(ids({ paused: false }), ['a', 'b', 'c']);
+  // The old category filter is not read.
+  assert.deepEqual(ids({ hidden: ['Medicatie'] }), ['a', 'b', 'c', 'd']);
   assert.equal(routinesFilterOn(normalizeRoutinesFilter(null)), false);
   assert.equal(routinesFilterOn(normalizeRoutinesFilter({ paused: false })), true);
-  assert.equal(routinesFilterOn(normalizeRoutinesFilter({ hidden: ['x'] })), true);
+  assert.equal(routinesFilterOn(normalizeRoutinesFilter({ hiddenProjects: ['x'] })), true);
 });
 
-test('grouped by category: categories by name, then without one, then paused', () => {
+test('grouped by project: projects in project order, then without one, then paused', () => {
   const now = new Date(2026, 11, 14, 7, 0);
   const list = [
-    normalizeRoutine({ id: 'a', name: 'Water', category: 'Planten', repeat: 'count', count: 2, period: 'week' }),
-    normalizeRoutine({ id: 'b', name: 'Pil', category: 'Medicatie', times: ['08:00'] }),
+    normalizeRoutine({ id: 'a', name: 'Water', project: 'Planten', repeat: 'count', count: 2, period: 'week' }),
+    normalizeRoutine({ id: 'b', name: 'Pil', project: 'Medicatie', times: ['08:00'] }),
     normalizeRoutine({ id: 'c', name: 'Backup', times: ['20:00'] }),
     normalizeRoutine({ id: 'd', name: 'Oud', paused: true }),
   ];
-  const secs = categorySections(overview(list, [], now));
-  assert.deepEqual(secs.map((s) => s.category), ['Medicatie', 'Planten', '', null]);
+  const secs = projectSections(overview(list, [], now), PROJECTS);
+  assert.deepEqual(secs.map((s) => s.project), ['pm', 'pp', '', null]);
   assert.deepEqual(secs.map((s) => s.items.map((x) => x.kind)), [['today'], ['count'], ['today'], ['paused']]);
 });
 
@@ -353,41 +369,37 @@ test('Blijven herinneren: an open moment repeats until the next open moment of t
 });
 
 test('planSections: the routines beside the calendar follow the grouping', () => {
-  const plants = normalizeRoutine({ id: 'r9', name: 'Planten', times: ['18:00'], repeat: 'days', days: [3], category: 'Huis' });
-  const vit = normalizeRoutine({ id: 'r10', name: 'Vitamines', times: ['09:00'], category: 'Gezondheid' });
+  const plants = normalizeRoutine({ id: 'r9', name: 'Planten', times: ['18:00'], repeat: 'days', days: [3], project: 'Huis' });
+  const vit = normalizeRoutine({ id: 'r10', name: 'Vitamines', times: ['09:00'], project: 'Medicatie' });
   const off = normalizeRoutine({ id: 'r11', name: 'Weg', times: ['10:00'], paused: true });
   const list = [pills, water, sport, plants, vit, off];
   const now = at('14T07:00'); // a Monday: Planten (Wednesday) is not due today
-  const show = (secs) => secs.map((s) => `${s.kind === 'category' ? s.category || '-' : s.kind}: ${s.routines.map((r) => r.name).join(', ')}`);
+  const show = (secs) => secs.map((s) => `${s.kind === 'project' ? s.project || '-' : s.kind}: ${s.routines.map((r) => r.name).join(', ')}`);
   assert.deepEqual(show(planSections(list, [], 'period', now)), ['today: Pillen, Vitamines', 'day: Water', 'week: Sporten', 'other: Planten']);
-  assert.deepEqual(show(planSections(list, [], 'category', now)), ['Gezondheid: Vitamines', 'Huis: Planten', '-: Pillen, Sporten, Water']);
+  assert.deepEqual(show(planSections(list, [], 'project', now, 1, { projects: PROJECTS })), ['pm: Vitamines', 'ph: Planten', '-: Pillen, Sporten, Water']);
 });
 
-test('the user’s order: routines and categories (Volgorde), the rest by name, no category last', () => {
-  const a = normalizeRoutine({ id: 'aa-1', name: 'Alfa', times: ['08:00'], category: 'Huis' });
-  const b = normalizeRoutine({ id: 'bb-2', name: 'Beta', times: ['08:00'], category: 'Medicatie' });
+test('the user’s order: by project order, then routineOrder within the project, then by name (step3.md 3)', () => {
+  const a = normalizeRoutine({ id: 'aa-1', name: 'Alfa', times: ['08:00'], project: 'Huis' });
+  const b = normalizeRoutine({ id: 'bb-2', name: 'Beta', times: ['08:00'], project: 'Medicatie' });
   const c = normalizeRoutine({ id: 'cc-3', name: 'Gamma', times: ['08:00'] });
-  const d = normalizeRoutine({ id: 'dd-4', name: 'Delta', repeat: 'count', count: 2, period: 'week', category: 'Medicatie' });
-  const order = { routineOrder: ['cc3', 'bb-2', 'gone'], routineCatOrder: ['Medicatie', 'weg'] };
-  assert.deepEqual(sortRoutines([a, b, c, d], order).map((r) => r.name), ['Gamma', 'Beta', 'Alfa', 'Delta']);
+  const d = normalizeRoutine({ id: 'dd-4', name: 'Delta', repeat: 'count', count: 2, period: 'week', project: 'Medicatie' });
+  const e = normalizeRoutine({ id: 'ee-5', name: 'Epsilon', times: ['09:00'], project: 'medicatie' });
+  const order = { routineOrder: ['cc3', 'ee5', 'bb-2', 'gone'], projects: PROJECTS };
+  // Medicatie first (project order), Epsilon before Beta (routineOrder), Huis, then no project.
+  assert.deepEqual(sortRoutines([a, b, c, d, e], order).map((r) => r.name), ['Epsilon', 'Beta', 'Delta', 'Alfa', 'Gamma']);
   assert.deepEqual(sortRoutines([d, c, b, a], null).map((r) => r.name), ['Alfa', 'Beta', 'Delta', 'Gamma']);
-  assert.deepEqual(['', 'Huis', 'Medicatie'].sort(categoryRank(order)), ['Medicatie', 'Huis', '']);
-  assert.deepEqual(routineCategories([a, b, c], order), ['Medicatie', 'Huis']);
-  // Routines at the same time follow the order; the sections beside the calendar and the category groups too.
+  // Vandaag stays in time order; routines at the same time follow the order.
   const now = at('14T07:00');
-  assert.deepEqual(overview([a, b, c, d], [], now, 1, order).today.map((x) => x.routine.name), ['Gamma', 'Beta', 'Alfa']);
-  assert.deepEqual(categorySections(overview([a, b, c, d], [], now, 1, order), order).map((x) => x.category), ['Medicatie', 'Huis', '']);
-  assert.deepEqual(planSections([a, b, c, d], [], 'category', now, 1, order).map((x) => `${x.category}: ${x.routines.map((r) => r.name).join(', ')}`), ['Medicatie: Beta, Delta', 'Huis: Alfa', ': Gamma']);
-  assert.equal(routineRank(order)(c, b), -1);
-  // The Volgorde page: one group, or one per category; a move keeps the other groups as they are.
-  assert.deepEqual(orderGroups([a, b, c, d], order, 'period').map((g) => g.routines.map((r) => r.name)), [['Gamma', 'Beta', 'Alfa', 'Delta']]);
-  const groups = orderGroups([a, b, c, d], order, 'category');
-  assert.deepEqual(groups.map((g) => g.category), ['Medicatie', 'Huis', '']);
-  const moved = moveInGroups(groups, 0, 1, 0);
-  assert.deepEqual(moved.map((r) => r.name), ['Delta', 'Beta', 'Alfa', 'Gamma']);
-  assert.deepEqual(withRoutineOrder({ x: 1 }, moved), { x: 1, routineOrder: ['dd4', 'bb2', 'aa1', 'cc3'] });
-  assert.deepEqual(withCategoryOrder({}, ['Huis', '', 'Medicatie']), { routineCatOrder: ['Huis', 'Medicatie'] });
-  assert.deepEqual(moveInGroups(groups, 0, 5, 0).map((r) => r.name), ['Beta', 'Delta', 'Alfa', 'Gamma']);
+  assert.deepEqual(overview([a, b, c, d, e], [], now, 1, order).today.map((x) => x.routine.name), ['Beta', 'Alfa', 'Gamma', 'Epsilon']);
+  assert.equal(routineRank(order)(b, a), -1);
+  // Volgorde per project: a move keeps the other projects' routines where they are.
+  const med = PROJECTS[0];
+  assert.deepEqual(projectRoutines([a, b, c, d, e], order, med).map((r) => r.name), ['Epsilon', 'Beta', 'Delta']);
+  const moved = moveInProject([a, b, c, d, e], order, med, 2, 0);
+  assert.deepEqual(moved.map((r) => r.name), ['Delta', 'Epsilon', 'Beta', 'Alfa', 'Gamma']);
+  assert.deepEqual(withRoutineOrder({ x: 1 }, moved), { x: 1, routineOrder: ['dd4', 'ee5', 'bb2', 'aa1', 'cc3'] });
+  assert.deepEqual(moveInProject([a, b, c, d, e], order, med, 5, 0).map((r) => r.name), ['Epsilon', 'Beta', 'Delta', 'Alfa', 'Gamma']);
 });
 
 test('plannedNow: planned in the current period (Niet ingepland beside the calendar)', () => {
@@ -407,26 +419,26 @@ test('the Planning card holds several moments: removed or cleared ones leave, ch
   const m2 = { id: 'rt:b', day: '2026-12-18', time: null };
   const m3 = { id: 'rt:c', day: '2026-12-19', time: '09:00' };
   const start = [
-    { m: m1, when: { day: '2026-12-16', start: '11:00', end: '12:30' }, free: false },
-    { m: m2, when: { day: '2026-12-18', start: '', end: '' }, free: false },
-    { m: m3, when: { day: '2026-12-19', start: '09:00', end: '' }, free: false },
+    { m: m1, when: { day: '2026-12-16', start: '11:00', end: '12:30' } },
+    { m: m2, when: { day: '2026-12-18', start: '', end: '' } },
+    { m: m3, when: { day: '2026-12-19', start: '09:00', end: '' } },
   ];
-  // Nothing touched: nothing to do (free on a whole-day moment doesn't count).
-  assert.deepEqual(planChanges(start, start.map((e, i) => (i === 1 ? { ...e, free: true } : e))), []);
+  // Nothing touched: nothing to do.
+  assert.deepEqual(planChanges(start, start), []);
   const ops = planChanges(start, [
-    { m: m1, when: { day: '2026-12-17', start: '11:00', end: '12:30' }, free: false },
-    { m: m3, when: { day: '', start: '', end: '' }, free: false },
-    { m: null, when: { day: '2026-12-20', start: '18:00', end: '19:00' }, free: true },
-    { m: null, when: { day: '', start: '', end: '' }, free: false },
+    { m: m1, when: { day: '2026-12-17', start: '11:00', end: '12:30' } },
+    { m: m3, when: { day: '', start: '', end: '' } },
+    { m: null, when: { day: '2026-12-20', start: '18:00', end: '19:00' } },
+    { m: null, when: { day: '', start: '', end: '' } },
   ]);
   assert.deepEqual(ops, [
-    { op: 'move', m: m1, when: { day: '2026-12-17', start: '11:00', end: '12:30' }, free: false },
+    { op: 'move', m: m1, when: { day: '2026-12-17', start: '11:00', end: '12:30' } },
     { op: 'unplan', m: m2 },
     { op: 'unplan', m: m3 },
-    { op: 'plan', when: { day: '2026-12-20', start: '18:00', end: '19:00' }, free: true },
+    { op: 'plan', when: { day: '2026-12-20', start: '18:00', end: '19:00' } },
   ]);
-  // Only busy/free changed on a timed moment: it moves to the same time with the new choice.
-  assert.deepEqual(planChanges([start[0]], [{ ...start[0], free: true }]), [{ op: 'move', m: m1, when: start[0].when, free: true }]);
+  // Busy/free per moment is gone (step3.md 3): a row's old `free` changes nothing.
+  assert.deepEqual(planChanges([start[0]], [{ ...start[0], free: true }]), []);
 });
 
 test('offline copy: the loaded routines of the same databases, without moments still being written', () => {
@@ -455,4 +467,57 @@ test('a load keeps the tick-offs that wait in the offline queue', () => {
   const out = keepWaitingLogs(loaded, shown, (id) => id.startsWith('local-'));
   assert.deepEqual(out.map((l) => l.id), ['local-1', 'r11408:00']);
   assert.deepEqual(keepWaitingLogs(loaded, [], () => true), loaded);
+});
+
+// Ticking off uses up the period's plan (docs/redesign/step3.md section 1). Android: RoutinesTest, the same cases.
+const plan = (routine, d, time = null, id = `pl-${routine}-${d}-${time}`) => ({ id, routine, day: `2026-12-${String(d).padStart(2, '0')}`, time, state: 'planned', count: 1 });
+
+test('use up: Gedaan takes today\'s earliest open Ingepland page', () => {
+  const logs = [plan('r1', 14, '20:00'), plan('r1', 14, '13:00'), plan('r1', 15, '08:00'), done('r1', 14, '08:00')];
+  assert.equal(planToUseUp(pills, logs, at('14T09:00')).id, 'pl-r1-14-13:00');
+  // A whole-day page counts as the start of its day.
+  assert.equal(planToUseUp(pills, [...logs, plan('r1', 14)], at('14T09:00')).id, 'pl-r1-14-null');
+});
+
+test('use up: a fixed-moment routine only uses up a page of today (its period is the day)', () => {
+  assert.equal(planToUseUp(pills, [plan('r1', 15, '08:00'), plan('r1', 13, '08:00')], at('14T09:00')), null);
+});
+
+test('use up: a count routine takes today\'s page first, else the period\'s earliest open one', () => {
+  // 2026-12-14 is a Monday; the week runs to the 20th.
+  const logs = [plan('r3', 18, '07:00'), plan('r3', 16, '18:00'), plan('r3', 16, '09:00'), plan('r3', 21, '08:00'), plan('r3', 13, '08:00')];
+  assert.equal(planToUseUp(sport, logs, at('14T10:00')).id, 'pl-r3-16-09:00');
+  assert.equal(planToUseUp(sport, [...logs, plan('r3', 14, '22:00')], at('14T10:00')).id, 'pl-r3-14-22:00');
+  // A per-day count routine: only today.
+  assert.equal(planToUseUp(water, [plan('r2', 15, '08:00')], at('14T10:00')), null);
+  assert.equal(planToUseUp(water, [plan('r2', 14, '08:00')], at('14T10:00')).id, 'pl-r2-14-08:00');
+});
+
+test('use up: none open in the period (done, skipped, other routines) gives null: a new Gedaan page is made', () => {
+  const logs = [done('r3', 14, '08:00'), { ...plan('r3', 15, '08:00'), state: 'skipped' }, plan('r1', 15, '08:00')];
+  assert.equal(planToUseUp(sport, logs, at('14T10:00')), null);
+  assert.equal(planToUseUp(sport, [], at('14T10:00')), null);
+});
+
+test('a planned moment keeps its end in Notion; its length comes back from the page', () => {
+  const props = logProps({ id: 'r1', name: 'Pillen' }, { day: '2026-12-14', time: '08:00', state: 'planned', count: 1, minutes: 20 }, '+01:00');
+  assert.equal(new Date(props.Moment.date.end) - new Date(props.Moment.date.start), 20 * 60000);
+  assert.equal(logFromPage({ id: 'p', properties: props }).minutes, 20);
+  // Done (used up) or without a time: no end.
+  assert.equal(logProps({ id: 'r1' }, { day: '2026-12-14', time: '08:00', state: 'done', count: 1, minutes: 20 }).Moment.date.end, undefined);
+  assert.equal(logFromPage({ id: 'p', properties: logProps({ id: 'r1' }, { day: '2026-12-14', time: null, state: 'planned', count: 1 }) }).minutes, null);
+});
+
+test('a moment\'s length: the routine\'s own Duur, else its project\'s routineMinutes (5–240), else 15', () => {
+  assert.equal(momentMinutes({ minutes: 20 }, { routineMinutes: 30 }), 20);
+  assert.equal(momentMinutes({ minutes: null }, { routineMinutes: 30 }), 30);
+  assert.equal(momentMinutes({}, null), DEFAULT_ROUTINE_MIN);
+  assert.deepEqual([normalizeRoutineMinutes(3), normalizeRoutineMinutes(300), normalizeRoutineMinutes('45'), normalizeRoutineMinutes(''), normalizeRoutineMinutes(null)], [5, 240, 45, null, null]);
+});
+
+test('Altijd inplannen shows its fixed times on every due day, computed, not stored (step3.md 3)', () => {
+  const r = normalizeRoutine({ id: 'abc', name: 'Pil', times: ['08:00', '20:00'], repeat: 'days', days: [2], always: true });
+  // 2026-12-15 is a Tuesday.
+  assert.deepEqual(calendarMoments([r], [], at('15T00:00'), at('15T07:00')).map((m) => m.time), ['08:00', '20:00']);
+  assert.deepEqual(calendarMoments([r], [], at('16T00:00'), at('15T07:00')), []);
 });

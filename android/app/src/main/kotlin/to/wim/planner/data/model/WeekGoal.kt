@@ -69,11 +69,11 @@ object WeekGoal {
     /**
      * The project whose planned time a block is ([EventKinds.projectId]: a former time slot's, else
      * the one kept on the event, so also a meeting with guests that has a project). Null for a
-     * whole-day event, a routine moment, a status event, an invitation you declined and an event
+     * whole-day event, a status event, an invitation you declined and an event
      * without a (known) project (redesign: Afspraak = Tijdslot, Wim, 2026-12-15).
      */
     fun blockProjectId(e: CalEvent, settings: PlannerSettings): String? {
-        if (e.allDay || e.routineId != null || StatusEvents.isStatus(e)) return null
+        if (e.allDay || StatusEvents.isStatus(e)) return null
         if (e.declined) return null
         return EventKinds.projectId(e, settings)?.takeIf { settings.project(it) != null }
     }

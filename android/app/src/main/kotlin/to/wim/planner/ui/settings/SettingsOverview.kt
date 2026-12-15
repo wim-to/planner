@@ -11,8 +11,11 @@ import to.wim.planner.data.model.Project
 
 /** The pages of Settings; none is the list of them. */
 /** [CALENDAR] is a calendar's own page inside Calendars: its colour, "Compact tonen" and its icon (Wim, 2026-12-10). */
-/** [PROJECT] is a project's settings, one page with every part of it (redesign, 2026-12-15). [ACCOUNTS] is Koppelingen. */
-enum class SettingsPage { ACCOUNTS, CALENDARS, PROJECTS, ROUTINES, HEALTH, NOTIFICATIONS, DISPLAY, CLAUDE, BACKUP, CALENDAR, ORDER, PROJECT, PROJECT_ORDER, ROUTINE_ORDER }
+/**
+ * [PROJECT] is a project's settings, one page with every part of it (redesign, 2026-12-15). [ACCOUNTS]
+ * is Koppelingen; [ROUTINES] (Notion's routines databases) and [HEALTH] are parts of it (step 3).
+ */
+enum class SettingsPage { ACCOUNTS, CALENDARS, PROJECTS, ROUTINES, HEALTH, NOTIFICATIONS, DISPLAY, CLAUDE, BACKUP, CALENDAR, ORDER, PROJECT, PROJECT_ORDER }
 
 /** What the list of settings pages says under each page's name. */
 object SettingsOverview {
@@ -23,11 +26,11 @@ object SettingsOverview {
 
     /**
      * The rows of Instellingen, in this order and without groups (redesign, 2026-12-15): what is
-     * about the app, the accounts and the calendars; a project's parts are on its own page. Routines
-     * stays until its databases move to Koppelingen and its categories become projects.
+     * about the app, the accounts and the calendars; a project's parts are on its own page. No
+     * Routines row: its databases and Health Connect are in Koppelingen (step 3).
      */
     val HUB = listOf(
-        SettingsPage.ACCOUNTS, SettingsPage.CALENDARS, SettingsPage.PROJECTS, SettingsPage.ROUTINES,
+        SettingsPage.ACCOUNTS, SettingsPage.CALENDARS, SettingsPage.PROJECTS,
         SettingsPage.NOTIFICATIONS, SettingsPage.DISPLAY, SettingsPage.CLAUDE, SettingsPage.BACKUP,
     )
 
@@ -53,10 +56,6 @@ object SettingsOverview {
         if (n.taskDeadline) add(NotifyPart.DEADLINE)
         if (routines && n.routines) add(NotifyPart.ROUTINES)
     }
-
-    /** The routines' categories for their notification switches: in the user's [order], "" (Geen categorie) last. */
-    fun routineCategories(list: List<to.wim.planner.data.model.Routine>, order: to.wim.planner.data.model.RoutineOrder = to.wim.planner.data.model.RoutineOrder()): List<String> =
-        list.map { it.category }.distinct().sortedWith(to.wim.planner.data.model.Routines.categoryRank(order))
 
     /** What a page's second key ([sub]) opens inside it: a calendar's own page, a Google account's own page, or nothing (the page itself). */
     enum class Sub { NONE, CALENDAR, GOOGLE_ACCOUNT }

@@ -68,19 +68,18 @@ class WeekGoalTest {
 
     @Test
     fun everyTimedEventWithAProjectIsABlock() {
-        fun ev(project: String?, guests: Boolean = false, allDay: Boolean = false, routine: String? = null, type: String = "default", declined: Boolean = false) = CalEvent(
+        fun ev(project: String?, guests: Boolean = false, allDay: Boolean = false, type: String = "default", declined: Boolean = false) = CalEvent(
             calendarId = "work", id = "x" + n++, title = "Overleg", start = at(15, 9), end = at(15, 10), allDay = allDay, projectId = project,
-            routineId = routine, eventType = type,
+            eventType = type,
             attendees = if (guests) listOf(Attendee("me@x", self = true, response = if (declined) "declined" else "accepted"), Attendee("ann@x")) else emptyList(),
         )
         // An ordinary event and a meeting with guests count for their project.
         assertEquals("web", WeekGoal.blockProjectId(ev("web"), settings))
         assertEquals("jv", WeekGoal.blockProjectId(ev("jv", guests = true), settings))
-        // No project, an unknown one, a whole day, a routine moment, a status event, a declined invitation: none.
+        // No project, an unknown one, a whole day, a status event, a declined invitation: none.
         assertNull(WeekGoal.blockProjectId(ev(null), settings))
         assertNull(WeekGoal.blockProjectId(ev("gone"), settings))
         assertNull(WeekGoal.blockProjectId(ev("web", allDay = true), settings))
-        assertNull(WeekGoal.blockProjectId(ev("web", routine = "r1"), settings))
         assertNull(WeekGoal.blockProjectId(ev("web", type = StatusEvents.FOCUS), settings))
         assertNull(WeekGoal.blockProjectId(ev("web", guests = true, declined = true), settings))
     }
