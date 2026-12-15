@@ -10,9 +10,12 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import to.wim.planner.PlannerApp
+import to.wim.planner.notify.inAppLanguage
+import to.wim.planner.R
 import to.wim.planner.data.auth.Service
 import to.wim.planner.data.model.AppLanguage
 import to.wim.planner.data.model.WatchData
+import to.wim.planner.data.model.WidgetScope
 import to.wim.planner.viewmodel.PanelFilter
 import java.time.ZoneId
 import java.util.Locale
@@ -30,6 +33,7 @@ object WatchSync {
     suspend fun push(app: PlannerApp, force: Boolean = false) {
         val repo = app.repository
         val device = app.device.values.first()
+        val scope = WidgetScope.of(filter(app))
         val snapshot = WatchData.build(
             st = repo.withAhead(repo.state.value),
             settings = repo.settings.value,
@@ -39,12 +43,70 @@ object WatchSync {
             signedIn = app.accounts.isConnected(Service.GOOGLE),
             canComplete = repo::canComplete,
             lang = AppLanguage.locale(repo.settings.value.lang, Locale.getDefault()).toLanguageTag(),
-        )
+            scope = scope,
+            routines = routines(app, scope),
+        ).copy(filterCategories = categories(app))
         if (!force && WatchData.same(last, snapshot)) return
         val request = PutDataRequest.create(WatchCodec.SNAPSHOT_PATH).setData(WatchCodec.encode(snapshot)).setUrgent()
         // A phone without Google Play services, or no watch at all: the watch app simply has nothing new.
         if (runCatching { Wearable.getDataClient(app).putDataItem(request).await() }.isSuccess) last = snapshot
     }
+
+    /** The Routines page, in the app's language; null when Routines is not set up (or not loaded yet). */
+    private fun routines(app: PlannerApp, scope: WidgetScope): List<to.wim.planner.watch.WatchRoutine>? {
+        val store = app.routines
+        val st = store.state.value
+        if (!store.ready() || !st.loaded) return null
+        val words = app.inAppLanguage()
+        // The watch's Filter leaves out its hidden categories (as a Routines widget's own choice).
+        val rows = to.wim.planner.data.model.Routines.widgetRows(to.wim.planner.data.model.Routines.overview(scope.routines(st.list), st.all, store.now(), app.repository.settings.value.weekStart, to.wim.planner.data.model.RoutineOrder.of(app.repository.settings.value)))
+        return WatchData.routines(rows, words.getString(R.string.routine_today), app.repository.settings.value.routines?.cats.orEmpty()) { done, target -> words.getString(R.string.routine_progress, done, target) }
+    }
+
+    /** The routine categories the watch's Filter offers, "Geen categorie" last; none with fewer than two. */
+    private fun categories(app: PlannerApp): List<to.wim.planner.watch.WatchOption> {
+        val store = app.routines
+        val st = store.state.value
+        if (!store.ready() || !st.loaded) return emptyList()
+        val list = st.list.filter { !it.paused }
+        val cats = to.wim.planner.data.model.Routines.categories(list, to.wim.planner.data.model.RoutineOrder.of(app.repository.settings.value)) + if (list.any { it.category.isEmpty() }) listOf("") else emptyList()
+        if (cats.size < 2) return emptyList()
+        val none = app.inAppLanguage().getString(R.string.routine_no_category)
+        return cats.map { to.wim.planner.watch.WatchOption(it, it.ifEmpty { none }) }
+    }
+
+    @Volatile private var watchFilter: WatchFilter? = null
+    @Volatile private var filterLoaded = false
+
+    /** The watch changed its Filter ([WatchCodec.FILTER_PATH]): keep it for the next snapshot. */
+    fun filterChanged(filter: WatchFilter?) {
+        watchFilter = filter
+        filterLoaded = true
+    }
+
+    /**
+     * What the watch leaves out: read from the Data Layer once (it stays there, also while the watch
+     * is out of reach), then kept up to date by [filterChanged]. Null: the watch shows everything.
+     */
+    private suspend fun filter(context: Context): WatchFilter? {
+        if (filterLoaded) return watchFilter
+        val read = withTimeoutOrNull(FILTER_TIMEOUT_MS) {
+            runCatching {
+                val uri = Uri.Builder().scheme(PutDataRequest.WEAR_URI_SCHEME).path(WatchCodec.FILTER_PATH).build()
+                val items = Wearable.getDataClient(context).getDataItems(uri).await()
+                try {
+                    items.firstNotNullOfOrNull { item -> item.data?.let { WatchCodec.filter(it) } }
+                } finally {
+                    items.release()
+                }
+            }
+        }
+        // Play services answered (with or without a filter): no need to ask again until the watch changes it.
+        if (read != null && read.isSuccess) filterChanged(read.getOrNull())
+        return read?.getOrNull()
+    }
+
+    private const val FILTER_TIMEOUT_MS = 2_000L
 
     @Volatile private var lastReminders: WatchReminders? = null
 

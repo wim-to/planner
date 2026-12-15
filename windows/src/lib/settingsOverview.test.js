@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { calendarsShown, connectedServices, notifyParts, projectNames } from './settingsOverview.js';
+import { calendarsShown, connectedServices, notifyParts, projectNames, routineCategories, slotCalendarNames } from './settingsOverview.js';
 
 test('connectedServices: the services with an account that works, in the order of the page', () => {
   assert.deepEqual(connectedServices({ notion: { connected: true }, google: { connected: true }, clickup: { connected: false } }), ['google', 'notion']);
@@ -26,4 +26,19 @@ test('notifyParts: what is on, and everything is on until it is turned off', () 
   assert.deepEqual(notifyParts(undefined), ['events', 'planning', 'deadline']);
   assert.deepEqual(notifyParts({ events: false, taskDeadline: false }), ['planning']);
   assert.deepEqual(notifyParts({ events: false, taskPlanning: false, taskDeadline: false }), []);
+});
+
+test('notifyParts: routines once they are set up; routineCategories: by name, none last', () => {
+  assert.deepEqual(notifyParts({ events: false, taskPlanning: false, taskDeadline: false }, true), ['routines']);
+  assert.deepEqual(notifyParts({ events: false, taskPlanning: false, taskDeadline: false, routines: false }, true), []);
+  assert.deepEqual(notifyParts({ events: false, taskPlanning: false, taskDeadline: false }), []);
+  assert.deepEqual(routineCategories([{ category: 'planten' }, {}, { category: 'Medicatie' }, { category: 'planten' }]), ['Medicatie', 'planten', '']);
+  assert.deepEqual(routineCategories([{ category: 'planten' }, {}, { category: 'Medicatie' }], { routineCatOrder: ['planten'] }), ['planten', 'Medicatie', '']);
+});
+
+test('slotCalendarNames: each slot calendar once, by name, in project order', () => {
+  const calendars = [{ id: 'a', name: 'Werk' }, { id: 'b', name: 'Thuis' }];
+  const projects = [{ slotCal: 'b' }, { slotCal: null }, { slotCal: 'a' }, { slotCal: 'b' }, { slotCal: 'gone' }];
+  assert.deepEqual(slotCalendarNames(projects, calendars), ['Thuis', 'Werk', 'gone']);
+  assert.deepEqual(slotCalendarNames([], calendars), []);
 });

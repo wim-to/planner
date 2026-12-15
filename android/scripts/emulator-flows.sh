@@ -70,6 +70,42 @@ check_tap() {
   fi
 }
 
+# open_list STEP NAME: the list NAME (Taken, Tijd, Routines) opened over the whole screen, from the
+# calendar (its list shut or half open) or from another opened list.
+open_list() {
+  local step=$1 name=$2 ok=1
+  dump
+  if $UI find "$OUT/ui.xml" "Terug naar kalender" > /dev/null; then
+    tap "$name" || ok=0
+  else
+    # The list's own row is under the calendar: the last NAME on screen.
+    tap "$name" --last || ok=0
+    dump
+    if ! $UI find "$OUT/ui.xml" "Terug naar kalender" > /dev/null; then
+      $UI find "$OUT/ui.xml" "Lijst openen" > /dev/null && tap "Lijst openen"
+      tap "Volledige lijst tonen" || ok=0
+    fi
+  fi
+  dump
+  $UI find "$OUT/ui.xml" "Terug naar kalender" > /dev/null || ok=0
+  shot "$FLOW-$step"
+  if [ $ok = 1 ]; then result OK "$step" "$name opened over the whole screen" "$FLOW-$step.png"
+  else result FAIL "$step" "$name did not open over the whole screen" "$FLOW-$step.png"; fi
+}
+
+# to_calendar STEP: the calendar with the list under it folded shut, from wherever the app is.
+to_calendar() {
+  dump
+  $UI find "$OUT/ui.xml" "Terug naar kalender" > /dev/null && tap "Terug naar kalender"
+  dump
+  # Lowered from an opened list, the list is half open: Back folds it shut.
+  $UI find "$OUT/ui.xml" "Volledige lijst tonen" > /dev/null && back
+  dump
+  shot "$FLOW-$1"
+  if $UI find "$OUT/ui.xml" "Lijst openen" > /dev/null; then result OK "$1" "the calendar, its list shut" "$FLOW-$1.png"
+  else result FAIL "$1" "not on the calendar with its list shut" "$FLOW-$1.png"; fi
+}
+
 # check_tap_scroll STEP LABEL: as check_tap, scrolling the side menu up first when LABEL is below it.
 check_tap_scroll() {
   dump
@@ -339,7 +375,7 @@ check_tap week Week
 check_pref week-view view week
 # The filter has its own icon in the top bar, next to the view button (Wim, 2026-12-03).
 check_tap filter Agenda
-check_text filter-open "Agenda's"
+check_text filter-open "Agenda’s"
 back
 check_tap today Vandaag
 check_pref today-date anchor "$(adb shell date +%Y-%m-%d | tr -d '\r')"
@@ -358,8 +394,8 @@ $UI find "$OUT/ui.xml" Stand-up > /dev/null || { adb shell input swipe 300 1450 
 check_tap open-event Stand-up
 check_text event-details Stand-up
 back
-# The bottom bar's tab, not the tasks sheet's title above it.
-check_tap tasks Taken --last
+# Taken opened over the whole screen (no tabs since 2026-12-15: the list under the calendar opens).
+open_list tasks Taken
 check_text tasks-list "Offerte uitwerken"
 check_tap open-task "Facturen nakijken"
 check_text task-details Status
@@ -371,7 +407,13 @@ back
 # then the task opens again without a planning. "Backup controleren" (planned, no deadline, in no
 # slot): no other flow uses it, and the flows share the demo's saved state. Its group, Zonder
 # deadline, is at the end of the list.
-adb shell input swipe 540 1700 540 700 400; sleep 1.5
+# The first swipe folds the summary above the list away, so swipe until the task shows.
+for i in 1 2 3 4; do
+  dump
+  $UI find "$OUT/ui.xml" "Backup controleren" > /dev/null && break
+  adb shell input swipe 540 1700 540 700 400
+  sleep 1.5
+done
 check_tap unplan-open "Backup controleren"
 check_text unplan-planned "15:00"
 check_tap unplan-picker "15:00–16:00" --contains
@@ -385,7 +427,7 @@ check_tap unplan-reopen "Backup controleren"
 # The row itself: Taken's own "Niet ingepland" filter is on screen too.
 check_text unplan-stays "Planning: Niet ingepland"
 back
-check_tap time Tijd --last
+open_list time Tijd
 check_text time-running "Offerte uitwerken"
 # A time entry shows the task it is linked to (Wim, 2026-12-05), and a tap opens that task.
 check_tap open-entry "Offerte uitwerken"
@@ -398,8 +440,7 @@ back
 FLOW=more
 # A fresh start, so these steps don't depend on where the ones before left the app.
 demo_start "anchor=$ANCHOR\nview=week\ntheme=light\nlang=nl\n"
-# The app keeps its tab, and the flow before ends on Tijd.
-check_tap calendar Kalender --last
+to_calendar calendar
 check_tap new Nieuw
 back
 check_tap search Zoeken
@@ -424,7 +465,8 @@ for i in 1 2; do
 done
 check_text settings-gtasktimes "Google Tasks (geavanceerd)"
 back
-check_tap settings-projects-page Projecten
+# The group heading is called Projecten too: the row is the last one on screen.
+check_tap settings-projects-page Projecten --last
 for i in 1 2 3; do
   dump
   $UI find "$OUT/ui.xml" "Klant Delta" > /dev/null && break
@@ -756,7 +798,7 @@ front
 # ------------------------------------------------------------------ bottom sheets
 # A sheet tall enough to reach the status bar stood still (before 2026-12-04 it jumped up and down
 # without end: Material's sheet padded itself for the status bar only while under it). And the
-# Taken sheet pulled up on Kalender is folded down again after a visit to another tab.
+# list under the calendar is shut, half open or opened over the whole screen, and Back goes one step down.
 FLOW=sheets
 demo_start "anchor=$ANCHOR\nview=week\ntheme=light\nlang=nl\n"
 
@@ -780,7 +822,7 @@ check_steady() {
 }
 
 # The filters of Taken and Tijd, the new task and the new timer: every kind of sheet in the app.
-check_tap tasks Taken --last
+open_list tasks Taken
 check_tap tasks-filter "Taken filteren" --contains
 check_steady tasks-filter-still Klaar
 back
@@ -788,7 +830,7 @@ check_tap new-task "Nieuwe taak"
 # The new-task sheet closes with Annuleren (2026-12-05, PR #122).
 check_steady new-task-still Annuleren
 check_tap new-task-close Annuleren
-check_tap time Tijd --last
+open_list time Tijd
 check_tap time-filter "Tijd filteren" --contains
 check_steady time-filter-still Klaar
 back
@@ -802,38 +844,24 @@ back
 check_text new-timer-when-closed Annuleren
 check_tap new-timer-cancel Annuleren
 
-# Pull the Taken sheet up on Kalender ("+" hides while it is up), visit Tijd, come back: down again.
-check_tap calendar Kalender --last
-dump
-if at=$($UI find "$OUT/ui.xml" Taken); then
-  adb shell input swipe ${at% *} ${at#* } ${at% *} 300 600
-  sleep 2
-fi
-dump
-if $UI find "$OUT/ui.xml" Nieuw > /dev/null; then
-  shot "$FLOW-sheet-up"
-  result FAIL sheet-up "the Taken sheet didn't come up" "$FLOW-sheet-up.png"
-else
-  shot "$FLOW-sheet-up"
-  result OK sheet-up "the Taken sheet is up" "$FLOW-sheet-up.png"
-fi
-check_tap away Tijd --last
-check_tap back-on-calendar Kalender --last
-check_text sheet-down-again Nieuw
-# Up again, then Kalender tapped while on Kalender: down as well.
-dump
-if at=$($UI find "$OUT/ui.xml" Taken); then
-  adb shell input swipe ${at% *} ${at#* } ${at% *} 300 600
-  sleep 2
-fi
-dump
-if $UI find "$OUT/ui.xml" Nieuw > /dev/null; then
-  result FAIL sheet-up-again "the Taken sheet didn't come up"
-else
-  result OK sheet-up-again "the Taken sheet is up"
-fi
-check_tap calendar-again Kalender --last
-check_text sheet-down-on-tap Nieuw
+# The list under the calendar (Wim, 2026-12-15): shut, half open ("+" stays, on the list's edge) and
+# Back folds it shut again.
+to_calendar calendar
+check_tap sheet-half "Lijst openen"
+check_text sheet-half-open "Volledige lijst tonen"
+check_text sheet-half-plus Nieuw
+back
+check_text sheet-shut "Lijst openen"
+# Tijd in the shut list opens it half on Tijd; the same button again opens Tijd over the whole screen.
+check_tap sheet-time Tijd --last
+check_text sheet-time-half "Volledige lijst tonen"
+check_tap sheet-time-full Tijd --last
+check_text sheet-time-opened "Terug naar kalender"
+# Back from there: the calendar again with the list half open under it, then shut.
+back
+check_text sheet-back-half "Volledige lijst tonen"
+back
+check_text sheet-back-shut "Lijst openen"
 
 # ------------------------------------------------------------------ day and time picker
 # "Hele dag" under the time dial was cut off and pressed against Annuleren/OK (Wim, 2026-12-05):
@@ -844,7 +872,7 @@ for scale in 1.0 2.0; do
   adb shell settings put system font_scale $scale
   sleep 2
   front
-  check_tap tasks-$scale Taken --last
+  open_list tasks-$scale Taken
   check_tap new-task-$scale "Nieuwe taak"
   check_tap planning-$scale "Planning:" --contains
   # The start tab, "Tijd toevoegen" while there is none, gives the planning a time and opens the dial.

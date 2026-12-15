@@ -93,7 +93,9 @@ function openAction(argv) {
 /** A notification the window asks for, cleaned: {id, title, body} or null. */
 function cleanNotification(x) {
   if (!x || typeof x !== 'object' || typeof x.id !== 'string' || typeof x.title !== 'string') return null;
-  return { id: x.id.slice(0, 200), title: x.title.slice(0, 200), body: typeof x.body === 'string' ? x.body.slice(0, 400) : '' };
+  // replaces: the ids of earlier notifications this one takes the place of ("Blijven herinneren").
+  const replaces = Array.isArray(x.replaces) ? x.replaces.filter((id) => typeof id === 'string').slice(0, 50).map((id) => id.slice(0, 200)) : [];
+  return { id: x.id.slice(0, 200), title: x.title.slice(0, 200), body: typeof x.body === 'string' ? x.body.slice(0, 400) : '', replaces };
 }
 
 module.exports = { LANGUAGES, OPEN_ARG, WINDOW_ACTIONS, cleanNotification, cleanTimerState, jumpTasks, menuItems, openAction, tooltip };

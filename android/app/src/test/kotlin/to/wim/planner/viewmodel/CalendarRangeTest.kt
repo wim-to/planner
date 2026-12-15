@@ -34,6 +34,22 @@ class CalendarRangeTest {
         assertEquals(LocalDate.of(2026, 10, 19), from)
         assertEquals(LocalDate.of(2027, 1, 11), end)
     }
+
+    @Test
+    fun `today is in view only when the shown days or month hold it`() {
+        val today = LocalDate.of(2026, 12, 14)
+        fun shown(v: CalView, anchor: LocalDate) = CalendarRange.todayInView(v, anchor, CalendarRange.days(v, anchor, 1), today)
+        assertEquals(true, shown(CalView.DAY, today))
+        assertEquals(false, shown(CalView.DAY, LocalDate.of(2026, 12, 18)))
+        assertEquals(true, shown(CalView.THREE_DAYS, LocalDate.of(2026, 12, 12)))
+        assertEquals(false, shown(CalView.THREE_DAYS, LocalDate.of(2026, 12, 17)))
+        assertEquals(true, shown(CalView.WEEK, LocalDate.of(2026, 12, 20)))
+        assertEquals(false, shown(CalView.WEEK, LocalDate.of(2026, 12, 21)))
+        // Maand: today's month only, not the days of the month before or after that fill its grid.
+        assertEquals(true, shown(CalView.MONTH, LocalDate.of(2026, 12, 1)))
+        assertEquals(false, shown(CalView.MONTH, LocalDate.of(2027, 1, 1)))
+        assertEquals(false, shown(CalView.MONTH, LocalDate.of(2025, 12, 1)))
+    }
 }
 
 class SwipeColumnsTest {

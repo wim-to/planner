@@ -10,16 +10,16 @@ import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.collectAsState
-import to.wim.planner.ui.components.ErrorText
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -36,16 +36,18 @@ import to.wim.planner.data.model.TogglProject
 import to.wim.planner.ui.Format
 import to.wim.planner.ui.calendar.CalendarModel
 import to.wim.planner.ui.components.ConfirmDialog
-import to.wim.planner.ui.components.TimerWhenRow
+import to.wim.planner.ui.components.ErrorText
 import to.wim.planner.ui.components.FormIndent
 import to.wim.planner.ui.components.FormRow
+import to.wim.planner.ui.components.FullScreenDialog
+import to.wim.planner.ui.components.IconTooltip
+import to.wim.planner.ui.components.Place
+import to.wim.planner.ui.components.PlainField
+import to.wim.planner.ui.components.ProjectLine
 import to.wim.planner.ui.components.Tile
 import to.wim.planner.ui.components.TileGroup
-import to.wim.planner.ui.components.FullScreenDialog
-import to.wim.planner.ui.components.PlainField
-import to.wim.planner.ui.components.Place
+import to.wim.planner.ui.components.TimerWhenRow
 import to.wim.planner.ui.components.hexColor
-import to.wim.planner.ui.components.ProjectLine
 import to.wim.planner.ui.components.openWeb
 import to.wim.planner.viewmodel.PlannerViewModel
 import java.time.LocalDate
@@ -99,7 +101,7 @@ fun TogglEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewMode
         },
         actions = {
             // As the event's "Open in Google": Toggl's timer page (Toggl has no link to one entry).
-            IconButton(onClick = { context.openWeb(Toggl.TIMER_URL) }) { Icon(Icons.AutoMirrored.Outlined.OpenInNew, stringResource(R.string.toggl_edit)) }
+            IconTooltip(stringResource(R.string.toggl_edit)) { IconButton(onClick = { context.openWeb(Toggl.TIMER_URL) }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = stringResource(R.string.toggl_edit)) } }
             if (running) {
                 IconButton(onClick = { saving = true; vm.stopTogglTimer(entry) { ok -> saving = false; if (ok) onDismiss() } }, enabled = !saving) {
                     Icon(Icons.Rounded.Stop, stringResource(R.string.timer_stop))

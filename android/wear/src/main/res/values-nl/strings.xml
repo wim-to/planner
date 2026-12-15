@@ -57,6 +57,7 @@
     <string name="channel_timer">Timer</string>
     <string name="channel_events">Afspraken</string>
     <string name="channel_tasks">Taken</string>
+    <string name="channel_routines">Routines</string>
     <string name="channel_timer_alert">Lang lopende timer</string>
     <string name="notifications_off">Meldingen staan uit</string>
     <string name="group_late">Te laat</string>
@@ -100,4 +101,13 @@
     <string name="kind_location">Werklocatie</string>
     <!-- An appointment's place, tapped on its screen. -->
     <string name="open_maps">Openen in Google Maps</string>
+    <!-- The watch's own Filter: which calendars and projects it shows. -->
+    <string name="filter">Filter</string>
+    <string name="filter_calendars">Agenda\'s</string>
+    <string name="filter_projects">Projecten</string>
+    <string name="filter_categories">Routinecategorieën</string>
+    <string name="filter_count">%1$d van %2$d zichtbaar</string>
+    <string name="routines_off">Stel Routines in via Planner op je telefoon</string>
+    <string name="routines_none_today">Vandaag niets te doen.</string>
+    <string name="done_routine">Gedaan</string>
 </resources>

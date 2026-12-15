@@ -34,9 +34,17 @@ test('a deadline with a time is late once the time has passed, the same day too'
 test('words say the same as the colour', () => {
   assert.equal(deadlineText(deadlineLabel('2026-12-08', now), t, fd, ft), 'deadline.lateDays:4');
   assert.equal(deadlineText(deadlineLabel('2026-12-11', now), t, fd, ft), 'deadline.lateOne');
-  assert.equal(deadlineText(deadlineLabel('2026-12-13', now), t, fd, ft), 'deadline.tomorrow');
-  assert.equal(deadlineText(deadlineLabel(new Date(2026, 11, 12, 17, 0).toISOString(), now), t, fd, ft), 'deadline.today, 17:00');
+  assert.equal(deadlineText(deadlineLabel('2026-12-13', now), t, fd, ft), 'deadline.tomorrowRow');
+  assert.equal(deadlineText(deadlineLabel(new Date(2026, 11, 12, 17, 0).toISOString(), now), t, fd, ft), 'deadline.todayRow, 17:00');
   assert.equal(deadlineText(deadlineLabel('2026-12-18', now), t, fd, ft), '18/12');
   assert.equal(deadlineText(deadlineLabel('2026-12-18', now), t, fd, ft, true), 'deadline.leftDays:6');
-  assert.equal(deadlineText(deadlineLabel(new Date(2026, 11, 12, 8, 0).toISOString(), now), t, fd, ft), 'deadline.today, 8:00');
+  assert.equal(deadlineText(deadlineLabel(new Date(2026, 11, 12, 8, 0).toISOString(), now), t, fd, ft), 'deadline.todayRow, 8:00');
+});
+
+test('rows and chips write today and tomorrow in lowercase; the long form keeps the capital', () => {
+  const lower = (k) => ({ 'deadline.todayRow': 'vandaag', 'deadline.tomorrowRow': 'morgen', 'deadline.today': 'Vandaag', 'deadline.tomorrow': 'Morgen' })[k];
+  assert.equal(deadlineText(deadlineLabel('2026-12-12', now), lower, fd, ft), 'vandaag');
+  assert.equal(deadlineText(deadlineLabel('2026-12-13', now), lower, fd, ft), 'morgen');
+  assert.equal(deadlineText(deadlineLabel('2026-12-12', now), lower, fd, ft, true), 'Vandaag');
+  assert.equal(deadlineText(deadlineLabel('2026-12-13', now), lower, fd, ft, true), 'Morgen');
 });

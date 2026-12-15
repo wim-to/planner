@@ -4,6 +4,7 @@ import android.app.Application
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -48,6 +49,8 @@ import to.wim.planner.data.repo.DocApi
 import to.wim.planner.data.repo.DocSyncer
 import to.wim.planner.data.repo.EncryptedTokenStore
 import to.wim.planner.data.repo.PlannerRepository
+import to.wim.planner.data.repo.NotionRoutines
+import to.wim.planner.data.repo.RoutineStore
 import to.wim.planner.demo.DemoSetup
 import to.wim.planner.data.repo.OutboxFile
 import to.wim.planner.data.repo.PushRegistrar
@@ -70,7 +73,12 @@ class PlannerApp : Application() {
     lateinit var accounts: Accounts
         private set
     lateinit var repository: PlannerRepository
+
+    /** Routines in the person's own Notion (docs/planner-spec.md, "Routines"). */
+    lateinit var routines: RoutineStore
         private set
+
+    private val routinesCache by lazy { CacheFile(this, to.wim.planner.data.repo.DataFiles.ROUTINES) }
     lateinit var device: DevicePrefs
         private set
     lateinit var deviceCalendars: DeviceCalendarStore
@@ -105,6 +113,8 @@ class PlannerApp : Application() {
     suspend fun ensureStarted() = startLock.withLock {
         if (!started) {
             repository.start()
+            // The routines as loaded last, for the databases chosen in the settings just read.
+            routines.restore(routinesCache.read())
             started = true
             // A sign-out that Android ended halfway is finished first.
             if (device.get(DeviceKeys.SIGNING_OUT) == "1") finishSignOut()
@@ -128,6 +138,8 @@ class PlannerApp : Application() {
     private suspend fun finishSignOut() {
         accounts.disconnect(Service.GOOGLE, Accounts.MAIN)
         repository.clear()
+        routines.clear()
+        routinesCache.write("")
         device.clearAccountKeys()
         device.set(DeviceKeys.SIGNING_OUT, null)
     }
@@ -203,6 +215,37 @@ class PlannerApp : Application() {
             gtaskTimesClient = if (demo == null) GtaskTimesClient(googleCaller) else null,
             placesClient = if (demo == null) PlacesClient(googleCaller) else null,
         )
+        routines = RoutineStore(
+            backend = demo?.server?.routines ?: NotionRoutines(NotionClient(notionCaller)),
+            settings = { repository.settings.value },
+            updateSettings = repository::updateSettings,
+            connected = { acct -> accounts.isConnected(Service.NOTION, acct) },
+            // Planned moments are events in the category's Google Calendar ([RoutineEvents]).
+            calendar = object : to.wim.planner.data.repo.RoutineCalendar {
+                override suspend fun insert(cal: String, body: kotlinx.serialization.json.JsonObject, series: Boolean) = repository.putRoutineEvent(cal, body, series)
+
+                override suspend fun patch(cal: String, id: String, body: kotlinx.serialization.json.JsonObject) = repository.patchRoutineEvent(cal, id, body)
+
+                override suspend fun delete(cal: String, id: String) = repository.deleteRoutineEvent(cal, id)
+
+                override suspend fun reload() = repository.routineReload()
+            },
+        )
+        // The offline copy of the routines, saved a second after they change ([RoutineStore.snapshot]).
+        appScope.launch {
+            @OptIn(kotlinx.coroutines.FlowPreview::class)
+            routines.state.debounce(1000).collect { routines.snapshot()?.let { routinesCache.write(it) } }
+        }
+        // The routines see the planned moments the calendar loaded, write missing series once and turn old pages Ingepland into events.
+        appScope.launch {
+            repository.state.map { st -> st.data.eventsAhead.filter { it.routineId != null } }
+                .distinctUntilChanged()
+                .collect { evs ->
+                    routines.setEvents(evs)
+                    routines.ensureSeries()
+                    runCatching { routines.migratePlanned() }
+                }
+        }
         val watchApi = CalendarWatchApi(googleCaller, GoogleCalendarClient(googleCaller))
         calendarWatcher = if (demo == null) CalendarWatcher(watchApi, DeviceWatchStore(device)) else null
         // Its own ClickUp caller: webhook calls never go through the outbox.

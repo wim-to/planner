@@ -1,9 +1,5 @@
 package to.wim.planner.ui.settings
 
-import androidx.compose.material3.ButtonDefaults
-import to.wim.planner.ui.components.PanelAction
-import to.wim.planner.ui.components.InputSheet
-import androidx.compose.material3.Button
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +14,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -44,6 +42,8 @@ import androidx.compose.ui.unit.dp
 import to.wim.planner.R
 import to.wim.planner.data.model.SettingsCodec
 import to.wim.planner.ui.components.ColorDot
+import to.wim.planner.ui.components.InputSheet
+import to.wim.planner.ui.components.PanelAction
 import to.wim.planner.ui.components.hexColor
 
 /** The label of one of Google Calendar's colours. */
@@ -113,7 +113,7 @@ fun ColorPicker(
                 }
             }
             if (!custom && allowCustom) {
-                TextButton(onClick = { custom = true }, contentPadding = ButtonDefaults.TextButtonWithIconContentPadding) {
+                TextButton(onClick = { custom = true }, shapes = ButtonDefaults.shapes(), contentPadding = ButtonDefaults.TextButtonWithIconContentPadding) {
                     Icon(Icons.Outlined.Palette, null, Modifier.size(ButtonDefaults.IconSize))
                     Spacer(Modifier.width(ButtonDefaults.IconSpacing))
                     Text(stringResource(R.string.color_custom))

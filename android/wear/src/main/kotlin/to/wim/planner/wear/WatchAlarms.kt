@@ -35,12 +35,16 @@ object WatchAlarms {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    /** The phone's list came in: keep it and set the alarms again. */
-    fun receive(context: Context, bytes: ByteArray) {
-        WatchCodec.reminders(bytes) ?: return
+    /**
+     * The phone's list came in: keep it and set the alarms again. A reminder that is due but hasn't
+     * gone off here yet stays ([ReminderRules.merge]), so its alarm isn't cancelled.
+     */
+    fun receive(context: Context, bytes: ByteArray, now: Long = System.currentTimeMillis()) {
+        val incoming = WatchCodec.reminders(bytes) ?: return
         val app = context.applicationContext
-        runCatching { File(app.filesDir, FILE).writeBytes(bytes) }
-        schedule(app)
+        val kept = incoming.copy(list = ReminderRules.merge(stored(app), incoming.list, now))
+        runCatching { File(app.filesDir, FILE).writeBytes(WatchCodec.encode(kept)) }
+        schedule(app, now)
     }
 
     /** The last list the phone sent; empty before the first. */
@@ -58,7 +62,7 @@ object WatchAlarms {
         val app = context.applicationContext
         val am = app.getSystemService(AlarmManager::class.java) ?: return
         val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val due = if (Notices.canShow(app)) ReminderRules.due(stored(app), now) else emptyList()
+        val due = if (Notices.canShow(app)) ReminderRules.due(stored(app), now) { Notices.shownAt(app, it) } else emptyList()
         val ids = due.map { it.notice.id }.toSet()
         (prefs.getStringSet(KEY_IDS, emptySet()).orEmpty() - ids).forEach { am.cancel(pending(app, it)) }
         for (r in due) {
@@ -72,10 +76,15 @@ object WatchAlarms {
         tellPhone(app, ids)
     }
 
-    /** The alarm for [id] went off: show it, unless it was already shown or is gone from the list. */
+    /**
+     * The alarm for [id] went off: show it, unless it was already shown or is gone from the list,
+     * and every other one whose moment has come and that Android held back ([ReminderRules.toShow]).
+     */
     fun fire(context: Context, id: String, now: Long = System.currentTimeMillis()) {
-        val r = stored(context).firstOrNull { it.notice.id == id } ?: return
-        Notices.showOwn(context, r, now)
+        val app = context.applicationContext
+        val list = stored(app)
+        if (list.none { it.notice.id == id }) return
+        ReminderRules.toShow(list, now) { Notices.shownAt(app, it) }.forEach { Notices.showOwn(app, it, now) }
     }
 
     private fun pending(context: Context, id: String): PendingIntent {

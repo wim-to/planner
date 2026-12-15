@@ -47,7 +47,7 @@ object WatchActions {
                     val tasks = st.membership.members[e.key].orEmpty()
                     val slot = Slots.isSlot(e, settings)
                     val project = WatchData.eventTimeProject(e, slot, tasks, settings) ?: return answer(false, WatchResult.ON_PHONE)
-                    val start = EventTimer.of(e, slot, if (slot) Slots.parse(e.description, e.title, settings).projectId else null, tasks, settings.projects) ?: return answer(false, WatchResult.ON_PHONE)
+                    val start = EventTimer.of(e, slot, if (slot) Slots.parse(e, settings).projectId else null, tasks, settings.projects) ?: return answer(false, WatchResult.ON_PHONE)
                     startChecked(app, project.id, start.description, start.task)?.let { return answer(false, it) }
                     answer(true)
                 } else {
@@ -97,6 +97,15 @@ object WatchActions {
                 val event = repo.withAhead(repo.state.value).data.events.firstOrNull { it.key == action.target } ?: return answer(false, WatchResult.GONE)
                 if (event.attendees.none { it.self }) return answer(false, WatchResult.GONE)
                 answer(repo.respond(event, response), WatchResult.FAILED)
+            }
+
+            WatchAction.ROUTINE -> {
+                // As Gedaan / +1 on the Routines tab: the next moment of today, or one more.
+                val store = app.routines
+                if (!store.ready()) return answer(false, WatchResult.ON_PHONE)
+                if (!store.state.value.loaded || store.state.value.error != null) store.load()
+                val r = store.state.value.list.firstOrNull { it.key == action.target } ?: return answer(false, WatchResult.GONE)
+                answer(runCatching { store.tick(r) != null }.getOrDefault(false), WatchResult.FAILED)
             }
 
             else -> answer(false, WatchResult.FAILED)

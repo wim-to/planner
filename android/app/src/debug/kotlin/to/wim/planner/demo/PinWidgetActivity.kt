@@ -7,6 +7,7 @@ import to.wim.planner.widget.MonthWidgetReceiver
 import to.wim.planner.widget.NextWidgetReceiver
 import to.wim.planner.widget.OverviewWidgetReceiver
 import to.wim.planner.widget.PlanningWidgetReceiver
+import to.wim.planner.widget.RoutinesWidgetReceiver
 import to.wim.planner.widget.TasksWidgetReceiver
 import to.wim.planner.widget.TimerWidgetReceiver
 import to.wim.planner.widget.TodayWidgetReceiver
@@ -32,6 +33,7 @@ class PinWidgetActivity : Activity() {
             "week" -> WeekWidgetReceiver::class.java
             "time" -> TimerWidgetReceiver::class.java
             "month" -> MonthWidgetReceiver::class.java
+            "routines" -> RoutinesWidgetReceiver::class.java
             else -> TodayWidgetReceiver::class.java
         }
         val manager = getSystemService(AppWidgetManager::class.java)

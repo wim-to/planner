@@ -55,6 +55,19 @@ export function viewRange(view, anchor, weekStart = 1) {
 }
 
 /**
+ * Whether today is in view (Wim, 2026-12-15: Vandaag shows only when it is not, as on the phone):
+ * Maand on today's month, the other views when their days hold today. Planning scrolls, so its
+ * list reports whether today's row is on screen itself; this is only its answer before that.
+ */
+export function todayInView(view, anchor, weekStart = 1, today = new Date()) {
+  const a = dayStart(anchor);
+  const t = dayStart(today);
+  if (view === 'month') return a.getFullYear() === t.getFullYear() && a.getMonth() === t.getMonth();
+  const key = ymd(t);
+  return viewRange(view, a, weekStart).days.some((d) => ymd(d) === key);
+}
+
+/**
  * What is loaded for a view range: the whole month(s) it is in, from the week before to the week
  * after, so switching views and moving around inside that stretch needs no new load (as on Android).
  */
@@ -91,7 +104,8 @@ export function clock(ms) {
 export function periodTitle(view, anchor, days, locale, short = false, now = new Date()) {
   // Short (a phone's top bar): no year when it is this year, and a short day name and month.
   const year = (d) => (short && d.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' });
-  if (view === 'month') return dayStart(anchor).toLocaleDateString(locale, { month: short ? 'short' : 'long', ...year(dayStart(anchor)) });
+  // A month is always written out ("december"), also short: it is the whole title.
+  if (view === 'month') return dayStart(anchor).toLocaleDateString(locale, { month: 'long', ...year(dayStart(anchor)) });
   const first = days[0];
   const last = days[days.length - 1];
   if (days.length === 1) return first.toLocaleDateString(locale, short ? { weekday: 'short', day: 'numeric', month: 'short' } : { weekday: 'long', day: 'numeric', month: 'long' });

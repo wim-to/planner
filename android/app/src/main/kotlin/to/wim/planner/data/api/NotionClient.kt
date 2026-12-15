@@ -17,6 +17,7 @@ import to.wim.planner.data.model.SourceKind
 import to.wim.planner.data.model.Slots
 import to.wim.planner.data.model.Task
 import to.wim.planner.data.model.a
+import to.wim.planner.data.model.b
 import to.wim.planner.data.model.jsonOf
 import to.wim.planner.data.model.o
 import to.wim.planner.data.model.s
@@ -75,6 +76,39 @@ class NotionClient(
             val id = o.s("id") ?: return@mapNotNull null
             DatabaseHit(id, o.a("title").joinToString("") { (it as? JsonObject).s("plain_text").orEmpty() }.ifBlank { "Database" })
         }
+    }
+
+    /** Pages (not database rows) the connection can reach, to hold new databases (Settings › Routines). */
+    suspend fun searchPages(query: String): List<DatabaseHit> {
+        val body = jsonOf(
+            "query" to query,
+            "filter" to mapOf("property" to "object", "value" to "page"),
+            "page_size" to 50,
+        )
+        return caller.obj("POST", "$base/search", body).a("results").mapNotNull { r ->
+            val o = r as? JsonObject ?: return@mapNotNull null
+            if (o.b("archived") == true || o.o("parent").s("type") == "database_id") return@mapNotNull null
+            val id = o.s("id") ?: return@mapNotNull null
+            val title = o.o("properties")?.values?.firstNotNullOfOrNull { p -> (p as? JsonObject)?.takeIf { it.s("type") == "title" } }
+                .a("title").joinToString("") { (it as? JsonObject).s("plain_text").orEmpty() }
+            DatabaseHit(id, title.ifBlank { "Untitled" })
+        }
+    }
+
+    /** A new database titled [title] under the page [parentId] with [properties]; its id and title. */
+    suspend fun createDatabase(parentId: String, title: String, properties: JsonObject): DatabaseHit {
+        val body = jsonOf(
+            "parent" to mapOf("type" to "page_id", "page_id" to dashless(parentId)),
+            "title" to listOf(mapOf("type" to "text", "text" to mapOf("content" to title))),
+            "properties" to properties,
+        )
+        val o = caller.obj("POST", "$base/databases", body)
+        return DatabaseHit(o.s("id") ?: error("no database id"), title)
+    }
+
+    /** Adds [properties] (name → definition) to database [databaseId]; columns already there stay as they are. */
+    suspend fun addProps(databaseId: String, properties: JsonObject) {
+        caller.obj("PATCH", "$base/databases/${dashless(databaseId)}", jsonOf("properties" to properties))
     }
 
     /** The schema, its properties in the order of the database's first view (as in Notion) when Notion gives it. */
@@ -298,6 +332,35 @@ class NotionClient(
             return all(openParts + mine)
         }
 
+        /**
+         * The query filter for a source's done tasks of the summary on top of Taken ([Stats]): one
+         * branch per complete status, with a deadline from the day of [since] on, or without a
+         * deadline and changed since [since]; [NotionSource.mine] in each branch. Null without a
+         * complete status. Windows: lib/notion.js doneFilter.
+         */
+        fun doneFilter(source: NotionSource, schema: NotionSchema, meId: String?, since: Long, deadlineProp: String?): JsonElement? {
+            val sp = schema.statusProp ?: return null
+            val type = schema.statusType ?: "status"
+            if (schema.doneOptions.isEmpty()) return null
+            val who = if (source.mine && meId != null) assigneeProp(source, schema) else null
+            val mine = who?.let { listOf(jsonOf("property" to it, "people" to mapOf("contains" to meId))) }.orEmpty()
+            val at = java.time.Instant.ofEpochMilli(since)
+            val day = at.toString().take(10)
+            val edited = jsonOf("timestamp" to "last_edited_time", "last_edited_time" to mapOf("on_or_after" to at.toString()))
+            val branches = schema.doneOptions.flatMap { name ->
+                val isDone = jsonOf("property" to sp, type to mapOf("equals" to name))
+                if (deadlineProp != null) {
+                    listOf(
+                        JsonObject(mapOf("and" to JsonArray(listOf(isDone, jsonOf("property" to deadlineProp, "date" to mapOf("on_or_after" to day))) + mine))),
+                        JsonObject(mapOf("and" to JsonArray(listOf(isDone, jsonOf("property" to deadlineProp, "date" to mapOf("is_empty" to true)), edited) + mine))),
+                    )
+                } else {
+                    listOf(JsonObject(mapOf("and" to JsonArray(listOf(isDone, edited) + mine))))
+                }
+            }
+            return if (branches.size == 1) branches[0] else JsonObject(mapOf("or" to JsonArray(branches)))
+        }
+
         /** Filter for open tasks: status is none of the "complete" options. */
         fun openFilter(schema: NotionSchema): JsonElement? {
             val sp = schema.statusProp ?: return null
@@ -340,6 +403,7 @@ class NotionClient(
                 deadlineFull = dlDate.s("start"),
                 people = people,
                 propFacets = Facets.notionFacets(props),
+                edited = page.s("last_edited_time"),
             )
         }
 

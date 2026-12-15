@@ -84,6 +84,9 @@ data class CalEvent(
     val placeLabel: String = "",
     /** A birthday's contact ("people/c123"), for its age ([Birthdays]); null for other events. */
     val birthdayContact: String? = null,
+    /** A planned routine: its Notion page id (without dashes), and the time of an "Altijd inplannen" series ([RoutineEvents]). */
+    val routineId: String? = null,
+    val routineAt: String? = null,
 ) {
     val key: String get() = "$calendarId|$id"
 
@@ -159,6 +162,13 @@ data class Task(
      * The Tasks API can't change it, so Planner only plans it.
      */
     val gOnly: Boolean = false,
+    /**
+     * When it was done (ClickUp's and Google's own time, ms); Notion keeps none. Only on the done
+     * tasks of the summary on top of Taken ([Stats]).
+     */
+    val doneAt: Long? = null,
+    /** Notion: when the page was last changed (ISO); stands in for the done time in [Stats.onTime]. */
+    val edited: String? = null,
 ) {
     /** [planWhere], or what it was before the model for a task from an older cache. */
     val planIn: String get() = planWhere ?: if (kind == SourceKind.NOTION) TaskDates.NOTION else TaskDates.PLANNER

@@ -32,7 +32,6 @@ class SettingsAndMergeTest {
         assertEquals(8, s.hoursFrom)
         assertEquals("3day", s.view)
         assertEquals(false, s.cal["other"]!!.on)
-        assertEquals("slots", s.legacySlotCal)
         val p = s.projects.single()
         // A project from before the choice per project keeps its slots in the one calendar of then.
         assertEquals("slots", p.slotCal)
@@ -41,6 +40,10 @@ class SettingsAndMergeTest {
         assertEquals("t1", (p.sources[1] as ClickUpSource).team)
         assertEquals(10, p.time!!.roundingMinutes)
         assertNull(p.time.opdracht)
+        // The one calendar of then is folded into the projects and no longer written at the top.
+        val out = SettingsCodec.encode(s)
+        assertNull(out["slotCal"])
+        assertEquals("slots", (out["projects"] as kotlinx.serialization.json.JsonArray).let { (it[0] as kotlinx.serialization.json.JsonObject)["slotCal"].toString().trim('"') })
     }
 
     @Test
@@ -183,6 +186,9 @@ class SettingsAndMergeTest {
         assertEquals("24h", d.timeFormat)
         assertEquals(true, d.showNotionLink)
         assertEquals(true, d.showArchiveAction)
+        assertEquals(true, d.showStats)
+        assertEquals(false, SettingsCodec.decode(json("""{"showStats":false}""")).showStats)
+        assertEquals(JsonPrimitive(false), SettingsCodec.encode(d.copy(showStats = false))["showStats"])
         val s = SettingsCodec.decode(json("""{"dateFormat":"YYYY-MM-DD","timeFormat":"12h","showNotionLink":false,"showArchiveAction":false}"""))
         assertEquals("YYYY-MM-DD", s.dateFormat)
         assertEquals("12h", s.timeFormat)
@@ -333,8 +339,8 @@ class SettingsAndMergeTest {
         assertEquals(listOf("werk" to true, null to false, "old" to false), s.projects.map { it.slotCal to it.slotFree })
         assertEquals(setOf("werk", "old"), s.slotCalendars)
         val out = SettingsCodec.encode(s)
-        // Written per project; the top-level value stays for older apps.
-        assertEquals("old", out.s("slotCal"))
+        // Written per project; the top-level value of before is folded in and no longer written (2026-12-15).
+        assertNull(out["slotCal"])
         assertEquals(listOf("werk", null, "old"), out.a("projects").map { (it as JsonObject).s("slotCal") })
         assertEquals(true, (out.a("projects")[0] as JsonObject).b("slotFree"))
         assertNull(SettingsCodec.decode(json("""{"projects":[{"id":"a","name":"A","color":"#000000"}]}""")).projects.single().slotCal)

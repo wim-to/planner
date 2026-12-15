@@ -20,7 +20,9 @@
     --border-strong: #c7c7c7;
     --text: #242424;
     --text-2: #616161;
+    --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%23616161' d='M3.15 5.65c.2-.2.5-.2.7 0L8 9.79l4.15-4.14a.5.5 0 0 1 .7.7l-4.5 4.5a.5.5 0 0 1-.7 0l-4.5-4.5a.5.5 0 0 1 0-.7Z'/%3E%3C/svg%3E");
     --danger: #c4314b;
+    --on-danger: #ffffff;
     --danger-bg: #fdf3f4;
     /* Deadline labels (lib/deadlineLabel.js): late, soon (today, tomorrow) and the planning label. */
     --late-bg: #fde7e9;
@@ -51,7 +53,9 @@
     --border-strong: #545454;
     --text: #f0f0f0;
     --text-2: #adadad;
+    --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%23adadad' d='M3.15 5.65c.2-.2.5-.2.7 0L8 9.79l4.15-4.14a.5.5 0 0 1 .7.7l-4.5 4.5a.5.5 0 0 1-.7 0l-4.5-4.5a.5.5 0 0 1 0-.7Z'/%3E%3C/svg%3E");
     --danger: #ff99a4;
+    --on-danger: #1a1a1a;
     --danger-bg: #3b2226;
     --late-bg: #4a2327;
     --late-text: #ffb3b8;
@@ -179,6 +183,14 @@ h3 {
     border-color: var(--accent-strong);
     color: var(--on-accent);
 }
+ /* A main action that can't be used yet is grey, not a faded blue that still reads as active
+   (Material's disabled filled button; the phone does the same). */
+.btn.primary:disabled {
+    background: var(--surface-3);
+    border-color: var(--surface-3);
+    color: var(--text-2);
+    opacity: 1;
+}
 .btn.primary:hover:not(:disabled) {
     background: var(--accent-strong);
     filter: brightness(1.08);
@@ -192,6 +204,15 @@ h3 {
 }
 .btn.danger {
     color: var(--danger);
+}
+/* The yes of a delete question: a filled button in the error colour (Material's error button). */
+.btn.danger-filled {
+    background: var(--danger);
+    border-color: var(--danger);
+    color: var(--on-danger);
+}
+.btn.danger-filled:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--danger) 88%, var(--text));
 }
 .btn.small {
     min-height: 28px;
@@ -247,6 +268,24 @@ textarea.input {
 textarea.input {
     min-height: 72px;
     resize: vertical;
+}
+/* A short list is the system's select, drawn like the searchable one (Select.jsx): the same
+   chevron at the end instead of the system's arrow, so every dropdown looks alike. */
+select.input {
+    appearance: none;
+    padding-right: 30px;
+    background-image: var(--chevron);
+    background-repeat: no-repeat;
+    background-position: right 8px center;
+    background-size: 16px;
+    cursor: pointer;
+}
+@media (forced-colors: active) {
+    select.input {
+        appearance: auto;
+        background-image: none;
+        padding-right: 10px;
+    }
 }
 /* A long text showing its links (LinkTextArea): looks like the textarea it turns into. */
 .link-text {
@@ -534,46 +573,7 @@ textarea.input {
     box-shadow: 0 0 0 2px
         color-mix(in srgb, var(--c, var(--now)) 25%, transparent);
 }
-/* Kalender, Taken, Tijd: the app's three tabs next to its name (Fluent's top navigation: text, accent underline). */
-.main-tabs {
-    display: flex;
-    align-items: stretch;
-    gap: 2px;
-    align-self: stretch;
-    margin: -8px 8px -8px 0;
-}
-.main-tabs [role="tab"] {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    border: 0;
-    background: transparent;
-    padding: 0 12px;
-    font-weight: 600;
-    color: var(--text-2);
-    border-radius: var(--r-s);
-}
-.main-tabs [role="tab"]:hover {
-    color: var(--text);
-    background: var(--surface-2);
-}
-.main-tabs [role="tab"][aria-selected="true"] {
-    color: var(--text);
-}
-.main-tabs [role="tab"][aria-selected="true"]::after {
-    content: "";
-    position: absolute;
-    left: 12px;
-    right: 12px;
-    bottom: 0;
-    height: 3px;
-    border-radius: 2px 2px 0 0;
-    background: var(--accent);
-}
-.main-tabs [role="tab"][aria-selected="true"] svg {
-    color: var(--accent-text);
-}
+
 .net-chip {
     display: inline-flex;
     align-items: center;
@@ -617,7 +617,29 @@ textarea.input {
     flex: 0 1 auto;
     min-width: 0;
 }
+/* Vandaag: after the period on a wide window; floating at the bottom right on a phone-width one,
+   as the phone app's small button (40px, secondary container colour). */
+.today-btn {
+    flex: none;
+}
+.today-fab {
+    position: absolute;
+    right: 16px;
+    bottom: 16px;
+    z-index: 5;
+    min-height: 40px;
+    padding: 0 16px 0 12px;
+    gap: 8px;
+    border: none;
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--accent) 16%, var(--surface));
+    box-shadow: var(--shadow);
+}
+.today-fab:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--accent) 24%, var(--surface));
+}
 .cal-wrap {
+    position: relative;
     display: flex;
     flex-direction: column;
     min-width: 0;
@@ -690,10 +712,7 @@ textarea.input {
     flex-wrap: wrap;
     min-height: 49px;
 }
-.board-bar h2 {
-    font-size: 16px;
-    margin-right: 8px;
-}
+
 .board-body {
     flex: 1;
     overflow: auto;
@@ -706,6 +725,10 @@ textarea.input {
     display: flex;
     gap: 12px;
     align-items: flex-start;
+    flex: 1;
+}
+/* An empty Taken tab: the empty state in the middle, as in the sidebar. */
+.board-body .cols > .empty {
     flex: 1;
 }
 /* A column is 300 px and grows up to 440 px while there is room, so a board with a few columns
@@ -724,7 +747,7 @@ textarea.input {
     color: var(--text);
     padding: 2px 4px 4px;
 }
-/* Tijd's block heading folds the block shut or open (#170). */
+/* Every group heading of Taken, Routines and Tijd folds its group shut or open (#170). */
 .bucket h3 .fold {
     display: flex;
     flex: 1;
@@ -743,6 +766,9 @@ textarea.input {
 .bucket h3 .fold:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
+}
+.bucket-empty {
+    margin: 4px 2px;
 }
 .col-total {
     font-variant-numeric: tabular-nums;
@@ -930,6 +956,14 @@ body.dragging-task .allday .cell {
 }
 .allday .gutter-label {
     grid-row: 1;
+    /* Less room at the sides, so "Hele dag" stays on one line in the 56 px gutter. */
+    padding-left: 2px;
+    padding-right: 4px;
+}
+/* Under "Hele dag" while a narrow window shows every all-day line: folds the row back to three. */
+.allday .allday-fold {
+    display: flex;
+    margin: 4px 0 0 auto;
 }
 /* Over the day cells: the all-day items, an item on several days as one bar. */
 .allday-bars {
@@ -953,6 +987,10 @@ body.dragging-task .allday .cell {
     position: relative;
     min-height: 0;
     scrollbar-gutter: stable;
+}
+/* A two-finger pinch zooms the hours (Calendar.jsx, useGridZoom), not the page. */
+.cal-grid .scroller {
+    touch-action: pan-x pan-y;
 }
 /* The day header and all-day row keep the same gutter as the scrolling grid below, so their columns line up. */
 .grid-head.gutter,
@@ -1294,8 +1332,21 @@ body.dragging-task .allday .cell {
 .block .bm-end {
     white-space: nowrap;
 }
-@container (max-width: 64px) {
+/* A narrow block (Week on a small screen, or events side by side): no icon, the title wraps over
+   the block and the start time goes (the grid shows it), as on the phone (BlockText.kt). */
+@container (max-width: 72px) {
     .block .bt svg {
+        display: none;
+    }
+    /* Words break only where the language allows (hyphens), never letter by letter; a word that
+       still doesn't fit is cut off at the block's edge. */
+    .block:not(:has(ol)) .bt .ellipsis {
+        white-space: normal;
+        overflow-wrap: normal;
+        hyphens: auto;
+        text-overflow: clip;
+    }
+    .block:not(:has(ol)) .bm {
         display: none;
     }
 }
@@ -1303,6 +1354,13 @@ body.dragging-task .allday .cell {
     .block .bm-end,
     .block ol {
         display: none;
+    }
+}
+/* Three or more events side by side: one line, cut off ("Ove"), as in Maand; the tooltip has the rest. */
+@container (max-width: 40px) {
+    .block:not(:has(ol)) .bt .ellipsis {
+        white-space: nowrap;
+        hyphens: manual;
     }
 }
 .block.task {
@@ -1839,6 +1897,9 @@ body.dragging-task .block.takes-tasks.drop-target {
 }
 .sched-date .dname {
     font-size: 11px;
+}
+/* "Ma", as the day names of the other views. */
+.sched-date .dname::first-letter {
     text-transform: uppercase;
 }
 .sched-date .mnum {
@@ -1914,6 +1975,22 @@ body.dragging-task .block.takes-tasks.drop-target {
     font-size: 12px;
     color: color-mix(in srgb, var(--text) 85%, var(--surface));
 }
+.sched-tasks li.movable {
+    cursor: grab;
+}
+.sched-tasks .ins {
+    height: 2px;
+    background: var(--accent);
+    margin: 1px 0;
+}
+/* While a task is dragged: the slots and meetings it can go into are outlined, as in Dag and Week. */
+body.dragging-task .sched-item.takes-tasks {
+    outline: 1.5px solid color-mix(in srgb, var(--accent) 70%, transparent);
+    outline-offset: -1px;
+}
+body.dragging-task .sched-item.takes-tasks.drop-target {
+    outline: 2px solid var(--accent);
+}
 
 /* ---- tasks ---- */
 .bucket {
@@ -1929,6 +2006,20 @@ body.dragging-task .block.takes-tasks.drop-target {
 }
 .bucket h3.late {
     color: var(--danger);
+}
+/* A group's number of tasks: a small label after its name, red on Te laat (as on the phone). */
+.bucket h3 .count {
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 16px;
+    padding: 0 6px;
+    border-radius: 8px;
+    background: var(--surface);
+    color: var(--text-2);
+}
+.bucket h3.late .count {
+    background: var(--late-bg);
+    color: var(--late-text);
 }
 .card {
     display: flex;
@@ -2410,6 +2501,92 @@ body.dragging-task .block.takes-tasks.drop-target {
     outline: 2px solid var(--accent);
     outline-offset: -2px;
 }
+/* The icon picker (IconPicker.jsx): search, groups as chips (narrow) or a list on the left (wide), the grid. */
+.ip {
+    container-type: inline-size;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.ip-search {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 36px;
+    padding: 0 10px;
+    border-radius: var(--r-m);
+    background: var(--surface-2);
+    color: var(--text-2);
+}
+.ip-search input {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    outline: none;
+}
+.ip-search:focus-within {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+}
+.ip-body {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.ip-groups {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    padding-bottom: 2px;
+}
+.ip-group {
+    flex: none;
+    height: 32px;
+    padding: 0 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text-2);
+    font: inherit;
+    font-size: 13px;
+    white-space: nowrap;
+}
+.ip-group:hover {
+    background: var(--surface-2);
+}
+.ip-group.on {
+    border-color: transparent;
+    background: var(--accent-soft, var(--surface-3));
+    color: var(--text);
+    font-weight: 600;
+}
+.ip-grid {
+    max-height: 232px;
+    overflow-y: auto;
+    align-content: start;
+}
+.ip-none {
+    grid-column: 1 / -1;
+    margin: 4px 0;
+}
+@container (min-width: 480px) {
+    .ip-body:has(.ip-groups) {
+        display: grid;
+        grid-template-columns: 150px 1fr;
+    }
+    .ip-groups {
+        flex-direction: column;
+        overflow: visible;
+    }
+    .ip-group {
+        text-align: left;
+        border: 0;
+        border-radius: 16px;
+    }
+}
 /* An information block on a settings page (Google Tasks, advanced). */
 .info-block {
     margin: 0;
@@ -2470,6 +2647,10 @@ body.dragging-task .block.takes-tasks.drop-target {
     text-align: left;
     padding: 8px 10px;
     border-radius: var(--r-s);
+}
+.result-icon {
+    flex: none;
+    display: inline-flex;
 }
 .result[aria-selected="true"],
 .result:hover {
@@ -2842,6 +3023,11 @@ kbd {
     background: var(--surface-2);
 }
 
+/* Between the phone's bottom bar and a wide window the main tabs show only their icons (the name
+   stays their accessible name and tooltip), so the top bar keeps Instellingen on screen. */
+@media (min-width: 600px) and (max-width: 899px) {
+
+}
 @media (max-width: 899px) {
     .brand span,
     .wide-only {
@@ -2911,26 +3097,13 @@ kbd {
         padding: 4px 8px;
     }
     .cal-head select.input {
-        padding: 4px 2px 4px 6px;
+        padding: 4px 24px 4px 6px;
+        background-position: right 4px center;
     }
     .dock {
         max-height: min(55vh, calc(100vh - 280px));
     }
-    .main-tab-label {
-        display: none;
-    }
-    .main-tabs {
-        margin: 0;
-        align-self: center;
-    }
-    .main-tabs [role="tab"] {
-        padding: 0 8px;
-        min-height: 40px;
-    }
-    .main-tabs [role="tab"][aria-selected="true"]::after {
-        left: 8px;
-        right: 8px;
-    }
+
     /* A phone shows one column at a time, as wide as leaves a strip of the next one to show it scrolls,
        so a Tijd card keeps its day and times next to its three 44 px buttons. */
     .board-body .bucket {
@@ -2962,25 +3135,23 @@ kbd {
     .time-card .ttl .dur {
         margin-left: 0;
     }
-    .time-head h2,
-    .tasks-head h2 {
+    .time-head .seg,
+    .tasks-head .seg,
+    .routines-head .seg {
         flex: 1;
         min-width: 0;
-    }
-    .time-head .bar-gap,
-    .tasks-head .bar-gap {
-        display: none;
-    }
-    .time-head .seg,
-    .tasks-head .seg {
-        order: 3;
-        flex: 1 0 100%;
         display: flex;
     }
+    /* The period takes the row's width; the filter button keeps its place at the end. */
+    .board-bar > .grow {
+        display: none;
+    }
     .time-head .seg button,
-    .tasks-head .seg button {
+    .tasks-head .seg button,
+    .routines-head .seg button {
         flex: 1;
     }
+
     .time-head .period-dates {
         order: 4;
         flex: 1 0 100%;
@@ -3145,11 +3316,10 @@ kbd {
 :root.mica .topbar .seg,
 :root.mica .topbar select.input,
 :root.mica .topbar .timer-chip {
-    background: var(--control);
+    background-color: var(--control);
 }
 :root.mica .topbar .btn:hover:not(:disabled),
-:root.mica .topbar .icon-btn:hover:not(:disabled),
-:root.mica .main-tabs [role="tab"]:hover {
+:root.mica .topbar .icon-btn:hover:not(:disabled) {
     background: var(--control-hover);
 }
 :root.mica .cal-wrap,
@@ -3186,6 +3356,34 @@ kbd {
     margin: 0;
     padding: 0;
     list-style: none;
+}
+.deadline-row {
+    flex-wrap: wrap;
+}
+.deadline-row > .field {
+    flex: 1 1 150px;
+}
+/* A linked task: the title on the first line, its deadline and project on the second. */
+.linked-task {
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: center;
+    gap: 2px;
+    min-width: 0;
+    text-align: left;
+}
+.linked-task .linked-title,
+.linked-task .linked-meta {
+    min-width: 0;
+}
+.linked-task .linked-meta {
+    gap: 8px;
+}
+.linked-task .linked-meta > * {
+    flex: none;
+}
+.linked-task .linked-meta > .ellipsis {
+    flex: 0 1 auto;
 }
 /* The + row at the end of a linked list (docs/design.md, "Linked lists"): the + and its label in
    the accent's text colour, the whole row opens the list of tasks to add. */
@@ -3234,7 +3432,7 @@ kbd {
 }
 /* A wider panel (an event, a task) takes the sidebar's place and widens it to its own width, so the
    calendar beside it gets narrower instead of running under the panel (Wim, 2026-12-10). */
-body:has(.panel:not(.in-sidebar)) .sidebar {
+body:has(.panel:not(.in-sidebar)) .sidebar:not(.wide) {
     width: 420px;
 }
 :root.mica .panel {
@@ -3339,6 +3537,49 @@ body:has(.panel:not(.in-sidebar)) .sidebar {
 }
 .setting-card-title {
     font-weight: 600;
+}
+/* The groups of settings pages: the main tabs, after Projecten. */
+.setting-card-wrap {
+    display: contents;
+}
+.setting-group-gap {
+    height: 12px;
+}
+.setting-group {
+    margin: 14px 4px 2px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--accent-text, var(--text-2));
+}
+/* A row that opens a page: a project's part, from the project or from Tijdsloten, Takenbronnen, Tijdregistratie. */
+.list-row.list-link {
+    width: 100%;
+    gap: 10px;
+    text-align: left;
+    color: inherit;
+    background: none;
+    border: 0;
+    border-radius: 0;
+    padding-right: 10px;
+}
+.list-row.list-link:hover {
+    background: var(--surface-2);
+}
+.list-row.list-link > svg {
+    flex: none;
+    color: var(--text-2);
+}
+/* The project whose part is open: its colour and name over that part's settings. */
+.project-block {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+h3.project-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
 }
 .setting-card-sub {
     font-size: 12px;
@@ -3462,10 +3703,14 @@ body:has(.panel:not(.in-sidebar)) .sidebar {
 
 /* A task's title, edited in place as the panel's heading. */
 .title-edit {
+    display: block;
     width: calc(100% + 12px);
+    resize: none;
+    overflow: hidden;
     font: inherit;
     font-size: 20px;
     font-weight: 600;
+    line-height: 1.3;
     color: inherit;
     background: transparent;
     border: 1px solid transparent;
@@ -3662,4 +3907,742 @@ fieldset > legend.section-title {
 /* The deadline's label beside its date fields, on their baseline. */
 .chips.dl-beside {
     padding-bottom: 7px;
+}
+
+/* Routines (components/Routines.jsx): list rows, not cards (docs/design.md, "Routines"). */
+.routine-section {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+.routine-list {
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--border);
+    border-radius: var(--r-l);
+    background: var(--surface);
+    overflow: hidden;
+}
+.routine-empty {
+    margin: 0;
+    padding: 12px;
+}
+.routine-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 56px;
+    padding-right: 8px;
+}
+.routine-row + .routine-row {
+    border-top: 1px solid var(--border);
+}
+.routine-open {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 12px;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    text-align: start;
+    font: inherit;
+    cursor: pointer;
+    align-self: stretch;
+}
+/* The hover covers the whole row, its action too, not only the part that opens it (audit 2026-12-14). */
+.routine-row:has(> .routine-open:hover) {
+    background: var(--surface-2);
+}
+.routine-icon {
+    width: 36px;
+    height: 36px;
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: var(--surface-2);
+    color: var(--accent);
+}
+.routine-text {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+}
+.routine-name {
+    font-weight: 500;
+    /* The whole name, on more lines when needed, as a task's title (PC-21). */
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+.routine-row.is-done .routine-name,
+.routine-row.is-paused .routine-name {
+    color: var(--text-2);
+}
+.routine-moments {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+.routine-moment {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 0 6px;
+    min-height: 20px;
+    border-radius: 10px;
+    font-size: 12px;
+    background: var(--surface-2);
+    color: var(--text-2);
+    white-space: nowrap;
+}
+.routine-moment.is-done {
+    color: var(--ok);
+}
+.routine-moment.is-missed {
+    color: var(--danger);
+}
+.routine-moment.is-skipped {
+    text-decoration: line-through;
+}
+.routine-acts {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex: none;
+}
+.routine-all-done {
+    color: var(--ok);
+    padding: 0 6px;
+}
+.routine-progress {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.routine-bar {
+    width: 96px;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--surface-3);
+    overflow: hidden;
+}
+.routine-bar > span {
+    display: block;
+    height: 100%;
+    background: var(--accent);
+}
+.day-toggles {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+.day-toggle {
+    min-width: 40px;
+    height: 32px;
+    padding: 0 8px;
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+.day-toggle[aria-pressed="true"] {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+}
+.routine-stats {
+    display: flex;
+    gap: 24px;
+    flex-wrap: wrap;
+}
+.routine-stats strong {
+    font-size: 20px;
+}
+.routine-grid {
+    display: grid;
+    grid-template-columns: repeat(7, 16px);
+    gap: 4px;
+}
+.routine-grid .cell {
+    width: 16px;
+    height: 16px;
+    border-radius: 4px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+}
+.routine-grid .cell.is-done {
+    background: var(--ok);
+    border-color: var(--ok);
+}
+.routine-grid .cell.is-partial,
+.routine-grid .cell.is-open {
+    background: color-mix(in srgb, var(--ok) 40%, transparent);
+}
+.routine-grid .cell.is-missed {
+    background: color-mix(in srgb, var(--danger) 35%, transparent);
+    border-color: var(--danger);
+}
+.routine-grid .cell.is-none,
+.routine-grid .cell.is-future {
+    background: transparent;
+    border-style: dashed;
+}
+/* A symbol in each meaningful cell, so the grid never relies on colour alone. */
+.routine-grid .cell {
+    display: grid;
+    place-items: center;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1;
+}
+.routine-grid .cell.is-done::after {
+    content: '✓';
+    color: var(--surface);
+}
+.routine-grid .cell.is-partial::after {
+    content: '½';
+    color: var(--text);
+}
+.routine-grid .cell.is-skipped {
+    background: var(--surface-2);
+}
+.routine-grid .cell.is-skipped::after {
+    content: '✕';
+    color: var(--text-2);
+}
+.routine-history {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+.routine-history li {
+    display: flex;
+    gap: 8px;
+}
+.routine-history .grow {
+    display: flex;
+    flex-direction: column;
+}
+/* Automatisch afvinken: who ticked a log page off, and the training types picker. */
+.log-source {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 12px;
+    color: var(--text-2);
+}
+.hc-heart {
+    color: var(--accent);
+    flex: none;
+}
+.hc-types .dialog {
+    max-width: 480px;
+    max-height: min(640px, 90vh);
+}
+.hc-search {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.hc-search .input {
+    flex: 1;
+}
+.hc-type-list {
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-height: 0;
+}
+.hc-type-list fieldset {
+    border: 0;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+}
+.hc-check {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 32px;
+    cursor: pointer;
+}
+
+/* Routines in the calendar: neutral (no project or calendar colour), an icon, the name and a symbol
+   for how it went, so the state never rests on colour alone. */
+/* Taken | Routines next to the calendar: a segmented button over the panel's width. */
+.side-tabs {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+}
+.side-tabs .seg {
+    flex: 1;
+}
+.side-tabs .seg button {
+    flex: 1;
+}
+/* A planned routine looks like a planned task (Wim, 2026-12-14): the block, chip and Planning item
+   keep their own shape, dashed as a task's; only the icon, the state mark and a missed moment differ. */
+.routine-block .bt,
+.routine-chip {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+}
+.routine-block.missed,
+.routine-chip.missed {
+    border-color: var(--late-text);
+}
+.routine-block.missed .ellipsis,
+.routine-chip.missed .ellipsis {
+    color: var(--late-text);
+}
+.rt-icon {
+    display: inline-flex;
+    flex: none;
+    color: var(--text-2);
+}
+.rt-mark {
+    display: inline-flex;
+    flex: none;
+    margin-left: auto;
+}
+.rt-mark.is-done {
+    color: var(--ok);
+}
+.rt-mark.is-skipped {
+    color: var(--text-2);
+}
+.sched-item.routine-chip {
+    display: flex;
+    align-items: center;
+}
+.sched-item.routine-chip .ellipsis {
+    font-weight: 600;
+    font-size: 13px;
+}
+.sched-item.routine-chip .rt-mark {
+    margin-left: 4px;
+}
+.sched-item.routine-chip .sched-when {
+    margin-left: auto;
+}
+.routine-plan-list ul,
+.time-plan-list ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+/* A routine next to the calendar: a card as a task's, with a neutral bar and its icon. */
+.routine-card .routine-card-icon {
+    align-self: center;
+    padding-left: 6px;
+}
+/* A routine's Planning card: the moment's day and state, and the moments planned from today. */
+.routine-plan-state {
+    display: flex;
+    gap: 8px;
+    margin: 0;
+}
+.routine-state.is-missed {
+    color: var(--late-text);
+}
+.routine-state.is-done {
+    color: var(--ok);
+}
+.routine-ahead {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+.routine-ahead li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 32px;
+}
+/* Voorraad: a low supply under a routine and on its page. */
+.routine-low {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: 6px;
+    font-size: 12px;
+    color: var(--danger);
+}
+.routine-text > .routine-low {
+    margin-left: 0;
+}
+/* A question's list of choices (Material's dialog with radio buttons): one 40 px row per answer. */
+.dialog .radio-list {
+    display: flex;
+    flex-direction: column;
+    margin: -4px 0;
+}
+.dialog .radio-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 40px;
+    padding: 0 4px;
+    border-radius: var(--r-s);
+    cursor: pointer;
+}
+.dialog .radio-row:hover {
+    background: var(--surface-2);
+}
+.dialog .radio-row input {
+    margin: 0;
+    width: 18px;
+    height: 18px;
+    accent-color: var(--accent-strong);
+}
+@media (pointer: coarse) {
+    .dialog .radio-row {
+        min-height: 44px;
+    }
+}
+
+/* The summary on top of Routines, Taken and Tijd (components/StatsStrip.jsx, "Overzicht bovenaan"):
+   the period's number and its comparison on the left, the parts per project or category beside it.
+   Stacked parts keep a 2 px gap; text stays in the text colours, the dot carries the colour. */
+.stats-strip {
+    flex: none;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 16px 32px;
+    background: var(--surface-2);
+    border-radius: var(--r-l);
+    padding: 20px 24px;
+    margin-bottom: 12px;
+}
+.stats-head {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    flex: 0 0 300px;
+    max-width: 100%;
+}
+/* The period the strip sums up: a read-out of the period row above, not a control. */
+.stats-period {
+    display: inline-flex;
+    align-items: center;
+    align-self: flex-start;
+    gap: 6px;
+    margin-bottom: 2px;
+    font-size: 13px;
+    color: var(--text-2);
+}
+.stats-big {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+}
+.stats-big strong {
+    font-size: 40px;
+    line-height: 1.1;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+.stats-big small {
+    font-size: 18px;
+    margin-left: -4px;
+}
+.stats-big span {
+    font-size: 18px;
+    color: var(--text);
+}
+.stats-cmp,
+.stats-side {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    color: var(--text-2);
+}
+.stats-sides {
+    margin-top: 10px;
+}
+.stats-late {
+    color: var(--danger);
+}
+.stats-body {
+    flex: 1 1 360px;
+    min-width: 0;
+}
+.stats-parts {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+.stats-bar {
+    display: flex;
+    gap: 2px;
+    height: 10px;
+}
+.stats-bar > span {
+    min-width: 3px;
+}
+.stats-bar > span:first-child {
+    border-radius: 5px 0 0 5px;
+}
+.stats-bar > span:last-child {
+    border-radius: 0 5px 5px 0;
+}
+.stats-bar > span:only-child {
+    border-radius: 5px;
+}
+.stats-legend {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 40px;
+}
+.stats-part {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 32px;
+    padding: 2px 6px;
+    border: 0;
+    border-radius: var(--r-s, 6px);
+    background: none;
+    color: var(--text);
+    font: inherit;
+    font-size: 14px;
+    text-align: left;
+    cursor: pointer;
+}
+.stats-part .grow {
+    flex: none;
+    max-width: 240px;
+}
+.stats-part:disabled {
+    cursor: default;
+}
+.stats-part:not(:disabled):hover,
+.stats-part.on {
+    background: var(--surface-3);
+}
+.stats-part .dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    flex: none;
+}
+.stats-val {
+    margin-left: 16px;
+    color: var(--text-2);
+    font-variant-numeric: tabular-nums;
+}
+/* A routine's Planning card: one block per planned moment, a line between them. */
+.routine-plan-row {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+.routine-plan-row + .routine-plan-row {
+    border-top: 1px solid var(--border);
+    padding-top: 12px;
+}
+
+/* Phone-width window: the views as a row of buttons under the calendar's toolbar instead of the
+   list in it (Wim, 2026-12-14, as on the phone). It folds away while the Taken dock is open. */
+.view-row {
+    display: flex;
+    gap: 2px;
+    padding: 0 8px;
+    max-height: 56px;
+    overflow: hidden;
+    transition:
+        max-height 0.2s ease,
+        opacity 0.2s ease;
+}
+.view-row.folded {
+    max-height: 0;
+    opacity: 0;
+    pointer-events: none;
+}
+.view-row button {
+    flex: 1 1 auto;
+    min-width: 44px;
+    min-height: 40px;
+    margin: 4px 0 8px;
+    padding: 0 8px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    border-radius: 8px;
+    background: var(--surface-2);
+    color: var(--text);
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.view-row.icons button {
+    flex: none;
+    width: 44px;
+    padding: 0;
+}
+.view-row.icons button[aria-checked="true"] {
+    flex: 1 1 auto;
+    width: auto;
+    padding: 0 8px;
+}
+.view-row button:first-child {
+    border-radius: 20px 8px 8px 20px;
+}
+.view-row button:last-child {
+    border-radius: 8px 20px 20px 8px;
+}
+.view-row button[aria-checked="true"] {
+    background: var(--accent);
+    color: var(--on-accent);
+    border-radius: 20px;
+}
+@media (max-width: 599px) {
+    .cal-wrap > .cal-head .view-seg,
+    .cal-wrap > .cal-head .view-sel {
+        display: none !important;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .view-row {
+        transition: none;
+    }
+}
+
+/* ---- narrow window: the top bar and the tab's header rows scroll away (lib/scrollAway.js) ---- */
+.board-head {
+    flex: none;
+}
+@media (max-width: 599px) {
+    .topbar {
+        max-height: 80px;
+        transition:
+            max-height 0.2s ease,
+            padding 0.2s ease;
+    }
+    .topbar.away {
+        max-height: 0;
+        min-height: 0;
+        padding-top: 0;
+        padding-bottom: 0;
+        border-bottom-width: 0;
+        overflow: hidden;
+    }
+    /* The tab's bar folds away as one block; the list below takes the room. */
+    .board-head {
+        display: grid;
+        grid-template-rows: 1fr;
+        transition: grid-template-rows 0.2s ease;
+    }
+    .board-head.away {
+        grid-template-rows: 0fr;
+    }
+    .board-head-inner {
+        min-height: 0;
+        overflow: hidden;
+    }
+}
+@media (max-width: 599px) and (prefers-reduced-motion: reduce) {
+    .topbar,
+    .board-head {
+        transition: none;
+    }
+}
+
+/* ---- the list beside the calendar: Taken | Tijd | Routines (docs/design.md, "Side panel") ---- */
+/* Opened wide as a board, the calendar folds to one Planning column beside it. */
+.main.main-wide {
+    grid-template-columns: 340px minmax(0, 1fr);
+}
+.sidebar.wide {
+    width: auto;
+    min-width: 0;
+}
+.sidebar.wide .board-view,
+.sheet-full .board-view {
+    flex: 1;
+    min-height: 0;
+}
+/* Shut: a strip with the three lists as icons. */
+.sidebar.rail {
+    width: 48px;
+    align-items: center;
+    gap: 4px;
+    padding: 6px 0;
+}
+.side-head {
+    gap: 2px;
+    padding-left: 12px;
+}
+.side-head-board .side-tabs {
+    max-width: 360px;
+    margin-right: auto;
+}
+.side-head-board {
+    border-bottom: 1px solid var(--border);
+}
+.cal-narrow .cal-head {
+    flex-wrap: wrap;
+}
+/* A project's weekly goal: tracked (solid), planned in time slots (striped), the rest to plan. */
+.goal-bar {
+    display: flex;
+    height: 6px;
+    border-radius: 3px;
+    overflow: hidden;
+    background: color-mix(in srgb, var(--c, var(--accent)) 16%, var(--surface-3));
+}
+.goal-bar .done {
+    background: var(--c, var(--accent));
+}
+.goal-bar .planned {
+    background: repeating-linear-gradient(
+        135deg,
+        var(--c, var(--accent)) 0 3px,
+        color-mix(in srgb, var(--c, var(--accent)) 35%, transparent) 3px 6px
+    );
+}
+.goal-line {
+    display: grid;
+    gap: 4px;
+    margin: -2px 2px 8px;
+}
+.goal-total {
+    margin: 0 0 12px;
+    font-weight: 600;
+}
+.project-card .body {
+    display: grid;
+    gap: 5px;
+}
+.project-card .ttl {
+    gap: 8px;
+}
+.project-card .col-total {
+    font-size: 12px;
+    white-space: nowrap;
 }

@@ -1,8 +1,10 @@
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
     ArrowLeft20Regular,
     CalendarLtr16Regular,
+    ChevronDown16Regular,
+    ChevronUp16Regular,
     Checkmark16Filled,
     Cloud16Regular,
     Dismiss20Regular,
@@ -25,6 +27,7 @@ import { pushLayer } from "../lib/layers.js";
 import { radioStep, readableOn, tabWrap } from "../lib/uiHelpers.js";
 import { isDay } from "../lib/planFields.js";
 import { splitLinks } from "../lib/links.js";
+import { FOLD_LISTS } from "../lib/fold.js";
 
 export function useT() {
     const lang = useStore((s) => s.settings.lang);
@@ -66,6 +69,33 @@ export function IconButton({ label, children, ...rest }) {
  * asterisk after the field's name, read out as "verplicht". required.rule.test.js keeps forms from
  * marking it any other way.
  */
+/**
+ * The heading of a group that folds (a project of Taken or Tijd, a category of Routines): a tap
+ * folds it shut or open, kept on this device per list (lib/fold.js). [list] is tasks, routines or
+ * time; [children] is what the heading shows (colour square, name, total), the chevron comes last.
+ */
+export function useFolded(list, key) {
+    return useStore((s) => (s.device[FOLD_LISTS[list]] || []).includes(key));
+}
+
+export function FoldHeading({ list, foldKey, shut, className = "", children }) {
+    const t = useT();
+    return (
+        <h3 className={className}>
+            <button
+                type="button"
+                className="fold"
+                aria-expanded={!shut}
+                title={t(shut ? "common.expand" : "common.collapse")}
+                onClick={() => useStore.getState().setFolded(list, foldKey, !shut)}
+            >
+                {children}
+                {shut ? <ChevronDown16Regular aria-hidden="true" /> : <ChevronUp16Regular aria-hidden="true" />}
+            </button>
+        </h3>
+    );
+}
+
 export function RequiredMark() {
     const t = useT();
     return (
@@ -179,11 +209,33 @@ export function LinkTextArea({ value, onChange, rows, label, readOnly = false })
  * 2026-12-05: the same on every panel and on the phone). `placeholder` names it while it is empty.
  */
 export function TitleInput({ value, onChange, label, placeholder, readOnly = false, disabled = false, autoFocus = false, required = false, inputRef, onBlur, onKeyDown }) {
+    // A long title wraps over more lines instead of being cut off (audit 2026-12-14); it stays one
+    // value: Enter does what it does in a text field (save the form) and pasted line breaks become spaces.
+    const own = useRef(null);
+    const setRef = (el) => {
+        own.current = el;
+        if (typeof inputRef === "function") inputRef(el);
+        else if (inputRef) inputRef.current = el;
+    };
+    useLayoutEffect(() => {
+        const el = own.current;
+        if (!el) return;
+        el.style.height = "auto";
+        el.style.height = `${el.scrollHeight + (el.offsetHeight - el.clientHeight)}px`;
+    });
     return (
-        <input
-            ref={inputRef}
+        <textarea
+            ref={setRef}
+            rows={1}
             onBlur={onBlur}
-            onKeyDown={onKeyDown}
+            onKeyDown={(e) => {
+                if (onKeyDown) onKeyDown(e);
+                if (e.key !== "Enter" || e.defaultPrevented || e.nativeEvent.isComposing) return;
+                e.preventDefault();
+                const form = e.currentTarget.form;
+                const submit = form && (form.querySelector('[type="submit"]') || (form.id && document.querySelector(`[type="submit"][form="${form.id}"]`)));
+                if (submit && !submit.disabled) form.requestSubmit(submit);
+            }}
             className="title-edit"
             required={required}
             aria-label={label}
@@ -193,7 +245,7 @@ export function TitleInput({ value, onChange, label, placeholder, readOnly = fal
             readOnly={readOnly}
             disabled={disabled}
             autoFocus={autoFocus}
-            onChange={(e) => onChange(e.target.value)}
+            onChange={(e) => onChange(e.target.value.replace(/\r?\n/g, " "))}
         />
     );
 }
@@ -244,6 +296,22 @@ export function useLayer(close, active = true) {
         () => (active ? pushLayer(() => ref.current()) : undefined),
         [active],
     );
+}
+
+/**
+ * With `on`, the element of the returned ref (a panel's Planning card) scrolls into view once and its
+ * first field gets the focus: how the calendar button (Inplannen) opens a task or a routine.
+ */
+export function useFocusPlan(on) {
+    const ref = useRef(null);
+    useEffect(() => {
+        if (!on || !ref.current) return;
+        const el = ref.current;
+        el.scrollIntoView({ block: "start" });
+        const field = el.querySelector("input, select, button");
+        if (field) field.focus({ preventScroll: true });
+    }, [on]);
+    return ref;
 }
 
 /** Runs one action at a time: `[busy, run]`. A second click while the first is still pending does nothing. */
@@ -597,6 +665,8 @@ export function DateInput({
     const t = useT();
     const fmt = useStore((s) => s.settings.dateFormat);
     const picker = useRef(null);
+    // Empty, the field says "Geen" in the placeholder colour (docs/ui-rules.md); while typing, the format.
+    const [focused, setFocused] = useState(false);
     const typed = useTyped(
         value,
         onChange,
@@ -617,14 +687,18 @@ export function DateInput({
                 className={className}
                 type="text"
                 autoComplete="off"
-                placeholder={datePlaceholder(fmt)}
+                placeholder={focused ? datePlaceholder(fmt) : rest.placeholder || t("common.none")}
                 size={12}
                 disabled={disabled}
                 value={typed.text}
-                onFocus={typed.onFocus}
+                onFocus={(e) => {
+                    setFocused(true);
+                    typed.onFocus(e);
+                }}
                 onChange={(e) => typed.type(e.target.value)}
                 onKeyDown={(e) => e.key === "Enter" && typed.settle(false)}
                 onBlur={(e) => {
+                    setFocused(false);
                     typed.settle(true);
                     if (rest.onBlur) rest.onBlur(e);
                 }}
@@ -772,9 +846,24 @@ export function Dialog({
 
 export function Confirm() {
     const confirm = useStore((s) => s.confirm);
+    if (!confirm) return null;
+    return <ConfirmDialog key={confirm.seq} confirm={confirm} />;
+}
+
+/**
+ * A question (Material's basic dialog): headline, supporting text, then the answers as buttons on
+ * the right with the main one last. With `pick` the answers are a radio list instead (Material's
+ * dialog with a list of choices), answered with one button (`pick.confirm`, red with `pick.danger`).
+ * With `check` a checkbox follows (off at first) and the answer comes as { value, check }.
+ */
+function ConfirmDialog({ confirm }) {
     const answer = useStore((s) => s.answer);
     const t = useT();
-    if (!confirm) return null;
+    const pick = confirm.pick;
+    const [picked, setPicked] = useState(pick ? (pick.value ?? null) : null);
+    const [checked, setChecked] = useState(false);
+    const reply = (value) =>
+        answer(confirm.check ? { value, check: checked } : value);
     return (
         <Dialog
             title={confirm.title}
@@ -792,6 +881,35 @@ export function Confirm() {
                     {confirm.note}
                 </p>
             )}
+            {pick && (
+                <div
+                    className="radio-list"
+                    role="radiogroup"
+                    aria-labelledby="confirm-title"
+                >
+                    {pick.options.map((o) => (
+                        <label key={String(o.value)} className="radio-row">
+                            <input
+                                type="radio"
+                                name="confirm-pick"
+                                checked={picked === o.value}
+                                onChange={() => setPicked(o.value)}
+                            />
+                            <span>{o.label}</span>
+                        </label>
+                    ))}
+                </div>
+            )}
+            {confirm.check && (
+                <label className="radio-row check-row">
+                    <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={(e) => setChecked(e.target.checked)}
+                    />
+                    <span>{confirm.check.label}</span>
+                </label>
+            )}
             <div className="acts">
                 {confirm.cancel && (
                     <button
@@ -804,16 +922,27 @@ export function Confirm() {
                             : t("common.cancel")}
                     </button>
                 )}
-                {[...confirm.options].reverse().map((o) => (
+                {pick ? (
                     <button
-                        key={String(o.value)}
                         type="button"
-                        className={`btn ${o.primary ? "primary" : ""} ${o.danger ? "danger" : ""}`}
-                        onClick={() => answer(o.value)}
+                        className={`btn ${pick.danger ? "danger-filled" : "primary"}`}
+                        disabled={picked === null}
+                        onClick={() => reply(picked)}
                     >
-                        {o.label}
+                        {pick.confirm}
                     </button>
-                ))}
+                ) : (
+                    [...confirm.options].reverse().map((o) => (
+                        <button
+                            key={String(o.value)}
+                            type="button"
+                            className={`btn ${o.danger ? "danger-filled" : o.primary ? "primary" : ""}`}
+                            onClick={() => reply(o.value)}
+                        >
+                            {o.label}
+                        </button>
+                    ))
+                )}
             </div>
         </Dialog>
     );

@@ -4,6 +4,7 @@ import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import to.wim.planner.health.HealthSync
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -33,6 +34,7 @@ import to.wim.planner.data.auth.Service
 import to.wim.planner.data.model.CalEvent
 import to.wim.planner.data.model.SlotDone
 import to.wim.planner.data.model.SourceKind
+import to.wim.planner.data.model.Stats
 import to.wim.planner.data.model.CalendarImport
 import to.wim.planner.data.model.CalendarLink
 import to.wim.planner.data.model.ImportedEvent
@@ -64,6 +66,10 @@ import to.wim.planner.data.repo.LoadError
 import to.wim.planner.data.repo.Notice
 import to.wim.planner.data.repo.PeriodLoad
 import to.wim.planner.data.repo.PlannerState
+import to.wim.planner.data.repo.RoutineWriteException
+import to.wim.planner.data.repo.RoutinesState
+import to.wim.planner.data.model.Routine
+import to.wim.planner.data.model.CalMoment
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -88,8 +94,15 @@ data class ViewState(
     val timeHidden: Set<String> = emptySet(),
     /** Calendars the calendar's own filter leaves out (this device only, #171); Settings › Agenda's decides what is in Planner at all. */
     val calHidden: Set<String> = emptySet(),
-    /** The main tab: Kalender, Taken or Tijd (this device only, remembered across restarts). */
+    /**
+     * Kalender, or one of the lists (Taken, Tijd, Routines) opened over the whole screen (Wim,
+     * 2026-12-15: no main tabs). The app always starts on Kalender.
+     */
     val main: MainTab = MainTab.CALENDAR,
+    /** The list under (phone) or beside (tablet) the calendar: Taken, Tijd or Routines (this device, remembered). */
+    val side: MainTab = MainTab.TASKS,
+    /** On a phone the list under the calendar is half open (else folded down to its buttons; this device, remembered). */
+    val sheetOpen: Boolean = false,
     /** The period the Tijd tab shows (this device only). */
     val timePeriod: TimePeriod = TimePeriod(),
     /** Taken's and Tijd's property filters ([to.wim.planner.data.model.Facets], this device only). */
@@ -103,15 +116,31 @@ data class ViewState(
     val timeGroup: to.wim.planner.data.model.TimeGrouping = to.wim.planner.data.model.TimeGrouping.PROJECT,
     /** Tijd's blocks folded shut on this device ([to.wim.planner.data.model.TimeColumn.key], #170). */
     val timeCollapsed: Set<String> = emptySet(),
+    /** Taken's project groups and Routines' category groups folded shut on this device ([to.wim.planner.data.model.Fold]). */
+    val tasksCollapsed: Set<String> = emptySet(),
+    val routinesCollapsed: Set<String> = emptySet(),
     /** Taken's date filter ([to.wim.planner.data.model.TaskRange], this device only). */
     val tasksDates: TaskDateFilter = TaskDateFilter(),
     /** Taken's Niet ingepland / Alle toggle (this device only; [PanelTaskFilter.unplanned]). */
     val tasksUnplanned: Boolean = false,
+    /** The Routines filter (this device only): categories left out, paused routines shown. */
+    val routinesFilter: to.wim.planner.data.model.RoutinesFilter = to.wim.planner.data.model.RoutinesFilter(),
+    /** The Routines tab by period (false) or by category (this device only). */
+    val routinesByCategory: Boolean = false,
+    /** The period of the summary on top of Routines: this week, this month or two days (this device only, [Stats]). */
+    val routinesPeriod: TimePeriod = TimePeriod(),
+    /** Niet ingepland beside the calendar: only routines not planned yet in their current period. */
+    val routinesUnplanned: Boolean = false,
+    /** The hour grid's vertical zoom in Dag, 3 dagen and Week ([to.wim.planner.ui.calendar.GridZoom], this device only). */
+    val gridZoom: Float = 1f,
     /** Taken shows complete tasks too (of sources that load them; this device only, off by default). */
 ) {
     /** Every filter of Taken together. */
     val tasksPanelFilter: PanelTaskFilter get() = PanelTaskFilter(tasksHidden, tasksFilter, tasksDates, tasksUnplanned)
 }
+
+/** The done tasks of the summary on top of Taken: from [since] (ms) on; [justDone] ticked off here since. */
+data class DoneTasks(val since: Long = 0, val list: List<Task> = emptyList(), val loading: Boolean = false, val loaded: Boolean = false, val justDone: Set<String> = emptySet())
 
 /** Taken's grouping; [id] is what this device stores (as Windows' `tasksGroup`). */
 enum class TasksGroup(val id: String) {
@@ -123,11 +152,24 @@ enum class TasksGroup(val id: String) {
     }
 }
 
-/** The tabs of the bottom bar, as the PC's top bar; [id] is what this device stores. */
+/**
+ * The calendar and the three lists that open under, beside or over it, in the order shown
+ * everywhere: Taken, Tijd, Routines (Wim, 2026-12-15). [id] is what this device stores and what
+ * widgets, shortcuts and notifications open ("tab:<id>").
+ */
 enum class MainTab(val id: String) {
     CALENDAR("calendar"),
     TASKS("tasks"),
     TIME("time"),
+    ROUTINES("routines");
+
+    companion object {
+        /** The lists, in their order. */
+        val LISTS: List<MainTab> = listOf(TASKS, TIME, ROUTINES)
+
+        /** A stored list choice; anything else is Taken. */
+        fun list(id: String?): MainTab = LISTS.firstOrNull { it.id == id } ?: TASKS
+    }
 }
 
 /** The Tijd tab's entries of its period ([from], [to]), loaded apart from the calendar's range. */
@@ -261,6 +303,8 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
                 timeHidden = PanelFilter.decode(device.get(KEY_TIME_HIDDEN)),
                 calHidden = PanelFilter.decode(device.get(DeviceKeys.CAL_HIDDEN)),
                 main = MainTab.CALENDAR,
+                side = MainTab.list(device.get(KEY_SIDE)),
+                sheetOpen = device.get(KEY_SHEET_OPEN) == "1",
                 timePeriod = TimePeriods.decode(device.get(KEY_TIME_PERIOD)),
                 tasksFilter = Facets.decode(device.get(KEY_TASKS_FILTER)),
                 timeFilter = Facets.decode(device.get(KEY_TIME_FILTER)),
@@ -268,8 +312,15 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
                 tasksGroup = TasksGroup.of(device.get(KEY_TASKS_GROUP)),
                 timeGroup = to.wim.planner.data.model.TimeGrouping.of(device.get(KEY_TIME_GROUP)),
                 timeCollapsed = PanelFilter.decode(device.get(KEY_TIME_COLLAPSED)),
+                tasksCollapsed = PanelFilter.decode(device.get(KEY_TASKS_COLLAPSED)),
+                routinesCollapsed = PanelFilter.decode(device.get(KEY_ROUTINES_COLLAPSED)),
                 tasksDates = TaskRange.decode(device.get(KEY_TASKS_DATES)),
                 tasksUnplanned = PanelFilter.scopeUnplanned(device.get(DeviceKeys.TASKS_SCOPE)),
+                routinesFilter = to.wim.planner.data.model.RoutinesFilter.decode(device.get(KEY_ROUTINES_FILTER)),
+                routinesByCategory = device.get(KEY_ROUTINES_GROUP) == "category",
+                routinesPeriod = TimePeriods.decode(device.get(KEY_ROUTINES_PERIOD)),
+                routinesUnplanned = device.get(KEY_ROUTINES_SCOPE) == "unplanned",
+                gridZoom = to.wim.planner.ui.calendar.GridZoom.decode(device.get(KEY_GRID_ZOOM)),
                 dayView = CalView.of(device.get(KEY_DAY_VIEW)).takeIf(DayOpen::isDetail) ?: CalView.DAY,
             )
             if (accounts.isConnected(Service.GOOGLE)) {
@@ -281,6 +332,12 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         viewModelScope.launch { repo.notices.collect { _notices.emit(it) } }
+        viewModelScope.launch {
+            HealthSync.ticks.collect { t ->
+                val count = t.routine.isCount
+                _notices.emit(Notice.RoutineAutoTicked(t.routine.name, t.label, count, { routineWrite { t.undo() } }))
+            }
+        }
         viewModelScope.launch {
             accounts.events.collect { e ->
                 when (e) {
@@ -413,6 +470,8 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
                 repo.syncDocs()
                 // Vernieuwen also asks Toggl at once (not twice within a minute).
                 reloadNow(manual = true)
+                // Also on Kalender: planned routine moments are in the calendar.
+                if (routineStore.ready()) routineStore.load()
             }
         }
     }
@@ -473,10 +532,42 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { device.set(DeviceKeys.TIME_INVOICED, if (show) null else "0") }
     }
 
+    /** The hour grid's zoom, set by a pinch or Reset zoom (this device; one level for Dag, 3 dagen and Week). */
+    fun setGridZoom(zoom: Float) {
+        val z = to.wim.planner.ui.calendar.GridZoom.clamp(zoom)
+        _view.value = _view.value.copy(gridZoom = z)
+        viewModelScope.launch { device.set(KEY_GRID_ZOOM, to.wim.planner.ui.calendar.GridZoom.encode(z)) }
+    }
+
     /** Taken by deadline or per project (this device). */
     fun setTasksGroup(group: TasksGroup) {
         _view.value = _view.value.copy(tasksGroup = group)
         viewModelScope.launch { device.set(KEY_TASKS_GROUP, group.id) }
+    }
+
+    /** The Routines filter (this device). */
+    fun setRoutinesFilter(f: to.wim.planner.data.model.RoutinesFilter) {
+        _view.value = _view.value.copy(routinesFilter = f)
+        viewModelScope.launch { device.set(KEY_ROUTINES_FILTER, f.encode()) }
+    }
+
+    /** The Routines tab by period or by category (this device). */
+    fun setRoutinesByCategory(on: Boolean) {
+        _view.value = _view.value.copy(routinesByCategory = on)
+        viewModelScope.launch { device.set(KEY_ROUTINES_GROUP, if (on) "category" else null) }
+    }
+
+    /** The period of the summary on top of Routines (this device). */
+    fun setRoutinesPeriod(p: TimePeriod) {
+        val n = TimePeriods.normalize(p)
+        _view.value = _view.value.copy(routinesPeriod = n)
+        viewModelScope.launch { device.set(KEY_ROUTINES_PERIOD, TimePeriods.encode(n)) }
+    }
+
+    /** Niet ingepland / Alle on the Routines tab, also applied beside the calendar (this device). */
+    fun setRoutinesUnplanned(on: Boolean) {
+        _view.value = _view.value.copy(routinesUnplanned = on)
+        viewModelScope.launch { device.set(KEY_ROUTINES_SCOPE, if (on) "unplanned" else null) }
     }
 
     /** Tijd per project or by date (this device, #170). */
@@ -486,10 +577,29 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Folds a block of Tijd shut ([collapsed]) or open again (this device, #170). */
-    fun setTimeCollapsed(key: String, collapsed: Boolean) {
-        val ids = PanelFilter.toggle(_view.value.timeCollapsed, key, !collapsed)
-        _view.value = _view.value.copy(timeCollapsed = ids)
-        viewModelScope.launch { device.set(KEY_TIME_COLLAPSED, PanelFilter.encode(ids)) }
+    fun setTimeCollapsed(key: String, collapsed: Boolean) = setFolded(to.wim.planner.data.model.FoldList.TIME, key, collapsed)
+
+    /** Folds a project group of Taken, a category of Routines or a block of Tijd shut ([shut]) or open (this device). */
+    fun setFolded(list: to.wim.planner.data.model.FoldList, key: String, shut: Boolean) {
+        val v = _view.value
+        val fold = to.wim.planner.data.model.Fold
+        when (list) {
+            to.wim.planner.data.model.FoldList.TASKS -> {
+                val ids = fold.set(v.tasksCollapsed, key, shut)
+                _view.value = v.copy(tasksCollapsed = ids)
+                viewModelScope.launch { device.set(KEY_TASKS_COLLAPSED, PanelFilter.encode(ids)) }
+            }
+            to.wim.planner.data.model.FoldList.ROUTINES -> {
+                val ids = fold.set(v.routinesCollapsed, key, shut)
+                _view.value = v.copy(routinesCollapsed = ids)
+                viewModelScope.launch { device.set(KEY_ROUTINES_COLLAPSED, PanelFilter.encode(ids)) }
+            }
+            to.wim.planner.data.model.FoldList.TIME -> {
+                val ids = fold.set(v.timeCollapsed, key, shut)
+                _view.value = v.copy(timeCollapsed = ids)
+                viewModelScope.launch { device.set(KEY_TIME_COLLAPSED, PanelFilter.encode(ids)) }
+            }
+        }
     }
 
     /** Taken's date filter (this device). */
@@ -504,19 +614,20 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { device.set(DeviceKeys.TASKS_SCOPE, PanelFilter.encodeScope(unplanned)) }
     }
 
-    /** Taken's Wissen: every filter back at its start (projects, dates, properties); the grouping and Niet ingepland stay. */
+    /** Taken's Wissen: every filter back at its start (projects, dates, properties, Niet ingepland); the grouping stays. */
     fun resetTasksFilters() {
         setTasksHidden(emptySet())
         setTasksFilter(emptyMap())
-        setTasksDates(TaskDateFilter())
+        setTasksDates(PanelFilter.resetDates(_view.value.tasksDates))
+        setTasksUnplanned(false)
     }
 
-    /** Tijd's Wissen: projects, properties, invoiced entries and an Aangepast period back at their start; the bar's toggle stays. */
+    /** Tijd's Wissen: projects, properties and a period beyond the bar's buttons back at their start; the bar's buttons stay. */
     fun resetTimeFilters() {
         setTimeHidden(emptySet())
         setTimeFilter(emptyMap())
-        setTimeInvoiced(true)
         if (TimePeriods.changed(_view.value.timePeriod)) setTimePeriod(TimePeriod())
+        setTimeInvoiced(true)
     }
 
     /** The calendar filter's Wissen: every calendar shown again. */
@@ -530,9 +641,245 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { device.set(DeviceKeys.CAL_HIDDEN, PanelFilter.encode(ids)) }
     }
 
-    /** A tab of the bottom bar; the Tijd tab loads its period when it shows ([loadTimeBoard]). */
+    /**
+     * Kalender, or a list over the whole screen; that list is then also the one under or beside the
+     * calendar ([setSide]). Tijd loads its period when it shows ([loadTimeBoard]).
+     */
     fun setMain(tab: MainTab) {
         _view.value = _view.value.copy(main = tab)
+        if (tab != MainTab.CALENDAR) setSide(tab)
+    }
+
+    /** The list under or beside the calendar: Taken, Tijd or Routines (this device, remembered). */
+    fun setSide(tab: MainTab) {
+        val list = if (tab in MainTab.LISTS) tab else MainTab.TASKS
+        if (list == MainTab.ROUTINES) loadRoutines()
+        if (_view.value.side == list) return
+        _view.value = _view.value.copy(side = list)
+        viewModelScope.launch { device.set(KEY_SIDE, list.id) }
+    }
+
+    /** The phone's list under the calendar half open or folded down (this device, remembered). */
+    fun setSheetOpen(open: Boolean) {
+        if (_view.value.sheetOpen == open) return
+        _view.value = _view.value.copy(sheetOpen = open)
+        viewModelScope.launch { device.set(KEY_SHEET_OPEN, if (open) "1" else null) }
+    }
+
+    // Routines (docs/planner-spec.md, "Routines"): kept in the person's own Notion ([RoutineStore]).
+    private val routineStore = container.routines
+    val routines: StateFlow<RoutinesState> = routineStore.state
+
+    /** Both routines databases are chosen and their Notion account is signed in. */
+    fun routinesReady(): Boolean = routineStore.ready()
+
+    /** Now, in the time zone routines use. */
+    fun routineNow() = routineStore.now()
+
+    /** Whether any Notion account is signed in (otherwise the setup asks to connect Notion first). */
+    fun routinesNotionConnected(): Boolean = accounts.isConnected(Service.NOTION)
+
+    fun loadRoutines() {
+        viewModelScope.launch {
+            routineStore.load()
+            runCatching { routineStore.ensureSeries() }
+            runCatching { routineStore.migratePlanned() }
+            syncHealth()
+        }
+    }
+
+    /** Ticks linked routines off for what Health Connect logged (health/HealthSync.kt). */
+    fun syncHealth() {
+        viewModelScope.launch {
+            HealthSync.run(container)
+            HealthSync.backfill(container)
+        }
+    }
+
+    /** Geschiedenis ophalen: ticks off what Health Connect logged before yesterday; [done] gets the number of ticks (null: not read). */
+    fun fetchHealthHistory(done: (Int?) -> Unit) {
+        viewModelScope.launch { done(HealthSync.backfill(container, force = true)) }
+    }
+
+    /** Runs a routine write; a failure shows the app's "not saved" message (the change was put back). */
+    private suspend fun <T> routineWrite(block: suspend () -> T): T? = try {
+        block()
+    } catch (e: RoutineWriteException) {
+        _notices.emit(Notice.WriteFailed(Service.NOTION, e.offline, e.message))
+        null
+    }
+
+    /** Saves a new or changed routine; [done] gets it as saved (null when it failed). */
+    fun saveRoutine(r: Routine, done: (Routine?) -> Unit = {}) {
+        viewModelScope.launch { saveRoutineNow(r, done) }
+    }
+
+    /** [saveRoutine], waited for: the routine as saved, null when it failed ([done] hears it first). */
+    private suspend fun saveRoutineNow(r: Routine, done: (Routine?) -> Unit = {}): Routine? {
+        val saved = routineWrite { routineStore.save(r) }
+        done(saved)
+        if (saved?.hc != null) {
+            HealthSync.run(container)
+            HealthSync.backfill(container)
+        }
+        return saved
+    }
+
+    /**
+     * Opslaan on a routine's screen: the name, the state and each moment of the Planning card one
+     * after the other, stopping at the first that fails, as the PC (audit B4).
+     */
+    fun saveRoutineSteps(steps: List<to.wim.planner.data.model.RoutineSave.Step>) {
+        viewModelScope.launch {
+            to.wim.planner.data.model.RoutineSave.inOrder(steps) { step ->
+                when (step) {
+                    is to.wim.planner.data.model.RoutineSave.Step.Rename -> saveRoutineNow(step.routine) != null
+                    is to.wim.planner.data.model.RoutineSave.Step.State -> setRoutineStateNow(step.routine, step.moment, step.state)
+                    is to.wim.planner.data.model.RoutineSave.Step.Unplan -> unplanRoutineNow(step.moment)
+                    is to.wim.planner.data.model.RoutineSave.Step.Move -> dropRoutineNow(step.routine, step.moment, step.day, step.time, step.minutes, step.free)
+                    is to.wim.planner.data.model.RoutineSave.Step.Plan -> planRoutineNow(step.routine, step.day, step.time, step.minutes, step.free)
+                }
+            }
+        }
+    }
+
+    /** Pauses or resumes a routine; its history stays. */
+    fun setRoutinePaused(r: Routine, paused: Boolean) {
+        viewModelScope.launch {
+            if (routineWrite { routineStore.save(r.copy(paused = paused)) } != null) _notices.emit(Notice.RoutinePaused(r.name, paused))
+        }
+    }
+
+    /** Aangevuld: one pack more in [r]'s supply, with Ongedaan maken. */
+    fun restockRoutine(r: Routine, amount: Double? = null) {
+        viewModelScope.launch {
+            val undo = routineWrite { routineStore.restock(r, amount) } ?: return@launch
+            _notices.emit(Notice.RoutineRestocked(r.name, undo = { routineWrite { undo() } }))
+        }
+    }
+
+    /** Deletes a routine and its whole history (the form asks first). */
+    fun deleteRoutine(r: Routine) {
+        viewModelScope.launch {
+            if (routineWrite { routineStore.delete(r) } != null) _notices.emit(Notice.RoutineDeleted(r.name))
+        }
+    }
+
+    /** Gedaan ([state] "done") or Overslaan ("skipped") for the next moment of today, or the one at [time] when [pick]. */
+    fun tickRoutine(r: Routine, state: String = "done", time: String? = null, pick: Boolean = false) {
+        viewModelScope.launch {
+            val undo = routineWrite { routineStore.tick(r, state, time, pick) } ?: return@launch
+            _notices.emit(Notice.RoutineTicked(r.name, state == "skipped", { routineWrite { undo() } }))
+        }
+    }
+
+    /** Where and how [r] is planned: its category's calendar, busy or free and length. */
+    fun routinePlace(r: Routine) = routineStore.place(r)
+
+    /** A failed write of a planned moment: Google's message when it was Google, else Notion's. */
+    private suspend fun <T> routineCalWrite(block: suspend () -> T): T? = try {
+        block()
+    } catch (e: RoutineWriteException) {
+        _notices.emit(Notice.WriteFailed(if (e.google) Service.GOOGLE else Service.NOTION, e.offline, e.message))
+        null
+    }
+
+    /**
+     * Inplannen: [r] in the calendar on [day] at [time] ("HH:MM", null: the whole day), an event in
+     * its category's calendar for [minutes] (null: its length), busy or [free]. Without a calendar
+     * nothing is planned and the person is told where to choose one.
+     */
+    fun planRoutine(r: Routine, day: LocalDate, time: String?, minutes: Int? = null, free: Boolean? = null) {
+        viewModelScope.launch { planRoutineNow(r, day, time, minutes, free) }
+    }
+
+    /** [planRoutine], waited for: whether it was planned. */
+    private suspend fun planRoutineNow(r: Routine, day: LocalDate, time: String?, minutes: Int?, free: Boolean?): Boolean {
+        if (routineStore.place(r).cal == null) {
+            _notices.emit(Notice.NoRoutineCalendar)
+            return false
+        }
+        val undo = routineCalWrite { routineStore.plan(r, day, time, minutes, free) } ?: return false
+        _notices.emit(Notice.RoutinePlanned(r.name, undo = { routineCalWrite { undo() } }))
+        return true
+    }
+
+    /** A routine dropped on the calendar: [m] (a moment already there) moves, else [r] is planned. */
+    fun dropRoutine(r: Routine, m: CalMoment?, day: LocalDate, time: String?, minutes: Int? = null, free: Boolean? = null) {
+        if (m == null) return planRoutine(r, day, time, minutes, free)
+        viewModelScope.launch { dropRoutineNow(r, m, day, time, minutes, free) }
+    }
+
+    /** [dropRoutine] of a moment already there, waited for: whether it moved. */
+    private suspend fun dropRoutineNow(r: Routine, m: CalMoment, day: LocalDate, time: String?, minutes: Int?, free: Boolean?): Boolean {
+        if (m.log?.event == null && routineStore.place(r).cal == null) {
+            _notices.emit(Notice.NoRoutineCalendar)
+            return false
+        }
+        val undo = routineCalWrite { routineStore.move(m, day, time, minutes, free) } ?: return false
+        _notices.emit(Notice.RoutinePlanned(r.name, undo = { routineCalWrite { undo() } }))
+        return true
+    }
+
+    /** Uit de kalender: a planned moment leaves the calendar (its event is deleted). */
+    fun unplanRoutine(m: CalMoment) {
+        viewModelScope.launch { unplanRoutineNow(m) }
+    }
+
+    private suspend fun unplanRoutineNow(m: CalMoment): Boolean {
+        val undo = routineCalWrite { routineStore.unplan(m) } ?: return false
+        _notices.emit(Notice.RoutinePlanned(m.routine.name, unplanned = true, undo = { routineCalWrite { undo() } }))
+        return true
+    }
+
+    /** Gedaan or Overslaan ([state] "skipped") on a calendar moment. */
+    fun tickMoment(m: CalMoment, state: String) {
+        viewModelScope.launch {
+            val undo = routineWrite { routineStore.tickMoment(m, state) } ?: return@launch
+            _notices.emit(Notice.RoutineTicked(m.routine.name, state == "skipped", { routineWrite { undo() } }))
+        }
+    }
+
+    /**
+     * The routine screen's status (as a task's): Gedaan, Overgeslagen or Nog te doen ("open") for
+     * moment [m]; without a moment, the moment now.
+     */
+    fun setRoutineState(r: Routine, m: CalMoment?, state: String) {
+        viewModelScope.launch { setRoutineStateNow(r, m, state) }
+    }
+
+    private suspend fun setRoutineStateNow(r: Routine, m: CalMoment?, state: String): Boolean {
+        val undo = routineWrite { routineStore.setState(r, m, state) } ?: return false
+        val wrapped: suspend () -> Unit = { routineWrite { undo() } }
+        _notices.emit(if (state == "open") Notice.RoutineReopened(r.name, wrapped) else Notice.RoutineTicked(r.name, state == "skipped", wrapped))
+        return true
+    }
+
+    /** A routine category's calendar, busy or free, colour and length ("" = Geen categorie). */
+    fun setRoutineCat(name: String, cat: to.wim.planner.data.model.RoutineCat) {
+        viewModelScope.launch { routineCalWrite { routineStore.setCat(name, cat) } }
+    }
+
+    /** Notion pages of account [acct] to hold new routines databases. */
+    suspend fun routinePages(acct: String, query: String) = runCatching { routineStore.pages(acct, query) }.getOrDefault(emptyList())
+
+    /** Notion databases of account [acct] to pick for routines. */
+    suspend fun routineDatabases(acct: String, query: String) = runCatching { routineStore.databases(acct, query) }.getOrDefault(emptyList())
+
+    /** What database [db] lacks to be the log ([log]) or routines database; null when it could not be read. */
+    suspend fun routineMissing(acct: String, db: String, log: Boolean) = runCatching { routineStore.missing(acct, db, log) }.getOrNull()
+
+    fun chooseRoutineDb(log: Boolean, hit: to.wim.planner.data.api.DatabaseHit?, acct: String) {
+        viewModelScope.launch { routineStore.choose(log, hit, acct) }
+    }
+
+    fun disconnectRoutines() {
+        viewModelScope.launch { routineStore.disconnect() }
+    }
+
+    /** Databases aanmaken in Notion; [done] gets whether it worked. */
+    fun createRoutineDbs(acct: String, parent: String, title: String, logTitle: String, done: (Boolean) -> Unit = {}) {
+        viewModelScope.launch { done(routineWrite { routineStore.createDatabases(acct, parent, title, logTitle) } != null) }
     }
 
     /** The Tijd tab's period (this week, this month, or two chosen days); the tab loads it. */
@@ -564,7 +911,10 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         _timeBoard.value = if (same) old.copy(loading = true, linked = fetched) else TimeBoard(from, to, loading = true, linked = fetched)
         timeBoardJob?.cancel()
         timeBoardJob = viewModelScope.launch {
-            val load: suspend () -> PeriodLoad = { repo.loadPeriod(from, to, if (same) old.entries else emptyList(), force) }
+            // From the stretch before the period on: the summary on top compares with it ([Stats]); Tijd's blocks show only the period.
+            val win = Stats.window(_view.value.timePeriod, java.time.LocalDateTime.now(zone), settings.value.weekStart)
+            val loadFrom = minOf(from, Dates.startOfDay(Stats.since(win).toLocalDate(), zone))
+            val load: suspend () -> PeriodLoad = { repo.loadPeriod(loadFrom, to, if (same) old.entries else emptyList(), force) }
             val r = if (pulled) shown(load) else load()
             _timeBoard.value = TimeBoard(from, to, r.entries, false, r.errors, fetched)
             // The tasks these entries are logged on that Taken has not loaded, for Tijd's filter.
@@ -907,6 +1257,16 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         planTask(task, plan, host?.key, index)
     }
 
+    /** A project's card dropped on an hour: a new time slot of that project ([PlannerRepository.dropProject]). */
+    /** A project's time slot calendar is saved on it once a slot is made there ([to.wim.planner.data.model.SlotCalendar]). */
+    fun keepSlotCalendar(projectId: String?) {
+        repo.slotCalFor(settings.value.project(projectId))
+    }
+
+    fun dropProject(projectId: String, start: Long, minutes: Int) {
+        viewModelScope.launch { repo.dropProject(projectId, start, minutes) }
+    }
+
     fun planAllDay(task: Task, day: LocalDate) {
         planTask(task, Plan(Dates.startOfDay(day, zone), Dates.startOfDay(day.plusDays(1), zone), true))
     }
@@ -935,8 +1295,9 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { repo.reorderSlot(slotKey, ids) }
     }
 
-    fun moveEvent(e: CalEvent, start: Long, notify: Boolean) {
-        viewModelScope.launch { repo.moveEvent(e, start, start + (e.end - e.start), notify) }
+    /** [end]: by default it keeps its length; an all-day event moved over a clock change passes its own. */
+    fun moveEvent(e: CalEvent, start: Long, notify: Boolean, end: Long = start + (e.end - e.start)) {
+        viewModelScope.launch { repo.moveEvent(e, start, end, notify) }
     }
 
     /** An event or slot made longer or shorter by dragging its bottom edge: it keeps its start. */
@@ -1001,7 +1362,34 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Ticks [task] off in its service, after the confirmation the caller showed ([PlannerRepository.completeTask]). */
     fun completeTask(task: Task, status: String? = null, onDone: (Boolean) -> Unit = {}) {
-        viewModelScope.launch { onDone(repo.completeTask(task, status)) }
+        viewModelScope.launch {
+            val ok = repo.completeTask(task, status)
+            // The summary on top of Taken counts it right away (Notion: at its deadline, as always).
+            if (ok) {
+                val now = System.currentTimeMillis()
+                val done = task.copy(statusGroup = "complete", doneAt = if (task.kind == SourceKind.NOTION) null else now, edited = java.time.Instant.ofEpochMilli(now).toString())
+                _doneTasks.update { d -> d.copy(list = d.list.filter { it.id != task.id } + done, justDone = d.justDone + task.id) }
+            }
+            onDone(ok)
+        }
+    }
+
+    private val _doneTasks = MutableStateFlow(DoneTasks())
+
+    /** The done tasks of the summary on top of Taken ([Stats]), from [DoneTasks.since] on. */
+    val doneTasks: StateFlow<DoneTasks> = _doneTasks.asStateFlow()
+    private var doneJob: Job? = null
+
+    /** Loads the done tasks from [since] (ms) on, once per start of the summary's window, unless [force]. */
+    fun loadDoneTasks(since: Long, force: Boolean = false) {
+        val cur = _doneTasks.value
+        if (!force && cur.since == since && (cur.loading || cur.loaded)) return
+        _doneTasks.value = cur.copy(since = since, loading = true, list = if (cur.since == since) cur.list else cur.list.filter { it.id in cur.justDone })
+        doneJob?.cancel()
+        doneJob = viewModelScope.launch {
+            val list = repo.loadDoneTasks(since, _doneTasks.value.list)
+            _doneTasks.update { d -> d.copy(list = list + d.list.filter { it.id in d.justDone && list.none { x -> x.id == it.id } }, loading = false, loaded = true) }
+        }
     }
 
     fun canComplete(task: Task): Boolean = repo.canComplete(task)
@@ -1295,7 +1683,16 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         private const val KEY_TIME_FILTER = DeviceKeys.TIME_FILTER
         private const val KEY_TASKS_GROUP = "tasks_group"
         private const val KEY_TIME_GROUP = "time_group"
+        private const val KEY_ROUTINES_FILTER = "routines_filter"
+        private const val KEY_ROUTINES_GROUP = "routines_group"
+        private const val KEY_ROUTINES_PERIOD = "routines_period"
+        private const val KEY_ROUTINES_SCOPE = "routines_scope"
+        const val KEY_SIDE = "side_list"
+        const val KEY_SHEET_OPEN = "sheet_open"
+        private const val KEY_GRID_ZOOM = "grid_zoom"
         private const val KEY_TIME_COLLAPSED = "time_collapsed"
+        private const val KEY_TASKS_COLLAPSED = "tasks_collapsed"
+        private const val KEY_ROUTINES_COLLAPSED = "routines_collapsed"
         private const val KEY_TASKS_DATES = DeviceKeys.TASKS_DATES
         const val KEY_ANCHOR = "anchor"
 

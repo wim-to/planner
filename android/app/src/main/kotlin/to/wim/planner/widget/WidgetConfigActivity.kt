@@ -21,6 +21,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
@@ -29,7 +32,6 @@ import to.wim.planner.PlannerApp
 import to.wim.planner.R
 import to.wim.planner.data.model.AppLanguage
 import to.wim.planner.data.model.CalendarInfo
-import to.wim.planner.data.model.CalendarOrder
 import to.wim.planner.data.model.CalendarPref
 import to.wim.planner.data.model.PlannerSettings
 import to.wim.planner.data.model.SettingsCodec
@@ -75,6 +77,8 @@ class WidgetConfigActivity : ComponentActivity() {
         // Placed either way: backing out keeps the widget, showing everything.
         setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId))
         val projectsOnly = info.provider.className in PROJECTS_ONLY
+        // The Routines widget: only its categories.
+        val routinesOnly = info.provider.className == RoutinesWidgetReceiver::class.java.name
         val title = info.loadLabel(packageManager)
         val app = application as PlannerApp
         enableEdgeToEdge()
@@ -82,7 +86,11 @@ class WidgetConfigActivity : ComponentActivity() {
             val settings by app.repository.settings.collectAsState()
             val state by app.repository.state.collectAsState()
             val device by app.device.values.collectAsState(null)
-            LaunchedEffect(Unit) { app.ensureStarted() }
+            val routines by app.routines.state.collectAsState()
+            LaunchedEffect(Unit) {
+                app.ensureStarted()
+                if (routinesOnly && app.routines.ready() && !app.routines.state.value.loaded) runCatching { app.routines.load() }
+            }
             val scope = rememberCoroutineScope()
             val dynamicColor = device?.get(DeviceKeys.DYNAMIC_COLOR) == "1"
             PlannerTheme(settings.theme, dynamicColor) {
@@ -100,12 +108,16 @@ class WidgetConfigActivity : ComponentActivity() {
                         }
                     },
                 ) {
-                    WidgetChoice(
-                        calendars = if (projectsOnly) emptyList() else shownCalendars(state.data.calendars, settings),
-                        settings = settings,
-                        choice = choice,
-                        onChange = { choice = it },
-                    )
+                    if (routinesOnly) {
+                        RoutinesChoice(routines.list, to.wim.planner.data.model.RoutineOrder.of(settings), choice) { choice = it }
+                    } else {
+                        WidgetChoice(
+                            calendars = if (projectsOnly) emptyList() else shownCalendars(state.data.calendars, settings),
+                            settings = settings,
+                            choice = choice,
+                            onChange = { choice = it },
+                        )
+                    }
                 }
             }
         }
@@ -117,9 +129,8 @@ class WidgetConfigActivity : ComponentActivity() {
     }
 }
 
-/** The calendars on in Settings, and the slot calendar: the ones a widget can show. */
-internal fun shownCalendars(calendars: List<CalendarInfo>, settings: PlannerSettings): List<CalendarInfo> =
-    CalendarOrder.sort(calendars.filter { settings.cal[it.id]?.on != false || it.id in settings.slotCalendars }, settings)
+/** The calendars on in Settings, and the slot calendars: the ones a widget can show. */
+internal fun shownCalendars(calendars: List<CalendarInfo>, settings: PlannerSettings): List<CalendarInfo> = WidgetScope.calendars(calendars, settings)
 
 @Composable
 private fun WidgetChoice(calendars: List<CalendarInfo>, settings: PlannerSettings, choice: WidgetScope, onChange: (WidgetScope) -> Unit) {
@@ -147,6 +158,31 @@ private fun WidgetChoice(calendars: List<CalendarInfo>, settings: PlannerSetting
                     leading = { Dot(p.color) },
                 )
             }
+        }
+    }
+}
+
+/** The Routines widget's categories, "Geen categorie" last (paused routines never show there). */
+@Composable
+private fun RoutinesChoice(list: List<to.wim.planner.data.model.Routine>, order: to.wim.planner.data.model.RoutineOrder, choice: WidgetScope, onChange: (WidgetScope) -> Unit) {
+    val cats = to.wim.planner.data.model.Routines.categories(list, order) + if (list.any { it.category.isEmpty() }) listOf("") else emptyList()
+    if (cats.size < 2 && choice.hiddenCategories.isEmpty()) {
+        Text(
+            stringResource(R.string.routine_no_categories),
+            Modifier.padding(horizontal = 32.dp, vertical = 16.dp),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        return
+    }
+    SectionTitle(stringResource(R.string.routine_categories))
+    TileGroup {
+        (cats + choice.hiddenCategories.filter { it !in cats }).forEach { c ->
+            SwitchRow(
+                title = c.ifEmpty { stringResource(R.string.routine_no_category) },
+                checked = choice.categoryShown(c),
+                onChange = { onChange(choice.withCategory(c, it)) },
+            )
         }
     }
 }

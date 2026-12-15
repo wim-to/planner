@@ -35,6 +35,7 @@ import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.outlined.WorkOutline
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Stop
@@ -78,6 +79,7 @@ import androidx.wear.compose.material3.EdgeButton
 import androidx.wear.compose.material3.HorizontalPagerScaffold
 import androidx.wear.compose.material3.Icon
 import androidx.wear.compose.material3.ListHeader
+import androidx.wear.compose.material3.LocalContentColor
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.SurfaceTransformation
@@ -98,6 +100,7 @@ import to.wim.planner.watch.WatchTask
 import to.wim.planner.wear.R
 import to.wim.planner.wear.WatchView
 import to.wim.planner.watch.CompactIcons
+import to.wim.planner.watch.RoutineIcons
 
 /** Now, ticking every second while a screen shows it. */
 @Composable
@@ -370,10 +373,10 @@ private fun newButton(show: Boolean, description: Int, onClick: () -> Unit): (@C
         }
     }
 
-/** Kalender, Taken and Tijd as three pages, swiped as the phone's tabs. */
+/** Kalender, Taken, Tijd and Routines as four pages, in the order of the phone's lists (Wim, 2026-12-15). */
 @Composable
 fun HomePager(snapshot: WatchSnapshot?, page: MutableIntState, notifications: NotificationsPrompt, open: (String) -> Unit) {
-    val pager = rememberPagerState(initialPage = page.intValue) { 3 }
+    val pager = rememberPagerState(initialPage = page.intValue) { 4 }
     LaunchedEffect(page.intValue) { pager.scrollToPage(page.intValue) }
     LaunchedEffect(pager.currentPage) { page.intValue = pager.currentPage }
     HorizontalPagerScaffold(pagerState = pager) {
@@ -381,7 +384,8 @@ fun HomePager(snapshot: WatchSnapshot?, page: MutableIntState, notifications: No
             when (index) {
                 0 -> CalendarPage(snapshot, notifications, open)
                 1 -> TasksPage(snapshot, open)
-                else -> TimePage(snapshot, open)
+                2 -> TimePage(snapshot, open)
+                else -> RoutinesPage(snapshot, open)
             }
         }
     }
@@ -443,6 +447,7 @@ private fun CalendarPage(snapshot: WatchSnapshot?, notifications: NotificationsP
                 }
             }
         }
+        filterButton(snapshot, open)
     }
 }
 
@@ -515,6 +520,37 @@ private fun TasksPage(snapshot: WatchSnapshot?, open: (String) -> Unit) {
             }
             group.ids.mapNotNull { tasks[it] }.forEach { task ->
                 item { TaskButton(task) { open(Routes.task(task.id)) } }
+            }
+        }
+        filterButton(snapshot, open)
+    }
+}
+
+/**
+ * Today's routines and the counted ones (docs/planner-spec.md, "Routines"): a tap opens the
+ * routine, as a tap on a task opens the task; Gedaan or +1 is there.
+ */
+@Composable
+private fun RoutinesPage(snapshot: WatchSnapshot?, open: (String) -> Unit) {
+    val list = snapshot?.routines
+    ListScreen(centered = list.isNullOrEmpty()) {
+        when {
+            snapshot == null || !snapshot.signedIn -> note(R.string.open_phone)
+            list == null -> note(R.string.routines_off)
+            list.isEmpty() -> note(R.string.routines_none_today)
+        }
+        list.orEmpty().forEach { r ->
+            item {
+                Button(
+                    onClick = { open(Routes.routine(r.key)) },
+                    modifier = fit(),
+                    transformation = morph(),
+                    colors = if (r.finished) ButtonDefaults.outlinedButtonColors() else ButtonDefaults.filledTonalButtonColors(),
+                    border = if (r.finished) ButtonDefaults.outlinedButtonBorder(enabled = true) else null,
+                    icon = { Icon(RoutineIcons.of(r.icon), contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize), tint = if (r.color != null && !r.finished) colorOf(r.color) else LocalContentColor.current) },
+                    secondaryLabel = r.detail.takeIf { it.isNotEmpty() }?.let { { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (r.late) MaterialTheme.colorScheme.error else androidx.compose.ui.graphics.Color.Unspecified) } },
+                    label = { Text(r.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                )
             }
         }
     }
@@ -628,6 +664,33 @@ private fun planText(task: WatchTask): String? {
         task.planAllDay -> day
         task.planNoEnd || task.planEnd == null -> "$day ${clock(start)}"
         else -> "$day ${range(start, task.planEnd)}"
+    }
+}
+
+/** One routine of today: its name and what is left; Gedaan (the next moment) or +1, as the phone's buttons. */
+@Composable
+fun RoutineScreen(snapshot: WatchSnapshot?, key: String, phone: Phone) {
+    val r = snapshot?.routines?.firstOrNull { it.key == key }
+    ListScreen(centered = true) {
+        if (r == null) {
+            note(R.string.problem_gone)
+            return@ListScreen
+        }
+        title(r.name)
+        if (r.detail.isNotEmpty()) detail(RoutineIcons.of(r.icon), { null }, { r.detail })
+        if (!r.finished) {
+            item {
+                Button(
+                    onClick = { phone.routine(r.key) },
+                    enabled = !phone.busy,
+                    modifier = fit(),
+                    transformation = morph(),
+                    colors = ButtonDefaults.filledTonalButtonColors(),
+                    icon = { Icon(if (r.count) Icons.Rounded.Add else Icons.Rounded.Check, contentDescription = null) },
+                    label = { Text(stringResource(if (r.count) R.string.plus_one else R.string.done_routine)) },
+                )
+            }
+        }
     }
 }
 

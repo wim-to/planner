@@ -5,7 +5,9 @@ import to.wim.planner.data.model.Facets
 import to.wim.planner.data.model.PanelTaskFilter
 import to.wim.planner.data.model.PlannerSettings
 import to.wim.planner.data.model.Slots
+import to.wim.planner.data.model.TaskDateField
 import to.wim.planner.data.model.TaskDateFilter
+import to.wim.planner.data.model.TaskDateRange
 import to.wim.planner.data.model.TaskRange
 import to.wim.planner.data.model.TimePeriod
 import to.wim.planner.data.model.TimePeriods
@@ -41,16 +43,43 @@ object PanelFilter {
     /** [ids] with [id] shown ([on]) or left out. */
     fun toggle(hidden: Set<String>, id: String, on: Boolean): Set<String> = if (on) hidden - id else hidden + id
 
+    /**
+     * Whether Taken's date filter is set beyond the bar's buttons (Wim, 2026-12-14: the period and
+     * Niet ingepland / Alle are buttons on every tab, so they light no filter mark): by planning, or
+     * a period other than Deze week, Deze maand or Alle.
+     */
+    fun datesChanged(dates: TaskDateFilter): Boolean =
+        dates.field != TaskDateField.DEADLINE || dates.range !in TaskDateRange.QUICK
+
     /** Whether Taken's filters differ from their start (projects, dates, properties): its Wissen button works then. */
     fun tasksChanged(hidden: Set<String>, filter: Map<String, List<String>>, dates: TaskDateFilter): Boolean =
-        hidden.isNotEmpty() || Facets.on(filter) || dates != TaskDateFilter()
+        hidden.isNotEmpty() || Facets.on(filter) || datesChanged(dates)
 
-    /** Whether Tijd's filters differ from their start (projects, properties, an Aangepast period, invoiced entries left out). */
-    fun timeChanged(hidden: Set<String>, filter: Map<String, List<String>>, period: TimePeriod = TimePeriod(), showInvoiced: Boolean = true): Boolean =
-        hidden.isNotEmpty() || Facets.on(filter) || TimePeriods.changed(period) || !showInvoiced
+    /** What Wissen leaves of Taken's date filter: the bar's period (Deze week, Deze maand, Alle), else Alle. */
+    fun resetDates(dates: TaskDateFilter): TaskDateFilter =
+        TaskDateFilter(range = if (dates.range in TaskDateRange.QUICK) dates.range else TaskDateRange.ANY)
+
+    /**
+     * Whether Tijd's filters differ from their start (projects, properties, a period beyond the bar's
+     * buttons). Niet gefactureerd / Alle is a button on the bar like Taken's scope: no mark.
+     */
+    fun timeChanged(hidden: Set<String>, filter: Map<String, List<String>>, period: TimePeriod = TimePeriod()): Boolean =
+        hidden.isNotEmpty() || Facets.on(filter) || TimePeriods.changed(period)
+
+    /** Niet gefactureerd narrows Tijd's list: only where a project keeps an invoiced status at all. */
+    fun invoiceScopeOn(invoicedShown: Boolean, projects: List<to.wim.planner.data.model.Project>): Boolean =
+        !invoicedShown && to.wim.planner.data.model.TimeTracking.invoicingUsed(projects)
+
+    /**
+     * Whether Tijd shows "Geen registraties met deze filters." with Filter wissen (as the PC's
+     * timeBoardState 'filtered'): no entry in any block, nothing loading, and a filter that hides some:
+     * a hidden project that still exists ([projects]), a property filter, or Niet gefactureerd.
+     */
+    fun timeFilteredAway(anyEntries: Boolean, loading: Boolean, hidden: Set<String>, filter: Map<String, List<String>>, invoicedShown: Boolean, projects: List<String>): Boolean =
+        !anyEntries && !loading && (hidden.any { it in projects } || Facets.on(filter) || !invoicedShown)
 
     /** Whether a calendar is part of Planner: on in Settings › Agenda's, or a project's time slot calendar. */
-    private fun inPlanner(settings: PlannerSettings, id: String) = settings.cal[id]?.on != false || id in settings.slotCalendars
+    private fun inPlanner(settings: PlannerSettings, id: String) = settings.cal[id]?.on != false || id in settings.plannerCalendars
 
     /**
      * The calendars the calendar's filter offers (Wim, 2026-12-07, #171): the ones switched on in

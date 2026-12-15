@@ -2,7 +2,7 @@
 // optional start (none = the whole day) and an optional end (none = only a start, Wim 2026-12-04). Picking a day plans the task, clearing the day
 // takes it off the calendar. Android's PlanForm.kt follows the same rules.
 import { addDays, addMinutes, hm, parseYMD, ymd } from "./dates.js";
-import { isSlot, parseSlot, planRange } from "./planning.js";
+import { isSlot, planRange, slotProject } from "./planning.js";
 
 const DAY = /^(\d{4})-\d{2}-\d{2}$/;
 const TIME = /^([01]\d|2[0-3]):([0-5]\d)$/;
@@ -93,9 +93,8 @@ export function slotChoices(
     const own = events.filter(
         (ev) =>
             isSlot(ev, projects) &&
-            String(
-                parseSlot(ev.description, ev.title).project || "",
-            ).toLowerCase() === name,
+            String(slotProject(ev, projects)?.name || "").toLowerCase() ===
+                name,
     );
     const list = own
         .filter((ev) => new Date(ev.end) > now)

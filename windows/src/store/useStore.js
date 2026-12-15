@@ -8,10 +8,12 @@ import { stopPanelThen } from '../lib/timerSwitch.js';
 import { backToToday } from '../lib/startView.js';
 import { askFor, canComplete, clickUpDone, notionDone } from '../lib/taskCompletion.js';
 import { create } from 'zustand';
+import { FOLD_LISTS, setFolded } from '../lib/fold.js';
 import { asDates, createGoogle, isBirthdays, isNetworkError, isScopeError, toGoogleRaw, toGoogleTimes, withAccount } from '../lib/google.js';
 import { isStatus, statusFixed, statusProps, statusTimes } from '../lib/statusEvents.js';
 import { accountKnown, createOutbox, isTempId, overlay, packDates, replaceId, unpackDates } from '../lib/outbox.js';
 import { createGoogleTasks, dueToGoogle, taskFromGoogleTasks } from '../lib/gtasks.js';
+import { doneSince, normalizeRoutinesPeriod, statsWindow } from '../lib/stats.js';
 import { createNotion, dateProps, dateValue, pageTitle, statusInfo, taskFromPage, withMeAssigned } from '../lib/notion.js';
 import { sourceDateModel, withDateModel } from '../lib/taskDates.js';
 import { linkedMap, missingLinked, normalizeFilter, notionFacets, pageKey } from '../lib/facets.js';
@@ -20,12 +22,13 @@ import { normalizeDates, normalizeScope } from '../lib/taskRange.js';
 import { createClickUp, dueToClickUp, taskFromClickUp, assignedToMe } from '../lib/clickup.js';
 import { clickUpDetails } from '../lib/clickupDetails.js';
 import { createSyncDoc, emptyPlanning } from '../lib/syncDoc.js';
+import { slotCalOf } from '../lib/slotCal.js';
 import { accountConnected, acctOf, defaultSettings, defaultView, googleAcctOf, newProject, normalizeSettings, sourceAccount, sourceConnected, sourceFields } from '../lib/settings.js';
 import { addDays, addMinutes, dayStart, hm, isDateOnly, loadWindow, offsetISO, parseAny, parseYMD, rangeInside, viewRange, ymd } from '../lib/dates.js';
 import { currentZone, followZone } from '../lib/allDayZone.js';
 import { AHEAD_WEEKS, createLoadGuard, loadedSpan, mergeLoaded, nearEdge } from '../lib/loadedSpan.js';
 import { createTaskEdits, timesWithDone } from '../lib/taskEdits.js';
-import { checkMeetingLink, isSlot, openFirst, slotTaskOpen, slotTasksToPlan, slotCalendars, slotTransparency, dropIntoList, linkToMeeting, meetingLinkStep, meetingTasks, slotSequence, orderMeeting, parseSlot, placeInMeeting, planRange, nearestEventColor, taskKey, slotAfterLeave, slotDescription, taskMinutes, taskTimes, unlinkFromMeeting } from '../lib/planning.js';
+import { checkMeetingLink, isSlot, openFirst, slotTaskOpen, slotTasksToPlan, plannerCalendars, slotTransparency, dropIntoList, linkToMeeting, meetingLinkStep, meetingTasks, slotSequence, orderMeeting, parseSlot, placeInMeeting, planRange, nearestEventColor, taskKey, prunePlans, slotAfterLeave, slotDescription, slotMembership, slotProject, slotProjectProp, taskMinutes, taskTimes, unlinkFromMeeting } from '../lib/planning.js';
 import { currentRunning, deleteConfirmKeys, dropStale, editProperties, entryFromPage, isPageGone, mergeRecent, newEntryTitle, pickOpdracht, recentQuery, reconcileEntries, restartDetails, roundEntry, panelAfterStart, startProperties, stopBlocker, sameTimer, stopProperties, stoppedStatus, taskMissing } from '../lib/timeTracking.js';
 import { formatTime } from '../lib/format.js';
 import { extraFieldDefs, extraProperties, initialExtraValues, missingRequired, autoFillRelations, withProperties } from '../lib/extraFields.js';
@@ -39,8 +42,9 @@ import { entryRevert, eventRevert, eventUndoLabel, togglRevert } from '../lib/un
 import { guestsChanged, guestsOf, mergeAttendees } from '../lib/guests.js';
 import { CONTACTS_TTL_MS, createContacts, mergeGuestLists } from '../lib/contacts.js';
 import { calendarAcct, eventCopyBody, mergeAccountCalendars, transferMode, withBusyTitles } from '../lib/calendars.js';
-import { endSeriesBefore, followingSeriesBody, hasCount, shiftSeriesTimes, splitRecurrence } from '../lib/recurring.js';
-import { buildSchedule, calNotifyOn, createNotifier, daysUntil, rememberTarget, normalizeNotify, projectNotifyOn } from '../lib/notify.js';
+import { deleteQuestion, endSeriesBefore, followingSeriesBody, hasCount, scopeQuestion, shiftSeriesTimes, splitRecurrence } from '../lib/recurring.js';
+import { formatStock, normalizeRoutinesFilter, routineReminders } from '../lib/routines.js';
+import { buildSchedule, calNotifyOn, combineSchedule, createNotifier, daysUntil, notificationParts, rememberTarget, replacedNotifications, normalizeNotify, projectNotifyOn, routineNotifyOn } from '../lib/notify.js';
 import { createTimerPush } from '../lib/timerPush.js';
 import { launchPanel, waitsForData } from '../lib/launchAction.js';
 import { createToggl, isTogglLimit, mapTogglEntries, replaceTogglEntry, shouldLoad, startBillable, startProjectId, togglEntryBody, togglStartBody, TOGGL_PROJECTS_MS } from '../lib/toggl.js';
@@ -49,8 +53,10 @@ import { parseIcs, parseLink } from '../lib/calendarImport.js';
 import { newStyleFields, onlyStyle, styleFields } from '../lib/eventStyle.js';
 import { noteBody, noteFields, noteGuests, noteProperties, notesOfProject, notesQuery, peopleForGuests, rankNotes } from '../lib/meetingNotes.js';
 import { POLL_MS, pollTick } from '../lib/poll.js';
-import { normalizePeriod, normalizeTimeGroup, periodQuery, periodRange, togglFrom } from '../lib/timePeriod.js';
+import { normalizePeriod, normalizeTimeGroup, periodQuery, togglFrom } from '../lib/timePeriod.js';
 import { dayOpenTarget, isDetail } from '../lib/dayOpen.js';
+import { clampZoom } from '../lib/gridZoom.js';
+import { routinesSlice } from './routinesSlice.js';
 
 let docs = { settings: null, planning: null };
 let api = null;
@@ -62,8 +68,10 @@ const leaveGuard = createLeaveGuard();
 let notifier = null;
 let timerPush = null;
 const notifyTargets = new Map();
+// The reminder ids of each shown notification, so a "Blijven herinneren" repeat can replace it.
+const notifyParts = new Map();
 // The slices of the state kept in the offline copy (saved a second after they change).
-const CACHED = ['calendars', 'tasks', 'cu', 'events', 'entries', 'recent', 'togglEntries', 'schemas', 'timeStatusType'];
+const CACHED = ['calendars', 'tasks', 'cu', 'events', 'entries', 'recent', 'togglEntries', 'schemas', 'timeStatusType', 'routines'];
 // Toggl Track: per Toggl account the last load {key, at}, and each workspace's projects {at, list}
 // (by "<acct>:<wid>"), against Toggl's hourly limit (lib/toggl.js shouldLoad).
 const togglLast = new Map();
@@ -112,8 +120,10 @@ const freshAttendees = async (calId, id) => {
 const rawErrText = (e) => (e && e.message) || String(e);
 const SERVICE_NAMES = ['google', 'notion', 'clickup', 'toggl'];
 const DEVICE_KEY = 'planner.device';
-/** The tabs of the top bar: Kalender, Taken and Tijd. */
-export const MAIN_TABS = ['calendar', 'tasks', 'time'];
+/** The tabs of the top bar: Kalender, Taken, Routines and Tijd. */
+export const MAIN_TABS = ['calendar', 'tasks', 'time', 'routines'];
+/** The lists beside the calendar, in their order everywhere (Wim, 2026-12-15): Taken, Tijd, Routines. */
+export const SIDE_TABS = ['tasks', 'time', 'routines'];
 // Planning: four weeks at first, four more each time it is scrolled to either end (endless in
 // practice: ten years at most, so a stuck observer can't load without end).
 const SCHEDULE_DAYS = 28;
@@ -163,6 +173,7 @@ const GTT_EVERY_MS = 5 * 60 * 1000;
 let cacheTimer = null;
 let reconnecting = false;
 let flushRun = null;
+let zoomSave = null;
 
 function readDevice(storage) {
   const d = storage.get(DEVICE_KEY) || {};
@@ -171,7 +182,7 @@ function readDevice(storage) {
   const ids = (x) => (Array.isArray(x) ? x.filter((v) => typeof v === 'string') : []);
   // main: the tab of the top bar (Kalender, Taken, Tijd); timePeriod: the period the Tijd tab shows.
   // Planner always opens on Kalender, on today (Wim, 2026-12-04), whatever was shown when it closed.
-  return { main: 'calendar', view: d.view || null, dayView: d.dayView === 'schedule' ? 'schedule' : 'day', anchor: ymd(new Date()), dockOpen: d.dockOpen !== false, tasksHidden: ids(d.tasksHidden), timeHidden: ids(d.timeHidden), calHidden: ids(d.calHidden), timeGroup: normalizeTimeGroup(d.timeGroup), timeCollapsed: ids(d.timeCollapsed), timePeriod: normalizePeriod(d.timePeriod), tasksFilter: normalizeFilter(d.tasksFilter), timeFilter: normalizeFilter(d.timeFilter), tasksGroup: d.tasksGroup === 'project' ? 'project' : 'deadline', tasksDates: normalizeDates(d.tasksDates), tasksScope: normalizeScope(d.tasksScope), timeInvoiced: d.timeInvoiced !== false };
+  return { main: 'calendar', side: SIDE_TABS.includes(d.side) ? d.side : 'tasks', sideClosed: d.sideClosed === true, view: d.view || null, dayView: d.dayView === 'schedule' ? 'schedule' : 'day', anchor: ymd(new Date()), dockOpen: d.dockOpen !== false, tasksHidden: ids(d.tasksHidden), timeHidden: ids(d.timeHidden), calHidden: ids(d.calHidden), timeGroup: normalizeTimeGroup(d.timeGroup), timeCollapsed: ids(d.timeCollapsed), tasksCollapsed: ids(d.tasksCollapsed), routinesCollapsed: ids(d.routinesCollapsed), timePeriod: normalizePeriod(d.timePeriod), tasksFilter: normalizeFilter(d.tasksFilter), timeFilter: normalizeFilter(d.timeFilter), tasksGroup: d.tasksGroup === 'project' ? 'project' : 'deadline', tasksDates: normalizeDates(d.tasksDates), tasksScope: normalizeScope(d.tasksScope), timeInvoiced: d.timeInvoiced !== false, routinesFilter: normalizeRoutinesFilter(d.routinesFilter), routinesGroup: d.routinesGroup === 'category' ? 'category' : 'period', routinesScope: normalizeScope(d.routinesScope), routinesPeriod: normalizeRoutinesPeriod(d.routinesPeriod), gridZoom: clampZoom(d.gridZoom) };
 }
 
 export const useStore = create((set, get) => {
@@ -229,7 +240,7 @@ export const useStore = create((set, get) => {
   };
   const saveDevice = () => {
     const s = get();
-    s.platform?.storage.set(DEVICE_KEY, { main: s.device.main, view: s.device.view, dayView: s.device.dayView, anchor: s.device.anchor, dockOpen: s.device.dockOpen, tasksHidden: s.device.tasksHidden, timeHidden: s.device.timeHidden, calHidden: s.device.calHidden, timeGroup: s.device.timeGroup, timeCollapsed: s.device.timeCollapsed, timePeriod: s.device.timePeriod, tasksFilter: s.device.tasksFilter, timeFilter: s.device.timeFilter, tasksGroup: s.device.tasksGroup, tasksDates: s.device.tasksDates, tasksScope: s.device.tasksScope, timeInvoiced: s.device.timeInvoiced });
+    s.platform?.storage.set(DEVICE_KEY, { main: s.device.main, side: s.device.side, sideClosed: s.device.sideClosed, view: s.viewBefore ? s.viewBefore.view : s.device.view, dayView: s.device.dayView, anchor: s.device.anchor, dockOpen: s.device.dockOpen, tasksHidden: s.device.tasksHidden, timeHidden: s.device.timeHidden, calHidden: s.device.calHidden, timeGroup: s.device.timeGroup, timeCollapsed: s.device.timeCollapsed, tasksCollapsed: s.device.tasksCollapsed, routinesCollapsed: s.device.routinesCollapsed, timePeriod: s.device.timePeriod, tasksFilter: s.device.tasksFilter, timeFilter: s.device.timeFilter, tasksGroup: s.device.tasksGroup, tasksDates: s.device.tasksDates, tasksScope: s.device.tasksScope, timeInvoiced: s.device.timeInvoiced, routinesFilter: s.device.routinesFilter, routinesGroup: s.device.routinesGroup, routinesScope: s.device.routinesScope, routinesPeriod: s.device.routinesPeriod, gridZoom: s.device.gridZoom });
   };
   // The offline copy: everything needed to open and work without a connection.
   const saveCache = () => {
@@ -249,6 +260,8 @@ export const useStore = create((set, get) => {
         togglEntries: s.togglEntries,
         schemas: s.schemas,
         timeStatusType: s.timeStatusType,
+        // The routines and their log (Notion), with the names of their columns.
+        routines: s.routinesCache(),
         // The zone the all-day events were placed in: a start in another zone moves them back to their dates.
         zone: eventsZone,
         // Google's times as read last, so the next start shows Google tasks with their time at once.
@@ -306,6 +319,8 @@ export const useStore = create((set, get) => {
     docs.planning.change(planning);
   };
   const findTask = (key) => allTasks().find((x) => x.key === key) || null;
+  // Slot corrections already written this session ("<task key>@<ps>-<pe>", followSlots).
+  const followedSlots = new Set();
   const shownRange = () => {
     const s = get();
     const view = s.device.view || defaultView(s.settings.view, window.innerWidth);
@@ -372,7 +387,8 @@ export const useStore = create((set, get) => {
     settings: defaultSettings(),
     planning: emptyPlanning(),
     syncStatus: 'saved',
-    device: { main: 'calendar', view: null, anchor: ymd(new Date()), dockOpen: true, tasksHidden: [], timeHidden: [], calHidden: [], timeGroup: 'project', timeCollapsed: [], timePeriod: { kind: 'week' }, tasksFilter: {}, timeFilter: {}, tasksGroup: 'deadline', tasksDates: normalizeDates(null), tasksScope: 'all', timeInvoiced: true },
+    viewBefore: null,
+    device: { main: 'calendar', side: 'tasks', sideClosed: false, view: null, anchor: ymd(new Date()), dockOpen: true, tasksHidden: [], timeHidden: [], calHidden: [], timeGroup: 'project', timeCollapsed: [], tasksCollapsed: [], routinesCollapsed: [], timePeriod: { kind: 'week' }, tasksFilter: {}, timeFilter: {}, tasksGroup: 'deadline', tasksDates: normalizeDates(null), tasksScope: 'all', timeInvoiced: true, routinesFilter: normalizeRoutinesFilter(null), routinesGroup: 'period', routinesScope: 'all', routinesPeriod: { kind: 'week' }, gridZoom: 1 },
     accounts: { google: { connected: false }, notion: { connected: false }, clickup: { connected: false }, toggl: { connected: false }, list: { google: [], notion: [], clickup: [], toggl: [] } },
     signingIn: null,
     calendars: [],
@@ -388,6 +404,9 @@ export const useStore = create((set, get) => {
     /** Google Tasks times: the server's answer ({connected, email, tasks}), null before the first read. */
     gtaskTimes: null,
     tasks: {},
+    // The done tasks of the summary strip on Taken (lib/stats.js), since `since` (ms): loaded apart
+    // from Taken's own tasks, which are only the open ones unless a source asks for more.
+    doneTasks: { key: null, list: [], loading: false },
     schemas: {},
     // ClickUp's user and workspaces per ClickUp account: {<acct>: {user, teams}}.
     cu: {},
@@ -413,6 +432,10 @@ export const useStore = create((set, get) => {
     panel: null,
     // The month folded out under the period title (as Google Calendar); this window only.
     monthOpen: false,
+    /** Narrow window: the top bar and the tab's header rows have scrolled away (lib/scrollAway.js). */
+    scrolledAway: false,
+    // Planning's list: whether today's row is on screen, so Vandaag shows only while it is not.
+    scheduleToday: true,
     /** Days the Planning list shows from the chosen day; grows as it is scrolled (moreSchedule). */
     scheduleLen: SCHEDULE_DAYS,
     /** The view and day a clicked day was opened from, for Back (lib/dayOpen.js); null when none. */
@@ -427,6 +450,7 @@ export const useStore = create((set, get) => {
     lastOnline: null,
     pending: 0,
     toast,
+    ...routinesSlice(set, get, { N, toast, t, errText, google: () => api.google }),
 
     /** Every answer (or none) of a service: online state; back online sends the waiting writes and refreshes. */
     netResult(ok) {
@@ -568,6 +592,8 @@ export const useStore = create((set, get) => {
       docs.settings = createSyncDoc(docOpts('settings', 'settings', defaultSettings(), normalizeSettings, 'settings'));
       docs.planning = createSyncDoc(docOpts('planning', 'planning', emptyPlanning(), normalizePlanning, 'planning'));
       set({ settings: docs.settings.get(), planning: docs.planning.get() });
+      // The routines as loaded last, for the databases chosen in these settings.
+      get().restoreRoutines(cache.routines);
       platform.setTheme(get().settings.theme);
 
       // A sign-out that was cut short (the window closed in between) is finished first.
@@ -609,10 +635,10 @@ export const useStore = create((set, get) => {
         const running = get().running();
         // A stop that needs input (required fields) opens the stop dialog in the window.
         if (action === 'stop' && running) get().stopTimer(running);
+        if (action === 'tasks') get().setMain('tasks');
         const panel = launchPanel(action);
         // A form with unsaved changes asks first, as any other panel that replaces it.
         if (panel) get().openPanel(panel);
-        if (action === 'tasks') get().setMain('tasks');
       };
       platform.onTrayAction(windowAction);
       // Started from the jump list: forms open at once, a stop waits until the timer is loaded.
@@ -677,7 +703,9 @@ export const useStore = create((set, get) => {
       if (!get().accounts.google.connected) return;
       await get().flushOutbox();
       await Promise.all([docs.settings.pull(), docs.planning.pull()]);
-      await Promise.all([get().loadTime({ fresh }), get().loadRecent(), get().loadEvents({ quiet: true, fresh })]);
+      await Promise.all([get().loadTime({ fresh }), get().loadRecent(), get().loadEvents({ quiet: true, fresh }), get().loadRoutines()]);
+      get().ensureRoutineSeries();
+      get().migratePlannedRoutines();
       get().scheduleNotifications();
     },
     /** The refresh button: the sign-ins from the server again, then calendars, events, tasks, time entries and Recent. */
@@ -685,7 +713,7 @@ export const useStore = create((set, get) => {
       if (!get().accounts.google.connected) return;
       await get().syncAccounts();
       await get().loadCalendars();
-      await Promise.all([get().poll({ fresh: true }), get().loadTasks({ fresh: true }), get().loadToggl({ force: true })]);
+      await Promise.all([get().poll({ fresh: true }), get().loadTasks({ fresh: true }), get().loadToggl({ force: true }), get().loadRoutines()]);
     },
 
     async refreshAll({ quiet = false } = {}) {
@@ -694,8 +722,11 @@ export const useStore = create((set, get) => {
       if (quiet) await Promise.all([docs.settings.pull(), docs.planning.pull(), get().syncAccounts()]);
       // The calendar list too: a colour or name changed in Google shows without a restart.
       await get().loadCalendars();
-      await Promise.all([get().loadEvents({ quiet, fresh: true }), get().loadTasks(), get().loadTime({ fresh: true }), get().loadRecent()]);
+      await Promise.all([get().loadEvents({ quiet, fresh: true }), get().loadTasks(), get().loadTime({ fresh: true }), get().loadRecent(), get().loadRoutines()]);
       await get().reconcileMeetings();
+      await get().followSlots();
+      get().ensureRoutineSeries();
+      get().migratePlannedRoutines();
       get().scheduleNotifications();
     },
 
@@ -841,6 +872,7 @@ export const useStore = create((set, get) => {
         activeTimerId: null,
         panel: null,
         undoEntry: null,
+        routines: { list: [], logs: [], loading: false, error: null, loaded: false },
       });
     },
     sourceOf(sid) {
@@ -872,6 +904,13 @@ export const useStore = create((set, get) => {
 
     // View.
     setView(view) {
+      // Beside a board the calendar is folded to Planning: the choice (Instellingen) waits until the
+      // calendar is back.
+      if (get().viewBefore) {
+        set({ viewBefore: { view } });
+        saveDevice();
+        return;
+      }
       // A view chosen by hand: Back no longer returns, and Dag or Planning is where clicked days open.
       set((s) => ({ device: { ...s.device, view, ...(isDetail(view) ? { dayView: view } : {}) }, scheduleLen: SCHEDULE_DAYS, backTo: null }));
       saveDevice();
@@ -880,6 +919,13 @@ export const useStore = create((set, get) => {
     /** A day clicked in another view: Dag or Planning (lib/dayOpen.js); Back returns ([back]). */
     openDay(date) {
       const s = get();
+      // Beside a board the folded calendar stays Planning: the day only becomes the first one shown.
+      if (s.viewBefore) {
+        set((st) => ({ device: { ...st.device, anchor: ymd(date) }, scheduleLen: SCHEDULE_DAYS }));
+        saveDevice();
+        loadShown();
+        return;
+      }
       const from = s.device.view || defaultView(s.settings.view, window.innerWidth);
       const view = dayOpenTarget(from, s.device.dayView);
       const backTo = from !== view ? { view: from, anchor: s.device.anchor } : s.backTo;
@@ -905,6 +951,18 @@ export const useStore = create((set, get) => {
       set((s) => ({ device: { ...s.device, ...patch } }));
       saveDevice();
     },
+    /** The hour grid's zoom (Dag, 3 dagen, Week; this device): at once on screen, saved once it rests. */
+    setGridZoom(zoom) {
+      set((s) => ({ device: { ...s.device, gridZoom: clampZoom(zoom) } }));
+      clearTimeout(zoomSave);
+      zoomSave = setTimeout(saveDevice, 400);
+    },
+    /** Folds a project or category group of Taken, Routines or Tijd shut or open (this device; lib/fold.js). */
+    setFolded(list, key, shut) {
+      const field = FOLD_LISTS[list];
+      if (!field) return;
+      get().setDevice({ [field]: setFolded(get().device[field], key, shut) });
+    },
     range,
     saveCacheSoon,
     /** Planning scrolled near its top: four weeks earlier, the list keeps its place (Calendar.jsx). */
@@ -925,6 +983,8 @@ export const useStore = create((set, get) => {
       loadShown();
     },
     toggleMonth: () => set((s) => ({ monthOpen: !s.monthOpen })),
+    setScrolledAway: (away) => get().scrolledAway !== away && set({ scrolledAway: away }),
+    setScheduleToday: (v) => set((s) => (s.scheduleToday === v ? s : { scheduleToday: v })),
     // Another panel replaces the open one; one with unsaved changes asks first (lib/leaveGuard.js).
     openPanel: (panel) => {
       leaveWith(leaveGuard, askDiscard, () => set({ panel }));
@@ -936,7 +996,7 @@ export const useStore = create((set, get) => {
     setLeaveGuard: (isDirty) => leaveGuard.set(isDirty),
     /** Forgets the open panel's unsaved changes (saved, created or deleted): closing then never asks. */
     clearLeaveGuard: () => leaveGuard.clear(),
-    ask: (confirm) => new Promise((resolve) => set({ confirm: { ...confirm, resolve } })),
+    ask: (confirm) => new Promise((resolve) => set({ confirm: { ...confirm, seq: (get().confirm?.seq || 0) + 1, resolve } })),
     answer(value) {
       const c = get().confirm;
       set({ confirm: null });
@@ -1022,7 +1082,7 @@ export const useStore = create((set, get) => {
       const to = addDays(r.end, 1);
       if (!quiet) set({ loadingEvents: true });
       const ticket = eventsGuard.begin();
-      const slotCals = slotCalendars(settings.projects);
+      const slotCals = plannerCalendars(settings);
       const wanted = calendars.filter((c) => get().calOn(c.id) || slotCals.has(c.id));
       const results = await Promise.all(wanted.map((c) => api.google.events(c.id, from, to).then((list) => ({ id: c.id, list }), (e) => ({ id: c.id, error: errText(e) }))));
       const verdict = eventsGuard.verdict(ticket);
@@ -1057,13 +1117,13 @@ export const useStore = create((set, get) => {
      * `status`: {type, autoDecline, declineMessage, place, placeLabel} for out of office, focus time
      * or a working location (lib/statusEvents.js), with the times and fields Google asks of it.
      */
-    async createEvent({ calId, title, start, end, allDay = false, transparency, description, location, recurrence, guests, colorId, style, status, reminders, sendUpdates = 'none' }) {
+    async createEvent({ calId, title, start, end, allDay = false, transparency, description, location, recurrence, guests, colorId, style, status, reminders, extendedProperties, sendUpdates = 'none' }) {
       return get().eventWrite(async () => {
         const attendees = guests && guests.length && !status ? { attendees: mergeAttendees([], guests) } : {};
         const extra = { ...(location && !status ? { location } : {}), ...(recurrence && recurrence.length ? { recurrence } : {}), ...(Array.isArray(reminders) && !status ? { reminders: remindersBody(reminders, null) } : {}) };
         const times = status ? statusTimes(status.type, { start, end, allDay }) : { start, end, allDay };
         const statusFields = status ? { ...statusFixed(status.type), ...statusProps(status.type, status) } : {};
-        const ev = await api.google.insert(calId, { summary: title, ...toGoogleTimes(times.start, times.end, times.allDay), ...(transparency ? { transparency } : {}), ...(description ? { description } : {}), ...(colorId ? { colorId } : {}), ...(style ? newStyleFields(style, get().projectColorOf) : {}), ...attendees, ...extra, ...statusFields }, sendUpdates);
+        const ev = await api.google.insert(calId, { summary: title, ...toGoogleTimes(times.start, times.end, times.allDay), ...(transparency ? { transparency } : {}), ...(description ? { description } : {}), ...(colorId ? { colorId } : {}), ...(style ? newStyleFields(style, get().projectColorOf) : {}), ...(extendedProperties ? { extendedProperties } : {}), ...attendees, ...extra, ...statusFields }, sendUpdates);
         set((s) => ({ events: [...s.events, ev] }));
         return ev;
       });
@@ -1125,7 +1185,7 @@ export const useStore = create((set, get) => {
     /** For a repeating event: 'this' | 'following' | 'all', or null when cancelled. */
     askScope(ev, verb, { following = true } = {}) {
       if (!ev.recurringEventId) return Promise.resolve('this');
-      return get().ask({ title: t(`recurring.${verb}Title`), options: [{ value: 'this', label: t('recurring.this'), primary: true }, ...(following ? [{ value: 'following', label: t('recurring.following') }] : []), { value: 'all', label: t('recurring.all') }], cancel: true });
+      return get().ask(scopeQuestion(verb, { following }, t));
     },
 
     /** Asks whether Google should email the guests about a new or changed guest list: 'all', 'none' or null (cancel). */
@@ -1282,21 +1342,18 @@ export const useStore = create((set, get) => {
     },
 
     async deleteEvent(ev) {
-      let scope = 'this';
-      if (ev.recurringEventId) {
-        scope = await get().askScope(ev, 'delete');
-        if (!scope) return;
-      } else {
-        const ok = await get().ask({ title: t('event.deleteTitle'), body: ev.hasGuests ? t('event.deleteGuests') : t('event.deleteBody', { title: ev.title || t('event.untitled') }), options: [{ value: true, label: t('common.delete'), danger: true }], cancel: true });
-        if (!ok) return;
-      }
+      // One question: the scope for a repeating event, with "Email the guests" when it has guests.
+      const answer = await get().ask(deleteQuestion(ev, t));
+      if (!answer) return;
+      const scope = answer.value;
+      const sendUpdates = answer.check ? 'all' : 'none';
       await get().eventWrite(async () => {
-        if (scope === 'this') await api.google.remove(ev.calId, ev.id, 'none');
+        if (scope === 'this') await api.google.remove(ev.calId, ev.id, sendUpdates);
         else {
           const series = await api.google.event(ev.calId, ev.recurringEventId);
           if (!series) throw new Error(t('recurring.seriesGone'));
-          if (scope === 'all') await api.google.remove(ev.calId, series.id, 'none');
-          else await api.google.patch(ev.calId, series.id, { recurrence: endSeriesBefore(series.recurrence, ev.start, asDates(series)) }, 'none');
+          if (scope === 'all') await api.google.remove(ev.calId, series.id, sendUpdates);
+          else await api.google.patch(ev.calId, series.id, { recurrence: endSeriesBefore(series.recurrence, ev.start, asDates(series)) }, sendUpdates);
         }
         set((s) => ({ events: s.events.filter((x) => !(x.calId === ev.calId && x.id === ev.id)), panel: null }));
         if (scope !== 'this') await get().loadEvents({ quiet: true });
@@ -1340,21 +1397,42 @@ export const useStore = create((set, get) => {
       if (!notifier) {
         notifier = createNotifier({
           show: (item) => {
+            rememberTarget(notifyTargets, item.id, item.target);
+            // "Blijven herinneren": the earlier notification of the same routine moment goes.
+            const parts = notificationParts(item);
+            const replaces = replacedNotifications(notifyParts, item.id, parts);
+            replaces.forEach((id) => notifyParts.delete(id));
+            rememberTarget(notifyParts, item.id, parts);
+            // Several tasks of a project or routines of a category at the same moment: one notification.
+            if (item.parts) {
+              const n = item.parts.length;
+              const title = item.kind === 'tasks' ? t('notifyMsg.groupTasks', { n, name: item.title }) : item.title ? t('notifyMsg.groupRoutines', { n, name: item.title }) : t('notifyMsg.groupRoutinesPlain', { n });
+              platform.notify({ id: item.id, title, body: item.parts.map((p) => p.title || t('event.untitled')).join(', '), replaces });
+              return;
+            }
             const when = new Date(item.when || item.at);
             const time = item.allDay ? t('notifyMsg.today') : formatTime(when, get().settings.timeFormat);
             const date = when.toLocaleDateString(intlLocale(get().settings.lang), { weekday: 'short', day: 'numeric', month: 'short' });
-            const body = item.kind === 'longRunning' ? t('notifyMsg.longRunning', { n: item.hours }) : item.kind === 'birthday' ? birthdayText(when) : t(`notifyMsg.${item.kind}`, { time, date });
+            const body = item.kind === 'longRunning' ? t('notifyMsg.longRunning', { n: item.hours }) : item.kind === 'birthday' ? birthdayText(when) : t(`notifyMsg.${item.kind}`, { time, date, n: item.left });
             rememberTarget(notifyTargets, item.id, item.target);
-            platform.notify({ id: item.id, title: item.title || t('event.untitled'), body });
+            platform.notify({ id: item.id, title: item.title || t('event.untitled'), body, replaces });
           },
         });
         platform.onNotificationClick((id) => {
           const target = notifyTargets.get(id);
-          if (target) set({ panel: target });
+          if (target?.type === 'main') get().setMain(target.main);
+          else if (target) set({ panel: target });
         });
       }
       const s = get();
-      notifier.update(buildSchedule({ events: s.events, tasks: allTasks(), entries: s.entries, calendars: s.calendars, isVisible: (id) => s.calOn(id), calNotify: (id) => calNotifyOn(s.settings, id), projectNotify: (id) => projectNotifyOn(s.settings, id), notify: s.settings.notify, now: Date.now() }));
+      const now = Date.now();
+      // Routine moments remind too (their own "Herinneren"), with the reminders of the calendar and tasks.
+      const routineItems = s.routines.loaded && s.settings.routines
+        ? routineReminders(s.routines.list, s.routineLogs(), new Date(now), undefined, s.settings.weekStart).filter((r) => routineNotifyOn(s.settings.notify, r)).map((r) => ({ id: r.id, group: r.routine.category || '', at: r.at, kind: r.supply ? 'routineSupply' : r.count ? 'routineCount' : 'routine', left: r.supply ? `${formatStock(r.routine.supply.stock, intlLocale(s.settings.lang))} ${r.routine.supply.unit}`.trim() : r.left, title: r.routine.name, when: new Date(`${r.day}T${r.time}:00`).getTime(), allDay: false, target: { type: 'routine', id: r.routine.id } }))
+        : [];
+      const items = buildSchedule({ events: s.events, tasks: allTasks(), entries: s.entries, calendars: s.calendars, isVisible: (id) => s.calOn(id), calNotify: (id) => calNotifyOn(s.settings, id), projectNotify: (id) => projectNotifyOn(s.settings, id), notify: s.settings.notify, now });
+      const projectName = (id) => s.settings.projects.find((p) => p.id === id)?.name || '';
+      notifier.update(combineSchedule([...items, ...routineItems].sort((a, b) => a.at - b.at), projectName));
     },
 
     // Tasks.
@@ -1381,6 +1459,8 @@ export const useStore = create((set, get) => {
       const startedAt = Date.now();
       const current = () => tasksGuard.verdict(ticket) === 'use';
       const jobs = [];
+      // Whether every source answered: only then can old plannings of tasks that are gone be cleared.
+      let complete = true;
       // Google's real times first (at most every 5 minutes, `fresh` the refresh button: now), so a
       // Google task never shows without its time first.
       const hasGtasks = settings.projects.some((p) => p.sources.some((x) => x.type === 'gtasks'));
@@ -1388,9 +1468,13 @@ export const useStore = create((set, get) => {
       for (const p of settings.projects) {
         p.sources.forEach((src, i) => {
           const sid = sourceId(p, i);
-          if (!accounts[sourceAccount(src)]?.connected) return;
+          if (!accounts[sourceAccount(src)]?.connected) {
+            complete = false;
+            return;
+          }
           // The service is connected, but not the account this source was chosen with (disconnected or expired).
           if (!sourceConnected(accounts, src)) {
+            complete = false;
             set((s) => ({ tasks: { ...s.tasks, [sid]: { list: [], error: t('account.gone'), loading: false } } }));
             return;
           }
@@ -1429,6 +1513,7 @@ export const useStore = create((set, get) => {
               } catch (e) {
                 // A Google sign-in from before the Tasks scope: sign in to Google again (spec section 4).
                 const reauth = src.type === 'gtasks' && isScopeError(e);
+                complete = false;
                 if (!current()) return;
                 set((s) => ({ tasks: { ...s.tasks, [sid]: { list: s.tasks[sid]?.list || [], error: reauth ? t('gtasks.reauth') : errText(e), reauth, loading: false } } }));
               }
@@ -1444,9 +1529,55 @@ export const useStore = create((set, get) => {
       const valid = new Set(settings.projects.flatMap((p) => p.sources.map((_, i) => sourceId(p, i))));
       set((s) => ({ tasks: Object.fromEntries(Object.entries(s.tasks).filter(([k]) => valid.has(k))) }));
       saveCache();
+      // Plannings Planner keeps for tasks that are done or gone and long past (lib/planning.js prunePlans).
+      if (complete) {
+        const plans = prunePlans(get().planning.plans, allTasks().map((x) => x.id), new Date());
+        if (plans !== get().planning.plans) {
+          const planning = { ...get().planning, plans };
+          set({ planning });
+          docs.planning.change(planning);
+        }
+      }
     },
     allTasks,
     findTask,
+    /**
+     * The done tasks since [since] (Date) of every source, for Taken's summary strip: Notion by
+     * deadline (or last change), ClickUp by last change, Google Tasks by completion. A source that
+     * fails keeps what it had; `force` loads again even for the same day.
+     */
+    async loadDoneTasks(since, { force = false } = {}) {
+      const { settings, accounts } = get();
+      const key = since.getTime();
+      if (!force && get().doneTasks.key === key && (get().doneTasks.loading || get().doneTasks.list.length)) return;
+      set((s) => ({ doneTasks: { key, list: s.doneTasks.key === key ? s.doneTasks.list : [], loading: true } }));
+      const lists = await Promise.all(
+        settings.projects.flatMap((p) =>
+          p.sources.map(async (src) => {
+            if (!accounts[sourceAccount(src)]?.connected || !sourceConnected(accounts, src)) return [];
+            const acct = src.type === 'gtasks' ? googleAcctOf(src) : acctOf(src);
+            try {
+              if (src.type === 'notion') {
+                const schema = await get().schemaFor(src.db, false, acct);
+                const meId = src.mine ? await notionMe(acct) : null;
+                return await N(acct).doneTasks(src, schema, p.id, meId, since);
+              }
+              if (src.type === 'gtasks') {
+                const raw = await GT(acct).doneTasks(src.id, since);
+                return raw.map((x) => taskFromGoogleTasks(x, { projectId: p.id, listId: src.id, listName: src.title, plans: {} })).filter((x) => x.done && x.doneAt);
+              }
+              const { user, teams } = await get().ensureClickUp(acct);
+              const raw = await CU(acct).doneTasks(src, { userId: user.id, teams }, since);
+              return raw.map((x) => taskFromClickUp(x, { projectId: p.id, plans: {}, tz: user.timezone })).filter((x) => x.done);
+            } catch {
+              return get().doneTasks.list.filter((x) => x.projectId === p.id && x.src === src.type);
+            }
+          }),
+        ),
+      );
+      if (get().doneTasks.key !== key) return;
+      set((s) => ({ doneTasks: { key, list: [...lists.flat(), ...s.doneTasks.list.filter((x) => x.justDone)], loading: false } }));
+    },
     /** The Google Tasks tasks only Google's sync service shows, again after reading Google's times. */
     applyGoogleOnly() {
       const plans = get().planning.plans;
@@ -1641,7 +1772,7 @@ export const useStore = create((set, get) => {
       // A Notion database without "Status bij voltooien" and several Complete statuses: ask which, once (Wim, 2026-12-11).
       const choices = task.src === 'notion' ? askFor(task, get().schemas[task.db], get().notionSourceOf(task)) : [];
       if (choices.length) {
-        const status = await get().ask({ title: t('task.completeTitle'), body: task.title || t('task.untitled'), note: t('task.completePick'), options: choices.map((c) => ({ value: c, label: c })), cancel: true });
+        const status = await get().ask({ title: t('task.completeTitle'), body: task.title || t('task.untitled'), note: t('task.completePick'), pick: { options: choices.map((c) => ({ value: c, label: c })), confirm: t('gtasks.complete') }, cancel: true });
         if (!status) return false;
         return get().completeTask(task, { status });
       }
@@ -1713,6 +1844,9 @@ export const useStore = create((set, get) => {
               }
             });
         }
+        // Taken's summary strip counts it at once (a Notion task still at its deadline, lib/stats.js).
+        const now = new Date();
+        set((s) => ({ doneTasks: { ...s.doneTasks, list: [...s.doneTasks.list.filter((x) => x.key !== task.key), { ...task, done: true, justDone: true, doneAt: task.src === 'notion' ? null : String(now.getTime()), edited: now.toISOString() }] } }));
         saveCache();
         return true;
       } catch (e) {
@@ -1845,13 +1979,16 @@ export const useStore = create((set, get) => {
       return openFirst(items, (x) => !x.done);
     },
     async writeSlot(ev, items, projectName, times) {
-      const name = projectName ?? parseSlot(ev.description, ev.title).project;
+      // The slot's project: the one chosen now, else the one it has (by id first, lib/planning.js slotProject).
+      const project = projectName !== undefined ? get().projectByName(projectName) : slotProject(ev, get().settings.projects);
+      const name = project ? project.name : projectName ?? parseSlot(ev.description, ev.title).project;
       // The completed tasks stay in the description, after the open ones.
       const description = slotDescription(name, openFirst(items, (x) => slotTaskOpen(findTask(x.key))));
-      const project = name ? get().settings.projects.find((p) => p.name.toLowerCase() === String(name).toLowerCase()) : null;
       const colorId = project ? nearestEventColor(project.color) : null;
+      // The project's id on the event itself, so a renamed project keeps its slots (spec section 4).
+      const prop = project && project.id !== ev.projectId ? slotProjectProp(project) : {};
       return get().eventWrite(async () => {
-        const body = { description, ...(projectName !== undefined ? { summary: projectName } : {}), ...(colorId && colorId !== ev.colorId ? { colorId } : {}), ...(times ? toGoogleTimes(times.start, times.end, false) : {}) };
+        const body = { description, ...prop, ...(projectName !== undefined ? { summary: projectName } : {}), ...(colorId && colorId !== ev.colorId ? { colorId } : {}), ...(times ? toGoogleTimes(times.start, times.end, false) : {}) };
         const saved = await api.google.patch(ev.calId, ev.id, body, 'none');
         set((s) => ({ events: s.events.map((x) => (x.calId === ev.calId && x.id === ev.id ? saved : x)) }));
         if (times) await get().planSlotTasks(saved);
@@ -1942,18 +2079,42 @@ export const useStore = create((set, get) => {
       }
     },
     /**
+     * The calendar `project` keeps its time slots in (lib/slotCal.js). A project that never chose one
+     * gets the main account's own calendar, saved on the project now that a slot is made there.
+     */
+    slotCalFor(project) {
+      const id = slotCalOf(project, get().calendars);
+      if (project && id && !project.slotCal) get().updateProject(project.id, (x) => ({ ...x, slotCal: id }));
+      return id;
+    },
+    /**
      * A time slot of `projectName` in that project's time slot calendar, busy or free as the project
      * says unless `transparency` is given.
      */
     async createSlot({ start, end, projectName, tasks = [], transparency }) {
       const project = get().projectByName(projectName);
-      const calId = project ? project.slotCal : null;
+      const calId = get().slotCalFor(project);
       if (!calId) {
         toast(t('slot.noCalendar'), 'error');
         return null;
       }
-      const ev = await get().createEvent({ calId, title: projectName || t('slot.title'), start, end, transparency: transparency || slotTransparency(project), description: slotDescription(projectName || '', tasks), colorId: nearestEventColor(project.color) });
+      const ev = await get().createEvent({ calId, title: projectName || t('slot.title'), start, end, transparency: transparency || slotTransparency(project), description: slotDescription(projectName || '', tasks), colorId: nearestEventColor(project.color), ...slotProjectProp(project) });
       if (ev) for (const it of tasks) if (findTask(it.key)) await get().setPlanning(findTask(it.key), offsetISO(ev.start), offsetISO(ev.end));
+      return ev;
+    },
+
+    /**
+     * A project's card (Tijd, beside the calendar) dropped on the calendar: a new time slot of that
+     * project at `start` for `minutes`. On a whole day "Nieuw" opens on Tijdslot with the project
+     * chosen instead.
+     */
+    async dropProject({ projectId, minutes = 120 }, start, { allDay = false } = {}) {
+      const project = get().settings.projects.find((x) => x.id === projectId);
+      if (!project) return null;
+      if (allDay) return get().openPanel({ type: 'new', kind: 'slot', day: ymd(start), project: project.name });
+      const end = new Date(start.getTime() + minutes * 60000);
+      const ev = await get().createSlot({ start, end, projectName: project.name });
+      if (ev) get().pushUndo(t('new.createdSlot'), () => get().removeEventQuietly(ev));
       return ev;
     },
 
@@ -1980,7 +2141,7 @@ export const useStore = create((set, get) => {
             const saved = await api.google.patch(ev.calId, ev.id, { description: ev.description, ...toGoogleTimes(ev.start, ev.end, false) }, 'none');
             set((s) => ({ events: s.events.map((x) => (x.calId === ev.calId && x.id === ev.id ? saved : x)) }));
           });
-        } else await get().createEvent({ calId: ev.calId, title: ev.title, start: ev.start, end: ev.end, description: ev.description, colorId: ev.colorId || undefined });
+        } else await get().createEvent({ calId: ev.calId, title: ev.title, start: ev.start, end: ev.end, description: ev.description, colorId: ev.colorId || undefined, ...(ev.projectId ? slotProjectProp({ id: ev.projectId }) : {}) });
       }
       for (const x of snap.tasks) {
         const task = findTask(x.key);
@@ -2008,7 +2169,7 @@ export const useStore = create((set, get) => {
      * `start`/`minutes`: where the dragged task was dropped and how long it takes.
      */
     async mergeIntoSlot(task, other, start, minutes) {
-      if (!get().settings.projects.find((p) => p.id === task.projectId)?.slotCal) {
+      if (!get().slotCalFor(get().settings.projects.find((p) => p.id === task.projectId))) {
         toast(t('slot.noCalendar'), 'error');
         return null;
       }
@@ -2058,14 +2219,14 @@ export const useStore = create((set, get) => {
      * its title becomes the project name and the tasks linked to it become the slot's tasks.
      */
     async convertToSlot(ev, projectName) {
-      const slotCal = get().projectByName(projectName)?.slotCal;
+      const slotCal = get().slotCalFor(get().projectByName(projectName));
       if (!slotCal) return toast(t('slot.noCalendar'), 'error');
       const byKey = Object.fromEntries(allTasks().map((x) => [x.key, x]));
       const linked = meetingTasks(get().planning.meetings, ev, byKey);
       const before = get().captureUndo(linked.map((x) => x.key));
       const project = get().settings.projects.find((p) => p.name.toLowerCase() === String(projectName).toLowerCase());
       const colorId = project ? nearestEventColor(project.color) : null;
-      const body = { summary: projectName, description: slotDescription(projectName, linked.map((x) => ({ key: x.key, title: x.title, url: x.url, minutes: null }))), ...(colorId ? { colorId } : {}) };
+      const body = { summary: projectName, description: slotDescription(projectName, linked.map((x) => ({ key: x.key, title: x.title, url: x.url, minutes: null }))), ...(colorId ? { colorId } : {}), ...slotProjectProp(project) };
       const saved = await get().eventWrite(async () => {
         const moved = await get().transferEvent(ev, slotCal);
         const out = await api.google.patch(slotCal, moved.id, body, 'none');
@@ -2164,6 +2325,22 @@ export const useStore = create((set, get) => {
       const planning = { ...get().planning, meetings: unlinkFromMeeting(get().planning.meetings, key) };
       set({ planning });
       docs.planning.change(planning);
+    },
+    /**
+     * After loading: a task in a time slot follows the slot's time (lib/planning.js slotMembership;
+     * Android: followMovedHosts). Only where Planner can write the time, and each correction once per
+     * session, so a service that keeps the time differently is not written again and again.
+     */
+    async followSlots() {
+      const { corrections } = slotMembership({ events: get().events, tasks: allTasks(), projects: get().settings.projects });
+      let moved = 0;
+      for (const c of corrections) {
+        const id = `${c.task.key}@${c.ps}-${c.pe}`;
+        if (followedSlots.has(id) || get().planAccess(c.task) !== 'all') continue;
+        followedSlots.add(id);
+        if (await get().setPlanning(c.task, c.ps, c.pe)) moved++;
+      }
+      if (moved) toast(moved === 1 ? t('toast.followedOne') : t('toast.followedMany', { n: moved }));
     },
     /**
      * After loading: planning follows moved meetings; links to gone meetings are dropped. A link
@@ -2443,7 +2620,10 @@ export const useStore = create((set, get) => {
      */
     async loadTimeBoard({ force = false } = {}) {
       const s = get();
-      const { from, to } = periodRange(s.device.timePeriod, new Date(), s.settings.weekStart);
+      // From the stretch before the period on: the summary strip compares with it (lib/stats.js).
+      const win = statsWindow(s.device.timePeriod, new Date(), s.settings.weekStart);
+      const { to } = win;
+      const from = doneSince(win);
       const key = `${from.getTime()}-${to.getTime()}`;
       const sameKey = s.timeBoard.key === key;
       set((x) => ({ timeBoard: { ...x.timeBoard, key, loading: true, entries: sameKey ? x.timeBoard.entries : [], errors: sameKey ? x.timeBoard.errors : {} } }));
@@ -2579,11 +2759,45 @@ export const useStore = create((set, get) => {
       get().setDevice({ timePeriod: normalizePeriod(period) });
       get().loadTimeBoard();
     },
-    /** A tab of the top bar; Tijd loads its period when opened. */
+    /**
+     * The calendar ('calendar') or one of its lists opened wide as a board ('tasks', 'time',
+     * 'routines'; Wim, 2026-12-15: the main tabs are gone, the list beside the calendar grows into
+     * the board). Wide, the calendar folds to one Planning column; back, it shows the view it had.
+     */
     setMain(main) {
       if (!MAIN_TABS.includes(main)) return;
-      get().setDevice({ main });
+      const from = get().device.main;
+      // Another board closes the open side panel (Wim, 2026-12-14); unsaved changes ask first.
+      if (get().panel && main !== from) {
+        leaveWith(leaveGuard, askDiscard, () => {
+          set({ panel: null });
+          get().setMain(main);
+        });
+        return;
+      }
+      if (main !== 'calendar' && from === 'calendar') {
+        // Not setView: folding is no choice of the user's, so where clicked days open (dayView) and
+        // an unset view (follow the default) stay as they were.
+        set((s) => ({ viewBefore: { view: s.device.view }, device: { ...s.device, main, side: main, view: 'schedule' }, scheduleLen: SCHEDULE_DAYS, backTo: null }));
+        saveDevice();
+        loadShown();
+      } else if (main === 'calendar' && from !== 'calendar') {
+        const before = get().viewBefore;
+        set((s) => ({ viewBefore: null, device: { ...s.device, main, ...(before ? { view: before.view } : {}) }, scheduleLen: SCHEDULE_DAYS }));
+        saveDevice();
+        loadShown();
+      } else get().setDevice(main === 'calendar' ? { main } : { main, side: main });
       if (main === 'time') get().loadTimeBoard();
+      if (main === 'routines' && !get().routines.loading) get().loadRoutines();
+    },
+    /** The list beside the calendar (Taken, Tijd or Routines); opened wide, the board follows. */
+    setSide(side) {
+      if (!SIDE_TABS.includes(side)) return;
+      if (get().device.main !== 'calendar') return get().setMain(side);
+      get().setDevice({ side });
+      if (side === 'time') get().loadTimeBoard();
+      if (side === 'routines' && !get().routines.loading && !get().routines.loaded) get().loadRoutines();
+      return undefined;
     },
     /** ▶ on an entry: a new timer with the same project, description, task, opdracht and extra values. */
     restartEntry(entry) {

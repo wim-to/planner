@@ -57,6 +57,12 @@ class TaskRangeTest {
         assertTrue(passes(t("2026-12-06"), f(TaskDateRange.THIS_WEEK)))
         assertFalse(passes(t("2026-12-07"), f(TaskDateRange.THIS_WEEK)))
         assertTrue(passes(t("2026-12-07"), f(TaskDateRange.NEXT_WEEK)))
+        assertTrue(passes(t("2026-11-23"), f(TaskDateRange.LAST_WEEK)))
+        assertFalse(passes(t("2026-11-30"), f(TaskDateRange.LAST_WEEK)))
+        // The same periods as Tijd and Routines (2026-12-14); Achterstallig and Zonder datum are Taken's own.
+        assertEquals(TaskDateRange.THIS_WEEK, TaskDateRange.of(TimePeriod.Kind.WEEK))
+        assertEquals(TimePeriod.Kind.ALL, TaskDateRange.ANY.kind)
+        assertEquals(null, TaskDateRange.OVERDUE.kind)
         assertTrue(passes(t("2026-12-31"), f(TaskDateRange.THIS_MONTH)))
         assertFalse(passes(t("2027-01-01"), f(TaskDateRange.THIS_MONTH)))
         assertTrue(passes(t(null), f(TaskDateRange.NONE)))

@@ -1,0 +1,223 @@
+package to.wim.planner.data.model
+
+import java.time.Duration
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
+
+/**
+ * The summary's window: the period [from, to) and the stretch of the period before it is compared
+ * with, [prevFrom, prevTo); both null for "always".
+ */
+data class StatsWindow(val from: LocalDateTime, val to: LocalDateTime, val prevFrom: LocalDateTime?, val prevTo: LocalDateTime?)
+
+/** One part of a breakdown: a project id or category ("" = none, [Stats.OTHER] = the rest), its value and (routines) its moments. */
+data class StatsPart(val key: String, val value: Long, val total: Int = 0, val keys: List<String> = emptyList())
+
+data class TimeStats(val value: Long, val prev: Long?, val invoiced: Long, val parts: List<StatsPart>)
+
+/** Taken: open tasks of the list, done of the period (null without bounds), late, planned and per project. */
+data class TaskOverview(val value: Int, val done: Int?, val total: Int?, val late: Int, val planned: Int, val unplanned: Int, val parts: List<StatsPart>)
+
+/** Routines: percent done, before, moments done of [total], and per category (value = done, total = moments). */
+data class RoutineStats(val value: Int?, val prev: Int?, val done: Int = 0, val total: Int = 0, val parts: List<StatsPart>) {
+    val missed: Int get() = total - done
+}
+
+/**
+ * The summary on top of Routines, Taken and Tijd (Wim, 2026-12-14; spec section 6, "Overzicht
+ * bovenaan"): one number for the period of the tab's filter, compared with the same stretch of the
+ * period before, and a breakdown per category (Routines) or project (Taken, Tijd).
+ * Windows: lib/stats.js, the same rules.
+ */
+object Stats {
+    /** At most this many parts in a breakdown; more fold the smallest into "Overig". */
+    const val MAX = 5
+    const val OTHER = "other"
+
+    /**
+     * The window of period [p] around [now]. While the period is still going, the comparison stops
+     * at the same point (Monday 10:00 against last Monday 10:00), so a week that just began is not
+     * "less" than a whole one. Alle and Volgende week have nothing before them to compare with.
+     */
+    fun window(p: TimePeriod, now: LocalDateTime, weekStart: Int): StatsWindow {
+        val n = TimePeriods.normalize(p)
+        val (a, b) = TimePeriods.range(n, now.toLocalDate(), weekStart)
+        val from = a.atStartOfDay()
+        val to = b.atStartOfDay()
+        if (n.kind == TimePeriod.Kind.ALL || n.kind == TimePeriod.Kind.NEXT_WEEK) return StatsWindow(from, to, null, null)
+        val prevFrom = when (n.kind) {
+            TimePeriod.Kind.DAY -> from.minusDays(1)
+            TimePeriod.Kind.MONTH -> from.minusMonths(1)
+            TimePeriod.Kind.CUSTOM -> from.minusDays(Duration.between(from, to).toDays())
+            else -> from.minusDays(7)
+        }
+        val going = !now.isBefore(from) && now.isBefore(to)
+        val prevTo = if (going) minOf(prevFrom.plus(Duration.between(from, now)), from) else from
+        return StatsWindow(from, to, prevFrom, prevTo)
+    }
+
+    /*
+     * What the strip sums up (Wim, 2026-12-15): the period and the project or category filter, never
+     * the scope under it (Niet ingepland / Alle, Niet gefactureerd / Alle), which only narrows the list.
+     */
+
+    /** Taken: the list's filter without Niet ingepland. */
+    fun taskStripFilter(f: PanelTaskFilter): PanelTaskFilter = f.copy(unplanned = false)
+
+    /** Routines: the routines the category filter shows, planned or not. */
+    fun routineStripList(routines: List<Routine>, f: RoutinesFilter): List<Routine> = Routines.filter(routines, f)
+
+    /** Tijd: the entries of the shown projects, invoiced or not ([entries]: before Niet gefactureerd). */
+    fun timeStripEntries(entries: List<TimeEntry>, hidden: Collection<String>): List<TimeEntry> = entries.filter { it.projectId !in hidden }
+
+    /** Where the done-task queries start: the stretch before, else the period. */
+    fun since(w: StatsWindow): LocalDateTime = w.prevFrom ?: w.from
+
+    /** Parts by value, biggest first, without empty ones; more than [max] fold the smallest into [OTHER]. */
+    fun fold(parts: List<StatsPart>, max: Int = MAX): List<StatsPart> {
+        val list = parts.filter { it.value > 0 }.sortedByDescending { it.value }
+        if (list.size <= max) return list
+        val rest = list.drop(max - 1)
+        return list.take(max - 1) + StatsPart(OTHER, rest.sumOf { it.value }, keys = rest.map { it.key })
+    }
+
+    private fun inWin(d: LocalDateTime?, a: LocalDateTime?, b: LocalDateTime?): Boolean =
+        d != null && a != null && b != null && !d.isBefore(a) && d.isBefore(b)
+
+    private fun local(ms: Long, zone: ZoneId): LocalDateTime = LocalDateTime.ofInstant(Instant.ofEpochMilli(ms), zone)
+
+    private fun endOf(w: StatsWindow, now: LocalDateTime): LocalDateTime = minOf(w.to, now.plusNanos(1_000_000))
+
+    /** Tijd: minutes in the period (up to now), in the stretch before, invoiced, and per project. An entry counts at its start. */
+    fun time(entries: List<TimeEntry>, projects: List<Project>, w: StatsWindow, now: Long, zone: ZoneId): TimeStats {
+        val nowAt = local(now, zone)
+        val end = endOf(w, nowAt)
+        val known = projects.map { it.id }.toSet()
+        var minutes = 0L
+        var prev = 0L
+        var invoiced = 0L
+        val per = LinkedHashMap<String, Long>()
+        for (e in entries) {
+            val m = ((e.end ?: now) - e.start).coerceAtLeast(0) / Dates.MINUTE
+            val at = local(e.start, zone)
+            if (inWin(at, w.from, end)) {
+                minutes += m
+                if (e.invoiced) invoiced += m
+                val key = if (e.projectId in known) e.projectId else ""
+                per[key] = (per[key] ?: 0) + m
+            } else if (inWin(at, w.prevFrom, w.prevTo)) {
+                prev += m
+            }
+        }
+        return TimeStats(minutes, if (w.prevFrom != null) prev else null, invoiced, fold(per.map { (k, v) -> StatsPart(k, v) }))
+    }
+
+    /**
+     * Taken (Wim, 2026-12-14): a summary of exactly the list Taken shows ([open]: its open tasks,
+     * every filter applied), in the period of its date filter. Done tasks ([done]) count only for a
+     * period with bounds (not Alle, Achterstallig or Zonder datum): those passing the same date
+     * filter. Late = open with a deadline before today; planned = open and not still to plan.
+     */
+    fun taskOverview(open: List<Task>, done: List<Task>, projects: List<Project>, dates: TaskDateFilter, today: LocalDate, weekStart: Int, zone: ZoneId): TaskOverview {
+        val late = open.count { t -> t.deadline?.let { Dates.parse(it, zone) }?.let { Dates.dayOf(it, zone).isBefore(today) } == true }
+        val planned = open.count { !Planning.stillToPlan(it, today, zone) }
+        val bounded = TaskRange.on(dates) && dates.range != TaskDateRange.OVERDUE && dates.range != TaskDateRange.NONE
+        val finished = if (!bounded) null else {
+            val seen = open.map { it.id }.toHashSet()
+            done.count { it.done && seen.add(it.id) && TaskRange.passes(it, dates, today, weekStart, zone) }
+        }
+        val known = projects.map { it.id }.toSet()
+        val per = LinkedHashMap<String, Long>()
+        for (t in open) {
+            val key = if (t.projectId in known) t.projectId else ""
+            per[key] = (per[key] ?: 0) + 1
+        }
+        return TaskOverview(open.size, finished, finished?.let { open.size + it }, late, planned, open.size - planned, fold(per.map { (k, v) -> StatsPart(k, v) }))
+    }
+
+    /** The first day Taken's done tasks are asked from: the date filter's first day, or two weeks back when earlier. */
+    fun taskDoneSince(dates: TaskDateFilter, today: LocalDate, weekStart: Int): LocalDate {
+        val back = today.minusDays(14)
+        val first = if (dates.range == TaskDateRange.CUSTOM) dates.from else TaskRange.rangeDays(dates.range, today, weekStart)?.first?.takeIf { it != LocalDate.MIN }
+        return if (first != null && first.isBefore(back)) first else back
+    }
+
+    /** Done and counted moments of one routine on the days [fromDay, toDay), up to now. */
+    private fun share(r: Routine, logs: List<RoutineLog>, fromDay: LocalDate, toDay: LocalDate, now: LocalDateTime, weekStart: Int): Pair<Int, Int> {
+        var done = 0
+        var total = 0
+        val today = now.toLocalDate()
+        val last = minOf(toDay, today.plusDays(1))
+        var d = fromDay
+        if (r.isCount) {
+            val seen = HashSet<String>()
+            while (d.isBefore(last)) {
+                val p = Routines.countProgress(r, d, logs, weekStart)
+                d = d.plusDays(1)
+                if (!seen.add(p.from)) continue
+                val over = !LocalDate.parse(p.to).isAfter(today)
+                if (!over && p.done < p.target) continue
+                total++
+                if (p.done >= p.target) done++
+            }
+            return done to total
+        }
+        while (d.isBefore(last)) {
+            if (Routines.isDue(r, d)) {
+                for (s in Routines.momentStates(r, d, logs, now)) {
+                    // Skipped moments and the ones still ahead today don't count.
+                    if (s.state == "skipped" || s.state == "open" || s.state == "planned") continue
+                    total++
+                    if (s.state == "done") done++
+                }
+            }
+            d = d.plusDays(1)
+        }
+        return done to total
+    }
+
+    private fun pct(done: Int, total: Int): Int? = if (total == 0) null else Math.round(done * 100.0 / total).toInt()
+
+    /**
+     * Routines: the share done in the period (percent, null when nothing was due yet), the same for
+     * the stretch before (whole days up to today's weekday or day of the month), and per category
+     * its share, the biggest group first, at most four. Paused routines don't count.
+     */
+    fun routines(routines: List<Routine>, logs: List<RoutineLog>, w: StatsWindow, now: LocalDateTime, weekStart: Int): RoutineStats {
+        val active = routines.filter { !it.paused }
+        // Alle: from the first logged day on (at most a year back), not from the year 2000.
+        val first = logs.mapNotNull { runCatching { LocalDate.parse(it.day) }.getOrNull() }.minOrNull() ?: now.toLocalDate()
+        val floor = maxOf(first, now.toLocalDate().minusDays(366))
+        fun sum(a: LocalDate, b: LocalDate, list: List<Routine> = active): Pair<Int, Int> =
+            list.fold(0 to 0) { acc, r -> share(r, logs, a, b, now, weekStart).let { (d, t) -> acc.first + d to acc.second + t } }
+        val start = w.from.toLocalDate().let { if (w.prevFrom == null && it.isBefore(floor)) floor else it }
+        val cur = sum(start, w.to.toLocalDate())
+        val before = w.prevFrom?.let { pf ->
+            val pt = w.prevTo!!
+            val end = pt.toLocalDate().let { if (pt.isAfter(it.atStartOfDay())) it.plusDays(1) else it }
+            sum(pf.toLocalDate(), end)
+        }
+        // A bar per category like Taken's and Tijd's (Wim, 2026-12-14): its size = moments done; the
+        // legend shows "done of total". More than five fold the smallest into Overig.
+        val parts = active.groupBy { it.category }.map { (cat, list) ->
+            val (d, t) = sum(start, w.to.toLocalDate(), list)
+            Triple(cat, d, t)
+        }.filter { it.third > 0 }.sortedWith(compareByDescending<Triple<String, Int, Int>> { it.second }.thenByDescending { it.third }.thenBy { it.first })
+        val rest = if (parts.size > MAX) parts.drop(MAX - 1) else emptyList()
+        val shown = (if (rest.isEmpty()) parts else parts.take(MAX - 1)).map { (k, d, t) -> StatsPart(k, d.toLong(), t) }
+        val other = if (rest.isEmpty()) emptyList() else listOf(StatsPart(OTHER, rest.sumOf { it.second }.toLong(), rest.sumOf { it.third }, rest.map { it.first }))
+        return RoutineStats(pct(cur.first, cur.second), before?.let { pct(it.first, it.second) }, cur.first, cur.second, shown + other)
+    }
+
+    /**
+     * What a tap on part [key] leaves out of [ids]: everything else, or nothing when [key] was
+     * already the only one shown (a second tap shows them all again).
+     */
+    fun pickOne(ids: List<String>, hidden: Collection<String>, key: String): List<String> {
+        val others = ids.filter { it != key }
+        val only = others.isNotEmpty() && others.all { it in hidden } && key !in hidden
+        return if (only) emptyList() else others
+    }
+}

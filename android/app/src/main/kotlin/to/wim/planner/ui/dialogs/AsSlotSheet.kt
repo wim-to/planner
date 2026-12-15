@@ -27,11 +27,11 @@ import to.wim.planner.ui.components.hexColor
  * (desktop: AsSlotPanel).
  */
 @Composable
-fun AsSlotSheet(e: CalEvent, convert: Boolean, projects: List<Project>, onDone: (String) -> Unit, onDismiss: () -> Unit) {
+fun AsSlotSheet(e: CalEvent, convert: Boolean, projects: List<Project>, calendars: List<to.wim.planner.data.model.CalendarInfo>, onDone: (String) -> Unit, onDismiss: () -> Unit) {
     var projectId by rememberSaveable(e.key) { mutableStateOf(BlockMenu.defaultProject(projects, e.title)?.id) }
     val project = projects.firstOrNull { it.id == projectId }
     // The slot goes into the project's own time slot calendar.
-    val hasSlotCalendar = project?.slotCal != null
+    val hasSlotCalendar = to.wim.planner.data.model.SlotCalendar.of(project, calendars) != null
     InputSheet(
         title = stringResource(if (convert) R.string.menu_convert else R.string.menu_clone),
         onDismiss = onDismiss,

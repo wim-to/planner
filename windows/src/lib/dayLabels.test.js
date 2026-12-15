@@ -106,7 +106,7 @@ test('icons per calendar: the user’s choice, else a cake, a flag or a calendar
   assert.equal(calIcon({}, 'abo'), 'event');
   assert.equal(calIcon({ cal: { abo: { icon: 'recycle' } } }, 'abo'), 'recycle');
   // An unknown key from a newer app falls back to the default.
-  assert.equal(calIcon({ cal: { abo: { icon: 'rocket' } } }, 'abo'), 'event');
+  assert.equal(calIcon({ cal: { abo: { icon: 'nope' } } }, 'abo'), 'event');
   assert.deepEqual(withIcon({ on: true, color: null }, 'abo', 'school'), { on: true, color: null, icon: 'school' });
   assert.deepEqual(withIcon({ on: true, color: null, icon: 'school' }, 'abo', 'event'), { on: true, color: null });
   assert.deepEqual(withType({ on: true, color: null }, 'away', false), { on: true, color: null, away: false });

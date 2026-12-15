@@ -1,0 +1,256 @@
+package to.wim.planner.data.repo
+
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import to.wim.planner.data.api.GoogleCalendarClient
+import to.wim.planner.data.model.CalEvent
+import to.wim.planner.data.model.HcLink
+import to.wim.planner.data.model.HcUnit
+import to.wim.planner.data.model.PlannerSettings
+import to.wim.planner.data.model.Routine
+import to.wim.planner.data.model.Routines
+import to.wim.planner.data.model.RoutineCat
+import to.wim.planner.data.model.RoutinesConf
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
+
+/** Planning routines in the calendar: Google events in the category's calendar (Windows: store/routinesSlice.js). */
+class RoutineStoreTest {
+    private val zone = ZoneId.of("Europe/Brussels")
+    private val nowAt = LocalDateTime.of(2026, 12, 14, 9, 0)
+
+    /** Google Calendar in memory: events by calendar and id, the way the app reads them. */
+    private class FakeCalendar(val zone: ZoneId) : RoutineCalendar {
+        val events = linkedMapOf<String, JsonObject>()
+        var reloads = 0
+        private var next = 0
+        private fun parse(cal: String, o: JsonObject) = GoogleCalendarClient.parseEvent(cal, o, zone)
+        override suspend fun insert(cal: String, body: JsonObject, series: Boolean): CalEvent? {
+            val id = (body["id"] as? JsonPrimitive)?.content ?: "e${++next}"
+            val o = JsonObject(body + ("id" to JsonPrimitive(id)) + ("status" to JsonPrimitive("confirmed")))
+            events["$cal|$id"] = o
+            return parse(cal, o)
+        }
+        override suspend fun patch(cal: String, id: String, body: JsonObject): CalEvent? {
+            val o = JsonObject((events["$cal|$id"] ?: JsonObject(mapOf("id" to JsonPrimitive(id)))) + body)
+            events["$cal|$id"] = o
+            return parse(cal, o)
+        }
+        override suspend fun delete(cal: String, id: String) { events.remove("$cal|$id") }
+        override suspend fun reload() { reloads++ }
+    }
+
+    private fun store(backend: RoutineBackend = MemoryRoutines(), calendar: RoutineCalendar? = FakeCalendar(zone), cats: Map<String, RoutineCat> = mapOf("" to RoutineCat(cal = "def@x", minutes = 20))): RoutineStore {
+        var settings = PlannerSettings(routines = RoutinesConf("0", "db", "log", cats = cats))
+        return RoutineStore(
+            backend,
+            { settings },
+            { f -> settings = f(settings) },
+            { true },
+            { zone },
+            { nowAt.atZone(zone).toInstant().toEpochMilli() },
+            calendar,
+        )
+    }
+
+    private suspend fun withRoutine(s: RoutineStore, r: Routine): Routine {
+        s.load()
+        return s.save(r)
+    }
+
+    /** Notion without a connection: reads fail, writes are answered by the offline queue (a `local-` id). */
+    private class OfflineRoutines(val inner: MemoryRoutines) : RoutineBackend by inner {
+        var writes = 0
+        override suspend fun query(acct: String, db: String, filter: kotlinx.serialization.json.JsonElement?, sorts: kotlinx.serialization.json.JsonElement?): List<JsonObject> = throw to.wim.planner.data.api.ApiException(null, 0, "offline")
+        override suspend fun props(acct: String, db: String): List<Pair<String, String>> = throw to.wim.planner.data.api.ApiException(null, 0, "offline")
+        override suspend fun create(acct: String, db: String, props: JsonObject): JsonObject {
+            writes++
+            return JsonObject(mapOf("id" to JsonPrimitive("local-${writes}")))
+        }
+    }
+
+    @Test fun `opens offline with the routines loaded last and ticks off without a read`() = runBlocking {
+        val notion = MemoryRoutines()
+        val first = store(notion)
+        val r = withRoutine(first, Routine(name = "Pillen", times = listOf("08:00", "20:00")))
+        first.tick(r, time = "20:00", pick = true)
+        val text = first.snapshot()!!
+        val offline = OfflineRoutines(notion)
+        val next = store(offline)
+        next.restore(text)
+        assertEquals(listOf("Pillen"), next.state.value.list.map { it.name })
+        assertEquals(listOf("20:00" to "done"), next.state.value.logs.map { it.time to it.state })
+        assertTrue(next.state.value.loaded)
+        assertTrue(next.state.value.cached)
+        // A load without a connection keeps what is shown.
+        next.load()
+        assertEquals(listOf("Pillen"), next.state.value.list.map { it.name })
+        assertTrue(next.state.value.error!!.offline)
+        // The column names came with the copy: the tick-off needs no read of Notion.
+        next.tick(next.state.value.list.single(), time = "08:00", pick = true)
+        assertEquals(1, offline.writes)
+        assertEquals(setOf("08:00" to "done", "20:00" to "done"), next.state.value.logs.map { it.time to it.state }.toSet())
+        // The waiting tick-off stays when Notion answers again before it is sent.
+        val back = store(notion)
+        back.restore(next.snapshot())
+        back.load()
+        assertTrue(back.state.value.logs.any { it.id == "local-1" })
+        assertEquals(false, back.state.value.cached)
+    }
+
+    @Test fun `the offline copy never writes an Altijd inplannen series`() = runBlocking {
+        val notion = MemoryRoutines()
+        val first = store(notion)
+        withRoutine(first, Routine(name = "Pillen", times = listOf("08:00"), always = true))
+        val text = first.snapshot()!!
+        // Another phone starts from its offline copy, with nothing of the series in its calendar yet.
+        val cal = FakeCalendar(zone)
+        val next = store(notion, cal)
+        next.restore(text)
+        assertTrue(next.state.value.cached)
+        next.ensureSeries()
+        assertTrue(cal.events.isEmpty())
+        // Loaded from Notion, the series that is still on is written.
+        next.load()
+        next.ensureSeries()
+        assertTrue(cal.events.isNotEmpty())
+    }
+
+    @Test fun `the offline copy of other databases is not shown`() = runBlocking {
+        val first = store()
+        withRoutine(first, Routine(name = "Pillen", times = listOf("08:00")))
+        val text = first.snapshot()!!.replace("\"db|log\"", "\"other|log\"")
+        val next = store()
+        next.restore(text)
+        assertTrue(next.state.value.list.isEmpty())
+        assertEquals(false, next.state.value.loaded)
+        next.restore("not json")
+        assertEquals(false, next.state.value.loaded)
+        // Nothing loaded yet: nothing to save (the copy on disk stays).
+        assertNull(store().snapshot())
+    }
+
+    private fun moments(s: RoutineStore, day: LocalDate) = Routines.calendarMoments(s.state.value.list, s.state.value.all, day, nowAt, s.state.value.series)
+
+    @Test fun `plan makes an event in the category calendar and undo takes it away`() = runBlocking {
+        val cal = FakeCalendar(zone)
+        val s = store(calendar = cal)
+        val r = withRoutine(s, Routine(name = "Sporten", repeat = "count", count = 3, period = "week"))
+        val day = LocalDate.of(2026, 12, 15)
+        val undo = s.plan(r, day, "07:00")!!
+        assertEquals(listOf("07:00" to "planned"), moments(s, day).map { it.time to it.state })
+        val ev = cal.events.values.single()
+        val start = GoogleCalendarClient.parseEvent("def@x", ev, zone)!!
+        assertEquals(20L, (start.end - start.start) / 60000)
+        assertEquals(r.key, start.routineId)
+        // Planning never writes a Notion page.
+        assertTrue(s.state.value.logs.isEmpty())
+        undo()
+        assertTrue(moments(s, day).isEmpty())
+        assertTrue(cal.events.isEmpty())
+    }
+
+    @Test fun `without a calendar nothing is planned`() = runBlocking {
+        val s = store(calendar = FakeCalendar(zone), cats = emptyMap())
+        val r = withRoutine(s, Routine(name = "Sporten", repeat = "count", count = 3, period = "week"))
+        assertNull(s.plan(r, LocalDate.of(2026, 12, 15), "07:00"))
+    }
+
+    @Test fun `move, tick and unplan a planned moment`() = runBlocking {
+        val cal = FakeCalendar(zone)
+        val s = store(calendar = cal)
+        val r = withRoutine(s, Routine(name = "Sporten", repeat = "count", count = 3, period = "week"))
+        val day = LocalDate.of(2026, 12, 15)
+        s.plan(r, day, "07:00")
+        val m = moments(s, day).single()
+        assertNull(s.move(m, day, "07:00"))
+        s.move(m, day.plusDays(1), null)
+        assertTrue(moments(s, day).isEmpty())
+        val moved = moments(s, day.plusDays(1)).single()
+        assertNull(moved.time)
+        assertEquals(1, cal.events.size)
+        val undo = s.unplan(moved)!!
+        assertTrue(moments(s, day.plusDays(1)).isEmpty())
+        assertTrue(cal.events.isEmpty())
+        undo()
+        val back = moments(s, day.plusDays(1)).single()
+        s.tickMoment(back, "done")
+        assertEquals("done", s.state.value.logs.single().state)
+    }
+
+    @Test fun `Altijd inplannen writes one series per time and pausing removes it`() = runBlocking {
+        val cal = FakeCalendar(zone)
+        val s = store(calendar = cal)
+        val pills = withRoutine(s, Routine(name = "Pillen", times = listOf("08:00", "20:00"), always = true))
+        assertEquals(setOf("def@x|rt${pills.key}0800", "def@x|rt${pills.key}2000"), cal.events.keys)
+        s.save(pills.copy(paused = true))
+        assertTrue(cal.events.isEmpty())
+    }
+
+    @Test fun `status back to open removes the page, the event stays`() = runBlocking {
+        val cal = FakeCalendar(zone)
+        val s = store(calendar = cal)
+        val r = withRoutine(s, Routine(name = "Wandelen", times = emptyList()))
+        val today = nowAt.toLocalDate()
+        s.plan(r, today, "10:00")
+        s.setState(r, moments(s, today).single(), "done")
+        assertEquals("done", moments(s, today).single().state)
+        s.setState(r, moments(s, today).single(), "open")
+        assertEquals("planned", moments(s, today).single().state)
+        assertEquals(1, cal.events.size)
+    }
+
+    @Test fun `ticking an Altijd moment writes its page and a per-day count adds one`() = runBlocking {
+        val s = store(calendar = null, cats = emptyMap())
+        val pills = withRoutine(s, Routine(name = "Pillen", times = listOf("20:00"), always = true))
+        val today = nowAt.toLocalDate()
+        val m = moments(s, today).single()
+        s.tickMoment(m, "done")
+        assertEquals(listOf("20:00" to "done"), moments(s, today).map { it.time to it.state })
+        val water = s.save(Routine(name = "Water", repeat = "count", count = 8, period = "day"))
+        val wm = Routines.calendarMoments(listOf(water), emptyList(), today, nowAt)
+        assertTrue(wm.isEmpty())
+        s.tick(water)
+        val waterLogs = s.state.value.logs.filter { it.routine == water.key }
+        assertEquals(listOf(1), waterLogs.map { it.count })
+        assertEquals(listOf("done"), waterLogs.map { it.state })
+        assertEquals(pills.id, s.state.value.list.first().id)
+    }
+
+    private fun run(day: LocalDate, key: String, min: Int) = HcUnit(key, day, "exercise", "running", min)
+
+    @Test fun `Health Connect adds one per training to a count routine, with the ids and undo`() = runBlocking {
+        val backend = MemoryRoutines()
+        val s = store(backend)
+        val r = withRoutine(s, Routine(name = "Sporten", repeat = "count", count = 3, period = "week", hc = HcLink("exercise", min = 20)))
+        // The link adds the optional column to both databases first.
+        assertEquals(listOf(Routines.Props.HC), backend.added["db"])
+        val today = nowAt.toLocalDate()
+        val ticks = s.autoTick(r, listOf(run(today, "a", 32), run(today, "b", 40))) { "Hardlopen, ${it.minutes} min" }
+        assertEquals(1, ticks.size)
+        assertEquals("Hardlopen, 40 min", ticks.single().label)
+        val log = s.state.value.logs.single()
+        assertEquals(2, log.count)
+        assertEquals(listOf("a", "b"), log.hc)
+        assertEquals(listOf(Routines.LogProps.HC), backend.added["log"])
+        ticks.single().undo()
+        assertTrue(s.state.value.logs.isEmpty())
+    }
+
+    @Test fun `Health Connect ticks the first open moment of a fixed routine, and nothing when all are done`() = runBlocking {
+        val s = store()
+        val r = withRoutine(s, Routine(name = "Wandelen", times = listOf("07:00", "18:00"), hc = HcLink("exercise", min = 0)))
+        val today = nowAt.toLocalDate()
+        s.autoTick(r, listOf(run(today, "a", 30))) { "Wandelen" }
+        assertEquals(listOf("07:00" to "done"), s.state.value.logs.map { it.time to it.state })
+        s.autoTick(r, listOf(run(today, "b", 30), run(today, "c", 30))) { "Wandelen" }
+        assertEquals(setOf("07:00", "18:00"), s.state.value.logs.map { it.time }.toSet())
+        assertEquals(setOf("a", "b"), s.state.value.logs.flatMap { it.hc }.toSet())
+    }
+}

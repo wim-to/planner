@@ -8,7 +8,8 @@ import java.time.ZoneId
  *    long as the task is still planned on the same day; a task whose planning no longer matches
  *    the slot's time follows the slot ([corrections]). A completed task, or one that is no longer
  *    among the loaded (open) tasks, is not drawn in the slot: it stays in its description and its
- *    dialog, marked as completed ([done]; Wim, 2026-12-11). Windows/web: planning.js slotTaskOpen.
+ *    dialog, marked as completed ([done]; Wim, 2026-12-11). The slot's project: [Slots.parse].
+ *    Windows/web: planning.js slotMembership (the same rule since 2026-12-15) and slotTaskOpen.
  *  - Meeting: only through an explicit link in the synced `planning` document (ordered by the
  *    link's order number, then planning start, then title). A linked task
  *    follows the meeting when it moved; a link whose meeting is not in the loaded events is
@@ -64,7 +65,7 @@ object MembershipRules {
         val timed = events.filter { !it.allDay && !StatusEvents.takesNoTasks(it) }
 
         for (slot in timed.filter { Slots.isSlot(it, settings) }) {
-            val info = Slots.parse(slot.description, slot.title, settings)
+            val info = Slots.parse(slot, settings)
             val list = mutableListOf<Task>()
             val finished = mutableListOf<SlotDone>()
             for (id in info.taskIds) {
@@ -78,7 +79,8 @@ object MembershipRules {
                 if (p.allDay || Dates.dayOf(p.start, zone) != Dates.dayOf(slot.start, zone)) continue
                 hostOf[id] = slot.key
                 list += t
-                if (p.start != slot.start || p.end != slot.end) corrections += t to Plan(slot.start, slot.end, false)
+                // A task that keeps only a start is compared by its start (Windows/web: slotMembership).
+                if (p.start != slot.start || (!Planning.noEnd(t) && p.end != slot.end)) corrections += t to Plan(slot.start, slot.end, false)
             }
             members[slot.key] = list
             if (finished.isNotEmpty()) done[slot.key] = finished

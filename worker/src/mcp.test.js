@@ -113,7 +113,7 @@ test('initialize, server/discover, tools/list and notifications', async () => {
   assert.ok(discover.body.result.supportedVersions.includes('2026-07-28'));
   const list = await rpc(env, token, fetch, 'tools/list');
   const names = list.body.result.tools.map((t) => t.name);
-  assert.deepEqual(names, ['list_calendars', 'list_events', 'create_event', 'update_event', 'delete_event', 'list_projects', 'list_tasks', 'get_running_timers', 'start_timer', 'stop_timer']);
+  assert.deepEqual(names, ['list_calendars', 'list_events', 'create_event', 'update_event', 'delete_event', 'list_projects', 'list_tasks', 'get_running_timers', 'start_timer', 'stop_timer', 'list_routines', 'mark_routine', 'plan_routine', 'restock_routine', 'routine_history']);
   for (const tool of list.body.result.tools) {
     assert.equal(tool.inputSchema.type, 'object');
     assert.equal(tool.run, undefined);

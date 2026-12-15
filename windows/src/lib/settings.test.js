@@ -200,8 +200,10 @@ test('each project keeps its own time slot calendar; projects from before take t
     ],
   });
   assert.deepEqual(s.projects.map((p) => [p.slotCal, p.slotFree]), [['planner', false], ['werk', true], [null, false]]);
-  // The top-level value stays for older apps.
-  assert.equal(s.slotCal, 'planner');
+  // The top-level value is no longer kept once every project has its own (2026-12-15).
+  assert.equal('slotCal' in s, false);
+  // The old `hidden` flag on a project goes too.
+  assert.equal('hidden' in normalizeSettings({ projects: [{ id: 'a', name: 'A', hidden: true }] }).projects[0], false);
   // Without the old setting nothing is filled in, and a new project has no calendar.
   assert.equal(normalizeSettings({ projects: [{ id: 'a', name: 'A' }] }).projects[0].slotCal, null);
   assert.equal(newProject(defaultSettings(), 'Nieuw').slotCal, null);
@@ -217,6 +219,13 @@ test('the calendar order keeps its ids and drops anything else', () => {
   assert.equal('calOrder' in normalizeSettings({}), false);
 });
 
+test('the routine and category order keep their ids and names and drop anything else', () => {
+  assert.deepEqual(normalizeSettings({ routineOrder: ['a', 1, 'b'] }).routineOrder, ['a', 'b']);
+  assert.deepEqual(normalizeSettings({ routineCatOrder: ['Huis', '', null, 'Medicatie'] }).routineCatOrder, ['Huis', 'Medicatie']);
+  assert.equal('routineOrder' in normalizeSettings({}), false);
+  assert.equal('routineCatOrder' in normalizeSettings({}), false);
+});
+
 test('a new project gets a colour no project has yet', () => {
   assert.equal(nextProjectColor([]), '#039BE5');
   assert.equal(nextProjectColor([{ color: '#039be5' }]), '#0B8043');
@@ -224,16 +233,31 @@ test('a new project gets a colour no project has yet', () => {
   assert.equal(nextProjectColor(PROJECT_COLORS.map((color) => ({ color }))), '#039BE5');
 });
 
-// Planner 3.1.0 is 1.53.3 again (Wim, 2026-12-15). It must read a document that 3.0.0 wrote: version 2,
-// routines, a start place, weekly goals and projects made from routine categories, and keep what it
-// doesn't know so nothing is lost.
+test('routines settings keep the account and the two databases; anything else is dropped', async () => {
+  const { normalizeSettings } = await import('./settings.js');
+  assert.deepEqual(normalizeSettings({ routines: { acct: '1', db: 'a', log: 'b', dbTitle: 'R', extra: 1 } }).routines, { acct: '1', db: 'a', log: 'b', dbTitle: 'R', logTitle: '', cats: {} });
+  // Per category its calendar, busy/free, colour and length (lib/routineEvents.js).
+  const cats = normalizeSettings({ routines: { db: 'a', log: 'b', cats: { Medicatie: { cal: 'c@x', free: true, color: '#AABBCC', minutes: 5, x: 1 }, '': { minutes: 'nope' } } } }).routines.cats;
+  assert.deepEqual(cats, { Medicatie: { cal: 'c@x', free: true, color: '#aabbcc', minutes: 5 }, '': { cal: null, free: false, color: null, minutes: null } });
+  assert.equal(normalizeSettings({ routines: { acct: '1' } }).routines, null);
+  assert.equal('routines' in normalizeSettings({}), false);
+});
+
+test('the summary on top (showStats) is on unless switched off', () => {
+  assert.equal(defaultSettings().showStats, true);
+  assert.equal(normalizeSettings({}).showStats, true);
+  assert.equal(normalizeSettings({ showStats: false }).showStats, false);
+});
+
+// A settings document that 3.0.0 wrote (version 2, a start place, projects made from routine
+// categories) is read and what this version doesn't use stays, so nothing is lost.
 test('a settings document from 3.0.0 is read and its newer keys stay', () => {
   const newer = {
     v: 2, theme: 'dark', view: 'week', home: 'today',
     cal: { me: { on: true, color: '#039BE5', icon: 'pill' } },
-    routines: { notion: { routines: 'r1', log: 'l1' } }, routineOrder: ['x'],
+    routines: { acct: '1', db: 'r1', log: 'l1' }, routineOrder: ['x'],
     projects: [
-      { id: 'p1', name: 'Werk', color: '#039BE5', slotCal: 'slots', weekGoal: '10h', routineMinutes: 15, sources: [{ type: 'notion', db: 'd1' }] },
+      { id: 'p1', name: 'Werk', color: '#039BE5', slotCal: 'slots', weekGoal: 10, routineMinutes: 15, sources: [{ type: 'notion', db: 'd1' }] },
       { id: 'r-medicatie', name: 'Medicatie', color: '#0B8043', routineMinutes: 5 },
     ],
   };
@@ -241,8 +265,9 @@ test('a settings document from 3.0.0 is read and its newer keys stay', () => {
   assert.equal(s.view, 'week');
   assert.deepEqual(s.projects.map((p) => p.id), ['p1', 'r-medicatie']);
   assert.equal(s.projects[0].slotCal, 'slots');
-  assert.equal(s.projects[0].weekGoal, '10h');
+  assert.equal(s.projects[0].weekGoal, 10);
   assert.equal(s.home, 'today');
-  assert.deepEqual(s.routines, newer.routines);
+  assert.equal(s.routines.db, 'r1');
+  assert.equal(s.routines.log, 'l1');
   assert.deepEqual(s.routineOrder, ['x']);
 });
