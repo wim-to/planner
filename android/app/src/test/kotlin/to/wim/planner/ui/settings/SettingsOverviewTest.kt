@@ -87,4 +87,16 @@ class SettingsOverviewTest {
         assertEquals(listOf("Thuis", "Werk", "gone"), SettingsOverview.slotCalendarNames(projects, calendars))
         assertEquals(emptyList<String>(), SettingsOverview.slotCalendarNames(emptyList(), calendars))
     }
+
+    @Test
+    fun `a project's page and its parts are never drawn as a Google account page`() {
+        // 1.58.0: the project's id rode along as the page's second key and the pages came out blank.
+        for (page in listOf(SettingsPage.PROJECT, SettingsPage.PROJECT_SLOTS, SettingsPage.PROJECT_SOURCES, SettingsPage.PROJECT_TIME)) {
+            assertEquals(SettingsOverview.Sub.NONE, SettingsOverview.sub(page, "p1"))
+        }
+        assertEquals(SettingsOverview.Sub.GOOGLE_ACCOUNT, SettingsOverview.sub(SettingsPage.ACCOUNTS, "acct2"))
+        assertEquals(SettingsOverview.Sub.CALENDAR, SettingsOverview.sub(SettingsPage.CALENDAR, "cal1"))
+        assertEquals(SettingsOverview.Sub.NONE, SettingsOverview.sub(SettingsPage.ACCOUNTS, null))
+        assertEquals(SettingsOverview.Sub.NONE, SettingsOverview.sub(null, null))
+    }
 }

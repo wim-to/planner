@@ -352,11 +352,12 @@ fun SettingsScreen(
             label = "settingsPage",
         ) { (shown, acct) ->
             Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                if (acct != null && shown == SettingsPage.CALENDAR) {
+                val sub = SettingsOverview.sub(shown, acct)
+                if (acct != null && sub == SettingsOverview.Sub.CALENDAR) {
                     CalendarPage(vm, settings, calendars, acct, acct in statusCals, onColor = { colorFor = it })
                     return@Column
                 }
-                if (acct != null) {
+                if (acct != null && sub == SettingsOverview.Sub.GOOGLE_ACCOUNT) {
                     GoogleAccountPage(vm, acct, accountLists[Service.GOOGLE].orEmpty(), accounts[Service.GOOGLE]?.label)
                     return@Column
                 }
