@@ -1156,7 +1156,6 @@
     <string name="side_open">Lijst openen</string>
     <string name="side_wide">Volledige lijst tonen</string>
     <string name="side_narrow">Terug naar kalender</string>
-    <string name="side_close">Lijst dichtklappen</string>
     <string name="goal_label">Weekdoel</string>
     <string name="goal_hours">uur per week</string>
     <string name="goal_value">%1$s u per week</string>

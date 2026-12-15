@@ -1312,8 +1312,12 @@ internal fun TimeContent(st: PlannerState, settings: PlannerSettings, now: Long)
     val size = LocalSize.current
     val wide = size.width >= 250.dp
     val left = if (wide) (size.width.value - 24f) * 0.55f else size.width.value - 24f
+    // This week against the projects' weekly goals, as a last row under the legend (it comes first when room is short).
+    val goal = WidgetData.weekGoal(settings, entries, today, now, zone, st.data.rangeFrom, st.data.rangeTo)
     // Room for the legend: the frame (24), title (40), total (32), bar (16) and the timer line (40).
-    val legendRows = ((size.height.value - 24f - 40f - 32f - 16f - 40f) / 18f).toInt().coerceIn(0, 4)
+    val rows = ((size.height.value - 24f - 40f - 32f - 16f - 40f) / 18f).toInt().coerceIn(0, 4)
+    val goalShown = goal != null && rows > 0
+    val legendRows = if (goalShown) rows - 1 else rows
     Frame {
         Row(GlanceModifier.fillMaxSize()) {
             Column(GlanceModifier.width(left.dp).fillMaxHeight()) {
@@ -1332,6 +1336,12 @@ internal fun TimeContent(st: PlannerState, settings: PlannerSettings, now: Long)
                         Spacer(GlanceModifier.width(6.dp))
                         Text(settings.project(p)?.name.orEmpty(), GlanceModifier.defaultWeight(), style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 12.sp), maxLines = 1)
                         Text(Format.duration(m, hour), style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 12.sp), maxLines = 1)
+                    }
+                }
+                if (goalShown && goal != null) {
+                    Row(GlanceModifier.fillMaxWidth().height(18.dp).clickable(Widgets.open(ctx, "tab:time")), verticalAlignment = Alignment.CenterVertically) {
+                        Text(ctx.getString(R.string.goal_label), GlanceModifier.defaultWeight(), style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 12.sp), maxLines = 1)
+                        Text(ctx.getString(R.string.goal_of, Format.duration(goal.first, hour), Format.duration(goal.second, hour)), style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 12.sp), maxLines = 1)
                     }
                 }
                 Spacer(GlanceModifier.defaultWeight())

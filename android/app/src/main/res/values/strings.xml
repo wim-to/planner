@@ -1159,7 +1159,6 @@
     <string name="side_open">Open list</string>
     <string name="side_wide">Show full list</string>
     <string name="side_narrow">Back to calendar</string>
-    <string name="side_close">Collapse list</string>
     <string name="goal_label">Weekly goal</string>
     <string name="goal_hours">hours per week</string>
     <string name="goal_value">%1$s h per week</string>

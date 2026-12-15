@@ -138,6 +138,23 @@ object WidgetData {
             .filter { it.second > 0 }
             .sortedByDescending { it.second }
 
+    /**
+     * This week's goals together, for the Tijd widget: the minutes tracked so far by the projects
+     * with a weekly goal and the minutes of those goals ([WeekGoal]). Null without a goal, and
+     * while the loaded stretch ([loadedFrom] up to [loadedTo]) does not hold the week so far:
+     * never a number that is too low.
+     */
+    fun weekGoal(settings: PlannerSettings, entries: List<TimeEntry>, today: LocalDate, now: Long, zone: ZoneId, loadedFrom: Long, loadedTo: Long): Pair<Long, Long>? {
+        val first = Dates.weekStartOf(today, settings.weekStart)
+        val from = Dates.startOfDay(first, zone)
+        val to = Dates.startOfDay(first.plusDays(7), zone)
+        if (loadedTo <= loadedFrom || loadedFrom > from || loadedTo < now) return null
+        val minutes = TimePeriods.columns(entries, settings.projects, emptySet(), from, to, now).columns.mapNotNull { c -> c.project?.let { it.id to c.minutes } }.toMap()
+        val rows = WeekGoal.week(settings, minutes, emptyList(), TimePeriod(TimePeriod.Kind.WEEK), from, to, now, loadedFrom, loadedTo).rows.values
+        if (rows.isEmpty()) return null
+        return rows.sumOf { it.tracked } to rows.sumOf { it.goal }
+    }
+
     /** The days of the week [today] is in, from [weekStart] (1 = Monday … 7 = Sunday). */
     fun week(today: LocalDate, weekStart: Int): List<LocalDate> {
         val back = Math.floorMod(today.dayOfWeek.value - weekStart, 7).toLong()

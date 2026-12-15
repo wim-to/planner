@@ -153,6 +153,7 @@ class WatchViewTest {
         assertEquals("task/t1", WatchView.noticeScreen("task:t1", s))
         assertEquals(MainActivity.SCREEN_ROUTINES, WatchView.noticeScreen("tab:routines", s))
         assertEquals(MainActivity.SCREEN_TASKS, WatchView.noticeScreen("tab:tasks", s))
+        assertEquals(MainActivity.SCREEN_TIME, WatchView.noticeScreen("tab:time", s))
         assertEquals(MainActivity.SCREEN_TASKS, WatchView.noticeScreen("task:t2", s))
         assertEquals(MainActivity.SCREEN_TIMER, WatchView.noticeScreen("time:e1", s))
         assertEquals(MainActivity.SCREEN_TIME, WatchView.noticeScreen("time:e0", s))

@@ -1156,7 +1156,6 @@
     <string name="side_open">Liste öffnen</string>
     <string name="side_wide">Ganze Liste zeigen</string>
     <string name="side_narrow">Zurück zum Kalender</string>
-    <string name="side_close">Liste einklappen</string>
     <string name="goal_label">Wochenziel</string>
     <string name="goal_hours">Stunden pro Woche</string>
     <string name="goal_value">%1$s Std. pro Woche</string>
