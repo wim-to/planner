@@ -18,4 +18,11 @@ object BlockText {
     /** How many title lines fit a block [height] high with [line]-high lines and [padding] above and below: at least one. */
     fun lines(height: Float, line: Float, padding: Float): Int =
         if (line <= 0f) 1 else floor((height - 2 * padding) / line).toInt().coerceAtLeast(1)
+
+    /**
+     * What a screen reader says for the icon inside a narrow title: its [label] before the title, or a
+     * space for an icon without one. Never empty: Compose refuses an empty alternate text, and that
+     * crashed every Week view with such a block (1.58.0, Wim 2026-12-15).
+     */
+    fun iconAlt(label: String): String = if (label.isBlank()) " " else "$label: "
 }
