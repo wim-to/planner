@@ -26,6 +26,8 @@ export default {
   'toast.signInFailedReason': 'La connexion à {service} a échoué ({reason}).',
   'toast.expired': 'Votre connexion à {service} a expiré. Reconnectez-vous dans les Paramètres.',
   'toast.saveFailed': 'Non enregistré : {error}',
+  'toast.followedOne': '1 tâche a suivi',
+  'toast.followedMany': '{n} tâches ont suivi',
 
 
   'signin.title': 'Connectez-vous avec Google',

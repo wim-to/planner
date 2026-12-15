@@ -236,13 +236,14 @@ class PlannerApp : Application() {
             @OptIn(kotlinx.coroutines.FlowPreview::class)
             routines.state.debounce(1000).collect { routines.snapshot()?.let { routinesCache.write(it) } }
         }
-        // The routines see the planned moments the calendar loaded, and write missing series once.
+        // The routines see the planned moments the calendar loaded, write missing series once and turn old pages Ingepland into events.
         appScope.launch {
             repository.state.map { st -> st.data.eventsAhead.filter { it.routineId != null } }
                 .distinctUntilChanged()
                 .collect { evs ->
                     routines.setEvents(evs)
                     routines.ensureSeries()
+                    runCatching { routines.migratePlanned() }
                 }
         }
         val watchApi = CalendarWatchApi(googleCaller, GoogleCalendarClient(googleCaller))

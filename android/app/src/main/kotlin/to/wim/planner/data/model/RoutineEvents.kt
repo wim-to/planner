@@ -131,6 +131,24 @@ object RoutineEvents {
         return out
     }
 
+    /** A planned Notion log page of before (state Ingepland, no event) and whether an event already holds its moment. */
+    data class LegacyPlanned(val routine: Routine, val log: RoutineLog, val covered: Boolean)
+
+    /**
+     * The planned moments still kept as Notion log pages (from before routines were in Google
+     * Calendar), so they can become events and the pages go (structure analysis 7, 2026-12-15).
+     * [events]: the moments events hold ([eventLogs]). Windows: legacyPlanned in lib/routineEvents.js.
+     */
+    fun legacyPlanned(logs: List<RoutineLog>, routines: List<Routine>, events: List<RoutineLog>, isTemp: (String) -> Boolean = { false }): List<LegacyPlanned> {
+        val byId = routines.associateBy { hex(it.id) }
+        val held = events.map { "${hex(it.routine)}|${it.day}|${it.time.orEmpty()}" }.toSet()
+        return logs.mapNotNull { l ->
+            if (l.state != "planned" || isEventLog(l) || l.event != null || isTemp(l.id)) return@mapNotNull null
+            val r = byId[hex(l.routine)] ?: return@mapNotNull null
+            LegacyPlanned(r, l, "${hex(l.routine)}|${l.day}|${l.time.orEmpty()}" in held)
+        }
+    }
+
     /** Routines whose "Altijd inplannen" moments are repeating events (they have a calendar). */
     fun seriesRoutines(routines: List<Routine>, cats: Map<String, RoutineCat>): Set<String> =
         routines.filter { it.always && !it.paused && place(it, cats).cal != null }.map { hex(it.id) }.toSet()

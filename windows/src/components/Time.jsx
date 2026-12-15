@@ -528,7 +528,7 @@ export function TimePlanList() {
   const { openPanel, setMain } = useStore.getState();
   const off = new Set(hidden);
   const rows = projects
-    .filter((p) => !p.hidden && !off.has(p.id) && (p.time || p.toggl || p.slotCal || goals.rows[p.id]))
+    .filter((p) => !off.has(p.id) && (p.time || p.toggl || p.slotCal || goals.rows[p.id]))
     .map((p) => ({ p, goal: goals.rows[p.id] || null, minutes: goals.minutes[p.id] || 0 }))
     // Most still to plan first, then the projects in their own order.
     .sort((a, b) => ((b.goal && b.goal.toPlan) || 0) - ((a.goal && a.goal.toPlan) || 0));

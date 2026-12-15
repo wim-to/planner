@@ -28,7 +28,7 @@ import { addDays, addMinutes, dayStart, hm, isDateOnly, loadWindow, offsetISO, p
 import { currentZone, followZone } from '../lib/allDayZone.js';
 import { AHEAD_WEEKS, createLoadGuard, loadedSpan, mergeLoaded, nearEdge } from '../lib/loadedSpan.js';
 import { createTaskEdits, timesWithDone } from '../lib/taskEdits.js';
-import { checkMeetingLink, isSlot, openFirst, slotTaskOpen, slotTasksToPlan, plannerCalendars, slotTransparency, dropIntoList, linkToMeeting, meetingLinkStep, meetingTasks, slotSequence, orderMeeting, parseSlot, placeInMeeting, planRange, nearestEventColor, taskKey, slotAfterLeave, slotDescription, taskMinutes, taskTimes, unlinkFromMeeting } from '../lib/planning.js';
+import { checkMeetingLink, isSlot, openFirst, slotTaskOpen, slotTasksToPlan, plannerCalendars, slotTransparency, dropIntoList, linkToMeeting, meetingLinkStep, meetingTasks, slotSequence, orderMeeting, parseSlot, placeInMeeting, planRange, nearestEventColor, taskKey, prunePlans, slotAfterLeave, slotDescription, slotMembership, slotProject, slotProjectProp, taskMinutes, taskTimes, unlinkFromMeeting } from '../lib/planning.js';
 import { currentRunning, deleteConfirmKeys, dropStale, editProperties, entryFromPage, isPageGone, mergeRecent, newEntryTitle, pickOpdracht, recentQuery, reconcileEntries, restartDetails, roundEntry, panelAfterStart, startProperties, stopBlocker, sameTimer, stopProperties, stoppedStatus, taskMissing } from '../lib/timeTracking.js';
 import { formatTime } from '../lib/format.js';
 import { extraFieldDefs, extraProperties, initialExtraValues, missingRequired, autoFillRelations, withProperties } from '../lib/extraFields.js';
@@ -319,6 +319,8 @@ export const useStore = create((set, get) => {
     docs.planning.change(planning);
   };
   const findTask = (key) => allTasks().find((x) => x.key === key) || null;
+  // Slot corrections already written this session ("<task key>@<ps>-<pe>", followSlots).
+  const followedSlots = new Set();
   const shownRange = () => {
     const s = get();
     const view = s.device.view || defaultView(s.settings.view, window.innerWidth);
@@ -703,6 +705,7 @@ export const useStore = create((set, get) => {
       await Promise.all([docs.settings.pull(), docs.planning.pull()]);
       await Promise.all([get().loadTime({ fresh }), get().loadRecent(), get().loadEvents({ quiet: true, fresh }), get().loadRoutines()]);
       get().ensureRoutineSeries();
+      get().migratePlannedRoutines();
       get().scheduleNotifications();
     },
     /** The refresh button: the sign-ins from the server again, then calendars, events, tasks, time entries and Recent. */
@@ -721,7 +724,9 @@ export const useStore = create((set, get) => {
       await get().loadCalendars();
       await Promise.all([get().loadEvents({ quiet, fresh: true }), get().loadTasks(), get().loadTime({ fresh: true }), get().loadRecent(), get().loadRoutines()]);
       await get().reconcileMeetings();
+      await get().followSlots();
       get().ensureRoutineSeries();
+      get().migratePlannedRoutines();
       get().scheduleNotifications();
     },
 
@@ -1454,6 +1459,8 @@ export const useStore = create((set, get) => {
       const startedAt = Date.now();
       const current = () => tasksGuard.verdict(ticket) === 'use';
       const jobs = [];
+      // Whether every source answered: only then can old plannings of tasks that are gone be cleared.
+      let complete = true;
       // Google's real times first (at most every 5 minutes, `fresh` the refresh button: now), so a
       // Google task never shows without its time first.
       const hasGtasks = settings.projects.some((p) => p.sources.some((x) => x.type === 'gtasks'));
@@ -1461,9 +1468,13 @@ export const useStore = create((set, get) => {
       for (const p of settings.projects) {
         p.sources.forEach((src, i) => {
           const sid = sourceId(p, i);
-          if (!accounts[sourceAccount(src)]?.connected) return;
+          if (!accounts[sourceAccount(src)]?.connected) {
+            complete = false;
+            return;
+          }
           // The service is connected, but not the account this source was chosen with (disconnected or expired).
           if (!sourceConnected(accounts, src)) {
+            complete = false;
             set((s) => ({ tasks: { ...s.tasks, [sid]: { list: [], error: t('account.gone'), loading: false } } }));
             return;
           }
@@ -1502,6 +1513,7 @@ export const useStore = create((set, get) => {
               } catch (e) {
                 // A Google sign-in from before the Tasks scope: sign in to Google again (spec section 4).
                 const reauth = src.type === 'gtasks' && isScopeError(e);
+                complete = false;
                 if (!current()) return;
                 set((s) => ({ tasks: { ...s.tasks, [sid]: { list: s.tasks[sid]?.list || [], error: reauth ? t('gtasks.reauth') : errText(e), reauth, loading: false } } }));
               }
@@ -1517,6 +1529,15 @@ export const useStore = create((set, get) => {
       const valid = new Set(settings.projects.flatMap((p) => p.sources.map((_, i) => sourceId(p, i))));
       set((s) => ({ tasks: Object.fromEntries(Object.entries(s.tasks).filter(([k]) => valid.has(k))) }));
       saveCache();
+      // Plannings Planner keeps for tasks that are done or gone and long past (lib/planning.js prunePlans).
+      if (complete) {
+        const plans = prunePlans(get().planning.plans, allTasks().map((x) => x.id), new Date());
+        if (plans !== get().planning.plans) {
+          const planning = { ...get().planning, plans };
+          set({ planning });
+          docs.planning.change(planning);
+        }
+      }
     },
     allTasks,
     findTask,
@@ -1958,13 +1979,16 @@ export const useStore = create((set, get) => {
       return openFirst(items, (x) => !x.done);
     },
     async writeSlot(ev, items, projectName, times) {
-      const name = projectName ?? parseSlot(ev.description, ev.title).project;
+      // The slot's project: the one chosen now, else the one it has (by id first, lib/planning.js slotProject).
+      const project = projectName !== undefined ? get().projectByName(projectName) : slotProject(ev, get().settings.projects);
+      const name = project ? project.name : projectName ?? parseSlot(ev.description, ev.title).project;
       // The completed tasks stay in the description, after the open ones.
       const description = slotDescription(name, openFirst(items, (x) => slotTaskOpen(findTask(x.key))));
-      const project = name ? get().settings.projects.find((p) => p.name.toLowerCase() === String(name).toLowerCase()) : null;
       const colorId = project ? nearestEventColor(project.color) : null;
+      // The project's id on the event itself, so a renamed project keeps its slots (spec section 4).
+      const prop = project && project.id !== ev.projectId ? slotProjectProp(project) : {};
       return get().eventWrite(async () => {
-        const body = { description, ...(projectName !== undefined ? { summary: projectName } : {}), ...(colorId && colorId !== ev.colorId ? { colorId } : {}), ...(times ? toGoogleTimes(times.start, times.end, false) : {}) };
+        const body = { description, ...prop, ...(projectName !== undefined ? { summary: projectName } : {}), ...(colorId && colorId !== ev.colorId ? { colorId } : {}), ...(times ? toGoogleTimes(times.start, times.end, false) : {}) };
         const saved = await api.google.patch(ev.calId, ev.id, body, 'none');
         set((s) => ({ events: s.events.map((x) => (x.calId === ev.calId && x.id === ev.id ? saved : x)) }));
         if (times) await get().planSlotTasks(saved);
@@ -2074,7 +2098,7 @@ export const useStore = create((set, get) => {
         toast(t('slot.noCalendar'), 'error');
         return null;
       }
-      const ev = await get().createEvent({ calId, title: projectName || t('slot.title'), start, end, transparency: transparency || slotTransparency(project), description: slotDescription(projectName || '', tasks), colorId: nearestEventColor(project.color) });
+      const ev = await get().createEvent({ calId, title: projectName || t('slot.title'), start, end, transparency: transparency || slotTransparency(project), description: slotDescription(projectName || '', tasks), colorId: nearestEventColor(project.color), ...slotProjectProp(project) });
       if (ev) for (const it of tasks) if (findTask(it.key)) await get().setPlanning(findTask(it.key), offsetISO(ev.start), offsetISO(ev.end));
       return ev;
     },
@@ -2117,7 +2141,7 @@ export const useStore = create((set, get) => {
             const saved = await api.google.patch(ev.calId, ev.id, { description: ev.description, ...toGoogleTimes(ev.start, ev.end, false) }, 'none');
             set((s) => ({ events: s.events.map((x) => (x.calId === ev.calId && x.id === ev.id ? saved : x)) }));
           });
-        } else await get().createEvent({ calId: ev.calId, title: ev.title, start: ev.start, end: ev.end, description: ev.description, colorId: ev.colorId || undefined });
+        } else await get().createEvent({ calId: ev.calId, title: ev.title, start: ev.start, end: ev.end, description: ev.description, colorId: ev.colorId || undefined, ...(ev.projectId ? slotProjectProp({ id: ev.projectId }) : {}) });
       }
       for (const x of snap.tasks) {
         const task = findTask(x.key);
@@ -2202,7 +2226,7 @@ export const useStore = create((set, get) => {
       const before = get().captureUndo(linked.map((x) => x.key));
       const project = get().settings.projects.find((p) => p.name.toLowerCase() === String(projectName).toLowerCase());
       const colorId = project ? nearestEventColor(project.color) : null;
-      const body = { summary: projectName, description: slotDescription(projectName, linked.map((x) => ({ key: x.key, title: x.title, url: x.url, minutes: null }))), ...(colorId ? { colorId } : {}) };
+      const body = { summary: projectName, description: slotDescription(projectName, linked.map((x) => ({ key: x.key, title: x.title, url: x.url, minutes: null }))), ...(colorId ? { colorId } : {}), ...slotProjectProp(project) };
       const saved = await get().eventWrite(async () => {
         const moved = await get().transferEvent(ev, slotCal);
         const out = await api.google.patch(slotCal, moved.id, body, 'none');
@@ -2301,6 +2325,22 @@ export const useStore = create((set, get) => {
       const planning = { ...get().planning, meetings: unlinkFromMeeting(get().planning.meetings, key) };
       set({ planning });
       docs.planning.change(planning);
+    },
+    /**
+     * After loading: a task in a time slot follows the slot's time (lib/planning.js slotMembership;
+     * Android: followMovedHosts). Only where Planner can write the time, and each correction once per
+     * session, so a service that keeps the time differently is not written again and again.
+     */
+    async followSlots() {
+      const { corrections } = slotMembership({ events: get().events, tasks: allTasks(), projects: get().settings.projects });
+      let moved = 0;
+      for (const c of corrections) {
+        const id = `${c.task.key}@${c.ps}-${c.pe}`;
+        if (followedSlots.has(id) || get().planAccess(c.task) !== 'all') continue;
+        followedSlots.add(id);
+        if (await get().setPlanning(c.task, c.ps, c.pe)) moved++;
+      }
+      if (moved) toast(moved === 1 ? t('toast.followedOne') : t('toast.followedMany', { n: moved }));
     },
     /**
      * After loading: planning follows moved meetings; links to gone meetings are dropped. A link

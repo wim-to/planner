@@ -200,8 +200,10 @@ test('each project keeps its own time slot calendar; projects from before take t
     ],
   });
   assert.deepEqual(s.projects.map((p) => [p.slotCal, p.slotFree]), [['planner', false], ['werk', true], [null, false]]);
-  // The top-level value stays for older apps.
-  assert.equal(s.slotCal, 'planner');
+  // The top-level value is no longer kept once every project has its own (2026-12-15).
+  assert.equal('slotCal' in s, false);
+  // The old `hidden` flag on a project goes too.
+  assert.equal('hidden' in normalizeSettings({ projects: [{ id: 'a', name: 'A', hidden: true }] }).projects[0], false);
   // Without the old setting nothing is filled in, and a new project has no calendar.
   assert.equal(normalizeSettings({ projects: [{ id: 'a', name: 'A' }] }).projects[0].slotCal, null);
   assert.equal(newProject(defaultSettings(), 'Nieuw').slotCal, null);

@@ -2851,3 +2851,29 @@ routine categories work; until then the rings are grey.
 - **"+" keeps Tijdslot** (Wim, after weighing taking it out): "+" makes every new item that can
   stand in the calendar; the plan button and dragging place what already exists.
 - **Other apps:** nothing here goes to the template.
+
+## 2026-12-15: Structure of time slots and the planning document
+
+Wim approved the recommendations of the structure analysis (2026-12-15). Built on phone and
+PC/website alike:
+- **Slot project by id:** every slot Planner makes or changes carries its project's id as the
+  private extended property `plannerProject` (the key events with a project already use). The
+  `Project:` line in the description stays, for people and older apps. A renamed project keeps its
+  slots; a `Project:` line no project has is no longer guessed from the calendar.
+- **Tasks in a slot on PC/web like on the phone:** a slot task shows only while it is planned on the
+  slot's day; one planned at another time that day follows the slot once per session (toast
+  "{n} taken mee verplaatst"). Before, PC/web showed such a task twice.
+- **Pruning the planning document:** after a load where every task source answered, `plans` of
+  tasks no longer loaded whose planning ended more than 90 days ago are dropped, so the synced
+  document stays under its 256 KB limit. This changes what the planning document keeps (approved
+  with the recommendations); its format is unchanged.
+- **One way to recognise events per platform:** `eventKind` / `eventProjectId` (Windows/web),
+  `EventKinds` (Android).
+- **Legacy keys and pages:** the top-level `slotCal` of before 2026-12-08 is read into the projects
+  and no longer written; a project's `hidden` is dropped. Routine log pages Ingepland become events
+  in their category's calendar and the pages go.
+- **Not in this change:** the dead `time.opdracht` code (folded into the extra fields since
+  2026-11-29; it still runs through the timer push format) is left for a separate clean-up;
+  routine categories versus project settings waits on the UX analysis.
+- **Privacy:** nothing new is stored or sent; `PRIVACY.md` is unchanged.
+- **Other apps:** nothing here goes to the template.

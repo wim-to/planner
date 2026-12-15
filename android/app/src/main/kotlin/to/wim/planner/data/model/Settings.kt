@@ -20,12 +20,6 @@ data class PlannerSettings(
     val hoursTo: Int = 20,
     val view: String = "week",
     val cal: Map<String, CalendarPref> = emptyMap(),
-    /**
-     * The one time slot calendar of before 2026-12-08 (top-level `slotCal`), kept as it was for
-     * older apps. Each project now has its own [Project.slotCal]; a project saved before then
-     * without one takes this value when read.
-     */
-    val legacySlotCal: String? = null,
     val projects: List<Project> = emptyList(),
     val groupByProject: Boolean = false,
     val notify: NotifySettings = NotifySettings(),
@@ -328,7 +322,6 @@ object SettingsCodec {
             hoursTo = to,
             view = d.s("view")?.takeIf { it in VIEWS } ?: "week",
             cal = cal,
-            legacySlotCal = d.s("slotCal")?.takeIf { it.isNotBlank() },
             projects = d.a("projects").mapNotNull { decodeProject(it as? JsonObject, d.s("slotCal")?.takeIf { it.isNotBlank() }) },
             groupByProject = d.b("groupByProject") ?: false,
             notify = decodeNotify(d.o("notify")),
@@ -514,7 +507,8 @@ object SettingsCodec {
             "hours" to overlay(s.raw.o("hours") ?: JsonObject(emptyMap()), mapOf("from" to JsonPrimitive(s.hoursFrom), "to" to JsonPrimitive(s.hoursTo))),
             "view" to JsonPrimitive(s.view),
             "cal" to JsonObject(s.cal.mapValues { (_, c) -> overlay(c.raw, mapOf("on" to JsonPrimitive(c.on), "color" to (c.color?.let(::JsonPrimitive) ?: JsonNull), "notify" to notifyKey(c.notify), "compact" to c.compact?.let(::JsonPrimitive), "icon" to c.icon?.let(::JsonPrimitive), "away" to notifyKey(c.away), "location" to notifyKey(c.location))) }),
-            "slotCal" to (s.legacySlotCal?.let(::JsonPrimitive) ?: JsonNull),
+            // The one time slot calendar of before 2026-12-08 is folded into the projects when read (decodeProject) and no longer written.
+            "slotCal" to null,
             "projects" to JsonArray(s.projects.map(::encodeProject)),
             "groupByProject" to JsonPrimitive(s.groupByProject),
             "notify" to encodeNotify(s.notify),

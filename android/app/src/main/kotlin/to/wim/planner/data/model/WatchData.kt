@@ -218,7 +218,7 @@ object WatchData {
      * when it keeps time in Notion: a Toggl timer and its choices are started in the app.
      */
     fun eventTimeProject(e: CalEvent, slot: Boolean, tasks: List<Task>, settings: PlannerSettings): Project? =
-        EventTimer.of(e, slot, if (slot) Slots.parse(e.description, e.title, settings).projectId else null, tasks, settings.projects)
+        EventTimer.of(e, slot, if (slot) Slots.parse(e, settings).projectId else null, tasks, settings.projects)
             ?.let { settings.project(it.projectId) }?.takeIf { it.time?.ready == true }
 
     /**

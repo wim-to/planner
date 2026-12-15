@@ -65,16 +65,10 @@ object WeekGoal {
     /** A project whose goal counts: it tracks time (Notion or Toggl) and has a goal. */
     fun has(p: Project): Boolean = TimePeriods.tracks(p) && normalize(p.weekGoal) != null
 
-    /**
-     * The project a time slot belongs to: the one that keeps its slots in the event's calendar and is
-     * named as the slot (several projects can share a calendar). Null for anything that is no slot.
-     */
+    /** The project a time slot belongs to ([Slots.parse], by id first); null for anything that is no slot. */
     fun slotProjectId(e: CalEvent, settings: PlannerSettings): String? {
         if (!Slots.isSlot(e, settings)) return null
-        val title = e.title.trim().lowercase()
-        val users = settings.projects.filter { it.slotCal != null && it.slotCal == e.calendarId }
-        users.firstOrNull { it.name.trim().lowercase() == title }?.let { return it.id }
-        return if (users.size == 1) users[0].id else null
+        return Slots.parse(e, settings).projectId
     }
 
     /**

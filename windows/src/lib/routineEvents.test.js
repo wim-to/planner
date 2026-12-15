@@ -109,3 +109,17 @@ test('Niet ingepland: a routine whose only planned moment is an event in Google 
   const [today] = overview([pill], withEventLogs([], [planned]), now).today;
   assert.equal(today.states[0].state, 'planned');
 });
+
+import { legacyPlanned } from './routineEvents.js';
+
+test('legacyPlanned: old pages Ingepland become events; one whose moment has an event already only goes', () => {
+  const routine = r();
+  const page = { id: 'p1', routine: 'aaaabbbb', day: '2026-12-16', time: '08:00', state: 'planned', count: 1 };
+  const done = { ...page, id: 'p2', state: 'done' };
+  const waiting = { ...page, id: 'tmp-1' };
+  const other = { ...page, id: 'p3', routine: 'cccc' };
+  const out = legacyPlanned([page, done, waiting, other], [routine], [], (id) => id.startsWith('tmp-'));
+  assert.deepEqual(out.map((x) => [x.log.id, x.routine.name, x.covered]), [['p1', 'Pil', false]]);
+  const ev = { id: 'e1', calId: 'med@x', start: new Date(2026, 11, 16, 8), end: new Date(2026, 11, 16, 8, 5), allDay: false, routineId: 'aaaabbbb' };
+  assert.equal(legacyPlanned([page], [routine], [ev])[0].covered, true);
+});
