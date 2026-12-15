@@ -15,6 +15,17 @@ export function normalizeWeekGoal(v) {
   return Math.min(MAX_WEEK_GOAL, Math.round(n * 4) / 4);
 }
 
+/**
+ * What leaving the goal field does with its text: an empty field clears the goal, a number is the
+ * new goal, and anything else ("7,5h", "0") keeps the goal it had, as on the phone, which shows an
+ * error instead of saving. Returns the goal to keep (null: none).
+ */
+export function weekGoalFromField(text, current) {
+  if (String(text ?? '').trim() === '') return null;
+  const goal = normalizeWeekGoal(String(text).trim());
+  return goal == null ? (current ?? null) : goal;
+}
+
 /** The periods a weekly goal shows in: a whole week (this, last, next). */
 export const GOAL_PERIODS = ['week', 'lastWeek', 'nextWeek'];
 export const goalPeriod = (period) => !!period && GOAL_PERIODS.includes(period.kind);

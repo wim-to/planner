@@ -550,13 +550,14 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
             DateText(stringResource(R.string.field_end_date), ed, Format.dayMedium(ed), { endDay = it.toString() }, enabled = canEdit, modifier = Modifier.weight(1f))
             if (!allDay) TimeText(stringResource(R.string.field_end), endMin, { endMin = it }, enabled = canEdit)
         }
-        // A new slot of a project with a weekly goal: what is left to plan once it is saved.
+        // A new slot of a project with a weekly goal: what is left to plan once it is saved. Toggl's
+        // time counts too, as in Tijd and on the PC.
         if (isSlot && existing == null && !allDay) {
             val p = model.settings.project(project)
             val first = Dates.weekStartOf(d, model.settings.weekStart)
             val from = Dates.startOfDay(first, zone)
             val to = Dates.startOfDay(first.plusDays(7), zone)
-            val tracked = TimePeriods.columns(model.data.entries, model.settings.projects, emptySet(), from, to, model.now).columns.firstOrNull { it.project?.id == p?.id }?.minutes ?: 0
+            val tracked = TimePeriods.columns((model.data.entries + model.state.toggl).distinctBy { it.id }, model.settings.projects, emptySet(), from, to, model.now).columns.firstOrNull { it.project?.id == p?.id }?.minutes ?: 0
             val row = WeekGoal.afterSlot(p, model.settings, tracked, model.data.events, startMs, endMs, from, to, model.now, model.data.rangeFrom, model.data.rangeTo)
             if (row != null && row.state != GoalRow.State.DONE) {
                 val left = row.toPlan ?: 0

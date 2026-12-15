@@ -20,6 +20,7 @@ import {
     TaskListLtr20Regular,
 } from "@fluentui/react-icons";
 import { useStore } from "../store/useStore.js";
+import { slotCalOf } from "../lib/slotCal.js";
 import {
     addDays,
     dayStart,
@@ -1008,7 +1009,8 @@ function DayColumn({ day, blocks, hourH, today, now, entries }) {
             start,
             end: start + duration,
             selfKey: p.task.key,
-            newSlot: !!(proj && proj.slotCal),
+            // Every project has a slot calendar (its own or the main one), as on the phone.
+            newSlot: !!slotCalOf(proj, useStore.getState().calendars),
         });
         return { start, duration, target };
     };
