@@ -1,19 +1,20 @@
-// The "+" panel: the one place to make something new (Afspraak, Tijdslot, Taak, Timer).
+// The "+" panel: the one place to make something new (Afspraak, Projecttijd, Taak, Routine, Timer).
 
 import { accountConnected, acctOf, sourceConnected } from './settings.js';
 import { offsetISO } from './dates.js';
 import { sourceDateModel } from './taskDates.js';
 import { sortTasks } from './taskOrder.js';
 
-/** Every kind, in the order the "+" panel shows them. */
-export const NEW_KINDS = ['event', 'slot', 'task', 'timer'];
+/** Every kind, in the order the "+" panel shows them: Afspraak, Projecttijd, Taak, Routine, Timer (Wim, 2026-12-15). */
+export const NEW_KINDS = ['event', 'slot', 'task', 'routine', 'timer'];
 
 /**
  * The kinds "+" offers: Timer only when time tracking is set up (Notion connected, a project with time).
- * For a whole day (a click on the all-day row) only Afspraak and Taak: a time slot and a timer need times.
+ * For a whole day (a click on the all-day row) only Afspraak, Taak and Routine: a time slot and a timer
+ * need times. Routine also at a time picked in the calendar: the new routine is planned there (Wim, 2026-12-14).
  */
 export function offeredKinds({ canTrack, allDay = false }) {
-  return NEW_KINDS.filter((k) => (k !== 'timer' || canTrack) && (!allDay || k === 'event' || k === 'task'));
+  return NEW_KINDS.filter((k) => (k !== 'timer' || canTrack) && (!allDay || k === 'event' || k === 'task' || k === 'routine'));
 }
 
 /** Google's busy/free for a new event: a whole day starts free ("transparent"), as in Google Calendar (Wim, 2026-12-09). */
@@ -50,10 +51,11 @@ export function initialKind(requested, kinds) {
 
 /**
  * What the top bar's "+" makes on each tab, as the phone's "+" (Wim, issue #245): on Taken a task,
- * on Tijd a timer (when time tracking is set up). Null: the panel opens on Afspraak.
+ * on Tijd a timer (when time tracking is set up), on Routines a routine. Null: the panel opens on Afspraak.
  */
 export function plusKind(main, canTrack) {
   if (main === 'tasks') return 'task';
+  if (main === 'routines') return 'routine';
   if (main === 'time' && canTrack) return 'timer';
   return null;
 }

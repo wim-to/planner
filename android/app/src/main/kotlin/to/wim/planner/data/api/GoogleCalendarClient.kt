@@ -7,6 +7,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import to.wim.planner.data.model.Attendee
 import to.wim.planner.data.model.Birthdays
 import to.wim.planner.data.model.CalEvent
+import to.wim.planner.data.model.RoutineEvents
 import to.wim.planner.data.model.CalendarInfo
 import to.wim.planner.data.model.Dates
 import to.wim.planner.data.model.EventReminders
@@ -395,6 +396,8 @@ class GoogleCalendarClient(private val caller: ServiceCaller, private val base: 
                 place = status?.place?.takeIf { o.s("eventType") == StatusEvents.WORK_LOCATION },
                 placeLabel = status?.placeLabel.orEmpty(),
                 birthdayContact = Birthdays.contactOf(o),
+                routineId = o.o("extendedProperties").o("private").s(RoutineEvents.ROUTINE_PROP)?.takeIf { it.isNotEmpty() },
+                routineAt = o.o("extendedProperties").o("private").s(RoutineEvents.SERIES_PROP)?.takeIf { it.isNotEmpty() },
             )
         }
 
@@ -419,8 +422,10 @@ class GoogleCalendarClient(private val caller: ServiceCaller, private val base: 
             }
             m["transparency"] = JsonPrimitive(if (e.free) "transparent" else "opaque")
             e.colorId?.let { m["colorId"] = JsonPrimitive(it) }
-            if (e.projectId != null || e.autoColor != null || e.noteId != null) {
+            if (e.projectId != null || e.autoColor != null || e.noteId != null || e.routineId != null) {
                 val priv = LinkedHashMap<String, JsonElement>()
+                e.routineId?.let { priv[RoutineEvents.ROUTINE_PROP] = JsonPrimitive(it) }
+                e.routineAt?.let { priv[RoutineEvents.SERIES_PROP] = JsonPrimitive(it) }
                 e.projectId?.let { priv[EventStyle.PROJECT] = JsonPrimitive(it) }
                 e.autoColor?.let { priv[EventStyle.AUTO_COLOR] = JsonPrimitive(it) }
                 e.noteId?.let {

@@ -175,7 +175,7 @@ export function ExtraInput({ def, value, onChange, onCommit, invalid, id, descri
           {...common}
           value={value ?? ''}
           onChange={onChange}
-          options={[['', t('extra.choose')], ...(known ? [] : [[value, def.type === 'relation' ? t('common.unknown') : value]]), ...opts.map((o) => [o.id, o.name])]}
+          options={[['', t('common.none')], ...(known ? [] : [[value, def.type === 'relation' ? t('common.unknown') : value]]), ...opts.map((o) => [o.id, o.name])]}
         />
       );
     }

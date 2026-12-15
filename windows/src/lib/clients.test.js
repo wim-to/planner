@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CALENDAR_COLORS, GOOGLE_COLORS } from './settings.js';
 import { calendarColorBody, calendarColorFromGoogle, calendarFromGoogle, createGoogle, fromGoogle, isBirthdays, isNetworkError, sourceCalendar, withAccount, withBirthdays } from './google.js';
-import { VIEW_TTL_MS, assigneeProp, createNotion, parseSchema, statusInfo, taskFilter, taskFromPage, withMeAssigned } from './notion.js';
+import { VIEW_TTL_MS, assigneeProp, createNotion, doneFilter, parseSchema, statusInfo, taskFilter, taskFromPage, withMeAssigned } from './notion.js';
 import { assignedToMe, createClickUp, dueFromClickUp, dueToClickUp, taskFromClickUp } from './clickup.js';
 
 process.env.TZ = 'Europe/Brussels';
@@ -319,4 +319,60 @@ test('a new ClickUp task is assigned to the signed-in person', () => {
   assert.deepEqual(assignedToMe({ id: 42 }), { assignees: [42] });
   assert.deepEqual(assignedToMe(null), {});
   assert.deepEqual(assignedToMe({}), {});
+});
+
+test('Notion: pages to hold new databases, and a new database under a page (Routines)', async () => {
+  const { request, calls } = fake([
+    { status: 200, data: { results: [
+      { id: 'p1', properties: { title: { type: 'title', title: [{ plain_text: 'Thuis' }] } }, parent: { type: 'workspace' } },
+      { id: 'row', properties: { Naam: { type: 'title', title: [{ plain_text: 'Rij' }] } }, parent: { type: 'database_id' } },
+      { id: 'old', archived: true, properties: {}, parent: { type: 'workspace' } },
+    ] } },
+    { status: 200, data: { id: 'db9', title: [{ plain_text: 'Routines' }] } },
+  ]);
+  const notion = createNotion(request);
+  assert.deepEqual(await notion.searchPages('th'), [{ id: 'p1', title: 'Thuis' }]);
+  assert.deepEqual(calls[0].body, { query: 'th', filter: { property: 'object', value: 'page' }, page_size: 50 });
+  assert.deepEqual(await notion.createDatabase('p1', 'Routines', { Naam: { title: {} } }), { id: 'db9', title: 'Routines' });
+  assert.equal(calls[1].method, 'POST');
+  assert.equal(calls[1].path, 'databases');
+  assert.deepEqual(calls[1].body.parent, { type: 'page_id', page_id: 'p1' });
+  assert.deepEqual(calls[1].body.properties, { Naam: { title: {} } });
+});
+
+test('Notion done tasks (the summary on top of Taken): done at the deadline, or edited since the day without one', async () => {
+  const schema = parseSchema(DB);
+  const status = statusInfo(schema);
+  const since = new Date('2026-12-07T00:00:00+01:00');
+  const f = doneFilter({ type: 'notion' }, schema, status, null, since, 'Deadline');
+  const isDone = { property: 'Status', status: { equals: 'Klaar' } };
+  assert.deepEqual(f, {
+    or: [
+      { and: [isDone, { property: 'Deadline', date: { on_or_after: '2026-12-06' } }] },
+      { and: [isDone, { property: 'Deadline', date: { is_empty: true } }, { timestamp: 'last_edited_time', last_edited_time: { on_or_after: since.toISOString() } }] },
+    ],
+  });
+  assert.deepEqual(doneFilter({ type: 'notion' }, schema, status, null, since, null), { and: [isDone, { timestamp: 'last_edited_time', last_edited_time: { on_or_after: since.toISOString() } }] });
+  assert.equal(doneFilter({ type: 'notion' }, schema, null, null, since), null);
+  const page = { id: 'a', last_edited_time: '2026-12-10T08:00:00.000Z', properties: { Naam: { title: [{ plain_text: 'A' }] }, Status: { status: { name: 'Klaar' } }, Deadline: { date: { start: '2026-12-09' } } } };
+  const { request, calls } = fake([{ status: 200, data: { results: [page, { ...page, id: 'b', archived: true }], has_more: false } }]);
+  const list = await createNotion(request).doneTasks({ type: 'notion', db: 'db1' }, schema, 'p1', null, since);
+  assert.deepEqual(calls[0].body.filter, f);
+  assert.equal(list.length, 1);
+  assert.equal(list[0].done, true);
+  assert.equal(list[0].edited, '2026-12-10T08:00:00.000Z');
+  assert.equal(list[0].deadline, '2026-12-09');
+});
+
+test('ClickUp done tasks: closed ones too, updated since the day; the done date is kept', async () => {
+  const since = new Date('2026-12-07T00:00:00+01:00');
+  const { request, calls } = fake([{ status: 200, data: { tasks: [{ id: 't1', name: 'Bug', status: { status: 'complete', type: 'closed' }, date_done: '1765400000000', due_date: null }], last_page: true } }]);
+  const raw = await createClickUp(request).doneTasks({ level: 'list', id: 'L', mine: true }, { userId: 7, teams: [] }, since);
+  assert.equal(calls[0].path, 'list/L/task');
+  assert.equal(calls[0].query.include_closed, true);
+  assert.equal(calls[0].query.date_updated_gt, since.getTime());
+  assert.deepEqual(calls[0].query['assignees[]'], [7]);
+  const task = taskFromClickUp(raw[0], { projectId: 'p', plans: {}, tz: 'Europe/Brussels' });
+  assert.equal(task.done, true);
+  assert.equal(task.doneAt, '1765400000000');
 });

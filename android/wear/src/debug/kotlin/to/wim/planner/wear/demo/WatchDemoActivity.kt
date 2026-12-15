@@ -10,6 +10,7 @@ import to.wim.planner.watch.WatchDay
 import to.wim.planner.watch.WatchEntry
 import to.wim.planner.watch.WatchGroup
 import to.wim.planner.watch.WatchItem
+import to.wim.planner.watch.WatchOption
 import to.wim.planner.watch.WatchSnapshot
 import to.wim.planner.watch.WatchStart
 import to.wim.planner.watch.WatchTarget
@@ -78,6 +79,8 @@ class WatchDemoActivity : Activity() {
             lang = "nl-BE",
             calendars = listOf(WatchCalendar("wim", "Wim", blue), WatchCalendar("team", "Team", "#00796B")),
             targets = listOf(WatchTarget("p1", "s1", "Klant Delta", "Taken Delta", blue), WatchTarget("p3", "s1", "Administratie met een heel lange projectnaam", "Admin", purple)),
+            filterCalendars = listOf(WatchOption("wim", "Wim", blue), WatchOption("team", "Team", "#00796B"), WatchOption("feest", "Feestdagen in België", "#8E24AA")),
+            filterProjects = listOf(WatchOption("p1", "Klant Delta", blue), WatchOption("p3", "Administratie met een heel lange projectnaam", purple)),
         )
     }
 }

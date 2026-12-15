@@ -73,6 +73,17 @@ test('search: the nearest of the same title first, upcoming before past', () => 
   assert.deepEqual(search('klant', { events }, 30, now).map((r) => r.item.id), ['now', 'soon', 'later', 'before', 'early']);
 });
 
+test('search: by date, not by title: today before the next weeks and the past', () => {
+  const ev = (id, title, d) => ({ calId: 'c', id, title, start: new Date(2026, 11, d, 10), end: new Date(2026, 11, d, 11) });
+  const events = [ev('jan', 'Overleg A', 1), ev('dec10', 'Overleg B', 10), ev('today', 'Overleg Z', 14), ev('dec20', 'Overleg C', 20), ev('dec15', 'Overleg D', 15)];
+  const now = new Date(2026, 11, 14, 8).getTime();
+  assert.deepEqual(search('overleg', { events }, 30, now).map((r) => r.item.id), ['today', 'dec15', 'dec20', 'dec10', 'jan']);
+  // A limit keeps the nearest, not the first by title.
+  assert.deepEqual(search('overleg', { events }, 2, now).map((r) => r.item.id), ['today', 'dec15']);
+  // A title that starts with the query still comes before one that only holds it.
+  assert.deepEqual(search('overleg', { events: [ev('x', 'Kort overleg', 14), ev('y', 'Overleg', 20)] }, 30, now).map((r) => r.item.id), ['y', 'x']);
+});
+
 test('undo: a revert that answers false counts as not undone', async () => {
   const undo = createUndo({ now: () => 0 });
   const e = undo.push('x', async () => false);

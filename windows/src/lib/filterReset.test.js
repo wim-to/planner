@@ -2,6 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
     calendarChanged,
+    routineCategoryKey,
+    routineShown,
     calendarShown,
     filterCalendars,
     resetPatch,
@@ -51,13 +53,24 @@ test("Wissen works only while a filter is on", () => {
     assert.deepEqual(resetPatch("time"), {
         timeHidden: [],
         timeFilter: {},
-        timeInvoiced: true,
         timePeriod: { kind: "week" },
+        timeInvoiced: true,
     });
-    // Invoiced entries left out of Tijd light the filter mark.
-    assert.equal(timeChanged({ timeHidden: [], timeFilter: {}, timeInvoiced: false }), true);
-    assert.equal(timeChanged({ timeHidden: [], timeFilter: {}, timeInvoiced: true }), false);
+    // Niet gefactureerd is a filter (2026-12-15: it left the list's top), where a project uses invoicing.
+    const invoicing = [{ time: { invoiced: "Gefactureerd" } }];
+    assert.equal(timeChanged({ timeHidden: [], timeFilter: {}, timeInvoiced: false }, invoicing), true);
+    assert.equal(timeChanged({ timeHidden: [], timeFilter: {}, timeInvoiced: false }, [{ time: {} }]), false);
+    assert.equal(timeChanged({ timeHidden: [], timeFilter: {}, timeInvoiced: true }, invoicing), false);
+    // Niet ingepland too, and Wissen takes it off.
+    assert.equal(tasksChanged({ tasksHidden: [], tasksFilter: {}, tasksScope: "unplanned" }), true);
+    assert.equal(resetPatch("tasks").tasksScope, "all");
     assert.equal(tasksChanged(resetPatch("tasks")), false);
+    // Taken's bar buttons (Deze week, Deze maand, Alle) light no mark and Wissen keeps them.
+    const week = { field: "deadline", range: "thisWeek" };
+    assert.equal(tasksChanged({ tasksHidden: [], tasksFilter: {}, tasksDates: week }), false);
+    assert.equal(resetPatch("tasks", week).tasksDates.range, "thisWeek");
+    assert.equal(resetPatch("tasks", { field: "planning", range: "nextWeek" }).tasksDates.range, "any");
+    assert.equal(tasksChanged({ tasksHidden: [], tasksFilter: {}, tasksDates: { field: "planning", range: "any" } }), true);
 });
 
 test("the calendar filter has no projects: a project hidden before lights no filter mark", () => {
@@ -92,4 +105,15 @@ test("the filter hides a calendar on this device without touching Settings", () 
     assert.equal(calendarShown(s, ["b"], "b"), false);
     assert.equal(calendarShown(s, [], "off"), false);
     assert.equal(calendarShown(s, [], "unknown"), true);
+});
+
+test('a routine category left out of the calendar (Wim, 2026-12-15)', () => {
+  const hidden = [routineCategoryKey(' Medicatie ')];
+  assert.deepEqual(hidden, ['rc:Medicatie']);
+  assert.equal(routineShown(hidden, 'Medicatie'), false);
+  assert.equal(routineShown(hidden, 'Sport'), true);
+  assert.equal(routineShown(hidden, ''), true);
+  assert.equal(routineShown(['rc:'], undefined), false);
+  // It marks the calendar filter as changed, without any calendar left out.
+  assert.equal(calendarChanged({ cal: {}, projects: [] }, [], hidden), true);
 });

@@ -33,4 +33,14 @@ class WidgetScopeTest {
     fun `the key is per widget`() {
         assertEquals("widget_42", WidgetScope.key(42))
     }
+
+    @Test
+    fun `hidden routine categories, also none, survive a round trip and filter the Routines widget`() {
+        val s = WidgetScope().withCategory("Medicatie", false).withCategory("", false)
+        assertEquals(s, WidgetScope.decode(s.encode()))
+        // Without categories the stored text stays as before.
+        assertEquals("\n", WidgetScope().encode())
+        val list = listOf(Routine(id = "a", category = "Medicatie"), Routine(id = "b"), Routine(id = "c", category = "Planten"))
+        assertEquals(listOf("c"), s.routines(list).map { it.id })
+    }
 }

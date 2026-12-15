@@ -37,6 +37,8 @@ class DemoServer(
     val loadMs: Long = 600,
     /** No network (demo option `network=off`): every load fails as offline, so the app shows what it kept. */
     val offline: Boolean = false,
+    /** The demo's routines and their log (Settings › Routines points at its two databases). */
+    val routines: MemoryRoutines? = null,
 ) {
     /** The events, tasks and time entries a load of [from, to) gets. */
     fun load(from: Long, to: Long): Triple<List<CalEvent>, List<Task>, List<TimeEntry>> = Triple(

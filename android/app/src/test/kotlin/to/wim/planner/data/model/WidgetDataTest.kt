@@ -158,4 +158,38 @@ class WidgetDataTest {
         assertTrue(one != two)
         assertTrue(two >= 0)
     }
+
+    @Test
+    fun `agenda en taken goes side by side from 260 dp wide`() {
+        assertFalse(WidgetData.sideBySide(259f))
+        assertTrue(WidgetData.sideBySide(260f))
+        assertTrue(WidgetData.sideBySide(400f))
+    }
+
+    @Test
+    fun `the week's goal sums what the projects with a goal tracked, and waits for a loaded week`() {
+        val time = TimeConfig(db = "x", title = "Naam", date = "Datum", status = "Status", running = "Loopt", done = "Klaar")
+        val settings = PlannerSettings(
+            projects = listOf(
+                Project(id = "web", name = "Website", color = "#111111", time = time, weekGoal = 20.0),
+                Project(id = "adm", name = "Administratie", color = "#333333", time = time),
+            ),
+        )
+        // Saturday 5 December 2026: the week began on Monday 30 November.
+        val monday = LocalDate.parse("2026-11-30")
+        val entries = listOf(
+            entry("a", "web", "09:00", "11:30", monday),
+            entry("b", "web", "09:00", "10:00"),
+            entry("c", "adm", "13:00", "15:00"),
+            entry("old", "web", "09:00", "10:00", monday.minusDays(1)),
+        )
+        val now = at("12:00")
+        assertEquals(210L to 1200L, WidgetData.weekGoal(settings, entries, day, now, zone, at("00:00", monday), at("00:00", day.plusDays(2))))
+        // The week's first days are not loaded: no number rather than one that is too low.
+        assertNull(WidgetData.weekGoal(settings, entries, day, now, zone, at("00:00", day), at("00:00", day.plusDays(2))))
+        // A widget that leaves the project with the goal out shows no goal.
+        assertNull(WidgetData.weekGoal(settings, entries, day, now, zone, at("00:00", monday), at("00:00", day.plusDays(2)), hidden = setOf("web")))
+        // No project with a goal.
+        assertNull(WidgetData.weekGoal(settings.copy(projects = settings.projects.drop(1)), entries, day, now, zone, at("00:00", monday), at("00:00", day.plusDays(2))))
+    }
 }

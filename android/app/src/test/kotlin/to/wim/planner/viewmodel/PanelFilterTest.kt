@@ -3,6 +3,8 @@ package to.wim.planner.viewmodel
 import org.junit.Assert.assertEquals
 import to.wim.planner.data.model.Facets
 import to.wim.planner.data.model.PanelTaskFilter
+import to.wim.planner.data.model.PlannerSettings
+import to.wim.planner.data.model.TaskDateField
 import to.wim.planner.data.model.TaskDateFilter
 import to.wim.planner.data.model.TaskDateRange
 import to.wim.planner.data.model.TaskRange
@@ -28,7 +30,7 @@ class PanelFilterTest {
 
     @Test
     fun `the Taken widget reads every filter of Taken from the device`() {
-        val dates = TaskDateFilter(range = TaskDateRange.entries.last())
+        val dates = TaskDateFilter(range = TaskDateRange.CUSTOM)
         val device = mapOf(
             DeviceKeys.TASKS_HIDDEN to PanelFilter.encode(setOf("p2"))!!,
             DeviceKeys.TASKS_FILTER to Facets.encode(mapOf("status" to listOf("Bezig")))!!,
@@ -57,8 +59,12 @@ class PanelFilterTest {
         assertEquals(false, PanelFilter.timeChanged(emptySet(), emptyMap(), TimePeriod(TimePeriod.Kind.ALL)))
         val custom = TimePeriod(TimePeriod.Kind.CUSTOM, java.time.LocalDate.of(2026, 12, 1), java.time.LocalDate.of(2026, 12, 3))
         assertEquals(true, PanelFilter.timeChanged(emptySet(), emptyMap(), custom))
-        // Invoiced entries left out of Tijd light the filter mark.
-        assertEquals(true, PanelFilter.timeChanged(emptySet(), emptyMap(), showInvoiced = false))
+        // The bar's buttons (Deze week, Deze maand, Alle) light no filter mark and Wissen keeps them.
+        val week = TaskDateFilter(range = TaskDateRange.THIS_WEEK)
+        assertEquals(false, PanelFilter.tasksChanged(emptySet(), emptyMap(), week))
+        assertEquals(week, PanelFilter.resetDates(week))
+        assertEquals(TaskDateFilter(), PanelFilter.resetDates(TaskDateFilter(TaskDateField.PLANNING, TaskDateRange.NEXT_WEEK)))
+        assertEquals(true, PanelFilter.tasksChanged(emptySet(), emptyMap(), TaskDateFilter(TaskDateField.PLANNING)))
     }
 
     private val cs = to.wim.planner.data.model.PlannerSettings(
@@ -107,5 +113,38 @@ class PanelFilterTest {
     @Test
     fun `the calendar filter is tied to the account`() {
         assertEquals(true, DeviceKeys.accountBound(DeviceKeys.CAL_HIDDEN))
+    }
+
+    @Test
+    fun `Tijd says its filters hide everything only when a filter hides something`() {
+        val projects = listOf("a", "b")
+        // A hidden project, a property filter or Niet gefactureerd, and no entry left: the filter state.
+        assertEquals(true, PanelFilter.timeFilteredAway(false, false, setOf("a"), emptyMap(), true, projects))
+        assertEquals(true, PanelFilter.timeFilteredAway(false, false, emptySet(), mapOf("Status" to listOf("Klaar")), true, projects))
+        assertEquals(true, PanelFilter.timeFilteredAway(false, false, emptySet(), emptyMap(), false, projects))
+        // No filter, entries left, still loading, or only a project that no longer exists hidden: not.
+        assertEquals(false, PanelFilter.timeFilteredAway(false, false, emptySet(), emptyMap(), true, projects))
+        assertEquals(false, PanelFilter.timeFilteredAway(true, false, setOf("a"), emptyMap(), true, projects))
+        assertEquals(false, PanelFilter.timeFilteredAway(false, true, setOf("a"), emptyMap(), true, projects))
+        assertEquals(false, PanelFilter.timeFilteredAway(false, false, setOf("gone"), mapOf("Status" to emptyList()), true, projects))
+    }
+
+    @Test
+    fun `a routine category left out of the calendar`() {
+        val hidden = PanelFilter.toggle(emptySet(), PanelFilter.routineCategoryKey(" Medicatie "), false)
+        assertEquals(setOf("rc:Medicatie"), hidden)
+        assertEquals(false, PanelFilter.routineShown(hidden, "Medicatie"))
+        assertEquals(true, PanelFilter.routineShown(hidden, "Sport"))
+        assertEquals(true, PanelFilter.routineShown(hidden, ""))
+        assertEquals(false, PanelFilter.routineShown(setOf("rc:"), ""))
+        // It marks the calendar's filter as changed, without any calendar left out.
+        assertEquals(true, PanelFilter.calendarChanged(PlannerSettings(), emptyList(), hidden))
+    }
+
+    @Test
+    fun `the drawer holds Taken and Routines, Tijd is its own page`() {
+        assertEquals(listOf(MainTab.TASKS, MainTab.ROUTINES), MainTab.LISTS)
+        assertEquals(MainTab.TASKS, MainTab.list("time"))
+        assertEquals(MainTab.ROUTINES, MainTab.list("routines"))
     }
 }

@@ -39,6 +39,23 @@ object FabPlacement {
      */
     fun overSheet(lift: Int, peek: Int): Int = maxOf(0, lift - peek)
 
+    /**
+     * Vandaag, a small FAB with its label (Wim, 2026-12-15), sits left of "+" with their bottoms
+     * level ([GAP] between them), except while "+" sits on the timer bar's line: then above the
+     * bar at the right end, so it never covers the bar.
+     */
+    fun todayBeside(timerShown: Boolean, besideBar: Boolean): Boolean = !(timerShown && besideBar)
+
+    /** Vandaag's distance in dp from the right edge: past "+" beside it, else the usual margin. */
+    fun todayEnd(beside: Boolean): Int = if (beside) MARGIN + FAB + GAP else MARGIN
+
+    /** Vandaag's distance in dp above [base]: level with "+" ([fabBottom]) beside it, else above the timer bar. */
+    fun todayBottom(base: Int, fabBottom: Int, beside: Boolean): Int =
+        if (beside) fabBottom else base + BAR_MARGIN * 2 + BAR_HEIGHT + MARGIN
+
+    /** Space between Vandaag and "+". */
+    const val GAP = 12
+
     /** "+"'s size and margin, and the timer bar's height and its margin above and below. */
     const val FAB = 56
     const val MARGIN = 16

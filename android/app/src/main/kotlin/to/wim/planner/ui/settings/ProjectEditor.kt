@@ -1,120 +1,124 @@
 package to.wim.planner.ui.settings
 
-import to.wim.planner.ui.components.PanelAction
-import androidx.compose.material3.ListItemDefaults
-import androidx.compose.ui.graphics.Color
-import androidx.compose.material3.Button
-import to.wim.planner.ui.components.InputSheet
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.outlined.SwapHoriz
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Surface
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.ui.text.style.TextOverflow
-import to.wim.planner.data.model.TaskCompletion
-import to.wim.planner.data.model.TimeFields
-import to.wim.planner.data.model.ExtraFields
-import to.wim.planner.data.model.ExtraProp
-import to.wim.planner.data.model.ExtraDef
-import to.wim.planner.ui.components.ExtraFieldInputs
-import to.wim.planner.ui.theme.AppShapes
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.SwapHoriz
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import to.wim.planner.ui.components.openWeb
-import to.wim.planner.ui.components.rememberKept
-import to.wim.planner.ui.components.LoadFailed
-import to.wim.planner.ui.components.ErrorText
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import to.wim.planner.R
-import androidx.compose.ui.platform.LocalContext
 import to.wim.planner.data.api.CuNode
+import to.wim.planner.data.api.DatabaseHit
 import to.wim.planner.data.api.GoogleScope
+import to.wim.planner.data.api.NotionSchema
+import to.wim.planner.data.auth.AccountInfo
+import to.wim.planner.data.auth.AccountStatus
+import to.wim.planner.data.auth.Accounts
 import to.wim.planner.data.auth.Service
+import to.wim.planner.data.model.AccountGroups
+import to.wim.planner.data.model.CalendarInfo
+import to.wim.planner.data.model.ClickUpSource
+import to.wim.planner.data.model.DeviceCalendars
+import to.wim.planner.data.model.ExtraDef
+import to.wim.planner.data.model.ExtraFields
+import to.wim.planner.data.model.ExtraProp
 import to.wim.planner.data.model.GTaskList
 import to.wim.planner.data.model.GoogleTasksSource
-import to.wim.planner.data.api.DatabaseHit
-import to.wim.planner.data.api.NotionSchema
-import to.wim.planner.data.model.ClickUpSource
+import to.wim.planner.data.model.MeetingNotes
+import to.wim.planner.data.model.NotesConfig
 import to.wim.planner.data.model.NotionSource
 import to.wim.planner.data.model.Project
 import to.wim.planner.data.model.SettingsCodec
-import to.wim.planner.data.model.TaskSource
+import to.wim.planner.data.model.TaskCompletion
 import to.wim.planner.data.model.TaskDates
+import to.wim.planner.data.model.TaskSource
 import to.wim.planner.data.model.TimeConfig
-import to.wim.planner.data.model.MeetingNotes
-import to.wim.planner.data.model.NotesConfig
+import to.wim.planner.data.model.TimeFields
 import to.wim.planner.data.model.TogglClientRef
 import to.wim.planner.data.model.TogglConfig
 import to.wim.planner.data.model.TogglProject
 import to.wim.planner.data.model.TogglWorkspace
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import to.wim.planner.ui.components.ChoiceField
-import to.wim.planner.ui.components.Nested
+import to.wim.planner.ui.components.ChoiceRow
 import to.wim.planner.ui.components.ColorDot
 import to.wim.planner.ui.components.ConfirmDialog
+import to.wim.planner.ui.components.ConnectedChoice
+import to.wim.planner.ui.components.ConnectedRow
+import to.wim.planner.ui.components.ErrorText
+import to.wim.planner.ui.components.ExtraFieldInputs
 import to.wim.planner.ui.components.FullScreenDialog
+import to.wim.planner.ui.components.IconTooltip
+import to.wim.planner.ui.components.InputSheet
+import to.wim.planner.ui.components.LoadFailed
+import to.wim.planner.ui.components.Nested
+import to.wim.planner.ui.components.PanelAction
 import to.wim.planner.ui.components.Place
 import to.wim.planner.ui.components.PlaceIcon
 import to.wim.planner.ui.components.SectionTitle
+import to.wim.planner.ui.components.SettingRow
+import to.wim.planner.ui.components.SwitchRow
 import to.wim.planner.ui.components.Tile
 import to.wim.planner.ui.components.TileGroup
-import to.wim.planner.ui.components.SettingRow
 import to.wim.planner.ui.components.hexColor
+import to.wim.planner.ui.components.openWeb
+import to.wim.planner.ui.components.rememberKept
+import to.wim.planner.ui.theme.AppShapes
 import to.wim.planner.viewmodel.PlannerViewModel
-import to.wim.planner.data.auth.AccountInfo
-import to.wim.planner.data.auth.AccountStatus
-import to.wim.planner.data.auth.Accounts
-import to.wim.planner.data.model.AccountGroups
-import androidx.compose.runtime.collectAsState
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
-import to.wim.planner.ui.components.SwitchRow
-import to.wim.planner.ui.components.ChoiceRow
-import to.wim.planner.data.model.CalendarInfo
-import to.wim.planner.data.model.DeviceCalendars
 
-/** A project: name, colour, task sources and time tracking. */
+/** A project: name, colour, time slots, task sources, time tracking and meeting notes. */
 @Composable
 fun ProjectEditor(
     project: Project,
@@ -130,43 +134,24 @@ fun ProjectEditor(
 ) {
     var name by rememberSaveable { mutableStateOf(project.name) }
     var color by rememberSaveable { mutableStateOf(project.color) }
-    val sources = rememberKept { mutableStateListOf<TaskSource>().apply { addAll(project.sources) } }
+    var sources by rememberKept { mutableStateOf(project.sources) }
     // The time tracking is a Notion database or Toggl, never both ([Project.withTime], [Project.withToggl]).
     var tracking by rememberKept { mutableStateOf(project) }
-    var choosingToggl by rememberSaveable { mutableStateOf(false) }
     // Where this project's time slots are saved and whether they show as busy or free (Wim, 2026-12-08).
     var slotCal by rememberSaveable { mutableStateOf(project.slotCal) }
     var slotFree by rememberSaveable { mutableStateOf(project.slotFree) }
-    val slotCalendars = to.wim.planner.data.model.CalendarOrder.sort(
-        vm.state.collectAsState().value.data.calendars.filter { it.writable && !it.birthdays && !DeviceCalendars.isDevice(it.id) },
-        vm.settings.collectAsState().value,
-    )
     var pickColor by rememberSaveable { mutableStateOf(false) }
-    var addNotion by rememberSaveable { mutableStateOf(false) }
-    var addClickUp by rememberSaveable { mutableStateOf(false) }
-    var addGoogleTasks by rememberSaveable { mutableStateOf(false) }
-    var pickTimeDb by rememberSaveable { mutableStateOf(false) }
     // The meeting notes database (MeetingNotes, Wim 2026-12-10).
     var notes by rememberKept { mutableStateOf(project.notes) }
-    var pickNotesDb by rememberSaveable { mutableStateOf(false) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
-    var notTimeDb by rememberSaveable { mutableStateOf<String?>(null) }
-    val scope = rememberCoroutineScope()
-    val lists by vm.accountLists.collectAsState()
-    // The account a source is read with, shown when its service has several.
-    fun accountLabel(service: Service, acct: String?): String? {
-        val list = lists[service].orEmpty()
-        if (list.size <= 1) return null
-        return list.firstOrNull { it.acct == (acct ?: Accounts.defaultAcct(service)) }?.label
-    }
 
     FullScreenDialog(
         title = stringResource(if (isNew) R.string.project_new else R.string.project_edit),
         confirm = stringResource(R.string.action_save),
         confirmEnabled = name.isNotBlank(),
-        dirty = name != project.name || color != project.color || sources.toList() != project.sources || tracking.time != project.time || tracking.toggl != project.toggl || slotCal != project.slotCal || slotFree != project.slotFree || notes != project.notes,
+        dirty = name != project.name || color != project.color || sources != project.sources || tracking.time != project.time || tracking.toggl != project.toggl || slotCal != project.slotCal || slotFree != project.slotFree || notes != project.notes,
         onDismiss = onDismiss,
-        onConfirm = { onSave(project.copy(name = name.trim(), color = color, sources = sources.toList(), time = tracking.time, toggl = tracking.toggl, slotCal = slotCal, slotFree = slotFree, notes = notes)) },
+        onConfirm = { onSave(project.copy(name = name.trim(), color = color, sources = sources, time = tracking.time, toggl = tracking.toggl, slotCal = slotCal, slotFree = slotFree, notes = notes)) },
         onDelete = if (!isNew) ({ confirmDelete = true }) else null,
     ) {
         TileGroup {
@@ -175,69 +160,36 @@ fun ProjectEditor(
         }
 
         SectionTitle(stringResource(R.string.slots_section))
-        TileGroup {
-            val chosen = slotCalendars.firstOrNull { it.id == slotCal }
-            ChoiceRow(
-                title = stringResource(R.string.slot_calendar),
-                value = chosen?.name ?: slotCal ?: stringResource(R.string.none),
-                options = listOf<CalendarInfo?>(null) + slotCalendars,
-                optionLabel = { it?.name ?: stringResource(R.string.none) },
-                onChoose = { slotCal = it?.id },
-                selected = chosen,
-            )
-            ChoiceRow(
-                title = stringResource(R.string.slot_show_as),
-                value = stringResource(if (slotFree) R.string.availability_free else R.string.availability_busy),
-                options = listOf(false, true),
-                optionLabel = { stringResource(if (it) R.string.availability_free else R.string.availability_busy) },
-                onChoose = { slotFree = it },
-                selected = slotFree,
-            )
-        }
+        SlotFields(slotCal, slotFree, vm, onCal = { slotCal = it }, onFree = { slotFree = it })
 
         SectionTitle(stringResource(R.string.sources))
-        if (sources.isEmpty()) Text(stringResource(R.string.sources_none), Modifier.padding(horizontal = 32.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        sources.forEachIndexed { i, src ->
-            when (src) {
-                is NotionSource -> NotionSourceRow(src, vm, accountLabel(Service.NOTION, src.acct), onChange = { sources[i] = it }, onRemove = { sources.removeAt(i) })
-                is ClickUpSource -> ClickUpSourceRow(src, accountLabel(Service.CLICKUP, src.acct), onChange = { sources[i] = it }, onRemove = { sources.removeAt(i) })
-                is GoogleTasksSource -> GoogleTasksSourceRow(src, accountLabel(Service.GOOGLE, src.acct), onChange = { sources[i] = it }, onRemove = { sources.removeAt(i) })
-            }
-        }
-        FlowRow(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            AddButton(stringResource(R.string.source_add_notion), enabled = notionConnected) { addNotion = true }
-            AddButton(stringResource(R.string.source_add_clickup), enabled = clickUpConnected) { addClickUp = true }
-            AddButton(stringResource(R.string.source_add_gtasks), enabled = googleConnected) { addGoogleTasks = true }
-        }
-        if (!notionConnected || !clickUpConnected) {
-            Text(stringResource(R.string.sources_connect_first), Modifier.padding(horizontal = 32.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+        SourcesEditor(sources, vm, notionConnected, clickUpConnected, googleConnected) { sources = it }
 
-        // Time entries are pages in a Notion database, or read from Toggl Track.
-        val t = tracking.time
-        val g = tracking.toggl
         // The heading names the section only; the card shows where the entries are kept, as a task source does.
         SectionTitle(stringResource(R.string.time_tracking))
-        when {
-            t != null -> TimeConfigEditor(t, vm, notionConnected, onChange = { tracking = tracking.withTime(it) }, onPickDb = { pickTimeDb = true }, onRemove = { tracking = tracking.withTime(null) })
-            g != null -> TogglConfigEditor(g, vm, lists[Service.TOGGL].orEmpty(), onChange = { tracking = tracking.withToggl(it) }, onRemove = { tracking = tracking.withToggl(null); choosingToggl = false })
-            choosingToggl -> TogglSetUp(vm, googleConnected, togglConnected, onReady = { tracking = tracking.withToggl(it) }, onCancel = { choosingToggl = false })
-            else -> FlowRow(Modifier.padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                AddButton(stringResource(R.string.time_tracking_notion), enabled = notionConnected) { pickTimeDb = true }
-                AddButton(stringResource(R.string.place_toggl), enabled = true) { choosingToggl = true }
-            }
-        }
-        notTimeDb?.let { Text(stringResource(R.string.time_not_time_db, it), Modifier.padding(horizontal = 32.dp, vertical = 4.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+        TimeEditor(tracking, vm, notionConnected, googleConnected, togglConnected) { tracking = it }
 
         // An event of this project links a note from this database or makes a new one.
         SectionTitle(stringResource(R.string.notes_title))
-        val n = notes
-        if (n != null) {
-            NotesConfigEditor(n, vm, notionConnected, onChange = { notes = it }, onPickDb = { pickNotesDb = true }, onRemove = { notes = null })
-        } else {
-            FlowRow(Modifier.padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                AddButton(stringResource(R.string.notes_choose), enabled = notionConnected) { pickNotesDb = true }
-            }
+        NotesEditor(notes, vm, notionConnected) { notes = it }
+    }
+
+    if (pickColor) ColorPicker(color, onPick = { c -> c?.let { color = it }; pickColor = false }, onDismiss = { pickColor = false }, allowDefault = false)
+    if (confirmDelete) {
+        ConfirmDialog(stringResource(R.string.project_delete_title), project.name, stringResource(R.string.action_delete), onConfirm = { confirmDelete = false; onDelete() }, onDismiss = { confirmDelete = false }, destructive = true)
+    }
+}
+
+/** A project's meeting notes database, or the button to choose one. On the project's own page. */
+@Composable
+fun NotesEditor(notes: NotesConfig?, vm: PlannerViewModel, notionConnected: Boolean, onChange: (NotesConfig?) -> Unit) {
+    var pickNotesDb by rememberSaveable { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    if (notes != null) {
+        NotesConfigEditor(notes, vm, notionConnected, onChange = onChange, onPickDb = { pickNotesDb = true }, onRemove = { onChange(null) })
+    } else {
+        FlowRow(Modifier.padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            AddButton(stringResource(R.string.notes_choose), enabled = notionConnected) { pickNotesDb = true }
         }
     }
     if (pickNotesDb) {
@@ -246,13 +198,128 @@ fun ProjectEditor(
             // The date and attendees fields are guessed from the database; each can be changed below.
             scope.launch {
                 val sc = runCatching { vm.repo.schema(db.id, acct) }.getOrNull()
-                notes = if (sc != null) MeetingNotes.detect(db.id, db.title, sc, stored(acct)) else NotesConfig(db = db.id, dbTitle = db.title, acct = stored(acct))
+                onChange(if (sc != null) MeetingNotes.detect(db.id, db.title, sc, stored(acct)) else NotesConfig(db = db.id, dbTitle = db.title, acct = stored(acct)))
             }
         }, onDismiss = { pickNotesDb = false })
     }
+}
 
-    if (pickColor) ColorPicker(color, onPick = { c -> c?.let { color = it }; pickColor = false }, onDismiss = { pickColor = false }, allowDefault = false)
-    if (addNotion) DatabasePicker(vm, onPick = { db, acct -> sources.add(NotionSource(db.id, db.title, acct = stored(acct))); addNotion = false }, onDismiss = { addNotion = false })
+/**
+ * A project's time slot calendar and whether its slots show as busy or free. On the project's own
+ * Tijdsloten page in Settings and in the new-project form (Wim, 2026-12-14).
+ */
+@Composable
+fun SlotFields(slotCal: String?, slotFree: Boolean, vm: PlannerViewModel, onCal: (String?) -> Unit, onFree: (Boolean) -> Unit) {
+    val slotCalendars = to.wim.planner.data.model.CalendarOrder.sort(
+        vm.state.collectAsState().value.data.calendars.filter { it.writable && !it.birthdays && !DeviceCalendars.isDevice(it.id) },
+        vm.settings.collectAsState().value,
+    )
+    TileGroup {
+        // Every project has one (Wim, 2026-12-15): without a choice, the main account's own calendar.
+        val shown = slotCal ?: to.wim.planner.data.model.SlotCalendar.default(slotCalendars)
+        val chosen = slotCalendars.firstOrNull { it.id == shown }
+        ChoiceRow(
+            title = stringResource(R.string.slot_calendar),
+            value = chosen?.name ?: shown ?: stringResource(R.string.none),
+            options = slotCalendars,
+            optionLabel = { it.name },
+            onChoose = { onCal(it.id) },
+            selected = chosen,
+        )
+        ConnectedRow(
+            title = stringResource(R.string.slot_show_as),
+            options = listOf(false, true),
+            optionLabel = { stringResource(if (it) R.string.availability_free else R.string.availability_busy) },
+            onChoose = onFree,
+            selected = slotFree,
+        )
+    }
+}
+
+/**
+ * A project's task sources, each in its own card, and the buttons to add one. On the project's own
+ * Takenbronnen page in Settings and in the new-project form (Wim, 2026-12-14).
+ */
+@Composable
+fun SourcesEditor(
+    sources: List<TaskSource>,
+    vm: PlannerViewModel,
+    notionConnected: Boolean,
+    clickUpConnected: Boolean,
+    googleConnected: Boolean,
+    onChange: (List<TaskSource>) -> Unit,
+) {
+    var addNotion by rememberSaveable { mutableStateOf(false) }
+    var addClickUp by rememberSaveable { mutableStateOf(false) }
+    var addGoogleTasks by rememberSaveable { mutableStateOf(false) }
+    val lists by vm.accountLists.collectAsState()
+    // The account a source is read with, shown when its service has several.
+    fun accountLabel(service: Service, acct: String?): String? {
+        val list = lists[service].orEmpty()
+        if (list.size <= 1) return null
+        return list.firstOrNull { it.acct == (acct ?: Accounts.defaultAcct(service)) }?.label
+    }
+    val set = { i: Int, src: TaskSource -> onChange(sources.toMutableList().also { it[i] = src }) }
+    val remove = { i: Int -> onChange(sources.filterIndexed { j, _ -> j != i }) }
+    if (sources.isEmpty()) Text(stringResource(R.string.sources_none), Modifier.padding(horizontal = 32.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+    sources.forEachIndexed { i, src ->
+        when (src) {
+            is NotionSource -> NotionSourceRow(src, vm, accountLabel(Service.NOTION, src.acct), onChange = { set(i, it) }, onRemove = { remove(i) })
+            is ClickUpSource -> ClickUpSourceRow(src, accountLabel(Service.CLICKUP, src.acct), onChange = { set(i, it) }, onRemove = { remove(i) })
+            is GoogleTasksSource -> GoogleTasksSourceRow(src, accountLabel(Service.GOOGLE, src.acct), onChange = { set(i, it) }, onRemove = { remove(i) })
+        }
+    }
+    FlowRow(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        AddButton(stringResource(R.string.source_add_notion), enabled = notionConnected) { addNotion = true }
+        AddButton(stringResource(R.string.source_add_clickup), enabled = clickUpConnected) { addClickUp = true }
+        AddButton(stringResource(R.string.source_add_gtasks), enabled = googleConnected) { addGoogleTasks = true }
+    }
+    if (!notionConnected || !clickUpConnected) {
+        Text(stringResource(R.string.sources_connect_first), Modifier.padding(horizontal = 32.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    if (addNotion) DatabasePicker(vm, onPick = { db, acct -> onChange(sources + NotionSource(db.id, db.title, acct = stored(acct))); addNotion = false }, onDismiss = { addNotion = false })
+    if (addClickUp) ClickUpPicker(vm, onPick = { node, acct -> onChange(sources + ClickUpSource(node.level, node.id, node.name, mine = false, team = node.team, acct = stored(acct))); addClickUp = false }, onDismiss = { addClickUp = false })
+    if (addGoogleTasks) {
+        GoogleTasksPicker(vm, onPick = { l, acct ->
+            val a = acct.takeIf { it != Accounts.MAIN }
+            if (sources.none { it is GoogleTasksSource && it.id == l.id }) onChange(sources + GoogleTasksSource(l.id, l.title, acct = a))
+            addGoogleTasks = false
+        }, onDismiss = { addGoogleTasks = false })
+    }
+}
+
+/**
+ * Where a project's time goes: a Notion database or Toggl Track, or the buttons to choose one
+ * ([tracking]'s time and toggl). On the project's own Tijdregistratie page in
+ * Settings and in the new-project form (Wim, 2026-12-14).
+ */
+@Composable
+fun TimeEditor(
+    tracking: Project,
+    vm: PlannerViewModel,
+    notionConnected: Boolean,
+    googleConnected: Boolean,
+    togglConnected: Boolean,
+    onChange: (Project) -> Unit,
+) {
+    var choosingToggl by rememberSaveable { mutableStateOf(false) }
+    var pickTimeDb by rememberSaveable { mutableStateOf(false) }
+    var notTimeDb by rememberSaveable { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    val lists by vm.accountLists.collectAsState()
+    // Time entries are pages in a Notion database, or read from Toggl Track.
+    val t = tracking.time
+    val g = tracking.toggl
+    when {
+        t != null -> TimeConfigEditor(t, vm, notionConnected, onChange = { onChange(tracking.withTime(it)) }, onPickDb = { pickTimeDb = true }, onRemove = { onChange(tracking.withTime(null)) })
+        g != null -> TogglConfigEditor(g, vm, lists[Service.TOGGL].orEmpty(), onChange = { onChange(tracking.withToggl(it)) }, onRemove = { onChange(tracking.withToggl(null)); choosingToggl = false })
+        choosingToggl -> TogglSetUp(vm, googleConnected, togglConnected, onReady = { onChange(tracking.withToggl(it)) }, onCancel = { choosingToggl = false })
+        else -> FlowRow(Modifier.padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            AddButton(stringResource(R.string.time_tracking_notion), enabled = notionConnected) { pickTimeDb = true }
+            AddButton(stringResource(R.string.place_toggl), enabled = true) { choosingToggl = true }
+        }
+    }
+    notTimeDb?.let { Text(stringResource(R.string.time_not_time_db, it), Modifier.padding(horizontal = 32.dp, vertical = 4.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
     if (pickTimeDb) {
         DatabasePicker(vm, onPick = { db, acct ->
             pickTimeDb = false
@@ -261,22 +328,11 @@ fun ProjectEditor(
                 val sc = runCatching { vm.repo.schema(db.id, acct) }.getOrNull()
                 val guess = sc?.let { TimeFields.detect(db.id, db.title, it.titleProp, it.timeProps()) }
                 notTimeDb = if (sc != null && guess == null) db.title.ifBlank { db.id } else null
-                if (guess != null) tracking = tracking.withTime(guess.copy(acct = stored(acct)))
-                if (sc == null) tracking = tracking.withTime(TimeConfig(db = db.id, title = "", date = "", status = "", running = "", done = "", dbTitle = db.title, acct = stored(acct)))
+                if (guess != null) onChange(tracking.withTime(guess.copy(acct = stored(acct))))
+                if (sc == null) onChange(tracking.withTime(TimeConfig(db = db.id, title = "", date = "", status = "", running = "", done = "", dbTitle = db.title, acct = stored(acct))))
                 choosingToggl = false
             }
         }, onDismiss = { pickTimeDb = false })
-    }
-    if (addClickUp) ClickUpPicker(vm, onPick = { node, acct -> sources.add(ClickUpSource(node.level, node.id, node.name, mine = false, team = node.team, acct = stored(acct))); addClickUp = false }, onDismiss = { addClickUp = false })
-    if (addGoogleTasks) {
-        GoogleTasksPicker(vm, onPick = { l, acct ->
-            val a = acct.takeIf { it != Accounts.MAIN }
-            if (sources.none { it is GoogleTasksSource && it.id == l.id }) sources.add(GoogleTasksSource(l.id, l.title, acct = a))
-            addGoogleTasks = false
-        }, onDismiss = { addGoogleTasks = false })
-    }
-    if (confirmDelete) {
-        ConfirmDialog(stringResource(R.string.project_delete_title), project.name, stringResource(R.string.action_delete), onConfirm = { confirmDelete = false; onDelete() }, onDismiss = { confirmDelete = false }, destructive = true)
     }
 }
 
@@ -305,7 +361,7 @@ private fun TogglSetUp(vm: PlannerViewModel, googleConnected: Boolean, togglConn
         Place.TOGGL,
         stringResource(R.string.place_toggl),
         null,
-        actions = { IconButton(onClick = onCancel) { Icon(Icons.Outlined.Close, stringResource(R.string.action_cancel)) } },
+        actions = { IconTooltip(stringResource(R.string.action_cancel)) { IconButton(onClick = onCancel, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.action_cancel)) } } },
     ) {
         if (!togglConnected) {
             OutlinedTextField(
@@ -380,7 +436,7 @@ private fun TogglConfigEditor(g: TogglConfig, vm: PlannerViewModel, accounts: Li
         Place.TOGGL,
         stringResource(R.string.place_toggl),
         listOfNotNull(g.workspaceName.ifBlank { null }, accounts.takeIf { it.size > 1 }?.firstOrNull { it.acct == acct }?.label).joinToString(" · ").ifEmpty { null },
-        actions = { IconButton(onClick = onRemove) { Icon(Icons.Outlined.Delete, stringResource(R.string.toggl_remove)) } },
+        actions = { IconTooltip(stringResource(R.string.toggl_remove)) { IconButton(onClick = onRemove, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Outlined.Delete, contentDescription = stringResource(R.string.toggl_remove)) } } },
     ) {
         val spaces = workspaces.orEmpty().ifEmpty { listOf(acct to TogglWorkspace(g.workspaceId, g.workspaceName)) }
         val several = connected.size > 1
@@ -433,7 +489,7 @@ private fun TogglConfigEditor(g: TogglConfig, vm: PlannerViewModel, accounts: Li
         }
         if (failed) {
             Text(stringResource(R.string.load_failed), Modifier.padding(horizontal = 12.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-            TextButton(onClick = { attempt++ }, modifier = Modifier.padding(horizontal = 4.dp)) { Text(stringResource(R.string.action_retry)) }
+            TextButton(onClick = { attempt++ }, shapes = ButtonDefaults.shapes(), modifier = Modifier.padding(horizontal = 4.dp)) { Text(stringResource(R.string.action_retry)) }
         }
         Text(stringResource(R.string.toggl_read_only), Modifier.padding(horizontal = 12.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
@@ -468,7 +524,7 @@ private val CardField = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
 
 @Composable
 private fun AddButton(label: String, enabled: Boolean, onClick: () -> Unit) {
-    TextButton(onClick = onClick, enabled = enabled, contentPadding = ButtonDefaults.TextButtonWithIconContentPadding) {
+    TextButton(onClick = onClick, shapes = ButtonDefaults.shapes(), enabled = enabled, contentPadding = ButtonDefaults.TextButtonWithIconContentPadding) {
         Icon(Icons.Rounded.Add, null, Modifier.size(ButtonDefaults.IconSize))
         Spacer(Modifier.width(ButtonDefaults.IconSpacing))
         Text(label)
@@ -501,7 +557,7 @@ private fun NotionSourceRow(src: NotionSource, vm: PlannerViewModel, account: St
         Place.NOTION,
         src.title.ifBlank { src.db },
         account,
-        actions = { IconButton(onClick = onRemove) { Icon(Icons.Outlined.Delete, stringResource(R.string.source_remove)) } },
+        actions = { IconTooltip(stringResource(R.string.source_remove)) { IconButton(onClick = onRemove, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Outlined.Delete, contentDescription = stringResource(R.string.source_remove)) } } },
     ) {
         if (sc != null && fields != null) {
             val none = stringResource(R.string.none)
@@ -578,14 +634,16 @@ private fun SourceHint(text: Int) {
 /** ClickUp and Google Tasks have one date: the user says whether it is the deadline or the planning. */
 @Composable
 private fun DateIsField(dateIs: String, onChange: (String) -> Unit) {
-    ChoiceField(
-        label = stringResource(R.string.source_date_is),
-        value = stringResource(if (dateIs == TaskSource.PLANNING) R.string.source_date_is_planning else R.string.source_date_is_deadline),
-        options = listOf(TaskSource.DEADLINE, TaskSource.PLANNING),
-        optionLabel = { stringResource(if (it == TaskSource.PLANNING) R.string.source_date_is_planning else R.string.source_date_is_deadline) },
-        onChoose = onChange,
-        contentPadding = CardField,
-    )
+    // Two options: the connected buttons, never a drop-down (docs/ui-rules.md).
+    Column(Modifier.padding(CardField)) {
+        Text(stringResource(R.string.source_date_is), Modifier.padding(bottom = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        ConnectedChoice(
+            options = listOf(TaskSource.DEADLINE, TaskSource.PLANNING),
+            selected = dateIs,
+            optionLabel = { stringResource(if (it == TaskSource.PLANNING) R.string.source_date_is_planning else R.string.source_date_is_deadline) },
+            onChoose = onChange,
+        )
+    }
     SourceHint(if (dateIs == TaskSource.PLANNING) R.string.source_dates_planning_only else R.string.source_dates_deadline_only)
 }
 
@@ -595,7 +653,7 @@ private fun ClickUpSourceRow(src: ClickUpSource, account: String?, onChange: (Cl
         Place.CLICKUP,
         src.title,
         listOfNotNull(stringResource(levelLabel(src.level)), account).joinToString(" · "),
-        actions = { IconButton(onClick = onRemove) { Icon(Icons.Outlined.Delete, stringResource(R.string.source_remove)) } },
+        actions = { IconTooltip(stringResource(R.string.source_remove)) { IconButton(onClick = onRemove, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Outlined.Delete, contentDescription = stringResource(R.string.source_remove)) } } },
     ) {
         DateIsField(src.dateIs) { onChange(src.copy(dateIs = it)) }
         SwitchRow(title = stringResource(R.string.source_mine), checked = src.mine, onChange = { onChange(src.copy(mine = it)) })
@@ -609,7 +667,7 @@ private fun GoogleTasksSourceRow(src: GoogleTasksSource, account: String?, onCha
         Place.GTASKS,
         src.title,
         account,
-        actions = { IconButton(onClick = onRemove) { Icon(Icons.Outlined.Delete, stringResource(R.string.source_remove)) } },
+        actions = { IconTooltip(stringResource(R.string.source_remove)) { IconButton(onClick = onRemove, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Outlined.Delete, contentDescription = stringResource(R.string.source_remove)) } } },
     ) {
         // Google's date is always the planning (Wim, 2026-12-05): nothing to choose.
         OpenOnlyRow(src.openOnly) { onChange(src.copy(openOnly = it)) }
@@ -666,7 +724,7 @@ private fun TimeConfigEditor(t: TimeConfig, vm: PlannerViewModel, notionConnecte
         stringResource(R.string.time_database),
         actions = {
             IconButton(onClick = onPickDb, enabled = notionConnected) { Icon(Icons.Outlined.SwapHoriz, stringResource(R.string.time_db_change)) }
-            IconButton(onClick = onRemove) { Icon(Icons.Outlined.Delete, stringResource(R.string.time_tracking_remove)) }
+            IconTooltip(stringResource(R.string.time_tracking_remove)) { IconButton(onClick = onRemove, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Outlined.Delete, contentDescription = stringResource(R.string.time_tracking_remove)) } }
         },
     ) {
         // "Titel verplicht" first (Wim, 2026-12-06).
@@ -820,7 +878,15 @@ private fun AccountHeading(label: String) {
  * (grouped per account when there are several). [onPick] gets the database and its account.
  */
 @Composable
-fun DatabasePicker(vm: PlannerViewModel, onPick: (DatabaseHit, String) -> Unit, onDismiss: () -> Unit) {
+fun DatabasePicker(
+    vm: PlannerViewModel,
+    onPick: (DatabaseHit, String) -> Unit,
+    onDismiss: () -> Unit,
+    title: String = stringResource(R.string.pick_database),
+    empty: String = stringResource(R.string.databases_none),
+    /** What is searched: the account's databases, or (Routines) the pages that can hold new ones. */
+    search: suspend (String, String) -> List<DatabaseHit> = { q, acct -> vm.repo.searchDatabases(q, acct) },
+) {
     val accounts = pickerAccounts(vm, Service.NOTION)
     var query by remember { mutableStateOf("") }
     var hits by remember { mutableStateOf<List<Pair<AccountInfo, List<DatabaseHit>>>?>(null) }
@@ -828,11 +894,11 @@ fun DatabasePicker(vm: PlannerViewModel, onPick: (DatabaseHit, String) -> Unit, 
     var attempt by remember { mutableIntStateOf(0) }
     LaunchedEffect(query, accounts, attempt) {
         kotlinx.coroutines.delay(300)
-        runCatching { accounts.map { a -> a to vm.repo.searchDatabases(query, a.acct) } }
+        runCatching { accounts.map { a -> a to search(query, a.acct) } }
             .onSuccess { hits = it; failed = false }.onFailure { failed = true }
     }
     InputSheet(
-        title = stringResource(R.string.pick_database),
+        title = title,
         onDismiss = onDismiss,
     ) {
         OutlinedTextField(query, { query = it }, label = { Text(stringResource(R.string.search)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -840,7 +906,7 @@ fun DatabasePicker(vm: PlannerViewModel, onPick: (DatabaseHit, String) -> Unit, 
         when {
             failed -> LoadFailed(stringResource(R.string.load_failed), onRetry = { failed = false; attempt++ })
             groups == null -> Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-            groups.all { it.second.isEmpty() } -> Text(stringResource(R.string.databases_none), Modifier.padding(top = 12.dp))
+            groups.all { it.second.isEmpty() } -> Text(empty, Modifier.padding(top = 12.dp))
             else -> LazyColumn(Modifier.heightIn(max = 360.dp)) {
                 groups.filter { it.second.isNotEmpty() }.forEach { (a, list) ->
                     if (groups.size > 1) item { AccountHeading(a.label ?: a.acct) }
@@ -985,7 +1051,7 @@ private fun NotesConfigEditor(n: NotesConfig, vm: PlannerViewModel, notionConnec
         null,
         actions = {
             IconButton(onClick = onPickDb, enabled = notionConnected) { Icon(Icons.Outlined.SwapHoriz, stringResource(R.string.notes_other)) }
-            IconButton(onClick = onRemove) { Icon(Icons.Outlined.Delete, stringResource(R.string.notes_off)) }
+            IconTooltip(stringResource(R.string.notes_off)) { IconButton(onClick = onRemove, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Outlined.Delete, contentDescription = stringResource(R.string.notes_off)) } }
         },
     ) {
         val sc = schema

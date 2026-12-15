@@ -256,7 +256,7 @@ async function walk() {
       if (!(await evaluate(`document.getElementById(${JSON.stringify(id)}) !== null`))) throw new Error(`The settings row ${id} is missing`);
     }
   });
-  for (const [page, id, name] of [['accounts', 's-accounts', 'Accounts'], ['projects', 's-projects', 'Projects'], ['display', 's-display', 'Display'], ['notify', 's-notify', 'Notifications'], ['windows', 's-windows', 'Windows start-up'], ['backup', 's-backup', 'Back-up']]) {
+  for (const [page, id, name] of [['accounts', 's-accounts', 'Accounts'], ['projects', 's-projects', 'Projects'], ['display', 's-display', 'Appearance'], ['notify', 's-notify', 'Notifications'], ['windows', 's-windows', 'Windows start-up'], ['backup', 's-backup', 'Back-up']]) {
     await step(flow, `Settings: ${name}`, 'The page is on screen, with an arrow back to the list', async () => {
       await settingsPage(page, id);
     });
@@ -330,7 +330,7 @@ async function walk() {
     await click('Instellingen');
     await settingsPage('display', 's-display');
     await choose('English');
-    await waitText('Display');
+    await waitText('Appearance');
     await waitFor('the page language', async () => (await attribute('lang')) === 'en-GB');
   });
   flow = 'English, light';
@@ -359,7 +359,7 @@ async function walk() {
   });
   await step(flow, 'Settings', 'Settings fill the narrow window', async () => {
     await click('Settings');
-    await waitText('Display');
+    await waitText('Appearance');
     await settingsPage('display', 's-display');
   });
   await step(flow, 'Projects in a narrow window', 'The project row shows its name and "0 sources" in full, nothing is wider than the window', async () => {

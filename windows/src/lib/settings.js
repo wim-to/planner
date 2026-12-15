@@ -7,6 +7,8 @@ import { DATE_FORMATS, TIME_FORMATS } from './format.js';
 import { normalizeLang } from './language.js';
 import { normalizeToggl } from './toggl.js';
 import { normalizeNotes } from './meetingNotes.js';
+import { normalizeWeekGoal } from './weekGoal.js';
+import { normalizeRoutineCats } from './routineEvents.js';
 
 export const VIEWS = ['day', '3day', 'week', 'month', 'schedule'];
 export const ROUNDING = [0, 5, 10, 15, 30];
@@ -67,13 +69,13 @@ export function defaultSettings() {
     hours: { from: 7, to: 20 },
     view: 'week',
     cal: {},
-    slotCal: null,
     projects: [],
     groupByProject: false,
     dateFormat: DATE_FORMATS[0],
     timeFormat: TIME_FORMATS[0],
     showNotionLink: true,
     showArchiveAction: true,
+    showStats: true,
   };
 }
 
@@ -157,12 +159,13 @@ function normalizeTime(t) {
  */
 function normalizeProject(p, i, legacySlotCal = null) {
   if (!p || typeof p !== 'object' || typeof p.id !== 'string' || !p.id) return null;
+  // `hidden` (before 2026-12-05) is gone: the project filters of Taken and Tijd replaced it.
+  const { hidden: _hidden, ...rest } = p;
   const out = {
-    ...p,
+    ...rest,
     id: p.id,
     name: str(p.name).trim() || `Project ${i + 1}`,
     color: isHex(p.color) ? p.color : PROJECT_COLORS[i % PROJECT_COLORS.length],
-    hidden: p.hidden === true,
     sources: (Array.isArray(p.sources) ? p.sources : []).map(normalizeSource).filter(Boolean),
     time: normalizeTime(p.time),
     slotCal: 'slotCal' in p ? strOrNull(p.slotCal) : legacySlotCal,
@@ -172,6 +175,8 @@ function normalizeProject(p, i, legacySlotCal = null) {
   out.toggl = out.time ? null : normalizeToggl(p.toggl);
   // The meeting notes database (2026-12-10), only once set, so an older document stays as it was.
   if ('notes' in p) out.notes = normalizeNotes(p.notes);
+  // The weekly goal in hours (2026-12-15, lib/weekGoal.js), only once set; null = no goal.
+  if ('weekGoal' in p) out.weekGoal = normalizeWeekGoal(p.weekGoal);
   return out;
 }
 
@@ -203,11 +208,13 @@ export function normalizeSettings(input) {
       out.cal[id] = { ...c, on: c.on !== false, color: isHex(c.color) ? c.color : null };
     }
   }
-  // Kept as it was for older apps; this app reads each project's own `slotCal`.
-  out.slotCal = strOrNull(x.slotCal);
+  // The one time slot calendar of before 2026-12-08 (top-level `slotCal`) goes to each project that
+  // has none of its own yet, and is then no longer kept (Wim, 2026-12-15, structure analysis 7).
+  const legacySlotCal = strOrNull(x.slotCal);
+  delete out.slotCal;
   const seen = new Set();
   out.projects = (Array.isArray(x.projects) ? x.projects : [])
-    .map((p, i) => normalizeProject(p, i, out.slotCal))
+    .map((p, i) => normalizeProject(p, i, legacySlotCal))
     .filter((p) => p && !seen.has(p.id) && seen.add(p.id));
   out.groupByProject = x.groupByProject === true;
   // Time Tracker's display settings: date and time format, and whether time
@@ -216,11 +223,30 @@ export function normalizeSettings(input) {
   out.timeFormat = TIME_FORMATS.includes(x.timeFormat) ? x.timeFormat : d.timeFormat;
   out.showNotionLink = x.showNotionLink !== false;
   out.showArchiveAction = x.showArchiveAction !== false;
+  // The summary strip on top of Routines, Taken and Tijd (Weergave › Overzicht bovenaan, lib/stats.js).
+  out.showStats = x.showStats !== false;
   // The order of the Compact list (the day line's icons, lib/dayLabels.js): entry keys.
   if ('compactOrder' in x) out.compactOrder = Array.isArray(x.compactOrder) ? x.compactOrder.filter((k) => typeof k === 'string') : [];
   // The user's order of the calendars (Settings › Agenda's › Volgorde, lib/calendars.js): ids.
   if ('calOrder' in x) out.calOrder = Array.isArray(x.calOrder) ? x.calOrder.filter((k) => typeof k === 'string') : [];
+  // The user's order of the routines and their categories (Settings › Routines › Volgorde, lib/routines.js): ids and names.
+  if ('routineOrder' in x) out.routineOrder = Array.isArray(x.routineOrder) ? x.routineOrder.filter((k) => typeof k === 'string') : [];
+  if ('routineCatOrder' in x) out.routineCatOrder = Array.isArray(x.routineCatOrder) ? x.routineCatOrder.filter((k) => typeof k === 'string' && k) : [];
+  // Routines (lib/routines.js): the Notion account and the two databases; nothing else about them is
+  // kept here, the routines and their log live in Notion.
+  if ('routines' in x) out.routines = normalizeRoutinesConf(x.routines);
   return out;
+}
+
+/**
+ * Settings' `routines`: {acct, db, log, dbTitle, logTitle, cats} with the ids as strings, or null when
+ * unset. `cats`: per category its calendar, busy/free, colour and length (lib/routineEvents.js).
+ */
+export function normalizeRoutinesConf(r) {
+  if (!r || typeof r !== 'object') return null;
+  const str = (v) => (typeof v === 'string' && v ? v : null);
+  const out = { acct: str(r.acct) || '0', db: str(r.db), log: str(r.log), dbTitle: str(r.dbTitle) || '', logTitle: str(r.logTitle) || '', cats: normalizeRoutineCats(r.cats) };
+  return out.db || out.log ? out : null;
 }
 
 const PLAN_RE = /plan|gepland|inplan|schedul|werkdatum|do date/i;
@@ -287,7 +313,6 @@ export function newProject(settings, name) {
     id: newId(),
     name,
     color: nextProjectColor(settings.projects),
-    hidden: false,
     sources: [],
     time: null,
     toggl: null,

@@ -13,12 +13,14 @@ import {
     Location16Regular,
     ChevronLeft20Regular,
     ChevronRight20Regular,
+    ChevronUp16Regular,
     ErrorCircle16Regular,
     People16Regular,
     ReOrderDotsVertical16Regular,
     TaskListLtr20Regular,
 } from "@fluentui/react-icons";
 import { useStore } from "../store/useStore.js";
+import { slotCalOf } from "../lib/slotCal.js";
 import {
     addDays,
     dayStart,
@@ -42,6 +44,7 @@ import {
     minutesAt,
     moveItem,
     noEnd as startOnlyTask,
+    keepTimeOnDay,
     scheduleDays,
     scheduleItemHeight,
     snapTarget,
@@ -65,21 +68,32 @@ import {
     typeOn,
 } from "../lib/dayLabels.js";
 import { CompactIcon } from "./compactIcons.jsx";
-import { startDrag, useDropTarget } from "../dnd.js";
+import { isDragging, startDrag, useDropTarget } from "../dnd.js";
+import {
+    canDragEvent,
+    dropAllDay,
+    dropOnDay,
+    grabDayInBar,
+} from "../lib/eventMove.js";
 import {
     IconButton,
     fmtDate,
     fmtTime,
     useDuration,
     useLocale,
+    useMedia,
     useT,
 } from "./ui.jsx";
 import { isKeyboardClick } from "../lib/uiHelpers.js";
 import { BlockMenu } from "./BlockMenu.jsx";
+import { RoutineBlock, RoutineChip, routineColor } from "./RoutineCalendar.jsx";
+import { calendarMoments } from "../lib/routines.js";
+import { routineShown } from "../lib/filterReset.js";
 import { hourLabel } from "../lib/format.js";
 import { defaultView } from "../lib/settings.js";
-import { linesThatFit, weekLayout } from "../lib/monthCells.js";
+import { allDayRow, linesThatFit, weekLayout } from "../lib/monthCells.js";
 import { createLongPress, weekColumn } from "../lib/longPress.js";
+import { anchorScroll, clampZoom, wheelFactor, zoomedHour } from "../lib/gridZoom.js";
 import {
     bandPart,
     monthsThatFit,
@@ -93,6 +107,50 @@ const NO_END_ROW = 20;
 // a day needs a writable planning, a time (the grid, a slot or meeting) a writable time too.
 const canDay = (task) => useStore.getState().planAccess(task) !== "none";
 const canTime = (task) => useStore.getState().planAccess(task) === "all";
+/** Room a routine takes while it is dragged over the grid (minutes); it shows one row high. */
+const ROUTINE_MINUTES = 30;
+/** "HH:MM" of minutes of the day. */
+const clockOf = (min) =>
+    `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
+/**
+ * A drop on a whole day (the all-day row, a month day, a Planning day): a task is planned for the
+ * whole day, a routine goes there without a time. An all-day event moves as many days as the
+ * pointer did, keeping its length; a timed one keeps its times on that day (Wim, 2026-12-14, as
+ * on the phone). `keepTime` (Planning, which has no hours): a task or routine planned at a time
+ * keeps that time on the new day, as a timed event does; one without a time gets the whole day.
+ */
+const dayDrop = (day, planAt, keepTime = false) => ({
+    accepts: (p) =>
+        (p.type === "task" && canDay(p.task)) ||
+        p.type === "routine" ||
+        p.type === "project" ||
+        p.type === "event",
+    onDrop: (_pt, p) => {
+        const st = useStore.getState();
+        // A project's card (Tijd): a whole day has no hours, so the slot's form asks them.
+        if (p.type === "project") return st.dropProject(p, day, { allDay: true });
+        if (p.type === "routine")
+            return st.dropRoutine(
+                p,
+                day,
+                keepTime && p.moment ? p.moment.time || null : null,
+            );
+        if (p.type === "event") {
+            const to = p.ev.allDay
+                ? dropAllDay(p.ev, p.grabDay || p.ev.start, day)
+                : dropOnDay(p.ev, day);
+            if (to.start.getTime() !== new Date(p.ev.start).getTime())
+                st.saveEvent(p.ev, to);
+            return;
+        }
+        const timed =
+            keepTime && canTime(p.task)
+                ? keepTimeOnDay(p.task, day, st.ownMinutes(p.task))
+                : null;
+        if (timed) planAt(p.task, timed.start, timed.minutes);
+        else planAt(p.task, day, 0, true);
+    },
+});
 
 export function useVisibleData() {
     const events = useStore((s) => s.events);
@@ -106,6 +164,12 @@ export function useVisibleData() {
     );
     // Today's date only, so the data changes once a day and not with every minute of the clock.
     const todayKey = useStore((s) => ymd(new Date(s.now)));
+    const routines = useStore((s) => s.routines);
+    const loadRoutines = useStore((s) => s.loadRoutines);
+    // The planned routines show in the calendar too: they load once, as on the Routines tab.
+    useEffect(() => {
+        if (!routines.loaded && !routines.loading) loadRoutines();
+    }, [routines.loaded, routines.loading, loadRoutines]);
     return useMemo(() => {
         const out = new Set(calHidden || []);
         const tasks = Object.values(tasksMap).flatMap((v) => v.list);
@@ -129,9 +193,13 @@ export function useVisibleData() {
                 type ? typeOn(settings, id, type) : compactOn(settings, id),
             // Open tasks planned before today show on today (lib/planning.js dayBlocks).
             today: parseYMD(todayKey),
+            // Only planned routines (and "Altijd inplannen" ones) are in the calendar (lib/routines.js).
+            // Planned ones are Google events (lib/routineEvents.js), drawn as the routine.
+            routineMoments: (day) =>
+                calendarMoments(routines.list, useStore.getState().routineLogs(), day, new Date(), useStore.getState().routineSeries()).filter((m) => routineShown(calHidden, m.routine.category)),
         };
         // calOn reads settings.cal; calHidden is the filter of this device (#171).
-    }, [events, tasksMap, settings, calOn, calHidden, planning, loadedRange, todayKey]);
+    }, [events, tasksMap, settings, calOn, calHidden, planning, loadedRange, todayKey, routines]);
 }
 
 export function useColors() {
@@ -149,6 +217,7 @@ export function useColors() {
             taskColor: (task) =>
                 (byId[task.projectId] || {}).color || "#6B7280",
             blockColor: (b) => {
+                if (b.type === "routine") return routineColor(b.moment.routine, settings.routines);
                 if (b.type === "task")
                     return (byId[b.task.projectId] || {}).color || "#6B7280";
                 if (
@@ -293,6 +362,92 @@ function useHourHeight(scroller, hours) {
     return h;
 }
 
+/**
+ * Vertical zoom of the hour grid: Ctrl + scroll and a trackpad pinch (both arrive as a wheel
+ * event with Ctrl), Safari's pinch (gesture events) and a two-finger pinch on a touch screen. The
+ * time under the pointer stays where it is: the returned ref holds that time until the grid has
+ * its new height. One level for Dag, 3 dagen and Week, this device only (Wim, 2026-12-14).
+ */
+function useGridZoom(scroller, hourH) {
+    const anchor = useRef(null);
+    const hour = useRef(hourH);
+    hour.current = hourH;
+    useEffect(() => {
+        const el = scroller.current;
+        if (!el) return;
+        const zoomBy = (factor, clientY) => {
+            const { device, setGridZoom } = useStore.getState();
+            const next = clampZoom(device.gridZoom * factor);
+            if (next === device.gridZoom) return;
+            const focus = clientY - el.getBoundingClientRect().top;
+            anchor.current = { scroll: el.scrollTop, focus, hour: hour.current };
+            setGridZoom(next);
+        };
+        const onWheel = (e) => {
+            if (!e.ctrlKey) return;
+            // Not the page's own zoom: the grid's.
+            e.preventDefault();
+            zoomBy(wheelFactor(e.deltaY, e.deltaMode), e.clientY);
+        };
+        let gesture = 1;
+        const onGestureStart = (e) => {
+            e.preventDefault();
+            gesture = 1;
+        };
+        const onGestureChange = (e) => {
+            e.preventDefault();
+            zoomBy(e.scale / gesture, e.clientY);
+            gesture = e.scale;
+        };
+        // Two fingers on a touch screen (the grid's touch-action leaves the pinch to the page).
+        const touches = new Map();
+        let spread = 0;
+        const gap = () => {
+            const [a, b] = [...touches.values()];
+            return Math.abs(a.y - b.y) + Math.abs(a.x - b.x) / 4;
+        };
+        const middle = () => {
+            const [a, b] = [...touches.values()];
+            return (a.y + b.y) / 2;
+        };
+        const onDown = (e) => {
+            if (e.pointerType !== "touch") return;
+            touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+            if (touches.size === 2) spread = gap();
+        };
+        const onMove = (e) => {
+            if (!touches.has(e.pointerId)) return;
+            touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+            if (touches.size !== 2) return;
+            // The move still reaches what lies under the fingers: it ends a long press there.
+            const now = gap();
+            if (spread > 20 && now > 20) zoomBy(now / spread, middle());
+            spread = now;
+        };
+        const onUp = (e) => {
+            touches.delete(e.pointerId);
+            spread = touches.size === 2 ? gap() : 0;
+        };
+        el.addEventListener("wheel", onWheel, { passive: false });
+        el.addEventListener("gesturestart", onGestureStart);
+        el.addEventListener("gesturechange", onGestureChange);
+        el.addEventListener("pointerdown", onDown, true);
+        el.addEventListener("pointermove", onMove, true);
+        el.addEventListener("pointerup", onUp, true);
+        el.addEventListener("pointercancel", onUp, true);
+        return () => {
+            el.removeEventListener("wheel", onWheel);
+            el.removeEventListener("gesturestart", onGestureStart);
+            el.removeEventListener("gesturechange", onGestureChange);
+            el.removeEventListener("pointerdown", onDown, true);
+            el.removeEventListener("pointermove", onMove, true);
+            el.removeEventListener("pointerup", onUp, true);
+            el.removeEventListener("pointercancel", onUp, true);
+        };
+    }, [scroller]);
+    return anchor;
+}
+
 function TimeGrid({ days }) {
     const t = useT();
     const hours = useStore((s) => s.settings.hours);
@@ -328,7 +483,10 @@ function TimeGrid({ days }) {
             moment: true,
         });
     };
-    const hourH = useHourHeight(scroller, hours);
+    // The height that fits the day range, times this device's zoom (Ctrl + scroll, a pinch).
+    const zoom = useStore((s) => s.device.gridZoom);
+    const hourH = zoomedHour(useHourHeight(scroller, hours), zoom);
+    const anchor = useGridZoom(scroller, hourH);
     const cols = `56px repeat(${days.length}, minmax(0, 1fr))`;
     const totals = useMemo(
         () => totalsByDay(entries, new Date(now), ymd),
@@ -338,23 +496,26 @@ function TimeGrid({ days }) {
         () => days.map((d) => dayBlocks({ day: d, ...data })),
         [days, data],
     );
-    const allDayBars = useMemo(() => {
-        const { bars } = weekLayout(
-            blocks.map((b) => b.allDay),
-            Infinity,
-            (b) => b.id,
-        );
-        return {
-            bars,
-            lines: bars.reduce((n, b) => Math.max(n, b.line + 1), 0),
-        };
-    }, [blocks]);
+    // A narrow window shows three lines and "+N" for a day with more; "+N" opens the whole row
+    // and the arrow under "Hele dag" folds it again (PC-04).
+    const narrow = useMedia("(max-width: 599px)");
+    const [allDayOpen, setAllDayOpen] = useState(false);
+    const allDayBars = useMemo(
+        () => allDayRow(blocks.map((b) => b.allDay), narrow && !allDayOpen, (b) => b.id),
+        [blocks, narrow, allDayOpen],
+    );
     const today = new Date(now);
 
-    useEffect(() => {
-        if (scroller.current)
-            scroller.current.scrollTop = Math.max(0, hours.from * hourH - 10);
-    }, [hours.from, hourH, days.length]);
+    // Opens at the start of the day range; a zoom keeps the time under the pointer instead.
+    useLayoutEffect(() => {
+        const el = scroller.current;
+        if (!el) return;
+        const a = anchor.current;
+        anchor.current = null;
+        el.scrollTop = a
+            ? anchorScroll(a.scroll, a.focus, a.hour, hourH)
+            : Math.max(0, hours.from * hourH - 10);
+    }, [hours.from, hourH, days.length, anchor]);
 
     return (
         <div
@@ -398,6 +559,18 @@ function TimeGrid({ days }) {
                     onClick={() => openAllDay(openPanel, days[0])}
                 >
                     {t("cal.allDay")}
+                    {narrow && allDayOpen && allDayBars.foldable && (
+                        <IconButton
+                            className="icon-btn allday-fold"
+                            label={t("common.collapse")}
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                setAllDayOpen(false);
+                            }}
+                        >
+                            <ChevronUp16Regular />
+                        </IconButton>
+                    )}
                 </div>
                 {days.map((d, i) => (
                     <AllDayCell key={ymd(d)} day={d} column={i + 2} />
@@ -417,9 +590,29 @@ function TimeGrid({ days }) {
                     <BlockChip
                         block={bar.item}
                         past={blockPast(bar.item, now)}
+                        firstDay={days[bar.first]}
+                        span={bar.last - bar.first + 1}
                     />
                         </div>
                     ))}
+                    {allDayBars.hidden.map((n, col) =>
+                        n ? (
+                            <button
+                                key={ymd(days[col])}
+                                type="button"
+                                className="planned-toggle mbar"
+                                aria-expanded="false"
+                                style={{
+                                    left: `calc(${(col / days.length) * 100}% + 2px)`,
+                                    width: `calc(${100 / days.length}% - 4px)`,
+                                    top: 2 + allDayBars.moreLine[col] * 22,
+                                }}
+                                onClick={() => setAllDayOpen(true)}
+                            >
+                                {t("cal.more", { n })}
+                            </button>
+                        ) : null,
+                    )}
                 </div>
             </div>
             <div className="scroller" ref={scroller}>
@@ -619,10 +812,7 @@ function openAllDay(openPanel, day) {
 function AllDayCell({ day, column }) {
     const planAt = useStore((s) => s.planAt);
     const openPanel = useStore((s) => s.openPanel);
-    const ref = useDropTarget({
-        accepts: (p) => p.type === "task" && canDay(p.task),
-        onDrop: (_pt, p) => planAt(p.task, day, 0, true),
-    });
+    const ref = useDropTarget(dayDrop(day, planAt));
     return (
         <div
             className="cell"
@@ -658,10 +848,28 @@ function OverdueMark({ task, locale, time = false }) {
     );
 }
 
-/** `drag`: a task chip can be dragged to plan it elsewhere; not in the month (Wim, 2026-12-11). */
-function BlockChip({ block, past = false, drag = true }) {
+/**
+ * `drag`: a task chip can be dragged to plan it elsewhere; not in the month (Wim, 2026-12-11).
+ * In the all-day row (`firstDay`: the day the bar starts on, `span`: its days shown) an all-day
+ * event you may move drags to another day too (Wim, 2026-12-14).
+ */
+function BlockChip({ block, past = false, drag = true, firstDay, span = 1 }) {
+    if (block.type === "routine") return <RoutineChip block={block} drag={drag} />;
+    return (
+        <ItemChip
+            block={block}
+            past={past}
+            drag={drag}
+            firstDay={firstDay}
+            span={span}
+        />
+    );
+}
+
+function ItemChip({ block, past, drag, firstDay, span }) {
     const colors = useColors();
     const openPanel = useStore((s) => s.openPanel);
+    const calendars = useStore((s) => s.calendars);
     const t = useT();
     const locale = useLocale();
     const title =
@@ -679,6 +887,18 @@ function BlockChip({ block, past = false, drag = true }) {
                       id: block.event.id,
                   },
         );
+    const ev = block.type === "event" ? block.event : null;
+    const movable =
+        drag &&
+        (block.type === "task" ||
+            (!!ev &&
+                ev.allDay &&
+                !!firstDay &&
+                canDragEvent(
+                    ev,
+                    (calendars.find((c) => c.id === ev.calId) || {})
+                        .writable !== false,
+                )));
     return (
         <button
             type="button"
@@ -687,24 +907,33 @@ function BlockChip({ block, past = false, drag = true }) {
                 "--c": colors.blockColor(block),
                 borderStyle: block.type === "task" ? "dashed" : "solid",
             }}
-            onPointerDown={(e) =>
-                drag && block.type === "task"
-                    ? startDrag(
-                          e,
-                          { type: "task", task: block.task },
-                          {
-                              label: title,
-                              onClick: open,
-                              source: e.currentTarget,
+            onPointerDown={(e) => {
+                if (!movable) return;
+                const rect = e.currentTarget.getBoundingClientRect();
+                startDrag(
+                    e,
+                    block.type === "task"
+                        ? { type: "task", task: block.task }
+                        : {
+                              type: "event",
+                              ev: block.event,
+                              grabDay: grabDayInBar(
+                                  firstDay,
+                                  span,
+                                  e.clientX,
+                                  rect.left,
+                                  rect.width,
+                              ),
                           },
-                      )
-                    : null
-            }
-            // A task opens on pointer release (the drag code); the keyboard and assistive technology click.
-            onClick={(e) =>
-                (!drag || block.type !== "task" || isKeyboardClick(e)) &&
-                open()
-            }
+                    {
+                        label: title,
+                        onClick: open,
+                        source: e.currentTarget,
+                    },
+                );
+            }}
+            // A dragged chip opens on pointer release (the drag code); the keyboard and assistive technology click.
+            onClick={(e) => (!movable || isKeyboardClick(e)) && open()}
         >
             {location && placeIcon(block.event)}
             {block.overdue && (
@@ -724,6 +953,7 @@ function BlockChip({ block, past = false, drag = true }) {
 
 function DayColumn({ day, blocks, hourH, today, now, entries }) {
     const t = useT();
+    const dropRoutine = useStore((s) => s.dropRoutine);
     const locale = useLocale();
     const planAt = useStore((s) => s.planAt);
     const saveEvent = useStore((s) => s.saveEvent);
@@ -748,6 +978,19 @@ function DayColumn({ day, blocks, hourH, today, now, entries }) {
     // Where a dragged item would land: {start, duration} in minutes, and for a task the block of its
     // own project it would snap into (a planned task or a slot it overlaps or touches), if any.
     const landing = (pt, p, el) => {
+        // A project's card (Tijd): a new slot of the length its card gives.
+        if (p.type === "project")
+            return {
+                start: startFor(pt, el, p, p.minutes),
+                duration: p.minutes,
+                target: null,
+            };
+        if (p.type === "routine")
+            return {
+                start: startFor(pt, el, p, ROUTINE_MINUTES),
+                duration: ROUTINE_MINUTES,
+                target: null,
+            };
         if (p.type === "event")
             return {
                 start: startFor(pt, el, p, p.duration),
@@ -767,16 +1010,21 @@ function DayColumn({ day, blocks, hourH, today, now, entries }) {
             start,
             end: start + duration,
             selfKey: p.task.key,
-            newSlot: !!(proj && proj.slotCal),
+            // Every project has a slot calendar (its own or the main one), as on the phone.
+            newSlot: !!slotCalOf(proj, useStore.getState().calendars),
         });
         return { start, duration, target };
     };
     const ref = useDropTarget({
         accepts: (p) =>
-            (p.type === "task" && canTime(p.task)) || p.type === "event",
+            (p.type === "task" && canTime(p.task)) ||
+            // An all-day event moves between days in the all-day row only.
+            (p.type === "event" && !p.ev.allDay) ||
+            p.type === "project" ||
+            p.type === "routine",
         onHover: (pt, p, el) => {
             const { start, duration, target } = landing(pt, p, el);
-            if (!target) return setHint({ start, duration });
+            if (!target) return setHint({ start, duration, color: p.type === "project" ? p.color : undefined });
             // The merge preview: the slot it would make (or the slot it joins), in the project's colour.
             const color = (project(p.task.projectId) || {}).color;
             if (target.type === "task") {
@@ -800,7 +1048,11 @@ function DayColumn({ day, blocks, hourH, today, now, entries }) {
             setHint(null);
             const { start, duration, target } = landing(pt, p, el);
             const at = atMinutes(day, start);
-            if (p.type === "event")
+            if (p.type === "project")
+                useStore.getState().dropProject(p, at);
+            else if (p.type === "routine")
+                dropRoutine(p, dayStart(day), clockOf(start));
+            else if (p.type === "event")
                 saveEvent(p.ev, {
                     start: at,
                     end: new Date(at.getTime() + duration * 60000),
@@ -919,15 +1171,24 @@ function DayColumn({ day, blocks, hourH, today, now, entries }) {
             })}
             role="group"
         >
-            {blocks.map((b) => (
-                <Block
-                    key={b.id}
-                    block={b}
-                    hourH={hourH}
-                    now={now}
-                    snap={hint && hint.snap === b.id}
-                />
-            ))}
+            {blocks.map((b) =>
+                b.type === "routine" ? (
+                    <RoutineBlock
+                        key={b.id}
+                        block={b}
+                        hourH={hourH}
+                        rowH={NO_END_ROW}
+                    />
+                ) : (
+                    <Block
+                        key={b.id}
+                        block={b}
+                        hourH={hourH}
+                        now={now}
+                        snap={hint && hint.snap === b.id}
+                    />
+                ),
+            )}
             <div className="time-lane" aria-label={t("time.lane")}>
                 {dayEntries.map((en) => {
                     const end = en.end || (en.running ? now : en.start);
@@ -1349,6 +1610,10 @@ function Block({ block, hourH, now, snap }) {
                                     : undefined
                             }
                             onPointerDown={(e) => taskDown(e, task)}
+                            // A movable task opens on pointer release (the drag code), not the slot or meeting.
+                            onClick={(e) =>
+                                !task.missing && listOk && e.stopPropagation()
+                            }
                         >
                             {ins === i && <div className="ins" />}
                             {task.missing ? (
@@ -1593,10 +1858,7 @@ function MonthWeek({ week, fit, anchor, now, data, onOpenDay, t, locale }) {
 function MonthCell({ day, labels, other, today, past, onOpenDay, locale }) {
     const planAt = useStore((s) => s.planAt);
     const openPanel = useStore((s) => s.openPanel);
-    const ref = useDropTarget({
-        accepts: (p) => p.type === "task" && canDay(p.task),
-        onDrop: (_pt, p) => planAt(p.task, dayStart(day), 0, true),
-    });
+    const ref = useDropTarget(dayDrop(dayStart(day), planAt));
     return (
         <div
             className={`mcell ${other ? "other" : ""} ${today ? "today" : ""}`}
@@ -1642,7 +1904,8 @@ function MonthCell({ day, labels, other, today, past, onOpenDay, locale }) {
  * either way: four weeks first, four more each time the end of the list scrolls into view
  * (moreSchedule) and four earlier ones when its top does (earlierSchedule; the list keeps its
  * place). Days without anything are left out (today always shows); a month heading starts each new
- * month. A task dropped on a day is planned on it for the whole day, as in the month view.
+ * month. Dragging works as in Dag and Week (Wim, 2026-12-14): see ScheduleEntry and dayDrop; a
+ * task or routine without a time dropped on a day gets the whole day, as in the month view.
  */
 function ScheduleList({ start }) {
     const locale = useLocale();
@@ -1668,6 +1931,21 @@ function ScheduleList({ start }) {
     );
     const scroller = useRef(null);
     const end = useRef(null);
+    // Today's row on screen or not (a list without today counts as not), for Vandaag in the toolbar.
+    const [todayRow, setTodayRow] = useState(null);
+    const setScheduleToday = useStore((s) => s.setScheduleToday);
+    useEffect(() => {
+        if (!todayRow || typeof IntersectionObserver === "undefined") {
+            setScheduleToday(!!todayRow);
+            return undefined;
+        }
+        const io = new IntersectionObserver(
+            (entries) => setScheduleToday(entries.some((x) => x.isIntersecting)),
+            { root: scroller.current },
+        );
+        io.observe(todayRow);
+        return () => io.disconnect();
+    }, [todayRow, setScheduleToday]);
     // Earlier weeks are added above: the distance to the bottom is kept, so what was in view stays put.
     const keep = useRef(null);
     useLayoutEffect(() => {
@@ -1713,6 +1991,39 @@ function ScheduleList({ start }) {
         io.observe(end.current);
         return () => io.disconnect();
     }, [len, data.loadedRange, moreSchedule]);
+    // While something is dragged and held near the top or bottom edge, the list scrolls on, so a
+    // later or earlier day can be reached (as on the phone).
+    useEffect(() => {
+        let y = null;
+        let x = null;
+        let frame = 0;
+        const tick = () => {
+            frame = 0;
+            const el = scroller.current;
+            if (!el || y == null || !isDragging()) return;
+            const r = el.getBoundingClientRect();
+            if (x < r.left || x > r.right) return;
+            const step =
+                y < r.top + 48 && y >= r.top - 8
+                    ? -12
+                    : y > r.bottom - 48 && y <= r.bottom + 8
+                      ? 12
+                      : 0;
+            if (!step) return;
+            el.scrollTop += step;
+            frame = requestAnimationFrame(tick);
+        };
+        const move = (e) => {
+            x = e.clientX;
+            y = e.clientY;
+            if (!frame && isDragging()) frame = requestAnimationFrame(tick);
+        };
+        window.addEventListener("pointermove", move);
+        return () => {
+            window.removeEventListener("pointermove", move);
+            if (frame) cancelAnimationFrame(frame);
+        };
+    }, []);
     return (
         <div
             className="schedule"
@@ -1723,7 +2034,10 @@ function ScheduleList({ start }) {
             onTouchEnd={() => (touchY.current = null)}
         >
             {list.map(({ day, items, labels }, i) => (
-                <div key={ymd(day)}>
+                <div
+                    key={ymd(day)}
+                    ref={ymd(day) === todayKey ? setTodayRow : undefined}
+                >
                     {(i === 0 ||
                         day.getMonth() !== list[i - 1].day.getMonth()) && (
                         <h3 className="sched-month">
@@ -1752,10 +2066,7 @@ function ScheduleList({ start }) {
 
 function ScheduleDay({ day, items, labels, today, past, onOpenDay, t, locale }) {
     const planAt = useStore((s) => s.planAt);
-    const ref = useDropTarget({
-        accepts: (p) => p.type === "task" && canDay(p.task),
-        onDrop: (_pt, p) => planAt(p.task, dayStart(day), 0, true),
-    });
+    const ref = useDropTarget(dayDrop(dayStart(day), planAt, true));
     return (
         <div className={`sched-day ${today ? "today" : ""}`} ref={ref}>
             <button
@@ -1788,26 +2099,95 @@ function ScheduleDay({ day, items, labels, today, past, onOpenDay, t, locale }) 
 }
 
 function ScheduleItem({ block, day, t }) {
+    if (block.type === "routine")
+        return (
+            <RoutineChip
+                block={block}
+                className="sched-item"
+                when={block.moment.time ? fmtTime(atMinutes(day, block.start)) : t("cal.allDay")}
+            />
+        );
+    return <ScheduleEntry block={block} day={day} t={t} />;
+}
+
+/**
+ * An item of the Planning list. It drags as in Dag and Week (Wim, 2026-12-14): a task or an event you
+ * may move goes to another day (keeping its time), back to Taken, or a task into a slot or meeting.
+ * A slot or meeting takes a dragged task as its block in the grid does, at the row the pointer is
+ * at; its own tasks drag out of it, to another place in it or onto another one.
+ */
+function ScheduleEntry({ block, day, t }) {
     const colors = useColors();
     const now = useStore((s) => s.now);
     // A past event fades as in the other views and on Android's list; an open task after its day (2026-12-12).
     const past = blockPast(block, now);
     const locale = useLocale();
     const openPanel = useStore((s) => s.openPanel);
+    const calendars = useStore((s) => s.calendars);
+    const snapIntoSlot = useStore((s) => s.snapIntoSlot);
+    const linkMeeting = useStore((s) => s.linkMeeting);
+    const [ins, setIns] = useState(null);
+    const listRef = useRef(null);
     const isTask = block.type === "task";
-    const title = isTask
-        ? block.task.title
-        : eventTitle(block.event, t);
+    const ev = isTask ? null : block.event;
+    const title = isTask ? block.task.title : eventTitle(ev, t);
     const open = () =>
         openPanel(
             isTask
                 ? { type: "task", key: block.task.key }
-                : {
-                      type: "event",
-                      calId: block.event.calId,
-                      id: block.event.id,
-                  },
+                : { type: "event", calId: ev.calId, id: ev.id },
         );
+    const writable =
+        !!ev &&
+        (calendars.find((c) => c.id === ev.calId) || {}).writable !== false;
+    // The same rules as a block in the grid: what may move, and which events take tasks.
+    const movable = isTask ? canDay(block.task) : canDragEvent(ev, writable);
+    const host =
+        ev && !ev.allDay && block.kind !== "away"
+            ? { kind: block.kind, calId: ev.calId, id: ev.id }
+            : null;
+    const listOk =
+        !!host &&
+        (block.kind !== "slot" ||
+            (writable && (ev.organizerSelf || !ev.hasGuests)));
+    const projectOf = colors.project;
+    const fits = (task) =>
+        block.kind !== "slot" ||
+        !block.project ||
+        (block.tasks || []).some((x) => x.key === task.key) ||
+        String((projectOf(task.projectId) || {}).name || "").toLowerCase() ===
+            block.project.toLowerCase();
+    const ref = useDropTarget({
+        accepts: (p) =>
+            p.type === "task" && listOk && fits(p.task) && canTime(p.task),
+        onHover: (pt) => {
+            if (!listRef.current) return setIns(block.kind === "slot" ? 0 : null);
+            const rows = [...listRef.current.querySelectorAll("li")].map(
+                (li) => {
+                    const r = li.getBoundingClientRect();
+                    return { top: r.top, height: r.height, left: r.left, width: r.width };
+                },
+            );
+            setIns(insertIndex(pt.y, rows, pt.x));
+        },
+        onLeave: () => setIns(null),
+        onDrop: (_pt, p) => {
+            const at = ins;
+            setIns(null);
+            if (block.kind === "slot") snapIntoSlot(p.task, ev, at);
+            else linkMeeting(p.task, ev, at);
+        },
+    });
+    const openTask = (task) => openPanel({ type: "task", key: task.key });
+    const taskDown = (e, task) => {
+        if (task.missing || !listOk) return;
+        e.stopPropagation();
+        startDrag(
+            e,
+            { type: "task", task, from: host },
+            { label: task.title, onClick: () => openTask(task), source: e.currentTarget },
+        );
+    };
     // Timed blocks carry their minutes of the day; all-day ones don't.
     const allDay = block.start === undefined;
     const when = allDay
@@ -1815,10 +2195,12 @@ function ScheduleItem({ block, day, t }) {
         : isTask && block.noEnd
           ? fmtTime(atMinutes(day, block.start))
           : `${fmtTime(atMinutes(day, block.start))} – ${fmtTime(atMinutes(day, block.end))}`;
+    const tasks = block.tasks || [];
     return (
         <button
             type="button"
-            className={`sched-item${past ? " past" : ""}`}
+            ref={ref}
+            className={`sched-item${past ? " past" : ""}${listOk ? " takes-tasks" : ""}`}
             style={{
                 "--c": colors.blockColor(block),
                 borderStyle: isTask ? "dashed" : "solid",
@@ -1827,10 +2209,12 @@ function ScheduleItem({ block, day, t }) {
                 ),
             }}
             onPointerDown={(e) =>
-                isTask
+                movable
                     ? startDrag(
                           e,
-                          { type: "task", task: block.task },
+                          isTask
+                              ? { type: "task", task: block.task }
+                              : { type: "event", ev, grabDay: day },
                           {
                               label: title,
                               onClick: open,
@@ -1839,7 +2223,8 @@ function ScheduleItem({ block, day, t }) {
                       )
                     : null
             }
-            onClick={(e) => (!isTask || isKeyboardClick(e)) && open()}
+            // A dragged item opens on pointer release (the drag code); the keyboard and assistive technology click.
+            onClick={(e) => (!movable || isKeyboardClick(e)) && open()}
         >
             <span className="sched-title">{title}</span>
             {block.overdue ? (
@@ -1849,15 +2234,22 @@ function ScheduleItem({ block, day, t }) {
             ) : (
                 <span className="sched-when">{when}</span>
             )}
-            {block.tasks && block.tasks.length > 0 && (
-                <ul className="sched-tasks">
-                    {block.tasks.map((task) => (
-                        <li key={task.key}>
+            {(tasks.length > 0 || (ins !== null && block.kind === "slot")) && (
+                <ul className="sched-tasks" ref={listRef}>
+                    {tasks.map((task, i) => (
+                        <li
+                            key={task.key}
+                            className={!task.missing && listOk ? "movable" : undefined}
+                            onPointerDown={(e) => taskDown(e, task)}
+                        >
+                            {ins === i && <div className="ins" />}
                             {task.missing
                                 ? task.title || t("slot.unknownTask")
                                 : task.title}
                         </li>
                     ))}
+                    {ins === tasks.length && tasks.length > 0 && <div className="ins" />}
+                    {!tasks.length && <div className="ins" />}
                 </ul>
             )}
         </button>

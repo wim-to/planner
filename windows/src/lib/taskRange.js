@@ -5,7 +5,16 @@ import { addDays, dayStart, parseAny } from './dates.js';
 import { taskTimes } from './planning.js';
 
 export const DATE_FIELDS = ['deadline', 'planning'];
-export const DATE_RANGES = ['any', 'overdue', 'today', 'thisWeek', 'nextWeek', 'thisMonth', 'none', 'custom'];
+// The same periods as Tijd and Routines (Wim, 2026-12-14), plus Taken's own Achterstallig and Zonder datum.
+export const DATE_RANGES = ['today', 'lastWeek', 'thisWeek', 'nextWeek', 'thisMonth', 'overdue', 'none', 'custom', 'any'];
+
+/** Taken's date range for a shared period kind (lib/timePeriod.js) and back; overdue and none stay. */
+export const RANGE_OF_KIND = { day: 'today', lastWeek: 'lastWeek', week: 'thisWeek', nextWeek: 'nextWeek', month: 'thisMonth', custom: 'custom', all: 'any' };
+export const kindOfRange = (range) => Object.keys(RANGE_OF_KIND).find((k) => RANGE_OF_KIND[k] === range) || range;
+/** The periods Taken's filter offers, in order: the shared list plus Achterstallig and Zonder datum. */
+export const TASK_PERIODS = DATE_RANGES.map(kindOfRange);
+/** The date ranges Taken's bar shows as buttons (Deze week, Deze maand, Alle): no filter mark. */
+export const QUICK_RANGES = ['thisWeek', 'thisMonth', 'any'];
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** A stored date filter -> a valid one; anything unknown means "every date". */
@@ -41,6 +50,8 @@ export function rangeDays(range, today, weekStart = 1) {
       return [new Date(0), t0];
     case 'today':
       return [t0, addDays(t0, 1)];
+    case 'lastWeek':
+      return [addDays(weekFrom, -7), weekFrom];
     case 'thisWeek':
       return [weekFrom, addDays(weekFrom, 7)];
     case 'nextWeek':

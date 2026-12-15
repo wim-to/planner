@@ -1,5 +1,12 @@
 # Technical decisions
 
+## 2026-12-15: Material 3 tooltips and press shapes on Android
+
+- The Android app's icon-only buttons show their label in a tooltip on long press (`IconTooltip`
+  in `ui/components/Common.kt`) and use Material's press shape (`IconButtonDefaults.shapes()`);
+  text buttons use `ButtonDefaults.shapes()`. Nothing changes at rest. The Windows app and website
+  are unchanged.
+
 ## 2026-12-08: Invoiced time entries
 
 Wim's request, every platform. The invoiced state is a value of the time database's own status
@@ -2489,6 +2496,394 @@ came back; and relying on Android's notification bridging, which only delivers w
 What the watch can't know while away (an event moved or added on another device) shows as it was
 last sent; the phone fixes it at the next connection.
 
+## 2026-12-14: Two notification bundles instead of four
+
+Bundled reminders on Android 16 and 17 sometimes showed the Planner app icon instead of the
+calendar or task icon (Wim). Android takes apart an app's groups once three or more of them hold
+only one or two notifications each, cancels their summaries and puts everything in a bundle of its
+own, which shows the app icon; it doesn't take a summary back until that group's notifications are
+gone. Planner had four groups (events, birthdays, tasks, long-running timer), so one of each was
+enough. Now there are two: the calendar (events and birthdays, calendar icon) and tasks (planning,
+deadline and the long-running timer, check icon). Each notification keeps its own icon; only the
+bundle header is shared. The summary is also posted before its notification instead of after, so a
+reminder never arrives in a group without one, and every new bundle gets a group key and summary
+tag of its own (`planner.tasks:<time>`): Android remembers a summary it took away by its id and tag
+and silently drops it whenever the app posts it again. The emulator job "Notifications on Android 17"
+checks both cases.
+
+## 2026-12-14: Routines are stored in the person's own Notion
+Routines (medication, vitamins, plants, a backup) and their log live in two Notion databases the
+person chooses or lets Planner make (Instellingen › Routines), not on Planner's server (Wim,
+2026-12-14: no Cloudflare free-plan write limits over time, no lock-in). The synced settings only
+name the two databases (`routines`). One log page per moment done, skipped or planned; a
+"X keer per dag/week/maand" routine keeps one log page per day with a count (Wim approved).
+Missed moments are worked out, never stored. Property and option names are fixed Dutch names, so
+every app reads the same databases whatever its language. Rejected: Cloudflare KV documents (the
+first plan), and a Project field on a routine (Wim: skip for now).
+
+## 2026-12-14: Filter on the watch, set on the watch
+
+Wim asked for filters on the watch "like we already have for widgets on phone". A first proposal
+put the choice in the phone's Settings; Wim asked "Why not only on the watch?", so the switches are
+on the watch (a Filter button at the foot of Kalender and Taken). The phone still does the
+filtering: the watch puts its choice on the Data Layer (`/planner/filter`) and the phone leaves
+those calendars and projects out before it builds the snapshot, because the snapshot holds a fixed
+number of tasks and hidden ones would take their places. The same rules as a widget's choice
+(`WidgetScope`), except that the running timer always stays.
+
+## 2026-12-14: One icon set for routines and compact calendars
+
+Wim asked for a large, searchable icon collection, also for compact calendars. One catalog
+(`windows/scripts/icon-catalog.tsv`, about 280 icons) names each icon's Material outlined icon
+(Android, from material-icons-extended, already a dependency) and Fluent icon (Windows/web, from
+@fluentui/react-icons, already a dependency) and its search terms in the six languages. A small
+generator (`windows/scripts/gen-icons.mjs`, `npm run icons`) writes `lib/iconCatalog.js`,
+`components/iconSet.jsx`, `IconSet.kt` and `IconCatalog.kt`; a test fails when they are out of
+date. Widgets now draw compact calendars' icons as bitmaps from the same Material icons, so the
+24 `ic_w_c_*` drawables are gone. The picker's "Recent" from the mockup became "In gebruik" (the
+icons already used), so nothing new is stored on a device and every device shows the same.
+
+
+## 2026-12-14: "X keer per …" routines remind only when behind
+
+Wim asked for reminders on count routines. They get one reminder per period, on its last day at a
+time you pick (default 20:00), and only when the target isn't met yet, so a routine that is on track
+stays quiet. The time is stored as the routine's only time in the Notion "Tijden" property, so no
+new property is needed. On the phone the notification has +1 and Later (no Overslaan: a count has
+no single moment to skip).
+
+## 2026-12-14: Routines behave as tasks
+
+Wim found that a tap on a routine next to the calendar opened a planning sheet while a tap on a
+task opened its details. Now a tap on a routine anywhere (calendar, side panel, Routines tab,
+widget, notification, watch) opens its details, which start with a Planning card as a task's; the
+calendar moment's Gedaan / Overslaan / Uit de kalender moved into that card and the moment menu,
+the Inplannen… panel and the phone's moment sheet are gone. Quick planning without dragging is a
+calendar button on every task and routine card next to the calendar. Taken | Routines there is a
+segmented button instead of tabs, and the Routines side got the app's empty, loading and error
+states. Rule for new features: check every interaction against the closest existing feature
+(tasks) on every platform before merging.
+
+
+## 2026-12-14: Widgets in one column
+
+Wim: "I'd like to remove two column from widgets". Planning no longer runs on into a second column
+from 260dp wide: it is one list that scrolls at every width. Agenda en taken keeps the agenda and
+the due tasks side by side from 260dp, but each column now scrolls on its own instead of showing
+only what fits (Wim: "Put agenda en taken back, and make the columns scrollable"). No setting,
+data, host or dependency changes.
+
+## 2026-12-14: Health Connect for routines (Android)
+
+Wim approved linking routines to Android Health Connect ("Automatisch afvinken", mockups 24/25) and
+the new dependency `androidx.health.connect:connect-client` 1.1.0, Google's official and only
+client for Health Connect (Jetpack, maintained by Google, stable). It brings Guava with it. Planner
+only reads (`READ_EXERCISE`, `READ_STEPS`, `READ_HYDRATION`, `READ_MINDFULNESS`, `READ_SLEEP`,
+`READ_HEALTH_DATA_IN_BACKGROUND`), asked per kind when a routine is linked; nothing is written to
+Health Connect and nothing from it goes to the Planner server (`PRIVACY.md`). Mindfulness sessions
+are still an experimental API in 1.1.0 (`ExperimentalMindfulnessSessionApi`) and are offered only
+where Health Connect has the feature. Background reading uses the existing refresh job (every 15
+minutes), not a new service. The link is stored in an optional Notion column `Health Connect` (rich
+text) of the routines database, and the counted record ids in an optional column of the same name in
+the log; both are added with a database update the first time they are needed, so existing
+databases keep working and are never refused for lacking them. What counted is also kept on the
+phone (device-only, account-bound `hc_ledger`, 7 days) so an undone tick never counts again.
+Publishing needs Google Play's health apps declaration in the Play Console (Wim).
+
+## 2026-12-14: questions follow Material's dialog (Wim: "is de popup voor het verwijderen van een reeks material 3 proof?")
+
+A review of every question on the phone, the watch, the PC and the website against Material 3's
+dialog guidance. The "Deze afspraak / Deze en volgende / Alle afspraken" question was not: on the
+phone it was a column of three text buttons with Annuleren under them and the same headline
+("Terugkerende afspraak") for editing and deleting; on the PC three buttons in a row; and on
+neither had deleting a red button, which spec 4.4 asks for before something that can't be put
+back. It is now Material's dialog with a list of choices on both, as Google Calendar asks it: the
+headline names the action, a radio list starting at "Deze afspraak", Annuleren and one answer
+(Verwijderen in the error colour, else OK). The PC's Voltooien question that picks a Notion status
+used a button per status; it now uses the same radio list as the phone. Deleting an event with
+guests asked two questions on the phone (delete? then tell the guests?) and could not tell them at
+all on the PC. Both now ask one question with a "Gasten mailen" checkbox, off at first (Wim: guests
+should still be notifiable); when it is on, Google emails them the cancellation. The other questions
+already matched (headline, supporting text, text buttons on the right with the answer last, red for
+what can't be put back; the watch uses Wear Material 3's own dialog). The desktop keeps its Fluent 2
+look (see Windows app section of docs/design.md) with the same structure. No data, network or
+dependency changes.
+
+## 2026-12-14: Routines in the MCP server reuse the apps' rules
+
+- **What:** the MCP server's routines tools (`worker/src/mcproutines.js`) import
+  `windows/src/lib/routines.js` and `routineNames.js` (pure modules, bundled by wrangler) instead
+  of a copy, so ticking off, supply and planning follow exactly the apps' rules. They compute with
+  a Date that holds the person's wall time (their main calendar's time zone).
+- **Also:** "Blijven herinneren" repeats every 30 minutes for the rest of the day, until the
+  routine's next open moment takes over (Wim), instead of every 10 minutes for an hour.
+
+## 2026-12-14 Summary on top of Routines, Taken and Tijd ("Overzicht bovenaan")
+
+Wim asked for overall numbers for routines, tasks and time in one shared look, and rejected a
+separate statistics screen: the summary is the first row of each tab's list and follows that tab's
+filter and period (Routines get a period in their filter for it). Notion keeps no done time, so a
+done Notion task counts at its deadline, else at its last edit (Wim: "an estimate based on the
+deadline"); ClickUp's `date_done` and Google's `completed` are exact. The comparison stops at the
+same point of the previous period, so a week that just began isn't "less" than a whole one. The
+done-task reads go to the same hosts (Notion, ClickUp, Google Tasks); one new synced setting,
+`showStats` (default on, older apps ignore it). Category colours for the rings are left to the
+routine categories work; until then the rings are grey.
+
+## 2026-12-14: Planned routines are Google Calendar events; settings grouped like the tabs
+
+- **What:** planning a routine now creates an event in a Google Calendar chosen per routine
+  category (`settings.routines.cats`: calendar, busy/free, colour, duration), as time slots and
+  tasks do; "Altijd inplannen" is a recurring series. Events are tagged with the routine id in
+  private extended properties and have no Google reminders. Log pages Ingepland from before keep
+  working.
+- **Why:** Wim reversed the earlier "never in Google Calendar" choice: routine moments should take
+  real room in the calendar, busy or free, like everything else he plans. Categories act as light
+  projects, so no per-routine calendar is stored (same as tasks and slots).
+- **Health Connect history:** the Android app may ask for `READ_HEALTH_DATA_HISTORY` to read up to
+  120 days back once per linked routine (else Health Connect's 30 days). Read-only, same data
+  kinds as before (PRIVACY.md).
+- **Settings:** grouped in the order of the main tabs with a page per project; Kalender, Taken and
+  Tijd link to a project's section. No data or synced-format change beyond `routines.cats`.
+## 2026-12-14: reminders of the same moment combined per project and routine category
+
+- **What:** tasks of the same project and routines of the same category that remind at the same
+  moment come as one notification ("3 taken · Werk", the names under it) on the phone, the watch,
+  Windows and the website, with buttons for all of them on Android (Alles voltooien / Morgen;
+  Alles gedaan / Later / Alles overslaan). Wim asked for it.
+- **Why not Android's notification groups per project or category:** Android 16 and later take an
+  app's groups apart from three small ones on (see the 2026-12-14 two-groups decision in
+  `NotifyGroups`), so Planner keeps its two bundles and makes the combined reminder one
+  notification itself. Its id is `grp:<t|r>:<moment>:<group>`, so it keeps its id when one part
+  goes, and a shown one marks its parts as shown (none of them comes late on its own).
+- **Routine notification settings:** "Melding bij routines", "Melding bij bijna op" and one switch
+  per category, in the synced `notify` (`routines`, `routineSupply`, `routinesMuted`), like the
+  other notification settings: the same on every device, only the system's own on/off per device.
+
+## 2026-12-14: "Blijven herinneren" replaces its earlier notification
+
+- **What:** each repeat of a routine's reminder (every 30 minutes) takes away the earlier
+  notification of the same routine moment, on the phone, the watch, Windows and the website, so
+  they no longer pile up (Wim had two dozen open). A combined notification (several routines of a
+  category at the same moment) goes only when the new one covers every routine in it, so another
+  routine's reminder is never lost. Rules: `ReminderRules.replaces` (Android, shared with the watch)
+  and `replacedNotifications` in `windows/src/lib/notify.js`.
+- **How:** Android and Wear OS keep the reminder ids in the notification's extras; Windows keeps the
+  newest 50 notifications in the main process and closes the replaced one (also from the Action
+  Center), the website closes its own. Notifications shown before this version have no ids and stay.
+- **Also:** routine reminders have their own Android notification channel "Routines" and the
+  Routines tab's Repeat icon in the status bar, on the phone and the watch (Wim). They stay in the
+  tasks bundle: no third Android group (see the two-groups decision). Windows and the website show
+  the app icon for every notification, as before.
+
+## 2026-12-14: Settings pages hold their own settings, per project in place
+
+- **What:** Tijdsloten (new, under Kalender), Takenbronnen and Tijdregistratie show every project
+  with that part of its settings on the page itself, changed in place, instead of a list of
+  projects that opened the project's page scrolled to a section. The calendar's own settings
+  (week start, default view, hours) moved from Weergave to a new Kalenderweergave page, and the two
+  time registration switches from Weergave to Tijdregistratie. Phone and PC/web alike.
+- **Why:** Wim found the jump into a project's page "terrible UX", and Weergave still held time and
+  calendar settings after the regroup. No synced-format change.
+
+## 2026-12-14: A project's parts are pages of their own; Settings keeps its place on back
+
+- **What:** replaces the in-place lists of the previous entry. Each project's Tijdsloten,
+  Takenbronnen and Tijdregistratie is one page, linked from the project's page and from the
+  project's row on Kalender › Tijdsloten, Taken › Takenbronnen and Tijd › Tijdregistratie. On the
+  phone a project now opens as a settings page (saved at once) instead of a form with Opslaan;
+  a new project keeps the form. Back returns to where each page was scrolled to, at every depth
+  (Android `PageScroll`, PC/web `lib/settingsNav.js`).
+- **Why:** Wim's idea: one editor per thing, reachable from both places, no repeated blocks on one
+  long page; and back lost the scroll position.
+
+## 2026-12-14: One design for the tops of Taken, Routines and Tijd
+
+- **What:** every tab has the same two rows of buttons: the period (Deze week / Deze maand / Alle)
+  and the scope (Niet ingepland / Alle on Taken and Routines, Niet gefactureerd / Alle on Tijd).
+  The filters hold the same settings, with one period list everywhere (Vandaag, Vorige week, Deze
+  week, Volgende week, Deze maand, Aangepast, Alle; Taken also Achterstallig and Zonder datum).
+  The summary on top sums up exactly the list under it in one design (period line that opens the
+  filter, big number, detail line, bar and legend, bottom line), with no rings. Tijd's separate
+  total went, and time shows in the app's duration format. The Routines list beside the calendar
+  lost its own Niet ingepland / Alle buttons, as Taken's there has none; the tab's choice applies.
+  The phone's Taken title lost its count of open tasks: no tab title has one, the summary gives it
+  (the calendar sheet's Taken title keeps it, as that list has no summary).
+- **Why:** Wim found the three tops inconsistent ("quick filter = filter", "it just looks at the
+  selected period", "make all the default"). The scopes and periods are device-only view choices;
+  no synced-format change. "Gefactureerde registraties tonen" became the Niet gefactureerd / Alle
+  scope (the same device key, `timeInvoiced`).
+
+## 2026-12-14: Routines sorted by hand, one Volgorde page for calendars, projects and routines
+
+- **What:** routines and their categories get a manual order, set on a Volgorde page under
+  Instellingen › Routines. Projecten lost its up/down buttons on each row and got the same
+  Volgorde button and page as Agenda's, so all three sort the same way (PC/web: up/down buttons;
+  phone: drag handles). Grouped per category, the routines move within their category.
+- **Where it is kept:** two new optional top-level keys in the synced settings, `routineOrder`
+  (routine ids) and `routineCatOrder` (category names), written only once used, like `calOrder`.
+  Not a Notion column: an order changes many rows at once, and Notion writes are slow and limited;
+  the settings document already syncs to every device and the worker.
+- **Why:** Wim asked to sort routines himself and for one sorting UI for calendars, projects and
+  routines.
+
+## 2026-12-14: Planned routines look like planned tasks; icons in the category colour; several moments per Planning card
+
+- **What:** a planned routine in the calendar (grid, all-day row, month, Planning list, widgets)
+  is drawn as a planned task, with its category's colour where a task has its project's and the
+  routine's icon where a task has the task icon. A routine's icon takes its category's colour
+  everywhere (phone, PC/web, widgets, watch; the watch gets the colour in `WatchRoutine.color`).
+  A routine's Planning card lists every moment planned from today, each editable and removable,
+  with Moment toevoegen; Opslaan applies the differences (`planChanges`, twins in both apps).
+  Reminders keep the app's notification colour, as task reminders do.
+- **Why:** Wim found the rounded routine pills out of place, wanted the category colour on the
+  icons, and could not plan an "X keer per …" routine more than once from its details.
+
+## 2026-12-14: Dragging in Planning works as in Dag and Week
+
+- **What:** in the Planning list (phone, PC and website) tasks, routine moments and events you
+  may move are dragged as in Dag and Week: onto another day, onto a slot or meeting card (at the
+  row under the pointer; their own tasks drag out), back to Taken or Routines. The phone's
+  Planning took no drops at all before; the PC's planned every dropped task for the whole day and
+  its events and slot tasks didn't drag. Held near the top or bottom, the list scrolls on.
+- **Why a day keeps the time:** Planning has no hours to drop on. A task, routine or event planned
+  at a time keeps that time of day on the new day (a timed event already did); one without a time
+  gets the whole day, as in Maand. Rules: `keepTimeOnDay` (Windows `lib/planning.js`, Android
+  `Planning.keepTimeOnDay`), the new Android hit `DropHit.Day`.
+
+## 2026-12-14: no empty "Taken" summary after a notification button
+
+- **What:** Alles gedaan on a combined routine reminder (or any button that takes the last
+  notification of a bundle away) briefly left the bundle's empty summary ("Taken", task icon)
+  until Android removed it. Planner now takes the summary away together with the last notification
+  (`NotifyGroups.summariesLeft`); the next reminder starts a new bundle key, so Android never drops
+  it. A bundle with only routines in it gets the Routines summary (channel, icon and name) instead of
+  Taken (`NotifyGroups.routinesOnly`); still one tasks bundle, no third group (Wim).
+
+
+## 2026-12-14: App-wide consistency audit
+
+- **What:** Wim asked for a full UX/UI audit of every tab on every platform. Fixed on phone, PC and
+  website: every choice of two or three options (Bezet / Beschikbaar in a project's Tijdsloten and a
+  routine category, the routine's own planning, Per dag / week / maand, Waarschuwen, "De datum is",
+  24 / 12 uur) is now connected buttons or a segmented control, as the UI rules already said, and a
+  rule test on each app keeps it so; a routine's panel on the PC shows its category with its colour,
+  as a task's project and as the phone already did; labels that were question words ("Hoe vaak",
+  "Wie", "Wat telt", "Wat Planner mag lezen") name their field; help text no longer says where
+  routines are kept, and "Altijd inplannen" no longer says "alleen in Planner" (they are Google
+  Calendar events since the routines-in-Calendar change); Taken's groups on the PC and website show
+  their number of tasks, as on the phone; a routine row's hover covers the whole row.
+- **Why:** Wim kept finding these himself. Checked against `docs/ui-rules.md` screen by screen.
+
+## 2026-12-14: The calendar's views as a row of buttons on a phone
+
+- **What:** on an Android phone and the website under 600 px, Dag, 3 dagen, Week, Maand and
+  Planning are a full-width connected button group under the top bar instead of a menu behind an
+  icon. It slides away while the Taken sheet (website: dock) is open. Vandaag stays a top-bar icon:
+  it is an action, not a view. When the labels don't all fit (German "Terminübersicht", Italian),
+  only the chosen view keeps its label and the others show their icon.
+- **Why not a floating toolbar at the bottom:** Wim asked for a mockup of an M3 Expressive
+  floating toolbar with the FAB beside it (`/floating-toolbar/` in the project files). Stacked
+  with the Taken sheet's peek and the navigation bar it took too much room, and Material advises
+  against a toolbar next to a navigation bar; Wim chose the row at the top.
+
+## 2026-12-14: vertical zoom of the hour grid, without a zoom button
+
+- **What:** Dag, 3 dagen and Week zoom in height: a pinch on the phone, Ctrl + scroll or a trackpad
+  pinch on the PC and website (and a two-finger pinch on a touch screen there). One level for the
+  three views, per device (Android `grid_zoom` in the device DataStore, the PC's device storage
+  `gridZoom`), never synced. Limits and the scroll that keeps the time under the fingers are shared
+  rules (`GridZoom.kt` / `lib/gridZoom.js`).
+- **Why no button:** as Google Calendar, the gesture is the control (Wim agreed). Neither app has a
+  ⋮ menu, so "Reset zoom" is a small button that only appears while zoomed, beside the views: at
+  the end of the phone's view row, beside the view switch on the PC, website and a wide Android
+  screen.
+
+## 2026-12-15: Full UX/UI audit before the release
+
+- **What:** one audit of the whole app (phone, PC, website, widgets' texts, server) with the
+  skills full-audit, visual-ux-development, material-design-3-ui, design-critique,
+  accessibility-review, antislop-ui, antislop-human, ux-copy and menselijk-schrijven. Fixed: texts
+  in six languages (English left in Dutch, question headings in onboarding, the shared wording
+  table, help text about storage, one word per idea, lowercase "vandaag/morgen" in rows); scroll
+  behaviour (one header on Taken/Routines/Tijd that scrolls away and comes back, extended FABs,
+  all-day row capped at three lines, sticky headings, fixed sheet buttons, the narrow website's
+  bars); Taken/Routines/Tijd fold, count and filter alike; the summary ignores the scope and the
+  filter button moved to the list's row (Wim, 2026-12-15); PC layout at 600-899 px, narrow Week
+  titles, slot panel, search order, filled red delete buttons; bugs (routines planned in Google
+  hidden from "Niet ingepland" on the PC too, series never written from the offline copy, a moment
+  ending before it starts refused on the phone, routine saves in order, names sorted with a
+  collator on the phone, read-only or day-only tasks not dropped into slots from Planning, pinch
+  zoom saved when a drag interrupts it); server: Notion's webhook code can't be replaced and is not
+  shown once `NOTION_WEBHOOK_SECRET` is set.
+- **Not changed:** the task "Taak voltooien?" question (Wim's decision of 2026-12-06), the PC task
+  card's project bar (`design.md`), the Windows auto-update signing, rate limits and the other low
+  security notes (`docs/audit/` of this branch's PR).
+
+## 2026-12-15: No main tabs, one list with the calendar, weekly goal per project
+
+- **What:** the main tabs (Kalender, Taken, Routines, Tijd) are gone on the phone, the PC and the
+  website. The calendar always shows and one list goes with it, Taken | Tijd | Routines, in three
+  sizes (shut, short, full). The order Taken, Tijd, Routines holds everywhere: the list, "+"
+  (Afspraak, Tijdslot, Taak, Timer, Routine), settings, the watch's pages. A project gets
+  **Weekdoel** (hours per week) with "te presteren" and "in te plannen". Rules in
+  `planner-spec.md`, section 6.
+- **Why:** Wim's design of 2026-12-15 (mockups in the project files, `week-goal/`): the list under
+  the calendar and the tab did the same work twice; one list that grows keeps planning (drag to
+  the calendar) and managing (the board) in one place.
+- **Synced data:** `weekGoal` (a number, hours) is a new optional field of a project in the synced
+  settings, approved by Wim on 2026-12-15. Older versions ignore it and keep it when they save.
+  Nothing new is stored on the server and no network access was added, so `PRIVACY.md` is unchanged.
+- **Device state:** the chosen list and its size are kept per device (Windows `side`,
+  `sideClosed`, `main`; Android `side_list`, `sheet_open`, never synced, never backed up).
+- **Scope is a filter:** Niet ingepland / Niet gefactureerd left the rows above the lists and live
+  in the filter panel only; they now count as a filter (dot, Wissen). This replaces "two rows of
+  buttons on every tab" (2026-12-14) and "a view choice, no filter mark".
+- **Deliberate differences:** a wide Android screen has two sizes (panel and full), no icon strip.
+  On the phone the step from short to full is a tap (the chosen button or the arrow), not a
+  continuous drag, because the full list is its own screen with its own scrolling header.
+  The phone's full list has no settings button; settings is with the calendar. The watch shows no
+  weekly goal. Dragging a project onto the phone's month or a whole day opens the form.
+- **Other apps:** nothing here goes to the template.
+
+## 2026-12-15: Time slot calendar mandatory, weekly goal in the slot form
+
+- **Mandatory slot calendar** (Wim: "We kunnen dat ook gewoon verplicht maken"): the project
+  setting "Agenda voor tijdsloten" has no "Geen" any more. A project without a choice uses the main
+  Google account's own calendar; the apps save it on the project when its first slot is made. This
+  reverses "no default, a new project has none" of 2026-12-08. No change to the format of the
+  synced settings: `slotCal` is the same key, only filled in earlier.
+- **Slot form:** "Weekdoel: daarna nog … in te plannen" under the times of a new time slot, for a
+  project with a weekly goal (the line the 2026-12-15 navigation entry listed as not built).
+- **"+" keeps Tijdslot** (Wim, after weighing taking it out): "+" makes every new item that can
+  stand in the calendar; the plan button and dragging place what already exists.
+- **Other apps:** nothing here goes to the template.
+
+## 2026-12-15: Structure of time slots and the planning document
+
+Wim approved the recommendations of the structure analysis (2026-12-15). Built on phone and
+PC/website alike:
+- **Slot project by id:** every slot Planner makes or changes carries its project's id as the
+  private extended property `plannerProject` (the key events with a project already use). The
+  `Project:` line in the description stays, for people and older apps. A renamed project keeps its
+  slots; a `Project:` line no project has is no longer guessed from the calendar.
+- **Tasks in a slot on PC/web like on the phone:** a slot task shows only while it is planned on the
+  slot's day; one planned at another time that day follows the slot once per session (toast
+  "{n} taken mee verplaatst"). Before, PC/web showed such a task twice.
+- **Pruning the planning document:** after a load where every task source answered, `plans` of
+  tasks no longer loaded whose planning ended more than 90 days ago are dropped, so the synced
+  document stays under its 256 KB limit. This changes what the planning document keeps (approved
+  with the recommendations); its format is unchanged.
+- **One way to recognise events per platform:** `eventKind` / `eventProjectId` (Windows/web),
+  `EventKinds` (Android).
+- **Legacy keys and pages:** the top-level `slotCal` of before 2026-12-08 is read into the projects
+  and no longer written; a project's `hidden` is dropped. Routine log pages Ingepland become events
+  in their category's calendar and the pages go.
+- **Not in this change:** the dead `time.opdracht` code (folded into the extra fields since
+  2026-11-29; it still runs through the timer push format) is left for a separate clean-up;
+  routine categories versus project settings waits on the UX analysis.
+- **Privacy:** nothing new is stored or sent; `PRIVACY.md` is unchanged.
+- **Other apps:** nothing here goes to the template.
 ## 2026-12-15: Back to 1.53.3, released as 3.1.0
 
 Wim found that the updates since Routines (1.54.0 to 3.0.0) had made the app worse and asked to go
@@ -2500,3 +2895,24 @@ the newer keys (routines, weekly goals, start place) because 1.53.3 keeps keys i
 projects that 3.0.0 made from routine categories show as ordinary projects; routine moments in
 Google Calendar show as ordinary events; the routine databases in Notion stay unused. All newer
 work stays in git under the tags v1.54.0 to v3.0.0.
+
+## 2026-12-15: The calendar with its drawer (Routines back, Tijd a page of its own)
+
+After the step back to 1.53.3, Wim gave a free hand for a new structure and approved this one:
+the calendar brings everything together, tasks and routines are its inbox, the rest is a step
+away. Built on the tested code of 2.1.0 with the structure fixes of PR 334 (Routines, Health
+Connect, weekly goals, the calendar with one list), then changed:
+- **Drawer = Taken | Routines.** Tijd left the list and is a page of its own behind an icon in
+  the top bar; it is for a quick look, Notion stays the place to invoice. A stored "time" list
+  falls back to Taken.
+- **Quick switch** at the top of each list (Wim's idea): Taken Deadline | Project, Routines
+  Periode | Categorie, remembered per list; it left the filters. Per project the heading carries
+  the project's weekly goal.
+- **Projecttijd** replaces the word Tijdslot in every language ("Project time", "Projektzeit",
+  "Temps de projet", "Tiempo de proyecto", "Tempo di progetto"). It is made only with "+"; dragging
+  a project from a list is gone (Wim: too complicated). The synced format is unchanged.
+- **"+" order** Afspraak, Projecttijd, Taak, Routine, Timer. **Settings** behind the account icon.
+- **Routine categories in the calendar filter** (e.g. Medicatie out of the calendar), kept with
+  the device's hidden calendars as `rc:<category>`; nothing synced, nothing new stored elsewhere.
+- **Privacy:** nothing new is stored or sent; `PRIVACY.md` is unchanged.
+- **Other apps:** nothing here goes to the template.

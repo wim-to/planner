@@ -35,6 +35,8 @@ suspend fun PointerInputScope.detectSidewaysDrag(
         val event = awaitPointerEvent(PointerEventPass.Initial)
         val change = event.changes.firstOrNull { it.id == id } ?: return@awaitEachGesture
         if (change.isConsumed) return@awaitEachGesture
+        // A second finger before the swipe began: a pinch (zoom), not a swipe.
+        if (event.changes.count { it.pressed } > 1) return@awaitEachGesture
         // Every point of the move with its own time: on a slow frame a move that began in time
         // arrives late, and must not count as a finger held still (a long press).
         val samples = change.historical.map { it.position to it.uptimeMillis } + (change.position to change.uptimeMillis)

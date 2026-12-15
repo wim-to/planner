@@ -59,4 +59,74 @@ class MonthLayoutTest {
         val week = MonthLayout.splitPages(listOf(MonthLayout.Bar("trip", 12, 15, 0)), 7)
         assertEquals(listOf(12 to 13, 14 to 15), week.map { it.first to it.last })
     }
+
+    @Test
+    fun eachPageOfTheDayViewsIsLaidOutOnItsOwn() {
+        // Week view over three pages: a trip from Saturday to Monday of the shown week, and a lone
+        // event on Tuesday of the shown week.
+        val days = List(21) { d ->
+            buildList {
+                if (d in 5..7) add("trip")
+                if (d == 8) add("lunch")
+            }
+        }
+        val bars = MonthLayout.pages(days, 7) { it }
+        // The trip is cut at the page edge; on the shown page everything sits on the first line.
+        assertEquals(listOf(5 to 6, 7 to 7, 8 to 8), bars.map { it.first to it.last })
+        assertEquals(1, MonthLayout.linesOn(bars, 7, 1))
+        assertEquals(0, MonthLayout.linesOn(bars, 7, 2))
+    }
+
+    @Test
+    fun aBusyNeighbourPageDoesNotGrowTheShownPage() {
+        val days = List(3) { d -> if (d == 0) listOf("a", "b", "c") else if (d == 1) listOf("x") else emptyList() }
+        val bars = MonthLayout.pages(days, 1) { it }
+        assertEquals(3, MonthLayout.linesOn(bars, 1, 0))
+        assertEquals(1, MonthLayout.linesOn(bars, 1, 1))
+        assertEquals(0, MonthLayout.linesOn(bars, 1, 2))
+    }
+
+    @Test
+    fun theAllDayRowFoldsToThreeLinesWithMoreOnTheLast() {
+        // A week view: a holiday across Monday to Wednesday, three birthdays on Monday, a routine
+        // moment under them on Tuesday (line 1, under the bar), nothing more on the other days.
+        val placed = listOf(
+            MonthLayout.Bar("feestdag", 0, 2, 0),
+            MonthLayout.Bar("b1", 0, 0, 1),
+            MonthLayout.Bar("b2", 0, 0, 2),
+            MonthLayout.Bar("b3", 0, 0, 3),
+            MonthLayout.Bar("routine", 1, 1, 1),
+        )
+        val w = MonthLayout.cap(placed, 7, 3)
+        assertEquals(listOf("feestdag", "b1", "routine"), w.bars.map { it.item })
+        // Monday: two left out, "+2" on its third line; Tuesday and Wednesday keep everything.
+        assertEquals(2, w.hidden[0])
+        assertEquals(2, w.moreLine[0])
+        assertEquals(0, w.hidden[1])
+        assertEquals(0, w.hidden[2])
+    }
+
+    @Test
+    fun aFoldedAllDayRowLeavesABarOutOnAllItsDays() {
+        // The bar on the third line runs into Monday, which overflows: it goes on Tuesday too.
+        val placed = listOf(
+            MonthLayout.Bar("a", 0, 0, 0),
+            MonthLayout.Bar("b", 0, 0, 1),
+            MonthLayout.Bar("reis", 0, 1, 2),
+            MonthLayout.Bar("c", 0, 0, 3),
+        )
+        val w = MonthLayout.cap(placed, 7, 3)
+        assertEquals(listOf("a", "b"), w.bars.map { it.item })
+        assertEquals(2, w.hidden[0])
+        assertEquals(1, w.hidden[1])
+        assertEquals(0, w.moreLine[1])
+    }
+
+    @Test
+    fun anAllDayRowThatFitsStaysWhole() {
+        val placed = listOf(MonthLayout.Bar("a", 0, 0, 0), MonthLayout.Bar("b", 0, 0, 1), MonthLayout.Bar("c", 0, 0, 2))
+        val w = MonthLayout.cap(placed, 3, 3)
+        assertEquals(3, w.bars.size)
+        assertArrayEquals(IntArray(3), w.hidden)
+    }
 }

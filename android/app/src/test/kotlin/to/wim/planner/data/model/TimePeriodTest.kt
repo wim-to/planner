@@ -100,6 +100,13 @@ class TimePeriodTest {
         assertEquals(false, TimePeriods.changed(TimePeriod(TimePeriod.Kind.MONTH)))
         assertEquals(true, TimePeriods.changed(TimePeriod(TimePeriod.Kind.CUSTOM, LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 3))))
         assertEquals(listOf(TimePeriod.Kind.WEEK, TimePeriod.Kind.MONTH, TimePeriod.Kind.ALL), TimePeriods.QUICK)
+        // Vandaag, Vorige week and Volgende week live in the filter: they light its mark.
+        assertEquals(true, TimePeriods.changed(TimePeriod(TimePeriod.Kind.NEXT_WEEK)))
+        assertEquals(TimePeriod(TimePeriod.Kind.NEXT_WEEK), TimePeriods.decode("nextWeek"))
+        val wed = LocalDate.of(2026, 12, 16)
+        assertEquals(wed to wed.plusDays(1), TimePeriods.range(TimePeriod(TimePeriod.Kind.DAY), wed, 1))
+        assertEquals(LocalDate.of(2026, 12, 7) to LocalDate.of(2026, 12, 14), TimePeriods.range(TimePeriod(TimePeriod.Kind.LAST_WEEK), wed, 1))
+        assertEquals(LocalDate.of(2026, 12, 21) to LocalDate.of(2026, 12, 28), TimePeriods.range(TimePeriod(TimePeriod.Kind.NEXT_WEEK), wed, 1))
     }
 
     @Test

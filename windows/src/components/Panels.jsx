@@ -1,10 +1,14 @@
 // The side panel (a full-screen sheet on a phone): Afspraak, Tijdslot, Taak, Tijd, "+" (the one
 // place to make something new), Tonen, Zoeken and the stop of a timer. Every form is here: pop-ups
 // are only for yes / no / OK. Every drag in the calendar has a keyboard way here too (the Planning fields).
+import { NewRoutineForm, RoutinePanel, RoutinesFilterPanel } from "./Routines.jsx";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
     Add20Regular,
     ArrowDown16Regular,
+    CalendarLtr16Regular,
+    Circle16Regular,
+    TaskListLtr20Regular,
     ArrowUp16Regular,
     Checkmark16Regular,
     CheckmarkCircle16Filled,
@@ -40,13 +44,14 @@ import {
     meetingTasks,
     noEnd,
     parseSlot,
+    slotProject,
     stepItem,
     taskTimes,
     eventShown,
 } from "../lib/planning.js";
 import { propText } from "../lib/notion.js";
 import { pageKey } from "../lib/facets.js";
-import { canStyle, hasChanges, ownColor } from "../lib/eventStyle.js";
+import { canStyle, eventColor, hasChanges, ownColor } from "../lib/eventStyle.js";
 import { canLinkNote, noteUrl, notesOfProject } from "../lib/meetingNotes.js";
 import {
     ColorPicker,
@@ -65,6 +70,7 @@ import {
     fmtDate,
     fmtTime,
     useBusy,
+    useFocusPlan,
     useDuration,
     useLeaveGuard,
     useLocale,
@@ -155,6 +161,9 @@ import {
 } from "../lib/guests.js";
 import { mergeGuestLists } from "../lib/contacts.js";
 import { calendarAcct, calendarsByAccount } from "../lib/calendars.js";
+import { slotCalOf } from "../lib/slotCal.js";
+import { goalAfterSlot } from "../lib/weekGoal.js";
+import { periodRange, timeColumns } from "../lib/timePeriod.js";
 import { togglEditProblem } from "../lib/toggl.js";
 import { mergeClean, rangeProblem } from "../lib/formState.js";
 import { taskRevert } from "../lib/undoEdits.js";
@@ -171,14 +180,47 @@ import { startOnly } from "../lib/gtasktimes.js";
 
 // One empty list for selectors: a new [] on every call would make React render again and again.
 const NO_ACCOUNTS = [];
+/**
+ * Under a time slot's times: what is left to plan of the project's weekly goal once this slot is
+ * saved (lib/weekGoal.js, goalAfterSlot). Nothing without a goal or outside a week that is loaded.
+ */
+function SlotGoalLine({ projectName, when }) {
+    const t = useT();
+    const dur = useDuration();
+    const projects = useStore((s) => s.settings.projects);
+    const weekStart = useStore((s) => s.settings.weekStart);
+    const events = useStore((s) => s.events);
+    const entries = useStore((s) => s.entries);
+    const toggl = useStore((s) => s.togglEntries);
+    const loaded = useStore((s) => s.loadedRange);
+    const now = new Date(useStore((s) => s.now));
+    const project = projects.find((p) => p.name === projectName);
+    if (!project || !(when.start instanceof Date) || !(when.end instanceof Date)) return null;
+    const { from, to } = periodRange({ kind: "week" }, when.start, weekStart);
+    const tracked =
+        timeColumns({ entries: [...entries, ...toggl], projects, from, to, now }).columns.find(
+            (c) => c.projectId === project.id,
+        )?.minutes || 0;
+    const row = goalAfterSlot({ project, projects, tracked, events, start: when.start, end: when.end, from, to, now, loaded });
+    if (!row || row.state === "done") return null;
+    return (
+        <p className="muted small">
+            {row.toPlan > 0 ? t("goal.afterSlot", { d: dur(row.toPlan) }) : t("goal.afterSlotAll")}
+        </p>
+    );
+}
+
 /** The time slot calendar of the project named `name`, or null. */
 const slotCalOfName = (projects, name) => {
     const want = String(name || "").trim().toLowerCase();
     return (
         (want &&
-            projects.find(
-                (p) => String(p.name || "").trim().toLowerCase() === want,
-            )?.slotCal) ||
+            slotCalOf(
+                projects.find(
+                    (p) => String(p.name || "").trim().toLowerCase() === want,
+                ),
+                useStore.getState().calendars,
+            )) ||
         null
     );
 };
@@ -372,7 +414,7 @@ function LinkedSection({ title, add, children }) {
  * The tasks of a time slot or a meeting, in their order: open, up, down (the keyboard way to the
  * drag in the calendar) and remove. Both kinds use the same rows, inside a LinkedSection.
  */
-function LinkedTasks({ items, onOpen, onReorder, onRemove }) {
+function LinkedTasks({ items, onOpen, onReorder, onRemove, ownProject = null }) {
     const t = useT();
     const projects = useStore((s) => s.settings.projects);
     // A slot's completed tasks (`done`) come last, checked and struck through; they keep their place
@@ -381,17 +423,22 @@ function LinkedTasks({ items, onOpen, onReorder, onRemove }) {
     return (
         <>
             {items.map((it, i) => {
-                const project = it.task && projects.find((p) => p.id === it.task.projectId);
+                const task = it.task || it;
+                // The slot's or meeting's own project is not repeated on its tasks.
+                const project =
+                    task.projectId && task.projectId !== ownProject
+                        ? projects.find((p) => p.id === task.projectId)
+                        : null;
+                const deadline = task.deadline;
                 return (
                 <li key={it.key} className={it.done ? "list-row done" : "list-row"}>
-                    {/* The look of a task's time entries: the title, then the project in small muted text. */}
+                    {/* Two lines, as on the phone: the title, then its deadline and project (docs/design.md). */}
                     <button
                         type="button"
-                        className="btn subtle grow"
-                        style={{ justifyContent: "space-between", gap: 8, minWidth: 0 }}
+                        className="btn subtle grow linked-task"
                         onClick={() => onOpen(it)}
                     >
-                        <span className="row ellipsis" style={{ gap: 6 }}>
+                        <span className="row linked-title" style={{ gap: 6 }}>
                             {it.done && (
                                 <CheckmarkCircle16Filled
                                     className="done-icon"
@@ -402,18 +449,20 @@ function LinkedTasks({ items, onOpen, onReorder, onRemove }) {
                                 {it.title || t("slot.unknownTask")}
                             </span>
                         </span>
-                        <span className="row" style={{ flex: "none", gap: 6 }}>
-                            {/* Its deadline label, as in Taken (Wim, 2026-12-12). */}
-                            {it.task && it.task.deadline && (
-                                <DeadlineChip value={it.task.deadline} done={!!it.done} />
-                            )}
-                            {project && (
-                                <span className="muted small row" style={{ gap: 6 }}>
-                                    <span className="sq" style={{ "--c": project.color }} aria-hidden="true" />
-                                    {project.name}
-                                </span>
-                            )}
-                        </span>
+                        {(deadline || project) && (
+                            <span className="row linked-meta">
+                                {/* Its deadline label, as in Taken (Wim, 2026-12-12). */}
+                                {deadline && (
+                                    <DeadlineChip value={deadline} done={!!it.done} />
+                                )}
+                                {project && (
+                                    <span className="muted small row ellipsis" style={{ gap: 6 }}>
+                                        <span className="sq" style={{ "--c": project.color }} aria-hidden="true" />
+                                        <span className="ellipsis">{project.name}</span>
+                                    </span>
+                                )}
+                            </span>
+                        )}
                     </button>
                     <IconButton
                         label={t("slot.up")}
@@ -619,8 +668,11 @@ function EventPanel({ calId, id, onClose }) {
                         description: ev.description,
                         location: ev.location || "",
                         guests: guestsOf(ev.rawAttendees),
-                        project:
-                            parseSlot(ev.description, ev.title).project || "",
+                        project: isSlotEvent(ev, settings.projects)
+                            ? slotProject(ev, settings.projects)?.name ||
+                              parseSlot(ev.description, ev.title).project ||
+                              ""
+                            : "",
                         projectId: ev.projectId || "",
                         color: ownColor(ev) || "",
                         autoDecline: !!ev.autoDecline,
@@ -632,7 +684,7 @@ function EventPanel({ calId, id, onClose }) {
                     dirty.current,
                 ),
             );
-    }, [ev]);
+    }, [ev, settings.projects]);
     const edit = (patch) => {
         for (const k of Object.keys(patch)) dirty.current.add(k);
         setForm((f) => ({ ...f, ...patch }));
@@ -675,7 +727,8 @@ function EventPanel({ calId, id, onClose }) {
     const linked = hosts ? meetingTasks(meetings, ev, byKey) : [];
     const items = isSlot ? slotItems(ev) : [];
     const projectName = isSlot
-        ? parseSlot(ev.description, ev.title).project
+        ? slotProject(ev, settings.projects)?.name ||
+          parseSlot(ev.description, ev.title).project
         : null;
     // "Timer starten" for an event or slot with a project that tracks time (Wim, 2026-12-10).
     const timer = eventTimer(ev, {
@@ -980,7 +1033,7 @@ function EventPanel({ calId, id, onClose }) {
             )}
             </FormCard>
             {(canEdit || (!isSlot && status !== "location")) && (
-                <FormCard title={t("event.calendar")}>
+                <FormCard>
             {canEdit && status && (
                 <StatusFields
                     type={ev.eventType}
@@ -1132,6 +1185,11 @@ function EventPanel({ calId, id, onClose }) {
                 >
                     <LinkedTasks
                         items={items}
+                        ownProject={
+                            (settings.projects.find(
+                                (p) => p.name === form.project,
+                            ) || {}).id || null
+                        }
                         onOpen={(it) =>
                             it.task && openPanel({ type: "task", key: it.key })
                         }
@@ -1160,6 +1218,7 @@ function EventPanel({ calId, id, onClose }) {
                 >
                     <LinkedTasks
                         items={linked}
+                        ownProject={form.projectId || null}
                         onOpen={(task) =>
                             openPanel({ type: "task", key: task.key })
                         }
@@ -1271,8 +1330,10 @@ function MeetingNoteSection({ ev }) {
     );
 }
 
-function TaskPanel({ taskKey, onClose }) {
+function TaskPanel({ taskKey, plan = false, onClose }) {
     const t = useT();
+    // Opened with the calendar button (Inplannen): the Planning card comes into view, its day focused.
+    const planRef = useFocusPlan(plan);
     const locale = useLocale();
     const dur = useDuration();
     const task = useStore((s) => s.findTask(taskKey));
@@ -1717,7 +1778,7 @@ function TaskPanel({ taskKey, onClose }) {
                 <span className="input" aria-readonly="true">
                     {task.deadline
                         ? `${fmtDate(parseAny(task.deadline), locale)}${isDateOnly(task.deadline) ? "" : `, ${fmtTime(parseAny(task.deadline))}`}`
-                        : "—"}
+                        : t("common.none")}
                 </span>
             </Field>
         ));
@@ -1837,6 +1898,7 @@ function TaskPanel({ taskKey, onClose }) {
                     </FormCard>
                 )}
                 {(canPlan || task.ps || whenHint) && (
+                    <div ref={planRef}>
                     <FormCard title={t("task.planning")}>
                         {whenHint && (
                             <p className="muted small" style={{ margin: 0 }}>
@@ -1915,6 +1977,7 @@ function TaskPanel({ taskKey, onClose }) {
                             </div>
                         )}
                     </FormCard>
+                    </div>
                 )}
                 {gtasks && !gOnly && (
                     <Field icon={FIELD_ICON.description} label={t("gtasks.notes")}>
@@ -2297,6 +2360,8 @@ function TimePanel({ id, onClose }) {
     const [busy, run] = useBusy();
     // Stop was tried: the required fields that are still empty show their error.
     const [tried, setTried] = useState(false);
+    // Opslaan stays grey until something is changed, as on every other panel (docs/design.md).
+    const [edited, setEdited] = useState(false);
     // Fields the user changed that are not saved yet: a reload (the 60 s poll) never overwrites them.
     const dirty = useRef(new Set());
     const pending = useRef(new Map());
@@ -2385,6 +2450,7 @@ function TimePanel({ id, onClose }) {
     const flush = () => Promise.all([...pending.current.keys()].map(saveNow));
     const change = (patch) => {
         setForm((f) => ({ ...f, ...patch }));
+        setEdited(true);
         if ("description" in patch) {
             dirty.current.add("description");
             later("description", DESCRIPTION_AUTOSAVE_DELAY_MS, () =>
@@ -2403,6 +2469,7 @@ function TimePanel({ id, onClose }) {
     };
     const changeExtra = (name, value) => {
         setForm((f) => ({ ...f, extra: { ...f.extra, [name]: value } }));
+        setEdited(true);
         // Leaving the field saves at once, before React has the new form: keep the reference current.
         if (formRef.current)
             formRef.current = {
@@ -2432,8 +2499,10 @@ function TimePanel({ id, onClose }) {
                     opdrachtId: opdrachtArg,
                     extraValues: form.extra,
                 })
-            )
+            ) {
                 dirty.current.clear();
+                setEdited(false);
+            }
         });
     // "Stop" saves what is still pending first. An end before the start time asks whether the next day is meant.
     const stop = () => run(stopNow);
@@ -2529,7 +2598,7 @@ function TimePanel({ id, onClose }) {
                 <button
                     type="button"
                     className={running ? "btn" : "btn primary"}
-                    disabled={busy || !!problem || descMissing}
+                    disabled={busy || !edited || !!problem || descMissing}
                     aria-busy={(!running && busy) || undefined}
                     onClick={save}
                 >
@@ -2611,6 +2680,7 @@ const KIND_LABEL = {
     slot: "kind.slot",
     task: "kind.task",
     timer: "kind.timer",
+    routine: "kind.routine",
 };
 
 /**
@@ -2629,12 +2699,14 @@ function NewPanel({
     task,
     timer = null,
     prefill,
+    project = null,
     onClose,
 }) {
     const t = useT();
     const canTrack = useStore((s) =>
         canTrackTime(s.settings.projects, s.accounts),
     );
+    // Routine too: at a time picked in the calendar the new routine is planned there.
     const kinds = offeredKinds({ canTrack, allDay });
     const [kind, setKind] = useState(() => initialKind(asked, kinds));
     // The title (or a timer's description) is typed once: it stays when another kind is chosen.
@@ -2705,6 +2777,16 @@ function NewPanel({
                     onDone={onClose}
                 />
             )}
+            {kind === "routine" && (
+                <NewRoutineForm
+                    title={text}
+                    onTitle={setText}
+                    start={start}
+                    allDay={allDay}
+                    dirtyRef={formDirty}
+                    onDone={onClose}
+                />
+            )}
             {(kind === "event" || kind === "slot") && (
                 <TimeForm
                     kind={kind}
@@ -2713,6 +2795,7 @@ function NewPanel({
                     allDay={allDay}
                     day={day}
                     prefill={prefill}
+                    project={project}
                     title={text}
                     onTitle={setText}
                     dirtyRef={formDirty}
@@ -2735,6 +2818,7 @@ function TimeForm({
     allDay = false,
     day = null,
     prefill,
+    project = null,
     title,
     onTitle: setTitle,
     dirtyRef = null,
@@ -2771,8 +2855,9 @@ function TimeForm({
     );
     const recurrence =
         (kind === "event" && prefill && prefill.recurrence) || [];
+    // `project`: the project a slot is asked for (its card on Tijd), else the first one.
     const [projectName, setProjectName] = useState(
-        (settings.projects[0] || {}).name || "",
+        (settings.projects.find((p) => p.name === project) || settings.projects[0] || {}).name || "",
     );
     const [guests, setGuests] = useState([]);
     const [style, setStyle] = useState({ projectId: "", color: "" });
@@ -2924,7 +3009,7 @@ function TimeForm({
                             }));
                         }}
                         options={[
-                            ["default", t("kind.event")],
+                            ["default", t("kind.standard")],
                             [AWAY, t("kind.away")],
                             [FOCUS, t("kind.focus")],
                             [WORK_LOCATION, t("kind.location")],
@@ -2963,6 +3048,9 @@ function TimeForm({
                 onChange={setWhen}
                 allowAllDay={kind === "event"}
             />
+            {kind === "slot" && !when.allDay && (
+                <SlotGoalLine projectName={projectName} when={when} />
+            )}
             {recurrence.length > 0 && (
                 <p className="muted small">{t("event.repeats")}</p>
             )}
@@ -3053,6 +3141,7 @@ function TimeForm({
                     }
                 >
                     <LinkedTasks
+                        ownProject={slotProjectId}
                         items={slotTasks.map((x) => ({
                             key: x.key,
                             title: x.title,
@@ -3317,6 +3406,12 @@ function SearchPanel({ onClose }) {
             .getElementById(`sr-${sel}`)
             ?.scrollIntoView({ block: "nearest" });
     }, [sel]);
+    const calColor = useStore((s) => s.calColor);
+    const projectColor = (id) => (projects.find((p) => p.id === id) || {}).color;
+    const resultColor = (r) =>
+        r.type === "task"
+            ? projectColor(r.item.projectId) || "var(--text-2)"
+            : eventColor(r.item, projectColor(r.item.projectId), calColor(r.item.calId));
     const when = (r) => {
         if (!r.when) return "";
         const d =
@@ -3368,7 +3463,17 @@ function SearchPanel({ onClose }) {
                         onClick={() => open(r)}
                         onMouseEnter={() => setSel(i)}
                     >
-                        <span className="chip">
+                        {/* The item's own icon in its colour, as on the phone (docs/design.md, "Search"); the kind for screen readers. */}
+                        <span className="result-icon" style={{ color: resultColor(r) }} aria-hidden="true">
+                            {r.type === "task" ? (
+                                <Circle16Regular />
+                            ) : isSlotEvent(r.item, projects) ? (
+                                <TaskListLtr20Regular style={{ fontSize: 16, width: 16, height: 16 }} />
+                            ) : (
+                                <CalendarLtr16Regular />
+                            )}
+                        </span>
+                        <span className="sr-only">
                             {t(
                                 r.type === "task"
                                     ? "search.task"
@@ -3416,7 +3521,12 @@ export function Panel() {
         );
     if (panel.type === "task")
         return (
-            <TaskPanel key={panel.key} taskKey={panel.key} onClose={close} />
+            <TaskPanel
+                key={`${panel.key}:${panel.plan ? "plan" : ""}`}
+                taskKey={panel.key}
+                plan={!!panel.plan}
+                onClose={close}
+            />
         );
     if (panel.type === "time" && String(panel.id).startsWith("toggl:"))
         return <TogglPanel key={panel.id} id={panel.id} onClose={close} />;
@@ -3427,7 +3537,7 @@ export function Panel() {
         const kind = panel.type === "newTimer" ? "timer" : panel.kind;
         return (
             <NewPanel
-                key={`${kind}:${panel.start || panel.day || ""}:${panel.task ? panel.task.key : ""}:${panel.timer ? `${panel.timer.projectId}/${panel.timer.description}` : ""}:${panel.seq || ""}`}
+                key={`${kind}:${panel.start || panel.day || ""}:${panel.task ? panel.task.key : ""}:${panel.timer ? `${panel.timer.projectId}/${panel.timer.description}` : ""}:${panel.project || ""}:${panel.seq || ""}`}
                 start={panel.start}
                 end={panel.end}
                 moment={!!panel.moment}
@@ -3437,6 +3547,7 @@ export function Panel() {
                 task={panel.task}
                 timer={panel.timer}
                 prefill={panel.prefill}
+                project={panel.project}
                 onClose={close}
             />
         );
@@ -3460,6 +3571,7 @@ export function Panel() {
             />
         );
     if (panel.type === "filter") return <FilterPanel onClose={close} />;
+    if (panel.type === "routinesFilter") return <RoutinesFilterPanel onClose={close} />;
     // Taken's filter belongs to the tasks sidebar next to the calendar: it opens on top of it (Wim, 2026-12-04).
     if (panel.type === "tasksFilter")
         return (
@@ -3471,7 +3583,17 @@ export function Panel() {
         );
     if (panel.type === "timeFilter")
         return <TabFilterPanel tab="time" onClose={close} />;
-    if (panel.type === "settings") return <Settings onClose={close} />;
+    if (panel.type === "settings") return <Settings key={panel.page || ""} start={panel.page} onClose={close} />;
+    if (panel.type === "routine")
+        return (
+            <RoutinePanel
+                key={`${panel.id}:${panel.moment ? panel.moment.id : ""}:${panel.plan ? "plan" : ""}`}
+                id={panel.id}
+                moment={panel.moment || null}
+                plan={!!panel.plan}
+                onClose={close}
+            />
+        );
     if (panel.type === "search") return <SearchPanel onClose={close} />;
     if (panel.type === "stop" && entry)
         return (

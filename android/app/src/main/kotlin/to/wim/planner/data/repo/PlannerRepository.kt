@@ -42,6 +42,8 @@ import to.wim.planner.data.auth.Accounts
 import to.wim.planner.data.auth.AddResult
 import to.wim.planner.data.auth.NotSignedInException
 import to.wim.planner.data.auth.Service
+import to.wim.planner.data.model.Project
+import to.wim.planner.data.model.SlotCalendar
 import to.wim.planner.data.model.AccountGroups
 import to.wim.planner.data.model.EventReminders
 import to.wim.planner.data.model.People
@@ -178,6 +180,11 @@ data class PlannerData(
     val gtt: GttCache? = null,
     /** The time zone the all-day events were placed in ([AllDayZone]); null in a copy from before. */
     val zone: String? = null,
+    /**
+     * The option lists that loaded last (opdrachten, people, related pages) by key, used when there
+     * is no connection, so a timer can be stopped offline (Windows: `planner.options`).
+     */
+    val options: Map<String, List<Pair<String, String>>> = emptyMap(),
 ) {
     /** The app's events plus the coming days outside its range (widgets, reminders). */
     val eventsAhead: List<CalEvent> get() = Agenda.withAhead(events, rangeFrom, rangeTo, ahead)
@@ -653,6 +660,12 @@ class PlannerRepository(
                 if (writes == 0) setData(shown, initial = false)
                 _state.update { it.copy(errors = errors, loading = false, recentError = recentFailed) }
                 cache?.write(PlannerJson.encodeToString(PlannerData.serializer(), shown))
+                // Plannings Planner keeps for tasks that are done or gone and long past, only after every source loaded.
+                if (errors.keys.none { it.startsWith("src:") }) {
+                    val plans = _planning.value.plans
+                    val pruned = Planning.prunePlans(plans, tasks.map { it.rawId }, Dates.dayOf(clock(), z))
+                    if (pruned !== plans) updatePlanning { it.copy(plans = pruned) }
+                }
             }
         }
         if (session != sessions) return@withLock
@@ -704,7 +717,7 @@ class PlannerRepository(
     fun watchTargets(): List<WatchTarget> {
         val s = _settings.value
         return _state.value.data.calendars
-            .filter { !DeviceCalendars.isDevice(it.id) && !it.birthdays && (s.cal[it.id]?.on != false || it.id in s.slotCalendars) }
+            .filter { !DeviceCalendars.isDevice(it.id) && !it.birthdays && (s.cal[it.id]?.on != false || it.id in s.plannerCalendars) }
             .map { WatchTarget(it.id, it.acct.takeIf { a -> a != Accounts.MAIN }) }
     }
 
@@ -821,7 +834,7 @@ class PlannerRepository(
         errors: MutableMap<String, LoadError>,
     ): List<CalEvent> = coroutineScope {
         val z = zone()
-        val slotCals = s.slotCalendars
+        val slotCals = s.plannerCalendars
         val on = calendars.map { it.id }.filter { s.cal[it]?.on != false || it in slotCals }
         val googleEvents = on.filterNot { DeviceCalendars.isDevice(it) }.map { id ->
             async {
@@ -981,6 +994,50 @@ class PlannerRepository(
         val all = jobs.awaitAll().flatten()
         val seen = HashSet<String>()
         TaskLoad(all.filter { seen.add(it.id) }, old.schemas + schemas, cuUsers)
+    }
+
+    /**
+     * The done tasks of every source since [since] (ms), for the summary on top of Taken ([Stats]):
+     * Notion's done pages with a deadline from that day on or changed since then, ClickUp's closed
+     * tasks changed since then and Google's tasks completed since then. A source that fails gives
+     * nothing: the summary is left as it was ([old] for that source).
+     */
+    suspend fun loadDoneTasks(since: Long, old: List<Task>): List<Task> = coroutineScope {
+        val s = _settings.value
+        val jobs = s.projects.flatMap { p ->
+            p.sources.map { src ->
+                async {
+                    runCatching {
+                        when (src) {
+                            is NotionSource -> {
+                                if (!accounts.isConnected(Service.NOTION, src.acct)) return@runCatching emptyList()
+                                val client = notion.account(src.acct)
+                                val sc = client.schema(src.db)
+                                val meId = if (src.mine) notionMe(src.acct) else null
+                                val filter = NotionClient.doneFilter(src, sc, meId, since, sc.fields(src).deadline) ?: return@runCatching emptyList()
+                                client.query(src.db, filter).mapNotNull { page -> NotionClient.parseTask(page, sc, src.copy(openOnly = false), p.id)?.takeIf { it.done } }
+                            }
+                            is ClickUpSource -> {
+                                if (!accounts.isConnected(Service.CLICKUP, src.acct)) return@runCatching emptyList()
+                                val client = clickup.account(src.acct)
+                                val user = runCatching { client.user() }.getOrNull()
+                                client.doneTasks(src, src.team ?: src.id, user?.id, since).mapNotNull { o ->
+                                    ClickUpClient.parseTask(o, src.copy(openOnly = false), p.id, null, zoneOf(user))?.takeIf { it.done }
+                                }
+                            }
+                            is GoogleTasksSource -> {
+                                if (!accounts.isConnected(Service.GOOGLE, src.acct)) return@runCatching emptyList()
+                                gtasks.account(src.acct).doneTasks(src.id, since).mapNotNull { o ->
+                                    GoogleTasks.parseTask(o, src.id, src.copy(openOnly = false), p.id, null)?.takeIf { it.done && it.doneAt != null }
+                                }
+                            }
+                        }
+                    }.getOrElse { old.filter { it.sourceKey == src.key && it.projectId == p.id } }
+                }
+            }
+        }
+        val seen = HashSet<String>()
+        jobs.awaitAll().flatten().filter { seen.add(it.id) }
     }
 
     private suspend fun loadEntries(
@@ -1372,7 +1429,7 @@ class PlannerRepository(
      */
     private suspend fun writeSlotTasks(slot: CalEvent, tasks: List<Task>, extra: Map<String, Int> = emptyMap(), end: Long? = null) {
         if (slot.guests.isNotEmpty()) return
-        val info = Slots.parse(slot.description, slot.title, _settings.value)
+        val info = Slots.parse(slot, _settings.value)
         val project = info.projectId?.let { _settings.value.project(it) }
         val minutes = info.minutes + extra
         // Its completed tasks stay in the description, after the open ones (Wim, 2026-12-11).
@@ -1386,6 +1443,8 @@ class PlannerRepository(
         val fields = LinkedHashMap<String, JsonElement>()
         fields["description"] = JsonPrimitive(desc)
         if (color != null && color != slot.colorId) fields["colorId"] = JsonPrimitive(color)
+        // The project's id on the event itself, so a renamed project keeps its slots ([Slots.projectProp]).
+        if (project != null && project.id != slot.projectId) fields.putAll(Slots.projectProp(project.id))
         if (end != null) fields.putAll(GoogleCalendarClient.times(slot.start, end, false, zone()))
         val was = slot
         replaceEvent(slot.copy(description = desc, end = end ?: slot.end))
@@ -1404,7 +1463,7 @@ class PlannerRepository(
      */
     private suspend fun leaveSlot(slot: CalEvent, task: Task, members: List<Task>) {
         val cur = event(slot.key) ?: return
-        val info = Slots.parse(cur.description, cur.title, _settings.value)
+        val info = Slots.parse(cur, _settings.value)
         // Its completed tasks count too: a slot that still holds them stays (as on Windows and the web).
         val r = Slots.afterLeave(cur.start, cur.end, members.map { it.id } + doneOf(cur, members.map { it.id }).map { it.id }, info.minutes, task.id)
         val dissolve = r.dissolve
@@ -1425,7 +1484,7 @@ class PlannerRepository(
     fun ownMinutes(task: Task): Int {
         for (e in _state.value.data.events) {
             if (!isSlot(e)) continue
-            val info = Slots.parse(e.description, e.title, _settings.value)
+            val info = Slots.parse(e, _settings.value)
             if (task.id in info.taskIds) return info.minutes[task.id] ?: plannedMinutes(task)
         }
         return plannedMinutes(task)
@@ -1508,7 +1567,8 @@ class PlannerRepository(
         val z = zone()
         val kids = _state.value.membership.members[e.key].orEmpty()
         writes++
-        replaceEvent(e.copy(start = start, end = end))
+        // Its old Google dates go: an all-day event shows on its new days until Google answers.
+        replaceEvent(e.copy(start = start, end = end, startDate = null, endDate = null))
         try {
             cal(e.calendarId).patch(e.calendarId, e.id, JsonObject(GoogleCalendarClient.times(start, end, GoogleCalendarClient.asDates(e), z)), z, if (notify) "all" else "none")?.let(::replaceEvent)
             for (t in kids) planTask(t, Plan(start, end, false), keepHosts = true, quiet = true)
@@ -1540,11 +1600,52 @@ class PlannerRepository(
         return null
     }
 
+    private fun putEvents(evs: List<CalEvent>, gone: Set<String> = emptySet()) {
+        _state.update { st ->
+            val keys = evs.mapTo(HashSet()) { it.key } + gone
+            val d = st.data.copy(events = st.data.events.filter { it.key !in keys } + evs)
+            st.copy(data = d, membership = membershipOf(d))
+        }
+    }
+
+    /**
+     * Writes a planned routine's event ([RoutineEvents]): one with a fixed id (an "Altijd inplannen"
+     * series) that exists already, also deleted before, is brought back and updated. A series is not
+     * shown until the calendar is read again ([routineReload]). Throws when Google refuses it.
+     */
+    suspend fun putRoutineEvent(calendarId: String, body: JsonObject, series: Boolean = false): CalEvent? {
+        val id = body.s("id")
+        val ev = try {
+            cal(calendarId).insertRaw(calendarId, body, zone())
+        } catch (e: ApiException) {
+            if (e.code != 409 || id == null) throw e
+            cal(calendarId).patch(calendarId, id, JsonObject(body - "id" + ("status" to JsonPrimitive("confirmed"))), zone())
+        }
+        if (ev != null && !series) putEvents(listOf(ev))
+        return ev
+    }
+
+    /** Changes fields of a planned routine's event. Throws when Google refuses it. */
+    suspend fun patchRoutineEvent(calendarId: String, eventId: String, fields: JsonObject): CalEvent? =
+        cal(calendarId).patch(calendarId, eventId, fields, zone())?.also { putEvents(listOf(it)) }
+
+    /** Deletes a planned routine's event (one already gone is fine). Throws when Google refuses it. */
+    suspend fun deleteRoutineEvent(calendarId: String, eventId: String) {
+        putEvents(emptyList(), setOf("$calendarId|$eventId"))
+        cal(calendarId).delete(calendarId, eventId)
+    }
+
+    /** Reads the calendars of the range the app shows again (a series written or deleted). */
+    suspend fun routineReload() {
+        val d = _state.value.data
+        if (d.rangeTo > d.rangeFrom) refresh(d.rangeFrom, d.rangeTo)
+    }
+
     /** A Planner project's colour by its id, or null. */
     private fun projectColor(id: String): String? = _settings.value.project(id)?.color
 
-    suspend fun createEvent(calendarId: String, draft: EventDraft, notify: Boolean = false, quiet: Boolean = false, created: Notice = Notice.EventCreated()): CalEvent? = try {
-        val style = draft.style?.let { EventStyle.newFields(it, ::projectColor) }.orEmpty()
+    suspend fun createEvent(calendarId: String, draft: EventDraft, notify: Boolean = false, quiet: Boolean = false, created: Notice = Notice.EventCreated(), extra: Map<String, JsonElement> = emptyMap()): CalEvent? = try {
+        val style = draft.style?.let { EventStyle.newFields(it, ::projectColor) }.orEmpty() + extra
         cal(calendarId).insert(calendarId, draft, zone(), if (notify) "all" else "none", style)?.also { ev ->
             eventEdits.record(clock(), put = ev)
             _state.update { st ->
@@ -1561,15 +1662,38 @@ class PlannerRepository(
     }
 
     /**
+     * The calendar [project] keeps its time slots in ([SlotCalendar]). A project that never chose
+     * one gets the main account's own calendar, saved on the project now that a slot is made there.
+     */
+    fun slotCalFor(project: Project?): String? {
+        val id = SlotCalendar.of(project, _state.value.data.calendars)
+        if (project != null && id != null && project.slotCal == null) {
+            updateSettings { s -> s.copy(projects = s.projects.map { if (it.id == project.id && it.slotCal == null) it.copy(slotCal = id) else it }) }
+        }
+        return id
+    }
+
+    /**
      * A new time slot of [projectId] in that project's time slot calendar, busy or free as the
      * project says (unless [free] is given), optionally holding [tasks].
      */
     suspend fun createSlot(projectId: String?, start: Long, end: Long, tasks: List<Task> = emptyList(), quiet: Boolean = false, minutes: List<Int?> = emptyList(), free: Boolean? = null): CalEvent? {
         val project = _settings.value.project(projectId)
-        val cal = project?.slotCal ?: return null.also { _notices.emit(Notice.NoSlotCalendar) }
+        val cal = slotCalFor(project) ?: return null.also { _notices.emit(Notice.NoSlotCalendar) }
+        project ?: return null
         val desc = Slots.format(project.name, tasks.map { it.title to it.url }, minutes)
-        val ev = createEvent(cal, EventDraft(project.name, start, end, false, desc, free = free ?: project.slotFree, colorId = GoogleCalendarClient.nearestColor(project.color)), quiet = quiet, created = Notice.SlotCreated) ?: return null
+        val ev = createEvent(cal, EventDraft(project.name, start, end, false, desc, free = free ?: project.slotFree, colorId = GoogleCalendarClient.nearestColor(project.color)), quiet = quiet, created = Notice.SlotCreated, extra = Slots.projectProp(project.id)) ?: return null
         for (t in tasks) planTask(t, Plan(start, end, false), keepHosts = true, quiet = true)
+        return ev
+    }
+
+    /**
+     * A project's card dropped on an hour (Tijd beside the calendar): a new, empty time slot of
+     * that project, [minutes] long. Its Ongedaan maken deletes it again (spec 4.4).
+     */
+    suspend fun dropProject(projectId: String, start: Long, minutes: Int): CalEvent? {
+        val ev = createSlot(projectId, start, start + minutes * Dates.MINUTE, quiet = true) ?: return null
+        _notices.emit(Notice.SlotMade { deleteEvent(ev, notify = false, quiet = true) })
         return ev
     }
 
@@ -1596,7 +1720,7 @@ class PlannerRepository(
         val other = _state.value.data.tasks.firstOrNull { "task:${it.id}" == targetKey } ?: return
         val otherPlan = Planning.planOf(other, zone())?.takeIf { !it.allDay } ?: return
         // A new slot needs the project's time slot calendar; without one nothing moves.
-        if (_settings.value.project(task.projectId)?.slotCal == null) {
+        if (slotCalFor(_settings.value.project(task.projectId)) == null) {
             _notices.emit(Notice.NoSlotCalendar)
             return
         }
@@ -1657,13 +1781,14 @@ class PlannerRepository(
      */
     suspend fun convertToSlot(e: CalEvent, projectId: String) {
         val project = _settings.value.project(projectId) ?: return
-        val slotCal = project.slotCal ?: return _notices.emit(Notice.NoSlotCalendar)
+        val slotCal = slotCalFor(project) ?: return _notices.emit(Notice.NoSlotCalendar)
         val kids = _state.value.membership.members[e.key].orEmpty()
         val snap = capture(kids)
         val fields = LinkedHashMap<String, JsonElement>()
         fields["summary"] = JsonPrimitive(project.name)
         fields["description"] = JsonPrimitive(Slots.format(project.name, kids.map { it.title to it.url }))
         GoogleCalendarClient.nearestColor(project.color)?.let { fields["colorId"] = JsonPrimitive(it) }
+        fields.putAll(Slots.projectProp(project.id))
         writes++
         val saved = try {
             moveToCalendar(e, slotCal)?.let { cal(slotCal).patch(slotCal, it.id, JsonObject(fields), zone()) }
@@ -1709,7 +1834,7 @@ class PlannerRepository(
     /** A slot goes away; its tasks are planned one after another from its start, each for its own length. */
     suspend fun splitSlot(slot: CalEvent) {
         val kids = _state.value.membership.members[slot.key].orEmpty()
-        val info = Slots.parse(slot.description, slot.title, _settings.value)
+        val info = Slots.parse(slot, _settings.value)
         val snap = capture(kids, listOf(slot))
         val plan = BlockMenu.sequence(slot.start, kids.map { it.id }, info.minutes, ((slot.end - slot.start) / Dates.MINUTE).toInt())
         if (!deleteEvent(slot, notify = false, quiet = true)) return
@@ -1720,7 +1845,7 @@ class PlannerRepository(
     /** A slot's length becomes the total of its tasks' own lengths (a task without one keeps its equal share). */
     suspend fun fitSlot(slot: CalEvent) {
         val kids = _state.value.membership.members[slot.key].orEmpty()
-        val info = Slots.parse(slot.description, slot.title, _settings.value)
+        val info = Slots.parse(slot, _settings.value)
         val plan = BlockMenu.sequence(slot.start, kids.map { it.id }, info.minutes, ((slot.end - slot.start) / Dates.MINUTE).toInt())
         val end = plan.lastOrNull()?.third ?: return
         if (end == slot.end) return
@@ -1752,9 +1877,10 @@ class PlannerRepository(
         draft.style?.let { fields.putAll(EventStyle.fields(e, it, ::projectColor)) }
         if (isSlot(e) && e.guests.isEmpty() && slotTasks != null) {
             val project = _settings.value.project(slotProjectId)
+            if (project != null && project.id != e.projectId) fields.putAll(Slots.projectProp(project.id))
             // The completed tasks stay after the open ones; every task keeps its own length.
             val rest = (slotDone ?: doneOf(e, emptyList())).filter { d -> slotTasks.none { it.id == d.id } }
-            val minutes = Slots.parse(e.description, e.title, _settings.value).minutes
+            val minutes = Slots.parse(e, _settings.value).minutes
             fields["description"] = JsonPrimitive(
                 Slots.format(
                     project?.name,
@@ -1802,7 +1928,7 @@ class PlannerRepository(
                 } else {
                     {
                         val now = _state.value.data.events.firstOrNull { it.key == e.key } ?: e
-                        val oldProject = if (slotTasks != null) Slots.parse(e.description, e.title, _settings.value).projectId else null
+                        val oldProject = if (slotTasks != null) Slots.parse(e, _settings.value).projectId else null
                         updateEvent(now, back, notify, oldProject, before.takeIf { slotTasks != null }, quiet = true, slotDone = beforeDone)
                         Unit
                     }
@@ -2501,7 +2627,18 @@ class PlannerRepository(
 
     private suspend fun cachedOptions(key: String, load: suspend () -> List<Pair<String, String>>): List<Pair<String, String>> {
         optionCache[key]?.takeIf { clock() - it.first < 5 * Dates.MINUTE }?.let { return it.second }
-        return load().also { optionCache[key] = clock() to it }
+        return lastKnownOptions(key, load).also { optionCache[key] = clock() to it }
+    }
+
+    /** [load], kept in the offline copy; without a connection the list that loaded last ([PlannerData.options]). */
+    private suspend fun lastKnownOptions(key: String, load: suspend () -> List<Pair<String, String>>): List<Pair<String, String>> {
+        val kept = _state.value.data.options[key]
+        val list = optionsOrKept(kept, load)
+        if (list !== kept && kept != list) {
+            _state.update { it.copy(data = it.data.copy(options = it.data.options + (key to list))) }
+            cache?.write(PlannerJson.encodeToString(PlannerData.serializer(), _state.value.data))
+        }
+        return list
     }
 
     /** What the timer forms show for a project's extra fields. */
@@ -3159,6 +3296,14 @@ class PlannerRepository(
          * else the one read last, so the fields still show offline, as they do at Stop and on Windows.
          * Null: neither, the form says the fields could not be loaded.
          */
+        /** [load]'s list; without a connection (no answer) the list [kept] from before, when there is one. */
+        internal suspend fun optionsOrKept(kept: List<Pair<String, String>>?, load: suspend () -> List<Pair<String, String>>): List<Pair<String, String>> = try {
+            load()
+        } catch (e: Exception) {
+            val offline = (e as? ApiException)?.offline == true || e is java.io.IOException
+            if (offline && kept != null) kept else throw e
+        }
+
         internal suspend fun extraSchema(cached: NotionSchema?, load: suspend () -> NotionSchema): NotionSchema? =
             runCatching { load() }.getOrNull() ?: cached
 

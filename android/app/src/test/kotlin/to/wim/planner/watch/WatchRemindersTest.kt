@@ -40,11 +40,31 @@ class WatchRemindersTest {
         assertFalse(WatchData.same(out, WatchData.reminders(many.drop(1), { "" }, now)))
     }
 
+    private fun w(id: String, at: Long) = WatchReminder(at, WatchNotice(id, WatchNotice.BIRTHDAY, "T", "Vandaag", at, target = "event:c|$id"))
+
     @Test
-    fun `the watch sets alarms only for what is still ahead`() {
-        val n = WatchNotice("x", WatchNotice.EVENT, "T", "", now, target = "event:c|x")
-        val list = listOf(WatchReminder(now + 2 * min, n.copy(id = "late")), WatchReminder(now - min, n.copy(id = "gone")), WatchReminder(now + min, n))
-        assertEquals(listOf("x", "late"), ReminderRules.due(list, now).map { it.notice.id })
+    fun `the watch sets alarms for what is ahead and for what is due but not shown yet`() {
+        val list = listOf(w("late", now + 2 * min), w("shown", now - min), w("x", now + min), w("held", now - 5 * min), w("old", now - 2 * 60 * min))
+        val shown = mapOf("shown" to now - min)
+        assertEquals(listOf("held", "x", "late"), ReminderRules.due(list, now) { shown[it] }.map { it.notice.id })
+    }
+
+    @Test
+    fun `a newer list from the phone keeps a due reminder the watch held back`() {
+        // The birthday was due at 8:00; the watch's alarm hadn't gone off when the phone's next list
+        // (without it, its moment had passed) came at 8:03 (Wim, 2026-12-14).
+        val stored = listOf(w("birthday", now - 3 * min), w("old", now - 2 * 60 * min), w("next", now + 60 * min))
+        val incoming = listOf(w("next", now + 60 * min), w("later", now + 90 * min))
+        val merged = ReminderRules.merge(stored, incoming, now)
+        assertEquals(listOf("next", "later", "birthday"), merged.map { it.notice.id })
+        assertEquals(listOf("birthday", "next", "later"), ReminderRules.due(merged, now) { null }.map { it.notice.id })
+    }
+
+    @Test
+    fun `one alarm going off shows every due reminder that was held back, once`() {
+        val list = listOf(w("a", now - 9 * min), w("b", now), w("shown", now - min), w("ahead", now + min), w("old", now - 2 * 60 * min))
+        val shown = mapOf("shown" to now - min)
+        assertEquals(listOf("a", "b"), ReminderRules.toShow(list, now) { shown[it] }.map { it.notice.id })
     }
 
     @Test
@@ -81,5 +101,41 @@ class WatchRemindersTest {
         assertEquals(scheduled, WatchCodec.scheduled(WatchCodec.encode(scheduled)))
         assertNull(WatchCodec.reminders("nonsense".toByteArray()))
         assertNull(WatchCodec.scheduled("nonsense".toByteArray()))
+    }
+
+    @Test
+    fun `Blijven herinneren - a new reminder of the same routine moment takes the place of the earlier notification`() {
+        assertEquals("rt:r5:2026-12-14:20:00", ReminderRules.routineMoment("rt:r5:2026-12-14:20:00:3"))
+        assertNull(ReminderRules.routineMoment("rt:r5:2026-12-14:20:00:c"))
+        assertNull(ReminderRules.routineMoment("rt:r5:2026-12-14:20:00:s"))
+        assertNull(ReminderRules.routineMoment("plan:t1:123"))
+        val first = listOf("rt:r5:2026-12-14:20:00:0")
+        assertTrue(ReminderRules.replaces(listOf("rt:r5:2026-12-14:20:00:1"), first))
+        // Another moment, another routine, another day, or not a repeating reminder: stays.
+        assertFalse(ReminderRules.replaces(listOf("rt:r5:2026-12-14:21:00:0"), first))
+        assertFalse(ReminderRules.replaces(listOf("rt:r6:2026-12-14:20:00:1"), first))
+        assertFalse(ReminderRules.replaces(listOf("rt:r5:2026-12-15:20:00:0"), first))
+        assertFalse(ReminderRules.replaces(listOf("rt:r5:2026-12-14:20:00:c"), listOf("rt:r5:2026-12-14:20:00:c")))
+        assertFalse(ReminderRules.replaces(listOf("rt:r5:2026-12-14:20:00:1"), emptyList()))
+        // Combined (same moment, same category): the repeat of both replaces it; one of the two alone
+        // doesn't, so the other routine's reminder isn't lost.
+        val both = listOf("rt:r5:2026-12-14:20:00:0", "rt:r6:2026-12-14:20:00:0")
+        assertTrue(ReminderRules.replaces(listOf("rt:r5:2026-12-14:20:00:1", "rt:r6:2026-12-14:20:00:1"), both))
+        assertFalse(ReminderRules.replaces(listOf("rt:r5:2026-12-14:20:00:1"), both))
+        // A repeat that is now combined with another routine replaces the one shown on its own.
+        assertTrue(ReminderRules.replaces(listOf("rt:r5:2026-12-14:20:00:1", "rt:r7:2026-12-14:20:30:0"), first))
+        assertFalse(ReminderRules.replaces(listOf("rt:r5:2026-12-14:20:00:1"), listOf("rt:r5:2026-12-14:20:00:0", "plan:t1:1")))
+    }
+
+    @Test
+    fun `a combined reminder tells the watch its parts, so a repeat there replaces it too`() {
+        val a = Reminder("rt:r5:2026-12-14:20:00:0", now, ReminderKind.ROUTINE, "Pillen", now, false, "tab:routines", group = "Gezondheid")
+        val b = a.copy(id = "rt:r6:2026-12-14:20:00:0", title = "Vitamines")
+        val grp = to.wim.planner.data.model.Reminders.combine(listOf(a, b)) { null }.single()
+        val notice = WatchData.notice(grp, "Pillen, Vitamines")
+        assertEquals(listOf(a.id, b.id), ReminderRules.ids(notice))
+        assertEquals(notice, WatchCodec.notice(WatchCodec.encode(notice)))
+        assertEquals(listOf(a.id), ReminderRules.ids(WatchData.notice(a, "20:00")))
+        assertEquals(listOf(a.id, b.id), to.wim.planner.data.model.Reminders.partIds(grp))
     }
 }

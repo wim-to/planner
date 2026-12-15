@@ -12,11 +12,15 @@ export function normalizePeriod(p) {
   if (x.kind === 'custom' && day(x.from) && day(x.to)) {
     return x.from <= x.to ? { kind: 'custom', from: x.from, to: x.to } : { kind: 'custom', from: x.to, to: x.from };
   }
-  return { kind: ['month', 'all'].includes(x.kind) ? x.kind : 'week' };
+  return { kind: ['day', 'lastWeek', 'nextWeek', 'month', 'all'].includes(x.kind) ? x.kind : 'week' };
 }
 
-/** The period kinds Tijd's filter offers, in order (Wim, 2026-12-05: as Taken's date filter). */
-export const PERIOD_KINDS = ['week', 'month', 'all', 'custom'];
+/**
+ * The periods every tab's filter offers, in order (Wim, 2026-12-14: the same list on Taken, Routines
+ * and Tijd; Taken adds Achterstallig and Zonder datum). Deze week, Deze maand and Alle are also the
+ * quick buttons on the tab.
+ */
+export const PERIOD_KINDS = ['day', 'lastWeek', 'week', 'nextWeek', 'month', 'custom', 'all'];
 
 /** "Altijd": every entry, from long before Planner up to far ahead. */
 const ALL_FROM = new Date(2000, 0, 1);
@@ -28,8 +32,9 @@ export function periodRange(period, now = new Date(), weekStart = 1) {
   if (p.kind === 'custom') return { from: parseYMD(p.from), to: addDays(parseYMD(p.to), 1) };
   if (p.kind === 'all') return { from: ALL_FROM, to: ALL_TO };
   const today = dayStart(now);
+  if (p.kind === 'day') return { from: today, to: addDays(today, 1) };
   if (p.kind === 'month') return { from: new Date(today.getFullYear(), today.getMonth(), 1), to: new Date(today.getFullYear(), today.getMonth() + 1, 1) };
-  const from = addDays(today, -weekday(today, weekStart));
+  const from = addDays(today, -weekday(today, weekStart) + (p.kind === 'lastWeek' ? -7 : p.kind === 'nextWeek' ? 7 : 0));
   return { from, to: addDays(from, 7) };
 }
 
@@ -50,11 +55,11 @@ export function togglFrom(from, now = new Date()) {
   return from < earliest ? earliest : from;
 }
 
-/** The periods Tijd's bar offers as toggles (Wim, 2026-12-06); Aangepast stays in Tijd's filter. */
+/** The periods every tab's bar offers as buttons (Wim, 2026-12-06 for Tijd, 2026-12-14 for all); the rest is in the filter. */
 export const QUICK_PERIODS = ['week', 'month', 'all'];
 
-/** The period shown as changed in Tijd's filter: only Aangepast, which the filter sets; the bar's toggles show themselves. */
-export const periodChanged = (p) => normalizePeriod(p).kind === 'custom';
+/** The period shown as changed in a filter: one the bar's buttons don't show. */
+export const periodChanged = (p) => !QUICK_PERIODS.includes(normalizePeriod(p).kind);
 
 const inside = (e, from, to) => e.start && e.start >= from && e.start < to;
 

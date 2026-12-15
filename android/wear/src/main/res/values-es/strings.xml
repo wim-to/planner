@@ -57,6 +57,7 @@
     <string name="channel_timer">Temporizador</string>
     <string name="channel_events">Eventos</string>
     <string name="channel_tasks">Tareas</string>
+    <string name="channel_routines">Rutinas</string>
     <string name="channel_timer_alert">Temporizador de larga duración</string>
     <string name="notifications_off">Las notificaciones están desactivadas</string>
     <string name="group_late">Atrasadas</string>
@@ -102,4 +103,13 @@
     <string name="kind_location">Ubicación de trabajo</string>
     <!-- An appointment's place, tapped on its screen. -->
     <string name="open_maps">Abrir en Google Maps</string>
+    <!-- The watch's own Filter: which calendars and projects it shows. -->
+    <string name="filter">Filtro</string>
+    <string name="filter_calendars">Calendarios</string>
+    <string name="filter_projects">Proyectos</string>
+    <string name="filter_categories">Categorías de rutinas</string>
+    <string name="filter_count">%1$d de %2$d visibles</string>
+    <string name="routines_off">Configura las rutinas en Planner en tu teléfono</string>
+    <string name="routines_none_today">Nada que hacer hoy.</string>
+    <string name="done_routine">Hecho</string>
 </resources>

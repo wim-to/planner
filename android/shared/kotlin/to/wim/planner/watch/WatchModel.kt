@@ -41,7 +41,73 @@ data class WatchSnapshot(
     val calendars: List<WatchCalendar> = emptyList(),
     /** Where a new task made on the watch can go, in the order the phone's new-task form lists them. */
     val targets: List<WatchTarget> = emptyList(),
+    /** What the watch's Filter can leave out: the calendars a widget can show, in the phone's order. */
+    val filterCalendars: List<WatchOption> = emptyList(),
+    /** What the watch's Filter can leave out: the projects, in the phone's order. */
+    val filterProjects: List<WatchOption> = emptyList(),
+    /** What the watch's Filter can leave out: the routine categories, "" (named in the app's language) last. */
+    val filterCategories: List<WatchOption> = emptyList(),
+    /** The Routines page: today's routines and the counted ones; null when Routines is not set up on the phone. */
+    val routines: List<WatchRoutine>? = null,
 )
+
+/**
+ * A routine on the watch's Routines page (Wim, 2026-12-14): [detail] is written by the phone in
+ * its language (today's moments, or "1 van 3"); [count] for a counted routine (its button is +1).
+ * A tap sends [WatchAction.ROUTINE].
+ */
+@Serializable
+data class WatchRoutine(
+    val key: String,
+    val name: String,
+    val icon: String? = null,
+    val detail: String = "",
+    val finished: Boolean = false,
+    val count: Boolean = false,
+    /** A moment of today was missed: [detail] in the error colour, as an overdue task's date. */
+    val late: Boolean = false,
+    /** The colour of the routine's category ("#rrggbb"), for its icon; null: none. */
+    val color: String? = null,
+)
+
+/** A calendar or a project in the watch's Filter. */
+@Serializable
+data class WatchOption(
+    val id: String,
+    val name: String,
+    /** #rrggbb */
+    val color: String? = null,
+)
+
+/**
+ * What the watch leaves out (Wim, 2026-12-14): its own calendars and projects, chosen on the watch
+ * like a widget's on the phone. The watch puts it on the Data Layer ([WatchCodec.FILTER_PATH]); the
+ * phone leaves those out before it builds the snapshot, so the watch's lists, tiles and complications
+ * all follow it and the few places the snapshot holds go to what is shown. A running timer always
+ * stays.
+ */
+@Serializable
+data class WatchFilter(val hiddenCals: List<String> = emptyList(), val hiddenProjects: List<String> = emptyList(), val hiddenCategories: List<String> = emptyList()) {
+    fun calShown(id: String) = id !in hiddenCals
+
+    fun projectShown(id: String) = id !in hiddenProjects
+
+    fun withCal(id: String, shown: Boolean) = copy(hiddenCals = (if (shown) hiddenCals - id else hiddenCals + id).distinct().sorted())
+
+    fun withProject(id: String, shown: Boolean) = copy(hiddenProjects = (if (shown) hiddenProjects - id else hiddenProjects + id).distinct().sorted())
+
+    /** Routines of [category] ("" = none) on the Routines page. */
+    fun categoryShown(category: String) = category !in hiddenCategories
+
+    fun withCategory(category: String, shown: Boolean) = copy(hiddenCategories = (if (shown) hiddenCategories - category else hiddenCategories + category).distinct().sorted())
+
+    /** How many of the snapshot's calendars, projects and routine categories are shown, and how many there are. */
+    fun count(snapshot: WatchSnapshot): Pair<Int, Int> {
+        val total = snapshot.filterCalendars.size + snapshot.filterProjects.size + snapshot.filterCategories.size
+        val shown = snapshot.filterCalendars.count { calShown(it.id) } + snapshot.filterProjects.count { projectShown(it.id) } + snapshot.filterCategories.count { categoryShown(it.id) }
+        return shown to total
+    }
+}
 
 /** A calendar a new appointment from the watch can go in. */
 @Serializable
@@ -253,6 +319,8 @@ data class WatchAction(
         const val NEW_TASK = "new_task"
         /** Your answer to an invitation (confirmed on the watch). */
         const val RESPOND = "respond"
+        /** A routine ([target] its key): the next moment of today done, or one more for a counted one. */
+        const val ROUTINE = "routine"
         /** Send a fresh snapshot (the watch app opened). */
         const val REFRESH = "refresh"
     }
@@ -281,7 +349,7 @@ data class WatchResult(val id: String, val ok: Boolean, val problem: String? = n
 data class WatchNotice(
     /** The reminder's id: dismissing it on one device dismisses it on the other. */
     val id: String,
-    /** [EVENT], [BIRTHDAY], [TASK] or [TIMER]: the channel and icon. */
+    /** [EVENT], [BIRTHDAY], [TASK], [ROUTINE] or [TIMER]: the channel and icon (an older watch shows an unknown one as a task). */
     val kind: String,
     val title: String,
     val text: String,
@@ -289,11 +357,14 @@ data class WatchNotice(
     val showWhen: Boolean = true,
     /** What it is about, as the phone's notification opens it: "event:<key>", "task:<id>" or "time:<entry id>". */
     val target: String,
+    /** A combined reminder's parts' ids ([ReminderRules.replaces]); empty for one on its own. */
+    val parts: List<String> = emptyList(),
 ) {
     companion object {
         const val EVENT = "event"
         const val BIRTHDAY = "birthday"
         const val TASK = "task"
+        const val ROUTINE = "routine"
         const val TIMER = "timer"
     }
 }
@@ -337,9 +408,35 @@ object ReminderRules {
     /** The phone's alarm and the watch's own for the same reminder come within this of each other. */
     const val SAME_MS = 10 * 60_000L
 
-    /** The reminders to set alarms for at [now]: those still ahead, soonest first. */
-    fun due(list: List<WatchReminder>, now: Long): List<WatchReminder> =
-        list.filter { it.at > now }.distinctBy { it.notice.id }.sortedBy { it.at }.take(MAX)
+    /**
+     * The reminders to set alarms for at [now], soonest first: those still ahead, and those whose
+     * moment passed less than [LATE_MS] ago without showing here yet ([shownAt]). An alarm the watch
+     * holds back (no exact alarms, asleep) must not be lost when a newer list comes in meanwhile; its
+     * alarm in the past goes off at once. The phone keeps its copy off the watch for those too.
+     */
+    fun due(list: List<WatchReminder>, now: Long, shownAt: (String) -> Long?): List<WatchReminder> =
+        list.distinctBy { it.notice.id }
+            .filter { it.at > now || showOwn(it.at, now, shownAt(it.notice.id)) }
+            .sortedBy { it.at }
+            .take(MAX)
+
+    /**
+     * The phone's [incoming] list replaces the watch's [stored] one, but a reminder whose moment
+     * passed less than [LATE_MS] before [now] stays: the phone leaves those out as soon as their
+     * moment passes, which used to cancel the watch's alarm for one that had not gone off yet.
+     */
+    fun merge(stored: List<WatchReminder>, incoming: List<WatchReminder>, now: Long): List<WatchReminder> {
+        val ids = incoming.mapTo(HashSet()) { it.notice.id }
+        return incoming + stored.filter { it.at <= now && now - it.at <= LATE_MS && it.notice.id !in ids }
+    }
+
+    /**
+     * Every stored reminder whose moment has come at [now] and that hasn't shown here yet. When one
+     * alarm goes off these show with it: Android lets an app's alarms through only now and then
+     * while the watch sleeps, so two reminders at the same minute can't wait for their own.
+     */
+    fun toShow(list: List<WatchReminder>, now: Long, shownAt: (String) -> Long?): List<WatchReminder> =
+        list.distinctBy { it.notice.id }.filter { it.at <= now && showOwn(it.at, now, shownAt(it.notice.id)) }.sortedBy { it.at }
 
     /**
      * The watch's own alarm for a reminder due at [at] went off at [now]: show it, unless it is long
@@ -354,6 +451,33 @@ object ReminderRules {
      */
     fun showFromPhone(now: Long, shownAt: Long?): Boolean = shownAt == null || now - shownAt > SAME_MS
 
+    /**
+     * The routine moment "rt:<key>:<day>:<time>" a reminder's [id] is about when it is one of
+     * "Blijven herinneren"'s reminders ("rt:<key>:<day>:<time>:<n>", n counting the repeats); null
+     * for any other reminder (a count routine's ":c", a low supply's ":s", tasks, events).
+     */
+    fun routineMoment(id: String): String? {
+        val p = id.split(':')
+        if (p.size != 6 || p[0] != "rt" || p[5].toIntOrNull() == null) return null
+        return p.take(5).joinToString(":")
+    }
+
+    /**
+     * A new notification for the reminders [new] takes the place of a showing one for [old] (each a
+     * reminder's id, or a combined one's parts' ids): "Blijven herinneren" reminds again every 30
+     * minutes, and the earlier notification then goes (Wim, 2026-12-14). Only when every routine
+     * moment [old] reminds of is in [new]; one that also reminds of something else stays.
+     * Windows: lib/notify.js replacedNotifications.
+     */
+    fun replaces(new: Collection<String>, old: Collection<String>): Boolean {
+        if (old.isEmpty()) return false
+        val olds = old.map { routineMoment(it) ?: return false }
+        val news = new.mapNotNullTo(HashSet()) { routineMoment(it) }
+        return news.containsAll(olds)
+    }
+
+    /** The reminder ids a notice stands for: a combined one's parts, else its own. */
+    fun ids(n: WatchNotice): List<String> = n.parts.ifEmpty { listOf(n.id) }
 }
 
 /** The Data Layer paths and capabilities, and the JSON both sides write. */
@@ -371,6 +495,8 @@ object WatchCodec {
     const val REMINDERS_PATH = "/planner/reminders"
     /** A DataItem from the watch: the reminders it has its own alarm for ([WatchScheduled]). */
     const val SCHEDULED_PATH = "/planner/scheduled"
+    /** A DataItem from the watch: what it leaves out ([WatchFilter]). */
+    const val FILTER_PATH = "/planner/filter"
     /** What the phone app declares (res/values/wear.xml), so the watch can find it. */
     const val PHONE_CAPABILITY = "planner_phone"
     /**
@@ -391,6 +517,7 @@ object WatchCodec {
     fun encode(n: WatchNotice): ByteArray = json.encodeToString(WatchNotice.serializer(), n).toByteArray()
     fun encode(r: WatchReminders): ByteArray = json.encodeToString(WatchReminders.serializer(), r).toByteArray()
     fun encode(s: WatchScheduled): ByteArray = json.encodeToString(WatchScheduled.serializer(), s).toByteArray()
+    fun encode(f: WatchFilter): ByteArray = json.encodeToString(WatchFilter.serializer(), f).toByteArray()
 
     /** Null for bytes that are not a snapshot (an older or newer app writes the same path). */
     fun snapshot(bytes: ByteArray): WatchSnapshot? = runCatching { json.decodeFromString(WatchSnapshot.serializer(), bytes.decodeToString()) }.getOrNull()
@@ -400,6 +527,7 @@ object WatchCodec {
     fun dismissalId(reminderId: String) = "planner.reminder.$reminderId"
 
     fun reminders(bytes: ByteArray): WatchReminders? = runCatching { json.decodeFromString(WatchReminders.serializer(), bytes.decodeToString()) }.getOrNull()
+    fun filter(bytes: ByteArray): WatchFilter? = runCatching { json.decodeFromString(WatchFilter.serializer(), bytes.decodeToString()) }.getOrNull()
     fun scheduled(bytes: ByteArray): WatchScheduled? = runCatching { json.decodeFromString(WatchScheduled.serializer(), bytes.decodeToString()) }.getOrNull()
 
     fun notice(bytes: ByteArray): WatchNotice? = runCatching { json.decodeFromString(WatchNotice.serializer(), bytes.decodeToString()) }.getOrNull()

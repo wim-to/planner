@@ -7,6 +7,8 @@ import to.wim.planner.watch.WatchGroup
 import to.wim.planner.watch.WatchItem
 import to.wim.planner.watch.ReminderRules
 import to.wim.planner.watch.WatchNotice
+import to.wim.planner.watch.WatchOption
+import to.wim.planner.watch.WatchRoutine
 import to.wim.planner.watch.WatchReminder
 import to.wim.planner.watch.WatchReminders
 import to.wim.planner.watch.WatchSnapshot
@@ -48,8 +50,13 @@ object WatchData {
         canComplete: (Task) -> Boolean,
         /** The language the phone's screens use ([AppLanguage.locale] as a tag), so the watch reads the same. */
         lang: String? = null,
+        /** What the watch's own Filter leaves out ([to.wim.planner.watch.WatchFilter]); the running timer always stays. */
+        scope: WidgetScope = WidgetScope(),
+        /** The Routines page ([routines]); null when Routines is not set up. */
+        routines: List<WatchRoutine>? = null,
     ): WatchSnapshot {
-        val d = st.data
+        val shownState = scope.state(st)
+        val d = shownState.data
         val today = Dates.dayOf(now, zone)
         val input = ScheduleInput(d.calendars, d.events, d.tasks, d.entries)
         val days = Agenda.upcoming(now, DAYS, input, st.membership, settings, zone)
@@ -87,11 +94,12 @@ object WatchData {
                 if (open.isEmpty()) null else g.group to open
             }
 
-        val byId = d.tasks.associateBy { it.id }
+        val byId = st.data.tasks.associateBy { it.id }
         val dayTasks = days.flatMap { (_, items) -> items.flatMap { listOfNotNull(it.task) + it.tasks } }
         val shown = (groups.flatMap { it.second } + dayTasks).distinctBy { it.id }
 
-        val run = d.running
+        // The running timer always stays, whatever the watch's Filter leaves out.
+        val run = st.data.running
         val runTask = run?.taskIds?.firstOrNull()?.let { byId[it] }
         val timer = run?.let { r ->
             val p = settings.project(r.projectId)
@@ -106,7 +114,7 @@ object WatchData {
             )
         }
 
-        val all = (d.entries + st.toggl).distinctBy { it.id }
+        val all = (d.entries + shownState.toggl).distinctBy { it.id }
         val worked = WidgetData.worked(all.filter { !it.running }, today, now, zone).sumOf { (it.to - it.from).toLong() }
         val week = weekMinutes(all, st.data.rangeFrom, st.data.rangeTo, today, settings.weekStart, now, zone)
         val dayStart = Dates.startOfDay(today, zone)
@@ -188,9 +196,20 @@ object WatchData {
             lang = lang,
             timeFormat = settings.timeFormat,
             calendars = calendars(d.calendars, settings),
+            filterCalendars = WidgetScope.calendars(d.calendars, settings).map { c -> WatchOption(c.id, c.name, settings.cal[c.id]?.color ?: c.color) },
+            filterProjects = settings.projects.map { p -> WatchOption(p.id, p.name, p.color) },
+            routines = routines,
             targets = NewKinds.taskTargets(settings.projects).map { (p, src) ->
                 WatchTarget(p.id, src.key, p.name, src.title.takeIf { it.isNotBlank() && it != p.name }, p.color)
             },
+        )
+    }
+
+    /** The watch's Routines page from the widget's rows ([Routines.widgetRows]), each with [Routines.rowDetail]. */
+    fun routines(rows: List<WidgetRoutine>, today: String, cats: Map<String, RoutineCat> = emptyMap(), progress: (Int, Int) -> String): List<WatchRoutine> = rows.map { row ->
+        WatchRoutine(
+            row.routine.key, row.routine.name, row.routine.icon, Routines.rowDetail(row, today, progress), row.finished, row.count != null,
+            late = Routines.rowLate(row), color = RoutineEvents.cat(cats, row.routine.category).color,
         )
     }
 
@@ -199,7 +218,7 @@ object WatchData {
      * when it keeps time in Notion: a Toggl timer and its choices are started in the app.
      */
     fun eventTimeProject(e: CalEvent, slot: Boolean, tasks: List<Task>, settings: PlannerSettings): Project? =
-        EventTimer.of(e, slot, if (slot) Slots.parse(e.description, e.title, settings).projectId else null, tasks, settings.projects)
+        EventTimer.of(e, slot, if (slot) Slots.parse(e, settings).projectId else null, tasks, settings.projects)
             ?.let { settings.project(it.projectId) }?.takeIf { it.time?.ready == true }
 
     /**
@@ -278,28 +297,30 @@ object WatchData {
      * The coming reminders for the watch's own alarms (Wim, 2026-12-12): those still ahead of [now],
      * soonest first, each with the [text] its notification will show.
      */
-    fun reminders(list: List<Reminder>, text: (Reminder) -> String, now: Long): WatchReminders = WatchReminders(
+    fun reminders(list: List<Reminder>, text: (Reminder) -> String, now: Long, title: (Reminder) -> String = { it.title }): WatchReminders = WatchReminders(
         at = now,
         list = list.filter { it.at > now }.distinctBy { it.id }.sortedBy { it.at }.take(ReminderRules.MAX)
-            .map { WatchReminder(it.at, notice(it, text(it))) },
+            .map { WatchReminder(it.at, notice(it, text(it), title(it))) },
     )
 
     /** The same reminders apart from when they were built: nothing to send again. */
     fun same(a: WatchReminders?, b: WatchReminders): Boolean = a != null && a.copy(at = 0) == b.copy(at = 0)
 
-    /** [r] for the watch to show as its own notification, with the [text] the phone's notification shows. */
-    fun notice(r: Reminder, text: String): WatchNotice = WatchNotice(
+    /** [r] for the watch to show as its own notification, with the [text] and [title] the phone's notification shows. */
+    fun notice(r: Reminder, text: String, title: String = r.title): WatchNotice = WatchNotice(
         id = r.id,
         kind = when (r.kind) {
             ReminderKind.EVENT -> WatchNotice.EVENT
             ReminderKind.BIRTHDAY -> WatchNotice.BIRTHDAY
             ReminderKind.PLANNING, ReminderKind.OVERDUE, ReminderKind.DEADLINE -> WatchNotice.TASK
+            ReminderKind.ROUTINE -> WatchNotice.ROUTINE
             ReminderKind.LONG_RUNNING -> WatchNotice.TIMER
         },
-        title = r.title,
+        title = title,
         text = text,
         whenMs = r.whenMs,
         showWhen = r.kind != ReminderKind.LONG_RUNNING && r.kind != ReminderKind.BIRTHDAY,
         target = r.target,
+        parts = r.parts.map { it.id },
     )
 }

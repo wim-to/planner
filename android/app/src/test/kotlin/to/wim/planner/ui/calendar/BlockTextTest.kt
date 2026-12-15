@@ -1,0 +1,46 @@
+package to.wim.planner.ui.calendar
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class BlockTextTest {
+    @Test
+    fun weekColumnsOnAPhoneAreNarrow() {
+        // A 411 dp phone: 44 dp hours, 7 days, a 7 dp time lane in each.
+        assertTrue(BlockText.narrow((411f - 44f) / 7 - 7f))
+        // Two events side by side in 3 dagen.
+        assertTrue(BlockText.narrow(((411f - 44f) / 3 - 7f) / 2))
+        // One event in 3 dagen or Dag keeps its icon and time.
+        assertFalse(BlockText.narrow((411f - 44f) / 3 - 7f))
+    }
+
+    @Test
+    fun theTitleTakesEveryLineThatFits() {
+        assertEquals(1, BlockText.lines(18f, 16f, 1f))
+        assertEquals(3, BlockText.lines(52f, 16f, 1f))
+        assertEquals(6, BlockText.lines(104f, 16f, 1f))
+    }
+
+    @Test
+    fun aTinyBlockStillShowsOneLine() {
+        assertEquals(1, BlockText.lines(4f, 16f, 1f))
+        assertEquals(1, BlockText.lines(40f, 0f, 1f))
+    }
+
+    @Test
+    fun weekHasAThinnerTimeLane() {
+        assertEquals(5f, BlockText.lane(7))
+        assertEquals(7f, BlockText.lane(3))
+        assertEquals(7f, BlockText.lane(1))
+    }
+
+    @Test
+    fun theIconsAlternateTextIsNeverEmpty() {
+        // An empty one made Compose throw and the app crash on start (1.58.0).
+        assertEquals(" ", BlockText.iconAlt(""))
+        assertEquals(" ", BlockText.iconAlt("  "))
+        assertEquals("Afgewezen: ", BlockText.iconAlt("Afgewezen"))
+    }
+}

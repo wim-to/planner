@@ -32,7 +32,6 @@ class SettingsAndMergeTest {
         assertEquals(8, s.hoursFrom)
         assertEquals("3day", s.view)
         assertEquals(false, s.cal["other"]!!.on)
-        assertEquals("slots", s.legacySlotCal)
         val p = s.projects.single()
         // A project from before the choice per project keeps its slots in the one calendar of then.
         assertEquals("slots", p.slotCal)
@@ -41,6 +40,10 @@ class SettingsAndMergeTest {
         assertEquals("t1", (p.sources[1] as ClickUpSource).team)
         assertEquals(10, p.time!!.roundingMinutes)
         assertNull(p.time.opdracht)
+        // The one calendar of then is folded into the projects and no longer written at the top.
+        val out = SettingsCodec.encode(s)
+        assertNull(out["slotCal"])
+        assertEquals("slots", (out["projects"] as kotlinx.serialization.json.JsonArray).let { (it[0] as kotlinx.serialization.json.JsonObject)["slotCal"].toString().trim('"') })
     }
 
     @Test
@@ -183,6 +186,9 @@ class SettingsAndMergeTest {
         assertEquals("24h", d.timeFormat)
         assertEquals(true, d.showNotionLink)
         assertEquals(true, d.showArchiveAction)
+        assertEquals(true, d.showStats)
+        assertEquals(false, SettingsCodec.decode(json("""{"showStats":false}""")).showStats)
+        assertEquals(JsonPrimitive(false), SettingsCodec.encode(d.copy(showStats = false))["showStats"])
         val s = SettingsCodec.decode(json("""{"dateFormat":"YYYY-MM-DD","timeFormat":"12h","showNotionLink":false,"showArchiveAction":false}"""))
         assertEquals("YYYY-MM-DD", s.dateFormat)
         assertEquals("12h", s.timeFormat)
@@ -333,8 +339,8 @@ class SettingsAndMergeTest {
         assertEquals(listOf("werk" to true, null to false, "old" to false), s.projects.map { it.slotCal to it.slotFree })
         assertEquals(setOf("werk", "old"), s.slotCalendars)
         val out = SettingsCodec.encode(s)
-        // Written per project; the top-level value stays for older apps.
-        assertEquals("old", out.s("slotCal"))
+        // Written per project; the top-level value of before is folded in and no longer written (2026-12-15).
+        assertNull(out["slotCal"])
         assertEquals(listOf("werk", null, "old"), out.a("projects").map { (it as JsonObject).s("slotCal") })
         assertEquals(true, (out.a("projects")[0] as JsonObject).b("slotFree"))
         assertNull(SettingsCodec.decode(json("""{"projects":[{"id":"a","name":"A","color":"#000000"}]}""")).projects.single().slotCal)
@@ -349,8 +355,8 @@ class SettingsAndMergeTest {
             """
             {"v":2,"theme":"dark","view":"week","home":"today",
              "cal":{"me":{"on":true,"color":"#039BE5","icon":"pill"}},
-             "routines":{"notion":{"routines":"r1","log":"l1"}},"routineOrder":["x"],
-             "projects":[{"id":"p1","name":"Werk","color":"#039BE5","slotCal":"slots","weekGoal":"10h","routineMinutes":15,
+             "routines":{"acct":"1","db":"r1","log":"l1"},"routineOrder":["x"],
+             "projects":[{"id":"p1","name":"Werk","color":"#039BE5","slotCal":"slots","weekGoal":10,"routineMinutes":15,
                           "sources":[{"type":"notion","db":"d1"}]},
                          {"id":"r-medicatie","name":"Medicatie","color":"#0B8043","routineMinutes":5}]}
             """,
@@ -361,10 +367,12 @@ class SettingsAndMergeTest {
         assertEquals("slots", s.projects[0].slotCal)
         val back = SettingsCodec.encode(s)
         assertEquals(newer["home"], back["home"])
-        assertEquals(newer["routines"], back["routines"])
+        // Routines and weekly goals are this version's own again: read, not only kept.
+        assertEquals("r1", s.routines?.db)
+        assertEquals("l1", s.routines?.log)
+        assertEquals(10.0, s.projects[0].weekGoal)
         assertEquals(newer["routineOrder"], back["routineOrder"])
         val p1 = back["projects"].toString()
-        org.junit.Assert.assertTrue("\"weekGoal\":\"10h\"" in p1)
         org.junit.Assert.assertTrue("\"routineMinutes\":15" in p1)
     }
 }

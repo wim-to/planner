@@ -1,13 +1,13 @@
 # Privacy policy
 
-_Last updated: 2026-12-08_
+_Last updated: 2026-12-14_
 
 Planner (web, Windows and Android) plans your Notion and ClickUp tasks in your Google Calendar and tracks your time in Notion. The apps have no analytics, advertising or crash reporting. Timer notifications on Android go through Google's Firebase Cloud Messaging (see below). The website counts visits with Cloudflare Web Analytics (see below). The same text is on the website: `web/public/privacy.html` (https://planner.wim.to/privacy.html).
 
 ## What Planner reads and changes
 
 - **Google Calendar (www.googleapis.com) and Google Contacts (people.googleapis.com).** When you sign in with Google, Planner asks for your name and e-mail address, access to your list of calendars (to show it, and to change a calendar's colour when you change it in Planner), access to the events in your calendars, access to your Google Tasks, and read-only access to your contacts, your "other contacts" (people you e-mailed) and, for a Google Workspace account, your organisation's directory. It shows your events, and creates, moves and deletes the appointments and time slots you plan in it. It also answers invitations (Ja, Nee, Misschien) when you ask it to. When you add guests to an appointment, Planner writes their e-mail addresses (and the names it already saw in your events) into that event in Google Calendar; Google e-mails them an invitation only when you choose to. When you give an appointment a project or a colour, Planner writes the colour and the project's internal id into that event (the project id as a private property that only your calendar sees). The suggestions while you type come from the guests of the events Planner already loaded and from your Google contacts, other contacts and Workspace directory (names and e-mail addresses only, read from people.googleapis.com). Planner keeps that list only in memory on the device, never on the server, and never changes your contacts. For Google's birthdays, Planner reads the birthday (only that) of the contact a birthday comes from, to show the age; the year is kept only in memory on the device.
-- **Notion (api.notion.com).** You choose on Notion's own page which pages and databases Planner may use. Planner reads your tasks and time entries there, and creates and updates them when you plan a task or track time. When you add an extra field for a person to a time database, Planner reads the list of people in your Notion workspace (names) to offer them as choices; it keeps that list only in memory. When you make a meeting note for an event, Planner creates a page in the project's meeting notes database with the event's title, date, link and guest names, and reads the people of your Notion workspace with their e-mail addresses to fill in the guests who are among them; it keeps that list only in memory. The note that is linked to an event is kept on your own copy of the Google event (its Notion page ID and title), where the guests can't see it. When a task source shows only the tasks assigned to you, Planner asks Notion which Notion user the connection belongs to, to compare it with the people on each task; it keeps that only in memory.
+- **Notion (api.notion.com).** You choose on Notion's own page which pages and databases Planner may use. Planner reads your tasks and time entries there, and creates and updates them when you plan a task or track time. When you add an extra field for a person to a time database, Planner reads the list of people in your Notion workspace (names) to offer them as choices; it keeps that list only in memory. When you make a meeting note for an event, Planner creates a page in the project's meeting notes database with the event's title, date, link and guest names, and reads the people of your Notion workspace with their e-mail addresses to fill in the guests who are among them; it keeps that list only in memory. The note that is linked to an event is kept on your own copy of the Google event (its Notion page ID and title), where the guests can't see it. When a task source shows only the tasks assigned to you, Planner asks Notion which Notion user the connection belongs to, to compare it with the people on each task; it keeps that only in memory. When you use Routines, your routines and what you did (done, skipped or planned moments with their date and time) are kept in the two Notion databases you choose or let Planner make under a page you pick; Planner reads and writes them there and nowhere else.
 - **ClickUp (api.clickup.com).** Planner reads the tasks in the workspaces you allow, and updates their dates, assignees and status when you change them in Planner.
 - **Toggl Track (api.track.toggl.com, only if you turn it on for a project).** With the API token you enter, Planner reads your Toggl e-mail address, your workspaces, clients, projects and project tasks (to pick from) and your own time entries in the weeks you look at, and shows them. When you start or stop a Toggl timer, or change or delete a Toggl entry in Planner, it sends that to Toggl.
 - **Updates (Windows app only).** A few times a day the installed app asks GitHub (github.com) whether a newer Planner release exists and, if so, downloads it from GitHub's release storage. It sends nothing about you or your data, only what any download sends (such as your IP address), under [GitHub's privacy statement](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement).
@@ -71,6 +71,15 @@ pass-through.
   calendars stored on your phone, such as a local calendar or another account's, to show them
   next to your Google calendars. It only reads them, never changes them, and sends nothing from
   them anywhere: they stay on the phone, apart from the copy of what was last loaded.
+- **Health Connect** (only when you link a routine to it): Planner reads, on the phone only, the
+  workouts (type, start and end), steps, water, mindfulness sessions or sleep (start and end) that
+  apps such as your watch or a fitness app saved in Health Connect, for yesterday and today, and only
+  the kind a linked routine needs. It never writes to Health Connect. When one counts, Planner ticks
+  the routine off in your own Notion log, with what counted ("Hardlopen, 32 min") and Health
+  Connect's ids of those records, so they count once. The phone also keeps which records counted
+  for 7 days. Nothing else from Health Connect leaves the phone, and it is never sent to Planner's
+  server, Google or anyone else. **Verbinding verbreken** in Instellingen › Routines › Health
+  Connect, or Health Connect's own settings, takes the permissions back.
 - **A timer from the PC or the website** arrives as a push message and only changes the timer
   notification and the widgets on the phone; nothing is written to Notion for it.
 - **Sharing to Planner:** text you share from another app is only used to fill in the new task (a calendar link or file the new appointment).
@@ -86,6 +95,7 @@ Permissions:
 - **Alarms and reminders** (`SCHEDULE_EXACT_ALARM`): so reminders come on the minute. Without it they can be a few minutes late.
 - **Run at startup** (`RECEIVE_BOOT_COMPLETED`): to schedule the reminders and the background refresh again after the phone restarts.
 - **Calendar** (`READ_CALENDAR`, read only): asked only when you turn on "Calendars on this phone". You can refuse it; Planner then shows only your Google calendars.
+- **Health Connect, read only** (`android.permission.health.READ_EXERCISE`, `READ_STEPS`, `READ_HYDRATION`, `READ_MINDFULNESS`, `READ_SLEEP`, `READ_HEALTH_DATA_IN_BACKGROUND` and `READ_HEALTH_DATA_HISTORY`): asked only for the kind a routine is linked to, when you link it (see *Health Connect* above). Reading in the background lets routines tick off without opening Planner. Reading the history lets *Get history* tick off what you logged up to 120 days back, once when you link a routine or when you tap it; without it Planner reads the last 30 days. What it ticks off goes to your Notion routines log like any tick. You can refuse any of them.
 
 ## Wear OS watch (optional)
 
@@ -99,7 +109,8 @@ sign-in.
   (start or stop a timer, tick off a task, answer an invitation, a new appointment or task with what you said or typed
   for its title) goes back to the phone the same way, and the phone does the change at the service.
   For a new appointment or task the phone also sends the names of the calendars and task lists it
-  can go in. Nothing goes through Planner's server or any other server for this.
+  can go in. The watch's Filter (the calendars and projects it leaves out, as their ids) goes to
+  the phone the same way, and the phone sends their names and colours for that list. Nothing goes through Planner's server or any other server for this.
 - **Stored on the watch:** a copy of what the phone last sent (also the coming reminders), so the watch shows it at once, and
   the calendar and task list you chose last for something new. It is
   never backed up or transferred, and uninstalling the watch app deletes it.
