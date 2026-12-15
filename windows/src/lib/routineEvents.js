@@ -194,3 +194,23 @@ export function momentEvent(r, place, day, time, minutes, free = place.free) {
   const start = new Date(`${day}T${time}:00`);
   return { ...base, allDay: false, start, end: new Date(start.getTime() + (minutes || place.minutes) * 60000) };
 }
+
+/**
+ * The log pages of before 2026-12-14 that still say a routine is planned (state Ingepland): since
+ * then a planned moment is a Google Calendar event, so each of these becomes one and the page goes
+ * (Wim, 2026-12-15, structure analysis 7). Pages that wait to be sent (`isTemp(id)`) and pages of a
+ * routine that is not loaded are left. `events`: the loaded events; a page whose moment already has
+ * an event (made on another device) is `covered`: only the page goes.
+ * Returns [{routine, log, covered}] (Android: RoutineEvents.legacyPlanned).
+ */
+export function legacyPlanned(logs, routines, events = [], isTemp = () => false) {
+  const byId = new Map((routines || []).map((r) => [hex(r.id), r]));
+  const held = new Set(eventLogs(events).map((e) => `${e.routine}|${e.day}|${e.time || ''}`));
+  const out = [];
+  for (const l of logs || []) {
+    if (!l || l.state !== 'planned' || isEventLog(l) || l.event || isTemp(l.id)) continue;
+    const routine = byId.get(hex(l.routine));
+    if (routine) out.push({ routine, log: l, covered: held.has(`${hex(l.routine)}|${l.day}|${l.time || ''}`) });
+  }
+  return out;
+}

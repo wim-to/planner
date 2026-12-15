@@ -3,7 +3,7 @@
 // tracked that week, a running timer included) and what is still to plan ("in te plannen": that,
 // minus the project's time slots from now to the end of the week). Android: WeekGoal.kt.
 
-import { isSlot } from './planning.js';
+import { isSlot, slotProject } from './planning.js';
 
 /** The most hours a week holds. */
 export const MAX_WEEK_GOAL = 168;
@@ -30,17 +30,10 @@ export function weekGoalFromField(text, current) {
 export const GOAL_PERIODS = ['week', 'lastWeek', 'nextWeek'];
 export const goalPeriod = (period) => !!period && GOAL_PERIODS.includes(period.kind);
 
-/**
- * The project a time slot belongs to: the one that keeps its slots in the event's calendar and is
- * named as the slot (several projects can share a calendar). Null for anything that is no slot.
- */
+/** The project a time slot belongs to (lib/planning.js slotProject); null for anything that is no slot. */
 export function slotProjectId(ev, projects) {
   if (!isSlot(ev, projects)) return null;
-  const title = String(ev.title || '').trim().toLowerCase();
-  const users = projects.filter((p) => p && p.slotCal && p.slotCal === ev.calId);
-  const named = users.find((p) => String(p.name || '').trim().toLowerCase() === title);
-  if (named) return named.id;
-  return users.length === 1 ? users[0].id : null;
+  return slotProject(ev, projects)?.id || null;
 }
 
 /**

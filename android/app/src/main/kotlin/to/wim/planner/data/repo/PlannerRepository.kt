@@ -660,6 +660,12 @@ class PlannerRepository(
                 if (writes == 0) setData(shown, initial = false)
                 _state.update { it.copy(errors = errors, loading = false, recentError = recentFailed) }
                 cache?.write(PlannerJson.encodeToString(PlannerData.serializer(), shown))
+                // Plannings Planner keeps for tasks that are done or gone and long past, only after every source loaded.
+                if (errors.keys.none { it.startsWith("src:") }) {
+                    val plans = _planning.value.plans
+                    val pruned = Planning.prunePlans(plans, tasks.map { it.rawId }, Dates.dayOf(clock(), z))
+                    if (pruned !== plans) updatePlanning { it.copy(plans = pruned) }
+                }
             }
         }
         if (session != sessions) return@withLock
@@ -1423,7 +1429,7 @@ class PlannerRepository(
      */
     private suspend fun writeSlotTasks(slot: CalEvent, tasks: List<Task>, extra: Map<String, Int> = emptyMap(), end: Long? = null) {
         if (slot.guests.isNotEmpty()) return
-        val info = Slots.parse(slot.description, slot.title, _settings.value)
+        val info = Slots.parse(slot, _settings.value)
         val project = info.projectId?.let { _settings.value.project(it) }
         val minutes = info.minutes + extra
         // Its completed tasks stay in the description, after the open ones (Wim, 2026-12-11).
@@ -1437,6 +1443,8 @@ class PlannerRepository(
         val fields = LinkedHashMap<String, JsonElement>()
         fields["description"] = JsonPrimitive(desc)
         if (color != null && color != slot.colorId) fields["colorId"] = JsonPrimitive(color)
+        // The project's id on the event itself, so a renamed project keeps its slots ([Slots.projectProp]).
+        if (project != null && project.id != slot.projectId) fields.putAll(Slots.projectProp(project.id))
         if (end != null) fields.putAll(GoogleCalendarClient.times(slot.start, end, false, zone()))
         val was = slot
         replaceEvent(slot.copy(description = desc, end = end ?: slot.end))
@@ -1455,7 +1463,7 @@ class PlannerRepository(
      */
     private suspend fun leaveSlot(slot: CalEvent, task: Task, members: List<Task>) {
         val cur = event(slot.key) ?: return
-        val info = Slots.parse(cur.description, cur.title, _settings.value)
+        val info = Slots.parse(cur, _settings.value)
         // Its completed tasks count too: a slot that still holds them stays (as on Windows and the web).
         val r = Slots.afterLeave(cur.start, cur.end, members.map { it.id } + doneOf(cur, members.map { it.id }).map { it.id }, info.minutes, task.id)
         val dissolve = r.dissolve
@@ -1476,7 +1484,7 @@ class PlannerRepository(
     fun ownMinutes(task: Task): Int {
         for (e in _state.value.data.events) {
             if (!isSlot(e)) continue
-            val info = Slots.parse(e.description, e.title, _settings.value)
+            val info = Slots.parse(e, _settings.value)
             if (task.id in info.taskIds) return info.minutes[task.id] ?: plannedMinutes(task)
         }
         return plannedMinutes(task)
@@ -1636,8 +1644,8 @@ class PlannerRepository(
     /** A Planner project's colour by its id, or null. */
     private fun projectColor(id: String): String? = _settings.value.project(id)?.color
 
-    suspend fun createEvent(calendarId: String, draft: EventDraft, notify: Boolean = false, quiet: Boolean = false, created: Notice = Notice.EventCreated()): CalEvent? = try {
-        val style = draft.style?.let { EventStyle.newFields(it, ::projectColor) }.orEmpty()
+    suspend fun createEvent(calendarId: String, draft: EventDraft, notify: Boolean = false, quiet: Boolean = false, created: Notice = Notice.EventCreated(), extra: Map<String, JsonElement> = emptyMap()): CalEvent? = try {
+        val style = draft.style?.let { EventStyle.newFields(it, ::projectColor) }.orEmpty() + extra
         cal(calendarId).insert(calendarId, draft, zone(), if (notify) "all" else "none", style)?.also { ev ->
             eventEdits.record(clock(), put = ev)
             _state.update { st ->
@@ -1674,7 +1682,7 @@ class PlannerRepository(
         val cal = slotCalFor(project) ?: return null.also { _notices.emit(Notice.NoSlotCalendar) }
         project ?: return null
         val desc = Slots.format(project.name, tasks.map { it.title to it.url }, minutes)
-        val ev = createEvent(cal, EventDraft(project.name, start, end, false, desc, free = free ?: project.slotFree, colorId = GoogleCalendarClient.nearestColor(project.color)), quiet = quiet, created = Notice.SlotCreated) ?: return null
+        val ev = createEvent(cal, EventDraft(project.name, start, end, false, desc, free = free ?: project.slotFree, colorId = GoogleCalendarClient.nearestColor(project.color)), quiet = quiet, created = Notice.SlotCreated, extra = Slots.projectProp(project.id)) ?: return null
         for (t in tasks) planTask(t, Plan(start, end, false), keepHosts = true, quiet = true)
         return ev
     }
@@ -1780,6 +1788,7 @@ class PlannerRepository(
         fields["summary"] = JsonPrimitive(project.name)
         fields["description"] = JsonPrimitive(Slots.format(project.name, kids.map { it.title to it.url }))
         GoogleCalendarClient.nearestColor(project.color)?.let { fields["colorId"] = JsonPrimitive(it) }
+        fields.putAll(Slots.projectProp(project.id))
         writes++
         val saved = try {
             moveToCalendar(e, slotCal)?.let { cal(slotCal).patch(slotCal, it.id, JsonObject(fields), zone()) }
@@ -1825,7 +1834,7 @@ class PlannerRepository(
     /** A slot goes away; its tasks are planned one after another from its start, each for its own length. */
     suspend fun splitSlot(slot: CalEvent) {
         val kids = _state.value.membership.members[slot.key].orEmpty()
-        val info = Slots.parse(slot.description, slot.title, _settings.value)
+        val info = Slots.parse(slot, _settings.value)
         val snap = capture(kids, listOf(slot))
         val plan = BlockMenu.sequence(slot.start, kids.map { it.id }, info.minutes, ((slot.end - slot.start) / Dates.MINUTE).toInt())
         if (!deleteEvent(slot, notify = false, quiet = true)) return
@@ -1836,7 +1845,7 @@ class PlannerRepository(
     /** A slot's length becomes the total of its tasks' own lengths (a task without one keeps its equal share). */
     suspend fun fitSlot(slot: CalEvent) {
         val kids = _state.value.membership.members[slot.key].orEmpty()
-        val info = Slots.parse(slot.description, slot.title, _settings.value)
+        val info = Slots.parse(slot, _settings.value)
         val plan = BlockMenu.sequence(slot.start, kids.map { it.id }, info.minutes, ((slot.end - slot.start) / Dates.MINUTE).toInt())
         val end = plan.lastOrNull()?.third ?: return
         if (end == slot.end) return
@@ -1868,9 +1877,10 @@ class PlannerRepository(
         draft.style?.let { fields.putAll(EventStyle.fields(e, it, ::projectColor)) }
         if (isSlot(e) && e.guests.isEmpty() && slotTasks != null) {
             val project = _settings.value.project(slotProjectId)
+            if (project != null && project.id != e.projectId) fields.putAll(Slots.projectProp(project.id))
             // The completed tasks stay after the open ones; every task keeps its own length.
             val rest = (slotDone ?: doneOf(e, emptyList())).filter { d -> slotTasks.none { it.id == d.id } }
-            val minutes = Slots.parse(e.description, e.title, _settings.value).minutes
+            val minutes = Slots.parse(e, _settings.value).minutes
             fields["description"] = JsonPrimitive(
                 Slots.format(
                     project?.name,
@@ -1918,7 +1928,7 @@ class PlannerRepository(
                 } else {
                     {
                         val now = _state.value.data.events.firstOrNull { it.key == e.key } ?: e
-                        val oldProject = if (slotTasks != null) Slots.parse(e.description, e.title, _settings.value).projectId else null
+                        val oldProject = if (slotTasks != null) Slots.parse(e, _settings.value).projectId else null
                         updateEvent(now, back, notify, oldProject, before.takeIf { slotTasks != null }, quiet = true, slotDone = beforeDone)
                         Unit
                     }

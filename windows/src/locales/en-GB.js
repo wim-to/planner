@@ -26,6 +26,8 @@ export default {
   'toast.signInFailedReason': 'Signing in to {service} did not work ({reason}).',
   'toast.expired': 'Your {service} sign-in has expired. Sign in again in Settings.',
   'toast.saveFailed': 'Not saved: {error}',
+  'toast.followedOne': '1 task moved along',
+  'toast.followedMany': '{n} tasks moved along',
 
 
   'signin.title': 'Sign in with Google',

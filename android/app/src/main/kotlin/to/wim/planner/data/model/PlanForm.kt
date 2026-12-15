@@ -80,7 +80,7 @@ object PlanForm {
      */
     fun slotChoices(events: List<CalEvent>, settings: PlannerSettings, projectId: String?, now: Long, currentKey: String?, max: Int = 10): List<CalEvent> {
         if (projectId == null) return emptyList()
-        val own = events.filter { Slots.isSlot(it, settings) && Slots.parse(it.description, it.title, settings).projectId == projectId }
+        val own = events.filter { Slots.isSlot(it, settings) && Slots.parse(it, settings).projectId == projectId }
         val list = own.filter { it.end > now }.sortedBy { it.start }.take(max)
         val cur = currentKey?.let { k -> own.firstOrNull { it.key == k } }
         return if (cur != null && cur !in list) listOf(cur) + list else list

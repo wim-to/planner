@@ -305,7 +305,7 @@ class Registry(
 /** A slot only takes tasks of its own project (or any, without one), as in the day grid; a meeting takes any. */
 private fun fits(model: CalendarModel, e: CalEvent, task: Task, key: String): Boolean {
     if (!model.isSlot(e)) return true
-    val project = Slots.parse(e.description, e.title, model.settings).projectId
+    val project = Slots.parse(e, model.settings).projectId
     return project == null || project == task.projectId || model.state.membership.hostOf[task.id] == key
 }
 

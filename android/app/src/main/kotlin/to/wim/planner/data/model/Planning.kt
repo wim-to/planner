@@ -23,6 +23,28 @@ object Planning {
         return (Dates.parse(value, zone) ?: return false) < now
     }
 
+    /** How long the planning of a task that is no longer loaded stays in the planning document. */
+    const val PLAN_KEEP_DAYS = 90L
+
+    private fun planKey(id: String) = id.replace("-", "").lowercase()
+
+    /**
+     * The `plans` of the synced planning document without the plannings of tasks that are no
+     * longer loaded (completed or deleted in their service) and that ended more than [days] before
+     * [today], so the document does not keep growing (structure analysis 3, 2026-12-15). Only call
+     * it after every source loaded. Returns the same map when nothing goes (Windows: prunePlans).
+     */
+    fun prunePlans(plans: Map<String, PlanValues>, loadedIds: Collection<String>, today: LocalDate, days: Long = PLAN_KEEP_DAYS): Map<String, PlanValues> {
+        val loaded = loadedIds.mapTo(HashSet()) { planKey(it) }
+        val limit = today.minusDays(days)
+        val gone = plans.filter { (id, plan) ->
+            if (planKey(id) in loaded) return@filter false
+            val last = Dates.parseDay(plan.pe?.takeIf { it.isNotBlank() } ?: plan.ps)
+            last == null || last.isBefore(limit)
+        }.keys
+        return if (gone.isEmpty()) plans else plans - gone
+    }
+
     const val SNAP_MINUTES = 15
 
     /**

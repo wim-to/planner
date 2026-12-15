@@ -69,7 +69,6 @@ export function defaultSettings() {
     hours: { from: 7, to: 20 },
     view: 'week',
     cal: {},
-    slotCal: null,
     projects: [],
     groupByProject: false,
     dateFormat: DATE_FORMATS[0],
@@ -160,12 +159,13 @@ function normalizeTime(t) {
  */
 function normalizeProject(p, i, legacySlotCal = null) {
   if (!p || typeof p !== 'object' || typeof p.id !== 'string' || !p.id) return null;
+  // `hidden` (before 2026-12-05) is gone: the project filters of Taken and Tijd replaced it.
+  const { hidden: _hidden, ...rest } = p;
   const out = {
-    ...p,
+    ...rest,
     id: p.id,
     name: str(p.name).trim() || `Project ${i + 1}`,
     color: isHex(p.color) ? p.color : PROJECT_COLORS[i % PROJECT_COLORS.length],
-    hidden: p.hidden === true,
     sources: (Array.isArray(p.sources) ? p.sources : []).map(normalizeSource).filter(Boolean),
     time: normalizeTime(p.time),
     slotCal: 'slotCal' in p ? strOrNull(p.slotCal) : legacySlotCal,
@@ -208,11 +208,13 @@ export function normalizeSettings(input) {
       out.cal[id] = { ...c, on: c.on !== false, color: isHex(c.color) ? c.color : null };
     }
   }
-  // Kept as it was for older apps; this app reads each project's own `slotCal`.
-  out.slotCal = strOrNull(x.slotCal);
+  // The one time slot calendar of before 2026-12-08 (top-level `slotCal`) goes to each project that
+  // has none of its own yet, and is then no longer kept (Wim, 2026-12-15, structure analysis 7).
+  const legacySlotCal = strOrNull(x.slotCal);
+  delete out.slotCal;
   const seen = new Set();
   out.projects = (Array.isArray(x.projects) ? x.projects : [])
-    .map((p, i) => normalizeProject(p, i, out.slotCal))
+    .map((p, i) => normalizeProject(p, i, legacySlotCal))
     .filter((p) => p && !seen.has(p.id) && seen.add(p.id));
   out.groupByProject = x.groupByProject === true;
   // Time Tracker's display settings: date and time format, and whether time
@@ -311,7 +313,6 @@ export function newProject(settings, name) {
     id: newId(),
     name,
     color: nextProjectColor(settings.projects),
-    hidden: false,
     sources: [],
     time: null,
     toggl: null,

@@ -5,7 +5,7 @@ import { accountConnected } from '../lib/settings.js';
 import { resolveLang } from '../lib/language.js';
 import { detectVocab, vocabFor } from '../lib/routineNames.js';
 import { addDays, ymd } from '../lib/dates.js';
-import { isEventLog, momentEvent, routinePlace, seriesChanges, seriesRoutines, withEventLogs } from '../lib/routineEvents.js';
+import { isEventLog, legacyPlanned, momentEvent, routinePlace, seriesChanges, seriesRoutines, withEventLogs } from '../lib/routineEvents.js';
 import { nearestEventColor } from '../lib/planning.js';
 import { isTempId } from '../lib/outbox.js';
 import { LOG_DAYS, SUPPLY_KEYS, keepWaitingLogs, packRoutinesCache, unpackRoutinesCache, hasHcColumn, restocked, stockDelta, supplyDbProps, routineLogQuery, countProgress, dayEntry, logDbProps, logFromPage, logProps, logQuery, momentStates, nextMoment, normalizeRoutine, routineFromPage, routineProps, routinesDbProps, zoneOffset } from '../lib/routines.js';
@@ -175,6 +175,8 @@ export function routinesSlice(set, get, { N, toast, t, errText, google }) {
   };
   // "Altijd inplannen" set before routines were in Google: written once per session when its series is not seen.
   const ensured = new Set();
+  // Old pages Ingepland turned into events this session (migratePlannedRoutines).
+  const migrated = new Set();
   // Whether the routines shown came from Notion just now: the offline copy, or a load that failed,
   // may still say "Altijd inplannen" after it was turned off on another device.
   let fresh = false;
@@ -382,6 +384,24 @@ export function routinesSlice(set, get, { N, toast, t, errText, google }) {
 
     /** Writes missing "Altijd inplannen" series (after the events are loaded). */
     ensureRoutineSeries: ensureSeries,
+
+    /**
+     * Turns the old log pages Ingepland into Google Calendar events (lib/routineEvents.js
+     * legacyPlanned), quietly, after routines and events are loaded from their services. A routine
+     * whose category has no calendar keeps its page until it gets one.
+     */
+    async migratePlannedRoutines() {
+      if (!fresh || !conf() || !get().accounts.google.connected) return;
+      for (const { routine, log, covered } of legacyPlanned(get().routines.logs, get().routines.list, get().events, isTempId)) {
+        if (migrated.has(log.id) || !placeOf(routine).cal) continue;
+        migrated.add(log.id);
+        if (!covered) {
+          const ev = await get().createEvent(momentBody(routine, log.day, log.time || null));
+          if (!ev) continue;
+        }
+        await writeLog(routine, log, null);
+      }
+    },
 
     /** Where [r] is planned: its category's calendar, busy or free, colour and length. */
     routinePlace: placeOf,

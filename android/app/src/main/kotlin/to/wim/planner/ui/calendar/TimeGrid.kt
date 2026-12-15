@@ -106,6 +106,7 @@ import to.wim.planner.data.model.CalMoment
 import to.wim.planner.data.model.Routine
 import to.wim.planner.data.model.RoutineLog
 import to.wim.planner.data.model.Routines
+import to.wim.planner.data.model.EventKinds
 import to.wim.planner.data.model.EventStyle
 import to.wim.planner.data.model.CalEvent
 import to.wim.planner.data.model.Agenda
@@ -206,7 +207,7 @@ data class CalendarModel(
     fun takesTasks(e: CalEvent) = !e.allDay && !StatusEvents.takesNoTasks(e) && (!isSlot(e) || data.calendars.firstOrNull { it.id == e.calendarId }?.writable == true)
 
     fun eventColor(e: CalEvent): Color {
-        if (isSlot(e)) settings.project(Slots.parse(e.description, e.title, settings).projectId)?.let { return hexColor(it.color) }
+        if (EventKinds.of(e, settings) == EventKinds.Kind.SLOT) settings.project(EventKinds.projectId(e, settings))?.let { return hexColor(it.color) }
         // Its own colour, else its project's, else its calendar's ([EventStyle]).
         val calendar = settings.cal[e.calendarId]?.color ?: data.calendars.firstOrNull { it.id == e.calendarId }?.color
         return hexColor(EventStyle.color(e, settings.project(e.projectId)?.color, calendar))
@@ -319,8 +320,8 @@ private const val ROUTINE_MINUTES = 30L
  * planned length when it has a timed one, else an hour.
  */
 private fun dragLength(t: Task, model: CalendarModel): Long {
-    model.data.events.firstOrNull { model.isSlot(it) && t.id in Slots.parse(it.description, it.title, model.settings).taskIds }?.let { slot ->
-        Slots.parse(slot.description, slot.title, model.settings).minutes[t.id]?.let { return it * Dates.MINUTE }
+    model.data.events.firstOrNull { model.isSlot(it) && t.id in Slots.parse(it, model.settings).taskIds }?.let { slot ->
+        Slots.parse(slot, model.settings).minutes[t.id]?.let { return it * Dates.MINUTE }
     }
     return Planning.planOf(t, model.zone)?.takeIf { !it.allDay }?.let { it.end - it.start } ?: Dates.HOUR
 }
@@ -330,7 +331,7 @@ private fun snapItems(blocks: List<Block>, model: CalendarModel): List<SlotSnap.
     when {
         b.task != null -> SlotSnap.Item(b.key, b.start, b.end, b.task.projectId, slot = false, taskId = b.task.id)
         b.event != null && !b.event.allDay && model.isSlot(b.event) && model.takesTasks(b.event) ->
-            SlotSnap.Item(b.key, b.start, b.end, Slots.parse(b.event.description, b.event.title, model.settings).projectId, slot = true)
+            SlotSnap.Item(b.key, b.start, b.end, Slots.parse(b.event, model.settings).projectId, slot = true)
         else -> null
     }
 }
@@ -440,7 +441,7 @@ fun TimeGrid(
                     val top = yOf(b.start, day, from, to, zone, hourPx)
                     // A slot only takes tasks of its own project (or any, without one); a task of
                     // another project drops through to the time under it as a block of its own.
-                    val slotProject = if (model.isSlot(e)) Slots.parse(e.description, e.title, model.settings).projectId else null
+                    val slotProject = if (model.isSlot(e)) Slots.parse(e, model.settings).projectId else null
                     val fits = slotProject == null || slotProject == dragged.task.projectId || m.hostOf[dragged.task.id] == b.key
                     DropTargets.Area(b.key, left, left + w / cols, top, maxOf(yOf(b.end, day, from, to, zone, hourPx), top + minBlockPx), model.takesTasks(e) && fits)
                 }

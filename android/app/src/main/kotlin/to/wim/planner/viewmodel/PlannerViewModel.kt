@@ -683,6 +683,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             routineStore.load()
             runCatching { routineStore.ensureSeries() }
+            runCatching { routineStore.migratePlanned() }
             syncHealth()
         }
     }

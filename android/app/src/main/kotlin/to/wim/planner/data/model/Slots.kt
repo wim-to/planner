@@ -1,5 +1,9 @@
 package to.wim.planner.data.model
 
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+
 /**
  * What a time slot's description says: its project, its tasks in order (spec section 4) and each
  * task's own length in minutes where its line has one ("1. Offerte (45 min)"; older slots have none).
@@ -68,15 +72,38 @@ object Slots {
     }
 
     /**
-     * Project by its `Project:` line, else the event title as project name; task ids from Notion
+     * [parse] for slot [e], with its project as on Windows and the web (planning.js slotProject): the
+     * project id Planner writes on the event itself ([CalEvent.projectId], `plannerProject`, since
+     * 2026-12-15) first, so a renamed project keeps its slots; then as [parse] reads it.
+     */
+    fun parse(e: CalEvent, settings: PlannerSettings): SlotInfo {
+        val info = parse(e.description, e.title, settings, e.calendarId)
+        val byId = e.projectId?.let { id -> settings.projects.firstOrNull { it.id == id } } ?: return info
+        return info.copy(projectId = byId.id)
+    }
+
+    /**
+     * The hidden property that ties a slot to its project ([EventStyle.PROJECT]): written with every
+     * slot Planner makes or changes (Windows/web: slotProjectProp).
+     */
+    fun projectProp(projectId: String): Map<String, JsonElement> =
+        mapOf("extendedProperties" to JsonObject(mapOf("private" to JsonObject(mapOf(EventStyle.PROJECT to JsonPrimitive(projectId))))))
+
+    /**
+     * Project by its `Project:` line (a name no project has: none), else the event title as project
+     * name, else the one project that keeps its slots in [calendarId]; task ids from Notion
      * URLs (notion.so, notion.site or notion.com; 32 hex, dashed or not), `app.clickup.com/t/<id>`
      * URLs (as "cu:<id>") and `tasks.google.com/task/<id>` URLs (as "gtasks:<id>"), in order,
      * without repeats.
      */
-    fun parse(description: String, title: String, settings: PlannerSettings): SlotInfo {
+    fun parse(description: String, title: String, settings: PlannerSettings, calendarId: String? = null): SlotInfo {
         val text = plainText(description)
         val projectLine = Regex("(?im)^\\s*Project:\\s*(.+?)\\s*$").find(text)?.groupValues?.get(1)
-        val project = settings.projectByName(projectLine) ?: settings.projectByName(title)
+        val project = when {
+            !projectLine.isNullOrBlank() -> settings.projectByName(projectLine)
+            else -> settings.projectByName(title)
+                ?: settings.projects.filter { calendarId != null && it.slotCal == calendarId }.singleOrNull()
+        }
         val ids = ArrayList<String>()
         val minutes = HashMap<String, Int>()
         val titles = HashMap<String, String>()

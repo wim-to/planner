@@ -686,6 +686,26 @@ class RoutineStore(
         }
     }
 
+    private val migrated = HashSet<String>()
+
+    /**
+     * Planned moments of before that are still Notion log pages (state Ingepland, no event) become
+     * events in their category's calendar and the pages go, once per page per run, only once the
+     * routines are loaded from Notion (structure analysis 7; Windows: migratePlannedRoutines).
+     */
+    suspend fun migratePlanned() {
+        val st = _state.value
+        if (!st.loaded || st.cached || calendar == null) return
+        for (item in RoutineEvents.legacyPlanned(st.logs, st.list, st.events) { Outbox.isTempId(it) }) {
+            if (place(item.routine).cal == null || !migrated.add(item.log.id)) continue
+            runCatching {
+                val day = LocalDate.parse(item.log.day)
+                if (!item.covered) plan(item.routine, day, item.log.time) ?: return@runCatching
+                writeLog(item.routine, item.log, null)
+            }
+        }
+    }
+
     /**
      * Changes category [name]'s settings ("" = Geen categorie) and moves the series of its routines
      * that are "Altijd inplannen" to its calendar.

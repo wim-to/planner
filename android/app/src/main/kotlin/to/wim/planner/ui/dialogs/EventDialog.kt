@@ -219,7 +219,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
     val imported = (target as? EventTarget.New)?.imported
     val allDay0 = existing?.allDay ?: imported?.allDay ?: (target as EventTarget.New).allDay
     val recurrence = imported?.recurrence.orEmpty()
-    val slotInfo = existing?.let { Slots.parse(it.description, it.title, model.settings) }
+    val slotInfo = existing?.let { Slots.parse(it, model.settings) }
     val writable = CalendarOrder.sort(model.data.calendars.filter { it.writable }, model.settings)
     val canEdit = existing == null || (model.data.calendars.firstOrNull { it.id == existing.calendarId }?.writable == true && existing.organizerSelf)
     // The project and colour also on an invitation: they stay on your own copy (EventStyle.canSet).

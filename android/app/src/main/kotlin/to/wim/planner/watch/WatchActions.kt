@@ -47,7 +47,7 @@ object WatchActions {
                     val tasks = st.membership.members[e.key].orEmpty()
                     val slot = Slots.isSlot(e, settings)
                     val project = WatchData.eventTimeProject(e, slot, tasks, settings) ?: return answer(false, WatchResult.ON_PHONE)
-                    val start = EventTimer.of(e, slot, if (slot) Slots.parse(e.description, e.title, settings).projectId else null, tasks, settings.projects) ?: return answer(false, WatchResult.ON_PHONE)
+                    val start = EventTimer.of(e, slot, if (slot) Slots.parse(e, settings).projectId else null, tasks, settings.projects) ?: return answer(false, WatchResult.ON_PHONE)
                     startChecked(app, project.id, start.description, start.task)?.let { return answer(false, it) }
                     answer(true)
                 } else {

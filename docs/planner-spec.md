@@ -99,8 +99,7 @@ height, panel widths, the Google sign-in) is NOT in the synced document. Setting
   routineOrder?: ["<routineId>", …],   // the user's order of the routines: Notion page ids without dashes (2026-12-14)
   routineCatOrder?: ["<category>", …], // the user's order of the routine categories (2026-12-14)
   routines?: {acct, db, log, dbTitle, logTitle, cats?: {<category>: {cal, free, color, minutes}}}|null,  // Routines (2026-12-14)
-  slotCal: <calendarId>|null,            // before 2026-12-08: the one calendar for time slots (kept for older apps)
-  projects: [ { id, name, color: "#hex", hidden: bool, notify?: false,
+  projects: [ { id, name, color: "#hex", notify?: false,
      slotCal: <calendarId>|null,         // where this project's time slots are saved (2026-12-08)
      slotFree: bool,                     // new time slots of this project show as free (default busy)
      sources: [ {type: "notion", db: <databaseId>, title, planning: <date prop>|null, deadline: <date prop>|null,
@@ -133,15 +132,15 @@ projects may share one) and whether its new slots show as busy
 or free (`slotFree`, default busy). The new-slot form and a slot's own panel show Tonen als
 (busy/free) in every app, also on the phone (Bezet / Beschikbaar under the time); a new slot starts as its project says, and picking another project
 starts it again from that project's setting (Wim, 2026-12-09). A project without its own `slotCal` key takes the top-level
-`slotCal` when read (the one calendar of before) and the apps write it on the project at the next
-save; the top-level key is kept as it was for older apps. **The slot calendar is mandatory**
+`slotCal` when read (the one calendar of before 2026-12-08) and the apps write it on the project at
+the next save; since 2026-12-15 the top-level key is no longer written. **The slot calendar is mandatory**
 (Wim, 2026-12-15; this replaces "no default" of 2026-12-08): the setting has no "None"; a project
 that never chose one uses the main Google account's own (primary) calendar, and the apps save that
 on the project (`slotCal`) when its first time slot is made, so the slot stays where it is if the
 calendars change later. Only when no such writable calendar is known (not signed in to Google) do
 the slot forms say "This project has no calendar for time slots yet". Logic:
-`windows/src/lib/slotCal.js`, Android `data/model/SlotCalendar.kt`. `hidden` is no longer read (the calendar filter has
-no projects since 2026-12-08); apps keep the key.
+`windows/src/lib/slotCal.js`, Android `data/model/SlotCalendar.kt`. A project's `hidden` (the calendar filter of before
+2026-12-08) is dropped when read (2026-12-15).
 `routines` (Wim, 2026-12-14): the Notion account (`acct`) and the two databases of Routines, the
 routines (`db`) and their log (`log`), with their titles; absent or null when Routines is not set
 up. Routines and their log are never in the settings or planning documents (see "Routines").
@@ -469,6 +468,48 @@ running entries as stopped (Toggl stops them itself).
   (end not shown while running) and the duration, with **Opslaan**, **Stoppen** while it runs and **Verwijderen** (yes/no
   confirmation) and **Openen in Toggl** (`https://track.toggl.com/timer`; Toggl has no link to a
   single entry; on Android the open icon in the top bar, as an event's "Openen in Google"). Dragging a Toggl entry in the calendar is not offered.
+
+## 4. Planning document, time slots and recognising events
+
+**The `planning` document** (synced like the settings, section 3): `plans` holds the planning that
+Planner keeps itself, per task id (`{ps, pe}`, the same values as on a task): for ClickUp and Google
+Tasks sources whose date is the deadline, and Notion sources without a planning field. `meetings`
+holds the explicit task-to-meeting links (`"<notion|clickup>:<taskId>" → {cal, ev, o?}`). The
+document has the same 256 KB limit as the settings, so after a load in which every task source
+answered, each app drops the `plans` of tasks that are no longer loaded (completed or deleted in
+their service) whose planning ended more than 90 days ago; ids are compared without dashes and
+case (2026-12-15; Windows/web `prunePlans`, Android `Planning.prunePlans`).
+
+**Time slots** are Google Calendar events in the project's slot calendar (section 3). Their
+description starts with "Tijdslot van de Planner", then `Project: <name>` and the numbered tasks
+with their links, so Google Calendar shows them too. Since 2026-12-15 every slot Planner makes or
+changes also carries the project's id as the private extended property `plannerProject` (the same
+key an event with a project uses), so a renamed project keeps its slots. A slot's project is, in
+this order: `plannerProject`; the `Project:` line (a name no project has: none); the title; the one
+project that keeps its slots in that calendar. Windows/web `slotProject` / `slotProjectProp`,
+Android `Slots.parse(event, settings)` / `Slots.projectProp`.
+
+**Tasks in a slot** (every app, the same rule): a task listed in a slot is inside it only while it
+is open, timed and planned on the slot's day, and in one slot at most. Planned at another time
+that day, it follows the slot: the app plans it at the slot's times (only the start for a task with
+a start and no end) once per session, and says "1 task moved along" / "{n} tasks moved along".
+A task planned on another day shows there and not in the slot. Windows/web `slotMembership` (used
+by `dayBlocks` and `followSlots`), Android `MembershipRules.compute`.
+
+**Recognising events** (one function per platform: Windows/web `eventKind` / `eventProjectId` in
+`lib/planning.js`, Android `EventKinds`), in this order: a planned routine moment
+(`plannerRoutine`); Google's status events (out of office, focus time, working location); a time
+slot; a meeting (it has guests); an ordinary event. An event's project is its slot project for a
+slot, else its `plannerProject`.
+
+## 5. Time tracking and timers
+
+A timer is a page in the project's Notion time-entries database (section 3, `time`), with the
+same properties as Time Tracker for Notion, so either app adopts the other's running timer; a
+project may track time in Toggl Track instead (section 3, "Toggl Track"). A timer started,
+changed or stopped on Windows or the website reaches the phones within seconds through the
+Planner server's push (Firebase Cloud Messaging, `/push`, `docs/sign-in-setup.md`). The screens
+and actions are in section 6 (Tijd, the timer panel, notifications).
 
 ## 6. Screens and behaviour (reference: planner-shadcn artifact; Android: mockups canvas)
 
@@ -904,8 +945,11 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   **Altijd inplannen** puts the fixed-time moments in as a recurring Google series per time
   (`plannerRoutineAt` HH:MM, ids `rt<routine><HHMM>`), rewritten when the times or days change
   and removed when the routine pauses, stops always-planning or is deleted. Ticking a planned
-  moment off writes the log page (Gedaan / Overgeslagen) and keeps the event; log pages Ingepland
-  from before still show and still work. Widgets, the watch and the MCP server read the same
+  moment off writes the log page (Gedaan / Overgeslagen) and keeps the event. Log pages Ingepland
+  from before become events (2026-12-15): once the routines and the calendar are loaded, each such
+  page gets an event in its category's calendar (none when an event already holds that moment) and
+  the page goes; a category without a calendar keeps its pages until it gets one (Windows/web
+  `migratePlannedRoutines`, Android `RoutineStore.migratePlanned`, both from `legacyPlanned`). Widgets, the watch and the MCP server read the same
   events.
   **Reminders** (Wim, 2026-12-13/14): a routine with Herinneren reminds at each of its times
   that is still open or planned (and at a moment planned at another time or day), with Blijven

@@ -44,6 +44,7 @@ import {
     meetingTasks,
     noEnd,
     parseSlot,
+    slotProject,
     stepItem,
     taskTimes,
     eventShown,
@@ -667,8 +668,11 @@ function EventPanel({ calId, id, onClose }) {
                         description: ev.description,
                         location: ev.location || "",
                         guests: guestsOf(ev.rawAttendees),
-                        project:
-                            parseSlot(ev.description, ev.title).project || "",
+                        project: isSlotEvent(ev, settings.projects)
+                            ? slotProject(ev, settings.projects)?.name ||
+                              parseSlot(ev.description, ev.title).project ||
+                              ""
+                            : "",
                         projectId: ev.projectId || "",
                         color: ownColor(ev) || "",
                         autoDecline: !!ev.autoDecline,
@@ -680,7 +684,7 @@ function EventPanel({ calId, id, onClose }) {
                     dirty.current,
                 ),
             );
-    }, [ev]);
+    }, [ev, settings.projects]);
     const edit = (patch) => {
         for (const k of Object.keys(patch)) dirty.current.add(k);
         setForm((f) => ({ ...f, ...patch }));
@@ -723,7 +727,8 @@ function EventPanel({ calId, id, onClose }) {
     const linked = hosts ? meetingTasks(meetings, ev, byKey) : [];
     const items = isSlot ? slotItems(ev) : [];
     const projectName = isSlot
-        ? parseSlot(ev.description, ev.title).project
+        ? slotProject(ev, settings.projects)?.name ||
+          parseSlot(ev.description, ev.title).project
         : null;
     // "Timer starten" for an event or slot with a project that tracks time (Wim, 2026-12-10).
     const timer = eventTimer(ev, {
