@@ -185,7 +185,7 @@ hswipe() {
     adb shell input swipe "$1" "$Y" "$2" "$((Y + ${4:-0}))" "$3"
     sleep 2.5
     dump
-    $UI find "$OUT/ui.xml" Tijdslot > /dev/null || return 0
+    $UI find "$OUT/ui.xml" Routine > /dev/null || return 0
     log "the swipe arrived as a tap (try $try), closing the Nieuw sheet"
     back
   done
@@ -513,8 +513,8 @@ back
 
 # ------------------------------------------------------------------ block menu
 # Long-press a block and let go without moving: its menu opens (Wim, 2026-12-03), with only the
-# actions found nowhere else. A meeting can only be cloned as a time slot; an event without guests
-# can be converted or cloned. (The demo slot holds no tasks the app links to it, so it has no
+# actions found nowhere else. A meeting and an event without guests can be copied as a block; none
+# is converted any more (its Project field does that). (The demo slot holds no tasks the app links to it, so it has no
 # menu; split and fit are covered by unit tests.) Long-press and move still drags (the week-swipe and items
 # flows would catch a block that no longer opens or drags).
 FLOW=block-menu
@@ -559,7 +559,7 @@ hold() {
   sleep 1.5
 }
 if hold "Stand-up" --contains; then
-  check_menu meeting-clone "Kopiëren als tijdslot"
+  check_menu meeting-clone "Kopiëren als blok"
   check_menu meeting-no-convert "Omzetten naar tijdslot" absent
   back
 else
@@ -581,8 +581,8 @@ shaky_hold() {
   sleep 1.5
 }
 if shaky_hold "Lunch met Sarah" --contains; then
-  check_menu event-convert "Omzetten naar tijdslot"
-  check_menu event-clone "Kopiëren als tijdslot"
+  check_menu event-clone "Kopiëren als blok"
+  check_menu event-no-convert "Omzetten naar tijdslot" absent
   # The selected block has a handle on its end: dragged down past 14:00, it shows the new end
   # (how far 140 px reaches depends on the screen's density, so only the hour is checked).
   dump

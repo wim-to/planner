@@ -36,6 +36,7 @@
     <string name="pick_duration">Durée</string>
     <string name="pick_calendar">Agenda</string>
     <string name="pick_project">Projet</string>
+    <string name="pick_no_project">Aucun projet</string>
     <string name="pick_no_date">Sans date</string>
     <string name="create">Créer</string>
     <string name="done_event_created">Événement créé</string>
@@ -76,13 +77,13 @@
     <string name="hour_short">h</string>
     <string name="next">Ensuite</string>
     <string name="video_call">Visio</string>
-    <string name="slot_tasks">Tâches de ce créneau</string>
+    <string name="slot_tasks">Tâches de ce bloc</string>
     <string name="meeting_tasks">Tâches de cet événement</string>
     <string name="field_deadline">Échéance</string>
     <string name="task_planned">Planifiée</string>
     <string name="field_status">Statut</string>
     <string name="no_title">(sans titre)</string>
-    <string name="kind_slot">Créneau</string>
+    <string name="kind_block">Bloc</string>
     <string name="field_calendar">Agenda</string>
     <string name="invitation">Invitation</string>
     <string name="availability_free">Disponible</string>

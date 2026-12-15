@@ -132,8 +132,8 @@ export function Settings({ onClose, start = null }) {
     { id: 'calview', group: 'calendar', title: t('settings.calendarView'), icon: <CalendarSettings20Regular />, summary: `${t(`view.${s.view}`)} · ${weekdayName(s.weekStart, locale).toLocaleLowerCase(locale)}`, body: <CalendarView /> },
     google && { id: 'slots', group: 'calendar', title: t('settings.slots'), icon: <CalendarClock20Regular />, summary: slotCalendarNames(s.projects, calendars).join(', '), body: <ProjectSlots /> },
     { id: 'tasks', group: 'tasks', title: t('settings.sources'), icon: <TaskListLtr20Regular />, summary: sourcesSummary(t, s.projects), body: <ProjectsSources /> },
-    { id: 'time', group: 'time', title: t('settings.timeTracking'), icon: <Timer20Regular />, summary: timeSummary(t, s.projects), body: <TimeSettings /> },
     google && { id: 'routines', group: 'routines', title: t('main.routines'), icon: <ArrowRepeatAll20Regular />, summary: s.routines && s.routines.db && s.routines.log ? t('routines.connected') : t('routines.off'), body: <RoutinesSettings NotionPicker={NotionPicker} /> },
+    { id: 'time', group: 'time', title: t('settings.timeTracking'), icon: <Timer20Regular />, summary: timeSummary(t, s.projects), body: <TimeSettings /> },
     { id: 'notify', group: 'general', title: t('notifySet.title'), icon: <Alert20Regular />, summary: notify.length ? notify.join(', ') : t('notifySet.off'), body: <Notifications /> },
     { id: 'display', group: 'general', title: t('settings.display'), icon: <PaintBrush20Regular />, summary: s.lang && s.lang !== 'system' && LANGUAGE_NAMES[s.lang] ? `${theme} · ${LANGUAGE_NAMES[s.lang]}` : theme, body: <Display /> },
     !phone && { id: 'calsync', group: 'general', title: t('calsync.title'), icon: <ArrowSync20Regular />, summary: '', body: <CalendarSync /> },
@@ -204,8 +204,8 @@ export function Settings({ onClose, start = null }) {
   );
 }
 
-/** The heading of each group of settings pages with more than one page: the calendar and its lists (Taken, Tijd, Routines), after Projecten. */
-const GROUP_TITLES = { projects: 'settings.projects', calendar: 'main.calendar', tasks: 'main.tasks', time: 'main.time', routines: 'main.routines', general: 'settings.general' };
+/** The heading of each group of settings pages with more than one page: the calendar and its lists (Taken, Routines, Tijd), after Projecten. */
+const GROUP_TITLES = { projects: 'settings.projects', calendar: 'main.calendar', tasks: 'main.tasks', routines: 'main.routines', time: 'main.time', general: 'settings.general' };
 
 /** "Takenbronnen" on the list: how many sources the projects read. */
 function sourcesSummary(t, projects) {

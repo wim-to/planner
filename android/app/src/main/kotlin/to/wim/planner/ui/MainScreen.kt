@@ -42,7 +42,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ListAlt
 import androidx.compose.material.icons.outlined.AddTask
 import androidx.compose.material.icons.outlined.CalendarViewDay
 import androidx.compose.material.icons.outlined.CalendarViewMonth
@@ -350,7 +349,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     var newTimerEvent by rememberKept { mutableStateOf<EventTimer.Start?>(null) }
     var newAt by rememberSaveable { mutableStateOf<Long?>(null) }
     // From the block menu: the event to make a time slot of, and whether it is converted (else cloned).
-    var asSlot by rememberKept { mutableStateOf<Pair<CalEvent, Boolean>?>(null) }
+    var asSlot by rememberKept { mutableStateOf<CalEvent?>(null) }
     // The end of a stretch marked in the calendar (long press and drag); null after a tap.
     var newEnd by rememberSaveable { mutableStateOf<Long?>(null) }
     // A tap on the all-day row: [newAt] is that day's midnight and the new item is for the whole day.
@@ -404,7 +403,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
         when (a) {
             BlockMenu.Action.SPLIT -> vm.splitSlot(e)
             BlockMenu.Action.FIT -> vm.fitSlot(e)
-            else -> asSlot = e to (a == BlockMenu.Action.CONVERT)
+            BlockMenu.Action.CLONE -> asSlot = e
         }
     }
     var moveAsk by rememberKept { mutableStateOf<Triple<CalEvent, Long, Long>?>(null) }
@@ -436,8 +435,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             }
             // A widget's "+" asks first what to make, as "+" in the app.
             "new" -> if (id == NewKinds.CHOOSE) chooseNew = true else when (NewKinds.ofTarget(id)) {
-                NewKind.EVENT -> eventTarget = EventTarget.New(Dates.at(Dates.dayOf(now, zone), Dates.minuteOfDay(now, zone) / 60 * 60 + 60, zone), false)
-                NewKind.SLOT -> eventTarget = EventTarget.New(Dates.at(Dates.dayOf(now, zone), Dates.minuteOfDay(now, zone) / 60 * 60 + 60, zone), true)
+                NewKind.EVENT -> eventTarget = EventTarget.New(Dates.at(Dates.dayOf(now, zone), Dates.minuteOfDay(now, zone) / 60 * 60 + 60, zone))
                 NewKind.TIMER -> newTimer = true
                 NewKind.TASK -> quickAdd = QuickAdd()
                 NewKind.ROUTINE -> routineOpen = ""
@@ -455,7 +453,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
         when (val o = calendarOpen ?: return@LaunchedEffect) {
             is CalendarOpen.New -> {
                 val one = o.events.singleOrNull()
-                if (one != null) eventTarget = EventTarget.New(one.start, false, one.end, imported = one) else importList = o.events
+                if (one != null) eventTarget = EventTarget.New(one.start, one.end, imported = one) else importList = o.events
             }
             is CalendarOpen.Event -> eventTarget = EventTarget.Existing(o.event)
             is CalendarOpen.Subscribe -> context.openWeb(o.url)
@@ -555,8 +553,8 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 when (hit) {
                     is DropHit.Time -> vm.dropProject(item.project.id, hit.start, item.minutes)
                     // A day without an hour: the form, on that day.
-                    is DropHit.AllDay -> eventTarget = EventTarget.New(nextHour(hit.day), true, project = item.project.id)
-                    is DropHit.Day -> eventTarget = EventTarget.New(nextHour(hit.day), true, project = item.project.id)
+                    is DropHit.AllDay -> eventTarget = EventTarget.New(nextHour(hit.day), project = item.project.id)
+                    is DropHit.Day -> eventTarget = EventTarget.New(nextHour(hit.day), project = item.project.id)
                     DropHit.Taken, DropHit.Routines, DropHit.Cancel, null -> {}
                 }
             }
@@ -609,8 +607,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
         // "+" on another day than today: a new task is planned for that day (the whole day).
         val otherDay = day?.takeIf { at == null && it != Dates.dayOf(now, zone) }
         when (kind) {
-            NewKind.EVENT -> eventTarget = EventTarget.New(start, false, end, allDay = allDay)
-            NewKind.SLOT -> eventTarget = EventTarget.New(start, true, end)
+            NewKind.EVENT -> eventTarget = EventTarget.New(start, end, allDay = allDay)
             // A time picked in the calendar is the new task's planning, as on the PC.
             // A tap (no drag) picks a moment: the task has only a start (Wim, 2026-12-04).
             NewKind.TASK -> quickAdd = when {
@@ -847,7 +844,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                         to.wim.planner.ui.time.TimePlanList(
                             model, vm, view, drag,
                             onOpen = { vm.setMain(MainTab.TIME) },
-                            onPlan = { p -> eventTarget = EventTarget.New(nextHourOn(NewKinds.plusDay(days, view.anchor, today)), true, project = p.id) },
+                            onPlan = { p -> eventTarget = EventTarget.New(nextHourOn(NewKinds.plusDay(days, view.anchor, today)), project = p.id) },
                             onSetup = { showSettings = true },
                             modifier = Modifier.weight(1f).fillMaxWidth(),
                         )
@@ -1134,7 +1131,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             calendars = to.wim.planner.data.model.CalendarOrder.sort(state.data.calendars.filter { it.writable }, settings),
             colorOf = { settings.cal[it.id]?.color ?: it.color },
             zone = zone,
-            onOpen = { e -> importList = null; eventTarget = EventTarget.New(e.start, false, e.end, imported = e) },
+            onOpen = { e -> importList = null; eventTarget = EventTarget.New(e.start, e.end, imported = e) },
             onAdd = { calId, chosen -> vm.addImported(calId, chosen) { importList = null } },
             onDismiss = { importList = null },
         )
@@ -1229,12 +1226,12 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
         }
     }
     prompt?.let { TimerPromptDialog(it, vm) }
-    asSlot?.let { (e, convert) ->
+    asSlot?.let { e ->
         AsSlotSheet(
-            e, convert, settings.projects, state.data.calendars,
+            e, settings.projects, state.data.calendars,
             onDone = { id ->
                 asSlot = null
-                if (convert) vm.convertToSlot(e, id) else vm.cloneAsSlot(e, id)
+                vm.cloneAsSlot(e, id)
             },
             onDismiss = { asSlot = null },
         )
@@ -1385,7 +1382,6 @@ private fun ViewSwitch(current: CalView, onChoose: (CalView) -> Unit, modifier: 
 /** The icon and label of each kind "+" can make; the same in the FAB menu and the choice at a time. */
 private fun kindLook(kind: NewKind): Pair<Int, ImageVector> = when (kind) {
     NewKind.EVENT -> R.string.kind_event to Icons.Outlined.Event
-    NewKind.SLOT -> R.string.kind_slot to Icons.AutoMirrored.Outlined.ListAlt
     NewKind.TASK -> R.string.kind_task to Icons.Outlined.TaskAlt
     NewKind.TIMER -> R.string.kind_timer to Icons.Outlined.Timer
     NewKind.ROUTINE -> R.string.kind_routine to Icons.Outlined.Repeat
@@ -1475,7 +1471,7 @@ private fun TabFab(label: String, expanded: Boolean, onClick: () -> Unit, icon: 
 }
 
 /**
- * "+", the one way to make something new: Afspraak / Tijdslot / Taak / Timer (with time tracking).
+ * "+", the one way to make something new: Afspraak / Taak / Routine / Timer (with time tracking).
  * Material 3 Expressive's FAB menu (2026-12-05): the "+" grows into a close, the choices rise above
  * it, and Back closes the menu.
  */

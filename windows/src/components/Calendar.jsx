@@ -35,6 +35,7 @@ import {
     DEFAULT_TASK_MINUTES,
     atMinutes,
     blockMenu,
+    blockProjectName,
     resizeEnd,
     dayBlocks,
     dropStart,
@@ -84,7 +85,7 @@ import {
     useMedia,
     useT,
 } from "./ui.jsx";
-import { isKeyboardClick } from "../lib/uiHelpers.js";
+import { isKeyboardClick, joinParts } from "../lib/uiHelpers.js";
 import { BlockMenu } from "./BlockMenu.jsx";
 import { RoutineBlock, RoutineChip, routineColor } from "./RoutineCalendar.jsx";
 import { calendarMoments } from "../lib/routines.js";
@@ -318,6 +319,12 @@ function placeIcon(ev) {
         return <Location16Regular style={style} aria-hidden="true" />;
     return <Home16Regular style={style} aria-hidden="true" />;
 }
+
+/**
+ * Whether a calendar item has the block look: every event with a project (planning.js isBlock), a
+ * meeting with a project excepted, which is drawn as a meeting (redesign 2026-12-15).
+ */
+const blockLook = (block) => !!block.isBlock && block.kind !== "meeting";
 
 /** Every kind icon 14 px: Fluent draws an icon at its own size (16 or 20) whatever its font size. */
 const KIND_ICON = { fontSize: 14, width: 14, height: 14, flex: "none" };
@@ -901,7 +908,7 @@ function ItemChip({ block, past, drag, firstDay, span }) {
     return (
         <button
             type="button"
-            className={`chip-ev${past ? " past" : ""}${location ? " loc" : ""}${block.kind === "slot" ? " slot" : ""}${block.kind === "away" ? " away" : ""}`}
+            className={`chip-ev${past ? " past" : ""}${location ? " loc" : ""}${blockLook(block) ? " slot" : ""}${block.kind === "away" ? " away" : ""}`}
             style={{
                 "--c": colors.blockColor(block),
                 borderStyle: block.type === "task" ? "dashed" : "solid",
@@ -938,7 +945,7 @@ function ItemChip({ block, past, drag, firstDay, span }) {
             {block.overdue && (
                 <OverdueMark task={block.task} locale={locale} />
             )}
-            {block.kind === "slot" ? (
+            {blockLook(block) ? (
                 <>
                     {kindIcon("slot")}
                     <span className="ellipsis">{title}</span>
@@ -1263,6 +1270,7 @@ function Block({ block, hourH, now, snap }) {
     const reorderMeeting = useStore((s) => s.reorderMeeting);
     const saveEvent = useStore((s) => s.saveEvent);
     const calendars = useStore((s) => s.calendars);
+    const projects = useStore((s) => s.settings.projects);
     const [ins, setIns] = useState(null);
     const listRef = useRef(null);
     const isEvent = block.type === "event";
@@ -1486,17 +1494,9 @@ function Block({ block, hourH, now, snap }) {
           })
         : [];
     const run = {
-        convert: () =>
-            openPanel({
-                type: "asSlot",
-                mode: "convert",
-                calId: ev.calId,
-                id: ev.id,
-            }),
         clone: () =>
             openPanel({
                 type: "asSlot",
-                mode: "clone",
                 calId: ev.calId,
                 id: ev.id,
             }),
@@ -1530,14 +1530,20 @@ function Block({ block, hourH, now, snap }) {
         blockRef.current = el;
         ref.current = el;
     };
+    // A block says so, with its project's name; a meeting with a project is a meeting and a block.
+    const blockName = block.isBlock ? blockProjectName(ev, projects) : "";
+    const blockKind = block.isBlock
+        ? blockName
+            ? t("kind.blockOf", { project: blockName })
+            : t("kind.slot")
+        : "";
     const kindName =
-        block.kind === "slot"
-            ? t("kind.slot")
-            : block.kind === "meeting"
-              ? t("kind.meeting")
-              : block.kind === "away" || block.kind === "focus"
-                ? t(`kind.${block.kind}`)
-                : "";
+        block.kind === "meeting"
+            ? joinParts([t("kind.meeting"), blockKind], ", ")
+            : blockKind ||
+              (block.kind === "away" || block.kind === "focus"
+                  ? t(`kind.${block.kind}`)
+                  : "");
     // The block is a group: one button that opens it, then a button per task. The whole block drags.
     return (
         <div
@@ -1572,7 +1578,7 @@ function Block({ block, hourH, now, snap }) {
                 aria-keyshortcuts={menuItems.length ? "Shift+F10" : undefined}
             >
                 <span className="bt">
-                    {isEvent && kindIcon(block.kind)}
+                    {isEvent && kindIcon(blockLook(block) ? "slot" : block.kind)}
                     <span className="ellipsis">{title}</span>
                 </span>
                 {(!lay || showTime) && (

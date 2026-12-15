@@ -4573,7 +4573,7 @@ fieldset > legend.section-title {
     }
 }
 
-/* ---- the list beside the calendar: Taken | Tijd | Routines (docs/design.md, "Side panel") ---- */
+/* ---- the list beside the calendar: Taken | Routines | Tijd (docs/design.md, "Side panel") ---- */
 /* Opened wide as a board, the calendar folds to one Planning column beside it. */
 .main.main-wide {
     grid-template-columns: 340px minmax(0, 1fr);

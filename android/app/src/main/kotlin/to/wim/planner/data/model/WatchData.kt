@@ -202,6 +202,7 @@ object WatchData {
             targets = NewKinds.taskTargets(settings.projects).map { (p, src) ->
                 WatchTarget(p.id, src.key, p.name, src.title.takeIf { it.isNotBlank() && it != p.name }, p.color)
             },
+            projects = settings.projects.map { p -> WatchOption(p.id, p.name, p.color) },
         )
     }
 

@@ -405,7 +405,7 @@ function useTimeData() {
   return { board, strip, list, goals, from: range.from, to: range.to, period, projects, weekStart, now, loadTimeBoard };
 }
 
-/** The goal's bar: tracked (solid), planned in time slots (striped), the rest still to plan. */
+/** The goal's bar: tracked (solid), planned in blocks (striped), the rest still to plan. */
 export function GoalBar({ row, color }) {
   return (
     <span className="goal-bar" aria-hidden="true" style={{ '--c': color }}>
@@ -518,7 +518,7 @@ export function TimeBoard() {
 /**
  * Tijd beside the calendar (owner, 2026-12-15): a card per project, as a task's card: the grip, the
  * project with what is tracked (and its weekly goal), and Inplannen. Dragged onto an hour it makes a
- * time slot of that project; a click opens the board. The cards do not fold open: the board does.
+ * block of that project; a click opens the board. The cards do not fold open: the board does.
  */
 export function TimePlanList() {
   const t = useT();
@@ -539,7 +539,7 @@ export function TimePlanList() {
       <ul>
         {rows.map(({ p, goal, minutes }) => {
           const open = () => setMain('time');
-          const plan = () => openPanel({ type: 'new', kind: 'slot', project: p.name });
+          const plan = () => openPanel({ type: 'new', kind: 'event', project: p.name });
           const drag = (e) => startDrag(e, { type: 'project', projectId: p.id, color: p.color, minutes: dragSlotMinutes(goal), offset: 0 }, { label: p.name, onClick: open, source: e.currentTarget.closest('.card') });
           const figures = goal ? t('goal.of', { a: dur(minutes), b: dur(goal.goal) }) : dur(minutes);
           return (

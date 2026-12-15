@@ -146,6 +146,7 @@ object Routes {
     const val PICK_LENGTH = "pick/length"
     const val PICK_CALENDAR = "pick/calendar"
     const val PICK_TARGET = "pick/target"
+    const val PICK_EVENT_PROJECT = "pick/event-project"
     const val FILTER = "filter"
     fun task(id: String) = "task/${android.net.Uri.encode(id)}"
     fun item(key: String) = "item/${android.net.Uri.encode(key)}"
@@ -239,6 +240,7 @@ fun PlannerWearApp(request: MutableState<MainActivity.Opened?>, notifications: N
                 composable(Routes.PICK_LENGTH) { PickLengthScreen(draft, back) }
                 composable(Routes.PICK_CALENDAR) { PickCalendarScreen(snapshot, draft, back) }
                 composable(Routes.PICK_TARGET) { PickTargetScreen(snapshot, draft, back) }
+                composable(Routes.PICK_EVENT_PROJECT) { PickEventProjectScreen(snapshot, draft, back) }
                 composable(Routes.FILTER) { FilterScreen(snapshot) }
             }
         }

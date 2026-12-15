@@ -1226,11 +1226,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Plans a task by dropping it at [start] (snapped); a slot or meeting under the finger takes it in. */
-    // The block menu (long-press and let go): an event into a time slot, a slot split or fitted.
-    fun convertToSlot(e: CalEvent, projectId: String) {
-        viewModelScope.launch { repo.convertToSlot(e, projectId) }
-    }
-
+    // The block menu (long-press and let go): an event copied as a block, a block split or fitted.
     fun cloneAsSlot(e: CalEvent, projectId: String) {
         viewModelScope.launch { repo.cloneAsSlot(e, projectId) }
     }
@@ -1318,7 +1314,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     ) {
         viewModelScope.launch {
             val ok = if (existing == null) {
-                if (slotTasks != null) repo.createSlot(slotProject, draft.start, draft.end, slotTasks, free = draft.free) != null
+                if (slotTasks != null) repo.createSlot(slotProject, draft.start, draft.end, slotTasks, free = draft.free, title = draft.title) != null
                 else repo.createEvent(calendarId, draft, notify) != null
             } else {
                 repo.updateEvent(existing, draft, notify, slotProject, slotTasks, scope, slotDone = slotDone)

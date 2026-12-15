@@ -68,7 +68,7 @@
     <string name="status_decline">Refuser les nouvelles invitations</string>
     <string name="status_message">Message de refus</string>
     <string name="status_place_label">Nom du lieu</string>
-    <string name="kind_slot">Créneau</string>
+    <string name="kind_block">Bloc</string>
     <string name="kind_meeting">Événement avec invités</string>
     <string name="kind_task">Tâche</string>
     <string name="time">Temps</string>
@@ -102,9 +102,9 @@
     <string name="rsvp_send_body">Google envoie un e-mail à l’organisateur indiquant que vous avez répondu « %1$s ».</string>
     <string name="rsvp_send">Envoyer</string>
     <string name="join_call">Rejoindre l’appel</string>
-    <string name="slot_tasks">Tâches de ce créneau</string>
+    <string name="slot_tasks">Tâches de ce bloc</string>
     <string name="slot_add_task">Ajouter une tâche</string>
-    <string name="remove_from_slot">Retirer du créneau</string>
+    <string name="remove_from_slot">Retirer du bloc</string>
     <string name="slot_task_completed">Terminée</string>
     <string name="slot_unknown_task">Tâche inconnue</string>
     <string name="meeting_tasks">Tâches de cet événement</string>
@@ -188,13 +188,13 @@
     <string name="notice_event_deleted">Événement supprimé</string>
     <string name="notice_event_saved">Événement enregistré</string>
     <string name="notice_event_created">Événement créé</string>
-    <string name="notice_slot_created">Créneau créé</string>
+    <string name="notice_slot_created">Bloc créé</string>
     <string name="notice_timer_created">Entrée de temps créée</string>
     <string name="notice_import_failed">Impossible de lire ce fichier.</string>
     <string name="notice_imported">Paramètres importés</string>
     <string name="notice_moved">Événement déplacé</string>
     <string name="notice_no_planning">Ce projet n’a pas de champ de planification configuré.</string>
-    <string name="notice_no_slot_calendar">Ce projet n’a pas encore d’agenda pour les créneaux. Choisissez-en un dans Paramètres › Projets.</string>
+    <string name="notice_no_slot_calendar">Ce projet n’a pas encore d’agenda pour les blocs. Choisissez-en un dans Paramètres › Projets.</string>
     <string name="notice_organizer_only">Seul l’organisateur peut modifier cet événement.</string>
     <string name="notice_planned">%1$s planifiée le %2$s</string>
     <string name="notice_read_only">Cet agenda est en lecture seule.</string>
@@ -279,8 +279,8 @@
     <string name="calendar_busy_only">Disponibilité seulement</string>
     <string name="device_calendars">Agendas de ce téléphone</string>
     <string name="device_calendar_label">Sur ce téléphone</string>
-    <string name="slot_calendar">Agenda pour les créneaux</string>
-    <string name="slots_section">Créneaux</string>
+    <string name="slot_calendar">Agenda pour les blocs</string>
+    <string name="slots_section">Blocs</string>
     <string name="slot_show_as">Afficher comme</string>
     <string name="project_add">Ajouter un projet</string>
     <string name="project_new">Nouveau projet</string>
@@ -359,7 +359,7 @@
     <string name="notifications_off_help">Touchez pour les autoriser dans les paramètres du téléphone.</string>
     <string name="exact_alarms_off">Les rappels peuvent avoir quelques minutes de retard</string>
     <string name="exact_alarms_help">Touchez pour autoriser les alarmes et rappels.</string>
-    <string name="notify_events">Événements et créneaux</string>
+    <string name="notify_events">Événements et blocs</string>
     <string name="notify_events_help">Suit les rappels de chaque événement dans Google Agenda.</string>
     <string name="notify_google_link">Modifier les rappels dans Google Agenda</string>
     <string name="notify_planning">Notifier à l’heure planifiée</string>
@@ -597,20 +597,16 @@
     <string name="view_label">Affichage</string>
     <string name="reset_zoom">Réinitialiser le zoom</string>
     <string name="filter_active">filtre actif</string>
-    <string name="slot_merge_hint">Regrouper dans un créneau</string>
-    <string name="notice_merged">Placé dans un créneau</string>
-    <string name="menu_convert">Convertir en créneau</string>
-    <string name="menu_clone">Copier en créneau</string>
+    <string name="slot_merge_hint">Regrouper dans un bloc</string>
+    <string name="notice_merged">Placé dans un bloc</string>
+    <string name="menu_clone">Copier comme bloc</string>
     <string name="menu_split">Répartir en tâches</string>
     <string name="menu_fit">Ajuster la durée aux tâches</string>
-    <string name="menu_convert_hint">L’événement passe dans votre agenda des créneaux, à la même heure. Il prend le nom du projet et les tâches qui y sont liées vont dans le créneau.</string>
-    <string name="menu_clone_hint">Un nouveau créneau est créé à la même heure. L’événement lui-même ne change pas.</string>
-    <string name="menu_convert_do">Convertir</string>
-    <string name="menu_clone_do">Créer le créneau</string>
-    <string name="notice_converted">Converti en créneau</string>
-    <string name="notice_cloned">Créneau créé</string>
-    <string name="notice_split">Créneau réparti</string>
-    <string name="notice_fitted">Durée du créneau ajustée</string>
+    <string name="menu_clone_hint">Un nouveau bloc est créé à la même heure. L’événement lui-même ne change pas.</string>
+    <string name="menu_clone_do">Créer le bloc</string>
+    <string name="notice_cloned">Bloc créé</string>
+    <string name="notice_split">Bloc réparti</string>
+    <string name="notice_fitted">Durée du bloc ajustée</string>
     <!-- Main tabs and the Tijd tab's period (as the PC) -->
     <string name="main_calendar">Calendrier</string>
     <string name="period_week">Cette semaine</string>
@@ -1195,5 +1191,5 @@
     <string name="goal_after_slot_all">Objectif hebdomadaire : tout est planifié avec ceci</string>
     <string name="goal_done">Objectif atteint</string>
     <string name="goal_extra">%1$s en plus</string>
-    <string name="time_plan_none">Pas encore de projets avec suivi du temps ou créneaux.</string>
+    <string name="time_plan_none">Pas encore de projets avec suivi du temps ou blocs.</string>
 </resources>

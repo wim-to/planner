@@ -68,7 +68,7 @@
     <string name="status_decline">Rifiuta i nuovi inviti</string>
     <string name="status_message">Messaggio di rifiuto</string>
     <string name="status_place_label">Nome del luogo</string>
-    <string name="kind_slot">Fascia oraria</string>
+    <string name="kind_block">Blocco</string>
     <string name="kind_meeting">Evento con invitati</string>
     <string name="kind_task">Attività</string>
     <string name="time">Tempo</string>
@@ -102,9 +102,9 @@
     <string name="rsvp_send_body">Google invia un’email all’organizzatore con la tua risposta: «%1$s».</string>
     <string name="rsvp_send">Invia</string>
     <string name="join_call">Partecipa alla chiamata</string>
-    <string name="slot_tasks">Attività in questa fascia</string>
+    <string name="slot_tasks">Attività in questo blocco</string>
     <string name="slot_add_task">Aggiungi attività</string>
-    <string name="remove_from_slot">Togli dalla fascia</string>
+    <string name="remove_from_slot">Togli dal blocco</string>
     <string name="slot_task_completed">Completata</string>
     <string name="slot_unknown_task">Attività sconosciuta</string>
     <string name="meeting_tasks">Attività per questo evento</string>
@@ -188,13 +188,13 @@
     <string name="notice_event_deleted">Evento eliminato</string>
     <string name="notice_event_saved">Evento salvato</string>
     <string name="notice_event_created">Evento creato</string>
-    <string name="notice_slot_created">Fascia oraria creata</string>
+    <string name="notice_slot_created">Blocco creato</string>
     <string name="notice_timer_created">Registrazione creata</string>
     <string name="notice_import_failed">Impossibile leggere questo file.</string>
     <string name="notice_imported">Impostazioni importate</string>
     <string name="notice_moved">Evento spostato</string>
     <string name="notice_no_planning">Questo progetto non ha un campo di pianificazione configurato.</string>
-    <string name="notice_no_slot_calendar">Questo progetto non ha ancora un calendario per le fasce orarie. Scegline uno in Impostazioni › Progetti.</string>
+    <string name="notice_no_slot_calendar">Questo progetto non ha ancora un calendario per i blocchi. Scegline uno in Impostazioni > Progetti.</string>
     <string name="notice_organizer_only">Solo l’organizzatore può modificare questo evento.</string>
     <string name="notice_planned">%1$s pianificata il %2$s</string>
     <string name="notice_read_only">Questo calendario è di sola lettura.</string>
@@ -279,8 +279,8 @@
     <string name="calendar_busy_only">Solo libero/occupato</string>
     <string name="device_calendars">Calendari su questo telefono</string>
     <string name="device_calendar_label">Su questo telefono</string>
-    <string name="slot_calendar">Calendario per le fasce orarie</string>
-    <string name="slots_section">Fasce orarie</string>
+    <string name="slot_calendar">Calendario per i blocchi</string>
+    <string name="slots_section">Blocchi</string>
     <string name="slot_show_as">Mostra come</string>
     <string name="project_add">Aggiungi progetto</string>
     <string name="project_new">Nuovo progetto</string>
@@ -359,7 +359,7 @@
     <string name="notifications_off_help">Tocca per consentirle nelle impostazioni del telefono.</string>
     <string name="exact_alarms_off">I promemoria possono arrivare con qualche minuto di ritardo</string>
     <string name="exact_alarms_help">Tocca per consentire sveglie e promemoria.</string>
-    <string name="notify_events">Eventi e fasce orarie</string>
+    <string name="notify_events">Eventi e blocchi</string>
     <string name="notify_events_help">Segue i promemoria di ogni evento in Google Calendar.</string>
     <string name="notify_google_link">Modifica i promemoria in Google Calendar</string>
     <string name="notify_planning">Avvisa all’ora pianificata</string>
@@ -597,20 +597,16 @@
     <string name="view_label">Vista</string>
     <string name="reset_zoom">Reimposta zoom</string>
     <string name="filter_active">filtro attivo</string>
-    <string name="slot_merge_hint">Unisci in una fascia oraria</string>
-    <string name="notice_merged">Messo in una fascia oraria</string>
-    <string name="menu_convert">Converti in fascia oraria</string>
-    <string name="menu_clone">Copia come fascia oraria</string>
+    <string name="slot_merge_hint">Unisci in un blocco</string>
+    <string name="notice_merged">Messo in un blocco</string>
+    <string name="menu_clone">Copia come blocco</string>
     <string name="menu_split">Dividi in attività</string>
     <string name="menu_fit">Adatta la durata alle attività</string>
-    <string name="menu_convert_hint">L’evento passa al calendario delle fasce orarie, alla stessa ora. Prende il nome del progetto e le attività collegate entrano nella fascia.</string>
-    <string name="menu_clone_hint">Viene creata una nuova fascia oraria alla stessa ora. L’evento resta com’è.</string>
-    <string name="menu_convert_do">Converti</string>
-    <string name="menu_clone_do">Crea fascia oraria</string>
-    <string name="notice_converted">Convertito in fascia oraria</string>
-    <string name="notice_cloned">Fascia oraria creata</string>
-    <string name="notice_split">Fascia oraria divisa</string>
-    <string name="notice_fitted">Durata della fascia oraria adattata</string>
+    <string name="menu_clone_hint">Viene creato un nuovo blocco alla stessa ora. L’evento resta com’è.</string>
+    <string name="menu_clone_do">Crea blocco</string>
+    <string name="notice_cloned">Blocco creato</string>
+    <string name="notice_split">Blocco diviso</string>
+    <string name="notice_fitted">Durata del blocco adattata</string>
     <!-- Main tabs and the Tijd tab's period (as the PC) -->
     <string name="main_calendar">Calendario</string>
     <string name="period_week">Questa settimana</string>
@@ -1195,5 +1191,5 @@
     <string name="goal_after_slot_all">Obiettivo settimanale: con questo tutto pianificato</string>
     <string name="goal_done">Obiettivo raggiunto</string>
     <string name="goal_extra">%1$s in più</string>
-    <string name="time_plan_none">Ancora nessun progetto con registrazione del tempo o fasce orarie.</string>
+    <string name="time_plan_none">Ancora nessun progetto con registrazione del tempo o blocchi.</string>
 </resources>

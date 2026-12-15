@@ -6,21 +6,20 @@ package to.wim.planner.data.model
  * in planning.js.
  */
 object BlockMenu {
-    enum class Action { CONVERT, CLONE, SPLIT, FIT }
+    enum class Action { CLONE, SPLIT, FIT }
 
-    /** [STATUS]: out of office, focus time, a working location ([StatusEvents]): no menu. */
+    /** [SLOT]: a block Planner keeps its tasks in. [STATUS]: out of office, focus time, a working location ([StatusEvents]): no menu. */
     enum class Kind { EVENT, MEETING, SLOT, STATUS }
 
     /**
-     * An event without guests can be converted into a time slot or cloned as one (only cloned when
-     * it is read-only or repeats), an event with guests only cloned, a time slot split into its
-     * tasks or fitted to them (when it is writable and holds tasks). All-day events have no menu.
+     * An event, with or without guests, can be copied as a block ("Kopiëren als blok": the way for an
+     * event you can't change; one you can change gets a project in its form instead, redesign
+     * 2026-12-15); a block split into its tasks or fitted to them (when it is writable and holds
+     * tasks). All-day events have no menu.
      */
-    fun actions(kind: Kind, allDay: Boolean, recurring: Boolean, writable: Boolean, tasks: Int): List<Action> = when {
+    fun actions(kind: Kind, allDay: Boolean, tasks: Int, writable: Boolean): List<Action> = when {
         allDay || kind == Kind.STATUS -> emptyList()
         kind == Kind.SLOT -> if (writable && tasks > 0) listOf(Action.SPLIT, Action.FIT) else emptyList()
-        kind == Kind.MEETING -> listOf(Action.CLONE)
-        writable && !recurring -> listOf(Action.CONVERT, Action.CLONE)
         else -> listOf(Action.CLONE)
     }
 

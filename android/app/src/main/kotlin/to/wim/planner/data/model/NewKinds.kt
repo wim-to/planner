@@ -4,12 +4,16 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 /** What "+" can make: the one place to create anything (as "+" on Windows and the web). */
-enum class NewKind { EVENT, SLOT, TASK, TIMER, ROUTINE } // the lists' order: Taken, Tijd, Routines (Wim, 2026-12-15)
+/**
+ * Afspraak, Taak, Routine, Timer (redesign, Wim, 2026-12-15): a time slot is no kind of its own any
+ * more, it is an Afspraak with a project (a block).
+ */
+enum class NewKind { EVENT, TASK, ROUTINE, TIMER }
 
 object NewKinds {
     /**
      * The kinds "+" offers, in this order: Timer only when time tracking is set up. For a whole day
-     * (a tap on the all-day row) only Afspraak, Taak and Routine: a time slot and a timer need times.
+     * (a tap on the all-day row) only Afspraak, Taak and Routine: a timer needs times.
      * Routine also at a time picked in the calendar, where the new routine is then planned (Wim,
      * 2026-12-14; as the PC's offeredKinds).
      */
@@ -32,10 +36,12 @@ object NewKinds {
     /** What "+" on a widget opens: the same choice as "+" in the app, then the chosen form (Wim, 2026-12-05). */
     const val CHOOSE = "choose"
 
-    /** The kind a "new:<id>" target (a widget, a notification) opens at once; null for [CHOOSE] and unknown ids. */
+    /**
+     * The kind a "new:<id>" target (a widget, a notification) opens at once; null for [CHOOSE] and
+     * unknown ids. The old "slot" opens Afspraak, where the project makes it a block.
+     */
     fun ofTarget(id: String): NewKind? = when (id) {
-        "event" -> NewKind.EVENT
-        "slot" -> NewKind.SLOT
+        "event", "slot" -> NewKind.EVENT
         "task" -> NewKind.TASK
         "timer" -> NewKind.TIMER
         "routine" -> NewKind.ROUTINE

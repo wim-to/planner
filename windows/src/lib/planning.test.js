@@ -371,7 +371,8 @@ test('nearestEventColor', () => {
 
 test('blockMenu offers only actions found nowhere else', async () => {
   const { blockMenu } = await import('./planning.js');
-  assert.deepEqual(blockMenu({ kind: 'event', writable: true }), ['convert', 'clone']);
+  // No "convert" any more: the Project field makes an event a block (redesign 2026-12-15).
+  assert.deepEqual(blockMenu({ kind: 'event', writable: true }), ['clone']);
   assert.deepEqual(blockMenu({ kind: 'event', writable: false }), ['clone']);
   assert.deepEqual(blockMenu({ kind: 'event', writable: true, recurring: true }), ['clone']);
   assert.deepEqual(blockMenu({ kind: 'meeting', writable: true }), ['clone']);
@@ -793,7 +794,7 @@ test('keepTimeOnDay: a task with only a start keeps having no end; whole-day or 
   assert.equal(keepTimeOnDay({ ps: null, pe: null }, new Date(2026, 11, 15), 60), null);
 });
 
-import { eventKind, eventProjectId, prunePlans, slotMembership, slotProject, slotProjectProp } from './planning.js';
+import { blockProjectName, eventKind, eventProjectId, isBlock, prunePlans, slotMembership, slotProject, slotProjectProp } from './planning.js';
 
 test('slotProject: the project id on the event first, so a renamed project keeps its slots', () => {
   const projects = [{ id: 'pw', name: 'Werk (nieuw)', slotCal: 'planner' }, { id: 'pi', name: 'Intern', slotCal: 'planner' }];
@@ -822,6 +823,26 @@ test('eventKind: one answer for what an event is; eventProjectId reads a slot li
   const plain = { ...at, id: 'e', calId: 'x', projectId: 'p9' };
   assert.equal(eventKind(plain, SLOT_PROJECTS), 'event');
   assert.equal(eventProjectId(plain, SLOT_PROJECTS), 'p9');
+});
+
+test('isBlock: a slot or any event with a known project, never a routine moment or status event (redesign 2026-12-15)', () => {
+  const at = { start: new Date(2026, 11, 15, 9), end: new Date(2026, 11, 15, 10), allDay: false };
+  const slot = { ...at, id: 's', calId: 'planner', title: 'Werk', description: slotDescription('Werk', []) };
+  assert.equal(isBlock(slot, SLOT_PROJECTS), true);
+  assert.equal(blockProjectName(slot, SLOT_PROJECTS), 'Werk');
+  const own = { ...at, id: 'e', calId: 'x', title: 'Overleg', projectId: 'pw' };
+  assert.equal(isBlock(own, SLOT_PROJECTS), true);
+  assert.equal(isBlock({ ...own, hasGuests: true }, SLOT_PROJECTS), true, 'a meeting with a project is a block too');
+  assert.equal(blockProjectName({ ...own, hasGuests: true }, SLOT_PROJECTS), 'Werk');
+  assert.equal(isBlock({ ...own, projectId: 'gone' }, SLOT_PROJECTS), false);
+  assert.equal(isBlock({ ...own, projectId: null }, SLOT_PROJECTS), false);
+  assert.equal(isBlock({ ...own, routineId: 'r' }, SLOT_PROJECTS), false);
+  assert.equal(isBlock({ ...own, eventType: 'focusTime' }, SLOT_PROJECTS), false);
+  assert.equal(blockProjectName({ ...own, projectId: null }, SLOT_PROJECTS), '');
+  // dayBlocks marks them for the block look.
+  const day = new Date(2026, 11, 15);
+  const r = dayBlocks({ day, events: [own, { ...at, id: 'p', calId: 'x', title: 'Tandarts' }], tasks: [], meetings: {}, projects: SLOT_PROJECTS });
+  assert.deepEqual(r.timed.map((b) => [b.event.id, !!b.isBlock]), [['e', true], ['p', false]]);
 });
 
 test('slotMembership: a task moved to another day leaves the slot; one at another time on its day follows it', () => {

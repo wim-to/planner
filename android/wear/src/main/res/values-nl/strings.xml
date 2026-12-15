@@ -36,6 +36,7 @@
     <string name="pick_duration">Duur</string>
     <string name="pick_calendar">Agenda</string>
     <string name="pick_project">Project</string>
+    <string name="pick_no_project">Geen project</string>
     <string name="pick_no_date">Geen datum</string>
     <string name="create">Maken</string>
     <string name="done_event_created">Afspraak gemaakt</string>
@@ -76,13 +77,13 @@
     <string name="hour_short">u</string>
     <string name="next">Volgende</string>
     <string name="video_call">Videogesprek</string>
-    <string name="slot_tasks">Taken in dit tijdslot</string>
+    <string name="slot_tasks">Taken in dit blok</string>
     <string name="meeting_tasks">Taken voor deze afspraak</string>
     <string name="field_deadline">Deadline</string>
     <string name="task_planned">Ingepland</string>
     <string name="field_status">Status</string>
     <string name="no_title">(geen titel)</string>
-    <string name="kind_slot">Tijdslot</string>
+    <string name="kind_block">Blok</string>
     <string name="field_calendar">Agenda</string>
     <string name="invitation">Uitnodiging</string>
     <string name="availability_free">Beschikbaar</string>

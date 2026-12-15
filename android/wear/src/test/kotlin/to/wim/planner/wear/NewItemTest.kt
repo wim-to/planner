@@ -51,6 +51,19 @@ class NewItemTest {
     }
 
     @Test
+    fun `an appointment with a project is a block, sent with that project`() {
+        val block = NewItem.event("3", "Website", "main", day, LocalTime.of(9, 0), 120, zone, project = "web")
+        assertEquals("web", block.project)
+        assertEquals(block, WatchCodec.action(WatchCodec.encode(block)))
+        assertNull(NewItem.event("4", "Tandarts", "main", day, LocalTime.of(9, 0), 60, zone).project)
+        // A timed one goes to the project's calendar (no calendar asked); a whole day keeps its calendar.
+        assertEquals(true, NewItem.isBlock("web", 120))
+        assertEquals(false, NewItem.isBlock("web", NewItem.ALL_DAY))
+        assertEquals(false, NewItem.isBlock(null, 120))
+        assertEquals("web", NewItem.event("5", "Verlof", "main", day, LocalTime.of(9, 0), NewItem.ALL_DAY, zone, project = "web").project)
+    }
+
+    @Test
     fun `a task goes to its project's list, with or without a day`() {
         val t = WatchTarget("p", "notion:a", "Klant")
         val a = NewItem.task("1", "Offerte ", t, day)

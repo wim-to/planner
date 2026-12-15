@@ -41,6 +41,8 @@ data class WatchSnapshot(
     val calendars: List<WatchCalendar> = emptyList(),
     /** Where a new task made on the watch can go, in the order the phone's new-task form lists them. */
     val targets: List<WatchTarget> = emptyList(),
+    /** The projects a new appointment made on the watch can have (it is then a block), in the phone's order. */
+    val projects: List<WatchOption> = emptyList(),
     /** What the watch's Filter can leave out: the calendars a widget can show, in the phone's order. */
     val filterCalendars: List<WatchOption> = emptyList(),
     /** What the watch's Filter can leave out: the projects, in the phone's order. */
@@ -305,7 +307,10 @@ data class WatchAction(
     val date: String? = null,
     /** [RESPOND]: your answer, [WatchItem.ACCEPTED], [WatchItem.DECLINED] or [WatchItem.TENTATIVE]; [target] is the event's key. */
     val response: String? = null,
-    /** [NEW_TASK]: where it goes ([WatchTarget.project] and [WatchTarget.source]). */
+    /**
+     * [NEW_TASK]: where it goes ([WatchTarget.project] and [WatchTarget.source]). [NEW_EVENT]: its
+     * project, which makes it a block (in the project's calendar, as the phone's form makes one).
+     */
     val project: String? = null,
     val source: String? = null,
 ) {

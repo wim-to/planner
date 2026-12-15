@@ -1312,7 +1312,7 @@ private fun EventBlock(
     }
     val kind = statusKindName(e) ?: stringResource(
         when {
-            slot -> R.string.kind_slot
+            slot -> R.string.kind_block
             e.guests.isNotEmpty() -> R.string.kind_meeting
             else -> R.string.kind_event
         },
@@ -1326,7 +1326,7 @@ private fun EventBlock(
         e.guests.isNotEmpty() -> BlockMenu.Kind.MEETING
         else -> BlockMenu.Kind.EVENT
     }
-    val actions = BlockMenu.actions(menuKind, e.allDay, e.recurringEventId != null, writable, kids.size)
+    val actions = BlockMenu.actions(menuKind, e.allDay, kids.size, writable)
     var menuOpen by remember { mutableStateOf(false) }
     // A long press let go selects the block: its menu opens and its end gets a handle.
     val resizable = canResize(e, model)
@@ -1407,7 +1407,6 @@ private fun canResize(e: CalEvent, model: CalendarModel): Boolean =
 
 /** The text of a block-menu action, in the calendar's menu and the event's own screen. */
 fun blockActionLabel(a: BlockMenu.Action): Int = when (a) {
-    BlockMenu.Action.CONVERT -> R.string.menu_convert
     BlockMenu.Action.CLONE -> R.string.menu_clone
     BlockMenu.Action.SPLIT -> R.string.menu_split
     BlockMenu.Action.FIT -> R.string.menu_fit

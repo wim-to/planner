@@ -2,6 +2,7 @@ package to.wim.planner.watch
 
 import to.wim.planner.PlannerApp
 import to.wim.planner.data.api.EventDraft
+import to.wim.planner.data.model.EventStyle
 import to.wim.planner.data.model.EventTimer
 import to.wim.planner.data.model.ExtraFields
 import to.wim.planner.data.model.Slots
@@ -75,7 +76,11 @@ object WatchActions {
                     else -> return answer(false, WatchResult.FAILED)
                 }
                 if (title.isEmpty()) return answer(false, WatchResult.FAILED)
-                answer(repo.createEvent(cal.id, EventDraft(title, start, end, day != null)) != null, WatchResult.FAILED)
+                // With a project it is a block: at a time made as the phone's form makes one (in the
+                // project's calendar, busy or free as the project says); a whole day keeps the project on the event.
+                val project = action.project?.let { repo.settings.value.project(it) ?: return answer(false, WatchResult.GONE) }
+                if (project != null && day == null) return answer(repo.createSlot(project.id, start, end, title = title) != null, WatchResult.FAILED)
+                answer(repo.createEvent(cal.id, EventDraft(title, start, end, day != null, style = project?.let { EventStyle.Choice(it.id, null) })) != null, WatchResult.FAILED)
             }
 
             WatchAction.NEW_TASK -> {

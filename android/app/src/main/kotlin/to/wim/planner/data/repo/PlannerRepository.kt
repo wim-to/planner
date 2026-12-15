@@ -79,7 +79,6 @@ import to.wim.planner.data.model.DeviceCalendar
 import to.wim.planner.data.model.CalendarPref
 import to.wim.planner.data.model.DeviceCalendars
 import to.wim.planner.data.model.WatchTarget
-import to.wim.planner.data.model.EventCopy
 import to.wim.planner.data.model.Guests
 import to.wim.planner.data.model.MeetingLink
 import to.wim.planner.data.model.MeetingOrder
@@ -1675,14 +1674,15 @@ class PlannerRepository(
 
     /**
      * A new time slot of [projectId] in that project's time slot calendar, busy or free as the
-     * project says (unless [free] is given), optionally holding [tasks].
+     * project says (unless [free] is given), optionally holding [tasks]. It is named after the
+     * project unless the appointment form gave it a [title].
      */
-    suspend fun createSlot(projectId: String?, start: Long, end: Long, tasks: List<Task> = emptyList(), quiet: Boolean = false, minutes: List<Int?> = emptyList(), free: Boolean? = null): CalEvent? {
+    suspend fun createSlot(projectId: String?, start: Long, end: Long, tasks: List<Task> = emptyList(), quiet: Boolean = false, minutes: List<Int?> = emptyList(), free: Boolean? = null, title: String? = null): CalEvent? {
         val project = _settings.value.project(projectId)
         val cal = slotCalFor(project) ?: return null.also { _notices.emit(Notice.NoSlotCalendar) }
         project ?: return null
         val desc = Slots.format(project.name, tasks.map { it.title to it.url }, minutes)
-        val ev = createEvent(cal, EventDraft(project.name, start, end, false, desc, free = free ?: project.slotFree, colorId = GoogleCalendarClient.nearestColor(project.color)), quiet = quiet, created = Notice.SlotCreated, extra = Slots.projectProp(project.id)) ?: return null
+        val ev = createEvent(cal, EventDraft(title?.takeIf { it.isNotBlank() } ?: project.name, start, end, false, desc, free = free ?: project.slotFree, colorId = GoogleCalendarClient.nearestColor(project.color)), quiet = quiet, created = Notice.SlotCreated, extra = Slots.projectProp(project.id)) ?: return null
         for (t in tasks) planTask(t, Plan(start, end, false), keepHosts = true, quiet = true)
         return ev
     }
@@ -1738,92 +1738,6 @@ class PlannerRepository(
     }
 
     // ---------------------------------------------------------------- the block menu
-
-    private fun swapEvent(old: CalEvent, new: CalEvent) {
-        eventEdits.record(clock(), removeKey = old.key, put = new)
-        _state.update { st ->
-            val d = st.data.copy(events = st.data.events.filter { it.key != old.key } + new, ahead = st.data.ahead.filter { it.key != old.key })
-            st.copy(data = d, membership = membershipOf(d))
-        }
-    }
-
-    /**
-     * Moves [e] to [to]. Google can't move an event to a calendar of another Google account: then
-     * it is copied there with everything that can be written and removed here. A move that fails
-     * throws and leaves the event as it is.
-     */
-    private suspend fun moveToCalendar(e: CalEvent, to: String): CalEvent? {
-        val z = zone()
-        val from = cal(e.calendarId)
-        if (!EventCopy.acrossAccounts(_state.value.data.calendars, e.calendarId, to)) return from.move(e.calendarId, e.id, to, z)
-        val body = EventCopy.body(from.raw(e.calendarId, e.id))
-        val target = cal(to)
-        val copy = try {
-            target.insertRaw(to, body, z, conference = body.containsKey("conferenceData"))
-        } catch (ex: ApiException) {
-            // Google refuses some meeting links on a copy in another account: then without it.
-            if (ex.code != 400 || !body.containsKey("conferenceData")) throw ex
-            target.insertRaw(to, JsonObject(body - "conferenceData"), z)
-        } ?: return null
-        try {
-            from.delete(e.calendarId, e.id)
-        } catch (ex: Exception) {
-            // Never two of them: the copy goes again when the original could not be removed.
-            runSuspendCatching { target.delete(to, copy.id) }
-            throw ex
-        }
-        return copy
-    }
-
-    /**
-     * An event becomes a time slot of [projectId]: it moves to the slot calendar and keeps its time;
-     * its title becomes the project's name and the tasks linked to it become the slot's tasks.
-     */
-    suspend fun convertToSlot(e: CalEvent, projectId: String) {
-        val project = _settings.value.project(projectId) ?: return
-        val slotCal = slotCalFor(project) ?: return _notices.emit(Notice.NoSlotCalendar)
-        val kids = _state.value.membership.members[e.key].orEmpty()
-        val snap = capture(kids)
-        val fields = LinkedHashMap<String, JsonElement>()
-        fields["summary"] = JsonPrimitive(project.name)
-        fields["description"] = JsonPrimitive(Slots.format(project.name, kids.map { it.title to it.url }))
-        GoogleCalendarClient.nearestColor(project.color)?.let { fields["colorId"] = JsonPrimitive(it) }
-        fields.putAll(Slots.projectProp(project.id))
-        writes++
-        val saved = try {
-            moveToCalendar(e, slotCal)?.let { cal(slotCal).patch(slotCal, it.id, JsonObject(fields), zone()) }
-        } catch (ex: Exception) {
-            report(ex, Service.GOOGLE)
-            null
-        } finally {
-            writes--
-        }
-        if (saved == null) return
-        updatePlanning { doc -> doc.copy(meetings = doc.meetings - kids.map { it.meetingKey }.toSet()) }
-        swapEvent(e, saved)
-        recompute()
-        _notices.emit(
-            Notice.SlotAction("convert") {
-                val cur = event(saved.key) ?: return@SlotAction
-                val back = try {
-                    moveToCalendar(cur, e.calendarId)?.let {
-                        val revert = LinkedHashMap<String, JsonElement>()
-                        revert["summary"] = JsonPrimitive(e.title)
-                        revert["description"] = JsonPrimitive(e.description)
-                        revert["colorId"] = e.colorId?.let { c -> JsonPrimitive(c) } ?: JsonNull
-                        cal(e.calendarId).patch(e.calendarId, it.id, JsonObject(revert), zone())
-                    }
-                } catch (ex: Exception) {
-                    report(ex, Service.GOOGLE)
-                    null
-                } ?: return@SlotAction
-                swapEvent(cur, back)
-                // A copy has a new id: the old links follow it.
-                val links = snap.links.mapValues { (_, l) -> l?.let { if (it.ev == e.id) it.copy(cal = back.calendarId, ev = back.id) else it } }
-                restore(Snapshot(emptyList(), snap.plans, links))
-            },
-        )
-    }
 
     /** A new time slot of [projectId] at [e]'s time; the event itself stays as it is. */
     suspend fun cloneAsSlot(e: CalEvent, projectId: String) {

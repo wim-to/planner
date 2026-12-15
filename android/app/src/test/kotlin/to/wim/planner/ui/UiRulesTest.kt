@@ -107,13 +107,13 @@ class UiRulesTest {
     @Test
     fun `text sizes and weights come from the type scale`() {
         // MaterialTheme.typography, not a size or weight per screen. The calendar grids are drawn by hand and keep theirs.
-        val screens = kt(listOf(ui)).filter { "/calendar/" !in it.path && "/theme/" !in it.path }
+        val screens = kt(listOf(ui)).filter { "/calendar/" !in it.invariantSeparatorsPath && "/theme/" !in it.invariantSeparatorsPath }
         assertNone("A screen sets its own text size or weight", hits(screens, Regex("""\bfontSize\s*=|\bfontWeight\s*=|\b\d+(\.\d+)?\.sp\b""")))
     }
 
     @Test
     fun `colours come from the theme`() {
-        val screens = kt(listOf(ui)).filter { "/theme/" !in it.path && it.name != "Common.kt" }
+        val screens = kt(listOf(ui)).filter { "/theme/" !in it.invariantSeparatorsPath && it.name != "Common.kt" }
         assertNone("A screen sets a colour of its own", hits(screens, Regex("""\bColor\(0x""")))
     }
 

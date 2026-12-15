@@ -1,9 +1,12 @@
 // A project's weekly goal (Wim, 2026-12-15; spec section 6, "Weekdoel"): hours per week set on the
 // project. Tijd then shows per project what is still to do ("te presteren": the goal minus the time
 // tracked that week, a running timer included) and what is still to plan ("in te plannen": that,
-// minus the project's time slots from now to the end of the week). Android: WeekGoal.kt.
+// minus the project's blocks from now to the end of the week). Android: WeekGoal.kt.
+// A block is any event with a project (redesign 2026-12-15, "Afspraak = Tijdslot"): a time slot,
+// an event or meeting that got a project.
 
-import { isSlot, slotProject } from './planning.js';
+import { eventProjectId } from './planning.js';
+import { isStatus } from './statusEvents.js';
 
 /** The most hours a week holds. */
 export const MAX_WEEK_GOAL = 168;
@@ -30,24 +33,31 @@ export function weekGoalFromField(text, current) {
 export const GOAL_PERIODS = ['week', 'lastWeek', 'nextWeek'];
 export const goalPeriod = (period) => !!period && GOAL_PERIODS.includes(period.kind);
 
-/** The project a time slot belongs to (lib/planning.js slotProject); null for anything that is no slot. */
-export function slotProjectId(ev, projects) {
-  if (!isSlot(ev, projects)) return null;
-  return slotProject(ev, projects)?.id || null;
+/**
+ * The project whose weekly goal an event counts as planned time for (lib/planning.js
+ * eventProjectId: a time slot's project, else the project kept on the event), or null. Only timed
+ * events count: not a whole day, a routine moment, a status event (out of office, focus time, a
+ * working location), a cancelled event or one you declined. Android: WeekGoal.blockProjectId.
+ */
+export function blockProjectId(ev, projects) {
+  if (!ev || ev.allDay || ev.routineId || isStatus(ev) || ev.selfDeclined || ev.status === 'cancelled') return null;
+  const id = eventProjectId(ev, projects);
+  // A project that no longer exists has no goal.
+  return id && (projects || []).some((p) => p && p.id === id) ? id : null;
 }
 
 /**
- * Minutes of time slots per project inside [from, to): only the part of a slot inside it counts,
- * so of a slot that is going on now only what is still to come (what is over counts when it was
- * tracked). Whole-day items are no slots. Returns {projectId: minutes}.
+ * Minutes of blocks per project inside [from, to): only the part of a block inside it counts,
+ * so of a block that is going on now only what is still to come (what is over counts when it was
+ * tracked). Returns {projectId: minutes}.
  */
-export function plannedSlotMinutes(events, projects, from, to) {
+export function plannedBlockMinutes(events, projects, from, to) {
   const out = {};
   const f = from.getTime();
   const t = to.getTime();
   const seen = new Set();
   for (const ev of events || []) {
-    const id = slotProjectId(ev, projects);
+    const id = blockProjectId(ev, projects);
     if (!id) continue;
     // An event loaded twice (two stretches that overlap) counts once.
     const key = ev.id ? `${ev.calId}/${ev.id}` : null;
@@ -93,7 +103,7 @@ export function weekGoals({ projects, minutes = {}, events = [], period, from, t
   const start = new Date(Math.max(from.getTime(), now.getTime()));
   const past = start >= to;
   const known = past || (!!loaded && new Date(loaded.from) <= start && new Date(loaded.to) >= to);
-  const slots = known && !past ? plannedSlotMinutes(events, projects, start, to) : {};
+  const slots = known && !past ? plannedBlockMinutes(events, projects, start, to) : {};
   const rows = {};
   let left = 0;
   let toPlan = 0;
@@ -116,9 +126,9 @@ export function dragSlotMinutes(row, usual = 120) {
 }
 
 /**
- * For the time slot form: what is still to plan of `project`'s weekly goal once the slot
- * [start, end) is saved, as a goalRow (its `toPlan` and `state`). `tracked`: the project's minutes
- * tracked in the slot's week [from, to); `skip`: the slot being edited, which is not counted twice.
+ * For the Afspraak form with a project: what is still to plan of `project`'s weekly goal once the
+ * block [start, end) is saved, as a goalRow (its `toPlan` and `state`). `tracked`: the project's minutes
+ * tracked in the block's week [from, to); `skip`: the block being edited, which is not counted twice.
  * Null without a goal, for a slot that is over or outside [from, to), and while the week is not
  * all loaded.
  */
@@ -128,7 +138,7 @@ export function goalAfterSlot({ project, projects, tracked = 0, events = [], sta
   if (!loaded || new Date(loaded.from) > from || new Date(loaded.to) < to) return null;
   const since = new Date(Math.max(from.getTime(), now.getTime()));
   const others = (events || []).filter((ev) => !(skip && ev.id === skip.id && ev.calId === skip.calId));
-  const planned = plannedSlotMinutes(others, projects, since, to)[project.id] || 0;
+  const planned = plannedBlockMinutes(others, projects, since, to)[project.id] || 0;
   const own = Math.max(0, Math.floor((Math.min(end.getTime(), to.getTime()) - Math.max(start.getTime(), since.getTime())) / 60000));
   return goalRow(goal * 60, tracked, planned + own);
 }

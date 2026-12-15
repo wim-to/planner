@@ -28,7 +28,7 @@ import { addDays, addMinutes, dayStart, hm, isDateOnly, loadWindow, offsetISO, p
 import { currentZone, followZone } from '../lib/allDayZone.js';
 import { AHEAD_WEEKS, createLoadGuard, loadedSpan, mergeLoaded, nearEdge } from '../lib/loadedSpan.js';
 import { createTaskEdits, timesWithDone } from '../lib/taskEdits.js';
-import { checkMeetingLink, isSlot, openFirst, slotTaskOpen, slotTasksToPlan, plannerCalendars, slotTransparency, dropIntoList, linkToMeeting, meetingLinkStep, meetingTasks, slotSequence, orderMeeting, parseSlot, placeInMeeting, planRange, nearestEventColor, taskKey, prunePlans, slotAfterLeave, slotDescription, slotMembership, slotProject, slotProjectProp, taskMinutes, taskTimes, unlinkFromMeeting } from '../lib/planning.js';
+import { checkMeetingLink, isSlot, openFirst, slotTaskOpen, slotTasksToPlan, plannerCalendars, slotTransparency, dropIntoList, linkToMeeting, meetingLinkStep, slotSequence, orderMeeting, parseSlot, placeInMeeting, planRange, nearestEventColor, taskKey, prunePlans, slotAfterLeave, slotDescription, slotMembership, slotProject, slotProjectProp, taskMinutes, taskTimes, unlinkFromMeeting } from '../lib/planning.js';
 import { currentRunning, deleteConfirmKeys, dropStale, editProperties, entryFromPage, isPageGone, mergeRecent, newEntryTitle, pickOpdracht, recentQuery, reconcileEntries, restartDetails, roundEntry, panelAfterStart, startProperties, stopBlocker, sameTimer, stopProperties, stoppedStatus, taskMissing } from '../lib/timeTracking.js';
 import { formatTime } from '../lib/format.js';
 import { extraFieldDefs, extraProperties, initialExtraValues, missingRequired, autoFillRelations, withProperties } from '../lib/extraFields.js';
@@ -41,7 +41,7 @@ import { createLeaveGuard, leaveWith } from '../lib/leaveGuard.js';
 import { entryRevert, eventRevert, eventUndoLabel, togglRevert } from '../lib/undoEdits.js';
 import { guestsChanged, guestsOf, mergeAttendees } from '../lib/guests.js';
 import { CONTACTS_TTL_MS, createContacts, mergeGuestLists } from '../lib/contacts.js';
-import { calendarAcct, eventCopyBody, mergeAccountCalendars, transferMode, withBusyTitles } from '../lib/calendars.js';
+import { calendarAcct, mergeAccountCalendars, withBusyTitles } from '../lib/calendars.js';
 import { deleteQuestion, endSeriesBefore, followingSeriesBody, hasCount, scopeQuestion, shiftSeriesTimes, splitRecurrence } from '../lib/recurring.js';
 import { formatStock, normalizeRoutinesFilter, routineReminders } from '../lib/routines.js';
 import { buildSchedule, calNotifyOn, combineSchedule, createNotifier, daysUntil, notificationParts, rememberTarget, replacedNotifications, normalizeNotify, projectNotifyOn, routineNotifyOn } from '../lib/notify.js';
@@ -121,9 +121,9 @@ const rawErrText = (e) => (e && e.message) || String(e);
 const SERVICE_NAMES = ['google', 'notion', 'clickup', 'toggl'];
 const DEVICE_KEY = 'planner.device';
 /** The tabs of the top bar: Kalender, Taken, Routines and Tijd. */
-export const MAIN_TABS = ['calendar', 'tasks', 'time', 'routines'];
-/** The lists beside the calendar, in their order everywhere (Wim, 2026-12-15): Taken, Tijd, Routines. */
-export const SIDE_TABS = ['tasks', 'time', 'routines'];
+export const MAIN_TABS = ['calendar', 'tasks', 'routines', 'time'];
+/** The lists beside the calendar, in the app's order everywhere (redesign 2026-12-15): Taken, Routines, Tijd. */
+export const SIDE_TABS = ['tasks', 'routines', 'time'];
 // Planning: four weeks at first, four more each time it is scrolled to either end (endless in
 // practice: ten years at most, so a stuck observer can't load without end).
 const SCHEDULE_DAYS = 28;
@@ -1987,8 +1987,13 @@ export const useStore = create((set, get) => {
       const colorId = project ? nearestEventColor(project.color) : null;
       // The project's id on the event itself, so a renamed project keeps its slots (spec section 4).
       const prop = project && project.id !== ev.projectId ? slotProjectProp(project) : {};
+      // Another project renames the slot only while its title is the old project's name (or empty): a
+      // title of its own stays (a block made in the Afspraak form may have one).
+      const before = slotProject(ev, get().settings.projects)?.name || parseSlot(ev.description, ev.title).project || '';
+      const title = String(ev.title || '').trim().toLowerCase();
+      const rename = projectName !== undefined && (!title || title === String(before).trim().toLowerCase());
       return get().eventWrite(async () => {
-        const body = { description, ...prop, ...(projectName !== undefined ? { summary: projectName } : {}), ...(colorId && colorId !== ev.colorId ? { colorId } : {}), ...(times ? toGoogleTimes(times.start, times.end, false) : {}) };
+        const body = { description, ...prop, ...(rename ? { summary: projectName } : {}), ...(colorId && colorId !== ev.colorId ? { colorId } : {}), ...(times ? toGoogleTimes(times.start, times.end, false) : {}) };
         const saved = await api.google.patch(ev.calId, ev.id, body, 'none');
         set((s) => ({ events: s.events.map((x) => (x.calId === ev.calId && x.id === ev.id ? saved : x)) }));
         if (times) await get().planSlotTasks(saved);
@@ -2091,27 +2096,54 @@ export const useStore = create((set, get) => {
      * A time slot of `projectName` in that project's time slot calendar, busy or free as the project
      * says unless `transparency` is given.
      */
-    async createSlot({ start, end, projectName, tasks = [], transparency }) {
+    async createSlot({ start, end, projectName, title, location, tasks = [], transparency }) {
       const project = get().projectByName(projectName);
       const calId = get().slotCalFor(project);
       if (!calId) {
         toast(t('slot.noCalendar'), 'error');
         return null;
       }
-      const ev = await get().createEvent({ calId, title: projectName || t('slot.title'), start, end, transparency: transparency || slotTransparency(project), description: slotDescription(projectName || '', tasks), colorId: nearestEventColor(project.color), ...slotProjectProp(project) });
+      const ev = await get().createEvent({ calId, title: title || projectName || t('slot.title'), start, end, location, transparency: transparency || slotTransparency(project), description: slotDescription(projectName || '', tasks), colorId: nearestEventColor(project.color), ...slotProjectProp(project) });
       if (ev) for (const it of tasks) if (findTask(it.key)) await get().setPlanning(findTask(it.key), offsetISO(ev.start), offsetISO(ev.end));
       return ev;
+    },
+    /**
+     * A new Afspraak with a project: a block in the project's calendar, busy or free as the project
+     * says unless `transparency` is given (redesign 2026-12-15, "Afspraak = Tijdslot"). Without guests
+     * it is a time slot (its description lists its tasks); with guests a meeting that carries the
+     * project, its tasks linked in the planning document. `tasks` join it in their order.
+     */
+    async createBlock({ start, end, projectName, title, location, transparency, guests = [], sendUpdates = 'none', tasks = [] }) {
+      if (!guests.length) {
+        const made = await get().createSlot({ start, end, projectName, title, location, transparency });
+        if (made)
+          for (const [i, x] of tasks.entries()) await get().addToSlot(findTask(x.key) || x, get().currentEvent(made) || made, i);
+        return made;
+      }
+      const project = get().projectByName(projectName);
+      const calId = get().slotCalFor(project);
+      if (!project || !calId) {
+        toast(t('slot.noCalendar'), 'error');
+        return null;
+      }
+      const made = await get().createEvent({ calId, title: title || project.name, start, end, location, transparency: transparency || slotTransparency(project), guests, sendUpdates, style: { projectId: project.id, color: null } });
+      if (made) await get().linkNewEvent(made, tasks);
+      return made;
+    },
+    /** The tasks picked in the form of a new event without a time slot join it in their order (planning.meetings). */
+    async linkNewEvent(ev, tasks) {
+      for (const [i, x] of tasks.entries()) await get().linkMeeting(findTask(x.key) || x, get().currentEvent(ev) || ev, i);
     },
 
     /**
      * A project's card (Tijd, beside the calendar) dropped on the calendar: a new time slot of that
-     * project at `start` for `minutes`. On a whole day "Nieuw" opens on Tijdslot with the project
-     * chosen instead.
+     * project at `start` for `minutes`. On a whole day "Nieuw" opens on Afspraak with the project
+     * chosen instead (a block).
      */
     async dropProject({ projectId, minutes = 120 }, start, { allDay = false } = {}) {
       const project = get().settings.projects.find((x) => x.id === projectId);
       if (!project) return null;
-      if (allDay) return get().openPanel({ type: 'new', kind: 'slot', day: ymd(start), project: project.name });
+      if (allDay) return get().openPanel({ type: 'new', kind: 'event', day: ymd(start), project: project.name });
       const end = new Date(start.getTime() + minutes * 60000);
       const ev = await get().createSlot({ start, end, projectName: project.name });
       if (ev) get().pushUndo(t('new.createdSlot'), () => get().removeEventQuietly(ev));
@@ -2213,64 +2245,8 @@ export const useStore = create((set, get) => {
       });
     },
 
-    // The block menu: events into time slots, slots split or fitted.
-    /**
-     * An event becomes a time slot of `projectName`: it moves to the slot calendar and keeps its time;
-     * its title becomes the project name and the tasks linked to it become the slot's tasks.
-     */
-    async convertToSlot(ev, projectName) {
-      const slotCal = get().slotCalFor(get().projectByName(projectName));
-      if (!slotCal) return toast(t('slot.noCalendar'), 'error');
-      const byKey = Object.fromEntries(allTasks().map((x) => [x.key, x]));
-      const linked = meetingTasks(get().planning.meetings, ev, byKey);
-      const before = get().captureUndo(linked.map((x) => x.key));
-      const project = get().settings.projects.find((p) => p.name.toLowerCase() === String(projectName).toLowerCase());
-      const colorId = project ? nearestEventColor(project.color) : null;
-      const body = { summary: projectName, description: slotDescription(projectName, linked.map((x) => ({ key: x.key, title: x.title, url: x.url, minutes: null }))), ...(colorId ? { colorId } : {}), ...slotProjectProp(project) };
-      const saved = await get().eventWrite(async () => {
-        const moved = await get().transferEvent(ev, slotCal);
-        const out = await api.google.patch(slotCal, moved.id, body, 'none');
-        set((s) => ({ events: [...s.events.filter((x) => !(x.calId === ev.calId && x.id === ev.id)), out] }));
-        return out;
-      });
-      if (!saved) return null;
-      for (const task of linked) get().unlinkMeeting(task.key);
-      get().pushUndo(t('undo.converted'), async () => {
-        await get().eventWrite(async () => {
-          // A copy is made from the event as it was; a move back keeps the slot's text, which is put right after.
-          const back = await get().transferEvent(saved, ev.calId, ev);
-          const out = await api.google.patch(ev.calId, back.id, { summary: ev.title, description: ev.description || '', colorId: ev.colorId || null }, 'none');
-          set((s) => ({ events: [...s.events.filter((x) => !(x.calId === slotCal && x.id === saved.id)), out] }));
-          // The old links point at the event's id; it is kept by a move, a copy has a new one.
-          if (out.id !== ev.id) for (const k of Object.keys(before.meetings)) if (before.meetings[k]) before.meetings[k] = { ...before.meetings[k], ev: out.id };
-        });
-        await get().restoreUndo({ ...before, slots: [] });
-      });
-      return saved;
-    },
-    /**
-     * Takes an event to another calendar. The same Google account: Google moves it, and a refusal is
-     * an error that leaves the event as it is. Another account: it is made again there with every
-     * field of `as` (default: the event itself) and then removed here.
-     */
-    async transferEvent(ev, toCal, as = ev) {
-      if (transferMode(get().calendars, ev.calId, toCal) === 'move') return api.google.move(ev.calId, ev.id, toCal);
-      const body = eventCopyBody(as);
-      // Google may refuse a meeting link made with another account: the event then goes without it.
-      const copy = await api.google.insert(toCal, body, 'none').catch((e) => {
-        if (!body.conferenceData || ![400, 403].includes(e.status)) throw e;
-        return api.google.insert(toCal, { ...body, conferenceData: undefined }, 'none');
-      });
-      try {
-        await api.google.remove(ev.calId, ev.id, 'none');
-      } catch (e) {
-        // The original stays: take the copy away again, so the event is not there twice.
-        await api.google.remove(toCal, copy.id, 'none').catch(() => {});
-        throw e;
-      }
-      return copy;
-    },
-    /** A new time slot of `projectName` at the event's time; the event itself stays as it is. */
+    // The block menu: an event copied as a block, blocks split or fitted.
+    /** A new block (time slot) of `projectName` at the event's time; the event itself stays as it is. */
     async cloneAsSlot(ev, projectName) {
       const made = await get().createSlot({ start: ev.start, end: ev.end, projectName });
       if (made) get().pushUndo(t('undo.cloned'), () => get().removeEventQuietly(made));
@@ -2790,7 +2766,7 @@ export const useStore = create((set, get) => {
       if (main === 'time') get().loadTimeBoard();
       if (main === 'routines' && !get().routines.loading) get().loadRoutines();
     },
-    /** The list beside the calendar (Taken, Tijd or Routines); opened wide, the board follows. */
+    /** The list beside the calendar (Taken, Routines or Tijd); opened wide, the board follows. */
     setSide(side) {
       if (!SIDE_TABS.includes(side)) return;
       if (get().device.main !== 'calendar') return get().setMain(side);

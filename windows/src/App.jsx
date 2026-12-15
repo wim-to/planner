@@ -1,4 +1,4 @@
-// The shell: the top bar, the calendar and beside it the list Taken | Tijd | Routines (a side panel
+// The shell: the top bar, the calendar and beside it the list Taken | Routines | Tijd (a side panel
 // on a wide window, a sheet at the bottom on a narrow one) in three sizes: shut, a short list to
 // drag from, or wide as the full board with the calendar folded to Planning (owner, 2026-12-15:
 // no main tabs). Panels, keyboard shortcuts, settings and the first-run setup. Forms open in the
@@ -867,15 +867,15 @@ function Main() {
 }
 
 const BOARDS = { tasks: TasksBoard, time: TimeBoard, routines: RoutinesBoard };
-/** The lists beside the calendar, in their order everywhere (Wim, 2026-12-15). */
+/** The lists beside the calendar, in the app's order everywhere: Taken, Routines, Tijd (redesign 2026-12-15). */
 const SIDE = [
     ["tasks", "main.tasks", <TaskListLtr20Regular key="i" />],
-    ["time", "main.time", <Clock20Regular key="i" />],
     ["routines", "main.routines", <ArrowRepeatAll20Regular key="i" />],
+    ["time", "main.time", <Clock20Regular key="i" />],
 ];
 
 /**
- * The head of the list beside the calendar: Taken | Tijd | Routines, the list's filter and the
+ * The head of the list beside the calendar: Taken | Routines | Tijd, the list's filter and the
  * buttons that make it larger or smaller. `size`: "closed" (a sheet folded to this head), "list"
  * or "board". A click on the list already chosen makes it one size larger (docs/design.md, "Side panel").
  */

@@ -782,7 +782,7 @@ private fun WhenSection(
     if (slots.isNotEmpty() && !dayOnly) {
         MenuRow(
             icon = Icons.AutoMirrored.Outlined.ListAlt,
-            label = stringResource(R.string.kind_slot),
+            label = stringResource(R.string.kind_block),
             options = listOf<CalEvent?>(null) + slots,
             optionLabel = { it?.let { e -> slotLabel(e, zone) } ?: stringResource(R.string.none) },
             onChoose = { picked ->

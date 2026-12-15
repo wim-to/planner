@@ -38,6 +38,7 @@
     <string name="pick_duration">Duration</string>
     <string name="pick_calendar">Calendar</string>
     <string name="pick_project">Project</string>
+    <string name="pick_no_project">No project</string>
     <string name="pick_no_date">No date</string>
     <string name="create">Create</string>
     <string name="done_event_created">Event created</string>
@@ -78,13 +79,13 @@
     <string name="hour_short">h</string>
     <string name="next">Next</string>
     <string name="video_call">Video call</string>
-    <string name="slot_tasks">Tasks in this slot</string>
+    <string name="slot_tasks">Tasks in this block</string>
     <string name="meeting_tasks">Tasks for this event</string>
     <string name="field_deadline">Deadline</string>
     <string name="task_planned">Planned</string>
     <string name="field_status">Status</string>
     <string name="no_title">(no title)</string>
-    <string name="kind_slot">Time slot</string>
+    <string name="kind_block">Block</string>
     <string name="field_calendar">Calendar</string>
     <string name="invitation">Invitation</string>
     <string name="availability_free">Free</string>

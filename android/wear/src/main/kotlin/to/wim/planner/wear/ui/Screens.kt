@@ -299,7 +299,7 @@ private fun TransformingLazyColumnItemScope.EventCard(item: WatchItem, extra: St
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (item.slot) {
-                Icon(Icons.AutoMirrored.Outlined.ListAlt, contentDescription = stringResource(R.string.kind_slot), modifier = Modifier.size(14.dp))
+                Icon(Icons.AutoMirrored.Outlined.ListAlt, contentDescription = stringResource(R.string.kind_block), modifier = Modifier.size(14.dp))
                 Spacer(Modifier.width(4.dp))
             }
             Text(span(item), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -792,7 +792,7 @@ fun ItemScreen(snapshot: WatchSnapshot?, key: String, phone: Phone, open: (Strin
         title(item.title.ifBlank { noTitle })
         item.project?.let { projectLine(it, item.projectColor) }
         if (item.slot) {
-            detail(Icons.AutoMirrored.Outlined.ListAlt, { null }, { stringResource(R.string.kind_slot) })
+            detail(Icons.AutoMirrored.Outlined.ListAlt, { null }, { stringResource(R.string.kind_block) })
         }
         detail(Icons.Outlined.Schedule, { null }, { dayMedium(dayOf(item.start)) + if (item.allDay) "" else " " + range(item.start, item.end, item.noEnd) })
         item.calendar?.let { name -> colorDetail(item.calendarColor, { stringResource(R.string.field_calendar) }, name) }

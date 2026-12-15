@@ -200,7 +200,6 @@ object Format {
         is Notice.Merged -> res.getString(R.string.notice_merged)
         is Notice.SlotAction -> res.getString(
             when (n.action) {
-                "convert" -> R.string.notice_converted
                 "clone" -> R.string.notice_cloned
                 "split" -> R.string.notice_split
                 else -> R.string.notice_fitted

@@ -197,6 +197,23 @@ export function eventProjectId(ev, projects) {
   return ev.projectId || null;
 }
 
+/**
+ * Whether an event is a block (redesign 2026-12-15, "Afspraak = Tijdslot"): a time slot, or any
+ * other event with a project that exists. Never a routine moment or a Google status event. A meeting
+ * with a project is a block too (drawn as a meeting). Android: EventKinds.
+ */
+export function isBlock(ev, projects) {
+  if (!ev || ev.routineId || statusKind(ev)) return false;
+  if (isSlot(ev, projects)) return true;
+  return !!ev.projectId && (projects || []).some((p) => p && p.id === ev.projectId);
+}
+
+/** The name of a block's project, or '' when it has none that is known. */
+export function blockProjectName(ev, projects) {
+  const id = eventProjectId(ev, projects);
+  return ((projects || []).find((p) => p && p.id === id) || {}).name || (isSlot(ev, projects) ? parseSlot(ev.description, ev.title).project || '' : '');
+}
+
 export const isMeeting = (ev) => !!ev.hasGuests;
 /**
  * Whether tasks can be linked to an event (links in planning.meetings): every timed event that is
@@ -596,6 +613,8 @@ export function dayBlocks({ day, events, tasks, meetings, loadedRange, projects,
     const kind = eventKind(ev, projects);
     // A routine's event without routineMoments is drawn as an ordinary event.
     const block = { type: 'event', id: `ev:${ev.calId}:${ev.id}`, event: ev, kind: kind === 'routine' ? 'event' : kind, tasks: [] };
+    // Any event with a project is a block (isBlock): the block look, and "Blok" where the kind is named.
+    if (isBlock(ev, projects)) block.isBlock = true;
     if (block.kind === 'slot') {
       const project = slotProject(ev, projects);
       block.project = project ? project.name : parseSlot(ev.description, ev.title).project;
@@ -846,15 +865,15 @@ export function nearestEventColor(hex) {
 
 /**
  * The actions in a calendar block's menu (right-click on the PC, long-press on the phone). Only
- * actions found nowhere else: an event without guests can be converted into a time slot or cloned
- * as one, an event with guests only cloned, a time slot split into its tasks or fitted to them.
+ * actions found nowhere else: an event or meeting can be copied as a block (the only way for one you
+ * can't change; its Project field makes an event you can change a block), a block split into its
+ * tasks or fitted to them (redesign 2026-12-15: "Omzetten naar tijdslot" is gone).
  * `b`: {kind: 'event'|'meeting'|'slot', allDay, recurring, writable, tasks (count)}.
  */
 export function blockMenu(b) {
   if (!b || b.allDay) return [];
   if (b.kind === 'slot') return b.writable && b.tasks > 0 ? ['split', 'fit'] : [];
-  if (b.kind === 'meeting') return ['clone'];
-  if (b.kind === 'event') return b.writable && !b.recurring ? ['convert', 'clone'] : ['clone'];
+  if (b.kind === 'meeting' || b.kind === 'event') return ['clone'];
   return [];
 }
 

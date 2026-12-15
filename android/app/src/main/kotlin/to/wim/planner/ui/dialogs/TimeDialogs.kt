@@ -899,7 +899,7 @@ private fun PlanRows(f: PlanFields, onFields: (PlanFields) -> Unit, slot: CalEve
     if (slots.isNotEmpty()) {
         SheetRow(null) {
             ChoiceField(
-                label = stringResource(R.string.kind_slot),
+                label = stringResource(R.string.kind_block),
                 value = slot?.let { slotText(it, zone) } ?: stringResource(R.string.none),
                 options = listOf<CalEvent?>(null) + slots,
                 optionLabel = { it?.let { e -> slotText(e, zone) } ?: stringResource(R.string.none) },
