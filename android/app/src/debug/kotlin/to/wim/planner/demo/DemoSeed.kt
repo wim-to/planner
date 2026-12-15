@@ -54,10 +54,11 @@ class DemoSeed(
     val from: LocalDate get() = minOf(today.minusDays(60), yearEnd.minusDays(40))
     val to: LocalDate get() = maxOf(today.plusDays(120), yearEnd.plusDays(40))
 
-    fun settings(theme: String = "system", lang: String = "nl", view: String = "week") = PlannerSettings(
+    fun settings(theme: String = "system", lang: String = "nl", view: String = "week", home: String = "today") = PlannerSettings(
         theme = theme,
         lang = lang,
         view = view,
+        home = home,
         cal = mapOf(ME to CalendarPref(true, "#2D7FF9"), TEAM to CalendarPref(true, "#00796B"), HOLIDAYS to CalendarPref(true, "#C2185B")),
         projects = listOf(
             Project(

@@ -42,7 +42,7 @@ object DemoSetup {
         val marker = File(context.filesDir, "$FILE.seeded")
         if (!marker.exists()) {
             runBlocking {
-                val settings = SettingsCodec.encode(seed.settings(options.theme, options.lang, options.view))
+                val settings = SettingsCodec.encode(seed.settings(options.theme, options.lang, options.view, options.home))
                 DataStoreSyncState.settings(context).save(SyncState(local = settings, base = null, baseUpdatedAt = 0))
                 val device = DevicePrefs(context)
                 device.set(PlannerViewModel.KEY_ONBOARDED, "1")
@@ -50,8 +50,7 @@ object DemoSetup {
                 device.set(PlannerViewModel.KEY_ANCHOR, options.anchor?.toString())
                 // The app opens on today; a test that needs another day names it here.
                 device.set(PlannerViewModel.KEY_OPEN_ON, options.anchor?.toString())
-                // The list under the calendar starts shut on Taken, whatever the test before left open.
-                device.set(PlannerViewModel.KEY_SIDE, null)
+                // Te plannen starts at its peek, whatever the test before left open.
                 device.set(PlannerViewModel.KEY_SHEET_OPEN, null)
             }
             File(context.noBackupFilesDir, DataFiles.CACHE).delete()
@@ -79,6 +78,8 @@ data class DemoOptions(
     val loadMs: Long = 600,
     /** `network=off`: loads fail as offline (the app shows what it kept from the last start). */
     val offline: Boolean = false,
+    /** `home=plan`: the app starts on Plannen (Weergave › Startscherm); else on Vandaag. */
+    val home: String = "today",
 ) {
     companion object {
         fun parse(text: String): DemoOptions {
@@ -95,6 +96,7 @@ data class DemoOptions(
                 empty = map["data"] == "empty",
                 loadMs = map["load_ms"]?.toLongOrNull()?.coerceIn(0, 10_000) ?: d.loadMs,
                 offline = map["network"] == "off",
+                home = if (map["home"] == "plan") "plan" else d.home,
             )
         }
     }

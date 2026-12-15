@@ -77,7 +77,7 @@
     <string name="search">Buscar</string>
     <string name="search_hint">Buscar tareas y eventos</string>
     <string name="search_none">No se ha encontrado nada para \"%1$s\".</string>
-    <string name="search_start">Escribe para buscar en tus tareas y eventos.</string>
+    <string name="search_start">Escribe para buscar en tus tareas, eventos, proyectos y rutinas.</string>
     <string name="search_no_results">Sin resultados</string>
 
     <!-- Event dialog -->
@@ -1180,4 +1180,54 @@
     <string name="goal_done">Objetivo alcanzado</string>
     <string name="goal_extra">%1$s de más</string>
     <string name="time_plan_none">Aún no hay proyectos con registro de tiempo o bloques.</string>
+    <!-- The three places (redesign step 4) -->
+    <string name="place_overview">Resumen</string>
+    <string name="to_today">Ir a hoy</string>
+    <string name="all_tasks">Todas las tareas</string>
+    <string name="all_routines">Todas las rutinas</string>
+    <string name="all_time">Todos los registros de tiempo</string>
+    <string name="today_next">A continuación</string>
+    <string name="today_later">Más tarde</string>
+    <string name="today_todo">Por hacer</string>
+    <string name="today_left">quedan %1$s</string>
+    <string name="today_until">hasta las %1$s</string>
+    <string name="today_nothing_next">No hay nada más previsto hoy.</string>
+    <string name="today_empty">Nada pendiente para hoy.</string>
+    <plurals name="today_timers_running">
+        <item quantity="one">%1$d temporizador en marcha</item>
+        <item quantity="many">%1$d temporizadores en marcha</item>
+        <item quantity="other">%1$d temporizadores en marcha</item>
+    </plurals>
+    <plurals name="today_block_tasks">
+        <item quantity="one">%1$d tarea</item>
+        <item quantity="many">%1$d tareas</item>
+        <item quantity="other">%1$d tareas</item>
+    </plurals>
+    <string name="plan_title">Por planificar</string>
+    <string name="plan_filter">Filtrar Por planificar</string>
+    <string name="plan_show_planned">Mostrar también los planificados</string>
+    <string name="plan_nothing">Todo está planificado.</string>
+    <string name="plan_sheet_toggle">Mostrar más o menos</string>
+    <string name="plan_routine_left">quedan %1$d por planificar</string>
+    <plurals name="plan_routines_left">
+        <item quantity="one">%1$d rutina por planificar</item>
+        <item quantity="many">%1$d rutinas por planificar</item>
+        <item quantity="other">%1$d rutinas por planificar</item>
+    </plurals>
+    <string name="block_plan_for">Planificar un bloque de %1$s</string>
+    <string name="overview_worked">Trabajado</string>
+    <string name="overview_open">%1$d abiertas</string>
+    <string name="overview_routines">%1$d rutinas</string>
+    <string name="overview_paused">%1$d en pausa</string>
+    <string name="overview_routines_done">%1$d de %2$d hechos</string>
+    <string name="overview_low">%1$d casi agotados</string>
+    <string name="project_plan_block">Planificar un bloque</string>
+    <string name="project_settings_open">Editar proyecto</string>
+    <string name="project_start_timer">Iniciar temporizador</string>
+    <string name="onboarding_routines_later">Las rutinas de Notion se configuran más tarde en Conexiones › Notion.</string>
+    <string name="onboarding_home_body">Planner se abre aquí, también cuando vuelves después de 10 minutos. Puedes cambiarlo más tarde en Ajustes › Apariencia.</string>
+    <string name="project_page_empty">Aún no hay tareas, rutinas ni tiempo en este proyecto.</string>
+    <string name="project_notes_tab">Actas</string>
+    <string name="project_notes_none">Aún no hay actas.</string>
+    <string name="project_notes_open">Abrir la base de datos en Notion</string>
 </resources>

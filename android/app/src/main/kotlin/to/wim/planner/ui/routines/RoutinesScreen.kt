@@ -128,6 +128,8 @@ fun RoutinesBoard(
     modifier: Modifier = Modifier,
     /** The list's scroll position (the tab's "+" shrinks while it is scrolled down). */
     listState: LazyListState = rememberLazyListState(),
+    /** A project page's Routines tab: only that project's routines, without the filter's project choice (redesign step 4). */
+    only: to.wim.planner.data.model.Project? = null,
 ) {
     val state by vm.routines.collectAsState()
     val ready = settings.routines?.ready == true && vm.routinesReady()
@@ -155,8 +157,10 @@ fun RoutinesBoard(
     // The Routines filter (this device), as Taken's filter (docs/planner-spec.md, "Routines", "Filter").
     val view by vm.view.collectAsState()
     // Niet ingepland / Alle (Wim, 2026-12-14), as on Taken: the routines not planned yet in their period.
-    val shown = remember(state.list, state.all, view.routinesFilter, view.routinesUnplanned, now, settings.weekStart, settings.projects) {
-        Routines.filter(state.list, view.routinesFilter, settings.projects).filter { !view.routinesUnplanned || !Routines.plannedNow(it, state.all, now, settings.weekStart) }
+    val shown = remember(state.list, state.all, view.routinesFilter, view.routinesUnplanned, now, settings.weekStart, settings.projects, only) {
+        val pool = if (only != null) Routines.ofProject(state.list, only) else state.list
+        val filter = if (only != null) view.routinesFilter.copy(hidden = emptySet()) else view.routinesFilter
+        Routines.filter(pool, filter, settings.projects).filter { !view.routinesUnplanned || !Routines.plannedNow(it, state.all, now, settings.weekStart) }
     }
     val order = remember(settings.routineOrder, settings.projects) { to.wim.planner.data.model.RoutineOrder.of(settings) }
     val overview = remember(shown, state.all, now, settings.weekStart, order) { Routines.overview(shown, state.all, now, settings.weekStart, order) }

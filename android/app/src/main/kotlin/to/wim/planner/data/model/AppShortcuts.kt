@@ -11,7 +11,8 @@ object AppShortcuts {
         NEW_TASK("task", "new:task"),
         TIMER_START("timer", "new:timer"),
         TIMER_STOP("timer", "timer:stop"),
-        TASKS("tasks", "tab:tasks"),
+        /** Vandaag (redesign step 4: was Taken). The launcher id stays, so a pinned shortcut is replaced. */
+        TODAY("tasks", "place:today"),
     }
 
     /** Launchers show at most four shortcuts; the list never holds more. */
@@ -19,12 +20,12 @@ object AppShortcuts {
 
     /**
      * The shortcuts in launcher order (rank 0 first), the same order as the Windows
-     * jump list and tray menu: Taken, the timer, Nieuwe afspraak, Nieuwe taak. The timer only when
+     * jump list and tray menu: Vandaag, the timer, Nieuwe afspraak, Nieuwe taak. The timer only when
      * time can be tracked, and then Stop while one runs (a running timer can always be stopped,
      * even when the project is gone).
      */
     fun list(running: Boolean, canTime: Boolean): List<Kind> = buildList {
-        add(Kind.TASKS)
+        add(Kind.TODAY)
         if (running) add(Kind.TIMER_STOP) else if (canTime) add(Kind.TIMER_START)
         add(Kind.NEW_EVENT)
         add(Kind.NEW_TASK)

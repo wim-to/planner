@@ -1884,6 +1884,14 @@ class PlannerRepository(
         return MeetingNotes.rank(notion.account(cfg.acct).query(cfg.db, null, MeetingNotes.sorts(cfg), maxPages = 1), cfg, Dates.dayOf(e.start, z), z)
     }
 
+    /** A project page's Verslagen (redesign step 4): the newest meeting notes of project [projectId], today's first. */
+    suspend fun projectNotes(projectId: String): List<NoteChoice> {
+        val cfg = MeetingNotes.ofProject(_settings.value.projects, projectId) ?: return emptyList()
+        if (demo != null) return emptyList()
+        val z = zone()
+        return MeetingNotes.rank(notion.account(cfg.acct).query(cfg.db, null, MeetingNotes.sorts(cfg), maxPages = 1), cfg, Dates.dayOf(clock(), z), z)
+    }
+
     /**
      * Links [note] (id to title) to [e], or unlinks it (null). It lives on your own copy of the
      * event, so the guests are never told; "Ongedaan maken" puts the old link back.

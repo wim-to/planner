@@ -202,6 +202,22 @@ class RoutineStoreTest {
         assertEquals(listOf("done" to "09:00"), logPages(backend).filter { Routines.pageKey(it.routine) == Routines.pageKey(other.id) }.map { it.state to it.time })
     }
 
+    @Test fun `use up - Health Connect uses up the period's plan like a manual Gedaan`() = runBlocking {
+        val backend = MemoryRoutines()
+        val s = store(backend)
+        val r = withRoutine(s, Routine(name = "Sporten", repeat = "count", count = 3, period = "week", hc = HcLink("exercise", min = 20)))
+        val today = nowAt.toLocalDate()
+        s.plan(r, today.plusDays(2), "18:00")
+        val ticks = s.autoTick(r, listOf(run(today, "a", 30), run(today, "b", 30))) { "Hardlopen" }
+        // The first run uses up Wednesday's plan (Gedaan now), the second adds one today.
+        val pages = logPages(backend).sortedBy { it.hc.firstOrNull() }
+        assertEquals(listOf(Triple("done", "2026-12-14", "09:00"), Triple("done", "2026-12-14", null)), pages.map { Triple(it.state, it.day, it.time) })
+        assertEquals(listOf(listOf("a"), listOf("b")), pages.map { it.hc })
+        // Undo puts the plan back.
+        ticks.first().undo()
+        assertEquals(listOf("2026-12-16" to "18:00"), logPages(backend).filter { it.state == "planned" }.map { it.day to it.time })
+    }
+
     @Test fun `Altijd inplannen is computed, never stored`() = runBlocking {
         val backend = MemoryRoutines()
         val s = store(backend)

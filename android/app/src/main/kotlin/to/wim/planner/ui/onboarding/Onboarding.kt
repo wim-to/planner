@@ -58,8 +58,9 @@ import to.wim.planner.ui.theme.AppShapes
 import to.wim.planner.viewmodel.PlannerViewModel
 
 /**
- * First run: sign in to Google, choose calendars, choose the time-slot calendar, connect Notion
- * or ClickUp, make a first project. Everything after Google can be skipped; never shown again.
+ * First run: sign in to Google, choose calendars, connect Notion or ClickUp (the routines databases
+ * come later, in Koppelingen › Notion), make a first project, choose the start screen. Everything
+ * after Google can be skipped; never shown again.
  */
 @Composable
 fun Onboarding(
@@ -74,7 +75,12 @@ fun Onboarding(
     var step by rememberSaveable { mutableIntStateOf(0) }
     var project by rememberSaveable { mutableStateOf(false) }
     val current = if (!google) 0 else step.coerceAtLeast(1)
-    val last = 3
+    // Google → Agenda's → Koppelingen → first project → Startscherm (docs/redesign/step4-6.md section 9).
+    val last = 4
+    val finish = {
+        vm.setPlace(to.wim.planner.data.model.Place.home(settings))
+        vm.markOnboarded()
+    }
     // A returning user: once Google is connected and the synced settings arrive, there is nothing to set up.
     val skip = FirstRun.skipSetup(google, step, settings)
     LaunchedEffect(skip) { if (skip) vm.markOnboarded() }
@@ -130,22 +136,35 @@ fun Onboarding(
                                 Text(if (on) stringResource(R.string.onboarding_connected, stringResource(label)) else stringResource(R.string.onboarding_connect, stringResource(label)))
                             }
                         }
+                        // The routines databases are optional: set up later in Koppelingen › Notion.
+                        Text(stringResource(R.string.onboarding_routines_later), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    else -> {
+                    3 -> {
                         Text(stringResource(R.string.onboarding_project), style = MaterialTheme.typography.headlineSmall)
                         Text(stringResource(R.string.onboarding_project_body))
                         settings.projects.forEach { Text("• " + it.name) }
                         FilledTonalButton(onClick = { project = true }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.project_new)) }
+                    }
+                    else -> {
+                        // Startscherm: where Planner opens (Weergave › Startscherm, `home`).
+                        Text(stringResource(R.string.home_screen), style = MaterialTheme.typography.headlineSmall)
+                        Text(stringResource(R.string.onboarding_home_body))
+                        to.wim.planner.ui.components.ConnectedChoice(
+                            options = listOf(to.wim.planner.data.model.Place.TODAY, to.wim.planner.data.model.Place.PLAN),
+                            selected = to.wim.planner.data.model.Place.home(settings),
+                            optionLabel = { stringResource(if (it == to.wim.planner.data.model.Place.PLAN) R.string.place_plan else R.string.place_today) },
+                            onChoose = { p -> vm.updateSettings { it.copy(home = p.id) } },
+                        )
                     }
                 }
             }
             // "Overslaan" skips the setup steps. The welcome screen has none: the phone app needs the Google sign-in.
             if (current > 0) {
                 Row(Modifier.fillMaxWidth().widthIn(max = 560.dp), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = { vm.markOnboarded() }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.action_skip)) }
+                    TextButton(onClick = finish, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.action_skip)) }
                     Spacer(Modifier.weight(1f))
                     if (current > 1) TextButton(onClick = { step = current - 1 }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.action_back)) }
-                    Button(onClick = { if (current >= last) vm.markOnboarded() else step = current + 1 }, shapes = ButtonDefaults.shapes()) {
+                    Button(onClick = { if (current >= last) finish() else step = current + 1 }, shapes = ButtonDefaults.shapes()) {
                         Text(stringResource(if (current >= last) R.string.action_done else R.string.action_next))
                     }
                 }

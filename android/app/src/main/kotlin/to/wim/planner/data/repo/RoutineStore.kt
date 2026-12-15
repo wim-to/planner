@@ -717,8 +717,9 @@ class RoutineStore(
 
     /**
      * Ticks off [routine] for what Health Connect logged ([units], from [HealthLinks.units], not
-     * counted before): a count routine gets one more per unit on the unit's day, a fixed-moment one
-     * gets the day's first open moment done per unit (a unit without an open moment changes
+     * counted before): each unit first uses up the period's plan as a manual Gedaan
+     * ([Routines.planToUseUp]); otherwise a count routine gets one more on the unit's day, a
+     * fixed-moment one gets the day's first open moment done (a unit without an open moment changes
      * nothing). Each page keeps the units' ids and is named after the last one ([label]). Returns
      * each write with its undo. Throws [RoutineWriteException] (the writes before it stay).
      */
@@ -730,24 +731,58 @@ class RoutineStore(
             throw RoutineWriteException(e)
         }
         val done = mutableListOf<AutoTick>()
+        // As a manual Gedaan, a unit first uses up the period's plan (a page Ingepland, redesign step 3).
+        suspend fun useUp(u: HcUnit, plan: RoutineLog) {
+            val after = hcDone(plan, u, label(u))
+            val id = writeLog(routine, plan, after)
+            done += AutoTick(routine, listOf(u), label(u), undoOf(routine, plan, after, id))
+        }
         if (routine.isCount) {
             for ((day, us) in units.groupBy { it.day }) {
-                val before = Routines.dayEntry(routine, day, _state.value.logs)
+                val rest = mutableListOf<HcUnit>()
+                for (u in us) {
+                    val plan = Routines.planToUseUp(routine, _state.value.logs, hcMoment(u.day), settings().weekStart)
+                    if (plan != null) useUp(u, plan) else rest += u
+                }
+                if (rest.isEmpty()) continue
+                // Not onto a plan used up just now: its undo would take these units along.
+                val before = if (rest.size < us.size) null else Routines.dayEntry(routine, day, _state.value.logs)
                 val base = before ?: RoutineLog("", routine.key, day.toString(), null, "done", 0)
-                val after = base.copy(count = base.count + us.size, hc = base.hc + us.map { it.key }, label = label(us.last()))
+                val after = base.copy(count = base.count + rest.size, hc = base.hc + rest.map { it.key }, label = label(rest.last()))
                 val id = writeLog(routine, before, after)
-                done += AutoTick(routine, us, label(us.last()), undoOf(routine, before, after, id))
+                done += AutoTick(routine, rest, label(rest.last()), undoOf(routine, before, after, id))
             }
             return done
         }
         for (u in units) {
             val m = HealthLinks.openMoment(routine, u.day, _state.value.all, now()) ?: continue
+            val plan = m.log?.takeIf { it.state == "planned" }
+                ?: if (m.log == null) Routines.planToUseUp(routine, _state.value.logs, hcMoment(u.day), settings().weekStart) else null
+            if (plan != null) {
+                useUp(u, plan)
+                continue
+            }
             val before = m.log
             val after = (before ?: RoutineLog("", routine.key, u.day.toString(), m.time, "done", 1)).copy(state = "done", hc = before?.hc.orEmpty() + u.key, label = label(u))
             val id = writeLog(routine, before, after)
             done += AutoTick(routine, listOf(u), label(u), undoOf(routine, before, after, id))
         }
         return done
+    }
+
+    /** The moment a Health Connect unit of [day] counts at: now when it is today, else the end of that day (its period). */
+    private fun hcMoment(day: LocalDate): LocalDateTime = now().let { if (it.toLocalDate() == day) it else day.atTime(23, 59) }
+
+    /**
+     * Page Ingepland [plan] used up by Health Connect unit [u]: Gedaan with the unit's ids and name.
+     * Today it gets the time of the tick-off, as a manual Gedaan; a unit of an earlier day keeps the
+     * plan's time when the plan was on that day.
+     */
+    private fun hcDone(plan: RoutineLog, u: HcUnit, name: String): RoutineLog {
+        val now = now()
+        val base = if (u.day == now.toLocalDate()) usedUp(plan, "done", now)
+        else plan.copy(state = "done", day = u.day.toString(), time = plan.time.takeIf { plan.day == u.day.toString() }, minutes = null, count = 1)
+        return base.copy(hc = plan.hc + u.key, label = name)
     }
 
     /** Notion pages of account [acct] that can hold the two new databases. */

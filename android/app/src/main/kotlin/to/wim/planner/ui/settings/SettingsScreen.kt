@@ -210,6 +210,8 @@ fun SettingsScreen(
     statusCals: Set<String> = emptySet(),
     /** The page to open on (the Routines tab's setup opens Routines). */
     start: SettingsPage? = null,
+    /** A project page's ✎: its settings open alone, and Back closes them (redesign step 4). */
+    startProject: String? = null,
 ) {
     val accountLists by vm.accountLists.collectAsState()
     val context = LocalContext.current
@@ -241,13 +243,13 @@ fun SettingsScreen(
         )
     }
 
-    var page by rememberSaveable { mutableStateOf(start) }
+    var page by rememberSaveable { mutableStateOf(if (startProject != null) SettingsPage.PROJECT else start) }
     // The calendar whose own page is open (SettingsPage.CALENDAR).
     var calPage by rememberSaveable { mutableStateOf<String?>(null) }
     // A Google account's own page inside Koppelingen (Google Tasks, advanced): its acct.
     var googleAcct by rememberSaveable { mutableStateOf<String?>(null) }
     // The project whose settings are open (SettingsPage.PROJECT).
-    var projectId by rememberSaveable { mutableStateOf<String?>(null) }
+    var projectId by rememberSaveable { mutableStateOf(startProject) }
     val project = settings.projects.firstOrNull { it.id == projectId }
     var deleteProject by rememberSaveable { mutableStateOf(false) }
     // Nieuw project: only a name and a colour, then the project's own page.
@@ -285,6 +287,8 @@ fun SettingsScreen(
         onDismiss = {
             when {
                 openAccount != null -> googleAcct = null
+                // Opened from a project's page (✎): Back returns there.
+                startProject != null && page == SettingsPage.PROJECT && projectId == startProject -> onDismiss()
                 page == SettingsPage.CALENDAR || page == SettingsPage.ORDER -> page = SettingsPage.CALENDARS
                 page == SettingsPage.PROJECT_ORDER || page == SettingsPage.PROJECT -> page = SettingsPage.PROJECTS
                 // Notion's Routines and Health Connect are parts of Koppelingen (redesign step 3).
