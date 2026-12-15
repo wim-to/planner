@@ -271,3 +271,9 @@ test('a settings document from 3.0.0 is read and its newer keys stay', () => {
   assert.equal(s.routines.log, 'l1');
   assert.deepEqual(s.routineOrder, ['x']);
 });
+
+test('a project keeps its routine categories, trimmed and each once, only once set (2026-12-15)', () => {
+  const s = normalizeSettings({ projects: [{ id: 'p1', name: 'Gezondheid', routineCats: [' Medicatie', '', 'Medicatie', 3] }, { id: 'p2', name: 'Werk' }] });
+  assert.deepEqual(s.projects[0].routineCats, ['Medicatie', '']);
+  assert.equal('routineCats' in s.projects[1], false);
+});

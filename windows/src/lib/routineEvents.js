@@ -42,24 +42,50 @@ export function normalizeRoutineCats(x) {
 export const catSettings = (conf, category) => normalizeRoutineCats(conf && conf.cats)[category || ''] || { cal: null, free: false, color: null, minutes: null };
 
 /**
- * Where and how [r] is planned: its category's calendar, else the one of Zonder categorie (the
- * default), busy or free as the category that gave the calendar says, the category's colour and the
- * length: the routine's own, else its category's, else the default's, else DEFAULT_ROUTINE_MIN.
+ * The project a routine belongs to (Wim, 2026-12-15): the first project, in the projects' order,
+ * whose `routineCats` holds the routine's category ("" = Geen categorie); null: none.
  */
-export function routinePlace(r, conf) {
+export function routineProject(r, projects) {
+  const cat = (r && r.category) || '';
+  return (projects || []).find((p) => Array.isArray(p.routineCats) && p.routineCats.includes(cat)) || null;
+}
+
+/** The project each category belongs to: {category: project}, first project wins. */
+export function categoryProjects(projects) {
+  const out = {};
+  for (const p of projects || []) for (const c of Array.isArray(p.routineCats) ? p.routineCats : []) if (!(c in out)) out[c] = p;
+  return out;
+}
+
+/**
+ * Where and how [r] is planned. A routine of a project ([projects], routineProject) goes in the
+ * project's Projecttijd calendar, busy or free as that says, in the project's colour (Wim,
+ * 2026-12-15). Otherwise: its category's calendar, else the one of Zonder categorie (the default),
+ * busy or free as the category that gave the calendar says, the category's colour. The length: the
+ * routine's own, else its category's, else the default's, else DEFAULT_ROUTINE_MIN.
+ */
+export function routinePlace(r, conf, projects = (conf && conf.projects) || null) {
   const cat = catSettings(conf, r && r.category);
   const def = catSettings(conf, '');
+  const minutes = (r && r.minutes) || cat.minutes || def.minutes || DEFAULT_ROUTINE_MIN;
+  const p = routineProject(r, projects);
+  if (p) return { cal: p.slotCal || cat.cal || def.cal || null, free: p.slotCal ? p.slotFree === true : cat.cal ? cat.free : def.free, color: p.color || null, minutes };
   const own = !!cat.cal;
   return {
     cal: cat.cal || def.cal || null,
     free: own ? cat.free : def.free,
     color: cat.color || null,
-    minutes: (r && r.minutes) || cat.minutes || def.minutes || DEFAULT_ROUTINE_MIN,
+    minutes,
   };
 }
 
 /** The calendars routines are planned in: loaded and shown like a project's time slot calendar. */
-export const routineCalendars = (conf) => new Set(Object.values(normalizeRoutineCats(conf && conf.cats)).map((c) => c.cal).filter(Boolean));
+export const routineCalendars = (conf, projects = null) =>
+  new Set([
+    ...Object.values(normalizeRoutineCats(conf && conf.cats)).map((c) => c.cal),
+    // The Projecttijd calendars of the projects that hold routines (2026-12-15).
+    ...(projects || []).filter((p) => Array.isArray(p.routineCats) && p.routineCats.length).map((p) => p.slotCal),
+  ].filter(Boolean));
 
 /** The routine an event (lib/google.js fromGoogle) is a planned moment of, or null. */
 export const routineIdOf = (ev) => (ev && ev.routineId ? ev.routineId : null);

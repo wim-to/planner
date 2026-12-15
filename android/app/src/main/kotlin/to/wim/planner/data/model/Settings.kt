@@ -54,7 +54,7 @@ data class PlannerSettings(
     val slotCalendars: Set<String> get() = projects.mapNotNull { it.slotCal }.toSet()
 
     /** The calendars Planner writes in on its own: every time slot calendar and every routine category's calendar (always loaded). */
-    val plannerCalendars: Set<String> get() = slotCalendars + RoutineEvents.calendars(routines?.cats.orEmpty())
+    val plannerCalendars: Set<String> get() = slotCalendars + RoutineEvents.calendars(routines?.cats.orEmpty(), projects)
 
     /** The type an extra field of a project's time database was chosen with (for the filters), or null. */
     fun extraType(projectId: String, name: String): String? = project(projectId)?.time?.extraProps?.firstOrNull { it.propName == name }?.type
@@ -154,6 +154,8 @@ data class Project(
     val notes: NotesConfig? = null,
     /** Hours per week this project aims for (2026-12-15, [WeekGoal]); null: no goal. */
     val weekGoal: Double? = null,
+    /** The routine categories this project holds (2026-12-15, [RoutineEvents.routineProject]; "" = Geen categorie); null: never set. */
+    val routineCats: List<String>? = null,
     val raw: JsonObject = JsonObject(emptyMap()),
 ) {
     /** Time tracking in a Notion database: choosing it turns Toggl off. */
@@ -397,6 +399,7 @@ object SettingsCodec {
             slotFree = o.b("slotFree") ?: false,
             notes = decodeNotes(o.o("notes")),
             weekGoal = WeekGoal.parse(o.s("weekGoal")),
+            routineCats = if ("routineCats" in o) o.a("routineCats").mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content?.trim() }.distinct() else null,
             raw = o,
         )
     }
@@ -545,6 +548,7 @@ object SettingsCodec {
             // Only written once set (or was), so an older document stays as it was.
             "notes" to if (p.notes == null && "notes" !in p.raw) null else (p.notes?.let(::encodeNotes) ?: JsonNull),
             "weekGoal" to if (p.weekGoal == null && "weekGoal" !in p.raw) null else (WeekGoal.normalize(p.weekGoal)?.let { JsonPrimitive(it) } ?: JsonNull),
+            "routineCats" to p.routineCats?.let { l -> JsonArray(l.map { JsonPrimitive(it) }) },
         ),
     )
 

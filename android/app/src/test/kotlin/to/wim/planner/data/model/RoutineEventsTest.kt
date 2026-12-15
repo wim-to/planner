@@ -126,4 +126,28 @@ class RoutineEventsTest {
         assertEquals("2026-12-14", whole["start"]!!.jsonObject["date"]!!.jsonPrimitive.content)
         assertEquals("2026-12-15", whole["end"]!!.jsonObject["date"]!!.jsonPrimitive.content)
     }
+
+    @Test
+    fun `a routine of a project is planned in the project time calendar, in the project colour`() {
+        val cats = mapOf("Medicatie" to RoutineCat(cal = "med@x", free = true, color = "#ff0000", minutes = 5), "" to RoutineCat(cal = "def@x", minutes = 20))
+        val projects = listOf(
+            Project("p1", "Gezondheid", "#00aa00", slotCal = "health@x", routineCats = listOf("Medicatie")),
+            Project("p2", "Thuis", "#0000aa", routineCats = listOf("Medicatie", "Planten")),
+        )
+        assertEquals("p1", RoutineEvents.routineProject(r { copy(category = "Medicatie") }, projects)?.id)
+        assertEquals(RoutinePlace("health@x", false, "#00aa00", 5), RoutineEvents.place(r { copy(category = "Medicatie") }, cats, projects))
+        // A project without a Projecttijd calendar keeps the category's calendar, but gives its colour.
+        assertEquals(RoutinePlace("def@x", false, "#0000aa", 20), RoutineEvents.place(r { copy(category = "Planten") }, cats, projects))
+        assertNull(RoutineEvents.routineProject(r { copy(category = "Huishouden") }, projects))
+        assertEquals(mapOf("Medicatie" to "p1", "Planten" to "p2"), RoutineEvents.categoryProjects(projects).mapValues { it.value.id })
+        assertEquals(setOf("med@x", "def@x", "health@x"), RoutineEvents.calendars(cats, projects))
+    }
+
+    @Test
+    fun `a category moves to one project and out of the others`() {
+        val projects = listOf(Project("p1", "A", "#000000", routineCats = listOf("Medicatie")), Project("p2", "B", "#000000"))
+        val moved = RoutineEvents.withCategoryProject(projects, "Medicatie", "p2")
+        assertEquals(listOf(emptyList(), listOf("Medicatie")), moved.map { it.routineCats })
+        assertEquals(listOf(emptyList<String>(), emptyList()), RoutineEvents.withCategoryProject(moved, "Medicatie", null).map { it.routineCats })
+    }
 }

@@ -78,24 +78,56 @@ object RoutineEvents {
     fun cat(cats: Map<String, RoutineCat>, category: String?): RoutineCat = cats[category.orEmpty()] ?: RoutineCat()
 
     /**
-     * Where and how [r] is planned: its category's calendar, else the one of Zonder categorie (""),
-     * busy or free as the category that gave the calendar says, the category's colour and the length:
-     * the routine's own, else its category's, else the default's, else [DEFAULT_MIN].
+     * The project a routine belongs to (Wim, 2026-12-15): the first project, in the projects' order,
+     * whose [Project.routineCats] holds the routine's category ("" = Geen categorie); null: none.
      */
-    fun place(r: Routine?, cats: Map<String, RoutineCat>): RoutinePlace {
+    fun routineProject(r: Routine?, projects: List<Project>): Project? {
+        val cat = r?.category.orEmpty()
+        return projects.firstOrNull { cat in it.routineCats.orEmpty() }
+    }
+
+    /** The project each category belongs to, first project wins. */
+    fun categoryProjects(projects: List<Project>): Map<String, Project> {
+        val out = linkedMapOf<String, Project>()
+        for (p in projects) for (c in p.routineCats.orEmpty()) out.putIfAbsent(c, p)
+        return out
+    }
+
+    /** [projects] with category [name] in project [projectId] and out of every other one; null: in none. */
+    fun withCategoryProject(projects: List<Project>, name: String, projectId: String?): List<Project> = projects.map { p ->
+        val had = p.routineCats.orEmpty()
+        val rest = had.filter { it != name }
+        val next = if (p.id == projectId) rest + name else rest
+        if (next == had) p else p.copy(routineCats = next)
+    }
+
+    /**
+     * Where and how [r] is planned. A routine of a project ([projects], [routineProject]) goes in the
+     * project's Projecttijd calendar, busy or free as that says, in the project's colour (Wim,
+     * 2026-12-15). Otherwise: its category's calendar, else the one of Zonder categorie (""), busy or
+     * free as the category that gave the calendar says, the category's colour. The length: the
+     * routine's own, else its category's, else the default's, else [DEFAULT_MIN].
+     */
+    fun place(r: Routine?, cats: Map<String, RoutineCat>, projects: List<Project> = emptyList()): RoutinePlace {
         val c = cat(cats, r?.category)
         val def = cat(cats, "")
+        val minutes = r?.minutes ?: c.minutes ?: def.minutes ?: DEFAULT_MIN
+        val p = routineProject(r, projects)
+        if (p != null) {
+            return RoutinePlace(
+                cal = p.slotCal ?: c.cal ?: def.cal,
+                free = if (p.slotCal != null) p.slotFree else if (c.cal != null) c.free else def.free,
+                color = p.color,
+                minutes = minutes,
+            )
+        }
         val own = c.cal != null
-        return RoutinePlace(
-            cal = c.cal ?: def.cal,
-            free = if (own) c.free else def.free,
-            color = c.color,
-            minutes = r?.minutes ?: c.minutes ?: def.minutes ?: DEFAULT_MIN,
-        )
+        return RoutinePlace(cal = c.cal ?: def.cal, free = if (own) c.free else def.free, color = c.color, minutes = minutes)
     }
 
     /** The calendars routines are planned in: loaded and shown like a project's time slot calendar. */
-    fun calendars(cats: Map<String, RoutineCat>): Set<String> = cats.values.mapNotNull { it.cal }.toSet()
+    fun calendars(cats: Map<String, RoutineCat>, projects: List<Project> = emptyList()): Set<String> =
+        cats.values.mapNotNull { it.cal }.toSet() + projects.filter { !it.routineCats.isNullOrEmpty() }.mapNotNull { it.slotCal }
 
     private fun hm(t: LocalTime) = "%02d:%02d".format(t.hour, t.minute)
 
@@ -150,8 +182,8 @@ object RoutineEvents {
     }
 
     /** Routines whose "Altijd inplannen" moments are repeating events (they have a calendar). */
-    fun seriesRoutines(routines: List<Routine>, cats: Map<String, RoutineCat>): Set<String> =
-        routines.filter { it.always && !it.paused && place(it, cats).cal != null }.map { hex(it.id) }.toSet()
+    fun seriesRoutines(routines: List<Routine>, cats: Map<String, RoutineCat>, projects: List<Project> = emptyList()): Set<String> =
+        routines.filter { it.always && !it.paused && place(it, cats, projects).cal != null }.map { hex(it.id) }.toSet()
 
     /** The id of the repeating event of [r] at [time]: fixed, so every device writes the same one. */
     fun seriesId(r: Routine, time: String) = "rt${hex(r.id)}${time.replace(":", "")}"
@@ -171,8 +203,8 @@ object RoutineEvents {
         (0L until 366L).map { today.plusDays(it) }.firstOrNull { Routines.isDue(r.copy(paused = false), it) }
 
     /** The repeating events [r] should have (one per time): none when paused, not always, without times or calendar. */
-    fun seriesEvents(r: Routine, cats: Map<String, RoutineCat>, today: LocalDate, zone: ZoneId): List<SeriesEvent> {
-        val place = place(r, cats)
+    fun seriesEvents(r: Routine, cats: Map<String, RoutineCat>, today: LocalDate, zone: ZoneId, projects: List<Project> = emptyList()): List<SeriesEvent> {
+        val place = place(r, cats, projects)
         val rule = seriesRule(r)
         val cal = place.cal
         if (!r.always || r.paused || cal == null || rule == null || r.times.isEmpty()) return emptyList()
@@ -202,9 +234,18 @@ object RoutineEvents {
      * What changes in Google when [before] becomes [after] (either null: made or deleted): the series
      * to write and the ones to delete (calendar, id). [catsBefore]: the settings before.
      */
-    fun seriesChanges(before: Routine?, after: Routine?, cats: Map<String, RoutineCat>, today: LocalDate, zone: ZoneId, catsBefore: Map<String, RoutineCat> = cats): SeriesChanges {
-        val want = after?.let { seriesEvents(it, cats, today, zone) }.orEmpty()
-        val had = before?.let { seriesEvents(it.copy(paused = false, always = true), catsBefore, today, zone) }.orEmpty()
+    fun seriesChanges(
+        before: Routine?,
+        after: Routine?,
+        cats: Map<String, RoutineCat>,
+        today: LocalDate,
+        zone: ZoneId,
+        catsBefore: Map<String, RoutineCat> = cats,
+        projects: List<Project> = emptyList(),
+        projectsBefore: List<Project> = projects,
+    ): SeriesChanges {
+        val want = after?.let { seriesEvents(it, cats, today, zone, projects) }.orEmpty()
+        val had = before?.let { seriesEvents(it.copy(paused = false, always = true), catsBefore, today, zone, projectsBefore) }.orEmpty()
         val keep = want.map { "${it.cal}|${it.id}" }.toSet()
         return SeriesChanges(want, had.filter { "${it.cal}|${it.id}" !in keep }.map { it.cal to it.id })
     }

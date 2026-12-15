@@ -123,7 +123,8 @@ height, panel widths, the Google sign-in) is NOT in the synced document. Setting
      toggl: null | { workspaceId: <number>, workspaceName: <text>,
                      scope: "workspace"|"client"|"project", id: <number>|null, name: <text>|null, acct? },
      notes?: null | { db: <meeting notes databaseId>, dbTitle, title: <title prop>,   // only written once set (2026-12-10)
-                      date: <date prop>|null, people: <people prop>|null, acct? } } ],
+                      date: <date prop>|null, people: <people prop>|null, acct? },
+     routineCats?: [ <routine category> ] } ],   // only written once set (2026-12-15); "" = Geen categorie
   groupByProject: false }
 ```
 **Time slot calendar per project** (Wim, 2026-12-08): each project chooses the Google calendar its
@@ -149,6 +150,14 @@ category its Google Calendar (`cal`, a calendar id), whether a planned moment is
 default busy), its colour (`color`, "#hex", from the project palette) and its default duration in
 minutes (`minutes`); the key `""` holds the defaults for routines without a category. Older apps
 ignore it.
+**Routines under projects** (Wim, 2026-12-15): a project's `routineCats` lists the routine
+categories it holds. A category is in one project at most (the first project in the projects' order
+wins when a document says otherwise; picking it for a project takes it out of the others). A
+routine of a project is planned in the project's Projecttijd calendar (`slotCal`, busy or free as
+`slotFree`; without a `slotCal` the category's calendar as before) and has the project's colour;
+its length still comes from the routine, else its category's `minutes`. A category in no project
+keeps its own `routines.cats` settings. Set in Instellingen › Routines › Categorieën (a Project
+choice per category) or on the project's own page › Routines.
 `weekStart` is the first day of the week: 0 = Sunday, 1 = Monday (the default) … 6 = Saturday. Every
 app writes these numbers; a reader takes 7 as Sunday (Android wrote Sunday that way before
 2026-12-03) and anything else as Monday. Settings offers every weekday on Windows, the website and
@@ -945,8 +954,9 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   planned page goes.
   **Planning is a Google Calendar event** (Wim, 2026-12-14, reversing "never in Google Calendar"):
   planning a routine (drag, the Planning card, "+" Nieuw at a picked time, the MCP server) creates
-  an event in its category's calendar (`routines.cats`, falling back to the `""` defaults), busy
-  or free as the category says (changeable per moment, as for a task; nothing is stored per
+  an event in its project's Projecttijd calendar when its category is in a project (2026-12-15),
+  else in its category's calendar (`routines.cats`, falling back to the `""` defaults), busy
+  or free as the project or category says (changeable per moment, as for a task; nothing is stored per
   routine), coloured with the nearest Google event colour to the category's colour, without
   reminders (Planner reminds itself). Its length is the routine's own **Duur** (an optional Notion
   number column in the app's language, added on first need), else the category's, else 15

@@ -217,7 +217,7 @@ export function useColors() {
             taskColor: (task) =>
                 (byId[task.projectId] || {}).color || "#6B7280",
             blockColor: (b) => {
-                if (b.type === "routine") return routineColor(b.moment.routine, settings.routines);
+                if (b.type === "routine") return routineColor(b.moment.routine, settings.routines, settings.projects);
                 if (b.type === "task")
                     return (byId[b.task.projectId] || {}).color || "#6B7280";
                 if (

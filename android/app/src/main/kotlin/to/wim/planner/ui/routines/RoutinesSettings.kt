@@ -174,32 +174,46 @@ private fun RoutineCategories(vm: PlannerViewModel, settings: PlannerSettings) {
     )
     var pickColor by remember { mutableStateOf<String?>(null) }
     val names = remember(state.list, settings.routineCatOrder) { to.wim.planner.data.model.Routines.categories(state.list, to.wim.planner.data.model.RoutineOrder.of(settings)).filter { it.isNotEmpty() } + "" }
+    val owners = remember(settings.projects) { RoutineEvents.categoryProjects(settings.projects) }
+    val noProject = stringResource(R.string.none)
     SectionTitle(stringResource(R.string.routine_categories))
     names.forEach { name ->
         val c = cats[name] ?: RoutineCat()
         val none = stringResource(if (name.isEmpty()) R.string.none else R.string.routine_cat_cal_default)
+        val owner = owners[name]
         TileGroup(Modifier.padding(bottom = 8.dp)) {
-            if (name.isNotEmpty()) {
-                SettingRow(title = name, onClick = { pickColor = name }) { ColorDot(hexColor(c.color), size = 24) }
-            } else {
-                SettingRow(title = stringResource(R.string.routine_no_category))
+            when {
+                owner != null -> SettingRow(title = name.ifEmpty { stringResource(R.string.routine_no_category) }) { ColorDot(hexColor(owner.color), size = 24) }
+                name.isNotEmpty() -> SettingRow(title = name, onClick = { pickColor = name }) { ColorDot(hexColor(c.color), size = 24) }
+                else -> SettingRow(title = stringResource(R.string.routine_no_category))
             }
-            val chosen = calendars.firstOrNull { it.id == c.cal }
+            // A category in a project takes the project's Projecttijd calendar, busy or free and colour (Wim, 2026-12-15).
             ChoiceRow(
-                title = stringResource(R.string.routine_cat_cal),
-                value = chosen?.name ?: c.cal ?: none,
-                options = listOf<to.wim.planner.data.model.CalendarInfo?>(null) + calendars,
-                optionLabel = { it?.name ?: none },
-                onChoose = { vm.setRoutineCat(name, c.copy(cal = it?.id)) },
-                selected = chosen,
+                title = stringResource(R.string.field_project),
+                value = owner?.name ?: noProject,
+                options = listOf<to.wim.planner.data.model.Project?>(null) + settings.projects,
+                optionLabel = { it?.name ?: noProject },
+                onChoose = { vm.setCategoryProject(name, it?.id) },
+                selected = owner,
             )
-            ConnectedRow(
-                title = stringResource(R.string.slot_show_as),
-                options = listOf(false, true),
-                optionLabel = { stringResource(if (it) R.string.availability_free else R.string.availability_busy) },
-                onChoose = { vm.setRoutineCat(name, c.copy(free = it)) },
-                selected = c.free,
-            )
+            if (owner == null) {
+                val chosen = calendars.firstOrNull { it.id == c.cal }
+                ChoiceRow(
+                    title = stringResource(R.string.routine_cat_cal),
+                    value = chosen?.name ?: c.cal ?: none,
+                    options = listOf<to.wim.planner.data.model.CalendarInfo?>(null) + calendars,
+                    optionLabel = { it?.name ?: none },
+                    onChoose = { vm.setRoutineCat(name, c.copy(cal = it?.id)) },
+                    selected = chosen,
+                )
+                ConnectedRow(
+                    title = stringResource(R.string.slot_show_as),
+                    options = listOf(false, true),
+                    optionLabel = { stringResource(if (it) R.string.availability_free else R.string.availability_busy) },
+                    onChoose = { vm.setRoutineCat(name, c.copy(free = it)) },
+                    selected = c.free,
+                )
+            }
             Tile {
                 var text by remember(name, c.minutes) { mutableStateOf(c.minutes?.toString().orEmpty()) }
                 OutlinedTextField(

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_ROUTINE_MIN, eventLogs, momentEvent, routineCalendars, routinePlace, seriesChanges, seriesEvents, seriesId, seriesRoutines, seriesRule, seriesStartDay, withEventLogs } from './routineEvents.js';
+import { DEFAULT_ROUTINE_MIN, categoryProjects, eventLogs, routineProject, momentEvent, routineCalendars, routinePlace, seriesChanges, seriesEvents, seriesId, seriesRoutines, seriesRule, seriesStartDay, withEventLogs } from './routineEvents.js';
 import { calendarMoments, normalizeRoutine, overview, unplannedOnly } from './routines.js';
 import { dayBlocks } from './planning.js';
 
@@ -122,4 +122,19 @@ test('legacyPlanned: old pages Ingepland become events; one whose moment has an 
   assert.deepEqual(out.map((x) => [x.log.id, x.routine.name, x.covered]), [['p1', 'Pil', false]]);
   const ev = { id: 'e1', calId: 'med@x', start: new Date(2026, 11, 16, 8), end: new Date(2026, 11, 16, 8, 5), allDay: false, routineId: 'aaaabbbb' };
   assert.equal(legacyPlanned([page], [routine], [ev])[0].covered, true);
+});
+
+test('a routine of a project is planned in the project time calendar, in the project colour (Wim, 2026-12-15)', () => {
+  const conf = { cats: { Medicatie: { cal: 'med@x', free: true, color: '#ff0000', minutes: 5 }, '': { cal: 'def@x', minutes: 20 } } };
+  const projects = [
+    { id: 'p1', color: '#00aa00', slotCal: 'health@x', slotFree: false, routineCats: ['Medicatie'] },
+    { id: 'p2', color: '#0000aa', routineCats: ['Medicatie', 'Planten'] },
+  ];
+  const r = (x) => ({ id: 'r1', category: '', minutes: null, ...x });
+  assert.equal(routineProject(r({ category: 'Medicatie' }), projects).id, 'p1');
+  assert.deepEqual(routinePlace(r({ category: 'Medicatie' }), conf, projects), { cal: 'health@x', free: false, color: '#00aa00', minutes: 5 });
+  // A project without a Projecttijd calendar keeps the category's calendar, but gives its colour.
+  assert.deepEqual(routinePlace(r({ category: 'Planten' }), conf, projects), { cal: 'def@x', free: false, color: '#0000aa', minutes: 20 });
+  assert.equal(routineProject(r({ category: 'Huishouden' }), projects), null);
+  assert.deepEqual(Object.fromEntries(Object.entries(categoryProjects(projects)).map(([k, v]) => [k, v.id])), { Medicatie: 'p1', Planten: 'p2' });
 });

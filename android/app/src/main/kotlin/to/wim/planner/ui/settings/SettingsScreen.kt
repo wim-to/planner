@@ -166,6 +166,7 @@ import to.wim.planner.data.repo.TogglConnect
 import to.wim.planner.ui.Format
 import to.wim.planner.ui.components.CheckSwitch
 import to.wim.planner.ui.components.ChoiceRow
+import to.wim.planner.ui.components.CheckRow
 import to.wim.planner.ui.components.ColorDot
 import to.wim.planner.ui.components.ConfirmDialog
 import to.wim.planner.ui.components.ConnectedChoice
@@ -256,7 +257,7 @@ fun SettingsScreen(
     var projectId by rememberSaveable { mutableStateOf<String?>(null) }
     var partFrom by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
     val project = settings.projects.firstOrNull { it.id == projectId }
-    val projectPages = setOf(SettingsPage.PROJECT, SettingsPage.PROJECT_SLOTS, SettingsPage.PROJECT_SOURCES, SettingsPage.PROJECT_TIME, SettingsPage.PROJECT_NOTES)
+    val projectPages = setOf(SettingsPage.PROJECT, SettingsPage.PROJECT_SLOTS, SettingsPage.PROJECT_SOURCES, SettingsPage.PROJECT_TIME, SettingsPage.PROJECT_NOTES, SettingsPage.PROJECT_ROUTINES)
     val openPart = { p: Project, part: SettingsPage, from: SettingsPage -> projectId = p.id; partFrom = from; page = part }
     var deleteProject by rememberSaveable { mutableStateOf(false) }
     val openAccount = accountLists[Service.GOOGLE].orEmpty().firstOrNull { it.acct == googleAcct }.takeIf { page == SettingsPage.ACCOUNTS }
@@ -284,6 +285,7 @@ fun SettingsScreen(
                 SettingsPage.PROJECT_SOURCES -> R.string.sources
                 SettingsPage.PROJECT_TIME -> R.string.time_tracking
                 SettingsPage.PROJECT_NOTES -> R.string.notes_title
+                SettingsPage.PROJECT_ROUTINES -> R.string.main_routines
                 null -> R.string.settings
             },
         ).let { title ->
@@ -397,6 +399,10 @@ fun SettingsScreen(
                         TimeEditor(p, vm, connected(Service.NOTION), connected(Service.GOOGLE), connected(Service.TOGGL)) { np -> vm.updateProject(p.id) { it.copy(time = np.time, toggl = np.toggl) } }
                         // The weekly goal belongs to the hours a project records: only with time tracking set up.
                         if (to.wim.planner.data.model.WeekGoal.has(p.copy(weekGoal = 1.0))) WeekGoalField(vm, p)
+                    }
+                    SettingsPage.PROJECT_ROUTINES -> project?.let { p ->
+                        ProjectHeading(p)
+                        ProjectRoutines(vm, settings, p)
                     }
                     SettingsPage.PROJECT_NOTES -> project?.let { p ->
                         ProjectHeading(p)
@@ -734,6 +740,7 @@ private fun partSummary(p: Project, part: SettingsPage, calendars: List<Calendar
             (calendars.firstOrNull { it.id == id }?.name ?: id) + " \u00b7 " + stringResource(if (p.slotFree) R.string.availability_free else R.string.availability_busy)
         } ?: stringResource(R.string.none)
         SettingsPage.PROJECT_SOURCES -> p.sources.joinToString(", ") { it.title }.ifEmpty { stringResource(R.string.none) }
+        SettingsPage.PROJECT_ROUTINES -> p.routineCats.orEmpty().joinToString(", ") { it.ifEmpty { res.getString(R.string.routine_no_category) } }.ifEmpty { stringResource(R.string.none) }
         SettingsPage.PROJECT_NOTES -> p.notes?.let { n -> n.dbTitle.ifBlank { null } ?: n.db } ?: stringResource(R.string.none)
         else -> {
             val place = p.time?.let { t -> listOf(Format.service(res, Service.NOTION), t.dbTitle.orEmpty()).filter { it.isNotBlank() }.joinToString(" \u00b7 ") }
@@ -741,6 +748,35 @@ private fun partSummary(p: Project, part: SettingsPage, calendars: List<Calendar
             // The weekly goal too, while the project records time.
             val goal = p.weekGoal?.takeIf { place != null }?.let { stringResource(R.string.goal_value, to.wim.planner.data.model.WeekGoal.text(it).replace('.', ',')) }
             listOfNotNull(place, goal).joinToString(" \u00b7 ").ifEmpty { stringResource(R.string.none) }
+        }
+    }
+}
+
+/**
+ * The routine categories project [p] holds (Wim, 2026-12-15): its routines take the project's
+ * Projecttijd calendar, busy or free and colour, and show under the project. A category is in one
+ * project at most: ticking it here takes it out of the other. Windows: Settings.jsx ProjectRoutines.
+ */
+@Composable
+private fun ProjectRoutines(vm: PlannerViewModel, settings: PlannerSettings, p: Project) {
+    if (settings.routines?.ready != true) {
+        TileGroup { SettingRow(title = stringResource(R.string.off)) }
+        return
+    }
+    val state by vm.routines.collectAsState()
+    val owners = remember(settings.projects) { to.wim.planner.data.model.RoutineEvents.categoryProjects(settings.projects) }
+    val names = remember(state.list, settings.routineCatOrder, p.routineCats) {
+        (to.wim.planner.data.model.Routines.categories(state.list, to.wim.planner.data.model.RoutineOrder.of(settings)) + (if (state.list.any { it.category.isEmpty() }) listOf("") else emptyList()) + p.routineCats.orEmpty()).distinct()
+    }
+    TileGroup {
+        names.forEach { c ->
+            val other = owners[c]?.takeIf { it.id != p.id }
+            // A category of another project says which: ticking it moves it here.
+            CheckRow(
+                title = c.ifEmpty { stringResource(R.string.routine_no_category) } + (other?.let { " \u00b7 ${it.name}" } ?: ""),
+                checked = c in p.routineCats.orEmpty(),
+                onChange = { on -> vm.setCategoryProject(c, if (on) p.id else null) },
+            )
         }
     }
 }
@@ -838,6 +874,7 @@ private fun ProjectPage(vm: PlannerViewModel, p: Project, calendars: List<Calend
     TileGroup {
         SettingRow(title = stringResource(R.string.slots_section), subtitle = partSummary(p, SettingsPage.PROJECT_SLOTS, calendars), icon = Icons.Outlined.EventAvailable, onClick = { onPart(SettingsPage.PROJECT_SLOTS) })
         SettingRow(title = stringResource(R.string.sources), subtitle = partSummary(p, SettingsPage.PROJECT_SOURCES, calendars), icon = Icons.AutoMirrored.Outlined.ListAlt, onClick = { onPart(SettingsPage.PROJECT_SOURCES) })
+        SettingRow(title = stringResource(R.string.main_routines), subtitle = partSummary(p, SettingsPage.PROJECT_ROUTINES, calendars), icon = Icons.Outlined.Repeat, onClick = { onPart(SettingsPage.PROJECT_ROUTINES) })
         SettingRow(title = stringResource(R.string.time_tracking), subtitle = partSummary(p, SettingsPage.PROJECT_TIME, calendars), icon = Icons.Outlined.Timer, onClick = { onPart(SettingsPage.PROJECT_TIME) })
         SettingRow(title = stringResource(R.string.notes_title), subtitle = partSummary(p, SettingsPage.PROJECT_NOTES, calendars), icon = Icons.Outlined.Description, onClick = { onPart(SettingsPage.PROJECT_NOTES) })
     }

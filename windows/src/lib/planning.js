@@ -117,7 +117,7 @@ export function slotDescription(projectName, tasks) {
 export const slotCalendars = (projects) => new Set((projects || []).map((p) => p && p.slotCal).filter(Boolean));
 
 /** The calendars Planner writes in on its own: every time slot calendar and every routine category's calendar (always loaded and a filter row). */
-export const plannerCalendars = (settings) => new Set([...slotCalendars(settings && settings.projects), ...routineCalendars(settings && settings.routines)]);
+export const plannerCalendars = (settings) => new Set([...slotCalendars(settings && settings.projects), ...routineCalendars(settings && settings.routines, settings && settings.projects)]);
 
 /** Google's busy/free for a new time slot of `project`: busy unless the project says free. */
 /** An event or time slot shown as free (Beschikbaar) gets a dashed border in the calendar (Wim, 2026-12-09). */

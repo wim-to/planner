@@ -41,7 +41,7 @@ import { parseYMD, ymd } from '../lib/dates.js';
 import { periodChanged } from '../lib/timePeriod.js';
 import { calendarsByAccount, moveItem } from '../lib/calendars.js';
 import { OrderLists, WithOrder } from './OrderLists.jsx';
-import { DEFAULT_ROUTINE_MIN, catSettings, routinePlace } from '../lib/routineEvents.js';
+import { DEFAULT_ROUTINE_MIN, catSettings, categoryProjects, routinePlace } from '../lib/routineEvents.js';
 
 /** The user's order of the routines and their categories (synced settings, Settings › Routines › Volgorde), for routineRank and categoryRank. */
 export function useRoutineOrder() {
@@ -56,7 +56,8 @@ const notionUrl = (id) => `https://www.notion.so/${String(id).replace(/-/g, '')}
 /** The colour of a routine's category (Instellingen › Routines), or null when it has none. */
 export function useRoutineColor(r) {
   const conf = useStore((s) => s.settings.routines);
-  return r ? routinePlace(r, conf).color : null;
+  const projects = useStore((s) => s.settings.projects);
+  return r ? routinePlace(r, conf, projects).color : null;
 }
 
 /** A routine's icon (the repeat arrows when it has none), in its category's colour when given the routine. */
@@ -1074,6 +1075,8 @@ function RoutineCats() {
   const options = (l) => l.map((c) => [c.id, c.name]);
   const choices = groups.length < 2 ? options(groups[0]?.calendars || []) : groups.map((g) => ({ group: g.name || g.acct, options: options(g.calendars) }));
   const names = [...routineCategories(list, order), ''];
+  const projects = useStore((s) => s.settings.projects);
+  const owner = categoryProjects(projects);
   const set = (name, patch) => {
     useStore.getState().setRoutineCat(name, patch);
     if ('cal' in patch) useStore.getState().loadEvents({ quiet: true, fresh: true });
@@ -1082,20 +1085,27 @@ function RoutineCats() {
     <FormCard title={t('routines.categories')}>
       {names.map((name) => {
         const c = cats[name] || {};
+        const p = owner[name] || null;
         return (
           <div key={name || '-'} className="card-s stack" style={{ padding: 10, gap: 8 }}>
             <div className="row">
               {/* A category without a colour of its own is grey in the calendar (ROUTINE_COLOR): shown so. */}
-              {name ? (
+              {p ? (
+                <span className="sq" style={{ '--c': p.color }} aria-hidden="true" />
+              ) : name ? (
                 <ColorPicker value={c.color || null} label={t('settings.projectColorOf', { name })} fallback={{ label: t('common.none'), color: 'var(--text-2)' }} onChange={(color) => set(name, { color: color || null })} />
               ) : null}
               <strong className="grow ellipsis">{name || t('routines.noCategory')}</strong>
             </div>
+            {/* A category in a project takes the project's Projecttijd calendar, busy or free and colour (Wim, 2026-12-15). */}
             <div className="grid2">
-              <Field label={t('routines.catCal')}>
-                <Select value={c.cal || ''} onChange={(v) => set(name, { cal: v || null })} options={[['', name ? t('routines.catCalDefault') : t('settings.slotCalNone')], ...choices]} />
+              <Field label={t('task.project')}>
+                <Select value={p ? p.id : ''} onChange={(v) => useStore.getState().setCategoryProject(name, v || null)} options={[['', t('common.none')], ...projects.map((x) => [x.id, x.name])]} />
               </Field>
-              <Field label={t('settings.slotShowAs')}>
+              {!p && <Field label={t('routines.catCal')}>
+                <Select value={c.cal || ''} onChange={(v) => set(name, { cal: v || null })} options={[['', name ? t('routines.catCalDefault') : t('settings.slotCalNone')], ...choices]} />
+              </Field>}
+              {!p && <Field label={t('settings.slotShowAs')}>
                 <Segmented
                   label={t('settings.slotShowAs')}
                   value={c.free ? 'free' : 'busy'}
@@ -1105,7 +1115,7 @@ function RoutineCats() {
                     ['free', t('event.free')],
                   ]}
                 />
-              </Field>
+              </Field>}
               <Field label={t('routines.duration')}>
                 <input className="input" type="number" min="1" max="1440" inputMode="numeric" placeholder={String(name ? (cats[''] && cats[''].minutes) || DEFAULT_ROUTINE_MIN : DEFAULT_ROUTINE_MIN)} defaultValue={c.minutes || ''} onBlur={(e) => set(name, { minutes: Number(e.target.value) > 0 ? Math.min(1440, Math.round(Number(e.target.value))) : null })} />
               </Field>

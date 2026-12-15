@@ -375,4 +375,14 @@ class SettingsAndMergeTest {
         val p1 = back["projects"].toString()
         org.junit.Assert.assertTrue("\"routineMinutes\":15" in p1)
     }
+
+    @Test
+    fun `a project's routine categories are read and written, and stay away until set`() {
+        val s = SettingsCodec.decode(json("""{"projects":[{"id":"p1","name":"Gezondheid","color":"#039BE5","routineCats":[" Medicatie","","Medicatie",3]},{"id":"p2","name":"Werk","color":"#039BE5"}]}"""))
+        assertEquals(listOf("Medicatie", ""), s.projects[0].routineCats)
+        assertEquals(null, s.projects[1].routineCats)
+        val back = SettingsCodec.encode(s)["projects"].toString()
+        org.junit.Assert.assertTrue("\"routineCats\":[\"Medicatie\",\"\"]" in back)
+        assertEquals(1, Regex("routineCats").findAll(back).count())
+    }
 }
