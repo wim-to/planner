@@ -957,6 +957,35 @@ else
   result FAIL shortcuts "launcher shortcuts not in the app's language: $labels"
 fi
 
+# ------------------------------------------------------------------ scroll stress
+# Scrolling far through every view, fast both ways, and then opening the app again (Wim, 2026-12-15:
+# 1.58.0 crashed while scrolling the calendar and then crashed on every start).
+FLOW=scroll-stress
+for v in schedule month week 3day day; do
+  demo_start "anchor=$ANCHOR\nview=$v\ntheme=light\nlang=nl\n"
+  adb shell "for i in 1 2 3 4 5 6 7 8 9 10 11 12; do input swipe 540 1500 540 500 80; done"
+  sleep 1
+  adb shell "for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24; do input swipe 540 500 540 1500 80; done"
+  sleep 1
+  adb shell "for i in 1 2 3 4 5 6 7 8; do input swipe 900 1000 200 1000 100; done"
+  sleep 2
+  if adb shell pidof $PKG > /dev/null; then
+    result OK "$v-scrolled" "still running after scrolling far both ways"
+  else
+    result FAIL "$v-scrolled" "the app is gone after scrolling"
+  fi
+  # Opened again with the same saved state (no fresh demo settings).
+  adb shell am force-stop $PKG
+  adb shell am start -W -n $ACT > /dev/null
+  sleep 8
+  shot "$FLOW-$v-reopened"
+  if adb shell pidof $PKG > /dev/null; then
+    result OK "$v-reopens" "the app opens again" "$FLOW-$v-reopened.png"
+  else
+    result FAIL "$v-reopens" "the app does not open again" "$FLOW-$v-reopened.png"
+  fi
+done
+
 # ------------------------------------------------------------------ crashes
 FLOW=health
 dump

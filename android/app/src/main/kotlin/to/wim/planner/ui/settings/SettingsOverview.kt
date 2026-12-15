@@ -59,4 +59,15 @@ object SettingsOverview {
     /** The routines' categories for their notification switches: in the user's [order], "" (Geen categorie) last. */
     fun routineCategories(list: List<to.wim.planner.data.model.Routine>, order: to.wim.planner.data.model.RoutineOrder = to.wim.planner.data.model.RoutineOrder()): List<String> =
         list.map { it.category }.distinct().sortedWith(to.wim.planner.data.model.Routines.categoryRank(order))
+
+    /** What a page's second key ([sub]) opens inside it: a calendar's own page, a Google account's own page, or nothing (the page itself). */
+    enum class Sub { NONE, CALENDAR, GOOGLE_ACCOUNT }
+
+    /** A project's id is also a second key, of the project's pages: those draw themselves. */
+    fun sub(page: SettingsPage?, sub: String?): Sub = when {
+        sub == null -> Sub.NONE
+        page == SettingsPage.CALENDAR -> Sub.CALENDAR
+        page == SettingsPage.ACCOUNTS -> Sub.GOOGLE_ACCOUNT
+        else -> Sub.NONE
+    }
 }
