@@ -18,8 +18,8 @@ import androidx.compose.ui.unit.Velocity
 import kotlin.math.roundToInt
 
 /**
- * The one top of Taken, Routines and Tijd (Wim, 2026-12-14): [header] (the period and scope buttons
- * and the summary) over [content] (the list). Scrolling the list down slides the header away with it;
+ * The one top of Taken, Routines and Tijd (Wim, 2026-12-14): [header] (the period, the summary and
+ * the list's row of scope and filter) over [content] (the list). Scrolling the list down slides the header away with it;
  * the first scroll up brings it back, wherever the list is (Material 3's "enter always"). A header let
  * go half way settles shown or hidden. Pull to refresh keeps working: at the top of the list a pull
  * first brings the header back, then the list's own overscroll reaches the refresh around it.

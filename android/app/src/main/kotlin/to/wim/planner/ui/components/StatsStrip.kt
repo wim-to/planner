@@ -17,11 +17,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.FilterList
+import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,14 +47,30 @@ val STATS_GREY: Color
     @Composable get() = MaterialTheme.colorScheme.outline
 
 /**
- * The period line over the number (Wim, 2026-12-14): its name and its days ("Deze week · 14 – 20
+ * The period line over the number (Wim, 2026-12-14): its name and its days ("Deze week · 14–20
  * dec"), none for Alle, Achterstallig and Zonder datum.
  */
-fun statsPeriodText(name: String, days: Pair<LocalDate, LocalDate>?): String {
+fun statsPeriodText(name: String, days: Pair<LocalDate, LocalDate>?, locale: Locale = Locale.getDefault()): String {
     if (days == null) return name
-    val f = DateTimeFormatter.ofPattern("d MMM", Locale.getDefault())
-    val (a, b) = days
-    return "$name · " + (if (a == b) f.format(a) else f.format(a) + " – " + f.format(b)).replace(".", "")
+    return "$name · " + statsDaysText(days.first, days.second, locale)
+}
+
+/**
+ * The days as the PC writes them (Intl formatRange): "14–20 dec" within a month, "28 nov – 4 dec"
+ * across months, with the year only across a new year.
+ */
+fun statsDaysText(a: LocalDate, b: LocalDate, locale: Locale = Locale.getDefault()): String {
+    val dm = DateTimeFormatter.ofPattern("d MMM", locale)
+    fun clean(s: String) = s.replace(".", "")
+    return when {
+        a == b -> clean(dm.format(a))
+        a.year != b.year -> {
+            val dmy = DateTimeFormatter.ofPattern("d MMM yyyy", locale)
+            clean(dmy.format(a)) + " – " + clean(dmy.format(b))
+        }
+        a.month == b.month -> "${a.dayOfMonth}–" + clean(dm.format(b))
+        else -> clean(dm.format(a)) + " – " + clean(dm.format(b))
+    }
 }
 
 /** The days a period covers, [first, last], or null for Alle. */
@@ -105,12 +120,12 @@ fun StatsDetail(main: String?, red: String?) {
 
 /**
  * The summary on top of Taken, Routines and Tijd ("Overzicht bovenaan", [Stats]), one design for all
- * three (Wim, 2026-12-14): the period with its days (a tap opens the tab's filter, [onPeriod]), the
- * big number with [unit], a line of detail and the comparison, then the bar with its legend
- * ([body]) and the [side] line under it.
+ * three (Wim, 2026-12-14): the period it sums up with its days, a calendar icon in front (a read-out
+ * of the period buttons above it, not a control: Wim, 2026-12-15), the big number with [unit], a
+ * line of detail and the comparison, then the bar with its legend ([body]) and the [side] line under it.
  */
 @Composable
-fun StatsStrip(period: String, onPeriod: () -> Unit, value: String, unit: String?, compare: @Composable () -> Unit, side: (@Composable () -> Unit)? = null, modifier: Modifier = Modifier, small: String? = null, body: @Composable () -> Unit) {
+fun StatsStrip(period: String, value: String, unit: String?, compare: @Composable () -> Unit, side: (@Composable () -> Unit)? = null, modifier: Modifier = Modifier, small: String? = null, body: @Composable () -> Unit) {
     val label = stringResource(R.string.stats_label)
     Column(
         modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(horizontal = 20.dp, vertical = 16.dp).semantics { contentDescription = label },
@@ -118,12 +133,11 @@ fun StatsStrip(period: String, onPeriod: () -> Unit, value: String, unit: String
     ) {
         Column {
             Row(
-                // A 48dp touch target around the 32dp line (docs/design.md, "Touch targets").
-                Modifier.minimumInteractiveComponentSize().clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClick = onPeriod).heightIn(min = 32.dp).padding(end = 6.dp),
+                Modifier.heightIn(min = 32.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Icon(Icons.Rounded.FilterList, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Icon(Icons.Outlined.CalendarToday, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(period, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {

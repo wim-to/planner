@@ -58,6 +58,20 @@ object Stats {
         return StatsWindow(from, to, prevFrom, prevTo)
     }
 
+    /*
+     * What the strip sums up (Wim, 2026-12-15): the period and the project or category filter, never
+     * the scope under it (Niet ingepland / Alle, Niet gefactureerd / Alle), which only narrows the list.
+     */
+
+    /** Taken: the list's filter without Niet ingepland. */
+    fun taskStripFilter(f: PanelTaskFilter): PanelTaskFilter = f.copy(unplanned = false)
+
+    /** Routines: the routines the category filter shows, planned or not. */
+    fun routineStripList(routines: List<Routine>, f: RoutinesFilter): List<Routine> = Routines.filter(routines, f)
+
+    /** Tijd: the entries of the shown projects, invoiced or not ([entries]: before Niet gefactureerd). */
+    fun timeStripEntries(entries: List<TimeEntry>, hidden: Collection<String>): List<TimeEntry> = entries.filter { it.projectId !in hidden }
+
     /** Where the done-task queries start: the stretch before, else the period. */
     fun since(w: StatsWindow): LocalDateTime = w.prevFrom ?: w.from
 

@@ -162,6 +162,8 @@ fun RoutinesBoard(
     val shown = remember(state.list, state.all, view.routinesFilter, view.routinesUnplanned, now, settings.weekStart) {
         Routines.filter(state.list, view.routinesFilter).filter { !view.routinesUnplanned || !Routines.plannedNow(it, state.all, now, settings.weekStart) }
     }
+    // The summary follows the category filter but not Niet ingepland (Wim, 2026-12-15).
+    val stripList = remember(state.list, view.routinesFilter) { Stats.routineStripList(state.list, view.routinesFilter) }
     val order = remember(settings.routineOrder, settings.routineCatOrder) { to.wim.planner.data.model.RoutineOrder.of(settings) }
     val overview = remember(shown, state.all, now, settings.weekStart, order) { Routines.overview(shown, state.all, now, settings.weekStart, order) }
     val error = state.error
@@ -187,17 +189,17 @@ fun RoutinesBoard(
                 }
             }
         }
-        // The two rows of buttons and the summary on top, sliding away with the list as on Taken and Tijd.
+        // The period, the summary and the list's row on top, sliding away with the list as on Taken and Tijd.
         else -> ScrollAwayHeader(
             header = {
-                Column {
-                    to.wim.planner.ui.tasks.TabButtons(
-                        view.routinesPeriod.kind,
-                        { vm.setRoutinesPeriod(to.wim.planner.data.model.TimePeriod(it)) },
-                        Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
-                    ) { to.wim.planner.ui.tasks.TaskScopeToggle(view.routinesUnplanned, vm::setRoutinesUnplanned, fill = false) }
-                    RoutinesOverview(vm, settings, shown, state.all, now, onFilter)
-                }
+                // The same top on every tab (Wim, 2026-12-15): the period, the summary, then Niet ingepland / Alle
+                // with the filter at the row's end.
+                to.wim.planner.ui.tasks.TabTop(
+                    view.routinesPeriod.kind,
+                    { vm.setRoutinesPeriod(to.wim.planner.data.model.TimePeriod(it)) },
+                    strip = { RoutinesOverview(vm, settings, stripList, state.all, now) },
+                    filter = { RoutinesFilterButton(view.routinesFilter, onFilter) },
+                ) { to.wim.planner.ui.tasks.TaskScopeToggle(view.routinesUnplanned, vm::setRoutinesUnplanned, fill = false) }
             },
             modifier = modifier,
         ) {
@@ -290,13 +292,13 @@ private fun rowKey(x: Any): String = when (x) {
 
 /**
  * The summary on top of the tab (docs/planner-spec.md, "Overzicht bovenaan"; Wim, 2026-12-14): the
- * share of the list's moments done in the filter's period (tapping the period opens the filter,
- * [onFilter]), compared with the stretch before, the moments missed in red, a bar per category with
- * "done of total" (a tap shows only that category, a second tap all of them) and the routines
- * running low. Windows: RoutinesOverview.
+ * share of the moments done in the filter's period of the routines the category filter shows, planned
+ * or not ([shown], [Stats.routineStripList]; Wim, 2026-12-15), compared with the stretch before, the
+ * moments missed in red, a bar per category with "done of total" (a tap shows only that category, a
+ * second tap all of them) and the routines running low. Windows: RoutinesOverview.
  */
 @Composable
-private fun RoutinesOverview(vm: PlannerViewModel, settings: PlannerSettings, shown: List<Routine>, logs: List<RoutineLog>, now: java.time.LocalDateTime, onFilter: () -> Unit) {
+private fun RoutinesOverview(vm: PlannerViewModel, settings: PlannerSettings, shown: List<Routine>, logs: List<RoutineLog>, now: java.time.LocalDateTime) {
     if (!settings.showStats) return
     val view by vm.view.collectAsState()
     val all by vm.routines.collectAsState()
@@ -310,7 +312,6 @@ private fun RoutinesOverview(vm: PlannerViewModel, settings: PlannerSettings, sh
     val noCategory = stringResource(R.string.routine_no_category)
     StatsStrip(
         statsPeriodText(stringResource(to.wim.planner.ui.tasks.periodLabel(period.kind)), statsPeriodDays(period, now.toLocalDate(), settings.weekStart)),
-        onFilter,
         s.value?.toString() ?: "–",
         stringResource(R.string.stats_done),
         small = if (s.value != null) "%" else null,

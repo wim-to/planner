@@ -29,13 +29,13 @@ import to.wim.planner.viewmodel.PlannerViewModel
 
 /**
  * The summary on top of Taken (docs/planner-spec.md, "Overzicht bovenaan"; Wim, 2026-12-14): it
- * sums up exactly the list under it, in the period of Taken's date filter: the open tasks, how many
- * of the period's tasks are done, how many are late, planned against not yet, and a bar per project
- * (a project's tap shows only that project). Tapping the period opens the filter ([onFilter]).
- * Windows: TaskStats.
+ * sums up the list under it, in the period of Taken's date filter, with every filter but Niet
+ * ingepland (Wim, 2026-12-15: the scope only narrows the list, [Stats.taskStripFilter]): the open
+ * tasks, how many of the period's tasks are done, how many are late, planned against not yet, and a
+ * bar per project (a project's tap shows only that project). Windows: TaskStats.
  */
 @Composable
-fun TaskOverview(model: CalendarModel, vm: PlannerViewModel, onFilter: () -> Unit) {
+fun TaskOverview(model: CalendarModel, vm: PlannerViewModel) {
     val settings = model.settings
     if (!settings.showStats) return
     val view by vm.view.collectAsState()
@@ -52,7 +52,7 @@ fun TaskOverview(model: CalendarModel, vm: PlannerViewModel, onFilter: () -> Uni
         Stats.taskDoneSince(dates, today, settings.weekStart).atStartOfDay(zone).toInstant().toEpochMilli()
     }
     LaunchedEffect(bounded, since) { if (bounded) vm.loadDoneTasks(since) }
-    val filter = view.tasksPanelFilter
+    val filter = Stats.taskStripFilter(view.tasksPanelFilter)
     val s = remember(done.list, model.data.tasks, filter, settings.projects, today, settings.weekStart) {
         val open = model.data.tasks.filter { !it.done && TaskGrouping.inPanel(it, filter, today, settings.weekStart, zone) }
         // What Taken itself has now wins: a task ticked off and back again here is open.
@@ -68,7 +68,6 @@ fun TaskOverview(model: CalendarModel, vm: PlannerViewModel, onFilter: () -> Uni
     val days = kind?.let { statsPeriodDays(TimePeriod(it, dates.from, dates.to), today, settings.weekStart) }
     StatsStrip(
         statsPeriodText(stringResource(rangeLabel(dates.range)), days),
-        onFilter,
         s.value.toString(),
         stringResource(R.string.stats_open),
         compare = {

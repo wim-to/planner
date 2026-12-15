@@ -2791,3 +2791,24 @@ routine categories work; until then the rings are grey.
   ⋮ menu, so "Reset zoom" is a small button that only appears while zoomed, beside the views: at
   the end of the phone's view row, beside the view switch on the PC, website and a wide Android
   screen.
+
+## 2026-12-15: Full UX/UI audit before the release
+
+- **What:** one audit of the whole app (phone, PC, website, widgets' texts, server) with the
+  skills full-audit, visual-ux-development, material-design-3-ui, design-critique,
+  accessibility-review, antislop-ui, antislop-human, ux-copy and menselijk-schrijven. Fixed: texts
+  in six languages (English left in Dutch, question headings in onboarding, the shared wording
+  table, help text about storage, one word per idea, lowercase "vandaag/morgen" in rows); scroll
+  behaviour (one header on Taken/Routines/Tijd that scrolls away and comes back, extended FABs,
+  all-day row capped at three lines, sticky headings, fixed sheet buttons, the narrow website's
+  bars); Taken/Routines/Tijd fold, count and filter alike; the summary ignores the scope and the
+  filter button moved to the list's row (Wim, 2026-12-15); PC layout at 600-899 px, narrow Week
+  titles, slot panel, search order, filled red delete buttons; bugs (routines planned in Google
+  hidden from "Niet ingepland" on the PC too, series never written from the offline copy, a moment
+  ending before it starts refused on the phone, routine saves in order, names sorted with a
+  collator on the phone, read-only or day-only tasks not dropped into slots from Planning, pinch
+  zoom saved when a drag interrupts it); server: Notion's webhook code can't be replaced and is not
+  shown once `NOTION_WEBHOOK_SECRET` is set.
+- **Not changed:** the task "Taak voltooien?" question (Wim's decision of 2026-12-06), the PC task
+  card's project bar (`design.md`), the Windows auto-update signing, rate limits and the other low
+  security notes (`docs/audit/` of this branch's PR).

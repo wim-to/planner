@@ -2,7 +2,7 @@
 // calendar's sidebar and as columns on the Taken tab, the Tonen filter (calendar only), Taken's own
 // project filter and the task form of "+". The list is also the drop target to unplan a task.
 import { TaskStats } from "./StatsStrip.jsx";
-import { BoardHead, PeriodField, ScopeField, TabButtons } from "./TabTop.jsx";
+import { BoardHead, ListBar, PeriodButtons, PeriodField, ScopeField } from "./TabTop.jsx";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
     CalendarAdd20Regular,
@@ -78,11 +78,8 @@ import { useColors } from "./Calendar.jsx";
 import { ExtraFields, usePeopleNames } from "./ExtraFields.jsx";
 import { PERSON_PREFIX, personFacetText } from "../lib/people.js";
 import { bucketTasks } from "../lib/taskDates.js";
-import {
-    datesOn,
-    passesDates,
-    passesScope,
-} from "../lib/taskRange.js";
+import { datesOn, passesDates } from "../lib/taskRange.js";
+import { taskScopeSplit } from "../lib/stats.js";
 import { mergeLoadErrors, taskListState } from "../lib/emptyStates.js";
 import { isKeyboardClick } from "../lib/uiHelpers.js";
 import { DeadlineChip, PlanChip } from "./DateChips.jsx";
@@ -103,6 +100,7 @@ import {
 } from "../lib/facets.js";
 
 /** The tasks Taken lists, every one of its filters applied (also what the summary on top counts). */
+/** Taken's tasks: `list` with every filter, `strip` (the summary) without the scope row. */
 export function useTakenTasks() {
     const tasksMap = useStore((s) => s.tasks);
     // Taken's own filter (this device), not "Tonen": that one only filters the calendar.
@@ -117,20 +115,21 @@ export function useTakenTasks() {
         const seen = new Set();
         const now = new Date(hour * 3600000);
         // Complete tasks (from sources that load them) only when the status filter picks their status.
-        return withoutHidden(
+        const base = withoutHidden(
             bucketTasks(Object.values(tasksMap).flatMap((v) => v.list)),
             hidden,
         )
             .filter((x) => !seen.has(x.key) && seen.add(x.key))
             .filter((x) => !x.done || doneChosen(x, filter))
             .filter((x) => passes(x, filter, taskFacets))
-            .filter((x) => passesDates(x, dates, now, weekStart))
-            .filter((x) => passesScope(x, scope, now));
+            .filter((x) => passesDates(x, dates, now, weekStart));
+        // The summary leaves out only the scope row; the list follows it too (owner, 2026-12-15).
+        return taskScopeSplit(base, scope, now);
     }, [tasksMap, hidden, filter, dates, scope, weekStart, hour]);
 }
 
 function useBuckets() {
-    const tasks = useTakenTasks();
+    const tasks = useTakenTasks().list;
     const group = useStore((s) => s.device.tasksGroup);
     const projects = useStore((s) => s.settings.projects);
     const weekStart = useStore((s) => s.settings.weekStart);
@@ -575,25 +574,26 @@ export function TaskActions() {
     );
 }
 
-/** The Taken tab: every deadline bucket as a column, with Taken's buttons above. */
+/** The Taken tab: the period, the summary, the scope and filter row, then every deadline bucket as a column. */
 export function TasksBoard() {
     const t = useT();
-    const listed = useTakenTasks();
-    const stats = <TaskStats listed={listed} />;
+    const { strip } = useTakenTasks();
+    const stats = <TaskStats listed={strip} />;
     return (
         <div className="board-view">
             <BoardHead>
+                {/* No "+" of its own: the top bar's "+" opens Nieuw on Taak here (Wim, 2026-12-11). */}
                 <div className="board-bar tasks-head">
                     <h2>{t("main.tasks")}</h2>
-                    <TabButtons tab="tasks" />
-                    <span className="grow bar-gap" />
-                    {/* No "+" of its own: the top bar's "+" opens Nieuw on Taak here (Wim, 2026-12-11). */}
-                    <TaskActions />
+                    <PeriodButtons tab="tasks" />
                 </div>
             </BoardHead>
             <div className="board-body">
                 <SourceErrors />
                 {stats}
+                <ListBar tab="tasks">
+                    <TaskActions />
+                </ListBar>
                 <TaskList board />
             </div>
         </div>

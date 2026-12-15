@@ -96,7 +96,7 @@ that a test can see (end of this page). `docs/design.md` has the rest of the loo
 - **Row details are an icon and a value**, never a sentence: a planned task shows the
   calendar-check icon and "za 5 dec 10:00–11:00", not "Ingepland op …".
 - **A task row starts with its status circle** in its project's colour, in every list and every
-  widget, whether or not the task can be ticked off. A colour bar marks an event, never a task. In
+  widget, whether or not the task can be ticked off. A colour bar marks an event, never a task (exception: the PC task card's project bar, `docs/design.md`). In
   a widget the circle is only a mark: no widget control smaller than 48dp reacts to a tap.
 - **Day labels** in lists are written out the same way ("za 5 dec").
 
@@ -134,3 +134,11 @@ that a test can see (end of this page). `docs/design.md` has the rest of the loo
   time tracking are the same card, `filters.rule.test.js` that the filter panels keep no draft,
   every control writes on change and Klaar only closes the panel. Android `UiRulesTest` checks the
   same cards in the project editor.
+
+## Audit of 2026-12-15
+
+- The day field is called **Dag** everywhere; an empty value shows **Geen**, never a format hint ("DD/MM/YYYY") or "Kiezen…".
+- A delete question's confirm button is the filled red button, on every platform.
+- A group heading (Taken, Routines, Tijd, the sheet and side panel beside the calendar) is one shared heading: fold chevron, count or total, its open/closed state announced to screen readers (`GroupHeading` on Android, `FoldHeading` on the PC).
+- Tap targets are at least 48dp, also the task's status circle and the summary's legend rows; a picked legend row shows a check, not only a tint.
+- Settings show a group heading only above two or more pages (no "Projecten" over a single "Projecten").

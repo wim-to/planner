@@ -1,47 +1,39 @@
 // The summary strip on top of Taken, Routines and Tijd (lib/stats.js; spec section 6, "Overzicht
-// bovenaan"). One design for all three (Wim, 2026-12-14): the period with its days (a tap opens the
-// tab's filter), one big number, a line of detail, one bar with its legend per project or category,
-// and a line at the bottom. It sums up exactly the list under it. A tap on a part filters the tab to
-// it; a second tap shows everything again. Off with Weergave › Overzicht bovenaan.
+// bovenaan"). One design for all three (Wim, 2026-12-14): the period with its days, one big number,
+// a line of detail, one bar with its legend per project or category, and a line at the bottom. It
+// follows the period and the project or category filters, not the list's scope row (owner,
+// 2026-12-15; lib/stats.js *ScopeSplit). A tap on a part filters the tab to it; a second tap shows
+// everything again. Off with Weergave › Overzicht bovenaan.
 import { useEffect, useMemo } from 'react';
-import { ArrowDown12Regular, ArrowUp12Regular, CalendarLtr16Regular, Filter12Regular, ReceiptMoney16Regular, Warning16Regular } from '@fluentui/react-icons';
+import { ArrowDown12Regular, ArrowUp12Regular, CalendarLtr12Regular, CalendarLtr16Regular, ReceiptMoney16Regular, Warning16Regular } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
-import { fmtDate, useDuration, useLocale, useT } from './ui.jsx';
+import { useDuration, useLocale, useT } from './ui.jsx';
 import { periodLabel, useTabPeriod } from './TabTop.jsx';
 import { invoicingUsed } from '../lib/timeTracking.js';
 import { supplyLow } from '../lib/routines.js';
-import { addDays, parseYMD } from '../lib/dates.js';
-import { periodRange } from '../lib/timePeriod.js';
 import { rangeDays } from '../lib/taskRange.js';
-import { routineStats, statsWindow, taskDoneSince, taskOverview, timeStats } from '../lib/stats.js';
+import { periodDays, periodDaysText, routineStats, statsWindow, taskDoneSince, taskOverview, timeStats } from '../lib/stats.js';
 
 const GREY = '#8e8e93';
-const FILTER = { tasks: 'tasksFilter', routines: 'routinesFilter', time: 'timeFilter' };
 /** The comparison's words: the period's own "yesterday / last week / last month", else "the period before". */
 const PREV = { day: 'day', week: 'week', month: 'month' };
 
-/** The days a period covers, [first, last], or null (Alle, Achterstallig, Zonder datum). */
-function periodDays(period, now, weekStart) {
-  if (period.kind === 'custom') return period.from && period.to ? [parseYMD(period.from), parseYMD(period.to)] : null;
-  if (['all', 'overdue', 'none'].includes(period.kind)) return null;
-  const { from, to } = periodRange(period, now, weekStart);
-  return [from, addDays(to, -1)];
-}
-
+/**
+ * The period the strip sums up, with its days ("Deze week · 14–20 dec"; Alle has none). A read-out
+ * of the period row above it, not a control of its own (owner, 2026-12-15).
+ */
 function PeriodLine({ tab }) {
   const t = useT();
   const locale = useLocale();
   const weekStart = useStore((s) => s.settings.weekStart);
   const { period } = useTabPeriod(tab);
-  const days = periodDays(period, new Date(), weekStart);
-  const day = (d) => fmtDate(d, locale, { day: 'numeric', month: 'short' });
-  const when = !days ? '' : days[0].getTime() === days[1].getTime() ? day(days[0]) : `${day(days[0])} – ${day(days[1])}`;
+  const when = periodDaysText(periodDays(period, new Date(), weekStart), locale);
   return (
-    <button type="button" className="stats-period" onClick={() => useStore.getState().openPanel({ type: FILTER[tab] })}>
-      <Filter12Regular aria-hidden="true" />
+    <span className="stats-period">
+      <CalendarLtr12Regular aria-hidden="true" />
       {periodLabel(t, period.kind)}
       {when && ` · ${when}`}
-    </button>
+    </span>
   );
 }
 
@@ -141,7 +133,6 @@ export function TimeStats({ entries }) {
   const period = useStore((s) => s.device.timePeriod);
   const weekStart = useStore((s) => s.settings.weekStart);
   const hidden = useStore((s) => s.device.timeHidden);
-  const showInvoiced = useStore((s) => s.device.timeInvoiced !== false);
   const now = useStore((s) => s.now);
   const s = useMemo(
     () => timeStats(entries.filter((e) => !hidden.includes(e.projectId)), projects, statsWindow(period, new Date(now), weekStart), new Date(now)),
@@ -158,7 +149,7 @@ export function TimeStats({ entries }) {
       value={dur(s.value)}
       compare={<Compare value={Math.round(s.value)} prev={s.prev == null ? null : Math.round(s.prev)} kind={period.kind} fmt={dur} />}
       foot={
-        invoicingUsed(projects) && showInvoiced && s.value > 0 ? (
+        invoicingUsed(projects) && s.value > 0 ? (
           <span className="stats-side">
             <ReceiptMoney16Regular aria-hidden="true" />
             {t('stats.invoiced', { a: dur(s.invoiced), b: dur(s.value - s.invoiced) })}

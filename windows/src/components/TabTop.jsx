@@ -1,7 +1,9 @@
-// The top of Taken, Routines and Tijd (Wim, 2026-12-14): the same two rows of buttons on every tab,
-// the period (Deze week / Deze maand / Alle) and the scope (Niet ingepland / Alle on Taken and
-// Routines, Niet gefactureerd / Alle on Tijd), and the same period list in each tab's filter. The
-// buttons and the filter set the same device values, so they never disagree.
+// The top of Taken, Routines and Tijd, the same on every tab (Wim, 2026-12-14; owner, 2026-12-15),
+// top to bottom: the bar with the period (Deze week / Deze maand / Alle), which the summary and the
+// list both follow; the summary (StatsStrip.jsx), which names that period; the list's own row with
+// the scope (Niet ingepland / Alle on Taken and Routines, Niet gefactureerd / Alle on Tijd) and the
+// tab's filter button at its end; then the list. The scope narrows only the list. The buttons and
+// the tab's filter set the same device values, so they never disagree.
 import { useStore } from '../store/useStore.js';
 import { DateInput, Segmented, useMedia, useT } from './ui.jsx';
 import { Select } from './Select.jsx';
@@ -71,13 +73,17 @@ export function ScopeButtons({ tab }) {
   );
 }
 
-/** Both rows, as they stand on the tab's bar. */
-export function TabButtons({ tab }) {
+/**
+ * The list's own row, between the summary and the list: the scope, which narrows only the list, and
+ * at its end the tab's filter button (`children`).
+ */
+export function ListBar({ tab, children }) {
   return (
-    <>
-      <PeriodButtons tab={tab} />
+    <div className="list-bar">
       <ScopeButtons tab={tab} />
-    </>
+      <span className="grow" />
+      {children}
+    </div>
   );
 }
 
@@ -140,9 +146,10 @@ export function PeriodField({ tab }) {
 }
 
 /**
- * The header of Taken, Routines and Tijd: the bar with the two rows of buttons. On a narrow window
- * (under 600 px) it scrolls away while the list scrolls down and comes back as soon as it scrolls
- * up, with the top bar (lib/scrollAway.js, owner 2026-12-14); the summary scrolls with the list.
+ * The header of Taken, Routines and Tijd: the bar with the tab's name and the period. On a narrow
+ * window (under 600 px) it scrolls away while the list scrolls down and comes back as soon as it
+ * scrolls up, with the top bar (lib/scrollAway.js, owner 2026-12-14); the summary and the list's
+ * row scroll with the list.
  * A wider window keeps it in place. Keyboard focus inside brings it back.
  */
 export function BoardHead({ children }) {

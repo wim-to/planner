@@ -96,7 +96,8 @@ import to.wim.planner.ui.components.StatsSide
 import to.wim.planner.ui.components.StatsStrip
 import to.wim.planner.ui.components.statsPeriodDays
 import to.wim.planner.ui.components.statsPeriodText
-import to.wim.planner.ui.tasks.TabButtons
+import to.wim.planner.ui.tasks.TabTop
+import to.wim.planner.ui.FilterButton
 import to.wim.planner.ui.tasks.InvoiceScopeToggle
 import to.wim.planner.data.model.Stats
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
@@ -132,14 +133,15 @@ fun TimeBoard(
     val to = Dates.startOfDay(endDay, model.zone)
     // What this device just changed (the calendar's entries, Toggl's list) wins over the period's copy.
     val linked = remember(model.data.tasks, board.linked) { Facets.linkedMap(model.data.tasks, board.linked) }
-    val merged = remember(board.entries, model.data.entries, model.state.toggl, from, to, view.timeFilter, view.timeInvoiced, settings, linked) {
+    // Tijd's property filter (this device): the summary follows it, not Niet gefactureerd (Wim, 2026-12-15).
+    val pool = remember(board.entries, model.data.entries, model.state.toggl, from, to, view.timeFilter, settings, linked) {
         val byId = LinkedHashMap<String, TimeEntry>()
         board.entries.forEach { byId[it.id] = it }
         (model.data.entries + model.state.toggl).forEach { e -> if (e.id in byId || e.running || e.start in from until to) byId[e.id] = e }
-        // Tijd's property filter (this device).
-        // Tijd's property filter and "Gefactureerd" (this device).
-        TimeTracking.withoutInvoiced(byId.values.toList(), view.timeInvoiced).filter { e -> Facets.passes(e, view.timeFilter) { Facets.entryFacets(it, settings::extraType, linked) } }
+        byId.values.filter { e -> Facets.passes(e, view.timeFilter) { Facets.entryFacets(it, settings::extraType, linked) } }
     }
+    // The list: also Niet gefactureerd / Alle (this device).
+    val merged = remember(pool, view.timeInvoiced) { TimeTracking.withoutInvoiced(pool, view.timeInvoiced) }
     val result = if (view.timeGroup == TimeGrouping.DATE) {
         TimePeriods.dateColumns(merged, settings.projects, view.timeHidden, from, to, model.now, model.zone, settings.weekStart)
     } else {
@@ -161,16 +163,22 @@ fun TimeBoard(
     val filteredAway = PanelFilter.timeFilteredAway(
         result.columns.any { it.entries.isNotEmpty() }, board.loading, view.timeHidden, view.timeFilter, view.timeInvoiced, settings.projects.map { it.id },
     )
-    // The two rows of buttons and the summary on top, sliding away with the list as on Taken and Routines.
+    // The period, the summary and the list's row on top, sliding away with the list as on Taken and Routines.
     ScrollAwayHeader(
         header = {
-            Column {
-                // The two rows of buttons on every tab (Wim, 2026-12-14): the period and, with invoicing, Niet gefactureerd / Alle.
-                TabButtons(view.timePeriod.kind, { vm.setTimePeriod(TimePeriod(it)) }, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp)) {
-                    if (TimeTracking.invoicingUsed(settings.projects)) InvoiceScopeToggle(view.timeInvoiced, vm::setTimeInvoiced, fill = false)
-                }
-                if (settings.showStats) TimeOverview(model, vm, view, merged, hour, onFilter)
-            }
+            // The same top on every tab (Wim, 2026-12-15): the period, the summary, then (with invoicing)
+            // Niet gefactureerd / Alle with the filter at the row's end.
+            TabTop(
+                view.timePeriod.kind,
+                { vm.setTimePeriod(TimePeriod(it)) },
+                strip = { if (settings.showStats) TimeOverview(model, vm, view, pool, hour) },
+                filter = { FilterButton(true, view, settings, onFilter) },
+                scope = if (TimeTracking.invoicingUsed(settings.projects)) {
+                    { InvoiceScopeToggle(view.timeInvoiced, vm::setTimeInvoiced, fill = false) }
+                } else {
+                    null
+                },
+            )
         },
         modifier = modifier,
     ) {
@@ -383,18 +391,19 @@ private fun RunningTimers(model: CalendarModel, vm: PlannerViewModel, running: L
 
 /**
  * The summary on top of Tijd (docs/planner-spec.md, "Overzicht bovenaan"; Wim, 2026-12-14): the time
- * of exactly the list under it in the filter's period (tapping the period opens the filter,
- * [onFilter]), compared with the same stretch before, invoiced against not yet (with invoicing, when
- * the list shows all) and a bar per project; a project's tap shows only that project. Windows: TimeStats.
+ * of the list under it in the filter's period, invoiced or not (Wim, 2026-12-15: Niet gefactureerd
+ * only narrows the list, [Stats.timeStripEntries]), compared with the same stretch before, invoiced
+ * against not yet (with invoicing) and a bar per project; a project's tap shows only that project.
+ * Windows: TimeStats.
  */
 @Composable
-private fun TimeOverview(model: CalendarModel, vm: PlannerViewModel, view: ViewState, entries: List<TimeEntry>, hour: String, onFilter: () -> Unit) {
+private fun TimeOverview(model: CalendarModel, vm: PlannerViewModel, view: ViewState, entries: List<TimeEntry>, hour: String) {
     val settings = model.settings
     val period = view.timePeriod
     val now = model.now
     val s = remember(entries, view.timeHidden, settings.projects, period, now, settings.weekStart) {
         val at = java.time.LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(now), model.zone)
-        Stats.time(entries.filter { it.projectId !in view.timeHidden }, settings.projects, Stats.window(period, at, settings.weekStart), now, model.zone)
+        Stats.time(Stats.timeStripEntries(entries, view.timeHidden), settings.projects, Stats.window(period, at, settings.weekStart), now, model.zone)
     }
     val dur = { m: Long -> Format.duration(m, hour) }
     val ids = settings.projects.map { it.id }
@@ -403,11 +412,10 @@ private fun TimeOverview(model: CalendarModel, vm: PlannerViewModel, view: ViewS
     val today = Dates.dayOf(now, model.zone)
     StatsStrip(
         statsPeriodText(stringResource(periodLabel(period.kind)), statsPeriodDays(period, today, settings.weekStart)),
-        onFilter,
         dur(s.value),
         null,
         compare = { StatsCompare(s.value, s.prev, period.kind, dur) },
-        side = if (TimeTracking.invoicingUsed(settings.projects) && view.timeInvoiced && s.value > 0) {
+        side = if (TimeTracking.invoicingUsed(settings.projects) && s.value > 0) {
             { StatsSide(stringResource(R.string.stats_invoiced, dur(s.invoiced), dur(s.value - s.invoiced)), icon = Icons.AutoMirrored.Outlined.ReceiptLong) }
         } else {
             null

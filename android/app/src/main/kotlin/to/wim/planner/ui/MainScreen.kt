@@ -622,7 +622,8 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             val narrow = maxWidth < 400.dp
             // The timer bar leaves room at its right end for "+" on the same line (Wim, 2026-12-08).
             val fabBesideBar = FabPlacement.besideTimerBar(wide, main == MainTab.CALENDAR) && (main != MainTab.TIME || canTime)
-            // Taken and Tijd: their title, their own filter, offline and search (date and view only on Kalender).
+            // Taken, Routines and Tijd: their title, offline and search (date and view only on Kalender). Their
+            // filter sits at the end of the list's own row on the tab, by the scope (Wim, 2026-12-15).
             val tabBar: @Composable () -> Unit = {
                 TopAppBar(
                     title = {
@@ -630,11 +631,6 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                         Text(stringResource(when (main) { MainTab.TIME -> R.string.time; MainTab.ROUTINES -> R.string.main_routines; else -> R.string.tasks }), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     },
                     actions = {
-                        if (main == MainTab.ROUTINES) {
-                            if (vm.routinesReady()) to.wim.planner.ui.routines.RoutinesFilterButton(view.routinesFilter) { panelFilter = 3 }
-                        } else {
-                            FilterButton(main == MainTab.TIME, view, settings) { panelFilter = if (main == MainTab.TIME) 1 else 0 }
-                        }
                         if (offline || waiting > 0) OfflineIndicator(offline, waiting, state.data.onlineAt ?: state.data.updatedAt, vm::pullToRefresh)
                         IconButton(onClick = { search = true }) { Icon(Icons.Rounded.Search, stringResource(R.string.search)) }
                         SettingsButton { showSettings = true }
@@ -846,23 +842,22 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                         folded = view.tasksCollapsed, onFold = { k, shut -> vm.setFolded(to.wim.planner.data.model.FoldList.TASKS, k, shut) })
                 }
             }
-            // The Taken tab: the task list over the whole screen, with its own filter (top bar) and new task ("+").
+            // The Taken tab: the task list over the whole screen, with its own filter (on the list's row) and new task ("+").
             val tasksTab: @Composable (Modifier) -> Unit = { mod ->
                 Column(mod) {
                     RefreshBox(isRefreshing = refreshShown && !state.initial, onRefresh = vm::pullToRefresh, modifier = Modifier.weight(1f)) {
-                        // The tab's top (the two rows of buttons and the summary) slides away with the list
+                        // The tab's top (the period, the summary and the list's row) slides away with the list
                         // and comes back on the first scroll up, the same on Taken, Routines and Tijd.
                         ScrollAwayHeader(
                             header = {
-                                Column {
-                                    // The two rows of buttons on every tab (Wim, 2026-12-14): the period and Niet ingepland / Alle, also in Taken's filter.
-                                    to.wim.planner.ui.tasks.TabButtons(
-                                        view.tasksDates.range.kind,
-                                        { k -> vm.setTasksDates(view.tasksDates.copy(range = to.wim.planner.data.model.TaskDateRange.of(k), from = null, to = null)) },
-                                        Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
-                                    ) { TaskScopeToggle(view.tasksUnplanned, vm::setTasksUnplanned, fill = false) }
-                                    to.wim.planner.ui.tasks.TaskOverview(model, vm) { panelFilter = 0 }
-                                }
+                                // The same top on every tab (Wim, 2026-12-15): the period, the summary, then
+                                // Niet ingepland / Alle (also in Taken's filter) with the filter at its end.
+                                to.wim.planner.ui.tasks.TabTop(
+                                    view.tasksDates.range.kind,
+                                    { k -> vm.setTasksDates(view.tasksDates.copy(range = to.wim.planner.data.model.TaskDateRange.of(k), from = null, to = null)) },
+                                    strip = { to.wim.planner.ui.tasks.TaskOverview(model, vm) },
+                                    filter = { FilterButton(false, view, settings) { panelFilter = 0 } },
+                                ) { TaskScopeToggle(view.tasksUnplanned, vm::setTasksUnplanned, fill = false) }
                             },
                             // A readable column on a tablet.
                             modifier = Modifier.fillMaxHeight().readableWidth(),
@@ -883,7 +878,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                     TimerBar(model, vm, onOpen = openEntry, besideFab = fabBesideBar)
                 }
             }
-            // The Tijd tab: the chosen period per project, with its own filter (top bar) and a new timer ("+").
+            // The Tijd tab: the chosen period per project, with its own filter (on the list's row) and a new timer ("+").
             val timeTab: @Composable (Modifier) -> Unit = { mod ->
                 Column(mod) {
                     val board by vm.timeBoard.collectAsState()
@@ -1240,7 +1235,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
 
 /** Taken's or Tijd's own filter ([time]), with a dot while it leaves anything out (or Taken shows complete tasks). */
 @Composable
-private fun FilterButton(time: Boolean, view: ViewState, settings: to.wim.planner.data.model.PlannerSettings, onClick: () -> Unit) {
+internal fun FilterButton(time: Boolean, view: ViewState, settings: to.wim.planner.data.model.PlannerSettings, onClick: () -> Unit) {
     val ids = settings.projects.map { it.id }
     val active = if (time) PanelFilter.timeChanged(view.timeHidden.filter { it in ids }.toSet(), view.timeFilter, view.timePeriod) else view.tasksHidden.any { it in ids } || Facets.on(view.tasksFilter) || PanelFilter.datesChanged(view.tasksDates)
     val label = stringResource(if (time) R.string.filter_time else R.string.filter_tasks)

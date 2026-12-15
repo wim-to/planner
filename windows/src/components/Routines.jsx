@@ -2,7 +2,7 @@
 // in its own panel) and Instellingen › Routines. The rules are in lib/routines.js, the reads and
 // writes in store/routinesSlice.js.
 import { RoutinesOverview } from './StatsStrip.jsx';
-import { BoardHead, PeriodField, ScopeField, TabButtons } from './TabTop.jsx';
+import { BoardHead, ListBar, PeriodButtons, PeriodField, ScopeField } from './TabTop.jsx';
 import { useEffect, useMemo, useState } from 'react';
 import {
   Add16Regular,
@@ -35,7 +35,8 @@ import { HealthFields, LogSource } from './HealthFields.jsx';
 import { IconPicker, SetIcon, useUsedIcons } from './IconPicker.jsx';
 import { vocabFor } from '../lib/routineNames.js';
 import { resolveLang } from '../lib/language.js';
-import { COUNT_REMIND_AT, DAY_NAMES, PERIODS, REPEATS, categorySections, daysLeft, formatStock, restocked, supplyLow, filterRoutines, grid, missingProps, momentStates, normalizeRoutine, normalizeRoutinesFilter, moveInGroups, orderGroups, overview, planChanges, plannedAhead, unplannedOnly, rate, routineCategories, routinesFilterOn, streak, withCategoryOrder, withRoutineOrder } from '../lib/routines.js';
+import { COUNT_REMIND_AT, DAY_NAMES, PERIODS, REPEATS, categorySections, daysLeft, formatStock, restocked, supplyLow, filterRoutines, grid, missingProps, momentStates, normalizeRoutine, normalizeRoutinesFilter, moveInGroups, orderGroups, overview, planChanges, plannedAhead, rate, routineCategories, routinesFilterOn, streak, withCategoryOrder, withRoutineOrder } from '../lib/routines.js';
+import { routineScopeSplit } from '../lib/stats.js';
 import { parseYMD, ymd } from '../lib/dates.js';
 import { periodChanged } from '../lib/timePeriod.js';
 import { calendarsByAccount, moveItem } from '../lib/calendars.js';
@@ -307,12 +308,13 @@ export function RoutinesBoard() {
   // Niet ingepland (Wim, 2026-12-14): as beside the calendar, the routines with nothing planned now.
   // The log with the moments planned in Google Calendar, as beside the calendar and on the phone.
   const logs = useStore((s) => s.routineLogs());
-  const shown = useMemo(() => unplannedOnly(filterRoutines(state.list, filter), logs, scope, new Date(now), weekStart), [state.list, logs, filter, scope, now, weekStart]);
+  // The summary follows the filter but not Niet ingepland / Alle, which narrows only the list (owner, 2026-12-15).
+  const { strip, list: shown } = useMemo(() => routineScopeSplit(filterRoutines(state.list, filter), logs, scope, new Date(now), weekStart), [state.list, logs, filter, scope, now, weekStart]);
   const order = useRoutineOrder();
   const ov = useMemo(() => overview(shown, logs, new Date(now), weekStart, order), [shown, logs, now, weekStart, order]);
   const none = !state.list.length;
   const filteredOut = !none && !shown.length;
-  const summary = ready && !none ? <RoutinesOverview routines={shown} /> : null;
+  const summary = ready && !none ? <RoutinesOverview routines={strip} /> : null;
   const row = ({ kind, item }) =>
     kind === 'today' ? <TodayRow key={item.routine.id} item={item} /> : kind === 'count' ? <CountRow key={item.routine.id} item={item} /> : <PausedRow key={item.id} routine={item} />;
   return (
@@ -320,9 +322,7 @@ export function RoutinesBoard() {
       <BoardHead>
         <div className="board-bar routines-head">
           <h2>{t('main.routines')}</h2>
-          {ready && <TabButtons tab="routines" />}
-          <span className="grow bar-gap" />
-          {ready && <RoutineActions />}
+          {ready && <PeriodButtons tab="routines" />}
         </div>
       </BoardHead>
       <div className="board-body">
@@ -354,6 +354,11 @@ export function RoutinesBoard() {
               </div>
             )}
             {summary}
+            {!none && (
+              <ListBar tab="routines">
+                <RoutineActions />
+              </ListBar>
+            )}
             {filteredOut && (
               <div className="empty">
                 <p>{t('routines.filtered')}</p>
@@ -395,7 +400,7 @@ export function RoutinesBoard() {
   );
 }
 
-/** The Routines filter button, at the end of the Routines bar and beside the calendar (as Taken's). */
+/** The Routines filter button, at the end of the list's row and beside the calendar (as Taken's). */
 export function RoutineActions() {
   const t = useT();
   const on = useStore((s) => routinesFilterOn(s.device.routinesFilter) || periodChanged(s.device.routinesPeriod));

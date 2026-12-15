@@ -622,7 +622,7 @@ running entries as stopped (Toggl stops them itself).
   filter and never switches a calendar on in Settings. Since 2026-12-08 (Wim) it has no projects:
   time slots are filtered by the calendar they are in, a project's time slot calendar is a filter
   row also when it is off in Settings (its slots show, its other events don't), and planned tasks
-  of every project show. Taken and Tijd each have their own filter button at the end of their tab row: a
+  of every project show. Taken, Routines and Tijd each have their own filter button at the end of the list's row under the summary (Wim, 2026-12-15; no longer in the top bar): a
   checkbox per project, kept on this device only (not synced), with a dot while a project is left
   out. Next to it Taken has a "Nieuwe taak" button and Tijd a "Timer starten" button.
   The filter panels of Taken and Tijd also filter on what the service tells (Wim, 2026-12-03, kept
@@ -645,7 +645,7 @@ running entries as stopped (Toggl stops them itself).
   **relation** properties are no filters (Wim, 2026-12-05). **Two rows of buttons on every tab** (Wim, 2026-12-14,
   Taken, Routines and Tijd alike, phone and PC/web): the period **Deze week / Deze maand / Alle**
   and the scope, **Niet ingepland / Alle** (Taken, Routines) or **Niet gefactureerd / Alle** (Tijd,
-  only when a project has an invoiced status); Alle is the default scope. Each tab's filter holds
+  only when a project has an invoiced status); Alle is the default scope. Order on every tab (Wim, 2026-12-15): the period row, the summary, then the list's row with the scope and the filter button at its end, then the list. The scope narrows only the list, never the summary. On a phone and a narrow website the rows scroll away with the list and come back on the first scroll up. Each tab's filter holds
   the same settings ("quick filter = filter"): the scope, and **Periode** with the same list on
   every tab: Vandaag, Vorige week, Deze week, Volgende week, Deze maand, Aangepast (a from and a to
   day) and Alle; Taken also keeps Achterstallig and Zonder datum. A period outside the three
@@ -778,15 +778,14 @@ running entries as stopped (Toggl stops them itself).
   small plus (as Taken's shows its own add-task icon).
   **Overzicht bovenaan** (Wim, 2026-12-14, phone and PC/web; Weergave › Overzicht bovenaan, on by
   default, `showStats`): the first row of the Routines, Taken and Tijd lists (it scrolls along),
-  under the tab's two rows of buttons, sums up exactly the list under it for the tab's period. One
-  design for all three: the period's name and days ("Deze week · 14 – 20 dec"; a tap opens the
-  tab's filter), a big number with a small unit, a line of detail (its red part for what went
+  between the period row and the list's row, sums up the tab's period with its project or category filters, not the scope (Niet ingepland / Niet gefactureerd narrow only the list; Wim, 2026-12-15). One
+  design for all three: a calendar icon and the period's name and days ("Deze week · 14–20 dec", as Intl formatRange writes them; a read-out, not a control), a big number with a small unit, a line of detail (its red part for what went
   wrong), the comparison with the same point of the period before ("↑ 3 meer dan vorige week";
   none for Alle and Volgende week), one bar split per project or category with the legend as a list
   (dot, name, value on the right; more than five parts fold the smallest into a grey **Overig**),
   and a bottom line. It stays when the period is empty (zero). **Tijd**: the time of the list
   ("12 u 30", the app's own duration format everywhere), bar per project, "a gefactureerd · b nog
-  niet" when a project has an invoiced status and the scope is Alle. **Taken**: the open tasks of
+  niet" when a project has an invoiced status, with either scope. **Taken**: the open tasks of
   the list ("8 open"), "x van y afgerond" for a period with bounds (the period's done tasks pass the
   same date filter; a ClickUp or Google task counts at its own done time, a Notion one at its
   deadline, without one at its last edit), "n te laat" in red (a deadline before today), bar per
@@ -1273,7 +1272,7 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   entry, also without an end (it then takes no time). The same on every platform (2026-12-03).
 - **Tijd** (Wim, 2026-12-03, every platform): a board with a column (Android: a block) per project
   that tracks time, in the order of Settings, entries without a project last. Above it the tab's
-  two rows of buttons (period and Niet gefactureerd / Alle) and the summary, see "Two rows of
+  period row, the summary and the list's row (Niet gefactureerd / Alle, filter button), see "Two rows of
   buttons on every tab" and "Overzicht bovenaan"; the period is kept on the device (no separate
   total any more, Wim 2026-12-14). Toggl gives at most about three months back, so Alle shows Toggl entries of the last 89
   days. Each column shows the project colour, name and
@@ -1297,7 +1296,7 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
 - **Groepen inklappen** (Wim, 2026-12-14, phone, PC and website): every project group of Taken
   (Groeperen › Project), category group of Routines (Groeperen › Categorie, Gepauzeerd
   included) and project block of Tijd folds shut or open with a tap on its heading, a chevron at
-  its end, as Tijd's blocks (#170). The same groups beside the calendar (Taken's and Routines' side
+  its end, as Tijd's blocks (#170). Since the audit of 2026-12-15 every grouping folds (Taken's deadline columns, Routines' period sections too), every heading shows its count (Tijd: its total), headings stick to the top while their group scrolls (phone), and a screen reader hears whether a group is open. The same groups beside the calendar (Taken's and Routines' side
   list or bottom sheet, the PC's Recent per project) share the choice with their tab. Kept on this
   device per list by key (`p:<project id>`, `c:<category>`, `paused`): Windows/web
   `device.tasksCollapsed`, `routinesCollapsed`, `timeCollapsed`; Android `tasks_collapsed`,

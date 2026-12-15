@@ -5,8 +5,46 @@
 import { addDays, dayStart, parseAny, parseYMD, ymd } from './dates.js';
 import { normalizePeriod, periodRange } from './timePeriod.js';
 import { entryMinutes } from './timeGroups.js';
-import { momentStates, countProgress, isDue } from './routines.js';
-import { datesOn, normalizeDates, passesDates, rangeDays, stillToPlan } from './taskRange.js';
+import { momentStates, countProgress, isDue, unplannedOnly } from './routines.js';
+import { datesOn, normalizeDates, passesDates, passesScope, rangeDays, stillToPlan } from './taskRange.js';
+import { withoutInvoiced } from './timeTracking.js';
+
+/*
+ * What the strip sums up and what the list shows (owner, 2026-12-15). The strip follows the period
+ * and the project or category filters, never the scope row (Niet ingepland / Alle, Niet
+ * gefactureerd / Alle): that row only narrows the list. Otherwise "ingepland · nog niet" and
+ * "gefactureerd · nog niet" would always read 0 on one side. Each gets the tab's items with every
+ * other filter already applied and returns {strip, list}.
+ */
+
+/** Taken: `scope` 'unplanned' leaves only the tasks still to plan in the list. */
+export const taskScopeSplit = (tasks, scope, now = new Date()) => ({ strip: tasks, list: tasks.filter((x) => passesScope(x, scope, now)) });
+
+/** Routines: `scope` 'unplanned' leaves only the routines with nothing planned now in the list. */
+export const routineScopeSplit = (routines, logs, scope, now = new Date(), weekStart = 1) => ({ strip: routines, list: unplannedOnly(routines, logs, scope, now, weekStart) });
+
+/** Tijd: `showInvoiced` false (Niet gefactureerd) leaves the invoiced entries out of the list only. */
+export const timeScopeSplit = (entries, showInvoiced = true) => ({ strip: entries, list: withoutInvoiced(entries, showInvoiced) });
+
+/** The days a period covers, [first, last], or null when it has no bounds (Alle, Achterstallig, Zonder datum, an unfinished Aangepast). */
+export function periodDays(period, now = new Date(), weekStart = 1) {
+  const p = period && typeof period === 'object' ? period : {};
+  if (p.kind === 'custom') return p.from && p.to ? [parseYMD(p.from), parseYMD(p.to)] : null;
+  if (!p.kind || ['all', 'overdue', 'none'].includes(p.kind)) return null;
+  const { from, to } = periodRange(p, now, weekStart);
+  return [from, addDays(to, -1)];
+}
+
+/**
+ * The strip's period read-out: its days in the language's own short form, "14–20 dec" (nl), one
+ * day as "16 dec"; '' when the period has no bounds.
+ */
+export function periodDaysText(days, locale) {
+  if (!days) return '';
+  const f = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short' });
+  if (days[0].getTime() === days[1].getTime()) return f.format(days[0]);
+  return typeof f.formatRange === 'function' ? f.formatRange(days[0], days[1]) : `${f.format(days[0])} – ${f.format(days[1])}`;
+}
 
 /** At most this many parts in a breakdown; more fold the smallest into "Overig". */
 export const STATS_MAX = 5;
@@ -83,8 +121,8 @@ export function timeStats(entries, projects, win, now = new Date()) {
 }
 
 /**
- * Taken (Wim, 2026-12-14): a summary of exactly the list Taken shows, in the period of its date
- * filter. `open` = the open tasks the list shows (all its filters applied). Done tasks count only for
+ * Taken (Wim, 2026-12-14): a summary of the tasks Taken shows, in the period of its date filter.
+ * `open` = the open tasks with every filter applied but the scope row (taskScopeSplit). Done tasks count only for
  * a period with bounds (not Alle, Achterstallig or Zonder datum): those that pass the same date
  * filter. Late = open with a deadline before today; planned = open with a planning today or later.
  */
