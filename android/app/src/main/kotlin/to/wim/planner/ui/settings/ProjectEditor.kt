@@ -35,6 +35,8 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -84,6 +86,7 @@ import to.wim.planner.data.model.Project
 import to.wim.planner.data.model.SettingsCodec
 import to.wim.planner.data.model.TaskCompletion
 import to.wim.planner.data.model.TaskDates
+import to.wim.planner.data.model.SourceColors
 import to.wim.planner.data.model.TaskSource
 import to.wim.planner.data.model.TimeConfig
 import to.wim.planner.data.model.TimeFields
@@ -163,7 +166,7 @@ fun ProjectEditor(
         SlotFields(slotCal, slotFree, vm, onCal = { slotCal = it }, onFree = { slotFree = it })
 
         SectionTitle(stringResource(R.string.sources))
-        SourcesEditor(sources, vm, notionConnected, clickUpConnected, googleConnected) { sources = it }
+        SourcesEditor(sources, vm, notionConnected, clickUpConnected, googleConnected, projectColor = color) { sources = it }
 
         // The heading names the section only; the card shows where the entries are kept, as a task source does.
         SectionTitle(stringResource(R.string.time_tracking))
@@ -247,6 +250,8 @@ fun SourcesEditor(
     notionConnected: Boolean,
     clickUpConnected: Boolean,
     googleConnected: Boolean,
+    /** The project's colour: a source without its own colour shows in it. */
+    projectColor: String? = null,
     onChange: (List<TaskSource>) -> Unit,
 ) {
     var addNotion by rememberSaveable { mutableStateOf(false) }
@@ -263,10 +268,13 @@ fun SourcesEditor(
     val remove = { i: Int -> onChange(sources.filterIndexed { j, _ -> j != i }) }
     if (sources.isEmpty()) Text(stringResource(R.string.sources_none), Modifier.padding(horizontal = 32.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
     sources.forEachIndexed { i, src ->
+        val colorRow = SourceColorRow(SourceColors.color(src), projectColor) { c -> set(i, SourceColors.withColor(src, c)) }
+        CompositionLocalProvider(LocalSourceColor provides colorRow) {
         when (src) {
             is NotionSource -> NotionSourceRow(src, vm, accountLabel(Service.NOTION, src.acct), onChange = { set(i, it) }, onRemove = { remove(i) })
             is ClickUpSource -> ClickUpSourceRow(src, accountLabel(Service.CLICKUP, src.acct), onChange = { set(i, it) }, onRemove = { remove(i) })
             is GoogleTasksSource -> GoogleTasksSourceRow(src, accountLabel(Service.GOOGLE, src.acct), onChange = { set(i, it) }, onRemove = { remove(i) })
+        }
         }
     }
     FlowRow(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -516,8 +524,25 @@ private fun SourceCard(place: Place, title: String, subtitle: String?, actions: 
                 actions()
             }
             content()
+            LocalSourceColor.current?.let { SourceColorField(it) }
         }
     }
+}
+
+/** A task source's own colour (spec "Colour per source"): null = the project's colour. */
+private class SourceColorRow(val color: String?, val projectColor: String?, val onPick: (String?) -> Unit)
+
+/** Set by [SourcesEditor] around each task source's card, so [SourceCard] adds the colour row. */
+private val LocalSourceColor = compositionLocalOf<SourceColorRow?> { null }
+
+@Composable
+private fun SourceColorField(row: SourceColorRow) {
+    var pick by remember { mutableStateOf(false) }
+    val sameAsProject = stringResource(R.string.source_color_project)
+    SettingRow(title = stringResource(R.string.color), subtitle = if (row.color == null) sameAsProject else null, onClick = { pick = true }) {
+        ColorDot(hexColor(row.color ?: row.projectColor), size = 24)
+    }
+    if (pick) ColorPicker(row.color, onPick = { c -> row.onPick(c); pick = false }, onDismiss = { pick = false }, allowDefault = true, defaultLabel = sameAsProject)
 }
 
 private val CardField = PaddingValues(horizontal = 12.dp, vertical = 4.dp)

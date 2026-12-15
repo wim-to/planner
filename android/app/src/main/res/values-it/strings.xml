@@ -1200,4 +1200,5 @@
     <string name="private_hide">Nascondi elementi privati</string>
     <string name="private_show">Mostra elementi privati</string>
     <string name="private_summary">Nascosto finché gli elementi privati sono nascosti</string>
+    <string name="source_color_project">Come il progetto</string>
 </resources>

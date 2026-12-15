@@ -91,6 +91,7 @@ import { calendarMoments } from "../lib/routines.js";
 import { routineShown } from "../lib/filterReset.js";
 import { hourLabel } from "../lib/format.js";
 import { defaultView } from "../lib/settings.js";
+import { taskColorOf, taskSourceColors } from "../lib/sourceColor.js";
 import { eventPrivate, maskEvent, maskTask, privateProjects, routinePrivate, taskPrivate } from "../lib/privateMode.js";
 import { allDayRow, linesThatFit, weekLayout } from "../lib/monthCells.js";
 import { createLongPress, weekColumn } from "../lib/longPress.js";
@@ -212,6 +213,9 @@ export function useVisibleData() {
 export function useColors() {
     const settings = useStore((s) => s.settings);
     const calColor = useStore((s) => s.calColor);
+    const tasksMap = useStore((s) => s.tasks);
+    // A task takes its source's own colour, else its project's (lib/sourceColor.js).
+    const srcColors = useMemo(() => taskSourceColors(settings.projects, tasksMap), [settings.projects, tasksMap]);
     return useMemo(() => {
         const byId = Object.fromEntries(
             settings.projects.map((p) => [p.id, p]),
@@ -221,12 +225,10 @@ export function useColors() {
         );
         return {
             project: (id) => byId[id] || null,
-            taskColor: (task) =>
-                (byId[task.projectId] || {}).color || "#6B7280",
+            taskColor: (task) => taskColorOf(task, byId[task.projectId], srcColors),
             blockColor: (b) => {
                 if (b.type === "routine") return routineColor(b.moment.routine, settings.routines, settings.projects);
-                if (b.type === "task")
-                    return (byId[b.task.projectId] || {}).color || "#6B7280";
+                if (b.type === "task") return taskColorOf(b.task, byId[b.task.projectId], srcColors);
                 if (
                     b.kind === "slot" &&
                     b.project &&
@@ -241,7 +243,7 @@ export function useColors() {
                 );
             },
         };
-    }, [settings, calColor]);
+    }, [settings, calColor, srcColors]);
 }
 
 export function Calendar() {

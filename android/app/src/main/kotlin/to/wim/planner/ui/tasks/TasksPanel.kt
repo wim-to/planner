@@ -335,7 +335,7 @@ fun TaskRow(
 ) {
     val project = model.settings.project(t.projectId)
     var askComplete by remember { mutableStateOf(false) }
-    val color = hexColor(project?.color)
+    val color = model.taskColor(t)
     val plan = Planning.planOf(t, model.zone)
     val playable = project?.time?.ready == true
     Row(

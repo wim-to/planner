@@ -108,6 +108,8 @@ height, panel widths, the Google sign-in) is NOT in the synced document. Setting
                 {type: "clickup", level: "workspace"|"space"|"folder"|"list", id, title, mine: bool,
                  dateIs: "deadline"|"planning", openOnly: bool, acct?},
                 {type: "gtasks", id: <listId>, title, dateIs: "planning", openOnly: bool, acct?} ],
+                                         // every source may hold color?: "#hex" (2026-12-15), only written
+                                         // once set: see "Colour per source"
      time: null | { db: <time-entries databaseId>, title: <title prop>, date: <date prop>,
                     status: <status/select prop>, running: <option>, done: <option>,
                     taskRelation: <relation prop>|null, opdracht: null,
@@ -159,6 +161,11 @@ routine of a project is planned in the project's Projecttijd calendar (`slotCal`
 its length still comes from the routine, else its category's `minutes`. A category in no project
 keeps its own `routines.cats` settings. Set in Instellingen › Routines › Categorieën (a Project
 choice per category) or on the project's own page › Routines.
+**Colour per source** (Wim, 2026-12-15): a task source can have its own colour (`color` on the
+source, set on the project's Takenbronnen page, "Kleur", default "Zoals het project"). The tasks of
+that source show in it everywhere a task shows its colour (calendar, Taken, search); a source
+without one uses the project's colour. Events keep their calendar's colour. Logic:
+`windows/src/lib/sourceColor.js`, Android `SourceColors`.
 **Private mode** (Wim, 2026-12-15, "a temporary toggle for when presenting"): a project or a calendar
 can be marked private (`private`, synced, a switch on the project's page and on the calendar's own
 page). An eye button in the top bar (shown once something is private, or while it is on) turns

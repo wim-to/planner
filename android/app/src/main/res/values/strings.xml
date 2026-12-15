@@ -1175,4 +1175,5 @@
     <string name="private_hide">Hide private items</string>
     <string name="private_show">Show private items</string>
     <string name="private_summary">Hidden while private items are hidden</string>
+    <string name="source_color_project">Same as project</string>
 </resources>

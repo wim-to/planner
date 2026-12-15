@@ -1,6 +1,7 @@
 // Instellingen: accounts, calendars, projects (task sources and time tracking), display,
 // notifications, the Google Tasks times test and calendar sync (desktop and web), Windows start-up and the JSON backup.
 // Everything except accounts and "Start bij aanmelden" is in the synced settings document.
+import { sourceColor, withSourceColor } from '../lib/sourceColor.js';
 import { notionChoices } from '../lib/taskCompletion.js';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import {
@@ -1170,6 +1171,15 @@ function SourceRow({ project, index, src }) {
       }
     >
       {src.type === 'notion' ? <NotionFields project={project} index={index} src={src} /> : src.type === 'gtasks' ? <GoogleTasksFields project={project} index={index} src={src} /> : <ClickUpFields project={project} index={index} src={src} />}
+      {/* Colour per source (Wim, 2026-12-15, lib/sourceColor.js): the project's unless chosen. */}
+      <Field label={t('settings.projectColor')}>
+        <ColorPicker
+          value={sourceColor(src)}
+          label={t('settings.sourceColorOf', { name: src.title || t(`service.${src.type}`) })}
+          fallback={{ label: t('settings.sourceColorProject'), color: project.color }}
+          onChange={(c) => updateProject(project.id, (x) => ({ ...x, sources: x.sources.map((s, i) => (i === index ? withSourceColor(s, c || null) : s)) }))}
+        />
+      </Field>
     </SourceCard>
   );
 }

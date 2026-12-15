@@ -128,7 +128,7 @@ fun SearchScreen(model: CalendarModel, onOpenTask: (Task) -> Unit, onOpenEvent: 
                                     }
                                 }
                             },
-                            leadingContent = { ResultTile(Icons.Outlined.TaskAlt, hexColor(model.settings.project(t.projectId)?.color)) },
+                            leadingContent = { ResultTile(Icons.Outlined.TaskAlt, model.taskColor(t)) },
                             colors = tileColors,
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 1.dp).clip(tileShape(i, tasks.size)).heightIn(min = 56.dp).clickable { onOpenTask(t) },
                         )

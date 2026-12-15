@@ -1172,4 +1172,5 @@
     <string name="private_hide">Private Einträge ausblenden</string>
     <string name="private_show">Private Einträge anzeigen</string>
     <string name="private_summary">Ausgeblendet, solange Privates ausgeblendet ist</string>
+    <string name="source_color_project">Wie das Projekt</string>
 </resources>

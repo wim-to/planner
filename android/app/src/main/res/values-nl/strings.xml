@@ -1172,4 +1172,5 @@
     <string name="private_hide">Privé verbergen</string>
     <string name="private_show">Privé tonen</string>
     <string name="private_summary">Verborgen zolang privé verborgen is</string>
+    <string name="source_color_project">Zoals het project</string>
 </resources>
