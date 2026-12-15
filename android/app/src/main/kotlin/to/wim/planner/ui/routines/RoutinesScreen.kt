@@ -284,9 +284,9 @@ private fun LazyListScope.routineRows(group: String, rows: List<Any>, onOpen: (R
 
 /** The routine a row of the tab shows, for its list key. */
 private fun rowKey(x: Any): String = when (x) {
-    is TodayRoutine -> x.routine.id
-    is CountRoutine -> x.routine.id
-    is Routine -> x.id
+    is TodayRoutine -> x.routine.id ?: x.hashCode().toString()
+    is CountRoutine -> x.routine.id ?: x.hashCode().toString()
+    is Routine -> x.id ?: x.hashCode().toString()
     else -> x.hashCode().toString()
 }
 

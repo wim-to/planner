@@ -230,6 +230,13 @@ fun RoutinePlanList(
     val dropping = (drag.item as? DragItem.RoutineItem)?.moment?.log?.state == "planned"
     // The sheet's own colour behind the sticky headings, as Taken's list beside it.
     val headingColor = MaterialTheme.colorScheme.surfaceContainerLow
+    // Read here: the list's content lambda is not composable, its sticky headings get plain text.
+    val labelNoCategory = stringResource(R.string.routine_no_category)
+    val labelToday = stringResource(R.string.routine_today)
+    val labelPerDay = stringResource(R.string.routine_per_day)
+    val labelWeek = stringResource(R.string.routine_this_week)
+    val labelMonth = stringResource(R.string.routine_this_month)
+    val labelNotToday = stringResource(R.string.routine_not_today)
     Box(
         modifier.onGloballyPositioned { coords[0] = it }
             .then(if (dropping) Modifier.dashedBorder(MaterialTheme.colorScheme.outline, 12.dp) else Modifier),
@@ -244,12 +251,12 @@ fun RoutinePlanList(
                     val shut = sec.kind == "category" && onFold != null && foldKey in folded
                     // Sticky headings, as Taken's beside it and the Routines tab (audit S-2); a category folds.
                     val title = when (sec.kind) {
-                        "category" -> sec.category?.ifEmpty { null } ?: stringResource(R.string.routine_no_category)
-                        "today" -> stringResource(R.string.routine_today)
-                        "day" -> stringResource(R.string.routine_per_day)
-                        "week" -> stringResource(R.string.routine_this_week)
-                        "month" -> stringResource(R.string.routine_this_month)
-                        else -> stringResource(R.string.routine_not_today)
+                        "category" -> sec.category?.ifEmpty { null } ?: labelNoCategory
+                        "today" -> labelToday
+                        "day" -> labelPerDay
+                        "week" -> labelWeek
+                        "month" -> labelMonth
+                        else -> labelNotToday
                     }
                     stickyHeader(key = "sec:" + sec.kind + ":" + sec.category.orEmpty(), contentType = "title") {
                         GroupHeading(
