@@ -1,6 +1,8 @@
-// The shell: the top bar with the tabs Kalender, Taken and Tijd, the calendar with the Taken
-// sidebar (wide) or dock (narrow), the Taken and Tijd boards, panels, keyboard shortcuts, settings
-// and the first-run setup. Forms open in the side panel (Panels.jsx).
+// The shell: the top bar, the calendar and beside it the list Taken | Tijd | Routines (a side panel
+// on a wide window, a sheet at the bottom on a narrow one) in three sizes: shut, a short list to
+// drag from, or wide as the full board with the calendar folded to Planning (owner, 2026-12-15:
+// no main tabs). Panels, keyboard shortcuts, settings and the first-run setup. Forms open in the
+// side panel (Panels.jsx).
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
     Add20Regular,
@@ -9,7 +11,6 @@ import {
     Calendar3Day20Regular,
     CalendarAgenda20Regular,
     CalendarDay20Regular,
-    CalendarLtr20Regular,
     CalendarMonth20Regular,
     CalendarWorkWeek20Regular,
     CalendarToday20Regular,
@@ -21,6 +22,8 @@ import {
     ChevronLeft20Regular,
     ChevronRight20Regular,
     ChevronUp16Regular,
+    PanelRightContract20Regular,
+    PanelRightExpand20Regular,
     Filter20Filled,
     Filter20Regular,
     PictureInPicture20Regular,
@@ -52,7 +55,7 @@ import { Select } from "./components/Select.jsx";
 import { Calendar } from "./components/Calendar.jsx";
 import { TaskActions, TaskList, TasksBoard } from "./components/Tasks.jsx";
 import { RoutinePlanList } from "./components/RoutineCalendar.jsx";
-import { MiniTimer, TimeBoard, TimerChip } from "./components/Time.jsx";
+import { MiniTimer, TimeBoard, TimeFilterButton, TimePlanList, TimerChip } from "./components/Time.jsx";
 import { Panel } from "./components/Panels.jsx";
 import { Onboarding } from "./components/Onboarding.jsx";
 import { defaultView } from "./lib/settings.js";
@@ -156,7 +159,6 @@ export function App() {
         <div className="app">
             <TopBar />
             <Main />
-            <BottomTabs />
             <Panel />
             {help && <HelpDialog onClose={() => setHelp(false)} />}
             <Confirm />
@@ -368,68 +370,6 @@ function useShortcuts({ blocked, openHelp }) {
             window.removeEventListener("keydown", onKey);
         };
     }, []);
-}
-
-/**
- * Under 600 px wide (the website on a phone) the tabs move from the top bar to a bar at the bottom
- * with their labels, like the phone app's navigation bar (docs/design.md, "Navigation").
- */
-function BottomTabs() {
-    const google = useStore((s) => s.accounts.google.connected);
-    const phone = useMedia("(max-width: 599px)");
-    if (!google || !phone) return null;
-    return <MainTabs bottom />;
-}
-
-/** Kalender, Taken and Tijd: the app's tabs, next to its name (or at the bottom on a phone). */
-function MainTabs({ bottom = false }) {
-    const t = useT();
-    const main = useStore((s) => s.device.main);
-    const setMain = useStore((s) => s.setMain);
-    const tabs = [
-        ["calendar", t("main.calendar"), <CalendarLtr20Regular key="i" />],
-        ["tasks", t("main.tasks"), <TaskListLtr20Regular key="i" />],
-        ["routines", t("main.routines"), <ArrowRepeatAll20Regular key="i" />],
-        ["time", t("main.time"), <Clock20Regular key="i" />],
-    ];
-    const onKey = (e) => {
-        if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
-        e.preventDefault();
-        const i = tabs.findIndex(([id]) => id === main);
-        const next =
-            tabs[
-                (i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) %
-                    tabs.length
-            ][0];
-        setMain(next);
-        document.getElementById(`main-${next}`)?.focus();
-    };
-    return (
-        <nav
-            className={bottom ? "main-tabs bottom-tabs" : "main-tabs"}
-            role="tablist"
-            aria-label={t("main.label")}
-            onKeyDown={onKey}
-        >
-            {tabs.map(([id, label, icon]) => (
-                <button
-                    key={id}
-                    id={`main-${id}`}
-                    type="button"
-                    role="tab"
-                    aria-selected={main === id}
-                    aria-controls="main-pane"
-                    tabIndex={main === id ? 0 : -1}
-                    title={label}
-                    aria-label={label}
-                    onClick={() => setMain(id)}
-                >
-                    {icon}
-                    <span className="main-tab-label">{label}</span>
-                </button>
-            ))}
-        </nav>
-    );
 }
 
 /** The calendar's own controls: Vandaag, previous, next and the period (Kalender tab only). */
@@ -684,7 +624,7 @@ function ViewRow() {
 }
 
 /** The calendar's own toolbar, inside its frame: Vandaag, the arrows, the period, the view switch and the Agenda filter. */
-function CalendarHead() {
+function CalendarHead({ narrow = false }) {
     const t = useT();
     const google = useStore((s) => s.accounts.google.connected);
     const { openPanel } = useStore.getState();
@@ -711,8 +651,9 @@ function CalendarHead() {
                     </>
                 )}
             </span>
-            <ViewSwitch />
-            <ResetZoom />
+            {/* Beside a board the calendar is one Planning column: nothing to switch or zoom. */}
+            {!narrow && <ViewSwitch />}
+            {!narrow && <ResetZoom />}
             {google && (
                 <IconButton
                     label={
@@ -754,7 +695,6 @@ function TopBar() {
                 <BrandMark />
                 <span>Planner</span>
             </div>
-            {google && !phone && <MainTabs />}
             <span className="grow top-grow" />
             <TimerChip />
             <IconButton
@@ -897,146 +837,149 @@ function Main() {
             </main>
         );
     }
-    if (main === "tasks") {
+    const board = main !== "calendar";
+    const Board = BOARDS[main];
+    // A narrow window has no room for both: the list opened fully takes the calendar's place.
+    if (board && !wide) {
         return (
-            <main
-                className="main-board"
-                id="main-pane"
-                role="tabpanel"
-                aria-labelledby="main-tasks"
-            >
-                <TasksBoard />
-            </main>
-        );
-    }
-    if (main === "routines") {
-        return (
-            <main
-                className="main-board"
-                id="main-pane"
-                role="tabpanel"
-                aria-labelledby="main-routines"
-            >
-                <RoutinesBoard />
-            </main>
-        );
-    }
-    if (main === "time") {
-        return (
-            <main
-                className="main-board"
-                id="main-pane"
-                role="tabpanel"
-                aria-labelledby="main-time"
-            >
-                <TimeBoard />
+            <main className="main-board sheet-full" id="main-pane" aria-label={t(`main.${main}`)}>
+                <SideHead size="board" sheet />
+                <Board />
             </main>
         );
     }
     return (
-        <div
-            className="main"
-            id="main-pane"
-            role="tabpanel"
-            aria-labelledby="main-calendar"
-        >
-            <main className="cal-wrap" aria-label={t("cal.label")}>
-                <CalendarHead />
+        <div className={`main${board ? " main-wide" : ""}`} id="main-pane">
+            <main className={`cal-wrap${board ? " cal-narrow" : ""}`} aria-label={t("cal.label")}>
+                <CalendarHead narrow={board} />
                 {phone && <ViewRow />}
                 <Calendar />
                 {phone && <TodayFab />}
             </main>
-            {wide ? <Sidebar /> : <Dock />}
+            {!wide ? <Dock /> : board ? (
+                <aside className="sidebar wide" aria-label={t(`main.${main}`)}>
+                    <SideHead size="board" />
+                    <Board />
+                </aside>
+            ) : <Sidebar />}
+        </div>
+    );
+}
+
+const BOARDS = { tasks: TasksBoard, time: TimeBoard, routines: RoutinesBoard };
+/** The lists beside the calendar, in their order everywhere (Wim, 2026-12-15). */
+const SIDE = [
+    ["tasks", "main.tasks", <TaskListLtr20Regular key="i" />],
+    ["time", "main.time", <Clock20Regular key="i" />],
+    ["routines", "main.routines", <ArrowRepeatAll20Regular key="i" />],
+];
+
+/**
+ * The head of the list beside the calendar: Taken | Tijd | Routines, the list's filter and the
+ * buttons that make it larger or smaller. `size`: "closed" (a sheet folded to this head), "list"
+ * or "board". A click on the list already chosen makes it one size larger (docs/design.md, "Side panel").
+ */
+function SideHead({ size, sheet = false }) {
+    const t = useT();
+    const side = useStore((s) => s.device.side);
+    const { setSide, setMain, setDevice, toggleMonth } = useStore.getState();
+    const openList = () => {
+        // The folded-out month and the open sheet do not fit together on a phone.
+        if (sheet && useStore.getState().monthOpen) toggleMonth();
+        setDevice(sheet ? { dockOpen: true } : { sideClosed: false });
+    };
+    const larger = () => (size === "closed" ? openList() : size === "list" ? setMain(side) : null);
+    const smaller = () => {
+        if (size !== "board") return setDevice(sheet ? { dockOpen: false } : { sideClosed: true });
+        setMain("calendar");
+        // Back from the board the list is there again, half open or beside the calendar.
+        setDevice(sheet ? { dockOpen: true } : { sideClosed: false });
+    };
+    const Up = sheet ? ChevronUp16Regular : PanelRightExpand20Regular;
+    const Down = sheet ? ChevronDown16Regular : PanelRightContract20Regular;
+    return (
+        <div className={`tabs side-head${size === "board" ? " side-head-board" : ""}`}>
+            <div className="grow side-tabs">
+                <Segmented
+                    label={t("side.label")}
+                    value={side}
+                    onChange={(v) => {
+                        if (v === side) return larger();
+                        setSide(v);
+                        if (size === "closed") openList();
+                    }}
+                    options={SIDE.map(([id, label]) => [id, t(label)])}
+                />
+            </div>
+            {size === "list" && (side === "tasks" ? <TaskActions /> : side === "time" ? <TimeFilterButton /> : <RoutineActions />)}
+            {size !== "board" && (
+                <IconButton label={t(size === "closed" ? "side.open" : "side.wide")} aria-expanded={size !== "closed"} onClick={larger}>
+                    <Up />
+                </IconButton>
+            )}
+            {size !== "closed" && (
+                <IconButton label={t(size === "board" ? "side.narrow" : "side.close")} onClick={smaller}>
+                    <Down />
+                </IconButton>
+            )}
+        </div>
+    );
+}
+
+/** The short list under SideHead: the tasks, the projects' time or the routines, to drag onto the calendar. */
+function SidePane() {
+    const t = useT();
+    const side = useStore((s) => s.device.side);
+    return (
+        <div className="pane" aria-label={t(`main.${side}`)}>
+            {side === "routines" ? <RoutinePlanList /> : side === "time" ? <TimePlanList /> : <TaskList />}
         </div>
     );
 }
 
 /**
- * The heading of the sidebar or dock: "Taken" with its add and filter buttons. With routines set up
- * it switches between Taken and Routines with a segmented button (docs/design.md, "Side panel").
+ * Beside the calendar on a wide window: the list to drag from (and the drop zone to unplan), or,
+ * shut, a narrow strip with the three lists as icons.
  */
-function TasksHead({ children, onTab }) {
-    const t = useT();
-    const routines = useStore((s) => s.routinesReady());
-    const tab = useStore((s) => (routines && s.device.sideTab === "routines" ? "routines" : "tasks"));
-    const setDevice = useStore((s) => s.setDevice);
-    return (
-        <div className="tabs side-head">
-            {routines ? (
-                <div className="grow side-tabs">
-                    <Segmented
-                        label={t("routines.sideTabs")}
-                        value={tab}
-                        onChange={(v) => {
-                            setDevice({ sideTab: v });
-                            onTab?.();
-                        }}
-                        options={[
-                            ["tasks", t("main.tasks")],
-                            ["routines", t("main.routines")],
-                        ]}
-                    />
-                </div>
-            ) : (
-                <h2 className="grow">{t("main.tasks")}</h2>
-            )}
-            {tab === "tasks" ? <TaskActions /> : <RoutineActions />}
-            {children}
-        </div>
-    );
-}
-
-/** The body under TasksHead: the tasks, or the routines to plan. */
-function SidePane() {
-    const t = useT();
-    const tabs = useStore((s) => s.routinesReady());
-    const routines = useStore((s) => tabs && s.device.sideTab === "routines");
-    return (
-        <div className="pane" aria-label={tabs && routines ? t("main.routines") : undefined}>
-            {routines ? <RoutinePlanList /> : <TaskList />}
-        </div>
-    );
-}
-
-/** Next to the calendar: the tasks to drag onto it (and the drop zone to unplan one). */
 function Sidebar() {
     const t = useT();
+    const closed = useStore((s) => s.device.sideClosed);
+    const { setSide, setDevice } = useStore.getState();
+    if (closed) {
+        return (
+            <aside className="sidebar rail" aria-label={t("side.label")}>
+                {SIDE.map(([id, label, icon]) => (
+                    <IconButton
+                        key={id}
+                        label={t(label)}
+                        onClick={() => {
+                            setSide(id);
+                            setDevice({ sideClosed: false });
+                        }}
+                    >
+                        {icon}
+                    </IconButton>
+                ))}
+            </aside>
+        );
+    }
     return (
-        <aside className="sidebar" aria-label={t("main.tasks")}>
-            <TasksHead />
+        <aside className="sidebar" aria-label={t("side.label")}>
+            <SideHead size="list" />
             <SidePane />
         </aside>
     );
 }
 
+/** Under the calendar on a narrow window: the same list as a sheet, folded to its head or half open. */
 function Dock() {
     const t = useT();
-    const dockOpen = useStore((s) => s.device.dockOpen);
-    const monthOpen = useStore((s) => s.monthOpen);
-    const toggleMonth = useStore((s) => s.toggleMonth);
-    const setDevice = useStore((s) => s.setDevice);
-    // While the month is folded out under the title, the dock folds down to its heading so the whole
-    // month fits above it (on a phone there is no room for both). Opening the dock folds the month back.
-    const open = dockOpen && !monthOpen;
-    const show = (patch) => {
-        if (monthOpen && patch.dockOpen) toggleMonth();
-        setDevice(patch);
-    };
+    // While the month is folded out under the title, the sheet folds down to its head so the whole
+    // month fits above it (on a phone there is no room for both). Opening the sheet folds the month back.
+    const open = useStore((s) => s.device.dockOpen && !s.monthOpen);
     return (
-        <section
-            className={`dock ${open ? "" : "closed"}`}
-            aria-label={t("main.tasks")}
-        >
-            {/* A tap on Taken or Routines opens the folded dock (Wim, 2026-12-14). */}
-            <TasksHead onTab={() => !open && show({ dockOpen: true })}>
-                <IconButton
-                    label={open ? t("dock.close") : t("dock.open")}
-                    aria-expanded={open}
-                    onClick={() => show({ dockOpen: !open })}
-                >
-                    {open ? <ChevronDown16Regular /> : <ChevronUp16Regular />}
-                </IconButton>
-            </TasksHead>
+        <section className={`dock ${open ? "" : "closed"}`} aria-label={t("side.label")}>
+            <SideHead size={open ? "list" : "closed"} sheet />
             {open && <SidePane />}
         </section>
     );

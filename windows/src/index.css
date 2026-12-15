@@ -573,46 +573,6 @@ select.input {
     box-shadow: 0 0 0 2px
         color-mix(in srgb, var(--c, var(--now)) 25%, transparent);
 }
-/* Kalender, Taken, Tijd: the app's three tabs next to its name (Fluent's top navigation: text, accent underline). */
-.main-tabs {
-    display: flex;
-    align-items: stretch;
-    gap: 2px;
-    align-self: stretch;
-    margin: -8px 8px -8px 0;
-}
-.main-tabs [role="tab"] {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    border: 0;
-    background: transparent;
-    padding: 0 12px;
-    font-weight: 600;
-    color: var(--text-2);
-    border-radius: var(--r-s);
-}
-.main-tabs [role="tab"]:hover {
-    color: var(--text);
-    background: var(--surface-2);
-}
-.main-tabs [role="tab"][aria-selected="true"] {
-    color: var(--text);
-}
-.main-tabs [role="tab"][aria-selected="true"]::after {
-    content: "";
-    position: absolute;
-    left: 12px;
-    right: 12px;
-    bottom: 0;
-    height: 3px;
-    border-radius: 2px 2px 0 0;
-    background: var(--accent);
-}
-.main-tabs [role="tab"][aria-selected="true"] svg {
-    color: var(--accent-text);
-}
 .net-chip {
     display: inline-flex;
     align-items: center;
@@ -754,16 +714,6 @@ select.input {
 .board-bar h2 {
     font-size: 16px;
     margin-right: 8px;
-}
-/* The list's own row on Taken, Routines and Tijd (TabTop.jsx ListBar): the scope, which narrows
-   only the list, and the tab's filter button at its end. */
-.list-bar {
-    flex: none;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    min-height: 40px;
-    margin-bottom: 12px;
 }
 .board-body {
     flex: 1;
@@ -3078,9 +3028,6 @@ kbd {
 /* Between the phone's bottom bar and a wide window the main tabs show only their icons (the name
    stays their accessible name and tooltip), so the top bar keeps Instellingen on screen. */
 @media (min-width: 600px) and (max-width: 899px) {
-    .main-tabs:not(.bottom-tabs) .main-tab-label {
-        display: none;
-    }
 }
 @media (max-width: 899px) {
     .brand span,
@@ -3157,50 +3104,6 @@ kbd {
     .dock {
         max-height: min(55vh, calc(100vh - 280px));
     }
-    /* The tabs as a navigation bar at the bottom: icon above label, an indicator behind the icon of the
-       open tab (the phone app's NavigationBar). */
-    .app:has(> .bottom-tabs) {
-        grid-template-rows: auto 1fr auto;
-    }
-    .bottom-tabs.main-tabs {
-        margin: 0;
-        align-self: stretch;
-        justify-content: space-around;
-        gap: 0;
-        background: var(--surface);
-        border-top: 1px solid var(--border);
-        padding: 6px 0 calc(6px + env(safe-area-inset-bottom));
-    }
-    .bottom-tabs.main-tabs [role="tab"] {
-        flex: 1 1 0;
-        flex-direction: column;
-        justify-content: center;
-        gap: 2px;
-        min-height: 56px;
-        padding: 0 4px;
-        font-size: 12px;
-        border-radius: 0;
-    }
-    .bottom-tabs.main-tabs [role="tab"]:hover {
-        background: transparent;
-    }
-    .bottom-tabs.main-tabs [role="tab"] svg {
-        box-sizing: content-box;
-        padding: 4px 20px;
-        border-radius: 16px;
-    }
-    .bottom-tabs.main-tabs [role="tab"]:hover svg {
-        background: var(--surface-2);
-    }
-    .bottom-tabs.main-tabs [role="tab"][aria-selected="true"] svg {
-        background: color-mix(in srgb, var(--accent) 18%, transparent);
-    }
-    .bottom-tabs.main-tabs [role="tab"][aria-selected="true"]::after {
-        display: none;
-    }
-    .app:has(> .bottom-tabs) .toasts {
-        bottom: calc(84px + env(safe-area-inset-bottom));
-    }
     /* A phone shows one column at a time, as wide as leaves a strip of the next one to show it scrolls,
        so a Tijd card keeps its day and times next to its three 44 px buttons. */
     .board-body .bucket {
@@ -3248,17 +3151,6 @@ kbd {
     .time-head .seg button,
     .tasks-head .seg button,
     .routines-head .seg button,
-    .list-bar .seg button {
-        flex: 1;
-    }
-    /* The scope takes the row's width; the filter button keeps its place at the end. */
-    .list-bar .seg {
-        flex: 1;
-        display: flex;
-    }
-    .list-bar .seg + .grow {
-        display: none;
-    }
     .time-head .period-dates {
         order: 4;
         flex: 1 0 100%;
@@ -3427,9 +3319,6 @@ kbd {
 }
 :root.mica .topbar .btn:hover:not(:disabled),
 :root.mica .topbar .icon-btn:hover:not(:disabled),
-:root.mica .main-tabs [role="tab"]:hover {
-    background: var(--control-hover);
-}
 :root.mica .cal-wrap,
 :root.mica .board-view {
     border-top: 1px solid var(--layer-border);
@@ -4678,4 +4567,78 @@ fieldset > legend.section-title {
     .board-head {
         transition: none;
     }
+}
+
+/* ---- the list beside the calendar: Taken | Tijd | Routines (docs/design.md, "Side panel") ---- */
+/* Opened wide as a board, the calendar folds to one Planning column beside it. */
+.main.main-wide {
+    grid-template-columns: 340px minmax(0, 1fr);
+}
+.sidebar.wide {
+    width: auto;
+    min-width: 0;
+}
+.sidebar.wide .board-view,
+.sheet-full .board-view {
+    flex: 1;
+    min-height: 0;
+}
+/* Shut: a strip with the three lists as icons. */
+.sidebar.rail {
+    width: 48px;
+    align-items: center;
+    gap: 4px;
+    padding: 6px 0;
+}
+.side-head {
+    gap: 2px;
+    padding-left: 12px;
+}
+.side-head-board .side-tabs {
+    max-width: 360px;
+    margin-right: auto;
+}
+.side-head-board {
+    border-bottom: 1px solid var(--border);
+}
+.cal-narrow .cal-head {
+    flex-wrap: wrap;
+}
+/* A project's weekly goal: tracked (solid), planned in time slots (striped), the rest to plan. */
+.goal-bar {
+    display: flex;
+    height: 6px;
+    border-radius: 3px;
+    overflow: hidden;
+    background: color-mix(in srgb, var(--c, var(--accent)) 16%, var(--surface-3));
+}
+.goal-bar .done {
+    background: var(--c, var(--accent));
+}
+.goal-bar .planned {
+    background: repeating-linear-gradient(
+        135deg,
+        var(--c, var(--accent)) 0 3px,
+        color-mix(in srgb, var(--c, var(--accent)) 35%, transparent) 3px 6px
+    );
+}
+.goal-line {
+    display: grid;
+    gap: 4px;
+    margin: -2px 2px 8px;
+}
+.goal-total {
+    margin: 0 0 12px;
+    font-weight: 600;
+}
+.project-card .body {
+    display: grid;
+    gap: 5px;
+}
+.project-card .ttl {
+    gap: 8px;
+}
+.project-card .col-total {
+    font-size: 12px;
+    white-space: nowrap;
 }

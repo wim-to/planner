@@ -2,7 +2,7 @@
 // calendar's sidebar and as columns on the Taken tab, the Tonen filter (calendar only), Taken's own
 // project filter and the task form of "+". The list is also the drop target to unplan a task.
 import { TaskStats } from "./StatsStrip.jsx";
-import { BoardHead, ListBar, PeriodButtons, PeriodField, ScopeField } from "./TabTop.jsx";
+import { PeriodField, ScopeField, TabBar } from "./TabTop.jsx";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
     CalendarAdd20Regular,
@@ -574,26 +574,19 @@ export function TaskActions() {
     );
 }
 
-/** The Taken tab: the period, the summary, the scope and filter row, then every deadline bucket as a column. */
+/** The Taken board: the period with the filter button, the summary, then every deadline bucket as a column. */
 export function TasksBoard() {
-    const t = useT();
     const { strip } = useTakenTasks();
     const stats = <TaskStats listed={strip} />;
     return (
         <div className="board-view">
-            <BoardHead>
-                {/* No "+" of its own: the top bar's "+" opens Nieuw on Taak here (Wim, 2026-12-11). */}
-                <div className="board-bar tasks-head">
-                    <h2>{t("main.tasks")}</h2>
-                    <PeriodButtons tab="tasks" />
-                </div>
-            </BoardHead>
+            {/* No "+" of its own: the top bar's "+" opens Nieuw on Taak here (Wim, 2026-12-11). */}
+            <TabBar tab="tasks">
+                <TaskActions />
+            </TabBar>
             <div className="board-body">
                 <SourceErrors />
                 {stats}
-                <ListBar tab="tasks">
-                    <TaskActions />
-                </ListBar>
                 <TaskList board />
             </div>
         </div>

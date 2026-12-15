@@ -120,7 +120,9 @@ const rawErrText = (e) => (e && e.message) || String(e);
 const SERVICE_NAMES = ['google', 'notion', 'clickup', 'toggl'];
 const DEVICE_KEY = 'planner.device';
 /** The tabs of the top bar: Kalender, Taken, Routines and Tijd. */
-export const MAIN_TABS = ['calendar', 'tasks', 'routines', 'time'];
+export const MAIN_TABS = ['calendar', 'tasks', 'time', 'routines'];
+/** The lists beside the calendar, in their order everywhere (Wim, 2026-12-15): Taken, Tijd, Routines. */
+export const SIDE_TABS = ['tasks', 'time', 'routines'];
 // Planning: four weeks at first, four more each time it is scrolled to either end (endless in
 // practice: ten years at most, so a stuck observer can't load without end).
 const SCHEDULE_DAYS = 28;
@@ -179,7 +181,7 @@ function readDevice(storage) {
   const ids = (x) => (Array.isArray(x) ? x.filter((v) => typeof v === 'string') : []);
   // main: the tab of the top bar (Kalender, Taken, Tijd); timePeriod: the period the Tijd tab shows.
   // Planner always opens on Kalender, on today (Wim, 2026-12-04), whatever was shown when it closed.
-  return { main: 'calendar', view: d.view || null, dayView: d.dayView === 'schedule' ? 'schedule' : 'day', anchor: ymd(new Date()), dockOpen: d.dockOpen !== false, tasksHidden: ids(d.tasksHidden), timeHidden: ids(d.timeHidden), calHidden: ids(d.calHidden), timeGroup: normalizeTimeGroup(d.timeGroup), timeCollapsed: ids(d.timeCollapsed), tasksCollapsed: ids(d.tasksCollapsed), routinesCollapsed: ids(d.routinesCollapsed), timePeriod: normalizePeriod(d.timePeriod), tasksFilter: normalizeFilter(d.tasksFilter), timeFilter: normalizeFilter(d.timeFilter), tasksGroup: d.tasksGroup === 'project' ? 'project' : 'deadline', tasksDates: normalizeDates(d.tasksDates), tasksScope: normalizeScope(d.tasksScope), timeInvoiced: d.timeInvoiced !== false, routinesFilter: normalizeRoutinesFilter(d.routinesFilter), routinesGroup: d.routinesGroup === 'category' ? 'category' : 'period', routinesScope: normalizeScope(d.routinesScope), routinesPeriod: normalizeRoutinesPeriod(d.routinesPeriod), gridZoom: clampZoom(d.gridZoom) };
+  return { main: 'calendar', side: SIDE_TABS.includes(d.side) ? d.side : 'tasks', sideClosed: d.sideClosed === true, view: d.view || null, dayView: d.dayView === 'schedule' ? 'schedule' : 'day', anchor: ymd(new Date()), dockOpen: d.dockOpen !== false, tasksHidden: ids(d.tasksHidden), timeHidden: ids(d.timeHidden), calHidden: ids(d.calHidden), timeGroup: normalizeTimeGroup(d.timeGroup), timeCollapsed: ids(d.timeCollapsed), tasksCollapsed: ids(d.tasksCollapsed), routinesCollapsed: ids(d.routinesCollapsed), timePeriod: normalizePeriod(d.timePeriod), tasksFilter: normalizeFilter(d.tasksFilter), timeFilter: normalizeFilter(d.timeFilter), tasksGroup: d.tasksGroup === 'project' ? 'project' : 'deadline', tasksDates: normalizeDates(d.tasksDates), tasksScope: normalizeScope(d.tasksScope), timeInvoiced: d.timeInvoiced !== false, routinesFilter: normalizeRoutinesFilter(d.routinesFilter), routinesGroup: d.routinesGroup === 'category' ? 'category' : 'period', routinesScope: normalizeScope(d.routinesScope), routinesPeriod: normalizeRoutinesPeriod(d.routinesPeriod), gridZoom: clampZoom(d.gridZoom) };
 }
 
 export const useStore = create((set, get) => {
@@ -237,7 +239,7 @@ export const useStore = create((set, get) => {
   };
   const saveDevice = () => {
     const s = get();
-    s.platform?.storage.set(DEVICE_KEY, { main: s.device.main, view: s.device.view, dayView: s.device.dayView, anchor: s.device.anchor, dockOpen: s.device.dockOpen, tasksHidden: s.device.tasksHidden, timeHidden: s.device.timeHidden, calHidden: s.device.calHidden, timeGroup: s.device.timeGroup, timeCollapsed: s.device.timeCollapsed, tasksCollapsed: s.device.tasksCollapsed, routinesCollapsed: s.device.routinesCollapsed, timePeriod: s.device.timePeriod, tasksFilter: s.device.tasksFilter, timeFilter: s.device.timeFilter, tasksGroup: s.device.tasksGroup, tasksDates: s.device.tasksDates, tasksScope: s.device.tasksScope, timeInvoiced: s.device.timeInvoiced, routinesFilter: s.device.routinesFilter, routinesGroup: s.device.routinesGroup, routinesScope: s.device.routinesScope, routinesPeriod: s.device.routinesPeriod, gridZoom: s.device.gridZoom });
+    s.platform?.storage.set(DEVICE_KEY, { main: s.device.main, side: s.device.side, sideClosed: s.device.sideClosed, view: s.viewBefore ? s.viewBefore.view : s.device.view, dayView: s.device.dayView, anchor: s.device.anchor, dockOpen: s.device.dockOpen, tasksHidden: s.device.tasksHidden, timeHidden: s.device.timeHidden, calHidden: s.device.calHidden, timeGroup: s.device.timeGroup, timeCollapsed: s.device.timeCollapsed, tasksCollapsed: s.device.tasksCollapsed, routinesCollapsed: s.device.routinesCollapsed, timePeriod: s.device.timePeriod, tasksFilter: s.device.tasksFilter, timeFilter: s.device.timeFilter, tasksGroup: s.device.tasksGroup, tasksDates: s.device.tasksDates, tasksScope: s.device.tasksScope, timeInvoiced: s.device.timeInvoiced, routinesFilter: s.device.routinesFilter, routinesGroup: s.device.routinesGroup, routinesScope: s.device.routinesScope, routinesPeriod: s.device.routinesPeriod, gridZoom: s.device.gridZoom });
   };
   // The offline copy: everything needed to open and work without a connection.
   const saveCache = () => {
@@ -382,7 +384,8 @@ export const useStore = create((set, get) => {
     settings: defaultSettings(),
     planning: emptyPlanning(),
     syncStatus: 'saved',
-    device: { main: 'calendar', view: null, anchor: ymd(new Date()), dockOpen: true, tasksHidden: [], timeHidden: [], calHidden: [], timeGroup: 'project', timeCollapsed: [], tasksCollapsed: [], routinesCollapsed: [], timePeriod: { kind: 'week' }, tasksFilter: {}, timeFilter: {}, tasksGroup: 'deadline', tasksDates: normalizeDates(null), tasksScope: 'all', timeInvoiced: true, routinesFilter: normalizeRoutinesFilter(null), routinesGroup: 'period', routinesScope: 'all', routinesPeriod: { kind: 'week' }, gridZoom: 1 },
+    viewBefore: null,
+    device: { main: 'calendar', side: 'tasks', sideClosed: false, view: null, anchor: ymd(new Date()), dockOpen: true, tasksHidden: [], timeHidden: [], calHidden: [], timeGroup: 'project', timeCollapsed: [], tasksCollapsed: [], routinesCollapsed: [], timePeriod: { kind: 'week' }, tasksFilter: {}, timeFilter: {}, tasksGroup: 'deadline', tasksDates: normalizeDates(null), tasksScope: 'all', timeInvoiced: true, routinesFilter: normalizeRoutinesFilter(null), routinesGroup: 'period', routinesScope: 'all', routinesPeriod: { kind: 'week' }, gridZoom: 1 },
     accounts: { google: { connected: false }, notion: { connected: false }, clickup: { connected: false }, toggl: { connected: false }, list: { google: [], notion: [], clickup: [], toggl: [] } },
     signingIn: null,
     calendars: [],
@@ -2052,6 +2055,22 @@ export const useStore = create((set, get) => {
       return ev;
     },
 
+    /**
+     * A project's card (Tijd, beside the calendar) dropped on the calendar: a new time slot of that
+     * project at `start` for `minutes`. On a whole day, or when the project has no calendar for its
+     * slots yet, "Nieuw" opens on Tijdslot with the project chosen instead.
+     */
+    async dropProject({ projectId, minutes = 120 }, start, { allDay = false } = {}) {
+      const project = get().settings.projects.find((x) => x.id === projectId);
+      if (!project) return null;
+      if (allDay) return get().openPanel({ type: 'new', kind: 'slot', day: ymd(start), project: project.name });
+      const end = new Date(start.getTime() + minutes * 60000);
+      if (!project.slotCal) return get().openPanel({ type: 'new', kind: 'slot', start: start.getTime(), end: end.getTime(), moment: true, project: project.name });
+      const ev = await get().createSlot({ start, end, projectName: project.name });
+      if (ev) get().pushUndo(t('new.createdSlot'), () => get().removeEventQuietly(ev));
+      return ev;
+    },
+
     // Undo of slot changes.
     /**
      * What an undo needs to put tasks and their slots back: the slots holding any of `keys` (as they
@@ -2677,20 +2696,43 @@ export const useStore = create((set, get) => {
       get().setDevice({ timePeriod: normalizePeriod(period) });
       get().loadTimeBoard();
     },
-    /** A tab of the top bar; Tijd loads its period when opened. */
+    /**
+     * The calendar ('calendar') or one of its lists opened wide as a board ('tasks', 'time',
+     * 'routines'; Wim, 2026-12-15: the main tabs are gone, the list beside the calendar grows into
+     * the board). Wide, the calendar folds to one Planning column; back, it shows the view it had.
+     */
     setMain(main) {
       if (!MAIN_TABS.includes(main)) return;
-      // Another tab closes the open side panel (Wim, 2026-12-14); unsaved changes ask first.
-      if (get().panel && main !== get().device.main) {
+      const from = get().device.main;
+      // Another board closes the open side panel (Wim, 2026-12-14); unsaved changes ask first.
+      if (get().panel && main !== from) {
         leaveWith(leaveGuard, askDiscard, () => {
           set({ panel: null });
           get().setMain(main);
         });
         return;
       }
-      get().setDevice({ main });
+      if (main !== 'calendar' && from === 'calendar') {
+        set({ viewBefore: { view: get().device.view } });
+        get().setDevice({ main, side: main });
+        get().setView('schedule');
+      } else if (main === 'calendar' && from !== 'calendar') {
+        const before = get().viewBefore;
+        get().setDevice({ main });
+        set({ viewBefore: null });
+        if (before) get().setView(before.view || defaultView(get().settings.view, window.innerWidth));
+      } else get().setDevice(main === 'calendar' ? { main } : { main, side: main });
       if (main === 'time') get().loadTimeBoard();
       if (main === 'routines' && !get().routines.loading) get().loadRoutines();
+    },
+    /** The list beside the calendar (Taken, Tijd or Routines); opened wide, the board follows. */
+    setSide(side) {
+      if (!SIDE_TABS.includes(side)) return;
+      if (get().device.main !== 'calendar') return get().setMain(side);
+      get().setDevice({ side });
+      if (side === 'time') get().loadTimeBoard();
+      if (side === 'routines' && !get().routines.loading && !get().routines.loaded) get().loadRoutines();
+      return undefined;
     },
     /** ▶ on an entry: a new timer with the same project, description, task, opdracht and extra values. */
     restartEntry(entry) {

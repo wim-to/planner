@@ -121,9 +121,12 @@ const dayDrop = (day, planAt, keepTime = false) => ({
     accepts: (p) =>
         (p.type === "task" && canDay(p.task)) ||
         p.type === "routine" ||
+        p.type === "project" ||
         p.type === "event",
     onDrop: (_pt, p) => {
         const st = useStore.getState();
+        // A project's card (Tijd): a whole day has no hours, so the slot's form asks them.
+        if (p.type === "project") return st.dropProject(p, day, { allDay: true });
         if (p.type === "routine")
             return st.dropRoutine(
                 p,
@@ -973,6 +976,13 @@ function DayColumn({ day, blocks, hourH, today, now, entries }) {
     // Where a dragged item would land: {start, duration} in minutes, and for a task the block of its
     // own project it would snap into (a planned task or a slot it overlaps or touches), if any.
     const landing = (pt, p, el) => {
+        // A project's card (Tijd): a new slot of the length its card gives.
+        if (p.type === "project")
+            return {
+                start: startFor(pt, el, p, p.minutes),
+                duration: p.minutes,
+                target: null,
+            };
         if (p.type === "routine")
             return {
                 start: startFor(pt, el, p, ROUTINE_MINUTES),
@@ -1007,10 +1017,11 @@ function DayColumn({ day, blocks, hourH, today, now, entries }) {
             (p.type === "task" && canTime(p.task)) ||
             // An all-day event moves between days in the all-day row only.
             (p.type === "event" && !p.ev.allDay) ||
+            p.type === "project" ||
             p.type === "routine",
         onHover: (pt, p, el) => {
             const { start, duration, target } = landing(pt, p, el);
-            if (!target) return setHint({ start, duration });
+            if (!target) return setHint({ start, duration, color: p.type === "project" ? p.color : undefined });
             // The merge preview: the slot it would make (or the slot it joins), in the project's colour.
             const color = (project(p.task.projectId) || {}).color;
             if (target.type === "task") {
@@ -1034,7 +1045,9 @@ function DayColumn({ day, blocks, hourH, today, now, entries }) {
             setHint(null);
             const { start, duration, target } = landing(pt, p, el);
             const at = atMinutes(day, start);
-            if (p.type === "routine")
+            if (p.type === "project")
+                useStore.getState().dropProject(p, at);
+            else if (p.type === "routine")
                 dropRoutine(p, dayStart(day), clockOf(start));
             else if (p.type === "event")
                 saveEvent(p.ev, {

@@ -7,6 +7,7 @@ import { DATE_FORMATS, TIME_FORMATS } from './format.js';
 import { normalizeLang } from './language.js';
 import { normalizeToggl } from './toggl.js';
 import { normalizeNotes } from './meetingNotes.js';
+import { normalizeWeekGoal } from './weekGoal.js';
 import { normalizeRoutineCats } from './routineEvents.js';
 
 export const VIEWS = ['day', '3day', 'week', 'month', 'schedule'];
@@ -174,6 +175,8 @@ function normalizeProject(p, i, legacySlotCal = null) {
   out.toggl = out.time ? null : normalizeToggl(p.toggl);
   // The meeting notes database (2026-12-10), only once set, so an older document stays as it was.
   if ('notes' in p) out.notes = normalizeNotes(p.notes);
+  // The weekly goal in hours (2026-12-15, lib/weekGoal.js), only once set; null = no goal.
+  if ('weekGoal' in p) out.weekGoal = normalizeWeekGoal(p.weekGoal);
   return out;
 }
 

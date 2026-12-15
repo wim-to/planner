@@ -2,7 +2,7 @@
 // in its own panel) and Instellingen › Routines. The rules are in lib/routines.js, the reads and
 // writes in store/routinesSlice.js.
 import { RoutinesOverview } from './StatsStrip.jsx';
-import { BoardHead, ListBar, PeriodButtons, PeriodField, ScopeField } from './TabTop.jsx';
+import { PeriodField, ScopeField, TabBar } from './TabTop.jsx';
 import { useEffect, useMemo, useState } from 'react';
 import {
   Add16Regular,
@@ -319,12 +319,7 @@ export function RoutinesBoard() {
     kind === 'today' ? <TodayRow key={item.routine.id} item={item} /> : kind === 'count' ? <CountRow key={item.routine.id} item={item} /> : <PausedRow key={item.id} routine={item} />;
   return (
     <div className="board-view">
-      <BoardHead>
-        <div className="board-bar routines-head">
-          <h2>{t('main.routines')}</h2>
-          {ready && <PeriodButtons tab="routines" />}
-        </div>
-      </BoardHead>
+      <TabBar tab="routines" period={ready}>{ready && !none && <RoutineActions />}</TabBar>
       <div className="board-body">
         {!ready ? (
           <RoutinesSetup />
@@ -354,11 +349,6 @@ export function RoutinesBoard() {
               </div>
             )}
             {summary}
-            {!none && (
-              <ListBar tab="routines">
-                <RoutineActions />
-              </ListBar>
-            )}
             {filteredOut && (
               <div className="empty">
                 <p>{t('routines.filtered')}</p>
