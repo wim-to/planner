@@ -54,8 +54,10 @@ workflow on a branch, or a Claude Code session starts it when a change needs a d
   time zone changes from Brussels to New York (while the app is open and after a restart) and to
   Tokyo, as it does in Google Calendar;
 - bottom sheets (flow `sheets`): the filters of Taken and Tijd, a new task and a new timer stand
-  still once open (a sheet that reached the status bar used to jump up and down), and the Taken
-  sheet pulled up on Kalender is folded down again after a visit to Tijd and when Kalender is tapped;
+  still once open (a sheet that reached the status bar used to jump up and down), and the list under
+  the calendar goes through its sizes: shut, pulled up, full and back down with Back. The flows
+  reach a list with the helpers `open_list` (full) and `to_calendar` in `emulator-flows.sh`, since
+  there are no tabs to tap;
 - the day and time picker (flow `when`): on a new task's Planning, the start tab shows the dial
   with "Hele dag" in the action row next to Annuleren (on a line above it at 200% text), and
   "Hele dag" returns to the day tab;

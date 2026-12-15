@@ -642,7 +642,7 @@ running entries as stopped (Toggl stops them itself).
   and, the same as Taken, the status (there called **Taakstatus**) and properties
   of the Notion task each entry is logged on (Wim, 2026-12-04): from the tasks Taken loaded, else
   read from the task page itself (at most 60 pages a time, kept until a refresh). Notion
-  **relation** properties are no filters (Wim, 2026-12-05). **Two rows of buttons on every tab** (Wim, 2026-12-14,
+  **relation** properties are no filters (Wim, 2026-12-05). **Scope is a filter** (Wim, 2026-12-15, replaces the scope row of 2026-12-14): the choice Niet ingepland / Alle (Taken, Routines) and Niet gefactureerd / Alle (Tijd) lives only in the filter panel; it counts as a filter (the dot on the filter button, and Wissen sets it back to Alle). The full list shows the period row with the filter button at its end, the summary, then the list. What follows describes the earlier two rows where it still names them. **Two rows of buttons on every tab** (Wim, 2026-12-14,
   Taken, Routines and Tijd alike, phone and PC/web): the period **Deze week / Deze maand / Alle**
   and the scope, **Niet ingepland / Alle** (Taken, Routines) or **Niet gefactureerd / Alle** (Tijd,
   only when a project has an invoiced status); Alle is the default scope. Order on every tab (Wim, 2026-12-15): the period row, the summary, then the list's row with the scope and the filter button at its end, then the list. The scope narrows only the list, never the summary. On a phone and a narrow website the rows scroll away with the list and come back on the first scroll up. Each tab's filter holds
@@ -698,17 +698,49 @@ running entries as stopped (Toggl stops them itself).
   shows instead of one per source, always with one "Opnieuw proberen"; a source that needs a new
   sign-in keeps its own line. Android shows what went wrong with a retry button where a list or
   form failed to load.
-- **Main tabs** (Wim, 2026-12-03, every platform): **Kalender**, **Taken**, **Routines** (Wim,
-  2026-12-14, see "Routines") and **Tijd**, in the
-  top bar (Windows/web) or a bottom navigation bar (Android phone; navigation rail on a tablet).
-  The website under 600 px wide (a phone's browser) shows them as the same bottom bar with icon
-  and label instead of label-less icons in the top bar (2026-12-14, UX review).
-  Date navigation (Vandaag, arrows, the period title), the view switch and the Agenda filter show
-  only on Kalender, in the calendar's own toolbar inside its frame (Windows/web, Wim 2026-12-03; search stays in the top bar).
-  Kalender has a side panel (Windows/web ≥900
-  px) or bottom sheet (Android phone) with the tasks only; Taken is the full task board; Tijd is
-  the time board. The running timer chip shows in the top bar (Android: the timer bar) on every tab.
-  The chosen tab is kept on the device. Task rows show a drag handle.
+- **One screen: the calendar and its list** (Wim, 2026-12-15; replaces the main tabs of 2026-12-03).
+  There are no main tabs. The calendar always shows, with one list beside or under it:
+  **Taken | Tijd | Routines**, in this order everywhere (the list, the "+" choice Afspraak,
+  Tijdslot, Taak, Timer, Routine, the settings groups, the watch's pages, the widgets' order). The
+  list has three sizes, kept on the device together with the chosen list:
+  - **shut**: only the three buttons (phone: the sheet's peek; PC/website: a strip of icons; the
+    narrow website: the folded dock);
+  - **short**: the list to plan from, half the screen (phone) or the 360 px panel (PC/website from
+    900 px): task and routine rows, and on Tijd one card per project with its weekly goal;
+  - **full**: the board that was the tab: period row, summary, scope and filter, the whole foldable
+    list. On the phone it covers the calendar; on the PC and website the calendar folds to one
+    Planning column beside it (items still drop there) and gets its own view back afterwards.
+  A tap on another button changes the list; a tap on the chosen button raises it one size (so full
+  is two taps away); the arrow in the list's head does the same and, when full, lowers it. Back
+  (phone) goes one size down. Everything that opened a tab (widgets, launcher shortcuts, the watch,
+  notifications, the tray) opens that list full. "+" stays in view in every size. A wide Android
+  screen (tablet) has two sizes: the panel beside the calendar and full.
+  Date navigation (Vandaag, arrows, the period title), the view switch and the Agenda filter belong
+  to the calendar's own toolbar (Windows/web, Wim 2026-12-03; search stays in the top bar). The
+  running timer chip shows in the top bar (Android: the timer bar) whatever list is open.
+  **One card** for the three lists (Wim, 2026-12-15): the drag handle first, the plan button last;
+  a tap opens the item (a project on Tijd: its entries when full, otherwise "Nieuw tijdslot" with
+  the project), the plan button plans without dragging (a project: "Nieuw tijdslot" with the
+  project chosen), dragging onto an hour plans there (a project: a time slot of the default
+  length in the project's slot calendar, with "Ongedaan maken"; a project without a slot calendar
+  opens the form instead). While something is dragged from the phone's list the list folds shut
+  and **the cancel area is the folded list itself** (Wim, 2026-12-15), not the top bar; drags that
+  start in the calendar keep the top bar's area.
+- **Weekdoel** (Wim, 2026-12-15): a project that tracks time can have a goal in hours per week
+  (`weekGoal` on the project, synced; empty or 0 = none), set on the project's Tijdregistratie page.
+  Rules, the same on every platform (Windows `lib/weekGoal.js`, Android `WeekGoal`):
+  *tracked* = the project's entries of the week, with the running timer up to now;
+  *te presteren* = goal − tracked; *ingepland* = the project's time slots from now to the end of
+  the week (of a slot that is running only the rest; all-day slots don't count);
+  *in te plannen* = te presteren − ingepland. Never below zero; past the goal it reads "Doel
+  gehaald" with the extra time. It shows where the period is a week (Deze week, Vorige week, Volgende week; slots count
+  from now, so a week that is over has none left and next week counts whole; while the week's
+  slots are not loaded only "te presteren" shows): one line in
+  Tijd's summary for all projects with a goal, and per project "6 u 30 van 20 u", a bar (solid =
+  tracked, striped = planned, empty = still to plan) and the two figures, in the full list's
+  project heading and on the short list's project card. Time slots themselves stay the calendar's:
+  Tijd only reads how much is planned. The Tijd widget shows the week's total against the goal.
+  The watch has no goal (a light version).
 - **Routines** (Wim, 2026-12-13/14; mockups and review in project files `routines/`). Things done
   again and again (medication, vitamins, plants, a backup), never shown among tasks. Stored only in
   the person's own Notion, in two databases Planner makes under Instellingen › Routines (the

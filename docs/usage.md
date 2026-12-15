@@ -14,7 +14,8 @@ Planner on Windows and at https://planner.wim.to. The screens are in Dutch by de
 
 ## 2. The calendar
 
-- Three tabs at the top (on a phone, at the bottom): **Kalender**, **Taken** and **Tijd**. The running timer shows on every tab.
+- There are no tabs: the calendar always shows, with one list beside it (on a phone, under it): **Taken**, **Tijd** or **Routines**. The list has three sizes. Shut, you see only the three buttons. Open, it is a short list to drag from into the calendar. Full, it is the whole board with the period, the summary and the filter; the calendar then shrinks to a Planning column (on a phone the list covers it). Click the button of the list you are in, or the arrow next to the buttons, to make it larger; the arrow (on a phone also Back) makes it smaller. The running timer shows all the time.
+- **Weekdoel**: in **Instellingen**, on a project's **Tijdregistratie** page, you can give a project a number of hours per week. With **Deze week** chosen, Tijd then shows per project how much you tracked of the goal, how much is still **te presteren** and how much of that is still **in te plannen** (time slots you already planned for the rest of the week are taken off). Drag a project's card into the calendar to plan a time slot for it.
 - **Dag**, **3 dagen**, **Week**, **Maand**, **Planning** at the top (on a phone, a list). **Vandaag** and the arrows move through time. Click the period title to fold out the months (not in Maand, which already shows it) and pick a day: as many months side by side as the window is wide, starting with the month you are in. Today has a ring, the chosen day is filled and the days on screen (the week, the three days) lie on a band. On a phone, Taken folds down to its tabs while the month is open; tap Taken or Tijd to open it again.
 - **Planning** lists the days from the chosen day, like Google Calendar's schedule; scroll down or up and it keeps going. Longer appointments are taller. Days without anything are left out.
 - Appointments show an icon for their kind: a plain appointment, a meeting with guests, or a time slot with its tasks listed.
@@ -86,8 +87,7 @@ Settings are the same on every device you sign in on with the same Google accoun
 
 The Android app works like the website and Windows, with these differences:
 
-- **Kalender**, **Taken** and **Tijd** are the tabs in the bar at the bottom. On Kalender, the tasks
-  are a sheet at the bottom of the calendar: pull it up. **Taken** shows every task full screen. On a tablet or a wide phone in landscape it is a pane next to the calendar.
+- There is no bar at the bottom. The list (**Taken**, **Tijd**, **Routines**) is a sheet at the bottom of the calendar: pull it up for the short list, tap the chosen button or the arrow for the full list, Back to go down again. While you drag something out of the list, let go on the folded list to cancel. On a tablet or a wide phone in landscape it is a pane next to the calendar.
 - **Plan a task:** touch and hold it, then drag it into the calendar, onto a time slot or meeting, or
   back onto Tasks. A task inside a slot or meeting can be dragged out the same way. In Planning,
   hold a task, routine or appointment and drop it on another day (it keeps its time) or on a slot
