@@ -248,19 +248,18 @@
 
     <!-- Settings -->
     <string name="settings">Instellingen</string>
-    <string name="settings_accounts">Accounts</string>
+    <string name="settings_accounts">Koppelingen</string>
     <string name="settings_calendars">Agenda’s</string>
     <string name="settings_projects">Projecten</string>
-    <string name="settings_general">Algemeen</string>
     <string name="settings_time_none">Geen tijdregistratie</string>
-    <string name="settings_no_projects">Nog geen projecten</string>
-    <plurals name="settings_source_count">
-        <item quantity="one">%d bron</item>
-        <item quantity="other">%d bronnen</item>
-    </plurals>
     <string name="settings_notifications">Meldingen</string>
-    <string name="calendar_view">Kalenderweergave</string>
     <string name="settings_display">Weergave</string>
+    <string name="home_screen">Startscherm</string>
+    <string name="place_today">Vandaag</string>
+    <string name="place_plan">Plannen</string>
+    <string name="time_entries_section">Tijdregistraties</string>
+    <string name="project_notify">Taken en timers</string>
+    <string name="project_delete">Project verwijderen</string>
     <string name="settings_backup">Back-up</string>
     <string name="settings_calendars_summary">%1$d van %2$d zichtbaar</string>
     <string name="settings_language_time">Taal en tijd</string>
@@ -276,13 +275,9 @@
     <string name="device_calendars">Agenda’s op dit toestel</string>
     <string name="device_calendar_label">Op dit toestel</string>
     <string name="slot_calendar">Agenda voor blokken</string>
-    <string name="slots_section">Blokken</string>
     <string name="slot_show_as">Tonen als</string>
-    <string name="project_add">Project toevoegen</string>
     <string name="project_new">Nieuw project</string>
-    <string name="project_edit">Project bewerken</string>
     <string name="project_delete_title">Dit project verwijderen?</string>
-    <string name="sources">Takenbronnen</string>
     <string name="sources_none">Nog geen bronnen.</string>
     <string name="sources_connect_first">Verbind eerst Notion of ClickUp.</string>
     <string name="source_add_notion">Notion-database toevoegen</string>
@@ -300,7 +295,6 @@
     <string name="level_space">Space</string>
     <string name="level_folder">Map</string>
     <string name="level_list">Lijst</string>
-    <string name="time_tracking">Tijdregistratie</string>
     <string name="time_tracking_remove">Tijdregistratie uitzetten</string>
     <string name="time_database">Database met tijdregistraties</string>
     <string name="time_date_prop">Datum</string>
@@ -598,7 +592,6 @@
     <string name="notice_split">Blok opgesplitst</string>
     <string name="notice_fitted">Lengte van het blok aangepast</string>
     <!-- Main tabs and the Tijd tab's period (as the PC) -->
-    <string name="main_calendar">Kalender</string>
     <string name="period_week">Deze week</string>
     <string name="period_month">Deze maand</string>
     <string name="period_all">Alle</string>
@@ -1143,7 +1136,6 @@
     <string name="stats_missed">%1$d gemist</string>
     <string name="stats_of">%1$d van %2$d</string>
     <string name="stats_low_stock">%1$s · bijna op</string>
-    <string name="settings_show_stats">Overzicht bovenaan</string>
     <string name="state_expanded">Uitgeklapt</string>
     <string name="state_collapsed">Ingeklapt</string>
     <string name="time_filtered">Geen tijdregistraties met deze filters.</string>
@@ -1154,7 +1146,6 @@
     <string name="side_narrow">Terug naar kalender</string>
     <string name="goal_label">Weekdoel</string>
     <string name="goal_hours">uur per week</string>
-    <string name="goal_value">%1$s u per week</string>
     <string name="goal_of">%1$s / %2$s</string>
     <string name="goal_left">%1$s te presteren</string>
     <string name="goal_to_plan">%1$s in te plannen</string>

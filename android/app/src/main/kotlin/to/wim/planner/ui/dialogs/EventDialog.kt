@@ -633,7 +633,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
                 }
                 FormDivider()
             }
-            SlotTasks(slotTasks, slotDone, model = model, onOpenTask = onOpenTask, onAdd = { picking = true })
+            SlotTasks(slotTasks, slotDone, model = model, onOpenTask = onOpenTask, onAdd = { picking = true }, title = stringResource(R.string.slot_tasks))
         } else {
             SectionTitle(stringResource(R.string.field_calendar), padding = PaddingValues(start = 32.dp, end = 32.dp, bottom = 8.dp))
             TileGroup {
@@ -1051,7 +1051,7 @@ internal fun <T> MultiMenuRow(
  * checked and struck through, without a handle: they keep their place at the end.
  */
 @Composable
-private fun SlotTasks(slotTasks: MutableList<Task>, slotDone: MutableList<SlotDone>, model: CalendarModel, onOpenTask: (Task) -> Unit, onAdd: () -> Unit, title: String = stringResource(R.string.slot_tasks)) {
+private fun SlotTasks(slotTasks: MutableList<Task>, slotDone: MutableList<SlotDone>, model: CalendarModel, onOpenTask: (Task) -> Unit, onAdd: () -> Unit, title: String) {
     var dragging by remember { mutableIntStateOf(-1) }
     var offset by remember { mutableFloatStateOf(0f) }
     // A row and the 2dp gap to the next one.

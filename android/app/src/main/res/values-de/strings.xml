@@ -248,19 +248,18 @@
 
     <!-- Settings -->
     <string name="settings">Einstellungen</string>
-    <string name="settings_accounts">Konten</string>
+    <string name="settings_accounts">Verbindungen</string>
     <string name="settings_calendars">Kalender</string>
     <string name="settings_projects">Projekte</string>
-    <string name="settings_general">Allgemein</string>
     <string name="settings_time_none">Keine Zeiterfassung</string>
-    <string name="settings_no_projects">Noch keine Projekte</string>
-    <plurals name="settings_source_count">
-        <item quantity="one">%d Quelle</item>
-        <item quantity="other">%d Quellen</item>
-    </plurals>
     <string name="settings_notifications">Benachrichtigungen</string>
-    <string name="calendar_view">Kalenderansicht</string>
     <string name="settings_display">Darstellung</string>
+    <string name="home_screen">Startbildschirm</string>
+    <string name="place_today">Heute</string>
+    <string name="place_plan">Planen</string>
+    <string name="time_entries_section">Zeiteinträge</string>
+    <string name="project_notify">Aufgaben und Timer</string>
+    <string name="project_delete">Projekt löschen</string>
     <string name="settings_backup">Sicherung</string>
     <string name="settings_calendars_summary">%1$d von %2$d sichtbar</string>
     <string name="settings_language_time">Sprache und Zeit</string>
@@ -276,13 +275,9 @@
     <string name="device_calendars">Kalender auf diesem Telefon</string>
     <string name="device_calendar_label">Auf diesem Telefon</string>
     <string name="slot_calendar">Kalender für Blöcke</string>
-    <string name="slots_section">Blöcke</string>
     <string name="slot_show_as">Anzeigen als</string>
-    <string name="project_add">Projekt hinzufügen</string>
     <string name="project_new">Neues Projekt</string>
-    <string name="project_edit">Projekt bearbeiten</string>
     <string name="project_delete_title">Dieses Projekt löschen?</string>
-    <string name="sources">Aufgabenquellen</string>
     <string name="sources_none">Noch keine Quellen.</string>
     <string name="sources_connect_first">Verbinde zuerst Notion oder ClickUp.</string>
     <string name="source_add_notion">Notion-Datenbank hinzufügen</string>
@@ -300,7 +295,6 @@
     <string name="level_space">Space</string>
     <string name="level_folder">Ordner</string>
     <string name="level_list">Liste</string>
-    <string name="time_tracking">Zeiterfassung</string>
     <string name="time_tracking_remove">Zeiterfassung ausschalten</string>
     <string name="time_database">Datenbank für Zeiteinträge</string>
     <string name="time_date_prop">Datum</string>
@@ -598,7 +592,6 @@
     <string name="notice_split">Block aufgeteilt</string>
     <string name="notice_fitted">Länge des Blocks angepasst</string>
     <!-- Main tabs and the Tijd tab's period (as the PC) -->
-    <string name="main_calendar">Kalender</string>
     <string name="period_week">Diese Woche</string>
     <string name="period_month">Dieser Monat</string>
     <string name="period_all">Alle</string>
@@ -1143,7 +1136,6 @@
     <string name="stats_missed">%1$d verpasst</string>
     <string name="stats_of">%1$d von %2$d</string>
     <string name="stats_low_stock">%1$s · fast leer</string>
-    <string name="settings_show_stats">Übersicht oben</string>
     <string name="state_expanded">Ausgeklappt</string>
     <string name="state_collapsed">Eingeklappt</string>
     <string name="time_filtered">Keine Zeiteinträge mit diesen Filtern.</string>
@@ -1154,7 +1146,6 @@
     <string name="side_narrow">Zurück zum Kalender</string>
     <string name="goal_label">Wochenziel</string>
     <string name="goal_hours">Stunden pro Woche</string>
-    <string name="goal_value">%1$s Std. pro Woche</string>
     <string name="goal_of">%1$s / %2$s</string>
     <string name="goal_left">%1$s zu leisten</string>
     <string name="goal_to_plan">%1$s einzuplanen</string>

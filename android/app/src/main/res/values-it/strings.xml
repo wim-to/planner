@@ -251,20 +251,18 @@
 
     <!-- Settings -->
     <string name="settings">Impostazioni</string>
-    <string name="settings_accounts">Account</string>
+    <string name="settings_accounts">Connessioni</string>
     <string name="settings_calendars">Calendari</string>
     <string name="settings_projects">Progetti</string>
-    <string name="settings_general">Generali</string>
     <string name="settings_time_none">Nessun monitoraggio del tempo</string>
-    <string name="settings_no_projects">Ancora nessun progetto</string>
-    <plurals name="settings_source_count">
-        <item quantity="many">%d fonti</item>
-        <item quantity="one">%d fonte</item>
-        <item quantity="other">%d fonti</item>
-    </plurals>
     <string name="settings_notifications">Notifiche</string>
-    <string name="calendar_view">Vista calendario</string>
     <string name="settings_display">Aspetto</string>
+    <string name="home_screen">Schermata iniziale</string>
+    <string name="place_today">Oggi</string>
+    <string name="place_plan">Pianifica</string>
+    <string name="time_entries_section">Registrazioni di tempo</string>
+    <string name="project_notify">Attività e timer</string>
+    <string name="project_delete">Elimina progetto</string>
     <string name="settings_backup">Backup</string>
     <string name="settings_calendars_summary">%1$d di %2$d visibili</string>
     <string name="settings_language_time">Lingua e ora</string>
@@ -280,13 +278,9 @@
     <string name="device_calendars">Calendari su questo telefono</string>
     <string name="device_calendar_label">Su questo telefono</string>
     <string name="slot_calendar">Calendario per i blocchi</string>
-    <string name="slots_section">Blocchi</string>
     <string name="slot_show_as">Mostra come</string>
-    <string name="project_add">Aggiungi progetto</string>
     <string name="project_new">Nuovo progetto</string>
-    <string name="project_edit">Modifica progetto</string>
     <string name="project_delete_title">Eliminare questo progetto?</string>
-    <string name="sources">Fonti delle attività</string>
     <string name="sources_none">Ancora nessuna fonte.</string>
     <string name="sources_connect_first">Prima collega Notion o ClickUp.</string>
     <string name="source_add_notion">Aggiungi database Notion</string>
@@ -304,7 +298,6 @@
     <string name="level_space">Spazio</string>
     <string name="level_folder">Cartella</string>
     <string name="level_list">Elenco</string>
-    <string name="time_tracking">Monitoraggio del tempo</string>
     <string name="time_tracking_remove">Disattiva il monitoraggio del tempo</string>
     <string name="time_database">Database delle voci di tempo</string>
     <string name="time_date_prop">Data</string>
@@ -608,7 +601,6 @@
     <string name="notice_split">Blocco diviso</string>
     <string name="notice_fitted">Durata del blocco adattata</string>
     <!-- Main tabs and the Tijd tab's period (as the PC) -->
-    <string name="main_calendar">Calendario</string>
     <string name="period_week">Questa settimana</string>
     <string name="period_month">Questo mese</string>
     <string name="period_all">Tutto</string>
@@ -1171,7 +1163,6 @@
     <string name="stats_missed">%1$d mancate</string>
     <string name="stats_of">%1$d di %2$d</string>
     <string name="stats_low_stock">%1$s · quasi finito</string>
-    <string name="settings_show_stats">Riepilogo in alto</string>
     <string name="state_expanded">Espanso</string>
     <string name="state_collapsed">Compresso</string>
     <string name="time_filtered">Nessuna voce di tempo con questi filtri.</string>
@@ -1182,7 +1173,6 @@
     <string name="side_narrow">Torna al calendario</string>
     <string name="goal_label">Obiettivo settimanale</string>
     <string name="goal_hours">ore a settimana</string>
-    <string name="goal_value">%1$s h a settimana</string>
     <string name="goal_of">%1$s / %2$s</string>
     <string name="goal_left">%1$s da fare</string>
     <string name="goal_to_plan">%1$s da pianificare</string>

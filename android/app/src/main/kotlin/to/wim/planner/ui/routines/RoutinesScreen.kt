@@ -86,7 +86,7 @@ import to.wim.planner.viewmodel.PlannerViewModel
 import to.wim.planner.watch.RoutineIcons
 import java.time.LocalDate
 
-/** How often a routine comes back, in words ("Elke dag Â· 08:00, 20:00"), as the PC's useRepeatText. */
+/** How often a routine comes back, in words ("Elke dag · 08:00, 20:00"), as the PC's useRepeatText. */
 @Composable
 fun repeatText(r: Routine): String {
     val how = when (r.repeat) {
@@ -102,7 +102,7 @@ fun repeatText(r: Routine): String {
         "every" -> stringResource(R.string.routine_every_days, r.every)
         else -> stringResource(R.string.routine_repeat_daily)
     }
-    return if (r.repeat != "count" && r.times.isNotEmpty()) "$how Â· ${r.times.joinToString(", ")}" else how
+    return if (r.repeat != "count" && r.times.isNotEmpty()) "$how · ${r.times.joinToString(", ")}" else how
 }
 
 /** The short name of ISO weekday [d] (1 = Monday) in the app's language. */
@@ -417,7 +417,7 @@ private fun CountRow(item: CountRoutine, onOpen: (Routine) -> Unit, vm: PlannerV
     val p = item.progress
     val full = p.done >= p.target
     val state by vm.routines.collectAsState()
-    // What Health Connect counted last in this period ("â™¥ Hardlopen, 32 min").
+    // What Health Connect counted last in this period ("♥ Hardlopen, 32 min").
     val auto = state.all.firstOrNull { it.routine == r.key && it.hc.isNotEmpty() && it.label.isNotBlank() && it.day >= p.from && it.day <= p.to }
     RoutineRow(r, full, onOpen, under = {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -478,6 +478,6 @@ internal fun GridCell(state: String, label: String) {
         contentAlignment = Alignment.Center,
     ) {
         if (mark != null) Icon(mark.first, null, tint = mark.second, modifier = Modifier.size(14.dp))
-        else if (state == "partial") Text("Â½", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface)
+        else if (state == "partial") Text("½", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface)
     }
 }

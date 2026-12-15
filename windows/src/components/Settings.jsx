@@ -52,7 +52,7 @@ import { isScopeError } from '../lib/google.js';
 import { MCP_URL, copyText } from '../lib/claude.js';
 import { EMBEDDED_SETUP, accountTimes, errorKey } from '../lib/gtasktimes.js';
 import { Select } from './Select.jsx';
-import { ColorPicker, TimeInput, Field, IconButton, Nested, PanelActions, PanelForm, PlaceIcon, Segmented, SidePanel, fmtDate, fmtTime, useLocale, useT } from './ui.jsx';
+import { ColorPicker, TimeInput, Field, IconButton, Nested, PanelActions, PanelForm, PlaceIcon, Segmented, SidePanel, fmtDate, fmtTime, useLocale, useMedia, useT } from './ui.jsx';
 
 const GOOGLE_REMINDERS = 'https://calendar.google.com/calendar/r/settings';
 
@@ -68,6 +68,7 @@ const OpenSub = createContext(null);
  */
 export function Settings({ onClose, start = null }) {
   const t = useT();
+  const phone = useMedia('(max-width: 599px)');
   const platform = useStore((s) => s.platform);
   const accounts = useStore((s) => s.accounts);
   const calendars = useStore((s) => s.calendars);
@@ -130,8 +131,8 @@ export function Settings({ onClose, start = null }) {
     { id: 'display', title: t('settings.display'), icon: <PaintBrush20Regular />, summary: s.lang && s.lang !== 'system' && LANGUAGE_NAMES[s.lang] ? `${theme} · ${LANGUAGE_NAMES[s.lang]}` : theme, body: <Display /> },
     { id: 'claude', title: t('claude.title'), icon: <Bot20Regular />, summary: '', body: <ClaudeConnector /> },
     { id: 'backup', title: t('backup.title'), icon: <Save20Regular />, summary: '', body: <Backup /> },
-    // PC only (redesign 2026-12-15, desktop-watch-widgets.md 1.6): Agendasynchronisatie and Windows.
-    platform.kind === 'windows' && { id: 'calsync', title: t('calsync.title'), icon: <ArrowSync20Regular />, summary: '', body: <CalendarSync /> },
+    // As now: Agendasynchronisatie on the PC and the website (not a phone-sized window), Windows on the PC only.
+    !phone && { id: 'calsync', title: t('calsync.title'), icon: <ArrowSync20Regular />, summary: '', body: <CalendarSync /> },
     platform.kind === 'windows' && { id: 'windows', title: t('settings.windows'), icon: <Desktop20Regular />, summary: '', body: <WindowsStart /> },
   ].filter(Boolean);
   const current = pages.find((x) => x.id === page);
@@ -231,7 +232,11 @@ function WeekGoalField({ project: p }) {
 function ProjectPage({ id, onDeleted }) {
   const p = useStore((s) => s.settings.projects.find((x) => x.id === id));
   if (!p) return null;
-  return <ProjectEditor project={p} onDeleted={onDeleted} />;
+  return (
+    <Section id="s-project" title={p.name}>
+      <ProjectEditor project={p} onDeleted={onDeleted} />
+    </Section>
+  );
 }
 
 // Monday first, then the other days; 0 is Sunday (the synced value, spec section 3).
@@ -336,7 +341,7 @@ function Accounts() {
   };
   const add = (svc) => (svc === 'toggl' ? setTogglKey(true) : signIn(svc, { add: true }));
   return (
-    <Section id="s-accounts" title={t('settings.accounts')}>
+    <Section id="s-accounts" title={t('settings.connections')}>
       {ACCOUNT_SERVICES.map((svc) => {
         const list = ((accounts.list && accounts.list[svc]) || []).filter((a) => !a.main);
         const main = svc === 'google' ? (accounts.list?.google || []).find((a) => a.main) : null;

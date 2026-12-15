@@ -248,19 +248,18 @@
 
     <!-- Settings -->
     <string name="settings">Settings</string>
-    <string name="settings_accounts">Accounts</string>
+    <string name="settings_accounts">Connections</string>
     <string name="settings_calendars">Calendars</string>
     <string name="settings_projects">Projects</string>
-    <string name="settings_general">General</string>
     <string name="settings_time_none">No time tracking</string>
-    <string name="settings_no_projects">No projects yet</string>
-    <plurals name="settings_source_count">
-        <item quantity="one">%d source</item>
-        <item quantity="other">%d sources</item>
-    </plurals>
     <string name="settings_notifications">Notifications</string>
-    <string name="calendar_view">Calendar view</string>
     <string name="settings_display">Appearance</string>
+    <string name="home_screen">Start screen</string>
+    <string name="place_today">Today</string>
+    <string name="place_plan">Plan</string>
+    <string name="time_entries_section">Time entries</string>
+    <string name="project_notify">Tasks and timers</string>
+    <string name="project_delete">Delete project</string>
     <string name="settings_backup">Backup</string>
     <string name="settings_calendars_summary">%1$d of %2$d shown</string>
     <string name="settings_language_time">Language and time</string>
@@ -276,13 +275,9 @@
     <string name="device_calendars">Calendars on this phone</string>
     <string name="device_calendar_label">On this phone</string>
     <string name="slot_calendar">Calendar for blocks</string>
-    <string name="slots_section">Blocks</string>
     <string name="slot_show_as">Show as</string>
-    <string name="project_add">Add project</string>
     <string name="project_new">New project</string>
-    <string name="project_edit">Edit project</string>
     <string name="project_delete_title">Delete this project?</string>
-    <string name="sources">Task sources</string>
     <string name="sources_none">No sources yet.</string>
     <string name="sources_connect_first">Connect Notion or ClickUp first.</string>
     <string name="source_add_notion">Add Notion database</string>
@@ -300,7 +295,6 @@
     <string name="level_space">Space</string>
     <string name="level_folder">Folder</string>
     <string name="level_list">List</string>
-    <string name="time_tracking">Time tracking</string>
     <string name="time_tracking_remove">Turn off time tracking</string>
     <string name="time_database">Time entries database</string>
     <string name="time_date_prop">Date</string>
@@ -598,7 +592,6 @@
     <string name="notice_split">Block split</string>
     <string name="notice_fitted">Block length changed</string>
     <!-- Main tabs and the Tijd tab's period (as the PC) -->
-    <string name="main_calendar">Calendar</string>
     <string name="period_week">This week</string>
     <string name="period_month">This month</string>
     <string name="period_all">All</string>
@@ -1145,7 +1138,6 @@
     <string name="stats_missed">%1$d missed</string>
     <string name="stats_of">%1$d of %2$d</string>
     <string name="stats_low_stock">%1$s · running low</string>
-    <string name="settings_show_stats">Overview at the top</string>
     <string name="state_expanded">Expanded</string>
     <string name="state_collapsed">Collapsed</string>
     <string name="time_filtered">No time entries with these filters.</string>
@@ -1157,7 +1149,6 @@
     <string name="side_narrow">Back to calendar</string>
     <string name="goal_label">Weekly goal</string>
     <string name="goal_hours">hours per week</string>
-    <string name="goal_value">%1$s h per week</string>
     <string name="goal_of">%1$s / %2$s</string>
     <string name="goal_left">%1$s to do</string>
     <string name="goal_to_plan">%1$s to plan</string>

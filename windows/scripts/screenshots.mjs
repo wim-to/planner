@@ -249,14 +249,20 @@ async function walk() {
     await click('Sluiten');
     await waitNoText('Sneltoetsen');
   });
-  await step(flow, 'Settings', 'Settings open on the list of their pages, Accounts to Back-up (Calendars appear after Google sign-in)', async () => {
+  await step(flow, 'Settings', 'Settings open on one list without group headings: Koppelingen, Projecten, Meldingen, Weergave, AI-assistenten, Back-up, Agendasynchronisatie, Windows (Agenda\'s appears after Google sign-in)', async () => {
     await click('Instellingen');
     await waitText('Weergave');
-    for (const id of ['set-accounts', 'set-projects', 'set-notify', 'set-display', 'set-windows', 'set-backup']) {
+    await waitText('Koppelingen');
+    for (const id of ['set-accounts', 'set-projects', 'set-notify', 'set-display', 'set-claude', 'set-backup', 'set-calsync', 'set-windows']) {
       if (!(await evaluate(`document.getElementById(${JSON.stringify(id)}) !== null`))) throw new Error(`The settings row ${id} is missing`);
     }
+    // Tijdsloten, Taakbronnen, Tijdregistratie and Kalenderweergave are gone: they are on each project and on Weergave.
+    for (const id of ['set-slots', 'set-tasks', 'set-time', 'set-calview']) {
+      if (await evaluate(`document.getElementById(${JSON.stringify(id)}) !== null`)) throw new Error(`The settings row ${id} is still there`);
+    }
+    if (await evaluate("document.querySelector('.setting-group') !== null")) throw new Error('The settings list still has group headings');
   });
-  for (const [page, id, name] of [['accounts', 's-accounts', 'Accounts'], ['projects', 's-projects', 'Projects'], ['display', 's-display', 'Appearance'], ['notify', 's-notify', 'Notifications'], ['windows', 's-windows', 'Windows start-up'], ['backup', 's-backup', 'Back-up']]) {
+  for (const [page, id, name] of [['accounts', 's-accounts', 'Connections'], ['projects', 's-projects', 'Projects'], ['display', 's-display', 'Appearance'], ['notify', 's-notify', 'Notifications'], ['windows', 's-windows', 'Windows start-up'], ['backup', 's-backup', 'Back-up']]) {
     await step(flow, `Settings: ${name}`, 'The page is on screen, with an arrow back to the list', async () => {
       await settingsPage(page, id);
     });
@@ -270,23 +276,37 @@ async function walk() {
     await evaluate("document.querySelector('.panel-back')?.click()");
     await waitFor('the list of settings pages', () => evaluate("document.getElementById('set-accounts') !== null"));
   });
-  await step(flow, 'Add a project', 'The name box has the label "Nieuw project"; a project "Demo" appears in the list and opens', async () => {
+  await step(flow, 'Weergave holds the calendar and time entry settings', 'Weergave shows Startscherm (Vandaag, Plannen), the section "Agenda" (Eerste dag van de week) and "Tijdregistraties"; no "Overzicht bovenaan"', async () => {
+    await settingsPage('display', 's-display');
+    await waitText('Startscherm');
+    await waitText('Plannen');
+    const heads = await evaluate("[...document.querySelectorAll('#s-display h3')].map((h) => h.textContent.trim())");
+    if (heads.join('|') !== 'Agenda|Tijdregistraties') throw new Error(`The headings are ${heads.join(', ')}`);
+    await waitNoText('Overzicht bovenaan');
+    await evaluate("document.querySelector('.panel-back')?.click()");
+    await waitFor('the list of settings pages', () => evaluate("document.getElementById('set-accounts') !== null"));
+  });
+  await step(flow, 'Add a project', 'Nieuw project asks a name and a colour; "Demo" is made and its settings page opens', async () => {
     await settingsPage('projects', 's-projects');
     await waitFor('the label "Nieuw project"', () => evaluate("(document.querySelector('#s-projects form label')?.innerText || '').includes('Nieuw project')"));
-    await type('#s-projects input', 'Demo');
+    await type('#s-projects form input', 'Demo');
     await click('Project toevoegen');
-    await waitFor('the project in the list', async () => (await evaluate("document.querySelector('#s-projects .list-row')?.innerText || ''")).includes('Demo'));
+    await waitFor('the project page', () => evaluate("document.querySelector('#s-project input')?.value === 'Demo'"));
+  });
+  await step(flow, 'One page per project', 'The project page shows its sections in order: Agenda, Taken, Tijd, Vergaderverslagen, Meldingen', async () => {
+    const heads = await evaluate("[...document.querySelectorAll('#s-project .sub h3')].map((h) => h.textContent.trim())");
+    if (heads.join('|') !== 'Agenda|Taken|Tijd|Vergaderverslagen|Meldingen') throw new Error(`The headings are ${heads.join(', ')}`);
   });
   await step(flow, 'Sources need an account', 'Under the greyed-out buttons: "Nog niet verbonden: Notion, ClickUp, Google."', async () => {
     await waitText('Nog niet verbonden: Notion, ClickUp, Google.');
   });
-  await step(flow, 'Meeting notes per project', 'Under the time tracking: the heading "Vergaderverslagen" with the button "Database voor verslagen kiezen" (greyed out without Notion)', async () => {
-    await waitFor('the meeting notes button', () => evaluate("[...document.querySelectorAll('#s-projects .sub h3')].some((h) => h.innerText.trim() === 'Vergaderverslagen') && [...document.querySelectorAll('#s-projects .sub button')].some((b) => b.innerText.trim() === 'Database voor verslagen kiezen' && b.disabled)"));
+  await step(flow, 'Meeting notes per project', 'Under Tijd: the heading "Vergaderverslagen" with the button "Database voor verslagen kiezen" (greyed out without Notion)', async () => {
+    await waitFor('the meeting notes button', () => evaluate("[...document.querySelectorAll('#s-project .sub h3')].some((h) => h.innerText.trim() === 'Vergaderverslagen') && [...document.querySelectorAll('#s-project .sub button')].some((b) => b.innerText.trim() === 'Database voor verslagen kiezen' && b.disabled)"));
   });
   await step(flow, 'Toggl for time tracking', 'One way to add a Toggl account: the button "Toggl-account toevoegen", no second key box', async () => {
     await click('Toggl Track');
-    await waitFor('the button "Toggl-account toevoegen"', () => evaluate("[...document.querySelectorAll('#s-projects .sub button')].some((b) => b.innerText.trim() === 'Toggl-account toevoegen')"));
-    if (await evaluate("document.querySelector('#s-projects .sub input[type=password]') !== null")) throw new Error('The project still has its own box for the Toggl key');
+    await waitFor('the button "Toggl-account toevoegen"', () => evaluate("[...document.querySelectorAll('#s-project .sub button')].some((b) => b.innerText.trim() === 'Toggl-account toevoegen')"));
+    if (await evaluate("document.querySelector('#s-project .sub input[type=password]') !== null")) throw new Error('The project still has its own box for the Toggl key');
   });
   await step(flow, 'Question above the settings', 'The question "Demo verwijderen?" is in front of the settings, not behind them', async () => {
     await click('Project verwijderen');

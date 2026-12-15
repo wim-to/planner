@@ -94,12 +94,10 @@ import to.wim.planner.data.model.TogglWorkspace
 import to.wim.planner.ui.components.ChoiceField
 import to.wim.planner.ui.components.ChoiceRow
 import to.wim.planner.ui.components.ColorDot
-import to.wim.planner.ui.components.ConfirmDialog
 import to.wim.planner.ui.components.ConnectedChoice
 import to.wim.planner.ui.components.ConnectedRow
 import to.wim.planner.ui.components.ErrorText
 import to.wim.planner.ui.components.ExtraFieldInputs
-import to.wim.planner.ui.components.FullScreenDialog
 import to.wim.planner.ui.components.IconTooltip
 import to.wim.planner.ui.components.InputSheet
 import to.wim.planner.ui.components.LoadFailed
@@ -114,7 +112,6 @@ import to.wim.planner.ui.components.Tile
 import to.wim.planner.ui.components.TileGroup
 import to.wim.planner.ui.components.hexColor
 import to.wim.planner.ui.components.openWeb
-import to.wim.planner.ui.components.rememberKept
 import to.wim.planner.ui.theme.AppShapes
 import to.wim.planner.viewmodel.PlannerViewModel
 
@@ -143,8 +140,8 @@ fun NotesEditor(notes: NotesConfig?, vm: PlannerViewModel, notionConnected: Bool
 }
 
 /**
- * A project's time slot calendar and whether its slots show as busy or free. On the project's own
- * Tijdsloten page in Settings and in the new-project form (Wim, 2026-12-14).
+ * The calendar a project's blocks go in and whether they show as busy or free: the Agenda section of
+ * the project's settings.
  */
 @Composable
 fun SlotFields(slotCal: String?, slotFree: Boolean, vm: PlannerViewModel, onCal: (String?) -> Unit, onFree: (Boolean) -> Unit) {
@@ -175,8 +172,8 @@ fun SlotFields(slotCal: String?, slotFree: Boolean, vm: PlannerViewModel, onCal:
 }
 
 /**
- * A project's task sources, each in its own card, and the buttons to add one. On the project's own
- * Takenbronnen page in Settings and in the new-project form (Wim, 2026-12-14).
+ * A project's task sources, each in its own card, and the buttons to add one: the Taken section of
+ * the project's settings.
  */
 @Composable
 fun SourcesEditor(
@@ -228,8 +225,7 @@ fun SourcesEditor(
 
 /**
  * Where a project's time goes: a Notion database or Toggl Track, or the buttons to choose one
- * ([tracking]'s time and toggl). On the project's own Tijdregistratie page in
- * Settings and in the new-project form (Wim, 2026-12-14).
+ * ([tracking]'s time and toggl): the Tijd section of the project's settings.
  */
 @Composable
 fun TimeEditor(

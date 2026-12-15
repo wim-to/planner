@@ -53,8 +53,7 @@ import to.wim.planner.ui.components.ColorDot
 import to.wim.planner.ui.components.ErrorText
 import to.wim.planner.ui.components.hexColor
 import to.wim.planner.ui.components.tile
-import to.wim.planner.ui.settings.ProjectEditor
-import to.wim.planner.ui.settings.newProject
+import to.wim.planner.ui.settings.NewProjectSheet
 import to.wim.planner.ui.theme.AppShapes
 import to.wim.planner.viewmodel.PlannerViewModel
 
@@ -136,7 +135,7 @@ fun Onboarding(
                         Text(stringResource(R.string.onboarding_project), style = MaterialTheme.typography.headlineSmall)
                         Text(stringResource(R.string.onboarding_project_body))
                         settings.projects.forEach { Text("• " + it.name) }
-                        FilledTonalButton(onClick = { project = true }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.project_add)) }
+                        FilledTonalButton(onClick = { project = true }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.project_new)) }
                     }
                 }
             }
@@ -154,17 +153,7 @@ fun Onboarding(
         }
     }
     if (project) {
-        ProjectEditor(
-            project = newProject(settings),
-            isNew = true,
-            vm = vm,
-            notionConnected = accounts[Service.NOTION]?.status == AccountStatus.CONNECTED,
-            clickUpConnected = accounts[Service.CLICKUP]?.status == AccountStatus.CONNECTED,
-            googleConnected = accounts[Service.GOOGLE]?.status == AccountStatus.CONNECTED,
-            togglConnected = accounts[Service.TOGGL]?.status == AccountStatus.CONNECTED,
-            onSave = { p -> vm.updateSettings { it.copy(projects = it.projects + p) }; project = false },
-            onDelete = { project = false },
-            onDismiss = { project = false },
-        )
+        // Only a name and a colour; the rest is set on the project's settings page.
+        NewProjectSheet(settings, onDismiss = { project = false }) { p -> vm.updateSettings { it.copy(projects = it.projects + p) }; project = false }
     }
 }

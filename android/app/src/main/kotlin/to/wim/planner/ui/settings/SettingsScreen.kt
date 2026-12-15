@@ -37,7 +37,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ListAlt
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CalendarMonth
@@ -46,7 +45,6 @@ import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DateRange
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Event
-import androidx.compose.material.icons.outlined.EventAvailable
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.FileDownload
@@ -65,7 +63,6 @@ import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.material.icons.outlined.Smartphone
 import androidx.compose.material.icons.outlined.SwapVert
-import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material.icons.outlined.WbTwilight
 import androidx.compose.material.icons.rounded.DragIndicator
@@ -168,6 +165,7 @@ import to.wim.planner.ui.components.ChoiceRow
 import to.wim.planner.ui.components.ColorDot
 import to.wim.planner.ui.components.ConfirmDialog
 import to.wim.planner.ui.components.ConnectedChoice
+import to.wim.planner.ui.components.ConnectedRow
 import to.wim.planner.ui.components.FullScreenDialog
 import to.wim.planner.ui.components.IconPicker
 import to.wim.planner.ui.components.IconTooltip
@@ -692,7 +690,7 @@ private fun ProjectPage(vm: PlannerViewModel, p: Project, connected: (Service) -
 
 /** Nieuw project: only its name and colour; Maken adds it and opens its settings. */
 @Composable
-private fun NewProjectSheet(settings: PlannerSettings, onDismiss: () -> Unit, onCreate: (Project) -> Unit) {
+internal fun NewProjectSheet(settings: PlannerSettings, onDismiss: () -> Unit, onCreate: (Project) -> Unit) {
     val blank = remember { newProject(settings) }
     var name by rememberSaveable { mutableStateOf("") }
     var color by rememberSaveable { mutableStateOf(blank.color) }

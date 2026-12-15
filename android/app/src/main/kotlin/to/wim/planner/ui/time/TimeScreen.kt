@@ -302,7 +302,7 @@ private fun EntryCard(e: TimeEntry, model: CalendarModel, vm: PlannerViewModel, 
     val title = e.description.ifBlank { stringResource(R.string.no_title) }
     val end = e.end ?: if (e.running) model.now else null
     val minutes = end?.let { ((it - e.start).coerceAtLeast(0)) / Dates.MINUTE } ?: 0
-    val times = Format.time(e.start) + "â€“" + (if (e.running) stringResource(R.string.time_now) else e.end?.let(Format::time).orEmpty())
+    val times = Format.time(e.start) + "–" + (if (e.running) stringResource(R.string.time_now) else e.end?.let(Format::time).orEmpty())
     val project = model.settings.project(e.projectId)
     Row(Modifier.fillMaxWidth().tile(MaterialTheme.colorScheme.surfaceContainer).heightIn(min = 64.dp).padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(
@@ -323,7 +323,7 @@ private fun EntryCard(e: TimeEntry, model: CalendarModel, vm: PlannerViewModel, 
                     PlaceIcon(if (e.readOnly) Place.TOGGL else Place.NOTION, Modifier.size(20.dp))
                     Spacer(Modifier.width(4.dp))
                     Text(
-                        Format.dayMedium(Dates.dayOf(e.start, model.zone)) + " " + times + if (large) " Â· $length" else "",
+                        Format.dayMedium(Dates.dayOf(e.start, model.zone)) + " " + times + if (large) " · $length" else "",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = if (large) 2 else 1,
@@ -388,7 +388,7 @@ private fun RunningTimers(model: CalendarModel, vm: PlannerViewModel, running: L
             running.forEach { e ->
                 val project = model.settings.project(e.projectId)
                 val title = e.description.ifBlank { project?.name.orEmpty() }
-                val subtitle = listOfNotNull(project?.name, Format.dayMedium(Dates.dayOf(e.start, model.zone)) + " " + Format.time(e.start), if (e.id == here) stringResource(R.string.timer_this_device) else null).joinToString(" Â· ")
+                val subtitle = listOfNotNull(project?.name, Format.dayMedium(Dates.dayOf(e.start, model.zone)) + " " + Format.time(e.start), if (e.id == here) stringResource(R.string.timer_this_device) else null).joinToString(" · ")
                 Row(Modifier.fillMaxWidth().tile(MaterialTheme.colorScheme.surfaceContainer).heightIn(min = 64.dp).padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Row(
                         Modifier.weight(1f).heightIn(min = 64.dp).clickable(onClickLabel = stringResource(R.string.timer_continue_here)) { vm.continueHere(e) }.padding(start = 16.dp, end = 8.dp),
@@ -456,16 +456,16 @@ internal fun rememberTimeData(model: CalendarModel, vm: PlannerViewModel, view: 
     return TimeData(from, to, pool, minutes, goals)
 }
 
-/** A goal in words: "13 u 30 te presteren Â· 4 u 30 in te plannen", "â€¦ Â· alles ingepland" or "Doel gehaald Â· 30 min extra". */
+/** A goal in words: "13 u 30 te presteren · 4 u 30 in te plannen", "… · alles ingepland" or "Doel gehaald · 30 min extra". */
 @Composable
 internal fun goalText(row: GoalRow, hour: String): String {
     if (row.state == GoalRow.State.DONE) {
-        return listOfNotNull(stringResource(R.string.goal_done), if (row.extra >= 1) stringResource(R.string.goal_extra, Format.duration(row.extra, hour)) else null).joinToString(" Â· ")
+        return listOfNotNull(stringResource(R.string.goal_done), if (row.extra >= 1) stringResource(R.string.goal_extra, Format.duration(row.extra, hour)) else null).joinToString(" · ")
     }
     val left = stringResource(R.string.goal_left, Format.duration(row.left, hour))
     val toPlan = row.toPlan
     if (row.past || toPlan == null) return left
-    return left + " Â· " + if (row.state == GoalRow.State.PLANNED) stringResource(R.string.goal_all_planned) else stringResource(R.string.goal_to_plan, Format.duration(toPlan, hour))
+    return left + " · " + if (row.state == GoalRow.State.PLANNED) stringResource(R.string.goal_all_planned) else stringResource(R.string.goal_to_plan, Format.duration(toPlan, hour))
 }
 
 /** The goal's bar: tracked (solid), planned in time slots (striped), the rest still to plan. */
