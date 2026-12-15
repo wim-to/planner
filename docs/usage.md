@@ -122,7 +122,7 @@ The Android app works like the website and Windows, with these differences:
   failed to load, **Opnieuw proberen** tries again; otherwise **Nieuwe taak** adds one.
 - **Meetings:** **Taak koppelen** in a meeting links a task to it, the same as dragging it onto the
   meeting.
-- **Meeting notes:** in **Instellingen**, a project's **Vergaderverslagen** names a Notion database.
+- **Meeting notes:** in **Instellingen › Kalender › Vergaderverslagen** (or on a project's own page), a project's **Vergaderverslagen** names a Notion database.
   An appointment of that project then has **Verslag**: **Verslag koppelen** picks a note from that
   database (that day's first), **Nieuw verslag** makes one with the title, date and guests. Tap the
   note to open it in Notion; × unlinks it. The same on the PC and the website.
