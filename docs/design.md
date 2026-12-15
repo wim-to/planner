@@ -81,11 +81,12 @@ Windows app and website (one React UI, `windows/src/`) follow Fluent 2:
   with a plane, focus time with headphones, a working location an outlined label above the day
   with a house, building or pin. The phone draws the same (`ui/calendar/StatusLook.kt`).
 - Layout: a top bar (brand, main tabs, the running timer, search, new, refresh, settings), the
-  calendar with its own toolbar inside its frame (Vandaag, arrows, the period as the page title,
+  calendar with its own toolbar inside its frame (arrows, the period as the page title, Vandaag,
   views, the Agenda filter; Wim, 2026-12-03), and a Taken / Tijd sidebar from 900 px (the
   button that opens Taken as a board sits on the tab row); under 900
-  px the sidebar becomes a dock at the bottom that folds away. Under 600 px Vandaag is a calendar icon (as in Google
-  Calendar) and the period and the view list get shorter (ending in …) rather than wrapping.
+  px the sidebar becomes a dock at the bottom that folds away. Vandaag shows only while today is out of
+  view (Wim, 2026-12-15), after the period so the arrows and title never move; under 600 px it floats
+  at the bottom right of the calendar (40 px high, secondary colour), as on the phone. Under 600 px the period and the view list get shorter (ending in …) rather than wrapping.
 - A block takes its calendar's colour, or its project's colour for tasks and time slots. Kinds of
   appointment are told apart by an icon (plain, meeting with guests, time slot with its tasks), not
   by colour alone. Past blocks are faded; the current time is a red line; tracked time shows as a
@@ -203,7 +204,11 @@ switch on Android 12+ (device-only, off by default).
   Wim, 2026-12-04: as Assistant's widget, not the near-white app surface), with 28dp corners
   and a bold 16sp title, like the app's heavier titles.
 - Top app bar: menu, the month as the title (the year only when it isn't this year) as a button
-  that opens a date picker, Vandaag, previous, next, search. On wide windows (840dp and up) the
+  that opens a date picker, the filter, search, settings. On a phone Vandaag is a small FAB with its
+  label (40dp, secondary container) left of "+", bottoms level, 12dp apart; above the timer bar's line
+  while "+" sits on it. It shows only while today is out of view (Wim, 2026-12-15) and hides with "+"
+  (Taken pulled up, dragging, a panel open) and while "+"'s menu is open. On wide windows it is an
+  icon in the bar beside the arrows, with the same rule. On wide windows (840dp and up) the
   view switch (Dag / 3 dagen / Week / Maand) is a connected button group in the bar; on a phone it is
   a full-width connected button group under the bar, each button as wide as its label; when the
   labels don't all fit (German, Italian on a narrow phone) only the chosen view keeps its label and

@@ -1915,6 +1915,21 @@ function ScheduleList({ start }) {
     );
     const scroller = useRef(null);
     const end = useRef(null);
+    // Today's row on screen or not (a list without today counts as not), for Vandaag in the toolbar.
+    const [todayRow, setTodayRow] = useState(null);
+    const setScheduleToday = useStore((s) => s.setScheduleToday);
+    useEffect(() => {
+        if (!todayRow || typeof IntersectionObserver === "undefined") {
+            setScheduleToday(!!todayRow);
+            return undefined;
+        }
+        const io = new IntersectionObserver(
+            (entries) => setScheduleToday(entries.some((x) => x.isIntersecting)),
+            { root: scroller.current },
+        );
+        io.observe(todayRow);
+        return () => io.disconnect();
+    }, [todayRow, setScheduleToday]);
     // Earlier weeks are added above: the distance to the bottom is kept, so what was in view stays put.
     const keep = useRef(null);
     useLayoutEffect(() => {
@@ -2003,7 +2018,10 @@ function ScheduleList({ start }) {
             onTouchEnd={() => (touchY.current = null)}
         >
             {list.map(({ day, items, labels }, i) => (
-                <div key={ymd(day)}>
+                <div
+                    key={ymd(day)}
+                    ref={ymd(day) === todayKey ? setTodayRow : undefined}
+                >
                     {(i === 0 ||
                         day.getMonth() !== list[i - 1].day.getMonth()) && (
                         <h3 className="sched-month">
