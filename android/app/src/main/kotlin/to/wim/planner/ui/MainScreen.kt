@@ -139,6 +139,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -184,6 +185,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -316,6 +318,9 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     }
     val days = CalendarRange.days(view.view, view.anchor, settings.weekStart, view.scheduleWeeks)
     val today = Dates.dayOf(now, zone)
+    // Vandaag shows only while today is out of view (Wim, 2026-12-15); Planning's list tells whether today's row is on screen.
+    var scheduleToday by remember { mutableStateOf(true) }
+    val todayShown = if (view.view == CalView.SCHEDULE) scheduleToday else CalendarRange.todayInView(view.view, view.anchor, days, today)
     val scope = rememberCoroutineScope()
     val snackbar = LocalSnackbars.current?.state ?: remember { SnackbarHostState() }
     val drag = remember { DragController() }
@@ -652,7 +657,8 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                         }
                         CalendarFilterButton(state.data.calendars, settings, view.calHidden) { panelFilter = 2 }
                         if (offline || waiting > 0) OfflineIndicator(offline, waiting, state.data.onlineAt ?: state.data.updatedAt, vm::pullToRefresh)
-                        IconButton(onClick = vm::today) { Icon(Icons.Rounded.Today, stringResource(R.string.today)) }
+                        // On a phone Vandaag is a small button beside "+" (below); here an icon, only while today is out of view.
+                        if (wide && !todayShown) IconButton(onClick = vm::today) { Icon(Icons.Rounded.Today, stringResource(R.string.today)) }
                         // On a phone a sideways swipe on the calendar goes to the previous or next period.
                         if (wide) {
                             IconButton(onClick = { vm.step(false) }) { Icon(Icons.Rounded.ChevronLeft, stringResource(R.string.previous)) }
@@ -724,6 +730,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                             CalView.SCHEDULE -> ScheduleView(
                                 days, model, onOpenDay = vm::openDay, onOpenEvent = openEvent, onOpenTask = openTask,
                                 onEndReached = vm::extendSchedule, onStartReached = vm::earlierSchedule, toToday = view.todayRequest, modifier = Modifier.fillMaxSize(), drag = drag,
+                                onTodayShown = { scheduleToday = it },
                             )
                             // Day, 3 days and week slide their day columns themselves, the hours stay put.
                             else -> TimeGrid(
@@ -995,16 +1002,33 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             // On a phone "+" rides on the Taken sheet's top edge while the sheet is pulled up, so the
             // sheet never slides under it (its shadow drawn over the sheet looked broken).
             val peekPx = with(LocalDensity.current) { SHEET_PEEK.roundToPx() }
+            val sheetRise: Density.() -> IntOffset = {
+                val top = if (wide || !onCalendar) null else runCatching { sheet.bottomSheetState.requireOffset() }.getOrNull()
+                IntOffset(0, if (top == null) 0 else FabPlacement.rise(sheetAreaHeight, peekPx, top))
+            }
+            // Vandaag on a phone (Wim, 2026-12-15): a small FAB with its label left of "+", bottoms level,
+            // only while today is out of view and "+"'s menu is closed. A wide screen keeps it in the top bar.
+            val todayBeside = FabPlacement.todayBeside(timerShown, fabBesideBar)
+            AnimatedVisibility(
+                fabVisible && onCalendar && !wide && !todayShown && !fabOpen,
+                enter = fadeIn(Motion.enter()) + scaleIn(Motion.enter(), initialScale = 0.8f),
+                exit = fadeOut(Motion.exit()) + scaleOut(Motion.exit(), targetScale = 0.8f),
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .offset(sheetRise)
+                    .navigationBarsPadding()
+                    .padding(
+                        end = FabPlacement.todayEnd(todayBeside).dp,
+                        bottom = FabPlacement.todayBottom(fabBase.value.toInt(), fabBottom.value.toInt(), todayBeside).dp,
+                    ),
+            ) { TodayFab(vm::today) }
             AnimatedVisibility(
                 fabVisible,
                 enter = fadeIn(Motion.enter()) + scaleIn(Motion.enter(), initialScale = 0.8f),
                 exit = fadeOut(Motion.exit()) + scaleOut(Motion.exit(), targetScale = 0.8f),
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .offset {
-                        val top = if (wide || !onCalendar) null else runCatching { sheet.bottomSheetState.requireOffset() }.getOrNull()
-                        IntOffset(0, if (top == null) 0 else FabPlacement.rise(sheetAreaHeight, peekPx, top))
-                    }
+                    .offset(sheetRise)
                     .navigationBarsPadding()
                     .padding(end = 16.dp, bottom = fabBottom),
             ) {
@@ -1399,6 +1423,22 @@ private fun FabMenu(open: Boolean, setOpen: (Boolean) -> Unit, kinds: List<NewKi
                 icon = { Icon(icon, stringResource(label)) },
                 text = { Text(stringResource(label)) },
             )
+        }
+    }
+}
+
+/** Vandaag beside "+" on a phone: a small FAB (40dp) in the secondary container colour, with its label, so "+" stays the main action. */
+@Composable
+private fun TodayFab(onClick: () -> Unit) {
+    SmallFloatingActionButton(
+        onClick = onClick,
+        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+    ) {
+        Row(Modifier.padding(start = 12.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.Today, null, Modifier.size(20.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.today), style = MaterialTheme.typography.labelLarge)
         }
     }
 }
