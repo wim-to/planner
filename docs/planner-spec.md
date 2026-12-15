@@ -736,7 +736,7 @@ running entries as stopped (Toggl stops them itself).
   gehaald" with the extra time. It shows where the period is a week (Deze week, Vorige week, Volgende week; slots count
   from now, so a week that is over has none left and next week counts whole; while the week's
   slots are not loaded only "te presteren" shows): one line in
-  Tijd's summary for all projects with a goal, and per project "6 u 30 van 20 u", a bar (solid =
+  Tijd's summary for all projects with a goal (only with more than one goal), and per project "6 u 30 van 20 u", a bar (solid =
   tracked, striped = planned, empty = still to plan) and the two figures, in the full list's
   project heading and on the short list's project card. Time slots themselves stay the calendar's:
   Tijd only reads how much is planned. The Tijd widget shows the week's total against the goal.

@@ -224,7 +224,7 @@ fun RoutinePlanList(
     // The Routines filter and grouping apply here too, as Taken's do to the tasks beside the calendar.
     val active = Routines.filter(routines, filter).filter { !it.paused }
     // Niet ingepland: only the routines not planned yet in their current period (Wim, 2026-12-14). The
-    // buttons are on the Routines tab only, as Taken's (Wim, 2026-12-14); the choice applies here too.
+    // buttons are in the Routines filter, as Taken's (Wim, 2026-12-14); the choice applies here too.
     val sections = remember(active, logs, byCategory, now, weekStart, unplanned, order) {
         val shown = if (unplanned) active.filter { !Routines.plannedNow(it, logs, now, weekStart) } else active
         Routines.planSections(shown, logs, byCategory, now, weekStart, order)

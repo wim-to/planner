@@ -427,7 +427,11 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             // The launcher shortcuts (notify/Shortcuts.kt), the widgets and the watch: the list opened over the whole screen.
             "tab" -> MainTab.entries.firstOrNull { it.id == id }?.let { vm.setMain(it) }
             "timer" -> if (id == "stop") state.data.running?.let { run -> if (Toggl.togglId(run.id) != null) vm.stopTogglTimer(run) else vm.stopTimer(run) }
-            "day" -> runCatching { java.time.LocalDate.parse(id) }.getOrNull()?.let { vm.openDay(it) }
+            "day" -> runCatching { java.time.LocalDate.parse(id) }.getOrNull()?.let {
+                // A day is the calendar's: a list open over the whole screen makes room.
+                vm.setMain(MainTab.CALENDAR)
+                vm.openDay(it)
+            }
             // A widget's "+" asks first what to make, as "+" in the app.
             "new" -> if (id == NewKinds.CHOOSE) chooseNew = true else when (NewKinds.ofTarget(id)) {
                 NewKind.EVENT -> eventTarget = EventTarget.New(Dates.at(Dates.dayOf(now, zone), Dates.minuteOfDay(now, zone) / 60 * 60 + 60, zone), false)
@@ -995,8 +999,8 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                             sheet.bottomSheetState.partialExpand()
                         }
                     } else if (foldedForDrag) {
-                        sheet.bottomSheetState.expand()
-                        foldedForDrag = false
+                        // Also when the opening is interrupted (a swipe, Back): the fold is over.
+                        try { sheet.bottomSheetState.expand() } finally { foldedForDrag = false }
                     }
                 }
                 // Shut or half open is kept for the next time, once the sheet has settled.

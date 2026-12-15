@@ -604,7 +604,8 @@ private fun ProjectRow(p: Project, goal: GoalRow?, minutes: Long, hour: String, 
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 1.dp).clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHigh).heightIn(min = 64.dp)
             .clickable(onClickLabel = stringResource(R.string.side_wide)) { onOpen() }
-            .dragSource(drag) { DragItem.ProjectItem(p, WeekGoal.dragSlotMinutes(goal)) }
+            // A long press let go without moving makes nothing (no slot behind the list).
+            .dragSource(drag, onHold = {}) { DragItem.ProjectItem(p, WeekGoal.dragSlotMinutes(goal)) }
             .padding(start = 4.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

@@ -187,6 +187,8 @@ class WidgetDataTest {
         assertEquals(210L to 1200L, WidgetData.weekGoal(settings, entries, day, now, zone, at("00:00", monday), at("00:00", day.plusDays(2))))
         // The week's first days are not loaded: no number rather than one that is too low.
         assertNull(WidgetData.weekGoal(settings, entries, day, now, zone, at("00:00", day), at("00:00", day.plusDays(2))))
+        // A widget that leaves the project with the goal out shows no goal.
+        assertNull(WidgetData.weekGoal(settings, entries, day, now, zone, at("00:00", monday), at("00:00", day.plusDays(2)), hidden = setOf("web")))
         // No project with a goal.
         assertNull(WidgetData.weekGoal(settings.copy(projects = settings.projects.drop(1)), entries, day, now, zone, at("00:00", monday), at("00:00", day.plusDays(2))))
     }

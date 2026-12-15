@@ -41,12 +41,18 @@ export function plannedSlotMinutes(events, projects, from, to) {
   const out = {};
   const f = from.getTime();
   const t = to.getTime();
+  const seen = new Set();
   for (const ev of events || []) {
     const id = slotProjectId(ev, projects);
     if (!id) continue;
+    // An event loaded twice (two stretches that overlap) counts once.
+    const key = ev.id ? `${ev.calId}/${ev.id}` : null;
+    if (key && seen.has(key)) continue;
+    if (key) seen.add(key);
     const start = Math.max(f, new Date(ev.start).getTime());
     const end = Math.min(t, new Date(ev.end).getTime());
-    if (end > start) out[id] = (out[id] || 0) + (end - start) / 60000;
+    // Whole minutes per slot, as the phone counts (WeekGoal.kt).
+    if (end > start) out[id] = (out[id] || 0) + Math.floor((end - start) / 60000);
   }
   return out;
 }

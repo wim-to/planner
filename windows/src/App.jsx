@@ -879,26 +879,47 @@ const SIDE = [
  * buttons that make it larger or smaller. `size`: "closed" (a sheet folded to this head), "list"
  * or "board". A click on the list already chosen makes it one size larger (docs/design.md, "Side panel").
  */
+/** Set by a size change from the keyboard or mouse; the head drawn next takes the focus. */
+let refocusSide = false;
+
 function SideHead({ size, sheet = false }) {
     const t = useT();
     const side = useStore((s) => s.device.side);
+    const routinesReady = useStore((s) => s.routinesReady());
     const { setSide, setMain, setDevice, toggleMonth } = useStore.getState();
+    // Another size draws this head in another place: the keyboard's focus follows to the chosen list.
+    const head = useRef(null);
+    useEffect(() => {
+        if (!refocusSide) return;
+        refocusSide = false;
+        head.current?.querySelector('[role="radio"][aria-checked="true"]')?.focus();
+    }, []);
     const openList = () => {
         // The folded-out month and the open sheet do not fit together on a phone.
         if (sheet && useStore.getState().monthOpen) toggleMonth();
         setDevice(sheet ? { dockOpen: true } : { sideClosed: false });
     };
-    const larger = () => (size === "closed" ? openList() : size === "list" ? setMain(side) : null);
+    const moveFocus = () => {
+        refocusSide = true;
+        // A size that keeps this head in place draws no new one: the wish lapses.
+        setTimeout(() => (refocusSide = false), 500);
+    };
+    const larger = () => {
+        moveFocus();
+        return size === "closed" ? openList() : size === "list" ? setMain(side) : null;
+    };
     const smaller = () => {
+        moveFocus();
         if (size !== "board") return setDevice(sheet ? { dockOpen: false } : { sideClosed: true });
         setMain("calendar");
-        // Back from the board the list is there again, half open or beside the calendar.
-        setDevice(sheet ? { dockOpen: true } : { sideClosed: false });
+        // Back from the board the list is there again, half open or beside the calendar (not when
+        // unsaved changes kept the board open).
+        if (useStore.getState().device.main === "calendar") setDevice(sheet ? { dockOpen: true } : { sideClosed: false });
     };
     const Up = sheet ? ChevronUp16Regular : PanelRightExpand20Regular;
     const Down = sheet ? ChevronDown16Regular : PanelRightContract20Regular;
     return (
-        <div className={`tabs side-head${size === "board" ? " side-head-board" : ""}`}>
+        <div ref={head} className={`tabs side-head${size === "board" ? " side-head-board" : ""}`}>
             <div className="grow side-tabs">
                 <Segmented
                     label={t("side.label")}
@@ -911,9 +932,9 @@ function SideHead({ size, sheet = false }) {
                     options={SIDE.map(([id, label]) => [id, t(label)])}
                 />
             </div>
-            {size === "list" && (side === "tasks" ? <TaskActions /> : side === "time" ? <TimeFilterButton /> : <RoutineActions />)}
+            {size === "list" && (side === "tasks" ? <TaskActions /> : side === "time" ? <TimeFilterButton /> : routinesReady ? <RoutineActions /> : null)}
             {size !== "board" && (
-                <IconButton label={t(size === "closed" ? "side.open" : "side.wide")} aria-expanded={size !== "closed"} onClick={larger}>
+                <IconButton label={t(size === "closed" ? "side.open" : "side.wide")} aria-expanded={size === "closed" ? false : undefined} onClick={larger}>
                     <Up />
                 </IconButton>
             )}

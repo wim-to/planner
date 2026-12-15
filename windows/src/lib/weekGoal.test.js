@@ -95,3 +95,10 @@ test('a goal only counts for a project that tracks time', () => {
   const r = weekGoals({ projects: [{ id: 'x', name: 'X', slotCal: 'c1', weekGoal: 5 }], period: { kind: 'week' }, from: new Date(2026, 11, 14), to: new Date(2026, 11, 21), now });
   assert.deepEqual(r, { rows: {}, total: null });
 });
+
+test('a slot counts in whole minutes and an event loaded twice counts once', () => {
+  const ev = slot('Website', 'c1', at(16, 9, 0), new Date(2026, 11, 16, 10, 0, 30), { id: 'e1' });
+  const from = new Date(2026, 11, 16, 9, 0, 10);
+  assert.deepEqual(plannedSlotMinutes([ev], projects, from, at(21, 0)), { web: 60 });
+  assert.deepEqual(plannedSlotMinutes([ev, { ...ev }], projects, from, at(21, 0)), { web: 60 });
+});

@@ -3432,7 +3432,7 @@ kbd {
 }
 /* A wider panel (an event, a task) takes the sidebar's place and widens it to its own width, so the
    calendar beside it gets narrower instead of running under the panel (Wim, 2026-12-10). */
-body:has(.panel:not(.in-sidebar)) .sidebar {
+body:has(.panel:not(.in-sidebar)) .sidebar:not(.wide) {
     width: 420px;
 }
 :root.mica .panel {

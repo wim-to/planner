@@ -741,6 +741,11 @@ private fun WeekGoalField(vm: PlannerViewModel, p: Project) {
         kotlinx.coroutines.delay(600)
         vm.updateProject(p.id) { it.copy(weekGoal = parsed) }
     }
+    // Leaving the page within that pause still saves what was typed.
+    val pending = androidx.compose.runtime.rememberUpdatedState(if (parsed != p.weekGoal && (parsed != null || text.isBlank())) parsed to true else null to false)
+    androidx.compose.runtime.DisposableEffect(p.id) {
+        onDispose { pending.value.let { (goal, changed) -> if (changed) vm.updateProject(p.id) { it.copy(weekGoal = goal) } } }
+    }
     Spacer(Modifier.size(16.dp))
     TileGroup {
         Tile {

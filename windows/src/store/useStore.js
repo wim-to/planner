@@ -898,6 +898,13 @@ export const useStore = create((set, get) => {
 
     // View.
     setView(view) {
+      // Beside a board the calendar is folded to Planning: the choice (Instellingen) waits until the
+      // calendar is back.
+      if (get().viewBefore) {
+        set({ viewBefore: { view } });
+        saveDevice();
+        return;
+      }
       // A view chosen by hand: Back no longer returns, and Dag or Planning is where clicked days open.
       set((s) => ({ device: { ...s.device, view, ...(isDetail(view) ? { dayView: view } : {}) }, scheduleLen: SCHEDULE_DAYS, backTo: null }));
       saveDevice();
@@ -906,6 +913,13 @@ export const useStore = create((set, get) => {
     /** A day clicked in another view: Dag or Planning (lib/dayOpen.js); Back returns ([back]). */
     openDay(date) {
       const s = get();
+      // Beside a board the folded calendar stays Planning: the day only becomes the first one shown.
+      if (s.viewBefore) {
+        set((st) => ({ device: { ...st.device, anchor: ymd(date) }, scheduleLen: SCHEDULE_DAYS }));
+        saveDevice();
+        loadShown();
+        return;
+      }
       const from = s.device.view || defaultView(s.settings.view, window.innerWidth);
       const view = dayOpenTarget(from, s.device.dayView);
       const backTo = from !== view ? { view: from, anchor: s.device.anchor } : s.backTo;
@@ -2713,14 +2727,16 @@ export const useStore = create((set, get) => {
         return;
       }
       if (main !== 'calendar' && from === 'calendar') {
-        set({ viewBefore: { view: get().device.view } });
-        get().setDevice({ main, side: main });
-        get().setView('schedule');
+        // Not setView: folding is no choice of the user's, so where clicked days open (dayView) and
+        // an unset view (follow the default) stay as they were.
+        set((s) => ({ viewBefore: { view: s.device.view }, device: { ...s.device, main, side: main, view: 'schedule' }, scheduleLen: SCHEDULE_DAYS, backTo: null }));
+        saveDevice();
+        loadShown();
       } else if (main === 'calendar' && from !== 'calendar') {
         const before = get().viewBefore;
-        get().setDevice({ main });
-        set({ viewBefore: null });
-        if (before) get().setView(before.view || defaultView(get().settings.view, window.innerWidth));
+        set((s) => ({ viewBefore: null, device: { ...s.device, main, ...(before ? { view: before.view } : {}) }, scheduleLen: SCHEDULE_DAYS }));
+        saveDevice();
+        loadShown();
       } else get().setDevice(main === 'calendar' ? { main } : { main, side: main });
       if (main === 'time') get().loadTimeBoard();
       if (main === 'routines' && !get().routines.loading) get().loadRoutines();

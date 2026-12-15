@@ -1295,13 +1295,13 @@ class TimeWidget : GlanceAppWidget() {
             val settings by app.repository.settings.collectAsState()
             val device by app.device.values.collectAsState(start)
             val scope = WidgetScope.decode(device[WidgetScope.key(widgetId)])
-            InAppLanguage(settings.lang) { TimeContent(scoped(st, scope), settings, System.currentTimeMillis()) }
+            InAppLanguage(settings.lang) { TimeContent(scoped(st, scope), settings, System.currentTimeMillis(), scope?.hiddenProjects.orEmpty()) }
         }
     }
 }
 
 @Composable
-internal fun TimeContent(st: PlannerState, settings: PlannerSettings, now: Long) {
+internal fun TimeContent(st: PlannerState, settings: PlannerSettings, now: Long, hiddenProjects: Set<String> = emptySet()) {
     val ctx = LocalContext.current
     val today = Dates.dayOf(now, zone)
     val run = st.data.running
@@ -1313,7 +1313,7 @@ internal fun TimeContent(st: PlannerState, settings: PlannerSettings, now: Long)
     val wide = size.width >= 250.dp
     val left = if (wide) (size.width.value - 24f) * 0.55f else size.width.value - 24f
     // This week against the projects' weekly goals, as a last row under the legend (it comes first when room is short).
-    val goal = WidgetData.weekGoal(settings, entries, today, now, zone, st.data.rangeFrom, st.data.rangeTo)
+    val goal = WidgetData.weekGoal(settings, entries, today, now, zone, st.data.rangeFrom, st.data.rangeTo, hiddenProjects)
     // Room for the legend: the frame (24), title (40), total (32), bar (16) and the timer line (40).
     val rows = ((size.height.value - 24f - 40f - 32f - 16f - 40f) / 18f).toInt().coerceIn(0, 4)
     val goalShown = goal != null && rows > 0

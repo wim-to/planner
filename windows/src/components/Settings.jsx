@@ -232,7 +232,7 @@ function partSummary(t, p, part, calendars) {
   }
   if (part === 'time') {
     const where = p.time ? [t('service.notion'), p.time.dbTitle] : p.toggl ? [t('service.toggl')] : [];
-    const goal = p.weekGoal ? t('goal.value', { h: String(p.weekGoal).replace('.', ',') }) : '';
+    const goal = p.weekGoal && (p.time || p.toggl) ? t('goal.value', { h: String(p.weekGoal).replace('.', ',') }) : '';
     return [...where, goal].filter(Boolean).join(' · ') || t('settings.slotCalNone');
   }
   return p.sources.map((x) => x.title).join(', ') || t('settings.slotCalNone');
@@ -344,7 +344,7 @@ function WeekGoalField({ project: p }) {
       <div className="grid2">
         <Field label={t('goal.label')}>
           <span className="row" style={{ gap: 8 }}>
-            <input className="input" style={{ width: 88 }} inputMode="decimal" aria-label={`${t('goal.label')}, ${t('goal.hours')}`} defaultValue={p.weekGoal == null ? '' : String(p.weekGoal).replace('.', ',')} onBlur={save} onKeyDown={(e) => e.key === 'Enter' && e.target.blur()} />
+            <input key={p.weekGoal ?? ''} className="input" style={{ width: 88 }} inputMode="decimal" aria-label={`${t('goal.label')}, ${t('goal.hours')}`} defaultValue={p.weekGoal == null ? '' : String(p.weekGoal).replace('.', ',')} onBlur={save} onKeyDown={(e) => e.key === 'Enter' && e.target.blur()} />
             <span className="muted">{t('goal.hours')}</span>
           </span>
         </Field>
