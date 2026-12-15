@@ -4,8 +4,8 @@ import { dragSlotMinutes, goalPeriod, goalRow, normalizeWeekGoal, plannedSlotMin
 import { SLOT_HEADER } from './planning.js';
 
 const projects = [
-  { id: 'web', name: 'Website', slotCal: 'c1', weekGoal: 20 },
-  { id: 'jv', name: 'Jaarverslag', slotCal: 'c1', weekGoal: 10 },
+  { id: 'web', name: 'Website', slotCal: 'c1', time: { db: 't1' }, weekGoal: 20 },
+  { id: 'jv', name: 'Jaarverslag', slotCal: 'c1', toggl: { workspaceId: 1 }, weekGoal: 10 },
   { id: 'adm', name: 'Administratie', slotCal: 'c2' },
 ];
 const at = (d, h, m = 0) => new Date(2026, 11, d, h, m);
@@ -88,4 +88,10 @@ test('a dragged slot is as long as usual, or as what is left to plan', () => {
   assert.equal(dragSlotMinutes(goalRow(600, 590, 0)), 15);
   assert.equal(dragSlotMinutes(goalRow(600, 240, 420)), 120);
   assert.equal(dragSlotMinutes(goalRow(600, 240)), 120);
+});
+
+test('a goal only counts for a project that tracks time', () => {
+  const now = new Date(2026, 11, 15, 10, 0);
+  const r = weekGoals({ projects: [{ id: 'x', name: 'X', slotCal: 'c1', weekGoal: 5 }], period: { kind: 'week' }, from: new Date(2026, 11, 14), to: new Date(2026, 11, 21), now });
+  assert.deepEqual(r, { rows: {}, total: null });
 });

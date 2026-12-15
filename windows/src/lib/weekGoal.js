@@ -77,7 +77,8 @@ export function goalRow(goalMinutes, tracked, planned = null) {
  */
 export function weekGoals({ projects, minutes = {}, events = [], period, from, to, now = new Date(), loaded = null }) {
   if (!goalPeriod(period)) return { rows: {}, total: null };
-  const withGoal = projects.filter((p) => normalizeWeekGoal(p.weekGoal));
+  // A goal counts tracked time, so only for a project that tracks time (Notion or Toggl).
+  const withGoal = projects.filter((p) => (p.time || p.toggl) && normalizeWeekGoal(p.weekGoal));
   if (!withGoal.length) return { rows: {}, total: null };
   const start = new Date(Math.max(from.getTime(), now.getTime()));
   const past = start >= to;

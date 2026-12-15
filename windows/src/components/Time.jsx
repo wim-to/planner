@@ -454,7 +454,8 @@ export function TimeBoard() {
         {/* More than one timer runs: "Lopende timers" on top, as on the phone and in the mini timer. */}
         <RunningTimers />
         {stats}
-        {state !== 'setup' && goals.total && (goals.total.left > 0 || goals.total.toPlan > 0) && (
+        {/* Only with several goals: one project's own line already says it. */}
+        {state !== 'setup' && goals.total && Object.keys(goals.rows).length > 1 && goals.total.left > 0 && (
           <p className="goal-total">{goalText(t, dur, { ...goals.total, state: goals.total.left <= 0 ? 'done' : goals.total.toPlan === 0 ? 'planned' : 'open', extra: 0 })}</p>
         )}
         {state === 'setup' ? (
@@ -530,7 +531,7 @@ export function TimePlanList() {
     .sort((a, b) => ((b.goal && b.goal.toPlan) || 0) - ((a.goal && a.goal.toPlan) || 0));
   if (!rows.length) return <p className="muted small bucket-empty">{board.loading ? t('common.loading') : t('time.planNone')}</p>;
   return (
-    <section className="bucket">
+    <section className="bucket time-plan-list">
       <h3>{periodLabel(t, period.kind)}</h3>
       <ul>
         {rows.map(({ p, goal, minutes }) => {
