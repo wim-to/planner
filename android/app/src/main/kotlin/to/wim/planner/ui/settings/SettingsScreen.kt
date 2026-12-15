@@ -392,7 +392,7 @@ fun SettingsScreen(
                     }
                     SettingsPage.PROJECT_SOURCES -> project?.let { p ->
                         ProjectHeading(p)
-                        SourcesEditor(p.sources, vm, connected(Service.NOTION), connected(Service.CLICKUP), connected(Service.GOOGLE)) { list -> vm.updateProject(p.id) { it.copy(sources = list) } }
+                        SourcesEditor(p.sources, vm, connected(Service.NOTION), connected(Service.CLICKUP), connected(Service.GOOGLE), projectColor = p.color) { list -> vm.updateProject(p.id) { it.copy(sources = list) } }
                     }
                     SettingsPage.PROJECT_TIME -> project?.let { p ->
                         ProjectHeading(p)

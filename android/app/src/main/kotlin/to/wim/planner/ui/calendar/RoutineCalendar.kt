@@ -313,15 +313,15 @@ fun RoutinePlanList(
 
 /** One routine in the sheet, as a task's row: drag handle, icon, name and how often, the calendar button. */
 @Composable
-private fun RoutineRow(r: Routine, drag: DragController, shape: Shape, onOpen: (Routine) -> Unit, onPlan: (Routine) -> Unit, showCategory: Boolean = true) {
+internal fun RoutineRow(r: Routine, drag: DragController, shape: Shape, onOpen: (Routine) -> Unit, onPlan: (Routine) -> Unit, showCategory: Boolean = true, draggable: Boolean = true, tileColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh) {
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 1.dp).clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHigh).heightIn(min = 64.dp)
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 1.dp).clip(shape).background(tileColor).heightIn(min = 64.dp)
             .clickable { onOpen(r) }
-            .dragSource(drag) { DragItem.RoutineItem(r, null) }
+            .then(if (draggable) Modifier.dragSource(drag) { DragItem.RoutineItem(r, null) } else Modifier)
             .padding(start = 4.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.Rounded.DragIndicator, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.outline)
+        if (draggable) Icon(Icons.Rounded.DragIndicator, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.outline)
         Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
             Icon(RoutineIcons.of(r.icon), null, Modifier.size(20.dp), tint = routineTint(r))
         }

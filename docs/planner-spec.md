@@ -108,6 +108,8 @@ height, panel widths, the Google sign-in) is NOT in the synced document. Setting
                 {type: "clickup", level: "workspace"|"space"|"folder"|"list", id, title, mine: bool,
                  dateIs: "deadline"|"planning", openOnly: bool, acct?},
                 {type: "gtasks", id: <listId>, title, dateIs: "planning", openOnly: bool, acct?} ],
+                                         // every source may hold color?: "#hex" (2026-12-15), only written
+                                         // once set: see "Colour per source"
      time: null | { db: <time-entries databaseId>, title: <title prop>, date: <date prop>,
                     status: <status/select prop>, running: <option>, done: <option>,
                     taskRelation: <relation prop>|null, opdracht: null,
@@ -159,6 +161,11 @@ routine of a project is planned in the project's Projecttijd calendar (`slotCal`
 its length still comes from the routine, else its category's `minutes`. A category in no project
 keeps its own `routines.cats` settings. Set in Instellingen › Routines › Categorieën (a Project
 choice per category) or on the project's own page › Routines.
+**Colour per source** (Wim, 2026-12-15): a task source can have its own colour (`color` on the
+source, set on the project's Takenbronnen page, "Kleur", default "Zoals het project"). The tasks of
+that source show in it everywhere a task shows its colour (calendar, Taken, search); a source
+without one uses the project's colour. Events keep their calendar's colour. Logic:
+`windows/src/lib/sourceColor.js`, Android `SourceColors`.
 **Private mode** (Wim, 2026-12-15, "a temporary toggle for when presenting"): a project or a calendar
 can be marked private (`private`, synced, a switch on the project's page and on the calendar's own
 page). An eye button in the top bar (shown once something is private, or while it is on) turns
@@ -777,6 +784,17 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   list on the device: Taken by **Deadline | Project** (per project, each project's heading carries
   its weekly goal: the bar and "te presteren · in te plannen"), Routines by **Periode | Categorie**.
   It is no longer in the lists' filters.
+  **One list of tasks and routines** (Wim, 2026-12-15: "both are for planning or ticking off"):
+  half open, the drawer's Taken and Routines are toggles (chips) of one list, at least one on,
+  kept on this device (Android `list_tasks`/`list_routines`, Windows `device.listTasks`/`listRoutines`).
+  With Taken on, the list holds the tasks and, with Routines on too, the routines (Routines' own
+  filter applies): by **Deadline** a routine sits in the group of its period (today and per day:
+  Vandaag; this week: Rest van deze week; this month: Rest van deze maand; the rest: Later), per
+  **Project** under the project that holds its category (else Geen project). A routine row opens,
+  plans and drags as on the Routines list, and a planned routine dropped on the list leaves the
+  calendar. Routines alone is the Routines list as before (Periode | Categorie). Opened, the drawer
+  still switches between the Taken and Routines pages. Logic: `windows/src/lib/todoList.js`,
+  Android `data/model/TodoList.kt`.
   The calendar's filter also lists the **routine categories** (Wim, 2026-12-15, e.g. Medicatie): a
   category left out leaves the calendar on this device (kept with the hidden calendars as
   `rc:<category>`), its routines stay in the drawer, the widgets and reminders.

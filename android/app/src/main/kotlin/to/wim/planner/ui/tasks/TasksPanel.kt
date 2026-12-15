@@ -1,5 +1,9 @@
 package to.wim.planner.ui.tasks
 
+import to.wim.planner.ui.calendar.RoutineRow
+import to.wim.planner.data.model.TodoList
+import to.wim.planner.data.model.Routines
+import to.wim.planner.data.model.Routine
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -99,6 +103,16 @@ import to.wim.planner.viewmodel.TasksGroup
  * dates and complete tasks (these last, in Voltooid). While a task is dragged, this panel is the
  * "back to Taken" drop zone.
  */
+/** The routines [TasksPanel] shows with the tasks, and what places and opens them. */
+class TodoRoutines(
+    val list: List<Routine>,
+    val logs: List<to.wim.planner.data.model.RoutineLog>,
+    val now: java.time.LocalDateTime,
+    val order: to.wim.planner.data.model.RoutineOrder,
+    val onOpen: (Routine) -> Unit,
+    val onPlan: (Routine) -> Unit,
+)
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun TasksPanel(
@@ -137,25 +151,40 @@ fun TasksPanel(
     listState: LazyListState = rememberLazyListState(),
     /** Per project: its weekly goal, shown under the project's heading when grouped per project. */
     goals: Map<String, to.wim.planner.data.model.GoalRow> = emptyMap(),
+    /** The routines in the same list (Wim, 2026-12-15: one list of tasks and routines); null: tasks only. */
+    routines: TodoRoutines? = null,
+    /** False when the list shows only routines. */
+    showTasks: Boolean = true,
 ) {
     val res = LocalResources.current
     val zone = model.zone
     val today = Dates.dayOf(model.now, zone)
     val coords = remember { arrayOfNulls<LayoutCoordinates>(1) }
-    val tasks = model.data.tasks.filter { !model.masked(it) && TaskGrouping.inPanel(it, filter, today, model.settings.weekStart, zone) }
+    val tasks = if (!showTasks) emptyList() else model.data.tasks.filter { !model.masked(it) && TaskGrouping.inPanel(it, filter, today, model.settings.weekStart, zone) }
     val groups = TaskGrouping.group(tasks, today, model.settings.weekStart, model.settings.projects.map { it.id }) { false }
+    // The routines in the same list: by their period, or under the project that holds their category.
+    val routineList = routines?.list?.filter { !it.paused }.orEmpty()
+    val whenGroups = remember(groups, routineList, routines?.logs, routines?.now, routines?.order) {
+        TodoList.byWhen(groups, if (routines == null || routineList.isEmpty()) emptyList() else Routines.planSections(routineList, routines.logs, false, routines.now, model.settings.weekStart, routines.order))
+    }
     // Per project: a block per project, its tasks in time order (Taken's own grouping, this device).
-    val byProject = if (group == TasksGroup.PROJECT) Facets.tasksByProject(tasks, model.settings.projects, zone) else null
+    val byProject = if (group == TasksGroup.PROJECT) TodoList.byProject(Facets.tasksByProject(tasks, model.settings.projects, zone), routineList, model.settings.projects) else null
     val noProject = stringResource(R.string.time_no_project)
-    val draggingPlanned = (drag.item as? DragItem.TaskItem)?.task?.let { !Planning.inTaken(it, model.now, zone) || it.ps != null } == true
+    val draggingPlanned = (drag.item as? DragItem.TaskItem)?.task?.let { !Planning.inTaken(it, model.now, zone) || it.ps != null } == true ||
+        (routines != null && (drag.item as? DragItem.RoutineItem)?.moment?.log?.state == "planned")
 
-    DisposableEffect(drag) {
+    DisposableEffect(drag, routines != null) {
         drag.register("taken") { p ->
             val c = coords[0]?.takeIf { it.isAttached } ?: return@register null
             val l = c.windowToLocal(p)
-            if (l.x in 0f..c.size.width.toFloat() && l.y in 0f..c.size.height.toFloat()) DropHit.Taken else null
+            // A planned routine dropped here leaves the calendar, as on the Routines list.
+            val hit = if (routines != null && drag.item is DragItem.RoutineItem) DropHit.Routines else DropHit.Taken
+            if (l.x in 0f..c.size.width.toFloat() && l.y in 0f..c.size.height.toFloat()) hit else null
         }
         onDispose { drag.unregister("taken") }
+    }
+    val routineRow: @Composable (Routine, Int, Int) -> Unit = { r, i, n ->
+        routines?.let { RoutineRow(r, drag, tileShape(i, n), it.onOpen, it.onPlan, draggable = draggable, tileColor = tileColor) }
     }
 
     Box(modifier.onGloballyPositioned { coords[0] = it }) {
@@ -163,16 +192,17 @@ fun TasksPanel(
             header()
             when {
                 model.state.initial && model.state.loading -> LoadingRows()
-                groups.isEmpty() -> EmptyTasks(model, onSetup, onRetry, filter.unplanned)
+                whenGroups.isEmpty() -> EmptyTasks(model, onSetup, onRetry, filter.unplanned)
                 byProject != null -> LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = bottomSpace)) {
                     if (top != null) item(key = "top") { top() }
                     byProject.forEach { g ->
                         // A tap on the heading folds the project shut or open (this device; Windows: Tasks.jsx Bucket).
                         val foldKey = to.wim.planner.data.model.Fold.projectKey(g.projectId)
                         val shut = onFold != null && foldKey in folded
+                        val n = g.tasks.size + g.routines.size
                         stickyHeader(key = "p:${g.projectId}") {
                             GroupHeader(
-                                g.project?.name ?: noProject, g.tasks.size, late = false, color = containerColor, dot = hexColor(g.project?.color),
+                                g.project?.name ?: noProject, n, late = false, color = containerColor, dot = hexColor(g.project?.color),
                                 folded = shut, onFold = onFold?.let { f -> { s: Boolean -> f(foldKey, s) } },
                             )
                         }
@@ -182,24 +212,29 @@ fun TasksPanel(
                                 to.wim.planner.ui.time.GoalLine(goal, hexColor(g.project?.color), stringResource(R.string.hour_short), Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp))
                             }
                         }
-                        if (!shut) itemsIndexed(g.tasks, key = { _, t -> "t:${t.id}" }) { i, t -> TaskRow(t, model, drag, onOpenTask, onPlay, draggable, tileColor, tileShape(i, g.tasks.size), onComplete.takeIf { canComplete(t) }, completeChoices, onPlan?.takeIf { canPlan(t) }) }
+                        if (!shut) {
+                            itemsIndexed(g.tasks, key = { _, t -> "t:${t.id}" }) { i, t -> TaskRow(t, model, drag, onOpenTask, onPlay, draggable, tileColor, tileShape(i, n), onComplete.takeIf { canComplete(t) }, completeChoices, onPlan?.takeIf { canPlan(t) }) }
+                            itemsIndexed(g.routines, key = { _, r -> "r:${g.projectId}:${r.id.orEmpty()}" }) { i, r -> routineRow(r, g.tasks.size + i, n) }
+                        }
                     }
                 }
                 else -> LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = bottomSpace)) {
                     if (top != null) item(key = "top") { top() }
-                    groups.forEach { g ->
+                    whenGroups.forEach { g ->
                         val key = g.group.toString()
+                        val n = g.tasks.size + g.routines.size
                         stickyHeader(key = "h:$key") {
-                            GroupHeader(Format.group(res, g.group), g.open.size, late = g.group == DeadlineGroup.Late, color = containerColor)
+                            GroupHeader(Format.group(res, g.group), n, late = g.group == DeadlineGroup.Late, color = containerColor)
                         }
-                        itemsIndexed(g.open, key = { _, t -> "t:${t.id}" }) { i, t -> TaskRow(t, model, drag, onOpenTask, onPlay, draggable, tileColor, tileShape(i, g.open.size), onComplete.takeIf { canComplete(t) }, completeChoices, onPlan?.takeIf { canPlan(t) }) }
+                        itemsIndexed(g.tasks, key = { _, t -> "t:${t.id}" }) { i, t -> TaskRow(t, model, drag, onOpenTask, onPlay, draggable, tileColor, tileShape(i, n), onComplete.takeIf { canComplete(t) }, completeChoices, onPlan?.takeIf { canPlan(t) }) }
+                        itemsIndexed(g.routines, key = { _, r -> "r:$key:${r.id.orEmpty()}" }) { i, r -> routineRow(r, g.tasks.size + i, n) }
                     }
                 }
             }
         }
         // Drop zone shown over the list while a planned task is dragged.
         if (draggingPlanned) {
-            val over = drag.hit == DropHit.Taken
+            val over = drag.hit == DropHit.Taken || drag.hit == DropHit.Routines
             Box(
                 Modifier.matchParentSize().padding(8.dp)
                     .background(if (over) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.94f), RoundedCornerShape(16.dp)),
@@ -300,7 +335,7 @@ fun TaskRow(
 ) {
     val project = model.settings.project(t.projectId)
     var askComplete by remember { mutableStateOf(false) }
-    val color = hexColor(project?.color)
+    val color = model.taskColor(t)
     val plan = Planning.planOf(t, model.zone)
     val playable = project?.time?.ready == true
     Row(

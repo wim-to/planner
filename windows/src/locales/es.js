@@ -1196,4 +1196,6 @@ export default {
   'private.hide': 'Ocultar lo privado',
   'private.show': 'Mostrar lo privado',
   'private.summary': 'Oculto mientras lo privado esté oculto',
+  'settings.sourceColorOf': 'Color de {name}',
+  'settings.sourceColorProject': 'Como el proyecto',
 };

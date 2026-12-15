@@ -1196,4 +1196,6 @@ export default {
   'private.hide': 'Private Einträge ausblenden',
   'private.show': 'Private Einträge anzeigen',
   'private.summary': 'Ausgeblendet, solange Privates ausgeblendet ist',
+  'settings.sourceColorOf': 'Farbe von {name}',
+  'settings.sourceColorProject': 'Wie das Projekt',
 };

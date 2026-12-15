@@ -2934,3 +2934,19 @@ only once set); the toggle itself is per device, because presenting happens on o
 items show with the title "Privé" instead of blurred text: a blur can still be read
 at some sizes and costs a custom effect on every platform. They can't be opened, and the lists,
 search and Tijd leave them out.
+
+## 2026-12-15: One list of tasks and routines in the drawer
+
+Wim: "you plan a task but tick off a routine > what? Both are for planning or ticking off?" The
+drawer's Taken and Routines became toggles of one list instead of two lists: a routine goes in
+the deadline group of its period, or under the project that holds its category. Toggles instead
+of a filter sheet: switching the kinds is the most frequent choice in the drawer, so it stays one
+tap. The opened pages (Taken board, Routines page with its stats) stay separate.
+
+## 2026-12-15: Colour per task source, not per item
+
+Wim asked for a colour per item under a project. The colour is set per task source (a Notion
+database, ClickUp list or Google Tasks list) and defaults to the project's colour; single tasks and
+calendar events don't get their own colour, so a project still reads as one colour family and
+events keep their calendar's colour. Stored as an optional `color` on the source, only written once
+set, so older apps keep the source as it is.

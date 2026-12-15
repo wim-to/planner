@@ -1200,4 +1200,5 @@
     <string name="private_hide">Ocultar lo privado</string>
     <string name="private_show">Mostrar lo privado</string>
     <string name="private_summary">Oculto mientras lo privado esté oculto</string>
+    <string name="source_color_project">Como el proyecto</string>
 </resources>

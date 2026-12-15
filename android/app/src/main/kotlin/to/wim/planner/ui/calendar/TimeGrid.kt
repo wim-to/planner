@@ -251,7 +251,7 @@ data class CalendarModel(
         return LineLabel(kind, e, shownTitle(e, e.title), color, DayLabels.calIcon(settings, e.calendarId))
     }
 
-    fun taskColor(t: Task): Color = hexColor(settings.project(t.projectId)?.color)
+    fun taskColor(t: Task): Color = hexColor(to.wim.planner.data.model.SourceColors.taskColor(settings.project(t.projectId), t.sourceKey))
 
     fun taskVisible(t: Task) = !t.done
 

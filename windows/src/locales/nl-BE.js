@@ -1196,4 +1196,6 @@ export default {
   'private.hide': 'Privé verbergen',
   'private.show': 'Privé tonen',
   'private.summary': 'Verborgen zolang privé verborgen is',
+  'settings.sourceColorOf': 'Kleur van {name}',
+  'settings.sourceColorProject': 'Zoals het project',
 };
