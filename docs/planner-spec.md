@@ -619,7 +619,8 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   whichever was chosen last (device-only, Android `day_view`, Windows/web `dayView`); a date in
   Planning opens Dag. Back (Android) or the mouse's back button or Alt+Left (Windows/web) returns to
   the view and day it came from; choosing a view in the menu ends that.
-- **Vandaag only when today is out of view** (Wim, 2026-12-15, phone, PC and website): Dag on another
+- **Naar vandaag only when today is out of view** (Wim, 2026-12-15, phone, PC and website; since the
+  redesign an icon button "Naar vandaag", so it doesn't clash with the place Vandaag): Dag on another
   day, 3 dagen and Week without today, Maand on another month, Planning with today's row scrolled off
   screen. Only the day counts: Week scrolled to the evening of this week keeps it hidden.
 - **Vandaag in Planning** (Wim, 2026-12-05): the list starts at today again and scrolls back to it,
@@ -649,9 +650,11 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   `overdueTasks` and `dayBlocks({today})` in `lib/planning.js`; Android: `Planning.plannedPast`,
   `Agenda.overdue` and `Agenda.day(…, today)`.
 
-- **Where Planner opens** (Wim, 2026-12-03 and 2026-12-04, every platform): always on the Kalender
-  tab, on today, whatever tab or date was shown when it closed; the chosen view (Dag, Week, …)
-  stays. It also comes back there after it was out of sight for 10 minutes or more (Android: in the
+- **Where Planner opens** (Wim, 2026-12-03 and 2026-12-04, every platform; since the redesign,
+  2026-12-15, on the start place instead of the Kalender tab): on the place chosen in Weergave ›
+  Startscherm (`home`: Vandaag, the default, or Plannen), on today, whatever place, page or date
+  was shown when it closed; the chosen view (Dag, Week, …) stays. It also comes back there after it
+  was out of sight for 10 minutes or more (Android: in the
   background; Windows: minimized or closed to the tray; website: another tab or a minimized
   browser). A quick look at another app keeps the place, and on Windows and the website an open
   side panel keeps it too. Windows/web: `lib/startView.js`; Android: `StartView`.
@@ -784,37 +787,118 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   shows instead of one per source, always with one "Opnieuw proberen"; a source that needs a new
   sign-in keeps its own line. Android shows what went wrong with a retry button where a list or
   form failed to load.
-- **One screen: the calendar and its list** (Wim, 2026-12-15; replaces the main tabs of 2026-12-03).
-  There are no main tabs. The calendar always shows, with one list beside or under it:
-  **Taken | Routines | Tijd**. **One order everywhere: Taken → Routines → Tijd** (Wim, 2026-12-15,
-  redesign; it replaces "Taken | Tijd | Routines": routines are things to do, like tasks, so they
-  come before time), then Verslagen where it applies, on every platform: the lists, the "+" choice
-  (Afspraak, then Taak, Routine, Timer), a project's settings (Agenda, Taken, Routines, Tijd,
-  Vergaderverslagen, Meldingen), Meldingen (Afspraken, Verjaardagen, Taken, Routines, Timer),
-  filters, search results, the watch's pages, the widgets' order and the MCP tools. The
-  list has three sizes, kept on the device together with the chosen list:
-  - **shut**: only the three buttons (phone: the sheet's peek; PC/website: a strip of icons; the
-    narrow website: the folded dock);
-  - **short**: the list to plan from, half the screen (phone) or the 360 px panel (PC/website from
-    900 px): task and routine rows, and on Tijd one card per project with its weekly goal;
-  - **full**: the board that was the tab: period row, scope and filter, the whole foldable
-    list. On the phone it covers the calendar; on the PC and website the calendar folds to one
-    Planning column beside it (items still drop there) and gets its own view back afterwards.
-  A tap on another button changes the list; a tap on the chosen button raises it one size (so full
-  is two taps away); the arrow in the list's head does the same and, when full, lowers it. Back
-  (phone) goes one size down. Everything that opened a tab (widgets, launcher shortcuts, the watch,
-  notifications, the tray) opens that list full. "+" stays in view in every size. A wide Android
-  screen (tablet) has two sizes: the panel beside the calendar and full.
-  Date navigation (Vandaag, arrows, the period title), the view switch and the Agenda filter belong
-  to the calendar's own toolbar (Windows/web, Wim 2026-12-03; search stays in the top bar). The
-  running timer chip shows in the top bar (Android: the timer bar) whatever list is open.
-  **One card** for the three lists (Wim, 2026-12-15): the drag handle first, the plan button last;
-  a tap opens the item (a project on Tijd: its entries when full, otherwise "+" › Afspraak with
-  the project, so a new block), the plan button plans without dragging (a project: "+" › Afspraak
-  with the project chosen), dragging onto an hour plans there (a project: a block of the default
-  length in the project's calendar for blocks, with "Ongedaan maken"). While something is dragged from the phone's list the list folds shut
-  and **the cancel area is the folded list itself** (Wim, 2026-12-15), not the top bar; drags that
-  start in the calendar keep the top bar's area.
+- **One order everywhere: Taken → Routines → Tijd** (Wim, 2026-12-15, redesign; it replaces
+  "Taken | Tijd | Routines": routines are things to do, like tasks, so they come before time), then
+  Verslagen where it applies, on every platform: Overzicht's totals, project cards and rows, a
+  project page's tabs, the "+" choice (Afspraak, then Taak, Routine, Timer), a project's settings
+  (Agenda, Taken, Routines, Tijd, Vergaderverslagen, Meldingen), Meldingen (Afspraken, Verjaardagen,
+  Taken, Routines, Timer), filters, search results, the watch's pages, the widgets' order and the
+  MCP tools.
+- **Three places** (Wim, 2026-12-15, redesign steps 4–6, `docs/redesign/step4-6.md`; replaces the
+  main tabs of 2026-12-03 and the one screen with its Taken | Tijd | Routines list of 2026-12-15).
+  Every platform has three places: **Vandaag** (do it), **Plannen** (plan it) and **Overzicht** (look
+  back), in that order. Phone: Material 3's navigation bar at the bottom. PC and website: a
+  navigation rail on the left with labels from 1200 px wide, icons only below that (the labels stay
+  for screen readers), and the phone's bar at the bottom under 600 px. The place already open goes
+  back to its top. Planner opens on the start place (see "Where Planner opens"). There are no list
+  sizes and no boards of their own any more: Taken, Routines and Tijd as full lists are Overzicht's
+  pages (Alle taken, Alle routines, Alle registraties) and a project page's tabs. **Reading older
+  text in this spec**: "the Taken tab", "the Routines tab" and "the Tijd tab" (or "Tijd") now mean
+  Overzicht › Alle taken, Alle routines and Alle registraties; "the list beside the calendar", "the
+  side list" and "the Taken sheet" mean Te plannen; "Kalender" means Plannen.
+  **One top bar per place**: the place's title (inside a page: Back and the page's title), the place's
+  own action (Plannen: the Agenda filter and the view switch, in the calendar's toolbar on the PC;
+  Overzicht: its period), then the running timer (PC/web: the chip), search, "+" and Instellingen
+  (PC/web also refresh and, on Windows, Mini Vandaag). The offline cloud and pull to refresh (phone)
+  work in all three. **"+"** opens the four kinds on the one that fits the place: Vandaag → Taak,
+  Plannen → Afspraak (on the day the calendar shows), Overzicht → Timer (Afspraak when no project
+  tracks time). The **running timer** shows in every place: on Plannen and Overzicht as today's
+  timer (phone: the bar just above the navigation; PC/web: the top bar's chip), on Vandaag inside
+  the block or task it belongs to or as its own Nu card. Logic: Windows/web `lib/placeLinks.js` and
+  `lib/placeViews.js`, Android `data/model/Navigation.kt` and `data/model/PlaceViews.kt`, with the
+  same test cases.
+  **Links into the app** (notifications, widgets, launcher shortcuts, the watch, the Windows tray and
+  jump list, the website's app shortcuts): `place:today|plan|overview`, `overview:tasks|routines|time`
+  (an Overzicht page), `project:<id>` (a project page) and `day:<YYYY-MM-DD>` (Plannen on that day).
+  Old links still work: Taken → Overzicht › Alle taken, Tijd → Overzicht, Routines → Vandaag,
+  Kalender → Plannen (`main:<tab>` or a bare tab name). The launcher shortcuts, the Windows jump list
+  and the website's manifest shortcuts are **Vandaag**, Timer starten / stoppen, Nieuwe afspraak and
+  Nieuwe taak ("Taken" became "Vandaag"; an old pinned "Taken" opens Vandaag).
+  **Search** also finds projects (opens the project page) and routines (opens the routine), besides
+  tasks and events.
+  **Keyboard** (PC/web): 1, 2, 3 open Vandaag, Plannen, Overzicht; D, X, W, M and T switch to Plannen
+  first; Alt+← (or the mouse's back button) goes back out of a page. The ? list is grouped per place:
+  what works everywhere, Plannen (with the calendar's own keys), Overzicht (Back) (`shortcutGroups`
+  in `lib/commands.js`).
+- **Vandaag** (Wim, 2026-12-15, redesign step 5; every platform; `today()` in `lib/placeViews.js`,
+  Android `PlaceViews.today`): "what do I do now?", top to bottom:
+  - **Nu**: the block or appointment going on now (a block before an ordinary appointment; with two,
+    the one that started last), tinted in its project's colour (`docs/design.md`), with its title,
+    the time left, its tasks (checkbox, ▶ / ■) and routine moments (Gedaan), and the running timer
+    inside it when it belongs to it (same project, or one of its tasks). Else the running timer on
+    its own card. More than one timer running: "2 timers lopen", which opens Lopende timers (on top
+    of Alle registraties). Nothing going on: **Hierna** with the next timed item of today and the
+    last two time entries as chips that start the same timer again.
+  - **Straks**: the rest of today from now in time order: routine moments, meetings and blocks
+    (with their tasks), appointments and planned timed tasks; today's all-day events first, as one
+    line.
+  - **Nog te doen**: open tasks due today or planned today without a time (or planned earlier today
+    and not done), count routines ("X keer per …") still behind in their period (with +1), and
+    routine moments planned today without a time. Fixed moments of today still to come are in
+    Straks.
+  - **Te laat** (folded, with its count): tasks whose deadline passed and tasks without a deadline
+    planned on a past day, each with its day in red, oldest first. A routine missed today is not
+    late (Overzicht counts it as missed).
+  Left out: done tasks, paused routines, declined or cancelled events, events of calendars that are
+  off or hidden, out of office and working locations. Rows open the same panels as everywhere; a
+  task row has its checkbox (asks first) and ▶, a routine row its icon in a round tint, today's
+  moments as labels and Gedaan / Overslaan / +1. PC/web: two columns from 900 px (left Nu and
+  Straks, right Nog te doen and Te laat) and from 1400 px a small day grid of today to drag tasks
+  and routines onto.
+- **Plannen** (Wim, 2026-12-15, redesign step 4; every platform): the calendar as before (Dag,
+  3 dagen, Week, Maand, Planning) with **Te plannen** beside or under it (`toPlan()`, Android
+  `PlaceViews.toPlan`): one group per project in project order (projects with nothing to show left
+  out), each with its weekly-goal bar when it has a goal, its unplanned open tasks in the Taken
+  order and its routines still to plan in the days the calendar shows (a count routine with fewer
+  Ingepland and Gedaan pages than its count; a fixed-moment routine without Altijd inplannen with
+  due days without a page; never paused ones); then **Zonder project** for tasks without one. Its
+  filter (this device only, `planFilter`): the projects and **Ook ingeplande tonen**. Dragging a
+  task or routine onto the calendar plans it; dragging a project's header (its goal bar) makes a
+  block of that project, as long as is still to plan this week (at most two hours); a click on the
+  header opens the project page; a planned item dropped on Te plannen leaves the calendar. Phone (and
+  PC/web under 900 px): a bottom sheet in two sizes, peek (the handle, "Te plannen" and its count)
+  and half, never full screen; drag or tap the handle to switch, Back folds it, and while something
+  is dragged out of it it folds and the folded sheet is the cancel area. PC/web from 900 px: a 360 px
+  panel on the right that folds to a strip of icons, folded by default from 900 to 1199 px until the
+  user chooses (`planPanelFolded`).
+- **Overzicht** (Wim, 2026-12-15, redesign step 4; every platform; `overview()`, Android
+  `PlaceViews.overview`): "how am I doing?", for the period in the top bar: **Week** (default),
+  **Maand** or **Aangepast** (two days). Top to bottom: the totals in the app's order (open and late
+  tasks; routines done in % and missed; time worked with the difference to the period before, only
+  when a project tracks time); one **card per project** in project order showing only the parts it
+  has (late and open tasks; routines done of due, missed and supply running low; tracked time, in a
+  week against the goal with the planned part striped); then three rows: **Alle taken** (open,
+  late), **Alle routines** (count, paused) and **Alle registraties** (the period's total). A card
+  opens the project page; each row opens its full page with Back: Alle taken is the former Taken
+  board (deadline groups, filters, grouping), Alle routines the former Routines board (grouping,
+  scope, period, paused routines), Alle registraties the former Tijd board (period, filters,
+  invoiced, Lopende timers on top). The summaries on top of those lists stay gone. PC/web: the cards
+  in a grid, two columns from 900 px, three from 1400 px.
+- **Project page** (Wim, 2026-12-15, redesign step 4; every platform; `projectPage()`, Android
+  `PlaceViews.projectPage`): opened from a project anywhere (Overzicht's card, Te plannen's header,
+  search, `project:<id>`). Header: colour dot, name and goal bar (tracked solid, planned striped),
+  **Blok plannen** (a new appointment with the project, so a block) and **Timer starten** when it
+  tracks time; ✎ opens the project's settings page. Then the tabs it has, in this order: **Taken**
+  (it has task sources; its open tasks in deadline groups), **Routines** (it has routines; today's,
+  the counted ones, the rest, paused last), **Tijd** (it tracks time in Notion or Toggl; its entries
+  newest first) and **Verslagen** (it has a meeting-notes database; its notes, opening in Notion).
+  The first tab it has opens first.
+- **First run** (Wim, 2026-12-15, redesign step 5; every platform; Windows/web `lib/onboarding.js`):
+  five steps, each skippable: Google → Agenda's → Koppelingen (Notion and ClickUp; the routines
+  databases are optional and can be set up later in Koppelingen › Notion) → the first project (a
+  name; PC/web then shows its calendar for blocks and task sources in the same step, the phone a
+  name and colour) → Startscherm (Vandaag or Plannen). Shown once per device; signing in with an account that already has settings skips the
+  rest.
 - **Weekdoel** (Wim, 2026-12-15): a project that tracks time can have a goal in hours per week
   (`weekGoal` on the project, synced; empty or 0 = none), set in the Tijd section of the project's
   settings (only once it tracks time).
@@ -1432,9 +1516,10 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   (width, header with title and Sluiten, field spacing, actions in the footer: primary first,
   delete on the far right), and every Android bottom sheet the same layout.
   An Android bottom sheet stops under the status bar and never moves on its own once open
-  (2026-12-04). The Taken sheet on Kalender is down at its peek again whenever Kalender comes back
-  after another tab, Settings or Search, and when the Kalender tab is tapped on Kalender (Wim, 2026-12-04).
-  Back with the Taken sheet pulled up folds it down to its peek, before any other step back (Wim, 2026-12-07).
+  (2026-12-04). The Te plannen sheet on Plannen is down at its peek again whenever Plannen comes back
+  after another place, Settings or Search, and when Plannen is tapped on Plannen (Wim, 2026-12-04).
+  Back with the Te plannen sheet pulled up folds it down to its peek, before any other step back
+  (Wim, 2026-12-07; PC/web under 900 px too: Back and Esc).
   Windows/web (2026-12-03): a question opens in front of the side panels, never behind them.
   **Escape closes the top layer only** (`lib/layers.js`): a menu before its panel, a question
   before the panel under it, a picker before Settings; a drag in progress keeps Escape for
@@ -1503,8 +1588,14 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   (the 60 s poll loads events, time entries and Recent only).
 - **Mini-timer** (Windows only, not the website; Wim 2026-11-29, as Time Tracker's mini window): the
   same window shrinks to a small timer (340×620: refresh, back to the full window, the running timer,
-  "Nieuwe timer" while none runs (it opens the new-timer form full width), Lopende timers and Recent), from the top-bar button or the tray menu. "Mini-timer altijd
-  bovenop" (Settings › Windows, device-only, on by default) keeps it above other windows. The mini
+  "Nieuwe timer" while none runs (it opens the new-timer form full width), Lopende timers and Recent), from the top-bar button or the tray menu.
+  Since the redesign (2026-12-15, step 6) it is **Mini Vandaag**: the same timer card on top, then
+  the tasks of the block going on now (Vandaag's Nu, with ✓ and ▶) and the next item of today
+  (`MiniToday` in `components/Places.jsx`). "Mini-timer altijd
+  bovenop" (Settings › Windows, device-only, on by default; the key is unchanged) keeps it above other windows.
+  The **tray menu**: Planner openen · Vandaag · (the timer line) · Timer starten / stoppen · Mini
+  Vandaag · Nieuwe afspraak · Nieuwe taak · Start bij aanmelden · Afsluiten; the jump list has
+  Vandaag, Timer starten / stoppen, Nieuwe afspraak and Nieuwe taak. The mini
   size and position are remembered on this PC. On Windows 11 (build 22621+) the window uses Mica.
 - **Settings** (Wim, 2026-12-15, redesign `docs/redesign/mobile-proposal.md` section 7; replaces
   the groups of 2026-12-14): **Instellingen is for the app, the project's own page for the
@@ -1709,7 +1800,7 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
     takes an app's bundles apart from three small ones on, see `NotifyGroups`): it is one
     notification in the Taken bundle. Buttons (Android): tasks Alles voltooien (when every task can
     be completed; asks "3 taken voltooien?" first) and Morgen, with one Ongedaan maken for all;
-    routines Alles gedaan, Later, Alles overslaan. A tap opens the Taken or Routines tab (the
+    routines Alles gedaan, Later, Alles overslaan. A tap opens Overzicht › Alle taken for tasks and Vandaag for routines (before 2026-12-15 the Taken or Routines tab; the
     watch: its Taken or Routines page). The watch gets the same combined reminders. `notify.js`
     combineSchedule, Android `Reminders.combine`.
   - **Tijdregistratie**: as Time Tracker: an ongoing notification while a timer runs, with the
@@ -2021,10 +2112,11 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   back to the phone's copy. The switch is per phone; showing or hiding such a calendar and its
   colour are normal calendar settings.
 - **Also in this release** (Wim, 2026-11-28: all except the Android tile/shortcuts; shortcuts added 2026-12-05):
-  1. Search tasks and events (desktop Ctrl+K / Cmd+K or / opens Zoeken in the side panel; Android search bar in the top app bar).
+  1. Search tasks and events, and since 2026-12-15 projects and routines (desktop Ctrl+K / Cmd+K or / opens Zoeken in the side panel; Android search bar in the top app bar).
      Events of the same title show the nearest first: upcoming and running ones from the soonest, then past ones from the latest (2026-12-11, both apps).
   2. Desktop keyboard shortcuts like Google Calendar: D/X/W/M views, T today, J/K or arrows
-     prev/next, N new appointment, / or Ctrl+K search, Esc closes the panel, ? shows the list.
+     prev/next, N new appointment, / or Ctrl+K search, Esc closes the panel, ? shows the list
+     (since 2026-12-15 also 1/2/3 for the places; see "Three places").
   3. Recurring events: editing or deleting asks "Deze afspraak / Deze en volgende / Alle afspraken"
      (instance id vs recurringEventId). "This and following" (2026-12-03, every platform): the new
      series, from the chosen occurrence on, is inserted first; only then is the old series
@@ -2085,16 +2177,16 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
      in Time Tracker), "Start bij aanmelden" setting, automatic updates (electron-updater from
      GitHub releases, as Time Tracker). Left click opens Planner. The menu (Wim, 2026-12-06),
      grouped as Windows tray menus are: Planner openen (back to the full window, also from the
-     mini timer), Taken; then the timer: the running one as a greyed line ("Offerte · 1:05", its
-     description or "Timer loopt") with Timer stoppen, or Timer starten, and Mini-timer; then
+     mini window), Vandaag (Taken until 2026-12-15); then the timer: the running one as a greyed line ("Offerte · 1:05", its
+     description or "Timer loopt") with Timer stoppen, or Timer starten, and Mini Vandaag (Mini-timer until 2026-12-15); then
      Nieuwe afspraak, Nieuwe taak; then Start bij aanmelden with a check mark (the same words as
      Instellingen); then Afsluiten.
   8. Shortcuts (Wim, 2026-12-05; no Quick Settings tile): the same four actions on the Android
      launcher (long press on the app icon) and in the Windows taskbar's jump list (right click),
-     in the tray menu's order: Taken, Timer starten (Timer stoppen while one runs; on Android only
+     in the tray menu's order: Vandaag (Taken until 2026-12-15), Timer starten (Timer stoppen while one runs; on Android only
      with time tracking set up, as "+"), Nieuwe afspraak, Nieuwe taak. Never more than four, the
-     most an Android launcher shows. Each opens what "+" or the tab opens (the new-item
-     form with that kind, the Taken tab); Timer stoppen works as Stop in the app (required fields
+     most an Android launcher shows. Each opens what "+" or the place opens (the new-item
+     form with that kind, Vandaag); Timer stoppen works as Stop in the app (required fields
      are asked first). A jump list task started while Planner is closed opens Planner and then
      does it; Timer stoppen waits until the timer is loaded.
   9. Calendar files and links (Wim, 2026-12-05: "make sure the app captures calendar links and
@@ -2121,9 +2213,8 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
      task) and, once the user allows Planner for calendar.google.com in its app info, when tapped.
      Windows and the website take a link dropped on the window or pasted outside a text field.
      Parsing: `windows/src/lib/calendarImport.js` and `android/…/data/model/CalendarImport.kt`.
-  9. First run: a short guided setup (sign in to Google → choose calendars → connect
-     Notion/ClickUp → first project, with its time slot calendar; the separate time-slot calendar
-     step went on 2026-12-08). Skippable ("Instellen overslaan"
+  9. First run: a short guided setup, five steps since 2026-12-15 (see "First run": Google →
+     Agenda's → Koppelingen → first project → Startscherm). Skippable ("Instellen overslaan"
      on Windows and the website; "Overslaan" on Android, not on its welcome step, because the phone
      app needs the Google sign-in), never shown again.
 - **"Where is this stored" icons** (Wim, 2026-11-28: icon only, no sentences): a small muted
