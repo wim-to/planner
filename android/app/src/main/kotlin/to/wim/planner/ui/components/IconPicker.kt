@@ -23,6 +23,7 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -44,6 +45,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import to.wim.planner.R
+import to.wim.planner.ui.components.IconTooltip
 import to.wim.planner.watch.IconCatalog
 import to.wim.planner.watch.IconSearch
 import to.wim.planner.watch.IconSet
@@ -73,7 +75,7 @@ fun IconPicker(value: String?, onChange: (String) -> Unit, used: List<String>, l
             placeholder = { Text(stringResource(R.string.icons_search)) },
             leadingIcon = { Icon(Icons.Outlined.Search, null) },
             trailingIcon = if (query.isEmpty()) null else {
-                { IconButton(onClick = { query = "" }) { Icon(Icons.Outlined.Close, stringResource(R.string.action_clear)) } }
+                { IconTooltip(stringResource(R.string.action_clear)) { IconButton(onClick = { query = "" }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.action_clear)) } } }
             },
             singleLine = true,
         )

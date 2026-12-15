@@ -4,9 +4,11 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,77 +19,78 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardReturn
 import androidx.compose.material.icons.outlined.Contrast
 import androidx.compose.material.icons.outlined.EditCalendar
+import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.EventAvailable
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material.icons.outlined.TaskAlt
-import androidx.compose.material.icons.automirrored.outlined.KeyboardReturn
 import androidx.compose.material.icons.rounded.DragIndicator
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material3.Icon
-import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import to.wim.planner.R
-import to.wim.planner.ui.components.CompleteTaskDialog
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.Role
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.foundation.shape.CircleShape
 import to.wim.planner.data.model.Dates
-import to.wim.planner.data.model.Facets
-import to.wim.planner.viewmodel.TasksGroup
 import to.wim.planner.data.model.DeadlineGroup
-import to.wim.planner.data.model.Planning
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import to.wim.planner.data.model.Task
+import to.wim.planner.data.model.Facets
 import to.wim.planner.data.model.PanelTaskFilter
+import to.wim.planner.data.model.Planning
+import to.wim.planner.data.model.Task
 import to.wim.planner.data.model.TaskGrouping
 import to.wim.planner.ui.Format
 import to.wim.planner.ui.calendar.CalendarModel
 import to.wim.planner.ui.components.ColorDot
+import to.wim.planner.ui.components.CompleteTaskDialog
+import to.wim.planner.ui.components.DeadlineChip
 import to.wim.planner.ui.components.GroupCount
 import to.wim.planner.ui.components.GroupHeading
-import to.wim.planner.ui.components.DeadlineChip
+import to.wim.planner.ui.components.IconTooltip
 import to.wim.planner.ui.components.PlanChip
 import to.wim.planner.ui.components.hexColor
-import to.wim.planner.ui.theme.EmptyState
-import to.wim.planner.ui.theme.SkeletonLine
-import to.wim.planner.ui.theme.tileShape
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Shape
-import to.wim.planner.ui.theme.loadingSemantics
 import to.wim.planner.ui.drag.DragController
 import to.wim.planner.ui.drag.DragItem
 import to.wim.planner.ui.drag.DropHit
 import to.wim.planner.ui.drag.dragSource
+import to.wim.planner.ui.theme.EmptyState
+import to.wim.planner.ui.theme.SkeletonLine
+import to.wim.planner.ui.theme.loadingSemantics
+import to.wim.planner.ui.theme.tileShape
+import to.wim.planner.viewmodel.TasksGroup
 
 /**
  * Taken: every open task in one list, grouped by deadline (Te laat, per day, Volgende week, Later,
@@ -216,7 +219,7 @@ private fun EmptyTasks(model: CalendarModel, onSetup: () -> Unit, onRetry: () ->
             EmptyState(
                 Icons.Outlined.FolderOpen,
                 stringResource(if (model.settings.projects.isEmpty()) R.string.tasks_no_projects else R.string.tasks_no_source),
-            ) { Button(onClick = onSetup) { Text(stringResource(R.string.tasks_setup)) } }
+            ) { Button(onClick = onSetup, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.tasks_setup)) } }
         }
         TaskGrouping.Empty.ERROR -> Column {
             val errors = model.state.errors.filterKeys { it.startsWith("src:") }.values
@@ -224,7 +227,7 @@ private fun EmptyTasks(model: CalendarModel, onSetup: () -> Unit, onRetry: () ->
                 Icons.Outlined.ErrorOutline,
                 stringResource(R.string.tasks_error),
                 body = errors.joinToString("\n") { Format.loadError(res, it) },
-            ) { Button(onClick = onRetry) { Text(stringResource(R.string.action_retry)) } }
+            ) { Button(onClick = onRetry, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.action_retry)) } }
         }
         TaskGrouping.Empty.ALL_PLANNED -> EmptyState(Icons.Outlined.EventAvailable, stringResource(R.string.tasks_all_planned))
         TaskGrouping.Empty.EMPTY -> EmptyState(Icons.Outlined.TaskAlt, stringResource(R.string.tasks_empty))
@@ -338,11 +341,11 @@ fun TaskRow(
             }
         }
         if (onPlan != null) {
-            IconButton(onClick = { onPlan(t) }) { Icon(Icons.Outlined.EditCalendar, stringResource(R.string.plan_for, t.title)) }
+            IconTooltip(stringResource(R.string.plan_for, t.title)) { IconButton(onClick = { onPlan(t) }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Outlined.EditCalendar, contentDescription = stringResource(R.string.plan_for, t.title)) } }
         }
         if (playable) {
             // The same plain icon button as Start on a Tijd row (docs/ui-rules.md).
-            IconButton(onClick = { onPlay(t) }) { Icon(Icons.Rounded.PlayArrow, stringResource(R.string.timer_start_for, t.title)) }
+            IconTooltip(stringResource(R.string.timer_start_for, t.title)) { IconButton(onClick = { onPlay(t) }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.PlayArrow, contentDescription = stringResource(R.string.timer_start_for, t.title)) } }
         }
     }
     if (askComplete && onComplete != null) {

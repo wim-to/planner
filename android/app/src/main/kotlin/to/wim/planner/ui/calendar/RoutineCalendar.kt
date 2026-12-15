@@ -25,7 +25,6 @@ import androidx.compose.material.icons.outlined.EditCalendar
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.EventAvailable
 import androidx.compose.material.icons.outlined.FilterList
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material.icons.outlined.PauseCircle
 import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material.icons.rounded.Add
@@ -33,10 +32,13 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DragIndicator
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -57,16 +59,17 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import to.wim.planner.ui.components.GroupCount
-import to.wim.planner.ui.components.GroupHeading
-import to.wim.planner.ui.components.SectionTitle
 import to.wim.planner.R
 import to.wim.planner.data.model.CalMoment
+import to.wim.planner.data.model.Routine
 import to.wim.planner.data.model.RoutineCat
 import to.wim.planner.data.model.RoutineEvents
-import to.wim.planner.ui.components.hexColor
-import to.wim.planner.data.model.Routine
 import to.wim.planner.data.model.Routines
+import to.wim.planner.ui.components.GroupCount
+import to.wim.planner.ui.components.GroupHeading
+import to.wim.planner.ui.components.IconTooltip
+import to.wim.planner.ui.components.SectionTitle
+import to.wim.planner.ui.components.hexColor
 import to.wim.planner.ui.drag.DragController
 import to.wim.planner.ui.drag.DragItem
 import to.wim.planner.ui.drag.DropHit
@@ -279,12 +282,12 @@ fun RoutinePlanList(
             }
             filteredOut -> Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
                 EmptyState(Icons.Outlined.FilterList, stringResource(R.string.routine_filtered)) {
-                    OutlinedButton(onClick = onClearFilter) { Text(stringResource(R.string.filter_clear)) }
+                    OutlinedButton(onClick = onClearFilter, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.filter_clear)) }
                 }
             }
             error != null -> Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
                 EmptyState(Icons.Outlined.ErrorOutline, stringResource(R.string.routine_load_failed, error)) {
-                    Button(onClick = onRetry) { Text(stringResource(R.string.action_retry)) }
+                    Button(onClick = onRetry, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.action_retry)) }
                 }
             }
             !loaded -> Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
@@ -293,7 +296,7 @@ fun RoutinePlanList(
             }
             else -> Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
                 EmptyState(Icons.Outlined.Repeat, stringResource(R.string.routine_empty_title), body = stringResource(R.string.routine_none)) {
-                    Button(onClick = onNew) {
+                    Button(onClick = onNew, shapes = ButtonDefaults.shapes()) {
                         Icon(Icons.Rounded.Add, null)
                         Spacer(Modifier.width(8.dp))
                         Text(stringResource(R.string.routine_new))
@@ -324,6 +327,6 @@ private fun RoutineRow(r: Routine, drag: DragController, shape: Shape, onOpen: (
             Text(r.name, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(if (r.category.isEmpty() || !showCategory) repeatText(r) else repeatText(r) + " · " + r.category, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        IconButton(onClick = { onPlan(r) }) { Icon(Icons.Outlined.EditCalendar, stringResource(R.string.plan_for, r.name)) }
+        IconTooltip(stringResource(R.string.plan_for, r.name)) { IconButton(onClick = { onPlan(r) }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Outlined.EditCalendar, contentDescription = stringResource(R.string.plan_for, r.name)) } }
     }
 }

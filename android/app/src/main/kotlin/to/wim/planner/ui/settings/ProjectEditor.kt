@@ -1,120 +1,122 @@
 package to.wim.planner.ui.settings
 
-import to.wim.planner.ui.components.ConnectedChoice
-import to.wim.planner.ui.components.ConnectedRow
-import to.wim.planner.ui.components.PanelAction
-import androidx.compose.material3.ListItemDefaults
-import androidx.compose.ui.graphics.Color
-import androidx.compose.material3.Button
-import to.wim.planner.ui.components.InputSheet
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.outlined.SwapHoriz
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Surface
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.ui.text.style.TextOverflow
-import to.wim.planner.data.model.TaskCompletion
-import to.wim.planner.data.model.TimeFields
-import to.wim.planner.data.model.ExtraFields
-import to.wim.planner.data.model.ExtraProp
-import to.wim.planner.data.model.ExtraDef
-import to.wim.planner.ui.components.ExtraFieldInputs
-import to.wim.planner.ui.theme.AppShapes
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.SwapHoriz
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import to.wim.planner.ui.components.openWeb
-import to.wim.planner.ui.components.rememberKept
-import to.wim.planner.ui.components.LoadFailed
-import to.wim.planner.ui.components.ErrorText
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import to.wim.planner.R
-import androidx.compose.ui.platform.LocalContext
 import to.wim.planner.data.api.CuNode
+import to.wim.planner.data.api.DatabaseHit
 import to.wim.planner.data.api.GoogleScope
+import to.wim.planner.data.api.NotionSchema
+import to.wim.planner.data.auth.AccountInfo
+import to.wim.planner.data.auth.AccountStatus
+import to.wim.planner.data.auth.Accounts
 import to.wim.planner.data.auth.Service
+import to.wim.planner.data.model.AccountGroups
+import to.wim.planner.data.model.CalendarInfo
+import to.wim.planner.data.model.ClickUpSource
+import to.wim.planner.data.model.DeviceCalendars
+import to.wim.planner.data.model.ExtraDef
+import to.wim.planner.data.model.ExtraFields
+import to.wim.planner.data.model.ExtraProp
 import to.wim.planner.data.model.GTaskList
 import to.wim.planner.data.model.GoogleTasksSource
-import to.wim.planner.data.api.DatabaseHit
-import to.wim.planner.data.api.NotionSchema
-import to.wim.planner.data.model.ClickUpSource
+import to.wim.planner.data.model.MeetingNotes
+import to.wim.planner.data.model.NotesConfig
 import to.wim.planner.data.model.NotionSource
 import to.wim.planner.data.model.Project
 import to.wim.planner.data.model.SettingsCodec
-import to.wim.planner.data.model.TaskSource
+import to.wim.planner.data.model.TaskCompletion
 import to.wim.planner.data.model.TaskDates
+import to.wim.planner.data.model.TaskSource
 import to.wim.planner.data.model.TimeConfig
-import to.wim.planner.data.model.MeetingNotes
-import to.wim.planner.data.model.NotesConfig
+import to.wim.planner.data.model.TimeFields
 import to.wim.planner.data.model.TogglClientRef
 import to.wim.planner.data.model.TogglConfig
 import to.wim.planner.data.model.TogglProject
 import to.wim.planner.data.model.TogglWorkspace
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import to.wim.planner.ui.components.ChoiceField
-import to.wim.planner.ui.components.Nested
+import to.wim.planner.ui.components.ChoiceRow
 import to.wim.planner.ui.components.ColorDot
 import to.wim.planner.ui.components.ConfirmDialog
+import to.wim.planner.ui.components.ConnectedChoice
+import to.wim.planner.ui.components.ConnectedRow
+import to.wim.planner.ui.components.ErrorText
+import to.wim.planner.ui.components.ExtraFieldInputs
 import to.wim.planner.ui.components.FullScreenDialog
+import to.wim.planner.ui.components.IconTooltip
+import to.wim.planner.ui.components.InputSheet
+import to.wim.planner.ui.components.LoadFailed
+import to.wim.planner.ui.components.Nested
+import to.wim.planner.ui.components.PanelAction
 import to.wim.planner.ui.components.Place
 import to.wim.planner.ui.components.PlaceIcon
 import to.wim.planner.ui.components.SectionTitle
+import to.wim.planner.ui.components.SettingRow
+import to.wim.planner.ui.components.SwitchRow
 import to.wim.planner.ui.components.Tile
 import to.wim.planner.ui.components.TileGroup
-import to.wim.planner.ui.components.SettingRow
 import to.wim.planner.ui.components.hexColor
+import to.wim.planner.ui.components.openWeb
+import to.wim.planner.ui.components.rememberKept
+import to.wim.planner.ui.theme.AppShapes
 import to.wim.planner.viewmodel.PlannerViewModel
-import to.wim.planner.data.auth.AccountInfo
-import to.wim.planner.data.auth.AccountStatus
-import to.wim.planner.data.auth.Accounts
-import to.wim.planner.data.model.AccountGroups
-import androidx.compose.runtime.collectAsState
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
-import to.wim.planner.ui.components.SwitchRow
-import to.wim.planner.ui.components.ChoiceRow
-import to.wim.planner.data.model.CalendarInfo
-import to.wim.planner.data.model.DeviceCalendars
 
 /** A project: name, colour, time slots, task sources, time tracking and meeting notes. */
 @Composable
@@ -359,7 +361,7 @@ private fun TogglSetUp(vm: PlannerViewModel, googleConnected: Boolean, togglConn
         Place.TOGGL,
         stringResource(R.string.place_toggl),
         null,
-        actions = { IconButton(onClick = onCancel) { Icon(Icons.Outlined.Close, stringResource(R.string.action_cancel)) } },
+        actions = { IconTooltip(stringResource(R.string.action_cancel)) { IconButton(onClick = onCancel, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.action_cancel)) } } },
     ) {
         if (!togglConnected) {
             OutlinedTextField(
@@ -434,7 +436,7 @@ private fun TogglConfigEditor(g: TogglConfig, vm: PlannerViewModel, accounts: Li
         Place.TOGGL,
         stringResource(R.string.place_toggl),
         listOfNotNull(g.workspaceName.ifBlank { null }, accounts.takeIf { it.size > 1 }?.firstOrNull { it.acct == acct }?.label).joinToString(" · ").ifEmpty { null },
-        actions = { IconButton(onClick = onRemove) { Icon(Icons.Outlined.Delete, stringResource(R.string.toggl_remove)) } },
+        actions = { IconTooltip(stringResource(R.string.toggl_remove)) { IconButton(onClick = onRemove, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Outlined.Delete, contentDescription = stringResource(R.string.toggl_remove)) } } },
     ) {
         val spaces = workspaces.orEmpty().ifEmpty { listOf(acct to TogglWorkspace(g.workspaceId, g.workspaceName)) }
         val several = connected.size > 1
@@ -487,7 +489,7 @@ private fun TogglConfigEditor(g: TogglConfig, vm: PlannerViewModel, accounts: Li
         }
         if (failed) {
             Text(stringResource(R.string.load_failed), Modifier.padding(horizontal = 12.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-            TextButton(onClick = { attempt++ }, modifier = Modifier.padding(horizontal = 4.dp)) { Text(stringResource(R.string.action_retry)) }
+            TextButton(onClick = { attempt++ }, shapes = ButtonDefaults.shapes(), modifier = Modifier.padding(horizontal = 4.dp)) { Text(stringResource(R.string.action_retry)) }
         }
         Text(stringResource(R.string.toggl_read_only), Modifier.padding(horizontal = 12.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
@@ -522,7 +524,7 @@ private val CardField = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
 
 @Composable
 private fun AddButton(label: String, enabled: Boolean, onClick: () -> Unit) {
-    TextButton(onClick = onClick, enabled = enabled, contentPadding = ButtonDefaults.TextButtonWithIconContentPadding) {
+    TextButton(onClick = onClick, shapes = ButtonDefaults.shapes(), enabled = enabled, contentPadding = ButtonDefaults.TextButtonWithIconContentPadding) {
         Icon(Icons.Rounded.Add, null, Modifier.size(ButtonDefaults.IconSize))
         Spacer(Modifier.width(ButtonDefaults.IconSpacing))
         Text(label)
@@ -555,7 +557,7 @@ private fun NotionSourceRow(src: NotionSource, vm: PlannerViewModel, account: St
         Place.NOTION,
         src.title.ifBlank { src.db },
         account,
-        actions = { IconButton(onClick = onRemove) { Icon(Icons.Outlined.Delete, stringResource(R.string.source_remove)) } },
+        actions = { IconTooltip(stringResource(R.string.source_remove)) { IconButton(onClick = onRemove, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Outlined.Delete, contentDescription = stringResource(R.string.source_remove)) } } },
     ) {
         if (sc != null && fields != null) {
             val none = stringResource(R.string.none)
@@ -651,7 +653,7 @@ private fun ClickUpSourceRow(src: ClickUpSource, account: String?, onChange: (Cl
         Place.CLICKUP,
         src.title,
         listOfNotNull(stringResource(levelLabel(src.level)), account).joinToString(" · "),
-        actions = { IconButton(onClick = onRemove) { Icon(Icons.Outlined.Delete, stringResource(R.string.source_remove)) } },
+        actions = { IconTooltip(stringResource(R.string.source_remove)) { IconButton(onClick = onRemove, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Outlined.Delete, contentDescription = stringResource(R.string.source_remove)) } } },
     ) {
         DateIsField(src.dateIs) { onChange(src.copy(dateIs = it)) }
         SwitchRow(title = stringResource(R.string.source_mine), checked = src.mine, onChange = { onChange(src.copy(mine = it)) })
@@ -665,7 +667,7 @@ private fun GoogleTasksSourceRow(src: GoogleTasksSource, account: String?, onCha
         Place.GTASKS,
         src.title,
         account,
-        actions = { IconButton(onClick = onRemove) { Icon(Icons.Outlined.Delete, stringResource(R.string.source_remove)) } },
+        actions = { IconTooltip(stringResource(R.string.source_remove)) { IconButton(onClick = onRemove, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Outlined.Delete, contentDescription = stringResource(R.string.source_remove)) } } },
     ) {
         // Google's date is always the planning (Wim, 2026-12-05): nothing to choose.
         OpenOnlyRow(src.openOnly) { onChange(src.copy(openOnly = it)) }
@@ -722,7 +724,7 @@ private fun TimeConfigEditor(t: TimeConfig, vm: PlannerViewModel, notionConnecte
         stringResource(R.string.time_database),
         actions = {
             IconButton(onClick = onPickDb, enabled = notionConnected) { Icon(Icons.Outlined.SwapHoriz, stringResource(R.string.time_db_change)) }
-            IconButton(onClick = onRemove) { Icon(Icons.Outlined.Delete, stringResource(R.string.time_tracking_remove)) }
+            IconTooltip(stringResource(R.string.time_tracking_remove)) { IconButton(onClick = onRemove, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Outlined.Delete, contentDescription = stringResource(R.string.time_tracking_remove)) } }
         },
     ) {
         // "Titel verplicht" first (Wim, 2026-12-06).
@@ -1049,7 +1051,7 @@ private fun NotesConfigEditor(n: NotesConfig, vm: PlannerViewModel, notionConnec
         null,
         actions = {
             IconButton(onClick = onPickDb, enabled = notionConnected) { Icon(Icons.Outlined.SwapHoriz, stringResource(R.string.notes_other)) }
-            IconButton(onClick = onRemove) { Icon(Icons.Outlined.Delete, stringResource(R.string.notes_off)) }
+            IconTooltip(stringResource(R.string.notes_off)) { IconButton(onClick = onRemove, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Outlined.Delete, contentDescription = stringResource(R.string.notes_off)) } }
         },
     ) {
         val sc = schema

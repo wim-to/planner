@@ -1,49 +1,27 @@
 package to.wim.planner.ui.dialogs
 
-import to.wim.planner.ui.components.StatusChoice
-import to.wim.planner.ui.components.StatusButton
-import to.wim.planner.ui.components.DeadlineChip
-import to.wim.planner.data.api.GoogleCalendarClient
-import to.wim.planner.data.model.SlotCalendar
-import to.wim.planner.data.model.TimePeriods
-import to.wim.planner.data.model.GoalRow
-import to.wim.planner.data.model.WeekGoal
-import to.wim.planner.data.model.EventForm
-import to.wim.planner.data.model.EventTimer
-import to.wim.planner.data.model.EventStyle
-import to.wim.planner.data.model.EventReminders
-import to.wim.planner.data.model.QuickActions
-import to.wim.planner.data.model.Project
-import to.wim.planner.data.model.SettingsCodec
-import to.wim.planner.ui.settings.ColorPicker
-import to.wim.planner.ui.settings.googleColorLabel
-import to.wim.planner.ui.components.PanelAction
-import to.wim.planner.ui.components.OptionsMenu
-import to.wim.planner.ui.components.ChipRow
-import to.wim.planner.ui.components.GoogleMapsAttribution
-import to.wim.planner.ui.components.ConnectedChoice
-import androidx.compose.material3.ListItemDefaults
-import androidx.compose.ui.graphics.Color
-import to.wim.planner.ui.components.InputSheet
 import android.content.Intent
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.RadioButton
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -51,61 +29,40 @@ import androidx.compose.material.icons.automirrored.outlined.Notes
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Category
 import androidx.compose.material.icons.outlined.EventBusy
-import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.HowToReg
+import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material.icons.outlined.WorkOutline
 import androidx.compose.material.icons.rounded.ArrowDropDown
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.DragIndicator
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DragIndicator
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.ui.draw.clip
-import to.wim.planner.ui.components.ErrorText
-import to.wim.planner.ui.components.openWeb
-import to.wim.planner.ui.components.rememberKept
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.ui.zIndex
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.customActions
-import to.wim.planner.data.model.GtaskTimes
-import to.wim.planner.data.model.CalendarOrder
-import to.wim.planner.data.model.ListReorder
-import to.wim.planner.data.model.NewKinds
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.toggleableState
-import androidx.compose.ui.state.ToggleableState
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
-import to.wim.planner.data.model.BlockMenu
-import to.wim.planner.ui.calendar.blockActionLabel
-import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -113,81 +70,126 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import to.wim.planner.R
 import to.wim.planner.data.api.EventDraft
+import to.wim.planner.data.api.GoogleCalendarClient
 import to.wim.planner.data.auth.Service
+import to.wim.planner.data.model.BlockMenu
 import to.wim.planner.data.model.CalEvent
-import to.wim.planner.data.model.ImportedEvent
+import to.wim.planner.data.model.CalendarOrder
 import to.wim.planner.data.model.Contacts
 import to.wim.planner.data.model.Dates
+import to.wim.planner.data.model.EventForm
+import to.wim.planner.data.model.EventReminders
+import to.wim.planner.data.model.EventStyle
+import to.wim.planner.data.model.EventTimer
+import to.wim.planner.data.model.GoalRow
+import to.wim.planner.data.model.GtaskTimes
 import to.wim.planner.data.model.Guest
 import to.wim.planner.data.model.Guests
+import to.wim.planner.data.model.ImportedEvent
+import to.wim.planner.data.model.ListReorder
+import to.wim.planner.data.model.MeetingNotes
+import to.wim.planner.data.model.NewKinds
+import to.wim.planner.data.model.NoteChoice
+import to.wim.planner.data.model.PlaceSearch
+import to.wim.planner.data.model.PlaceSuggestion
+import to.wim.planner.data.model.Places
 import to.wim.planner.data.model.Plan
 import to.wim.planner.data.model.Planning
-import to.wim.planner.data.model.SeriesScope
+import to.wim.planner.data.model.Project
+import to.wim.planner.data.model.QuickActions
 import to.wim.planner.data.model.Recurrence
+import to.wim.planner.data.model.SeriesScope
+import to.wim.planner.data.model.SettingsCodec
+import to.wim.planner.data.model.SlotCalendar
 import to.wim.planner.data.model.SlotDone
 import to.wim.planner.data.model.Slots
 import to.wim.planner.data.model.StatusEvents
 import to.wim.planner.data.model.Task
+import to.wim.planner.data.model.TimePeriods
+import to.wim.planner.data.model.WeekGoal
 import to.wim.planner.ui.Format
 import to.wim.planner.ui.calendar.CalendarModel
-import to.wim.planner.ui.components.CheckSwitch
-import to.wim.planner.ui.components.ColorDot
-import to.wim.planner.ui.components.LocalTileColor
-import to.wim.planner.ui.components.Tile
-import to.wim.planner.ui.components.TileGroup
+import to.wim.planner.ui.calendar.blockActionLabel
 import to.wim.planner.ui.components.AddRow
-import to.wim.planner.ui.components.SectionTitle
-import to.wim.planner.ui.theme.AppShapes
-import to.wim.planner.data.model.MeetingNotes
-import to.wim.planner.data.model.NoteChoice
-import to.wim.planner.ui.components.tile
-import to.wim.planner.ui.components.tileListItemColors
+import to.wim.planner.ui.components.CheckSwitch
+import to.wim.planner.ui.components.ChipRow
+import to.wim.planner.ui.components.ColorDot
 import to.wim.planner.ui.components.ConfirmDialog
+import to.wim.planner.ui.components.ConnectedChoice
 import to.wim.planner.ui.components.DateText
+import to.wim.planner.ui.components.DeadlineChip
+import to.wim.planner.ui.components.ErrorText
 import to.wim.planner.ui.components.FormIndent
 import to.wim.planner.ui.components.FormRow
 import to.wim.planner.ui.components.FullScreenDialog
+import to.wim.planner.ui.components.GoogleMapsAttribution
+import to.wim.planner.ui.components.IconTooltip
+import to.wim.planner.ui.components.InputSheet
 import to.wim.planner.ui.components.LinkField
-import to.wim.planner.ui.components.PlainField
-import androidx.compose.material.icons.rounded.Search
-import to.wim.planner.ui.components.SheetRow
 import to.wim.planner.ui.components.LinkedSection
+import to.wim.planner.ui.components.LocalTileColor
+import to.wim.planner.ui.components.OptionsMenu
+import to.wim.planner.ui.components.PanelAction
+import to.wim.planner.ui.components.PlainField
+import to.wim.planner.ui.components.SectionTitle
+import to.wim.planner.ui.components.SheetRow
+import to.wim.planner.ui.components.StatusButton
+import to.wim.planner.ui.components.StatusChoice
+import to.wim.planner.ui.components.Tile
+import to.wim.planner.ui.components.TileGroup
 import to.wim.planner.ui.components.TimeText
 import to.wim.planner.ui.components.hexColor
+import to.wim.planner.ui.components.openWeb
+import to.wim.planner.ui.components.rememberKept
+import to.wim.planner.ui.components.tile
+import to.wim.planner.ui.components.tileListItemColors
+import to.wim.planner.ui.settings.ColorPicker
+import to.wim.planner.ui.settings.googleColorLabel
+import to.wim.planner.ui.theme.AppShapes
 import to.wim.planner.viewmodel.PlannerViewModel
 import java.time.LocalDate
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.runtime.rememberCoroutineScope
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.delay
-import to.wim.planner.data.model.PlaceSearch
-import to.wim.planner.data.model.PlaceSuggestion
-import to.wim.planner.data.model.Places
 
 /** What the event dialog edits: an existing event, or a new Afspraak or Tijdslot at [start]. */
 sealed interface EventTarget {
@@ -392,7 +394,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
         },
         actions = {
             existing?.htmlLink?.let { link ->
-                IconButton(onClick = { context.openWeb(link) }) { Icon(Icons.AutoMirrored.Outlined.OpenInNew, stringResource(R.string.open_in_google)) }
+                IconTooltip(stringResource(R.string.open_in_google)) { IconButton(onClick = { context.openWeb(link) }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = stringResource(R.string.open_in_google)) } }
             }
             if (existing?.onDevice == true) {
                 // A phone calendar's event opens in the phone's calendar app (Planner only reads it).
@@ -409,7 +411,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
             }
             // "Timer starten" for an event or slot with a project that tracks time (Wim, 2026-12-10).
             existing?.let { e -> EventTimer.of(e, isSlot, slotInfo?.projectId, model.state.membership.members[e.key].orEmpty(), model.settings.projects) }?.let { start ->
-                IconButton(onClick = { onStartTimer(start) }) { Icon(Icons.Rounded.PlayArrow, stringResource(R.string.timer_start)) }
+                IconTooltip(stringResource(R.string.timer_start)) { IconButton(onClick = { onStartTimer(start) }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.PlayArrow, contentDescription = stringResource(R.string.timer_start)) } }
             }
             // The same actions as the block's long-press menu in the calendar.
             if (existing != null) {
@@ -423,7 +425,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
                 if (actions.isNotEmpty()) {
                     var more by remember { mutableStateOf(false) }
                     Box {
-                        IconButton(onClick = { more = true }) { Icon(Icons.Rounded.MoreVert, stringResource(R.string.more_actions)) }
+                        IconTooltip(stringResource(R.string.more_actions)) { IconButton(onClick = { more = true }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.more_actions)) } }
                         DropdownMenu(more, onDismissRequest = { more = false }) {
                             actions.forEach { a ->
                                 DropdownMenuItem(
@@ -738,8 +740,8 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
             onDismissRequest = { askNotify = null },
             title = { Text(stringResource(R.string.notify_guests_title)) },
             text = { Text(stringResource(R.string.notify_guests_body)) },
-            confirmButton = { TextButton(onClick = { askNotify = null; go(false) }) { Text(stringResource(R.string.notify_guests_no)) } },
-            dismissButton = { TextButton(onClick = { askNotify = null; go(true) }) { Text(stringResource(R.string.notify_guests_yes)) } },
+            confirmButton = { TextButton(onClick = { askNotify = null; go(false) }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.notify_guests_no)) } },
+            dismissButton = { TextButton(onClick = { askNotify = null; go(true) }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.notify_guests_yes)) } },
         )
     }
     askInvite?.let { go ->
@@ -747,8 +749,8 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
             onDismissRequest = { askInvite = null },
             title = { Text(stringResource(R.string.invite_guests_title)) },
             text = { Text(stringResource(if (existing == null) R.string.invite_guests_body_new else R.string.invite_guests_body_changed)) },
-            confirmButton = { TextButton(onClick = { askInvite = null; go(true) }) { Text(stringResource(R.string.notify_guests_yes)) } },
-            dismissButton = { TextButton(onClick = { askInvite = null; go(false) }) { Text(stringResource(R.string.notify_guests_no)) } },
+            confirmButton = { TextButton(onClick = { askInvite = null; go(true) }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.notify_guests_yes)) } },
+            dismissButton = { TextButton(onClick = { askInvite = null; go(false) }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.notify_guests_no)) } },
         )
     }
     askScope?.let { go -> ScopeDialog(onPick = { askScope = null; go(it) }, onDismiss = { askScope = null }, following = scopeFollowing) }
@@ -1067,7 +1069,7 @@ private fun DoneTaskRow(done: SlotDone, model: CalendarModel, tile: Color, onRem
                 }
             }
         },
-        trailingContent = { IconButton(onClick = onRemove) { Icon(Icons.Rounded.Close, stringResource(R.string.remove_from_slot)) } },
+        trailingContent = { IconTooltip(stringResource(R.string.remove_from_slot)) { IconButton(onClick = onRemove, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.remove_from_slot)) } } },
         colors = androidx.compose.material3.ListItemDefaults.colors(containerColor = tile),
         modifier = Modifier
             .fillMaxWidth()
@@ -1145,7 +1147,7 @@ private fun Invitation(e: CalEvent, context: android.content.Context, showGuests
     if (e.joinUrl == null && (e.guests.isEmpty() || !showGuests)) return
     e.joinUrl?.let { url ->
         FormRow(Icons.Outlined.Videocam) {
-            FilledTonalButton(onClick = { context.openWeb(url) }) {
+            FilledTonalButton(onClick = { context.openWeb(url) }, shapes = ButtonDefaults.shapes()) {
                 Text(stringResource(R.string.join_call))
             }
         }
@@ -1219,7 +1221,7 @@ private fun GuestEditor(guests: List<Guest>, onChange: (List<Guest>) -> Unit, te
     if (reauth) {
         Row(Modifier.fillMaxWidth().tile(LocalTileColor.current).padding(start = FormIndent, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.guests_contacts_reauth), Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-            TextButton(onClick = onSignIn) { Text(stringResource(R.string.action_sign_in_again)) }
+            TextButton(onClick = onSignIn, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.action_sign_in_again)) }
         }
     }
     Guests.suggest(known, text, guests, own).forEach { g ->
@@ -1403,8 +1405,8 @@ private fun SeriesQuestion(
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { onAnswer(picked, notifyOption && notify) }, colors = if (destructive) ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error) else ButtonDefaults.textButtonColors()) { Text(confirm) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
+        confirmButton = { TextButton(onClick = { onAnswer(picked, notifyOption && notify) }, shapes = ButtonDefaults.shapes(), colors = if (destructive) ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error) else ButtonDefaults.textButtonColors()) { Text(confirm) } },
+        dismissButton = { TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.action_cancel)) } },
     )
 }
 
