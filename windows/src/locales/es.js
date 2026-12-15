@@ -1184,6 +1184,8 @@ export default {
   'goal.left': '{d} por hacer',
   'goal.toPlan': '{d} por planificar',
   'goal.allPlanned': 'todo planificado',
+  'goal.afterSlot': 'Objetivo semanal: después quedan {d} por planificar',
+  'goal.afterSlotAll': 'Objetivo semanal: con esto todo planificado',
   'goal.done': 'Objetivo alcanzado',
   'goal.extra': '{d} de más',
   'time.planNone': 'Aún no hay proyectos con registro de tiempo o franjas.',

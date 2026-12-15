@@ -213,13 +213,15 @@ fun SlotFields(slotCal: String?, slotFree: Boolean, vm: PlannerViewModel, onCal:
         vm.settings.collectAsState().value,
     )
     TileGroup {
-        val chosen = slotCalendars.firstOrNull { it.id == slotCal }
+        // Every project has one (Wim, 2026-12-15): without a choice, the main account's own calendar.
+        val shown = slotCal ?: to.wim.planner.data.model.SlotCalendar.default(slotCalendars)
+        val chosen = slotCalendars.firstOrNull { it.id == shown }
         ChoiceRow(
             title = stringResource(R.string.slot_calendar),
-            value = chosen?.name ?: slotCal ?: stringResource(R.string.none),
-            options = listOf<CalendarInfo?>(null) + slotCalendars,
-            optionLabel = { it?.name ?: stringResource(R.string.none) },
-            onChoose = { onCal(it?.id) },
+            value = chosen?.name ?: shown ?: stringResource(R.string.none),
+            options = slotCalendars,
+            optionLabel = { it.name },
+            onChoose = { onCal(it.id) },
             selected = chosen,
         )
         ConnectedRow(

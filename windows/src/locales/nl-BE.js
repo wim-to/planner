@@ -1184,6 +1184,8 @@ export default {
   'goal.left': '{d} te presteren',
   'goal.toPlan': '{d} in te plannen',
   'goal.allPlanned': 'alles ingepland',
+  'goal.afterSlot': 'Weekdoel: daarna nog {d} in te plannen',
+  'goal.afterSlotAll': 'Weekdoel: daarmee alles ingepland',
   'goal.done': 'Doel gehaald',
   'goal.extra': '{d} extra',
   'time.planNone': 'Nog geen projecten met tijdregistratie of tijdsloten.',

@@ -162,4 +162,21 @@ class WeekGoalTest {
         val set = SettingsCodec.encode(s.copy(projects = listOf(s.projects[1].copy(weekGoal = 12.0))))["projects"]!!.jsonArray
         assertEquals(JsonPrimitive(12.0), set[0].jsonObject["weekGoal"])
     }
+
+    @Test
+    fun `the slot form shows what is left to plan once the slot is saved`() {
+        val web = settings.projects[0]
+        val other = slot("Website", "c1", at(17, 9), at(17, 11))
+        fun after(p: Project?, start: Long, end: Long, events: List<CalEvent> = listOf(other), loadedFrom: Long = at(7, 0)) =
+            WeekGoal.afterSlot(p, settings, 390, events, start, end, at(14, 0), at(21, 0), at(15, 9), loadedFrom, at(28, 0))
+        // 20 h goal, 6 h 30 tracked, 2 h planned elsewhere, this slot 3 h: 8 h 30 left to plan.
+        assertEquals(510L, after(web, at(16, 9), at(16, 12))?.toPlan)
+        // Of a slot that is going on only what is still to come counts.
+        assertEquals(750L, after(web, at(15, 8), at(15, 10), emptyList())?.toPlan)
+        // No goal, a slot that is over, another week, a week that is not loaded: no line.
+        assertNull(after(settings.projects[2], at(16, 9), at(16, 12)))
+        assertNull(after(web, at(14, 9), at(14, 12)))
+        assertNull(after(web, at(22, 9), at(22, 12)))
+        assertNull(after(web, at(16, 9), at(16, 12), loadedFrom = at(15, 0)))
+    }
 }

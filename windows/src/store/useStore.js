@@ -22,6 +22,7 @@ import { normalizeDates, normalizeScope } from '../lib/taskRange.js';
 import { createClickUp, dueToClickUp, taskFromClickUp, assignedToMe } from '../lib/clickup.js';
 import { clickUpDetails } from '../lib/clickupDetails.js';
 import { createSyncDoc, emptyPlanning } from '../lib/syncDoc.js';
+import { slotCalOf } from '../lib/slotCal.js';
 import { accountConnected, acctOf, defaultSettings, defaultView, googleAcctOf, newProject, normalizeSettings, sourceAccount, sourceConnected, sourceFields } from '../lib/settings.js';
 import { addDays, addMinutes, dayStart, hm, isDateOnly, loadWindow, offsetISO, parseAny, parseYMD, rangeInside, viewRange, ymd } from '../lib/dates.js';
 import { currentZone, followZone } from '../lib/allDayZone.js';
@@ -2054,12 +2055,21 @@ export const useStore = create((set, get) => {
       }
     },
     /**
+     * The calendar `project` keeps its time slots in (lib/slotCal.js). A project that never chose one
+     * gets the main account's own calendar, saved on the project now that a slot is made there.
+     */
+    slotCalFor(project) {
+      const id = slotCalOf(project, get().calendars);
+      if (project && id && !project.slotCal) get().updateProject(project.id, (x) => ({ ...x, slotCal: id }));
+      return id;
+    },
+    /**
      * A time slot of `projectName` in that project's time slot calendar, busy or free as the project
      * says unless `transparency` is given.
      */
     async createSlot({ start, end, projectName, tasks = [], transparency }) {
       const project = get().projectByName(projectName);
-      const calId = project ? project.slotCal : null;
+      const calId = get().slotCalFor(project);
       if (!calId) {
         toast(t('slot.noCalendar'), 'error');
         return null;
@@ -2071,15 +2081,14 @@ export const useStore = create((set, get) => {
 
     /**
      * A project's card (Tijd, beside the calendar) dropped on the calendar: a new time slot of that
-     * project at `start` for `minutes`. On a whole day, or when the project has no calendar for its
-     * slots yet, "Nieuw" opens on Tijdslot with the project chosen instead.
+     * project at `start` for `minutes`. On a whole day "Nieuw" opens on Tijdslot with the project
+     * chosen instead.
      */
     async dropProject({ projectId, minutes = 120 }, start, { allDay = false } = {}) {
       const project = get().settings.projects.find((x) => x.id === projectId);
       if (!project) return null;
       if (allDay) return get().openPanel({ type: 'new', kind: 'slot', day: ymd(start), project: project.name });
       const end = new Date(start.getTime() + minutes * 60000);
-      if (!project.slotCal) return get().openPanel({ type: 'new', kind: 'slot', start: start.getTime(), end: end.getTime(), moment: true, project: project.name });
       const ev = await get().createSlot({ start, end, projectName: project.name });
       if (ev) get().pushUndo(t('new.createdSlot'), () => get().removeEventQuietly(ev));
       return ev;
@@ -2136,7 +2145,7 @@ export const useStore = create((set, get) => {
      * `start`/`minutes`: where the dragged task was dropped and how long it takes.
      */
     async mergeIntoSlot(task, other, start, minutes) {
-      if (!get().settings.projects.find((p) => p.id === task.projectId)?.slotCal) {
+      if (!get().slotCalFor(get().settings.projects.find((p) => p.id === task.projectId))) {
         toast(t('slot.noCalendar'), 'error');
         return null;
       }
@@ -2186,7 +2195,7 @@ export const useStore = create((set, get) => {
      * its title becomes the project name and the tasks linked to it become the slot's tasks.
      */
     async convertToSlot(ev, projectName) {
-      const slotCal = get().projectByName(projectName)?.slotCal;
+      const slotCal = get().slotCalFor(get().projectByName(projectName));
       if (!slotCal) return toast(t('slot.noCalendar'), 'error');
       const byKey = Object.fromEntries(allTasks().map((x) => [x.key, x]));
       const linked = meetingTasks(get().planning.meetings, ev, byKey);

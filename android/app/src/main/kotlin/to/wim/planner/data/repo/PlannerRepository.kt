@@ -42,6 +42,8 @@ import to.wim.planner.data.auth.Accounts
 import to.wim.planner.data.auth.AddResult
 import to.wim.planner.data.auth.NotSignedInException
 import to.wim.planner.data.auth.Service
+import to.wim.planner.data.model.Project
+import to.wim.planner.data.model.SlotCalendar
 import to.wim.planner.data.model.AccountGroups
 import to.wim.planner.data.model.EventReminders
 import to.wim.planner.data.model.People
@@ -1652,12 +1654,25 @@ class PlannerRepository(
     }
 
     /**
+     * The calendar [project] keeps its time slots in ([SlotCalendar]). A project that never chose
+     * one gets the main account's own calendar, saved on the project now that a slot is made there.
+     */
+    fun slotCalFor(project: Project?): String? {
+        val id = SlotCalendar.of(project, _state.value.data.calendars)
+        if (project != null && id != null && project.slotCal == null) {
+            updateSettings { s -> s.copy(projects = s.projects.map { if (it.id == project.id && it.slotCal == null) it.copy(slotCal = id) else it }) }
+        }
+        return id
+    }
+
+    /**
      * A new time slot of [projectId] in that project's time slot calendar, busy or free as the
      * project says (unless [free] is given), optionally holding [tasks].
      */
     suspend fun createSlot(projectId: String?, start: Long, end: Long, tasks: List<Task> = emptyList(), quiet: Boolean = false, minutes: List<Int?> = emptyList(), free: Boolean? = null): CalEvent? {
         val project = _settings.value.project(projectId)
-        val cal = project?.slotCal ?: return null.also { _notices.emit(Notice.NoSlotCalendar) }
+        val cal = slotCalFor(project) ?: return null.also { _notices.emit(Notice.NoSlotCalendar) }
+        project ?: return null
         val desc = Slots.format(project.name, tasks.map { it.title to it.url }, minutes)
         val ev = createEvent(cal, EventDraft(project.name, start, end, false, desc, free = free ?: project.slotFree, colorId = GoogleCalendarClient.nearestColor(project.color)), quiet = quiet, created = Notice.SlotCreated) ?: return null
         for (t in tasks) planTask(t, Plan(start, end, false), keepHosts = true, quiet = true)
@@ -1697,7 +1712,7 @@ class PlannerRepository(
         val other = _state.value.data.tasks.firstOrNull { "task:${it.id}" == targetKey } ?: return
         val otherPlan = Planning.planOf(other, zone())?.takeIf { !it.allDay } ?: return
         // A new slot needs the project's time slot calendar; without one nothing moves.
-        if (_settings.value.project(task.projectId)?.slotCal == null) {
+        if (slotCalFor(_settings.value.project(task.projectId)) == null) {
             _notices.emit(Notice.NoSlotCalendar)
             return
         }
@@ -1758,7 +1773,7 @@ class PlannerRepository(
      */
     suspend fun convertToSlot(e: CalEvent, projectId: String) {
         val project = _settings.value.project(projectId) ?: return
-        val slotCal = project.slotCal ?: return _notices.emit(Notice.NoSlotCalendar)
+        val slotCal = slotCalFor(project) ?: return _notices.emit(Notice.NoSlotCalendar)
         val kids = _state.value.membership.members[e.key].orEmpty()
         val snap = capture(kids)
         val fields = LinkedHashMap<String, JsonElement>()

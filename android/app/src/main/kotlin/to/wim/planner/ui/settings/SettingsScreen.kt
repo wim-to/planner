@@ -711,7 +711,7 @@ private fun ProjectHeading(p: Project) {
 private fun partSummary(p: Project, part: SettingsPage, calendars: List<CalendarInfo>): String {
     val res = LocalResources.current
     return when (part) {
-        SettingsPage.PROJECT_SLOTS -> p.slotCal?.let { id ->
+        SettingsPage.PROJECT_SLOTS -> to.wim.planner.data.model.SlotCalendar.of(p, calendars)?.let { id ->
             (calendars.firstOrNull { it.id == id }?.name ?: id) + " \u00b7 " + stringResource(if (p.slotFree) R.string.availability_free else R.string.availability_busy)
         } ?: stringResource(R.string.none)
         SettingsPage.PROJECT_SOURCES -> p.sources.joinToString(", ") { it.title }.ifEmpty { stringResource(R.string.none) }

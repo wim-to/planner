@@ -129,14 +129,18 @@ height, panel widths, the Google sign-in) is NOT in the synced document. Setting
 ```
 **Time slot calendar per project** (Wim, 2026-12-08): each project chooses the Google calendar its
 time slots are saved in (`slotCal`, any writable calendar of any connected Google account; several
-projects may share one; no default, a new project has none) and whether its new slots show as busy
+projects may share one) and whether its new slots show as busy
 or free (`slotFree`, default busy). The new-slot form and a slot's own panel show Tonen als
 (busy/free) in every app, also on the phone (Bezet / Beschikbaar under the time); a new slot starts as its project says, and picking another project
 starts it again from that project's setting (Wim, 2026-12-09). A project without its own `slotCal` key takes the top-level
 `slotCal` when read (the one calendar of before) and the apps write it on the project at the next
-save; the top-level key is kept as it was for older apps. A project without a slot calendar makes
-no time slot: the slot forms say "This project has no calendar for time slots yet" and two of its
-tasks dropped together stay two planned tasks. `hidden` is no longer read (the calendar filter has
+save; the top-level key is kept as it was for older apps. **The slot calendar is mandatory**
+(Wim, 2026-12-15; this replaces "no default" of 2026-12-08): the setting has no "None"; a project
+that never chose one uses the main Google account's own (primary) calendar, and the apps save that
+on the project (`slotCal`) when its first time slot is made, so the slot stays where it is if the
+calendars change later. Only when no such writable calendar is known (not signed in to Google) do
+the slot forms say "This project has no calendar for time slots yet". Logic:
+`windows/src/lib/slotCal.js`, Android `data/model/SlotCalendar.kt`. `hidden` is no longer read (the calendar filter has
 no projects since 2026-12-08); apps keep the key.
 `routines` (Wim, 2026-12-14): the Notion account (`acct`) and the two databases of Routines, the
 routines (`db`) and their log (`log`), with their titles; absent or null when Routines is not set
@@ -722,8 +726,7 @@ running entries as stopped (Toggl stops them itself).
   a tap opens the item (a project on Tijd: its entries when full, otherwise "Nieuw tijdslot" with
   the project), the plan button plans without dragging (a project: "Nieuw tijdslot" with the
   project chosen), dragging onto an hour plans there (a project: a time slot of the default
-  length in the project's slot calendar, with "Ongedaan maken"; a project without a slot calendar
-  opens the form instead). While something is dragged from the phone's list the list folds shut
+  length in the project's slot calendar, with "Ongedaan maken"). While something is dragged from the phone's list the list folds shut
   and **the cancel area is the folded list itself** (Wim, 2026-12-15), not the top bar; drags that
   start in the calendar keep the top bar's area.
 - **Weekdoel** (Wim, 2026-12-15): a project that tracks time can have a goal in hours per week
@@ -741,6 +744,14 @@ running entries as stopped (Toggl stops them itself).
   project heading and on the short list's project card. Time slots themselves stay the calendar's:
   Tijd only reads how much is planned. The Tijd widget shows the week's total against the goal.
   The watch has no goal (a light version).
+- **Weekly goal in the new time slot form** (Wim, 2026-12-15): for a project with a weekly goal the
+  form "Nieuw tijdslot" shows, under the times, "Weekdoel: daarna nog 2 u 30 in te plannen" or
+  "Weekdoel: daarmee alles ingepland": what is left to plan in the slot's week once this slot is
+  saved. Not for a whole day, a slot that is already over, a week that isn't loaded, or an existing
+  slot. Logic: `goalAfterSlot` in `windows/src/lib/weekGoal.js`, Android `WeekGoal.afterSlot`.
+- **What "+" makes** (Wim, 2026-12-15): every new item that can stand in the calendar: Afspraak,
+  Tijdslot, Taak, Timer, Routine. The plan button and dragging give something that already exists
+  (a task, a routine, a project's time) a place in the calendar.
 - **Routines** (Wim, 2026-12-13/14; mockups and review in project files `routines/`). Things done
   again and again (medication, vitamins, plants, a backup), never shown among tasks. Stored only in
   the person's own Notion, in two databases Planner makes under Instellingen › Routines (the
@@ -980,7 +991,7 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   target; a day's header takes no drop (Wim, 2026-12-03).
   **Snapping into a time slot** (Wim, 2026-12-03): a task dropped onto, or right against, a planned
   task of the same project on the same day becomes a time slot of that project with it, in the
-  project's time slot calendar (only when the project has one); dropped on or against a slot of its project it joins that slot. The preview shows
+  project's time slot calendar; dropped on or against a slot of its project it joins that slot. The preview shows
   this in the project colour ("Samen in een tijdslot"). A new slot starts at the earliest task and
   lasts as long as its tasks together. After that only you change its length (Wim, 2026-12-08): a
   task joining or leaving a slot never makes it longer or shorter ("Lengte aanpassen aan de taken"
