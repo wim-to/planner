@@ -5,8 +5,7 @@
 // Every part first checks whether there is anything left to do, so running it twice, or on two
 // devices at once, does nothing the second time. Android: data/model/RoutineMove.kt, the same cases.
 
-import { CALENDAR_COLORS, nextProjectColor } from './settings.js';
-import { GOOGLE_EVENT_COLORS, nearestColor } from './planning.js';
+import { nextProjectColor, snapToGoogleColor } from './settings.js';
 import { normalizeRoutineMinutes } from './routines.js';
 import { legacyCategoryColumn } from './routineNames.js';
 import { dayStart, ymd } from './dates.js';
@@ -30,17 +29,10 @@ export function slug(name) {
 }
 
 /** A colour snapped to the nearest of Google's 11 event colours (a project's colour). */
-export function snapProjectColor(color) {
-  const id = nearestColor(color, GOOGLE_EVENT_COLORS);
-  return id ? GOOGLE_EVENT_COLORS[id] : null;
-}
+export const snapProjectColor = (color) => snapToGoogleColor(color);
 
-const CAL_PALETTE = Object.fromEntries(CALENDAR_COLORS.map(([name, c]) => [name, c]));
 /** A colour snapped to the nearest of Google's 24 calendar colours (a calendar's colour). */
-export function snapCalendarColor(color) {
-  const name = nearestColor(color, CAL_PALETTE);
-  return name ? CAL_PALETTE[name] : null;
-}
+export const snapCalendarColor = (color) => snapToGoogleColor(color, true);
 
 const catsOf = (settings) => (settings && settings.routines && settings.routines.cats && typeof settings.routines.cats === 'object' ? settings.routines.cats : {});
 

@@ -536,7 +536,6 @@ function EventStyleFields({ value, onChange, disabled = false, calendarColor }) 
                 <ColorPicker
                     value={colorHex}
                     label={t("event.color")}
-                    custom={false}
                     disabled={disabled}
                     fallback={
                         project

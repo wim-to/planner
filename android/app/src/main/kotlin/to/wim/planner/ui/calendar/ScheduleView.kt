@@ -340,7 +340,7 @@ private fun ScheduleItem(a: AgendaItem, day: LocalDate, model: CalendarModel, on
         else -> Modifier
     }
     Column(
-        Modifier.fillMaxWidth().heightIn(min = maxOf(48, ScheduleItemSize.height(if (a.allDay) null else (a.end - a.start) / Dates.MINUTE)).dp).clip(shape).background(blockFill(color, if (a.slot) 0.45f else 1f))
+        Modifier.fillMaxWidth().heightIn(min = maxOf(48, ScheduleItemSize.height(if (a.allDay) null else (a.end - a.start) / Dates.MINUTE)).dp).clip(shape).background(blockFill(color))
             .then(outline)
             .then(if (takes) Modifier.onGloballyPositioned { reg.hosts[e!!.key] = e to it } else Modifier)
             .clickable { a.event?.let(onOpenEvent) ?: a.task?.let(onOpenTask) }

@@ -76,7 +76,7 @@ fun DeadlineChip(value: String?, now: Long, zone: ZoneId, long: Boolean = false,
     val scheme = MaterialTheme.colorScheme
     val dark = scheme.surface.luminance() < 0.5f
     val (bg, fg) = when (label.urgency) {
-        DeadlineLabel.Urgency.Late -> scheme.errorContainer to scheme.onErrorContainer
+        DeadlineLabel.Urgency.Late -> scheme.errorContainer to scheme.error
         DeadlineLabel.Urgency.Soon -> if (dark) DeadlineColors.SoonDark else DeadlineColors.SoonLight
         DeadlineLabel.Urgency.Later -> Color.Transparent to scheme.onSurfaceVariant
     }
@@ -88,7 +88,7 @@ fun DeadlineChip(value: String?, now: Long, zone: ZoneId, long: Boolean = false,
 @Composable
 fun PlanChip(text: String, past: Boolean) {
     val scheme = MaterialTheme.colorScheme
-    val (bg, fg) = if (past) scheme.errorContainer to scheme.onErrorContainer else scheme.secondaryContainer to scheme.onSecondaryContainer
+    val (bg, fg) = if (past) scheme.errorContainer to scheme.error else scheme.secondaryContainer to scheme.onSecondaryContainer
     DateLabel(Icons.Outlined.EventAvailable, stringResource(R.string.task_planned), text, bg, fg)
 }
 

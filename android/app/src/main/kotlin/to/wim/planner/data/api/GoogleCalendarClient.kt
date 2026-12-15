@@ -8,11 +8,11 @@ import to.wim.planner.data.model.Attendee
 import to.wim.planner.data.model.Birthdays
 import to.wim.planner.data.model.CalEvent
 import to.wim.planner.data.model.CalendarInfo
-import to.wim.planner.data.model.ColorSnap
 import to.wim.planner.data.model.RoutineMove
 import to.wim.planner.data.model.Dates
 import to.wim.planner.data.model.EventReminders
 import to.wim.planner.data.model.EventStyle
+import to.wim.planner.data.model.GoogleColors
 import to.wim.planner.data.model.Guest
 import to.wim.planner.data.model.Guests
 import to.wim.planner.data.model.MeetingNotes
@@ -503,8 +503,9 @@ class GoogleCalendarClient(private val caller: ServiceCaller, private val base: 
          * Google Calendar gets its project's colour as near as Google allows (nearestEventColor on Windows).
          */
         fun nearestColor(hex: String?): String? {
-            ColorSnap.distance(hex, hex) ?: return null
-            return EVENT_COLORS.minByOrNull { (_, c) -> ColorSnap.distance(hex, c) ?: Double.MAX_VALUE }?.key
+            val ids = EVENT_COLORS.keys.toList()
+            val i = GoogleColors.nearestIndex(hex, ids.map { EVENT_COLORS.getValue(it) })
+            return if (i < 0) null else ids[i]
         }
     }
 }

@@ -6,6 +6,7 @@
 import { isStatus, statusKind } from './statusEvents.js';
 import { labelKind } from './dayLabels.js';
 import { byDeadline } from './taskOrder.js';
+import { nearestIndex } from './googleColors.js';
 import { addDays, addMinutes, dayStart, offsetISO, parseAny, isDateOnly, ymd, minutesOfDay, sameDay } from './dates.js';
 
 export const SLOT_HEADER = 'Tijdslot van de Planner';
@@ -887,33 +888,14 @@ export function slotAfterLeave(slot, items, key) {
 export const GOOGLE_EVENT_COLORS = { 1: '#7986CB', 2: '#33B679', 3: '#8E24AA', 4: '#E67C73', 5: '#F6BF26', 6: '#F4511E', 7: '#039BE5', 8: '#616161', 9: '#3F51B5', 10: '#0B8043', 11: '#D50000' };
 
 /**
- * The key of `palette` ({key: '#RRGGBB'}) whose colour is nearest to `hex`, or null. The one distance
- * function for every snap to a Google colour (event colours, calendar colours; step3.md section 1).
+ * The Google event colour (colorId) nearest to a project colour `#RRGGBB`, or null. The distance is
+ * the one of lib/googleColors.js, used by every snap to a Google colour (step3.md section 1).
  */
-export function nearestColor(hex, palette) {
-  const rgb = (h) => {
-    const m = /^#?([0-9a-f]{6})$/i.exec(String(h || ''));
-    return m ? [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16)) : null;
-  };
-  const want = rgb(hex);
-  if (!want) return null;
-  let best = null;
-  let bestD = Infinity;
-  for (const [id, c] of Object.entries(palette)) {
-    const [r, g, b] = rgb(c);
-    // Weighted distance: closer to how far apart two colours look than plain RGB.
-    const rm = (want[0] + r) / 2;
-    const d = (2 + rm / 256) * (want[0] - r) ** 2 + 4 * (want[1] - g) ** 2 + (2 + (255 - rm) / 256) * (want[2] - b) ** 2;
-    if (d < bestD) {
-      bestD = d;
-      best = id;
-    }
-  }
-  return best;
+export function nearestEventColor(hex) {
+  const ids = Object.keys(GOOGLE_EVENT_COLORS);
+  const i = nearestIndex(hex, ids.map((id) => GOOGLE_EVENT_COLORS[id]));
+  return i < 0 ? null : ids[i];
 }
-
-/** The Google event colour (colorId) nearest to a project colour `#RRGGBB`, or null. */
-export const nearestEventColor = (hex) => nearestColor(hex, GOOGLE_EVENT_COLORS);
 
 /**
  * The actions in a calendar block's menu (right-click on the PC, long-press on the phone). Only

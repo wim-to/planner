@@ -453,9 +453,6 @@
     <string name="color_amethyst">Amethist</string>
     <string name="color_birch">Berk</string>
     <string name="color_cocoa">Cacao</string>
-    <string name="color_custom">Andere kleur</string>
-    <string name="color_hex">Hexcode</string>
-    <string name="color_hue">Tint</string>
     <string name="event_title_hint">Titel toevoegen</string>
     <string name="location_hint">Locatie toevoegen</string>
     <string name="description_hint">Beschrijving toevoegen</string>

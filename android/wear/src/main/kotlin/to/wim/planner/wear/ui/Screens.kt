@@ -50,6 +50,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
@@ -547,12 +548,30 @@ private fun RoutinesPage(snapshot: WatchSnapshot?, open: (String) -> Unit) {
                     transformation = morph(),
                     colors = if (r.finished) ButtonDefaults.outlinedButtonColors() else ButtonDefaults.filledTonalButtonColors(),
                     border = if (r.finished) ButtonDefaults.outlinedButtonBorder(enabled = true) else null,
-                    icon = { Icon(RoutineIcons.of(r.icon), contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize), tint = if (r.color != null && !r.finished) colorOf(r.color) else LocalContentColor.current) },
+                    icon = { RoutineIcon(r.icon, if (r.finished) null else r.color) },
                     secondaryLabel = r.detail.takeIf { it.isNotEmpty() }?.let { { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (r.late) MaterialTheme.colorScheme.error else androidx.compose.ui.graphics.Color.Unspecified) } },
                     label = { Text(r.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
                 )
             }
         }
+    }
+}
+
+/**
+ * A routine's icon as on the phone (docs/redesign/visual.md, rule 4): in a circle of its colour at
+ * 30 %, the icon in a shade of it pulled toward onSurface (the phone's Tint.circle and Tint.shade).
+ * Without a colour (or once finished) the plain icon.
+ */
+@Composable
+private fun RoutineIcon(icon: String?, color: String?) {
+    if (color == null) {
+        Icon(RoutineIcons.of(icon), contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize), tint = LocalContentColor.current)
+        return
+    }
+    val c = colorOf(color)
+    val scheme = MaterialTheme.colorScheme
+    Box(Modifier.size(32.dp).clip(CircleShape).background(lerp(scheme.surfaceContainer, c, 0.30f)), contentAlignment = Alignment.Center) {
+        Icon(RoutineIcons.of(icon), contentDescription = null, modifier = Modifier.size(20.dp), tint = lerp(scheme.onSurface, c, 0.55f))
     }
 }
 

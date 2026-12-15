@@ -125,9 +125,9 @@ class RoutineMoveTest {
         assertTrue(RoutineMove.pending(s))
         val done = RoutineMove.finish(s)
         assertFalse(RoutineMove.pending(done))
-        assertEquals(listOf("#E67C73", ColorSnap.nearest("#123456", ColorSnap.PROJECT)), done.projects.map { it.color })
+        assertEquals(listOf("#E67C73", GoogleColors.snap("#123456")), done.projects.map { it.color })
         assertEquals("#4285F4", done.cal.getValue("c").color)
-        assertTrue(done.cal.getValue("d").color in ColorSnap.CALENDAR)
+        assertTrue(done.cal.getValue("d").color in SettingsCodec.CALENDAR_COLORS.map { it.color })
         val doc = SettingsCodec.encode(done)
         assertEquals(2, doc.i("v"))
         assertNull(doc["routineCatOrder"])
@@ -147,10 +147,12 @@ class RoutineMoveTest {
         assertEquals(5, s.projects.single().routineMinutes)
     }
 
-    @Test fun `colours snap to Google's, their own case kept when they are one already`() {
-        assertEquals("#E67C73", ColorSnap.snap("#e67c73", ColorSnap.PROJECT))
-        assertEquals("#D50000", ColorSnap.snap("#ff0000", ColorSnap.PROJECT))
-        assertEquals("#4285F4", ColorSnap.snap("#4285f4", ColorSnap.CALENDAR))
-        assertEquals("nope", ColorSnap.snap("nope", ColorSnap.PROJECT))
+    @Test fun `colours snap to Google's, in Google's spelling, and no colour stays as it is`() {
+        assertEquals("#E67C73", GoogleColors.snap("#e67c73"))
+        assertEquals("#D50000", GoogleColors.snap("#ff0000"))
+        assertEquals("#4285F4", GoogleColors.snap("#4285f4", calendar = true))
+        assertNull(GoogleColors.snap("nope"))
+        val s = before.copy(projects = before.projects + Project("x", "X", "nope"))
+        assertEquals("nope", RoutineMove.finish(s).projects.last().color)
     }
 }

@@ -12,8 +12,10 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -25,6 +27,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ErrorOutline
@@ -43,7 +46,6 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -81,7 +83,9 @@ import to.wim.planner.ui.components.LocalTileColor
 import to.wim.planner.ui.components.ScrollAwayHeader
 import to.wim.planner.ui.components.TileItem
 import to.wim.planner.ui.components.tile
+import to.wim.planner.ui.theme.DoneColors
 import to.wim.planner.ui.theme.EmptyState
+import to.wim.planner.ui.theme.Tint
 import to.wim.planner.viewmodel.PlannerViewModel
 import to.wim.planner.watch.RoutineIcons
 import java.time.LocalDate
@@ -286,17 +290,21 @@ private fun LazyListScope.countSection(key: String, title: Int, list: List<Count
     routineRows("count-$key", list, onOpen, vm)
 }
 
-/** A routine's icon in a round tonal container (the repeat arrows when it has none), in its project's colour. */
+/**
+ * A routine's icon (the repeat arrows when it has none) in a circle of its project's colour at 30 %,
+ * the icon in a darker shade of it (docs/redesign/visual.md, rule 4).
+ */
 @Composable
 fun RoutineBadge(routine: Routine, done: Boolean = false) {
     val cat = to.wim.planner.ui.calendar.routineCatColor(routine)
-    val container = when {
-        done -> MaterialTheme.colorScheme.surfaceContainerHighest
-        cat != null -> androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.surfaceContainerHighest, cat, 0.18f)
-        else -> MaterialTheme.colorScheme.secondaryContainer
+    val scheme = MaterialTheme.colorScheme
+    val (container, tint) = when {
+        done -> scheme.surfaceContainerHighest to scheme.onSurfaceVariant
+        cat != null -> Tint.circle(cat, scheme.surface) to Tint.shade(cat, scheme.onSurface)
+        else -> scheme.secondaryContainer to scheme.onSecondaryContainer
     }
     Box(Modifier.size(40.dp).clip(CircleShape).background(container), contentAlignment = Alignment.Center) {
-        Icon(RoutineIcons.of(routine.icon), null, tint = if (done) MaterialTheme.colorScheme.onSurfaceVariant else cat ?: MaterialTheme.colorScheme.onSecondaryContainer)
+        Icon(RoutineIcons.of(routine.icon), null, tint = tint)
     }
 }
 
@@ -376,17 +384,30 @@ private fun FlowRowMoments(states: List<MomentState>) {
     }
 }
 
-/** One moment of today: its time and how it went (a check, a cross, red when missed). */
+/**
+ * One moment of today as a pastel label (docs/redesign/visual.md, rule 6): its time and how it went
+ * (a check, a cross); open is outlined only.
+ */
 @Composable
 private fun MomentLabel(m: MomentState) {
     val what = stringResource(stateName(m.state))
     val time = m.time ?: stringResource(R.string.routine_today)
-    val color = when (m.state) {
-        "done" -> MaterialTheme.colorScheme.primary
-        "missed" -> MaterialTheme.colorScheme.error
-        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    val scheme = MaterialTheme.colorScheme
+    val done = if (Tint.isDark(scheme.surface)) DoneColors.Dark else DoneColors.Light
+    val (bg, color) = when (m.state) {
+        "done" -> done
+        "missed" -> scheme.errorContainer to scheme.error
+        "planned" -> scheme.secondaryContainer to scheme.onSecondaryContainer
+        "skipped" -> scheme.surfaceContainerHighest to scheme.onSurfaceVariant
+        else -> androidx.compose.ui.graphics.Color.Transparent to scheme.onSurfaceVariant
     }
-    Row(Modifier.semantics { contentDescription = "$time, $what" }, verticalAlignment = Alignment.CenterVertically) {
+    val shape = RoundedCornerShape(8.dp)
+    Row(
+        Modifier.semantics { contentDescription = "$time, $what" }.clip(shape).background(bg)
+            .then(if (m.state == "open") Modifier.border(1.dp, scheme.outlineVariant, shape) else Modifier)
+            .padding(horizontal = 6.dp, vertical = 1.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         when (m.state) {
             // Ticked off by Health Connect: a heart instead of the check.
             "done" -> Icon(if (m.log?.hc.isNullOrEmpty()) Icons.Rounded.Check else Icons.Rounded.Favorite, null, Modifier.size(14.dp), tint = color)
@@ -421,10 +442,11 @@ private fun CountRow(item: CountRoutine, onOpen: (Routine) -> Unit, vm: PlannerV
     val auto = state.all.firstOrNull { it.routine == r.key && it.hc.isNotEmpty() && it.label.isNotBlank() && it.day >= p.from && it.day <= p.to }
     RoutineRow(r, full, onOpen, under = {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            LinearProgressIndicator(
-                progress = { (p.done.toFloat() / p.target.coerceAtLeast(1)).coerceIn(0f, 1f) },
-                modifier = Modifier.weight(1f),
-            )
+            // A 6 dp bar in the routine's colour on surfaceContainerHighest (visual.md, rule 7).
+            val fill = (p.done.toFloat() / p.target.coerceAtLeast(1)).coerceIn(0f, 1f)
+            Box(Modifier.weight(1f).height(6.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
+                Box(Modifier.fillMaxWidth(fill).fillMaxHeight().background(to.wim.planner.ui.calendar.routineCatColor(r) ?: MaterialTheme.colorScheme.primary))
+            }
             Text(stringResource(R.string.routine_progress, p.done, p.target), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (auto != null) {

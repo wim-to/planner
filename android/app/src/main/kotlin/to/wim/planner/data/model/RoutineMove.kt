@@ -122,7 +122,7 @@ object RoutineMove {
             out += Project(
                 id = id,
                 name = name,
-                color = cat.color?.let { ColorSnap.snap(it, ColorSnap.PROJECT) } ?: SettingsCodec.nextProjectColor(out.map { it.color }),
+                color = GoogleColors.snap(cat.color) ?: SettingsCodec.nextProjectColor(out.map { it.color }),
                 notify = key !in muted,
                 sources = emptyList(),
                 time = null,
@@ -213,8 +213,8 @@ object RoutineMove {
      * `routineCatOrder` and `notify.routinesMuted`).
      */
     fun finish(s: PlannerSettings): PlannerSettings = s.copy(
-        projects = s.projects.map { p -> ColorSnap.snap(p.color, ColorSnap.PROJECT).let { if (it == p.color) p else p.copy(color = it) } },
-        cal = s.cal.mapValues { (_, c) -> c.color?.let { ColorSnap.snap(it, ColorSnap.CALENDAR) }?.takeIf { it != c.color }?.let { c.copy(color = it) } ?: c },
+        projects = s.projects.map { p -> GoogleColors.snap(p.color)?.takeIf { it != p.color }?.let { p.copy(color = it) } ?: p },
+        cal = s.cal.mapValues { (_, c) -> GoogleColors.snap(c.color, calendar = true)?.takeIf { it != c.color }?.let { c.copy(color = it) } ?: c },
         v = VERSION,
     )
 }

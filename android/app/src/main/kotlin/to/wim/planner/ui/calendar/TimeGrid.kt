@@ -22,6 +22,7 @@ import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.platform.LocalHapticFeedback
 import kotlinx.coroutines.launch
 import to.wim.planner.ui.theme.rememberReducedMotion
+import to.wim.planner.ui.theme.Tint
 import to.wim.planner.data.model.BlockMenu
 import to.wim.planner.viewmodel.CalendarRange
 import to.wim.planner.viewmodel.PanelFilter
@@ -83,7 +84,6 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
@@ -255,11 +255,7 @@ data class CalendarModel(
  * (time slots use a lighter tint).
  */
 @Composable
-fun blockFill(color: Color, amount: Float = 1f): Color {
-    val surface = MaterialTheme.colorScheme.surface
-    val dark = surface.luminance() < 0.5f
-    return lerp(surface, color, (if (dark) 0.38f else 0.20f) * amount)
-}
+fun blockFill(color: Color, amount: Float = 1f): Color = Tint.fill(color, MaterialTheme.colorScheme.surface, amount)
 
 /**
  * A past item's colour: pulled three quarters of the way toward the surface, so its fill, border and icon fade.

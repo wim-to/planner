@@ -9,6 +9,7 @@ import { normalizeToggl } from './toggl.js';
 import { normalizeNotes } from './meetingNotes.js';
 import { normalizeWeekGoal } from './weekGoal.js';
 import { normalizeRoutineMinutes } from './routines.js';
+import { nearestIndex } from './googleColors.js';
 
 export const VIEWS = ['day', '3day', 'week', 'month', 'schedule'];
 export const ROUNDING = [0, 5, 10, 15, 30];
@@ -57,6 +58,18 @@ export const CALENDAR_COLORS = [
   ['birch', '#A79B8E', '20', '#CABDBF'],
   ['cocoa', '#795548', '1', '#AC725E'],
 ];
+/**
+ * The Google colour nearest to `hex` (`#RRGGBB`): one of the 24 calendar colours for a calendar
+ * (`calendar`), else one of the 11 event colours (a project). A Google colour stays itself, in
+ * Google's spelling; anything that is not a colour gives null. For the one-time move that drops
+ * "Andere kleur" (docs/redesign/visual.md).
+ */
+export function snapToGoogleColor(hex, calendar = false) {
+  const list = (calendar ? CALENDAR_COLORS : GOOGLE_COLORS).map(([, c]) => c);
+  const i = nearestIndex(hex, list);
+  return i < 0 ? null : list[i];
+}
+
 /** The start screen choices (Weergave › Startscherm): Vandaag or Plannen; Vandaag is the default. */
 export const HOMES = ['today', 'plan'];
 
