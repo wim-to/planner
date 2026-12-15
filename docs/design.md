@@ -73,9 +73,14 @@ every screen alike (fields, titles, choices, buttons, words) are in `docs/ui-rul
 The bullets above describe the Time Tracker for Notion Android app still in `android/`. Planner's
 Windows app and website (one React UI, `windows/src/`) follow Fluent 2:
 
-- Segoe UI Variable, 4 to 8 px corner radius, accent `#2D7FF9`; text and fills on the accent use
-  `#1A66D9` (white on it is 5.3:1). Light and dark follow the system unless chosen in Settings.
-  Every text pair in `src/index.css` is checked for 4.5:1.
+- Segoe UI Variable, 4 to 8 px corner radius, in the phone's Material tonal palette (2026-12-15,
+  `docs/redesign/visual.md`): accent `#2B5BB5` light (white on it 6.4:1) and `#B0C6FF` dark, its
+  container (`#D9E2FF` / `#1F4594`) for the chosen view and segment; tinted surfaces (`#F3F3FA`
+  page, `#F9F9FF` cards, `#EDEDF4` → `#E1E2E9` containers; dark `#121318` → `#33353A`). Blocks are
+  their colour mixed 20 % (light) or 38 % (dark) into the surface (`--tint`), with normal text.
+  State labels are pastel: done `#DCFCE7`/`#166534`, late `#FFDAD6`/`#BA1A1A`, today and tomorrow
+  `#FFEDD5`/`#AA4F08`, planned secondaryContainer. Light and dark follow the system unless chosen
+  in Settings. Every text pair in `src/index.css` is checked for 4.5:1 (`src/palette.test.js`).
 - The icon is d-kalender-taart: a calendar page with a pie-chart slice.
 - Google's status events look as in Google Calendar (Wim, 2026-12-07): out of office striped
   with a plane, focus time with headphones, a working location an outlined label above the day
@@ -318,7 +323,11 @@ switch on Android 12+ (device-only, off by default).
 - A warning that needs an action (notifications or exact alarms not allowed) is a tile in
   errorContainer at the top of its page, with its button.
 - The colour picker's chosen colour carries a check. A calendar's picker offers Google's 24 calendar
-  colours, a project's Google's 11 event colours; both also take any other colour.
+  colours, a project's Google's 11 event colours, and nothing else ("Andere kleur" is gone since
+  2026-12-15; `GoogleColors.snap` / `snapToGoogleColor` move an old colour to the nearest one).
+- A routine's icon sits in a circle of its colour at 30 %, the icon in a darker shade of it
+  (`ui/theme/Tint.kt`); today's moments are pastel labels (done green, missed error, planned
+  secondaryContainer, open outlined); a count routine's bar is 6dp in its colour.
 - Search: a rounded search field; results start with a 40dp tile in the item's colour with a task
   or event icon.
 - Closing a form with changes asks first ("Wijzigingen weggooien?": Weggooien or Verder

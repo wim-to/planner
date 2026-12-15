@@ -102,6 +102,7 @@ import to.wim.planner.ui.Format
 import to.wim.planner.ui.components.hexColor
 import to.wim.planner.ui.theme.DarkColors
 import to.wim.planner.ui.theme.LightColors
+import to.wim.planner.ui.theme.Tint
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -399,6 +400,15 @@ private fun withRoutines(list: List<Pair<LocalDate, List<AgendaItem>>>, routines
 
 /** A widget colour from a service's hex colour, [alpha] for a tinted fill. */
 private fun tint(hex: String?, alpha: Float = 1f): ColorProvider = fixed(hexColor(hex).copy(alpha = alpha))
+
+/**
+ * A block's fill in [hex], as the app's blocks (docs/redesign/visual.md, rule 2): the colour over the
+ * widget's background at 20 % by day and 38 % by night ([Tint]), [amount] scaling it.
+ */
+private fun blockTint(hex: String?, amount: Float = 1f): ColorProvider {
+    val c = hexColor(hex)
+    return androidx.glance.color.ColorProvider(day = c.copy(alpha = Tint.LIGHT * amount), night = c.copy(alpha = Tint.DARK * amount))
+}
 
 /** Stops [run] through the timer's own receiver, as the notification does. */
 private fun stopAction(ctx: Context, run: TimeEntry) =
@@ -1085,7 +1095,7 @@ internal fun DayContent(st: PlannerState, settings: PlannerSettings, now: Long, 
                 Row(GlanceModifier.fillMaxWidth().height(26.dp).padding(bottom = 4.dp)) {
                     allDay.take(3).forEachIndexed { i, a ->
                         if (i > 0) Spacer(GlanceModifier.width(4.dp))
-                        Box(GlanceModifier.defaultWeight().fillMaxHeight().cornerRadius(8.dp).background(if (a.routine != null) GlanceTheme.colors.surfaceVariant else tint(a.color, 0.28f)).padding(horizontal = 6.dp).clickable(Widgets.open(ctx, targetOf(a))), contentAlignment = Alignment.CenterStart) {
+                        Box(GlanceModifier.defaultWeight().fillMaxHeight().cornerRadius(8.dp).background(if (a.routine != null) GlanceTheme.colors.surfaceVariant else blockTint(a.color)).padding(horizontal = 6.dp).clickable(Widgets.open(ctx, targetOf(a))), contentAlignment = Alignment.CenterStart) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 if (a.overdue && a.task != null) {
                                     Text(Format.overdueSince(a.task), style = TextStyle(color = GlanceTheme.colors.error, fontSize = 11.sp, fontWeight = FontWeight.Bold), maxLines = 1)
@@ -1120,7 +1130,7 @@ internal fun DayContent(st: PlannerState, settings: PlannerSettings, now: Long, 
                         At(LABEL_DP + lane * b.lane, top) {
                             Box(
                                 GlanceModifier.width((lane - 2f).coerceAtLeast(4f).dp).height((h - 1f).dp).cornerRadius(6.dp)
-                                    .background(if (b.item.routine != null) GlanceTheme.colors.surfaceVariant else tint(b.item.color, WidgetLine.alpha(b.item, if (ongoing) 0.55f else 0.3f))).padding(horizontal = 4.dp)
+                                    .background(if (b.item.routine != null) GlanceTheme.colors.surfaceVariant else blockTint(b.item.color, WidgetLine.alpha(b.item, if (ongoing) 1.5f else 1f))).padding(horizontal = 4.dp)
                                     .clickable(Widgets.open(ctx, targetOf(b.item))),
                             ) {
                                 if (h >= 14f) {
@@ -1451,7 +1461,7 @@ internal fun MonthContent(st: PlannerState, settings: PlannerSettings, now: Long
                                 val fit = ((rowHeight - 24f) / 14f).toInt().coerceIn(0, 3)
                                 items.take(fit).forEach { a ->
                                     Box(GlanceModifier.fillMaxWidth().height(13.dp).padding(horizontal = 1.dp)) {
-                                        Box(GlanceModifier.fillMaxSize().cornerRadius(3.dp).background(tint(a.color, 0.3f)).padding(horizontal = 2.dp)) {
+                                        Box(GlanceModifier.fillMaxSize().cornerRadius(3.dp).background(blockTint(a.color)).padding(horizontal = 2.dp)) {
                                             Text(a.title, style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 9.sp), maxLines = 1)
                                         }
                                     }
@@ -1563,11 +1573,16 @@ private fun RoutineWidgetRow(row: WidgetRoutine, open: androidx.glance.action.Ac
     val r = row.routine
     Row(GlanceModifier.fillMaxWidth().padding(vertical = 2.dp).clickable(open), verticalAlignment = Alignment.CenterVertically) {
         val px = (20 * ctx.resources.displayMetrics.density).toInt().coerceAtLeast(1)
+        // The icon in a circle of its colour at 30 %, in a darker shade of it (as in the app, RoutineBadge).
+        val c = cat?.let { hexColor(it) }
         Image(
             ImageProvider(IconBitmaps.of(RoutineIcons.of(r.icon), px)),
             null,
-            GlanceModifier.size(32.dp).cornerRadius(16.dp).background(GlanceTheme.colors.secondaryContainer).padding(6.dp),
-            colorFilter = ColorFilter.tint(if (cat != null) tint(cat) else GlanceTheme.colors.onSecondaryContainer),
+            GlanceModifier.size(32.dp).cornerRadius(16.dp).background(if (c != null) tint(cat, Tint.ICON_CIRCLE) else GlanceTheme.colors.secondaryContainer).padding(6.dp),
+            colorFilter = ColorFilter.tint(
+                if (c != null) androidx.glance.color.ColorProvider(day = Tint.shade(c, LightColors.onSurface), night = Tint.shade(c, DarkColors.onSurface))
+                else GlanceTheme.colors.onSecondaryContainer,
+            ),
         )
         Spacer(GlanceModifier.width(10.dp))
         Column(GlanceModifier.defaultWeight()) {

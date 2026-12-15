@@ -785,7 +785,6 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
                 pickColor = false
             },
             onDismiss = { pickColor = false },
-            allowCustom = false,
             defaultLabel = stringResource(if (p != null) R.string.color_project else R.string.color_default),
         )
     }

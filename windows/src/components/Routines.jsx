@@ -64,6 +64,16 @@ export function RoutineIcon({ name, size = 20, routine = null }) {
   return <SetIcon name={name} size={size} color={color || undefined} fallback={ArrowRepeatAll20Regular} />;
 }
 
+/** A routine's icon in a round tint of its category's colour, the icon in a darker shade of it (docs/redesign/visual.md, rule 4). */
+export function RoutineBadge({ routine: r }) {
+  const color = useRoutineColor(r);
+  return (
+    <span className="routine-icon" style={color ? { '--c': color } : undefined}>
+      <SetIcon name={r.icon} size={20} fallback={ArrowRepeatAll20Regular} />
+    </span>
+  );
+}
+
 /** The days a routine repeats on, in the app's language ("ma, wo, vr"). */
 function useDayNames() {
   const locale = useLocale();
@@ -120,9 +130,7 @@ function TodayRow({ item }) {
   return (
     <div className={`routine-row${allDone ? ' is-done' : ''}`}>
       <button type="button" className="routine-open" onClick={() => openRoutine(r)}>
-        <span className="routine-icon">
-          <RoutineIcon name={r.icon} routine={r} />
-        </span>
+        <RoutineBadge routine={r} />
         <span className="routine-text">
           <span className="routine-name">{r.name}</span>
           <span className="routine-moments">
@@ -188,6 +196,7 @@ function CountRow({ item }) {
   const { routine: r, progress: p } = item;
   const [busy, run] = useBusy();
   const full = p.done >= p.target;
+  const color = useRoutineColor(r);
   const logs = useStore((s) => s.routineLogs());
   const key = r.id.replace(/-/g, '');
   // What Health Connect counted last in this period ("♥ Hardlopen, 32 min").
@@ -195,13 +204,11 @@ function CountRow({ item }) {
   return (
     <div className={`routine-row${full ? ' is-done' : ''}`}>
       <button type="button" className="routine-open" onClick={() => openRoutine(r)}>
-        <span className="routine-icon">
-          <RoutineIcon name={r.icon} routine={r} />
-        </span>
+        <RoutineBadge routine={r} />
         <span className="routine-text">
           <span className="routine-name">{r.name}</span>
           <span className="routine-progress">
-            <span className="routine-bar" aria-hidden="true">
+            <span className="routine-bar" aria-hidden="true" style={color ? { '--c': color } : undefined}>
               <span style={{ width: `${Math.min(100, Math.round((p.done / p.target) * 100))}%` }} />
             </span>
             <span className="muted small">{t('routines.progress', { done: p.done, target: p.target })}</span>
@@ -231,9 +238,7 @@ function PausedRow({ routine: r }) {
   return (
     <div className="routine-row is-paused">
       <button type="button" className="routine-open" onClick={() => openRoutine(r)}>
-        <span className="routine-icon">
-          <RoutineIcon name={r.icon} routine={r} />
-        </span>
+        <RoutineBadge routine={r} />
         <span className="routine-text">
           <span className="routine-name">{r.name}</span>
           <span className="muted small ellipsis">{text(r)}</span>
@@ -1288,7 +1293,7 @@ function RoutinesOrder({ onDone }) {
   const { updateSettings } = useStore.getState();
   const cats = routineCategories(list, order);
   const groups = orderGroups(list, order, group);
-  const item = (r) => ({ key: r.id, name: r.name, hint: group === 'category' ? '' : r.category, lead: <span className="routine-icon"><RoutineIcon name={r.icon} routine={r} /></span> });
+  const item = (r) => ({ key: r.id, name: r.name, hint: group === 'category' ? '' : r.category, lead: <RoutineBadge routine={r} /> });
   return (
     <OrderLists
       onDone={onDone}

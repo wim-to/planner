@@ -1067,7 +1067,7 @@ export const useStore = create((set, get) => {
 
     calColor(id) {
       const c = get().settings.cal[id];
-      return (c && c.color) || (get().calendars.find((x) => x.id === id) || {}).color || '#2D7FF9';
+      return (c && c.color) || (get().calendars.find((x) => x.id === id) || {}).color || '#4285F4';
     },
     /** Events of the stretch around what is shown; the weeks loaded before stay next to it unless `fresh`. */
     async loadEvents({ quiet = false, ahead = false, fresh = false } = {}) {

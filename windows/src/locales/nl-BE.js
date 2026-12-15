@@ -592,7 +592,6 @@ export default {
   'color.amethyst': 'Amethist',
   'color.birch': 'Berk',
   'color.cocoa': 'Cacao',
-  'color.other': 'Andere kleur',
   'color.calendar': 'Kleur van de agenda',
   'color.project': 'Kleur van het project',
   'event.color': 'Kleur',

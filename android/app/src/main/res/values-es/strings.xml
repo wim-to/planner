@@ -446,9 +446,6 @@
     <string name="color_amethyst">Amatista</string>
     <string name="color_birch">Abedul</string>
     <string name="color_cocoa">Cacao</string>
-    <string name="color_custom">Color personalizado</string>
-    <string name="color_hex">Código hexadecimal</string>
-    <string name="color_hue">Tono</string>
     <string name="event_title_hint">Añadir título</string>
     <string name="location_hint">Añadir ubicación</string>
     <string name="description_hint">Añadir descripción</string>

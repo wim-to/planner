@@ -1112,12 +1112,12 @@ export const capitalize = (s) =>
     s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
 
 /**
- * A colour from Google Calendar's palette, or any other colour. Shows the current colour. A
- * calendar (`calendar`) gets Google's 24 calendar colours, anything else its 11 event colours.
- * `custom` = false leaves out "Andere kleur" (an event takes only Google's colours); `fallback`
- * ({label, color}) offers no colour of its own (''), shown in the colour it then follows.
+ * A colour from Google Calendar's palette, and only from it (docs/redesign/visual.md, rule 1).
+ * Shows the current colour. A calendar (`calendar`) gets Google's 24 calendar colours, anything
+ * else its 11 event colours. `fallback` ({label, color}) offers no colour of its own (''), shown
+ * in the colour it then follows.
  */
-export function ColorPicker({ value, onChange, label, calendar = false, custom = true, fallback = null, disabled = false, inline = false }) {
+export function ColorPicker({ value, onChange, label, calendar = false, fallback = null, disabled = false, inline = false }) {
     const t = useT();
     // `inline`: the palette always shows in place, without the button (a calendar's own page).
     const [openState, setOpen] = useState(false);
@@ -1207,17 +1207,6 @@ export function ColorPicker({ value, onChange, label, calendar = false, custom =
                             <span>{fallback.label}</span>
                             {!value && <Checkmark16Filled />}
                         </button>
-                    )}
-                    {custom && (
-                    <label className="color-other" title={t("color.other")}>
-                        <input
-                            type="color"
-                            value={value}
-                            aria-label={t("color.other")}
-                            onChange={(e) => onChange(e.target.value)}
-                        />
-                        <span>{t("color.other")}</span>
-                    </label>
                     )}
                 </span>
             )}

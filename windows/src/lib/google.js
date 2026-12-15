@@ -199,7 +199,8 @@ export function calendarFromGoogle(c) {
   return {
     id: c.id,
     name: c.summaryOverride || c.summary || c.id,
-    color: calendarColorFromGoogle(c.backgroundColor) || '#2D7FF9',
+    // Without a colour: Cobalt, the Google calendar colour nearest to Planner's blue.
+    color: calendarColorFromGoogle(c.backgroundColor) || '#4285F4',
     primary: !!c.primary,
     defaultReminders: c.defaultReminders || [],
     accessRole,
