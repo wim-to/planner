@@ -1177,4 +1177,7 @@
     <string name="stats_of">%1$d de %2$d</string>
     <string name="stats_low_stock">%1$s · casi agotado</string>
     <string name="settings_show_stats">Resumen arriba</string>
+    <string name="state_expanded">Expandido</string>
+    <string name="state_collapsed">Contraído</string>
+    <string name="time_filtered">No hay registros de tiempo con estos filtros.</string>
 </resources>

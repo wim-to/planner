@@ -691,6 +691,14 @@ export function plannedNow(r, logs, now = new Date(), weekStart = 1) {
 }
 
 /**
+ * [routines] as Niet ingepland / Alle shows them ([scope] 'unplanned' or 'all'). [logs] must hold
+ * the moments planned in Google Calendar too (the store's routineLogs()), so the Routines tab,
+ * the list beside the calendar and the phone agree.
+ */
+export const unplannedOnly = (routines, logs, scope, now = new Date(), weekStart = 1) =>
+  scope === 'unplanned' ? routines.filter((r) => !plannedNow(r, logs, now, weekStart)) : routines;
+
+/**
  * The routines beside the calendar (side panel / bottom sheet) as sections, following the Routines
  * grouping (device.routinesGroup): per category ({kind: 'category', category}, in the user's order,
  * "" last), or per period: Vandaag (due today, by first time), Per dag, Deze week, Deze maand, then

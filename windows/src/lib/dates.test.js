@@ -76,6 +76,8 @@ test('the short period title (a phone) leaves out this year and shortens names',
   assert.equal(periodTitle('week', anchor, viewRange('week', anchor, 1).days, 'en-GB', true, new Date(2027, 0, 5)), '23 – 29 Nov 2026');
   assert.match(periodTitle('day', anchor, [anchor], 'en-GB', true, now), /^Wed/);
   assert.doesNotMatch(periodTitle('month', anchor, viewRange('month', anchor).days, 'en-GB', true, now), /2026/);
+  // A month title is always written out.
+  assert.equal(periodTitle('month', anchor, viewRange('month', anchor).days, 'nl-BE', true, now), 'november');
 });
 
 test('the load window covers the whole month from the week before to the week after', () => {

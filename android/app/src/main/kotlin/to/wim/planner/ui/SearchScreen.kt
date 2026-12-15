@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -106,7 +107,8 @@ fun SearchScreen(model: CalendarModel, onOpenTask: (Task) -> Unit, onOpenEvent: 
                 }
                 // The results are tiles, as the task list: a group per kind.
                 val tileColors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
-                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+                // Clear of the navigation bar with the keyboard closed (audit A-7); the keyboard's padding above already covers it while open.
+                LazyColumn(Modifier.fillMaxSize().navigationBarsPadding(), contentPadding = PaddingValues(bottom = 24.dp)) {
                     if (tasks.isNotEmpty()) item { SectionTitle(stringResource(R.string.tasks)) }
                     itemsIndexed(tasks, key = { _, t -> "t" + t.id }) { i, t ->
                         ListItem(

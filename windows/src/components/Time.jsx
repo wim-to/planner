@@ -2,9 +2,9 @@
 // mini timer's list (running timers and recent entries), the new-timer form (shown by "+" and the
 // Tijd tab) and the stop panel when Notion needs an opdracht or a description first.
 import { TimeStats } from './StatsStrip.jsx';
-import { TabButtons } from './TabTop.jsx';
+import { BoardHead, TabButtons } from './TabTop.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowClockwise20Regular, ChevronDown16Regular, ChevronUp16Regular, Delete16Regular, Delete20Regular, ErrorCircle16Regular, Filter20Filled, Filter20Regular, Filter24Regular, FullScreenMaximize20Regular, Open16Regular, Play16Filled, Stop16Filled, Timer24Regular } from '@fluentui/react-icons';
+import { ArrowClockwise20Regular, Delete16Regular, Delete20Regular, ErrorCircle16Regular, Filter20Filled, Filter20Regular, Filter24Regular, FullScreenMaximize20Regular, Open16Regular, Play16Filled, Stop16Filled, Timer24Regular } from '@fluentui/react-icons';
 import { LAST_TIME_PROJECT_KEY, useStore } from '../store/useStore.js';
 import { clock, sameDay, ymd } from '../lib/dates.js';
 import { Field, FoldHeading, IconButton, PanelActions, PanelForm, PlaceIcon, SidePanel, TitleInput, fmtDate, fmtTime, useBusy, useDuration, useFolded, useLocale, useT } from './ui.jsx';
@@ -398,20 +398,22 @@ export function TimeBoard() {
   // Per project or by date (this device, Wim 2026-12-07, #170).
   const args = { entries: merged, projects, hidden, from, to, now: new Date(now), weekStart };
   const { columns } = group === 'date' ? timeDateColumns(args) : timeColumns(args);
-  const fold = (key, shut) => useStore.getState().setFolded('time', key, shut);
   const errors = { ...notionErrors, ...board.errors };
   const tracked = projects.filter((p) => p.time || p.toggl);
   const filtersOn = filterActive(hidden, projects) || filterOn(facetFilter) || !showInvoiced;
   // Only when no column has an entry: why there is nothing to see.
   const state = columns.some((c) => c.entries.length) ? null : timeBoardState({ tracking: tracked.length > 0, loading: board.loading, filtersOn });
+  const stats = state !== 'setup' ? <TimeStats entries={merged} /> : null;
   return (
     <div className="board-view">
-      <TimeBar />
+      <BoardHead>
+        <TimeBar />
+      </BoardHead>
       <div className="board-body">
         <TimeErrors errors={errors} total={tracked.length} onRetry={() => Promise.all([useStore.getState().loadTime({ fresh: true }), loadTimeBoard({ force: true })])} />
         {/* More than one timer runs: "Lopende timers" on top, as on the phone and in the mini timer. */}
         <RunningTimers />
-        {state !== 'setup' && <TimeStats entries={merged} />}
+        {stats}
         {state === 'setup' ? (
           <TimeSetupHint />
         ) : state === 'filtered' ? (
@@ -434,19 +436,21 @@ export function TimeBoard() {
               const colorOf = (e) => (c.bucket ? projects.find((p) => p.id === e.projectId)?.color : c.project ? c.project.color : undefined);
               return (
                 <section key={key} className={`bucket${shut ? ' collapsed' : ''}`} aria-label={`${name}, ${dur(c.minutes)}`}>
-                  {/* A tap on the heading folds the block shut or open (this device, #170). */}
-                  <h3>
-                    <button type="button" className="fold" aria-expanded={!shut} title={t(shut ? 'common.expand' : 'common.collapse')} onClick={() => fold(key, !shut)}>
-                      {!c.bucket && <span className="sq" style={{ '--c': c.project ? c.project.color : undefined }} aria-hidden="true" />}
-                      <span className="grow ellipsis">{name}</span>
-                      <span className="col-total">{dur(c.minutes)}</span>
-                      {shut ? <ChevronDown16Regular aria-hidden="true" /> : <ChevronUp16Regular aria-hidden="true" />}
-                    </button>
-                  </h3>
+                  {/* A tap on the heading folds the block shut or open (this device, #170), as in Taken and Routines. */}
+                  <FoldHeading list="time" foldKey={key} shut={shut}>
+                    {!c.bucket && <span className="sq" style={{ '--c': c.project ? c.project.color : undefined }} aria-hidden="true" />}
+                    <span className="grow ellipsis">{name}</span>
+                    {c.entries.length > 0 && (
+                      <span className="count" aria-hidden="true">
+                        {c.entries.length}
+                      </span>
+                    )}
+                    <span className="col-total">{dur(c.minutes)}</span>
+                  </FoldHeading>
                   {!shut && c.entries.map((e) => (
                     <TimeCard key={e.id} e={e} color={colorOf(e)} />
                   ))}
-                  {!shut && !c.entries.length && <p className="muted small" style={{ margin: '4px 2px' }}>{board.loading ? t('common.loading') : t('period.none')}</p>}
+                  {!shut && !c.entries.length && <p className="muted small bucket-empty">{board.loading ? t('common.loading') : t('period.none')}</p>}
                 </section>
               );
             })}

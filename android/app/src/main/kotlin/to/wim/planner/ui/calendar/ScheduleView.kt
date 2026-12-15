@@ -24,6 +24,7 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import to.wim.planner.data.model.EventMove
+import to.wim.planner.data.model.GtaskTimes
 import to.wim.planner.data.model.Slots
 import to.wim.planner.ui.drag.DragItem
 import to.wim.planner.ui.drag.DropHit
@@ -103,7 +104,10 @@ fun ScheduleView(
     modifier: Modifier = Modifier,
     /** Lets tasks, routines and events be held and dragged (null: nothing drags, nothing drops). */
     drag: DragController? = null,
+    /** What Planner can change of a task's planning: a day-only task skips slots and meetings, a read-only one doesn't drag. */
+    planAccess: (Task) -> GtaskTimes.Access = { GtaskTimes.Access.ALL },
 ) {
+    val access by rememberUpdatedState(planAccess)
     val listState = rememberLazyListState()
     // Near the end of the list, the next weeks are added (and loaded): it scrolls on without end.
     val nearEnd by remember { derivedStateOf { listState.layoutInfo.run { totalItemsCount > 0 && (visibleItemsInfo.lastOrNull()?.index ?: 0) >= totalItemsCount - 4 } } }
@@ -156,7 +160,7 @@ fun ScheduleView(
                 val c = area[0]?.takeIf { it.isAttached } ?: return@register null
                 if (!c.boundsInWindow().contains(p)) return@register null
                 val task = (drag.item as? DragItem.TaskItem)?.task
-                if (task != null) {
+                if (task != null && access(task).takesTime) {
                     hosts.entries.firstOrNull { (key, h) ->
                         val (e, hc) = h
                         hc.isAttached && hc.boundsInWindow().contains(p) && model.takesTasks(e) && fits(model, e, task, key)
@@ -193,7 +197,7 @@ fun ScheduleView(
     }
     val hitDay = (drag?.hit as? DropHit.Day)?.day
     val hitHost = (drag?.hit as? DropHit.Time)?.hostKey
-    val reg = Registry(dayRows, hosts, hostRows, hitDay, hitHost)
+    val reg = Registry(dayRows, hosts, hostRows, hitDay, hitHost, access)
     LazyColumn(modifier.nestedScroll(pull).onGloballyPositioned { area[0] = it }, state = listState, contentPadding = PaddingValues(top = 8.dp, bottom = 88.dp)) {
         list.forEachIndexed { i, (d, items) ->
             // A month heading starts each new month, inside the day's row so every row keeps its day as key.
@@ -288,6 +292,7 @@ class Registry(
     val hostRows: MutableMap<String, MutableMap<Int, LayoutCoordinates>>,
     val hitDay: LocalDate?,
     val hitHost: String?,
+    val access: (Task) -> GtaskTimes.Access = { GtaskTimes.Access.ALL },
 )
 
 /** A slot only takes tasks of its own project (or any, without one), as in the day grid; a meeting takes any. */
@@ -313,7 +318,7 @@ private fun ScheduleItem(a: AgendaItem, day: LocalDate, model: CalendarModel, on
     val e = a.event
     // The same rules as a block in the day grid: what may move, and which events take tasks.
     val movable = drag != null && when {
-        a.task != null -> true
+        a.task != null -> reg.access(a.task).canMove
         e != null -> EventMove.canDrag(e, model.data.calendars.firstOrNull { it.id == e.calendarId }?.writable == true)
         else -> false
     }

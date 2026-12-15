@@ -20,7 +20,9 @@
     --border-strong: #c7c7c7;
     --text: #242424;
     --text-2: #616161;
+    --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%23616161' d='M3.15 5.65c.2-.2.5-.2.7 0L8 9.79l4.15-4.14a.5.5 0 0 1 .7.7l-4.5 4.5a.5.5 0 0 1-.7 0l-4.5-4.5a.5.5 0 0 1 0-.7Z'/%3E%3C/svg%3E");
     --danger: #c4314b;
+    --on-danger: #ffffff;
     --danger-bg: #fdf3f4;
     /* Deadline labels (lib/deadlineLabel.js): late, soon (today, tomorrow) and the planning label. */
     --late-bg: #fde7e9;
@@ -51,7 +53,9 @@
     --border-strong: #545454;
     --text: #f0f0f0;
     --text-2: #adadad;
+    --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%23adadad' d='M3.15 5.65c.2-.2.5-.2.7 0L8 9.79l4.15-4.14a.5.5 0 0 1 .7.7l-4.5 4.5a.5.5 0 0 1-.7 0l-4.5-4.5a.5.5 0 0 1 0-.7Z'/%3E%3C/svg%3E");
     --danger: #ff99a4;
+    --on-danger: #1a1a1a;
     --danger-bg: #3b2226;
     --late-bg: #4a2327;
     --late-text: #ffb3b8;
@@ -201,6 +205,15 @@ h3 {
 .btn.danger {
     color: var(--danger);
 }
+/* The yes of a delete question: a filled button in the error colour (Material's error button). */
+.btn.danger-filled {
+    background: var(--danger);
+    border-color: var(--danger);
+    color: var(--on-danger);
+}
+.btn.danger-filled:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--danger) 88%, var(--text));
+}
 .btn.small {
     min-height: 28px;
     padding: 2px 8px;
@@ -255,6 +268,24 @@ textarea.input {
 textarea.input {
     min-height: 72px;
     resize: vertical;
+}
+/* A short list is the system's select, drawn like the searchable one (Select.jsx): the same
+   chevron at the end instead of the system's arrow, so every dropdown looks alike. */
+select.input {
+    appearance: none;
+    padding-right: 30px;
+    background-image: var(--chevron);
+    background-repeat: no-repeat;
+    background-position: right 8px center;
+    background-size: 16px;
+    cursor: pointer;
+}
+@media (forced-colors: active) {
+    select.input {
+        appearance: auto;
+        background-image: none;
+        padding-right: 10px;
+    }
 }
 /* A long text showing its links (LinkTextArea): looks like the textarea it turns into. */
 .link-text {
@@ -716,6 +747,10 @@ textarea.input {
     align-items: flex-start;
     flex: 1;
 }
+/* An empty Taken tab: the empty state in the middle, as in the sidebar. */
+.board-body .cols > .empty {
+    flex: 1;
+}
 /* A column is 300 px and grows up to 440 px while there is room, so a board with a few columns
    shows whole titles instead of cutting them next to an empty screen. */
 .board-body .bucket {
@@ -732,7 +767,7 @@ textarea.input {
     color: var(--text);
     padding: 2px 4px 4px;
 }
-/* Tijd's block heading folds the block shut or open (#170). */
+/* Every group heading of Taken, Routines and Tijd folds its group shut or open (#170). */
 .bucket h3 .fold {
     display: flex;
     flex: 1;
@@ -751,6 +786,9 @@ textarea.input {
 .bucket h3 .fold:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
+}
+.bucket-empty {
+    margin: 4px 2px;
 }
 .col-total {
     font-variant-numeric: tabular-nums;
@@ -938,6 +976,14 @@ body.dragging-task .allday .cell {
 }
 .allday .gutter-label {
     grid-row: 1;
+    /* Less room at the sides, so "Hele dag" stays on one line in the 56 px gutter. */
+    padding-left: 2px;
+    padding-right: 4px;
+}
+/* Under "Hele dag" while a narrow window shows every all-day line: folds the row back to three. */
+.allday .allday-fold {
+    display: flex;
+    margin: 4px 0 0 auto;
 }
 /* Over the day cells: the all-day items, an item on several days as one bar. */
 .allday-bars {
@@ -1312,10 +1358,13 @@ body.dragging-task .allday .cell {
     .block .bt svg {
         display: none;
     }
+    /* Words break only where the language allows (hyphens), never letter by letter; a word that
+       still doesn't fit is cut off at the block's edge. */
     .block:not(:has(ol)) .bt .ellipsis {
         white-space: normal;
-        overflow-wrap: anywhere;
+        overflow-wrap: normal;
         hyphens: auto;
+        text-overflow: clip;
     }
     .block:not(:has(ol)) .bm {
         display: none;
@@ -1325,6 +1374,13 @@ body.dragging-task .allday .cell {
     .block .bm-end,
     .block ol {
         display: none;
+    }
+}
+/* Three or more events side by side: one line, cut off ("Ove"), as in Maand; the tooltip has the rest. */
+@container (max-width: 40px) {
+    .block:not(:has(ol)) .bt .ellipsis {
+        white-space: nowrap;
+        hyphens: manual;
     }
 }
 .block.task {
@@ -1861,6 +1917,9 @@ body.dragging-task .block.takes-tasks.drop-target {
 }
 .sched-date .dname {
     font-size: 11px;
+}
+/* "Ma", as the day names of the other views. */
+.sched-date .dname::first-letter {
     text-transform: uppercase;
 }
 .sched-date .mnum {
@@ -2609,6 +2668,10 @@ body.dragging-task .sched-item.takes-tasks.drop-target {
     padding: 8px 10px;
     border-radius: var(--r-s);
 }
+.result-icon {
+    flex: none;
+    display: inline-flex;
+}
 .result[aria-selected="true"],
 .result:hover {
     background: var(--surface-2);
@@ -2980,6 +3043,13 @@ kbd {
     background: var(--surface-2);
 }
 
+/* Between the phone's bottom bar and a wide window the main tabs show only their icons (the name
+   stays their accessible name and tooltip), so the top bar keeps Instellingen on screen. */
+@media (min-width: 600px) and (max-width: 899px) {
+    .main-tabs:not(.bottom-tabs) .main-tab-label {
+        display: none;
+    }
+}
 @media (max-width: 899px) {
     .brand span,
     .wide-only {
@@ -3049,7 +3119,8 @@ kbd {
         padding: 4px 8px;
     }
     .cal-head select.input {
-        padding: 4px 2px 4px 6px;
+        padding: 4px 24px 4px 6px;
+        background-position: right 4px center;
     }
     .dock {
         max-height: min(55vh, calc(100vh - 280px));
@@ -3316,7 +3387,7 @@ kbd {
 :root.mica .topbar .seg,
 :root.mica .topbar select.input,
 :root.mica .topbar .timer-chip {
-    background: var(--control);
+    background-color: var(--control);
 }
 :root.mica .topbar .btn:hover:not(:disabled),
 :root.mica .topbar .icon-btn:hover:not(:disabled),
@@ -3357,6 +3428,34 @@ kbd {
     margin: 0;
     padding: 0;
     list-style: none;
+}
+.deadline-row {
+    flex-wrap: wrap;
+}
+.deadline-row > .field {
+    flex: 1 1 150px;
+}
+/* A linked task: the title on the first line, its deadline and project on the second. */
+.linked-task {
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: center;
+    gap: 2px;
+    min-width: 0;
+    text-align: left;
+}
+.linked-task .linked-title,
+.linked-task .linked-meta {
+    min-width: 0;
+}
+.linked-task .linked-meta {
+    gap: 8px;
+}
+.linked-task .linked-meta > * {
+    flex: none;
+}
+.linked-task .linked-meta > .ellipsis {
+    flex: 0 1 auto;
 }
 /* The + row at the end of a linked list (docs/design.md, "Linked lists"): the + and its label in
    the accent's text colour, the whole row opens the list of tasks to add. */
@@ -3514,6 +3613,9 @@ body:has(.panel:not(.in-sidebar)) .sidebar {
 /* The groups of settings pages: the main tabs, after Projecten. */
 .setting-card-wrap {
     display: contents;
+}
+.setting-group-gap {
+    height: 12px;
 }
 .setting-group {
     margin: 14px 4px 2px;
@@ -3673,10 +3775,14 @@ h3.project-head {
 
 /* A task's title, edited in place as the panel's heading. */
 .title-edit {
+    display: block;
     width: calc(100% + 12px);
+    resize: none;
+    overflow: hidden;
     font: inherit;
     font-size: 20px;
     font-weight: 600;
+    line-height: 1.3;
     color: inherit;
     background: transparent;
     border: 1px solid transparent;
@@ -3941,6 +4047,9 @@ fieldset > legend.section-title {
 }
 .routine-name {
     font-weight: 500;
+    /* The whole name, on more lines when needed, as a task's title (PC-21). */
+    min-width: 0;
+    overflow-wrap: anywhere;
 }
 .routine-row.is-done .routine-name,
 .routine-row.is-paused .routine-name {
@@ -4499,6 +4608,46 @@ fieldset > legend.section-title {
 }
 @media (prefers-reduced-motion: reduce) {
     .view-row {
+        transition: none;
+    }
+}
+
+/* ---- narrow window: the top bar and the tab's header rows scroll away (lib/scrollAway.js) ---- */
+.board-head {
+    flex: none;
+}
+@media (max-width: 599px) {
+    .topbar {
+        max-height: 80px;
+        transition:
+            max-height 0.2s ease,
+            padding 0.2s ease;
+    }
+    .topbar.away {
+        max-height: 0;
+        min-height: 0;
+        padding-top: 0;
+        padding-bottom: 0;
+        border-bottom-width: 0;
+        overflow: hidden;
+    }
+    /* The tab's bar folds away as one block; the list below takes the room. */
+    .board-head {
+        display: grid;
+        grid-template-rows: 1fr;
+        transition: grid-template-rows 0.2s ease;
+    }
+    .board-head.away {
+        grid-template-rows: 0fr;
+    }
+    .board-head-inner {
+        min-height: 0;
+        overflow: hidden;
+    }
+}
+@media (max-width: 599px) and (prefers-reduced-motion: reduce) {
+    .topbar,
+    .board-head {
         transition: none;
     }
 }

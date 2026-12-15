@@ -672,11 +672,13 @@ class RoutineStore(
 
     /**
      * Writes the series of "Altijd inplannen" routines that have none in the calendar yet (made
-     * before routines were in Google, or on a device without a calendar): once per routine per run.
+     * before routines were in Google, or on a device without a calendar): once per routine per run,
+     * and only once the routines are loaded from Notion, not while the offline copy shows.
      */
     suspend fun ensureSeries() {
         val st = _state.value
-        if (!st.loaded || calendar == null) return
+        // Not from the offline copy: a series turned off on another device since would be written again (audit B2).
+        if (!st.loaded || st.cached || calendar == null) return
         val have = st.events.mapNotNull { it.event?.series?.let { _ -> it.routine } }.toSet()
         for (r in st.list) {
             if (r.key !in st.series || r.key in have || !seriesChecked.add(r.key)) continue

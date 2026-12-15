@@ -19,6 +19,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -79,9 +83,10 @@ import to.wim.planner.ui.components.StatsSide
 import to.wim.planner.ui.components.StatsParts
 import to.wim.planner.data.model.RoutineLog
 import to.wim.planner.data.model.Stats
-import to.wim.planner.ui.components.FoldTitle
-import to.wim.planner.ui.components.SectionTitle
-import to.wim.planner.ui.components.TileGroup
+import to.wim.planner.ui.components.GroupCount
+import to.wim.planner.ui.components.GroupHeading
+import to.wim.planner.ui.components.ScrollAwayHeader
+import to.wim.planner.ui.components.TileItem
 import to.wim.planner.ui.components.tile
 import to.wim.planner.ui.components.LocalTileColor
 import to.wim.planner.ui.theme.EmptyState
@@ -116,7 +121,18 @@ fun dayName(d: Int): String = Format.dayShort(LocalDate.of(2024, 1, d))
  * the counted ones by period and the paused ones, as list rows. A tap opens the routine.
  */
 @Composable
-fun RoutinesBoard(vm: PlannerViewModel, settings: PlannerSettings, onSetup: () -> Unit, onOpen: (Routine) -> Unit, onNew: () -> Unit, onFilter: () -> Unit = {}, modifier: Modifier = Modifier) {
+@OptIn(ExperimentalFoundationApi::class)
+fun RoutinesBoard(
+    vm: PlannerViewModel,
+    settings: PlannerSettings,
+    onSetup: () -> Unit,
+    onOpen: (Routine) -> Unit,
+    onNew: () -> Unit,
+    onFilter: () -> Unit = {},
+    modifier: Modifier = Modifier,
+    /** The list's scroll position (the tab's "+" shrinks while it is scrolled down). */
+    listState: LazyListState = rememberLazyListState(),
+) {
     val state by vm.routines.collectAsState()
     val ready = settings.routines?.ready == true && vm.routinesReady()
     LaunchedEffect(ready, state.loaded) { if (ready && !state.loaded && !state.loading) vm.loadRoutines() }
@@ -146,26 +162,23 @@ fun RoutinesBoard(vm: PlannerViewModel, settings: PlannerSettings, onSetup: () -
     val shown = remember(state.list, state.all, view.routinesFilter, view.routinesUnplanned, now, settings.weekStart) {
         Routines.filter(state.list, view.routinesFilter).filter { !view.routinesUnplanned || !Routines.plannedNow(it, state.all, now, settings.weekStart) }
     }
-    // The two rows of buttons and the summary, first in the list (they scroll with it).
-    val top: LazyListScope.() -> Unit = {
-        item(key = "buttons") {
-            to.wim.planner.ui.tasks.TabButtons(
-                view.routinesPeriod.kind,
-                { vm.setRoutinesPeriod(to.wim.planner.data.model.TimePeriod(it)) },
-                Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
-            ) { to.wim.planner.ui.tasks.TaskScopeToggle(view.routinesUnplanned, vm::setRoutinesUnplanned, fill = false) }
-        }
-        item(key = "stats") { RoutinesOverview(vm, settings, shown, state.all, now, onFilter) }
-    }
     val order = remember(settings.routineOrder, settings.routineCatOrder) { to.wim.planner.data.model.RoutineOrder.of(settings) }
     val overview = remember(shown, state.all, now, settings.weekStart, order) { Routines.overview(shown, state.all, now, settings.weekStart, order) }
     val error = state.error
+    val listColor = MaterialTheme.colorScheme.surface
+    // A load error over a list that is still shown (the offline copy).
+    val errorItem: LazyListScope.() -> Unit = {
+        if (error != null) {
+            item(key = "error") {
+                LoadFailed(stringResource(R.string.routine_load_failed, error.detail ?: error.label), onRetry = vm::loadRoutines, modifier = Modifier.padding(16.dp))
+            }
+        }
+    }
     when {
         state.list.isEmpty() && error != null -> Column(modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
             LoadFailed(stringResource(R.string.routine_load_failed, error.detail ?: error.label), onRetry = vm::loadRoutines)
         }
-        state.list.isEmpty() && !state.loaded -> Box(modifier, contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-        state.list.isEmpty() -> Column(modifier.verticalScroll(rememberScrollState())) {
+        state.list.isEmpty() && state.loaded -> Column(modifier.verticalScroll(rememberScrollState())) {
             EmptyState(Icons.Outlined.Repeat, stringResource(R.string.routine_empty_title), body = stringResource(R.string.routine_none)) {
                 Button(onClick = onNew) {
                     Icon(Icons.Rounded.Add, null)
@@ -174,79 +187,105 @@ fun RoutinesBoard(vm: PlannerViewModel, settings: PlannerSettings, onSetup: () -
                 }
             }
         }
-        shown.isEmpty() -> LazyColumn(modifier, contentPadding = PaddingValues(bottom = 88.dp)) {
-            top()
-            item(key = "filtered") {
-                EmptyState(Icons.Outlined.FilterList, stringResource(R.string.routine_filtered)) {
-                    OutlinedButton(onClick = { vm.setRoutinesFilter(RoutinesFilter()); vm.setRoutinesUnplanned(false) }) { Text(stringResource(R.string.filter_clear)) }
+        // The two rows of buttons and the summary on top, sliding away with the list as on Taken and Tijd.
+        else -> ScrollAwayHeader(
+            header = {
+                Column {
+                    to.wim.planner.ui.tasks.TabButtons(
+                        view.routinesPeriod.kind,
+                        { vm.setRoutinesPeriod(to.wim.planner.data.model.TimePeriod(it)) },
+                        Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
+                    ) { to.wim.planner.ui.tasks.TaskScopeToggle(view.routinesUnplanned, vm::setRoutinesUnplanned, fill = false) }
+                    RoutinesOverview(vm, settings, shown, state.all, now, onFilter)
                 }
-            }
-        }
-        view.routinesByCategory -> LazyColumn(modifier, contentPadding = PaddingValues(bottom = 88.dp)) {
-            if (error != null) {
-                item(key = "error") {
-                    LoadFailed(stringResource(R.string.routine_load_failed, error.detail ?: error.label), onRetry = vm::loadRoutines, modifier = Modifier.padding(16.dp))
-                }
-            }
-            top()
-            Routines.categorySections(overview, order).forEach { sec ->
-                item(key = "cat-" + (sec.category ?: "\u0000paused")) {
-                    // A tap on a category's heading folds it shut or open (this device; Windows: Routines.jsx CategorySection).
-                    val foldKey = to.wim.planner.data.model.Fold.categoryKey(sec.category)
-                    val shut = foldKey in view.routinesCollapsed
-                    FoldTitle(
-                        when {
-                            sec.category == null -> stringResource(R.string.routine_paused)
-                            sec.category.isEmpty() -> stringResource(R.string.routine_no_category)
-                            else -> sec.category
-                        },
-                        shut,
-                        { vm.setFolded(to.wim.planner.data.model.FoldList.ROUTINES, foldKey, it) },
-                        Modifier.padding(bottom = 4.dp),
-                    )
-                    if (!shut) TileGroup {
-                        sec.items.forEach { x ->
-                            when (x) {
-                                is TodayRoutine -> TodayRow(x, onOpen, vm)
-                                is CountRoutine -> CountRow(x, onOpen, vm)
-                                is Routine -> PausedRow(x, onOpen, vm)
-                            }
+            },
+            modifier = modifier,
+        ) {
+            when {
+                // The first load: still rows, as Taken (audit A-5).
+                state.list.isEmpty() -> to.wim.planner.ui.tasks.LoadingRows()
+                shown.isEmpty() -> LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 88.dp)) {
+                    item(key = "filtered") {
+                        EmptyState(Icons.Outlined.FilterList, stringResource(R.string.routine_filtered)) {
+                            OutlinedButton(onClick = { vm.setRoutinesFilter(RoutinesFilter()); vm.setRoutinesUnplanned(false) }) { Text(stringResource(R.string.filter_clear)) }
                         }
+                    }
+                }
+                // Per category: a sticky heading that folds, with the number of routines in it, as Taken's projects.
+                view.routinesByCategory -> LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 88.dp)) {
+                    errorItem()
+                    Routines.categorySections(overview, order).forEach { sec ->
+                        // A tap on a category's heading folds it shut or open (this device; Windows: Routines.jsx CategorySection).
+                        val foldKey = to.wim.planner.data.model.Fold.categoryKey(sec.category)
+                        val shut = foldKey in view.routinesCollapsed
+                        val key = "cat-" + (sec.category ?: "\u0000paused")
+                        stickyHeader(key = key) {
+                            GroupHeading(
+                                when {
+                                    sec.category == null -> stringResource(R.string.routine_paused)
+                                    sec.category.isEmpty() -> stringResource(R.string.routine_no_category)
+                                    else -> sec.category
+                                },
+                                listColor,
+                                folded = shut,
+                                onFold = { vm.setFolded(to.wim.planner.data.model.FoldList.ROUTINES, foldKey, it) },
+                                end = { GroupCount(sec.items.size) },
+                            )
+                        }
+                        if (!shut) routineRows(key, sec.items, onOpen, vm)
+                    }
+                }
+                else -> LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 88.dp)) {
+                    errorItem()
+                    stickyHeader(key = "today-h") {
+                        GroupHeading(stringResource(R.string.routine_today), listColor, end = { if (overview.today.isNotEmpty()) GroupCount(overview.today.size) })
+                    }
+                    if (overview.today.isEmpty()) {
+                        item(key = "today-none") {
+                            Text(
+                                stringResource(R.string.routine_none_today),
+                                Modifier.padding(horizontal = 32.dp),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    } else {
+                        routineRows("today", overview.today, onOpen, vm)
+                    }
+                    countSection("day", R.string.routine_per_day, overview.day, onOpen, vm, listColor)
+                    countSection("week", R.string.routine_this_week, overview.week, onOpen, vm, listColor)
+                    countSection("month", R.string.routine_this_month, overview.month, onOpen, vm, listColor)
+                    if (overview.paused.isNotEmpty()) {
+                        stickyHeader(key = "paused-h") {
+                            GroupHeading(stringResource(R.string.routine_paused), listColor, end = { GroupCount(overview.paused.size) })
+                        }
+                        routineRows("paused", overview.paused, onOpen, vm)
                     }
                 }
             }
         }
-        else -> LazyColumn(modifier, contentPadding = PaddingValues(bottom = 88.dp)) {
-            if (error != null) {
-                item(key = "error") {
-                    LoadFailed(stringResource(R.string.routine_load_failed, error.detail ?: error.label), onRetry = vm::loadRoutines, modifier = Modifier.padding(16.dp))
-                }
-            }
-            top()
-            item(key = "today") {
-                SectionTitle(stringResource(R.string.routine_today))
-                if (overview.today.isEmpty()) {
-                    Text(
-                        stringResource(R.string.routine_none_today),
-                        Modifier.padding(horizontal = 32.dp),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                } else {
-                    TileGroup { overview.today.forEach { TodayRow(it, onOpen, vm) } }
-                }
-            }
-            countSection("day", R.string.routine_per_day, overview.day, onOpen, vm)
-            countSection("week", R.string.routine_this_week, overview.week, onOpen, vm)
-            countSection("month", R.string.routine_this_month, overview.month, onOpen, vm)
-            if (overview.paused.isNotEmpty()) {
-                item(key = "paused") {
-                    SectionTitle(stringResource(R.string.routine_paused))
-                    TileGroup { overview.paused.forEach { PausedRow(it, onOpen, vm) } }
-                }
+    }
+}
+
+/** A group's routines, one lazy item per row, as tiles ([TileItem]); [group] keeps the keys apart. */
+private fun LazyListScope.routineRows(group: String, rows: List<Any>, onOpen: (Routine) -> Unit, vm: PlannerViewModel) {
+    itemsIndexed(rows, key = { _, x -> "$group:" + rowKey(x) }) { i, x ->
+        TileItem(i, rows.size) {
+            when (x) {
+                is TodayRoutine -> TodayRow(x, onOpen, vm)
+                is CountRoutine -> CountRow(x, onOpen, vm)
+                is Routine -> PausedRow(x, onOpen, vm)
             }
         }
     }
+}
+
+/** The routine a row of the tab shows, for its list key. */
+private fun rowKey(x: Any): String = when (x) {
+    is TodayRoutine -> x.routine.id
+    is CountRoutine -> x.routine.id
+    is Routine -> x.id
+    else -> x.hashCode().toString()
 }
 
 /**
@@ -299,12 +338,11 @@ private fun RoutinesOverview(vm: PlannerViewModel, settings: PlannerSettings, sh
     }
 }
 
-private fun LazyListScope.countSection(key: String, title: Int, list: List<CountRoutine>, onOpen: (Routine) -> Unit, vm: PlannerViewModel) {
+@OptIn(ExperimentalFoundationApi::class)
+private fun LazyListScope.countSection(key: String, title: Int, list: List<CountRoutine>, onOpen: (Routine) -> Unit, vm: PlannerViewModel, color: androidx.compose.ui.graphics.Color) {
     if (list.isEmpty()) return
-    item(key = "count-$key") {
-        SectionTitle(stringResource(title))
-        TileGroup { list.forEach { CountRow(it, onOpen, vm) } }
-    }
+    stickyHeader(key = "count-$key-h") { GroupHeading(stringResource(title), color, end = { GroupCount(list.size) }) }
+    routineRows("count-$key", list, onOpen, vm)
 }
 
 /** A routine's icon in a round tonal container (the repeat arrows when it has none), in its category's colour. */

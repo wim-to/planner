@@ -102,6 +102,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -123,6 +124,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -184,6 +186,17 @@ fun PlaceIcon(place: Place, modifier: Modifier = Modifier, glyph: Dp = 16.dp) {
 }
 
 /**
+ * A [FullScreenDialog] page's scroll and its visible part ([viewport], in the window), for a row
+ * dragged on the page that scrolls it on near the edges (the Volgorde pages, audit A-6).
+ */
+class PageScrollArea(val state: androidx.compose.foundation.ScrollState) {
+    var viewport: androidx.compose.ui.layout.LayoutCoordinates? = null
+}
+
+/** The page a row sits on, inside a [FullScreenDialog]; null elsewhere. */
+val LocalPageScrollArea = androidx.compose.runtime.staticCompositionLocalOf<PageScrollArea?> { null }
+
+/**
  * Inside a [TileGroup] this is the tiles' colour, and every row draws itself as a tile on it;
  * outside one it is unspecified and a row stays flat.
  */
@@ -240,13 +253,15 @@ fun FoldTitle(
     lead: (@Composable () -> Unit)? = null,
     end: (@Composable () -> Unit)? = null,
 ) {
+    val state = stringResource(if (folded) R.string.state_collapsed else R.string.state_expanded)
     Row(
         modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = top)
             .heightIn(min = 48.dp)
             .clip(MaterialTheme.shapes.medium)
             .clickable(onClickLabel = stringResource(if (folded) R.string.action_expand else R.string.action_collapse)) { onFold(!folded) }
             .padding(start = 16.dp, end = 8.dp)
-            .semantics(mergeDescendants = true) { heading() },
+            // TalkBack says whether the group is open, as aria-expanded on the PC (audit A-10).
+            .semantics(mergeDescendants = true) { heading(); stateDescription = state },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (lead != null) {
@@ -264,6 +279,75 @@ fun FoldTitle(
             null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+    }
+}
+
+/**
+ * The sticky heading of a group in Taken, Routines and Tijd (one look on all three, audit S-2):
+ * Title Small in the primary colour ([late]: the error colour) with [end] (a count or a total) on a
+ * band of [color], the list's own colour, so it covers the rows scrolling under it. With [onFold] it
+ * is a [FoldTitle]: a tap folds the group shut or open, a chevron at its end.
+ */
+@Composable
+fun GroupHeading(
+    title: String,
+    color: Color,
+    late: Boolean = false,
+    dot: Color? = null,
+    folded: Boolean = false,
+    onFold: ((Boolean) -> Unit)? = null,
+    end: (@Composable () -> Unit)? = null,
+) {
+    androidx.compose.material3.Surface(color = color, modifier = Modifier.fillMaxWidth()) {
+        if (onFold != null) {
+            FoldTitle(
+                title, folded, onFold, Modifier.padding(bottom = 4.dp), top = 8.dp,
+                lead = dot?.let { d -> { ColorDot(d, size = 10) } },
+                end = end,
+            )
+        } else {
+            Row(Modifier.padding(start = 32.dp, end = 32.dp, top = 16.dp, bottom = 8.dp).semantics(mergeDescendants = true) { heading() }, verticalAlignment = Alignment.CenterVertically) {
+                if (dot != null) {
+                    ColorDot(dot, size = 10)
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = if (late) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (end != null) {
+                    Spacer(Modifier.width(8.dp))
+                    end()
+                }
+            }
+        }
+    }
+}
+
+/** The number of items of a group, on a small pill ([late]: in the error colours). */
+@Composable
+fun GroupCount(count: Int, late: Boolean = false) {
+    Text(
+        count.toString(),
+        style = MaterialTheme.typography.labelMedium,
+        color = if (late) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier
+            .background(if (late) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(8.dp))
+            .padding(horizontal = 6.dp, vertical = 1.dp),
+    )
+}
+
+/**
+ * One row of a group in a lazy list, as a tile: 16dp from the edges, a 2dp gap to the next row, the
+ * group's large corners on its first and last row ([index] of [count]). Rows that draw themselves
+ * as a tile ([Modifier.tile]) take [color] from here, as inside a [TileGroup].
+ */
+@Composable
+fun TileItem(index: Int, count: Int, color: Color = MaterialTheme.colorScheme.surfaceContainer, content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalTileColor provides color) {
+        Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 1.dp).clip(to.wim.planner.ui.theme.tileShape(index, count)).background(color)) { content() }
     }
 }
 
@@ -625,9 +709,10 @@ fun FullScreenDialog(
                 }
             },
         ) { pad ->
-            Column(Modifier.padding(pad).fillMaxSize().verticalScroll(scrollState).padding(bottom = 32.dp)) {
+            val area = remember(scrollState) { PageScrollArea(scrollState) }
+            Column(Modifier.padding(pad).fillMaxSize().onGloballyPositioned { area.viewport = it }.verticalScroll(scrollState).padding(bottom = 32.dp)) {
                 // A dialog opened from inside a tile starts flat again.
-                CompositionLocalProvider(LocalTileColor provides Color.Unspecified) {
+                CompositionLocalProvider(LocalTileColor provides Color.Unspecified, LocalPageScrollArea provides area) {
                     Column(Modifier.readableWidth()) { content() }
                 }
             }
@@ -762,13 +847,16 @@ fun InputSheet(
         // Kept out of the status bar from the start, the sheet's height no longer depends on where it is.
         modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)),
     ) {
-        Column(
-            Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 8.dp).semantics { heading() })
-            CompositionLocalProvider(LocalTileColor provides Color.Unspecified) { content() }
-            PanelActions(primary = primary, secondary = way, destructive = destructive, modifier = Modifier.padding(top = 8.dp))
+        // The fields scroll; the buttons stay under them, always in sight on a tall sheet (audit S-8).
+        Column(Modifier.fillMaxWidth().imePadding()) {
+            Column(
+                Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 8.dp).semantics { heading() })
+                CompositionLocalProvider(LocalTileColor provides Color.Unspecified) { content() }
+            }
+            PanelActions(primary = primary, secondary = way, destructive = destructive, modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 16.dp))
             FormSnackbarHost()
         }
     }

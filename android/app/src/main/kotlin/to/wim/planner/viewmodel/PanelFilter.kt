@@ -66,6 +66,14 @@ object PanelFilter {
     fun timeChanged(hidden: Set<String>, filter: Map<String, List<String>>, period: TimePeriod = TimePeriod()): Boolean =
         hidden.isNotEmpty() || Facets.on(filter) || TimePeriods.changed(period)
 
+    /**
+     * Whether Tijd shows "Geen registraties met deze filters." with Filter wissen (as the PC's
+     * timeBoardState 'filtered'): no entry in any block, nothing loading, and a filter that hides some:
+     * a hidden project that still exists ([projects]), a property filter, or Niet gefactureerd.
+     */
+    fun timeFilteredAway(anyEntries: Boolean, loading: Boolean, hidden: Set<String>, filter: Map<String, List<String>>, invoicedShown: Boolean, projects: List<String>): Boolean =
+        !anyEntries && !loading && (hidden.any { it in projects } || Facets.on(filter) || !invoicedShown)
+
     /** Whether a calendar is part of Planner: on in Settings › Agenda's, or a project's time slot calendar. */
     private fun inPlanner(settings: PlannerSettings, id: String) = settings.cal[id]?.on != false || id in settings.plannerCalendars
 

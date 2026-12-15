@@ -13,6 +13,7 @@ import {
     Location16Regular,
     ChevronLeft20Regular,
     ChevronRight20Regular,
+    ChevronUp16Regular,
     ErrorCircle16Regular,
     People16Regular,
     ReOrderDotsVertical16Regular,
@@ -79,6 +80,7 @@ import {
     fmtTime,
     useDuration,
     useLocale,
+    useMedia,
     useT,
 } from "./ui.jsx";
 import { isKeyboardClick } from "../lib/uiHelpers.js";
@@ -87,7 +89,7 @@ import { RoutineBlock, RoutineChip, routineColor } from "./RoutineCalendar.jsx";
 import { calendarMoments } from "../lib/routines.js";
 import { hourLabel } from "../lib/format.js";
 import { defaultView } from "../lib/settings.js";
-import { linesThatFit, weekLayout } from "../lib/monthCells.js";
+import { allDayRow, linesThatFit, weekLayout } from "../lib/monthCells.js";
 import { createLongPress, weekColumn } from "../lib/longPress.js";
 import { anchorScroll, clampZoom, wheelFactor, zoomedHour } from "../lib/gridZoom.js";
 import {
@@ -489,17 +491,14 @@ function TimeGrid({ days }) {
         () => days.map((d) => dayBlocks({ day: d, ...data })),
         [days, data],
     );
-    const allDayBars = useMemo(() => {
-        const { bars } = weekLayout(
-            blocks.map((b) => b.allDay),
-            Infinity,
-            (b) => b.id,
-        );
-        return {
-            bars,
-            lines: bars.reduce((n, b) => Math.max(n, b.line + 1), 0),
-        };
-    }, [blocks]);
+    // A narrow window shows three lines and "+N" for a day with more; "+N" opens the whole row
+    // and the arrow under "Hele dag" folds it again (PC-04).
+    const narrow = useMedia("(max-width: 599px)");
+    const [allDayOpen, setAllDayOpen] = useState(false);
+    const allDayBars = useMemo(
+        () => allDayRow(blocks.map((b) => b.allDay), narrow && !allDayOpen, (b) => b.id),
+        [blocks, narrow, allDayOpen],
+    );
     const today = new Date(now);
 
     // Opens at the start of the day range; a zoom keeps the time under the pointer instead.
@@ -555,6 +554,18 @@ function TimeGrid({ days }) {
                     onClick={() => openAllDay(openPanel, days[0])}
                 >
                     {t("cal.allDay")}
+                    {narrow && allDayOpen && allDayBars.foldable && (
+                        <IconButton
+                            className="icon-btn allday-fold"
+                            label={t("common.collapse")}
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                setAllDayOpen(false);
+                            }}
+                        >
+                            <ChevronUp16Regular />
+                        </IconButton>
+                    )}
                 </div>
                 {days.map((d, i) => (
                     <AllDayCell key={ymd(d)} day={d} column={i + 2} />
@@ -579,6 +590,24 @@ function TimeGrid({ days }) {
                     />
                         </div>
                     ))}
+                    {allDayBars.hidden.map((n, col) =>
+                        n ? (
+                            <button
+                                key={ymd(days[col])}
+                                type="button"
+                                className="planned-toggle mbar"
+                                aria-expanded="false"
+                                style={{
+                                    left: `calc(${(col / days.length) * 100}% + 2px)`,
+                                    width: `calc(${100 / days.length}% - 4px)`,
+                                    top: 2 + allDayBars.moreLine[col] * 22,
+                                }}
+                                onClick={() => setAllDayOpen(true)}
+                            >
+                                {t("cal.more", { n })}
+                            </button>
+                        ) : null,
+                    )}
                 </div>
             </div>
             <div className="scroller" ref={scroller}>

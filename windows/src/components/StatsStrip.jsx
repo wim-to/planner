@@ -147,7 +147,8 @@ export function TimeStats({ entries }) {
     () => timeStats(entries.filter((e) => !hidden.includes(e.projectId)), projects, statsWindow(period, new Date(now), weekStart), new Date(now)),
     [entries, hidden, projects, period, weekStart, now],
   );
-  if (!on) return null;
+  // Nothing open and nothing done in the period: the list's empty state says it, not "0 open".
+  if (!on || (!s.value && !s.done)) return null;
   const byId = (id) => projects.find((p) => p.id === id);
   const ids = projects.map((p) => p.id);
   const shown = ids.filter((id) => !hidden.includes(id));
@@ -200,7 +201,8 @@ export function TaskStats({ listed }) {
     const finished = done.filter((x) => !(loaded.has(x.key) && !loaded.get(x.key).done) && !hidden.includes(x.projectId));
     return taskOverview(listed.filter((x) => !x.done), finished, projects, dates, now, weekStart);
   }, [done, tasks, hidden, listed, projects, dates, weekStart, hour]);
-  if (!on) return null;
+  // Nothing open and nothing done in the period: the list's empty state says it, not "0 open".
+  if (!on || (!s.value && !s.done)) return null;
   const byId = (id) => projects.find((p) => p.id === id);
   const ids = projects.map((p) => p.id);
   const shown = ids.filter((id) => !hidden.includes(id));

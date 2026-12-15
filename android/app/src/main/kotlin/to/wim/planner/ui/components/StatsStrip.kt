@@ -16,10 +16,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -116,7 +118,8 @@ fun StatsStrip(period: String, onPeriod: () -> Unit, value: String, unit: String
     ) {
         Column {
             Row(
-                Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClick = onPeriod).heightIn(min = 32.dp).padding(end = 6.dp),
+                // A 48dp touch target around the 32dp line (docs/design.md, "Touch targets").
+                Modifier.minimumInteractiveComponentSize().clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClick = onPeriod).heightIn(min = 32.dp).padding(end = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
@@ -175,20 +178,30 @@ fun StatsParts(parts: List<StatsPart>, fmt: @Composable (StatsPart) -> String, n
                 val name = if (p.key == Stats.OTHER) other else nameOf(p.key)
                 val can = p.key != Stats.OTHER
                 val on = picked == p.key
+                // The part shown alone is a secondaryContainer row with a check, so it reads without colour
+                // alone (the old surfaceContainerHighest tint was almost invisible; audit A-3).
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 36.dp)
+                        .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(8.dp))
-                        .background(if (on) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent)
+                        .background(if (on) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
                         .then(if (can) Modifier.clickable(role = Role.Button) { onPick(p.key) }.semantics { selected = on } else Modifier)
                         .padding(horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     ColorDot(color(p.key), size = 10)
-                    Text(name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                    Text(fmt(p), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        name,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = if (on) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (on) Icon(Icons.Rounded.Check, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
+                    Text(fmt(p), style = MaterialTheme.typography.bodyLarge, color = if (on) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }

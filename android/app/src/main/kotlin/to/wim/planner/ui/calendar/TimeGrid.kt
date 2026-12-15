@@ -93,6 +93,10 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -295,6 +299,15 @@ private val ALL_DAY_EMPTY = 20.dp
 /** One line of the all-day row: a 20 dp chip and the 2 dp gap below it. */
 private val ALL_DAY_LINE = 22.dp
 
+/** The all-day row's lines before the rest folds into "+N" (audit S-4, as Google Calendar). */
+private const val ALL_DAY_MAX = 3
+
+/** What sits in the all-day row: an all-day event or a task planned for the whole day, or a routine moment. */
+private sealed interface AllDayCell {
+    data class Item(val event: CalEvent?, val task: Task?) : AllDayCell
+    data class Moment(val moment: CalMoment) : AllDayCell
+}
+
 /** One block in a day column. */
 private data class Block(val key: String, val start: Long, val end: Long, val event: CalEvent? = null, val task: Task? = null, val noEnd: Boolean = false, val moment: CalMoment? = null)
 
@@ -378,6 +391,8 @@ fun TimeGrid(
     // The block a long press let go on: it shows its menu and a handle on its bottom edge to drag
     // its end. A tap elsewhere, Back or a finished resize lets it go.
     var selectedKey by remember { mutableStateOf<String?>(null) }
+    // The all-day row shown whole past its three lines (audit S-4): this session only.
+    var allDayOpen by rememberSaveable { mutableStateOf(false) }
     BackHandler(selectedKey != null) { selectedKey = null }
     // A selected block that is gone (deleted, moved off these days) must not leave its handle behind.
     val selectedGone = selectedKey != null && blocksByDay.values.none { list -> list.any { it.key == selectedKey } }
@@ -546,11 +561,35 @@ fun TimeGrid(
             val dayRoutines = shown.map { day -> if (model.eventsLoaded(day)) model.routineMoments(day).filter { it.time == null } else emptyList() }
             val barLines = MonthLayout.linesOn(bars, n, 1)
             val lines = barLines + (dayRoutines.subList(n, 2 * n).maxOfOrNull { it.size } ?: 0)
-            val rowH = if (lines == 0) ALL_DAY_EMPTY else ALL_DAY_LINE * lines - 2.dp
+            // Everything in the row as bars on their lines, the routine moments as one-day bars under the others.
+            val cells: List<MonthLayout.Bar<AllDayCell>> =
+                bars.map { MonthLayout.Bar<AllDayCell>(AllDayCell.Item(it.item.first, it.item.second), it.first, it.last, it.line) } +
+                    dayRoutines.flatMapIndexed { col, list -> list.mapIndexed { i, m -> MonthLayout.Bar<AllDayCell>(AllDayCell.Moment(m), col, col, barLines + i) } }
+            // At most three lines, as Google Calendar (audit S-4): more folds into "+N" on the third line;
+            // "+N" or the chevron beside the row shows them all, the chevron folds them again (this session).
+            val canFold = lines > ALL_DAY_MAX
+            val folded = canFold && !allDayOpen
+            val fit = if (folded) MonthLayout.cap(cells.filter { it.first / n == 1 }.map { it.copy(first = it.first - n, last = it.last - n) }, n, ALL_DAY_MAX) else null
+            val drawn = if (fit == null) cells else cells.filter { it.first / n != 1 } + fit.bars.map { it.copy(first = it.first + n, last = it.last + n) }
+            val rowH = if (lines == 0) ALL_DAY_EMPTY else ALL_DAY_LINE * (if (folded) ALL_DAY_MAX else lines) - 2.dp
+            val foldLabel = stringResource(if (folded) R.string.action_expand else R.string.action_collapse)
+            val foldState = stringResource(if (folded) R.string.state_collapsed else R.string.state_expanded)
             // A tap on a free part of a day there makes something for that whole day; beside it, in
             // the hour column, for the first day shown (Wim, 2026-12-09).
             Row(Modifier.fillMaxWidth().padding(bottom = 2.dp).onGloballyPositioned { allDayRow[0] = it }) {
-                Spacer(Modifier.width(GUTTER).height(rowH).pointerInput(swipe) { detectTapGestures { onCreateAllDay(swipe.base) } })
+                Box(Modifier.width(GUTTER).height(rowH)) {
+                    Spacer(Modifier.fillMaxSize().pointerInput(swipe) { detectTapGestures { onCreateAllDay(swipe.base) } })
+                    if (canFold) {
+                        Box(
+                            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(minOf(rowH, 48.dp))
+                                .clickable(onClickLabel = foldLabel) { allDayOpen = !allDayOpen }
+                                .semantics { contentDescription = foldLabel; stateDescription = foldState },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(if (folded) Icons.Rounded.ExpandMore else Icons.Rounded.ExpandLess, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
                 SlidingDays(shift, colW * shown.size) {
                     // Clipped: a busier page sliding in shows only what fits the shown page's row.
                     Box(Modifier.width(colW * shown.size).height(rowH).clipToBounds()) {
@@ -564,21 +603,40 @@ fun TimeGrid(
                                 )
                             }
                         }
-                        bars.forEach { bar ->
-                            val (e, t) = bar.item
-                            AllDayChip(
-                                e, t, shown[bar.last], model, drag, onOpenEvent, onOpenTask,
-                                shown[bar.first], bar.last - bar.first + 1, colW,
-                                Modifier.offset(x = colW * bar.first + 1.dp, y = ALL_DAY_LINE * bar.line)
-                                    .width(colW * (bar.last - bar.first + 1) - 2.dp),
-                            )
-                        }
-                        dayRoutines.forEachIndexed { col, list ->
-                            list.forEachIndexed { i, m ->
-                                RoutineChip(
-                                    m, drag,
-                                    Modifier.offset(x = colW * col + 1.dp, y = ALL_DAY_LINE * (barLines + i)).width(colW - 2.dp).height(ALL_DAY_LINE - 2.dp),
+                        drawn.forEach { bar ->
+                            when (val c = bar.item) {
+                                is AllDayCell.Item -> AllDayChip(
+                                    c.event, c.task, shown[bar.last], model, drag, onOpenEvent, onOpenTask,
+                                    shown[bar.first], bar.last - bar.first + 1, colW,
+                                    Modifier.offset(x = colW * bar.first + 1.dp, y = ALL_DAY_LINE * bar.line)
+                                        .width(colW * (bar.last - bar.first + 1) - 2.dp),
                                 )
+                                is AllDayCell.Moment -> RoutineChip(
+                                    c.moment, drag,
+                                    Modifier.offset(x = colW * bar.first + 1.dp, y = ALL_DAY_LINE * bar.line).width(colW - 2.dp).height(ALL_DAY_LINE - 2.dp),
+                                )
+                            }
+                        }
+                        // "+N" on the last line of a folded day: a tap shows the whole row.
+                        if (fit != null) fit.hidden.forEachIndexed { col, count ->
+                            if (count > 0) {
+                                val more = pluralStringResource(R.plurals.month_more, count, count)
+                                Box(
+                                    Modifier.offset(x = colW * (n + col) + 1.dp, y = ALL_DAY_LINE * fit.moreLine[col]).width(colW - 2.dp).height(ALL_DAY_LINE - 2.dp)
+                                        .clip(RoundedCornerShape(BLOCK_RADIUS))
+                                        .clickable(onClickLabel = foldLabel) { allDayOpen = true }
+                                        .semantics { contentDescription = more },
+                                    contentAlignment = Alignment.CenterStart,
+                                ) {
+                                    Text(
+                                        stringResource(R.string.all_day_more, count),
+                                        Modifier.padding(horizontal = 4.dp),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Clip,
+                                    )
+                                }
                             }
                         }
                     }
@@ -600,20 +658,26 @@ fun TimeGrid(
             val pinchAt = remember { FloatArray(3) { Float.NaN } }
             val currentHourPx by rememberUpdatedState(hourPx)
             val saveZoom by rememberUpdatedState(onZoom)
+            val savedZoom by rememberUpdatedState(zoom)
             val pinchInput = Modifier.pointerInput(drag.dragging) {
                 if (drag.dragging) return@pointerInput
-                detectVerticalPinch(
-                    onPinch = { factor, focus ->
-                        val next = GridZoom.clamp(liveZoom * factor)
-                        if (next != liveZoom) {
-                            pinchAt[0] = scroll.value.toFloat()
-                            pinchAt[1] = focus
-                            pinchAt[2] = currentHourPx
-                            liveZoom = next
-                        }
-                    },
-                    onEnd = { saveZoom(liveZoom) },
-                )
+                // A drag starting mid-pinch restarts this input before the pinch ends: keep its level anyway (audit B7).
+                try {
+                    detectVerticalPinch(
+                        onPinch = { factor, focus ->
+                            val next = GridZoom.clamp(liveZoom * factor)
+                            if (next != liveZoom) {
+                                pinchAt[0] = scroll.value.toFloat()
+                                pinchAt[1] = focus
+                                pinchAt[2] = currentHourPx
+                                liveZoom = next
+                            }
+                        },
+                        onEnd = { saveZoom(liveZoom) },
+                    )
+                } finally {
+                    if (GridZoom.unsaved(liveZoom, savedZoom)) saveZoom(liveZoom)
+                }
             }
             Box(Modifier.fillMaxSize().then(pinchInput).verticalScroll(scroll)) {
                 Row(

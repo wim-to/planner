@@ -1,0 +1,71 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { routinesSlice } from './routinesSlice.js';
+import { VOCABS } from '../lib/routineNames.js';
+
+// A routine with "Altijd inplannen" on, as Notion gives it.
+const P = VOCABS.nl.props;
+const page = {
+  id: 'aaaa-bbbb',
+  url: '',
+  properties: {
+    [P.name]: { title: [{ plain_text: 'Pil' }] },
+    [P.times]: { rich_text: [{ plain_text: '08:00' }] },
+    [P.repeat]: { select: { name: 'Elke dag' } },
+    [P.always]: { checkbox: true },
+  },
+};
+
+/** A store with only the routines slice; [notion] answers the reads, [inserts] collects the series written. */
+function store(notion) {
+  let state = {
+    settings: { lang: 'nl', routines: { db: 'db', log: 'log', acct: '0', cats: { '': { cal: 'cal@x' } } } },
+    accounts: { notion: { connected: true }, google: { connected: true } },
+    events: [],
+  };
+  const inserts = [];
+  const set = (x) => {
+    state = { ...state, ...(typeof x === 'function' ? x(state) : x) };
+  };
+  const get = () => state;
+  const google = { insert: async (cal, body) => inserts.push(body.id), patch: async () => {}, remove: async () => {} };
+  Object.assign(state, routinesSlice(set, get, { N: () => notion, toast: () => {}, t: (k) => k, errText: String, google: () => google }));
+  state.loadEvents = async () => {};
+  state.scheduleNotifications = () => {};
+  return { get, inserts };
+}
+const notion = (fail) => ({
+  columns: async () => Object.values(P),
+  queryAll: async (db) => {
+    if (fail) throw new Error('offline');
+    return db === 'db' ? [page] : [];
+  },
+});
+const settle = () => new Promise((r) => setTimeout(r, 0));
+
+test('"Altijd inplannen" series are written only after routines came from Notion, never from the offline copy', async () => {
+  // Restored from the offline copy: the series is not written (it may have been turned off elsewhere).
+  const s = store(notion(true));
+  const cached = s.get();
+  cached.restoreRoutines({ key: 'db|log', list: [{ id: 'aaaa-bbbb', name: 'Pil', times: ['08:00'], repeat: 'daily', days: [], always: true, paused: false, category: '' }], logs: [] });
+  assert.equal(s.get().routines.list.length, 1);
+  s.get().ensureRoutineSeries();
+  await settle();
+  assert.deepEqual(s.inserts, []);
+  // The load fails (offline): the list is still the cached one, so still nothing is written.
+  await s.get().loadRoutines();
+  assert.ok(s.get().routines.error);
+  s.get().ensureRoutineSeries();
+  await settle();
+  assert.deepEqual(s.inserts, []);
+});
+
+test('after a successful load the missing series is written once', async () => {
+  const s = store(notion(false));
+  await s.get().loadRoutines();
+  assert.equal(s.get().routines.error, null);
+  s.get().ensureRoutineSeries();
+  await settle();
+  assert.equal(s.inserts.length, 1);
+  assert.match(s.inserts[0], /^rt/);
+});

@@ -3,7 +3,7 @@
 // Routines, Niet gefactureerd / Alle on Tijd), and the same period list in each tab's filter. The
 // buttons and the filter set the same device values, so they never disagree.
 import { useStore } from '../store/useStore.js';
-import { DateInput, Segmented, useT } from './ui.jsx';
+import { DateInput, Segmented, useMedia, useT } from './ui.jsx';
 import { Select } from './Select.jsx';
 import { PERIOD_KINDS, QUICK_PERIODS, normalizePeriod, periodRange } from '../lib/timePeriod.js';
 import { RANGE_OF_KIND, TASK_PERIODS, kindOfRange, normalizeDates } from '../lib/taskRange.js';
@@ -134,6 +134,24 @@ export function PeriodField({ tab }) {
             <DateInput aria-label={t('period.to')} value={period.to} min={period.from || undefined} onChange={(v) => setDay('to', v)} style={{ width: 'auto' }} />
           </span>
         )}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The header of Taken, Routines and Tijd: the bar with the two rows of buttons. On a narrow window
+ * (under 600 px) it scrolls away while the list scrolls down and comes back as soon as it scrolls
+ * up, with the top bar (lib/scrollAway.js, owner 2026-12-14); the summary scrolls with the list.
+ * A wider window keeps it in place. Keyboard focus inside brings it back.
+ */
+export function BoardHead({ children }) {
+  const narrow = useMedia('(max-width: 599px)');
+  const away = useStore((s) => s.scrolledAway) && narrow;
+  return (
+    <div className={`board-head${away ? ' away' : ''}`} data-scroll-away="" onFocus={() => useStore.getState().setScrolledAway(false)}>
+      <div className="board-head-inner">
+        {children}
       </div>
     </div>
   );

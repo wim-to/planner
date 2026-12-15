@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -71,6 +73,8 @@ import to.wim.planner.data.model.TaskGrouping
 import to.wim.planner.ui.Format
 import to.wim.planner.ui.calendar.CalendarModel
 import to.wim.planner.ui.components.ColorDot
+import to.wim.planner.ui.components.GroupCount
+import to.wim.planner.ui.components.GroupHeading
 import to.wim.planner.ui.components.DeadlineChip
 import to.wim.planner.ui.components.PlanChip
 import to.wim.planner.ui.components.hexColor
@@ -126,6 +130,8 @@ fun TasksPanel(
     /** Per project: the groups folded shut on this device ([to.wim.planner.data.model.Fold.projectKey]) and how to fold one. */
     folded: Set<String> = emptySet(),
     onFold: ((String, Boolean) -> Unit)? = null,
+    /** The list's scroll position (the Taken tab's "+" shrinks while it is scrolled down). */
+    listState: LazyListState = rememberLazyListState(),
 ) {
     val res = LocalResources.current
     val zone = model.zone
@@ -153,7 +159,7 @@ fun TasksPanel(
             when {
                 model.state.initial && model.state.loading -> LoadingRows()
                 groups.isEmpty() -> EmptyTasks(model, onSetup, onRetry, filter.unplanned)
-                byProject != null -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottomSpace)) {
+                byProject != null -> LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = bottomSpace)) {
                     if (top != null) item(key = "top") { top() }
                     byProject.forEach { g ->
                         // A tap on the heading folds the project shut or open (this device; Windows: Tasks.jsx Bucket).
@@ -168,7 +174,7 @@ fun TasksPanel(
                         if (!shut) itemsIndexed(g.tasks, key = { _, t -> "t:${t.id}" }) { i, t -> TaskRow(t, model, drag, onOpenTask, onPlay, draggable, tileColor, tileShape(i, g.tasks.size), onComplete.takeIf { canComplete(t) }, completeChoices, onPlan?.takeIf { canPlan(t) }) }
                     }
                 }
-                else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottomSpace)) {
+                else -> LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = bottomSpace)) {
                     if (top != null) item(key = "top") { top() }
                     groups.forEach { g ->
                         val key = g.group.toString()
@@ -227,57 +233,17 @@ private fun EmptyTasks(model: CalendarModel, onSetup: () -> Unit, onRetry: () ->
 
 /**
  * Group title with the number of open tasks in it; "Late" reads in the error colour. With [onFold]
- * (a project) a tap folds the group shut or open, a chevron at its end.
+ * (a project) a tap folds the group shut or open, a chevron at its end. The shared [GroupHeading],
+ * as Routines and Tijd.
  */
 @Composable
 private fun GroupHeader(title: String, count: Int, late: Boolean, color: Color, dot: Color? = null, folded: Boolean = false, onFold: ((Boolean) -> Unit)? = null) {
-    if (onFold != null) {
-        Surface(color = color, modifier = Modifier.fillMaxWidth()) {
-            to.wim.planner.ui.components.FoldTitle(
-                title, folded, onFold, Modifier.padding(bottom = 4.dp), top = 8.dp,
-                lead = dot?.let { d -> { ColorDot(d, size = 10) } },
-                end = { if (count > 0) CountBadge(count, late) },
-            )
-        }
-        return
-    }
-    // Same colour as the list behind it: the sticky header covers rows, it is not a band of its own.
-    Surface(color = color, modifier = Modifier.fillMaxWidth()) {
-        Row(Modifier.padding(start = 32.dp, end = 32.dp, top = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (dot != null) {
-                ColorDot(dot, size = 10)
-                Spacer(Modifier.width(8.dp))
-            }
-            Text(
-                title,
-                style = MaterialTheme.typography.titleSmall,
-                color = if (late) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                modifier = Modifier.weight(1f, fill = false),
-            )
-            if (count > 0) {
-                Spacer(Modifier.width(8.dp))
-                CountBadge(count, late)
-            }
-        }
-    }
+    GroupHeading(title, color, late = late, dot = dot, folded = folded, onFold = onFold, end = { if (count > 0) GroupCount(count, late) })
 }
 
-/** The number of open tasks of a group, on a small pill. */
+/** Still placeholder rows shaped like task rows while the first load runs (also Routines and Tijd). */
 @Composable
-private fun CountBadge(count: Int, late: Boolean) {
-    Text(
-        count.toString(),
-        style = MaterialTheme.typography.labelMedium,
-        color = if (late) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier
-            .background(if (late) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(8.dp))
-            .padding(horizontal = 6.dp, vertical = 1.dp),
-    )
-}
-
-/** Still placeholder rows shaped like task rows while the first load runs. */
-@Composable
-private fun LoadingRows() {
+internal fun LoadingRows() {
     val label = stringResource(R.string.loading)
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp).loadingSemantics(label)) {
         repeat(4) { i ->
@@ -340,17 +306,17 @@ fun TaskRow(
         } else {
             Spacer(Modifier.width(2.dp))
         }
-        // The status circle; on an open task that can be ticked off, a 40dp tap target that asks first.
+        // The status circle; on an open task that can be ticked off, a 48dp tap target that asks first.
         val tick = onComplete?.takeIf { !t.done }
         val label = stringResource(R.string.task_complete_for, t.title)
         Box(
-            Modifier.size(40.dp).clip(CircleShape)
+            Modifier.size(48.dp).clip(CircleShape)
                 .then(if (tick != null) Modifier.clickable(role = Role.Button, onClickLabel = label) { askComplete = true }.semantics { contentDescription = label } else Modifier),
             contentAlignment = Alignment.Center,
         ) {
             Icon(statusIcon(t.statusGroup), if (tick != null) null else t.status, Modifier.size(20.dp), tint = color)
         }
-        Spacer(Modifier.width(6.dp))
+        Spacer(Modifier.width(2.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(t.title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (project != null) {

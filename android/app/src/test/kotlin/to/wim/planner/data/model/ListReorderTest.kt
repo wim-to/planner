@@ -20,4 +20,24 @@ class ListReorderTest {
         assertEquals(listOf("c", "a", "b"), ListReorder.move(listOf("a", "b", "c"), 2, 0))
         assertEquals(listOf("a", "b"), ListReorder.move(listOf("a", "b"), 0, 5))
     }
+
+    @Test
+    fun `the rows a held row passes step aside`() {
+        // Row 1 held over place 3: rows 2 and 3 move up one, the others stay.
+        assertEquals(listOf(0, 0, -1, -1, 0), (0..4).map { ListReorder.shift(it, 1, 3) })
+        // Row 3 held over place 1: rows 1 and 2 move down one.
+        assertEquals(listOf(0, 1, 1, 0, 0), (0..4).map { ListReorder.shift(it, 3, 1) })
+        // Nothing held, or held over its own place: nothing moves.
+        assertEquals(listOf(0, 0, 0), (0..2).map { ListReorder.shift(it, -1, 0) })
+        assertEquals(listOf(0, 0, 0), (0..2).map { ListReorder.shift(it, 1, 1) })
+    }
+
+    @Test
+    fun `a row held near the page's edge scrolls it`() {
+        assertEquals(-12f, ListReorder.edgeScroll(130f, 100f, 1000f, 56f, 12f), 0f)
+        assertEquals(12f, ListReorder.edgeScroll(980f, 100f, 1000f, 56f, 12f), 0f)
+        assertEquals(0f, ListReorder.edgeScroll(500f, 100f, 1000f, 56f, 12f), 0f)
+        // A viewport too low for two edges never scrolls.
+        assertEquals(0f, ListReorder.edgeScroll(120f, 100f, 200f, 56f, 12f), 0f)
+    }
 }

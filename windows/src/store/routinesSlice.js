@@ -175,9 +175,12 @@ export function routinesSlice(set, get, { N, toast, t, errText, google }) {
   };
   // "Altijd inplannen" set before routines were in Google: written once per session when its series is not seen.
   const ensured = new Set();
+  // Whether the routines shown came from Notion just now: the offline copy, or a load that failed,
+  // may still say "Altijd inplannen" after it was turned off on another device.
+  let fresh = false;
   const ensureSeries = () => {
     const c = conf();
-    if (!c || !get().accounts.google.connected) return;
+    if (!fresh || !c || !get().accounts.google.connected) return;
     const seen = new Set(get().events.filter((e) => e.routineAt).map((e) => e.routineId));
     for (const r of get().routines.list) {
       const id = r.id.replace(/-/g, '');
@@ -236,10 +239,12 @@ export function routinesSlice(set, get, { N, toast, t, errText, google }) {
         minutesColumn = !!c.columns.minutes;
       }
       shownKey = key;
+      fresh = false;
       set({ routines: { list: c.list, logs: c.logs, loading: false, error: null, loaded: true } });
     },
 
     async loadRoutines() {
+      fresh = false;
       if (!ready()) {
         set({ routines: { ...EMPTY, loaded: true } });
         return;
@@ -260,6 +265,7 @@ export function routinesSlice(set, get, { N, toast, t, errText, google }) {
         if (dbKey() !== key) return;
         // A tick-off that waits in the offline queue stays until it is sent.
         const logs = keepWaitingLogs(loaded, get().routines.logs, isTempId);
+        fresh = true;
         set({ routines: { list, logs, loading: false, error: null, loaded: true } });
         get().scheduleNotifications?.();
       } catch (e) {

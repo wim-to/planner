@@ -104,6 +104,24 @@ class RoutineStoreTest {
         assertEquals(false, back.state.value.cached)
     }
 
+    @Test fun `the offline copy never writes an Altijd inplannen series`() = runBlocking {
+        val notion = MemoryRoutines()
+        val first = store(notion)
+        withRoutine(first, Routine(name = "Pillen", times = listOf("08:00"), always = true))
+        val text = first.snapshot()!!
+        // Another phone starts from its offline copy, with nothing of the series in its calendar yet.
+        val cal = FakeCalendar(zone)
+        val next = store(notion, cal)
+        next.restore(text)
+        assertTrue(next.state.value.cached)
+        next.ensureSeries()
+        assertTrue(cal.events.isEmpty())
+        // Loaded from Notion, the series that is still on is written.
+        next.load()
+        next.ensureSeries()
+        assertTrue(cal.events.isNotEmpty())
+    }
+
     @Test fun `the offline copy of other databases is not shown`() = runBlocking {
         val first = store()
         withRoutine(first, Routine(name = "Pillen", times = listOf("08:00")))

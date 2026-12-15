@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
     ArrowLeft20Regular,
@@ -209,11 +209,33 @@ export function LinkTextArea({ value, onChange, rows, label, readOnly = false })
  * 2026-12-05: the same on every panel and on the phone). `placeholder` names it while it is empty.
  */
 export function TitleInput({ value, onChange, label, placeholder, readOnly = false, disabled = false, autoFocus = false, required = false, inputRef, onBlur, onKeyDown }) {
+    // A long title wraps over more lines instead of being cut off (audit 2026-12-14); it stays one
+    // value: Enter does what it does in a text field (save the form) and pasted line breaks become spaces.
+    const own = useRef(null);
+    const setRef = (el) => {
+        own.current = el;
+        if (typeof inputRef === "function") inputRef(el);
+        else if (inputRef) inputRef.current = el;
+    };
+    useLayoutEffect(() => {
+        const el = own.current;
+        if (!el) return;
+        el.style.height = "auto";
+        el.style.height = `${el.scrollHeight + (el.offsetHeight - el.clientHeight)}px`;
+    });
     return (
-        <input
-            ref={inputRef}
+        <textarea
+            ref={setRef}
+            rows={1}
             onBlur={onBlur}
-            onKeyDown={onKeyDown}
+            onKeyDown={(e) => {
+                if (onKeyDown) onKeyDown(e);
+                if (e.key !== "Enter" || e.defaultPrevented || e.nativeEvent.isComposing) return;
+                e.preventDefault();
+                const form = e.currentTarget.form;
+                const submit = form && (form.querySelector('[type="submit"]') || (form.id && document.querySelector(`[type="submit"][form="${form.id}"]`)));
+                if (submit && !submit.disabled) form.requestSubmit(submit);
+            }}
             className="title-edit"
             required={required}
             aria-label={label}
@@ -223,7 +245,7 @@ export function TitleInput({ value, onChange, label, placeholder, readOnly = fal
             readOnly={readOnly}
             disabled={disabled}
             autoFocus={autoFocus}
-            onChange={(e) => onChange(e.target.value)}
+            onChange={(e) => onChange(e.target.value.replace(/\r?\n/g, " "))}
         />
     );
 }
@@ -643,6 +665,8 @@ export function DateInput({
     const t = useT();
     const fmt = useStore((s) => s.settings.dateFormat);
     const picker = useRef(null);
+    // Empty, the field says "Geen" in the placeholder colour (docs/ui-rules.md); while typing, the format.
+    const [focused, setFocused] = useState(false);
     const typed = useTyped(
         value,
         onChange,
@@ -663,14 +687,18 @@ export function DateInput({
                 className={className}
                 type="text"
                 autoComplete="off"
-                placeholder={datePlaceholder(fmt)}
+                placeholder={focused ? datePlaceholder(fmt) : rest.placeholder || t("common.none")}
                 size={12}
                 disabled={disabled}
                 value={typed.text}
-                onFocus={typed.onFocus}
+                onFocus={(e) => {
+                    setFocused(true);
+                    typed.onFocus(e);
+                }}
                 onChange={(e) => typed.type(e.target.value)}
                 onKeyDown={(e) => e.key === "Enter" && typed.settle(false)}
                 onBlur={(e) => {
+                    setFocused(false);
                     typed.settle(true);
                     if (rest.onBlur) rest.onBlur(e);
                 }}
@@ -897,7 +925,7 @@ function ConfirmDialog({ confirm }) {
                 {pick ? (
                     <button
                         type="button"
-                        className={`btn ${pick.danger ? "danger" : "primary"}`}
+                        className={`btn ${pick.danger ? "danger-filled" : "primary"}`}
                         disabled={picked === null}
                         onClick={() => reply(picked)}
                     >
@@ -908,7 +936,7 @@ function ConfirmDialog({ confirm }) {
                         <button
                             key={String(o.value)}
                             type="button"
-                            className={`btn ${o.primary ? "primary" : ""} ${o.danger ? "danger" : ""}`}
+                            className={`btn ${o.danger ? "danger-filled" : o.primary ? "primary" : ""}`}
                             onClick={() => reply(o.value)}
                         >
                             {o.label}

@@ -1149,4 +1149,7 @@
     <string name="stats_of">%1$d van %2$d</string>
     <string name="stats_low_stock">%1$s · bijna op</string>
     <string name="settings_show_stats">Overzicht bovenaan</string>
+    <string name="state_expanded">Uitgeklapt</string>
+    <string name="state_collapsed">Ingeklapt</string>
+    <string name="time_filtered">Geen tijdregistraties met deze filters.</string>
 </resources>

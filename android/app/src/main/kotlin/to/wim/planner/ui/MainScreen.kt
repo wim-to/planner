@@ -138,7 +138,6 @@ import androidx.compose.material3.BottomSheetScaffold
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -227,6 +226,11 @@ import to.wim.planner.ui.components.rememberKept
 import to.wim.planner.ui.theme.readableWidth
 import to.wim.planner.ui.theme.AppShapes
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.material3.ExtendedFloatingActionButton
+import to.wim.planner.ui.components.ScrollAwayHeader
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.material3.ButtonDefaults
@@ -363,6 +367,21 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     // The filter sheet open for Taken (0) or Tijd (1), or none.
     var panelFilter by rememberSaveable { mutableStateOf<Int?>(null) }
     var fabOpen by rememberSaveable { mutableStateOf(false) }
+    // The lists of Taken, Routines and Tijd: their "+" shows its label at the top of the list and
+    // shrinks to the icon while the list is scrolled down (audit S-6).
+    val tasksList = rememberLazyListState()
+    val routinesList = rememberLazyListState()
+    val timeList = rememberLazyListState()
+    val listAtTop by remember {
+        derivedStateOf {
+            when (view.main) {
+                MainTab.TASKS -> tasksList.atTop()
+                MainTab.ROUTINES -> routinesList.atTop()
+                MainTab.TIME -> timeList.atTop()
+                else -> true
+            }
+        }
+    }
     // How far a snackbar stays above the bottom of the tab's screen: over "+" while it shows, so
     // "Ongedaan maken" is never under it (an AI tester on a small phone, 2026-12-10).
     var snackLift by remember { mutableIntStateOf(0) }
@@ -669,8 +688,9 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 Column {
                     calendarBar()
                     if (!wide) {
+                        // It follows the sheet once it has settled, not halfway through a drag (audit S-7).
                         AnimatedVisibility(
-                            sheet.bottomSheetState.targetValue != SheetValue.Expanded,
+                            sheet.bottomSheetState.currentValue != SheetValue.Expanded,
                             enter = expandVertically() + fadeIn(),
                             exit = shrinkVertically() + fadeOut(),
                         ) {
@@ -724,6 +744,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                             CalView.SCHEDULE -> ScheduleView(
                                 days, model, onOpenDay = vm::openDay, onOpenEvent = openEvent, onOpenTask = openTask,
                                 onEndReached = vm::extendSchedule, onStartReached = vm::earlierSchedule, toToday = view.todayRequest, modifier = Modifier.fillMaxSize(), drag = drag,
+                                planAccess = { t -> vm.repo.planAccess(t) },
                             )
                             // Day, 3 days and week slide their day columns themselves, the hours stay put.
                             else -> TimeGrid(
@@ -821,25 +842,35 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             val tasksTab: @Composable (Modifier) -> Unit = { mod ->
                 Column(mod) {
                     RefreshBox(isRefreshing = refreshShown && !state.initial, onRefresh = vm::pullToRefresh, modifier = Modifier.weight(1f)) {
-                        TasksPanel(
-                            model, drag, openTask, play, onSetup = { showSettings = true }, onRetry = vm::reload,
-                            filter = view.tasksPanelFilter, group = view.tasksGroup,
-                            // The two rows of buttons on every tab (Wim, 2026-12-14): the period and Niet ingepland / Alle, also in Taken's filter.
+                        // The tab's top (the two rows of buttons and the summary) slides away with the list
+                        // and comes back on the first scroll up, the same on Taken, Routines and Tijd.
+                        ScrollAwayHeader(
                             header = {
-                                to.wim.planner.ui.tasks.TabButtons(
-                                    view.tasksDates.range.kind,
-                                    { k -> vm.setTasksDates(view.tasksDates.copy(range = to.wim.planner.data.model.TaskDateRange.of(k), from = null, to = null)) },
-                                    Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
-                                ) { TaskScopeToggle(view.tasksUnplanned, vm::setTasksUnplanned, fill = false) }
+                                Column {
+                                    // The two rows of buttons on every tab (Wim, 2026-12-14): the period and Niet ingepland / Alle, also in Taken's filter.
+                                    to.wim.planner.ui.tasks.TabButtons(
+                                        view.tasksDates.range.kind,
+                                        { k -> vm.setTasksDates(view.tasksDates.copy(range = to.wim.planner.data.model.TaskDateRange.of(k), from = null, to = null)) },
+                                        Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
+                                    ) { TaskScopeToggle(view.tasksUnplanned, vm::setTasksUnplanned, fill = false) }
+                                    to.wim.planner.ui.tasks.TaskOverview(model, vm) { panelFilter = 0 }
+                                }
                             },
-                            // A readable column on a tablet; the last rows scroll clear of "+".
-                            modifier = Modifier.fillMaxHeight().readableWidth(), containerColor = MaterialTheme.colorScheme.surface,
-                            tileColor = MaterialTheme.colorScheme.surfaceContainer, draggable = false,
-                            bottomSpace = FAB_SPACE,
-                            onComplete = { t, status -> vm.completeTask(t, status) }, canComplete = vm::canComplete, completeChoices = vm::completeChoices,
-                            top = { to.wim.planner.ui.tasks.TaskOverview(model, vm) { panelFilter = 0 } },
-                            folded = view.tasksCollapsed, onFold = { k, shut -> vm.setFolded(to.wim.planner.data.model.FoldList.TASKS, k, shut) },
-                        )
+                            // A readable column on a tablet.
+                            modifier = Modifier.fillMaxHeight().readableWidth(),
+                        ) {
+                            TasksPanel(
+                                model, drag, openTask, play, onSetup = { showSettings = true }, onRetry = vm::reload,
+                                filter = view.tasksPanelFilter, group = view.tasksGroup,
+                                // The last rows scroll clear of "+".
+                                modifier = Modifier.fillMaxSize(), containerColor = MaterialTheme.colorScheme.surface,
+                                tileColor = MaterialTheme.colorScheme.surfaceContainer, draggable = false,
+                                bottomSpace = FAB_SPACE,
+                                onComplete = { t, status -> vm.completeTask(t, status) }, canComplete = vm::canComplete, completeChoices = vm::completeChoices,
+                                folded = view.tasksCollapsed, onFold = { k, shut -> vm.setFolded(to.wim.planner.data.model.FoldList.TASKS, k, shut) },
+                                listState = tasksList,
+                            )
+                        }
                     }
                     TimerBar(model, vm, onOpen = openEntry, besideFab = fabBesideBar)
                 }
@@ -853,7 +884,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                         onRefresh = { vm.pullToRefresh(); vm.loadTimeBoard(force = true, pulled = true) },
                         modifier = Modifier.weight(1f),
                     ) {
-                        TimeBoard(model, vm, view, onOpenEntry = openEntry, onSetup = { showSettings = true }, onFilter = { panelFilter = 1 }, modifier = Modifier.fillMaxHeight().readableWidth())
+                        TimeBoard(model, vm, view, onOpenEntry = openEntry, onSetup = { showSettings = true }, onFilter = { panelFilter = 1 }, modifier = Modifier.fillMaxHeight().readableWidth(), listState = timeList)
                     }
                     TimerBar(model, vm, onOpen = openEntry, besideFab = fabBesideBar)
                 }
@@ -870,6 +901,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                             onNew = { routineOpen = "" },
                             onFilter = { panelFilter = 3 },
                             modifier = Modifier.fillMaxSize().readableWidth(),
+                            listState = routinesList,
                         )
                     }
                     TimerBar(model, vm, onOpen = openEntry, besideFab = fabBesideBar)
@@ -1010,9 +1042,11 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             ) {
                 when (main) {
                     MainTab.CALENDAR -> FabMenu(fabOpen, { fabOpen = it }, kinds) { onNew(it, null, NewKinds.plusDay(days, view.anchor, today)) }
-                    MainTab.TASKS -> FloatingActionButton(onClick = { quickAdd = QuickAdd() }) { Icon(Icons.Outlined.AddTask, stringResource(R.string.task_add)) }
-                    MainTab.ROUTINES -> FloatingActionButton(onClick = { if (vm.routinesReady()) routineOpen = "" else { settingsStart = SettingsPage.ROUTINES; showSettings = true } }) { RoutineAddIcon(stringResource(R.string.routine_new)) }
-                    MainTab.TIME -> FloatingActionButton(onClick = { newTimer = true }) { Icon(Icons.Rounded.PlayArrow, stringResource(R.string.timer_start)) }
+                    // An extended "+" with its label at the top of the list, only the icon while the list is
+                    // scrolled down; with a timer running beside it, always only the icon (the bar keeps room for that).
+                    MainTab.TASKS -> TabFab(stringResource(R.string.task_add), listAtTop && !(timerShown && fabBesideBar), { quickAdd = QuickAdd() }) { label -> Icon(Icons.Outlined.AddTask, label) }
+                    MainTab.ROUTINES -> TabFab(stringResource(R.string.routine_new), listAtTop && !(timerShown && fabBesideBar), { if (vm.routinesReady()) routineOpen = "" else { settingsStart = SettingsPage.ROUTINES; showSettings = true } }) { label -> RoutineAddIcon(label) }
+                    MainTab.TIME -> TabFab(stringResource(R.string.timer_start), listAtTop && !(timerShown && fabBesideBar), { newTimer = true }) { label -> Icon(Icons.Rounded.PlayArrow, label) }
                 }
             }
 
@@ -1354,18 +1388,12 @@ private fun FabScrim(open: Boolean, onClose: () -> Unit) {
 }
 
 /**
- * "+", the one way to make something new: Afspraak / Tijdslot / Taak / Timer (with time tracking).
- * Material 3 Expressive's FAB menu (2026-12-05): the "+" grows into a close, the choices rise above
- * it, and Back closes the menu.
- */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-/**
  * The Routines tab's "+" (Wim, 2026-12-14): the Routines icon with a small plus, as Taken has its
- * own AddTask and Tijd its play button.
+ * own AddTask and Tijd its play button. [label] null: the FAB's text names it.
  */
 @Composable
-private fun RoutineAddIcon(label: String) {
-    Box(Modifier.size(24.dp).semantics { contentDescription = label }) {
+private fun RoutineAddIcon(label: String?) {
+    Box(Modifier.size(24.dp).then(if (label != null) Modifier.semantics { contentDescription = label } else Modifier)) {
         Icon(Icons.Outlined.Repeat, null, Modifier.size(24.dp))
         Icon(
             Icons.Rounded.Add,
@@ -1376,6 +1404,29 @@ private fun RoutineAddIcon(label: String) {
     }
 }
 
+/** Whether a list shows its very first row at the top. */
+private fun LazyListState.atTop(): Boolean = firstVisibleItemIndex == 0 && firstVisibleItemScrollOffset == 0
+
+/**
+ * The "+" of Taken, Routines and Tijd: an extended FAB with its [label] while [expanded], only its
+ * icon otherwise. The icon carries the name only while the label is hidden, so TalkBack says it once.
+ */
+@Composable
+private fun TabFab(label: String, expanded: Boolean, onClick: () -> Unit, icon: @Composable (String?) -> Unit) {
+    ExtendedFloatingActionButton(
+        onClick = onClick,
+        expanded = expanded,
+        icon = { icon(if (expanded) null else label) },
+        text = { Text(label) },
+    )
+}
+
+/**
+ * "+", the one way to make something new: Afspraak / Tijdslot / Taak / Timer (with time tracking).
+ * Material 3 Expressive's FAB menu (2026-12-05): the "+" grows into a close, the choices rise above
+ * it, and Back closes the menu.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun FabMenu(open: Boolean, setOpen: (Boolean) -> Unit, kinds: List<NewKind>, onNew: (NewKind) -> Unit) {
     BackHandler(open) { setOpen(false) }

@@ -1151,4 +1151,8 @@
     <string name="stats_of">%1$d of %2$d</string>
     <string name="stats_low_stock">%1$s · running low</string>
     <string name="settings_show_stats">Overview at the top</string>
+    <string name="state_expanded">Expanded</string>
+    <string name="state_collapsed">Collapsed</string>
+    <string name="time_filtered">No time entries with these filters.</string>
+    <string name="all_day_more" translatable="false">+%1$d</string>
 </resources>

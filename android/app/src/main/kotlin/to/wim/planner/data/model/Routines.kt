@@ -742,14 +742,20 @@ object Routines {
     fun rank(order: RoutineOrder): Comparator<Routine> {
         val at = HashMap<String, Int>()
         order.routines.forEachIndexed { i, id -> at.putIfAbsent(id.replace("-", ""), i) }
-        return compareBy<Routine> { at[orderKey(it)] ?: Int.MAX_VALUE }.thenBy { it.name }
+        return compareBy<Routine> { at[orderKey(it)] ?: Int.MAX_VALUE }.thenBy(nameOrder()) { it.name }
     }
+
+    /**
+     * Names as the PC sorts them (JavaScript's localeCompare): "apple" before "Zeta", "École" with
+     * the E's (audit B5), not by character code.
+     */
+    private fun nameOrder(): Comparator<Any?> = java.text.Collator.getInstance(java.util.Locale.ROOT)
 
     /** Category names in the user's order (`routineCatOrder`): ordered ones first, then the rest by name, "" (Geen categorie) always last. */
     fun categoryRank(order: RoutineOrder): Comparator<String> {
         val at = HashMap<String, Int>()
         order.categories.forEachIndexed { i, c -> at.putIfAbsent(c, i) }
-        return compareBy<String> { it.isEmpty() }.thenBy { at[it] ?: Int.MAX_VALUE }.then(String.CASE_INSENSITIVE_ORDER).then(naturalOrder())
+        return compareBy<String> { it.isEmpty() }.thenBy { at[it] ?: Int.MAX_VALUE }.thenBy(nameOrder()) { it.lowercase() }.thenBy(nameOrder()) { it }
     }
 
     /** [routines] in the user's order ([rank]). */

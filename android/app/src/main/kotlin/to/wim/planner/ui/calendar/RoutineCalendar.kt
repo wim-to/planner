@@ -56,7 +56,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import to.wim.planner.ui.components.FoldTitle
+import to.wim.planner.ui.components.GroupCount
+import to.wim.planner.ui.components.GroupHeading
 import to.wim.planner.ui.components.SectionTitle
 import to.wim.planner.R
 import to.wim.planner.data.model.CalMoment
@@ -184,6 +185,7 @@ fun RoutineScheduleRow(m: CalMoment, drag: DragController?) {
  * spinner; a failed load says so with Opnieuw proberen; none at all, the empty state of the Routines
  * tab. Windows: RoutinePlanList.
  */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun RoutinePlanList(
     routines: List<Routine>,
@@ -226,6 +228,8 @@ fun RoutinePlanList(
     }
     val filteredOut = active.isEmpty() && routines.any { !it.paused } && filter.on
     val dropping = (drag.item as? DragItem.RoutineItem)?.moment?.log?.state == "planned"
+    // The sheet's own colour behind the sticky headings, as Taken's list beside it.
+    val headingColor = MaterialTheme.colorScheme.surfaceContainerLow
     Box(
         modifier.onGloballyPositioned { coords[0] = it }
             .then(if (dropping) Modifier.dashedBorder(MaterialTheme.colorScheme.outline, 12.dp) else Modifier),
@@ -238,27 +242,22 @@ fun RoutinePlanList(
                 sections.forEach { sec ->
                     val foldKey = to.wim.planner.data.model.Fold.categoryKey(sec.category.orEmpty())
                     val shut = sec.kind == "category" && onFold != null && foldKey in folded
-                    if (sec.kind == "category" && onFold != null) {
-                        item(key = "sec:" + sec.kind + ":" + sec.category.orEmpty(), contentType = "title") {
-                            FoldTitle(
-                                sec.category?.ifEmpty { null } ?: stringResource(R.string.routine_no_category),
-                                shut,
-                                { onFold(foldKey, it) },
-                                Modifier.padding(bottom = 4.dp),
-                                top = 8.dp,
-                            )
-                        }
-                    } else item(key = "sec:" + sec.kind + ":" + sec.category.orEmpty(), contentType = "title") {
-                        SectionTitle(
-                            when (sec.kind) {
-                                "category" -> sec.category?.ifEmpty { null } ?: stringResource(R.string.routine_no_category)
-                                "today" -> stringResource(R.string.routine_today)
-                                "day" -> stringResource(R.string.routine_per_day)
-                                "week" -> stringResource(R.string.routine_this_week)
-                                "month" -> stringResource(R.string.routine_this_month)
-                                else -> stringResource(R.string.routine_not_today)
-                            },
-                            padding = PaddingValues(start = 32.dp, end = 32.dp, top = 16.dp, bottom = 8.dp),
+                    // Sticky headings, as Taken's beside it and the Routines tab (audit S-2); a category folds.
+                    val title = when (sec.kind) {
+                        "category" -> sec.category?.ifEmpty { null } ?: stringResource(R.string.routine_no_category)
+                        "today" -> stringResource(R.string.routine_today)
+                        "day" -> stringResource(R.string.routine_per_day)
+                        "week" -> stringResource(R.string.routine_this_week)
+                        "month" -> stringResource(R.string.routine_this_month)
+                        else -> stringResource(R.string.routine_not_today)
+                    }
+                    stickyHeader(key = "sec:" + sec.kind + ":" + sec.category.orEmpty(), contentType = "title") {
+                        GroupHeading(
+                            title,
+                            headingColor,
+                            folded = shut,
+                            onFold = onFold?.takeIf { sec.kind == "category" }?.let { f -> { s: Boolean -> f(foldKey, s) } },
+                            end = { GroupCount(sec.routines.size) },
                         )
                     }
                     if (!shut) itemsIndexed(sec.routines, key = { _, r -> sec.kind + ":" + r.id.orEmpty() }) { i, r ->

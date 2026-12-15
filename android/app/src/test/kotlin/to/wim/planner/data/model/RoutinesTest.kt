@@ -474,6 +474,13 @@ class RoutinesTest {
         assertEquals(false, Routines.rowLate(row.copy(finished = true)))
     }
 
+    @Test fun `names sort the way people read them, not by character code`() {
+        val names = listOf("Zeta", "apple", "École", "Werk", "eten")
+        val routines = names.mapIndexed { i, n -> Routines.normalize(Routine(id = "r$i", name = n, times = listOf("08:00"))) }
+        assertEquals(listOf("apple", "École", "eten", "Werk", "Zeta"), Routines.sorted(routines, RoutineOrder()).map { it.name })
+        assertEquals(listOf("apple", "École", "eten", "Werk", "Zeta", ""), (names + "").sortedWith(Routines.categoryRank(RoutineOrder())))
+    }
+
     @Test fun `the user's order of routines and categories, the rest by name, no category last`() {
         val a = Routines.normalize(Routine(id = "aa-1", name = "Alfa", times = listOf("08:00"), category = "Huis"))
         val b = Routines.normalize(Routine(id = "bb-2", name = "Beta", times = listOf("08:00"), category = "Medicatie"))
