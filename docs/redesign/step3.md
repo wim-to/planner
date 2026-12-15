@@ -21,11 +21,19 @@ the same way, with the same unit-test cases. Background: `mobile-proposal.md` se
   project's **name**. A routine's project = the project whose name matches (trimmed,
   case-insensitive). Every routine has one.
 
-**Planning document**
-- New `routinePlans: { "<routineId>": [ {ps, pe}, … ] }`: planned routine moments, kept by
-  Planner (routine id = Notion page id without dashes, as in `routineOrder`; `ps`/`pe` the same
-  format as `plans`). A list is one value for the three-way merge (as `sources`).
-- Prune like `plans`: moments that ended more than 90 days ago go.
+**Planned moments live in the Notion log** (Wim, 2026-12-15, replacing an earlier draft with
+`routinePlans` in the planning document; like a Notion task keeps its planning in Notion):
+- A planned moment is a **log page with status Ingepland** (the log's existing state option, in
+  the database's language) whose date holds the start and, when timed, the end. Planning, moving
+  and clearing a moment creates, changes and archives that page. Nothing goes in Google Calendar
+  or the planning document (no `routinePlans`).
+- **Ticking off uses up the period's plan**: Gedaan on a routine turns one of its Ingepland pages of
+  the current period into **Gedaan**, with the date set to the moment it was ticked off (today's
+  earliest open one first, else the period's earliest open one); only without one does it create a
+  new Gedaan page. Overslaan on a planned moment turns that page into **Overgeslagen**. A count
+  routine's +1 does the same (one planned page per +1). Undo restores the page to Ingepland with
+  its old date.
+- An Ingepland page whose time has passed without being ticked off counts as missed, as now.
 
 ## 2. The one-time move
 
@@ -53,17 +61,18 @@ twice, or on two devices at once, does nothing the second time.
 4. **Routine events → Planner**: for every routine, list the events with private extended
    property `plannerRoutine=<id>` (Google `privateExtendedProperty`) in every calendar that held
    routine moments (the `cal` of every category and `""`). Single moments that end today or later
-   become `routinePlans` entries (their start and end); the `plannerRoutineAt` series (Altijd
-   inplannen) need nothing (their times show anyway). Then **every** event with `plannerRoutine`
-   (past ones too, and the series) is deleted. 404/410 on delete counts as done.
+   become Ingepland log pages (their start and end), unless an Ingepland page already holds that
+   moment; the `plannerRoutineAt` series (Altijd inplannen) need nothing (their times show anyway).
+   Then **every** event with `plannerRoutine` (past ones too, and the series) is deleted. 404/410
+   on delete counts as done. Existing Ingepland pages stay as they are.
 5. **Settings**: snap the colours (section 1), remove `routines.cats`, `routineCatOrder`,
    `notify.routinesMuted`, set `v: 2`. A short message: "Routinecategorieën zijn nu projecten"
    (all six languages). No other dialog.
 
 Logic in plain modules with tests (Windows/web `lib/routineMove.js`, Android
-`data/model/RoutineMove.kt`): given settings, routines and found events, return the new
-settings, the Notion writes, the `routinePlans` additions and the events to delete. Same test cases
-on both platforms.
+`data/model/RoutineMove.kt`): given settings, routines, log pages and found events, return the new
+settings, the Notion writes (column rename, routine values, new Ingepland pages) and the events to
+delete. Same test cases on both platforms.
 
 ## 3. Behaviour after the move
 
@@ -87,12 +96,12 @@ on both platforms.
     opening Koppelingen › Notion.
 - **Filters**: every routine category filter becomes the project filter (lists, widgets, watch).
   The Routines widget's own choice is projects. The watch's Filter loses Routinecategorieën.
-- **Planning a routine** (drag, the Planning card, "+", MCP) adds a moment to `routinePlans`;
-  moving or clearing changes it. Nothing is written to Google Calendar. A moment's length: the
+- **Planning a routine** (drag, the Planning card, "+", MCP) creates an Ingepland log page;
+  moving or clearing changes or archives it. Nothing is written to Google Calendar. A moment's length: the
   routine's own Duur, else its project's `routineMinutes`, else 15. Per-moment Bezet/Vrij goes.
 - **Altijd inplannen** routines show their fixed times in Planner's calendar on every due day,
   computed, not stored.
-- **Calendar**: routine moments come from `routinePlans` and Altijd inplannen, drawn as now (like
+- **Calendar**: routine moments come from the Ingepland log pages and Altijd inplannen, drawn as now (like
   a planned task, in the project's colour). The `plannerRoutine` event kind goes from the event
   recogniser.
 - **Reminders**: as now, from these moments.
@@ -109,12 +118,12 @@ Hidden when the item is already in a block or has no project.
 **Routines in a block**: a block's description lists a routine moment like a task (a numbered
 line with its Notion page link); the same membership rules as tasks (inside while it is open and
 planned on the block's day, at most one block, follows the block). A routine moment inside a block
-moves with it (its `routinePlans` entry changes).
+moves with it (its Ingepland page's date changes).
 
 ## 5. MCP (worker)
 
 - `list_routines`: filter `project` (name or id) instead of `category`; each routine says
   `project`.
-- `plan_routine`: adds to `routinePlans` in the planning document (as the apps do, through the
-  same sync storage), no event. Its description says so.
+- `plan_routine`: creates (or with `remove`, archives) an Ingepland log page, no event, nothing in
+  the planning document. `mark_routine` uses up the period's plan as the apps do (section 1).
 - Remove routine-event code that is no longer used.

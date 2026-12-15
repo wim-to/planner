@@ -229,9 +229,11 @@ devices at once, does nothing the second time. A short message says it's done; n
 Planner's `planning` document) while a planned routine moment becomes a Google event; that
 difference goes:
 
-- A planned routine moment is kept by Planner in the `planning` document (`routinePlans`:
-  routine id → list of `{ps, pe}`), shown in Planner's calendar, Vandaag, widgets and watch like a
-  planned task, and **not** written to Google Calendar. Its length: the routine's own Duur, else
+- A planned routine moment is a page in the routines log with status **Ingepland** (its date and
+  time), as a Notion task keeps its planning in Notion; shown in Planner's calendar, Vandaag,
+  widgets and watch like a planned task, and **not** written to Google Calendar. Ticking a routine
+  off uses up a planned page of that period (it becomes Gedaan) instead of adding one (Wim,
+  2026-12-15; `step3.md`). Its length: the routine's own Duur, else
   the project's `routineMinutes`, else 15 minutes.
 - To block time for it, put it in a **block**, as for a task. New on both: a planned task or
   routine moment gets **Tijd blokkeren** (in its menu and panel): one tap makes a block of its
@@ -241,9 +243,9 @@ difference goes:
 - Per-moment Bezet/Vrij goes. The project's Agenda settings (calendar, Bezet/Vrij) are only for its
   blocks.
 - The one-time move turns every Google event with `plannerRoutine` (single moments and the
-  `plannerRoutineAt` series) into `routinePlans` entries (series: nothing, the times show anyway)
-  and deletes those events.
-- MCP `plan_routine` writes `routinePlans` instead of an event.
+  `plannerRoutineAt` series) into Ingepland pages (series: nothing, the times show anyway) and
+  deletes those events.
+- MCP `plan_routine` writes an Ingepland page instead of an event.
 
 ## 6. Afspraak = Tijdslot: how
 
