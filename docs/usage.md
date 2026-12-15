@@ -146,7 +146,15 @@ The Android app works like the website and Windows, with these differences:
   be a few minutes late).
 - **Widgets:** touch and hold the home screen, choose Widgets and look for Planner: Planning
   (everything in the next two weeks, one list that scrolls),
-  Agenda en taken (the coming days with the tasks due today; from four cells wide side by side, each column scrolling), Taken, Nu (the running timer, or
-  start one), Dag (today as a timeline), Week, Tijd (time worked today and this week) and Maand.
-  Tap a widget's title to open the app. The Taken widget shows the tasks that Taken shows with its
+  Vandaag (what goes on now, the rest of today and what's still to do; it replaced Agenda en taken),
+  Taken, Nu (the running timer with the block it runs in, or start one), Dag (today as a timeline),
+  Week, Overzicht (this week per project: late tasks, routines and the weekly goal; it replaced
+  Tijd), Maand, Routines (grouped per project) and Project (one project you pick when you place it:
+  its goal with **Blok plannen** and ▶, its tasks and routines of today; touch and hold to pick
+  another). Tap a widget's title to open the app at the right place (Vandaag, Plannen, Overzicht or
+  the project's page). The Taken widget shows the tasks that Alle taken shows with its
   filters (Filteren in Overzicht › Alle taken). Tasks are ticked off in the app, not on a widget.
+- **Watch:** three pages to swipe: **Vandaag** (what goes on now, what comes later, what's still to
+  do and what's late), **Agenda** (the coming days) and **Overzicht** (open tasks, routines done this
+  week, time worked and each project's weekly goal). Tiles: Timer, **Nu en straks** and **Te doen
+  vandaag**; the "to do today" complication counts tasks and routines.

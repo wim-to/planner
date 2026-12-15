@@ -174,6 +174,12 @@ Only Windows and the website send; the phone sends no pushes (the PC sees a phon
   A load that started before such a change and ends after it no longer brings the old event back:
   the repository keeps the event changes of the last 10 minutes (`EventEdits`) and lays the ones
   made during a load over its result, for the app's range and for the widgets' coming days.
+- **This week's time for the widgets and the watch** (redesign step 5): the Overzicht and Project
+  widgets and the watch's Overzicht need this week's entries and the week before's (for the
+  comparison). `PlannerRepository.weekEntries` loads them (`loadPeriod`, every Notion time database
+  and Toggl project) at most once every 10 minutes for the same week and keeps that copy in memory;
+  what this phone just changed (the running timer, its own entries) wins over it. A widget waits a
+  short while for it and otherwise draws without the time.
 - **Tasks deleted, ticked off or changed in Planner** don't come back with the next sync (Android
   `TaskEdits`, Windows and the website `lib/taskEdits.js`, the same rules). A change counts for
   every load that started before it and, for 2 minutes after it, for every load: Notion's database
@@ -267,4 +273,10 @@ The Dev build uses `%APPDATA%\Planner Dev`.
 The Android app is described in [android.md](android.md): its components, how it loads and plans,
 notifications and the background refresh, the widgets, the Wear OS watch app and where it stores
 what. It follows the same
-rules as above and reads and writes the same two synced documents.
+rules as above and reads and writes the same two synced documents. The watch's snapshot
+(`android/shared/…/watch/WatchModel.kt`) gained two optional fields in the redesign (step 5):
+`today` (`WatchToday`: the Nu block, the next item, Straks, Nog te doen, Te laat and how many
+timers run, worked out on the phone with `PlaceViews.today`) and `overview` (`WatchOverview`: open
+and late tasks, this week's routines done of due, each project's weekly goal). Both default to
+null, so a watch and a phone of different versions still read each other's snapshot; a watch
+whose phone sends none shows those pages empty.

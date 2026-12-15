@@ -52,9 +52,10 @@ class PlaceViewsTest {
         logs: List<RoutineLog> = emptyList(),
         meetings: Map<String, MeetingLink> = emptyMap(),
         hidden: Set<String> = emptySet(),
+        at: Long = now,
     ): PlaceViews.Today {
         val m = MembershipRules.compute(events, tasks, settings, meetings, zone, routines.map { Routines.pageKey(it.id) }.toSet())
-        return PlaceViews.today(now, ScheduleInput(emptyList(), events, tasks, entries), m, routines, logs, settings, zone, hidden)
+        return PlaceViews.today(at, ScheduleInput(emptyList(), events, tasks, entries), m, routines, logs, settings, zone, hidden)
     }
 
     private fun label(i: PlaceViews.Item) = "${i.kind.name.lowercase()}:${i.item.key}"
@@ -140,6 +141,13 @@ class PlaceViewsTest {
         val logs = listOf(log("r1", 14, "20:00", "planned", minutes = 15), log("r1", 14, "08:00", "done"))
         val v = today(routines = listOf(pill, always), logs = logs)
         assertEquals(listOf("r5 17:00 open", "r1 20:00 planned"), v.later.map { it.item.routine!!.let { m -> "${m.routine.id} ${m.time} ${m.state}" } })
+    }
+
+    @Test fun `1_1 todo - an ended block's open tasks move to Nog te doen`() {
+        val block = ev("blk", at(14, 9), at(14, 12), project = "p1")
+        val t1 = task("a", ps = iso(14, 9), pe = iso(14, 10))
+        val v = today(listOf(block), listOf(t1), meetings = mapOf(t1.meetingKey to MeetingLink("cal", "blk")), at = at(14, 13))
+        assertEquals(listOf("a"), v.todo.mapNotNull { it.task?.id })
     }
 
     @Test fun `1_1 todo - tasks due today or planned today without a time, count routines still behind with their count`() {

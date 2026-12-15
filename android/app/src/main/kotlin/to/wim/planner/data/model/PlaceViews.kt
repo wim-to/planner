@@ -200,6 +200,8 @@ object PlaceViews {
             if (m != null && (m.state == "done" || m.state == "skipped" || m.state == "missed")) continue
             if (m == null && it.end <= now) {
                 it.item.task?.let(ended::add)
+                // An ended block's open tasks stay in sight: they move to Nog te doen, as a planned task does.
+                ended += it.item.tasks
                 continue
             }
             later += it

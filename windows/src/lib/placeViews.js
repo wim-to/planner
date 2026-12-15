@@ -151,6 +151,8 @@ export function today({ now = new Date(), events = [], tasks = [], routines = []
     const item = itemOf(b, d0);
     if (b.end <= nowMin && b.type !== 'routine') {
       if (b.type === 'task') endedTasks.push(b.task);
+      // An ended block's open tasks stay in sight: they move to Nog te doen, as a planned task does.
+      for (const t of b.tasks || []) endedTasks.push(t);
       continue;
     }
     items.push(item);

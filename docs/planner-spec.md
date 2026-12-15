@@ -1972,7 +1972,7 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
 - **Android widgets** (Wim, 2026-11-28: as many as useful; Jetpack Glance, M3, dynamic colour,
   resizable, light/dark, all text translated, tap opens the right screen):
   The set (Wim, 2026-12-06: "show as much information as possible", Material 3 Expressive; the
-  mockups were approved in full) is eight widgets, nine with Routines (2026-12-14). A task row in Taken, Planning and Agenda en
+  mockups were approved in full) is eight widgets, nine with Routines (2026-12-14), ten with Project (2026-12-15). A task row in Taken, Planning and Agenda en
   taken starts with a small circle in its project's colour, the same for every task: it tells a
   task from an event (a colour bar is only ever an event's) and does nothing of its own (Wim,
   2026-12-06: "waarom zien deze taken er niet hetzelfde uit?" and "het hoeft niks te doen"); tapping
@@ -2001,17 +2001,23 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
      meeting a line each under it; the event going on now sits in a tonal block marked "Nu" (no
      countdown that goes stale). One list that scrolls at every width (Wim, 2026-12-14: no two
      columns).
-  2. **Agenda en taken**: the same coming days and the open tasks that are overdue or due today,
-     with a count and the play button. Narrower than 260dp one list that scrolls, the tasks under
-     the days; from 260dp agenda left and tasks right, each column scrolling on its own (Wim,
-     2026-12-05; scrolling since 2026-12-14).
+  2. **Vandaag** (Wim, 2026-12-15, redesign step 5; was **Agenda en taken**, whose receiver and
+     choice of calendars and projects it keeps, so placed copies turn into it): the place Vandaag
+     (`PlaceViews.today`): the Nu block (the block or appointment going on, tinted, with its open
+     tasks ▶ / ■, its routine moments with Gedaan and the timer running in it; or the running timer
+     alone; idle "Hierna" and the next item), today's all-day line, the rest of today in time order
+     (routine moments with Gedaan, meetings, blocks with their tasks, planned tasks), then Nog te
+     doen (tasks with ▶, count routines with +1) and "Te laat (n)", which opens Vandaag. One list
+     that scrolls; from 4 cells wide the timeline left and Nog te doen right, each scrolling on its
+     own.
   3. **Taken**: deadline-ordered list (Te laat, Vandaag, Morgen, …) like the Taken panel, with
      Taken's filters, a count per group (Te laat in the error colour) and in the title; each task
      shows its project and deadline. Play (round) starts a timer, or opens the app to switch when
      another runs; the task whose timer runs shows stop (a filled rounded square).
-  4. **Nu**: the running timer large with its stop and description; idle, a play that opens the
-     new-timer form, today's total and the last thing timed as a chip that starts it again. From
-     250dp wide also what comes next ("Volgende", title, time).
+  4. **Nu** (redesigned 2026-12-15 as Vandaag's Nu card): running, a large ■, the project's dot
+     and the description, the time so far and the block or appointment it runs in; idle, a large ▶
+     (a new timer), what comes next with its time and Recent chips that start a timer again (one,
+     two when wide). At 2×1 only ■ or ▶ with the time.
   5. **Dag**: today as a timeline: all-day items as chips on top, timed items at their hour
      (overlapping ones side by side), a now line. The hours are the settings' day widened to what
      is planned, cut around now when the widget is too small. From 250dp wide a strip beside it
@@ -2019,18 +2025,35 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   6. **Week**: this week from the week start, title "Week 49". Four rows or more high, a row per
      day with how full it is, its first titles and the deadlines that day; smaller, seven small
      timelines side by side with today's date in a filled circle and a dot for deadlines.
-  7. **Tijd**: time worked today (timers and Toggl), a bar split per project with a legend, and the
-     running timer with stop or a play that opens the new-timer form. From 250dp wide also a bar
-     per day of this week; a day whose time isn't loaded stays empty rather than showing zero.
+  7. **Overzicht** (Wim, 2026-12-15, redesign step 5; was **Tijd**, whose receiver and projects
+     it keeps): this week ("Deze week · 14–20 dec"), a row per project with its late tasks,
+     routines done of due and its goal bar (tracked solid, planned lighter, "6 u 30 / 20 u"; the
+     time tracked without a goal), a tap opening the project page; at the foot today's total with ■
+     or ▶. At 2×2: the week against all goals together, routines done and late tasks, with ■ / ▶.
+     Its time comes from this week's entries the phone keeps (see `docs/architecture.md`).
   8. **Maand**: this month as a grid, today in a filled circle, a ring on days with a deadline and
      a dot per item; large enough (360×330dp), the first titles instead of dots.
   9. **Routines** (Wim, 2026-12-13/14): today's routines and the counted ones ("1 van 3"), with
      the routine's icon; the ones with something left first, with the count in the title. Each
      row has one 48dp button: Gedaan (the next moment of today) or +1; a finished one shows a
-     check. A row or the title opens the Routines tab, "+" a new routine. Not set up: "Verbind
+     check. Grouped per project in project order ("Zonder project" last) when it shows more than
+     one. The title opens Vandaag, "+" a new routine. Not set up: "Verbind
      met Notion" text that opens the app. Its own projects (categories until 2026-12-15), chosen
-     when it is placed or with a long press (paused routines never show). Rules: `Routines.widgetRows`, `WidgetScope.routines`.
-  Planned routine moments (the ones the calendar shows) are also in Planning, Agenda en taken
+     when it is placed or with a long press (paused routines never show). Rules: `Routines.widgetRows`, `WidgetScope.routines`, `WidgetPlaces.routineGroups`.
+  10. **Project** (Wim, 2026-12-15, redesign step 5): one project, chosen when it is placed (a long
+     press picks another; not set up or removed: "Houd de widget ingedrukt om een project te
+     kiezen"). Its colour dot and name (the title opens its project page), its weekly goal with
+     **Blok plannen** (a new appointment with the project) and ▶ / ■ when it tracks time, its open
+     tasks for today (timed first, then Nog te doen's), its late tasks and its routines of today.
+     A part it doesn't have is left out; "+" makes a task, or a routine for a project with only
+     routines (`WidgetPlaces.projectToday`).
+  **Title targets** (redesign step 5): a widget's title opens the app at its place: Planning,
+  Maand and Vandaag's day headings Plannen (`place:plan`; Dag and a day heading that day,
+  `day:<date>`), Vandaag, Nu and Routines Vandaag (`place:today`), Taken Overzicht › Alle taken
+  (`overview:tasks`), Overzicht Overzicht, Project its project page (`project:<id>`). "+" on a
+  widget asks the four kinds; the Project widget's Blok plannen and ▶ open `new:event:<project>`
+  and `new:timer:<project>`, the form with that project filled in (`NewKinds.targetProject`).
+  Planned routine moments (the ones the calendar shows) are also in Planning, Vandaag
   and Dag: a one-line row with the routine's icon (in its project's colour) and time like a task, and
   a whole-day one with the all-day items; a tap opens the routine with that moment, as a task row
   opens its task (`Agenda.withRoutines`, `Routines.openTarget`). A row of the Routines widget opens
@@ -2055,18 +2078,28 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   waiting for a background job Android may postpone for hours (Wim, 2026-12-03: the widget still
   lost its data); the running
   timer ticks via Chronometer-style text, not by refreshing every second.
-- **Wear OS watch app** (Wim, 2026-12-06: mockups approved, "Ziet er goed uit"): Kalender, Taken,
-  Routines and Tijd as four swiped pages, in the phone's tab order (Routines added 2026-12-14: today's routines and the
-  counted ones with the phone's second line; a tap on one not finished is Gedaan or +1 at once, as
-  the phone's button; without Routines set up it asks to set it up on the phone); a task's detail with Voltooien and Starten; an appointment's or
+- **Wear OS watch app** (Wim, 2026-12-06: mockups approved, "Ziet er goed uit"). **Three swiped
+  pages** since the redesign (Wim, 2026-12-15, step 5; before: Kalender, Taken, Routines and Tijd):
+  **Vandaag** (the phone's Vandaag, worked out on the phone: the Nu block with its open tasks and
+  routines and the timer when it runs in it, or "Hierna" and the next item; Straks; Nog te doen
+  with tasks and routines, a tap on a routine not finished is Gedaan or +1 at once; Te laat),
+  **Agenda** (the coming days from tomorrow) and **Overzicht** (Alle taken with open and late
+  tasks, which opens the task list; routines done of due this week; worked today and this week;
+  each project's weekly goal with a thin bar, "6 u 30 van 20 u"). Without Routines set up the
+  routine parts are left out; a task's detail with Voltooien and Starten; an appointment's or
   slot's detail, read only, with what the phone's event screen shows (Wim, 2026-12-09): its project,
   day and time, calendar (colour dot and name), Beschikbaar when it shows as free, place (a tap opens
   it in Google Maps on the watch when the watch has a maps app, else plain text; Wim, 2026-12-10), video
   call, your answer to an invitation, the description (at most 300 characters), the guests (the
   first 8 and "+n") and the tasks in it, with Starten when it has a project with a Notion time
   database (Wim, 2026-12-10, "Timer from an event"); the timer with a ring for the planned time and Stoppen; Timer starten (today's and
-  late tasks, then recent entries). Tiles Timer, Volgende afspraak and Taken vandaag;
-  complications timer, next appointment, today's task count and the five day and date complications Wear OS itself offers, under the same names (Wim, 2026-12-07): Date ("DO" over "24"; long, the weekday and date written out, kept from #169), Day of week ("DO"), Day and date ("DO" over "24 MEI"), Day and month ("MEI" over "24") and Time and date ("24 MEI" over the time in the watch's 12 or 24 hour clock), as Wim's screenshots of Wear OS's own show them; in capitals, each with Wear OS's own icon above it (an empty calendar page, a clock for Time and date) in the slot and in the picker; a tap opens the calendar; drawn by the watch face from its own clock so they turn at midnight; the running timer on the watch
+  late tasks, then recent entries). Tiles Timer, **Nu en straks** (was Volgende afspraak: the
+  block or appointment going on now, or the running timer, and the next one; a routine due now
+  shows with its Gedaan button instead of the next one) and **Te doen vandaag** (was Taken
+  vandaag: how many tasks and routine moments are still open today and the first ones; a task
+  opens the task, a routine Vandaag);
+  complications timer, next appointment, today's count ("3 te doen vandaag": open tasks and
+  routine moments together, a tap opens Vandaag) and the five day and date complications Wear OS itself offers, under the same names (Wim, 2026-12-07): Date ("DO" over "24"; long, the weekday and date written out, kept from #169), Day of week ("DO"), Day and date ("DO" over "24 MEI"), Day and month ("MEI" over "24") and Time and date ("24 MEI" over the time in the watch's 12 or 24 hour clock), as Wim's screenshots of Wear OS's own show them; in capitals, each with Wear OS's own icon above it (an empty calendar page, a clock for Time and date) in the slot and in the picker; a tap opens the calendar; drawn by the watch face from its own clock so they turn at midnight; the running timer on the watch
   face (a Live Update with the time in its status chip on Wear OS 7, an Ongoing Activity on older
   Wear OS), with the project as its title, the task and "Gestart om 10:15" under it and a Stop button
   (2026-12-10); a tap opens the timer screen. Stop asks "Timer stoppen?" first, on the timer screen,
@@ -2079,8 +2112,8 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   Kalender shows today and the next six days; Tijd also shows this week's logged time, only when the
   phone has the whole week loaded (Wim, 2026-12-09).
   New on the watch (Wim, 2026-12-09: "onnozel dat je wel timers kan starten maar geen events of
-  taken kan maken"; stable and neat before more features): "+" at the foot of Kalender makes an
-  appointment, at the foot of Taken a task. The title is asked at once with Wear OS's own input
+  taken kan maken"; stable and neat before more features): "+" at the foot of Agenda (Kalender before 2026-12-15) makes an
+  appointment, at the foot of Overzicht › Alle taken a task. The title is asked at once with Wear OS's own input
   (speech or keyboard). An appointment: **Project** (Wim, 2026-12-15, redesign; only when there are
   projects: Geen project, the default, or one of the phone's projects, which the phone sends with
   their colours), Datum (today and the next two weeks), Begin (Wear OS's time
@@ -2096,7 +2129,7 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   detail also shows the deadline's time, its people and its notes (Google Tasks, at most 300
   characters); a planned task whose day has passed shows that day in red on today, as on the phone.
   **Filter** on the watch (Wim, 2026-12-14: "We need filters on watch, like we already have for
-  widgets on phone"; set on the watch only): a Filter button at the foot of Kalender and Taken, with
+  widgets on phone"; set on the watch only): a Filter button at the foot of Vandaag (Kalender and Taken before 2026-12-15), with
   "6 van 8 zichtbaar", opens one list of switches: Agenda's (the calendars a widget can show, in the
   phone's order) and Projecten (the group Routinecategorieën is gone since 2026-12-15).
   What is off leaves the whole watch: its appointments and slots, its

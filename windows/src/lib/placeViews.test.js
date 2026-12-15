@@ -37,6 +37,14 @@ test('1.1 now: the block going on, before an ordinary event, with its tasks and 
   assert.deepEqual(v.todo, []);
 });
 
+test('1.1 todo: an ended block\'s open tasks move to Nog te doen', () => {
+  const block = ev('blk', '14T09:00', '14T12:00', { projectId: 'p1' });
+  const t1 = task('notion:a', { ps: '2026-12-14T09:00:00+01:00', pe: '2026-12-14T10:00:00+01:00' });
+  const meetings = { 'notion:a': { cal: 'cal', ev: 'blk' } };
+  const v = today({ now: at('14T13:00'), events: [block], tasks: [t1], meetings, entries: [], settings, loadedRange });
+  assert.deepEqual(v.todo.filter((x) => x.kind === 'task').map((x) => x.task.key), ['notion:a']);
+});
+
 test('1.1 now: two ordinary events: the one that started last; a timer of another project is not inside it', () => {
   const a = ev('a', '14T09:00', '14T11:00');
   const b = ev('b', '14T09:45', '14T10:15', { hasGuests: true });
