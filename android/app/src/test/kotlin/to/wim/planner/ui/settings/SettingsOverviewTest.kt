@@ -9,6 +9,7 @@ import to.wim.planner.data.auth.Service
 import to.wim.planner.data.model.CalendarInfo
 import to.wim.planner.data.model.CalendarPref
 import to.wim.planner.data.model.NotifySettings
+import to.wim.planner.data.model.NotesConfig
 import to.wim.planner.data.model.Project
 import to.wim.planner.ui.settings.SettingsOverview.NotifyPart
 
@@ -98,5 +99,16 @@ class SettingsOverviewTest {
         assertEquals(SettingsOverview.Sub.CALENDAR, SettingsOverview.sub(SettingsPage.CALENDAR, "cal1"))
         assertEquals(SettingsOverview.Sub.NONE, SettingsOverview.sub(SettingsPage.ACCOUNTS, null))
         assertEquals(SettingsOverview.Sub.NONE, SettingsOverview.sub(null, null))
+    }
+
+    @Test
+    fun `notesNames gives each meeting notes database once, by name, in project order`() {
+        val projects = listOf(
+            Project("1", "A", "#000000", notes = NotesConfig("a", dbTitle = "Verslagen")),
+            Project("2", "B", "#000000"),
+            Project("3", "C", "#000000", notes = NotesConfig("b")),
+            Project("4", "D", "#000000", notes = NotesConfig("a", dbTitle = "Verslagen")),
+        )
+        assertEquals(listOf("Verslagen", "b"), SettingsOverview.notesNames(projects))
     }
 }

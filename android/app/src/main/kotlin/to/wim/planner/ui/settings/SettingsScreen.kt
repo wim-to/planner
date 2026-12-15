@@ -46,6 +46,7 @@ import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DateRange
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Event
+import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.EventAvailable
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
@@ -255,7 +256,7 @@ fun SettingsScreen(
     var projectId by rememberSaveable { mutableStateOf<String?>(null) }
     var partFrom by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
     val project = settings.projects.firstOrNull { it.id == projectId }
-    val projectPages = setOf(SettingsPage.PROJECT, SettingsPage.PROJECT_SLOTS, SettingsPage.PROJECT_SOURCES, SettingsPage.PROJECT_TIME)
+    val projectPages = setOf(SettingsPage.PROJECT, SettingsPage.PROJECT_SLOTS, SettingsPage.PROJECT_SOURCES, SettingsPage.PROJECT_TIME, SettingsPage.PROJECT_NOTES)
     val openPart = { p: Project, part: SettingsPage, from: SettingsPage -> projectId = p.id; partFrom = from; page = part }
     var deleteProject by rememberSaveable { mutableStateOf(false) }
     val openAccount = accountLists[Service.GOOGLE].orEmpty().firstOrNull { it.acct == googleAcct }.takeIf { page == SettingsPage.ACCOUNTS }
@@ -267,6 +268,7 @@ fun SettingsScreen(
                 SettingsPage.CALENDARS -> R.string.settings_calendars
                 SettingsPage.CALENDAR_VIEW -> R.string.calendar_view
                 SettingsPage.SLOTS -> R.string.slots_section
+                SettingsPage.NOTES -> R.string.notes_title
                 SettingsPage.PROJECTS -> R.string.settings_projects
                 SettingsPage.SOURCES -> R.string.sources
                 SettingsPage.TIME -> R.string.time_tracking
@@ -281,6 +283,7 @@ fun SettingsScreen(
                 SettingsPage.PROJECT_SLOTS -> R.string.slots_section
                 SettingsPage.PROJECT_SOURCES -> R.string.sources
                 SettingsPage.PROJECT_TIME -> R.string.time_tracking
+                SettingsPage.PROJECT_NOTES -> R.string.notes_title
                 null -> R.string.settings
             },
         ).let { title ->
@@ -377,9 +380,10 @@ fun SettingsScreen(
                     SettingsPage.CALENDARS -> CalendarsPage(vm, settings, calendars, accountLists[Service.GOOGLE].orEmpty(), statusCals, onOpen = { calPage = it; page = SettingsPage.CALENDAR })
                     SettingsPage.CALENDAR_VIEW -> CalendarViewPage(vm, settings)
                     SettingsPage.SLOTS -> ProjectList(settings, SettingsPage.PROJECT_SLOTS, calendars) { openPart(it, SettingsPage.PROJECT_SLOTS, SettingsPage.SLOTS) }
+                    SettingsPage.NOTES -> ProjectList(settings, SettingsPage.PROJECT_NOTES, calendars) { openPart(it, SettingsPage.PROJECT_NOTES, SettingsPage.NOTES) }
                     SettingsPage.SOURCES -> ProjectList(settings, SettingsPage.PROJECT_SOURCES, calendars) { openPart(it, SettingsPage.PROJECT_SOURCES, SettingsPage.SOURCES) }
                     SettingsPage.TIME -> TimePage(vm, settings, calendars) { openPart(it, SettingsPage.PROJECT_TIME, SettingsPage.TIME) }
-                    SettingsPage.PROJECT -> project?.let { p -> ProjectPage(vm, p, calendars, connected(Service.NOTION)) { part -> openPart(p, part, SettingsPage.PROJECT) } }
+                    SettingsPage.PROJECT -> project?.let { p -> ProjectPage(vm, p, calendars) { part -> openPart(p, part, SettingsPage.PROJECT) } }
                     SettingsPage.PROJECT_SLOTS -> project?.let { p ->
                         ProjectHeading(p)
                         SlotFields(p.slotCal, p.slotFree, vm, onCal = { c -> vm.updateProject(p.id) { it.copy(slotCal = c) } }, onFree = { f -> vm.updateProject(p.id) { it.copy(slotFree = f) } })
@@ -393,6 +397,11 @@ fun SettingsScreen(
                         TimeEditor(p, vm, connected(Service.NOTION), connected(Service.GOOGLE), connected(Service.TOGGL)) { np -> vm.updateProject(p.id) { it.copy(time = np.time, toggl = np.toggl) } }
                         // The weekly goal belongs to the hours a project records: only with time tracking set up.
                         if (to.wim.planner.data.model.WeekGoal.has(p.copy(weekGoal = 1.0))) WeekGoalField(vm, p)
+                    }
+                    SettingsPage.PROJECT_NOTES -> project?.let { p ->
+                        ProjectHeading(p)
+                        // An event of this project links a note from this database or makes a new one.
+                        NotesEditor(p.notes, vm, connected(Service.NOTION)) { n -> vm.updateProject(p.id) { it.copy(notes = n) } }
                     }
                     SettingsPage.CALENDAR -> Unit
                     SettingsPage.ORDER -> OrderPage(vm, settings, calendars, accountLists[Service.GOOGLE].orEmpty(), statusCals)
@@ -485,7 +494,9 @@ private fun SettingsHub(
             onClick = { onOpen(SettingsPage.ACCOUNTS) },
         )
     }
-    SectionTitle(stringResource(R.string.settings_projects))
+    // A group with one page gets space, not a heading of almost the same name (as on the PC, audit 2026-12-14);
+    // after Kalender the lists in the app's order: Taken, Routines, Tijd (Wim, 2026-12-15).
+    Spacer(Modifier.size(16.dp))
     TileGroup {
         SettingRow(
             title = stringResource(R.string.settings_projects),
@@ -518,8 +529,14 @@ private fun SettingsHub(
             icon = Icons.Outlined.EventAvailable,
             onClick = { onOpen(SettingsPage.SLOTS) },
         )
+        SettingRow(
+            title = stringResource(R.string.notes_title),
+            subtitle = SettingsOverview.notesNames(settings.projects).joinToString(", ").ifEmpty { null },
+            icon = Icons.Outlined.Description,
+            onClick = { onOpen(SettingsPage.NOTES) },
+        )
     }
-    SectionTitle(stringResource(R.string.tasks))
+    Spacer(Modifier.size(16.dp))
     TileGroup {
         SettingRow(
             title = stringResource(R.string.sources),
@@ -528,22 +545,22 @@ private fun SettingsHub(
             onClick = { onOpen(SettingsPage.SOURCES) },
         )
     }
-    SectionTitle(stringResource(R.string.time))
-    TileGroup {
-        SettingRow(
-            title = stringResource(R.string.time_tracking),
-            subtitle = timeServices.joinToString(", ") { Format.service(res, it) }.ifEmpty { null },
-            icon = Icons.Outlined.Timer,
-            onClick = { onOpen(SettingsPage.TIME) },
-        )
-    }
-    SectionTitle(stringResource(R.string.main_routines))
+    Spacer(Modifier.size(16.dp))
     TileGroup {
         SettingRow(
             title = stringResource(R.string.main_routines),
             subtitle = stringResource(if (settings.routines?.ready == true) R.string.routine_connected else R.string.off),
             icon = Icons.Outlined.Repeat,
             onClick = { onOpen(SettingsPage.ROUTINES) },
+        )
+    }
+    Spacer(Modifier.size(16.dp))
+    TileGroup {
+        SettingRow(
+            title = stringResource(R.string.time_tracking),
+            subtitle = timeServices.joinToString(", ") { Format.service(res, it) }.ifEmpty { null },
+            icon = Icons.Outlined.Timer,
+            onClick = { onOpen(SettingsPage.TIME) },
         )
     }
     SectionTitle(stringResource(R.string.settings_general))
@@ -717,6 +734,7 @@ private fun partSummary(p: Project, part: SettingsPage, calendars: List<Calendar
             (calendars.firstOrNull { it.id == id }?.name ?: id) + " \u00b7 " + stringResource(if (p.slotFree) R.string.availability_free else R.string.availability_busy)
         } ?: stringResource(R.string.none)
         SettingsPage.PROJECT_SOURCES -> p.sources.joinToString(", ") { it.title }.ifEmpty { stringResource(R.string.none) }
+        SettingsPage.PROJECT_NOTES -> p.notes?.let { n -> n.dbTitle.ifBlank { null } ?: n.db } ?: stringResource(R.string.none)
         else -> {
             val place = p.time?.let { t -> listOf(Format.service(res, Service.NOTION), t.dbTitle.orEmpty()).filter { it.isNotBlank() }.joinToString(" \u00b7 ") }
                 ?: p.toggl?.let { Format.service(res, Service.TOGGL) }
@@ -803,7 +821,7 @@ private fun TimePage(vm: PlannerViewModel, settings: PlannerSettings, calendars:
  * Changes are saved right away, as on every settings page; delete is in the top bar.
  */
 @Composable
-private fun ProjectPage(vm: PlannerViewModel, p: Project, calendars: List<CalendarInfo>, notionConnected: Boolean, onPart: (SettingsPage) -> Unit) {
+private fun ProjectPage(vm: PlannerViewModel, p: Project, calendars: List<CalendarInfo>, onPart: (SettingsPage) -> Unit) {
     var name by rememberSaveable(p.id) { mutableStateOf(p.name) }
     var pickColor by rememberSaveable { mutableStateOf(false) }
     // The name is saved once typing pauses, not at every letter (each save reloads the projects).
@@ -821,10 +839,13 @@ private fun ProjectPage(vm: PlannerViewModel, p: Project, calendars: List<Calend
         SettingRow(title = stringResource(R.string.slots_section), subtitle = partSummary(p, SettingsPage.PROJECT_SLOTS, calendars), icon = Icons.Outlined.EventAvailable, onClick = { onPart(SettingsPage.PROJECT_SLOTS) })
         SettingRow(title = stringResource(R.string.sources), subtitle = partSummary(p, SettingsPage.PROJECT_SOURCES, calendars), icon = Icons.AutoMirrored.Outlined.ListAlt, onClick = { onPart(SettingsPage.PROJECT_SOURCES) })
         SettingRow(title = stringResource(R.string.time_tracking), subtitle = partSummary(p, SettingsPage.PROJECT_TIME, calendars), icon = Icons.Outlined.Timer, onClick = { onPart(SettingsPage.PROJECT_TIME) })
+        SettingRow(title = stringResource(R.string.notes_title), subtitle = partSummary(p, SettingsPage.PROJECT_NOTES, calendars), icon = Icons.Outlined.Description, onClick = { onPart(SettingsPage.PROJECT_NOTES) })
     }
-    // An event of this project links a note from this database or makes a new one.
-    SectionTitle(stringResource(R.string.notes_title))
-    NotesEditor(p.notes, vm, notionConnected) { n -> vm.updateProject(p.id) { it.copy(notes = n) } }
+    Spacer(Modifier.size(16.dp))
+    // The same switch as on Meldingen (#176): this project's tasks and running timers.
+    TileGroup {
+        SwitchRow(title = stringResource(R.string.settings_notifications), checked = p.notify, onChange = { on -> vm.updateProject(p.id) { it.copy(notify = on) } })
+    }
     if (pickColor) ColorPicker(p.color, onPick = { c -> c?.let { color -> vm.updateProject(p.id) { it.copy(color = color) } }; pickColor = false }, onDismiss = { pickColor = false }, allowDefault = false)
 }
 

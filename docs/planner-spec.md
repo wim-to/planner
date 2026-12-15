@@ -1097,7 +1097,7 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   invitation that repeats the scope question offers only "Deze afspraak" and "Alle afspraken" (splitting the series
   would make a new event of your own).
   **Meeting notes** (Wim, 2026-12-10, every app): a project can name a Notion database for its
-  meeting notes (`notes`, section 3; Instellingen → project → Vergaderverslagen; the date and
+  meeting notes (`notes`, section 3; Instellingen → project → Vergaderverslagen, or Kalender → Vergaderverslagen; the date and
   attendees fields are guessed and can be changed). An event of that project (not a slot, out of
   office or working location; in a calendar you can write, also an invitation) shows a **Verslag**
   section: **Verslag koppelen** lists the database's notes (the event's day first, then the
@@ -1416,12 +1416,14 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   "Pagina's kiezen" while connected (Notion's page picker again), export/import.
   **Order** (Wim, 2026-12-14, mockup `settings-mockup/`): grouped like the main tabs, phone and
   PC/web alike: Accounts; **Projecten** (each project opens its own page: name, colour, a row for
-  each of its parts, meeting notes, delete); **Kalender** (Agenda's, Kalenderweergave, Tijdsloten);
-  **Taken** (Takenbronnen); **Routines**; **Tijd** (Tijdregistratie: its two switches, then the
-  projects); **Algemeen** (Meldingen, Weergave, …). A project's three parts (Tijdsloten,
-  Takenbronnen, Tijdregistratie) are each one page with one editor, opened from the project's page
-  and from the project's row on Kalender › Tijdsloten, Taken › Takenbronnen or Tijd ›
-  Tijdregistratie (Wim, 2026-12-14); changes are saved at once. A new project on the phone is still
+  each of its parts, its Meldingen switch, delete); **Kalender** (Agenda's, Kalenderweergave,
+  Projecttijd, Vergaderverslagen); Takenbronnen; **Routines**; Tijdregistratie (its two switches,
+  then the projects); **Algemeen** (Meldingen, Weergave, …). A group with one page has no heading,
+  only space (2026-12-15). A project's four parts (Projecttijd, Takenbronnen, Tijdregistratie with
+  the weekly goal, Vergaderverslagen) are each one page with one editor, opened from the project's
+  page and from the project's row on Kalender › Projecttijd, Takenbronnen, Tijdregistratie or
+  Kalender › Vergaderverslagen (Wim, 2026-12-14 and 2026-12-15); changes are saved at once. The
+  project page's Meldingen switch is the same synced `notify` as the project's switch on Meldingen. A new project on the phone is still
   made in the full form with Opslaan. Forward opens a page at its top. Back (the phone's system or predictive back, Esc or the back
   arrow on PC/web) returns to the page it came from at the same scroll position, with focus on
   the row; the PC/web settings panel keeps its own back stack, not the browser history.

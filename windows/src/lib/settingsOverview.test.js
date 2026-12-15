@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { calendarsShown, connectedServices, notifyParts, projectNames, routineCategories, slotCalendarNames } from './settingsOverview.js';
+import { calendarsShown, connectedServices, notifyParts, notesNames, projectNames, routineCategories, slotCalendarNames } from './settingsOverview.js';
 
 test('connectedServices: the services with an account that works, in the order of the page', () => {
   assert.deepEqual(connectedServices({ notion: { connected: true }, google: { connected: true }, clickup: { connected: false } }), ['google', 'notion']);
@@ -41,4 +41,9 @@ test('slotCalendarNames: each slot calendar once, by name, in project order', ()
   const projects = [{ slotCal: 'b' }, { slotCal: null }, { slotCal: 'a' }, { slotCal: 'b' }, { slotCal: 'gone' }];
   assert.deepEqual(slotCalendarNames(projects, calendars), ['Thuis', 'Werk', 'gone']);
   assert.deepEqual(slotCalendarNames([], calendars), []);
+});
+
+test('notesNames: each meeting notes database once, by name, in project order', () => {
+  const projects = [{ notes: { db: 'a', dbTitle: 'Verslagen' } }, {}, { notes: { db: 'b' } }, { notes: { db: 'a', dbTitle: 'Verslagen' } }];
+  assert.deepEqual(notesNames(projects), ['Verslagen', 'b']);
 });

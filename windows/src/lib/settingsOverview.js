@@ -42,3 +42,8 @@ export function slotCalendarNames(projects, calendars) {
   const names = (projects || []).filter((p) => p.slotCal).map((p) => ((calendars || []).find((c) => c.id === p.slotCal) || {}).name || p.slotCal);
   return [...new Set(names)];
 }
+
+/** The projects' meeting notes databases, by name, each once, in project order (Vergaderverslagen on the list). Android: SettingsOverview.notesNames. */
+export function notesNames(projects) {
+  return [...new Set((projects || []).filter((p) => p.notes && p.notes.db).map((p) => p.notes.dbTitle || p.notes.db))];
+}

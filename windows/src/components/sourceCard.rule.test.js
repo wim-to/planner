@@ -28,8 +28,9 @@ test('only SourceCard draws the card', () => {
 });
 
 test('time tracking has its own heading, as task sources do (each part its own page, titled by its name)', () => {
-  assert.match(settings, /PART_TITLES = \{ slots: 'settings\.slots', sources: 'settings\.sources', time: 'settings\.timeTracking' \}/);
+  assert.match(settings, /PART_TITLES = \{ slots: 'settings\.slots', sources: 'settings\.sources', time: 'settings\.timeTracking', notes: 'notes\.title' \}/);
   assert.match(body(settings, 'PartPage'), /<TimeTracking /);
+  assert.match(body(settings, 'PartPage'), /<MeetingNotes /);
   assert.match(body(settings, 'PartPage'), /<ProjectSources /);
 });
 

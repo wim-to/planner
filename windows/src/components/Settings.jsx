@@ -17,6 +17,7 @@ import {
   Home16Regular,
   Delete16Regular,
   Desktop20Regular,
+  DocumentText20Regular,
   TaskListLtr20Regular,
   CalendarSettings20Regular,
   CalendarClock20Regular,
@@ -43,7 +44,7 @@ import { popPage, pushPage } from '../lib/settingsNav.js';
 import { plannerCalendars } from '../lib/planning.js';
 import { LANGUAGE_CHOICES, LANGUAGE_NAMES } from '../lib/language.js';
 import { BIRTHDAY_DAYS, BIRTHDAY_MAX, calNotifyOn, LEADS, LONG_RUNNING, nextBirthdayAlert, normalizeNotify, withNotify } from '../lib/notify.js';
-import { calendarsShown, connectedServices, notifyParts, projectNames, routineCategories, slotCalendarNames } from '../lib/settingsOverview.js';
+import { calendarsShown, connectedServices, notifyParts, notesNames, projectNames, routineCategories, slotCalendarNames } from '../lib/settingsOverview.js';
 import { EVENT_COLORS, FREQUENCIES, needsReauth, newJob, newSource, normalizeCalsync, tagForDestination } from '../lib/calsync.js';
 import { detectTimeConfig, timeFieldOptions, withStatus } from '../lib/timeTracking.js';
 import { detectNotesConfig, notesFieldOptions } from '../lib/meetingNotes.js';
@@ -123,7 +124,7 @@ export function Settings({ onClose, start = null }) {
   const projects = projectNames(s.projects);
   const notify = notifyParts(s.notify, !!(s.routines && s.routines.db && s.routines.log)).map((k) => t({ events: 'notifySet.events', planning: 'task.planning', deadline: 'task.deadline', routines: 'main.routines' }[k]));
   const theme = t(`theme.${['light', 'dark'].includes(s.theme) ? s.theme : 'system'}`);
-  // Grouped like the main tabs, after Accounts and Projecten (Wim, 2026-12-14). Each group's pages hold
+  // Grouped like the app, after Accounts and Projecten: Kalender, then Taken, Routines, Tijd (Wim, 2026-12-14 and 2026-12-15). Each group's pages hold
   // their own settings, per project where a project has its own (no jump into a project's page).
   const pages = [
     { id: 'accounts', title: t('settings.accounts'), icon: <Person20Regular />, summary: connected.length ? connected.map((x) => t(`service.${x}`)).join(', ') : t('account.notConnected'), body: <Accounts /> },
@@ -131,9 +132,10 @@ export function Settings({ onClose, start = null }) {
     google && { id: 'calendars', group: 'calendar', title: t('settings.calendars'), icon: <CalendarLtr20Regular />, summary: cals.all ? t('settings.calendarsShown', { n: cals.shown, m: cals.all }) : '', body: <Calendars /> },
     { id: 'calview', group: 'calendar', title: t('settings.calendarView'), icon: <CalendarSettings20Regular />, summary: `${t(`view.${s.view}`)} · ${weekdayName(s.weekStart, locale).toLocaleLowerCase(locale)}`, body: <CalendarView /> },
     google && { id: 'slots', group: 'calendar', title: t('settings.slots'), icon: <CalendarClock20Regular />, summary: slotCalendarNames(s.projects, calendars).join(', '), body: <ProjectSlots /> },
+    { id: 'notes', group: 'calendar', title: t('notes.title'), icon: <DocumentText20Regular />, summary: notesNames(s.projects).join(', '), body: <ProjectsNotes /> },
     { id: 'tasks', group: 'tasks', title: t('settings.sources'), icon: <TaskListLtr20Regular />, summary: sourcesSummary(t, s.projects), body: <ProjectsSources /> },
-    { id: 'time', group: 'time', title: t('settings.timeTracking'), icon: <Timer20Regular />, summary: timeSummary(t, s.projects), body: <TimeSettings /> },
     google && { id: 'routines', group: 'routines', title: t('main.routines'), icon: <ArrowRepeatAll20Regular />, summary: s.routines && s.routines.db && s.routines.log ? t('routines.connected') : t('routines.off'), body: <RoutinesSettings NotionPicker={NotionPicker} /> },
+    { id: 'time', group: 'time', title: t('settings.timeTracking'), icon: <Timer20Regular />, summary: timeSummary(t, s.projects), body: <TimeSettings /> },
     { id: 'notify', group: 'general', title: t('notifySet.title'), icon: <Alert20Regular />, summary: notify.length ? notify.join(', ') : t('notifySet.off'), body: <Notifications /> },
     { id: 'display', group: 'general', title: t('settings.display'), icon: <PaintBrush20Regular />, summary: s.lang && s.lang !== 'system' && LANGUAGE_NAMES[s.lang] ? `${theme} · ${LANGUAGE_NAMES[s.lang]}` : theme, body: <Display /> },
     !phone && { id: 'calsync', group: 'general', title: t('calsync.title'), icon: <ArrowSync20Regular />, summary: '', body: <CalendarSync /> },
@@ -219,11 +221,11 @@ function timeSummary(t, projects) {
   return set.map((x) => t(`service.${x}`)).join(', ');
 }
 
-const PART_ICONS = { slots: <CalendarClock20Regular aria-hidden="true" />, sources: <TaskListLtr20Regular aria-hidden="true" />, time: <Timer20Regular aria-hidden="true" /> };
+const PART_ICONS = { slots: <CalendarClock20Regular aria-hidden="true" />, sources: <TaskListLtr20Regular aria-hidden="true" />, time: <Timer20Regular aria-hidden="true" />, notes: <DocumentText20Regular aria-hidden="true" /> };
 
-/** A project's three parts, each its own page: from the project's page and from Kalender, Taken and Tijd (Wim, 2026-12-14). */
-const PARTS = ['slots', 'sources', 'time'];
-const PART_TITLES = { slots: 'settings.slots', sources: 'settings.sources', time: 'settings.timeTracking' };
+/** A project's parts, each its own page: from the project's page and from Kalender, Taken and Tijd (Wim, 2026-12-14; notes under Kalender 2026-12-15). */
+const PARTS = ['slots', 'sources', 'time', 'notes'];
+const PART_TITLES = { slots: 'settings.slots', sources: 'settings.sources', time: 'settings.timeTracking', notes: 'notes.title' };
 
 /** What a project has set in one part: the line under its row. */
 function partSummary(t, p, part, calendars) {
@@ -232,6 +234,7 @@ function partSummary(t, p, part, calendars) {
     const cal = calendars.find((c) => c.id === id);
     return id ? `${cal ? cal.name : id} · ${t(p.slotFree ? 'event.free' : 'event.busy')}` : t('settings.slotCalNone');
   }
+  if (part === 'notes') return (p.notes && p.notes.db && (p.notes.dbTitle || p.notes.db)) || t('settings.slotCalNone');
   if (part === 'time') {
     const where = p.time ? [t('service.notion'), p.time.dbTitle] : p.toggl ? [t('service.toggl')] : [];
     const goal = p.weekGoal && (p.time || p.toggl) ? t('goal.value', { h: String(p.weekGoal).replace('.', ',') }) : '';
@@ -286,6 +289,15 @@ function ProjectSlots() {
   );
 }
 
+function ProjectsNotes() {
+  const t = useT();
+  return (
+    <Section id="s-notes" title={t('notes.title')}>
+      <ProjectList part="notes" />
+    </Section>
+  );
+}
+
 function ProjectsSources() {
   const t = useT();
   return (
@@ -323,7 +335,7 @@ function PartPage({ id, part }) {
         <span className="sq" style={{ '--c': p.color }} aria-hidden="true" />
         <span className="ellipsis">{p.name}</span>
       </h3>
-      {part === 'slots' ? <SlotFields project={p} /> : part === 'sources' ? <ProjectSources project={p} /> : <TimeTracking project={p} onChanged={loadTime} />}
+      {part === 'slots' ? <SlotFields project={p} /> : part === 'sources' ? <ProjectSources project={p} /> : part === 'notes' ? <MeetingNotes project={p} /> : <TimeTracking project={p} onChanged={loadTime} />}
       {/* The weekly goal belongs to the hours a project records: only with time tracking set up. */}
       {part === 'time' && (p.time || p.toggl) && <WeekGoalField project={p} />}
     </Section>
@@ -1029,8 +1041,8 @@ export function ProjectEditor({ project: p, onDeleted, compact = false }) {
               />
             ))}
           </div>
-          <h3>{t('notes.title')}</h3>
-          <MeetingNotes project={p} />
+          {/* The same switch as on Meldingen (#176): this project's tasks and running timers. */}
+          <Toggle label={t('notifySet.title')} checked={p.notify !== false} onChange={(v) => updateProject(p.id, (x) => ({ ...x, notify: v }))} />
           <div>
             <button type="button" className="btn small danger" onClick={remove}>
               <Delete16Regular /> {t('settings.deleteProject')}

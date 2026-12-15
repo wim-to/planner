@@ -11,8 +11,8 @@ import to.wim.planner.data.model.Project
 
 /** The pages of Settings; none is the list of them. */
 /** [CALENDAR] is a calendar's own page inside Calendars: its colour, "Compact tonen" and its icon (Wim, 2026-12-10). */
-/** [PROJECT] is a project's own page; [PROJECT_SLOTS], [PROJECT_SOURCES] and [PROJECT_TIME] its three parts, each one page (Wim, 2026-12-14). */
-enum class SettingsPage { ACCOUNTS, CALENDARS, CALENDAR_VIEW, SLOTS, PROJECTS, SOURCES, TIME, ROUTINES, HEALTH, NOTIFICATIONS, DISPLAY, CLAUDE, CALENDAR, ORDER, PROJECT, PROJECT_SLOTS, PROJECT_SOURCES, PROJECT_TIME, PROJECT_ORDER, ROUTINE_ORDER }
+/** [PROJECT] is a project's own page; [PROJECT_SLOTS], [PROJECT_SOURCES], [PROJECT_TIME] and [PROJECT_NOTES] its parts, each one page (Wim, 2026-12-14; notes 2026-12-15). */
+enum class SettingsPage { ACCOUNTS, CALENDARS, CALENDAR_VIEW, SLOTS, NOTES, PROJECTS, SOURCES, TIME, ROUTINES, HEALTH, NOTIFICATIONS, DISPLAY, CLAUDE, CALENDAR, ORDER, PROJECT, PROJECT_SLOTS, PROJECT_SOURCES, PROJECT_TIME, PROJECT_NOTES, PROJECT_ORDER, ROUTINE_ORDER }
 
 /** What the list of settings pages says under each page's name. */
 object SettingsOverview {
@@ -39,6 +39,10 @@ object SettingsOverview {
     /** The calendars the projects' time slots are saved in, by name, each once, in project order (Tijdsloten on the list; PC: slotCalendarNames). */
     fun slotCalendarNames(projects: List<Project>, calendars: List<CalendarInfo>): List<String> =
         projects.mapNotNull { p -> p.slotCal?.let { id -> calendars.firstOrNull { it.id == id }?.name ?: id } }.distinct()
+
+    /** The meeting notes databases of the projects, by name, each once, in project order (Vergaderverslagen on the list; PC: notesNames). */
+    fun notesNames(projects: List<Project>): List<String> =
+        projects.mapNotNull { p -> p.notes?.let { n -> n.dbTitle.ifBlank { null } ?: n.db } }.distinct()
 
     /** How many task sources the projects read (Takenbronnen on the list). */
     fun sourceCount(projects: List<Project>): Int = projects.sumOf { it.sources.size }
