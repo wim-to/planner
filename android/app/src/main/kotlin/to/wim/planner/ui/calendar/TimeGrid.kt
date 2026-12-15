@@ -1427,7 +1427,7 @@ private fun NarrowTitle(icon: ImageVector?, tint: Color, title: String, color: C
     // [height] includes the block's 1 dp margin above and below.
     val lines = if (height == null) 1 else BlockText.lines(height.value - 2f, with(density) { style.lineHeight.toDp() }.value, NARROW_PAD.value)
     val text = buildAnnotatedString {
-        if (icon != null) appendInlineContent(NARROW_ICON, if (iconLabel.isEmpty()) "" else "$iconLabel: ")
+        if (icon != null) appendInlineContent(NARROW_ICON, BlockText.iconAlt(iconLabel))
         append(title)
     }
     val inline = if (icon == null) emptyMap() else mapOf(
