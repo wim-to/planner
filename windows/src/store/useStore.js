@@ -123,7 +123,8 @@ const DEVICE_KEY = 'planner.device';
 /** The tabs of the top bar: Kalender, Taken, Routines and Tijd. */
 export const MAIN_TABS = ['calendar', 'tasks', 'time', 'routines'];
 /** The lists beside the calendar, in their order everywhere (Wim, 2026-12-15): Taken, Tijd, Routines. */
-export const SIDE_TABS = ['tasks', 'time', 'routines'];
+/** The lists in the drawer beside or under the calendar; Tijd is a page of its own (Wim, 2026-12-15). */
+export const SIDE_TABS = ['tasks', 'routines'];
 // Planning: four weeks at first, four more each time it is scrolled to either end (endless in
 // practice: ten years at most, so a stuck observer can't load without end).
 const SCHEDULE_DAYS = 28;
@@ -2778,7 +2779,7 @@ export const useStore = create((set, get) => {
       if (main !== 'calendar' && from === 'calendar') {
         // Not setView: folding is no choice of the user's, so where clicked days open (dayView) and
         // an unset view (follow the default) stay as they were.
-        set((s) => ({ viewBefore: { view: s.device.view }, device: { ...s.device, main, side: main, view: 'schedule' }, scheduleLen: SCHEDULE_DAYS, backTo: null }));
+        set((s) => ({ viewBefore: { view: s.device.view }, device: { ...s.device, main, ...(SIDE_TABS.includes(main) ? { side: main } : {}), view: 'schedule' }, scheduleLen: SCHEDULE_DAYS, backTo: null }));
         saveDevice();
         loadShown();
       } else if (main === 'calendar' && from !== 'calendar') {
@@ -2786,16 +2787,15 @@ export const useStore = create((set, get) => {
         set((s) => ({ viewBefore: null, device: { ...s.device, main, ...(before ? { view: before.view } : {}) }, scheduleLen: SCHEDULE_DAYS }));
         saveDevice();
         loadShown();
-      } else get().setDevice(main === 'calendar' ? { main } : { main, side: main });
+      } else get().setDevice(SIDE_TABS.includes(main) ? { main, side: main } : { main });
       if (main === 'time') get().loadTimeBoard();
       if (main === 'routines' && !get().routines.loading) get().loadRoutines();
     },
-    /** The list beside the calendar (Taken, Tijd or Routines); opened wide, the board follows. */
+    /** The list beside the calendar (Taken or Routines); opened wide, the board follows. */
     setSide(side) {
       if (!SIDE_TABS.includes(side)) return;
       if (get().device.main !== 'calendar') return get().setMain(side);
       get().setDevice({ side });
-      if (side === 'time') get().loadTimeBoard();
       if (side === 'routines' && !get().routines.loading && !get().routines.loaded) get().loadRoutines();
       return undefined;
     },

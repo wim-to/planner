@@ -70,10 +70,26 @@ check_tap() {
   fi
 }
 
-# open_list STEP NAME: the list NAME (Taken, Tijd, Routines) opened over the whole screen, from the
-# calendar (its list shut or half open) or from another opened list.
+# open_time STEP: Tijd, a page of its own, opened with its icon in the calendar's top bar.
+open_time() {
+  local step=$1 ok=1
+  dump
+  # From Tijd itself, a list over the whole screen or a sheet: back to the calendar first.
+  $UI find "$OUT/ui.xml" "Terug naar kalender" > /dev/null && tap "Terug naar kalender" && dump
+  $UI find "$OUT/ui.xml" "Terug" > /dev/null && ! $UI find "$OUT/ui.xml" "Lijst openen" > /dev/null && back && dump
+  tap Tijd || ok=0
+  dump
+  $UI find "$OUT/ui.xml" Terug > /dev/null || ok=0
+  shot "$FLOW-$step"
+  if [ $ok = 1 ]; then result OK "$step" "Tijd opened as its own page" "$FLOW-$step.png"
+  else result FAIL "$step" "Tijd did not open as its own page" "$FLOW-$step.png"; fi
+}
+
+# open_list STEP NAME: the list NAME (Taken, Routines) opened over the whole screen, from the
+# calendar (its list shut or half open) or from another opened list. Tijd: open_time.
 open_list() {
   local step=$1 name=$2 ok=1
+  if [ "$name" = Tijd ]; then open_time "$step"; return; fi
   dump
   if $UI find "$OUT/ui.xml" "Terug naar kalender" > /dev/null; then
     tap "$name" || ok=0
@@ -185,7 +201,7 @@ hswipe() {
     adb shell input swipe "$1" "$Y" "$2" "$((Y + ${4:-0}))" "$3"
     sleep 2.5
     dump
-    $UI find "$OUT/ui.xml" Tijdslot > /dev/null || return 0
+    $UI find "$OUT/ui.xml" Projecttijd > /dev/null || return 0
     log "the swipe arrived as a tap (try $try), closing the Nieuw sheet"
     back
   done
@@ -559,8 +575,8 @@ hold() {
   sleep 1.5
 }
 if hold "Stand-up" --contains; then
-  check_menu meeting-clone "Kopiëren als tijdslot"
-  check_menu meeting-no-convert "Omzetten naar tijdslot" absent
+  check_menu meeting-clone "Kopiëren als projecttijd"
+  check_menu meeting-no-convert "Omzetten naar projecttijd" absent
   back
 else
   shot "$FLOW-meeting-missing"
@@ -581,8 +597,8 @@ shaky_hold() {
   sleep 1.5
 }
 if shaky_hold "Lunch met Sarah" --contains; then
-  check_menu event-convert "Omzetten naar tijdslot"
-  check_menu event-clone "Kopiëren als tijdslot"
+  check_menu event-convert "Omzetten naar projecttijd"
+  check_menu event-clone "Kopiëren als projecttijd"
   # The selected block has a handle on its end: dragged down past 14:00, it shows the new end
   # (how far 140 px reaches depends on the screen's density, so only the hour is checked).
   dump
@@ -852,11 +868,13 @@ check_text sheet-half-open "Volledige lijst tonen"
 check_text sheet-half-plus Nieuw
 back
 check_text sheet-shut "Lijst openen"
-# Tijd in the shut list opens it half on Tijd; the same button again opens Tijd over the whole screen.
-check_tap sheet-time Tijd --last
-check_text sheet-time-half "Volledige lijst tonen"
-check_tap sheet-time-full Tijd --last
-check_text sheet-time-opened "Terug naar kalender"
+# Routines in the shut list opens it half on Routines; the same button again opens Routines over the whole screen.
+check_tap sheet-routines Routines --last
+check_text sheet-routines-half "Volledige lijst tonen"
+# The list's quick switch: Taken by deadline or per project, Routines by period or by category (Wim, 2026-12-15).
+check_text sheet-routines-switch Categorie
+check_tap sheet-routines-full Routines --last
+check_text sheet-routines-opened "Terug naar kalender"
 # Back from there: the calendar again with the list half open under it, then shut.
 back
 check_text sheet-back-half "Volledige lijst tonen"

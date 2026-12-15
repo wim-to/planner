@@ -42,6 +42,9 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.automirrored.outlined.ListAlt
 import androidx.compose.material.icons.outlined.AddTask
 import androidx.compose.material.icons.outlined.CalendarViewDay
@@ -51,7 +54,6 @@ import androidx.compose.material.icons.outlined.Event
 import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.FitScreen
 import androidx.compose.material.icons.outlined.Repeat
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.ViewAgenda
@@ -236,7 +238,6 @@ import to.wim.planner.ui.tasks.FacetFilters
 import to.wim.planner.ui.tasks.PanelFilterSheet
 import to.wim.planner.ui.tasks.TaskDatesChoice
 import to.wim.planner.ui.tasks.TaskScopeChoice
-import to.wim.planner.ui.tasks.TasksGroupChoice
 import to.wim.planner.ui.tasks.TasksPanel
 import to.wim.planner.ui.tasks.TimePeriodChoice
 import to.wim.planner.ui.theme.AppShapes
@@ -252,6 +253,7 @@ import to.wim.planner.viewmodel.CalendarRange
 import to.wim.planner.viewmodel.MainTab
 import to.wim.planner.viewmodel.PanelFilter
 import to.wim.planner.viewmodel.PlannerViewModel
+import to.wim.planner.viewmodel.TasksGroup
 import to.wim.planner.viewmodel.ViewState
 import java.time.LocalDate
 import java.time.ZoneId
@@ -284,11 +286,40 @@ private const val SHEET_HALF = 0.55f
 /** The row with Taken | Tijd | Routines, under and beside the calendar and on top of an opened list. */
 private val LIST_HEAD = 64.dp
 
-/** The name of a list (Taken, Tijd, Routines). */
+/** The name of a list (Taken, Routines) or of the Tijd page. */
 private fun listLabel(tab: MainTab): Int = when (tab) {
     MainTab.TIME -> R.string.time
     MainTab.ROUTINES -> R.string.main_routines
     else -> R.string.tasks
+}
+
+/**
+ * The quick switch at the top of a list, half open and opened (Wim, 2026-12-15): Taken by deadline
+ * or per project (per project shows each project's weekly goal), Routines by period or by category.
+ * Remembered per list on this device.
+ */
+@Composable
+private fun ListSwitch(side: MainTab, view: ViewState, vm: PlannerViewModel, modifier: Modifier = Modifier) {
+    val label = stringResource(R.string.filter_group)
+    Box(modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 8.dp)) {
+        if (side == MainTab.ROUTINES) {
+            ConnectedChoice(
+                options = listOf(false, true),
+                selected = view.routinesByCategory,
+                optionLabel = { stringResource(if (it) R.string.filter_group_category else R.string.filter_group_period) },
+                onChoose = vm::setRoutinesByCategory,
+                modifier = Modifier.widthIn(max = 420.dp).semantics { contentDescription = label },
+            )
+        } else {
+            ConnectedChoice(
+                options = listOf(TasksGroup.DEADLINE, TasksGroup.PROJECT),
+                selected = view.tasksGroup,
+                optionLabel = { stringResource(if (it == TasksGroup.PROJECT) R.string.filter_group_project else R.string.filter_group_deadline) },
+                onChoose = vm::setTasksGroup,
+                modifier = Modifier.widthIn(max = 420.dp).semantics { contentDescription = label },
+            )
+        }
+    }
 }
 
 /**
@@ -648,9 +679,20 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             val offlineShown = offline || waiting > 0
             val listBar: @Composable () -> Unit = {
                 val label = stringResource(R.string.side_label)
-                Surface(color = MaterialTheme.colorScheme.surface) {
+                // Tijd is a page of its own, opened from the calendar's top bar: Back returns to the calendar.
+                if (main == MainTab.TIME) {
+                    TopAppBar(
+                        title = { Text(stringResource(R.string.time)) },
+                        navigationIcon = {
+                            IconTooltip(stringResource(R.string.action_back)) { IconButton(onClick = { vm.setMain(MainTab.CALENDAR) }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.action_back)) } }
+                        },
+                        actions = {
+                            if (offlineShown) OfflineIndicator(offline, waiting, state.data.onlineAt ?: state.data.updatedAt, vm::pullToRefresh)
+                        },
+                    )
+                } else Surface(color = MaterialTheme.colorScheme.surface) { Column(Modifier.statusBarsPadding()) {
                     Row(
-                        Modifier.fillMaxWidth().statusBarsPadding().heightIn(min = LIST_HEAD).padding(start = 16.dp, end = 4.dp),
+                        Modifier.fillMaxWidth().heightIn(min = LIST_HEAD).padding(start = 16.dp, end = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(Modifier.weight(1f).padding(end = 4.dp)) {
@@ -669,7 +711,8 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                         if (wide) SettingsButton { showSettings = true }
                         IconTooltip(stringResource(R.string.side_narrow)) { IconButton(onClick = lower, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.ExpandMore, contentDescription = stringResource(R.string.side_narrow)) } }
                     }
-                }
+                    ListSwitch(main, view, vm)
+                } }
             }
             // The month is cut short when the buttons beside it leave no room for it in full
             // (a phone shows four, five with the offline sign; a wide window has its own layout).
@@ -715,6 +758,8 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                             IconTooltip(stringResource(R.string.next)) { IconButton(onClick = { vm.step(true) }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.ChevronRight, contentDescription = stringResource(R.string.next)) } }
                         }
                         IconTooltip(stringResource(R.string.search)) { IconButton(onClick = { search = true }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.Search, contentDescription = stringResource(R.string.search)) } }
+                        // Tijd: a page of its own for a quick look at the registered time (Notion stays the place to invoice).
+                        IconTooltip(stringResource(R.string.time)) { IconButton(onClick = { vm.setMain(MainTab.TIME) }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Outlined.BarChart, contentDescription = stringResource(R.string.time)) } }
                         SettingsButton { showSettings = true }
                     },
                 )
@@ -807,9 +852,10 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             val raise: () -> Unit = {
                 if (wide || sheet.bottomSheetState.currentValue == SheetValue.Expanded) vm.setMain(side) else { scope.launch { sheet.bottomSheetState.expand() } }
             }
-            val nextHourOn = { day: LocalDate -> Dates.at(day, (Dates.minuteOfDay(now, zone) / 60 + 1) * 60 % (24 * 60), zone) }
+            // Taken per project shows each project's weekly goal under its heading.
+            val taskGoals = if (view.tasksGroup == TasksGroup.PROJECT) to.wim.planner.ui.time.rememberTimeData(model, vm, view).goals.rows else emptyMap()
             val lists: @Composable (Modifier) -> Unit = { mod ->
-                val head: @Composable () -> Unit = {
+                val head: @Composable () -> Unit = { Column {
                     val label = stringResource(R.string.side_label)
                     Row(
                         Modifier.fillMaxWidth().heightIn(min = LIST_HEAD).padding(start = 16.dp, end = 4.dp),
@@ -828,7 +874,6 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                             modifier = Modifier.weight(1f).padding(end = 4.dp).semantics { contentDescription = label },
                         )
                         when (side) {
-                            MainTab.TIME -> FilterButton(true, view, settings) { panelFilter = 1 }
                             MainTab.ROUTINES -> if (routinesReady) to.wim.planner.ui.routines.RoutinesFilterButton(view.routinesFilter, { panelFilter = 3 }, view.routinesUnplanned)
                             else -> FilterButton(false, view, settings) { panelFilter = 0 }
                         }
@@ -839,19 +884,9 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                             )
                         }
                     }
-                }
+                    ListSwitch(side, view, vm)
+                } }
                 when (side) {
-                    // Tijd: a project per row, with its weekly goal; dragged onto an hour it becomes a time slot.
-                    MainTab.TIME -> Column(mod) {
-                        head()
-                        to.wim.planner.ui.time.TimePlanList(
-                            model, vm, view, drag,
-                            onOpen = { vm.setMain(MainTab.TIME) },
-                            onPlan = { p -> eventTarget = EventTarget.New(nextHourOn(NewKinds.plusDay(days, view.anchor, today)), true, project = p.id) },
-                            onSetup = { showSettings = true },
-                            modifier = Modifier.weight(1f).fillMaxWidth(),
-                        )
-                    }
                     MainTab.ROUTINES -> if (!routinesReady) {
                         Column(mod) {
                             head()
@@ -885,7 +920,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                             header = head,
                         )
                     }
-                    else -> TasksPanel(model, drag, openTask, play, onSetup = { showSettings = true }, onRetry = vm::reload, filter = view.tasksPanelFilter, group = view.tasksGroup, modifier = mod, header = head, onComplete = { t, status -> vm.completeTask(t, status) }, canComplete = vm::canComplete, completeChoices = vm::completeChoices,
+                    else -> TasksPanel(model, drag, openTask, play, onSetup = { showSettings = true }, onRetry = vm::reload, filter = view.tasksPanelFilter, group = view.tasksGroup, goals = taskGoals, modifier = mod, header = head, onComplete = { t, status -> vm.completeTask(t, status) }, canComplete = vm::canComplete, completeChoices = vm::completeChoices,
                         onPlan = { t -> taskPlan = true; taskOpen = t }, canPlan = { t -> vm.repo.planAccess(t) != to.wim.planner.data.model.GtaskTimes.Access.NONE },
                         folded = view.tasksCollapsed, onFold = { k, shut -> vm.setFolded(to.wim.planner.data.model.FoldList.TASKS, k, shut) })
                 }
@@ -911,7 +946,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                         ) {
                             TasksPanel(
                                 model, drag, openTask, play, onSetup = { showSettings = true }, onRetry = vm::reload,
-                                filter = view.tasksPanelFilter, group = view.tasksGroup,
+                                filter = view.tasksPanelFilter, group = view.tasksGroup, goals = taskGoals,
                                 // The last rows scroll clear of "+".
                                 modifier = Modifier.fillMaxSize(), containerColor = MaterialTheme.colorScheme.surface,
                                 tileColor = MaterialTheme.colorScheme.surfaceContainer, draggable = false,
@@ -1218,7 +1253,6 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 changed = PanelFilter.tasksChanged(view.tasksHidden, view.tasksFilter, view.tasksDates) || view.tasksUnplanned, onReset = vm::resetTasksFilters,
                 extra = {
                     TaskScopeChoice(view.tasksUnplanned, vm::setTasksUnplanned)
-                    TasksGroupChoice(view.tasksGroup, vm::setTasksGroup)
                     TaskDatesChoice(view.tasksDates, vm::setTasksDates)
                 },
                 after = {
@@ -1317,10 +1351,10 @@ private fun CancelZone(drag: DragController, modifier: Modifier = Modifier, onSh
     }
 }
 
-/** Instellingen, at the end of the top bar (the PC has it in the same place). */
+/** Instellingen behind the account icon at the end of the top bar (the PC has it in the same place). */
 @Composable
 private fun SettingsButton(onClick: () -> Unit) {
-    IconTooltip(stringResource(R.string.settings)) { IconButton(onClick = onClick, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Outlined.Settings, contentDescription = stringResource(R.string.settings)) } }
+    IconTooltip(stringResource(R.string.settings)) { IconButton(onClick = onClick, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.AccountCircle, contentDescription = stringResource(R.string.settings)) } }
 }
 
 /** The views with an hour grid, which a pinch zooms. */
@@ -1362,6 +1396,21 @@ private fun CalendarFilterSheet(all: List<to.wim.planner.data.model.CalendarInfo
                     checked = c.id !in hidden,
                     onChange = { on -> vm.setCalHidden(PanelFilter.toggle(hidden, c.id, on)) },
                     color = hexColor(pref.color ?: c.color),
+                    padding = PaddingValues(),
+                )
+            }
+        }
+        // Routine categories: one left out leaves the calendar, its routines stay in the list and in reminders.
+        val routines by vm.routines.collectAsState()
+        val categories = remember(routines.list) { routines.list.filter { !it.paused }.map { it.category.trim() }.distinct().sortedWith(compareBy({ it.isEmpty() }, { it.lowercase() })) }
+        if (categories.size > 1 || categories.any { it.isNotEmpty() }) FilterSection(stringResource(R.string.main_routines), list = true) {
+            val none = stringResource(R.string.routine_no_category)
+            categories.forEach { cat ->
+                val key = PanelFilter.routineCategoryKey(cat)
+                CheckRow(
+                    title = cat.ifEmpty { none },
+                    checked = key !in hidden,
+                    onChange = { on -> vm.setCalHidden(PanelFilter.toggle(hidden, key, on)) },
                     padding = PaddingValues(),
                 )
             }

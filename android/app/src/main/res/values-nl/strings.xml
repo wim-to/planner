@@ -68,7 +68,7 @@
     <string name="status_decline">Nieuwe uitnodigingen weigeren</string>
     <string name="status_message">Bericht bij weigeren</string>
     <string name="status_place_label">Naam van de plek</string>
-    <string name="kind_slot">Tijdslot</string>
+    <string name="kind_slot">Projecttijd</string>
     <string name="kind_meeting">Afspraak met gasten</string>
     <string name="kind_task">Taak</string>
     <string name="time">Tijd</string>
@@ -102,9 +102,9 @@
     <string name="rsvp_send_body">Google mailt de organisator dat je “%1$s” antwoordde.</string>
     <string name="rsvp_send">Versturen</string>
     <string name="join_call">Deelnemen</string>
-    <string name="slot_tasks">Taken in dit tijdslot</string>
+    <string name="slot_tasks">Taken in deze projecttijd</string>
     <string name="slot_add_task">Taak toevoegen</string>
-    <string name="remove_from_slot">Uit tijdslot halen</string>
+    <string name="remove_from_slot">Uit projecttijd halen</string>
     <string name="slot_task_completed">Voltooid</string>
     <string name="slot_unknown_task">Onbekende taak</string>
     <string name="meeting_tasks">Taken voor deze afspraak</string>
@@ -188,13 +188,13 @@
     <string name="notice_event_deleted">Afspraak verwijderd</string>
     <string name="notice_event_saved">Afspraak opgeslagen</string>
     <string name="notice_event_created">Afspraak gemaakt</string>
-    <string name="notice_slot_created">Tijdslot gemaakt</string>
+    <string name="notice_slot_created">Projecttijd gemaakt</string>
     <string name="notice_timer_created">Tijdregistratie gemaakt</string>
     <string name="notice_import_failed">Dit bestand kon niet gelezen worden.</string>
     <string name="notice_imported">Instellingen geïmporteerd</string>
     <string name="notice_moved">Afspraak verplaatst</string>
     <string name="notice_no_planning">Dit project heeft geen planningsveld ingesteld.</string>
-    <string name="notice_no_slot_calendar">Dit project heeft nog geen agenda voor tijdsloten. Kies er een in Instellingen › Projecten.</string>
+    <string name="notice_no_slot_calendar">Dit project heeft nog geen agenda voor projecttijd. Kies er een in Instellingen › Projecten.</string>
     <string name="notice_organizer_only">Alleen de organisator kan deze afspraak wijzigen.</string>
     <string name="notice_planned">%1$s ingepland op %2$s</string>
     <string name="notice_read_only">Deze agenda is alleen-lezen.</string>
@@ -275,8 +275,8 @@
     <string name="calendar_busy_only">Alleen vrij/bezet</string>
     <string name="device_calendars">Agenda’s op dit toestel</string>
     <string name="device_calendar_label">Op dit toestel</string>
-    <string name="slot_calendar">Agenda voor tijdsloten</string>
-    <string name="slots_section">Tijdsloten</string>
+    <string name="slot_calendar">Agenda voor projecttijd</string>
+    <string name="slots_section">Projecttijd</string>
     <string name="slot_show_as">Tonen als</string>
     <string name="project_add">Project toevoegen</string>
     <string name="project_new">Nieuw project</string>
@@ -355,7 +355,7 @@
     <string name="notifications_off_help">Tik om ze toe te laten in de instellingen van je toestel.</string>
     <string name="exact_alarms_off">Herinneringen kunnen enkele minuten te laat komen</string>
     <string name="exact_alarms_help">Tik om wekkers en herinneringen toe te laten.</string>
-    <string name="notify_events">Afspraken en tijdsloten</string>
+    <string name="notify_events">Afspraken en projecttijd</string>
     <string name="notify_events_help">Volgt de herinneringen van elke afspraak in Google Agenda.</string>
     <string name="notify_google_link">Herinneringen aanpassen in Google Agenda</string>
     <string name="notify_planning">Melding bij planning</string>
@@ -587,20 +587,20 @@
     <string name="view_label">Weergave</string>
     <string name="reset_zoom">Zoom herstellen</string>
     <string name="filter_active">filter aan</string>
-    <string name="slot_merge_hint">Samen in een tijdslot</string>
-    <string name="notice_merged">In een tijdslot gezet</string>
-    <string name="menu_convert">Omzetten naar tijdslot</string>
-    <string name="menu_clone">Kopiëren als tijdslot</string>
+    <string name="slot_merge_hint">Samen in projecttijd</string>
+    <string name="notice_merged">In projecttijd gezet</string>
+    <string name="menu_convert">Omzetten naar projecttijd</string>
+    <string name="menu_clone">Kopiëren als projecttijd</string>
     <string name="menu_split">Opsplitsen in taken</string>
     <string name="menu_fit">Lengte aanpassen aan de taken</string>
-    <string name="menu_convert_hint">De afspraak verhuist naar je agenda voor tijdsloten, op hetzelfde uur. Ze krijgt de naam van het project en de taken die eraan hangen komen in het tijdslot.</string>
-    <string name="menu_clone_hint">Er komt een nieuw tijdslot op hetzelfde uur. De afspraak zelf blijft zoals ze is.</string>
+    <string name="menu_convert_hint">De afspraak verhuist naar je agenda voor projecttijd, op hetzelfde uur. Ze krijgt de naam van het project en de taken die eraan hangen komen in de projecttijd.</string>
+    <string name="menu_clone_hint">Er komt nieuwe projecttijd op hetzelfde uur. De afspraak zelf blijft zoals ze is.</string>
     <string name="menu_convert_do">Omzetten</string>
-    <string name="menu_clone_do">Tijdslot maken</string>
-    <string name="notice_converted">Omgezet naar tijdslot</string>
-    <string name="notice_cloned">Tijdslot gemaakt</string>
-    <string name="notice_split">Tijdslot opgesplitst</string>
-    <string name="notice_fitted">Lengte van het tijdslot aangepast</string>
+    <string name="menu_clone_do">Projecttijd maken</string>
+    <string name="notice_converted">Omgezet naar projecttijd</string>
+    <string name="notice_cloned">Projecttijd gemaakt</string>
+    <string name="notice_split">Projecttijd opgesplitst</string>
+    <string name="notice_fitted">Lengte van de projecttijd aangepast</string>
     <!-- Main tabs and the Tijd tab's period (as the PC) -->
     <string name="main_calendar">Kalender</string>
     <string name="period_week">Deze week</string>
@@ -1167,5 +1167,5 @@
     <string name="goal_after_slot_all">Weekdoel: daarmee alles ingepland</string>
     <string name="goal_done">Doel gehaald</string>
     <string name="goal_extra">%1$s extra</string>
-    <string name="time_plan_none">Nog geen projecten met tijdregistratie of tijdsloten.</string>
+    <string name="time_plan_none">Nog geen projecten met tijdregistratie of projecttijd.</string>
 </resources>

@@ -4,7 +4,7 @@
 import { TimeStats } from './StatsStrip.jsx';
 import { TabBar } from './TabTop.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CalendarAdd20Regular, ReOrderDotsVertical16Regular, ArrowClockwise20Regular, Delete16Regular, Delete20Regular, ErrorCircle16Regular, Filter20Filled, Filter20Regular, Filter24Regular, FullScreenMaximize20Regular, Open16Regular, Play16Filled, Stop16Filled, Timer24Regular } from '@fluentui/react-icons';
+import { ArrowClockwise20Regular, Delete16Regular, Delete20Regular, ErrorCircle16Regular, Filter20Filled, Filter20Regular, Filter24Regular, FullScreenMaximize20Regular, Open16Regular, Play16Filled, Stop16Filled, Timer24Regular } from '@fluentui/react-icons';
 import { LAST_TIME_PROJECT_KEY, useStore } from '../store/useStore.js';
 import { clock, sameDay, ymd } from '../lib/dates.js';
 import { Field, FoldHeading, IconButton, PanelActions, PanelForm, PlaceIcon, SidePanel, TitleInput, fmtDate, fmtTime, useBusy, useDuration, useFolded, useLocale, useT } from './ui.jsx';
@@ -18,9 +18,7 @@ import { filterActive } from '../lib/projectFilter.js';
 import { entryFacets, filterOn, passes } from '../lib/facets.js';
 import { columnKey, periodChanged, periodRange, timeColumns, timeDateColumns } from '../lib/timePeriod.js';
 import { invoiceScopeOn } from '../lib/filterReset.js';
-import { dragSlotMinutes, weekGoals } from '../lib/weekGoal.js';
-import { startDrag } from '../dnd.js';
-import { periodLabel } from './TabTop.jsx';
+import { weekGoals } from '../lib/weekGoal.js';
 import { TOGGL_EDIT_URL, scopeProjects, startProjectId } from '../lib/toggl.js';
 import { initialExtraValues, missingRequired } from '../lib/extraFields.js';
 import { ExtraFields, useExtraDefs } from './ExtraFields.jsx';
@@ -29,7 +27,7 @@ import { useLinkedTasks } from './Tasks.jsx';
 import { FIELD_ICON } from './fieldIcons.jsx';
 import { TimeFields } from './TimeFields.jsx';
 import { rangeProblem } from '../lib/formState.js';
-import { createdToastKey, isKeyboardClick, joinParts } from '../lib/uiHelpers.js';
+import { createdToastKey, joinParts } from '../lib/uiHelpers.js';
 
 /** The running timer in the top bar (description, clock, stop). Nothing when no timer runs: "+" starts one. */
 export function TimerChip() {
@@ -515,61 +513,9 @@ export function TimeBoard() {
   );
 }
 
-/**
- * Tijd beside the calendar (owner, 2026-12-15): a card per project, as a task's card: the grip, the
- * project with what is tracked (and its weekly goal), and Inplannen. Dragged onto an hour it makes a
- * time slot of that project; a click opens the board. The cards do not fold open: the board does.
- */
-export function TimePlanList() {
-  const t = useT();
-  const dur = useDuration();
-  const { board, goals, period, projects } = useTimeData();
-  const hidden = useStore((s) => s.device.timeHidden);
-  const { openPanel, setMain } = useStore.getState();
-  const off = new Set(hidden);
-  const rows = projects
-    .filter((p) => !off.has(p.id) && (p.time || p.toggl || p.slotCal || goals.rows[p.id]))
-    .map((p) => ({ p, goal: goals.rows[p.id] || null, minutes: goals.minutes[p.id] || 0 }))
-    // Most still to plan first, then the projects in their own order.
-    .sort((a, b) => ((b.goal && b.goal.toPlan) || 0) - ((a.goal && a.goal.toPlan) || 0));
-  if (!rows.length) return <p className="muted small bucket-empty">{board.loading ? t('common.loading') : t('time.planNone')}</p>;
-  return (
-    <section className="bucket time-plan-list">
-      <h3>{periodLabel(t, period.kind)}</h3>
-      <ul>
-        {rows.map(({ p, goal, minutes }) => {
-          const open = () => setMain('time');
-          const plan = () => openPanel({ type: 'new', kind: 'slot', project: p.name });
-          const drag = (e) => startDrag(e, { type: 'project', projectId: p.id, color: p.color, minutes: dragSlotMinutes(goal), offset: 0 }, { label: p.name, onClick: open, source: e.currentTarget.closest('.card') });
-          const figures = goal ? t('goal.of', { a: dur(minutes), b: dur(goal.goal) }) : dur(minutes);
-          return (
-            <li key={p.id} className="card project-card" style={{ '--c': p.color }}>
-              <span className="grip" aria-hidden="true" onPointerDown={drag}>
-                <ReOrderDotsVertical16Regular />
-              </span>
-              <button type="button" className="body" onPointerDown={drag} onClick={(e) => isKeyboardClick(e) && open()}>
-                <div className="ttl row">
-                  <span className="grow ellipsis">{p.name}</span>
-                  <span className="col-total">{figures}</span>
-                </div>
-                {goal && <GoalBar row={goal} color={p.color} />}
-                {goal && (
-                  <div className="meta">
-                    <span>{goalText(t, dur, goal)}</span>
-                  </div>
-                )}
-              </button>
-              <div className="acts">
-                <IconButton label={t('plan.for', { title: p.name })} onClick={plan}>
-                  <CalendarAdd20Regular />
-                </IconButton>
-              </div>
-            </li>
-          );
-        })}
-      </ul>
-    </section>
-  );
+/** The weekly goal per project id (lib/weekGoal.js), for Taken grouped per project (Wim, 2026-12-15). */
+export function useGoalRows() {
+  return useTimeData().goals.rows;
 }
 
 /** The Windows mini timer: a small window (always on top when chosen) with only the timer, as Time Tracker. */

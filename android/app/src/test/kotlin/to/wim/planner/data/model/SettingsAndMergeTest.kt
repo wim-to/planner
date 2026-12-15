@@ -355,8 +355,8 @@ class SettingsAndMergeTest {
             """
             {"v":2,"theme":"dark","view":"week","home":"today",
              "cal":{"me":{"on":true,"color":"#039BE5","icon":"pill"}},
-             "routines":{"notion":{"routines":"r1","log":"l1"}},"routineOrder":["x"],
-             "projects":[{"id":"p1","name":"Werk","color":"#039BE5","slotCal":"slots","weekGoal":"10h","routineMinutes":15,
+             "routines":{"acct":"1","db":"r1","log":"l1"},"routineOrder":["x"],
+             "projects":[{"id":"p1","name":"Werk","color":"#039BE5","slotCal":"slots","weekGoal":10,"routineMinutes":15,
                           "sources":[{"type":"notion","db":"d1"}]},
                          {"id":"r-medicatie","name":"Medicatie","color":"#0B8043","routineMinutes":5}]}
             """,
@@ -367,10 +367,12 @@ class SettingsAndMergeTest {
         assertEquals("slots", s.projects[0].slotCal)
         val back = SettingsCodec.encode(s)
         assertEquals(newer["home"], back["home"])
-        assertEquals(newer["routines"], back["routines"])
+        // Routines and weekly goals are this version's own again: read, not only kept.
+        assertEquals("r1", s.routines?.db)
+        assertEquals("l1", s.routines?.log)
+        assertEquals(10.0, s.projects[0].weekGoal)
         assertEquals(newer["routineOrder"], back["routineOrder"])
         val p1 = back["projects"].toString()
-        org.junit.Assert.assertTrue("\"weekGoal\":\"10h\"" in p1)
         org.junit.Assert.assertTrue("\"routineMinutes\":15" in p1)
     }
 }

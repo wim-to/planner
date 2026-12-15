@@ -167,6 +167,7 @@ data class CalendarModel(
     fun routineMoments(day: LocalDate): List<CalMoment> =
         if (routines.isEmpty()) emptyList()
         else Routines.calendarMoments(routines, routineLogs, day, java.time.LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(now), zone), routineSeries)
+            .filter { to.wim.planner.viewmodel.PanelFilter.routineShown(calHidden, it.routine.category) }
 
     /** Where timed moment [m] starts, in ms. */
     fun momentStart(m: CalMoment): Long? = m.time?.let { Dates.at(LocalDate.parse(m.day), Routines.minutes(it), zone) }

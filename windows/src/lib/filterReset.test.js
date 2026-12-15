@@ -2,6 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
     calendarChanged,
+    routineCategoryKey,
+    routineShown,
     calendarShown,
     filterCalendars,
     resetPatch,
@@ -103,4 +105,15 @@ test("the filter hides a calendar on this device without touching Settings", () 
     assert.equal(calendarShown(s, ["b"], "b"), false);
     assert.equal(calendarShown(s, [], "off"), false);
     assert.equal(calendarShown(s, [], "unknown"), true);
+});
+
+test('a routine category left out of the calendar (Wim, 2026-12-15)', () => {
+  const hidden = [routineCategoryKey(' Medicatie ')];
+  assert.deepEqual(hidden, ['rc:Medicatie']);
+  assert.equal(routineShown(hidden, 'Medicatie'), false);
+  assert.equal(routineShown(hidden, 'Sport'), true);
+  assert.equal(routineShown(hidden, ''), true);
+  assert.equal(routineShown(['rc:'], undefined), false);
+  // It marks the calendar filter as changed, without any calendar left out.
+  assert.equal(calendarChanged({ cal: {}, projects: [] }, [], hidden), true);
 });

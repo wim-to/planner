@@ -14,7 +14,9 @@ import {
     CalendarMonth20Regular,
     CalendarWorkWeek20Regular,
     CalendarToday20Regular,
-    Clock20Regular,
+    ArrowLeft20Regular,
+    DataBarVertical20Regular,
+    PersonCircle20Regular,
     TaskListLtr20Regular,
     CloudArrowUp20Regular,
     CloudOff20Regular,
@@ -28,7 +30,6 @@ import {
     Filter20Regular,
     PictureInPicture20Regular,
     Search20Regular,
-    Settings20Regular,
     ZoomFit20Regular,
 } from "@fluentui/react-icons";
 import { isZoomed } from "./lib/gridZoom.js";
@@ -55,7 +56,7 @@ import { Select } from "./components/Select.jsx";
 import { Calendar } from "./components/Calendar.jsx";
 import { TaskActions, TaskList, TasksBoard } from "./components/Tasks.jsx";
 import { RoutinePlanList } from "./components/RoutineCalendar.jsx";
-import { MiniTimer, TimeBoard, TimeFilterButton, TimePlanList, TimerChip } from "./components/Time.jsx";
+import { MiniTimer, TimeBoard, TimerChip } from "./components/Time.jsx";
 import { Panel } from "./components/Panels.jsx";
 import { Onboarding } from "./components/Onboarding.jsx";
 import { defaultView } from "./lib/settings.js";
@@ -726,11 +727,19 @@ function TopBar() {
                 </IconButton>
             )}
             <IconButton
+                label={t("main.time")}
+                className="icon-btn"
+                onClick={() => useStore.getState().setMain("time")}
+            >
+                <DataBarVertical20Regular />
+            </IconButton>
+            {/* Instellingen behind the account icon (Wim, 2026-12-15). */}
+            <IconButton
                 label={t("settings.title")}
                 className="icon-btn"
                 onClick={() => openPanel({ type: "settings" })}
             >
-                <Settings20Regular />
+                <PersonCircle20Regular />
             </IconButton>
         </header>
     );
@@ -837,6 +846,15 @@ function Main() {
             </main>
         );
     }
+    // Tijd: a page of its own for a quick look at the registered time (Notion stays the place to invoice).
+    if (main === "time") {
+        return (
+            <main className="main-board time-page" id="main-pane" aria-label={t("main.time")}>
+                <TimeHead />
+                <TimeBoard />
+            </main>
+        );
+    }
     const board = main !== "calendar";
     const Board = BOARDS[main];
     // A narrow window has no room for both: the list opened fully takes the calendar's place.
@@ -866,11 +884,10 @@ function Main() {
     );
 }
 
-const BOARDS = { tasks: TasksBoard, time: TimeBoard, routines: RoutinesBoard };
-/** The lists beside the calendar, in their order everywhere (Wim, 2026-12-15). */
+const BOARDS = { tasks: TasksBoard, routines: RoutinesBoard };
+/** The lists beside the calendar, in their order everywhere; Tijd is a page of its own (Wim, 2026-12-15). */
 const SIDE = [
     ["tasks", "main.tasks", <TaskListLtr20Regular key="i" />],
-    ["time", "main.time", <Clock20Regular key="i" />],
     ["routines", "main.routines", <ArrowRepeatAll20Regular key="i" />],
 ];
 
@@ -932,7 +949,7 @@ function SideHead({ size, sheet = false }) {
                     options={SIDE.map(([id, label]) => [id, t(label)])}
                 />
             </div>
-            {size === "list" && (side === "tasks" ? <TaskActions /> : side === "time" ? <TimeFilterButton /> : routinesReady ? <RoutineActions /> : null)}
+            {size === "list" && (side === "tasks" ? <TaskActions /> : routinesReady ? <RoutineActions /> : null)}
             {size !== "board" && (
                 <IconButton label={t(size === "closed" ? "side.open" : "side.wide")} aria-expanded={size === "closed" ? false : undefined} onClick={larger}>
                     <Up />
@@ -943,6 +960,57 @@ function SideHead({ size, sheet = false }) {
                     <Down />
                 </IconButton>
             )}
+            {size !== "closed" && <ListSwitch side={side} />}
+        </div>
+    );
+}
+
+/**
+ * The quick switch at the top of a list, half open and opened (Wim, 2026-12-15): Taken by deadline
+ * or per project (per project shows each project's weekly goal), Routines by period or by category.
+ * Remembered per list on this device.
+ */
+function ListSwitch({ side }) {
+    const t = useT();
+    const tasksGroup = useStore((s) => s.device.tasksGroup);
+    const routinesGroup = useStore((s) => s.device.routinesGroup);
+    const setDevice = useStore((s) => s.setDevice);
+    return (
+        <div className="list-switch">
+            {side === "routines" ? (
+                <Segmented
+                    label={t("filter.group")}
+                    value={routinesGroup}
+                    onChange={(v) => setDevice({ routinesGroup: v })}
+                    options={[
+                        ["period", t("filter.groupPeriod")],
+                        ["category", t("filter.groupCategory")],
+                    ]}
+                />
+            ) : (
+                <Segmented
+                    label={t("filter.group")}
+                    value={tasksGroup}
+                    onChange={(v) => setDevice({ tasksGroup: v })}
+                    options={[
+                        ["deadline", t("filter.groupDeadline")],
+                        ["project", t("filter.groupProject")],
+                    ]}
+                />
+            )}
+        </div>
+    );
+}
+
+/** The top of the Tijd page: back to the calendar and the page's name. */
+function TimeHead() {
+    const t = useT();
+    return (
+        <div className="tabs side-head side-head-board time-head">
+            <IconButton label={t("common.back")} onClick={() => useStore.getState().setMain("calendar")}>
+                <ArrowLeft20Regular />
+            </IconButton>
+            <h1 className="time-head-title grow">{t("main.time")}</h1>
         </div>
     );
 }
@@ -953,7 +1021,7 @@ function SidePane() {
     const side = useStore((s) => s.device.side);
     return (
         <div className="pane" aria-label={t(`main.${side}`)}>
-            {side === "routines" ? <RoutinePlanList /> : side === "time" ? <TimePlanList /> : <TaskList />}
+            {side === "routines" ? <RoutinePlanList /> : <TaskList />}
         </div>
     );
 }

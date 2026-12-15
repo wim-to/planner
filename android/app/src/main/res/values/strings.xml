@@ -68,7 +68,7 @@
     <string name="status_decline">Decline new invitations</string>
     <string name="status_message">Decline message</string>
     <string name="status_place_label">Place name</string>
-    <string name="kind_slot">Time slot</string>
+    <string name="kind_slot">Project time</string>
     <string name="kind_meeting">Event with guests</string>
     <string name="kind_task">Task</string>
     <string name="time">Time</string>
@@ -102,9 +102,9 @@
     <string name="rsvp_send_body">Google emails the organizer that you answered “%1$s”.</string>
     <string name="rsvp_send">Send</string>
     <string name="join_call">Join call</string>
-    <string name="slot_tasks">Tasks in this slot</string>
+    <string name="slot_tasks">Tasks in this project time</string>
     <string name="slot_add_task">Add task</string>
-    <string name="remove_from_slot">Remove from slot</string>
+    <string name="remove_from_slot">Remove from project time</string>
     <string name="slot_task_completed">Completed</string>
     <string name="slot_unknown_task">Unknown task</string>
     <string name="meeting_tasks">Tasks for this event</string>
@@ -188,13 +188,13 @@
     <string name="notice_event_deleted">Event deleted</string>
     <string name="notice_event_saved">Event saved</string>
     <string name="notice_event_created">Event created</string>
-    <string name="notice_slot_created">Time slot created</string>
+    <string name="notice_slot_created">Project time created</string>
     <string name="notice_timer_created">Time entry created</string>
     <string name="notice_import_failed">This file could not be read.</string>
     <string name="notice_imported">Settings imported</string>
     <string name="notice_moved">Event moved</string>
     <string name="notice_no_planning">This project has no planning field set up.</string>
-    <string name="notice_no_slot_calendar">This project has no calendar for time slots yet. Choose one in Settings › Projects.</string>
+    <string name="notice_no_slot_calendar">This project has no calendar for project time yet. Choose one in Settings › Projects.</string>
     <string name="notice_organizer_only">Only the organizer can change this event.</string>
     <string name="notice_planned">%1$s planned on %2$s</string>
     <string name="notice_read_only">This calendar is read-only.</string>
@@ -275,8 +275,8 @@
     <string name="calendar_busy_only">Free/busy only</string>
     <string name="device_calendars">Calendars on this phone</string>
     <string name="device_calendar_label">On this phone</string>
-    <string name="slot_calendar">Calendar for time slots</string>
-    <string name="slots_section">Time slots</string>
+    <string name="slot_calendar">Calendar for project time</string>
+    <string name="slots_section">Project time</string>
     <string name="slot_show_as">Show as</string>
     <string name="project_add">Add project</string>
     <string name="project_new">New project</string>
@@ -355,7 +355,7 @@
     <string name="notifications_off_help">Tap to allow them in the phone settings.</string>
     <string name="exact_alarms_off">Reminders can be a few minutes late</string>
     <string name="exact_alarms_help">Tap to allow alarms and reminders.</string>
-    <string name="notify_events">Events and time slots</string>
+    <string name="notify_events">Events and project time</string>
     <string name="notify_events_help">Follows each event\'s reminders in Google Calendar.</string>
     <string name="notify_google_link">Change reminders in Google Calendar</string>
     <string name="notify_planning">Notify at planned time</string>
@@ -587,20 +587,20 @@
     <string name="view_label">View</string>
     <string name="reset_zoom">Reset zoom</string>
     <string name="filter_active">filter on</string>
-    <string name="slot_merge_hint">Combine in a time slot</string>
-    <string name="notice_merged">Put in a time slot</string>
-    <string name="menu_convert">Convert to time slot</string>
-    <string name="menu_clone">Copy as time slot</string>
+    <string name="slot_merge_hint">Combine in project time</string>
+    <string name="notice_merged">Put in project time</string>
+    <string name="menu_convert">Convert to project time</string>
+    <string name="menu_clone">Copy as project time</string>
     <string name="menu_split">Split into tasks</string>
     <string name="menu_fit">Fit length to the tasks</string>
-    <string name="menu_convert_hint">The event moves to your time slot calendar at the same time. It takes the project\'s name, and the tasks linked to it go into the time slot.</string>
-    <string name="menu_clone_hint">A new time slot is made at the same time. The event itself stays as it is.</string>
+    <string name="menu_convert_hint">The event moves to your project time calendar at the same time. It takes the project\'s name, and the tasks linked to it go into the project time.</string>
+    <string name="menu_clone_hint">New project time is made at the same time. The event itself stays as it is.</string>
     <string name="menu_convert_do">Convert</string>
-    <string name="menu_clone_do">Make time slot</string>
-    <string name="notice_converted">Converted to a time slot</string>
-    <string name="notice_cloned">Time slot made</string>
-    <string name="notice_split">Time slot split</string>
-    <string name="notice_fitted">Time slot length changed</string>
+    <string name="menu_clone_do">Make project time</string>
+    <string name="notice_converted">Converted to project time</string>
+    <string name="notice_cloned">Project time made</string>
+    <string name="notice_split">Project time split</string>
+    <string name="notice_fitted">Project time length changed</string>
     <!-- Main tabs and the Tijd tab's period (as the PC) -->
     <string name="main_calendar">Calendar</string>
     <string name="period_week">This week</string>
@@ -1170,5 +1170,5 @@
     <string name="goal_after_slot_all">Weekly goal: all planned with this</string>
     <string name="goal_done">Goal reached</string>
     <string name="goal_extra">%1$s extra</string>
-    <string name="time_plan_none">No projects with time tracking or time slots yet.</string>
+    <string name="time_plan_none">No projects with time tracking or project time yet.</string>
 </resources>

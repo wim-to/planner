@@ -153,9 +153,10 @@ enum class TasksGroup(val id: String) {
 }
 
 /**
- * The calendar and the three lists that open under, beside or over it, in the order shown
- * everywhere: Taken, Tijd, Routines (Wim, 2026-12-15). [id] is what this device stores and what
- * widgets, shortcuts and notifications open ("tab:<id>").
+ * The calendar, the two lists that open under, beside or over it (Taken, Routines) and Tijd, a page
+ * of its own opened from the calendar's top bar (Wim, 2026-12-15: the calendar brings everything
+ * together, tasks and routines are its inbox). [id] is what this device stores and what widgets,
+ * shortcuts and notifications open ("tab:<id>").
  */
 enum class MainTab(val id: String) {
     CALENDAR("calendar"),
@@ -164,8 +165,8 @@ enum class MainTab(val id: String) {
     ROUTINES("routines");
 
     companion object {
-        /** The lists, in their order. */
-        val LISTS: List<MainTab> = listOf(TASKS, TIME, ROUTINES)
+        /** The lists in the drawer, in their order; Tijd is a page of its own. */
+        val LISTS: List<MainTab> = listOf(TASKS, ROUTINES)
 
         /** A stored list choice; anything else is Taken. */
         fun list(id: String?): MainTab = LISTS.firstOrNull { it.id == id } ?: TASKS
@@ -650,7 +651,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         if (tab != MainTab.CALENDAR) setSide(tab)
     }
 
-    /** The list under or beside the calendar: Taken, Tijd or Routines (this device, remembered). */
+    /** The list under or beside the calendar: Taken or Routines (this device, remembered). */
     fun setSide(tab: MainTab) {
         val list = if (tab in MainTab.LISTS) tab else MainTab.TASKS
         if (list == MainTab.ROUTINES) loadRoutines()

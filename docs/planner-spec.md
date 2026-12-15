@@ -743,31 +743,42 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   shows instead of one per source, always with one "Opnieuw proberen"; a source that needs a new
   sign-in keeps its own line. Android shows what went wrong with a retry button where a list or
   form failed to load.
-- **One screen: the calendar and its list** (Wim, 2026-12-15; replaces the main tabs of 2026-12-03).
-  There are no main tabs. The calendar always shows, with one list beside or under it:
-  **Taken | Tijd | Routines**, in this order everywhere (the list, the "+" choice Afspraak,
-  Tijdslot, Taak, Timer, Routine, the settings groups, the watch's pages, the widgets' order). The
-  list has three sizes, kept on the device together with the chosen list:
-  - **shut**: only the three buttons (phone: the sheet's peek; PC/website: a strip of icons; the
+- **One screen: the calendar and its drawer** (Wim, 2026-12-15; replaces the main tabs of 2026-12-03).
+  The calendar brings everything together; tasks and routines are its inbox. There are no main
+  tabs. The calendar always shows, with one list beside or under it (the drawer): **Taken |
+  Routines**. **Tijd** is a page of its own, opened with its icon in the top bar (Android: the
+  calendar's bar; PC/website: the top bar) and left with Back; it is for a quick look at the time
+  registered, Notion stays the place to invoice. "+" offers **Afspraak, Projecttijd, Taak, Routine,
+  Timer**, in this order. Settings open from the account icon at the end of the top bar.
+  **Projecttijd** (formerly "Tijdslot"; Wim, 2026-12-15) is an appointment with a project, made
+  only with "+" › Projecttijd (which shows what of the week's goal is still to plan); it is not
+  dragged from a list. A task can still be planned into a block of projecttijd.
+  At the top of the drawer, half open and opened, a **quick switch** groups the list, remembered per
+  list on the device: Taken by **Deadline | Project** (per project, each project's heading carries
+  its weekly goal: the bar and "te presteren · in te plannen"), Routines by **Periode | Categorie**.
+  It is no longer in the lists' filters.
+  The calendar's filter also lists the **routine categories** (Wim, 2026-12-15, e.g. Medicatie): a
+  category left out leaves the calendar on this device (kept with the hidden calendars as
+  `rc:<category>`), its routines stay in the drawer, the widgets and reminders.
+  The drawer has three sizes, kept on the device together with the chosen list:
+  - **shut**: only the two buttons (phone: the sheet's peek; PC/website: a strip of icons; the
     narrow website: the folded dock);
   - **short**: the list to plan from, half the screen (phone) or the 360 px panel (PC/website from
-    900 px): task and routine rows, and on Tijd one card per project with its weekly goal;
+    900 px): task and routine rows;
   - **full**: the board that was the tab: period row, summary, scope and filter, the whole foldable
     list. On the phone it covers the calendar; on the PC and website the calendar folds to one
     Planning column beside it (items still drop there) and gets its own view back afterwards.
   A tap on another button changes the list; a tap on the chosen button raises it one size (so full
   is two taps away); the arrow in the list's head does the same and, when full, lowers it. Back
   (phone) goes one size down. Everything that opened a tab (widgets, launcher shortcuts, the watch,
-  notifications, the tray) opens that list full. "+" stays in view in every size. A wide Android
+  notifications, the tray) opens that list full, or the Tijd page for Tijd. "+" stays in view in every size. A wide Android
   screen (tablet) has two sizes: the panel beside the calendar and full.
   Date navigation (Vandaag, arrows, the period title), the view switch and the Agenda filter belong
   to the calendar's own toolbar (Windows/web, Wim 2026-12-03; search stays in the top bar). The
   running timer chip shows in the top bar (Android: the timer bar) whatever list is open.
-  **One card** for the three lists (Wim, 2026-12-15): the drag handle first, the plan button last;
-  a tap opens the item (a project on Tijd: its entries when full, otherwise "Nieuw tijdslot" with
-  the project), the plan button plans without dragging (a project: "Nieuw tijdslot" with the
-  project chosen), dragging onto an hour plans there (a project: a time slot of the default
-  length in the project's slot calendar, with "Ongedaan maken"). While something is dragged from the phone's list the list folds shut
+  **One card** for both lists (Wim, 2026-12-15): the drag handle first, the plan button last;
+  a tap opens the item, the plan button plans without dragging, dragging onto an hour plans there.
+  While something is dragged from the phone's list the list folds shut
   and **the cancel area is the folded list itself** (Wim, 2026-12-15), not the top bar; drags that
   start in the calendar keep the top bar's area.
 - **Weekdoel** (Wim, 2026-12-15): a project that tracks time can have a goal in hours per week

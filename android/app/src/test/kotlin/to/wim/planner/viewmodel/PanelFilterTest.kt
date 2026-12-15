@@ -3,6 +3,7 @@ package to.wim.planner.viewmodel
 import org.junit.Assert.assertEquals
 import to.wim.planner.data.model.Facets
 import to.wim.planner.data.model.PanelTaskFilter
+import to.wim.planner.data.model.PlannerSettings
 import to.wim.planner.data.model.TaskDateField
 import to.wim.planner.data.model.TaskDateFilter
 import to.wim.planner.data.model.TaskDateRange
@@ -126,5 +127,24 @@ class PanelFilterTest {
         assertEquals(false, PanelFilter.timeFilteredAway(true, false, setOf("a"), emptyMap(), true, projects))
         assertEquals(false, PanelFilter.timeFilteredAway(false, true, setOf("a"), emptyMap(), true, projects))
         assertEquals(false, PanelFilter.timeFilteredAway(false, false, setOf("gone"), mapOf("Status" to emptyList()), true, projects))
+    }
+
+    @Test
+    fun `a routine category left out of the calendar`() {
+        val hidden = PanelFilter.toggle(emptySet(), PanelFilter.routineCategoryKey(" Medicatie "), false)
+        assertEquals(setOf("rc:Medicatie"), hidden)
+        assertEquals(false, PanelFilter.routineShown(hidden, "Medicatie"))
+        assertEquals(true, PanelFilter.routineShown(hidden, "Sport"))
+        assertEquals(true, PanelFilter.routineShown(hidden, ""))
+        assertEquals(false, PanelFilter.routineShown(setOf("rc:"), ""))
+        // It marks the calendar's filter as changed, without any calendar left out.
+        assertEquals(true, PanelFilter.calendarChanged(PlannerSettings(), emptyList(), hidden))
+    }
+
+    @Test
+    fun `the drawer holds Taken and Routines, Tijd is its own page`() {
+        assertEquals(listOf(MainTab.TASKS, MainTab.ROUTINES), MainTab.LISTS)
+        assertEquals(MainTab.TASKS, MainTab.list("time"))
+        assertEquals(MainTab.ROUTINES, MainTab.list("routines"))
     }
 }

@@ -135,6 +135,8 @@ fun TasksPanel(
     onFold: ((String, Boolean) -> Unit)? = null,
     /** The list's scroll position (the Taken tab's "+" shrinks while it is scrolled down). */
     listState: LazyListState = rememberLazyListState(),
+    /** Per project: its weekly goal, shown under the project's heading when grouped per project. */
+    goals: Map<String, to.wim.planner.data.model.GoalRow> = emptyMap(),
 ) {
     val res = LocalResources.current
     val zone = model.zone
@@ -173,6 +175,12 @@ fun TasksPanel(
                                 g.project?.name ?: noProject, g.tasks.size, late = false, color = containerColor, dot = hexColor(g.project?.color),
                                 folded = shut, onFold = onFold?.let { f -> { s: Boolean -> f(foldKey, s) } },
                             )
+                        }
+                        // The project's weekly goal under its heading (Wim, 2026-12-15): how far this week is.
+                        goals[g.projectId]?.let { goal ->
+                            item(key = "g:${g.projectId}") {
+                                to.wim.planner.ui.time.GoalLine(goal, hexColor(g.project?.color), stringResource(R.string.hour_short), Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp))
+                            }
                         }
                         if (!shut) itemsIndexed(g.tasks, key = { _, t -> "t:${t.id}" }) { i, t -> TaskRow(t, model, drag, onOpenTask, onPlay, draggable, tileColor, tileShape(i, g.tasks.size), onComplete.takeIf { canComplete(t) }, completeChoices, onPlan?.takeIf { canPlan(t) }) }
                     }

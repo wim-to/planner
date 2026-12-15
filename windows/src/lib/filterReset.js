@@ -91,7 +91,23 @@ export function filterCalendars(calendars, settings) {
  */
 export function calendarChanged(settings, calendarIds, hidden = []) {
     const out = new Set(hidden);
-    return calendarIds.some((id) => out.has(id) && inPlanner(settings, id));
+    return calendarIds.some((id) => out.has(id) && inPlanner(settings, id)) || hidden.some((id) => id.startsWith(ROUTINE_CATEGORY));
+}
+
+/**
+ * A routine category left out of the calendar is kept in the same list as the calendars, as
+ * "rc:<category>" ("rc:" for routines without a category). Its routines stay in the list beside the
+ * calendar and in reminders (Wim, 2026-12-15: e.g. Medicatie out of the calendar). Android: PanelFilter.
+ */
+export const ROUTINE_CATEGORY = 'rc:';
+
+export function routineCategoryKey(category) {
+    return ROUTINE_CATEGORY + String(category || '').trim();
+}
+
+/** Whether the calendar shows the moments of a routine in `category`. */
+export function routineShown(hidden, category) {
+    return !(hidden || []).includes(routineCategoryKey(category));
 }
 
 /** Whether the calendar shows a calendar: on in Settings and not left out by this device's filter. */

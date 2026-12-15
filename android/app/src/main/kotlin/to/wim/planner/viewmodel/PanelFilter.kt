@@ -95,7 +95,19 @@ object PanelFilter {
      * own filter, see [DeviceKeys.CAL_HIDDEN]).
      */
     fun calendarChanged(settings: PlannerSettings, calendarIds: List<String>, hidden: Set<String>): Boolean =
-        calendarIds.any { it in hidden && inPlanner(settings, it) }
+        calendarIds.any { it in hidden && inPlanner(settings, it) } || hidden.any { it.startsWith(ROUTINE_CATEGORY) }
+
+    /**
+     * A routine category left out of the calendar is kept in the same set as the calendars, as
+     * "rc:<category>" ("rc:" for routines without a category). Its routines stay in the drawer and
+     * in reminders (Wim, 2026-12-15: e.g. Medicatie out of the calendar).
+     */
+    const val ROUTINE_CATEGORY = "rc:"
+
+    fun routineCategoryKey(category: String): String = ROUTINE_CATEGORY + category.trim()
+
+    /** Whether the calendar shows the moments of a routine in [category]. */
+    fun routineShown(hidden: Set<String>, category: String): Boolean = routineCategoryKey(category) !in hidden
 
     /**
      * Whether the calendar shows [e]: not left out by the filter, and on in Settings or a time slot

@@ -88,6 +88,7 @@ import { isKeyboardClick } from "../lib/uiHelpers.js";
 import { BlockMenu } from "./BlockMenu.jsx";
 import { RoutineBlock, RoutineChip, routineColor } from "./RoutineCalendar.jsx";
 import { calendarMoments } from "../lib/routines.js";
+import { routineShown } from "../lib/filterReset.js";
 import { hourLabel } from "../lib/format.js";
 import { defaultView } from "../lib/settings.js";
 import { allDayRow, linesThatFit, weekLayout } from "../lib/monthCells.js";
@@ -195,7 +196,7 @@ export function useVisibleData() {
             // Only planned routines (and "Altijd inplannen" ones) are in the calendar (lib/routines.js).
             // Planned ones are Google events (lib/routineEvents.js), drawn as the routine.
             routineMoments: (day) =>
-                calendarMoments(routines.list, useStore.getState().routineLogs(), day, new Date(), useStore.getState().routineSeries()),
+                calendarMoments(routines.list, useStore.getState().routineLogs(), day, new Date(), useStore.getState().routineSeries()).filter((m) => routineShown(calHidden, m.routine.category)),
         };
         // calOn reads settings.cal; calHidden is the filter of this device (#171).
     }, [events, tasksMap, settings, calOn, calHidden, planning, loadedRange, todayKey, routines]);

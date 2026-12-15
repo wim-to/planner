@@ -38,6 +38,7 @@ import { parseAny, ymd } from "../lib/dates.js";
 import { startDrag, useDropTarget } from "../dnd.js";
 import {
     calendarChanged,
+    routineCategoryKey,
     filterCalendars,
     datesChanged,
     resetPatch,
@@ -59,6 +60,7 @@ import {
     fmtDate,
     fmtTime,
     useBusy,
+    useDuration,
     useFolded,
     useLocale,
     useT,
@@ -83,6 +85,7 @@ import { taskScopeSplit } from "../lib/stats.js";
 import { mergeLoadErrors, taskListState } from "../lib/emptyStates.js";
 import { isKeyboardClick } from "../lib/uiHelpers.js";
 import { DeadlineChip, PlanChip } from "./DateChips.jsx";
+import { GoalBar, goalText, useGoalRows } from "./Time.jsx";
 import {
     DONE_VALUE,
     doneChosen,
@@ -290,11 +293,18 @@ export function TaskCard({ task, plan = false }) {
  * One bucket: a deadline (open and planned tasks in one list; a planned card shows a calendar icon)
  * or, per project, a project whose heading folds the block shut or open (this device, lib/fold.js).
  */
-function Bucket({ b, plan = false }) {
+/** Taken per project: each project's weekly goal under its heading (Wim, 2026-12-15). */
+function ProjectBuckets({ buckets, plan }) {
+    const goals = useGoalRows();
+    return buckets.map((b) => <Bucket key={b.id} b={b} plan={plan} goal={b.project ? goals[b.project.id] : null} />);
+}
+
+function Bucket({ b, plan = false, goal = null }) {
     const t = useT();
     // Every group folds, by deadline as per project (as Routines and Tijd do; audit 2026-12-14).
     const key = b.kind === "project" ? projectFoldKey(b.project ? b.project.id : null) : sectionFoldKey(b.kind);
     const shut = useFolded("tasks", key);
+    const dur = useDuration();
     // The number of tasks in it, as the phone's group headers show (audit 2026-12-14).
     const count = b.tasks.length > 0 && (
         <span className="count" aria-hidden="true">
@@ -316,6 +326,12 @@ function Bucket({ b, plan = false }) {
                 <span className="grow ellipsis">{bucketTitle(b, t)}</span>
                 {count}
             </FoldHeading>
+            {goal && !shut && (
+                <div className="bucket-goal">
+                    <GoalBar row={goal} color={b.project.color} />
+                    <span className="muted small">{goalText(t, dur, goal)}</span>
+                </div>
+            )}
             {!shut &&
                 b.tasks.map((task) => (
                     <TaskCard key={task.key} task={task} plan={plan} />
@@ -531,9 +547,11 @@ export function TaskList({ board = false }) {
             style={board ? undefined : { minHeight: "100%" }}
         >
             {!board && <SourceErrors />}
-            {buckets.map((b) => (
-                <Bucket key={b.id} b={b} plan={!board} />
-            ))}
+            {buckets.some((b) => b.kind === "project") ? (
+                <ProjectBuckets buckets={buckets} plan={!board} />
+            ) : (
+                buckets.map((b) => <Bucket key={b.id} b={b} plan={!board} />)
+            )}
             {!buckets.length && !(failed && !loading) && (
                 <TasksEmpty
                     state={taskListState({
@@ -609,7 +627,6 @@ export function TabFilterPanel({ tab, onClose, className = "" }) {
     // Tijd lists the projects that record time (a Notion time database or Toggl Track).
     const list =
         tab === "time" ? projects.filter((p) => p.time || p.toggl) : projects;
-    const group = useStore((s) => s.device.tasksGroup);
     const device = useStore((s) => s.device);
     return (
         <SidePanel
@@ -619,22 +636,6 @@ export function TabFilterPanel({ tab, onClose, className = "" }) {
         >
             {/* The same order on Taken, Routines and Tijd: Groeperen, Periode, Planning, then the lists
                 (audit 2026-12-14). The bar's two rows are here too (Wim, 2026-12-14: "quick filter = filter"). */}
-            {tab !== "time" && (
-                <div className="field">
-                    <span>{t("filter.group")}</span>
-                    <div>
-                        <Segmented
-                            label={t("filter.group")}
-                            value={group}
-                            onChange={(v) => setDevice({ tasksGroup: v })}
-                            options={[
-                                ["deadline", t("filter.groupDeadline")],
-                                ["project", t("filter.groupProject")],
-                            ]}
-                        />
-                    </div>
-                </div>
-            )}
             {tab === "time" && (
                 <div className="field">
                     <span>{t("filter.group")}</span>
@@ -862,6 +863,12 @@ export function FilterPanel({ onClose }) {
     const calColor = useStore((s) => s.calColor);
     const googleAccounts = useStore((s) => s.accounts.list?.google);
     const groups = calendarsByAccount(calendars, googleAccounts || [], settings.calOrder || []);
+    const routines = useStore((s) => s.routines.list);
+    const routineCats = useMemo(() => {
+        const cats = [...new Set(routines.filter((r) => !r.paused).map((r) => String(r.category || "").trim()))];
+        const named = cats.filter(Boolean).sort((a, b) => a.localeCompare(b));
+        return named.length ? [...named, ...(cats.includes("") ? [""] : [])] : [];
+    }, [routines]);
     return (
         <SidePanel title={t("filter.title")} onClose={onClose}>
             {groups.map((g) => (
@@ -900,6 +907,29 @@ export function FilterPanel({ onClose }) {
                     ))}
                 </fieldset>
             ))}
+            {/* Routine categories: one left out leaves the calendar; its routines stay in the list and in reminders. */}
+            {routineCats.length > 0 && (
+                <fieldset className="stack" style={{ border: 0, padding: 0, margin: 0, gap: 0 }}>
+                    <legend className="section-title">{t("main.routines")}</legend>
+                    {routineCats.map((cat) => {
+                        const key = routineCategoryKey(cat);
+                        return (
+                            <label key={key} className="check">
+                                <input
+                                    type="checkbox"
+                                    checked={!hidden.includes(key)}
+                                    onChange={(e) =>
+                                        setDevice({
+                                            calHidden: e.target.checked ? hidden.filter((x) => x !== key) : [...hidden, key],
+                                        })
+                                    }
+                                />
+                                {cat || t("routines.noCategory")}
+                            </label>
+                        );
+                    })}
+                </fieldset>
+            )}
             {/* Every calendar shown again, only while one is left out (Wim, 2026-12-05). */}
             <PanelActions>
                 <button type="button" className="btn primary" onClick={onClose}>

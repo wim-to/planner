@@ -2895,3 +2895,24 @@ the newer keys (routines, weekly goals, start place) because 1.53.3 keeps keys i
 projects that 3.0.0 made from routine categories show as ordinary projects; routine moments in
 Google Calendar show as ordinary events; the routine databases in Notion stay unused. All newer
 work stays in git under the tags v1.54.0 to v3.0.0.
+
+## 2026-12-15: The calendar with its drawer (Routines back, Tijd a page of its own)
+
+After the step back to 1.53.3, Wim gave a free hand for a new structure and approved this one:
+the calendar brings everything together, tasks and routines are its inbox, the rest is a step
+away. Built on the tested code of 2.1.0 with the structure fixes of PR 334 (Routines, Health
+Connect, weekly goals, the calendar with one list), then changed:
+- **Drawer = Taken | Routines.** Tijd left the list and is a page of its own behind an icon in
+  the top bar; it is for a quick look, Notion stays the place to invoice. A stored "time" list
+  falls back to Taken.
+- **Quick switch** at the top of each list (Wim's idea): Taken Deadline | Project, Routines
+  Periode | Categorie, remembered per list; it left the filters. Per project the heading carries
+  the project's weekly goal.
+- **Projecttijd** replaces the word Tijdslot in every language ("Project time", "Projektzeit",
+  "Temps de projet", "Tiempo de proyecto", "Tempo di progetto"). It is made only with "+"; dragging
+  a project from a list is gone (Wim: too complicated). The synced format is unchanged.
+- **"+" order** Afspraak, Projecttijd, Taak, Routine, Timer. **Settings** behind the account icon.
+- **Routine categories in the calendar filter** (e.g. Medicatie out of the calendar), kept with
+  the device's hidden calendars as `rc:<category>`; nothing synced, nothing new stored elsewhere.
+- **Privacy:** nothing new is stored or sent; `PRIVACY.md` is unchanged.
+- **Other apps:** nothing here goes to the template.

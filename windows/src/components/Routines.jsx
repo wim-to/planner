@@ -404,14 +404,13 @@ export function RoutineActions() {
 }
 
 /**
- * The Routines filter (docs/planner-spec.md, "Routines", "Filter"), kept on this device: Groeperen,
+ * The Routines filter (docs/planner-spec.md, "Routines", "Filter"), kept on this device:
  * Gepauzeerd tonen and a checkbox per category. Wissen puts the filters back; the grouping stays.
  */
 export function RoutinesFilterPanel({ onClose }) {
   const t = useT();
   const list = useStore((s) => s.routines.list);
   const filter = useStore((s) => s.device.routinesFilter);
-  const group = useStore((s) => s.device.routinesGroup);
   const setDevice = useStore((s) => s.setDevice);
   const order = useRoutineOrder();
   const cats = routineCategories(list, order);
@@ -421,20 +420,6 @@ export function RoutinesFilterPanel({ onClose }) {
   const toggle = (cat, show) => setDevice({ routinesFilter: { ...filter, hidden: show ? filter.hidden.filter((x) => x !== cat) : [...filter.hidden, cat] } });
   return (
     <SidePanel title={t('filter.routines')} onClose={onClose}>
-      <div className="field">
-        <span>{t('filter.group')}</span>
-        <div>
-          <Segmented
-            label={t('filter.group')}
-            value={group}
-            onChange={(v) => setDevice({ routinesGroup: v })}
-            options={[
-              ['period', t('filter.groupPeriod')],
-              ['category', t('filter.groupCategory')],
-            ]}
-          />
-        </div>
-      </div>
       <PeriodField tab="routines" />
       <ScopeField tab="routines" />
       <label className="check">

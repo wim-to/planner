@@ -68,7 +68,7 @@
     <string name="status_decline">Rechazar invitaciones nuevas</string>
     <string name="status_message">Mensaje de rechazo</string>
     <string name="status_place_label">Nombre del lugar</string>
-    <string name="kind_slot">Franja horaria</string>
+    <string name="kind_slot">Tiempo de proyecto</string>
     <string name="kind_meeting">Evento con invitados</string>
     <string name="kind_task">Tarea</string>
     <string name="time">Tiempo</string>
@@ -102,9 +102,9 @@
     <string name="rsvp_send_body">Google envía un correo al organizador indicando que respondiste «%1$s».</string>
     <string name="rsvp_send">Enviar</string>
     <string name="join_call">Unirse a la llamada</string>
-    <string name="slot_tasks">Tareas de esta franja</string>
+    <string name="slot_tasks">Tareas de este tiempo de proyecto</string>
     <string name="slot_add_task">Añadir tarea</string>
-    <string name="remove_from_slot">Quitar de la franja</string>
+    <string name="remove_from_slot">Quitar del tiempo de proyecto</string>
     <string name="slot_task_completed">Completada</string>
     <string name="slot_unknown_task">Tarea desconocida</string>
     <string name="meeting_tasks">Tareas de este evento</string>
@@ -188,13 +188,13 @@
     <string name="notice_event_deleted">Evento eliminado</string>
     <string name="notice_event_saved">Evento guardado</string>
     <string name="notice_event_created">Evento creado</string>
-    <string name="notice_slot_created">Franja horaria creada</string>
+    <string name="notice_slot_created">Tiempo de proyecto creado</string>
     <string name="notice_timer_created">Registro de tiempo creado</string>
     <string name="notice_import_failed">No se pudo leer este archivo.</string>
     <string name="notice_imported">Ajustes importados</string>
     <string name="notice_moved">Evento movido</string>
     <string name="notice_no_planning">Este proyecto no tiene configurado un campo de planificación.</string>
-    <string name="notice_no_slot_calendar">Este proyecto aún no tiene calendario para franjas horarias. Elige uno en Ajustes › Proyectos.</string>
+    <string name="notice_no_slot_calendar">Este proyecto aún no tiene calendario para tiempo de proyecto. Elige uno en Ajustes › Proyectos.</string>
     <string name="notice_organizer_only">Solo el organizador puede cambiar este evento.</string>
     <string name="notice_planned">%1$s planificada el %2$s</string>
     <string name="notice_read_only">Este calendario es de solo lectura.</string>
@@ -279,8 +279,8 @@
     <string name="calendar_busy_only">Solo libre/ocupado</string>
     <string name="device_calendars">Calendarios de este teléfono</string>
     <string name="device_calendar_label">En este teléfono</string>
-    <string name="slot_calendar">Calendario para franjas horarias</string>
-    <string name="slots_section">Franjas horarias</string>
+    <string name="slot_calendar">Calendario para tiempo de proyecto</string>
+    <string name="slots_section">Tiempo de proyecto</string>
     <string name="slot_show_as">Mostrar como</string>
     <string name="project_add">Añadir proyecto</string>
     <string name="project_new">Nuevo proyecto</string>
@@ -359,7 +359,7 @@
     <string name="notifications_off_help">Toca para permitirlas en los ajustes del teléfono.</string>
     <string name="exact_alarms_off">Los recordatorios pueden llegar unos minutos tarde</string>
     <string name="exact_alarms_help">Toca para permitir alarmas y recordatorios.</string>
-    <string name="notify_events">Eventos y franjas horarias</string>
+    <string name="notify_events">Eventos y tiempo de proyecto</string>
     <string name="notify_events_help">Sigue los recordatorios de cada evento en Google Calendar.</string>
     <string name="notify_google_link">Cambiar recordatorios en Google Calendar</string>
     <string name="notify_planning">Avisar a la hora planificada</string>
@@ -597,20 +597,20 @@
     <string name="view_label">Vista</string>
     <string name="reset_zoom">Restablecer zoom</string>
     <string name="filter_active">filtro activo</string>
-    <string name="slot_merge_hint">Juntar en una franja</string>
-    <string name="notice_merged">Puesto en una franja</string>
-    <string name="menu_convert">Convertir en franja</string>
-    <string name="menu_clone">Copiar como franja</string>
+    <string name="slot_merge_hint">Juntar en tiempo de proyecto</string>
+    <string name="notice_merged">Puesto en tiempo de proyecto</string>
+    <string name="menu_convert">Convertir en tiempo de proyecto</string>
+    <string name="menu_clone">Copiar como tiempo de proyecto</string>
     <string name="menu_split">Dividir en tareas</string>
     <string name="menu_fit">Ajustar la duración a las tareas</string>
-    <string name="menu_convert_hint">El evento pasa a tu calendario de franjas a la misma hora. Toma el nombre del proyecto y las tareas vinculadas entran en la franja.</string>
-    <string name="menu_clone_hint">Se crea una franja nueva a la misma hora. El evento queda como está.</string>
+    <string name="menu_convert_hint">El evento pasa a tu calendario de tiempo de proyecto a la misma hora. Toma el nombre del proyecto y las tareas vinculadas entran en el tiempo de proyecto.</string>
+    <string name="menu_clone_hint">Se crea tiempo de proyecto nuevo a la misma hora. El evento queda como está.</string>
     <string name="menu_convert_do">Convertir</string>
-    <string name="menu_clone_do">Crear franja</string>
-    <string name="notice_converted">Convertido en franja</string>
-    <string name="notice_cloned">Franja creada</string>
-    <string name="notice_split">Franja dividida</string>
-    <string name="notice_fitted">Duración de la franja ajustada</string>
+    <string name="menu_clone_do">Crear tiempo de proyecto</string>
+    <string name="notice_converted">Convertido en tiempo de proyecto</string>
+    <string name="notice_cloned">Tiempo de proyecto creado</string>
+    <string name="notice_split">Tiempo de proyecto dividido</string>
+    <string name="notice_fitted">Duración del tiempo de proyecto ajustada</string>
     <!-- Main tabs and the Tijd tab's period (as the PC) -->
     <string name="main_calendar">Calendario</string>
     <string name="period_week">Esta semana</string>
@@ -1195,5 +1195,5 @@
     <string name="goal_after_slot_all">Objetivo semanal: con esto todo planificado</string>
     <string name="goal_done">Objetivo alcanzado</string>
     <string name="goal_extra">%1$s de más</string>
-    <string name="time_plan_none">Aún no hay proyectos con registro de tiempo o franjas.</string>
+    <string name="time_plan_none">Aún no hay proyectos con registro de tiempo o tiempo de proyecto.</string>
 </resources>
