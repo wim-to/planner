@@ -899,7 +899,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                                 to.wim.planner.ui.tasks.TabTop(
                                     view.tasksDates.range.kind,
                                     { k -> vm.setTasksDates(view.tasksDates.copy(range = to.wim.planner.data.model.TaskDateRange.of(k), from = null, to = null)) },
-                                    strip = { to.wim.planner.ui.tasks.TaskOverview(model, vm) },
+                                    strip = {},
                                     filter = { FilterButton(false, view, settings) { panelFilter = 0 } },
                                 )
                             },

@@ -209,6 +209,16 @@ test('each project keeps its own time slot calendar; projects from before take t
   assert.equal(newProject(defaultSettings(), 'Nieuw').slotCal, null);
 });
 
+test('Nieuw project: only a name and a colour, no task sources or time tracking (redesign 2026-12-15)', () => {
+  const p = newProject(defaultSettings(), 'Huis', '#0B8043');
+  assert.equal(p.color, '#0B8043');
+  assert.deepEqual([p.sources, p.time, p.toggl], [[], null, null]);
+  // No or a broken colour: the next free one.
+  assert.equal(newProject(defaultSettings(), 'Huis', 'groen').color, PROJECT_COLORS[0]);
+  // A project without sources or time tracking stays as it is.
+  assert.deepEqual(normalizeSettings({ projects: [p] }).projects[0].sources, []);
+});
+
 test('the Compact list order keeps its keys and drops anything else', () => {
   assert.deepEqual(normalizeSettings({ compactOrder: ['a', 3, 'b::away'] }).compactOrder, ['a', 'b::away']);
   assert.equal('compactOrder' in normalizeSettings({}), false);
@@ -243,8 +253,15 @@ test('routines settings keep the account and the two databases; anything else is
   assert.equal('routines' in normalizeSettings({}), false);
 });
 
-test('the summary on top (showStats) is on unless switched off', () => {
-  assert.equal(defaultSettings().showStats, true);
-  assert.equal(normalizeSettings({}).showStats, true);
-  assert.equal(normalizeSettings({ showStats: false }).showStats, false);
+test('the start screen is Vandaag unless Plannen is chosen; showStats is gone (redesign 2026-12-15)', () => {
+  assert.equal(defaultSettings().home, 'today');
+  assert.equal(normalizeSettings({}).home, 'today');
+  assert.equal(normalizeSettings({ home: 'plan' }).home, 'plan');
+  assert.equal(normalizeSettings({ home: 'tasks' }).home, 'today');
+  assert.equal('showStats' in defaultSettings(), false);
+  assert.equal('showStats' in normalizeSettings({ showStats: false }), false);
+  // A backup from before (with showStats, without home) imports.
+  const back = importSettings(exportSettings({ ...defaultSettings(), showStats: true, home: undefined }));
+  assert.equal(back.home, 'today');
+  assert.equal('showStats' in back, false);
 });

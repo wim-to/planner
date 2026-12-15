@@ -118,68 +118,6 @@ import to.wim.planner.ui.components.rememberKept
 import to.wim.planner.ui.theme.AppShapes
 import to.wim.planner.viewmodel.PlannerViewModel
 
-/** A project: name, colour, time slots, task sources, time tracking and meeting notes. */
-@Composable
-fun ProjectEditor(
-    project: Project,
-    isNew: Boolean,
-    vm: PlannerViewModel,
-    notionConnected: Boolean,
-    clickUpConnected: Boolean,
-    googleConnected: Boolean,
-    togglConnected: Boolean,
-    onSave: (Project) -> Unit,
-    onDelete: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    var name by rememberSaveable { mutableStateOf(project.name) }
-    var color by rememberSaveable { mutableStateOf(project.color) }
-    var sources by rememberKept { mutableStateOf(project.sources) }
-    // The time tracking is a Notion database or Toggl, never both ([Project.withTime], [Project.withToggl]).
-    var tracking by rememberKept { mutableStateOf(project) }
-    // Where this project's time slots are saved and whether they show as busy or free (Wim, 2026-12-08).
-    var slotCal by rememberSaveable { mutableStateOf(project.slotCal) }
-    var slotFree by rememberSaveable { mutableStateOf(project.slotFree) }
-    var pickColor by rememberSaveable { mutableStateOf(false) }
-    // The meeting notes database (MeetingNotes, Wim 2026-12-10).
-    var notes by rememberKept { mutableStateOf(project.notes) }
-    var confirmDelete by rememberSaveable { mutableStateOf(false) }
-
-    FullScreenDialog(
-        title = stringResource(if (isNew) R.string.project_new else R.string.project_edit),
-        confirm = stringResource(R.string.action_save),
-        confirmEnabled = name.isNotBlank(),
-        dirty = name != project.name || color != project.color || sources != project.sources || tracking.time != project.time || tracking.toggl != project.toggl || slotCal != project.slotCal || slotFree != project.slotFree || notes != project.notes,
-        onDismiss = onDismiss,
-        onConfirm = { onSave(project.copy(name = name.trim(), color = color, sources = sources, time = tracking.time, toggl = tracking.toggl, slotCal = slotCal, slotFree = slotFree, notes = notes)) },
-        onDelete = if (!isNew) ({ confirmDelete = true }) else null,
-    ) {
-        TileGroup {
-            Tile { OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.field_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth()) }
-            SettingRow(title = stringResource(R.string.color), onClick = { pickColor = true }) { ColorDot(hexColor(color), size = 24) }
-        }
-
-        SectionTitle(stringResource(R.string.slots_section))
-        SlotFields(slotCal, slotFree, vm, onCal = { slotCal = it }, onFree = { slotFree = it })
-
-        SectionTitle(stringResource(R.string.sources))
-        SourcesEditor(sources, vm, notionConnected, clickUpConnected, googleConnected) { sources = it }
-
-        // The heading names the section only; the card shows where the entries are kept, as a task source does.
-        SectionTitle(stringResource(R.string.time_tracking))
-        TimeEditor(tracking, vm, notionConnected, googleConnected, togglConnected) { tracking = it }
-
-        // An event of this project links a note from this database or makes a new one.
-        SectionTitle(stringResource(R.string.notes_title))
-        NotesEditor(notes, vm, notionConnected) { notes = it }
-    }
-
-    if (pickColor) ColorPicker(color, onPick = { c -> c?.let { color = it }; pickColor = false }, onDismiss = { pickColor = false }, allowDefault = false)
-    if (confirmDelete) {
-        ConfirmDialog(stringResource(R.string.project_delete_title), project.name, stringResource(R.string.action_delete), onConfirm = { confirmDelete = false; onDelete() }, onDismiss = { confirmDelete = false }, destructive = true)
-    }
-}
-
 /** A project's meeting notes database, or the button to choose one. On the project's own page. */
 @Composable
 fun NotesEditor(notes: NotesConfig?, vm: PlannerViewModel, notionConnected: Boolean, onChange: (NotesConfig?) -> Unit) {

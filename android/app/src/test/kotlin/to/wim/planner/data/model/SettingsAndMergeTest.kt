@@ -186,9 +186,8 @@ class SettingsAndMergeTest {
         assertEquals("24h", d.timeFormat)
         assertEquals(true, d.showNotionLink)
         assertEquals(true, d.showArchiveAction)
-        assertEquals(true, d.showStats)
-        assertEquals(false, SettingsCodec.decode(json("""{"showStats":false}""")).showStats)
-        assertEquals(JsonPrimitive(false), SettingsCodec.encode(d.copy(showStats = false))["showStats"])
+        // Overzicht bovenaan is gone: an older document's key is taken out when written.
+        assertEquals(null, SettingsCodec.encode(SettingsCodec.decode(json("""{"showStats":false}""")))["showStats"])
         val s = SettingsCodec.decode(json("""{"dateFormat":"YYYY-MM-DD","timeFormat":"12h","showNotionLink":false,"showArchiveAction":false}"""))
         assertEquals("YYYY-MM-DD", s.dateFormat)
         assertEquals("12h", s.timeFormat)
@@ -202,6 +201,15 @@ class SettingsAndMergeTest {
         assertEquals(JsonPrimitive("12h"), out["timeFormat"])
         assertEquals(JsonPrimitive(false), out["showNotionLink"])
         assertEquals(JsonPrimitive(false), out["showArchiveAction"])
+    }
+
+    @Test
+    fun `the start screen is Vandaag unless Plannen is chosen`() {
+        assertEquals("today", SettingsCodec.decode(json("""{}""")).home)
+        assertEquals("plan", SettingsCodec.decode(json("""{"home":"plan"}""")).home)
+        assertEquals("today", SettingsCodec.decode(json("""{"home":"tasks"}""")).home)
+        assertEquals(JsonPrimitive("plan"), SettingsCodec.encode(SettingsCodec.decode(json("""{}""")).copy(home = "plan"))["home"])
+        assertEquals(JsonPrimitive("today"), SettingsCodec.encode(SettingsCodec.decode(json("""{}""")))["home"])
     }
 
     @Test

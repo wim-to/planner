@@ -1,7 +1,6 @@
 // Taken: deadline buckets in time order (planned tasks inline, with a calendar icon) in the
 // calendar's sidebar and as columns on the Taken tab, the Tonen filter (calendar only), Taken's own
 // project filter and the task form of "+". The list is also the drop target to unplan a task.
-import { TaskStats } from "./StatsStrip.jsx";
 import { PeriodField, ScopeField, TabBar } from "./TabTop.jsx";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -577,10 +576,8 @@ export function TaskActions() {
     );
 }
 
-/** The Taken board: the period with the filter button, the summary, then every deadline bucket as a column. */
+/** The Taken board: the period with the filter button, then every deadline bucket as a column. */
 export function TasksBoard() {
-    const { strip } = useTakenTasks();
-    const stats = <TaskStats listed={strip} />;
     return (
         <div className="board-view">
             {/* No "+" of its own: the top bar's "+" opens Nieuw on Taak here (Wim, 2026-12-11). */}
@@ -589,7 +586,6 @@ export function TasksBoard() {
             </TabBar>
             <div className="board-body">
                 <SourceErrors />
-                {stats}
                 <TaskList board />
             </div>
         </div>

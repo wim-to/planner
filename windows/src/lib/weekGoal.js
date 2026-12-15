@@ -37,10 +37,10 @@ export const goalPeriod = (period) => !!period && GOAL_PERIODS.includes(period.k
  * The project whose weekly goal an event counts as planned time for (lib/planning.js
  * eventProjectId: a time slot's project, else the project kept on the event), or null. Only timed
  * events count: not a whole day, a routine moment, a status event (out of office, focus time, a
- * working location), a cancelled event or one you declined. Android: WeekGoal.blockProjectId.
+ * working location) or an invitation you declined. Android: WeekGoal.blockProjectId.
  */
 export function blockProjectId(ev, projects) {
-  if (!ev || ev.allDay || ev.routineId || isStatus(ev) || ev.selfDeclined || ev.status === 'cancelled') return null;
+  if (!ev || ev.allDay || ev.routineId || isStatus(ev) || ev.selfDeclined) return null;
   const id = eventProjectId(ev, projects);
   // A project that no longer exists has no goal.
   return id && (projects || []).some((p) => p && p.id === id) ? id : null;

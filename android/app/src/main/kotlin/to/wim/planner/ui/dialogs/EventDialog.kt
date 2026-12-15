@@ -390,7 +390,9 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
             saving = true
             // A project's first block: the calendar it goes in becomes the project's own.
             if (block && existing == null) vm.keepSlotCalendar(project)
-            vm.saveEvent(existing, cal, draft, notify, if (block) project else null, if (block) slotTasks.toList() else null, scope, slotDone = if (block) slotDone.toList() else null) { ok ->
+            // A new appointment that is no block links its tasks as a meeting does, once it is made.
+            val linked = slotTasks.toList().takeIf { !block && existing == null && !allDay && statusType == null }
+            vm.saveEvent(existing, cal, draft, notify, if (block) project else null, if (block) slotTasks.toList() else null, scope, slotDone = if (block) slotDone.toList() else null, newTasks = linked) { ok ->
                 saving = false
                 if (ok) onDismiss()
             }
@@ -645,8 +647,8 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
                     optionLabel = { it.name },
                     optionLeading = { ColorDot(hexColor(model.settings.cal[it.id]?.color ?: it.color)) },
                     onChoose = { cal = it.id },
-                    // An event stays in its calendar.
-                    enabled = existing == null,
+                    // An event stays in its calendar; a new one with a project goes into the project's.
+                    enabled = existing == null && project == null,
                 ) { Text(c?.name ?: stringResource(R.string.none), style = MaterialTheme.typography.bodyLarge) }
             }
             // Google sets busy or free for a status event itself.
@@ -679,6 +681,11 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
                 LinkField(description, { description = it }, stringResource(R.string.description_hint), Modifier.weight(1f), enabled = canEdit)
             }
             if (existing != null) Invitation(existing, context, showGuests = !editGuests)
+            }
+            // Every timed appointment can hold tasks: a new one links them once it is made.
+            if (existing == null && !allDay && statusType == null) {
+                FormDivider()
+                SlotTasks(slotTasks, slotDone, model = model, onOpenTask = onOpenTask, onAdd = { picking = true }, title = stringResource(R.string.meeting_tasks))
             }
             if (existing != null && !existing.allDay && !model.isSlot(existing) && !StatusEvents.takesNoTasks(existing)) {
                 // The tasks linked to this event live in Planner's own synced storage (any timed event, as a meeting).
@@ -1044,14 +1051,14 @@ internal fun <T> MultiMenuRow(
  * checked and struck through, without a handle: they keep their place at the end.
  */
 @Composable
-private fun SlotTasks(slotTasks: MutableList<Task>, slotDone: MutableList<SlotDone>, model: CalendarModel, onOpenTask: (Task) -> Unit, onAdd: () -> Unit) {
+private fun SlotTasks(slotTasks: MutableList<Task>, slotDone: MutableList<SlotDone>, model: CalendarModel, onOpenTask: (Task) -> Unit, onAdd: () -> Unit, title: String = stringResource(R.string.slot_tasks)) {
     var dragging by remember { mutableIntStateOf(-1) }
     var offset by remember { mutableFloatStateOf(0f) }
     // A row and the 2dp gap to the next one.
     val rowPx = with(LocalDensity.current) { (TaskRowHeight + 2.dp).toPx() }
     val up = stringResource(R.string.move_up)
     val down = stringResource(R.string.move_down)
-    LinkedSection(stringResource(R.string.slot_tasks), stringResource(R.string.slot_add_task), onAdd = onAdd) {
+    LinkedSection(title, stringResource(R.string.slot_add_task), onAdd = onAdd) {
     val tile = LocalTileColor.current
     slotTasks.forEachIndexed { i, t ->
         key(t.id) {

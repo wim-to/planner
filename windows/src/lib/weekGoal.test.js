@@ -42,14 +42,13 @@ test('every event with a project is a block for the goal, also a meeting in its 
   const ev = (extra) => ({ title: 'Overleg', calId: 'c9', start: at(15, 9), end: at(15, 10), projectId: 'web', ...extra });
   assert.equal(blockProjectId(ev(), projects), 'web');
   assert.equal(blockProjectId(ev({ hasGuests: true }), projects), 'web');
-  // Not: a whole day, a routine moment, a status event, declined, cancelled, a project that is gone.
+  // Not: a whole day, a routine moment, a status event, declined, a project that is gone.
   assert.equal(blockProjectId(ev({ allDay: true }), projects), null);
   assert.equal(blockProjectId(ev({ routineId: 'r1' }), projects), null);
   assert.equal(blockProjectId(ev({ eventType: 'outOfOffice' }), projects), null);
   assert.equal(blockProjectId(ev({ eventType: 'focusTime' }), projects), null);
   assert.equal(blockProjectId(ev({ eventType: 'workingLocation' }), projects), null);
   assert.equal(blockProjectId(ev({ hasGuests: true, selfDeclined: true }), projects), null);
-  assert.equal(blockProjectId(ev({ status: 'cancelled' }), projects), null);
   assert.equal(blockProjectId(ev({ projectId: 'gone' }), projects), null);
   assert.equal(blockProjectId(ev({ projectId: null }), projects), null);
   // A meeting with a project counts next to the project's slots.

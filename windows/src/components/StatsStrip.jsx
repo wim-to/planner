@@ -3,7 +3,7 @@
 // a line of detail, one bar with its legend per project or category, and a line at the bottom. It
 // follows the period and the project or category filters, not the list's scope row (owner,
 // 2026-12-15; lib/stats.js *ScopeSplit). A tap on a part filters the tab to it; a second tap shows
-// everything again. Off with Weergave › Overzicht bovenaan.
+// everything again. Not shown on the lists since the redesign (2026-12-15): kept for Overzicht.
 import { useEffect, useMemo } from 'react';
 import { ArrowDown12Regular, ArrowUp12Regular, CalendarLtr12Regular, CalendarLtr16Regular, ReceiptMoney16Regular, Warning16Regular } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
@@ -128,7 +128,6 @@ const pickOne = (ids, hidden, key) => {
 export function TimeStats({ entries }) {
   const t = useT();
   const dur = useDuration();
-  const on = useStore((s) => s.settings.showStats);
   const projects = useStore((s) => s.settings.projects);
   const period = useStore((s) => s.device.timePeriod);
   const weekStart = useStore((s) => s.settings.weekStart);
@@ -139,7 +138,7 @@ export function TimeStats({ entries }) {
     [entries, hidden, projects, period, weekStart, now],
   );
   // Nothing open and nothing done in the period: the list's empty state says it, not "0 open".
-  if (!on || (!s.value && !s.done)) return null;
+  if (!s.value && !s.done) return null;
   const byId = (id) => projects.find((p) => p.id === id);
   const ids = projects.map((p) => p.id);
   const shown = ids.filter((id) => !hidden.includes(id));
@@ -171,7 +170,6 @@ export function TimeStats({ entries }) {
 
 export function TaskStats({ listed }) {
   const t = useT();
-  const on = useStore((s) => s.settings.showStats);
   const projects = useStore((s) => s.settings.projects);
   const dates = useStore((s) => s.device.tasksDates);
   const weekStart = useStore((s) => s.settings.weekStart);
@@ -183,8 +181,8 @@ export function TaskStats({ listed }) {
   const bounded = dates.range === 'custom' ? !!(dates.from || dates.to) : !!rangeDays(dates.range, new Date(), weekStart) && dates.range !== 'overdue';
   const since = taskDoneSince(dates, new Date(hour * 3600000), weekStart).getTime();
   useEffect(() => {
-    if (on && bounded) useStore.getState().loadDoneTasks(new Date(since));
-  }, [on, bounded, since]);
+    if (bounded) useStore.getState().loadDoneTasks(new Date(since));
+  }, [bounded, since]);
   const s = useMemo(() => {
     const now = new Date(hour * 3600000);
     // What Taken itself has now wins: a task ticked off and back again here is open.
@@ -193,7 +191,7 @@ export function TaskStats({ listed }) {
     return taskOverview(listed.filter((x) => !x.done), finished, projects, dates, now, weekStart);
   }, [done, tasks, hidden, listed, projects, dates, weekStart, hour]);
   // Nothing open and nothing done in the period: the list's empty state says it, not "0 open".
-  if (!on || (!s.value && !s.done)) return null;
+  if (!s.value && !s.done) return null;
   const byId = (id) => projects.find((p) => p.id === id);
   const ids = projects.map((p) => p.id);
   const shown = ids.filter((id) => !hidden.includes(id));
@@ -226,7 +224,6 @@ export function TaskStats({ listed }) {
 
 export function RoutinesOverview({ routines }) {
   const t = useT();
-  const on = useStore((s) => s.settings.showStats);
   const logs = useStore((s) => s.routineLogs());
   const cats = useStore((s) => (s.settings.routines && s.settings.routines.cats) || {});
   const period = useStore((s) => s.device.routinesPeriod);
@@ -235,7 +232,6 @@ export function RoutinesOverview({ routines }) {
   const now = useStore((s) => s.now);
   const list = useStore((s) => s.routines.list);
   const s = useMemo(() => routineStats(routines, logs, statsWindow(period, new Date(now), weekStart), new Date(now), weekStart), [routines, logs, period, now, weekStart]);
-  if (!on) return null;
   const all = [...new Set(list.map((r) => r.category || ''))];
   const shown = all.filter((c) => !filter.hidden.includes(c));
   const pick = (k) => useStore.getState().setDevice({ routinesFilter: { ...filter, hidden: pickOne(all, filter.hidden, k) } });

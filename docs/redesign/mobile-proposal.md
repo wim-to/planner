@@ -233,7 +233,9 @@ difference goes:
   routine id → list of `{ps, pe}`), shown in Planner's calendar, Vandaag, widgets and watch like a
   planned task, and **not** written to Google Calendar. Its length: the routine's own Duur, else
   the project's `routineMinutes`, else 15 minutes.
-- To block time for it, put it in a **block**, as for a task.
+- To block time for it, put it in a **block**, as for a task. New on both: a planned task or
+  routine moment gets **Tijd blokkeren** (in its menu and panel): one tap makes a block of its
+  project at exactly that time with it inside, so it shows in Google Calendar.
 - **Altijd inplannen** no longer writes a recurring Google series: the routine's fixed times simply
   show in Planner's calendar every due day.
 - Per-moment Bezet/Vrij goes. The project's Agenda settings (calendar, Bezet/Vrij) are only for its

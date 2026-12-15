@@ -442,6 +442,9 @@ export function findProject(settings, key) {
   return found;
 }
 
+/** How long a routine moment of a project lasts in minutes (`routineMinutes`, default 15). */
+export const routineMinutesOf = (p) => (Number.isInteger(p && p.routineMinutes) && p.routineMinutes > 0 ? p.routineMinutes : 15);
+
 async function listProjects(args, ctx) {
   const settings = await ctx.settings();
   return {
@@ -452,6 +455,7 @@ async function listProjects(args, ctx) {
       time_slots: p.slotFree === true ? 'free' : 'busy',
       sources: (Array.isArray(p.sources) ? p.sources : []).map((s) => ({ type: s.type, name: s.title || '' })),
       time_tracking: p.time && p.time.db ? 'notion' : p.toggl ? 'toggl' : null,
+      routine_minutes: routineMinutesOf(p),
     })),
   };
 }
@@ -975,7 +979,7 @@ export const TOOLS = [
   {
     name: 'list_projects',
     title: 'List projects',
-    description: "Planner's projects: where their tasks come from (Notion, ClickUp, Google Tasks), the calendar their new blocks (events with the project) are saved in and whether those show as busy or free, and how they track time.",
+    description: "Planner's projects: where their tasks come from (Notion, ClickUp, Google Tasks), the calendar their new blocks (events with the project) are saved in and whether those show as busy or free, how they track time and how long their routine moments last. Every project is listed, also one without task sources or time tracking.",
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
     annotations: { readOnlyHint: true },
     run: listProjects,

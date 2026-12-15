@@ -29,7 +29,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
-import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.EditCalendar
 import androidx.compose.material.icons.outlined.FilterList
@@ -79,7 +78,6 @@ import to.wim.planner.data.model.Dates
 import to.wim.planner.data.model.Facets
 import to.wim.planner.data.model.GoalRow
 import to.wim.planner.data.model.Project
-import to.wim.planner.data.model.Stats
 import to.wim.planner.data.model.TimeBucket
 import to.wim.planner.data.model.TimeColumn
 import to.wim.planner.data.model.TimeEntry
@@ -102,16 +100,10 @@ import to.wim.planner.ui.components.LoadFailed
 import to.wim.planner.ui.components.Place
 import to.wim.planner.ui.components.PlaceIcon
 import to.wim.planner.ui.components.ScrollAwayHeader
-import to.wim.planner.ui.components.StatsCompare
-import to.wim.planner.ui.components.StatsParts
-import to.wim.planner.ui.components.StatsSide
-import to.wim.planner.ui.components.StatsStrip
 import to.wim.planner.ui.components.TileItem
 import to.wim.planner.ui.components.hexColor
 import to.wim.planner.ui.components.openWeb
 import to.wim.planner.ui.components.rememberKept
-import to.wim.planner.ui.components.statsPeriodDays
-import to.wim.planner.ui.components.statsPeriodText
 import to.wim.planner.ui.components.tile
 import to.wim.planner.ui.dialogs.DeleteEntryConfirm
 import to.wim.planner.ui.drag.DragController
@@ -181,7 +173,6 @@ fun TimeBoard(
                 view.timePeriod.kind,
                 { vm.setTimePeriod(TimePeriod(it)) },
                 strip = {
-                    if (settings.showStats) TimeOverview(model, vm, view, pool, hour)
                     // Only with several goals: one project's own line already says it.
                     val total = time.goals.total
                     if (total != null && time.goals.rows.size > 1 && total.left > 0) {
@@ -311,7 +302,7 @@ private fun EntryCard(e: TimeEntry, model: CalendarModel, vm: PlannerViewModel, 
     val title = e.description.ifBlank { stringResource(R.string.no_title) }
     val end = e.end ?: if (e.running) model.now else null
     val minutes = end?.let { ((it - e.start).coerceAtLeast(0)) / Dates.MINUTE } ?: 0
-    val times = Format.time(e.start) + "–" + (if (e.running) stringResource(R.string.time_now) else e.end?.let(Format::time).orEmpty())
+    val times = Format.time(e.start) + "â€“" + (if (e.running) stringResource(R.string.time_now) else e.end?.let(Format::time).orEmpty())
     val project = model.settings.project(e.projectId)
     Row(Modifier.fillMaxWidth().tile(MaterialTheme.colorScheme.surfaceContainer).heightIn(min = 64.dp).padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(
@@ -332,7 +323,7 @@ private fun EntryCard(e: TimeEntry, model: CalendarModel, vm: PlannerViewModel, 
                     PlaceIcon(if (e.readOnly) Place.TOGGL else Place.NOTION, Modifier.size(20.dp))
                     Spacer(Modifier.width(4.dp))
                     Text(
-                        Format.dayMedium(Dates.dayOf(e.start, model.zone)) + " " + times + if (large) " · $length" else "",
+                        Format.dayMedium(Dates.dayOf(e.start, model.zone)) + " " + times + if (large) " Â· $length" else "",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = if (large) 2 else 1,
@@ -397,7 +388,7 @@ private fun RunningTimers(model: CalendarModel, vm: PlannerViewModel, running: L
             running.forEach { e ->
                 val project = model.settings.project(e.projectId)
                 val title = e.description.ifBlank { project?.name.orEmpty() }
-                val subtitle = listOfNotNull(project?.name, Format.dayMedium(Dates.dayOf(e.start, model.zone)) + " " + Format.time(e.start), if (e.id == here) stringResource(R.string.timer_this_device) else null).joinToString(" · ")
+                val subtitle = listOfNotNull(project?.name, Format.dayMedium(Dates.dayOf(e.start, model.zone)) + " " + Format.time(e.start), if (e.id == here) stringResource(R.string.timer_this_device) else null).joinToString(" Â· ")
                 Row(Modifier.fillMaxWidth().tile(MaterialTheme.colorScheme.surfaceContainer).heightIn(min = 64.dp).padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Row(
                         Modifier.weight(1f).heightIn(min = 64.dp).clickable(onClickLabel = stringResource(R.string.timer_continue_here)) { vm.continueHere(e) }.padding(start = 16.dp, end = 8.dp),
@@ -417,50 +408,6 @@ private fun RunningTimers(model: CalendarModel, vm: PlannerViewModel, running: L
                 }
             }
         }
-    }
-}
-
-/**
- * The summary on top of Tijd (docs/planner-spec.md, "Overzicht bovenaan"; Wim, 2026-12-14): the time
- * of the list under it in the filter's period, invoiced or not (Wim, 2026-12-15: Niet gefactureerd
- * only narrows the list, [Stats.timeStripEntries]), compared with the same stretch before, invoiced
- * against not yet (with invoicing) and a bar per project; a project's tap shows only that project.
- * Windows: TimeStats.
- */
-@Composable
-private fun TimeOverview(model: CalendarModel, vm: PlannerViewModel, view: ViewState, entries: List<TimeEntry>, hour: String) {
-    val settings = model.settings
-    val period = view.timePeriod
-    val now = model.now
-    val s = remember(entries, view.timeHidden, settings.projects, period, now, settings.weekStart) {
-        val at = java.time.LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(now), model.zone)
-        Stats.time(Stats.timeStripEntries(entries, view.timeHidden), settings.projects, Stats.window(period, at, settings.weekStart), now, model.zone)
-    }
-    val dur = { m: Long -> Format.duration(m, hour) }
-    val ids = settings.projects.map { it.id }
-    val shown = ids.filter { it !in view.timeHidden }
-    val noProject = stringResource(R.string.time_no_project)
-    val today = Dates.dayOf(now, model.zone)
-    StatsStrip(
-        statsPeriodText(stringResource(periodLabel(period.kind)), statsPeriodDays(period, today, settings.weekStart)),
-        dur(s.value),
-        null,
-        compare = { StatsCompare(s.value, s.prev, period.kind, dur) },
-        side = if (TimeTracking.invoicingUsed(settings.projects) && s.value > 0) {
-            { StatsSide(stringResource(R.string.stats_invoiced, dur(s.invoiced), dur(s.value - s.invoiced)), icon = Icons.AutoMirrored.Outlined.ReceiptLong) }
-        } else {
-            null
-        },
-        // The same margins as the summary on Taken and Routines (audit A-9).
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-    ) {
-        StatsParts(
-            s.parts,
-            { dur(it.value) },
-            nameOf = { k -> settings.projects.firstOrNull { it.id == k }?.name ?: noProject },
-            colorOf = { k -> settings.projects.firstOrNull { it.id == k }?.color?.let { hexColor(it) } },
-            picked = shown.singleOrNull(),
-        ) { k -> if (k.isNotEmpty()) vm.setTimeHidden(Stats.pickOne(ids, view.timeHidden, k).toSet()) }
     }
 }
 
@@ -509,16 +456,16 @@ internal fun rememberTimeData(model: CalendarModel, vm: PlannerViewModel, view: 
     return TimeData(from, to, pool, minutes, goals)
 }
 
-/** A goal in words: "13 u 30 te presteren · 4 u 30 in te plannen", "… · alles ingepland" or "Doel gehaald · 30 min extra". */
+/** A goal in words: "13 u 30 te presteren Â· 4 u 30 in te plannen", "â€¦ Â· alles ingepland" or "Doel gehaald Â· 30 min extra". */
 @Composable
 internal fun goalText(row: GoalRow, hour: String): String {
     if (row.state == GoalRow.State.DONE) {
-        return listOfNotNull(stringResource(R.string.goal_done), if (row.extra >= 1) stringResource(R.string.goal_extra, Format.duration(row.extra, hour)) else null).joinToString(" · ")
+        return listOfNotNull(stringResource(R.string.goal_done), if (row.extra >= 1) stringResource(R.string.goal_extra, Format.duration(row.extra, hour)) else null).joinToString(" Â· ")
     }
     val left = stringResource(R.string.goal_left, Format.duration(row.left, hour))
     val toPlan = row.toPlan
     if (row.past || toPlan == null) return left
-    return left + " · " + if (row.state == GoalRow.State.PLANNED) stringResource(R.string.goal_all_planned) else stringResource(R.string.goal_to_plan, Format.duration(toPlan, hour))
+    return left + " Â· " + if (row.state == GoalRow.State.PLANNED) stringResource(R.string.goal_all_planned) else stringResource(R.string.goal_to_plan, Format.duration(toPlan, hour))
 }
 
 /** The goal's bar: tracked (solid), planned in time slots (striped), the rest still to plan. */

@@ -39,7 +39,7 @@ const SETTINGS = {
       sources: [{ type: 'notion', db: 'db-tasks', title: 'Taken', manual: true, planning: 'Gepland', deadline: 'Deadline' }],
       time: { db: 'db-time', title: 'Naam', date: 'Datum', status: 'Status', running: 'Loopt', done: 'Klaar', taskRelation: 'Taak', roundingMinutes: 15, descriptionRequired: false, extraProps: [{ propName: 'Soort', type: 'select', defaultValue: 'Werk' }] },
     },
-    { id: 'p2', name: 'Thuis', sources: [{ type: 'gtasks', id: 'list1', title: 'Mijn taken' }], time: null, slotCal: 'work@group', slotFree: true, color: '#33B679' },
+    { id: 'p2', name: 'Thuis', sources: [{ type: 'gtasks', id: 'list1', title: 'Mijn taken' }], time: null, slotCal: 'work@group', slotFree: true, color: '#33B679', routineMinutes: 30 },
     { id: 'p3', name: 'Oud', hidden: true, slotCal: null, sources: [] },
   ],
 };
@@ -326,10 +326,11 @@ test('list_projects and list_tasks read the synced settings and the sources', as
   });
   const projects = await callTool(env, token, fake.fetchImpl, 'list_projects');
   // Each project's own time slot calendar; one from before takes the top-level calendar of then.
-  assert.deepEqual(projects.data.projects.map((p) => [p.name, p.time_tracking, p.time_slot_calendar_id, p.time_slots]), [
-    ['Klant A', 'notion', 'planner@group', 'busy'],
-    ['Thuis', null, 'work@group', 'free'],
-    ['Oud', null, null, 'busy'],
+  // Every project, also one without task sources or time tracking ("Oud").
+  assert.deepEqual(projects.data.projects.map((p) => [p.name, p.time_tracking, p.time_slot_calendar_id, p.time_slots, p.routine_minutes, p.sources.length]), [
+    ['Klant A', 'notion', 'planner@group', 'busy', 15, 1],
+    ['Thuis', null, 'work@group', 'free', 30, 1],
+    ['Oud', null, null, 'busy', 15, 0],
   ]);
 
   const tasks = await callTool(env, token, fake.fetchImpl, 'list_tasks');

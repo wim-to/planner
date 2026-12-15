@@ -29,7 +29,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.FilterList
-import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material.icons.outlined.SkipNext
 import androidx.compose.material.icons.rounded.Add
@@ -70,10 +69,8 @@ import to.wim.planner.data.model.CountRoutine
 import to.wim.planner.data.model.MomentState
 import to.wim.planner.data.model.PlannerSettings
 import to.wim.planner.data.model.Routine
-import to.wim.planner.data.model.RoutineLog
 import to.wim.planner.data.model.Routines
 import to.wim.planner.data.model.RoutinesFilter
-import to.wim.planner.data.model.Stats
 import to.wim.planner.data.model.TodayRoutine
 import to.wim.planner.ui.Format
 import to.wim.planner.ui.components.GroupCount
@@ -82,22 +79,14 @@ import to.wim.planner.ui.components.IconTooltip
 import to.wim.planner.ui.components.LoadFailed
 import to.wim.planner.ui.components.LocalTileColor
 import to.wim.planner.ui.components.ScrollAwayHeader
-import to.wim.planner.ui.components.StatsCompare
-import to.wim.planner.ui.components.StatsDetail
-import to.wim.planner.ui.components.StatsParts
-import to.wim.planner.ui.components.StatsSide
-import to.wim.planner.ui.components.StatsStrip
 import to.wim.planner.ui.components.TileItem
-import to.wim.planner.ui.components.hexColor
-import to.wim.planner.ui.components.statsPeriodDays
-import to.wim.planner.ui.components.statsPeriodText
 import to.wim.planner.ui.components.tile
 import to.wim.planner.ui.theme.EmptyState
 import to.wim.planner.viewmodel.PlannerViewModel
 import to.wim.planner.watch.RoutineIcons
 import java.time.LocalDate
 
-/** How often a routine comes back, in words ("Elke dag · 08:00, 20:00"), as the PC's useRepeatText. */
+/** How often a routine comes back, in words ("Elke dag Â· 08:00, 20:00"), as the PC's useRepeatText. */
 @Composable
 fun repeatText(r: Routine): String {
     val how = when (r.repeat) {
@@ -113,7 +102,7 @@ fun repeatText(r: Routine): String {
         "every" -> stringResource(R.string.routine_every_days, r.every)
         else -> stringResource(R.string.routine_repeat_daily)
     }
-    return if (r.repeat != "count" && r.times.isNotEmpty()) "$how · ${r.times.joinToString(", ")}" else how
+    return if (r.repeat != "count" && r.times.isNotEmpty()) "$how Â· ${r.times.joinToString(", ")}" else how
 }
 
 /** The short name of ISO weekday [d] (1 = Monday) in the app's language. */
@@ -165,8 +154,6 @@ fun RoutinesBoard(
     val shown = remember(state.list, state.all, view.routinesFilter, view.routinesUnplanned, now, settings.weekStart) {
         Routines.filter(state.list, view.routinesFilter).filter { !view.routinesUnplanned || !Routines.plannedNow(it, state.all, now, settings.weekStart) }
     }
-    // The summary follows the category filter but not Niet ingepland (Wim, 2026-12-15).
-    val stripList = remember(state.list, view.routinesFilter) { Stats.routineStripList(state.list, view.routinesFilter) }
     val order = remember(settings.routineOrder, settings.routineCatOrder) { to.wim.planner.data.model.RoutineOrder.of(settings) }
     val overview = remember(shown, state.all, now, settings.weekStart, order) { Routines.overview(shown, state.all, now, settings.weekStart, order) }
     val error = state.error
@@ -199,7 +186,7 @@ fun RoutinesBoard(
                 to.wim.planner.ui.tasks.TabTop(
                     view.routinesPeriod.kind,
                     { vm.setRoutinesPeriod(to.wim.planner.data.model.TimePeriod(it)) },
-                    strip = { RoutinesOverview(vm, settings, stripList, state.all, now) },
+                    strip = {},
                     filter = { RoutinesFilterButton(view.routinesFilter, onFilter, view.routinesUnplanned) },
                 )
             },
@@ -290,55 +277,6 @@ private fun rowKey(x: Any): String = when (x) {
     is CountRoutine -> x.routine.id ?: x.hashCode().toString()
     is Routine -> x.id ?: x.hashCode().toString()
     else -> x.hashCode().toString()
-}
-
-/**
- * The summary on top of the tab (docs/planner-spec.md, "Overzicht bovenaan"; Wim, 2026-12-14): the
- * share of the moments done in the filter's period of the routines the category filter shows, planned
- * or not ([shown], [Stats.routineStripList]; Wim, 2026-12-15), compared with the stretch before, the
- * moments missed in red, a bar per category with "done of total" (a tap shows only that category, a
- * second tap all of them) and the routines running low. Windows: RoutinesOverview.
- */
-@Composable
-private fun RoutinesOverview(vm: PlannerViewModel, settings: PlannerSettings, shown: List<Routine>, logs: List<RoutineLog>, now: java.time.LocalDateTime) {
-    if (!settings.showStats) return
-    val view by vm.view.collectAsState()
-    val all by vm.routines.collectAsState()
-    val period = view.routinesPeriod
-    val s = remember(shown, logs, period, now, settings.weekStart) { Stats.routines(shown, logs, Stats.window(period, now, settings.weekStart), now, settings.weekStart) }
-    val cats = remember(all.list) { all.list.map { it.category }.distinct() }
-    val filter = view.routinesFilter
-    val visible = cats.filter { it !in filter.hidden }
-    val low = shown.filter { !it.paused && Routines.supplyLow(it) }.map { it.name }
-    val primary = MaterialTheme.colorScheme.primary
-    val noCategory = stringResource(R.string.routine_no_category)
-    StatsStrip(
-        statsPeriodText(stringResource(to.wim.planner.ui.tasks.periodLabel(period.kind)), statsPeriodDays(period, now.toLocalDate(), settings.weekStart)),
-        s.value?.toString() ?: "–",
-        stringResource(R.string.stats_done),
-        small = if (s.value != null) "%" else null,
-        compare = {
-            StatsDetail(
-                main = if (s.total > 0) stringResource(R.string.stats_moments, s.done, s.total) else null,
-                red = if (s.missed > 0) stringResource(R.string.stats_missed, s.missed) else null,
-            )
-            if (s.value != null) StatsCompare(s.value.toLong(), s.prev?.toLong(), period.kind) { "$it%" }
-        },
-        side = if (low.isNotEmpty()) {
-            { StatsSide(stringResource(R.string.stats_low_stock, low.joinToString(", ")), Icons.Outlined.Inventory2, error = true) }
-        } else {
-            null
-        },
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-    ) {
-        StatsParts(
-            s.parts,
-            { p -> stringResource(R.string.stats_of, p.value.toInt(), p.total) },
-            nameOf = { k -> if (k.isEmpty()) noCategory else k },
-            colorOf = { k -> settings.routines?.cats?.get(k)?.color?.let { hexColor(it, primary) } ?: primary },
-            picked = visible.singleOrNull(),
-        ) { k -> vm.setRoutinesFilter(filter.copy(hidden = Stats.pickOne(cats, filter.hidden, k).toSet())) }
-    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -479,7 +417,7 @@ private fun CountRow(item: CountRoutine, onOpen: (Routine) -> Unit, vm: PlannerV
     val p = item.progress
     val full = p.done >= p.target
     val state by vm.routines.collectAsState()
-    // What Health Connect counted last in this period ("♥ Hardlopen, 32 min").
+    // What Health Connect counted last in this period ("â™¥ Hardlopen, 32 min").
     val auto = state.all.firstOrNull { it.routine == r.key && it.hc.isNotEmpty() && it.label.isNotBlank() && it.day >= p.from && it.day <= p.to }
     RoutineRow(r, full, onOpen, under = {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -540,6 +478,6 @@ internal fun GridCell(state: String, label: String) {
         contentAlignment = Alignment.Center,
     ) {
         if (mark != null) Icon(mark.first, null, tint = mark.second, modifier = Modifier.size(14.dp))
-        else if (state == "partial") Text("½", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface)
+        else if (state == "partial") Text("Â½", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface)
     }
 }

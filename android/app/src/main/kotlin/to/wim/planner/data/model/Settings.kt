@@ -31,8 +31,8 @@ data class PlannerSettings(
     val showNotionLink: Boolean = true,
     /** Time entries show delete (and running ones discard) in lists and the entry dialog. */
     val showArchiveAction: Boolean = true,
-    /** The summary on top of Routines, Taken and Tijd (Weergave › Overzicht bovenaan, [Stats]). */
-    val showStats: Boolean = true,
+    /** Weergave › Startscherm (top-level `home`): the place the app opens on, "today" (Vandaag) or "plan" (Plannen). */
+    val home: String = SettingsCodec.HOMES[0],
     /**
      * The order of the Compact list in Settings › Agenda's (top-level `compactOrder`, spec section 3):
      * entry keys ([DayLabels.entryKey]), the order of the day line's icons everywhere.
@@ -329,7 +329,7 @@ object SettingsCodec {
             timeFormat = d.s("timeFormat")?.takeIf { it in DisplayFormat.TIME_FORMATS } ?: DisplayFormat.TIME_FORMATS[0],
             showNotionLink = d.b("showNotionLink") ?: true,
             showArchiveAction = d.b("showArchiveAction") ?: true,
-            showStats = d.b("showStats") ?: true,
+            home = d.s("home")?.takeIf { it in HOMES } ?: HOMES[0],
             compactOrder = d.a("compactOrder").mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content },
             calOrder = d.a("calOrder").mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content },
             routineOrder = d.a("routineOrder").mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content },
@@ -380,6 +380,9 @@ object SettingsCodec {
     )
 
     val VIEWS = listOf("day", "3day", "week", "month", "schedule")
+
+    /** The start screens (`home`): Vandaag, then Plannen; the first is the default. */
+    val HOMES = listOf("today", "plan")
 
     /** [legacySlotCal]: the one time slot calendar of before, for a project without its own `slotCal` key. */
     private fun decodeProject(o: JsonObject?, legacySlotCal: String? = null): Project? {
@@ -516,7 +519,9 @@ object SettingsCodec {
             "timeFormat" to JsonPrimitive(s.timeFormat),
             "showNotionLink" to JsonPrimitive(s.showNotionLink),
             "showArchiveAction" to JsonPrimitive(s.showArchiveAction),
-            "showStats" to JsonPrimitive(s.showStats),
+            "home" to JsonPrimitive(s.home),
+            // Overzicht bovenaan is gone (redesign 2026-12-15): the key is taken out of the document.
+            "showStats" to null,
             // Only written once the user has ordered the list, so older documents stay as they are.
             "compactOrder" to if (s.compactOrder.isEmpty() && "compactOrder" !in s.raw) null else JsonArray(s.compactOrder.map(::JsonPrimitive)),
             "calOrder" to if (s.calOrder.isEmpty() && "calOrder" !in s.raw) null else JsonArray(s.calOrder.map(::JsonPrimitive)),

@@ -1310,12 +1310,16 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         slotTasks: List<Task>? = null,
         scope: SeriesScope = SeriesScope.THIS,
         slotDone: List<SlotDone>? = null,
+        /** A new event that is no block: the tasks linked to it once it is made (as a meeting's). */
+        newTasks: List<Task>? = null,
         onDone: (Boolean) -> Unit,
     ) {
         viewModelScope.launch {
             val ok = if (existing == null) {
                 if (slotTasks != null) repo.createSlot(slotProject, draft.start, draft.end, slotTasks, free = draft.free, title = draft.title) != null
-                else repo.createEvent(calendarId, draft, notify) != null
+                else repo.createEvent(calendarId, draft, notify)?.also { ev ->
+                    newTasks.orEmpty().forEach { repo.planTask(it, Plan(ev.start, ev.end, false), ev.key, null, quiet = true) }
+                } != null
             } else {
                 repo.updateEvent(existing, draft, notify, slotProject, slotTasks, scope, slotDone = slotDone)
             }

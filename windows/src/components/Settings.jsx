@@ -1,5 +1,6 @@
-// Instellingen: accounts, calendars, projects (task sources and time tracking), display,
-// notifications, the Google Tasks times test and calendar sync (desktop and web), Windows start-up and the JSON backup.
+// Instellingen: connections (Koppelingen), calendars, projects (each with one page: calendar, task
+// sources, time tracking, meeting notes, notifications), display, notifications, the Google Tasks
+// times test, calendar sync and Windows start-up (PC) and the JSON backup.
 // Everything except accounts and "Start bij aanmelden" is in the synced settings document.
 import { notionChoices } from '../lib/taskCompletion.js';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
@@ -17,10 +18,6 @@ import {
   Home16Regular,
   Delete16Regular,
   Desktop20Regular,
-  TaskListLtr20Regular,
-  CalendarSettings20Regular,
-  CalendarClock20Regular,
-  Timer20Regular,
   Folder20Regular,
   LockClosed16Regular,
   Open16Regular,
@@ -37,13 +34,13 @@ import { RoutinesSettings, useRoutineOrder } from './Routines.jsx';
 import { OrderLists, WithOrder } from './OrderLists.jsx';
 import { weekGoalFromField } from '../lib/weekGoal.js';
 import { slotCalOf } from '../lib/slotCal.js';
-import { ROUNDING, VIEWS, acctOf, exportSettings, googleAcctOf, importSettings, sourceFields } from '../lib/settings.js';
+import { HOMES, ROUNDING, VIEWS, acctOf, exportSettings, googleAcctOf, importSettings, nextProjectColor, sourceFields } from '../lib/settings.js';
 import { DATE_FORMATS } from '../lib/format.js';
 import { popPage, pushPage } from '../lib/settingsNav.js';
 import { plannerCalendars } from '../lib/planning.js';
 import { LANGUAGE_CHOICES, LANGUAGE_NAMES } from '../lib/language.js';
 import { BIRTHDAY_DAYS, BIRTHDAY_MAX, calNotifyOn, LEADS, LONG_RUNNING, nextBirthdayAlert, normalizeNotify, withNotify } from '../lib/notify.js';
-import { calendarsShown, connectedServices, notifyParts, projectNames, routineCategories, slotCalendarNames } from '../lib/settingsOverview.js';
+import { calendarsShown, connectedServices, notifyParts, projectNames, routineCategories } from '../lib/settingsOverview.js';
 import { EVENT_COLORS, FREQUENCIES, needsReauth, newJob, newSource, normalizeCalsync, tagForDestination } from '../lib/calsync.js';
 import { detectTimeConfig, timeFieldOptions, withStatus } from '../lib/timeTracking.js';
 import { detectNotesConfig, notesFieldOptions } from '../lib/meetingNotes.js';
@@ -55,7 +52,7 @@ import { isScopeError } from '../lib/google.js';
 import { MCP_URL, copyText } from '../lib/claude.js';
 import { EMBEDDED_SETUP, accountTimes, errorKey } from '../lib/gtasktimes.js';
 import { Select } from './Select.jsx';
-import { ColorPicker, TimeInput, Field, IconButton, Nested, PanelActions, PanelForm, PlaceIcon, Segmented, SidePanel, fmtDate, fmtTime, useLocale, useMedia, useT } from './ui.jsx';
+import { ColorPicker, TimeInput, Field, IconButton, Nested, PanelActions, PanelForm, PlaceIcon, Segmented, SidePanel, fmtDate, fmtTime, useLocale, useT } from './ui.jsx';
 
 const GOOGLE_REMINDERS = 'https://calendar.google.com/calendar/r/settings';
 
@@ -71,8 +68,6 @@ const OpenSub = createContext(null);
  */
 export function Settings({ onClose, start = null }) {
   const t = useT();
-  const locale = useLocale();
-  const phone = useMedia('(max-width: 599px)');
   const platform = useStore((s) => s.platform);
   const accounts = useStore((s) => s.accounts);
   const calendars = useStore((s) => s.calendars);
@@ -123,23 +118,21 @@ export function Settings({ onClose, start = null }) {
   const projects = projectNames(s.projects);
   const notify = notifyParts(s.notify, !!(s.routines && s.routines.db && s.routines.log)).map((k) => t({ events: 'notifySet.events', planning: 'task.planning', deadline: 'task.deadline', routines: 'main.routines' }[k]));
   const theme = t(`theme.${['light', 'dark'].includes(s.theme) ? s.theme : 'system'}`);
-  // Grouped like the main tabs, after Accounts and Projecten (Wim, 2026-12-14). Each group's pages hold
-  // their own settings, per project where a project has its own (no jump into a project's page).
+  // One list, no groups (redesign 2026-12-15, docs/redesign/mobile-proposal.md 7.2): what is about the
+  // app, the connections and the calendars. Everything about a project is on the project's own page.
+  // Routines stays after Projecten until its parts move to Koppelingen and the projects.
   const pages = [
-    { id: 'accounts', title: t('settings.accounts'), icon: <Person20Regular />, summary: connected.length ? connected.map((x) => t(`service.${x}`)).join(', ') : t('account.notConnected'), body: <Accounts /> },
-    { id: 'projects', group: 'projects', title: t('settings.projects'), icon: <Folder20Regular />, summary: projects.names.join(', ') + (projects.more ? ` ${t('cal.more', { n: projects.more })}` : ''), body: <Projects /> },
-    google && { id: 'calendars', group: 'calendar', title: t('settings.calendars'), icon: <CalendarLtr20Regular />, summary: cals.all ? t('settings.calendarsShown', { n: cals.shown, m: cals.all }) : '', body: <Calendars /> },
-    { id: 'calview', group: 'calendar', title: t('settings.calendarView'), icon: <CalendarSettings20Regular />, summary: `${t(`view.${s.view}`)} · ${weekdayName(s.weekStart, locale).toLocaleLowerCase(locale)}`, body: <CalendarView /> },
-    google && { id: 'slots', group: 'calendar', title: t('settings.slots'), icon: <CalendarClock20Regular />, summary: slotCalendarNames(s.projects, calendars).join(', '), body: <ProjectSlots /> },
-    { id: 'tasks', group: 'tasks', title: t('settings.sources'), icon: <TaskListLtr20Regular />, summary: sourcesSummary(t, s.projects), body: <ProjectsSources /> },
-    google && { id: 'routines', group: 'routines', title: t('main.routines'), icon: <ArrowRepeatAll20Regular />, summary: s.routines && s.routines.db && s.routines.log ? t('routines.connected') : t('routines.off'), body: <RoutinesSettings NotionPicker={NotionPicker} /> },
-    { id: 'time', group: 'time', title: t('settings.timeTracking'), icon: <Timer20Regular />, summary: timeSummary(t, s.projects), body: <TimeSettings /> },
-    { id: 'notify', group: 'general', title: t('notifySet.title'), icon: <Alert20Regular />, summary: notify.length ? notify.join(', ') : t('notifySet.off'), body: <Notifications /> },
-    { id: 'display', group: 'general', title: t('settings.display'), icon: <PaintBrush20Regular />, summary: s.lang && s.lang !== 'system' && LANGUAGE_NAMES[s.lang] ? `${theme} · ${LANGUAGE_NAMES[s.lang]}` : theme, body: <Display /> },
-    !phone && { id: 'calsync', group: 'general', title: t('calsync.title'), icon: <ArrowSync20Regular />, summary: '', body: <CalendarSync /> },
-    platform.kind === 'windows' && { id: 'windows', group: 'general', title: t('settings.windows'), icon: <Desktop20Regular />, summary: '', body: <WindowsStart /> },
-    { id: 'claude', group: 'general', title: t('claude.title'), icon: <Bot20Regular />, summary: '', body: <ClaudeConnector /> },
-    { id: 'backup', group: 'general', title: t('backup.title'), icon: <Save20Regular />, summary: '', body: <Backup /> },
+    { id: 'accounts', title: t('settings.connections'), icon: <Person20Regular />, summary: connected.length ? connected.map((x) => t(`service.${x}`)).join(', ') : t('account.notConnected'), body: <Accounts /> },
+    google && { id: 'calendars', title: t('settings.calendars'), icon: <CalendarLtr20Regular />, summary: cals.all ? t('settings.calendarsShown', { n: cals.shown, m: cals.all }) : '', body: <Calendars /> },
+    { id: 'projects', title: t('settings.projects'), icon: <Folder20Regular />, summary: projects.names.join(', ') + (projects.more ? ` ${t('cal.more', { n: projects.more })}` : ''), body: <Projects /> },
+    google && { id: 'routines', title: t('main.routines'), icon: <ArrowRepeatAll20Regular />, summary: s.routines && s.routines.db && s.routines.log ? t('routines.connected') : t('routines.off'), body: <RoutinesSettings NotionPicker={NotionPicker} /> },
+    { id: 'notify', title: t('notifySet.title'), icon: <Alert20Regular />, summary: notify.length ? notify.join(', ') : t('notifySet.off'), body: <Notifications /> },
+    { id: 'display', title: t('settings.display'), icon: <PaintBrush20Regular />, summary: s.lang && s.lang !== 'system' && LANGUAGE_NAMES[s.lang] ? `${theme} · ${LANGUAGE_NAMES[s.lang]}` : theme, body: <Display /> },
+    { id: 'claude', title: t('claude.title'), icon: <Bot20Regular />, summary: '', body: <ClaudeConnector /> },
+    { id: 'backup', title: t('backup.title'), icon: <Save20Regular />, summary: '', body: <Backup /> },
+    // PC only (redesign 2026-12-15, desktop-watch-widgets.md 1.6): Agendasynchronisatie and Windows.
+    platform.kind === 'windows' && { id: 'calsync', title: t('calsync.title'), icon: <ArrowSync20Regular />, summary: '', body: <CalendarSync /> },
+    platform.kind === 'windows' && { id: 'windows', title: t('settings.windows'), icon: <Desktop20Regular />, summary: '', body: <WindowsStart /> },
   ].filter(Boolean);
   const current = pages.find((x) => x.id === page);
   const inner = current && sub;
@@ -158,8 +151,6 @@ export function Settings({ onClose, start = null }) {
               <CalendarPage calId={sub.calId} />
             ) : sub.kind === 'project' ? (
               <ProjectPage id={sub.id} onDeleted={back} />
-            ) : sub.kind === 'part' ? (
-              <PartPage id={sub.id} part={sub.part} />
             ) : (
               <GoogleAccountPage acct={sub.acct} />
             )}
@@ -171,16 +162,8 @@ export function Settings({ onClose, start = null }) {
         </OpenSub.Provider>
       ) : (
         <nav className="setting-cards" aria-label={t('settings.title')}>
-          {pages.map((x, i) => (
+          {pages.map((x) => (
             <div key={x.id} className="setting-card-wrap">
-              {/* A group of two or more pages gets its heading; a single page is set apart by space only,
-                  as a heading over one card of almost the same name says nothing (audit 2026-12-14). */}
-              {x.group && x.group !== (pages[i - 1] || {}).group &&
-                (pages.filter((y) => y.group === x.group).length > 1 ? (
-                  <h3 className="setting-group">{t(GROUP_TITLES[x.group])}</h3>
-                ) : (
-                  i > 0 && <span className="setting-group-gap" aria-hidden="true" />
-                ))}
               <button
                 id={`set-${x.id}`}
                 type="button"
@@ -204,42 +187,6 @@ export function Settings({ onClose, start = null }) {
   );
 }
 
-/** The heading of each group of settings pages with more than one page: the calendar and its lists (Taken, Routines, Tijd), after Projecten. */
-const GROUP_TITLES = { projects: 'settings.projects', calendar: 'main.calendar', tasks: 'main.tasks', routines: 'main.routines', time: 'main.time', general: 'settings.general' };
-
-/** "Takenbronnen" on the list: how many sources the projects read. */
-function sourcesSummary(t, projects) {
-  const n = projects.reduce((a, p) => a + p.sources.length, 0);
-  return n ? t(n === 1 ? 'settings.sourceCount1' : 'settings.sourceCount', { n }) : '';
-}
-
-/** "Tijdregistratie" on the list: the services the projects' time goes to. */
-function timeSummary(t, projects) {
-  const set = [...new Set(projects.map((p) => (p.time ? 'notion' : p.toggl ? 'toggl' : null)).filter(Boolean))];
-  return set.map((x) => t(`service.${x}`)).join(', ');
-}
-
-const PART_ICONS = { slots: <CalendarClock20Regular aria-hidden="true" />, sources: <TaskListLtr20Regular aria-hidden="true" />, time: <Timer20Regular aria-hidden="true" /> };
-
-/** A project's three parts, each its own page: from the project's page and from Kalender, Taken and Tijd (Wim, 2026-12-14). */
-const PARTS = ['slots', 'sources', 'time'];
-const PART_TITLES = { slots: 'settings.slots', sources: 'settings.sources', time: 'settings.timeTracking' };
-
-/** What a project has set in one part: the line under its row. */
-function partSummary(t, p, part, calendars) {
-  if (part === 'slots') {
-    const id = slotCalOf(p, calendars);
-    const cal = calendars.find((c) => c.id === id);
-    return id ? `${cal ? cal.name : id} · ${t(p.slotFree ? 'event.free' : 'event.busy')}` : t('settings.slotCalNone');
-  }
-  if (part === 'time') {
-    const where = p.time ? [t('service.notion'), p.time.dbTitle] : p.toggl ? [t('service.toggl')] : [];
-    const goal = p.weekGoal && (p.time || p.toggl) ? t('goal.value', { h: String(p.weekGoal).replace('.', ',') }) : '';
-    return [...where, goal].filter(Boolean).join(' · ') || t('settings.slotCalNone');
-  }
-  return p.sources.map((x) => x.title).join(', ') || t('settings.slotCalNone');
-}
-
 /** One row that opens a project's part ([part]); `lead` is the project's colour or the part's icon. */
 function PartRow({ id, title, sub, lead, onOpen }) {
   return (
@@ -251,82 +198,6 @@ function PartRow({ id, title, sub, lead, onOpen }) {
       </span>
       <ChevronRight16Regular aria-hidden="true" />
     </button>
-  );
-}
-
-/** Tijdsloten, Takenbronnen or Tijdregistratie: every project, each row opening that part of it. */
-function ProjectList({ part }) {
-  const t = useT();
-  const projects = useStore((s) => s.settings.projects);
-  const calendars = useStore((s) => s.calendars);
-  const openSub = useContext(OpenSub);
-  if (!projects.length) return <p className="muted small">{t('settings.noProjects')}</p>;
-  return (
-    <div className="list">
-      {projects.map((p) => (
-        <PartRow
-          key={p.id}
-          id={`pl-${part}-${p.id}`}
-          title={p.name}
-          sub={partSummary(t, p, part, calendars)}
-          lead={<span className="sq" style={{ '--c': p.color }} aria-hidden="true" />}
-          onOpen={(from) => openSub({ kind: 'part', id: p.id, part, title: t(PART_TITLES[part]) }, from)}
-        />
-      ))}
-    </div>
-  );
-}
-
-function ProjectSlots() {
-  const t = useT();
-  return (
-    <Section id="s-slots" title={t('settings.slots')}>
-      <ProjectList part="slots" />
-    </Section>
-  );
-}
-
-function ProjectsSources() {
-  const t = useT();
-  return (
-    <Section id="s-sources" title={t('settings.sources')}>
-      <ProjectList part="sources" />
-    </Section>
-  );
-}
-
-/** Tijdregistratie: what the Time screen shows, then the projects, each opening its own Tijdregistratie. */
-function TimeSettings() {
-  const t = useT();
-  const s = useStore((x) => x.settings);
-  const { updateSettings } = useStore.getState();
-  const set = (patch) => updateSettings((x) => ({ ...x, ...patch }));
-  return (
-    <Section id="s-time" title={t('settings.timeTracking')}>
-      <Toggle label={t('settings.showNotionLink')} checked={s.showNotionLink} onChange={(v) => set({ showNotionLink: v })} />
-      <Toggle label={t('settings.showArchiveAction')} checked={s.showArchiveAction} onChange={(v) => set({ showArchiveAction: v })} />
-      <h3>{t('settings.projects')}</h3>
-      <ProjectList part="time" />
-    </Section>
-  );
-}
-
-/** One part of one project, its own page: the project's colour and name, then that part's settings. */
-function PartPage({ id, part }) {
-  const t = useT();
-  const p = useStore((s) => s.settings.projects.find((x) => x.id === id));
-  const loadTime = useStore((s) => s.loadTime);
-  if (!p) return null;
-  return (
-    <Section id={`s-part-${part}`} title={t(PART_TITLES[part])}>
-      <h3 className="project-head">
-        <span className="sq" style={{ '--c': p.color }} aria-hidden="true" />
-        <span className="ellipsis">{p.name}</span>
-      </h3>
-      {part === 'slots' ? <SlotFields project={p} /> : part === 'sources' ? <ProjectSources project={p} /> : <TimeTracking project={p} onChanged={loadTime} />}
-      {/* The weekly goal belongs to the hours a project records: only with time tracking set up. */}
-      {part === 'time' && (p.time || p.toggl) && <WeekGoalField project={p} />}
-    </Section>
   );
 }
 
@@ -929,11 +800,14 @@ const updateProject = (id, fn) => useStore.getState().updateSettings((s) => ({ .
 function Projects() {
   const t = useT();
   const projects = useStore((s) => s.settings.projects);
-  const { addProject, updateSettings, loadTasks } = useStore.getState();
+  const { addProject, updateSettings } = useStore.getState();
   // A project opens its own page.
   const openSub = useContext(OpenSub);
   const open = (id, title, from) => openSub({ kind: 'project', id, title }, from);
   const [name, setName] = useState('');
+  // Null: the next free colour (lib/settings.js nextProjectColor).
+  const [color, setColor] = useState(null);
+  const nextColor = nextProjectColor(projects);
   const move = (i, to) => updateSettings((s) => ({ ...s, projects: moveItem(s.projects, i, to) }));
   // Volgorde, as for the calendars and the routines (Wim, 2026-12-14).
   const editor = (done) => (
@@ -960,21 +834,26 @@ function Projects() {
           ))}
         </div>
       )}
+      {/* Nieuw project asks only its name and colour, then opens its page (redesign 2026-12-15). */}
       <form
         className="row add-row"
         onSubmit={(e) => {
           e.preventDefault();
           if (!name.trim()) return;
-          const id = addProject(name.trim());
+          const id = addProject(name.trim(), color);
           open(id, name.trim(), null);
           setName('');
-          loadTasks();
+          setColor(null);
         }}
       >
         <label className="field grow">
           <span>{t('settings.newProject')}</span>
           <input className="input" value={name} onChange={(e) => setName(e.target.value)} />
         </label>
+        <div className="field">
+          <span>{t('settings.projectColor')}</span>
+          <ColorPicker value={color || nextColor} label={t('settings.projectColor')} onChange={setColor} />
+        </div>
         <button type="submit" className="btn" disabled={!name.trim()}>
           {t('settings.addProject')}
         </button>
@@ -986,8 +865,7 @@ function Projects() {
 
 export function ProjectEditor({ project: p, onDeleted, compact = false }) {
   const t = useT();
-  const calendars = useStore((s) => s.calendars);
-  const openSub = useContext(OpenSub);
+  const loadTime = useStore((s) => s.loadTime);
   const { ask, updateSettings, loadTasks } = useStore.getState();
   const remove = async () => {
     const ok = await ask({ title: t('settings.deleteProjectTitle', { name: p.name }), body: t('settings.deleteProjectBody'), options: [{ value: true, label: t('common.delete'), danger: true }], cancel: true });
@@ -1017,20 +895,27 @@ export function ProjectEditor({ project: p, onDeleted, compact = false }) {
         </>
       ) : (
         <>
-          <div className="list">
-            {PARTS.map((part) => (
-              <PartRow
-                key={part}
-                id={`pp-${part}`}
-                title={t(PART_TITLES[part])}
-                sub={partSummary(t, p, part, calendars)}
-                lead={PART_ICONS[part]}
-                onOpen={(from) => openSub({ kind: 'part', id: p.id, part, title: t(PART_TITLES[part]) }, from)}
-              />
-            ))}
-          </div>
-          <h3>{t('notes.title')}</h3>
+          {/* One page, saved as you go, in the app's order (redesign 2026-12-15, mobile-proposal.md 7.2):
+              Agenda, Taken, Tijd, Vergaderverslagen, Meldingen, then Project verwijderen. */}
+          <h3 id="pp-calendar">{t('event.calendar')}</h3>
+          <SlotFields project={p} />
+          <h3 id="pp-sources">{t('main.tasks')}</h3>
+          <ProjectSources project={p} />
+          <h3 id="pp-time">{t('main.time')}</h3>
+          <TimeTracking project={p} onChanged={loadTime} />
+          {/* The weekly goal belongs to the hours a project records: only with time tracking set up. */}
+          {(p.time || p.toggl) && <WeekGoalField project={p} />}
+          <h3 id="pp-notes">{t('notes.title')}</h3>
           <MeetingNotes project={p} />
+          <h3 id="pp-notify">{t('notifySet.title')}</h3>
+          <Toggle
+            label={t('settings.projectNotify')}
+            checked={p.notify !== false}
+            onChange={(on) => {
+              updateProject(p.id, (x) => withNotify(x, on));
+              useStore.getState().scheduleNotifications();
+            }}
+          />
           <div>
             <button type="button" className="btn small danger" onClick={remove}>
               <Delete16Regular /> {t('settings.deleteProject')}
@@ -1930,16 +1815,44 @@ function ExtraDefault({ def, value, onChange }) {
   );
 }
 
-/** Kalenderweergave: how the calendar opens and reads (first day, view, the grid's hours). */
-function CalendarView() {
-  const locale = useLocale();
+/**
+ * Weergave: theme, language and how dates and times read everywhere; the start screen; the calendar's
+ * first weekday, default view and hours (once Kalenderweergave); the time entries' buttons (once on
+ * Tijdregistratie). Redesign 2026-12-15, mobile-proposal.md 7.2.
+ */
+function Display() {
   const t = useT();
+  const locale = useLocale();
   const s = useStore((x) => x.settings);
   const { updateSettings, setView } = useStore.getState();
   const set = (patch) => updateSettings((x) => ({ ...x, ...patch }));
   const hours = Array.from({ length: 25 }, (_, h) => [String(h), `${String(h).padStart(2, '0')}:00`]);
   return (
-    <Section id="s-calview" title={t('settings.calendarView')}>
+    <Section id="s-display" title={t('settings.display')}>
+      <div className="field">
+        <span id="theme-l">{t('settings.theme')}</span>
+        <div>
+          <Segmented label={t('settings.theme')} value={s.theme} onChange={(v) => set({ theme: v })} options={[['system', t('theme.system')], ['light', t('theme.light')], ['dark', t('theme.dark')]]} />
+        </div>
+      </div>
+      <div className="grid2">
+        <Field label={t('settings.language')}>
+          <Select value={s.lang} onChange={(v) => set({ lang: v })} options={LANGUAGE_CHOICES.map((l) => [l, l === 'system' ? t('settings.langSystem') : LANGUAGE_NAMES[l]])} />
+        </Field>
+        <Field label={t('settings.dateFormat')}>
+          <Select value={s.dateFormat} onChange={(v) => set({ dateFormat: v })} options={DATE_FORMATS.map((f) => [f, f])} />
+        </Field>
+        <Field label={t('settings.timeFormat')}>
+          <Segmented label={t('settings.timeFormat')} value={s.timeFormat} onChange={(v) => set({ timeFormat: v })} options={[['24h', t('settings.time24')], ['12h', t('settings.time12')]]} />
+        </Field>
+      </div>
+      <div className="field">
+        <span>{t('settings.home')}</span>
+        <div>
+          <Segmented label={t('settings.home')} value={s.home} onChange={(v) => set({ home: v })} options={HOMES.map((h) => [h, t(`home.${h}`)])} />
+        </div>
+      </div>
+      <h3 id="s-display-calendar">{t('event.calendar')}</h3>
       <div className="grid2">
         <Field label={t('settings.weekStart')}>
           <Select value={String(s.weekStart)} onChange={(v) => set({ weekStart: Number(v) })} options={WEEK_STARTS.map((d) => [String(d), weekdayName(d, locale)])} />
@@ -1961,36 +1874,9 @@ function CalendarView() {
           <Select value={String(s.hours.to)} onChange={(v) => set({ hours: { ...s.hours, to: Number(v) } })} options={hours.slice(s.hours.from + 1)} />
         </Field>
       </div>
-    </Section>
-  );
-}
-
-/** Weergave: theme, language and how dates and times read everywhere, and the summary on top of the lists. */
-function Display() {
-  const t = useT();
-  const s = useStore((x) => x.settings);
-  const { updateSettings } = useStore.getState();
-  const set = (patch) => updateSettings((x) => ({ ...x, ...patch }));
-  return (
-    <Section id="s-display" title={t('settings.display')}>
-      <div className="field">
-        <span id="theme-l">{t('settings.theme')}</span>
-        <div>
-          <Segmented label={t('settings.theme')} value={s.theme} onChange={(v) => set({ theme: v })} options={[['system', t('theme.system')], ['light', t('theme.light')], ['dark', t('theme.dark')]]} />
-        </div>
-      </div>
-      <div className="grid2">
-        <Field label={t('settings.language')}>
-          <Select value={s.lang} onChange={(v) => set({ lang: v })} options={LANGUAGE_CHOICES.map((l) => [l, l === 'system' ? t('settings.langSystem') : LANGUAGE_NAMES[l]])} />
-        </Field>
-        <Field label={t('settings.dateFormat')}>
-          <Select value={s.dateFormat} onChange={(v) => set({ dateFormat: v })} options={DATE_FORMATS.map((f) => [f, f])} />
-        </Field>
-        <Field label={t('settings.timeFormat')}>
-          <Segmented label={t('settings.timeFormat')} value={s.timeFormat} onChange={(v) => set({ timeFormat: v })} options={[['24h', t('settings.time24')], ['12h', t('settings.time12')]]} />
-        </Field>
-      </div>
-      <Toggle label={t('settings.showStats')} checked={s.showStats} onChange={(v) => set({ showStats: v })} />
+      <h3 id="s-display-time">{t('settings.timeEntries')}</h3>
+      <Toggle label={t('settings.showNotionLink')} checked={s.showNotionLink} onChange={(v) => set({ showNotionLink: v })} />
+      <Toggle label={t('settings.showArchiveAction')} checked={s.showArchiveAction} onChange={(v) => set({ showArchiveAction: v })} />
     </Section>
   );
 }
@@ -2025,10 +1911,6 @@ function Notifications() {
   };
   const setCal = (id, on) => {
     updateSettings((s) => ({ ...s, cal: { ...s.cal, [id]: withNotify(s.cal?.[id] || { on: true, color: null }, on) } }));
-    scheduleNotifications();
-  };
-  const setProject = (id, on) => {
-    updateSettings((s) => ({ ...s, projects: s.projects.map((p) => (p.id === id ? withNotify(p, on) : p)) }));
     scheduleNotifications();
   };
   const calToggles = (list) => list.map((c) => <Toggle key={c.id} label={c.name} checked={calNotifyOn(settings, c.id)} onChange={(v) => setCal(c.id, v)} />);
@@ -2098,13 +1980,6 @@ function Notifications() {
           <TimeInput value={n.allDayTime} onChange={(v) => v && set({ allDayTime: v })} />
         </Field>
       </div>
-      {settings.projects.length > 1 && (
-        <div className="sub">
-          {settings.projects.map((p) => (
-            <Toggle key={p.id} label={p.name} checked={p.notify !== false} onChange={(v) => setProject(p.id, v)} />
-          ))}
-        </div>
-      )}
       {routinesOn && (
         <>
           <h3>{t('main.routines')}</h3>

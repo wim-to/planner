@@ -57,6 +57,9 @@ export const CALENDAR_COLORS = [
   ['birch', '#A79B8E', '20', '#CABDBF'],
   ['cocoa', '#795548', '1', '#AC725E'],
 ];
+/** The start screen choices (Weergave › Startscherm): Vandaag or Plannen; Vandaag is the default. */
+export const HOMES = ['today', 'plan'];
+
 /** The colours new projects get in turn: neighbours differ clearly. */
 export const PROJECT_COLORS = ['#039BE5', '#0B8043', '#F4511E', '#8E24AA', '#D50000', '#3F51B5', '#F6BF26', '#E67C73', '#33B679', '#7986CB', '#616161'];
 
@@ -75,7 +78,7 @@ export function defaultSettings() {
     timeFormat: TIME_FORMATS[0],
     showNotionLink: true,
     showArchiveAction: true,
-    showStats: true,
+    home: 'today',
   };
 }
 
@@ -223,8 +226,10 @@ export function normalizeSettings(input) {
   out.timeFormat = TIME_FORMATS.includes(x.timeFormat) ? x.timeFormat : d.timeFormat;
   out.showNotionLink = x.showNotionLink !== false;
   out.showArchiveAction = x.showArchiveAction !== false;
-  // The summary strip on top of Routines, Taken and Tijd (Weergave › Overzicht bovenaan, lib/stats.js).
-  out.showStats = x.showStats !== false;
+  // The start screen (Weergave › Startscherm, redesign 2026-12-15): Vandaag or Plannen.
+  out.home = HOMES.includes(x.home) ? x.home : d.home;
+  // "Overzicht bovenaan" is gone (redesign 2026-12-15): the summaries move to Overzicht.
+  delete out.showStats;
   // The order of the Compact list (the day line's icons, lib/dayLabels.js): entry keys.
   if ('compactOrder' in x) out.compactOrder = Array.isArray(x.compactOrder) ? x.compactOrder.filter((k) => typeof k === 'string') : [];
   // The user's order of the calendars (Settings › Agenda's › Volgorde, lib/calendars.js): ids.
@@ -308,11 +313,12 @@ export function nextProjectColor(projects) {
   return PROJECT_COLORS.find((c) => !used.has(c)) || PROJECT_COLORS[projects.length % PROJECT_COLORS.length];
 }
 
-export function newProject(settings, name) {
+/** A new project: Nieuw project asks only its name and colour (default: the next free colour); no task sources or time tracking yet. */
+export function newProject(settings, name, color = null) {
   return {
     id: newId(),
     name,
-    color: nextProjectColor(settings.projects),
+    color: isHex(color) ? color : nextProjectColor(settings.projects),
     sources: [],
     time: null,
     toggl: null,

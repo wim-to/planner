@@ -3538,20 +3538,11 @@ body:has(.panel:not(.in-sidebar)) .sidebar:not(.wide) {
 .setting-card-title {
     font-weight: 600;
 }
-/* The groups of settings pages: the main tabs, after Projecten. */
+/* The settings pages: one list, no groups (redesign 2026-12-15). */
 .setting-card-wrap {
     display: contents;
 }
-.setting-group-gap {
-    height: 12px;
-}
-.setting-group {
-    margin: 14px 4px 2px;
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--accent-text, var(--text-2));
-}
-/* A row that opens a page: a project's part, from the project or from Tijdsloten, Takenbronnen, Tijdregistratie. */
+/* A row that opens a page: a project from Projecten. */
 .list-row.list-link {
     width: 100%;
     gap: 10px;

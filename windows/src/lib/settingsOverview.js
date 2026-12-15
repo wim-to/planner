@@ -4,7 +4,7 @@ import { categoryRank } from './routines.js';
 
 const SERVICES = ['google', 'notion', 'clickup', 'toggl'];
 
-/** The services with a connected account, in the order of the Accounts page. */
+/** The services with a connected account, in the order of the Koppelingen page. */
 export function connectedServices(accounts) {
   const a = accounts || {};
   return SERVICES.filter((s) => (a[s] && a[s].connected) || ((a.list && a.list[s]) || []).some((x) => !x.expired));
@@ -37,8 +37,3 @@ export function routineCategories(list, order = null) {
   return [...new Set((list || []).map((r) => r.category || ''))].sort(categoryRank(order));
 }
 
-/** The calendars the projects' time slots are saved in, by name, each once, in project order. Android: SettingsOverview.slotCalendarNames. */
-export function slotCalendarNames(projects, calendars) {
-  const names = (projects || []).filter((p) => p.slotCal).map((p) => ((calendars || []).find((c) => c.id === p.slotCal) || {}).name || p.slotCal);
-  return [...new Set(names)];
-}

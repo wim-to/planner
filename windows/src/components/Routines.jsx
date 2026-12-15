@@ -1,7 +1,6 @@
 // Routines (docs/planner-spec.md, "Routines"): the Routines tab, the form of a routine (in "+" and
 // in its own panel) and Instellingen › Routines. The rules are in lib/routines.js, the reads and
 // writes in store/routinesSlice.js.
-import { RoutinesOverview } from './StatsStrip.jsx';
 import { PeriodField, ScopeField, TabBar } from './TabTop.jsx';
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -308,13 +307,12 @@ export function RoutinesBoard() {
   // Niet ingepland (Wim, 2026-12-14): as beside the calendar, the routines with nothing planned now.
   // The log with the moments planned in Google Calendar, as beside the calendar and on the phone.
   const logs = useStore((s) => s.routineLogs());
-  // The summary follows the filter but not Niet ingepland / Alle, which narrows only the list (owner, 2026-12-15).
-  const { strip, list: shown } = useMemo(() => routineScopeSplit(filterRoutines(state.list, filter), logs, scope, new Date(now), weekStart), [state.list, logs, filter, scope, now, weekStart]);
+  // Niet ingepland / Alle narrows the list (owner, 2026-12-15).
+  const { list: shown } = useMemo(() => routineScopeSplit(filterRoutines(state.list, filter), logs, scope, new Date(now), weekStart), [state.list, logs, filter, scope, now, weekStart]);
   const order = useRoutineOrder();
   const ov = useMemo(() => overview(shown, logs, new Date(now), weekStart, order), [shown, logs, now, weekStart, order]);
   const none = !state.list.length;
   const filteredOut = !none && !shown.length;
-  const summary = ready && !none ? <RoutinesOverview routines={strip} /> : null;
   const row = ({ kind, item }) =>
     kind === 'today' ? <TodayRow key={item.routine.id} item={item} /> : kind === 'count' ? <CountRow key={item.routine.id} item={item} /> : <PausedRow key={item.id} routine={item} />;
   return (
@@ -348,7 +346,6 @@ export function RoutinesBoard() {
                 )}
               </div>
             )}
-            {summary}
             {filteredOut && (
               <div className="empty">
                 <p>{t('routines.filtered')}</p>

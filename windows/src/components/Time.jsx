@@ -1,7 +1,6 @@
 // Tijd: the timer in the top bar, the Tijd tab (a column per project for a chosen period), the
 // mini timer's list (running timers and recent entries), the new-timer form (shown by "+" and the
 // Tijd tab) and the stop panel when Notion needs an opdracht or a description first.
-import { TimeStats } from './StatsStrip.jsx';
 import { TabBar } from './TabTop.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarAdd20Regular, ReOrderDotsVertical16Regular, ArrowClockwise20Regular, Delete16Regular, Delete20Regular, ErrorCircle16Regular, Filter20Filled, Filter20Regular, Filter24Regular, FullScreenMaximize20Regular, Open16Regular, Play16Filled, Stop16Filled, Timer24Regular } from '@fluentui/react-icons';
@@ -425,13 +424,12 @@ export function goalText(t, dur, row) {
 
 /**
  * The Tijd board: a column per project with time tracking (as the Taken board's columns), each with
- * its total for the chosen period (and its weekly goal) and its entries, newest first; the grand
- * total in the summary on top.
+ * its total for the chosen period (and its weekly goal) and its entries, newest first.
  */
 export function TimeBoard() {
   const t = useT();
   const dur = useDuration();
-  const { board, strip, list: merged, goals, from, to, projects, weekStart, now, loadTimeBoard } = useTimeData();
+  const { board, list: merged, goals, from, to, projects, weekStart, now, loadTimeBoard } = useTimeData();
   const hidden = useStore((s) => s.device.timeHidden);
   const facetFilter = useStore((s) => s.device.timeFilter);
   const showInvoiced = useStore((s) => s.device.timeInvoiced !== false);
@@ -446,17 +444,14 @@ export function TimeBoard() {
   const filtersOn = filterActive(hidden, projects) || filterOn(facetFilter) || !showInvoiced;
   // Only when no column has an entry: why there is nothing to see.
   const state = columns.some((c) => c.entries.length) ? null : timeBoardState({ tracking: tracked.length > 0, loading: board.loading, filtersOn });
-  const stats = state !== 'setup' ? <TimeStats entries={strip} /> : null;
   return (
     <div className="board-view">
-      {/* No start button of its own: the top bar's "+" opens Nieuw on Timer here (Wim, 2026-12-11).
-          The total is the summary's (Wim, 2026-12-14: it was shown twice). */}
+      {/* No start button of its own: the top bar's "+" opens Nieuw on Timer here (Wim, 2026-12-11). */}
       <TabBar tab="time">{state !== 'setup' && <TimeFilterButton />}</TabBar>
       <div className="board-body">
         <TimeErrors errors={errors} total={tracked.length} onRetry={() => Promise.all([useStore.getState().loadTime({ fresh: true }), loadTimeBoard({ force: true })])} />
         {/* More than one timer runs: "Lopende timers" on top, as on the phone and in the mini timer. */}
         <RunningTimers />
-        {stats}
         {/* Only with several goals: one project's own line already says it. */}
         {state !== 'setup' && goals.total && Object.keys(goals.rows).length > 1 && goals.total.left > 0 && (
           <p className="goal-total">{goalText(t, dur, { ...goals.total, state: goals.total.left <= 0 ? 'done' : goals.total.toPlan === 0 ? 'planned' : 'open', extra: 0 })}</p>

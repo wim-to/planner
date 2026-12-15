@@ -891,10 +891,10 @@ export const useStore = create((set, get) => {
       return next;
     },
     flushSettings: () => docs.settings.flush(),
-    addProject(name) {
+    addProject(name, color = null) {
       let id;
       get().updateSettings((s) => {
-        const p = newProject(s, name);
+        const p = newProject(s, name, color);
         id = p.id;
         s.projects.push(p);
         return s;
