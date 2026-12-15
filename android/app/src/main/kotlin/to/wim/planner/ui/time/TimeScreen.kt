@@ -1,13 +1,20 @@
 package to.wim.planner.ui.time
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -17,35 +24,31 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material.icons.outlined.FilterList
-import androidx.compose.material3.OutlinedButton
-import to.wim.planner.ui.components.GroupHeading
-import to.wim.planner.ui.components.ScrollAwayHeader
-import to.wim.planner.ui.components.TileItem
-import to.wim.planner.viewmodel.PanelFilter
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.EditCalendar
+import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.Timer
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import to.wim.planner.ui.components.LoadFailed
-import to.wim.planner.ui.components.openWeb
-import to.wim.planner.ui.components.rememberKept
-import to.wim.planner.ui.theme.EmptyState
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.DragIndicator
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -57,6 +60,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
@@ -69,56 +77,51 @@ import androidx.compose.ui.unit.dp
 import to.wim.planner.R
 import to.wim.planner.data.model.Dates
 import to.wim.planner.data.model.Facets
+import to.wim.planner.data.model.GoalRow
+import to.wim.planner.data.model.Project
+import to.wim.planner.data.model.Stats
 import to.wim.planner.data.model.TimeBucket
 import to.wim.planner.data.model.TimeColumn
-import to.wim.planner.data.model.TimeGrouping
 import to.wim.planner.data.model.TimeEntry
+import to.wim.planner.data.model.TimeGrouping
 import to.wim.planner.data.model.TimePeriod
 import to.wim.planner.data.model.TimePeriods
 import to.wim.planner.data.model.TimeTracking
 import to.wim.planner.data.model.Toggl
+import to.wim.planner.data.model.WeekGoal
+import to.wim.planner.data.model.WeekGoals
+import to.wim.planner.ui.FilterButton
 import to.wim.planner.ui.Format
 import to.wim.planner.ui.calendar.CalendarModel
 import to.wim.planner.ui.components.ColorDot
 import to.wim.planner.ui.components.ConfirmDialog
 import to.wim.planner.ui.components.ConnectedChoice
-import to.wim.planner.ui.tasks.periodLabel
-import to.wim.planner.ui.components.tile
-import to.wim.planner.ui.theme.AppShapes
-import androidx.compose.ui.draw.clip
-import androidx.compose.foundation.layout.ColumnScope
+import to.wim.planner.ui.components.GroupHeading
+import to.wim.planner.ui.components.IconTooltip
+import to.wim.planner.ui.components.LoadFailed
 import to.wim.planner.ui.components.Place
 import to.wim.planner.ui.components.PlaceIcon
-import to.wim.planner.ui.components.hexColor
+import to.wim.planner.ui.components.ScrollAwayHeader
 import to.wim.planner.ui.components.StatsCompare
 import to.wim.planner.ui.components.StatsParts
 import to.wim.planner.ui.components.StatsSide
 import to.wim.planner.ui.components.StatsStrip
+import to.wim.planner.ui.components.TileItem
+import to.wim.planner.ui.components.hexColor
+import to.wim.planner.ui.components.openWeb
+import to.wim.planner.ui.components.rememberKept
 import to.wim.planner.ui.components.statsPeriodDays
 import to.wim.planner.ui.components.statsPeriodText
-import to.wim.planner.ui.tasks.TabTop
-import to.wim.planner.ui.FilterButton
-import to.wim.planner.data.model.Stats
-import to.wim.planner.data.model.GoalRow
-import to.wim.planner.data.model.Project
-import to.wim.planner.data.model.WeekGoal
-import to.wim.planner.data.model.WeekGoals
+import to.wim.planner.ui.components.tile
+import to.wim.planner.ui.dialogs.DeleteEntryConfirm
 import to.wim.planner.ui.drag.DragController
 import to.wim.planner.ui.drag.DragItem
 import to.wim.planner.ui.drag.dragSource
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.outlined.EditCalendar
-import androidx.compose.material.icons.rounded.DragIndicator
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
-import to.wim.planner.ui.dialogs.DeleteEntryConfirm
+import to.wim.planner.ui.tasks.TabTop
+import to.wim.planner.ui.tasks.periodLabel
+import to.wim.planner.ui.theme.AppShapes
+import to.wim.planner.ui.theme.EmptyState
+import to.wim.planner.viewmodel.PanelFilter
 import to.wim.planner.viewmodel.PlannerViewModel
 import to.wim.planner.viewmodel.ViewState
 
@@ -160,7 +163,7 @@ fun TimeBoard(
     if (settings.projects.none(TimePeriods::tracks)) {
         Column(modifier.verticalScroll(rememberScrollState())) {
             EmptyState(Icons.Outlined.Timer, stringResource(R.string.time_not_set_up_title), body = stringResource(R.string.time_not_set_up)) {
-                Button(onClick = onSetup) { Text(stringResource(R.string.time_open_settings)) }
+                Button(onClick = onSetup, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.time_open_settings)) }
             }
         }
         return
@@ -209,7 +212,7 @@ fun TimeBoard(
             if (filteredAway) {
                 item(key = "filtered") {
                     EmptyState(Icons.Outlined.FilterList, stringResource(R.string.time_filtered)) {
-                        OutlinedButton(onClick = { vm.setTimeHidden(emptySet()); vm.setTimeFilter(emptyMap()); vm.setTimeInvoiced(true) }) { Text(stringResource(R.string.filter_clear)) }
+                        OutlinedButton(onClick = { vm.setTimeHidden(emptySet()); vm.setTimeFilter(emptyMap()); vm.setTimeInvoiced(true) }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.filter_clear)) }
                     }
                 }
             } else {
@@ -356,12 +359,12 @@ private fun EntryCard(e: TimeEntry, model: CalendarModel, vm: PlannerViewModel, 
             }
         }
         if (e.running) {
-            IconButton(onClick = { if (e.readOnly) vm.stopTogglTimer(e) else vm.stopTimer(e) }) { Icon(Icons.Rounded.Stop, stringResource(R.string.timer_stop_this, title)) }
+            IconTooltip(stringResource(R.string.timer_stop_this, title)) { IconButton(onClick = { if (e.readOnly) vm.stopTogglTimer(e) else vm.stopTimer(e) }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.Stop, contentDescription = stringResource(R.string.timer_stop_this, title)) } }
         } else if (!e.readOnly) {
-            IconButton(onClick = { vm.restartEntry(e) }) { Icon(Icons.Rounded.PlayArrow, stringResource(R.string.timer_restart)) }
+            IconTooltip(stringResource(R.string.timer_restart)) { IconButton(onClick = { vm.restartEntry(e) }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.PlayArrow, contentDescription = stringResource(R.string.timer_restart)) } }
         } else if (project?.toggl != null) {
             // A Toggl entry starts again in Toggl, on the same Toggl project.
-            IconButton(onClick = { vm.startTogglTimer(e.projectId, e.description, from = e) }) { Icon(Icons.Rounded.PlayArrow, stringResource(R.string.timer_restart)) }
+            IconTooltip(stringResource(R.string.timer_restart)) { IconButton(onClick = { vm.startTogglTimer(e.projectId, e.description, from = e) }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.PlayArrow, contentDescription = stringResource(R.string.timer_restart)) } }
         }
     }
 }
@@ -408,9 +411,9 @@ private fun RunningTimers(model: CalendarModel, vm: PlannerViewModel, running: L
                         }
                     }
                     if (model.settings.showArchiveAction) {
-                        IconButton(onClick = { onDelete(e) }) { Icon(Icons.Outlined.Delete, stringResource(R.string.timer_discard)) }
+                        IconTooltip(stringResource(R.string.timer_discard)) { IconButton(onClick = { onDelete(e) }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Outlined.Delete, contentDescription = stringResource(R.string.timer_discard)) } }
                     }
-                    IconButton(onClick = { vm.stopTimer(e) }) { Icon(Icons.Rounded.Stop, stringResource(R.string.timer_stop_this, title)) }
+                    IconTooltip(stringResource(R.string.timer_stop_this, title)) { IconButton(onClick = { vm.stopTimer(e) }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.Stop, contentDescription = stringResource(R.string.timer_stop_this, title)) } }
                 }
             }
         }
@@ -581,7 +584,7 @@ fun TimePlanList(
     if (rows.isEmpty()) {
         Column(modifier.verticalScroll(rememberScrollState())) {
             EmptyState(Icons.Outlined.Timer, stringResource(R.string.time_not_set_up_title), body = stringResource(if (board.loading) R.string.loading else R.string.time_plan_none)) {
-                Button(onClick = onSetup) { Text(stringResource(R.string.time_open_settings)) }
+                Button(onClick = onSetup, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.time_open_settings)) }
             }
         }
         return
@@ -624,6 +627,6 @@ private fun ProjectRow(p: Project, goal: GoalRow?, minutes: Long, hour: String, 
             }
             if (goal != null) GoalLine(goal, color, hour)
         }
-        IconButton(onClick = { onPlan(p) }) { Icon(Icons.Outlined.EditCalendar, stringResource(R.string.plan_for, p.name)) }
+        IconTooltip(stringResource(R.string.plan_for, p.name)) { IconButton(onClick = { onPlan(p) }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Outlined.EditCalendar, contentDescription = stringResource(R.string.plan_for, p.name)) } }
     }
 }

@@ -1,5 +1,6 @@
 package to.wim.planner.ui.routines
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -22,23 +23,27 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.FilterList
+import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material.icons.outlined.SkipNext
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -52,8 +57,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -67,28 +70,28 @@ import to.wim.planner.data.model.CountRoutine
 import to.wim.planner.data.model.MomentState
 import to.wim.planner.data.model.PlannerSettings
 import to.wim.planner.data.model.Routine
+import to.wim.planner.data.model.RoutineLog
 import to.wim.planner.data.model.Routines
 import to.wim.planner.data.model.RoutinesFilter
+import to.wim.planner.data.model.Stats
 import to.wim.planner.data.model.TodayRoutine
 import to.wim.planner.ui.Format
+import to.wim.planner.ui.components.GroupCount
+import to.wim.planner.ui.components.GroupHeading
+import to.wim.planner.ui.components.IconTooltip
 import to.wim.planner.ui.components.LoadFailed
+import to.wim.planner.ui.components.LocalTileColor
+import to.wim.planner.ui.components.ScrollAwayHeader
 import to.wim.planner.ui.components.StatsCompare
-import androidx.compose.material.icons.outlined.Inventory2
+import to.wim.planner.ui.components.StatsDetail
+import to.wim.planner.ui.components.StatsParts
+import to.wim.planner.ui.components.StatsSide
 import to.wim.planner.ui.components.StatsStrip
+import to.wim.planner.ui.components.TileItem
 import to.wim.planner.ui.components.hexColor
 import to.wim.planner.ui.components.statsPeriodDays
 import to.wim.planner.ui.components.statsPeriodText
-import to.wim.planner.ui.components.StatsDetail
-import to.wim.planner.ui.components.StatsSide
-import to.wim.planner.ui.components.StatsParts
-import to.wim.planner.data.model.RoutineLog
-import to.wim.planner.data.model.Stats
-import to.wim.planner.ui.components.GroupCount
-import to.wim.planner.ui.components.GroupHeading
-import to.wim.planner.ui.components.ScrollAwayHeader
-import to.wim.planner.ui.components.TileItem
 import to.wim.planner.ui.components.tile
-import to.wim.planner.ui.components.LocalTileColor
 import to.wim.planner.ui.theme.EmptyState
 import to.wim.planner.viewmodel.PlannerViewModel
 import to.wim.planner.watch.RoutineIcons
@@ -151,7 +154,7 @@ fun RoutinesBoard(
                 stringResource(R.string.routine_connect_notion),
                 body = stringResource(if (vm.routinesNotionConnected()) R.string.routine_no_dbs else R.string.routine_no_notion),
             ) {
-                Button(onClick = onSetup) { Text(stringResource(R.string.time_open_settings)) }
+                Button(onClick = onSetup, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.time_open_settings)) }
             }
         }
         return
@@ -182,7 +185,7 @@ fun RoutinesBoard(
         }
         state.list.isEmpty() && state.loaded -> Column(modifier.verticalScroll(rememberScrollState())) {
             EmptyState(Icons.Outlined.Repeat, stringResource(R.string.routine_empty_title), body = stringResource(R.string.routine_none)) {
-                Button(onClick = onNew) {
+                Button(onClick = onNew, shapes = ButtonDefaults.shapes()) {
                     Icon(Icons.Rounded.Add, null)
                     Spacer(Modifier.width(8.dp))
                     Text(stringResource(R.string.routine_new))
@@ -208,7 +211,7 @@ fun RoutinesBoard(
                 shown.isEmpty() -> LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 88.dp)) {
                     item(key = "filtered") {
                         EmptyState(Icons.Outlined.FilterList, stringResource(R.string.routine_filtered)) {
-                            OutlinedButton(onClick = { vm.setRoutinesFilter(RoutinesFilter()); vm.setRoutinesUnplanned(false) }) { Text(stringResource(R.string.filter_clear)) }
+                            OutlinedButton(onClick = { vm.setRoutinesFilter(RoutinesFilter()); vm.setRoutinesUnplanned(false) }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.filter_clear)) }
                         }
                     }
                 }
@@ -415,8 +418,8 @@ private fun TodayRow(item: TodayRoutine, onOpen: (Routine) -> Unit, vm: PlannerV
         FlowRowMoments(item.states)
     }) {
         if (next != null) {
-            IconButton(onClick = { vm.tickRoutine(r, "skipped") }) { Icon(Icons.Outlined.SkipNext, stringResource(R.string.routine_skip)) }
-            FilledTonalButton(onClick = { vm.tickRoutine(r) }) {
+            IconTooltip(stringResource(R.string.routine_skip)) { IconButton(onClick = { vm.tickRoutine(r, "skipped") }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Outlined.SkipNext, contentDescription = stringResource(R.string.routine_skip)) } }
+            FilledTonalButton(onClick = { vm.tickRoutine(r) }, shapes = ButtonDefaults.shapes()) {
                 Icon(Icons.Rounded.Check, null, Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(stringResource(R.string.routine_done))
@@ -495,7 +498,7 @@ private fun CountRow(item: CountRoutine, onOpen: (Routine) -> Unit, vm: PlannerV
     }) {
         if (full) Icon(Icons.Rounded.CheckCircle, null, Modifier.padding(start = 4.dp), tint = MaterialTheme.colorScheme.primary)
         val label = stringResource(R.string.routine_plus_one_label, r.name)
-        OutlinedButton(onClick = { vm.tickRoutine(r) }, modifier = Modifier.padding(start = 8.dp).semantics { contentDescription = label }) {
+        OutlinedButton(onClick = { vm.tickRoutine(r) }, shapes = ButtonDefaults.shapes(), modifier = Modifier.padding(start = 8.dp).semantics { contentDescription = label }) {
             Icon(Icons.Rounded.Add, null, Modifier.size(18.dp))
             Text("1")
         }
@@ -508,7 +511,7 @@ private fun PausedRow(r: Routine, onOpen: (Routine) -> Unit, vm: PlannerViewMode
     RoutineRow(r, true, onOpen, under = {
         Text(repeatText(r), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }) {
-        OutlinedButton(onClick = { vm.setRoutinePaused(r, false) }) { Text(stringResource(R.string.routine_resume)) }
+        OutlinedButton(onClick = { vm.setRoutinePaused(r, false) }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.routine_resume)) }
     }
 }
 

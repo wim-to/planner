@@ -1,49 +1,44 @@
 package to.wim.planner.ui.routines
 
 import androidx.compose.foundation.layout.Arrangement
-import to.wim.planner.ui.components.openWeb
-import to.wim.planner.ui.components.WhenRow
-import to.wim.planner.data.model.PlanFields
-import to.wim.planner.data.model.PlanForm
-import androidx.compose.foundation.layout.PaddingValues
-import to.wim.planner.ui.components.ErrorText
-import to.wim.planner.ui.components.FormIndent
-import to.wim.planner.data.model.CalMoment
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.outlined.SkipNext
-import androidx.compose.material.icons.outlined.EventBusy
-import androidx.compose.material.icons.outlined.EventAvailable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.OpenInNew
-import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.automirrored.outlined.Label
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.TextButton
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Event
+import androidx.compose.material.icons.outlined.EventAvailable
+import androidx.compose.material.icons.outlined.EventBusy
 import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.SkipNext
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Remove
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledIconToggleButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -53,27 +48,32 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import to.wim.planner.R
-import to.wim.planner.ui.components.IconPicker
-import to.wim.planner.watch.IconSearch
+import to.wim.planner.data.model.CalMoment
+import to.wim.planner.data.model.PlanFields
+import to.wim.planner.data.model.PlanForm
 import to.wim.planner.data.model.PlannerSettings
 import to.wim.planner.data.model.Routine
-import to.wim.planner.data.model.Supply
 import to.wim.planner.data.model.Routines
+import to.wim.planner.data.model.Supply
 import to.wim.planner.ui.Format
 import to.wim.planner.ui.components.AddRow
 import to.wim.planner.ui.components.ChoiceRow
-import to.wim.planner.ui.components.ConnectedRow
 import to.wim.planner.ui.components.ConfirmDialog
+import to.wim.planner.ui.components.ConnectedRow
 import to.wim.planner.ui.components.DateText
+import to.wim.planner.ui.components.ErrorText
+import to.wim.planner.ui.components.FormIndent
 import to.wim.planner.ui.components.FormRow
 import to.wim.planner.ui.components.FullScreenDialog
+import to.wim.planner.ui.components.IconPicker
+import to.wim.planner.ui.components.IconTooltip
 import to.wim.planner.ui.components.PanelAction
 import to.wim.planner.ui.components.PlainField
 import to.wim.planner.ui.components.SectionTitle
@@ -81,8 +81,11 @@ import to.wim.planner.ui.components.SwitchRow
 import to.wim.planner.ui.components.Tile
 import to.wim.planner.ui.components.TileGroup
 import to.wim.planner.ui.components.TimeText
+import to.wim.planner.ui.components.WhenRow
+import to.wim.planner.ui.components.openWeb
 import to.wim.planner.ui.components.requiredLabel
 import to.wim.planner.viewmodel.PlannerViewModel
+import to.wim.planner.watch.IconSearch
 import to.wim.planner.watch.RoutineIcons
 import java.time.LocalDate
 
@@ -282,7 +285,7 @@ private fun RoutinePanel(
         onDelete = onDelete,
         deleteLabel = stringResource(R.string.action_delete),
         actions = {
-            IconButton(onClick = onEdit) { Icon(Icons.Outlined.Edit, stringResource(R.string.action_edit)) }
+            IconTooltip(stringResource(R.string.action_edit)) { IconButton(onClick = onEdit, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Outlined.Edit, contentDescription = stringResource(R.string.action_edit)) } }
             // Openen in Notion, as on a task (Wim, 2026-12-14).
             IconButton(onClick = { context.openWeb("https://www.notion.so/" + stored.id.orEmpty().replace("-", "")) }) {
                 Icon(Icons.AutoMirrored.Outlined.OpenInNew, stringResource(R.string.open_in_notion))
@@ -307,7 +310,7 @@ private fun RoutinePanel(
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(stringResource(R.string.routine_progress, p.done, p.target), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         val label = stringResource(R.string.routine_plus_one_label, stored.name)
-                        OutlinedButton(onClick = { vm.tickRoutine(stored) }, modifier = Modifier.semantics { contentDescription = label }) {
+                        OutlinedButton(onClick = { vm.tickRoutine(stored) }, shapes = ButtonDefaults.shapes(), modifier = Modifier.semantics { contentDescription = label }) {
                             Icon(Icons.Rounded.Add, null, Modifier.size(18.dp))
                             Text("1")
                         }
@@ -548,7 +551,7 @@ private fun SupplyCard(vm: PlannerViewModel, r: Routine) {
                     if (Routines.supplyLow(r)) Text(stringResource(R.string.routine_supply_low_short), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
                 }
                 if (s.pack != null) {
-                    OutlinedButton(onClick = { vm.restockRoutine(r) }) {
+                    OutlinedButton(onClick = { vm.restockRoutine(r) }, shapes = ButtonDefaults.shapes()) {
                         Icon(Icons.Rounded.Add, null, Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text(stringResource(R.string.routine_restock, Routines.formatStock(s.pack, androidx.compose.ui.platform.LocalConfiguration.current.locales[0])))
@@ -556,7 +559,7 @@ private fun SupplyCard(vm: PlannerViewModel, r: Routine) {
                 }
             }
             // Ander aantal: a number of its own instead of one pack (Wim, 2026-12-14).
-            TextButton(onClick = { other = true }) { Text(stringResource(R.string.routine_restock_other)) }
+            TextButton(onClick = { other = true }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.routine_restock_other)) }
         }
     }
     if (other) {
@@ -570,7 +573,7 @@ private fun SupplyCard(vm: PlannerViewModel, r: Routine) {
                     Text(stringResource(R.string.routine_restock_add))
                 }
             },
-            dismissButton = { TextButton(onClick = { other = false }) { Text(stringResource(R.string.action_cancel)) } },
+            dismissButton = { TextButton(onClick = { other = false }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.action_cancel)) } },
         )
     }
 }
@@ -741,9 +744,9 @@ private fun CategoryRow(vm: PlannerViewModel, value: String, onChange: (String) 
                 OutlinedTextField(text, { text = it.replace(",", " ") }, label = { Text(stringResource(R.string.routine_category)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
             },
             confirmButton = {
-                TextButton(onClick = { onChange(text.trim().take(100)); typing = false }, enabled = text.isNotBlank()) { Text(stringResource(R.string.action_save)) }
+                TextButton(onClick = { onChange(text.trim().take(100)); typing = false }, shapes = ButtonDefaults.shapes(), enabled = text.isNotBlank()) { Text(stringResource(R.string.action_save)) }
             },
-            dismissButton = { TextButton(onClick = { typing = false }) { Text(stringResource(R.string.action_cancel)) } },
+            dismissButton = { TextButton(onClick = { typing = false }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.action_cancel)) } },
         )
     }
 }

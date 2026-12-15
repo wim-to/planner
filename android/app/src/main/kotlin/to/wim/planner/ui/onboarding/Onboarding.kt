@@ -13,10 +13,13 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -31,14 +34,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import to.wim.planner.R
-import androidx.compose.material3.FilledTonalButton
-import to.wim.planner.ui.components.ErrorText
 import to.wim.planner.data.auth.AccountState
 import to.wim.planner.data.auth.AccountStatus
 import to.wim.planner.data.auth.Service
@@ -46,16 +49,14 @@ import to.wim.planner.data.model.CalendarInfo
 import to.wim.planner.data.model.CalendarPref
 import to.wim.planner.data.model.FirstRun
 import to.wim.planner.data.model.PlannerSettings
+import to.wim.planner.ui.components.ColorDot
+import to.wim.planner.ui.components.ErrorText
+import to.wim.planner.ui.components.hexColor
 import to.wim.planner.ui.components.tile
-import to.wim.planner.ui.theme.AppShapes
-import androidx.compose.ui.draw.clip
 import to.wim.planner.ui.settings.ProjectEditor
 import to.wim.planner.ui.settings.newProject
+import to.wim.planner.ui.theme.AppShapes
 import to.wim.planner.viewmodel.PlannerViewModel
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.ui.semantics.Role
-import to.wim.planner.ui.components.ColorDot
-import to.wim.planner.ui.components.hexColor
 
 /**
  * First run: sign in to Google, choose calendars, choose the time-slot calendar, connect Notion
@@ -94,7 +95,7 @@ fun Onboarding(
                         Image(painterResource(R.drawable.ic_launcher_foreground), null, Modifier.size(96.dp))
                         Text(stringResource(R.string.onboarding_welcome), style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
                         Text(stringResource(R.string.onboarding_welcome_body), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
-                        Button(onClick = { onSignIn(Service.GOOGLE) }) { Text(stringResource(R.string.onboarding_google)) }
+                        Button(onClick = { onSignIn(Service.GOOGLE) }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.onboarding_google)) }
                         Text(stringResource(R.string.onboarding_returning), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
                         if (accounts[Service.GOOGLE]?.status == AccountStatus.EXPIRED) ErrorText(stringResource(R.string.account_expired))
                     }
@@ -126,7 +127,7 @@ fun Onboarding(
                         Text(stringResource(R.string.onboarding_sources_body))
                         listOf(Service.NOTION to R.string.place_notion, Service.CLICKUP to R.string.place_clickup).forEach { (s, label) ->
                             val on = accounts[s]?.status == AccountStatus.CONNECTED
-                            OutlinedButton(onClick = { onSignIn(s) }, enabled = !on) {
+                            OutlinedButton(onClick = { onSignIn(s) }, shapes = ButtonDefaults.shapes(), enabled = !on) {
                                 Text(if (on) stringResource(R.string.onboarding_connected, stringResource(label)) else stringResource(R.string.onboarding_connect, stringResource(label)))
                             }
                         }
@@ -135,17 +136,17 @@ fun Onboarding(
                         Text(stringResource(R.string.onboarding_project), style = MaterialTheme.typography.headlineSmall)
                         Text(stringResource(R.string.onboarding_project_body))
                         settings.projects.forEach { Text("• " + it.name) }
-                        FilledTonalButton(onClick = { project = true }) { Text(stringResource(R.string.project_add)) }
+                        FilledTonalButton(onClick = { project = true }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.project_add)) }
                     }
                 }
             }
             // "Overslaan" skips the setup steps. The welcome screen has none: the phone app needs the Google sign-in.
             if (current > 0) {
                 Row(Modifier.fillMaxWidth().widthIn(max = 560.dp), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = { vm.markOnboarded() }) { Text(stringResource(R.string.action_skip)) }
+                    TextButton(onClick = { vm.markOnboarded() }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.action_skip)) }
                     Spacer(Modifier.weight(1f))
-                    if (current > 1) TextButton(onClick = { step = current - 1 }) { Text(stringResource(R.string.action_back)) }
-                    Button(onClick = { if (current >= last) vm.markOnboarded() else step = current + 1 }) {
+                    if (current > 1) TextButton(onClick = { step = current - 1 }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.action_back)) }
+                    Button(onClick = { if (current >= last) vm.markOnboarded() else step = current + 1 }, shapes = ButtonDefaults.shapes()) {
                         Text(stringResource(if (current >= last) R.string.action_done else R.string.action_next))
                     }
                 }

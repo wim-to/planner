@@ -1,5 +1,12 @@
 # Technical decisions
 
+## 2026-12-15: Material 3 tooltips and press shapes on Android
+
+- The Android app's icon-only buttons show their label in a tooltip on long press (`IconTooltip`
+  in `ui/components/Common.kt`) and use Material's press shape (`IconButtonDefaults.shapes()`);
+  text buttons use `ButtonDefaults.shapes()`. Nothing changes at rest. The Windows app and website
+  are unchanged.
+
 ## 2026-12-08: Invoiced time entries
 
 Wim's request, every platform. The invoiced state is a value of the time database's own status

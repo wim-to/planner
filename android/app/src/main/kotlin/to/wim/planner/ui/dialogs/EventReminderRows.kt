@@ -6,6 +6,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -86,7 +87,7 @@ internal fun ReminderRows(value: List<Int>?, defaults: List<Int>, allDay: Boolea
     }
     if (value != null) {
         FormRow(null) {
-            TextButton(onClick = { onChange(null) }) { Text(stringResource(R.string.reminder_use_default)) }
+            TextButton(onClick = { onChange(null) }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.reminder_use_default)) }
         }
     }
 }

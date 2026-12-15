@@ -1,201 +1,203 @@
 package to.wim.planner.ui.settings
 
-import androidx.compose.material.icons.outlined.Flag
-import to.wim.planner.data.model.DayLabels
 import android.Manifest
+import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
-import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.CalendarViewWeek
-import androidx.compose.material.icons.outlined.EventAvailable
-import androidx.compose.ui.semantics.heading
-import androidx.compose.material.icons.outlined.SmartToy
-import to.wim.planner.data.model.ClaudeConnector
-import android.app.Activity
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import to.wim.planner.ui.components.tile
-import to.wim.planner.ui.components.OptionsMenu
-import to.wim.planner.ui.components.LocalTileColor
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material3.Surface
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.outlined.Schedule
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.CalendarMonth
-import androidx.compose.material.icons.outlined.DateRange
-import androidx.compose.material.icons.outlined.Event
-import androidx.compose.material.icons.outlined.Folder
-import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ListAlt
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.CalendarViewWeek
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.DateRange
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Event
+import androidx.compose.material.icons.outlined.EventAvailable
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.FileDownload
+import androidx.compose.material.icons.outlined.FileUpload
+import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.FlightTakeoff
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Palette
-import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Repeat
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.SmartToy
+import androidx.compose.material.icons.outlined.Smartphone
+import androidx.compose.material.icons.outlined.SwapVert
+import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material.icons.outlined.WbTwilight
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.style.TextOverflow
-import to.wim.planner.BuildConfig
-import to.wim.planner.ui.components.ChoiceRow
-import to.wim.planner.ui.components.ConnectedChoice
-import to.wim.planner.ui.components.MainSwitchRow
-import to.wim.planner.ui.components.Tile
-import to.wim.planner.ui.components.TileGroup
-import to.wim.planner.ui.components.TimePickerDialogFor
-import to.wim.planner.ui.theme.AppShapes
-import to.wim.planner.ui.theme.Motion
-import to.wim.planner.ui.theme.rememberReducedMotion
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.material.icons.rounded.DragIndicator
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
-import to.wim.planner.ui.components.LocalPageScrollArea
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.zIndex
-import to.wim.planner.data.model.CalendarOrder
-import to.wim.planner.data.model.ListReorder
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.FileDownload
-import androidx.compose.material.icons.outlined.FileUpload
-import androidx.compose.material.icons.automirrored.outlined.OpenInNew
-import androidx.compose.material.icons.outlined.Smartphone
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import to.wim.planner.data.model.SharedCalendars
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.runtime.LaunchedEffect
-import to.wim.planner.data.model.AppLanguage
-import to.wim.planner.data.model.DisplayFormat
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import to.wim.planner.ui.components.openWeb
-import to.wim.planner.ui.components.rememberKept
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.net.toUri
+import kotlinx.coroutines.launch
+import to.wim.planner.BuildConfig
 import to.wim.planner.R
-import to.wim.planner.ui.components.IconPicker
-import to.wim.planner.ui.routines.usedIcons
-import androidx.compose.material.icons.outlined.ExpandLess
-import androidx.compose.material.icons.outlined.ExpandMore
-import androidx.compose.material3.OutlinedButton
 import to.wim.planner.data.api.GtaskTimesException
+import to.wim.planner.data.auth.AccountInfo
+import to.wim.planner.data.auth.AccountState
+import to.wim.planner.data.auth.AccountStatus
+import to.wim.planner.data.auth.Accounts
+import to.wim.planner.data.auth.Service
+import to.wim.planner.data.model.AccountGroups
+import to.wim.planner.data.model.AppLanguage
+import to.wim.planner.data.model.BirthdayAlert
+import to.wim.planner.data.model.CalendarInfo
+import to.wim.planner.data.model.CalendarOrder
+import to.wim.planner.data.model.CalendarPref
+import to.wim.planner.data.model.ClaudeConnector
+import to.wim.planner.data.model.DayLabels
+import to.wim.planner.data.model.DeviceCalendars
+import to.wim.planner.data.model.DisplayFormat
 import to.wim.planner.data.model.GoogleTasksSource
 import to.wim.planner.data.model.GtaskTimes
 import to.wim.planner.data.model.GttError
-import to.wim.planner.data.auth.AccountInfo
-import to.wim.planner.data.auth.AccountState
-import to.wim.planner.data.auth.Accounts
-import to.wim.planner.data.model.AccountGroups
-import to.wim.planner.data.repo.TogglConnect
-import to.wim.planner.ui.components.ConfirmDialog
-import to.wim.planner.ui.components.InputSheet
-import to.wim.planner.ui.components.PanelAction
-import androidx.compose.material3.Button
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import kotlinx.coroutines.launch
-import to.wim.planner.data.auth.AccountStatus
-import to.wim.planner.data.auth.Service
-import to.wim.planner.data.model.CalendarInfo
-import to.wim.planner.data.model.CalendarPref
-import to.wim.planner.data.model.DeviceCalendars
-import to.wim.planner.data.model.BirthdayAlert
+import to.wim.planner.data.model.ListReorder
 import to.wim.planner.data.model.NotifySettings
 import to.wim.planner.data.model.PlannerSettings
 import to.wim.planner.data.model.Project
 import to.wim.planner.data.model.SettingsCodec
+import to.wim.planner.data.model.SharedCalendars
 import to.wim.planner.data.repo.Notice
+import to.wim.planner.data.repo.TogglConnect
 import to.wim.planner.ui.Format
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.foundation.border
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.layout.offset
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import java.time.LocalDate
+import to.wim.planner.ui.components.CheckSwitch
+import to.wim.planner.ui.components.ChoiceRow
 import to.wim.planner.ui.components.ColorDot
+import to.wim.planner.ui.components.ConfirmDialog
+import to.wim.planner.ui.components.ConnectedChoice
 import to.wim.planner.ui.components.FullScreenDialog
+import to.wim.planner.ui.components.IconPicker
+import to.wim.planner.ui.components.IconTooltip
+import to.wim.planner.ui.components.InputSheet
+import to.wim.planner.ui.components.LocalPageScrollArea
+import to.wim.planner.ui.components.LocalTileColor
+import to.wim.planner.ui.components.MainSwitchRow
+import to.wim.planner.ui.components.OptionsMenu
+import to.wim.planner.ui.components.PanelAction
 import to.wim.planner.ui.components.Place
 import to.wim.planner.ui.components.PlaceIcon
 import to.wim.planner.ui.components.SectionTitle
 import to.wim.planner.ui.components.SettingRow
 import to.wim.planner.ui.components.SwitchRow
+import to.wim.planner.ui.components.Tile
+import to.wim.planner.ui.components.TileGroup
+import to.wim.planner.ui.components.TimePickerDialogFor
 import to.wim.planner.ui.components.hexColor
+import to.wim.planner.ui.components.openWeb
+import to.wim.planner.ui.components.rememberKept
+import to.wim.planner.ui.components.tile
+import to.wim.planner.ui.routines.usedIcons
+import to.wim.planner.ui.theme.AppShapes
+import to.wim.planner.ui.theme.Motion
+import to.wim.planner.ui.theme.rememberReducedMotion
 import to.wim.planner.viewmodel.CalView
 import to.wim.planner.viewmodel.PlannerViewModel
-import java.util.UUID
-import androidx.compose.material.icons.outlined.FlightTakeoff
-import androidx.compose.material.icons.outlined.Home
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.material3.VerticalDivider
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.ui.graphics.Color
-import to.wim.planner.ui.components.CheckSwitch
 import to.wim.planner.watch.CompactIcons
+import java.time.LocalDate
+import java.util.UUID
 
 /** Instellingen: accounts, calendars, projects, notifications, display, export and import. */
 @Composable
@@ -322,7 +324,7 @@ fun SettingsScreen(
                 else -> null
             }
             if (orderPage != null) {
-                TextButton(onClick = { page = orderPage }) {
+                TextButton(onClick = { page = orderPage }, shapes = ButtonDefaults.shapes()) {
                     Icon(Icons.Outlined.SwapVert, null, Modifier.size(ButtonDefaults.IconSize))
                     Spacer(Modifier.width(ButtonDefaults.IconSpacing))
                     Text(stringResource(R.string.settings_order))
@@ -1568,7 +1570,7 @@ private fun BirthdayAlertRow(alert: BirthdayAlert, canRemove: Boolean, onChange:
             onClick = { menu = true },
         ) {
             if (canRemove) {
-                IconButton(onClick = onRemove) { Icon(Icons.Outlined.Delete, stringResource(R.string.birthday_remove)) }
+                IconTooltip(stringResource(R.string.birthday_remove)) { IconButton(onClick = onRemove, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Outlined.Delete, contentDescription = stringResource(R.string.birthday_remove)) } }
             }
         }
         val days = NotifySettings.BIRTHDAY_DAYS
@@ -1672,9 +1674,9 @@ private fun AccountsSection(
             error = main.status == AccountStatus.EXPIRED,
         ) {
             when (main.status) {
-                AccountStatus.CONNECTED -> TextButton(onClick = { signOut = true }) { Text(stringResource(R.string.action_sign_out)) }
-                AccountStatus.EXPIRED -> TextButton(onClick = { onSignIn(Service.GOOGLE) }) { Text(stringResource(R.string.action_sign_in_again)) }
-                AccountStatus.DISCONNECTED -> TextButton(onClick = { onSignIn(Service.GOOGLE) }) { Text(stringResource(R.string.action_connect)) }
+                AccountStatus.CONNECTED -> TextButton(onClick = { signOut = true }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.action_sign_out)) }
+                AccountStatus.EXPIRED -> TextButton(onClick = { onSignIn(Service.GOOGLE) }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.action_sign_in_again)) }
+                AccountStatus.DISCONNECTED -> TextButton(onClick = { onSignIn(Service.GOOGLE) }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.action_connect)) }
             }
         }
     }
@@ -1714,11 +1716,11 @@ private fun AccountsSection(
                 onClick = if (service == Service.GOOGLE) ({ onOpenGoogle(a.acct) }) else null,
             ) {
                 when {
-                    a.status == AccountStatus.EXPIRED -> TextButton(onClick = again) { Text(stringResource(R.string.action_sign_in_again)) }
+                    a.status == AccountStatus.EXPIRED -> TextButton(onClick = again, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.action_sign_in_again)) }
                     // As Time Tracker: Notion's own page picker again, to share more (or fewer) pages with Planner.
-                    service == Service.NOTION -> TextButton(onClick = again) { Text(stringResource(R.string.action_choose_pages)) }
+                    service == Service.NOTION -> TextButton(onClick = again, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.action_choose_pages)) }
                 }
-                TextButton(onClick = { unlink = service to a }) { Text(stringResource(R.string.action_disconnect)) }
+                TextButton(onClick = { unlink = service to a }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.action_disconnect)) }
             }
         }
         val addRow: @Composable () -> Unit = {
@@ -1866,7 +1868,7 @@ private fun GoogleAccountPage(vm: PlannerViewModel, acct: String, googleAccounts
                     pluralStringResource(R.plurals.gtt_repeating, view.counts.recurring, view.counts.recurring),
                 ),
             ) {
-                TextButton(onClick = { confirm = true }, enabled = !busy) { Text(stringResource(R.string.action_disconnect)) }
+                TextButton(onClick = { confirm = true }, shapes = ButtonDefaults.shapes(), enabled = !busy) { Text(stringResource(R.string.action_disconnect)) }
             }
         }
     } else {
@@ -1874,6 +1876,7 @@ private fun GoogleAccountPage(vm: PlannerViewModel, acct: String, googleAccounts
             Text("1. " + stringResource(R.string.gtt_step1), style = MaterialTheme.typography.bodyMedium)
             OutlinedButton(
                 onClick = { context.openWeb(GtaskTimes.EMBEDDED_SETUP) },
+                shapes = ButtonDefaults.shapes(),
                 contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
             ) {
                 Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, Modifier.size(ButtonDefaults.IconSize))
