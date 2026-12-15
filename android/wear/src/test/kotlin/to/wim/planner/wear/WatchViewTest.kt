@@ -10,9 +10,13 @@ import java.time.ZoneId
 import to.wim.planner.watch.WatchDay
 import to.wim.planner.watch.WatchGroup
 import to.wim.planner.watch.WatchItem
+import to.wim.planner.watch.WatchNow
+import to.wim.planner.watch.WatchRoutine
 import to.wim.planner.watch.WatchSnapshot
 import to.wim.planner.watch.WatchTask
 import to.wim.planner.watch.WatchTimer
+import to.wim.planner.watch.WatchToday
+import to.wim.planner.watch.WatchTodo
 
 class WatchViewTest {
     private val zone = ZoneId.of("Europe/Brussels")
@@ -151,7 +155,8 @@ class WatchViewTest {
         assertEquals("item/cal|e1", WatchView.noticeScreen("event:cal|e1", s))
         assertEquals(MainActivity.SCREEN_CALENDAR, WatchView.noticeScreen("event:cal|old", s))
         assertEquals("task/t1", WatchView.noticeScreen("task:t1", s))
-        assertEquals(MainActivity.SCREEN_ROUTINES, WatchView.noticeScreen("tab:routines", s))
+        // A phone of before the redesign: Routines is on Vandaag now, Taken under Overzicht.
+        assertEquals(MainActivity.SCREEN_TODAY, WatchView.noticeScreen("tab:routines", s))
         assertEquals(MainActivity.SCREEN_TASKS, WatchView.noticeScreen("tab:tasks", s))
         assertEquals(MainActivity.SCREEN_TIME, WatchView.noticeScreen("tab:time", s))
         assertEquals(MainActivity.SCREEN_TASKS, WatchView.noticeScreen("task:t2", s))
@@ -159,6 +164,75 @@ class WatchViewTest {
         assertEquals(MainActivity.SCREEN_TIME, WatchView.noticeScreen("time:e0", s))
         assertEquals(MainActivity.SCREEN_CALENDAR, WatchView.noticeScreen("event:cal|e1", null))
         assertEquals(MainActivity.SCREEN_CALENDAR, WatchView.noticeScreen("other", s))
+    }
+
+    @Test
+    fun `the new links open the three pages and Alle taken`() {
+        assertEquals(MainActivity.SCREEN_TODAY, WatchView.noticeScreen("place:today", null))
+        assertEquals(MainActivity.SCREEN_CALENDAR, WatchView.noticeScreen("place:plan", null))
+        assertEquals(MainActivity.SCREEN_TIME, WatchView.noticeScreen("place:overview", null))
+        assertEquals(MainActivity.SCREEN_TASKS, WatchView.noticeScreen("overview:tasks", null))
+        assertEquals(MainActivity.SCREEN_TIME, WatchView.noticeScreen("overview:", null))
+        assertEquals(MainActivity.SCREEN_TIME, WatchView.noticeScreen("project:p1", null))
+        assertEquals(MainActivity.SCREEN_TODAY, WatchView.noticeScreen("routine:r1", null))
+    }
+
+    private fun routine(key: String, finished: Boolean = false, count: Boolean = false) = WatchRoutine(key, "R $key", finished = finished, count = count)
+
+    @Test
+    fun `te doen vandaag counts Vandaag's open tasks and routine moments, each once`() {
+        val s = WatchSnapshot(
+            tasks = listOf(WatchTask("t1", "In het blok"), WatchTask("t2", "Om 14:00"), WatchTask("t3", "Nog te doen"), WatchTask("t4", "Te laat")),
+            routines = listOf(routine("pil"), routine("water", count = true), routine("klaar", finished = true)),
+            today = WatchToday(
+                now = WatchNow(item = "b1", title = "Blok", start = at("09:00"), end = at("11:00"), taskIds = listOf("t1"), routines = listOf("pil")),
+                later = listOf(
+                    item("t:t2", "14:00", "15:00", taskId = "t2"),
+                    WatchItem("rt:pil:2", "Pil", at("20:00"), at("20:15"), routine = "pil"),
+                    WatchItem("rt:klaar", "Klaar", at("21:00"), at("21:15"), routine = "klaar"),
+                ),
+                todo = listOf(WatchTodo(task = "t3"), WatchTodo(routine = "water"), WatchTodo(task = "t1")),
+                late = listOf("t4"),
+            ),
+        )
+        val todo = WatchView.todoToday(s, zone, at("10:00"))
+        assertEquals(listOf("t1", "pil", "t2", "pil", "t3", "water", "t4"), todo.map { it.task?.id ?: it.routine!!.key })
+        // A moment carries its time; a count routine none.
+        assertEquals(at("20:00"), todo[3].at)
+        assertNull(todo[5].at)
+        // A phone that sends no Vandaag: the open tasks for today, as before.
+        val old = WatchSnapshot(tasks = listOf(WatchTask("t1", "A")), groups = listOf(WatchGroup("Today", listOf("t1"))))
+        assertEquals(listOf("t1"), WatchView.todoToday(old, zone, at("10:00")).map { it.task?.id })
+    }
+
+    @Test
+    fun `nu en straks shows what goes on, what comes next and a routine due now`() {
+        val s = WatchSnapshot(
+            routines = listOf(routine("pil"), routine("klaar", finished = true)),
+            today = WatchToday(
+                now = WatchNow(item = "b1", title = "Blok", start = at("09:00"), end = at("11:00")),
+                later = listOf(
+                    WatchItem("rt:klaar", "Klaar", at("08:00"), at("08:15"), routine = "klaar"),
+                    WatchItem("rt:pil", "Pil", at("09:30"), at("09:45"), routine = "pil"),
+                    item("e2", "13:00", "14:00"),
+                ),
+            ),
+        )
+        val nn = WatchView.nowNext(s, at("10:00"))
+        assertEquals("b1", nn.now?.item)
+        assertEquals("e2", nn.next?.key)
+        assertEquals("pil", nn.routine?.key)
+        // Before the moment, no routine is due yet.
+        assertNull(WatchView.nowNext(s, at("09:00")).routine)
+        // Idle, without a timer: no current item.
+        assertNull(WatchView.nowNext(s.copy(today = s.today!!.copy(now = null)), at("12:00")).now)
+    }
+
+    @Test
+    fun `a weekly goal's bar stays between empty and full`() {
+        assertEquals(0.5f, WatchView.goalShare(30, 60), 0.001f)
+        assertEquals(1f, WatchView.goalShare(90, 60), 0.001f)
+        assertEquals(0f, WatchView.goalShare(30, 0), 0.001f)
     }
 
     @Test

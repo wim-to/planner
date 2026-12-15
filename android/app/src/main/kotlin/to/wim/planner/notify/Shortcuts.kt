@@ -36,7 +36,7 @@ object Shortcuts {
         AppShortcuts.Kind.NEW_TASK -> R.string.shortcut_new_task
         AppShortcuts.Kind.TIMER_START -> R.string.timer_start
         AppShortcuts.Kind.TIMER_STOP -> R.string.shortcut_timer_stop
-        AppShortcuts.Kind.TASKS -> R.string.tasks
+        AppShortcuts.Kind.TODAY -> R.string.place_today
     }
 
     private fun icon(kind: AppShortcuts.Kind) = when (kind) {
@@ -44,6 +44,6 @@ object Shortcuts {
         AppShortcuts.Kind.NEW_TASK -> R.drawable.ic_shortcut_task
         AppShortcuts.Kind.TIMER_START -> R.drawable.ic_shortcut_timer
         AppShortcuts.Kind.TIMER_STOP -> R.drawable.ic_shortcut_stop
-        AppShortcuts.Kind.TASKS -> R.drawable.ic_shortcut_tasks
+        AppShortcuts.Kind.TODAY -> R.drawable.ic_shortcut_tasks
     }
 }

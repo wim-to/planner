@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { dragSlotMinutes, goalAfterSlot, goalPeriod, goalRow, normalizeWeekGoal,
-  weekGoalFromField, plannedSlotMinutes, slotProjectId, weekGoals } from './weekGoal.js';
+  weekGoalFromField, plannedBlockMinutes, blockProjectId, weekGoals } from './weekGoal.js';
 import { SLOT_HEADER } from './planning.js';
 
 const projects = [
@@ -29,19 +29,36 @@ test('goals show for whole weeks only', () => {
 });
 
 test('a slot belongs to the project it is named after, in that project\'s calendar', () => {
-  assert.equal(slotProjectId(slot('Website', 'c1', at(15, 9), at(15, 11)), projects), 'web');
-  assert.equal(slotProjectId(slot('jaarverslag ', 'c1', at(15, 9), at(15, 11)), projects), 'jv');
+  assert.equal(blockProjectId(slot('Website', 'c1', at(15, 9), at(15, 11)), projects), 'web');
+  assert.equal(blockProjectId(slot('jaarverslag ', 'c1', at(15, 9), at(15, 11)), projects), 'jv');
   // The only project of its calendar: the slot is its, whatever it was renamed to.
-  assert.equal(slotProjectId(slot('Papierwerk', 'c2', at(15, 9), at(15, 11)), projects), 'adm');
-  assert.equal(slotProjectId(slot('Iets anders', 'c1', at(15, 9), at(15, 11)), projects), null);
-  assert.equal(slotProjectId({ title: 'Tandarts', calId: 'c9', start: at(15, 9), end: at(15, 10) }, projects), null);
-  assert.equal(slotProjectId(slot('Website', 'c1', at(15, 0), at(16, 0), { allDay: true }), projects), null);
+  assert.equal(blockProjectId(slot('Papierwerk', 'c2', at(15, 9), at(15, 11)), projects), 'adm');
+  assert.equal(blockProjectId(slot('Iets anders', 'c1', at(15, 9), at(15, 11)), projects), null);
+  assert.equal(blockProjectId({ title: 'Tandarts', calId: 'c9', start: at(15, 9), end: at(15, 10) }, projects), null);
+  assert.equal(blockProjectId(slot('Website', 'c1', at(15, 0), at(16, 0), { allDay: true }), projects), null);
+});
+
+test('every event with a project is a block for the goal, also a meeting in its own calendar (redesign 2026-12-15)', () => {
+  const ev = (extra) => ({ title: 'Overleg', calId: 'c9', start: at(15, 9), end: at(15, 10), projectId: 'web', ...extra });
+  assert.equal(blockProjectId(ev(), projects), 'web');
+  assert.equal(blockProjectId(ev({ hasGuests: true }), projects), 'web');
+  // Not: a whole day, a routine moment, a status event, declined, a project that is gone.
+  assert.equal(blockProjectId(ev({ allDay: true }), projects), null);
+  assert.equal(blockProjectId(ev({ eventType: 'outOfOffice' }), projects), null);
+  assert.equal(blockProjectId(ev({ eventType: 'focusTime' }), projects), null);
+  assert.equal(blockProjectId(ev({ eventType: 'workingLocation' }), projects), null);
+  assert.equal(blockProjectId(ev({ hasGuests: true, selfDeclined: true }), projects), null);
+  assert.equal(blockProjectId(ev({ projectId: 'gone' }), projects), null);
+  assert.equal(blockProjectId(ev({ projectId: null }), projects), null);
+  // A meeting with a project counts next to the project's slots.
+  const events = [slot('Website', 'c1', at(16, 9), at(16, 11)), ev({ id: 'm', hasGuests: true, start: at(16, 13), end: at(16, 14, 30) })];
+  assert.deepEqual(plannedBlockMinutes(events, projects, at(15, 0), at(21, 0)), { web: 210 });
 });
 
 test('only the part of a slot inside the stretch counts', () => {
   const events = [slot('Website', 'c1', at(15, 9), at(15, 11, 30)), slot('Website', 'c1', at(16, 13), at(16, 16)), slot('Website', 'c1', at(14, 9), at(14, 12)), slot('Jaarverslag', 'c1', at(20, 22), at(21, 2))];
   // Tuesday 09:24: the slot going on counts for what is still to come, Monday's is over.
-  const got = plannedSlotMinutes(events, projects, at(15, 9, 24), at(21, 0));
+  const got = plannedBlockMinutes(events, projects, at(15, 9, 24), at(21, 0));
   assert.equal(got.web, 126 + 180);
   assert.equal(got.jv, 120);
 });
@@ -100,8 +117,8 @@ test('a goal only counts for a project that tracks time', () => {
 test('a slot counts in whole minutes and an event loaded twice counts once', () => {
   const ev = slot('Website', 'c1', at(16, 9, 0), new Date(2026, 11, 16, 10, 0, 30), { id: 'e1' });
   const from = new Date(2026, 11, 16, 9, 0, 10);
-  assert.deepEqual(plannedSlotMinutes([ev], projects, from, at(21, 0)), { web: 60 });
-  assert.deepEqual(plannedSlotMinutes([ev, { ...ev }], projects, from, at(21, 0)), { web: 60 });
+  assert.deepEqual(plannedBlockMinutes([ev], projects, from, at(21, 0)), { web: 60 });
+  assert.deepEqual(plannedBlockMinutes([ev, { ...ev }], projects, from, at(21, 0)), { web: 60 });
 });
 
 test('the slot form: what is left to plan once this slot is saved', () => {

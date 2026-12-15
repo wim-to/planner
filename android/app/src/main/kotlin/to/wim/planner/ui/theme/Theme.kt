@@ -146,8 +146,17 @@ fun scrimAlpha(dark: Boolean): Float = if (dark) 0.6f else 0.32f
  * `--soon-text`. Container to content colour.
  */
 object DeadlineColors {
-    val SoonLight = Color(0xFFFFECD2) to Color(0xFF7A4100)
+    val SoonLight = Color(0xFFFFEDD5) to Color(0xFFAA4F08)
     val SoonDark = Color(0xFF4A3412) to Color(0xFFFFCF8A)
+}
+
+/**
+ * The pastel label of something done (docs/redesign/visual.md, rule 6), the same as the PC's
+ * `--done-bg` / `--done-text`. Container to content colour.
+ */
+object DoneColors {
+    val Light = Color(0xFFDCFCE7) to Color(0xFF166534)
+    val Dark = Color(0xFF14532D) to Color(0xFFBBF7D0)
 }
 
 /** A colour from an ARGB number (a service's colour, such as a task status's). */

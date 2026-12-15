@@ -1,10 +1,9 @@
 // Tijd: the timer in the top bar, the Tijd tab (a column per project for a chosen period), the
 // mini timer's list (running timers and recent entries), the new-timer form (shown by "+" and the
 // Tijd tab) and the stop panel when Notion needs an opdracht or a description first.
-import { TimeStats } from './StatsStrip.jsx';
 import { TabBar } from './TabTop.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CalendarAdd20Regular, ReOrderDotsVertical16Regular, ArrowClockwise20Regular, Delete16Regular, Delete20Regular, ErrorCircle16Regular, Filter20Filled, Filter20Regular, Filter24Regular, FullScreenMaximize20Regular, Open16Regular, Play16Filled, Stop16Filled, Timer24Regular } from '@fluentui/react-icons';
+import { ArrowClockwise20Regular, Delete16Regular, Delete20Regular, ErrorCircle16Regular, Filter20Filled, Filter20Regular, Filter24Regular, FullScreenMaximize20Regular, Open16Regular, Play16Filled, Stop16Filled, Timer24Regular } from '@fluentui/react-icons';
 import { LAST_TIME_PROJECT_KEY, useStore } from '../store/useStore.js';
 import { clock, sameDay, ymd } from '../lib/dates.js';
 import { Field, FoldHeading, IconButton, PanelActions, PanelForm, PlaceIcon, SidePanel, TitleInput, fmtDate, fmtTime, useBusy, useDuration, useFolded, useLocale, useT } from './ui.jsx';
@@ -18,9 +17,7 @@ import { filterActive } from '../lib/projectFilter.js';
 import { entryFacets, filterOn, passes } from '../lib/facets.js';
 import { columnKey, periodChanged, periodRange, timeColumns, timeDateColumns } from '../lib/timePeriod.js';
 import { invoiceScopeOn } from '../lib/filterReset.js';
-import { dragSlotMinutes, weekGoals } from '../lib/weekGoal.js';
-import { startDrag } from '../dnd.js';
-import { periodLabel } from './TabTop.jsx';
+import { weekGoals } from '../lib/weekGoal.js';
 import { TOGGL_EDIT_URL, scopeProjects, startProjectId } from '../lib/toggl.js';
 import { initialExtraValues, missingRequired } from '../lib/extraFields.js';
 import { ExtraFields, useExtraDefs } from './ExtraFields.jsx';
@@ -29,7 +26,7 @@ import { useLinkedTasks } from './Tasks.jsx';
 import { FIELD_ICON } from './fieldIcons.jsx';
 import { TimeFields } from './TimeFields.jsx';
 import { rangeProblem } from '../lib/formState.js';
-import { createdToastKey, isKeyboardClick, joinParts } from '../lib/uiHelpers.js';
+import { createdToastKey, joinParts } from '../lib/uiHelpers.js';
 
 /** The running timer in the top bar (description, clock, stop). Nothing when no timer runs: "+" starts one. */
 export function TimerChip() {
@@ -151,7 +148,7 @@ export function TimePane() {
 }
 
 /** "Lopende timers": every running entry (any day, any project) when more than one runs, as Time Tracker. */
-function RunningTimers() {
+export function RunningTimers() {
   const t = useT();
   const locale = useLocale();
   const entries = useStore((s) => s.entries);
@@ -300,7 +297,7 @@ export function TimeFilterButton() {
 }
 
 /** One entry of a Tijd column: description and where it is kept, date and times, duration, actions. */
-function TimeCard({ e, color }) {
+export function TimeCard({ e, color }) {
   const t = useT();
   const locale = useLocale();
   const dur = useDuration();
@@ -366,7 +363,7 @@ function TimeCard({ e, color }) {
  * (the summary) and `list` (with Niet gefactureerd too), and `goals`: the weekly goals of the
  * projects (lib/weekGoal.js), counted over all their time whatever the filter shows.
  */
-function useTimeData() {
+export function useTimeData() {
   const board = useStore((s) => s.timeBoard);
   const live = useStore((s) => s.entries);
   const togglLive = useStore((s) => s.togglEntries);
@@ -405,7 +402,7 @@ function useTimeData() {
   return { board, strip, list, goals, from: range.from, to: range.to, period, projects, weekStart, now, loadTimeBoard };
 }
 
-/** The goal's bar: tracked (solid), planned in time slots (striped), the rest still to plan. */
+/** The goal's bar: tracked (solid), planned in blocks (striped), the rest still to plan. */
 export function GoalBar({ row, color }) {
   return (
     <span className="goal-bar" aria-hidden="true" style={{ '--c': color }}>
@@ -425,13 +422,12 @@ export function goalText(t, dur, row) {
 
 /**
  * The Tijd board: a column per project with time tracking (as the Taken board's columns), each with
- * its total for the chosen period (and its weekly goal) and its entries, newest first; the grand
- * total in the summary on top.
+ * its total for the chosen period (and its weekly goal) and its entries, newest first.
  */
 export function TimeBoard() {
   const t = useT();
   const dur = useDuration();
-  const { board, strip, list: merged, goals, from, to, projects, weekStart, now, loadTimeBoard } = useTimeData();
+  const { board, list: merged, goals, from, to, projects, weekStart, now, loadTimeBoard } = useTimeData();
   const hidden = useStore((s) => s.device.timeHidden);
   const facetFilter = useStore((s) => s.device.timeFilter);
   const showInvoiced = useStore((s) => s.device.timeInvoiced !== false);
@@ -446,17 +442,14 @@ export function TimeBoard() {
   const filtersOn = filterActive(hidden, projects) || filterOn(facetFilter) || !showInvoiced;
   // Only when no column has an entry: why there is nothing to see.
   const state = columns.some((c) => c.entries.length) ? null : timeBoardState({ tracking: tracked.length > 0, loading: board.loading, filtersOn });
-  const stats = state !== 'setup' ? <TimeStats entries={strip} /> : null;
   return (
     <div className="board-view">
-      {/* No start button of its own: the top bar's "+" opens Nieuw on Timer here (Wim, 2026-12-11).
-          The total is the summary's (Wim, 2026-12-14: it was shown twice). */}
+      {/* No start button of its own: the top bar's "+" opens Nieuw on Timer here (Wim, 2026-12-11). */}
       <TabBar tab="time">{state !== 'setup' && <TimeFilterButton />}</TabBar>
       <div className="board-body">
         <TimeErrors errors={errors} total={tracked.length} onRetry={() => Promise.all([useStore.getState().loadTime({ fresh: true }), loadTimeBoard({ force: true })])} />
         {/* More than one timer runs: "Lopende timers" on top, as on the phone and in the mini timer. */}
         <RunningTimers />
-        {stats}
         {/* Only with several goals: one project's own line already says it. */}
         {state !== 'setup' && goals.total && Object.keys(goals.rows).length > 1 && goals.total.left > 0 && (
           <p className="goal-total">{goalText(t, dur, { ...goals.total, state: goals.total.left <= 0 ? 'done' : goals.total.toPlan === 0 ? 'planned' : 'open', extra: 0 })}</p>
@@ -515,65 +508,12 @@ export function TimeBoard() {
   );
 }
 
-/**
- * Tijd beside the calendar (owner, 2026-12-15): a card per project, as a task's card: the grip, the
- * project with what is tracked (and its weekly goal), and Inplannen. Dragged onto an hour it makes a
- * time slot of that project; a click opens the board. The cards do not fold open: the board does.
- */
-export function TimePlanList() {
-  const t = useT();
-  const dur = useDuration();
-  const { board, goals, period, projects } = useTimeData();
-  const hidden = useStore((s) => s.device.timeHidden);
-  const { openPanel, setMain } = useStore.getState();
-  const off = new Set(hidden);
-  const rows = projects
-    .filter((p) => !off.has(p.id) && (p.time || p.toggl || p.slotCal || goals.rows[p.id]))
-    .map((p) => ({ p, goal: goals.rows[p.id] || null, minutes: goals.minutes[p.id] || 0 }))
-    // Most still to plan first, then the projects in their own order.
-    .sort((a, b) => ((b.goal && b.goal.toPlan) || 0) - ((a.goal && a.goal.toPlan) || 0));
-  if (!rows.length) return <p className="muted small bucket-empty">{board.loading ? t('common.loading') : t('time.planNone')}</p>;
-  return (
-    <section className="bucket time-plan-list">
-      <h3>{periodLabel(t, period.kind)}</h3>
-      <ul>
-        {rows.map(({ p, goal, minutes }) => {
-          const open = () => setMain('time');
-          const plan = () => openPanel({ type: 'new', kind: 'slot', project: p.name });
-          const drag = (e) => startDrag(e, { type: 'project', projectId: p.id, color: p.color, minutes: dragSlotMinutes(goal), offset: 0 }, { label: p.name, onClick: open, source: e.currentTarget.closest('.card') });
-          const figures = goal ? t('goal.of', { a: dur(minutes), b: dur(goal.goal) }) : dur(minutes);
-          return (
-            <li key={p.id} className="card project-card" style={{ '--c': p.color }}>
-              <span className="grip" aria-hidden="true" onPointerDown={drag}>
-                <ReOrderDotsVertical16Regular />
-              </span>
-              <button type="button" className="body" onPointerDown={drag} onClick={(e) => isKeyboardClick(e) && open()}>
-                <div className="ttl row">
-                  <span className="grow ellipsis">{p.name}</span>
-                  <span className="col-total">{figures}</span>
-                </div>
-                {goal && <GoalBar row={goal} color={p.color} />}
-                {goal && (
-                  <div className="meta">
-                    <span>{goalText(t, dur, goal)}</span>
-                  </div>
-                )}
-              </button>
-              <div className="acts">
-                <IconButton label={t('plan.for', { title: p.name })} onClick={plan}>
-                  <CalendarAdd20Regular />
-                </IconButton>
-              </div>
-            </li>
-          );
-        })}
-      </ul>
-    </section>
-  );
-}
 
-/** The Windows mini timer: a small window (always on top when chosen) with only the timer, as Time Tracker. */
-export function MiniTimer() {
+/**
+ * The Windows mini window (always on top when chosen): the timer, then [extra] (mini Vandaag's
+ * current tasks and next item, components/Places.jsx), then Lopende timers and Recent.
+ */
+export function MiniTimer({ extra = null }) {
   const t = useT();
   const running = useStore((s) => currentRunning(s.entries, s.activeTimerId));
   const project = useStore((s) => (running ? s.settings.projects.find((p) => p.id === running.projectId) : null));
@@ -589,7 +529,7 @@ export function MiniTimer() {
   return (
     <div className="mini">
       <header className="row mini-bar">
-        <h1 className="grow" style={{ fontSize: 14 }}>{t('mini.open')}</h1>
+        <h1 className="grow" style={{ fontSize: 14 }}>{t('mini.title')}</h1>
         {google && (
           <IconButton label={t('common.refresh')} onClick={() => refreshNow()}>
             <ArrowClockwise20Regular />
@@ -623,6 +563,7 @@ export function MiniTimer() {
             <Play16Filled /> {t('timer.new')}
           </button>
         )}
+        {google && extra}
         {google ? <TimePane /> : <p className="empty">{t('signin.body')}</p>}
       </div>
     </div>

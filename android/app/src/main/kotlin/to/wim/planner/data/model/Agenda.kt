@@ -194,28 +194,26 @@ object Agenda {
         logs: List<RoutineLog>,
         now: java.time.LocalDateTime,
         zone: ZoneId,
-        series: Set<String> = emptySet(),
     ): List<Pair<LocalDate, List<AgendaItem>>> {
         if (routines.isEmpty()) return days
         val byDay = days.toMap()
         val today = now.toLocalDate()
         return (0 until count).mapNotNull { i ->
             val d = today.plusDays(i.toLong())
-            val moments = Routines.calendarMoments(routines, logs, d, now, series).map { routineItem(it, zone) }
-            // A planned routine's event shows as the routine.
-            val items = byDay[d].orEmpty().filter { it.event?.routineId == null }
+            val moments = Routines.calendarMoments(routines, logs, d, now).map { routineItem(it, zone) }
+            val items = byDay[d].orEmpty()
             if (moments.isEmpty()) return@mapNotNull if (items.isEmpty()) null else d to items
             val overdue = items.filter { it.overdue }
             d to overdue + (items - overdue.toSet() + moments).sortedWith(compareBy({ !it.allDay }, { it.start }, { it.title.lowercase() }))
         }
     }
 
-    /** A routine moment as an agenda item: half an hour at its time, or the whole day without one. */
+    /** A routine moment as an agenda item: its planned length (half an hour without one) at its time, or the whole day without one. */
     fun routineItem(m: CalMoment, zone: ZoneId): AgendaItem {
         val day = LocalDate.parse(m.day)
         val dayStart = Dates.startOfDay(day, zone)
         val start = m.time?.let { Dates.at(day, Routines.minutes(it), zone) } ?: dayStart
-        val end = if (m.time != null) start + (m.log?.event?.minutes ?: 30) * Dates.MINUTE else Dates.startOfDay(day.plusDays(1), zone)
+        val end = if (m.time != null) start + (m.log?.minutes ?: 30) * Dates.MINUTE else Dates.startOfDay(day.plusDays(1), zone)
         return AgendaItem("routine:${m.id}", m.routine.name, start, end, m.time == null, null, routine = m)
     }
 

@@ -9,6 +9,8 @@ import { storageKey } from './sync.js';
 import { serviceAccounts, serviceToken } from './tokens.js';
 import { notifyTimer } from './push.js';
 import { routineTools } from './mcproutines.js';
+import { eventKind, eventProjectId, slotDescription, slotTransparency } from '../../windows/src/lib/planning.js';
+import { newStyleFields, ownColor, styleFields, styleOf } from '../../windows/src/lib/eventStyle.js';
 
 export const CALENDAR_API = 'https://www.googleapis.com/calendar/v3/';
 export const TASKS_API = 'https://www.googleapis.com/tasks/v1/';
@@ -204,9 +206,39 @@ export function calendarShown(entry, settings) {
   return entry.selected !== false && (entry.selected === true || !!entry.primary);
 }
 
-/** An event as Claude sees it. */
-export function eventOut(e, calendarId) {
+/**
+ * The Planner project of a Google event and whether that makes it a block (an event with a project:
+ * time for that project, counted toward its weekly goal), recognised with the apps' own rules
+ * (lib/planning.js eventProjectId: the `plannerProject` property, else an older time slot's
+ * "Project:" line, title or calendar). A routine moment and Google's status events are no blocks.
+ * Null without a project.
+ */
+export function eventProject(e, calendarId, settings) {
+  const projects = projectsOf(settings || {}).map((p) => ({ ...p, slotCal: slotCalOf(settings, p) }));
+  if (!projects.length) return null;
+  const priv = (e.extendedProperties && e.extendedProperties.private) || {};
+  const ev = {
+    id: e.id,
+    calId: calendarId,
+    title: e.summary || '',
+    description: e.description || '',
+    allDay: !!(e.start && e.start.date),
+    hasGuests: (e.attendees || []).some((a) => !a.self && !a.resource),
+    eventType: e.eventType || 'default',
+    routineId: priv.plannerRoutine || null,
+    ...styleOf(e),
+  };
+  const id = eventProjectId(ev, projects);
+  const project = id ? projects.find((p) => p.id === id) : null;
+  if (!project) return null;
+  const kind = eventKind(ev, projects);
+  return { project, block: kind === 'slot' || kind === 'meeting' || kind === 'event' };
+}
+
+/** An event as Claude sees it; with `settings` also its project and whether it is a block. */
+export function eventOut(e, calendarId, settings) {
   const allDay = !!(e.start && e.start.date);
+  const owner = settings ? eventProject(e, calendarId, settings) : null;
   return {
     calendar_id: calendarId,
     event_id: e.id,
@@ -221,6 +253,7 @@ export function eventOut(e, calendarId) {
     ...(e.attendees && e.attendees.length ? { guests: e.attendees.length } : {}),
     ...(e.status && e.status !== 'confirmed' ? { status: e.status } : {}),
     ...(e.eventType && e.eventType !== 'default' ? { kind: e.eventType } : {}),
+    ...(owner ? { project: owner.project.name || '', project_id: owner.project.id, ...(owner.block ? { block: true } : {}) } : {}),
     link: e.htmlLink || null,
   };
 }
@@ -283,7 +316,7 @@ async function listEvents(args, ctx) {
     chosen.map(async ({ entry, account }) => {
       const token = await account.token();
       const data = await ctx.call('google', `${CALENDAR_API}calendars/${enc(entry.id)}/events?${query}`, { token });
-      return (data.items || []).filter((e) => e.status !== 'cancelled').map((e) => ({ ...eventOut(e, entry.id), calendar: entry.summaryOverride || entry.summary || entry.id }));
+      return (data.items || []).filter((e) => e.status !== 'cancelled').map((e) => ({ ...eventOut(e, entry.id, settings), calendar: entry.summaryOverride || entry.summary || entry.id }));
     }),
   );
   const startKey = (e) => (e.all_day ? toMoment(e.start, tz) : Date.parse(e.start));
@@ -291,16 +324,45 @@ async function listEvents(args, ctx) {
   return { time_zone: tz, events };
 }
 
+/** The project named by `project` (id or name), null for none ('' or missing). */
+function projectArg(settings, project) {
+  if (project == null || !String(project).trim()) return null;
+  return findProject(settings, project);
+}
+
+/** A project's colour as Planner's settings give it (lib/eventStyle.js projectColorOf). */
+const projectColorOf = (settings) => (id) => projectsOf(settings).find((p) => p.id === id)?.color || null;
+
+/**
+ * The Google fields of a new block of `project`, as the apps write a new time slot (useStore.js,
+ * lib/planning.js and lib/eventStyle.js): the `plannerProject` property, the Google colour nearest
+ * to the project's (noted as the project's colour), the project's busy/free and, without a
+ * description of its own, the slot description the apps list a block's tasks in.
+ */
+export function blockFields(project, settings, { description, title } = {}) {
+  return {
+    transparency: slotTransparency(project),
+    ...(typeof description === 'string' ? {} : { description: slotDescription(project.name || title || '', []) }),
+    ...newStyleFields({ projectId: project.id, color: null }, projectColorOf(settings)),
+  };
+}
+
 async function createEvent(args, ctx) {
-  const { entry, account } = await calendarOf(ctx, args.calendar_id);
+  const settings = await ctx.settings();
+  const project = projectArg(settings, args.project);
+  // A new block goes into its project's calendar (mobile-proposal.md, section 6).
+  const calendarId = args.calendar_id || (project && slotCalOf(settings, project)) || undefined;
+  const { entry, account } = await calendarOf(ctx, calendarId);
   if (!['owner', 'writer'].includes(entry.accessRole)) throw new ToolError(`Planner can't add events to "${entry.summary}".`);
-  if (typeof args.title !== 'string' || !args.title.trim()) throw new ToolError('title is missing.');
+  const title = typeof args.title === 'string' && args.title.trim() ? args.title.trim() : project ? project.name || '' : '';
+  if (!title) throw new ToolError('title is missing.');
   const tz = entry.timeZone || (await ctx.timeZone());
-  const body = { summary: args.title.trim(), ...eventTimes(args, tz) };
+  const body = { summary: title, ...eventTimes(args, tz) };
   if (typeof args.description === 'string') body.description = args.description;
   if (typeof args.location === 'string') body.location = args.location;
+  if (project) Object.assign(body, blockFields(project, settings, { description: args.description, title }));
   const created = await ctx.call('google', `${CALENDAR_API}calendars/${enc(entry.id)}/events`, { method: 'POST', token: await account.token(), body });
-  return { created: eventOut(created, entry.id) };
+  return { created: eventOut(created, entry.id, settings) };
 }
 
 async function updateEvent(args, ctx) {
@@ -312,9 +374,18 @@ async function updateEvent(args, ctx) {
   if (typeof args.title === 'string' && args.title.trim()) body.summary = args.title.trim();
   if (typeof args.description === 'string') body.description = args.description;
   if (typeof args.location === 'string') body.location = args.location;
+  let current = null;
+  const settings = await ctx.settings();
+  if (args.project !== undefined && args.project !== null) {
+    // As the apps' Project field: the project and its colour; an own colour stays, the calendar and busy/free stay.
+    const project = projectArg(settings, args.project);
+    current = await ctx.call('google', url, { token });
+    const was = { colorId: current.colorId || null, ...styleOf(current) };
+    Object.assign(body, styleFields(was, { projectId: project ? project.id : null, color: ownColor(was) }, projectColorOf(settings)));
+  }
   if (args.start || args.end || typeof args.all_day === 'boolean') {
     const tz = entry.timeZone || (await ctx.timeZone());
-    const current = await ctx.call('google', url, { token });
+    current = current || (await ctx.call('google', url, { token }));
     const wasDay = !!current.start?.date;
     const allDay = typeof args.all_day === 'boolean' ? args.all_day : args.start ? undefined : wasDay;
     let { start, end } = args;
@@ -327,9 +398,12 @@ async function updateEvent(args, ctx) {
     if (!end && !args.start) end = wasDay ? eventOut(current, entry.id).end : current.end.dateTime;
     Object.assign(body, eventTimes({ start, end, all_day: allDay }, tz));
   }
-  if (!Object.keys(body).length) throw new ToolError('Nothing to change.');
+  if (!Object.keys(body).length) {
+    if (current) return { updated: eventOut(current, entry.id, settings) };
+    throw new ToolError('Nothing to change.');
+  }
   const updated = await ctx.call('google', url, { method: 'PATCH', token, body });
-  return { updated: eventOut(updated, entry.id) };
+  return { updated: eventOut(updated, entry.id, settings) };
 }
 
 async function deleteEvent(args, ctx) {
@@ -368,6 +442,9 @@ export function findProject(settings, key) {
   return found;
 }
 
+/** How long a routine moment of a project lasts in minutes (`routineMinutes`, default 15). */
+export const routineMinutesOf = (p) => (Number.isInteger(p && p.routineMinutes) && p.routineMinutes > 0 ? p.routineMinutes : 15);
+
 async function listProjects(args, ctx) {
   const settings = await ctx.settings();
   return {
@@ -378,6 +455,7 @@ async function listProjects(args, ctx) {
       time_slots: p.slotFree === true ? 'free' : 'busy',
       sources: (Array.isArray(p.sources) ? p.sources : []).map((s) => ({ type: s.type, name: s.title || '' })),
       time_tracking: p.time && p.time.db ? 'notion' : p.toggl ? 'toggl' : null,
+      routine_minutes: routineMinutesOf(p),
     })),
   };
 }
@@ -825,7 +903,7 @@ export const TOOLS = [
   {
     name: 'list_events',
     title: 'List events',
-    description: 'Events between start and end, from the calendars Planner shows (or the ones named), sorted by start. Recurring events come as their single occurrences. All-day events give their first and last day.',
+    description: "Events between start and end, from the calendars Planner shows (or the ones named), sorted by start. Recurring events come as their single occurrences. All-day events give their first and last day. An event with a Planner project gives its project; such an event is a block (block: true): time for that project that counts toward the project's weekly goal (a planned routine or Google status event is not).",
     inputSchema: {
       type: 'object',
       properties: {
@@ -843,19 +921,20 @@ export const TOOLS = [
   {
     name: 'create_event',
     title: 'Create event',
-    description: 'Adds an event to a Google calendar (the main calendar unless calendar_id is given). A start without a time makes an all-day event.',
+    description: "Adds an event to a Google calendar. A start without a time makes an all-day event. With a project the event is a block: time for that project that counts toward the project's weekly goal, in the project's color and busy or free as the project says, saved in the project's calendar unless calendar_id is given. This is how to plan time for a project.",
     inputSchema: {
       type: 'object',
       properties: {
-        title: { type: 'string' },
+        title: { type: 'string', description: 'Default with a project: the project name.' },
         start: { type: 'string', description: DATE_TEXT },
         end: { type: 'string', description: `Default: an hour after start (timed) or the same day (all-day). For an all-day event, its last day. ${DATE_TEXT}` },
         all_day: { type: 'boolean' },
-        calendar_id: { type: 'string', description: 'calendar_id from list_calendars. Default: the main calendar.' },
-        description: { type: 'string' },
+        calendar_id: { type: 'string', description: "calendar_id from list_calendars. Default: the project's calendar for a block, else the main calendar." },
+        project: { type: 'string', description: 'A project_id or project name from list_projects: makes the event a block of that project.' },
+        description: { type: 'string', description: 'Without one a block gets the description Planner lists its tasks in.' },
         location: { type: 'string' },
       },
-      required: ['title', 'start'],
+      required: ['start'],
       additionalProperties: false,
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
@@ -864,13 +943,14 @@ export const TOOLS = [
   {
     name: 'update_event',
     title: 'Update event',
-    description: 'Changes an event. Only the fields given change; a moved event keeps its length unless end is given. For a recurring event this changes one occurrence.',
+    description: "Changes an event. Only the fields given change; a moved event keeps its length unless end is given. For a recurring event this changes one occurrence. Setting project makes the event a block of that project (time that counts toward the project's weekly goal, in the project's color unless the event has a color of its own); it stays in its calendar. An empty project takes the project off.",
     inputSchema: {
       type: 'object',
       properties: {
         calendar_id: { type: 'string' },
         event_id: { type: 'string' },
         title: { type: 'string' },
+        project: { type: 'string', description: 'A project_id or project name from list_projects, or "" for none.' },
         start: { type: 'string', description: DATE_TEXT },
         end: { type: 'string', description: DATE_TEXT },
         all_day: { type: 'boolean' },
@@ -899,7 +979,7 @@ export const TOOLS = [
   {
     name: 'list_projects',
     title: 'List projects',
-    description: "Planner's projects: where their tasks come from (Notion, ClickUp, Google Tasks), the calendar their time slots are saved in (busy or free) and how they track time.",
+    description: "Planner's projects: where their tasks come from (Notion, ClickUp, Google Tasks), the calendar their new blocks (events with the project) are saved in and whether those show as busy or free, how they track time and how long their routine moments last. Every project is listed, also one without task sources or time tracking.",
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
     annotations: { readOnlyHint: true },
     run: listProjects,

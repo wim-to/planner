@@ -56,25 +56,47 @@ class WeekGoalTest {
 
     @Test
     fun aSlotBelongsToTheProjectNamedAsItInItsCalendar() {
-        assertEquals("web", WeekGoal.slotProjectId(slot("Website", "c1", at(15, 9), at(15, 10)), settings))
-        assertEquals("jv", WeekGoal.slotProjectId(slot("jaarverslag ", "c1", at(15, 9), at(15, 10)), settings))
+        assertEquals("web", WeekGoal.blockProjectId(slot("Website", "c1", at(15, 9), at(15, 10)), settings))
+        assertEquals("jv", WeekGoal.blockProjectId(slot("jaarverslag ", "c1", at(15, 9), at(15, 10)), settings))
         // Another title in a calendar two projects share: no telling whose it is.
-        assertNull(WeekGoal.slotProjectId(slot("Iets anders", "c1", at(15, 9), at(15, 10)), settings))
+        assertNull(WeekGoal.blockProjectId(slot("Iets anders", "c1", at(15, 9), at(15, 10)), settings))
         // In a calendar of one project it is that project's.
-        assertEquals("adm", WeekGoal.slotProjectId(slot("Iets anders", "c2", at(15, 9), at(15, 10)), settings))
-        assertNull(WeekGoal.slotProjectId(slot("Website", "other", at(15, 9), at(15, 10)), settings))
-        assertNull(WeekGoal.slotProjectId(slot("Website", "c1", at(15, 0), at(16, 0), allDay = true), settings))
+        assertEquals("adm", WeekGoal.blockProjectId(slot("Iets anders", "c2", at(15, 9), at(15, 10)), settings))
+        assertNull(WeekGoal.blockProjectId(slot("Website", "other", at(15, 9), at(15, 10)), settings))
+        assertNull(WeekGoal.blockProjectId(slot("Website", "c1", at(15, 0), at(16, 0), allDay = true), settings))
     }
 
     @Test
-    fun onlyThePartOfASlotInsideTheStretchCounts() {
+    fun everyTimedEventWithAProjectIsABlock() {
+        fun ev(project: String?, guests: Boolean = false, allDay: Boolean = false, type: String = "default", declined: Boolean = false) = CalEvent(
+            calendarId = "work", id = "x" + n++, title = "Overleg", start = at(15, 9), end = at(15, 10), allDay = allDay, projectId = project,
+            eventType = type,
+            attendees = if (guests) listOf(Attendee("me@x", self = true, response = if (declined) "declined" else "accepted"), Attendee("ann@x")) else emptyList(),
+        )
+        // An ordinary event and a meeting with guests count for their project.
+        assertEquals("web", WeekGoal.blockProjectId(ev("web"), settings))
+        assertEquals("jv", WeekGoal.blockProjectId(ev("jv", guests = true), settings))
+        // No project, an unknown one, a whole day, a status event, a declined invitation: none.
+        assertNull(WeekGoal.blockProjectId(ev(null), settings))
+        assertNull(WeekGoal.blockProjectId(ev("gone"), settings))
+        assertNull(WeekGoal.blockProjectId(ev("web", allDay = true), settings))
+        assertNull(WeekGoal.blockProjectId(ev("web", type = StatusEvents.FOCUS), settings))
+        assertNull(WeekGoal.blockProjectId(ev("web", guests = true, declined = true), settings))
+    }
+
+    @Test
+    fun onlyThePartOfABlockInsideTheStretchCounts() {
+        val meeting = CalEvent(calendarId = "work", id = "m", title = "Overleg", start = at(16, 9), end = at(16, 10), projectId = "web", attendees = listOf(Attendee("ann@x")))
         val events = listOf(
             slot("Website", "c1", at(15, 9), at(15, 11, 30)),
             slot("Website", "c1", at(14, 9), at(14, 11)),
             slot("Jaarverslag", "c1", at(20, 22), at(21, 2)),
+            meeting,
         )
-        val m = WeekGoal.plannedSlotMinutes(events + events[0], settings, at(15, 9, 24), at(21, 0))
-        assertEquals(mapOf("web" to 126L, "jv" to 120L), m)
+        val m = WeekGoal.plannedBlockMinutes(events + events[0], settings, at(15, 9, 24), at(21, 0))
+        assertEquals(mapOf("web" to 126L + 60, "jv" to 120L), m)
+        // The event being edited is left out.
+        assertEquals(mapOf("web" to 126L, "jv" to 120L), WeekGoal.plannedBlockMinutes(events, settings, at(15, 9, 24), at(21, 0), skip = meeting.key))
     }
 
     @Test
@@ -164,11 +186,13 @@ class WeekGoalTest {
     }
 
     @Test
-    fun `the slot form shows what is left to plan once the slot is saved`() {
+    fun `the appointment form shows what is left to plan once the block is saved`() {
         val web = settings.projects[0]
         val other = slot("Website", "c1", at(17, 9), at(17, 11))
-        fun after(p: Project?, start: Long, end: Long, events: List<CalEvent> = listOf(other), loadedFrom: Long = at(7, 0)) =
-            WeekGoal.afterSlot(p, settings, 390, events, start, end, at(14, 0), at(21, 0), at(15, 9), loadedFrom, at(28, 0))
+        fun after(p: Project?, start: Long, end: Long, events: List<CalEvent> = listOf(other), loadedFrom: Long = at(7, 0), skip: String? = null) =
+            WeekGoal.afterBlock(p, settings, 390, events, start, end, at(14, 0), at(21, 0), at(15, 9), loadedFrom, at(28, 0), skip)
+        // An existing block being edited counts once, as itself: 20 h - 6 h 30 - 2 h (new times).
+        assertEquals(690L, after(web, at(17, 9), at(17, 11), skip = other.key)?.toPlan)
         // 20 h goal, 6 h 30 tracked, 2 h planned elsewhere, this slot 3 h: 8 h 30 left to plan.
         assertEquals(510L, after(web, at(16, 9), at(16, 12))?.toPlan)
         // Of a slot that is going on only what is still to come counts.

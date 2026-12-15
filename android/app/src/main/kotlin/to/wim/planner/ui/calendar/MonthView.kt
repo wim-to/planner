@@ -297,7 +297,7 @@ private fun MonthChip(a: AgendaItem, model: CalendarModel, modifier: Modifier) {
             Icon(Icons.Outlined.CheckCircleOutline, null, tint = text, modifier = Modifier.size(11.dp))
             Spacer(Modifier.width(2.dp))
         } else if (a.slot) {
-            Icon(Icons.AutoMirrored.Outlined.ListAlt, stringResource(R.string.kind_slot), tint = text, modifier = Modifier.size(11.dp))
+            Icon(Icons.AutoMirrored.Outlined.ListAlt, stringResource(R.string.kind_block), tint = text, modifier = Modifier.size(11.dp))
             Spacer(Modifier.width(2.dp))
         }
         Text(

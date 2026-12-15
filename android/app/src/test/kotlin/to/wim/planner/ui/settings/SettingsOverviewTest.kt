@@ -59,41 +59,19 @@ class SettingsOverviewTest {
     }
 
     @Test
-    fun `routine categories for their switches come by name, without category last`() {
-        val list = listOf("planten", "", "Medicatie", "planten").mapIndexed { i, c -> to.wim.planner.data.model.Routine(id = "r$i", name = "R", category = c) }
-        assertEquals(listOf("Medicatie", "planten", ""), SettingsOverview.routineCategories(list))
-        // In the user's order once set (Routines › Volgorde).
-        assertEquals(listOf("planten", "Medicatie", ""), SettingsOverview.routineCategories(list, to.wim.planner.data.model.RoutineOrder(categories = listOf("planten"))))
-    }
-
-    @Test
-    fun `Takenbronnen counts every source, Tijdregistratie names where the time goes`() {
-        val time = to.wim.planner.data.model.TimeConfig(db = "t", title = "Naam", date = "Datum", status = "Status", running = "Bezig", done = "Klaar")
-        val toggl = to.wim.planner.data.model.TogglConfig(1, "W", "workspace")
-        val projects = listOf(
-            Project(id = "a", name = "A", color = "#000000", sources = listOf(to.wim.planner.data.model.NotionSource("db1", "Taken"), to.wim.planner.data.model.NotionSource("db2", "Bugs"))),
-            Project(id = "b", name = "B", color = "#000000", toggl = toggl),
+    fun `the settings list holds the app's pages, without groups and without detours`() {
+        // Redesign 2026-12-15: Tijdsloten, Taakbronnen, Tijdregistratie and Kalenderweergave are gone;
+        // Routines too (step 3: its databases and Health Connect are in Koppelingen).
+        assertEquals(
+            listOf(SettingsPage.ACCOUNTS, SettingsPage.CALENDARS, SettingsPage.PROJECTS, SettingsPage.NOTIFICATIONS, SettingsPage.DISPLAY, SettingsPage.CLAUDE, SettingsPage.BACKUP),
+            SettingsOverview.HUB,
         )
-        assertEquals(2, SettingsOverview.sourceCount(projects))
-        assertEquals(listOf(Service.TOGGL), SettingsOverview.timeServices(projects))
-        assertEquals(listOf(Service.NOTION, Service.TOGGL), SettingsOverview.timeServices(projects + Project(id = "c", name = "C", color = "#000000", time = time)))
-        assertEquals(emptyList<Service>(), SettingsOverview.timeServices(emptyList()))
     }
 
     @Test
-    fun slotCalendarNamesEachOnceInProjectOrder() {
-        val calendars = listOf(CalendarInfo("a", "Werk"), CalendarInfo("b", "Thuis"))
-        val projects = listOf("b", null, "a", "b", "gone").mapIndexed { i, c -> Project(id = "p$i", name = "P$i", color = "#000000", slotCal = c) }
-        assertEquals(listOf("Thuis", "Werk", "gone"), SettingsOverview.slotCalendarNames(projects, calendars))
-        assertEquals(emptyList<String>(), SettingsOverview.slotCalendarNames(emptyList(), calendars))
-    }
-
-    @Test
-    fun `a project's page and its parts are never drawn as a Google account page`() {
+    fun `a project's page is never drawn as a Google account page`() {
         // 1.58.0: the project's id rode along as the page's second key and the pages came out blank.
-        for (page in listOf(SettingsPage.PROJECT, SettingsPage.PROJECT_SLOTS, SettingsPage.PROJECT_SOURCES, SettingsPage.PROJECT_TIME)) {
-            assertEquals(SettingsOverview.Sub.NONE, SettingsOverview.sub(page, "p1"))
-        }
+        assertEquals(SettingsOverview.Sub.NONE, SettingsOverview.sub(SettingsPage.PROJECT, "p1"))
         assertEquals(SettingsOverview.Sub.GOOGLE_ACCOUNT, SettingsOverview.sub(SettingsPage.ACCOUNTS, "acct2"))
         assertEquals(SettingsOverview.Sub.CALENDAR, SettingsOverview.sub(SettingsPage.CALENDAR, "cal1"))
         assertEquals(SettingsOverview.Sub.NONE, SettingsOverview.sub(SettingsPage.ACCOUNTS, null))

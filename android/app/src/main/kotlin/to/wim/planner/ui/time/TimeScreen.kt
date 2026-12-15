@@ -29,7 +29,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
-import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.EditCalendar
 import androidx.compose.material.icons.outlined.FilterList
@@ -79,7 +78,6 @@ import to.wim.planner.data.model.Dates
 import to.wim.planner.data.model.Facets
 import to.wim.planner.data.model.GoalRow
 import to.wim.planner.data.model.Project
-import to.wim.planner.data.model.Stats
 import to.wim.planner.data.model.TimeBucket
 import to.wim.planner.data.model.TimeColumn
 import to.wim.planner.data.model.TimeEntry
@@ -102,16 +100,10 @@ import to.wim.planner.ui.components.LoadFailed
 import to.wim.planner.ui.components.Place
 import to.wim.planner.ui.components.PlaceIcon
 import to.wim.planner.ui.components.ScrollAwayHeader
-import to.wim.planner.ui.components.StatsCompare
-import to.wim.planner.ui.components.StatsParts
-import to.wim.planner.ui.components.StatsSide
-import to.wim.planner.ui.components.StatsStrip
 import to.wim.planner.ui.components.TileItem
 import to.wim.planner.ui.components.hexColor
 import to.wim.planner.ui.components.openWeb
 import to.wim.planner.ui.components.rememberKept
-import to.wim.planner.ui.components.statsPeriodDays
-import to.wim.planner.ui.components.statsPeriodText
 import to.wim.planner.ui.components.tile
 import to.wim.planner.ui.dialogs.DeleteEntryConfirm
 import to.wim.planner.ui.drag.DragController
@@ -181,7 +173,6 @@ fun TimeBoard(
                 view.timePeriod.kind,
                 { vm.setTimePeriod(TimePeriod(it)) },
                 strip = {
-                    if (settings.showStats) TimeOverview(model, vm, view, pool, hour)
                     // Only with several goals: one project's own line already says it.
                     val total = time.goals.total
                     if (total != null && time.goals.rows.size > 1 && total.left > 0) {
@@ -420,50 +411,6 @@ private fun RunningTimers(model: CalendarModel, vm: PlannerViewModel, running: L
     }
 }
 
-/**
- * The summary on top of Tijd (docs/planner-spec.md, "Overzicht bovenaan"; Wim, 2026-12-14): the time
- * of the list under it in the filter's period, invoiced or not (Wim, 2026-12-15: Niet gefactureerd
- * only narrows the list, [Stats.timeStripEntries]), compared with the same stretch before, invoiced
- * against not yet (with invoicing) and a bar per project; a project's tap shows only that project.
- * Windows: TimeStats.
- */
-@Composable
-private fun TimeOverview(model: CalendarModel, vm: PlannerViewModel, view: ViewState, entries: List<TimeEntry>, hour: String) {
-    val settings = model.settings
-    val period = view.timePeriod
-    val now = model.now
-    val s = remember(entries, view.timeHidden, settings.projects, period, now, settings.weekStart) {
-        val at = java.time.LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(now), model.zone)
-        Stats.time(Stats.timeStripEntries(entries, view.timeHidden), settings.projects, Stats.window(period, at, settings.weekStart), now, model.zone)
-    }
-    val dur = { m: Long -> Format.duration(m, hour) }
-    val ids = settings.projects.map { it.id }
-    val shown = ids.filter { it !in view.timeHidden }
-    val noProject = stringResource(R.string.time_no_project)
-    val today = Dates.dayOf(now, model.zone)
-    StatsStrip(
-        statsPeriodText(stringResource(periodLabel(period.kind)), statsPeriodDays(period, today, settings.weekStart)),
-        dur(s.value),
-        null,
-        compare = { StatsCompare(s.value, s.prev, period.kind, dur) },
-        side = if (TimeTracking.invoicingUsed(settings.projects) && s.value > 0) {
-            { StatsSide(stringResource(R.string.stats_invoiced, dur(s.invoiced), dur(s.value - s.invoiced)), icon = Icons.AutoMirrored.Outlined.ReceiptLong) }
-        } else {
-            null
-        },
-        // The same margins as the summary on Taken and Routines (audit A-9).
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-    ) {
-        StatsParts(
-            s.parts,
-            { dur(it.value) },
-            nameOf = { k -> settings.projects.firstOrNull { it.id == k }?.name ?: noProject },
-            colorOf = { k -> settings.projects.firstOrNull { it.id == k }?.color?.let { hexColor(it) } },
-            picked = shown.singleOrNull(),
-        ) { k -> if (k.isNotEmpty()) vm.setTimeHidden(Stats.pickOne(ids, view.timeHidden, k).toSet()) }
-    }
-}
-
 /** What Tijd shows of its period, for the full list and the short one beside the calendar. */
 internal class TimeData(
     val from: Long,
@@ -553,80 +500,4 @@ internal fun GoalLine(row: GoalRow, color: Color, hour: String, modifier: Modifi
     }
 }
 
-/**
- * Tijd under (phone) or beside (tablet) the calendar: a card per project that tracks time, has a
- * time slot calendar or a weekly goal, with its time in Tijd's period and its goal. The card is
- * as a task's and a routine's there: drag handle, the row itself, the plan button. Dragged onto an
- * hour it becomes a time slot of that project; the plan button opens Nieuw tijdslot with the
- * project filled in; a tap opens Tijd in full. Most still to plan first. Windows: TimePlanList.
- */
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-fun TimePlanList(
-    model: CalendarModel,
-    vm: PlannerViewModel,
-    view: ViewState,
-    drag: DragController,
-    onOpen: () -> Unit,
-    onPlan: (Project) -> Unit,
-    onSetup: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val board by vm.timeBoard.collectAsState()
-    val time = rememberTimeData(model, vm, view)
-    val hour = stringResource(R.string.hour_short)
-    val rows = remember(model.settings.projects, view.timeHidden, time.goals, time.minutes) {
-        model.settings.projects
-            .filter { p -> p.id !in view.timeHidden && (TimePeriods.tracks(p) || p.slotCal != null || time.goals.rows[p.id] != null) }
-            // Most still to plan first, then the projects in their own order.
-            .sortedByDescending { time.goals.rows[it.id]?.toPlan ?: 0 }
-    }
-    if (rows.isEmpty()) {
-        Column(modifier.verticalScroll(rememberScrollState())) {
-            EmptyState(Icons.Outlined.Timer, stringResource(R.string.time_not_set_up_title), body = stringResource(if (board.loading) R.string.loading else R.string.time_plan_none)) {
-                Button(onClick = onSetup, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.time_open_settings)) }
-            }
-        }
-        return
-    }
-    val headingColor = MaterialTheme.colorScheme.surfaceContainerLow
-    val period = stringResource(periodLabel(view.timePeriod.kind))
-    LazyColumn(modifier, contentPadding = PaddingValues(vertical = 4.dp)) {
-        stickyHeader(key = "period", contentType = "title") { GroupHeading(period, headingColor) }
-        itemsIndexed(rows, key = { _, p -> p.id }, contentType = { _, _ -> "project" }) { i, p ->
-            ProjectRow(p, time.goals.rows[p.id], time.minutes[p.id] ?: 0, hour, drag, to.wim.planner.ui.theme.tileShape(i, rows.size), onOpen, onPlan)
-        }
-    }
-}
 
-/** One project in the list beside the calendar, as a task's and a routine's row there. */
-@Composable
-private fun ProjectRow(p: Project, goal: GoalRow?, minutes: Long, hour: String, drag: DragController, shape: androidx.compose.ui.graphics.Shape, onOpen: () -> Unit, onPlan: (Project) -> Unit) {
-    val color = hexColor(p.color)
-    val tracked = Format.duration(minutes, hour)
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 1.dp).clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHigh).heightIn(min = 64.dp)
-            .clickable(onClickLabel = stringResource(R.string.side_wide)) { onOpen() }
-            // A long press let go without moving makes nothing (no slot behind the list).
-            .dragSource(drag, onHold = {}) { DragItem.ProjectItem(p, WeekGoal.dragSlotMinutes(goal)) }
-            .padding(start = 4.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(Icons.Rounded.DragIndicator, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.outline)
-        Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) { ColorDot(color, size = 12) }
-        Spacer(Modifier.width(6.dp))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(p.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    if (goal != null) stringResource(R.string.goal_of, tracked, Format.duration(goal.goal, hour)) else tracked,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            if (goal != null) GoalLine(goal, color, hour)
-        }
-        IconTooltip(stringResource(R.string.plan_for, p.name)) { IconButton(onClick = { onPlan(p) }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Outlined.EditCalendar, contentDescription = stringResource(R.string.plan_for, p.name)) } }
-    }
-}

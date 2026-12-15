@@ -94,12 +94,10 @@ import to.wim.planner.data.model.TogglWorkspace
 import to.wim.planner.ui.components.ChoiceField
 import to.wim.planner.ui.components.ChoiceRow
 import to.wim.planner.ui.components.ColorDot
-import to.wim.planner.ui.components.ConfirmDialog
 import to.wim.planner.ui.components.ConnectedChoice
 import to.wim.planner.ui.components.ConnectedRow
 import to.wim.planner.ui.components.ErrorText
 import to.wim.planner.ui.components.ExtraFieldInputs
-import to.wim.planner.ui.components.FullScreenDialog
 import to.wim.planner.ui.components.IconTooltip
 import to.wim.planner.ui.components.InputSheet
 import to.wim.planner.ui.components.LoadFailed
@@ -114,71 +112,8 @@ import to.wim.planner.ui.components.Tile
 import to.wim.planner.ui.components.TileGroup
 import to.wim.planner.ui.components.hexColor
 import to.wim.planner.ui.components.openWeb
-import to.wim.planner.ui.components.rememberKept
 import to.wim.planner.ui.theme.AppShapes
 import to.wim.planner.viewmodel.PlannerViewModel
-
-/** A project: name, colour, time slots, task sources, time tracking and meeting notes. */
-@Composable
-fun ProjectEditor(
-    project: Project,
-    isNew: Boolean,
-    vm: PlannerViewModel,
-    notionConnected: Boolean,
-    clickUpConnected: Boolean,
-    googleConnected: Boolean,
-    togglConnected: Boolean,
-    onSave: (Project) -> Unit,
-    onDelete: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    var name by rememberSaveable { mutableStateOf(project.name) }
-    var color by rememberSaveable { mutableStateOf(project.color) }
-    var sources by rememberKept { mutableStateOf(project.sources) }
-    // The time tracking is a Notion database or Toggl, never both ([Project.withTime], [Project.withToggl]).
-    var tracking by rememberKept { mutableStateOf(project) }
-    // Where this project's time slots are saved and whether they show as busy or free (Wim, 2026-12-08).
-    var slotCal by rememberSaveable { mutableStateOf(project.slotCal) }
-    var slotFree by rememberSaveable { mutableStateOf(project.slotFree) }
-    var pickColor by rememberSaveable { mutableStateOf(false) }
-    // The meeting notes database (MeetingNotes, Wim 2026-12-10).
-    var notes by rememberKept { mutableStateOf(project.notes) }
-    var confirmDelete by rememberSaveable { mutableStateOf(false) }
-
-    FullScreenDialog(
-        title = stringResource(if (isNew) R.string.project_new else R.string.project_edit),
-        confirm = stringResource(R.string.action_save),
-        confirmEnabled = name.isNotBlank(),
-        dirty = name != project.name || color != project.color || sources != project.sources || tracking.time != project.time || tracking.toggl != project.toggl || slotCal != project.slotCal || slotFree != project.slotFree || notes != project.notes,
-        onDismiss = onDismiss,
-        onConfirm = { onSave(project.copy(name = name.trim(), color = color, sources = sources, time = tracking.time, toggl = tracking.toggl, slotCal = slotCal, slotFree = slotFree, notes = notes)) },
-        onDelete = if (!isNew) ({ confirmDelete = true }) else null,
-    ) {
-        TileGroup {
-            Tile { OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.field_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth()) }
-            SettingRow(title = stringResource(R.string.color), onClick = { pickColor = true }) { ColorDot(hexColor(color), size = 24) }
-        }
-
-        SectionTitle(stringResource(R.string.slots_section))
-        SlotFields(slotCal, slotFree, vm, onCal = { slotCal = it }, onFree = { slotFree = it })
-
-        SectionTitle(stringResource(R.string.sources))
-        SourcesEditor(sources, vm, notionConnected, clickUpConnected, googleConnected) { sources = it }
-
-        // The heading names the section only; the card shows where the entries are kept, as a task source does.
-        SectionTitle(stringResource(R.string.time_tracking))
-        TimeEditor(tracking, vm, notionConnected, googleConnected, togglConnected) { tracking = it }
-
-        // An event of this project links a note from this database or makes a new one.
-        SectionTitle(stringResource(R.string.notes_title))
-        NotesEditor(notes, vm, notionConnected) { notes = it }
-    }
-
-    if (pickColor) ColorPicker(color, onPick = { c -> c?.let { color = it }; pickColor = false }, onDismiss = { pickColor = false }, allowDefault = false)
-    if (confirmDelete) {
-        ConfirmDialog(stringResource(R.string.project_delete_title), project.name, stringResource(R.string.action_delete), onConfirm = { confirmDelete = false; onDelete() }, onDismiss = { confirmDelete = false }, destructive = true)
-    }
-}
 
 /** A project's meeting notes database, or the button to choose one. On the project's own page. */
 @Composable
@@ -205,8 +140,8 @@ fun NotesEditor(notes: NotesConfig?, vm: PlannerViewModel, notionConnected: Bool
 }
 
 /**
- * A project's time slot calendar and whether its slots show as busy or free. On the project's own
- * Tijdsloten page in Settings and in the new-project form (Wim, 2026-12-14).
+ * The calendar a project's blocks go in and whether they show as busy or free: the Agenda section of
+ * the project's settings.
  */
 @Composable
 fun SlotFields(slotCal: String?, slotFree: Boolean, vm: PlannerViewModel, onCal: (String?) -> Unit, onFree: (Boolean) -> Unit) {
@@ -237,8 +172,8 @@ fun SlotFields(slotCal: String?, slotFree: Boolean, vm: PlannerViewModel, onCal:
 }
 
 /**
- * A project's task sources, each in its own card, and the buttons to add one. On the project's own
- * Takenbronnen page in Settings and in the new-project form (Wim, 2026-12-14).
+ * A project's task sources, each in its own card, and the buttons to add one: the Taken section of
+ * the project's settings.
  */
 @Composable
 fun SourcesEditor(
@@ -290,8 +225,7 @@ fun SourcesEditor(
 
 /**
  * Where a project's time goes: a Notion database or Toggl Track, or the buttons to choose one
- * ([tracking]'s time and toggl). On the project's own Tijdregistratie page in
- * Settings and in the new-project form (Wim, 2026-12-14).
+ * ([tracking]'s time and toggl): the Tijd section of the project's settings.
  */
 @Composable
 fun TimeEditor(

@@ -12,8 +12,10 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -25,11 +27,11 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.FilterList
-import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material.icons.outlined.SkipNext
 import androidx.compose.material.icons.rounded.Add
@@ -44,7 +46,6 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -70,10 +71,8 @@ import to.wim.planner.data.model.CountRoutine
 import to.wim.planner.data.model.MomentState
 import to.wim.planner.data.model.PlannerSettings
 import to.wim.planner.data.model.Routine
-import to.wim.planner.data.model.RoutineLog
 import to.wim.planner.data.model.Routines
 import to.wim.planner.data.model.RoutinesFilter
-import to.wim.planner.data.model.Stats
 import to.wim.planner.data.model.TodayRoutine
 import to.wim.planner.ui.Format
 import to.wim.planner.ui.components.GroupCount
@@ -82,17 +81,11 @@ import to.wim.planner.ui.components.IconTooltip
 import to.wim.planner.ui.components.LoadFailed
 import to.wim.planner.ui.components.LocalTileColor
 import to.wim.planner.ui.components.ScrollAwayHeader
-import to.wim.planner.ui.components.StatsCompare
-import to.wim.planner.ui.components.StatsDetail
-import to.wim.planner.ui.components.StatsParts
-import to.wim.planner.ui.components.StatsSide
-import to.wim.planner.ui.components.StatsStrip
 import to.wim.planner.ui.components.TileItem
-import to.wim.planner.ui.components.hexColor
-import to.wim.planner.ui.components.statsPeriodDays
-import to.wim.planner.ui.components.statsPeriodText
 import to.wim.planner.ui.components.tile
+import to.wim.planner.ui.theme.DoneColors
 import to.wim.planner.ui.theme.EmptyState
+import to.wim.planner.ui.theme.Tint
 import to.wim.planner.viewmodel.PlannerViewModel
 import to.wim.planner.watch.RoutineIcons
 import java.time.LocalDate
@@ -135,6 +128,8 @@ fun RoutinesBoard(
     modifier: Modifier = Modifier,
     /** The list's scroll position (the tab's "+" shrinks while it is scrolled down). */
     listState: LazyListState = rememberLazyListState(),
+    /** A project page's Routines tab: only that project's routines, without the filter's project choice (redesign step 4). */
+    only: to.wim.planner.data.model.Project? = null,
 ) {
     val state by vm.routines.collectAsState()
     val ready = settings.routines?.ready == true && vm.routinesReady()
@@ -154,7 +149,7 @@ fun RoutinesBoard(
                 stringResource(R.string.routine_connect_notion),
                 body = stringResource(if (vm.routinesNotionConnected()) R.string.routine_no_dbs else R.string.routine_no_notion),
             ) {
-                Button(onClick = onSetup, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.time_open_settings)) }
+                Button(onClick = onSetup, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.routine_set_up)) }
             }
         }
         return
@@ -162,12 +157,12 @@ fun RoutinesBoard(
     // The Routines filter (this device), as Taken's filter (docs/planner-spec.md, "Routines", "Filter").
     val view by vm.view.collectAsState()
     // Niet ingepland / Alle (Wim, 2026-12-14), as on Taken: the routines not planned yet in their period.
-    val shown = remember(state.list, state.all, view.routinesFilter, view.routinesUnplanned, now, settings.weekStart) {
-        Routines.filter(state.list, view.routinesFilter).filter { !view.routinesUnplanned || !Routines.plannedNow(it, state.all, now, settings.weekStart) }
+    val shown = remember(state.list, state.all, view.routinesFilter, view.routinesUnplanned, now, settings.weekStart, settings.projects, only) {
+        val pool = if (only != null) Routines.ofProject(state.list, only) else state.list
+        val filter = if (only != null) view.routinesFilter.copy(hidden = emptySet()) else view.routinesFilter
+        Routines.filter(pool, filter, settings.projects).filter { !view.routinesUnplanned || !Routines.plannedNow(it, state.all, now, settings.weekStart) }
     }
-    // The summary follows the category filter but not Niet ingepland (Wim, 2026-12-15).
-    val stripList = remember(state.list, view.routinesFilter) { Stats.routineStripList(state.list, view.routinesFilter) }
-    val order = remember(settings.routineOrder, settings.routineCatOrder) { to.wim.planner.data.model.RoutineOrder.of(settings) }
+    val order = remember(settings.routineOrder, settings.projects) { to.wim.planner.data.model.RoutineOrder.of(settings) }
     val overview = remember(shown, state.all, now, settings.weekStart, order) { Routines.overview(shown, state.all, now, settings.weekStart, order) }
     val error = state.error
     val listColor = MaterialTheme.colorScheme.surface
@@ -199,7 +194,7 @@ fun RoutinesBoard(
                 to.wim.planner.ui.tasks.TabTop(
                     view.routinesPeriod.kind,
                     { vm.setRoutinesPeriod(to.wim.planner.data.model.TimePeriod(it)) },
-                    strip = { RoutinesOverview(vm, settings, stripList, state.all, now) },
+                    strip = {},
                     filter = { RoutinesFilterButton(view.routinesFilter, onFilter, view.routinesUnplanned) },
                 )
             },
@@ -215,20 +210,20 @@ fun RoutinesBoard(
                         }
                     }
                 }
-                // Per category: a sticky heading that folds, with the number of routines in it, as Taken's projects.
+                // Per project: a sticky heading that folds, with the number of routines in it, as Taken's projects.
                 view.routinesByCategory -> LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 88.dp)) {
                     errorItem()
-                    Routines.categorySections(overview, order).forEach { sec ->
-                        // A tap on a category's heading folds it shut or open (this device; Windows: Routines.jsx CategorySection).
-                        val foldKey = to.wim.planner.data.model.Fold.categoryKey(sec.category)
+                    Routines.projectSections(overview, settings.projects, order).forEach { sec ->
+                        // A tap on a project's heading folds it shut or open (this device; Windows: Routines.jsx ProjectSection).
+                        val foldKey = to.wim.planner.data.model.Fold.categoryKey(sec.project)
                         val shut = foldKey in view.routinesCollapsed
-                        val key = "cat-" + (sec.category ?: "\u0000paused")
+                        val key = "cat-" + (sec.project ?: "\u0000paused")
                         stickyHeader(key = key) {
                             GroupHeading(
                                 when {
-                                    sec.category == null -> stringResource(R.string.routine_paused)
-                                    sec.category.isEmpty() -> stringResource(R.string.routine_no_category)
-                                    else -> sec.category
+                                    sec.project == null -> stringResource(R.string.routine_paused)
+                                    sec.project.isEmpty() -> stringResource(R.string.time_no_project)
+                                    else -> sec.project
                                 },
                                 listColor,
                                 folded = shut,
@@ -292,55 +287,6 @@ private fun rowKey(x: Any): String = when (x) {
     else -> x.hashCode().toString()
 }
 
-/**
- * The summary on top of the tab (docs/planner-spec.md, "Overzicht bovenaan"; Wim, 2026-12-14): the
- * share of the moments done in the filter's period of the routines the category filter shows, planned
- * or not ([shown], [Stats.routineStripList]; Wim, 2026-12-15), compared with the stretch before, the
- * moments missed in red, a bar per category with "done of total" (a tap shows only that category, a
- * second tap all of them) and the routines running low. Windows: RoutinesOverview.
- */
-@Composable
-private fun RoutinesOverview(vm: PlannerViewModel, settings: PlannerSettings, shown: List<Routine>, logs: List<RoutineLog>, now: java.time.LocalDateTime) {
-    if (!settings.showStats) return
-    val view by vm.view.collectAsState()
-    val all by vm.routines.collectAsState()
-    val period = view.routinesPeriod
-    val s = remember(shown, logs, period, now, settings.weekStart) { Stats.routines(shown, logs, Stats.window(period, now, settings.weekStart), now, settings.weekStart) }
-    val cats = remember(all.list) { all.list.map { it.category }.distinct() }
-    val filter = view.routinesFilter
-    val visible = cats.filter { it !in filter.hidden }
-    val low = shown.filter { !it.paused && Routines.supplyLow(it) }.map { it.name }
-    val primary = MaterialTheme.colorScheme.primary
-    val noCategory = stringResource(R.string.routine_no_category)
-    StatsStrip(
-        statsPeriodText(stringResource(to.wim.planner.ui.tasks.periodLabel(period.kind)), statsPeriodDays(period, now.toLocalDate(), settings.weekStart)),
-        s.value?.toString() ?: "–",
-        stringResource(R.string.stats_done),
-        small = if (s.value != null) "%" else null,
-        compare = {
-            StatsDetail(
-                main = if (s.total > 0) stringResource(R.string.stats_moments, s.done, s.total) else null,
-                red = if (s.missed > 0) stringResource(R.string.stats_missed, s.missed) else null,
-            )
-            if (s.value != null) StatsCompare(s.value.toLong(), s.prev?.toLong(), period.kind) { "$it%" }
-        },
-        side = if (low.isNotEmpty()) {
-            { StatsSide(stringResource(R.string.stats_low_stock, low.joinToString(", ")), Icons.Outlined.Inventory2, error = true) }
-        } else {
-            null
-        },
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-    ) {
-        StatsParts(
-            s.parts,
-            { p -> stringResource(R.string.stats_of, p.value.toInt(), p.total) },
-            nameOf = { k -> if (k.isEmpty()) noCategory else k },
-            colorOf = { k -> settings.routines?.cats?.get(k)?.color?.let { hexColor(it, primary) } ?: primary },
-            picked = visible.singleOrNull(),
-        ) { k -> vm.setRoutinesFilter(filter.copy(hidden = Stats.pickOne(cats, filter.hidden, k).toSet())) }
-    }
-}
-
 @OptIn(ExperimentalFoundationApi::class)
 private fun LazyListScope.countSection(key: String, title: Int, list: List<CountRoutine>, onOpen: (Routine) -> Unit, vm: PlannerViewModel, color: androidx.compose.ui.graphics.Color) {
     if (list.isEmpty()) return
@@ -348,17 +294,21 @@ private fun LazyListScope.countSection(key: String, title: Int, list: List<Count
     routineRows("count-$key", list, onOpen, vm)
 }
 
-/** A routine's icon in a round tonal container (the repeat arrows when it has none), in its category's colour. */
+/**
+ * A routine's icon (the repeat arrows when it has none) in a circle of its project's colour at 30 %,
+ * the icon in a darker shade of it (docs/redesign/visual.md, rule 4).
+ */
 @Composable
 fun RoutineBadge(routine: Routine, done: Boolean = false) {
     val cat = to.wim.planner.ui.calendar.routineCatColor(routine)
-    val container = when {
-        done -> MaterialTheme.colorScheme.surfaceContainerHighest
-        cat != null -> androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.surfaceContainerHighest, cat, 0.18f)
-        else -> MaterialTheme.colorScheme.secondaryContainer
+    val scheme = MaterialTheme.colorScheme
+    val (container, tint) = when {
+        done -> scheme.surfaceContainerHighest to scheme.onSurfaceVariant
+        cat != null -> Tint.circle(cat, scheme.surface) to Tint.shade(cat, scheme.onSurface)
+        else -> scheme.secondaryContainer to scheme.onSecondaryContainer
     }
     Box(Modifier.size(40.dp).clip(CircleShape).background(container), contentAlignment = Alignment.Center) {
-        Icon(RoutineIcons.of(routine.icon), null, tint = if (done) MaterialTheme.colorScheme.onSurfaceVariant else cat ?: MaterialTheme.colorScheme.onSecondaryContainer)
+        Icon(RoutineIcons.of(routine.icon), null, tint = tint)
     }
 }
 
@@ -438,17 +388,30 @@ private fun FlowRowMoments(states: List<MomentState>) {
     }
 }
 
-/** One moment of today: its time and how it went (a check, a cross, red when missed). */
+/**
+ * One moment of today as a pastel label (docs/redesign/visual.md, rule 6): its time and how it went
+ * (a check, a cross); open is outlined only.
+ */
 @Composable
 private fun MomentLabel(m: MomentState) {
     val what = stringResource(stateName(m.state))
     val time = m.time ?: stringResource(R.string.routine_today)
-    val color = when (m.state) {
-        "done" -> MaterialTheme.colorScheme.primary
-        "missed" -> MaterialTheme.colorScheme.error
-        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    val scheme = MaterialTheme.colorScheme
+    val done = if (Tint.isDark(scheme.surface)) DoneColors.Dark else DoneColors.Light
+    val (bg, color) = when (m.state) {
+        "done" -> done
+        "missed" -> scheme.errorContainer to scheme.error
+        "planned" -> scheme.secondaryContainer to scheme.onSecondaryContainer
+        "skipped" -> scheme.surfaceContainerHighest to scheme.onSurfaceVariant
+        else -> androidx.compose.ui.graphics.Color.Transparent to scheme.onSurfaceVariant
     }
-    Row(Modifier.semantics { contentDescription = "$time, $what" }, verticalAlignment = Alignment.CenterVertically) {
+    val shape = RoundedCornerShape(8.dp)
+    Row(
+        Modifier.semantics { contentDescription = "$time, $what" }.clip(shape).background(bg)
+            .then(if (m.state == "open") Modifier.border(1.dp, scheme.outlineVariant, shape) else Modifier)
+            .padding(horizontal = 6.dp, vertical = 1.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         when (m.state) {
             // Ticked off by Health Connect: a heart instead of the check.
             "done" -> Icon(if (m.log?.hc.isNullOrEmpty()) Icons.Rounded.Check else Icons.Rounded.Favorite, null, Modifier.size(14.dp), tint = color)
@@ -483,10 +446,11 @@ private fun CountRow(item: CountRoutine, onOpen: (Routine) -> Unit, vm: PlannerV
     val auto = state.all.firstOrNull { it.routine == r.key && it.hc.isNotEmpty() && it.label.isNotBlank() && it.day >= p.from && it.day <= p.to }
     RoutineRow(r, full, onOpen, under = {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            LinearProgressIndicator(
-                progress = { (p.done.toFloat() / p.target.coerceAtLeast(1)).coerceIn(0f, 1f) },
-                modifier = Modifier.weight(1f),
-            )
+            // A 6 dp bar in the routine's colour on surfaceContainerHighest (visual.md, rule 7).
+            val fill = (p.done.toFloat() / p.target.coerceAtLeast(1)).coerceIn(0f, 1f)
+            Box(Modifier.weight(1f).height(6.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
+                Box(Modifier.fillMaxWidth(fill).fillMaxHeight().background(to.wim.planner.ui.calendar.routineCatColor(r) ?: MaterialTheme.colorScheme.primary))
+            }
             Text(stringResource(R.string.routine_progress, p.done, p.target), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (auto != null) {

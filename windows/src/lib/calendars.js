@@ -1,8 +1,6 @@
 // Calendars of other people: grouping and the busy-only role; and which Google account a calendar belongs to.
 // The same rules are in android/.../data/model/SharedCalendars.kt.
 
-import { asDates, toGoogleTimes } from './google.js';
-
 /** Your own calendars first (owner), then the ones shared with you or subscribed to, each in Google's order. */
 export function groupCalendars(calendars) {
   const mine = calendars.filter((c) => c.accessRole === 'owner' || c.accessRole === undefined);
@@ -115,31 +113,3 @@ export function withBusyTitles(events, calendars, title) {
   return events.map((e) => (busy.has(e.calId) && !e.title ? { ...e, title, busyOnly: true } : e));
 }
 
-/** True when two calendars are read and written with the same Google account (Google can move an event between them). */
-export const sameGoogleAccount = (calendars, calA, calB) => calendarAcct(calendars, calA) === calendarAcct(calendars, calB);
-
-/**
- * How an event gets from calendar `from` to calendar `to`: 'move' (Google moves it, the event keeps
- * its id and everything in it) or 'copy' (another Google account: Google can't move it, so it is
- * made again there and removed here). A failed move is an error, never a reason to copy.
- */
-export const transferMode = (calendars, from, to) => (sameGoogleAccount(calendars, from, to) ? 'move' : 'copy');
-
-/**
- * The body that makes `ev` again in another calendar with every field Planner can write: title,
- * times, description, place, guests, reminders, colour, visibility, free/busy and the meeting link.
- */
-export function eventCopyBody(ev) {
-  return {
-    summary: ev.title || '',
-    ...toGoogleTimes(ev.start, ev.end, asDates(ev)),
-    ...(ev.description ? { description: ev.description } : {}),
-    ...(ev.location ? { location: ev.location } : {}),
-    ...(ev.rawAttendees && ev.rawAttendees.length ? { attendees: ev.rawAttendees } : {}),
-    ...(ev.reminders ? { reminders: ev.reminders } : {}),
-    ...(ev.colorId ? { colorId: ev.colorId } : {}),
-    ...(ev.visibility && ev.visibility !== 'default' ? { visibility: ev.visibility } : {}),
-    ...(ev.transparency ? { transparency: ev.transparency } : {}),
-    ...(ev.conferenceData ? { conferenceData: ev.conferenceData } : {}),
-  };
-}

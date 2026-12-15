@@ -34,16 +34,23 @@ class NotifySettingsTest {
 
     @Test
     fun `routine notification settings are read and written with the web app's names`() {
-        val n = SettingsCodec.decode(json("""{"notify":{"routines":false,"routineSupply":false,"routinesMuted":["Medicatie","",3]}}""")).notify
+        val n = SettingsCodec.decode(json("""{"notify":{"routines":false,"routineSupply":false}}""")).notify
         assertEquals(false, n.routines)
         assertEquals(false, n.routineSupply)
-        assertEquals(listOf("Medicatie", ""), n.routinesMuted)
         val d = SettingsCodec.decode(json("{}")).notify
         assertEquals(true, d.routines)
         assertEquals(true, d.routineSupply)
-        assertEquals(emptyList<String>(), d.routinesMuted)
-        val out = SettingsCodec.encode(SettingsCodec.decode(json("{}")).let { it.copy(notify = it.notify.copy(routinesMuted = listOf("Planten"))) })["notify"] as JsonObject
-        assertEquals(SettingsCodec.decode(json("""{"notify":$out}""")).notify.routinesMuted, listOf("Planten"))
+    }
+
+    @Test
+    fun `the per-category switches are gone once routines moved to projects`() {
+        // Before the move (v 1) notify.routinesMuted stays as it was; after it (v 2) it is removed.
+        val before = SettingsCodec.decode(json("""{"notify":{"routinesMuted":["Medicatie"]}}"""))
+        assertEquals(JsonPrimitive("Medicatie"), ((SettingsCodec.encode(before)["notify"] as JsonObject)["routinesMuted"] as kotlinx.serialization.json.JsonArray)[0])
+        val after = SettingsCodec.decode(json("""{"v":2,"notify":{"routinesMuted":["Medicatie"],"lead":30}}"""))
+        val out = SettingsCodec.encode(after)["notify"] as JsonObject
+        assertEquals(null, out["routinesMuted"])
+        assertEquals(JsonPrimitive(30), out["lead"])
     }
 
     @Test

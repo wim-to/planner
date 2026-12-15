@@ -1,13 +1,16 @@
-// The side panel (a full-screen sheet on a phone): Afspraak, Tijdslot, Taak, Tijd, "+" (the one
+// The side panel (a full-screen sheet on a phone): Afspraak (a block with a project), Taak, Tijd, "+" (the one
 // place to make something new), Tonen, Zoeken and the stop of a timer. Every form is here: pop-ups
 // are only for yes / no / OK. Every drag in the calendar has a keyboard way here too (the Planning fields).
-import { NewRoutineForm, RoutinePanel, RoutinesFilterPanel } from "./Routines.jsx";
+import { NewRoutineForm, RoutineIcon, RoutinePanel, RoutinesFilterPanel } from "./Routines.jsx";
+import { routineColor } from "./RoutineCalendar.jsx";
+import { PlanFilterPanel } from "./Places.jsx";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
     Add20Regular,
     ArrowDown16Regular,
     CalendarLtr16Regular,
     Circle16Regular,
+    Folder16Regular,
     TaskListLtr20Regular,
     ArrowUp16Regular,
     Checkmark16Regular,
@@ -40,6 +43,7 @@ import {
     blockMenu,
     defaultSlotProject,
     hostsTasks,
+    isBlock,
     isSlot as isSlotEvent,
     meetingTasks,
     noEnd,
@@ -493,29 +497,38 @@ function LinkedTasks({ items, onOpen, onReorder, onRemove, ownProject = null }) 
 
 /**
  * An event's Planner project and its own colour (lib/eventStyle.js), both kept on the Google
- * event. Without a colour of its own the event shows its project's colour, else its calendar's.
+ * event. With a project the event is a block (redesign 2026-12-15); the form asks it first
+ * (EventProjectField). Without a colour of its own the event shows its project's colour, else its
+ * calendar's.
  */
+function EventProjectField({ value, onChange, disabled = false }) {
+    const t = useT();
+    const projects = useStore((s) => s.settings.projects);
+    const project = projects.find((p) => p.id === value);
+    return (
+        <Field icon={FIELD_ICON.project} label={t("task.project")}>
+            <Select
+                value={value}
+                disabled={disabled}
+                onChange={onChange}
+                options={[
+                    ["", t("event.noProject")],
+                    ...(value && !project ? [[value, t("event.noProject")]] : []),
+                    ...projects.map((p) => [p.id, p.name]),
+                ]}
+            />
+        </Field>
+    );
+}
+
+/** An event's own colour (lib/eventStyle.js): without one it shows its project's, else its calendar's. */
 function EventStyleFields({ value, onChange, disabled = false, calendarColor }) {
     const t = useT();
     const projects = useStore((s) => s.settings.projects);
     const project = projects.find((p) => p.id === value.projectId);
     const colorHex = value.color ? GOOGLE_EVENT_COLORS[value.color] : "";
     return (
-        <div className="grid2">
-            <Field icon={FIELD_ICON.project} label={t("task.project")}>
-                <Select
-                    value={value.projectId}
-                    disabled={disabled}
-                    onChange={(v) => onChange({ projectId: v })}
-                    options={[
-                        ["", t("event.noProject")],
-                        ...(value.projectId && !project
-                            ? [[value.projectId, t("event.noProject")]]
-                            : []),
-                        ...projects.map((p) => [p.id, p.name]),
-                    ]}
-                />
-            </Field>
+        <div>
             <div className="field">
                 <span className="field-label row">
                     <span className="field-icon" aria-hidden="true">
@@ -526,7 +539,6 @@ function EventStyleFields({ value, onChange, disabled = false, calendarColor }) 
                 <ColorPicker
                     value={colorHex}
                     label={t("event.color")}
-                    custom={false}
                     disabled={disabled}
                     fallback={
                         project
@@ -846,26 +858,19 @@ function EventPanel({ calId, id, onClose }) {
             useStore.getState().toast(t("rsvp.sent"));
             if (changed) await saveNow();
         });
+    // Any event with a project is a block, a meeting with one too (redesign 2026-12-15).
     const kind = status
         ? t(`kind.${status}`)
-        : isSlot
+        : isBlock(ev, settings.projects)
         ? t("kind.slot")
         : ev.hasGuests
           ? t("kind.meeting")
           : t("kind.event");
     const { splitSlot, fitSlot } = useStore.getState();
     const menuRun = {
-        convert: () =>
-            openPanel({
-                type: "asSlot",
-                mode: "convert",
-                calId: ev.calId,
-                id: ev.id,
-            }),
         clone: () =>
             openPanel({
                 type: "asSlot",
-                mode: "clone",
                 calId: ev.calId,
                 id: ev.id,
             }),
@@ -957,16 +962,8 @@ function EventPanel({ calId, id, onClose }) {
                     </button>
                 )}
             </PanelActions>
-            {/* A slot's name is its project's: the project is chosen instead; a working location's its place. */}
-            {!isSlot && status !== "location" && (
-                <TitleInput
-                    label={t("event.name")}
-                    placeholder={t("event.titleHint")}
-                    value={form.title}
-                    disabled={!canEdit}
-                    onChange={(title) => edit({ title })}
-                />
-            )}
+            {/* Project first: with one the event is a block (redesign 2026-12-15). A time slot's
+                project is in its description; any other event's on the event (lib/eventStyle.js). */}
             {isSlot && (
                 <Field icon={FIELD_ICON.project} label={t("task.project")}>
                     <Select
@@ -982,6 +979,23 @@ function EventPanel({ calId, id, onClose }) {
                         ]}
                     />
                 </Field>
+            )}
+            {!isSlot && status !== "location" && (
+                <EventProjectField
+                    value={form.projectId}
+                    onChange={(projectId) => edit({ projectId })}
+                    disabled={!styleable}
+                />
+            )}
+            {/* A working location's name is its place. */}
+            {status !== "location" && (
+                <TitleInput
+                    label={t("event.name")}
+                    placeholder={isSlot ? projectName || t("event.titleHint") : t("event.titleHint")}
+                    value={form.title}
+                    disabled={!canEdit}
+                    onChange={(title) => edit({ title })}
+                />
             )}
             {/* Under the title one state (Wim, 2026-12-12): your answer to an invitation, or a
                 slot's progress. */}
@@ -1843,6 +1857,16 @@ function TaskPanel({ taskKey, plan = false, onClose }) {
                         <Play16Filled /> {t("timer.start")}
                     </button>
                 )}
+                {/* Tijd blokkeren (docs/redesign/step3.md section 4): a block of its project at its times. */}
+                {!changed && useStore.getState().blockTimeOf({ task }) && (
+                    <button
+                        type="button"
+                        className="btn"
+                        onClick={() => useStore.getState().blockTime({ task }).then((ev) => ev && onClose())}
+                    >
+                        {t("menu.blockTime")}
+                    </button>
+                )}
             </PanelActions>
             <PanelForm id="task-form" onSubmit={save}>
                 {/* The title itself is edited in place (Wim, 2026-12-05), read-only where the service can't change it. */}
@@ -2677,17 +2701,17 @@ function TimePanel({ id, onClose }) {
 
 const KIND_LABEL = {
     event: "kind.event",
-    slot: "kind.slot",
     task: "kind.task",
-    timer: "kind.timer",
     routine: "kind.routine",
+    timer: "kind.timer",
 };
 
 /**
- * "+": the one place to make something new, with Afspraak, Tijdslot, Taak and (with time tracking)
+ * "+": the one place to make something new, with Afspraak, Taak, Routine and (with time tracking)
  * Timer as tabs at the top (Wim, 2026-12-11: the tabs stay on PC and website). It opens on
- * Afspraak, or on the kind asked for (Taak from "+" on Taken, Timer on Tijd). A timer starts now,
- * unless a time was picked in the calendar: then it records it.
+ * Afspraak, or on the kind asked for (Taak from "+" on Taken, Timer on Tijd). An Afspraak with a
+ * project is a block (redesign 2026-12-15). A timer starts now, unless a time was picked in the
+ * calendar: then it records it.
  */
 function NewPanel({
     start,
@@ -2787,9 +2811,8 @@ function NewPanel({
                     onDone={onClose}
                 />
             )}
-            {(kind === "event" || kind === "slot") && (
+            {kind === "event" && (
                 <TimeForm
-                    kind={kind}
                     start={start}
                     end={end}
                     allDay={allDay}
@@ -2808,11 +2831,14 @@ function NewPanel({
 }
 
 /**
- * Afspraak or Tijdslot, at a chosen (or the next) time.
+ * Afspraak, at a chosen (or the next) time. Project comes first: with a project it is a block
+ * (redesign 2026-12-15, "Afspraak = Tijdslot"), saved in the project's calendar, busy or free as the
+ * project says, in its colour, with the weekly-goal line; without guests it is a time slot. Any
+ * Afspraak can take tasks.
  * `prefill`: an event from a calendar file or link, with its place, description and repeat rule.
+ * `project`: the name of the project asked for (a project's card on Tijd).
  */
 function TimeForm({
-    kind,
     start,
     end,
     allDay = false,
@@ -2829,10 +2855,10 @@ function TimeForm({
     const settings = useStore((s) => s.settings);
     const {
         createEvent,
-        createSlot,
+        createBlock,
+        linkNewEvent,
         askInvite,
         ownAddresses,
-        addToSlot,
         openPanel,
         toast,
     } = useStore.getState();
@@ -2853,14 +2879,20 @@ function TimeForm({
     const [description, setDescription] = useState(
         prefill ? prefill.description : "",
     );
-    const recurrence =
-        (kind === "event" && prefill && prefill.recurrence) || [];
-    // `project`: the project a slot is asked for (its card on Tijd), else the first one.
-    const [projectName, setProjectName] = useState(
-        (settings.projects.find((p) => p.name === project) || settings.projects[0] || {}).name || "",
+    const recurrence = (prefill && prefill.recurrence) || [];
+    // The project asked for (its card on Tijd), else none: an ordinary appointment.
+    const [firstProject] = useState(
+        () => (settings.projects.find((p) => p.name === project) || {}).name || "",
     );
+    const [projectName, setProjectName] = useState(firstProject);
+    const blockProject =
+        (!recurrence.length &&
+            settings.projects.find((p) => p.name === projectName)) ||
+        null;
+    // A block you own without guests is a time slot: its description lists its tasks.
     const [guests, setGuests] = useState([]);
-    const [style, setStyle] = useState({ projectId: "", color: "" });
+    const slot = !!blockProject && !guests.length;
+    const [color, setColor] = useState("");
     // Out of office, focus time or a working location: only where Google takes them (lib/statusEvents.js).
     const [type, setType] = useState("default");
     const [statusValue, setStatusValue] = useState({
@@ -2870,8 +2902,8 @@ function TimeForm({
         placeLabel: "",
     });
     const statusOk =
-        kind === "event" &&
         !prefill &&
+        !blockProject &&
         canHoldStatus(calendars.find((c) => c.id === calId));
     const status = statusOk && type !== "default" ? type : null;
     const [when, setWhen] = useState(() => {
@@ -2897,17 +2929,12 @@ function TimeForm({
         return { start: s, end: addMinutes(s, 60), allDay: false };
     });
     // Busy or free: until chosen it follows Hele dag, a whole day free as in Google Calendar, and a
-    // time slot its project's setting (Wim, 2026-12-09).
+    // block its project's setting (Wim, 2026-12-09).
     const [chosenTransparency, setTransparency] = useState(null);
     const transparency =
-        chosenTransparency ||
-        newItemTransparency(
-            kind,
-            when.allDay,
-            settings.projects.find((p) => p.name === projectName),
-        );
-    // A new time slot's tasks, as the phone's (each picked task joins the slot once it is made).
-    const [slotTasks, setSlotTasks] = useState([]);
+        chosenTransparency || newItemTransparency(when.allDay, blockProject);
+    // The tasks picked here join the new event in their order once it is made, as a task dropped into it.
+    const [tasks, setTasks] = useState([]);
     const [firstWhen] = useState(when);
     if (dirtyRef)
         dirtyRef.current =
@@ -2916,13 +2943,28 @@ function TimeForm({
             location !== ((prefill && prefill.location) || "") ||
             reminders !== null ||
             description !== (prefill ? prefill.description : "") ||
-            !!style.projectId ||
-            !!style.color ||
+            projectName !== firstProject ||
+            !!color ||
             type !== "default" ||
             chosenTransparency !== null ||
-            (kind === "slot" && slotTasks.length > 0);
-    const slotProjectId =
-        (settings.projects.find((p) => p.name === projectName) || {}).id || null;
+            tasks.length > 0;
+    const pickProject = (name) => {
+        setProjectName(name);
+        // Another project: busy or free starts again from its setting, as on the phone.
+        setTransparency(null);
+        // A block has times: a whole day becomes the same day from 9:00 to 10:00.
+        if (name && when.allDay) {
+            const s = new Date(when.start);
+            s.setHours(9, 0, 0, 0);
+            setWhen({ start: s, end: addMinutes(s, 60), allDay: false });
+        }
+        // With a project only its own tasks.
+        const p = settings.projects.find((x) => x.name === name);
+        if (p) setTasks((list) => list.filter((x) => x.projectId === p.id));
+    };
+    // Tasks need times; out of office and a working location take none.
+    const takesTasks =
+        !when.allDay && status !== AWAY && status !== WORK_LOCATION;
     const problem = rangeProblem(when);
     const submit = (e) => {
         e.preventDefault();
@@ -2930,13 +2972,24 @@ function TimeForm({
     };
     const create = async () => {
         let made = null;
-        let invited = "none";
-        if (kind === "event") {
-            // With guests, ask first whether Google should email them an invitation.
-            const sendUpdates =
-                guests.length && !status ? await askInvite(true) : "none";
-            if (!sendUpdates) return;
-            invited = sendUpdates;
+        // With guests, ask first whether Google should email them an invitation.
+        const sendUpdates =
+            guests.length && !status ? await askInvite(true) : "none";
+        if (!sendUpdates) return;
+        const picked = takesTasks ? tasks : [];
+        if (blockProject) {
+            made = await createBlock({
+                start: when.start,
+                end: when.end,
+                projectName: blockProject.name,
+                title: title.trim(),
+                location: location.trim() || undefined,
+                transparency,
+                guests,
+                sendUpdates,
+                tasks: picked,
+            });
+        } else {
             made = await createEvent({
                 calId,
                 title:
@@ -2959,44 +3012,39 @@ function TimeForm({
                 reminders: (!status && reminders) || undefined,
                 description: description.trim() || undefined,
                 recurrence,
-                style: {
-                    projectId: style.projectId || null,
-                    color: style.color || null,
-                },
+                style: { projectId: null, color: color || null },
             });
-        }
-        if (kind === "slot") {
-            made = await createSlot({
-                start: when.start,
-                end: when.end,
-                projectName,
-                transparency,
-            });
-            // The picked tasks join it in their order, as a task dropped into a slot does.
-            if (made)
-                for (const [i, x] of slotTasks.entries()) {
-                    const st = useStore.getState();
-                    await addToSlot(
-                        st.findTask(x.key) || x,
-                        st.currentEvent(made) || made,
-                        i,
-                    );
-                }
+            if (made && picked.length) await linkNewEvent(made, picked);
         }
         // Made: the form closes and a toast confirms it (as a new task does). A failure keeps the form open.
         if (!made) return;
         onClose();
+        const kind = blockProject ? "slot" : "event";
         // Every save can be undone (spec 4.4): a new event's Ongedaan maken takes it away again.
         if (createdHasUndo(kind))
             useStore
                 .getState()
                 .pushUndo(t(createdToastKey(kind)), () =>
-                    useStore.getState().removeCreated(made, invited),
+                    useStore.getState().removeCreated(made, sendUpdates),
                 );
         else toast(t(createdToastKey(kind)));
     };
+    const noBlockCal = !!blockProject && !slotCalOfName(settings.projects, projectName);
     return (
         <PanelForm id="time-form" onSubmit={submit}>
+            {recurrence.length === 0 && settings.projects.length > 0 && (
+                <Field icon={FIELD_ICON.project} label={t("task.project")}>
+                    <Select
+                        value={projectName}
+                        onChange={pickProject}
+                        options={[
+                            ["", t("event.noProject")],
+                            ...settings.projects.map((p) => [p.name, p.name]),
+                        ]}
+                    />
+                </Field>
+            )}
+            {noBlockCal && <p className="error-line">{t("slot.noCalendar")}</p>}
             {statusOk && (
                 <Field icon={FIELD_ICON.status} label={t("event.type")}>
                     <Select
@@ -3017,44 +3065,26 @@ function TimeForm({
                     />
                 </Field>
             )}
-            {kind !== "slot" && status !== WORK_LOCATION && (
+            {status !== WORK_LOCATION && (
                 <TitleInput
                     label={t("event.name")}
-                    placeholder={t("event.titleHint")}
+                    placeholder={blockProject ? blockProject.name : t("event.titleHint")}
                     value={title}
                     onChange={setTitle}
                 />
             )}
-            {kind === "slot" && (
-                <>
-                    {!slotCalOfName(settings.projects, projectName) && (
-                        <p className="error-line">{t("slot.noCalendar")}</p>
-                    )}
-                    <Field icon={FIELD_ICON.project} label={t("task.project")}>
-                        <Select
-                            value={projectName}
-                            // Another project: busy or free starts again from its setting, as on the phone.
-                            onChange={(v) => {
-                                setProjectName(v);
-                                setTransparency(null);
-                            }}
-                            options={settings.projects.map((p) => [p.name, p.name])}
-                        />
-                    </Field>
-                </>
-            )}
             <TimeFields
                 value={when}
                 onChange={setWhen}
-                allowAllDay={kind === "event"}
+                allowAllDay={!blockProject}
             />
-            {kind === "slot" && !when.allDay && (
+            {blockProject && !when.allDay && (
                 <SlotGoalLine projectName={projectName} when={when} />
             )}
             {recurrence.length > 0 && (
                 <p className="muted small">{t("event.repeats")}</p>
             )}
-            {kind === "event" && (
+            {!blockProject && (
                 <Field icon={FIELD_ICON.calendar} label={t("event.calendar")}>
                     <Select
                         value={calId}
@@ -3063,7 +3093,7 @@ function TimeForm({
                     />
                 </Field>
             )}
-            {(kind === "event" || kind === "slot") && !status && (
+            {!status && (
                 <div className="field">
                     <span className="field-label row">
                         <span className="field-icon" aria-hidden="true">
@@ -3091,24 +3121,25 @@ function TimeForm({
                     }
                 />
             )}
-            {kind === "event" && status !== WORK_LOCATION && (
+            {/* A block takes its project's colour. */}
+            {!blockProject && status !== WORK_LOCATION && (
                 <EventStyleFields
-                    value={style}
-                    onChange={(patch) => setStyle((x) => ({ ...x, ...patch }))}
+                    value={{ projectId: "", color }}
+                    onChange={(patch) => setColor(patch.color || "")}
                     calendarColor={useStore.getState().calColor(calId)}
                 />
             )}
-            {kind === "event" && !status && (
+            {!status && (
                 <GuestEditor
                     guests={guests}
                     onChange={setGuests}
-                    own={ownAddresses(calId)}
+                    own={ownAddresses(blockProject ? slotCalOfName(settings.projects, projectName) || calId : calId)}
                 />
             )}
-            {kind === "event" && !status && (
+            {!status && (
                 <LocationInput value={location} onChange={setLocation} />
             )}
-            {kind === "event" && !status && (
+            {!status && !blockProject && (
                 <ReminderField
                     value={reminders}
                     defaults={defaultMinutes(calendars.find((c) => c.id === calId))}
@@ -3117,7 +3148,7 @@ function TimeForm({
                     onChange={setReminders}
                 />
             )}
-            {kind === "event" && (
+            {!blockProject && (
                 <Field icon={FIELD_ICON.description} label={t("event.description")}>
                     <LinkTextArea
                         rows={4}
@@ -3126,31 +3157,31 @@ function TimeForm({
                     />
                 </Field>
             )}
-            {kind === "slot" && (
+            {takesTasks && (
                 <LinkedSection
-                    title={t("slot.tasks")}
+                    title={t(slot ? "slot.tasks" : "meeting.tasks")}
                     add={
                         <TaskPicker
-                            exclude={slotTasks.map((x) => x.key)}
-                            projectId={slotProjectId}
+                            exclude={tasks.map((x) => x.key)}
+                            projectId={blockProject ? blockProject.id : null}
                             onPick={(task) =>
-                                task && setSlotTasks((list) => [...list, task])
+                                task && setTasks((list) => [...list, task])
                             }
-                            label={t("slot.add")}
+                            label={t(slot ? "slot.add" : "meeting.add")}
                         />
                     }
                 >
                     <LinkedTasks
-                        ownProject={slotProjectId}
-                        items={slotTasks.map((x) => ({
+                        ownProject={blockProject ? blockProject.id : null}
+                        items={tasks.map((x) => ({
                             key: x.key,
                             title: x.title,
                             task: x,
                         }))}
                         onOpen={(it) => openPanel({ type: "task", key: it.key })}
-                        onReorder={(list) => setSlotTasks(list.map((it) => it.task))}
+                        onReorder={(list) => setTasks(list.map((it) => it.task))}
                         onRemove={(it) =>
-                            setSlotTasks((list) => list.filter((x) => x.key !== it.key))
+                            setTasks((list) => list.filter((x) => x.key !== it.key))
                         }
                     />
                 </LinkedSection>
@@ -3163,9 +3194,8 @@ function TimeForm({
                     disabled={
                         busy ||
                         !!problem ||
-                        (kind === "event" && !calId) ||
-                        (kind === "slot" &&
-                            !slotCalOfName(settings.projects, projectName))
+                        (!blockProject && !calId) ||
+                        noBlockCal
                     }
                     aria-busy={busy || undefined}
                 >
@@ -3278,17 +3308,15 @@ function ImportPanel({ events, onClose }) {
 }
 
 /**
- * From the block menu: an event becomes a time slot (mode 'convert': it moves to the slot calendar,
- * keeps its time and takes the project's name) or a new slot is made at its time (mode 'clone').
- * Only the project is asked.
+ * From the block menu, "Kopiëren als blok": a new block of a project is made at the event's time;
+ * the event itself stays as it is. Only the project is asked.
  */
-function AsSlotPanel({ calId, id, mode, onClose }) {
+function AsSlotPanel({ calId, id, onClose }) {
     const t = useT();
     const ev = useStore((s) =>
         s.events.find((x) => x.calId === calId && x.id === id),
     );
     const projects = useStore((s) => s.settings.projects);
-    const convertToSlot = useStore((s) => s.convertToSlot);
     const cloneAsSlot = useStore((s) => s.cloneAsSlot);
     const [projectName, setProjectName] = useState(
         () => (defaultSlotProject(projects, ev && ev.title) || {}).name || "",
@@ -3301,16 +3329,13 @@ function AsSlotPanel({ calId, id, mode, onClose }) {
     const submit = async (e) => {
         e.preventDefault();
         setBusy(true);
-        const made =
-            mode === "convert"
-                ? await convertToSlot(ev, projectName)
-                : await cloneAsSlot(ev, projectName);
+        const made = await cloneAsSlot(ev, projectName);
         setBusy(false);
         if (made) onClose();
     };
     return (
         <SidePanel
-            title={t(mode === "convert" ? "menu.convert" : "menu.clone")}
+            title={t("menu.clone")}
             onClose={onClose}
             autoFocus
         >
@@ -3321,13 +3346,7 @@ function AsSlotPanel({ calId, id, mode, onClose }) {
                         `${fmtTime(ev.start)} – ${fmtTime(ev.end)}`,
                     ])}
                 </p>
-                <p className="muted">
-                    {t(
-                        mode === "convert"
-                            ? "menu.convertHint"
-                            : "menu.cloneHint",
-                    )}
-                </p>
+                <p className="muted">{t("menu.cloneHint")}</p>
                 {projectName && !slotCalOfName(projects, projectName) && (
                     <p className="error-line">{t("slot.noCalendar")}</p>
                 )}
@@ -3348,11 +3367,7 @@ function AsSlotPanel({ calId, id, mode, onClose }) {
                         }
                         aria-busy={busy || undefined}
                     >
-                        {t(
-                            mode === "convert"
-                                ? "menu.convertDo"
-                                : "menu.cloneDo",
-                        )}
+                        {t("menu.cloneDo")}
                     </button>
                 </PanelActions>
             </PanelForm>
@@ -3369,21 +3384,27 @@ function SearchPanel({ onClose }) {
     const tasksMap = useStore((s) => s.tasks);
     const events = useStore((s) => s.events);
     const projects = useStore((s) => s.settings.projects);
+    const routines = useStore((s) => s.routines.list);
     const results = useMemo(() => {
         const seen = new Set();
         const tasks = Object.values(tasksMap)
             .flatMap((v) => v.list)
             .filter((x) => !seen.has(x.key) && seen.add(x.key));
+        // Projects and routines too (step4-6.md section 2).
         return search(
             q,
-            { tasks, events: events.filter(eventShown) },
+            { tasks, events: events.filter(eventShown), projects, routines },
             20,
         );
-    }, [q, tasksMap, events]);
+    }, [q, tasksMap, events, projects, routines]);
     const open = (r) => {
         const s = useStore.getState();
         if (r.type === "task") s.openPanel({ type: "task", key: r.item.key });
-        else {
+        else if (r.type === "routine") s.openPanel({ type: "routine", id: r.item.id });
+        else if (r.type === "project") {
+            s.closePanel();
+            s.openProject(r.item.id);
+        } else {
             s.setAnchor(r.item.start);
             s.openPanel({ type: "event", calId: r.item.calId, id: r.item.id });
         }
@@ -3411,7 +3432,11 @@ function SearchPanel({ onClose }) {
     const resultColor = (r) =>
         r.type === "task"
             ? projectColor(r.item.projectId) || "var(--text-2)"
-            : eventColor(r.item, projectColor(r.item.projectId), calColor(r.item.calId));
+            : r.type === "project"
+              ? r.item.color
+              : r.type === "routine"
+                ? routineColor(r.item, projects)
+                : eventColor(r.item, projectColor(r.item.projectId), calColor(r.item.calId));
     const when = (r) => {
         if (!r.when) return "";
         const d =
@@ -3467,7 +3492,11 @@ function SearchPanel({ onClose }) {
                         <span className="result-icon" style={{ color: resultColor(r) }} aria-hidden="true">
                             {r.type === "task" ? (
                                 <Circle16Regular />
-                            ) : isSlotEvent(r.item, projects) ? (
+                            ) : r.type === "project" ? (
+                                <Folder16Regular />
+                            ) : r.type === "routine" ? (
+                                <RoutineIcon name={r.item.icon} size={16} routine={r.item} />
+                            ) : isBlock(r.item, projects) && !r.item.hasGuests ? (
                                 <TaskListLtr20Regular style={{ fontSize: 16, width: 16, height: 16 }} />
                             ) : (
                                 <CalendarLtr16Regular />
@@ -3477,7 +3506,11 @@ function SearchPanel({ onClose }) {
                             {t(
                                 r.type === "task"
                                     ? "search.task"
-                                    : isSlotEvent(r.item, projects)
+                                    : r.type === "project"
+                                      ? "search.project"
+                                      : r.type === "routine"
+                                        ? "search.routine"
+                                        : isBlock(r.item, projects)
                                       ? "kind.slot"
                                       : "search.event",
                             )}
@@ -3504,9 +3537,8 @@ export function Panel() {
             ? s.entries.find((e) => e.id === panel.entryId)
             : null,
     );
-    const onCalendar = useStore(
-        (s) => s.device.main === "calendar" || !s.device.main,
-    );
+    // Beside the calendar (Plannen), Taken's filter opens over Te plannen.
+    const onCalendar = useStore((s) => s.device.place === "plan" && !s.page);
     const wide = useMedia("(min-width: 900px)");
     const inSidebar = onCalendar && wide;
     if (!panel) return null;
@@ -3563,10 +3595,9 @@ export function Panel() {
     if (panel.type === "asSlot")
         return (
             <AsSlotPanel
-                key={`${panel.mode}:${panel.calId}:${panel.id}`}
+                key={`${panel.calId}:${panel.id}`}
                 calId={panel.calId}
                 id={panel.id}
-                mode={panel.mode}
                 onClose={close}
             />
         );
@@ -3583,7 +3614,8 @@ export function Panel() {
         );
     if (panel.type === "timeFilter")
         return <TabFilterPanel tab="time" onClose={close} />;
-    if (panel.type === "settings") return <Settings key={panel.page || ""} start={panel.page} onClose={close} />;
+    if (panel.type === "settings") return <Settings key={`${panel.page || ""}:${panel.focus || ""}:${panel.sub ? panel.sub.id : ""}`} start={panel.page} sub={panel.sub || null} focus={panel.focus || null} onClose={close} />;
+    if (panel.type === "planFilter") return <PlanFilterPanel onClose={close} />;
     if (panel.type === "routine")
         return (
             <RoutinePanel

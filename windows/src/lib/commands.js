@@ -13,7 +13,7 @@ export const fold = (s) =>
  * past ones from the latest (AI testers, 2026-12-11: a list that began weeks ago; audit 2026-12-14:
  * not by title, which pushed today's "Overleg" off the list); the title only breaks a tie.
  */
-export function search(query, { tasks = [], events = [] }, limit = 30, now = Date.now()) {
+export function search(query, { tasks = [], events = [], projects = [], routines = [] }, limit = 30, now = Date.now()) {
   const q = fold(query).trim();
   if (!q) return [];
   const words = q.split(/\s+/);
@@ -31,6 +31,15 @@ export function search(query, { tasks = [], events = [] }, limit = 30, now = Dat
   for (const ev of events) {
     const s = score(ev.title, `${ev.location || ''} ${ev.description || ''}`);
     if (s >= 0) out.push({ type: 'event', score: s, title: ev.title, key: `${ev.calId}:${ev.id}`, when: ev.start, item: ev });
+  }
+  // Projects (open their page) and routines (open the routine), step4-6.md section 2: no date, so after dated matches of the same score.
+  for (const p of projects) {
+    const s = score(p.name, '');
+    if (s >= 0) out.push({ type: 'project', score: s, title: p.name, key: p.id, when: null, item: p });
+  }
+  for (const r of routines) {
+    const s = score(r.name, r.project || '');
+    if (s >= 0) out.push({ type: 'routine', score: s, title: r.name, key: r.id, when: null, item: r });
   }
   return out.sort((a, b) => a.score - b.score || nearness(a, now) - nearness(b, now) || String(a.title).localeCompare(String(b.title))).slice(0, limit);
 }
@@ -51,11 +60,15 @@ export function shortcutFor(e) {
   if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'k') return 'search';
   if (e.key === 'Escape') return 'escape';
   if (editing || e.ctrlKey || e.metaKey || e.altKey) return null;
-  const map = { d: 'view:day', x: 'view:3day', w: 'view:week', m: 'view:month', t: 'today', j: 'next', k: 'prev', ArrowRight: 'next', ArrowLeft: 'prev', n: 'new', '/': 'search', '?': 'help' };
+  const map = { 1: 'place:today', 2: 'place:plan', 3: 'place:overview', d: 'view:day', x: 'view:3day', w: 'view:week', m: 'view:month', t: 'today', j: 'next', k: 'prev', ArrowRight: 'next', ArrowLeft: 'prev', n: 'new', '/': 'search', '?': 'help' };
   return map[e.key.length === 1 ? e.key.toLowerCase() : e.key] || (e.key === '?' ? 'help' : null);
 }
 
+// The ? list, per place (step4-6.md section 2): the places first, then Plannen's keys (they open Plannen when needed), then the rest.
 export const SHORTCUTS = [
+  ['1', 'place:today'],
+  ['2', 'place:plan'],
+  ['3', 'place:overview'],
   ['D', 'view:day'],
   ['X', 'view:3day'],
   ['W', 'view:week'],
@@ -68,6 +81,23 @@ export const SHORTCUTS = [
   ['Esc', 'escape'],
   ['?', 'help'],
 ];
+
+/**
+ * The ? list per place (step4-6.md section 2): what works everywhere, then Plannen's keys (they open
+ * Plannen when needed, and the calendar's own keys), then Overzicht's (Back out of its pages). Each
+ * {place: 'all' | 'plan' | 'overview', rows: [[keys, translation key]]}; every SHORTCUTS action is in one group.
+ */
+export function shortcutGroups(local = []) {
+  const row = (action) => {
+    const hit = SHORTCUTS.find(([, a]) => a === action);
+    return [hit[0], `shortcuts.${action}`];
+  };
+  return [
+    { place: 'all', rows: ['place:today', 'place:plan', 'place:overview', 'new', 'search', 'escape', 'help'].map(row) },
+    { place: 'plan', rows: [...['view:day', 'view:3day', 'view:week', 'view:month', 'today', 'next', 'prev'].map(row), ...local] },
+    { place: 'overview', rows: [['Alt+←', 'shortcuts.back']] },
+  ];
+}
 
 /** The undo of the last action: one entry, kept for `ms` (the snackbar's life). */
 export function createUndo({ ms = 6000, now = () => Date.now() } = {}) {

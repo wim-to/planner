@@ -191,58 +191,70 @@ import to.wim.planner.ui.theme.AppShapes
 import to.wim.planner.viewmodel.PlannerViewModel
 import java.time.LocalDate
 
-/** What the event dialog edits: an existing event, or a new Afspraak or Tijdslot at [start]. */
+/** What the event dialog edits: an existing event, or a new Afspraak at [start]. */
 sealed interface EventTarget {
     data class Existing(val event: CalEvent) : EventTarget
 
     /**
      * [imported]: an event from a calendar file or link, filled in (with its place, description and repeat rule).
      * [allDay]: a tap on the all-day row: the event starts as a whole day.
-     * [project]: the project a new time slot starts with (from that project's card on Tijd).
+     * [project]: the project the new appointment starts with, which makes it a block (from that
+     * project's card on Tijd, "Blok plannen").
      */
-    data class New(val start: Long, val slot: Boolean, val end: Long? = null, val imported: ImportedEvent? = null, val allDay: Boolean = false, val project: String? = null) : EventTarget
+    data class New(val start: Long, val end: Long? = null, val imported: ImportedEvent? = null, val allDay: Boolean = false, val project: String? = null) : EventTarget
 }
 
 /**
- * Afspraak and Tijdslot, laid out like Google Calendar's form: a large title without a box,
- * then rows led by an icon and separated by dividers (all day, start, end, calendar or project,
- * busy/free, location, description). A time slot shows its project and ordered tasks; an
- * your answer to an invitation as a button under the title, Deelnemen and the guests.
+ * Afspraak, laid out like Google Calendar's form: the project first, a large title without a
+ * box, then rows led by an icon and separated by dividers (all day, start, end, calendar,
+ * busy/free, location, description). A new appointment with a project is a block (redesign
+ * "Afspraak = Tijdslot", 2026-12-15): saved in the project's calendar, busy or free as the project
+ * says, with the weekly goal's line and its ordered tasks, as a time slot was. An existing event
+ * that gets a project stays in its own calendar. Your answer to an invitation is a button under
+ * the title; then Deelnemen and the guests.
  */
 @Composable
 fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel, onOpenTask: (Task) -> Unit, onAction: (CalEvent, BlockMenu.Action) -> Unit, onDismiss: () -> Unit, onStartTimer: (EventTimer.Start) -> Unit = {}) {
     val zone = model.zone
     val existing = (target as? EventTarget.Existing)?.event
-    val isSlot = existing?.let(model::isSlot) ?: (target as EventTarget.New).slot
-    val start0 = existing?.start ?: (target as EventTarget.New).start
-    val end0 = existing?.end ?: (target as EventTarget.New).end?.takeIf { it > start0 } ?: (start0 + Dates.HOUR)
-    val imported = (target as? EventTarget.New)?.imported
-    val allDay0 = existing?.allDay ?: imported?.allDay ?: (target as EventTarget.New).allDay
+    // An existing time slot: a block Planner keeps its tasks in (in its description).
+    val existingSlot = existing?.let(model::isSlot) == true
+    val newTarget = target as? EventTarget.New
+    val start0 = existing?.start ?: newTarget!!.start
+    val end0 = existing?.end ?: newTarget!!.end?.takeIf { it > start0 } ?: (start0 + Dates.HOUR)
+    val imported = newTarget?.imported
+    val allDay0 = existing?.allDay ?: imported?.allDay ?: newTarget!!.allDay
     val recurrence = imported?.recurrence.orEmpty()
-    val slotInfo = existing?.let { Slots.parse(it, model.settings) }
+    val slotInfo = existing?.takeIf { existingSlot }?.let { Slots.parse(it, model.settings) }
     val writable = CalendarOrder.sort(model.data.calendars.filter { it.writable }, model.settings)
+    val primaryCal = (writable.firstOrNull { it.primary } ?: writable.firstOrNull())?.id.orEmpty()
     val canEdit = existing == null || (model.data.calendars.firstOrNull { it.id == existing.calendarId }?.writable == true && existing.organizerSelf)
     // The project and colour also on an invitation: they stay on your own copy (EventStyle.canSet).
-    val canStyle = existing == null || EventStyle.canSet(model.data.calendars.firstOrNull { it.id == existing.calendarId }?.writable == true, isSlot, existing.onDevice)
-    // Its own reminders also on an invitation: they are yours alone in Google (EventReminders.canSet).
-    val canRemind = if (existing == null) !isSlot else EventReminders.canSet(model.data.calendars.firstOrNull { it.id == existing.calendarId }?.writable == true, isSlot, StatusEvents.isStatus(existing), existing.onDevice)
-    val canSave = canEdit || canStyle || canRemind
+    val canStyle = existing == null || EventStyle.canSet(model.data.calendars.firstOrNull { it.id == existing.calendarId }?.writable == true, existingSlot, existing.onDevice)
     // Guests are edited only on your own events (an invitation keeps its list and RSVP), never on a slot.
-    val editGuests = canEdit && !isSlot && existing?.let(StatusEvents::isStatus) != true && Guests.canEdit(existing == null, existing?.organizerSelf ?: true, existing?.guests?.isNotEmpty() == true)
+    val editGuests = canEdit && !existingSlot && existing?.let(StatusEvents::isStatus) != true && Guests.canEdit(existing == null, existing?.organizerSelf ?: true, existing?.guests?.isNotEmpty() == true)
     val context = LocalContext.current
 
-    var title by rememberSaveable { mutableStateOf(existing?.title ?: imported?.title.orEmpty()) }
+    // The event's project: a slot's, else the one kept on the event (EventStyle); a new one starts
+    // with the project it was opened for, else none (an ordinary appointment).
+    val project0 = slotInfo?.projectId ?: existing?.projectId ?: newTarget?.project?.takeIf { model.settings.project(it) != null }
+    var project by rememberSaveable { mutableStateOf(project0) }
+    // A block named after its project shows an empty title: it follows the project.
+    var title by rememberSaveable {
+        mutableStateOf(existing?.title?.takeUnless { existingSlot && it.trim().equals(model.settings.project(project0)?.name?.trim(), ignoreCase = true) } ?: imported?.title.orEmpty())
+    }
     var day by rememberSaveable { mutableStateOf(Dates.dayOf(start0, zone).toString()) }
     // An all-day end is exclusive in Google; the form shows the last day itself.
     var endDay by rememberSaveable { mutableStateOf(Dates.dayOf(if (allDay0) end0 - 1 else end0, zone).toString()) }
     var startMin by rememberSaveable { mutableIntStateOf(Dates.minuteOfDay(start0, zone)) }
     var endMin by rememberSaveable { mutableIntStateOf(Dates.minuteOfDay(end0, zone)) }
     var allDay by rememberSaveable { mutableStateOf(allDay0) }
+    val newBlock0 = existing == null && imported == null && project0 != null && !allDay0
     var cal by rememberSaveable {
-        mutableStateOf(existing?.calendarId ?: if (isSlot) SlotCalendar.of(model.settings.project(slotInfo?.projectId ?: (target as? EventTarget.New)?.project) ?: model.settings.projects.firstOrNull(), model.data.calendars).orEmpty() else (writable.firstOrNull { it.primary } ?: writable.firstOrNull())?.id.orEmpty())
+        mutableStateOf(existing?.calendarId ?: if (newBlock0) SlotCalendar.of(model.settings.project(project0), model.data.calendars).orEmpty() else primaryCal)
     }
     // A new whole-day event starts free, as in Google Calendar (Wim, 2026-12-09); until busy/free is chosen it follows Hele dag.
-    var free by rememberSaveable { mutableStateOf(existing?.free ?: (!isSlot && NewKinds.defaultFree(allDay0))) }
+    var free by rememberSaveable { mutableStateOf(existing?.free ?: if (newBlock0) model.settings.project(project0)?.slotFree == true else NewKinds.defaultFree(allDay0)) }
     var freeChosen by rememberSaveable { mutableStateOf(false) }
     var location by rememberSaveable { mutableStateOf(existing?.location ?: imported?.location.orEmpty()) }
     var description by rememberSaveable { mutableStateOf(existing?.description ?: imported?.description.orEmpty()) }
@@ -252,6 +264,14 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
     // Out of office, focus time or a working location (StatusEvents): an existing one keeps its type;
     // a new one can be one only on a work account's own primary calendar.
     var chosenType by rememberSaveable { mutableStateOf("default") }
+    var guests by rememberSaveable(stateSaver = GuestListSaver) { mutableStateOf(existing?.let { Guests.of(it.attendees) }.orEmpty()) }
+    var guestText by rememberSaveable { mutableStateOf("") }
+    // A new appointment with a project and without guests is a block: made as a time slot is
+    // (in the project's calendar, its tasks in its description). With guests it is a meeting with a project.
+    val isSlot = existingSlot || (existing == null && imported == null && project != null && !allDay && guests.isEmpty() && chosenType == "default")
+    // Its own reminders also on an invitation: they are yours alone in Google (EventReminders.canSet).
+    val canRemind = if (existing == null) !isSlot else EventReminders.canSet(model.data.calendars.firstOrNull { it.id == existing.calendarId }?.writable == true, existingSlot, StatusEvents.isStatus(existing), existing.onDevice)
+    val canSave = canEdit || canStyle || canRemind
     val statusOk = existing == null && !isSlot && imported == null && StatusEvents.canHold(model.data.calendars.firstOrNull { it.id == cal })
     val statusType = existing?.eventType?.takeIf { existing.let(StatusEvents::isStatus) } ?: chosenType.takeIf { statusOk && it != "default" }
     var autoDecline by rememberSaveable { mutableStateOf(existing?.autoDecline ?: false) }
@@ -262,19 +282,20 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
     val statusName = to.wim.planner.ui.calendar.statusKindName(existing ?: statusType?.let { CalEvent("", "", "", start = 0, end = 0, eventType = it) })
     // The calendars can arrive after the form opened (Planner started with a calendar file).
     LaunchedEffect(writable.isEmpty()) {
-        if (cal.isEmpty() && !isSlot) (writable.firstOrNull { it.primary } ?: writable.firstOrNull())?.let { cal = it.id }
+        if (cal.isEmpty() && project == null) primaryCal.takeIf { it.isNotEmpty() }?.let { cal = it }
     }
-    var project by rememberSaveable { mutableStateOf(slotInfo?.projectId ?: (target as? EventTarget.New)?.project?.takeIf { model.settings.project(it) != null } ?: model.settings.projects.firstOrNull()?.id) }
-    // A new slot is saved in its project's time slot calendar and starts busy or free as the project says.
+    // A new appointment with a project goes into the project's calendar and starts busy or free as the
+    // project says; without one, back to your own calendar (until busy/free is chosen).
+    var appliedProject by rememberSaveable { mutableStateOf(project0) }
     LaunchedEffect(project) {
-        if (existing == null && isSlot) {
+        if (existing == null && imported == null && project != appliedProject) {
+            appliedProject = project
             val p = model.settings.project(project)
-            cal = SlotCalendar.of(p, model.data.calendars).orEmpty()
-            free = p?.slotFree ?: false
+            cal = if (p != null) SlotCalendar.of(p, model.data.calendars).orEmpty() else primaryCal
+            if (!freeChosen) free = if (p != null && !allDay) p.slotFree else NewKinds.defaultFree(allDay)
         }
     }
-    // An event's own project and colour, kept on the Google event (EventStyle).
-    var eventProject by rememberSaveable { mutableStateOf(existing?.projectId) }
+    // An event's own colour, kept on the Google event (EventStyle).
     var eventColor by rememberSaveable { mutableStateOf(existing?.let(EventStyle::ownColor)) }
     var pickColor by rememberSaveable { mutableStateOf(false) }
     val slotTasks = rememberKept { mutableStateListOf<Task>().apply { existing?.let { addAll(model.state.membership.members[it.key].orEmpty()) } } }
@@ -283,8 +304,6 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
     var picking by rememberSaveable { mutableStateOf(false) }
     var pickingMeeting by rememberSaveable { mutableStateOf(false) }
     var pickingNote by rememberSaveable { mutableStateOf(false) }
-    var guests by rememberSaveable(stateSaver = GuestListSaver) { mutableStateOf(existing?.let { Guests.of(it.attendees) }.orEmpty()) }
-    var guestText by rememberSaveable { mutableStateOf("") }
     val contacts by vm.repo.contacts.collectAsState()
     LaunchedEffect(editGuests) { if (editGuests) vm.repo.loadContacts() }
     val knownGuests = remember(model.data.events, contacts.list) { Contacts.merge(Guests.known(model.data.events), contacts.list) }
@@ -296,7 +315,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     // What the form held when it opened: closing it with something else in it asks first.
-    val filled = listOf(title, day, endDay, startMin, endMin, allDay, cal, free, location, description, project, eventProject, eventColor, guests.joinToString { it.email }, guestText, slotTasks.joinToString { it.id }, slotDone.joinToString { it.id }, chosenType, autoDecline, declineMessage, place, placeLabel, reminderText).joinToString("\u0001")
+    val filled = listOf(title, day, endDay, startMin, endMin, allDay, cal, free, location, description, project, eventColor, guests.joinToString { it.email }, guestText, slotTasks.joinToString { it.id }, slotDone.joinToString { it.id }, chosenType, autoDecline, declineMessage, place, placeLabel, reminderText).joinToString("\u0001")
     val opened = rememberSaveable { filled }
     val changed = filled != opened
     // Ja / Nee / Misschien waiting for "Versturen": the answer, then the rest of the form is saved with it.
@@ -341,25 +360,27 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
         val finalGuests = if (editGuests) Guests.add(guests, guestText, ownAddresses, knownGuests).list else guests
         val changedGuests = editGuests && Guests.changed(existing?.let { Guests.of(it.attendees) }.orEmpty(), finalGuests)
         val status = StatusEvents.Settings(autoDecline, declineMessage, place, placeLabel)
+        // An address still in the guest field makes a new appointment a meeting, not a block.
+        val block = isSlot && (existing != null || finalGuests.isEmpty())
         val draft = EventDraft(
             title = when {
                 // A working location is named after its place, as Google Calendar names it.
                 statusType == StatusEvents.WORK_LOCATION -> StatusEvents.placeName(place, placeLabel.trim(), "", words)
-                isSlot -> title.ifBlank { model.settings.project(project)?.name.orEmpty() }
+                block -> title.ifBlank { model.settings.project(project)?.name.orEmpty() }
                 else -> title.ifBlank { statusName.orEmpty() }
             },
             start = startMs,
             end = endMs,
             allDay = allDay,
-            description = if (isSlot) null else description.takeIf { existing == null || it != existing.description },
+            description = if (block) null else description.takeIf { existing == null || it != existing.description },
             location = location.takeIf { existing == null || it != existing.location },
             free = free,
             guests = if (changedGuests) finalGuests else null,
             recurrence = if (existing == null) recurrence else emptyList(),
             statusType = statusType,
             status = status,
-            style = EventStyle.Choice(eventProject, eventColor).takeIf {
-                !isSlot && (existing == null || eventProject != existing.projectId || eventColor != EventStyle.ownColor(existing))
+            style = EventStyle.Choice(project, eventColor).takeIf {
+                !block && (existing == null || project != existing.projectId || eventColor != EventStyle.ownColor(existing))
             },
             reminders = EventReminders.Choice(reminders).takeIf {
                 canRemind && statusType == null && (if (existing == null) reminders != null else !EventReminders.same(reminders, existing.reminders))
@@ -367,9 +388,11 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
         )
         withChoices(changedGuests, existing != null && EventStyle.onlyStyle(existing, cal, draft, zone)) { notify, scope ->
             saving = true
-            // A project's first slot: the calendar it goes in becomes the project's own.
-            if (isSlot && existing == null) vm.keepSlotCalendar(project)
-            vm.saveEvent(existing, cal, draft, notify, if (isSlot) project else null, if (isSlot) slotTasks.toList() else null, scope, slotDone = if (isSlot) slotDone.toList() else null) { ok ->
+            // A project's first block: the calendar it goes in becomes the project's own.
+            if (block && existing == null) vm.keepSlotCalendar(project)
+            // A new appointment that is no block links its tasks as a meeting does, once it is made.
+            val linked = slotTasks.toList().takeIf { !block && existing == null && !allDay && statusType == null }
+            vm.saveEvent(existing, cal, draft, notify, if (block) project else null, if (block) slotTasks.toList() else null, scope, slotDone = if (block) slotDone.toList() else null, newTasks = linked) { ok ->
                 saving = false
                 if (ok) onDismiss()
             }
@@ -421,7 +444,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
                     existing.guests.isNotEmpty() -> BlockMenu.Kind.MEETING
                     else -> BlockMenu.Kind.EVENT
                 }
-                val actions = BlockMenu.actions(kind, existing.allDay, existing.recurringEventId != null, canEdit && !existing.onDevice, model.state.membership.members[existing.key].orEmpty().size)
+                val actions = BlockMenu.actions(kind, existing.allDay, model.state.membership.members[existing.key].orEmpty().size, canEdit && !existing.onDevice)
                 if (actions.isNotEmpty()) {
                     var more by remember { mutableStateOf(false) }
                     Box {
@@ -444,27 +467,27 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
         },
     ) {
         val heading = MaterialTheme.typography.headlineSmall
-        if (isSlot) TileGroup {
-            // A time slot is named after its project: the project is its title.
-            val p = model.settings.project(project)
-            MenuRow(
-                icon = null,
-                leading = { ColorDot(hexColor(p?.color), size = 18) },
-                label = stringResource(R.string.field_project),
-                options = model.settings.projects,
-                optionLabel = { it.name },
-                optionLeading = { ColorDot(hexColor(it.color)) },
-                onChoose = { project = it.id },
-                enabled = canEdit,
-                named = false,
-            ) {
-                Text(p?.name ?: stringResource(R.string.field_project), style = heading, color = if (p == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        // The project first (redesign, 2026-12-15): with one, the appointment is a block. A slot
+        // always keeps one; a working location has none.
+        if (statusType != StatusEvents.WORK_LOCATION && model.settings.projects.isNotEmpty()) {
+            TileGroup {
+                ProjectRow(
+                    model = model,
+                    projectId = project,
+                    allowNone = !existingSlot,
+                    enabled = if (existingSlot) canEdit else canStyle,
+                    onProject = { project = it },
+                )
             }
-        } else if (statusType == StatusEvents.WORK_LOCATION) {
+            FormDivider()
+        }
+        if (statusType == StatusEvents.WORK_LOCATION) {
             // A working location is named after its place.
             Text(StatusEvents.placeName(place, placeLabel.trim(), "", words), Modifier.fillMaxWidth().padding(horizontal = 32.dp), style = heading)
         } else {
-            PlainField(title, { title = it }, statusName ?: stringResource(R.string.event_title_hint), Modifier.fillMaxWidth().padding(horizontal = 32.dp), style = heading, enabled = canEdit, singleLine = false)
+            // A block without a title of its own is named after its project.
+            val hint = model.settings.project(project)?.name?.takeIf { isSlot } ?: statusName ?: stringResource(R.string.event_title_hint)
+            PlainField(title, { title = it }, hint, Modifier.fillMaxWidth().padding(horizontal = 32.dp), style = heading, enabled = canEdit, singleLine = false)
         }
         // Under the title one state (Wim, 2026-12-12): your answer to an invitation, or a slot's progress.
         val me = existing?.selfAttendee
@@ -530,19 +553,19 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
         }
         FormDivider()
         TileGroup {
-        if (!isSlot) {
+        if (!existingSlot) {
             FormRow(Icons.Outlined.Schedule, Modifier.toggleable(allDay, enabled = canEdit, role = Role.Switch) { on ->
                 allDay = on
                 if (ed < d) endDay = day
                 // A whole day made into a timed one ends after its start (it began 00:00 to 00:00).
-                if (existing == null && !isSlot && !freeChosen) free = NewKinds.defaultFree(on)
+                if (existing == null && !freeChosen) free = model.settings.project(project)?.takeIf { !on && imported == null }?.slotFree ?: NewKinds.defaultFree(on)
                 if (!on && endDay == day && endMin <= startMin) endMin = (startMin + 60).coerceAtMost(24 * 60 - 1)
             }) {
                 Text(stringResource(R.string.all_day), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
                 CheckSwitch(allDay, enabled = canEdit)
             }
         }
-        FormRow(if (isSlot) Icons.Outlined.Schedule else null) {
+        FormRow(if (existingSlot) Icons.Outlined.Schedule else null) {
             DateText(stringResource(R.string.field_start_date), d, Format.dayMedium(d), { nd -> moveStart(if (allDay) Dates.startOfDay(nd, zone) else Dates.at(nd, startMin, zone)) }, enabled = canEdit, modifier = Modifier.weight(1f))
             if (!allDay) TimeText(stringResource(R.string.field_start), startMin, { m -> moveStart(Dates.at(d, m, zone)) }, enabled = canEdit)
         }
@@ -550,15 +573,17 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
             DateText(stringResource(R.string.field_end_date), ed, Format.dayMedium(ed), { endDay = it.toString() }, enabled = canEdit, modifier = Modifier.weight(1f))
             if (!allDay) TimeText(stringResource(R.string.field_end), endMin, { endMin = it }, enabled = canEdit)
         }
-        // A new slot of a project with a weekly goal: what is left to plan once it is saved. Toggl's
-        // time counts too, as in Tijd and on the PC.
-        if (isSlot && existing == null && !allDay) {
-            val p = model.settings.project(project)
+        // An appointment with a project whose week has a goal: what is left to plan once it is saved
+        // (every timed event with a project counts as planned time). Toggl's time counts too, as in
+        // Tijd and on the PC.
+        val goalProject = model.settings.project(project)?.takeIf { !allDay && statusType == null && existing?.declined != true }
+        if (goalProject != null) {
+            val p = goalProject
             val first = Dates.weekStartOf(d, model.settings.weekStart)
             val from = Dates.startOfDay(first, zone)
             val to = Dates.startOfDay(first.plusDays(7), zone)
-            val tracked = TimePeriods.columns((model.data.entries + model.state.toggl).distinctBy { it.id }, model.settings.projects, emptySet(), from, to, model.now).columns.firstOrNull { it.project?.id == p?.id }?.minutes ?: 0
-            val row = WeekGoal.afterSlot(p, model.settings, tracked, model.data.events, startMs, endMs, from, to, model.now, model.data.rangeFrom, model.data.rangeTo)
+            val tracked = TimePeriods.columns((model.data.entries + model.state.toggl).distinctBy { it.id }, model.settings.projects, emptySet(), from, to, model.now).columns.firstOrNull { it.project?.id == p.id }?.minutes ?: 0
+            val row = WeekGoal.afterBlock(p, model.settings, tracked, model.data.events, startMs, endMs, from, to, model.now, model.data.rangeFrom, model.data.rangeTo, skip = existing?.key)
             if (row != null && row.state != GoalRow.State.DONE) {
                 val left = row.toPlan ?: 0
                 Tile(padding = PaddingValues(start = FormIndent, end = 16.dp, top = 4.dp, bottom = 12.dp)) {
@@ -581,10 +606,34 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
         }
         FormDivider()
         if (isSlot) {
-            // A slot starts busy or free as its project says, and can be changed here (Wim, 2026-12-09).
-            TileGroup { AvailabilityRow(free, canEdit) { free = it } }
+            TileGroup {
+                // A new block goes into its project's calendar.
+                if (existing == null) {
+                    val c = model.data.calendars.firstOrNull { it.id == cal }
+                    MenuRow(
+                        icon = null,
+                        leading = { ColorDot(hexColor(c?.let { model.settings.cal[it.id]?.color ?: it.color }), size = 14) },
+                        label = stringResource(R.string.field_calendar),
+                        options = emptyList<Unit>(),
+                        optionLabel = { "" },
+                        onChoose = {},
+                        enabled = false,
+                    ) { Text(c?.name ?: stringResource(R.string.none), style = MaterialTheme.typography.bodyLarge) }
+                }
+                // A block starts busy or free as its project says, and can be changed here (Wim, 2026-12-09).
+                AvailabilityRow(free, canEdit) { free = it; freeChosen = true }
+            }
             FormDivider()
-            SlotTasks(slotTasks, slotDone, model = model, onOpenTask = onOpenTask, onAdd = { picking = true })
+            // Guests make a new block a meeting with a project.
+            if (editGuests) {
+                TileGroup {
+                    GuestEditor(guests, { guests = it }, guestText, { guestText = it }, ownAddresses, knownGuests, contacts.reauth) {
+                        context.openWeb(vm.signInUrl(Service.GOOGLE))
+                    }
+                }
+                FormDivider()
+            }
+            SlotTasks(slotTasks, slotDone, model = model, onOpenTask = onOpenTask, onAdd = { picking = true }, title = stringResource(R.string.slot_tasks))
         } else {
             SectionTitle(stringResource(R.string.field_calendar), padding = PaddingValues(start = 32.dp, end = 32.dp, bottom = 8.dp))
             TileGroup {
@@ -598,19 +647,18 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
                     optionLabel = { it.name },
                     optionLeading = { ColorDot(hexColor(model.settings.cal[it.id]?.color ?: it.color)) },
                     onChoose = { cal = it.id },
-                    // An event stays in its calendar.
-                    enabled = existing == null,
+                    // An event stays in its calendar; a new one with a project goes into the project's.
+                    enabled = existing == null && project == null,
                 ) { Text(c?.name ?: stringResource(R.string.none), style = MaterialTheme.typography.bodyLarge) }
             }
             // Google sets busy or free for a status event itself.
             if (statusType == null) AvailabilityRow(free, canEdit) { free = it; freeChosen = true }
-            if (statusType != StatusEvents.WORK_LOCATION) EventStyleRows(
+            if (statusType != StatusEvents.WORK_LOCATION) EventColorRow(
                 model = model,
-                projectId = eventProject,
+                projectId = project,
                 color = eventColor,
                 calendarColor = model.data.calendars.firstOrNull { it.id == cal }?.let { model.settings.cal[it.id]?.color ?: it.color },
                 enabled = canStyle,
-                onProject = { eventProject = it },
                 onPickColor = { pickColor = true },
             )
             }
@@ -633,6 +681,11 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
                 LinkField(description, { description = it }, stringResource(R.string.description_hint), Modifier.weight(1f), enabled = canEdit)
             }
             if (existing != null) Invitation(existing, context, showGuests = !editGuests)
+            }
+            // Every timed appointment can hold tasks: a new one links them once it is made.
+            if (existing == null && !allDay && statusType == null) {
+                FormDivider()
+                SlotTasks(slotTasks, slotDone, model = model, onOpenTask = onOpenTask, onAdd = { picking = true }, title = stringResource(R.string.meeting_tasks))
             }
             if (existing != null && !existing.allDay && !model.isSlot(existing) && !StatusEvents.takesNoTasks(existing)) {
                 // The tasks linked to this event live in Planner's own synced storage (any timed event, as a meeting).
@@ -710,7 +763,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
             model = model,
             // A meeting gives the task its time: only tasks whose time Planner can write (Wim, 2026-12-04).
             // An event with a project offers that project's tasks.
-            tasks = NewKinds.linkPickable(model.data.tasks, linked, eventProject, model.zone).filter { t -> model.taskVisible(t) && vm.repo.planAccess(t) == GtaskTimes.Access.ALL },
+            tasks = NewKinds.linkPickable(model.data.tasks, linked, project, model.zone).filter { t -> model.taskVisible(t) && vm.repo.planAccess(t) == GtaskTimes.Access.ALL },
             onPick = { t -> pickingMeeting = false; vm.planTask(t, Plan(existing.start, existing.end, false), existing.key) },
             onDismiss = { pickingMeeting = false },
         )
@@ -724,7 +777,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
         )
     }
     if (pickColor) {
-        val p = model.settings.project(eventProject)
+        val p = model.settings.project(project)
         ColorPicker(
             current = eventColor?.let { GoogleCalendarClient.EVENT_COLORS[it] },
             onPick = { hex ->
@@ -732,7 +785,6 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
                 pickColor = false
             },
             onDismiss = { pickColor = false },
-            allowCustom = false,
             defaultLabel = stringResource(if (p != null) R.string.color_project else R.string.color_default),
         )
     }
@@ -836,21 +888,14 @@ private fun StatusRows(
 }
 
 /**
- * An event's Planner project and its own colour ([EventStyle]), both kept on the Google event.
- * Without a colour of its own the event shows its project's colour, else its calendar's.
+ * An appointment's Planner project, first in its form: with one it is a block. [allowNone]: an
+ * appointment can be without one (a time slot can't). Kept on the Google event ([EventStyle]) or,
+ * for a block, also in its description ([Slots]).
  */
 @Composable
-private fun EventStyleRows(
-    model: CalendarModel,
-    projectId: String?,
-    color: String?,
-    calendarColor: String?,
-    enabled: Boolean,
-    onProject: (String?) -> Unit,
-    onPickColor: () -> Unit,
-) {
+private fun ProjectRow(model: CalendarModel, projectId: String?, allowNone: Boolean, enabled: Boolean, onProject: (String?) -> Unit) {
     val p = model.settings.project(projectId)
-    val choices = listOf<Project?>(null) + model.settings.projects
+    val choices = (if (allowNone) listOf<Project?>(null) else emptyList()) + model.settings.projects
     val none = stringResource(R.string.none)
     MenuRow(
         icon = null,
@@ -862,6 +907,22 @@ private fun EventStyleRows(
         onChoose = { onProject(it?.id) },
         enabled = enabled,
     ) { Text(p?.name ?: none, style = MaterialTheme.typography.bodyLarge, color = if (p == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface) }
+}
+
+/**
+ * An event's own colour ([EventStyle]), kept on the Google event. Without a colour of its own the
+ * event shows its project's colour, else its calendar's.
+ */
+@Composable
+private fun EventColorRow(
+    model: CalendarModel,
+    projectId: String?,
+    color: String?,
+    calendarColor: String?,
+    enabled: Boolean,
+    onPickColor: () -> Unit,
+) {
+    val p = model.settings.project(projectId)
     val shown = color?.let { GoogleCalendarClient.EVENT_COLORS[it] } ?: p?.color ?: calendarColor
     MenuRowLook(
         label = stringResource(R.string.color),
@@ -899,8 +960,8 @@ internal fun FormDivider() = Spacer(Modifier.height(12.dp))
 
 /**
  * A form row that opens a menu of [options] (calendar, project, status): the same look as
- * [ChoiceField], the [label] small above the value. [named] = false only where the value is the
- * form's heading (a time slot's project).
+ * [ChoiceField], the [label] small above the value. [named] = false where the value says what it
+ * is by itself (a reminder).
  */
 @Composable
 internal fun <T> MenuRow(
@@ -989,14 +1050,14 @@ internal fun <T> MultiMenuRow(
  * checked and struck through, without a handle: they keep their place at the end.
  */
 @Composable
-private fun SlotTasks(slotTasks: MutableList<Task>, slotDone: MutableList<SlotDone>, model: CalendarModel, onOpenTask: (Task) -> Unit, onAdd: () -> Unit) {
+private fun SlotTasks(slotTasks: MutableList<Task>, slotDone: MutableList<SlotDone>, model: CalendarModel, onOpenTask: (Task) -> Unit, onAdd: () -> Unit, title: String) {
     var dragging by remember { mutableIntStateOf(-1) }
     var offset by remember { mutableFloatStateOf(0f) }
     // A row and the 2dp gap to the next one.
     val rowPx = with(LocalDensity.current) { (TaskRowHeight + 2.dp).toPx() }
     val up = stringResource(R.string.move_up)
     val down = stringResource(R.string.move_down)
-    LinkedSection(stringResource(R.string.slot_tasks), stringResource(R.string.slot_add_task), onAdd = onAdd) {
+    LinkedSection(title, stringResource(R.string.slot_add_task), onAdd = onAdd) {
     val tile = LocalTileColor.current
     slotTasks.forEachIndexed { i, t ->
         key(t.id) {

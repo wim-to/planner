@@ -35,6 +35,42 @@ class WatchDataTest {
         WatchData.build(PlannerState(data = data), settings, PanelTaskFilter(), now, zone, signedIn = true, canComplete = canComplete)
 
     @Test
+    fun `the watch gets the phone's Vandaag and Overzicht, its routine rows only for routines it has`() {
+        val pill = Routines.normalize(Routine(id = "r1", name = "Pil", times = listOf("20:00"), project = "Privé"))
+        val gone = Routines.normalize(Routine(id = "r2", name = "Elders", times = listOf("21:00"), project = "Privé"))
+        val late = task("laat", deadline = "2026-12-03")
+        val due = task("vandaag", deadline = "2026-12-07")
+        val data = PlannerData(
+            events = listOf(CalEvent("werk", "b1", "Blok", start = at("09:00"), end = at("11:00"), projectId = "p")),
+            tasks = listOf(late, due),
+        )
+        val m = MembershipRules.compute(data.events, data.tasks, settings, emptyMap(), zone)
+        val place = PlaceViews.today(at("10:00"), ScheduleInput(emptyList(), data.events, data.tasks, emptyList()), m, listOf(pill, gone), emptyList(), settings, zone)
+        val routines = listOf(to.wim.planner.watch.WatchRoutine(pill.key, "Pil"))
+        val overview = PlaceViews.overview(TimePeriod(TimePeriod.Kind.WEEK), at("10:00"), data.tasks, listOf(pill), emptyList(), emptyList(), settings, zone)
+        val snap = WatchData.build(
+            PlannerState(data = data), settings, PanelTaskFilter(), at("10:00"), zone, signedIn = true, canComplete = { true },
+            routines = routines, place = place, overview = overview,
+        )
+        val t = snap.today!!
+        assertEquals("werk|b1".substringAfter('|'), t.now?.item?.substringAfter('|'))
+        assertEquals("Blok", t.now?.title)
+        // Pil at 20:00 is later today; the routine the watch doesn't list is left out.
+        assertEquals(listOf(pill.key), t.later.mapNotNull { it.routine })
+        assertEquals(listOf("vandaag"), t.todo.mapNotNull { it.task })
+        assertEquals(listOf("laat"), t.late)
+        // Every task Vandaag names is in the snapshot's tasks.
+        assertTrue(snap.tasks.map { it.id }.containsAll(listOf("laat", "vandaag")))
+        val o = snap.overview!!
+        assertEquals(2, o.openTasks)
+        assertEquals(1, o.lateTasks)
+        // No project has a weekly goal here.
+        assertTrue(o.goals.isEmpty())
+        // Without them (an older build of the phone) the watch gets none.
+        assertNull(build(data).today)
+    }
+
+    @Test
     fun `the watch's Filter leaves out its calendars and projects, but never the running timer`() {
         val werk = CalendarInfo("werk", "Werk", color = "#7986CB")
         val feest = CalendarInfo("feest", "Feestdagen", color = "#8E24AA")

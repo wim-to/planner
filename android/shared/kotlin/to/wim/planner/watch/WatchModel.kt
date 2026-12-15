@@ -41,15 +41,74 @@ data class WatchSnapshot(
     val calendars: List<WatchCalendar> = emptyList(),
     /** Where a new task made on the watch can go, in the order the phone's new-task form lists them. */
     val targets: List<WatchTarget> = emptyList(),
+    /** The projects a new appointment made on the watch can have (it is then a block), in the phone's order. */
+    val projects: List<WatchOption> = emptyList(),
     /** What the watch's Filter can leave out: the calendars a widget can show, in the phone's order. */
     val filterCalendars: List<WatchOption> = emptyList(),
-    /** What the watch's Filter can leave out: the projects, in the phone's order. */
+    /** What the watch's Filter can leave out: the projects, in the phone's order (their tasks, time and routines). */
     val filterProjects: List<WatchOption> = emptyList(),
-    /** What the watch's Filter can leave out: the routine categories, "" (named in the app's language) last. */
-    val filterCategories: List<WatchOption> = emptyList(),
-    /** The Routines page: today's routines and the counted ones; null when Routines is not set up on the phone. */
+    /** Today's routines and the counted ones (Vandaag's routine rows refer to them); null when Routines is not set up on the phone. */
     val routines: List<WatchRoutine>? = null,
+    /** The Vandaag page (redesign step 5): the phone's Vandaag, worked out there; null from a phone that sends none. */
+    val today: WatchToday? = null,
+    /** The Overzicht page: this week's numbers and the weekly goals; null from a phone that sends none. */
+    val overview: WatchOverview? = null,
 )
+
+/**
+ * Vandaag on the watch (docs/redesign/step4-6.md 1.1, built by the phone): what goes on [now], the
+ * rest of today in time order ([later]), Nog te doen ([todo]) and Te laat ([late], task ids in
+ * [WatchSnapshot.tasks]). The running timer is [WatchSnapshot.running].
+ */
+@Serializable
+data class WatchToday(
+    val now: WatchNow? = null,
+    /** Idle (nothing goes on): the next timed item of today; its key is one of [later]'s. */
+    val next: String? = null,
+    val later: List<WatchItem> = emptyList(),
+    val todo: List<WatchTodo> = emptyList(),
+    val late: List<String> = emptyList(),
+    /** How many timers run (more than one: the phone has the list). */
+    val runningCount: Int = 0,
+)
+
+/**
+ * What goes on now: a block, meeting or appointment ([item]: its key in today's [WatchDay]) with its
+ * open tasks ([taskIds]) and routines still to do ([routines]: keys in [WatchSnapshot.routines]);
+ * [timer]: the running timer belongs to it. Without [item]: the running timer alone.
+ */
+@Serializable
+data class WatchNow(
+    val item: String? = null,
+    val title: String = "",
+    val color: String? = null,
+    val start: Long = 0,
+    val end: Long = 0,
+    val taskIds: List<String> = emptyList(),
+    val routines: List<String> = emptyList(),
+    val timer: Boolean = false,
+)
+
+/** A row of Nog te doen: a task ([task], an id in [WatchSnapshot.tasks]) or a routine ([routine], a key in [WatchSnapshot.routines]). */
+@Serializable
+data class WatchTodo(val task: String? = null, val routine: String? = null)
+
+/**
+ * Overzicht on the watch: open and late tasks, this week's routines done of due ([routinesDone],
+ * [routinesDue]; null without routines), and the weekly goal of every project that has one.
+ */
+@Serializable
+data class WatchOverview(
+    val openTasks: Int = 0,
+    val lateTasks: Int = 0,
+    val routinesDone: Int? = null,
+    val routinesDue: Int? = null,
+    val goals: List<WatchGoal> = emptyList(),
+)
+
+/** A project's weekly goal: [tracked] of [goal] minutes this week. */
+@Serializable
+data class WatchGoal(val project: String, val color: String? = null, val tracked: Long = 0, val goal: Long = 0)
 
 /**
  * A routine on the watch's Routines page (Wim, 2026-12-14): [detail] is written by the phone in
@@ -66,7 +125,7 @@ data class WatchRoutine(
     val count: Boolean = false,
     /** A moment of today was missed: [detail] in the error colour, as an overdue task's date. */
     val late: Boolean = false,
-    /** The colour of the routine's category ("#rrggbb"), for its icon; null: none. */
+    /** The colour of the routine's project ("#rrggbb"), for its icon; null: none. */
     val color: String? = null,
 )
 
@@ -87,24 +146,20 @@ data class WatchOption(
  * stays.
  */
 @Serializable
-data class WatchFilter(val hiddenCals: List<String> = emptyList(), val hiddenProjects: List<String> = emptyList(), val hiddenCategories: List<String> = emptyList()) {
+data class WatchFilter(val hiddenCals: List<String> = emptyList(), val hiddenProjects: List<String> = emptyList()) {
     fun calShown(id: String) = id !in hiddenCals
 
+    /** A project's tasks, time and routines (redesign step 3: routines follow their project). */
     fun projectShown(id: String) = id !in hiddenProjects
 
     fun withCal(id: String, shown: Boolean) = copy(hiddenCals = (if (shown) hiddenCals - id else hiddenCals + id).distinct().sorted())
 
     fun withProject(id: String, shown: Boolean) = copy(hiddenProjects = (if (shown) hiddenProjects - id else hiddenProjects + id).distinct().sorted())
 
-    /** Routines of [category] ("" = none) on the Routines page. */
-    fun categoryShown(category: String) = category !in hiddenCategories
-
-    fun withCategory(category: String, shown: Boolean) = copy(hiddenCategories = (if (shown) hiddenCategories - category else hiddenCategories + category).distinct().sorted())
-
-    /** How many of the snapshot's calendars, projects and routine categories are shown, and how many there are. */
+    /** How many of the snapshot's calendars and projects are shown, and how many there are. */
     fun count(snapshot: WatchSnapshot): Pair<Int, Int> {
-        val total = snapshot.filterCalendars.size + snapshot.filterProjects.size + snapshot.filterCategories.size
-        val shown = snapshot.filterCalendars.count { calShown(it.id) } + snapshot.filterProjects.count { projectShown(it.id) } + snapshot.filterCategories.count { categoryShown(it.id) }
+        val total = snapshot.filterCalendars.size + snapshot.filterProjects.size
+        val shown = snapshot.filterCalendars.count { calShown(it.id) } + snapshot.filterProjects.count { projectShown(it.id) }
         return shown to total
     }
 }
@@ -190,6 +245,8 @@ data class WatchItem(
     val labelColor: String? = null,
     /** Its project keeps time (EventTimer, Wim 2026-12-10): Starten starts a timer for it. */
     val canTime: Boolean = false,
+    /** A routine moment on Vandaag: the routine's key in [WatchSnapshot.routines] (Gedaan there). */
+    val routine: String? = null,
 ) {
     companion object {
         const val CALENDAR = "calendar"
@@ -305,7 +362,10 @@ data class WatchAction(
     val date: String? = null,
     /** [RESPOND]: your answer, [WatchItem.ACCEPTED], [WatchItem.DECLINED] or [WatchItem.TENTATIVE]; [target] is the event's key. */
     val response: String? = null,
-    /** [NEW_TASK]: where it goes ([WatchTarget.project] and [WatchTarget.source]). */
+    /**
+     * [NEW_TASK]: where it goes ([WatchTarget.project] and [WatchTarget.source]). [NEW_EVENT]: its
+     * project, which makes it a block (in the project's calendar, as the phone's form makes one).
+     */
     val project: String? = null,
     val source: String? = null,
 ) {

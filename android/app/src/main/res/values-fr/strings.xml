@@ -68,7 +68,7 @@
     <string name="status_decline">Refuser les nouvelles invitations</string>
     <string name="status_message">Message de refus</string>
     <string name="status_place_label">Nom du lieu</string>
-    <string name="kind_slot">Créneau</string>
+    <string name="kind_block">Bloc</string>
     <string name="kind_meeting">Événement avec invités</string>
     <string name="kind_task">Tâche</string>
     <string name="time">Temps</string>
@@ -77,7 +77,7 @@
     <string name="search">Rechercher</string>
     <string name="search_hint">Rechercher des tâches et des événements</string>
     <string name="search_none">Aucun résultat pour « %1$s ».</string>
-    <string name="search_start">Saisissez du texte pour chercher dans vos tâches et événements.</string>
+    <string name="search_start">Saisissez du texte pour chercher dans vos tâches, événements, projets et routines.</string>
     <string name="search_no_results">Aucun résultat</string>
 
     <!-- Event dialog -->
@@ -102,9 +102,9 @@
     <string name="rsvp_send_body">Google envoie un e-mail à l’organisateur indiquant que vous avez répondu « %1$s ».</string>
     <string name="rsvp_send">Envoyer</string>
     <string name="join_call">Rejoindre l’appel</string>
-    <string name="slot_tasks">Tâches de ce créneau</string>
+    <string name="slot_tasks">Tâches de ce bloc</string>
     <string name="slot_add_task">Ajouter une tâche</string>
-    <string name="remove_from_slot">Retirer du créneau</string>
+    <string name="remove_from_slot">Retirer du bloc</string>
     <string name="slot_task_completed">Terminée</string>
     <string name="slot_unknown_task">Tâche inconnue</string>
     <string name="meeting_tasks">Tâches de cet événement</string>
@@ -188,13 +188,13 @@
     <string name="notice_event_deleted">Événement supprimé</string>
     <string name="notice_event_saved">Événement enregistré</string>
     <string name="notice_event_created">Événement créé</string>
-    <string name="notice_slot_created">Créneau créé</string>
+    <string name="notice_slot_created">Bloc créé</string>
     <string name="notice_timer_created">Entrée de temps créée</string>
     <string name="notice_import_failed">Impossible de lire ce fichier.</string>
     <string name="notice_imported">Paramètres importés</string>
     <string name="notice_moved">Événement déplacé</string>
     <string name="notice_no_planning">Ce projet n’a pas de champ de planification configuré.</string>
-    <string name="notice_no_slot_calendar">Ce projet n’a pas encore d’agenda pour les créneaux. Choisissez-en un dans Paramètres › Projets.</string>
+    <string name="notice_no_slot_calendar">Ce projet n’a pas encore d’agenda pour les blocs. Choisissez-en un dans Paramètres › Projets.</string>
     <string name="notice_organizer_only">Seul l’organisateur peut modifier cet événement.</string>
     <string name="notice_planned">%1$s planifiée le %2$s</string>
     <string name="notice_read_only">Cet agenda est en lecture seule.</string>
@@ -251,20 +251,28 @@
 
     <!-- Settings -->
     <string name="settings">Paramètres</string>
-    <string name="settings_accounts">Comptes</string>
+    <string name="settings_accounts">Connexions</string>
     <string name="settings_calendars">Agendas</string>
     <string name="settings_projects">Projets</string>
-    <string name="settings_general">Général</string>
     <string name="settings_time_none">Pas de suivi du temps</string>
-    <string name="settings_no_projects">Aucun projet pour l’instant</string>
-    <plurals name="settings_source_count">
-        <item quantity="many">%d sources</item>
-        <item quantity="one">%d source</item>
-        <item quantity="other">%d sources</item>
-    </plurals>
     <string name="settings_notifications">Notifications</string>
-    <string name="calendar_view">Affichage du calendrier</string>
     <string name="settings_display">Apparence</string>
+    <string name="notice_routines_moved">Les catégories de routines sont maintenant des projets</string>
+    <string name="routine_set_up">Configurer les routines</string>
+    <string name="block_time">Bloquer du temps</string>
+    <string name="routine_choose_project">Choisir un projet</string>
+    <string name="project_routine_minutes">Durée d’un moment de routine (minutes)</string>
+    <string name="project_delete_routines_none">Ses routines ont besoin d’un autre projet. Créez-en un nouveau pour les y déplacer.</string>
+    <string name="routine_no_projects">Vos routines sont toutes dans un seul projet.</string>
+    <string name="routine_move_title">À quel projet appartiennent vos routines sans catégorie ?</string>
+    <string name="action_later">Plus tard</string>
+    <string name="project_delete_routines">Ses routines passent à :</string>
+    <string name="home_screen">Écran d’accueil</string>
+    <string name="place_today">Aujourd’hui</string>
+    <string name="place_plan">Planifier</string>
+    <string name="time_entries_section">Enregistrements de temps</string>
+    <string name="project_notify">Tâches, minuteurs et routines</string>
+    <string name="project_delete">Supprimer le projet</string>
     <string name="settings_backup">Sauvegarde</string>
     <string name="settings_calendars_summary">%1$d sur %2$d affichés</string>
     <string name="settings_language_time">Langue et heure</string>
@@ -279,14 +287,10 @@
     <string name="calendar_busy_only">Disponibilité seulement</string>
     <string name="device_calendars">Agendas de ce téléphone</string>
     <string name="device_calendar_label">Sur ce téléphone</string>
-    <string name="slot_calendar">Agenda pour les créneaux</string>
-    <string name="slots_section">Créneaux</string>
+    <string name="slot_calendar">Agenda pour les blocs</string>
     <string name="slot_show_as">Afficher comme</string>
-    <string name="project_add">Ajouter un projet</string>
     <string name="project_new">Nouveau projet</string>
-    <string name="project_edit">Modifier le projet</string>
     <string name="project_delete_title">Supprimer ce projet ?</string>
-    <string name="sources">Sources de tâches</string>
     <string name="sources_none">Aucune source pour l’instant.</string>
     <string name="sources_connect_first">Connectez d’abord Notion ou ClickUp.</string>
     <string name="source_add_notion">Ajouter une base de données Notion</string>
@@ -304,7 +308,6 @@
     <string name="level_space">Espace</string>
     <string name="level_folder">Dossier</string>
     <string name="level_list">Liste</string>
-    <string name="time_tracking">Suivi du temps</string>
     <string name="time_tracking_remove">Désactiver le suivi du temps</string>
     <string name="time_database">Base de données des saisies de temps</string>
     <string name="time_date_prop">Date</string>
@@ -359,7 +362,7 @@
     <string name="notifications_off_help">Touchez pour les autoriser dans les paramètres du téléphone.</string>
     <string name="exact_alarms_off">Les rappels peuvent avoir quelques minutes de retard</string>
     <string name="exact_alarms_help">Touchez pour autoriser les alarmes et rappels.</string>
-    <string name="notify_events">Événements et créneaux</string>
+    <string name="notify_events">Événements et blocs</string>
     <string name="notify_events_help">Suit les rappels de chaque événement dans Google Agenda.</string>
     <string name="notify_google_link">Modifier les rappels dans Google Agenda</string>
     <string name="notify_planning">Notifier à l’heure planifiée</string>
@@ -409,23 +412,20 @@
     <string name="widget_week_description">Les sept prochains jours en un coup d’œil</string>
     <string name="widget_planning_name">Planning</string>
     <string name="widget_planning_description">Tout ce qui arrive, jour par jour</string>
-    <string name="widget_overview_name">Agenda et tâches</string>
-    <string name="widget_overview_description">L’agenda du jour et les tâches qui arrivent à échéance aujourd’hui</string>
+    <string name="widget_today_description">Ce qui est en cours, la suite de la journée et ce qu’il reste à faire</string>
     <string name="widget_day_name">Jour</string>
     <string name="widget_day_description">Aujourd’hui en frise horaire, avec votre temps travaillé</string>
     <string name="widget_now_name">Maintenant</string>
-    <string name="widget_now_description">Le minuteur en cours et la suite</string>
-    <string name="widget_time_name">Temps</string>
-    <string name="widget_time_description">Temps travaillé aujourd’hui et cette semaine</string>
+    <string name="widget_now_description">Le minuteur en cours, ou la suite</string>
+    <string name="widget_overview_description">Cette semaine par projet : tâches, routines et objectif hebdomadaire</string>
+    <string name="widget_project_name">Projet</string>
+    <string name="widget_project_description">Un projet : objectif hebdomadaire, tâches et routines du jour</string>
+    <string name="widget_project_choose">Appuyez longuement sur le widget pour choisir un projet.</string>
     <string name="widget_month_name">Mois</string>
     <string name="widget_month_description">Le mois avec ce qui est prévu chaque jour</string>
     <string name="widget_week_number">sem. %1$d</string>
     <string name="widget_video_call">Visio</string>
-    <string name="widget_next">Ensuite</string>
     <string name="widget_planning_empty">Rien de prévu dans les deux prochaines semaines</string>
-    <string name="widget_due_tasks">Échéance aujourd’hui</string>
-    <string name="widget_no_due">Aucune tâche à échéance aujourd’hui</string>
-    <string name="widget_nothing_next">Plus rien aujourd’hui</string>
     <string name="widget_no_timer">Aucun minuteur en cours</string>
 
     <!-- Plurals -->
@@ -453,9 +453,6 @@
     <string name="color_amethyst">Améthyste</string>
     <string name="color_birch">Bouleau</string>
     <string name="color_cocoa">Cacao</string>
-    <string name="color_custom">Couleur personnalisée</string>
-    <string name="color_hex">Code hexadécimal</string>
-    <string name="color_hue">Teinte</string>
     <string name="event_title_hint">Ajouter un titre</string>
     <string name="location_hint">Ajouter un lieu</string>
     <string name="description_hint">Ajouter une description</string>
@@ -586,7 +583,6 @@
     <string name="error_sync">Vos réglages n’ont pas pu être synchronisés avec le serveur Planner (%1$s). Planner réessaie sous peu.</string>
     <string name="error_sync_offline">Hors ligne : vos réglages seront synchronisés dès que la connexion revient.</string>
     <string name="drop_to_cancel">Relâchez ici pour annuler</string>
-    <string name="task_add">Nouvelle tâche</string>
     <string name="filter_tasks">Filtrer les tâches</string>
     <string name="filter_time">Filtrer le temps</string>
     <string name="filter_invoiced">Facturation</string>
@@ -597,22 +593,17 @@
     <string name="view_label">Affichage</string>
     <string name="reset_zoom">Réinitialiser le zoom</string>
     <string name="filter_active">filtre actif</string>
-    <string name="slot_merge_hint">Regrouper dans un créneau</string>
-    <string name="notice_merged">Placé dans un créneau</string>
-    <string name="menu_convert">Convertir en créneau</string>
-    <string name="menu_clone">Copier en créneau</string>
+    <string name="slot_merge_hint">Regrouper dans un bloc</string>
+    <string name="notice_merged">Placé dans un bloc</string>
+    <string name="menu_clone">Copier comme bloc</string>
     <string name="menu_split">Répartir en tâches</string>
     <string name="menu_fit">Ajuster la durée aux tâches</string>
-    <string name="menu_convert_hint">L’événement passe dans votre agenda des créneaux, à la même heure. Il prend le nom du projet et les tâches qui y sont liées vont dans le créneau.</string>
-    <string name="menu_clone_hint">Un nouveau créneau est créé à la même heure. L’événement lui-même ne change pas.</string>
-    <string name="menu_convert_do">Convertir</string>
-    <string name="menu_clone_do">Créer le créneau</string>
-    <string name="notice_converted">Converti en créneau</string>
-    <string name="notice_cloned">Créneau créé</string>
-    <string name="notice_split">Créneau réparti</string>
-    <string name="notice_fitted">Durée du créneau ajustée</string>
+    <string name="menu_clone_hint">Un nouveau bloc est créé à la même heure. L’événement lui-même ne change pas.</string>
+    <string name="menu_clone_do">Créer le bloc</string>
+    <string name="notice_cloned">Bloc créé</string>
+    <string name="notice_split">Bloc réparti</string>
+    <string name="notice_fitted">Durée du bloc ajustée</string>
     <!-- Main tabs and the Tijd tab's period (as the PC) -->
-    <string name="main_calendar">Calendrier</string>
     <string name="period_week">Cette semaine</string>
     <string name="period_month">Ce mois-ci</string>
     <string name="period_all">Tout</string>
@@ -830,8 +821,6 @@
     <string name="routine_per_day">Par jour</string>
     <string name="routine_this_week">Cette semaine</string>
     <string name="routine_this_month">Ce mois-ci</string>
-    <string name="routine_not_today">Pas aujourd’hui</string>
-    <string name="routine_all_planned">Toutes les routines sont planifiées.</string>
     <string name="routine_paused">En pause</string>
     <string name="routine_none_today">Rien à faire aujourd’hui.</string>
     <string name="routine_new">Nouvelle routine</string>
@@ -935,7 +924,6 @@
     <string name="routine_planned_toast">%1$s planifiée</string>
     <string name="routine_unplanned_toast">%1$s retirée du calendrier</string>
     <string name="plan_for">Planifier %1$s</string>
-    <string name="routine_side_all_paused">Toutes vos routines sont en pause.</string>
     <string name="routine_unplan_at">Retirer %1$s du calendrier</string>
     <string name="routine_planned_list">Planifié</string>
     <string name="routine_unplan">Retirer du calendrier</string>
@@ -1074,16 +1062,10 @@
     <string name="hc_type_scuba_diving">Plongée</string>
     <string name="hc_type_paragliding">Parapente</string>
     <string name="hc_type_other_workout">Autre entraînement</string>
-    <string name="routine_category">Catégorie</string>
-    <string name="routine_no_category">Aucune catégorie</string>
-    <string name="routine_new_category">Nouvelle catégorie</string>
-    <string name="routine_categories">Catégories</string>
     <string name="routine_show_paused">Afficher les routines en pause</string>
     <string name="routine_filtered">Aucune routine avec ces filtres.</string>
     <string name="filter_routines">Filtrer les routines</string>
     <string name="filter_group_period">Période</string>
-    <string name="filter_group_category">Catégorie</string>
-    <string name="routine_no_categories">Aucune catégorie pour l’instant</string>
     <string name="routine_edit_title">Modifier la routine</string>
     <string name="routine_supply">Stock</string>
     <string name="routine_supply_on">Suivre le stock</string>
@@ -1110,10 +1092,7 @@
     <string name="routine_restock_add">Ajouter</string>
     <string name="routine_restocked_toast">%1$s réapprovisionné</string>
     <string name="notify_routine_supply">Presque épuisé : encore %1$s</string>
-    <string name="routine_no_calendar">Cette catégorie n’a pas encore d’agenda. Choisissez-en un dans Paramètres › Routines.</string>
     <string name="routine_toast_open">%1$s à refaire</string>
-    <string name="routine_cat_cal">Agenda</string>
-    <string name="routine_cat_cal_default">Par défaut</string>
     <string name="routine_duration">Durée (minutes)</string>
     <!-- Reminders of the same moment, combined per project or routine category. -->
     <plurals name="notify_group_tasks">
@@ -1175,18 +1154,12 @@
     <string name="stats_missed">%1$d manquées</string>
     <string name="stats_of">%1$d sur %2$d</string>
     <string name="stats_low_stock">%1$s · presque épuisé</string>
-    <string name="settings_show_stats">Aperçu en haut</string>
     <string name="state_expanded">Développé</string>
     <string name="state_collapsed">Réduit</string>
     <string name="time_filtered">Aucune saisie de temps avec ces filtres.</string>
     <!-- The lists under or beside the calendar (Taken, Tijd, Routines) and a project's weekly goal. -->
-    <string name="side_label">Tâches, temps ou routines</string>
-    <string name="side_open">Ouvrir la liste</string>
-    <string name="side_wide">Afficher toute la liste</string>
-    <string name="side_narrow">Retour au calendrier</string>
     <string name="goal_label">Objectif hebdomadaire</string>
     <string name="goal_hours">heures par semaine</string>
-    <string name="goal_value">%1$s h par semaine</string>
     <string name="goal_of">%1$s / %2$s</string>
     <string name="goal_left">%1$s à effectuer</string>
     <string name="goal_to_plan">%1$s à planifier</string>
@@ -1195,5 +1168,54 @@
     <string name="goal_after_slot_all">Objectif hebdomadaire : tout est planifié avec ceci</string>
     <string name="goal_done">Objectif atteint</string>
     <string name="goal_extra">%1$s en plus</string>
-    <string name="time_plan_none">Pas encore de projets avec suivi du temps ou créneaux.</string>
+    <!-- The three places (redesign step 4) -->
+    <string name="place_overview">Aperçu</string>
+    <string name="to_today">Aller à aujourd’hui</string>
+    <string name="all_tasks">Toutes les tâches</string>
+    <string name="all_routines">Toutes les routines</string>
+    <string name="all_time">Toutes les saisies de temps</string>
+    <string name="today_next">Ensuite</string>
+    <string name="today_later">Plus tard</string>
+    <string name="today_todo">Reste à faire</string>
+    <string name="today_left">encore %1$s</string>
+    <string name="today_until">jusqu’à %1$s</string>
+    <string name="today_nothing_next">Plus rien de prévu aujourd’hui.</string>
+    <string name="today_empty">Plus rien à faire aujourd’hui.</string>
+    <plurals name="today_timers_running">
+        <item quantity="one">%1$d minuteur en cours</item>
+        <item quantity="many">%1$d minuteurs en cours</item>
+        <item quantity="other">%1$d minuteurs en cours</item>
+    </plurals>
+    <plurals name="today_block_tasks">
+        <item quantity="one">%1$d tâche</item>
+        <item quantity="many">%1$d tâches</item>
+        <item quantity="other">%1$d tâches</item>
+    </plurals>
+    <string name="plan_title">À planifier</string>
+    <string name="plan_filter">Filtrer À planifier</string>
+    <string name="plan_show_planned">Afficher aussi les éléments planifiés</string>
+    <string name="plan_nothing">Tout est planifié.</string>
+    <string name="plan_sheet_toggle">Afficher plus ou moins</string>
+    <string name="plan_routine_left">encore %1$d à planifier</string>
+    <plurals name="plan_routines_left">
+        <item quantity="one">%1$d routine à planifier</item>
+        <item quantity="many">%1$d routines à planifier</item>
+        <item quantity="other">%1$d routines à planifier</item>
+    </plurals>
+    <string name="block_plan_for">Planifier un bloc pour %1$s</string>
+    <string name="overview_worked">Travaillé</string>
+    <string name="overview_open">%1$d ouvertes</string>
+    <string name="overview_routines">%1$d routines</string>
+    <string name="overview_paused">%1$d en pause</string>
+    <string name="overview_routines_done">%1$d sur %2$d faits</string>
+    <string name="overview_low">%1$d presque épuisés</string>
+    <string name="project_plan_block">Planifier un bloc</string>
+    <string name="project_settings_open">Modifier le projet</string>
+    <string name="project_start_timer">Lancer un minuteur</string>
+    <string name="onboarding_routines_later">Les routines de Notion se configurent plus tard dans Connexions › Notion.</string>
+    <string name="onboarding_home_body">Planner s’ouvre ici, même quand vous revenez après 10 minutes. Vous pourrez le modifier plus tard dans Paramètres › Apparence.</string>
+    <string name="project_page_empty">Pas encore de tâches, de routines ni de temps dans ce projet.</string>
+    <string name="project_notes_tab">Comptes rendus</string>
+    <string name="project_notes_none">Pas encore de comptes rendus.</string>
+    <string name="project_notes_open">Ouvrir la base dans Notion</string>
 </resources>

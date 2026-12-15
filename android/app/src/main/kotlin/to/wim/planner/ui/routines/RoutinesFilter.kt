@@ -42,7 +42,8 @@ fun RoutinesFilterButton(filter: RoutinesFilter, onClick: () -> Unit, unplanned:
 
 /**
  * The Routines filter (this device, docs/planner-spec.md, "Routines", "Filter"), as Taken's:
- * grouping, the summary's period, paused routines, one checkbox per category ("Geen categorie" last), Wissen and Klaar.
+ * grouping, the summary's period, paused routines, one checkbox per project with routines (redesign
+ * step 3: the project filter), Wissen and Klaar.
  * It also filters the calendar's Routines side list.
  */
 @Composable
@@ -51,8 +52,9 @@ fun RoutinesFilterSheet(vm: PlannerViewModel, onDismiss: () -> Unit) {
     val state by vm.routines.collectAsState()
     val settings by vm.settings.collectAsState()
     val f = view.routinesFilter
-    val cats = remember(state.list, settings.routineCatOrder) { Routines.categories(state.list, to.wim.planner.data.model.RoutineOrder.of(settings)) }
-    val hasNone = remember(state.list) { state.list.any { it.category.isEmpty() } }
+    // The projects that have routines, in the project order (redesign step 3: the project filter).
+    val projects = remember(state.list, settings.projects) { Routines.projectsWithRoutines(state.list, settings.projects) }
+    val hasNone = remember(state.list, settings.projects) { Routines.anyWithoutProject(state.list, settings.projects) }
     InputSheet(
         title = stringResource(R.string.filter_routines),
         onDismiss = onDismiss,
@@ -68,7 +70,7 @@ fun RoutinesFilterSheet(vm: PlannerViewModel, onDismiss: () -> Unit) {
             ConnectedChoice(
                 options = listOf(false, true),
                 selected = view.routinesByCategory,
-                optionLabel = { stringResource(if (it) R.string.filter_group_category else R.string.filter_group_period) },
+                optionLabel = { stringResource(if (it) R.string.filter_group_project else R.string.filter_group_period) },
                 onChoose = vm::setRoutinesByCategory,
             )
         }
@@ -81,13 +83,13 @@ fun RoutinesFilterSheet(vm: PlannerViewModel, onDismiss: () -> Unit) {
             onChange = { vm.setRoutinesFilter(f.copy(paused = it)) },
             padding = PaddingValues(),
         )
-        if (cats.isNotEmpty()) {
-            FilterSection(stringResource(R.string.routine_categories), list = true) {
-                (cats + if (hasNone) listOf("") else emptyList()).forEach { c ->
+        if (projects.isNotEmpty()) {
+            FilterSection(stringResource(R.string.settings_projects), list = true) {
+                (projects.map { it.id to it.name } + if (hasNone) listOf("" to null) else emptyList()).forEach { (id, name) ->
                     CheckRow(
-                        title = if (c.isEmpty()) stringResource(R.string.routine_no_category) else c,
-                        checked = c !in f.hidden,
-                        onChange = { on -> vm.setRoutinesFilter(f.copy(hidden = if (on) f.hidden - c else f.hidden + c)) },
+                        title = name ?: stringResource(R.string.time_no_project),
+                        checked = id !in f.hidden,
+                        onChange = { on -> vm.setRoutinesFilter(f.copy(hidden = if (on) f.hidden - id else f.hidden + id)) },
                         padding = PaddingValues(),
                     )
                 }

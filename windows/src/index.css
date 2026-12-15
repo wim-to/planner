@@ -1,6 +1,7 @@
-/* Planner: Fluent 2 look (Segoe UI Variable, 4-8 px radius, accent #2D7FF9), light and dark.
-   Text pairs are checked for WCAG AA (4.5:1); accent fills that carry text use the darker
-   --accent-strong (white on #1A66D9 = 5.3:1). */
+/* Planner: Fluent 2 shapes and type (Segoe UI Variable, 4-8 px radius) in the phone's Material
+   tonal palette (seed #2D7FF9; android/…/ui/theme/Theme.kt), light and dark (docs/redesign/visual.md,
+   rules 5 and 9). Text pairs are checked for WCAG AA (4.5:1) in src/palette.test.js; white on the
+   accent is 6.4:1. */
 :root {
     --font:
         "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", system-ui,
@@ -8,31 +9,41 @@
     --font-display:
         "Segoe UI Variable Display", "Segoe UI Variable", "Segoe UI", system-ui,
         sans-serif;
-    --accent: #2d7ff9;
-    --accent-strong: #1a66d9;
-    --accent-text: #1a66d9;
+    --accent: #2b5bb5;
+    --accent-strong: #2b5bb5;
+    --accent-text: #2b5bb5;
     --on-accent: #ffffff;
-    --bg: #f7f7f7;
-    --surface: #ffffff;
-    --surface-2: #f3f3f3;
-    --surface-3: #e9e9e9;
-    --border: #e0e0e0;
-    --border-strong: #c7c7c7;
-    --text: #242424;
-    --text-2: #616161;
-    --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%23616161' d='M3.15 5.65c.2-.2.5-.2.7 0L8 9.79l4.15-4.14a.5.5 0 0 1 .7.7l-4.5 4.5a.5.5 0 0 1-.7 0l-4.5-4.5a.5.5 0 0 1 0-.7Z'/%3E%3C/svg%3E");
-    --danger: #c4314b;
+    /* Selected things (the chosen view, the active list): primaryContainer. */
+    --accent-container: #d9e2ff;
+    --on-accent-container: #00194a;
+    --bg: #f3f3fa;
+    --surface: #f9f9ff;
+    --surface-2: #ededf4;
+    --surface-3: #e1e2e9;
+    --border: #dcdde5;
+    --border-strong: #c5c6d0;
+    --text: #1a1b20;
+    --text-2: #44474f;
+    --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%2344474f' d='M3.15 5.65c.2-.2.5-.2.7 0L8 9.79l4.15-4.14a.5.5 0 0 1 .7.7l-4.5 4.5a.5.5 0 0 1-.7 0l-4.5-4.5a.5.5 0 0 1 0-.7Z'/%3E%3C/svg%3E");
+    --danger: #ba1a1a;
     --on-danger: #ffffff;
     --danger-bg: #fdf3f4;
-    /* Deadline labels (lib/deadlineLabel.js): late, soon (today, tomorrow) and the planning label. */
-    --late-bg: #fde7e9;
-    --late-text: #a4262c;
-    --soon-bg: #ffecd2;
-    --soon-text: #7a4100;
-    --plan-bg: #e8eef9;
-    --plan-text: #2b4a7a;
+    /* State labels, the same on every platform (visual.md, rule 6): late and missed, soon (today,
+       tomorrow), planned, done. Open is outlined only. */
+    --late-bg: #ffdad6;
+    --late-text: #ba1a1a;
+    --soon-bg: #ffedd5;
+    --soon-text: #aa4f08;
+    --plan-bg: #dbe2f9;
+    --plan-text: #141b2c;
+    --done-bg: #dcfce7;
+    --done-text: #166534;
     --ok: #0e7a0d;
     --now: #d13438;
+    /* A project's or calendar's colour mixed into the surface for a big area (visual.md, rule 2),
+       and the border around it. */
+    --tint: 20%;
+    --tint-border: 45%;
     --shadow: 0 2px 4px rgb(0 0 0 / 0.08), 0 8px 16px rgb(0 0 0 / 0.1);
     --hour: 48px;
     --r-s: 4px;
@@ -41,30 +52,36 @@
     color-scheme: light;
 }
 :root[data-theme="dark"] {
-    --accent: #2d7ff9;
-    --accent-strong: #5a9cfb;
-    --accent-text: #79aeff;
-    --on-accent: #0a1a33;
-    --bg: #1c1c1c;
-    --surface: #242424;
-    --surface-2: #2c2c2c;
-    --surface-3: #363636;
-    --border: #3a3a3a;
-    --border-strong: #545454;
-    --text: #f0f0f0;
-    --text-2: #adadad;
-    --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%23adadad' d='M3.15 5.65c.2-.2.5-.2.7 0L8 9.79l4.15-4.14a.5.5 0 0 1 .7.7l-4.5 4.5a.5.5 0 0 1-.7 0l-4.5-4.5a.5.5 0 0 1 0-.7Z'/%3E%3C/svg%3E");
-    --danger: #ff99a4;
-    --on-danger: #1a1a1a;
+    --accent: #b0c6ff;
+    --accent-strong: #b0c6ff;
+    --accent-text: #b0c6ff;
+    --on-accent: #002d6e;
+    --accent-container: #1f4594;
+    --on-accent-container: #d9e2ff;
+    --bg: #121318;
+    --surface: #1e1f25;
+    --surface-2: #282a2f;
+    --surface-3: #33353a;
+    --border: #3a3c42;
+    --border-strong: #5c5f67;
+    --text: #e2e2e9;
+    --text-2: #c5c6d0;
+    --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%23c5c6d0' d='M3.15 5.65c.2-.2.5-.2.7 0L8 9.79l4.15-4.14a.5.5 0 0 1 .7.7l-4.5 4.5a.5.5 0 0 1-.7 0l-4.5-4.5a.5.5 0 0 1 0-.7Z'/%3E%3C/svg%3E");
+    --danger: #ffb4ab;
+    --on-danger: #690005;
     --danger-bg: #3b2226;
-    --late-bg: #4a2327;
-    --late-text: #ffb3b8;
+    --late-bg: #93000a;
+    --late-text: #ffdad6;
     --soon-bg: #4a3412;
     --soon-text: #ffcf8a;
-    --plan-bg: #24324a;
-    --plan-text: #b8ceff;
+    --plan-bg: #3f4759;
+    --plan-text: #dbe2f9;
+    --done-bg: #14532d;
+    --done-text: #bbf7d0;
     --ok: #54b054;
     --now: #ff6b6e;
+    --tint: 38%;
+    --tint-border: 70%;
     --shadow: 0 2px 4px rgb(0 0 0 / 0.3), 0 8px 16px rgb(0 0 0 / 0.35);
     color-scheme: dark;
 }
@@ -360,8 +377,8 @@ select.input {
 }
 .seg button[aria-pressed="true"],
 .seg button[aria-checked="true"] {
-    background: var(--surface-3);
-    color: var(--text);
+    background: var(--accent-container);
+    color: var(--on-accent-container);
     box-shadow: inset 0 -2px 0 var(--accent);
 }
 .seg button:hover {
@@ -748,7 +765,8 @@ select.input {
     padding: 2px 4px 4px;
 }
 /* Every group heading of Taken, Routines and Tijd folds its group shut or open (#170). */
-.bucket h3 .fold {
+.bucket h3 .fold,
+.place-section > h3 .fold {
     display: flex;
     flex: 1;
     gap: 6px;
@@ -763,7 +781,8 @@ select.input {
     cursor: pointer;
     border-radius: var(--r-s, 4px);
 }
-.bucket h3 .fold:focus-visible {
+.bucket h3 .fold:focus-visible,
+.place-section > h3 .fold:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
 }
@@ -1213,8 +1232,8 @@ body.dragging-task .allday .cell {
     font-size: 12px;
     line-height: 1.3;
     overflow: hidden;
-    background: color-mix(in srgb, var(--c) 20%, var(--surface));
-    border: 1px solid color-mix(in srgb, var(--c) 45%, var(--surface));
+    background: color-mix(in srgb, var(--c) var(--tint), var(--surface));
+    border: 1px solid color-mix(in srgb, var(--c) var(--tint-border), var(--surface));
     border-left: 3px solid var(--c);
     color: var(--text);
     text-align: left;
@@ -1367,10 +1386,15 @@ body.dragging-task .allday .cell {
     border-style: dashed;
     border-left-style: solid;
 }
-/* Shown as free (Beschikbaar): dashed, an event or a time slot alike (docs/design.md). */
+/* Shown as free (Beschikbaar): dashed, an event or a time slot alike (docs/redesign/visual.md, rule 8);
+   the dashes in the full colour so they read on the tint. */
 .block.free {
     border-style: dashed;
     border-left-style: solid;
+    border-color: var(--c);
+}
+.block.free.past {
+    border-color: color-mix(in srgb, var(--c) 40%, var(--surface));
 }
 /* Out of office: striped, as Google Calendar shows it (docs/design.md). */
 .block.away,
@@ -1392,6 +1416,15 @@ body.dragging-task .allday .cell {
     outline: 2px solid var(--accent);
 }
 .block ol {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin: 2px 0 0;
+    padding: 0;
+    list-style: none;
+}
+/* Routine moments inside a slot (docs/redesign/step3.md section 4), under its tasks. */
+.block .block-routines {
     display: flex;
     flex-direction: column;
     gap: 2px;
@@ -1547,8 +1580,8 @@ select.view-sel {
     border-radius: var(--r-s);
     padding: 1px 6px;
     font-size: 12px;
-    background: color-mix(in srgb, var(--c) 22%, var(--surface));
-    border: 1px solid color-mix(in srgb, var(--c) 45%, var(--surface));
+    background: color-mix(in srgb, var(--c) var(--tint), var(--surface));
+    border: 1px solid color-mix(in srgb, var(--c) var(--tint-border), var(--surface));
     text-align: left;
     white-space: nowrap;
     overflow: hidden;
@@ -1940,8 +1973,8 @@ body.dragging-task .block.takes-tasks.drop-target {
     text-align: left;
     padding: 8px 12px;
     border-radius: var(--r-m);
-    background: color-mix(in srgb, var(--c) 22%, var(--surface));
-    border: 1px solid color-mix(in srgb, var(--c) 45%, var(--surface));
+    background: color-mix(in srgb, var(--c) var(--tint), var(--surface));
+    border: 1px solid color-mix(in srgb, var(--c) var(--tint-border), var(--surface));
     border-left: 4px solid var(--c);
     color: var(--text);
 }
@@ -2994,14 +3027,6 @@ button.color-other {
     background: var(--c);
     flex: none;
 }
-.color-other input {
-    width: 28px;
-    height: 28px;
-    padding: 0;
-    border: 1px solid var(--border-strong);
-    border-radius: 50%;
-    background: none;
-}
 .shortcut-list {
     margin: 0;
     display: flex;
@@ -3538,20 +3563,11 @@ body:has(.panel:not(.in-sidebar)) .sidebar:not(.wide) {
 .setting-card-title {
     font-weight: 600;
 }
-/* The groups of settings pages: the main tabs, after Projecten. */
+/* The settings pages: one list, no groups (redesign 2026-12-15). */
 .setting-card-wrap {
     display: contents;
 }
-.setting-group-gap {
-    height: 12px;
-}
-.setting-group {
-    margin: 14px 4px 2px;
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--accent-text, var(--text-2));
-}
-/* A row that opens a page: a project's part, from the project or from Tijdsloten, Takenbronnen, Tijdregistratie. */
+/* A row that opens a page: a project from Projecten. */
 .list-row.list-link {
     width: 100%;
     gap: 10px;
@@ -3964,8 +3980,13 @@ fieldset > legend.section-title {
     align-items: center;
     justify-content: center;
     border-radius: 50%;
-    background: var(--surface-2);
-    color: var(--accent);
+    /* The routine's colour at 30 % around its icon in a darker shade of it (visual.md, rule 4). */
+    background: color-mix(in srgb, var(--c, var(--accent)) 30%, var(--surface));
+    color: color-mix(in srgb, var(--c, var(--accent)) 55%, var(--text));
+}
+.routine-row.is-paused .routine-icon {
+    background: var(--surface-3);
+    color: var(--text-2);
 }
 .routine-text {
     display: flex;
@@ -3996,17 +4017,29 @@ fieldset > legend.section-title {
     min-height: 20px;
     border-radius: 10px;
     font-size: 12px;
-    background: var(--surface-2);
+    /* Open: outlined only; the states in their pastel labels (visual.md, rule 6). */
+    border: 1px solid var(--border-strong);
     color: var(--text-2);
     white-space: nowrap;
 }
 .routine-moment.is-done {
-    color: var(--ok);
+    background: var(--done-bg);
+    border-color: var(--done-bg);
+    color: var(--done-text);
 }
 .routine-moment.is-missed {
-    color: var(--danger);
+    background: var(--late-bg);
+    border-color: var(--late-bg);
+    color: var(--late-text);
+}
+.routine-moment.is-planned {
+    background: var(--plan-bg);
+    border-color: var(--plan-bg);
+    color: var(--plan-text);
 }
 .routine-moment.is-skipped {
+    background: var(--surface-2);
+    border-color: var(--surface-2);
     text-decoration: line-through;
 }
 .routine-acts {
@@ -4024,17 +4057,18 @@ fieldset > legend.section-title {
     align-items: center;
     gap: 8px;
 }
+/* Progress bars (visual.md, rule 7): a 6 px track, filled in the routine's colour. */
 .routine-bar {
     width: 96px;
-    height: 4px;
-    border-radius: 2px;
+    height: 6px;
+    border-radius: 3px;
     background: var(--surface-3);
     overflow: hidden;
 }
 .routine-bar > span {
     display: block;
     height: 100%;
-    background: var(--accent);
+    background: var(--c, var(--accent));
 }
 .day-toggles {
     display: flex;
@@ -4053,9 +4087,9 @@ fieldset > legend.section-title {
     cursor: pointer;
 }
 .day-toggle[aria-pressed="true"] {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: #fff;
+    background: var(--accent-strong);
+    border-color: var(--accent-strong);
+    color: var(--on-accent);
 }
 .routine-stats {
     display: flex;
@@ -4517,8 +4551,8 @@ fieldset > legend.section-title {
     border-radius: 8px 20px 20px 8px;
 }
 .view-row button[aria-checked="true"] {
-    background: var(--accent);
-    color: var(--on-accent);
+    background: var(--accent-container);
+    color: var(--on-accent-container);
     border-radius: 20px;
 }
 @media (max-width: 599px) {
@@ -4573,48 +4607,664 @@ fieldset > legend.section-title {
     }
 }
 
-/* ---- the list beside the calendar: Taken | Tijd | Routines (docs/design.md, "Side panel") ---- */
-/* Opened wide as a board, the calendar folds to one Planning column beside it. */
-.main.main-wide {
-    grid-template-columns: 340px minmax(0, 1fr);
-}
-.sidebar.wide {
-    width: auto;
+/* ---- the three places (docs/redesign/step4-6.md sections 2–5) ---- */
+/* The navigation: a rail on the left (labels from 1200 px), a bar at the bottom under 600 px. */
+.places {
+    display: flex;
+    min-height: 0;
     min-width: 0;
 }
-.sidebar.wide .board-view,
-.sheet-full .board-view {
+.places.with-bar {
+    flex-direction: column;
+}
+.place-main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+}
+.place-main > .main,
+.place-main > main {
     flex: 1;
     min-height: 0;
 }
-/* Shut: a strip with the three lists as icons. */
+.place-rail {
+    flex: none;
+    width: 80px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 0;
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+}
+.place-bar {
+    flex: none;
+    display: flex;
+    background: var(--surface-2);
+    border-top: 1px solid var(--border);
+    padding: 6px 0 8px;
+}
+.place-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    border: 0;
+    background: none;
+    color: var(--text-2);
+    font: inherit;
+    cursor: pointer;
+    padding: 0;
+    min-width: 56px;
+}
+.place-bar .place-item {
+    flex: 1;
+}
+.place-icon {
+    width: 56px;
+    height: 32px;
+    border-radius: 16px;
+    display: grid;
+    place-items: center;
+}
+.place-item:hover .place-icon {
+    background: var(--surface-3);
+}
+.place-item.on {
+    color: var(--text);
+}
+.place-item.on .place-icon {
+    background: var(--accent-container);
+    color: var(--on-accent-container);
+}
+.place-item:focus-visible {
+    outline: none;
+}
+.place-item:focus-visible .place-icon {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+.place-label {
+    font-size: 12px;
+    font-weight: 600;
+}
+@media (max-width: 1199px) {
+    /* Icons only: the label stays for screen readers. */
+    .place-rail .place-label {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        white-space: nowrap;
+    }
+}
+.place-title {
+    font-family: var(--font-display);
+    font-size: 18px;
+    font-weight: 600;
+    margin: 0 4px;
+    min-width: 0;
+}
+.top-action {
+    flex: none;
+}
+/* A place: one scrolling body on the app's background. */
+.place-page {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    min-width: 0;
+    background: var(--bg);
+}
+.place-body {
+    flex: 1;
+    overflow: auto;
+    padding: 16px;
+    min-height: 0;
+}
+.place-section {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.place-heading,
+.place-section > h3 {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    font-size: 14px;
+}
+.place-section.late > h3 {
+    color: var(--late-text);
+}
+.place-empty {
+    margin: 0;
+}
+.late-text {
+    color: var(--late-text);
+}
+/* A surface that belongs to a project or calendar: the colour mixed in (visual.md, rule 2). */
+.tinted {
+    background: color-mix(in srgb, var(--c, var(--accent)) var(--tint), var(--surface));
+    border: 1px solid color-mix(in srgb, var(--c, var(--accent)) var(--tint-border), var(--surface));
+}
+/* A routine's icon in a round tint of its colour (visual.md, rule 4). */
+.rt-icon.tint-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    align-items: center;
+    justify-content: center;
+    background: color-mix(in srgb, var(--c, var(--text-2)) 30%, transparent);
+    color: color-mix(in srgb, var(--c, var(--text-2)) 60%, var(--text));
+}
+.check-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 0;
+    min-width: 0;
+}
+
+/* Vandaag: two columns from 900 px (the Nu card and Straks; Nog te doen and Te laat). */
+.today-place {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+    align-content: start;
+}
+@media (min-width: 900px) {
+    .today-place {
+        grid-template-columns: minmax(0, 720px) minmax(0, 1fr);
+    }
+}
+.today-col {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    min-width: 0;
+}
+.now-card {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 14px;
+    border-radius: 12px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+}
+.now-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8px;
+}
+.now-kicker {
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--text-2);
+}
+.now-title {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    padding: 0;
+    text-align: left;
+    font-family: var(--font-display);
+    font-size: 18px;
+    font-weight: 600;
+    max-width: 100%;
+}
+.now-title .muted {
+    font-family: var(--font);
+    font-weight: 400;
+}
+.now-list,
+.later-list,
+.todo-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.now-timer {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 6px 6px 10px;
+    border-radius: var(--r-l);
+    background: var(--surface);
+}
+.now-timer .result {
+    display: flex;
+    gap: 8px;
+    padding: 0;
+    min-width: 0;
+}
+.now-timer .pulse {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex: none;
+    background: var(--c, var(--now));
+}
+.now-clock {
+    font-variant-numeric: tabular-nums;
+    font-weight: 700;
+}
+.recent-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.recent-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 100%;
+    cursor: pointer;
+    border-left: 3px solid var(--c, var(--border-strong));
+}
+.later-event {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px;
+    border-radius: var(--r-l);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--c, var(--border-strong));
+}
+.later-head {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    width: 100%;
+    padding: 0;
+    text-align: left;
+}
+.later-time {
+    flex: none;
+    font-size: 13px;
+    color: var(--text-2);
+    font-variant-numeric: tabular-nums;
+}
+.later-task,
+.late-row {
+    display: grid;
+    gap: 2px;
+}
+.late-day {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--late-text);
+}
+.allday-line {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.today-moment {
+    border-radius: var(--r-l);
+    background: var(--surface);
+}
+
+/* Plannen: Te plannen on the right (360 px; a strip of icons when folded), a sheet under 900 px. */
+.sidebar.plan-panel {
+    width: 360px;
+}
 .sidebar.rail {
     width: 48px;
     align-items: center;
     gap: 4px;
     padding: 6px 0;
 }
-.side-head {
+.plan-head {
     gap: 2px;
     padding-left: 12px;
 }
-.side-head-board .side-tabs {
-    max-width: 360px;
-    margin-right: auto;
+.plan-title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    font-size: 14px;
+    font-weight: 600;
 }
-.side-head-board {
+.plan-handle {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 0 4px;
+    border: 0;
+    background: none;
+    color: var(--text);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+    text-align: left;
+}
+.handle-bar {
+    position: absolute;
+    top: 2px;
+    left: 50%;
+    width: 32px;
+    height: 4px;
+    margin-left: -16px;
+    border-radius: 2px;
+    background: var(--border-strong);
+}
+.plan-pane {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+.plan-group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+.plan-group-head {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding: 6px 4px;
+    border-radius: var(--r-l);
+}
+.plan-group-head .grip {
+    display: inline-flex;
+    color: var(--text-2);
+    cursor: grab;
+}
+.plan-group-head .body {
+    flex: 1;
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+    padding: 0 4px;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: grab;
+}
+.plan-group-name {
+    font-weight: 600;
+}
+.plan-group-none {
+    margin: 4px 0 0;
+    font-size: 13px;
+}
+/* Dragged out of the Te plannen sheet: the sheet folds to its head, which then cancels a drop (as the phone). */
+.plan-cancel {
+    display: none;
+}
+body.drag-from-sheet .plan-dock .pane {
+    display: none;
+}
+body.drag-from-sheet .plan-dock .plan-cancel {
+    display: inline;
+    margin-left: auto;
+    font-weight: 400;
+    color: var(--text-2);
+}
+/* Vandaag from 1400 px: a third column with today's day grid to drag onto. */
+@media (min-width: 1400px) {
+    .today-place.with-grid {
+        grid-template-columns: minmax(0, 720px) minmax(0, 1fr) minmax(280px, 340px);
+    }
+}
+.today-grid {
+    position: sticky;
+    top: 0;
+    height: calc(100vh - 140px);
+    min-height: 420px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+}
+.shortcut-group h3 {
+    margin: 12px 0 4px;
+    font-size: 13px;
+    color: var(--text-2);
+}
+/* A planned task or routine moment dragged over Te plannen: dropped, it leaves the calendar. */
+.plan-panel.drop-target,
+.plan-dock.drop-target,
+.plan-strip.drop-target {
+    outline: 2px dashed var(--accent);
+    outline-offset: -4px;
+}
+/* Windows 11 Mica: the rail and the places' background sit on Mica, the content stays solid. */
+:root.mica .place-rail,
+:root.mica .place-page {
+    background: transparent;
+}
+:root.mica .place-rail {
+    border-right-color: transparent;
+}
+.plan-routines {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+/* Overzicht: the totals, the project cards (2 columns from 900 px, 3 from 1400 px), the three rows. */
+.overview-place {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+.ov-phone-period {
+    padding: 8px 16px 0;
+}
+.ov-custom {
+    align-items: center;
+    gap: 8px;
+}
+.ov-totals {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 12px;
+}
+.ov-total {
+    display: flex;
+    gap: 12px;
+    padding: 12px;
+    border-radius: 12px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    min-width: 0;
+}
+.ov-total-icon {
+    width: 36px;
+    height: 36px;
+    flex: none;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: var(--accent-container);
+    color: var(--on-accent-container);
+}
+.ov-figure {
+    font-family: var(--font-display);
+    font-size: 24px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+.ov-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+}
+@media (min-width: 900px) {
+    .ov-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+@media (min-width: 1400px) {
+    .ov-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+.ov-card {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px;
+    border-radius: 12px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--c, var(--border-strong));
+    color: var(--text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    min-width: 0;
+}
+.ov-card:hover {
+    background: color-mix(in srgb, var(--c, var(--accent)) 6%, var(--surface));
+}
+.ov-card-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+.ov-card-name {
+    font-weight: 600;
+}
+.ov-line {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    min-width: 0;
+}
+.ov-line > svg {
+    flex: none;
+    color: var(--text-2);
+}
+.ov-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 4px;
+    border-radius: 12px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+}
+.ov-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 12px;
+    border: 0;
+    border-radius: var(--r-l);
+    background: none;
+    color: var(--text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+.ov-row:hover {
+    background: var(--surface-2);
+}
+.ov-row-icon {
+    display: inline-flex;
+    color: var(--text-2);
+}
+/* An Alle page is the board it was, full height. */
+.place-page.main-board .board-view {
+    flex: 1;
+    min-height: 0;
+}
+
+/* A project's page: its tinted header, then its tabs. */
+.project-place {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+.project-head {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px;
+    border-radius: 12px;
+}
+.project-head .goal-line {
+    margin: 0;
+}
+.project-name {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 20px;
+}
+.project-tabs {
+    display: flex;
+    gap: 4px;
+    overflow-x: auto;
     border-bottom: 1px solid var(--border);
 }
-.cal-narrow .cal-head {
-    flex-wrap: wrap;
+.project-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 12px;
+    margin-bottom: -1px;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    background: none;
+    color: var(--text-2);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
 }
+.project-tab.on {
+    color: var(--text);
+    border-bottom-color: var(--accent);
+}
+.project-body .cols {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: flex-start;
+}
+.project-body .bucket {
+    flex: 1 1 280px;
+    max-width: 440px;
+    padding: 8px;
+    border-radius: var(--r-l);
+    background: var(--surface-2);
+}
+.project-body .bucket h3 {
+    display: flex;
+    gap: 6px;
+    font-size: 13px;
+    padding: 2px 4px 4px;
+}
+
 /* A project's weekly goal: tracked (solid), planned in time slots (striped), the rest to plan. */
 .goal-bar {
     display: flex;
     height: 6px;
     border-radius: 3px;
     overflow: hidden;
-    background: color-mix(in srgb, var(--c, var(--accent)) 16%, var(--surface-3));
+    background: var(--surface-3);
 }
 .goal-bar .done {
     background: var(--c, var(--accent));

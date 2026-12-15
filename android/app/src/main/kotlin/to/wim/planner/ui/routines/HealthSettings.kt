@@ -38,7 +38,7 @@ import to.wim.planner.ui.components.TileGroup
 import to.wim.planner.ui.theme.EmptyState
 import to.wim.planner.viewmodel.PlannerViewModel
 
-/** Instellingen › Routines' row to the Health Connect page, with its state. */
+/** Koppelingen's row to the Health Connect page, with its state (redesign step 3). */
 @Composable
 internal fun HealthSettingsRow(onOpen: () -> Unit) {
     val ctx = LocalContext.current
@@ -58,7 +58,7 @@ internal fun HealthSettingsRow(onOpen: () -> Unit) {
 }
 
 /**
- * Instellingen › Routines › Health Connect (docs/planner-spec.md, "Routines"): whether Planner may
+ * Koppelingen › Health Connect (docs/planner-spec.md, "Routines"): whether Planner may
  * read it, per kind and in the background, a way to Health Connect's own permissions and to give
  * every permission back.
  */

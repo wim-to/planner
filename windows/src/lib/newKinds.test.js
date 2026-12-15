@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { NEW_KINDS, canTrackTime, newEventTransparency, newItemTransparency, plusDay, deadlineHasTime, deadlineValue, initialKind, plusKind, newTaskStartOnly, offeredKinds, taskFieldDefs, linkPickable, taskTargets, timerLinkable, timerMode } from './newKinds.js';
+import { NEW_KINDS, canTrackTime, newEventTransparency, newItemTransparency, plusDay, deadlineHasTime, deadlineValue, initialKind, newTaskStartOnly, offeredKinds, taskFieldDefs, linkPickable, taskTargets, timerLinkable, timerMode } from './newKinds.js';
 
-test('"+" offers Afspraak, Tijdslot, Taak and, with time tracking, Timer', () => {
-  assert.deepEqual(NEW_KINDS, ['event', 'slot', 'task', 'timer', 'routine']);
-  assert.deepEqual(offeredKinds({ canTrack: true }), ['event', 'slot', 'task', 'timer', 'routine']);
-  assert.deepEqual(offeredKinds({ canTrack: false }), ['event', 'slot', 'task', 'routine']);
+test('"+" offers Afspraak, Taak, Routine and, with time tracking, Timer: no separate time slot', () => {
+  assert.deepEqual(NEW_KINDS, ['event', 'task', 'routine', 'timer']);
+  assert.deepEqual(offeredKinds({ canTrack: true }), ['event', 'task', 'routine', 'timer']);
+  assert.deepEqual(offeredKinds({ canTrack: false }), ['event', 'task', 'routine']);
   // Routine everywhere, also on a whole day: a new routine at a picked time is planned there.
   assert.deepEqual(offeredKinds({ canTrack: false, allDay: true }), ['event', 'task', 'routine']);
 });
@@ -15,16 +15,10 @@ test('the panel opens on the asked kind\'s tab when it is offered, else on Afspr
   assert.equal(initialKind('task', kinds), 'task');
   assert.equal(initialKind('timer', kinds), 'event');
   assert.equal(initialKind(undefined, kinds), 'event');
-  assert.equal(initialKind('slot', offeredKinds({ canTrack: false, allDay: true })), 'event');
+  // An old request for a time slot opens on Afspraak (a block is an Afspraak with a project).
+  assert.equal(initialKind('slot', offeredKinds({ canTrack: true })), 'event');
+  assert.equal(initialKind('timer', offeredKinds({ canTrack: true, allDay: true })), 'event');
   assert.equal(initialKind('timer', offeredKinds({ canTrack: true })), 'timer');
-});
-
-test('the top bar\'s "+" opens on Taak on Taken, Timer on Tijd and Afspraak on Kalender', () => {
-  assert.equal(plusKind('tasks', false), 'task');
-  assert.equal(plusKind('time', true), 'timer');
-  assert.equal(plusKind('time', false), null);
-  assert.equal(plusKind('calendar', true), null);
-  assert.equal(plusKind('routines', false), 'routine');
 });
 
 test('a timer starts now without a chosen range, and records a chosen range', () => {
@@ -144,12 +138,12 @@ test('a new whole-day event starts free, a timed one busy', () => {
   assert.equal(newEventTransparency(false), 'opaque');
 });
 
-test('a new time slot starts busy or free as its project says; an event as Hele dag says', () => {
-  assert.equal(newItemTransparency('slot', false, { slotFree: true }), 'transparent');
-  assert.equal(newItemTransparency('slot', false, { slotFree: false }), 'opaque');
-  assert.equal(newItemTransparency('slot', false, null), 'opaque');
-  assert.equal(newItemTransparency('event', true, { slotFree: false }), 'transparent');
-  assert.equal(newItemTransparency('event', false, { slotFree: true }), 'opaque');
+test('a new block starts busy or free as its project says; an event without project as Hele dag says', () => {
+  assert.equal(newItemTransparency(false, { slotFree: true }), 'transparent');
+  assert.equal(newItemTransparency(false, { slotFree: false }), 'opaque');
+  assert.equal(newItemTransparency(false, {}), 'opaque');
+  assert.equal(newItemTransparency(false, null), 'opaque');
+  assert.equal(newItemTransparency(true, null), 'transparent');
 });
 
 test('"+" makes it on today when shown, else on the day the view shows', () => {

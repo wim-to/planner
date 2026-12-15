@@ -7,6 +7,7 @@ import to.wim.planner.widget.MonthWidgetReceiver
 import to.wim.planner.widget.NextWidgetReceiver
 import to.wim.planner.widget.OverviewWidgetReceiver
 import to.wim.planner.widget.PlanningWidgetReceiver
+import to.wim.planner.widget.ProjectWidgetReceiver
 import to.wim.planner.widget.RoutinesWidgetReceiver
 import to.wim.planner.widget.TasksWidgetReceiver
 import to.wim.planner.widget.TimerWidgetReceiver
@@ -18,7 +19,8 @@ import to.wim.planner.widget.WeekWidgetReceiver
  * emulator tests can check what a real widget shows after the app is killed, the phone restarts
  * or the network is gone, and take a picture of every widget
  * (`adb shell am start -n <package>/to.wim.planner.demo.PinWidgetActivity [--es widget week]`).
- * Without `widget` it is the Vandaag widget.
+ * Without `widget` it is the Dag widget. Redesign step 5: `today` is Vandaag (Agenda en taken's
+ * receiver), `overview` Overzicht (Tijd's receiver; `time` still names it), `project` Project.
  */
 class PinWidgetActivity : Activity() {
     // Android only lets an app ask to pin while it is in the foreground: onCreate can be too early
@@ -27,13 +29,14 @@ class PinWidgetActivity : Activity() {
         super.onResume()
         val receiver = when (intent.getStringExtra("widget")) {
             "planning" -> PlanningWidgetReceiver::class.java
-            "overview" -> OverviewWidgetReceiver::class.java
+            "today" -> OverviewWidgetReceiver::class.java
             "tasks" -> TasksWidgetReceiver::class.java
             "now" -> NextWidgetReceiver::class.java
             "week" -> WeekWidgetReceiver::class.java
-            "time" -> TimerWidgetReceiver::class.java
+            "overview", "time" -> TimerWidgetReceiver::class.java
             "month" -> MonthWidgetReceiver::class.java
             "routines" -> RoutinesWidgetReceiver::class.java
+            "project" -> ProjectWidgetReceiver::class.java
             else -> TodayWidgetReceiver::class.java
         }
         val manager = getSystemService(AppWidgetManager::class.java)

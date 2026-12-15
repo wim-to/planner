@@ -37,11 +37,14 @@ data class Routine(
     val paused: Boolean = false,
     /** What ticks it off from Health Connect; null when nothing does. */
     val hc: HcLink? = null,
-    /** The routine's category ("" for none); the Routines filter and grouping use it. */
-    val category: String = "",
+    /**
+     * The routine's project: the name in its Notion `Project` column ("" before it has one). Its
+     * project is the one with that name, trimmed and case-insensitive ([Routines.projectOf]).
+     */
+    val project: String = "",
     /** Its supply (Voorraad); null when it keeps none. */
     val supply: Supply? = null,
-    /** How long a planned moment lasts in the calendar (minutes); null: its category's ([RoutineEvents.place]). */
+    /** How long a planned moment lasts (minutes); null: its project's ([Routines.minutesOf]). */
     val minutes: Int? = null,
 ) {
     val isCount: Boolean get() = repeat == "count"
@@ -80,8 +83,8 @@ data class RoutineLog(
     val count: Int = 1,
     val hc: List<String> = emptyList(),
     val label: String = "",
-    /** The Google Calendar event that holds this moment ([RoutineEvents.eventLogs]); null for a plain Notion page. */
-    val event: RoutineEvent? = null,
+    /** A timed Ingepland page's length in minutes (its date's end, redesign step 3); null without an end. */
+    val minutes: Int? = null,
 )
 
 /**
@@ -99,7 +102,8 @@ data class RoutinesCache(
     val logLang: String? = null,
     val hc: Boolean = false,
     val hcLog: Boolean = false,
-    val category: Boolean = false,
+    /** The routines database has the column Project. */
+    val project: Boolean = false,
     val supply: Boolean = false,
     val minutes: Boolean = false,
 )
@@ -131,7 +135,8 @@ data class WidgetRoutine(val routine: Routine, val states: List<MomentState> = e
 /** What the Routines tab shows. */
 /**
  * The Routines filter (docs/planner-spec.md, "Routines", "Filter"), kept on this device: the
- * categories left out ("" = without one) and whether paused routines show. Windows: normalizeRoutinesFilter.
+ * projects left out (their ids; "" = a routine whose project is unknown) and whether paused routines
+ * show. Windows: normalizeRoutinesFilter.
  */
 data class RoutinesFilter(val hidden: Set<String> = emptySet(), val paused: Boolean = true) {
     /** Whether it leaves anything out (the filter button's mark; Wissen is enabled). */
@@ -149,22 +154,26 @@ data class RoutinesFilter(val hidden: Set<String> = emptySet(), val paused: Bool
     }
 }
 
-/** A section of the Routines tab grouped by category: [category] null is Gepauzeerd; each item a [TodayRoutine], [CountRoutine] or paused [Routine]. */
-data class CategorySection(val category: String?, val items: List<Any>)
+/**
+ * A section of the Routines tab grouped by project: [project] the project's name as the routines
+ * hold it ("" for an unknown one), null for Gepauzeerd; each item a [TodayRoutine], [CountRoutine] or paused [Routine].
+ */
+data class ProjectSection(val project: String?, val items: List<Any>)
 
-/** A section of the routines beside the calendar: [kind] "category" (with [category]), "today", "day", "week", "month" or "other". */
-data class PlanSection(val kind: String, val category: String?, val routines: List<Routine>)
+/** A section of the routines beside the calendar: [kind] "project" (with [project], a name), "today", "day", "week", "month" or "other". */
+data class PlanSection(val kind: String, val project: String?, val routines: List<Routine>)
 
-/** A group of the Volgorde page: the routines of one category, or all of them (category null). */
-data class OrderGroup(val category: String?, val routines: List<Routine>)
+/** A group of a Volgorde list: the routines of one project (its name), or all of them (project null). */
+data class OrderGroup(val project: String?, val routines: List<Routine>)
 
 /**
- * The user's order of the routines and their categories (synced settings `routineOrder`: routine ids
- * without dashes, `routineCatOrder`: category names; Instellingen › Routines › Volgorde).
+ * The user's order of the routines (synced settings `routineOrder`: routine ids without dashes) and
+ * of their projects: the project names in the project order (redesign step 3: routines sort by
+ * project order, then `routineOrder` within the project).
  */
-data class RoutineOrder(val routines: List<String> = emptyList(), val categories: List<String> = emptyList()) {
+data class RoutineOrder(val routines: List<String> = emptyList(), val projects: List<String> = emptyList()) {
     companion object {
-        fun of(s: PlannerSettings) = RoutineOrder(s.routineOrder, s.routineCatOrder)
+        fun of(s: PlannerSettings) = RoutineOrder(s.routineOrder, s.projects.map { it.name })
     }
 }
 
@@ -181,21 +190,23 @@ data class RoutineOverview(
 /** One square of the 4-week grid: its day and how it went (none, future, done, partial, skipped, missed, open). */
 data class GridDay(val day: String, val state: String)
 
-/** The routines and log databases of Settings › Routines (synced settings key `routines`, spec section 3). */
-/** A row of a routine's Planning card: the planned moment it shows ([m] null for a row added with Moment toevoegen), its planning and busy or free. */
-data class RoutinePlanRow(val key: String, val m: CalMoment?, val plan: PlanFields, val free: Boolean)
+/** A row of a routine's Planning card: the planned moment it shows ([m] null for a row added with Moment toevoegen) and its planning. */
+data class RoutinePlanRow(val key: String, val m: CalMoment?, val plan: PlanFields)
 
 /** What Opslaan does for one row ([Routines.planChanges]): [op] "unplan", "move" or "plan". */
-data class RoutinePlanChange(val op: String, val m: CalMoment?, val plan: PlanFields? = null, val free: Boolean = false)
+data class RoutinePlanChange(val op: String, val m: CalMoment?, val plan: PlanFields? = null)
 
+/**
+ * The routines and log databases (synced settings key `routines`, spec section 3). [raw] keeps the
+ * object as read, so keys of other apps (and `cats` until the one-time move ends) survive a save.
+ */
 data class RoutinesConf(
     val acct: String = "0",
     val db: String? = null,
     val log: String? = null,
     val dbTitle: String = "",
     val logTitle: String = "",
-    /** Per category ("" = Geen categorie) its calendar, busy or free, colour and length ([RoutineEvents]). */
-    val cats: Map<String, RoutineCat> = emptyMap(),
+    val raw: JsonObject = JsonObject(emptyMap()),
 ) {
     val ready: Boolean get() = !db.isNullOrBlank() && !log.isNullOrBlank()
 }
@@ -272,7 +283,7 @@ object Routines {
             period = r.period.takeIf { it in PERIODS } ?: "day",
             always = r.always && repeat != "count",
             hc = HealthLinks.normalize(r.hc),
-            category = r.category.replace(',', ' ').trim().take(100),
+            project = r.project.replace(',', ' ').trim().take(100),
             supply = normalizeSupply(r.supply),
             minutes = r.minutes?.takeIf { it > 0 }?.coerceAtMost(1440),
         )
@@ -382,7 +393,8 @@ object Routines {
                 keep = p.o(c.keep).b("checkbox") ?: false,
                 paused = p.o(c.paused).b("checkbox") ?: false,
                 hc = HealthLinks.parse(text(c.hc)),
-                category = p.o(c.category).o("select").s("name").orEmpty(),
+                // Before the one-time move the column is still the old Categorie, in any language.
+                project = (p.o(c.project) ?: RoutineNames.OLD_CATEGORY.firstNotNullOfOrNull { p.o(it) }).o("select").s("name").orEmpty(),
                 supply = if (p?.containsKey(c.stock) == true) {
                     p.o(c.stock).d("number")?.let { stock ->
                         Supply(stock, text(c.unit), p.o(c.per).d("number") ?: 1.0, p.o(c.pack).d("number"), p.o(c.warnLeft).d("number"), p.o(c.warnDays).d("number")?.toInt())
@@ -427,8 +439,8 @@ object Routines {
     /** Whether a routine page's database has the column Duur. */
     fun hasMinutesColumn(page: JsonObject, v: RoutineVocab = NL): Boolean = page.o("properties")?.containsKey(v.props.minutes) == true
 
-    /** Whether a routine page's database has the column Categorie. */
-    fun hasCategoryColumn(page: JsonObject, v: RoutineVocab = NL): Boolean = page.o("properties")?.containsKey(v.props.category) == true
+    /** Whether a routine page's database has the column Project. */
+    fun hasProjectColumn(page: JsonObject, v: RoutineVocab = NL): Boolean = page.o("properties")?.containsKey(v.props.project) == true
 
     private fun rt(s: String): JsonObject = jsonOf("rich_text" to if (s.isEmpty()) emptyList<Any>() else listOf(mapOf("type" to "text", "text" to mapOf("content" to s))))
 
@@ -440,14 +452,14 @@ object Routines {
      * A routine's Notion properties (for a new page or an update). [hcColumn]: the database has the
      * column "Health Connect" (without it the link is left out, so a database without one still works).
      */
-    fun props(routine: Routine, hcColumn: Boolean = false, v: RoutineVocab = NL, catColumn: Boolean = false, supplyColumns: Boolean = false, minutesColumn: Boolean = false): JsonObject {
+    fun props(routine: Routine, hcColumn: Boolean = false, v: RoutineVocab = NL, projectColumn: Boolean = false, supplyColumns: Boolean = false, minutesColumn: Boolean = false): JsonObject {
         val r = normalize(routine)
         val c = v.props
         return JsonObject(
             (if (supplyColumns) supplyProps(r.supply, v) else emptyMap()) +
                 (if (minutesColumn) mapOf(c.minutes to jsonOf("number" to r.minutes)) else emptyMap()) +
                 (if (hcColumn) mapOf(c.hc to rt(HealthLinks.format(r.hc))) else emptyMap()) +
-                (if (catColumn) mapOf(c.category to select(r.category.ifEmpty { null })) else emptyMap()) + mapOf(
+                (if (projectColumn) mapOf(c.project to select(r.project.ifEmpty { null })) else emptyMap()) + mapOf(
                 c.name to title(r.name),
                 c.icon to rt(r.icon),
                 c.times to rt(if (r.isCount) r.times.take(1).joinToString("") else r.times.joinToString(", ")),
@@ -486,7 +498,7 @@ object Routines {
                 c.keep to jsonOf("checkbox" to emptyMap<String, Any>()),
                 c.paused to jsonOf("checkbox" to emptyMap<String, Any>()),
                 c.hc to jsonOf("rich_text" to emptyMap<String, Any>()),
-                c.category to jsonOf("select" to options(emptyList())),
+                c.project to jsonOf("select" to options(emptyList())),
                 c.minutes to jsonOf("number" to emptyMap<String, Any>()),
             ) + supplyDbProps(v),
         )
@@ -514,7 +526,7 @@ object Routines {
     fun missingProps(log: Boolean, props: List<Pair<String, String>>, fallback: RoutineVocab = NL): List<String> {
         val v = RoutineNames.detect(log, props.map { it.first }, fallback)
         val want = if (log) logDbProps("x", v) else routinesDbProps(v)
-        val optional = if (log) setOf(v.log.hc) else setOf(v.props.hc, v.props.category) + v.props.supply
+        val optional = if (log) setOf(v.log.hc) else setOf(v.props.hc, v.props.project) + v.props.supply
         val have = props.toMap()
         return want.entries.filter { it.key !in optional }.filter { (name, conf) ->
             val type = (conf as JsonObject).keys.first()
@@ -530,6 +542,11 @@ object Routines {
         val start = p.o(c.moment).o("date").s("start").orEmpty()
         if (!Regex("^\\d{4}-\\d{2}-\\d{2}").containsMatchIn(start)) return null
         val time = Regex("T(\\d{2}:\\d{2})").find(start)?.groupValues?.get(1)
+        // A timed page's end (an Ingepland page since step 3): its length.
+        val end = p.o(c.moment).o("date").s("end")
+        val minutes = if (time == null || end.isNullOrEmpty()) null else runCatching {
+            java.time.Duration.between(java.time.OffsetDateTime.parse(start), java.time.OffsetDateTime.parse(end)).toMinutes().toInt()
+        }.getOrNull()?.takeIf { it > 0 }
         return RoutineLog(
             id = page.s("id") ?: return null,
             routine = routine.replace("-", ""),
@@ -537,6 +554,7 @@ object Routines {
             time = time,
             state = RoutineNames.optionKey({ it.state }, p.o(c.status).o("select").s("name"), "done"),
             count = (p.o(c.count).i("number") ?: 1).coerceIn(0, 999),
+            minutes = minutes,
         ).let { log ->
             // A tick from Health Connect: its ids and what counted (the page's name).
             val hc = HealthLinks.parseIds(plain(p.o(c.hc).a("rich_text")))
@@ -548,12 +566,18 @@ object Routines {
     fun logProps(routine: Routine, entry: RoutineLog, offset: String = "+00:00", v: RoutineVocab = NL): JsonObject {
         val c = v.log
         val start = if (entry.time != null) "${entry.day}T${entry.time}:00$offset" else entry.day
+        // A timed Ingepland page holds its end too (redesign step 3), an Overgeslagen one keeps it; Gedaan has none.
+        val end = if (entry.time != null && entry.minutes != null) {
+            java.time.LocalDateTime.parse("${entry.day}T${entry.time}:00").plusMinutes(entry.minutes.toLong()).let { "%sT%02d:%02d:00%s".format(it.toLocalDate(), it.hour, it.minute, offset) }
+        } else {
+            null
+        }
         return JsonObject(
             // A tick from Health Connect is named after what counted ("Hardlopen, 32 min").
             (if (entry.hc.isNotEmpty()) mapOf(c.hc to rt(HealthLinks.formatIds(entry.hc))) else emptyMap()) + mapOf(
                 c.name to title(entry.label.takeIf { entry.hc.isNotEmpty() && it.isNotEmpty() } ?: routine.name),
                 c.routine to jsonOf("relation" to listOf(mapOf("id" to routine.id))),
-                c.moment to jsonOf("date" to mapOf("start" to start)),
+                c.moment to jsonOf("date" to mapOf("start" to start, "end" to end)),
                 c.status to select(v.state[entry.state] ?: v.state["done"]),
                 c.count to jsonOf("number" to entry.count),
             ),
@@ -736,13 +760,78 @@ object Routines {
     private fun orderKey(r: Routine) = r.id.orEmpty().replace("-", "")
 
     /**
-     * The user's own order (Instellingen › Routines › Volgorde, Wim 2026-12-14): the ordered
-     * routines first in that order, then the rest by name. Windows: lib/routines.js routineRank.
+     * Whether the routine form can save [r]: a name, a project (required since step 3: every
+     * routine has one), days for "Bepaalde dagen" and a valid supply.
+     */
+    fun valid(r: Routine): Boolean =
+        r.name.isNotBlank() && r.project.isNotBlank() && (r.repeat != "days" || r.days.isNotEmpty()) && (r.supply == null || r.supply.stock.isFinite())
+
+    /** A routine's page id as a key (without dashes, lowercase): in `routineOrder` and a block's lines. */
+    fun pageKey(id: String?): String = id.orEmpty().replace("-", "").lowercase()
+
+    /**
+     * Ticking off uses up the period's plan (docs/redesign/step3.md section 1): the Ingepland page of
+     * [r] that a Gedaan or +1 at [now] turns into Gedaan, or null when there is none (then a new
+     * Gedaan page is made). Today's earliest one first, else the earliest of the current period: a
+     * count routine's day, week or month ([weekStart]); a fixed-moment routine's period is the day.
+     * A whole-day page counts as the start of its day. Windows: lib/routines.js planToUseUp.
+     */
+    fun planToUseUp(r: Routine, logs: List<RoutineLog>, now: LocalDateTime, weekStart: Int = 1): RoutineLog? {
+        val (from, to) = periodRange(if (r.isCount) r.period else "day", now.toLocalDate(), weekStart)
+        val today = now.toLocalDate().toString()
+        val planned = logs.filter { sameId(it.routine, r.id) && it.state == "planned" && it.day >= from && it.day < to }
+            .sortedWith(compareBy<RoutineLog> { it.day }.thenBy { it.time.orEmpty() })
+        return planned.firstOrNull { it.day == today } ?: planned.firstOrNull()
+    }
+
+    /**
+     * The pages Ingepland that follow a block moved from [oldStart] (redesign step 3, "Routines in a
+     * block"): timed ones of the routines [ids] (the block's lines) that started at the block's old start.
+     */
+    fun followBlock(logs: List<RoutineLog>, ids: Collection<String>, oldStart: Long, zone: ZoneId): List<RoutineLog> {
+        val keys = ids.map(::pageKey).toSet()
+        return logs.filter { l ->
+            l.state == "planned" && l.time != null && pageKey(l.routine) in keys &&
+                Dates.at(LocalDate.parse(l.day), minutes(l.time), zone) == oldStart
+        }
+    }
+
+    /** A project name as routines match it: trimmed, case-insensitive. */
+    fun nameKey(name: String?): String = name.orEmpty().trim().lowercase()
+
+    /** [r]'s project: the one named as its `Project` value (trimmed, case-insensitive); null when none is. */
+    fun projectOf(r: Routine, projects: List<Project>): Project? {
+        val k = nameKey(r.project)
+        if (k.isEmpty()) return null
+        return projects.firstOrNull { nameKey(it.name) == k }
+    }
+
+    /** The id of [r]'s project, "" when it has none (the project filter's key). */
+    fun projectIdOf(r: Routine, projects: List<Project>): String = projectOf(r, projects)?.id.orEmpty()
+
+    /** A routine's colour: its project's ("#rrggbb"), null without one. */
+    fun colorOf(r: Routine, projects: List<Project>): String? = projectOf(r, projects)?.color
+
+    /** How long a routine moment lasts when nothing else says (minutes). */
+    const val DEFAULT_MIN = 15
+
+    /** A routine moment's length: the routine's own Duur, else its project's `routineMinutes`, else [DEFAULT_MIN]. */
+    fun minutesOf(r: Routine?, projects: List<Project>): Int =
+        r?.minutes ?: r?.let { projectOf(it, projects)?.routineMinutes } ?: DEFAULT_MIN
+
+    /** The routines of [project] (by name, trimmed and case-insensitive). */
+    fun ofProject(routines: List<Routine>, project: Project): List<Routine> = routines.filter { nameKey(it.project) == nameKey(project.name) }
+
+    /**
+     * The user's own order (redesign step 3): by project, in the project order (routines without a
+     * known project last), then the ordered routines in `routineOrder`, then the rest by name.
+     * Windows: lib/routines.js routineRank.
      */
     fun rank(order: RoutineOrder): Comparator<Routine> {
         val at = HashMap<String, Int>()
         order.routines.forEachIndexed { i, id -> at.putIfAbsent(id.replace("-", ""), i) }
-        return compareBy<Routine> { at[orderKey(it)] ?: Int.MAX_VALUE }.thenBy(nameOrder()) { it.name }
+        // By the name as routines match it, so "Werk" and "werk " are one project here too.
+        return compareBy(projectRank(order)) { it: Routine -> nameKey(it.project) }.thenBy { at[orderKey(it)] ?: Int.MAX_VALUE }.thenBy(nameOrder()) { it.name }
     }
 
     /**
@@ -751,11 +840,14 @@ object Routines {
      */
     private fun nameOrder(): Comparator<Any?> = java.text.Collator.getInstance(java.util.Locale.ROOT)
 
-    /** Category names in the user's order (`routineCatOrder`): ordered ones first, then the rest by name, "" (Geen categorie) always last. */
-    fun categoryRank(order: RoutineOrder): Comparator<String> {
+    /**
+     * Project names as routines hold them, in the project order: the projects' names first in that
+     * order (trimmed, case-insensitive), then unknown names by name, "" always last.
+     */
+    fun projectRank(order: RoutineOrder): Comparator<String> {
         val at = HashMap<String, Int>()
-        order.categories.forEachIndexed { i, c -> at.putIfAbsent(c, i) }
-        return compareBy<String> { it.isEmpty() }.thenBy { at[it] ?: Int.MAX_VALUE }.thenBy(nameOrder()) { it.lowercase() }.thenBy(nameOrder()) { it }
+        order.projects.forEachIndexed { i, c -> at.putIfAbsent(nameKey(c), i) }
+        return compareBy<String> { it.isBlank() }.thenBy { at[nameKey(it)] ?: Int.MAX_VALUE }.thenBy(nameOrder()) { it.lowercase() }.thenBy(nameOrder()) { it }
     }
 
     /** [routines] in the user's order ([rank]). */
@@ -765,20 +857,16 @@ object Routines {
     fun orderIds(routines: List<Routine>): List<String> = routines.map(::orderKey)
 
     /**
-     * The routines of the Volgorde page as groups, following the Routines grouping ([byCategory]):
-     * per category (in category order, "" last) or one group (category null) with every routine.
-     * Paused ones are in it too. Windows: lib/routines.js orderGroups.
+     * `routineOrder` after the routine at [from] of [ofProject] (one project's routines in their order)
+     * moves to [to] (a project's settings › Routines › Volgorde): every routine in its order, the
+     * project's in the new one. Windows: lib/routines.js reorderInProject.
      */
-    fun orderGroups(routines: List<Routine>, order: RoutineOrder, byCategory: Boolean): List<OrderGroup> {
-        val all = sorted(routines, order)
-        if (!byCategory) return if (all.isEmpty()) emptyList() else listOf(OrderGroup(null, all))
-        val by = all.groupBy { it.category }
-        return by.keys.sortedWith(categoryRank(order)).map { OrderGroup(it, by.getValue(it)) }
+    fun reorderInProject(all: List<Routine>, ofProject: List<Routine>, from: Int, to: Int, order: RoutineOrder): List<String> {
+        val moved = ListReorder.move(ofProject, from, to)
+        val keys = ofProject.map(::orderKey).toSet()
+        val rest = sorted(all, order).filter { orderKey(it) !in keys }
+        return orderIds(rest + moved).let { ids -> sorted(all, RoutineOrder(ids, order.projects)).map(::orderKey) }
     }
-
-    /** [groups] with the routine at [from] of group [g] moved to [to] in that group: every routine in the new order, group after group. */
-    fun moveInGroups(groups: List<OrderGroup>, g: Int, from: Int, to: Int): List<Routine> =
-        groups.flatMapIndexed { i, x -> if (i == g) ListReorder.move(x.routines, from, to) else x.routines }
 
     /**
      * The Routines tab: today's routines in time order, the count routines per period, the paused
@@ -806,23 +894,30 @@ object Routines {
         )
     }
 
-    /** The categories of [routines] in the user's [order] (routines without one left out). */
-    fun categories(routines: List<Routine>, order: RoutineOrder = RoutineOrder()): List<String> = routines.map { it.category }.filter { it.isNotEmpty() }.distinct().sortedWith(categoryRank(order))
+    /** The projects that have routines, in the project order: the ones a project filter offers. */
+    fun projectsWithRoutines(routines: List<Routine>, projects: List<Project>): List<Project> =
+        projects.filter { p -> routines.any { nameKey(it.project) == nameKey(p.name) } }
 
-    /** [routines] that the filter [f] shows. */
-    fun filter(routines: List<Routine>, f: RoutinesFilter): List<Routine> = routines.filter { it.category !in f.hidden && (f.paused || !it.paused) }
+    /** Whether some of [routines] have no known project (the project filter then offers "" too). */
+    fun anyWithoutProject(routines: List<Routine>, projects: List<Project>): Boolean = routines.any { projectOf(it, projects) == null }
+
+    /** [routines] that the filter [f] shows (its hidden projects by id, "" for an unknown one). */
+    fun filter(routines: List<Routine>, f: RoutinesFilter, projects: List<Project>): List<Routine> =
+        routines.filter { projectIdOf(it, projects) !in f.hidden && (f.paused || !it.paused) }
+
+    /** One name per project as a section key: the project's own name, "" for an unknown one. */
+    private fun sectionKey(r: Routine, projects: List<Project>): String = projectOf(r, projects)?.name ?: ""
 
     /**
-     * The Routines tab grouped by category ([ov] from [overview]): one section per category in the
-     * user's [order], then routines without one, then Gepauzeerd (category null).
+     * The Routines tab grouped by project ([ov] from [overview]): one section per project in the
+     * project order, then routines without a known project (""), then Gepauzeerd (null).
      */
-    fun categorySections(ov: RoutineOverview, order: RoutineOrder = RoutineOrder()): List<CategorySection> {
+    fun projectSections(ov: RoutineOverview, projects: List<Project>, order: RoutineOrder = RoutineOrder()): List<ProjectSection> {
         val by = linkedMapOf<String, MutableList<Any>>()
-        for (x in ov.today) by.getOrPut(x.routine.category) { mutableListOf() } += x
-        for (x in ov.day + ov.week + ov.month) by.getOrPut(x.routine.category) { mutableListOf() } += x
-        val cats = by.keys.sortedWith(categoryRank(order))
-        val out = cats.map { CategorySection(it, by.getValue(it)) }
-        return if (ov.paused.isEmpty()) out else out + CategorySection(null, ov.paused)
+        for (x in ov.today) by.getOrPut(sectionKey(x.routine, projects)) { mutableListOf() } += x
+        for (x in ov.day + ov.week + ov.month) by.getOrPut(sectionKey(x.routine, projects)) { mutableListOf() } += x
+        val out = by.keys.sortedWith(projectRank(order)).map { ProjectSection(it, by.getValue(it)) }
+        return if (ov.paused.isEmpty()) out else out + ProjectSection(null, ov.paused)
     }
 
     /**
@@ -841,17 +936,17 @@ object Routines {
 
     /**
      * The routines beside the calendar (bottom sheet / side panel) as sections, following the
-     * Routines grouping: per category ([byCategory], in the user's order, "" last) or per period:
+     * Routines grouping: per project ([byProject], in the project order, "" last) or per period:
      * "today" (due today, by first time), "day", "week", "month", then "other" (Niet vandaag).
      * Paused routines and empty sections are left out; each section follows the user's [order].
      * Windows: lib/routines.js planSections.
      */
-    fun planSections(routines: List<Routine>, logs: List<RoutineLog>, byCategory: Boolean, now: LocalDateTime, weekStart: Int = 1, order: RoutineOrder = RoutineOrder()): List<PlanSection> {
+    fun planSections(routines: List<Routine>, logs: List<RoutineLog>, byProject: Boolean, now: LocalDateTime, weekStart: Int = 1, order: RoutineOrder = RoutineOrder(), projects: List<Project> = emptyList()): List<PlanSection> {
         val active = routines.filter { !it.paused }
         val rank = rank(order)
-        if (byCategory) {
-            val by = active.groupBy { it.category }
-            return by.keys.sortedWith(categoryRank(order)).map { PlanSection("category", it, by.getValue(it).sortedWith(rank)) }
+        if (byProject) {
+            val by = active.groupBy { sectionKey(it, projects) }
+            return by.keys.sortedWith(projectRank(order)).map { PlanSection("project", it, by.getValue(it).sortedWith(rank)) }
         }
         val ov = overview(active, logs, now, weekStart, order)
         val today = ov.today.map { it.routine.id }.toSet()
@@ -866,33 +961,31 @@ object Routines {
 
     /**
      * The routine moments the calendar shows on [day], by time (no time first): only planned ones
-     * (a log page Ingepland, or at a time that is not one of the routine's own) and every moment
-     * of an "Altijd inplannen" routine; a moment ticked off from the Routines tab stays out. A page
-     * planned on a past day is missed. Paused routines never show. Windows: lib/routines.js
+     * (a log page Ingepland, or at a time that is not one of the routine's own) and every moment of an "Altijd inplannen" routine, computed for every due
+     * day (redesign step 3: never stored); a moment ticked off from the Routines tab stays out. A
+     * moment planned on a past day is missed. Paused routines never show. Windows: lib/routines.js
      * calendarMoments.
      */
-    fun calendarMoments(routines: List<Routine>, logs: List<RoutineLog>, day: LocalDate, now: LocalDateTime, series: Set<String> = emptySet()): List<CalMoment> {
+    fun calendarMoments(routines: List<Routine>, logs: List<RoutineLog>, day: LocalDate, now: LocalDateTime): List<CalMoment> {
         val key = day.toString()
         val today = now.toLocalDate().toString()
         val out = mutableListOf<CalMoment>()
         for (r in routines) {
             if (r.paused) continue
             val used = mutableSetOf<String>()
-            // "Altijd inplannen" in Google ([RoutineEvents]): its repeating events are the moments.
-            val always = r.always && r.key !in series
             if (!r.isCount) {
                 momentStates(r, day, logs, now).forEachIndexed { i, m ->
                     m.log?.let { used += it.id }
                     val own = m.log?.time != null && m.log.time !in r.times
-                    if (!(always || m.log?.state == "planned" || m.log?.event != null || own)) return@forEachIndexed
-                    out += CalMoment(if (m.log?.event != null) "rt:${m.log.id}" else "rt:${r.key}:$key:$i", key, r, m.log?.time ?: m.time, m.state, m.log)
+                    if (!(r.always || m.log?.state == "planned" || own)) return@forEachIndexed
+                    out += CalMoment("rt:${r.key}:$key:$i", key, r, m.log?.time ?: m.time, m.state, m.log)
                 }
             }
             // Planned on a day the routine is not due, or a counted routine planned at a time.
             for (l in logs) {
                 if (!sameId(l.routine, r.id) || l.day != key || l.id in used) continue
-                if (l.state != "planned" && l.time == null && l.event == null) continue
-                if (r.isCount && r.period == "day" && l.state != "planned" && l.event == null) continue
+                if (l.state != "planned" && l.time == null) continue
+                if (r.isCount && r.period == "day" && l.state != "planned") continue
                 val state = if (l.state == "planned" && key < today) "missed" else l.state
                 out += CalMoment("rt:${l.id}", key, r, l.time, state, l)
             }
@@ -904,21 +997,19 @@ object Routines {
      * What Opslaan does with a routine's Planning card, which holds every moment planned from today
      * (Wim, 2026-12-14: an "X keer per …" routine is planned more than once). [start]: the rows the
      * card showed; [rows]: its rows now. A moment whose row is gone or has no day leaves the
-     * calendar, a changed one moves, an added row with a day is planned; busy or free only counts for
-     * a moment with a time. Windows: planChanges.
+     * calendar, a changed one moves, an added row with a day is planned. Windows: planChanges.
      */
     fun planChanges(start: List<RoutinePlanRow>, rows: List<RoutinePlanRow>): List<RoutinePlanChange> {
-        fun same(a: RoutinePlanRow, b: RoutinePlanRow) = a.plan == b.plan && (b.plan.start == null || a.free == b.free)
         val out = mutableListOf<RoutinePlanChange>()
         for (s in start) {
             val m = s.m ?: continue
             val e = rows.firstOrNull { it.m?.id == m.id }
             when {
                 e == null || e.plan.day == null -> out += RoutinePlanChange("unplan", m)
-                !same(s, e) -> out += RoutinePlanChange("move", m, e.plan, e.free)
+                s.plan != e.plan -> out += RoutinePlanChange("move", m, e.plan)
             }
         }
-        rows.filter { it.m == null && it.plan.day != null }.forEach { out += RoutinePlanChange("plan", null, it.plan, it.free) }
+        rows.filter { it.m == null && it.plan.day != null }.forEach { out += RoutinePlanChange("plan", null, it.plan) }
         return out
     }
 
@@ -942,12 +1033,12 @@ object Routines {
         "routine:" + r.id.orEmpty() + (m?.let { "/" + it.day + "/" + it.time.orEmpty() } ?: "")
 
     /** The routine id and moment of an [openTarget] (what follows "routine:"): the moment as it is in the calendar now, if it still is. */
-    fun fromTarget(rest: String, routines: List<Routine>, logs: List<RoutineLog>, now: LocalDateTime, series: Set<String> = emptySet()): Pair<Routine, CalMoment?>? {
+    fun fromTarget(rest: String, routines: List<Routine>, logs: List<RoutineLog>, now: LocalDateTime): Pair<Routine, CalMoment?>? {
         val parts = rest.split('/')
         val r = routines.firstOrNull { it.id == parts[0] } ?: return null
         val day = parts.getOrNull(1)?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: return r to null
         val time = parts.getOrNull(2)?.ifEmpty { null }
-        return r to calendarMoments(listOf(r), logs, day, now, series).firstOrNull { it.time == time }
+        return r to calendarMoments(listOf(r), logs, day, now).firstOrNull { it.time == time }
     }
 
     /**
@@ -1075,20 +1166,23 @@ object Routines {
             log = o.s("log")?.takeIf { it.isNotBlank() },
             dbTitle = o.s("dbTitle").orEmpty(),
             logTitle = o.s("logTitle").orEmpty(),
-            cats = RoutineEvents.decodeCats(o.o("cats")),
+            raw = o,
         )
         return if (c.db == null && c.log == null) null else c
     }
 
-    /** The settings' `routines` object (null removes it). */
-    fun encodeConf(c: RoutinesConf?): JsonElement = if (c == null || (c.db == null && c.log == null)) JsonNull else JsonObject(
+    /**
+     * The settings' `routines` object (null removes it). The categories of before (`cats`) stay as
+     * they were read until the one-time move has finished ([moved]), then they go.
+     */
+    fun encodeConf(c: RoutinesConf?, moved: Boolean = true): JsonElement = if (c == null || (c.db == null && c.log == null)) JsonNull else overlay(
+        c.raw,
         mapOf(
             "acct" to JsonPrimitive(c.acct),
             "db" to (c.db?.let(::JsonPrimitive) ?: JsonNull),
             "log" to (c.log?.let(::JsonPrimitive) ?: JsonNull),
             "dbTitle" to JsonPrimitive(c.dbTitle),
             "logTitle" to JsonPrimitive(c.logTitle),
-            "cats" to RoutineEvents.encodeCats(c.cats),
-        ),
+        ) + (if (moved) mapOf("cats" to null) else emptyMap()),
     )
 }

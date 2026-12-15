@@ -82,7 +82,7 @@
         Dagen: { id: 'da', type: 'multi_select', multi_select: opts3(['Ma', 'Di', 'Wo', 'Do', 'Vr', 'Za', 'Zo']) },
         'Om de': { id: 'od', type: 'number', number: {} }, Vanaf: { id: 'va', type: 'date', date: {} }, Aantal: { id: 'aa', type: 'number', number: {} },
         Periode: { id: 'pe', type: 'select', select: opts3(['Dag', 'Week', 'Maand']) },
-        'Altijd inplannen': { id: 'al', type: 'checkbox', checkbox: {} }, Herinneren: { id: 'hr', type: 'checkbox', checkbox: {} }, 'Blijven herinneren': { id: 'bh', type: 'checkbox', checkbox: {} }, Gepauzeerd: { id: 'gp', type: 'checkbox', checkbox: {} }, Categorie: { id: 'ca', type: 'select', select: { options: [{ id: 'Gezondheid', name: 'Gezondheid', color: 'default' }, { id: 'Huis', name: 'Huis', color: 'default' }] } },
+        'Altijd inplannen': { id: 'al', type: 'checkbox', checkbox: {} }, Herinneren: { id: 'hr', type: 'checkbox', checkbox: {} }, 'Blijven herinneren': { id: 'bh', type: 'checkbox', checkbox: {} }, Gepauzeerd: { id: 'gp', type: 'checkbox', checkbox: {} }, Project: { id: 'ca', type: 'select', select: { options: [{ id: 'Gezondheid', name: 'Gezondheid', color: 'default' }, { id: 'Huis', name: 'Huis', color: 'default' }] } },
       },
     };
   }
@@ -123,13 +123,15 @@
     db.docs.settings = {
       updatedAt: Date.now(),
       data: {
-        v: 1, theme: opts.theme, lang: opts.lang, weekStart: 1, hours: { from: 7, to: 20 }, view: opts.view,
+        v: 2, theme: opts.theme, lang: opts.lang, weekStart: 1, hours: { from: 7, to: 20 }, view: opts.view,
         cal: { [ME]: { on: true, color: '#2D7FF9' }, [TEAM]: { on: true, color: '#00796B' }, [HOLIDAYS]: { on: true, color: '#C2185B' }, [SLOTS]: { on: true, color: '#455A64' } },
         slotCal: null,
         projects: [
           { id: 'p1', name: 'Klant Delta', color: '#2D7FF9', slotCal: SLOTS, weekGoal: 20, sources: [{ type: 'notion', db: DB1, title: 'Taken Delta', planning: 'Planning', deadline: 'Deadline', manual: true }], time: { db: TDB, title: 'Omschrijving', date: 'Datum', status: 'Status', running: 'Loopt', done: 'Klaar', taskRelation: 'Taak', dbTitle: 'Tijd Delta', roundingMinutes: 15, extraProps: [{ propName: 'Fase', type: 'select', required: true, defaultValue: null }, { propName: 'Factureerbaar', type: 'checkbox', required: false, defaultValue: null }, { propName: 'Notitie', type: 'rich_text', required: false, defaultValue: null }] } },
           { id: 'p2', name: 'Website herwerken', color: '#B5531C', slotCal: SLOTS, weekGoal: 6, sources: [{ type: 'clickup', level: 'list', id: 'l1', title: 'Sprint', team: 't1', mine: false }] },
           { id: 'p3', name: 'Administratie met een heel lange projectnaam', color: '#7B1FA2', sources: [{ type: 'notion', db: DB3, title: 'Admin', planning: 'Planning', deadline: 'Deadline', manual: true }] },
+          { id: 'r-gezondheid', name: 'Gezondheid', color: '#33B679', sources: [], time: null, routineMinutes: 15 },
+          { id: 'r-huis', name: 'Huis', color: '#F6BF26', sources: [], time: null },
         ],
         groupByProject: false,
         routines: { acct: '0', db: RDB, log: LDB, dbTitle: 'Routines', logTitle: 'Routines-logboek' },
@@ -217,15 +219,16 @@
     // Routines and the last days of their log.
     const routine = (n, name, icon, props) => {
       const id = `rt${n}`.padEnd(32, '0');
-      db.pages[id] = { object: 'page', id, url: `https://www.notion.so/${id}`, parent: { type: 'database_id', database_id: RDB }, created_time: new Date().toISOString(), last_edited_time: new Date().toISOString(), archived: false, properties: { Naam: v.title(name), Icoon: v.text(icon), Tijden: v.text(props.times || ''), Herhalen: v.select(props.repeat || 'Elke dag'), Dagen: { type: 'multi_select', multi_select: (props.days || []).map((d) => ({ id: d, name: d, color: 'default' })) }, 'Om de': { type: 'number', number: null }, Vanaf: v.date(null), Aantal: { type: 'number', number: props.count ?? null }, Periode: v.select(props.period || null), 'Altijd inplannen': v.check(false), Herinneren: v.check(true), 'Blijven herinneren': v.check(!!props.keep), Gepauzeerd: v.check(!!props.paused), Categorie: v.select(props.category || null) } };
+      db.pages[id] = { object: 'page', id, url: `https://www.notion.so/${id}`, parent: { type: 'database_id', database_id: RDB }, created_time: new Date().toISOString(), last_edited_time: new Date().toISOString(), archived: false, properties: { Naam: v.title(name), Icoon: v.text(icon), Tijden: v.text(props.times || ''), Herhalen: v.select(props.repeat || 'Elke dag'), Dagen: { type: 'multi_select', multi_select: (props.days || []).map((d) => ({ id: d, name: d, color: 'default' })) }, 'Om de': { type: 'number', number: null }, Vanaf: v.date(null), Aantal: { type: 'number', number: props.count ?? null }, Periode: v.select(props.period || null), 'Altijd inplannen': v.check(false), Herinneren: v.check(true), 'Blijven herinneren': v.check(!!props.keep), Gepauzeerd: v.check(!!props.paused), Project: v.select(props.project || null) } };
       return id;
     };
-    const med = routine(1, 'Medicatie', 'pill', { times: '08:00, 20:00', keep: true, category: 'Gezondheid' });
-    const vit = routine(2, 'Vitamine D', 'drop', { times: '08:00', category: 'Gezondheid' });
-    const plant = routine(3, 'Planten water geven', 'plant', { times: '18:00', repeat: 'Bepaalde dagen', days: ['Wo', 'Za'], category: 'Huis' });
-    const water = routine(4, 'Glas water', 'food', { repeat: 'X keer per periode', count: 6, period: 'Dag' });
-    const sport = routine(5, 'Sporten', 'fitness', { repeat: 'X keer per periode', count: 3, period: 'Week' });
-    routine(6, 'Back-up controleren', 'save', { times: '09:00', paused: true });
+    // Every routine has a project (redesign step 3; the settings are already moved, v 2).
+    const med = routine(1, 'Medicatie', 'pill', { times: '08:00, 20:00', keep: true, project: 'Gezondheid' });
+    const vit = routine(2, 'Vitamine D', 'drop', { times: '08:00', project: 'Gezondheid' });
+    const plant = routine(3, 'Planten water geven', 'plant', { times: '18:00', repeat: 'Bepaalde dagen', days: ['Wo', 'Za'], project: 'Huis' });
+    const water = routine(4, 'Glas water', 'food', { repeat: 'X keer per periode', count: 6, period: 'Dag', project: 'Gezondheid' });
+    const sport = routine(5, 'Sporten', 'fitness', { repeat: 'X keer per periode', count: 3, period: 'Week', project: 'Gezondheid' });
+    routine(6, 'Back-up controleren', 'save', { times: '09:00', paused: true, project: 'Huis' });
     let logN = 0;
     const log = (r, day, time, state = 'Gedaan', count = 1) => {
       const id = `lg${String(++logN).padStart(4, '0')}`.padEnd(32, '0');

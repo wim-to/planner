@@ -59,7 +59,9 @@ test('export and import round-trip; other files are refused', () => {
   assert.deepEqual(importSettings(exportSettings(s)), s);
   assert.equal(importSettings(JSON.stringify({ theme: 'light' })).theme, 'light');
   assert.throws(() => importSettings('{"hello": 1}'));
-  assert.throws(() => importSettings('{"v": 2, "theme": "dark"}'));
+  // Version 2 is the settings after the routines' one-time move (step3.md 1); a later one is refused.
+  assert.equal(importSettings('{"v": 2, "theme": "dark"}').v, 2);
+  assert.throws(() => importSettings('{"v": 3, "theme": "dark"}'));
   assert.throws(() => importSettings('not json'));
 });
 
@@ -209,6 +211,16 @@ test('each project keeps its own time slot calendar; projects from before take t
   assert.equal(newProject(defaultSettings(), 'Nieuw').slotCal, null);
 });
 
+test('Nieuw project: only a name and a colour, no task sources or time tracking (redesign 2026-12-15)', () => {
+  const p = newProject(defaultSettings(), 'Huis', '#0B8043');
+  assert.equal(p.color, '#0B8043');
+  assert.deepEqual([p.sources, p.time, p.toggl], [[], null, null]);
+  // No or a broken colour: the next free one.
+  assert.equal(newProject(defaultSettings(), 'Huis', 'groen').color, PROJECT_COLORS[0]);
+  // A project without sources or time tracking stays as it is.
+  assert.deepEqual(normalizeSettings({ projects: [p] }).projects[0].sources, []);
+});
+
 test('the Compact list order keeps its keys and drops anything else', () => {
   assert.deepEqual(normalizeSettings({ compactOrder: ['a', 3, 'b::away'] }).compactOrder, ['a', 'b::away']);
   assert.equal('compactOrder' in normalizeSettings({}), false);
@@ -219,11 +231,11 @@ test('the calendar order keeps its ids and drops anything else', () => {
   assert.equal('calOrder' in normalizeSettings({}), false);
 });
 
-test('the routine and category order keep their ids and names and drop anything else', () => {
+test('the routine order keeps its ids; the category order stays only until the one-time move (step3.md 1)', () => {
   assert.deepEqual(normalizeSettings({ routineOrder: ['a', 1, 'b'] }).routineOrder, ['a', 'b']);
-  assert.deepEqual(normalizeSettings({ routineCatOrder: ['Huis', '', null, 'Medicatie'] }).routineCatOrder, ['Huis', 'Medicatie']);
   assert.equal('routineOrder' in normalizeSettings({}), false);
-  assert.equal('routineCatOrder' in normalizeSettings({}), false);
+  assert.deepEqual(normalizeSettings({ routineCatOrder: ['Huis'] }).routineCatOrder, ['Huis']);
+  assert.equal('routineCatOrder' in normalizeSettings({ v: 2, routineCatOrder: ['Huis'] }), false);
 });
 
 test('a new project gets a colour no project has yet', () => {
@@ -233,18 +245,34 @@ test('a new project gets a colour no project has yet', () => {
   assert.equal(nextProjectColor(PROJECT_COLORS.map((color) => ({ color }))), '#039BE5');
 });
 
-test('routines settings keep the account and the two databases; anything else is dropped', async () => {
+test('routines settings keep the account and the two databases; the categories only until the move', async () => {
   const { normalizeSettings } = await import('./settings.js');
-  assert.deepEqual(normalizeSettings({ routines: { acct: '1', db: 'a', log: 'b', dbTitle: 'R', extra: 1 } }).routines, { acct: '1', db: 'a', log: 'b', dbTitle: 'R', logTitle: '', cats: {} });
-  // Per category its calendar, busy/free, colour and length (lib/routineEvents.js).
-  const cats = normalizeSettings({ routines: { db: 'a', log: 'b', cats: { Medicatie: { cal: 'c@x', free: true, color: '#AABBCC', minutes: 5, x: 1 }, '': { minutes: 'nope' } } } }).routines.cats;
-  assert.deepEqual(cats, { Medicatie: { cal: 'c@x', free: true, color: '#aabbcc', minutes: 5 }, '': { cal: null, free: false, color: null, minutes: null } });
+  assert.deepEqual(normalizeSettings({ v: 2, routines: { acct: '1', db: 'a', log: 'b', dbTitle: 'R', extra: 1, cats: { A: {} } } }).routines, { acct: '1', db: 'a', log: 'b', dbTitle: 'R', logTitle: '' });
+  // Before the move (v 1) the categories stay as they are, for the move.
+  assert.deepEqual(normalizeSettings({ routines: { db: 'a', log: 'b', cats: { Medicatie: { cal: 'c@x' } } } }).routines.cats, { Medicatie: { cal: 'c@x' } });
   assert.equal(normalizeSettings({ routines: { acct: '1' } }).routines, null);
   assert.equal('routines' in normalizeSettings({}), false);
 });
 
-test('the summary on top (showStats) is on unless switched off', () => {
-  assert.equal(defaultSettings().showStats, true);
-  assert.equal(normalizeSettings({}).showStats, true);
-  assert.equal(normalizeSettings({ showStats: false }).showStats, false);
+test('v is 2 once the move is done, else 1; a project keeps its routine length (5–240 min)', () => {
+  assert.equal(normalizeSettings({}).v, 1);
+  assert.equal(normalizeSettings({ v: 2 }).v, 2);
+  assert.equal(normalizeSettings({ v: 7 }).v, 2);
+  assert.equal(importSettings(exportSettings({ ...defaultSettings(), v: 2 })).v, 2);
+  const p = (routineMinutes) => normalizeSettings({ projects: [{ id: 'a', name: 'A', routineMinutes }] }).projects[0].routineMinutes;
+  assert.deepEqual([p(20), p(1), p(999), p(''), p(null)], [20, 5, 240, null, null]);
+  assert.equal('routineMinutes' in normalizeSettings({ projects: [{ id: 'a', name: 'A' }] }).projects[0], false);
+});
+
+test('the start screen is Vandaag unless Plannen is chosen; showStats is gone (redesign 2026-12-15)', () => {
+  assert.equal(defaultSettings().home, 'today');
+  assert.equal(normalizeSettings({}).home, 'today');
+  assert.equal(normalizeSettings({ home: 'plan' }).home, 'plan');
+  assert.equal(normalizeSettings({ home: 'tasks' }).home, 'today');
+  assert.equal('showStats' in defaultSettings(), false);
+  assert.equal('showStats' in normalizeSettings({ showStats: false }), false);
+  // A backup from before (with showStats, without home) imports.
+  const back = importSettings(exportSettings({ ...defaultSettings(), showStats: true, home: undefined }));
+  assert.equal(back.home, 'today');
+  assert.equal('showStats' in back, false);
 });

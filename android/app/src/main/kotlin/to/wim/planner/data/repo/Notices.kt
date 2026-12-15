@@ -33,7 +33,7 @@ sealed interface Notice {
     /** A task snapped into a time slot of its project (a new one or one it touched); [undo] takes it back out. */
     data class Merged(val undo: (suspend () -> Unit)? = null) : Notice
 
-    /** A block-menu action on a time slot: [action] is "convert", "clone", "split" or "fit". */
+    /** A block-menu action: [action] is "clone", "split" or "fit". */
     data class SlotAction(val action: String, val undo: (suspend () -> Unit)? = null) : Notice
 
     data class EventDeleted(val undo: (suspend () -> Unit)? = null) : Notice
@@ -154,8 +154,8 @@ sealed interface Notice {
 
     data class RoutinePaused(val name: String, val paused: Boolean) : Notice
 
-    /** A routine's category has no calendar, so it can't be planned (Instellingen › Routines). */
-    data object NoRoutineCalendar : Notice
+    /** The one-time move ended: "Routinecategorieën zijn nu projecten" (docs/redesign/step3.md, section 2). */
+    data object RoutinesMoved : Notice
 
     /** A moment done or skipped is to do again ("Nog te doen"); [undo] takes it back. */
     data class RoutineReopened(val name: String, val undo: (suspend () -> Unit)? = null) : Notice

@@ -208,7 +208,7 @@
         <receiver
             android:name=".widget.TimerWidgetReceiver"
             android:exported="false"
-            android:label="@string/widget_time_name">
+            android:label="@string/place_overview">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
@@ -241,7 +241,7 @@
         <receiver
             android:name=".widget.OverviewWidgetReceiver"
             android:exported="false"
-            android:label="@string/widget_overview_name">
+            android:label="@string/place_today">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
@@ -270,6 +270,17 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_routines" />
+        </receiver>
+        <receiver
+            android:name=".widget.ProjectWidgetReceiver"
+            android:exported="false"
+            android:label="@string/widget_project_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_project" />
         </receiver>
         <!-- Health Connect's "why does Planner need this" link: opens the privacy page. -->
         <activity

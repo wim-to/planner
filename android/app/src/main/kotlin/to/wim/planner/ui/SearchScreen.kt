@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import to.wim.planner.R
+import androidx.compose.material.icons.outlined.Folder
 import to.wim.planner.data.model.Agenda
 import to.wim.planner.data.model.CalEvent
 import to.wim.planner.data.model.Dates
@@ -74,14 +75,26 @@ import to.wim.planner.ui.theme.EmptyState
 import to.wim.planner.ui.theme.readableWidth
 import to.wim.planner.ui.theme.tileShape
 
-/** Search tasks and loaded events by title (spec: "Also in this release" 1). */
+/**
+ * Search tasks and loaded events by title (spec: "Also in this release" 1), then projects (they
+ * open the project's page) and routines (they open the routine; redesign step 4).
+ */
 @Composable
-fun SearchScreen(model: CalendarModel, onOpenTask: (Task) -> Unit, onOpenEvent: (CalEvent) -> Unit, onDismiss: () -> Unit) {
+fun SearchScreen(
+    model: CalendarModel,
+    routines: List<to.wim.planner.data.model.Routine>,
+    onOpenTask: (Task) -> Unit,
+    onOpenEvent: (CalEvent) -> Unit,
+    onOpenProject: (to.wim.planner.data.model.Project) -> Unit,
+    onOpenRoutine: (to.wim.planner.data.model.Routine) -> Unit,
+    onDismiss: () -> Unit,
+) {
     var query by rememberSaveable { mutableStateOf("") }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
     val input = ScheduleInput(model.data.calendars, model.data.events, model.data.tasks, model.data.entries)
     val (tasks, events) = Agenda.search(query, input, model.settings)
+    val (projects, routineHits) = to.wim.planner.data.model.Navigation.search(query, model.settings.projects, routines)
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         DialogBarsFollowTheme()
         Surface(Modifier.fillMaxSize()) {
@@ -104,7 +117,7 @@ fun SearchScreen(model: CalendarModel, onOpenTask: (Task) -> Unit, onOpenEvent: 
                 )
                 if (query.isBlank()) {
                     EmptyState(Icons.Outlined.Search, stringResource(R.string.search_start))
-                } else if (tasks.isEmpty() && events.isEmpty()) {
+                } else if (tasks.isEmpty() && events.isEmpty() && projects.isEmpty() && routineHits.isEmpty()) {
                     EmptyState(Icons.Outlined.SearchOff, stringResource(R.string.search_none, query))
                 }
                 // The results are tiles, as the task list: a group per kind.
@@ -140,6 +153,26 @@ fun SearchScreen(model: CalendarModel, onOpenTask: (Task) -> Unit, onOpenEvent: 
                             leadingContent = { ResultTile(Icons.Outlined.Event, model.eventColor(e)) },
                             colors = tileColors,
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 1.dp).clip(tileShape(i, events.size)).heightIn(min = 56.dp).clickable { onOpenEvent(e) },
+                        )
+                    }
+                    if (projects.isNotEmpty()) item { SectionTitle(stringResource(R.string.settings_projects)) }
+                    itemsIndexed(projects, key = { _, p -> "p" + p.id }) { i, p ->
+                        ListItem(
+                            headlineContent = { Text(p.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                            leadingContent = { ResultTile(Icons.Outlined.Folder, hexColor(p.color)) },
+                            colors = tileColors,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 1.dp).clip(tileShape(i, projects.size)).heightIn(min = 56.dp).clickable { onOpenProject(p) },
+                        )
+                    }
+                    if (routineHits.isNotEmpty()) item { SectionTitle(stringResource(R.string.main_routines)) }
+                    itemsIndexed(routineHits, key = { _, r -> "r" + r.id }) { i, r ->
+                        val project = to.wim.planner.data.model.Routines.projectOf(r, model.settings.projects)
+                        ListItem(
+                            headlineContent = { Text(r.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                            supportingContent = project?.let { { Text(it.name, maxLines = 1, overflow = TextOverflow.Ellipsis) } },
+                            leadingContent = { ResultTile(to.wim.planner.watch.RoutineIcons.of(r.icon), hexColor(project?.color)) },
+                            colors = tileColors,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 1.dp).clip(tileShape(i, routineHits.size)).heightIn(min = 56.dp).clickable { onOpenRoutine(r) },
                         )
                     }
                 }

@@ -102,10 +102,12 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val EXTRA_SCREEN = "screen"
         const val EXTRA_ACTION = "action"
+        /** The three pages (redesign step 5): Vandaag, Agenda (was Kalender) and Overzicht (was Tijd). */
+        const val SCREEN_TODAY = "today"
         const val SCREEN_CALENDAR = "calendar"
-        const val SCREEN_TASKS = "tasks"
-        const val SCREEN_ROUTINES = "routines"
         const val SCREEN_TIME = "time"
+        /** Overzicht › Alle taken. */
+        const val SCREEN_TASKS = "tasks"
         const val SCREEN_TIMER = "timer"
         const val SCREEN_START = "start"
         const val SCREEN_FILTER = "filter"
@@ -115,5 +117,7 @@ class MainActivity : ComponentActivity() {
 
         fun task(id: String) = "task/$id"
         fun start(kind: String, id: String) = "start:$kind:$id"
+        /** Gedaan or +1 on a routine (the Nu en straks tile). */
+        fun routine(key: String) = "routine:$key"
     }
 }

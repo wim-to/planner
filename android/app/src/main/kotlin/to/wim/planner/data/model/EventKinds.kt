@@ -3,14 +3,13 @@ package to.wim.planner.data.model
 /**
  * What an event is for Planner (docs/planner-spec.md, section 4, "Recognising events"): the one place
  * that decides it on the phone (Windows/web: planning.js eventKind and eventProjectId). In this order:
- * a planned routine moment (`plannerRoutine`), one of Google's status events, a time slot
- * ([Slots.isSlot]), a meeting (it has guests) or an ordinary event.
+ * one of Google's status events, a time slot ([Slots.isSlot]), a meeting (it has guests) or an
+ * ordinary event. Routine moments are no events any more (redesign step 3: Planner keeps them).
  */
 object EventKinds {
-    enum class Kind { ROUTINE, AWAY, FOCUS, LOCATION, SLOT, MEETING, EVENT }
+    enum class Kind { AWAY, FOCUS, LOCATION, SLOT, MEETING, EVENT }
 
     fun of(e: CalEvent, settings: PlannerSettings): Kind = when {
-        e.routineId != null -> Kind.ROUTINE
         e.eventType == StatusEvents.AWAY -> Kind.AWAY
         e.eventType == StatusEvents.FOCUS -> Kind.FOCUS
         e.eventType == StatusEvents.WORK_LOCATION -> Kind.LOCATION

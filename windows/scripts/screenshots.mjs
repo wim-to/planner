@@ -219,28 +219,69 @@ async function walk() {
   await waitFor('the first screen', async () => !textShown(await pageText(), 'Laden…') && (await pageText()).trim() !== '', 30);
 
   let flow = 'Dutch, light';
-  await step(flow, 'First-run setup', 'Shows "Welkom bij Planner" and "Stap 1 van 4"', async () => {
+  await step(flow, 'First-run setup', 'Shows "Welkom bij Planner" and "Stap 1 van 5" (Google, Agenda\'s, Koppelingen, first project, Startscherm)', async () => {
     await waitText('Welkom bij Planner');
-    await waitText('Stap 1 van 4');
+    await waitText('Stap 1 van 5');
   });
-  await step(flow, 'Skip the setup', 'Shows the sign-in card "Meld je aan bij Google" and the top bar (search, settings; the calendar buttons come with the calendar)', async () => {
+  // The three places (docs/redesign/step4-6.md section 2): the rail on the left, one top bar per place.
+  const placeTitle = () => evaluate("document.querySelector('.place-title')?.textContent.trim() || ''");
+  const current = () => evaluate("document.querySelector('.place-item[aria-current=\"page\"] .place-label')?.textContent.trim() || ''");
+  await step(flow, 'Skip the setup: Vandaag', 'Planner opens on its start place Vandaag: the rail (Vandaag, Plannen, Overzicht) with Vandaag chosen, the Nu card ("Hierna"), Straks and Nog te doen', async () => {
     await click('Instellen overslaan');
-    await waitText('Meld je aan bij Google');
+    await waitFor('the title "Vandaag"', async () => (await placeTitle()) === 'Vandaag');
+    const items = await evaluate("[...document.querySelectorAll('.place-rail .place-label')].map((x) => x.textContent.trim())");
+    if (items.join('|') !== 'Vandaag|Plannen|Overzicht') throw new Error(`The rail holds ${items.join(', ')}`);
+    if ((await current()) !== 'Vandaag') throw new Error('Vandaag is not the chosen place');
+    await waitText('Hierna');
+    await waitText('Straks');
+    await waitText('Nog te doen');
     await waitFor('the button "Zoeken (Ctrl+K)"', () => evaluate(`${inPage(findByLabel, 'Zoeken (Ctrl+K)')} !== null`));
+  });
+  await step(flow, 'Plannen (key 2)', 'The key 2 opens Plannen: without Google it shows the sign-in card "Meld je aan bij Google"', async () => {
+    await press('2');
+    await waitFor('the title "Plannen"', async () => (await placeTitle()) === 'Plannen');
+    await waitText('Meld je aan bij Google');
+  });
+  await step(flow, 'Overzicht (key 3)', 'The key 3 opens Overzicht: the period (Week, Maand, Aangepast), the totals and the rows Alle taken and Alle routines', async () => {
+    await press('3');
+    await waitFor('the title "Overzicht"', async () => (await placeTitle()) === 'Overzicht');
+    await waitText('Aangepast');
+    await waitText('Alle taken');
+    await waitText('Alle routines');
+  });
+  await step(flow, 'Overzicht: Alle taken', 'Alle taken opens as a full page inside Overzicht, with Terug in the top bar', async () => {
+    await click('Alle taken', 'contains');
+    await waitFor('the title "Alle taken"', async () => (await placeTitle()) === 'Alle taken');
+    await waitFor('the button "Terug"', () => evaluate(`${inPage(findByLabel, 'Terug')} !== null`));
+  });
+  await step(flow, 'Back to Overzicht', 'Terug returns to Overzicht', async () => {
+    await click('Terug');
+    await waitFor('the title "Overzicht"', async () => (await placeTitle()) === 'Overzicht');
+  });
+  await step(flow, 'Vandaag (key 1)', 'The key 1 opens Vandaag again', async () => {
+    await press('1');
+    await waitFor('the title "Vandaag"', async () => (await placeTitle()) === 'Vandaag');
+  });
+  await step(flow, 'Plannen from the rail', 'A click on Plannen in the rail opens it: the sign-in card', async () => {
+    await evaluate("[...document.querySelectorAll('.place-rail .place-item')].find((b) => b.textContent.trim() === 'Plannen')?.click()");
+    await waitFor('the title "Plannen"', async () => (await placeTitle()) === 'Plannen');
+    await waitText('Meld je aan bij Google');
   });
   await step(flow, 'Search', 'Search opens; a search without results says "Niets gevonden."', async () => {
     await click('Zoeken (Ctrl+K)');
-    await waitText('Zoeken in taken en afspraken');
+    await waitFor('the search box', () => evaluate("document.querySelector('#search-input') !== null"));
     await type('.panel input', 'zzz');
     await waitText('Niets gevonden.');
   });
   await step(flow, 'Close search', 'The panel closes again', async () => {
     await click('Sluiten');
-    await waitNoText('Zoeken in taken en afspraken');
+    await waitFor('the search box to be gone', () => evaluate("document.querySelector('#search-input') === null"));
   });
-  await step(flow, 'Keyboard shortcuts', 'The "?" key opens the list "Sneltoetsen", with Esc and the keys of a block and the small calendar', async () => {
+  await step(flow, 'Keyboard shortcuts', 'The "?" key opens the list "Sneltoetsen", grouped per place (Overal, Plannen, Overzicht), with Esc and the keys of a block and the small calendar', async () => {
     await press('?');
     await waitText('Sneltoetsen');
+    const heads = await evaluate("[...document.querySelectorAll('.shortcut-group h3')].map((h) => h.textContent.trim())");
+    if (heads.join('|') !== 'Overal|Plannen|Overzicht') throw new Error(`The headings are ${heads.join(', ')}`);
     await waitText('Menu, venster of paneel sluiten');
     await waitText('Acties van een blok tonen');
     await waitText('Vorige of volgende maand in de kleine kalender');
@@ -249,14 +290,21 @@ async function walk() {
     await click('Sluiten');
     await waitNoText('Sneltoetsen');
   });
-  await step(flow, 'Settings', 'Settings open on the list of their pages, Accounts to Back-up (Calendars appear after Google sign-in)', async () => {
+  await step(flow, 'Settings', 'Settings open on one list without group headings: Koppelingen, Projecten, Meldingen, Weergave, AI-assistenten, Back-up, Agendasynchronisatie, Windows (Agenda\'s appears after Google sign-in)', async () => {
     await click('Instellingen');
     await waitText('Weergave');
-    for (const id of ['set-accounts', 'set-projects', 'set-notify', 'set-display', 'set-windows', 'set-backup']) {
+    await waitText('Koppelingen');
+    for (const id of ['set-accounts', 'set-projects', 'set-notify', 'set-display', 'set-claude', 'set-backup', 'set-calsync', 'set-windows']) {
       if (!(await evaluate(`document.getElementById(${JSON.stringify(id)}) !== null`))) throw new Error(`The settings row ${id} is missing`);
     }
+    // Tijdsloten, Taakbronnen, Tijdregistratie and Kalenderweergave are gone: they are on each project and on Weergave.
+    // Routines too since step 3: its databases are under Koppelingen › Notion, the rest on each project.
+    for (const id of ['set-slots', 'set-tasks', 'set-time', 'set-calview', 'set-routines']) {
+      if (await evaluate(`document.getElementById(${JSON.stringify(id)}) !== null`)) throw new Error(`The settings row ${id} is still there`);
+    }
+    if (await evaluate("document.querySelector('.setting-group') !== null")) throw new Error('The settings list still has group headings');
   });
-  for (const [page, id, name] of [['accounts', 's-accounts', 'Accounts'], ['projects', 's-projects', 'Projects'], ['display', 's-display', 'Appearance'], ['notify', 's-notify', 'Notifications'], ['windows', 's-windows', 'Windows start-up'], ['backup', 's-backup', 'Back-up']]) {
+  for (const [page, id, name] of [['accounts', 's-accounts', 'Connections'], ['projects', 's-projects', 'Projects'], ['display', 's-display', 'Appearance'], ['notify', 's-notify', 'Notifications'], ['windows', 's-windows', 'Windows start-up'], ['backup', 's-backup', 'Back-up']]) {
     await step(flow, `Settings: ${name}`, 'The page is on screen, with an arrow back to the list', async () => {
       await settingsPage(page, id);
     });
@@ -270,23 +318,37 @@ async function walk() {
     await evaluate("document.querySelector('.panel-back')?.click()");
     await waitFor('the list of settings pages', () => evaluate("document.getElementById('set-accounts') !== null"));
   });
-  await step(flow, 'Add a project', 'The name box has the label "Nieuw project"; a project "Demo" appears in the list and opens', async () => {
+  await step(flow, 'Weergave holds the calendar and time entry settings', 'Weergave shows Startscherm (Vandaag, Plannen), the section "Agenda" (Eerste dag van de week) and "Tijdregistraties"; no "Overzicht bovenaan"', async () => {
+    await settingsPage('display', 's-display');
+    await waitText('Startscherm');
+    await waitText('Plannen');
+    const heads = await evaluate("[...document.querySelectorAll('#s-display h3')].map((h) => h.textContent.trim())");
+    if (heads.join('|') !== 'Agenda|Tijdregistraties') throw new Error(`The headings are ${heads.join(', ')}`);
+    await waitNoText('Overzicht bovenaan');
+    await evaluate("document.querySelector('.panel-back')?.click()");
+    await waitFor('the list of settings pages', () => evaluate("document.getElementById('set-accounts') !== null"));
+  });
+  await step(flow, 'Add a project', 'Nieuw project asks a name and a colour; "Demo" is made and its settings page opens', async () => {
     await settingsPage('projects', 's-projects');
     await waitFor('the label "Nieuw project"', () => evaluate("(document.querySelector('#s-projects form label')?.innerText || '').includes('Nieuw project')"));
-    await type('#s-projects input', 'Demo');
+    await type('#s-projects form input', 'Demo');
     await click('Project toevoegen');
-    await waitFor('the project in the list', async () => (await evaluate("document.querySelector('#s-projects .list-row')?.innerText || ''")).includes('Demo'));
+    await waitFor('the project page', () => evaluate("document.querySelector('#s-project input')?.value === 'Demo'"));
+  });
+  await step(flow, 'One page per project', 'The project page shows its sections in order: Agenda, Taken, Tijd, Vergaderverslagen, Meldingen', async () => {
+    const heads = await evaluate("[...document.querySelectorAll('#s-project .sub h3')].map((h) => h.textContent.trim())");
+    if (heads.join('|') !== 'Agenda|Taken|Tijd|Vergaderverslagen|Meldingen') throw new Error(`The headings are ${heads.join(', ')}`);
   });
   await step(flow, 'Sources need an account', 'Under the greyed-out buttons: "Nog niet verbonden: Notion, ClickUp, Google."', async () => {
     await waitText('Nog niet verbonden: Notion, ClickUp, Google.');
   });
-  await step(flow, 'Meeting notes per project', 'Under the time tracking: the heading "Vergaderverslagen" with the button "Database voor verslagen kiezen" (greyed out without Notion)', async () => {
-    await waitFor('the meeting notes button', () => evaluate("[...document.querySelectorAll('#s-projects .sub h3')].some((h) => h.innerText.trim() === 'Vergaderverslagen') && [...document.querySelectorAll('#s-projects .sub button')].some((b) => b.innerText.trim() === 'Database voor verslagen kiezen' && b.disabled)"));
+  await step(flow, 'Meeting notes per project', 'Under Tijd: the heading "Vergaderverslagen" with the button "Database voor verslagen kiezen" (greyed out without Notion)', async () => {
+    await waitFor('the meeting notes button', () => evaluate("[...document.querySelectorAll('#s-project .sub h3')].some((h) => h.innerText.trim() === 'Vergaderverslagen') && [...document.querySelectorAll('#s-project .sub button')].some((b) => b.innerText.trim() === 'Database voor verslagen kiezen' && b.disabled)"));
   });
   await step(flow, 'Toggl for time tracking', 'One way to add a Toggl account: the button "Toggl-account toevoegen", no second key box', async () => {
     await click('Toggl Track');
-    await waitFor('the button "Toggl-account toevoegen"', () => evaluate("[...document.querySelectorAll('#s-projects .sub button')].some((b) => b.innerText.trim() === 'Toggl-account toevoegen')"));
-    if (await evaluate("document.querySelector('#s-projects .sub input[type=password]') !== null")) throw new Error('The project still has its own box for the Toggl key');
+    await waitFor('the button "Toggl-account toevoegen"', () => evaluate("[...document.querySelectorAll('#s-project .sub button')].some((b) => b.innerText.trim() === 'Toggl-account toevoegen')"));
+    if (await evaluate("document.querySelector('#s-project .sub input[type=password]') !== null")) throw new Error('The project still has its own box for the Toggl key');
   });
   await step(flow, 'Question above the settings', 'The question "Demo verwijderen?" is in front of the settings, not behind them', async () => {
     await click('Project verwijderen');
@@ -312,9 +374,9 @@ async function walk() {
     await press('Escape');
     await waitText('Meld je aan bij Google');
   });
-  await step(flow, 'Mini timer', 'The mini timer shows its own small screen', async () => {
-    // The mini timer button is not on a phone-sized window, so click it first.
-    await click('Mini-timer');
+  await step(flow, 'Mini Vandaag', 'Mini Vandaag (was the mini timer) shows its own small screen', async () => {
+    // The mini window's button is not on a phone-sized window, so click it first.
+    await click('Mini Vandaag');
     await viewport(340, 620);
     await waitFor('the mini timer', () => evaluate('document.querySelector(".mini") !== null'));
     await waitFor('the button "Volledig venster"', () => evaluate(`${inPage(findByLabel, 'Volledig venster')} !== null`));
@@ -356,6 +418,20 @@ async function walk() {
     await waitText('Sign in with Google');
     const overflow = await evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth');
     if (overflow > 0) throw new Error(`The page is ${overflow} px wider than the window`);
+  });
+  await step(flow, 'Bottom navigation', 'Under 600 px the places are a bar at the bottom (Today, Plan, Overview), no rail', async () => {
+    await waitFor('the bottom bar', () => evaluate("document.querySelector('.place-bar') !== null && document.querySelector('.place-rail') === null"));
+    const items = await evaluate("[...document.querySelectorAll('.place-bar .place-label')].map((x) => x.textContent.trim())");
+    if (items.join('|') !== 'Today|Plan|Overview') throw new Error(`The bar holds ${items.join(', ')}`);
+  });
+  await step(flow, 'Overview in a narrow window', 'Overview from the bottom bar: its period on top of the page, nothing wider than the window', async () => {
+    await evaluate("[...document.querySelectorAll('.place-bar .place-item')].find((b) => b.textContent.trim() === 'Overview')?.click()");
+    await waitText('All tasks');
+    await waitText('Custom');
+    const overflow = await evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth');
+    if (overflow > 0) throw new Error(`The page is ${overflow} px wider than the window`);
+    await evaluate("[...document.querySelectorAll('.place-bar .place-item')].find((b) => b.textContent.trim() === 'Plan')?.click()");
+    await waitText('Sign in with Google');
   });
   await step(flow, 'Settings', 'Settings fill the narrow window', async () => {
     await click('Settings');

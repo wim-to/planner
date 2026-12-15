@@ -14,7 +14,7 @@ export const defaultBirthdayAlert = () => ({ days: 0, time: '09:00' });
 const MIN = 60000;
 
 export function defaultNotify() {
-  return { birthdays: true, birthdayAlerts: [defaultBirthdayAlert()], events: true, taskPlanning: true, taskDeadline: true, lead: 15, allDayTime: '09:00', longRunningHours: 8, routines: true, routineSupply: true, routinesMuted: [] };
+  return { birthdays: true, birthdayAlerts: [defaultBirthdayAlert()], events: true, taskPlanning: true, taskDeadline: true, lead: 15, allDayTime: '09:00', longRunningHours: 8, routines: true, routineSupply: true };
 }
 
 const isTime = (v) => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
@@ -58,27 +58,29 @@ export function normalizeNotify(n) {
     longRunningHours: LONG_RUNNING.includes(x.longRunningHours) ? x.longRunningHours : d.longRunningHours,
     routines: x.routines !== false,
     routineSupply: x.routineSupply !== false,
-    routinesMuted: [...new Set((Array.isArray(x.routinesMuted) ? x.routinesMuted : []).filter((c) => typeof c === 'string'))],
   };
 }
 
 /**
- * A routine reminder ({routine, supply}) under Settings › Notifications › Routines (synced): all of
- * them, the low supply, a category (`routinesMuted`, '' for routines without one). Android: Reminders.routines.
+ * A routine reminder ({routine, supply}) under Settings › Meldingen › Routines (synced): all of them
+ * and the low supply, and its project's one switch (a project's `notify: false` silences its tasks,
+ * timers and routines; step3.md section 3). [projects]: the settings' projects. Android: Reminders.routines.
  */
-export function routineNotifyOn(notify, r) {
+export function routineNotifyOn(notify, r, projects = []) {
   const n = normalizeNotify(notify);
-  return n.routines && !n.routinesMuted.includes(r.routine?.category || '') && (!r.supply || n.routineSupply);
+  const want = String((r.routine && r.routine.project) || '').trim().toLowerCase();
+  const project = want && projects.find((p) => String(p.name || '').trim().toLowerCase() === want);
+  return n.routines && !(project && project.notify === false) && (!r.supply || n.routineSupply);
 }
 
 const TASK_KINDS = ['planning', 'overdue', 'deadline'];
 
 /**
  * Reminders of the same moment as one notification (Wim, 2026-12-14): tasks of the same project
- * (planning, overdue and deadline) and routines of the same category (also all without one). A
+ * (planning, overdue and deadline) and routines of the same project (also all without one). A
  * count routine's and a low supply's reminder stay apart, as do events, birthdays and timers. The
  * combined item: {id: 'grp:<t|r>:<at>:<group>', kind: 'tasks' | 'routines', title: the project's name
- * (`projectName`) or the category, parts}. The same rules as Android's Reminders.combine.
+ * (`projectName`), parts}. The same rules as Android's Reminders.combine.
  */
 export function combineSchedule(items, projectName = () => '') {
   const family = (it) => {
@@ -112,11 +114,12 @@ export function combineSchedule(items, projectName = () => '') {
       id: `grp:${tasks ? 't' : 'r'}:${it.at}:${group}`,
       at: it.at,
       kind: tasks ? 'tasks' : 'routines',
-      title: tasks ? projectName(group) || '' : group,
+      title: group ? projectName(group) || '' : '',
       group,
       when: Math.min(...parts.map((p) => p.when ?? p.at)),
       parts,
-      target: { type: 'main', main: tasks ? 'tasks' : 'routines' },
+      // A group opens Overzicht › Alle taken, or Vandaag for routines (lib/placeLinks.js).
+      target: { type: 'link', link: tasks ? 'overview:tasks' : 'place:today' },
     });
   }
   return out;

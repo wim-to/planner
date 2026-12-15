@@ -1,0 +1,577 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Planner redesign: mobile mockup (draft)</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600;700&family=Roboto+Mono:wght@500&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,400,0..1,0">
+<style>
+  :root{
+    --primary:#005AC1; --on-primary:#fff; --pc:#D8E2FF; --on-pc:#001A41;
+    --sc:#DBE2F9; --on-sc:#141B2C;
+    --surface:#FAF9FD; --s-low:#F4F3FA; --s:#EEEDF4; --s-high:#E8E7EF; --s-highest:#E2E2E9;
+    --on-s:#1A1B20; --on-sv:#44474F; --outline:#74777F; --ov:#C4C6D0;
+    --error:#BA1A1A; --ec:#FFDAD6; --start:#16A34A; --soon:#B45309; --soon-bg:#FFEDD5;
+    --klant:#E67C73; --web:#33B679; --admin:#7986CB; --gez:#F6BF26; --huis:#039BE5;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:Roboto,"Segoe UI",system-ui,sans-serif;background:#E4E6EC;color:var(--on-s)}
+  header.page{padding:32px 40px 8px;max-width:1500px}
+  header.page h1{margin:0 0 6px;font-size:28px}
+  header.page p{margin:4px 0;color:var(--on-sv);max-width:900px;line-height:1.5}
+  .gallery{display:flex;flex-wrap:wrap;gap:40px;padding:24px 40px 60px}
+  figure{margin:0;width:360px}
+  figcaption{margin-top:14px;font-size:14px;line-height:1.5;color:var(--on-sv)}
+  figcaption > b:first-child{color:var(--on-s);display:block;font-size:16px;margin-bottom:2px}
+  .ms{font-family:"Material Symbols Rounded";font-weight:normal;font-style:normal;font-size:20px;line-height:1;letter-spacing:normal;text-transform:none;white-space:nowrap;direction:ltr;-webkit-font-smoothing:antialiased;font-variation-settings:'FILL' 0;vertical-align:middle;user-select:none}
+  .fill{font-variation-settings:'FILL' 1}
+
+  .phone{position:relative;width:360px;height:780px;background:var(--surface);border-radius:36px;overflow:hidden;box-shadow:0 0 0 10px #1b1b1f,0 20px 40px rgba(0,0,0,.25);display:flex;flex-direction:column}
+  .status{height:28px;flex:none;display:flex;justify-content:space-between;align-items:center;padding:0 22px;font-size:13px;font-weight:500}
+  .status .ms{font-size:16px}
+  .appbar{flex:none;display:flex;align-items:center;gap:4px;padding:4px 8px 4px 16px;min-height:56px}
+  .appbar h2{flex:1;margin:0;font-size:22px;font-weight:600}
+  .appbar .sub{font-size:13px;color:var(--on-sv);font-weight:400;display:block;margin-top:1px}
+  .ib{width:40px;height:40px;border-radius:20px;display:grid;place-items:center;color:var(--on-sv)}
+  .ib.tonal{background:var(--s-high);color:var(--on-s)}
+  .content{flex:1;overflow:hidden;padding:0 16px;position:relative}
+  .navbar{flex:none;height:80px;background:var(--s);display:flex;justify-content:space-around;padding-top:12px}
+  .nav{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:12px;font-weight:500;color:var(--on-sv);width:80px}
+  .nav .pill{width:64px;height:32px;border-radius:16px;display:grid;place-items:center}
+  .nav.on{color:var(--on-s)}
+  .nav.on .pill{background:var(--sc)}
+  .nav.on .ms{font-variation-settings:'FILL' 1}
+  .fab{position:absolute;right:16px;bottom:96px;width:56px;height:56px;border-radius:16px;background:var(--pc);color:var(--on-pc);display:grid;place-items:center;box-shadow:0 3px 6px rgba(0,0,0,.2)}
+  .fab .ms{font-size:24px}
+
+  .sec{font-size:14px;font-weight:600;color:var(--on-s);margin:14px 16px 6px;display:flex;justify-content:space-between;align-items:center}
+  .sec .n{color:var(--on-sv);font-weight:500}
+  .group{background:var(--s);border-radius:20px;overflow:hidden;display:flex;flex-direction:column;gap:2px}
+  .row{background:var(--s-low);display:flex;align-items:center;gap:12px;padding:10px 12px;min-height:56px}
+  .row .t{flex:1;min-width:0}
+  .row .t1{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .row .t2{font-size:12.5px;color:var(--on-sv);margin-top:2px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .dot{width:8px;height:8px;border-radius:4px;display:inline-block;flex:none}
+  .check{width:22px;height:22px;border-radius:11px;border:2px solid currentColor;flex:none}
+  .ricon{width:36px;height:36px;border-radius:18px;display:grid;place-items:center;flex:none}
+  .ricon .ms{font-size:20px}
+  .btn{height:36px;padding:0 14px;border-radius:18px;font-size:14px;font-weight:500;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+  .btn.filled{background:var(--primary);color:#fff}
+  .btn.tonal{background:var(--sc);color:var(--on-sc)}
+  .btn.out{border:1px solid var(--outline);color:var(--on-sv)}
+  .btn.green{background:var(--start);color:#fff}
+  .btn .ms{font-size:18px}
+  .play{width:36px;height:36px;border-radius:18px;display:grid;place-items:center;color:var(--start);flex:none}
+  .play .ms{font-size:24px;font-variation-settings:'FILL' 1}
+  .chip{font-size:11.5px;padding:2px 7px;border-radius:8px;display:inline-flex;align-items:center;gap:3px;white-space:nowrap}
+  .chip .ms{font-size:13px}
+  .chip.done{background:#DCFCE7;color:#166534}
+  .chip.open{border:1px solid var(--ov);color:var(--on-sv)}
+  .chip.missed{background:var(--ec);color:var(--error)}
+  .chip.late{background:var(--ec);color:var(--error)}
+  .chip.soon{background:var(--soon-bg);color:var(--soon)}
+  .chip.plan{background:var(--sc);color:var(--on-sc)}
+  .bar{height:6px;border-radius:3px;background:var(--s-highest);overflow:hidden;display:flex}
+  .bar i{display:block;height:100%}
+  .bar i.str{background-image:repeating-linear-gradient(135deg,currentColor 0 3px,transparent 3px 6px);opacity:.75}
+  .handle{color:var(--on-sv);opacity:.7}
+  .time{font-variant-numeric:tabular-nums}
+
+  /* Vandaag */
+  .now{border-radius:20px;padding:12px 12px 8px;border:1.5px solid var(--klant);background:color-mix(in srgb,var(--klant) 14%,var(--surface))}
+  .now .h{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--on-sv)}
+  .now .h b{color:var(--on-s);font-size:16px;font-weight:600}
+  .live{font-size:11px;font-weight:700;color:#fff;background:var(--error);padding:2px 6px;border-radius:6px;letter-spacing:.04em}
+  .now .task{display:flex;align-items:center;gap:10px;padding:8px 2px;font-size:15px}
+  .timer{margin-top:6px;background:var(--pc);color:var(--on-pc);border-radius:24px;display:flex;align-items:center;gap:10px;padding:6px 6px 6px 14px}
+  .timer .tm{font-family:"Roboto Mono",monospace;font-size:18px}
+  .timer .d{flex:1;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .stop{width:36px;height:36px;border-radius:18px;background:var(--error);color:#fff;display:grid;place-items:center}
+  .stop .ms{font-variation-settings:'FILL' 1}
+  .tl{display:flex;gap:10px;align-items:stretch}
+  .tl .hr{width:40px;flex:none;font-size:12.5px;color:var(--on-sv);padding-top:12px;text-align:right}
+  .tl .group{flex:1}
+
+  /* Plannen */
+  .views{display:flex;gap:2px;padding:0 16px 8px}
+  .views span{flex:1;text-align:center;font-size:12px;font-weight:500;padding:8px 0;background:var(--s-high);color:var(--on-sv)}
+  .views span:first-child{border-radius:20px 6px 6px 20px}.views span:last-child{border-radius:6px 20px 20px 6px}
+  .views span.on{background:var(--primary);color:#fff;border-radius:20px}
+  .cal{position:relative;margin:0 0 0 0;height:330px;overflow:hidden}
+  .cal .days{display:grid;grid-template-columns:40px repeat(3,1fr);font-size:12px;color:var(--on-sv);text-align:center;padding:0 8px 4px}
+  .cal .days b{display:block;font-size:18px;color:var(--on-s);font-weight:500}
+  .cal .days .today b{background:var(--primary);color:#fff;width:32px;height:32px;line-height:32px;border-radius:16px;margin:2px auto 0}
+  .grid{position:relative;margin:0 8px;height:280px;border-top:1px solid var(--ov)}
+  .grid .hl{position:absolute;left:40px;right:0;border-top:1px solid var(--s-highest)}
+  .grid .hn{position:absolute;left:0;width:34px;text-align:right;font-size:11px;color:var(--on-sv);transform:translateY(-7px)}
+  .ev{position:absolute;border-radius:8px;padding:3px 5px;font-size:11px;line-height:1.25;overflow:hidden;border:1px solid}
+  .ev b{font-weight:600;display:block}
+  .ev .ms{font-size:12px}
+  .nowline{position:absolute;left:40px;right:0;border-top:2px solid var(--error)}
+  .nowline:before{content:"";position:absolute;left:-5px;top:-6px;width:10px;height:10px;border-radius:5px;background:var(--error)}
+  .sheet{position:absolute;left:0;right:0;bottom:80px;height:330px;background:var(--s-low);border-radius:28px 28px 0 0;box-shadow:0 -2px 10px rgba(0,0,0,.12);padding:6px 0 0;overflow:hidden}
+  .sheet .grab{width:32px;height:4px;border-radius:2px;background:var(--outline);margin:4px auto 8px;opacity:.6}
+  .sheet .sh{display:flex;align-items:center;padding:0 8px 4px 20px}
+  .sheet .sh h3{flex:1;margin:0;font-size:18px;font-weight:600}
+  .card{display:flex;align-items:center;gap:10px;background:var(--surface);border-radius:12px;padding:8px 6px 8px 8px;margin:0 12px 6px;min-height:48px}
+  .card .cb{width:4px;align-self:stretch;border-radius:2px;flex:none}
+  .card .t{flex:1;min-width:0}
+  .card .t1{font-size:14px}
+  .card .t2{font-size:12px;color:var(--on-sv);display:flex;gap:6px;align-items:center;margin-top:2px}
+  .ghead{font-size:12px;font-weight:600;color:var(--on-sv);margin:10px 20px 6px;text-transform:uppercase;letter-spacing:.06em}
+
+  /* Overzicht */
+  .seg{display:flex;gap:2px;margin:4px 0 12px}
+  .seg span{flex:1;text-align:center;font-size:13px;font-weight:500;padding:9px 0;background:var(--s-high);color:var(--on-sv)}
+  .seg span:first-child{border-radius:20px 6px 6px 20px}.seg span:last-child{border-radius:6px 20px 20px 6px}
+  .seg span.on{background:var(--primary);color:#fff;border-radius:20px}
+  .big{font-size:36px;font-weight:600;font-variant-numeric:tabular-nums}
+  .big small{font-size:16px;font-weight:500;color:var(--on-sv)}
+  .kpis{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .kpi{background:var(--s);border-radius:20px;padding:12px 14px}
+  .kpi .l{font-size:12.5px;color:var(--on-sv)}
+  .kpi .up{font-size:12px;color:var(--start);margin-top:2px}
+  .pcard{background:var(--s-low);padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+  .pcard .top{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:500}
+  .pcard .top .v{margin-left:auto;font-size:13px;color:var(--on-sv);font-weight:400}
+  .pcard .facts{font-size:12.5px;color:var(--on-sv);display:flex;gap:10px;flex-wrap:wrap}
+
+  /* project page */
+  .tabs{display:flex;border-bottom:1px solid var(--ov);margin:12px -16px 0}
+  .tabs span{flex:1;text-align:center;font-size:14px;font-weight:500;padding:12px 0;color:var(--on-sv)}
+  .tabs span.on{color:var(--primary);box-shadow:inset 0 -3px 0 var(--primary)}
+
+  /* routine page */
+  .grid4{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+  .grid4 i{height:14px;border-radius:4px;background:var(--s-highest)}
+  .grid4 i.d{background:var(--gez)}
+  .grid4 i.h{background:color-mix(in srgb,var(--gez) 45%,var(--surface))}
+  .grid4 i.m{background:var(--ec);border:1px solid var(--error)}
+  .grid4 i.f{background:transparent;border:1px dashed var(--ov)}
+  .wk{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;font-size:10.5px;color:var(--on-sv);text-align:center;margin-bottom:4px}
+
+  /* plus menu */
+  .scrim{position:absolute;inset:0;background:rgba(20,22,30,.45)}
+  .xfabs{position:absolute;right:16px;bottom:96px;display:flex;flex-direction:column;align-items:flex-end;gap:12px}
+  .xfab{height:56px;border-radius:16px;background:var(--pc);color:var(--on-pc);display:flex;align-items:center;gap:12px;padding:0 20px 0 16px;font-size:15px;font-weight:500;box-shadow:0 3px 6px rgba(0,0,0,.2)}
+  .xfab .ms{font-size:24px}
+  .xfab.close{width:56px;padding:0;justify-content:center;background:var(--primary);color:#fff}
+  .xnote{position:absolute;left:16px;right:96px;bottom:110px;color:#fff;font-size:12.5px;line-height:1.45}
+
+  /* form sheet */
+  .formsheet{position:absolute;left:0;right:0;bottom:0;top:120px;background:var(--s-low);border-radius:28px 28px 0 0;padding:8px 24px 0;box-shadow:0 -2px 10px rgba(0,0,0,.15)}
+  .formsheet h3{font-size:22px;font-weight:600;margin:6px 0 14px}
+  .fld{border:1px solid var(--outline);border-radius:6px;padding:10px 12px;font-size:15px;margin-bottom:12px;position:relative;display:flex;align-items:center;gap:10px}
+  .fld label{position:absolute;top:-8px;left:10px;background:var(--s-low);padding:0 4px;font-size:12px;color:var(--on-sv)}
+  .fld .ms{color:var(--on-sv)}
+  .switchrow{display:flex;align-items:center;gap:12px;padding:6px 0 12px}
+  .switch{width:52px;height:32px;border-radius:16px;background:var(--primary);position:relative;flex:none}
+  .switch:after{content:"";position:absolute;right:4px;top:4px;width:24px;height:24px;border-radius:12px;background:#fff}
+  .hint{background:var(--sc);color:var(--on-sc);border-radius:12px;padding:10px 12px;font-size:13px;display:flex;gap:8px;align-items:center;margin-bottom:14px}
+  .actions{position:absolute;left:24px;right:24px;bottom:24px;display:flex;justify-content:flex-end;gap:8px}
+  .anno{position:absolute;background:#FFF59D;color:#3E2723;font-size:11.5px;line-height:1.35;padding:6px 8px;border-radius:6px;box-shadow:0 2px 6px rgba(0,0,0,.18);z-index:5;max-width:170px}
+</style>
+</head>
+<body>
+<header class="page">
+  <h1>Planner: mobile redesign mockup (draft 2)</h1>
+  <p>Three places in a bottom bar, following the day: <b>Vandaag</b> (do it), <b>Plannen</b> (plan it), <b>Overzicht</b> (look back). <b>Everything belongs to a project</b>, and every project has its own page. <b>Routine categories become projects</b>; routines themselves keep their full Notion structure. <b>An appointment with a project is a block</b>, so "Tijdslot" is no longer a separate kind. Yellow notes explain the choices; they are not part of the design.</p>
+</header>
+
+<div class="gallery">
+
+<!-- 1. VANDAAG -->
+<figure>
+<div class="phone">
+  <div class="status"><span>10:42</span><span><span class="ms">signal_cellular_alt</span> <span class="ms">battery_5_bar</span></span></div>
+  <div class="appbar"><h2>Vandaag<span class="sub">dinsdag 15 december</span></h2><span class="ib"><span class="ms">search</span></span><span class="ib"><span class="ms">settings</span></span></div>
+  <div class="content">
+    <div class="now">
+      <div class="h"><span class="live">NU</span> <span class="ms" style="color:var(--klant)">list_alt</span><b>Klant X</b><span style="margin-left:auto" class="time">10:00–12:00</span></div>
+      <div class="task"><span class="check" style="color:var(--klant)"></span><span style="flex:1">Offerte afwerken</span><span class="ms" style="color:var(--start)">timer</span></div>
+      <div class="timer"><span class="tm">0:42:13</span><span class="d">Offerte afwerken</span><span class="stop"><span class="ms">stop</span></span></div>
+    </div>
+
+    <div class="sec">Straks</div>
+    <div class="tl" style="margin-bottom:6px">
+      <div class="hr">12:30</div>
+      <div class="group"><div class="row">
+        <span class="ricon" style="background:color-mix(in srgb,var(--gez) 30%,var(--surface));color:#8a6500"><span class="ms">pill</span></span>
+        <div class="t"><div class="t1">Vitamines</div><div class="t2"><span class="chip done"><span class="ms">check</span>08:00</span><span class="chip open">12:30</span></div></div>
+        <span class="btn tonal">Gedaan</span>
+      </div></div>
+    </div>
+    <div class="tl" style="margin-bottom:6px">
+      <div class="hr">14:00</div>
+      <div class="group"><div class="row">
+        <span class="ricon" style="background:color-mix(in srgb,var(--admin) 30%,var(--surface));color:#3949AB"><span class="ms">groups</span></span>
+        <div class="t"><div class="t1">Overleg team</div><div class="t2"><span class="ms" style="font-size:14px">check_circle</span>Agenda voorbereiden</div></div>
+        <span class="ms" style="color:var(--on-sv)">description</span>
+      </div></div>
+    </div>
+    <div class="tl">
+      <div class="hr">16:00</div>
+      <div class="group"><div class="row">
+        <span class="ricon" style="background:color-mix(in srgb,var(--web) 30%,var(--surface));color:#1B7A4B"><span class="ms">list_alt</span></span>
+        <div class="t"><div class="t1">Blok · Website</div><div class="t2">3 taken · tot 18:00</div></div>
+        <span class="ms handle">chevron_right</span>
+      </div></div>
+    </div>
+
+    <div class="sec">Nog te doen vandaag <span class="n">3</span></div>
+    <div class="group">
+      <div class="row"><span class="check" style="color:var(--admin)"></span><div class="t"><div class="t1">Factuur november sturen</div><div class="t2"><span class="dot" style="background:var(--admin)"></span>Admin<span class="chip soon"><span class="ms fill">flag</span>Vandaag</span></div></div><span class="ib"><span class="ms">event_available</span></span></div>
+      <div class="row"><span class="ricon" style="background:color-mix(in srgb,var(--gez) 30%,var(--surface));color:#8a6500"><span class="ms">water_drop</span></span><div class="t"><div class="t1">Water drinken</div><div class="t2"><div class="bar" style="width:70px;color:var(--gez)"><i style="width:37%;background:var(--gez)"></i></div>3 van 8</div></div><span class="btn tonal">+1</span></div>
+    </div>
+  </div>
+  <div class="fab"><span class="ms">add</span></div>
+  <div class="navbar">
+    <div class="nav on"><span class="pill"><span class="ms">today</span></span>Vandaag</div>
+    <div class="nav"><span class="pill"><span class="ms">calendar_month</span></span>Plannen</div>
+    <div class="nav"><span class="pill"><span class="ms">insights</span></span>Overzicht</div>
+  </div>
+  <div class="anno" style="left:120px;top:34px">The running timer sits inside the block it belongs to</div>
+</div>
+<figcaption><b>1 · Vandaag (start screen)</b>"What do I do now?" The current block with its tasks and the timer, then the rest of today in time order: routine moments, meetings with their linked tasks, blocks. Below: what's due today without a time, and count routines with +1. Late items fold into one row at the bottom.</figcaption>
+</figure>
+
+<!-- 2. PLANNEN -->
+<figure>
+<div class="phone">
+  <div class="status"><span>10:42</span><span><span class="ms">signal_cellular_alt</span> <span class="ms">battery_5_bar</span></span></div>
+  <div class="appbar"><h2>December</h2><span class="ib"><span class="ms">filter_list</span></span><span class="ib"><span class="ms">search</span></span></div>
+  <div class="views" style="font-size:12px"><span>Dag</span><span class="on">3 dagen</span><span>Week</span><span>Maand</span><span>Planning</span></div>
+  <div class="cal">
+    <div class="days"><span></span><span class="today">di<b>15</b></span><span>wo<b>16</b></span><span>do<b>17</b></span></div>
+    <div class="grid">
+      <span class="hn" style="top:0">9:00</span><span class="hl" style="top:0"></span>
+      <span class="hn" style="top:56px">10:00</span><span class="hl" style="top:56px"></span>
+      <span class="hn" style="top:112px">11:00</span><span class="hl" style="top:112px"></span>
+      <span class="hn" style="top:168px">12:00</span><span class="hl" style="top:168px"></span>
+      <span class="hn" style="top:224px">13:00</span><span class="hl" style="top:224px"></span>
+      <div class="ev" style="left:44px;width:84px;top:57px;height:110px;background:color-mix(in srgb,var(--klant) 20%,var(--surface));border-color:var(--klant)"><b><span class="ms">list_alt</span> Klant X</b>Offerte afwerken<br>Mail Jan</div>
+      <div class="ev" style="left:44px;width:84px;top:196px;height:22px;background:var(--surface);border:1.5px solid var(--gez)"><span class="ms">pill</span> Vitamines</div>
+      <div class="ev" style="left:134px;width:84px;top:0;height:54px;background:var(--surface);border:1.5px solid var(--admin)"><span class="ms">check_circle</span> Factuur sturen</div>
+      <div class="ev" style="left:134px;width:84px;top:84px;height:110px;background:color-mix(in srgb,var(--web) 20%,var(--surface));border-color:var(--web);border-style:dashed"><b><span class="ms">list_alt</span> Website</b>Teksten home</div>
+      <div class="ev" style="left:224px;width:84px;top:28px;height:84px;background:color-mix(in srgb,var(--klant) 20%,var(--surface));border-color:var(--klant)"><b><span class="ms">groups</span> Kick-off</b>Klant X</div>
+      <div class="nowline" style="top:96px;width:88px;right:auto"></div>
+    </div>
+  </div>
+  <div class="sheet">
+    <div class="grab"></div>
+    <div class="sh"><h3>Te plannen</h3><span class="ib"><span class="ms">filter_list</span></span></div>
+    <div class="card" style="background:color-mix(in srgb,var(--klant) 12%,var(--surface))"><span class="ms handle">drag_indicator</span><span class="cb" style="background:var(--klant)"></span><div class="t"><div class="t1" style="font-weight:600">Klant X</div><div class="t2"><div class="bar" style="width:70px;color:var(--klant)"><i style="width:30%;background:var(--klant)"></i><i class="str" style="width:20%"></i></div>7 u in te plannen</div></div><span class="ib"><span class="ms">list_alt</span></span></div>
+    <div class="card"><span class="ms handle">drag_indicator</span><span class="check" style="color:var(--klant);width:18px;height:18px"></span><div class="t"><div class="t1">Website teksten nalezen</div><div class="t2"><span class="chip late"><span class="ms fill">flag</span>gisteren</span></div></div><span class="ib"><span class="ms">event_available</span></span></div>
+    <div class="card" style="background:color-mix(in srgb,var(--gez) 16%,var(--surface))"><span class="ms handle" style="visibility:hidden">drag_indicator</span><span class="cb" style="background:var(--gez)"></span><div class="t"><div class="t1" style="font-weight:600">Gezondheid</div><div class="t2">2 routines nog in te plannen</div></div><span class="ms handle">expand_less</span></div>
+    <div class="card"><span class="ms handle">drag_indicator</span><span class="ricon" style="width:24px;height:24px;background:color-mix(in srgb,var(--gez) 30%,var(--surface));color:#8a6500"><span class="ms" style="font-size:15px">fitness_center</span></span><div class="t"><div class="t1">Sporten</div><div class="t2">3 keer per week · 1 van 3</div></div><span class="ib"><span class="ms">event_available</span></span></div>
+  </div>
+  <div class="navbar" style="position:absolute;bottom:0;left:0;right:0">
+    <div class="nav"><span class="pill"><span class="ms">today</span></span>Vandaag</div>
+    <div class="nav on"><span class="pill"><span class="ms">calendar_month</span></span>Plannen</div>
+    <div class="nav"><span class="pill"><span class="ms">insights</span></span>Overzicht</div>
+  </div>
+  <div class="anno" style="left:150px;top:410px">One list, grouped by project: its tasks <i>and</i> its routines</div>
+</div>
+<figcaption><b>2 · Plannen</b>The calendar as today (Dag, 3 dagen, Week, Maand, Planning), with <i>one</i> sheet: "Te plannen", grouped by project. Under each project: its goal bar (drag the project = a new block), its unplanned tasks and its routines still to plan this period. "Gezondheid" used to be a routine category; now it's simply a project.</figcaption>
+</figure>
+
+<!-- 3. OVERZICHT -->
+<figure>
+<div class="phone">
+  <div class="status"><span>10:42</span><span><span class="ms">signal_cellular_alt</span> <span class="ms">battery_5_bar</span></span></div>
+  <div class="appbar"><h2>Overzicht<span class="sub">Deze week · 14–20 dec</span></h2><span class="ib"><span class="ms">filter_list</span></span></div>
+  <div class="content">
+    <div class="seg"><span class="on">Week</span><span>Maand</span><span>Aangepast</span></div>
+    <div class="kpis" style="grid-template-columns:1fr 1fr 1.25fr">
+      <div class="kpi" style="padding:10px 12px"><div class="l">Taken</div><div class="big" style="font-size:28px">12<small> open</small></div><div class="l" style="color:var(--error)">2 te laat</div></div>
+      <div class="kpi" style="padding:10px 12px"><div class="l">Routines</div><div class="big" style="font-size:28px">87<small> %</small></div><div class="l" style="color:var(--error)">2 gemist</div></div>
+      <div class="kpi" style="padding:10px 12px"><div class="l">Gewerkt</div><div class="big" style="font-size:28px">23<small> u </small>40</div><div class="up">↑ 3 u</div></div>
+    </div>
+    <div class="sec">Projecten</div>
+    <div class="group">
+      <div class="pcard"><div class="top"><span class="dot" style="background:var(--klant)"></span>Klant X<span class="v">12 u van 20 u</span><span class="ms handle">chevron_right</span></div>
+        <div class="bar" style="color:var(--klant)"><i style="width:60%;background:var(--klant)"></i><i class="str" style="width:15%"></i></div>
+        <div class="facts"><span style="color:var(--error)">1 te laat</span><span>8 u te presteren</span><span>5 u in te plannen</span></div></div>
+      <div class="pcard"><div class="top"><span class="dot" style="background:var(--web)"></span>Website<span class="v">3 u van 10 u</span><span class="ms handle">chevron_right</span></div>
+        <div class="bar" style="color:var(--web)"><i style="width:30%;background:var(--web)"></i><i class="str" style="width:20%"></i></div>
+        <div class="facts"><span>7 u te presteren</span><span>5 u in te plannen</span></div></div>
+      <div class="pcard"><div class="top"><span class="dot" style="background:var(--gez)"></span>Gezondheid<span class="v">routines 14 van 16</span><span class="ms handle">chevron_right</span></div>
+        <div class="facts"><span style="color:var(--error)">2 gemist</span><span style="color:var(--error)">Vitamines bijna op</span></div></div>
+    </div>
+    <div class="group" style="margin-top:10px">
+      <div class="row"><span class="ms">checklist</span><div class="t"><div class="t1">Alle taken</div><div class="t2">12 open · 2 te laat</div></div><span class="ms handle">chevron_right</span></div>
+      <div class="row"><span class="ms">repeat</span><div class="t"><div class="t1">Alle routines</div><div class="t2">9 routines · 1 gepauzeerd</div></div><span class="ms handle">chevron_right</span></div>
+      <div class="row"><span class="ms">receipt_long</span><div class="t"><div class="t1">Alle registraties</div><div class="t2">31 deze week</div></div><span class="ms handle">chevron_right</span></div>
+    </div>
+  </div>
+  <div class="navbar">
+    <div class="nav"><span class="pill"><span class="ms">today</span></span>Vandaag</div>
+    <div class="nav"><span class="pill"><span class="ms">calendar_month</span></span>Plannen</div>
+    <div class="nav on"><span class="pill"><span class="ms">insights</span></span>Overzicht</div>
+  </div>
+</div>
+<figcaption><b>3 · Overzicht</b>"How am I doing?" The three summaries that now sit on top of Taken, Tijd and Routines, in one place. One card per project, showing only what that project has: goal · tracked · planned, late tasks, routines done and missed, low supply. <b>Alle taken</b> (today's full Taken board, for triage across projects) and <b>Alle registraties</b> (today's Tijd list) are one tap away.</figcaption>
+</figure>
+
+<!-- 4. PROJECT PAGE -->
+<figure>
+<div class="phone">
+  <div class="status"><span>10:42</span><span><span class="ms">signal_cellular_alt</span> <span class="ms">battery_5_bar</span></span></div>
+  <div class="appbar"><span class="ib tonal"><span class="ms">arrow_back</span></span><h2 style="margin-left:8px"><span class="dot" style="background:var(--klant);width:12px;height:12px;border-radius:6px;margin-right:8px"></span>Klant X</h2><span class="ib"><span class="ms">edit</span></span></div>
+  <div class="content">
+    <div class="kpi" style="margin-top:4px">
+      <div style="display:flex;justify-content:space-between;align-items:baseline"><span class="l">Deze week</span><span style="font-size:15px;font-weight:600" class="time">12 u van 20 u</span></div>
+      <div class="bar" style="color:var(--klant);margin:8px 0"><i style="width:60%;background:var(--klant)"></i><i class="str" style="width:15%"></i></div>
+      <div class="l">8 u te presteren · 5 u in te plannen</div>
+    </div>
+    <div style="display:flex;gap:8px;margin-top:12px"><span class="btn tonal"><span class="ms">list_alt</span>Blok plannen</span><span class="btn green"><span class="ms fill">play_arrow</span>Timer starten</span></div>
+    <div class="tabs"><span class="on">Taken</span><span>Tijd</span><span>Verslagen</span></div>
+    <div class="sec" style="margin-top:12px">Te laat <span class="n">1</span></div>
+    <div class="group">
+      <div class="row"><span class="check" style="color:var(--klant)"></span><div class="t"><div class="t1">Website teksten nalezen</div><div class="t2"><span class="chip late"><span class="ms fill">flag</span>ma 14 dec</span></div></div><span class="play"><span class="ms">play_arrow</span></span></div>
+    </div>
+    <div class="sec">Deze week <span class="n">3</span></div>
+    <div class="group">
+      <div class="row"><span class="check" style="color:var(--klant)"></span><div class="t"><div class="t1">Offerte afwerken</div><div class="t2"><span class="chip soon"><span class="ms fill">flag</span>Vandaag</span><span class="chip plan"><span class="ms">event_available</span>10:00</span></div></div><span class="play"><span class="ms">play_arrow</span></span></div>
+      <div class="row"><span class="check" style="color:var(--klant)"></span><div class="t"><div class="t1">Mail Jan over planning</div><div class="t2"><span class="chip plan"><span class="ms">event_available</span>10:00</span></div></div><span class="play"><span class="ms">play_arrow</span></span></div>
+      <div class="row"><span class="check" style="color:var(--klant)"></span><div class="t"><div class="t1">Moodboard voorstellen</div><div class="t2"><span class="chip open"><span class="ms">flag</span>vr 18 dec</span></div></div><span class="play"><span class="ms">play_arrow</span></span></div>
+    </div>
+  </div>
+  <div class="fab" style="bottom:24px"><span class="ms">add_task</span></div>
+  <div class="anno" style="left:180px;top:60px">✎ opens the project's settings: sources, calendar, time tracking, goal</div>
+</div>
+<figcaption><b>4 · Project page (new): a work project</b>Tap a project anywhere and you land here. A project stops being a settings entry and becomes a place: its goal, its tasks, its time entries and its meeting notes. Tabs only show what the project has.</figcaption>
+</figure>
+
+<!-- 4b. ROUTINE-ONLY PROJECT -->
+<figure>
+<div class="phone">
+  <div class="status"><span>10:42</span><span><span class="ms">signal_cellular_alt</span> <span class="ms">battery_5_bar</span></span></div>
+  <div class="appbar"><span class="ib tonal"><span class="ms">arrow_back</span></span><h2 style="margin-left:8px"><span class="dot" style="background:var(--gez);width:12px;height:12px;border-radius:6px;margin-right:8px"></span>Gezondheid</h2><span class="ib"><span class="ms">edit</span></span></div>
+  <div class="content">
+    <div class="kpis" style="margin-top:4px">
+      <div class="kpi"><div class="l">Deze week</div><div class="big" style="font-size:28px">14<small> van 16</small></div><div class="l" style="color:var(--error)">2 gemist</div></div>
+      <div class="kpi"><div class="l">Langste reeks</div><div class="big" style="font-size:28px">12<small> dagen</small></div><div class="l">Vitamines</div></div>
+    </div>
+    <div class="sec" style="margin-top:16px">Vandaag</div>
+    <div class="group">
+      <div class="row"><span class="ricon" style="background:color-mix(in srgb,var(--gez) 30%,var(--surface));color:#8a6500"><span class="ms">pill</span></span><div class="t"><div class="t1">Vitamines</div><div class="t2"><span class="chip done"><span class="ms">check</span>08:00</span><span class="chip open">12:30</span></div></div><span class="btn tonal">Gedaan</span></div>
+      <div class="row"><span class="ricon" style="background:color-mix(in srgb,var(--gez) 30%,var(--surface));color:#8a6500"><span class="ms">water_drop</span></span><div class="t"><div class="t1">Water drinken</div><div class="t2"><div class="bar" style="width:70px"><i style="width:37%;background:var(--gez)"></i></div>3 van 8</div></div><span class="btn tonal">+1</span></div>
+    </div>
+    <div class="sec">Deze week</div>
+    <div class="group">
+      <div class="row"><span class="ricon" style="background:color-mix(in srgb,var(--gez) 30%,var(--surface));color:#8a6500"><span class="ms">fitness_center</span></span><div class="t"><div class="t1">Sporten</div><div class="t2"><div class="bar" style="width:70px"><i style="width:33%;background:var(--gez)"></i></div>1 van 3</div></div><span class="btn tonal">+1</span></div>
+    </div>
+    <div class="sec">Gepauzeerd <span class="n">1</span></div>
+    <div class="group">
+      <div class="row"><span class="ricon" style="background:var(--s-highest);color:var(--on-sv)"><span class="ms">self_improvement</span></span><div class="t"><div class="t1" style="color:var(--on-sv)">Mediteren</div><div class="t2">Elke dag · 07:30</div></div><span class="btn out">Hervatten</span></div>
+    </div>
+  </div>
+  <div class="fab" style="bottom:24px"><span class="ms">add</span></div>
+  <div class="anno" style="left:200px;top:100px;max-width:150px">Formerly a routine category. Only shows what it has: no time, no goal</div>
+</div>
+<figcaption><b>5 · A routine-only project</b>"Gezondheid" was a routine category; now it is a project like any other, with the same colour, calendar and busy/free it had. It has no task source and no time tracking, so it shows no Tijd tab and no goal: it opens on its routines, with what was the Routines tab's sections (Vandaag, Deze week, Gepauzeerd).</figcaption>
+</figure>
+
+<!-- 5. ROUTINE PAGE -->
+<figure>
+<div class="phone">
+  <div class="status"><span>10:42</span><span><span class="ms">signal_cellular_alt</span> <span class="ms">battery_5_bar</span></span></div>
+  <div class="appbar"><span class="ib tonal"><span class="ms">arrow_back</span></span><span style="flex:1"></span><span class="ib"><span class="ms">edit</span></span></div>
+  <div class="content">
+    <div style="display:flex;align-items:center;gap:12px;margin:0 0 4px">
+      <span class="ricon" style="width:48px;height:48px;border-radius:24px;background:color-mix(in srgb,var(--gez) 30%,var(--surface));color:#8a6500"><span class="ms" style="font-size:26px">pill</span></span>
+      <div><div style="font-size:22px;font-weight:600">Vitamines</div><div style="font-size:13px;color:var(--on-sv)"><span class="ms" style="font-size:15px;color:var(--gez)">folder</span> Gezondheid · Elke dag · 08:00, 12:30</div></div>
+    </div>
+    <div class="sec">Vandaag</div>
+    <div class="group"><div class="row">
+      <div class="t"><div class="t2" style="margin:0"><span class="chip done"><span class="ms">check</span>08:00</span><span class="chip open">12:30</span></div></div>
+      <span class="ib"><span class="ms">skip_next</span></span><span class="btn filled">Gedaan</span>
+    </div></div>
+    <div class="sec">Planning</div>
+    <div class="group">
+      <div class="row"><span class="ms" style="color:var(--on-sv)">event</span><div class="t"><div class="t1">vandaag 12:30–12:45</div><div class="t2">Bezet</div></div><span class="ib"><span class="ms">close</span></span></div>
+      <div class="row" style="color:var(--primary)"><span class="ms">add</span><div class="t"><div class="t1">Moment toevoegen</div></div></div>
+    </div>
+    <div class="sec">Reeks</div>
+    <div class="kpis" style="margin-bottom:8px">
+      <div class="kpi"><div class="big" style="font-size:28px">12<small> dagen</small></div><div class="l">op rij</div></div>
+      <div class="kpi"><div class="big" style="font-size:28px">93<small> %</small></div><div class="l">laatste 30 dagen</div></div>
+    </div>
+    <div class="wk"><span>ma</span><span>di</span><span>wo</span><span>do</span><span>vr</span><span>za</span><span>zo</span></div>
+    <div class="grid4">
+      <i class="d"></i><i class="d"></i><i class="d"></i><i class="m"></i><i class="d"></i><i class="d"></i><i class="d"></i>
+      <i class="d"></i><i class="d"></i><i class="h"></i><i class="d"></i><i class="d"></i><i class="d"></i><i class="d"></i>
+      <i class="d"></i><i class="d"></i><i class="d"></i><i class="d"></i><i class="d"></i><i class="d"></i><i class="d"></i>
+      <i class="d"></i><i class="h"></i><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i>
+    </div>
+    <div class="sec">Voorraad</div>
+    <div class="group"><div class="row"><div class="t"><div class="t1" style="color:var(--error)">Bijna op: nog 4 pillen</div><div class="t2">± 2 dagen · 2 per dag</div></div><span class="btn tonal">Aangevuld +60</span></div></div>
+  </div>
+  <div class="anno" style="left:180px;top:62px">Unchanged: the routine page stays as rich as now</div>
+</div>
+<figcaption><b>6 · A routine (unchanged)</b>Routines keep their own page and their own Notion structure: repeat type, moments with states, planning moments, streak, 4-week grid, supply, history, pause. The only difference: under the name it shows its <i>project</i> (with the folder icon) where it showed its category.</figcaption>
+</figure>
+
+<!-- 6. PLUS MENU -->
+<figure>
+<div class="phone">
+  <div class="status"><span>10:42</span><span><span class="ms">signal_cellular_alt</span> <span class="ms">battery_5_bar</span></span></div>
+  <div class="appbar"><h2>Vandaag<span class="sub">dinsdag 15 december</span></h2><span class="ib"><span class="ms">search</span></span><span class="ib"><span class="ms">settings</span></span></div>
+  <div class="content"><div class="now" style="height:200px"></div></div>
+  <div class="navbar">
+    <div class="nav on"><span class="pill"><span class="ms">today</span></span>Vandaag</div>
+    <div class="nav"><span class="pill"><span class="ms">calendar_month</span></span>Plannen</div>
+    <div class="nav"><span class="pill"><span class="ms">insights</span></span>Overzicht</div>
+  </div>
+  <div class="scrim"></div>
+  <div class="xfabs">
+    <div class="xfab"><span class="ms">event</span>Afspraak</div>
+    <div class="xfab"><span class="ms">add_task</span>Taak</div>
+    <div class="xfab"><span class="ms">repeat</span>Routine</div>
+    <div class="xfab"><span class="ms">timer</span>Timer</div>
+    <div class="xfab close"><span class="ms">close</span></div>
+  </div>
+  <div class="xnote">Tijdslot is no longer a separate kind: an Afspraak with a project is a block (next screen). Routine stays its own kind.</div>
+</div>
+<figcaption><b>7 · "+" makes four kinds instead of five</b>Afspraak, Taak, Routine, Timer. The time slot merges into Afspraak. Routine stays separate, because it has its own structure and its own Notion databases.</figcaption>
+</figure>
+
+<!-- 7. NEW AFSPRAAK = BLOK -->
+<figure>
+<div class="phone">
+  <div class="status"><span>10:42</span><span><span class="ms">signal_cellular_alt</span> <span class="ms">battery_5_bar</span></span></div>
+  <div class="appbar"><h2>Plannen</h2></div>
+  <div class="content"></div>
+  <div class="scrim" style="background:rgba(20,22,30,.35)"></div>
+  <div class="formsheet">
+    <div class="grab" style="width:32px;height:4px;border-radius:2px;background:var(--outline);margin:4px auto 8px;opacity:.6"></div>
+    <h3>Nieuwe afspraak</h3>
+    <div class="fld"><label>Project</label><span class="ms" style="color:var(--klant)">folder</span>Klant X<span class="ms" style="margin-left:auto">arrow_drop_down</span></div>
+    <div class="fld"><label>Titel</label>Klant X</div>
+    <div style="display:flex;gap:10px"><div class="fld" style="flex:1"><label>Van</label>wo 16 dec 14:00</div><div class="fld" style="width:96px"><label>Tot</label>16:00</div></div>
+    <div class="hint"><span class="ms">flag</span>Weekdoel: daarna nog 3 u in te plannen</div>
+    <div class="fld"><label>Taken</label><span class="ms" style="color:var(--primary)">add</span><span style="color:var(--primary)">Taak toevoegen</span></div>
+    <div class="fld"><label>Agenda · Tonen als</label>Werk · Bezet<span class="ms" style="margin-left:auto">arrow_drop_down</span></div>
+    <div class="fld"><label>Gasten</label><span class="ms">person_add</span><span style="color:var(--on-sv)">Gasten toevoegen</span></div>
+    <div class="actions"><span class="btn out">Annuleren</span><span class="btn filled">Maken</span></div>
+  </div>
+  <div class="anno" style="left:180px;top:178px">Project on top: picking one makes this a block</div>
+</div>
+<figcaption><b>8 · A block is an appointment with a project</b>One form. The Project field (which appointments already have today) comes first; pick a project and the title, calendar, busy/free and colour follow the project, the weekly-goal line appears and tasks can be added. With guests it is a meeting for that project, which counts toward the goal too. Old time slots keep working as they are.</figcaption>
+</figure>
+
+<!-- 9. INSTELLINGEN -->
+<figure>
+<div class="phone">
+  <div class="status"><span>10:42</span><span><span class="ms">signal_cellular_alt</span> <span class="ms">battery_5_bar</span></span></div>
+  <div class="appbar"><span class="ib tonal"><span class="ms">arrow_back</span></span><h2 style="margin-left:8px">Instellingen</h2></div>
+  <div class="content">
+    <div class="group" style="margin-top:4px">
+      <div class="row"><span class="ms">link</span><div class="t"><div class="t1">Koppelingen</div><div class="t2">Google, Notion, Toggl Track, Health Connect</div></div><span class="ms handle">chevron_right</span></div>
+      <div class="row"><span class="ms">calendar_month</span><div class="t"><div class="t1">Agenda's</div><div class="t2">7 van 9</div></div><span class="ms handle">chevron_right</span></div>
+      <div class="row"><span class="ms">folder</span><div class="t"><div class="t1">Projecten</div><div class="t2">Klant X, Website, Gezondheid +2</div></div><span class="ms handle">chevron_right</span></div>
+    </div>
+    <div class="group" style="margin-top:12px">
+      <div class="row"><span class="ms">notifications</span><div class="t"><div class="t1">Meldingen</div><div class="t2">Afspraken, taken, routines</div></div><span class="ms handle">chevron_right</span></div>
+      <div class="row"><span class="ms">palette</span><div class="t"><div class="t1">Weergave</div><div class="t2">Systeem · Nederlands · start op Vandaag</div></div><span class="ms handle">chevron_right</span></div>
+      <div class="row"><span class="ms">smart_toy</span><div class="t"><div class="t1">AI-assistenten</div></div><span class="ms handle">chevron_right</span></div>
+      <div class="row"><span class="ms">save</span><div class="t"><div class="t1">Back-up</div></div><span class="ms handle">chevron_right</span></div>
+    </div>
+    <div style="text-align:center;margin-top:24px;font-size:13px;color:var(--on-sv)"><b style="color:var(--on-s)">Planner</b><br>2.0.0</div>
+  </div>
+  <div class="anno" style="left:24px;top:660px;max-width:300px">Gone: Tijdsloten, Taakbronnen, Tijdregistratie (detours to the project), Routines (now in Koppelingen and on projects), Kalenderweergave (now in Weergave)</div>
+</div>
+<figcaption><b>9 · Instellingen: only about the app</b>7 rows instead of 11, and no groups needed. Everything that belongs to a project is set on that project. No Routines row, just as there's no Taken or Tijd row: the routines databases and Health Connect are connections, so they live in Koppelingen.</figcaption>
+</figure>
+
+<!-- 9b. KOPPELINGEN -->
+<figure>
+<div class="phone">
+  <div class="status"><span>10:42</span><span><span class="ms">signal_cellular_alt</span> <span class="ms">battery_5_bar</span></span></div>
+  <div class="appbar"><span class="ib tonal"><span class="ms">arrow_back</span></span><h2 style="margin-left:8px">Koppelingen</h2></div>
+  <div class="content">
+    <div class="group" style="margin-top:4px">
+      <div class="row"><span class="ricon" style="background:#E8F0FE;color:#1A73E8"><span class="ms">account_circle</span></span><div class="t"><div class="t1">Google</div><div class="t2">wim@wim.to · 2 accounts</div></div><span class="ms handle">chevron_right</span></div>
+    </div>
+    <div class="group" style="margin-top:12px">
+      <div class="row"><span class="ricon" style="background:var(--s-highest);color:var(--on-s)"><b style="font-size:17px">N</b></span><div class="t"><div class="t1">Notion</div><div class="t2">Goed Goed · Persoonlijk</div></div><span class="ms handle">chevron_right</span></div>
+      <div class="row" style="padding-left:60px"><span class="ms" style="color:var(--on-sv)">repeat</span><div class="t"><div class="t1">Routines</div><div class="t2">Routines · Routinelog</div></div><span class="ms handle">chevron_right</span></div>
+    </div>
+    <div class="group" style="margin-top:12px">
+      <div class="row"><span class="ricon" style="background:#F3E8FD;color:#7B3FE4"><span class="ms">task_alt</span></span><div class="t"><div class="t1">ClickUp</div><div class="t2">Niet verbonden</div></div><span class="btn tonal">Verbinden</span></div>
+    </div>
+    <div class="group" style="margin-top:12px">
+      <div class="row"><span class="ricon" style="background:#FDE7F0;color:#E0457B"><span class="ms">timer</span></span><div class="t"><div class="t1">Toggl Track</div><div class="t2">Verbonden</div></div><span class="ms handle">chevron_right</span></div>
+    </div>
+    <div class="group" style="margin-top:12px">
+      <div class="row"><span class="ricon" style="background:#E6F4EA;color:#188038"><span class="ms">monitor_heart</span></span><div class="t"><div class="t1">Health Connect</div><div class="t2">Stappen, slaap · automatisch afvinken</div></div><span class="ms handle">chevron_right</span></div>
+    </div>
+  </div>
+  <div class="anno" style="left:24px;top:520px;max-width:300px">The routines databases live with the Notion connection they belong to</div>
+</div>
+<figcaption><b>9b · Koppelingen (was Accounts)</b>Every connection in one place, one tile per service. The routines databases sit under Notion, because that's where they are. Health Connect gets its own tile. If routines aren't set up yet, "+" › Routine and a project's empty Routines tab lead here.</figcaption>
+</figure>
+
+<!-- 10. PROJECT SETTINGS -->
+<figure>
+<div class="phone">
+  <div class="status"><span>10:42</span><span><span class="ms">signal_cellular_alt</span> <span class="ms">battery_5_bar</span></span></div>
+  <div class="appbar"><span class="ib tonal"><span class="ms">arrow_back</span></span><h2 style="margin-left:8px">Gezondheid</h2></div>
+  <div class="content">
+    <div class="group" style="margin-top:4px">
+      <div class="row" style="padding:12px"><div class="fld" style="flex:1;margin:0;background:var(--s-low)"><label style="background:var(--s-low)">Naam</label>Gezondheid</div></div>
+      <div class="row"><div class="t"><div class="t1">Kleur</div></div><span class="dot" style="background:var(--gez);width:24px;height:24px;border-radius:12px"></span></div>
+    </div>
+    <div class="group" style="margin-top:12px">
+      <div class="row"><span class="ms">calendar_month</span><div class="t"><div class="t1">Agenda</div><div class="t2">Persoonlijk · Vrij</div></div><span class="ms handle">chevron_right</span></div>
+      <div class="row"><span class="ms">checklist</span><div class="t"><div class="t1">Taakbronnen</div><div class="t2">Geen</div></div><span class="ms handle">chevron_right</span></div>
+      <div class="row"><span class="ms">repeat</span><div class="t"><div class="t1">Routines</div><div class="t2">5 · 15 min per moment</div></div><span class="ms handle">chevron_right</span></div>
+      <div class="row"><span class="ms">timer</span><div class="t"><div class="t1">Tijdregistratie</div><div class="t2">Uit</div></div><span class="ms handle">chevron_right</span></div>
+      <div class="row"><span class="ms">description</span><div class="t"><div class="t1">Vergaderverslagen</div><div class="t2">Geen</div></div><span class="ms handle">chevron_right</span></div>
+    </div>
+    <div class="group" style="margin-top:12px">
+      <div class="row"><span class="ms">notifications</span><div class="t"><div class="t1">Meldingen</div><div class="t2">Taken, timers en routines</div></div><span class="switch"></span></div>
+    </div>
+    <div style="margin:16px 0 0;text-align:right"><span class="btn" style="border:1px solid var(--error);color:var(--error)">Project verwijderen</span></div>
+  </div>
+  <div class="anno" style="left:24px;top:668px;max-width:300px">Agenda and Routines hold what the routine category had: calendar, busy/free, duration. Rows follow the app's order: Taken → Routines → Tijd</div>
+</div>
+<figcaption><b>10 · A project's settings</b>One page, from the project page (✎) or Instellingen › Projecten. It saves by itself, and a new project asks only for a name and colour, then opens this page. Rows show their state ("Geen", "Uit") so it's clear what the project does and doesn't use. One notifications switch covers the project's tasks, timers and routines.</figcaption>
+</figure>
+
+<!-- 11. WEERGAVE -->
+<figure>
+<div class="phone">
+  <div class="status"><span>10:42</span><span><span class="ms">signal_cellular_alt</span> <span class="ms">battery_5_bar</span></span></div>
+  <div class="appbar"><span class="ib tonal"><span class="ms">arrow_back</span></span><h2 style="margin-left:8px">Weergave</h2></div>
+  <div class="content">
+    <div class="sec" style="margin-top:4px">Thema</div>
+    <div class="group"><div class="row" style="padding:12px"><div class="seg" style="flex:1;margin:0"><span class="on">✓ Systeem</span><span>Licht</span><span>Donker</span></div></div>
+      <div class="row"><div class="t"><div class="t1">Dynamische kleuren</div><div class="t2">Kleuren van je achtergrond gebruiken</div></div><span class="switch" style="background:var(--s-highest)"></span></div></div>
+    <div class="sec">Startscherm</div>
+    <div class="group"><div class="row" style="padding:12px"><div class="seg" style="flex:1;margin:0"><span class="on">✓ Vandaag</span><span>Plannen</span></div></div></div>
+    <div class="sec">Taal en tijd</div>
+    <div class="group">
+      <div class="row"><span class="ms">language</span><div class="t"><div class="t1">Taal</div><div class="t2">Nederlands</div></div></div>
+      <div class="row"><span class="ms">event</span><div class="t"><div class="t1">Datumnotatie</div><div class="t2">DD/MM/YYYY · 24 uur</div></div></div>
+    </div>
+    <div class="sec">Agenda</div>
+    <div class="group">
+      <div class="row"><span class="ms">date_range</span><div class="t"><div class="t1">Eerste dag van de week</div><div class="t2">maandag</div></div></div>
+      <div class="row"><span class="ms">calendar_view_week</span><div class="t"><div class="t1">Standaardweergave · eerste uur</div><div class="t2">3 dagen · 07:00</div></div></div>
+    </div>
+    <div class="sec">Tijdregistraties</div>
+    <div class="group">
+      <div class="row"><div class="t"><div class="t1">Toon "Openen in Notion"</div></div><span class="switch"></span></div>
+    </div>
+  </div>
+  <div class="anno" style="left:150px;top:240px;max-width:200px">New: choose where the app opens</div>
+</div>
+<figcaption><b>11 · Weergave: one page for how the app looks</b>Kalenderweergave folds in (section Agenda), the time-entry switches move here from Tijdregistratie, and <b>Startscherm</b> is new: Vandaag (default) or Plannen. "Overzicht bovenaan" goes, since the summaries now live in Overzicht.</figcaption>
+</figure>
+
+</div>
+</body>
+</html>

@@ -35,6 +35,7 @@ import {
     DEFAULT_TASK_MINUTES,
     atMinutes,
     blockMenu,
+    blockProjectName,
     resizeEnd,
     dayBlocks,
     dropStart,
@@ -84,10 +85,11 @@ import {
     useMedia,
     useT,
 } from "./ui.jsx";
-import { isKeyboardClick } from "../lib/uiHelpers.js";
+import { isKeyboardClick, joinParts } from "../lib/uiHelpers.js";
 import { BlockMenu } from "./BlockMenu.jsx";
 import { RoutineBlock, RoutineChip, routineColor } from "./RoutineCalendar.jsx";
 import { calendarMoments } from "../lib/routines.js";
+import { RoutineIcon } from "./Routines.jsx";
 import { hourLabel } from "../lib/format.js";
 import { defaultView } from "../lib/settings.js";
 import { allDayRow, linesThatFit, weekLayout } from "../lib/monthCells.js";
@@ -192,10 +194,10 @@ export function useVisibleData() {
                 type ? typeOn(settings, id, type) : compactOn(settings, id),
             // Open tasks planned before today show on today (lib/planning.js dayBlocks).
             today: parseYMD(todayKey),
-            // Only planned routines (and "Altijd inplannen" ones) are in the calendar (lib/routines.js).
-            // Planned ones are Google events (lib/routineEvents.js), drawn as the routine.
+            // Only planned routines (and "Altijd inplannen" ones) are in the calendar (lib/routines.js):
+            // their Ingepland log pages in Notion, drawn as the routine.
             routineMoments: (day) =>
-                calendarMoments(routines.list, useStore.getState().routineLogs(), day, new Date(), useStore.getState().routineSeries()),
+                calendarMoments(routines.list, useStore.getState().routineLogs(), day, new Date()),
         };
         // calOn reads settings.cal; calHidden is the filter of this device (#171).
     }, [events, tasksMap, settings, calOn, calHidden, planning, loadedRange, todayKey, routines]);
@@ -216,7 +218,7 @@ export function useColors() {
             taskColor: (task) =>
                 (byId[task.projectId] || {}).color || "#6B7280",
             blockColor: (b) => {
-                if (b.type === "routine") return routineColor(b.moment.routine, settings.routines);
+                if (b.type === "routine") return routineColor(b.moment.routine, settings.projects);
                 if (b.type === "task")
                     return (byId[b.task.projectId] || {}).color || "#6B7280";
                 if (
@@ -318,6 +320,12 @@ function placeIcon(ev) {
         return <Location16Regular style={style} aria-hidden="true" />;
     return <Home16Regular style={style} aria-hidden="true" />;
 }
+
+/**
+ * Whether a calendar item has the block look: every event with a project (planning.js isBlock), a
+ * meeting with a project excepted, which is drawn as a meeting (redesign 2026-12-15).
+ */
+const blockLook = (block) => !!block.isBlock && block.kind !== "meeting";
 
 /** Every kind icon 14 px: Fluent draws an icon at its own size (16 or 20) whatever its font size. */
 const KIND_ICON = { fontSize: 14, width: 14, height: 14, flex: "none" };
@@ -447,7 +455,17 @@ function useGridZoom(scroller, hourH) {
     return anchor;
 }
 
-function TimeGrid({ days }) {
+/**
+ * Today's day grid on Vandaag from 1400 px (step4-6.md section 4): the calendar's own day column, so
+ * a task or routine dragged onto it is planned there, as in Plannen. Its date opens Plannen on today.
+ */
+export function TodayGrid() {
+    const todayKey = useStore((s) => ymd(new Date(s.now)));
+    const days = useMemo(() => [parseYMD(todayKey)], [todayKey]);
+    return <TimeGrid days={days} inPlace />;
+}
+
+function TimeGrid({ days, inPlace = false }) {
     const t = useT();
     const hours = useStore((s) => s.settings.hours);
     const timeFormat = useStore((s) => s.settings.timeFormat);
@@ -513,8 +531,9 @@ function TimeGrid({ days }) {
         anchor.current = null;
         el.scrollTop = a
             ? anchorScroll(a.scroll, a.focus, a.hour, hourH)
-            : Math.max(0, hours.from * hourH - 10);
-    }, [hours.from, hourH, days.length, anchor]);
+            : // On Vandaag it opens at the hour before now.
+              Math.max(0, (inPlace ? Math.max(hours.from, new Date().getHours() - 1) : hours.from) * hourH - 10);
+    }, [hours.from, hourH, days.length, anchor, inPlace]);
 
     return (
         <div
@@ -540,7 +559,11 @@ function TimeGrid({ days }) {
                         past={pastDay(d, today)}
                         total={totals[ymd(d)]}
                         labels={blocks[i].labels}
-                        onOpen={() => openDay(d)}
+                        onOpen={() => {
+                            // On Vandaag: Plannen opens on that day.
+                            if (inPlace) useStore.getState().setPlace("plan");
+                            openDay(d);
+                        }}
                     />
                 ))}
             </div>
@@ -901,7 +924,7 @@ function ItemChip({ block, past, drag, firstDay, span }) {
     return (
         <button
             type="button"
-            className={`chip-ev${past ? " past" : ""}${location ? " loc" : ""}${block.kind === "slot" ? " slot" : ""}${block.kind === "away" ? " away" : ""}`}
+            className={`chip-ev${past ? " past" : ""}${location ? " loc" : ""}${blockLook(block) ? " slot" : ""}${block.kind === "away" ? " away" : ""}`}
             style={{
                 "--c": colors.blockColor(block),
                 borderStyle: block.type === "task" ? "dashed" : "solid",
@@ -938,7 +961,7 @@ function ItemChip({ block, past, drag, firstDay, span }) {
             {block.overdue && (
                 <OverdueMark task={block.task} locale={locale} />
             )}
-            {block.kind === "slot" ? (
+            {blockLook(block) ? (
                 <>
                     {kindIcon("slot")}
                     <span className="ellipsis">{title}</span>
@@ -1263,6 +1286,7 @@ function Block({ block, hourH, now, snap }) {
     const reorderMeeting = useStore((s) => s.reorderMeeting);
     const saveEvent = useStore((s) => s.saveEvent);
     const calendars = useStore((s) => s.calendars);
+    const projects = useStore((s) => s.settings.projects);
     const [ins, setIns] = useState(null);
     const listRef = useRef(null);
     const isEvent = block.type === "event";
@@ -1476,6 +1500,8 @@ function Block({ block, hourH, now, snap }) {
     const blockRef = useRef(null);
     const splitSlot = useStore((s) => s.splitSlot);
     const fitSlot = useStore((s) => s.fitSlot);
+    // A planned task: Tijd blokkeren (docs/redesign/step3.md section 4), unless it has no project or is in a block.
+    const blockable = useStore((s) => !isEvent && !!s.blockTimeOf({ task: block.task }));
     const actions = isEvent
         ? blockMenu({
               kind: block.kind,
@@ -1484,24 +1510,19 @@ function Block({ block, hourH, now, snap }) {
               writable,
               tasks: tasks.length,
           })
-        : [];
+        : blockable
+          ? ["blockTime"]
+          : [];
     const run = {
-        convert: () =>
-            openPanel({
-                type: "asSlot",
-                mode: "convert",
-                calId: ev.calId,
-                id: ev.id,
-            }),
         clone: () =>
             openPanel({
                 type: "asSlot",
-                mode: "clone",
                 calId: ev.calId,
                 id: ev.id,
             }),
         split: () => splitSlot(ev),
         fit: () => fitSlot(ev),
+        blockTime: () => useStore.getState().blockTime({ task: block.task }),
     };
     const menuItems = actions.map((id) => ({
         id,
@@ -1530,14 +1551,20 @@ function Block({ block, hourH, now, snap }) {
         blockRef.current = el;
         ref.current = el;
     };
+    // A block says so, with its project's name; a meeting with a project is a meeting and a block.
+    const blockName = block.isBlock ? blockProjectName(ev, projects) : "";
+    const blockKind = block.isBlock
+        ? blockName
+            ? t("kind.blockOf", { project: blockName })
+            : t("kind.slot")
+        : "";
     const kindName =
-        block.kind === "slot"
-            ? t("kind.slot")
-            : block.kind === "meeting"
-              ? t("kind.meeting")
-              : block.kind === "away" || block.kind === "focus"
-                ? t(`kind.${block.kind}`)
-                : "";
+        block.kind === "meeting"
+            ? joinParts([t("kind.meeting"), blockKind], ", ")
+            : blockKind ||
+              (block.kind === "away" || block.kind === "focus"
+                  ? t(`kind.${block.kind}`)
+                  : "");
     // The block is a group: one button that opens it, then a button per task. The whole block drags.
     return (
         <div
@@ -1572,7 +1599,7 @@ function Block({ block, hourH, now, snap }) {
                 aria-keyshortcuts={menuItems.length ? "Shift+F10" : undefined}
             >
                 <span className="bt">
-                    {isEvent && kindIcon(block.kind)}
+                    {isEvent && kindIcon(blockLook(block) ? "slot" : block.kind)}
                     <span className="ellipsis">{title}</span>
                 </span>
                 {(!lay || showTime) && (
@@ -1661,6 +1688,29 @@ function Block({ block, hourH, now, snap }) {
             )}
             {block.kind === "slot" && !tasks.length && ins !== null && (
                 <div className="ins" />
+            )}
+            {/* Routine moments in the slot (docs/redesign/step3.md section 4): a click opens the routine. */}
+            {(block.routines || []).length > 0 && (
+                <ul className="block-routines">
+                    {block.routines.map((m) => (
+                        <li key={m.id}>
+                            <button
+                                type="button"
+                                className="block-task"
+                                onPointerDown={(e) => e.stopPropagation()}
+                                onClick={(e) => {
+                                    e.stopPropagation();
+                                    openPanel({ type: "routine", id: m.routine.id, moment: m });
+                                }}
+                            >
+                                <span className="rt-icon" aria-hidden="true">
+                                    <RoutineIcon name={m.routine.icon} size={14} routine={m.routine} />
+                                </span>
+                                <span className="ellipsis">{m.routine.name}</span>
+                            </button>
+                        </li>
+                    ))}
+                </ul>
             )}
             {resizable && (
                 <div

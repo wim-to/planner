@@ -35,7 +35,7 @@ class ReminderCombineTest {
         assertTrue(grp.combined)
         assertFalse(grp.routinesGroup)
         assertEquals("Werk", grp.title)
-        assertEquals("tab:tasks", grp.target)
+        assertEquals("overview:tasks", grp.target)
         assertEquals(listOf("task:a", "task:b"), grp.parts.map { it.target })
         assertEquals(at("09:45"), grp.at)
         assertEquals("grp:t:${at("09:45")}:p1", grp.id)
@@ -54,37 +54,41 @@ class ReminderCombineTest {
         assertEquals(listOf(one, ev1, ev2), combine(listOf(one, ev1, ev2)))
     }
 
-    private fun routine(id: String, category: String = "") = Routines.normalize(Routine(id = id, name = "R $id", category = category, times = listOf("08:00")))
+    private fun routine(id: String, project: String = "") = Routines.normalize(Routine(id = id, name = "R $id", project = project, times = listOf("08:00")))
     private fun due(r: Routine, suffix: String = "0", time: String = "08:00", supply: Boolean = false, count: Boolean = false) =
         Routines.Due("rt:${r.id}:$day:$time:${if (supply) "s" else if (count) "c" else suffix}", at(time), r, day.toString(), time, count = count, supply = supply)
 
     @Test
-    fun `routines of one category at the same moment become one, count and supply reminders stay apart`() {
-        val pills = listOf(routine("a", "Medicatie"), routine("b", "Medicatie"), routine("c", "Medicatie"))
+    fun `routines of one project at the same moment become one, count and supply reminders stay apart`() {
+        val pills = listOf(routine("a", "Werk"), routine("b", "werk"), routine("c", "Werk"))
         val list = Reminders.routines(
-            pills.map { due(it) } + due(routine("d", "Planten")) + due(routine("e")) + due(routine("f")) + due(pills[0], supply = true) + due(pills[1], count = true),
+            pills.map { due(it) } + due(routine("d", "Thuis")) + due(routine("e")) + due(routine("f")) + due(pills[0], supply = true) + due(pills[1], count = true),
             zone,
+            projects = settings.projects,
         )
         val r = combine(list)
-        val meds = r.first { it.title == "Medicatie" }
-        assertTrue(meds.routinesGroup)
-        assertEquals("tab:routines", meds.target)
-        assertEquals(3, meds.parts.size)
-        // Routines without a category are one group too.
+        // Grouped by the project (its name matched without case), titled with its name.
+        val work = r.first { it.title == "Werk" }
+        assertTrue(work.routinesGroup)
+        assertEquals("place:today", work.target)
+        assertEquals(3, work.parts.size)
+        // Routines without a known project are one group too.
         val none = r.first { it.combined && it.title == "" }
         assertEquals(listOf("R e", "R f"), none.parts.map { it.title })
-        // Planten alone, the supply and count reminders apart.
+        // Thuis alone, the supply and count reminders apart.
         assertEquals(listOf("R d", "R a", "R b"), r.filter { !it.combined }.map { it.title })
         assertEquals(5, r.size)
     }
 
     @Test
-    fun `routine notification settings leave out routines, the low supply and muted categories`() {
-        val list = listOf(due(routine("a", "Medicatie")), due(routine("b", "Planten")), due(routine("c", "Medicatie"), supply = true))
-        assertEquals(3, Reminders.routines(list, zone).size)
+    fun `routine notification settings leave out routines, the low supply and projects without notifications`() {
+        val list = listOf(due(routine("a", "Werk")), due(routine("b", "Thuis")), due(routine("c", "Werk"), supply = true))
+        assertEquals(3, Reminders.routines(list, zone, projects = settings.projects).size)
         assertTrue(Reminders.routines(list, zone, NotifySettings(routines = false)).isEmpty())
         assertEquals(listOf("R a", "R b"), Reminders.routines(list, zone, NotifySettings(routineSupply = false)).map { it.title })
-        assertEquals(listOf("R b"), Reminders.routines(list, zone, NotifySettings(routinesMuted = listOf("Medicatie"))).map { it.title })
+        // A project's Meldingen switch covers its routines (step 3).
+        val muted = settings.projects.map { if (it.id == "p1") it.copy(notify = false) else it }
+        assertEquals(listOf("R b"), Reminders.routines(list, zone, projects = muted).map { it.title })
     }
 
     @Test

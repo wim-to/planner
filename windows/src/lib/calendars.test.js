@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { busyOnly, calendarAcct, calendarsByAccount, eventCopyBody, sameGoogleAccount, transferMode, groupCalendars, mergeAccountCalendars, moveItem, orderCalendars, withBusyTitles, withCalOrder } from './calendars.js';
+import { busyOnly, calendarAcct, calendarsByAccount, groupCalendars, mergeAccountCalendars, moveItem, orderCalendars, withBusyTitles, withCalOrder } from './calendars.js';
 
 const cals = [
   { id: 'ik@x.be', accessRole: 'owner' },
@@ -93,45 +93,6 @@ test('several Google accounts: a calendar goes with the first account that lists
     ],
   );
   assert.equal(calendarsByAccount([{ id: 'a' }]).length, 1, 'without accounts: one group');
-});
-
-test('an event moves inside one Google account and is copied only to another account', () => {
-  const cals = [{ id: 'ik@x.be', acct: 'main' }, { id: 'planner@x.be', acct: 'main' }, { id: 'werk@y.be', acct: 'a0123456789' }, { id: 'oud@x.be' }];
-  assert.equal(sameGoogleAccount(cals, 'ik@x.be', 'planner@x.be'), true);
-  assert.equal(transferMode(cals, 'ik@x.be', 'planner@x.be'), 'move');
-  assert.equal(transferMode(cals, 'werk@y.be', 'planner@x.be'), 'copy');
-  assert.equal(transferMode(cals, 'planner@x.be', 'werk@y.be'), 'copy');
-  assert.equal(transferMode(cals, 'oud@x.be', 'planner@x.be'), 'move', 'a calendar without an account is the main account\'s');
-});
-
-test('a copied event keeps every field Planner can write', () => {
-  const ev = {
-    id: 'e1',
-    calId: 'werk@y.be',
-    title: 'Overleg',
-    description: 'Agenda',
-    location: 'Zaal 2',
-    start: new Date(2026, 11, 3, 10, 0),
-    end: new Date(2026, 11, 3, 11, 0),
-    allDay: false,
-    rawAttendees: [{ email: 'an@x.be', responseStatus: 'accepted' }],
-    reminders: { useDefault: false, overrides: [{ method: 'popup', minutes: 10 }] },
-    colorId: '7',
-    visibility: 'private',
-    transparency: 'transparent',
-    conferenceData: { conferenceId: 'abc-defg-hij', entryPoints: [{ entryPointType: 'video', uri: 'https://meet.google.com/abc-defg-hij' }] },
-  };
-  const body = eventCopyBody(ev);
-  assert.deepEqual(Object.keys(body).sort(), ['attendees', 'colorId', 'conferenceData', 'description', 'end', 'location', 'reminders', 'start', 'summary', 'transparency', 'visibility']);
-  assert.equal(body.summary, 'Overleg');
-  assert.equal(new Date(body.start.dateTime).getTime(), ev.start.getTime());
-  assert.deepEqual(body.attendees, ev.rawAttendees);
-  assert.deepEqual(body.reminders, ev.reminders);
-  assert.deepEqual(body.conferenceData, ev.conferenceData);
-  assert.equal('id' in body, false, 'the copy gets an id of its own');
-  // A bare event: only what it has.
-  const bare = eventCopyBody({ title: '', start: new Date(2026, 11, 3), end: new Date(2026, 11, 4), allDay: true, rawAttendees: [], colorId: null, visibility: 'default', conferenceData: null });
-  assert.deepEqual(bare, { summary: '', start: { date: '2026-12-03' }, end: { date: '2026-12-04' } });
 });
 
 test('a calendar both accounts may manage goes with the account Google names as its owner (#172)', () => {

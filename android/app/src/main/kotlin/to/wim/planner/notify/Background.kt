@@ -83,9 +83,9 @@ object Background {
         // Routines with Herinneren (spec "Routines"): from the loaded routines, kept apart from Google.
         val routines = app.routines.state.value.takeIf { it.loaded && app.routines.ready() && Notifications.canShow(app) }
         fun routineReminders(horizon: Long) = routines?.let {
-            Reminders.routines(Routines.reminders(it.list, it.all, java.time.LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(now), zone), zone, horizon, settings.weekStart), zone, settings.notify)
+            Reminders.routines(Routines.reminders(it.list, it.all, java.time.LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(now), zone), zone, horizon, settings.weekStart), zone, settings.notify, settings.projects)
         }.orEmpty()
-        // Tasks of the same project and routines of the same category at the same moment: one notification.
+        // Tasks of the same project and routines of the same project at the same moment: one notification.
         fun oneEach(list: List<Reminder>) = Reminders.combine(list.sortedBy { it.at }) { id -> settings.project(id)?.name }
         Alarms.schedule(app, oneEach(reminders + routineReminders(2 * Dates.DAY)))
         // The watch gets the coming days' reminders for its own alarms, so they also come while the

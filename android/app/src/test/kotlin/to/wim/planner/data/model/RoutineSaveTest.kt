@@ -15,7 +15,7 @@ class RoutineSaveTest {
     @Test
     fun `the steps run as on the PC - name, state, then the moments`() {
         val changes = listOf(
-            RoutinePlanChange("move", m, PlanFields(day, 9 * 60, 9 * 60 + 30), free = true),
+            RoutinePlanChange("move", m, PlanFields(day, 9 * 60, 9 * 60 + 30)),
             RoutinePlanChange("plan", null, PlanFields(day, null, null)),
             RoutinePlanChange("unplan", m),
         )
@@ -24,8 +24,8 @@ class RoutineSaveTest {
             listOf(
                 RoutineSave.Step.Rename(r.copy(name = "Vitamine D")),
                 RoutineSave.Step.State(r, m, "done"),
-                RoutineSave.Step.Move(r, m, day, "09:00", 30, true),
-                RoutineSave.Step.Plan(r, day, null, null, false),
+                RoutineSave.Step.Move(r, m, day, "09:00", 30),
+                RoutineSave.Step.Plan(r, day, null, null),
                 RoutineSave.Step.Unplan(m),
             ),
             steps,
@@ -50,9 +50,9 @@ class RoutineSaveTest {
 
     @Test
     fun `a moment ending at or before its start can't be saved`() {
-        val ok = RoutinePlanRow("a", null, PlanFields(day, 8 * 60, 9 * 60), false)
-        val noEnd = RoutinePlanRow("b", null, PlanFields(day, 8 * 60, null), false)
-        val bad = RoutinePlanRow("c", null, PlanFields(day, 9 * 60, 9 * 60), false)
+        val ok = RoutinePlanRow("a", null, PlanFields(day, 8 * 60, 9 * 60))
+        val noEnd = RoutinePlanRow("b", null, PlanFields(day, 8 * 60, null))
+        val bad = RoutinePlanRow("c", null, PlanFields(day, 9 * 60, 9 * 60))
         assertTrue(RoutineSave.plansValid(listOf(ok, noEnd)))
         assertFalse(RoutineSave.plansValid(listOf(ok, bad)))
     }

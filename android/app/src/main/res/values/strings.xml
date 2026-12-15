@@ -68,7 +68,7 @@
     <string name="status_decline">Decline new invitations</string>
     <string name="status_message">Decline message</string>
     <string name="status_place_label">Place name</string>
-    <string name="kind_slot">Time slot</string>
+    <string name="kind_block">Block</string>
     <string name="kind_meeting">Event with guests</string>
     <string name="kind_task">Task</string>
     <string name="time">Time</string>
@@ -77,7 +77,7 @@
     <string name="search">Search</string>
     <string name="search_hint">Search tasks and events</string>
     <string name="search_none">Nothing found for \"%1$s\".</string>
-    <string name="search_start">Type to search your tasks and events.</string>
+    <string name="search_start">Type to search your tasks, events, projects and routines.</string>
     <string name="search_no_results">No results</string>
 
     <!-- Event dialog -->
@@ -102,9 +102,9 @@
     <string name="rsvp_send_body">Google emails the organizer that you answered “%1$s”.</string>
     <string name="rsvp_send">Send</string>
     <string name="join_call">Join call</string>
-    <string name="slot_tasks">Tasks in this slot</string>
+    <string name="slot_tasks">Tasks in this block</string>
     <string name="slot_add_task">Add task</string>
-    <string name="remove_from_slot">Remove from slot</string>
+    <string name="remove_from_slot">Remove from block</string>
     <string name="slot_task_completed">Completed</string>
     <string name="slot_unknown_task">Unknown task</string>
     <string name="meeting_tasks">Tasks for this event</string>
@@ -188,13 +188,13 @@
     <string name="notice_event_deleted">Event deleted</string>
     <string name="notice_event_saved">Event saved</string>
     <string name="notice_event_created">Event created</string>
-    <string name="notice_slot_created">Time slot created</string>
+    <string name="notice_slot_created">Block created</string>
     <string name="notice_timer_created">Time entry created</string>
     <string name="notice_import_failed">This file could not be read.</string>
     <string name="notice_imported">Settings imported</string>
     <string name="notice_moved">Event moved</string>
     <string name="notice_no_planning">This project has no planning field set up.</string>
-    <string name="notice_no_slot_calendar">This project has no calendar for time slots yet. Choose one in Settings › Projects.</string>
+    <string name="notice_no_slot_calendar">This project has no calendar for blocks yet. Choose one in Settings › Projects.</string>
     <string name="notice_organizer_only">Only the organizer can change this event.</string>
     <string name="notice_planned">%1$s planned on %2$s</string>
     <string name="notice_read_only">This calendar is read-only.</string>
@@ -248,19 +248,28 @@
 
     <!-- Settings -->
     <string name="settings">Settings</string>
-    <string name="settings_accounts">Accounts</string>
+    <string name="settings_accounts">Connections</string>
     <string name="settings_calendars">Calendars</string>
     <string name="settings_projects">Projects</string>
-    <string name="settings_general">General</string>
     <string name="settings_time_none">No time tracking</string>
-    <string name="settings_no_projects">No projects yet</string>
-    <plurals name="settings_source_count">
-        <item quantity="one">%d source</item>
-        <item quantity="other">%d sources</item>
-    </plurals>
     <string name="settings_notifications">Notifications</string>
-    <string name="calendar_view">Calendar view</string>
     <string name="settings_display">Appearance</string>
+    <string name="notice_routines_moved">Routine categories are projects now</string>
+    <string name="routine_set_up">Set up routines</string>
+    <string name="block_time">Block time</string>
+    <string name="routine_choose_project">Choose a project</string>
+    <string name="project_routine_minutes">Length of a routine moment (minutes)</string>
+    <string name="project_delete_routines_none">Its routines need another project. Make a new one to move them to.</string>
+    <string name="routine_no_projects">Your routines are all in one project.</string>
+    <string name="routine_move_title">Which project do your routines without a category belong to?</string>
+    <string name="action_later">Later</string>
+    <string name="project_delete_routines">Its routines move to:</string>
+    <string name="home_screen">Start screen</string>
+    <string name="place_today">Today</string>
+    <string name="place_plan">Plan</string>
+    <string name="time_entries_section">Time entries</string>
+    <string name="project_notify">Tasks, timers and routines</string>
+    <string name="project_delete">Delete project</string>
     <string name="settings_backup">Backup</string>
     <string name="settings_calendars_summary">%1$d of %2$d shown</string>
     <string name="settings_language_time">Language and time</string>
@@ -275,14 +284,10 @@
     <string name="calendar_busy_only">Free/busy only</string>
     <string name="device_calendars">Calendars on this phone</string>
     <string name="device_calendar_label">On this phone</string>
-    <string name="slot_calendar">Calendar for time slots</string>
-    <string name="slots_section">Time slots</string>
+    <string name="slot_calendar">Calendar for blocks</string>
     <string name="slot_show_as">Show as</string>
-    <string name="project_add">Add project</string>
     <string name="project_new">New project</string>
-    <string name="project_edit">Edit project</string>
     <string name="project_delete_title">Delete this project?</string>
-    <string name="sources">Task sources</string>
     <string name="sources_none">No sources yet.</string>
     <string name="sources_connect_first">Connect Notion or ClickUp first.</string>
     <string name="source_add_notion">Add Notion database</string>
@@ -300,7 +305,6 @@
     <string name="level_space">Space</string>
     <string name="level_folder">Folder</string>
     <string name="level_list">List</string>
-    <string name="time_tracking">Time tracking</string>
     <string name="time_tracking_remove">Turn off time tracking</string>
     <string name="time_database">Time entries database</string>
     <string name="time_date_prop">Date</string>
@@ -355,7 +359,7 @@
     <string name="notifications_off_help">Tap to allow them in the phone settings.</string>
     <string name="exact_alarms_off">Reminders can be a few minutes late</string>
     <string name="exact_alarms_help">Tap to allow alarms and reminders.</string>
-    <string name="notify_events">Events and time slots</string>
+    <string name="notify_events">Events and blocks</string>
     <string name="notify_events_help">Follows each event\'s reminders in Google Calendar.</string>
     <string name="notify_google_link">Change reminders in Google Calendar</string>
     <string name="notify_planning">Notify at planned time</string>
@@ -405,23 +409,20 @@
     <string name="widget_week_description">The coming seven days at a glance</string>
     <string name="widget_planning_name">Planning</string>
     <string name="widget_planning_description">Everything coming up, day by day</string>
-    <string name="widget_overview_name">Agenda and tasks</string>
-    <string name="widget_overview_description">Today\'s agenda and the tasks due today</string>
+    <string name="widget_today_description">What\'s on now, the rest of today and what\'s still to do</string>
     <string name="widget_day_name">Day</string>
     <string name="widget_day_description">Today as a timeline, with the time you worked</string>
     <string name="widget_now_name">Now</string>
-    <string name="widget_now_description">The running timer and what comes next</string>
-    <string name="widget_time_name">Time</string>
-    <string name="widget_time_description">Time worked today and this week</string>
+    <string name="widget_now_description">The running timer, or what comes next</string>
+    <string name="widget_overview_description">This week per project: tasks, routines and weekly goal</string>
+    <string name="widget_project_name">Project</string>
+    <string name="widget_project_description">One project: weekly goal, today\'s tasks and routines</string>
+    <string name="widget_project_choose">Touch and hold the widget to choose a project.</string>
     <string name="widget_month_name">Month</string>
     <string name="widget_month_description">The month with what is on each day</string>
     <string name="widget_week_number">week %1$d</string>
     <string name="widget_video_call">Video call</string>
-    <string name="widget_next">Next</string>
     <string name="widget_planning_empty">Nothing planned in the next two weeks</string>
-    <string name="widget_due_tasks">Due today</string>
-    <string name="widget_no_due">No tasks due today</string>
-    <string name="widget_nothing_next">Nothing else today</string>
     <string name="widget_no_timer">No timer running</string>
 
     <!-- Plurals -->
@@ -449,9 +450,6 @@
     <string name="color_amethyst">Amethyst</string>
     <string name="color_birch">Birch</string>
     <string name="color_cocoa">Cocoa</string>
-    <string name="color_custom">Custom color</string>
-    <string name="color_hex">Hex code</string>
-    <string name="color_hue">Hue</string>
     <string name="event_title_hint">Add title</string>
     <string name="location_hint">Add location</string>
     <string name="description_hint">Add description</string>
@@ -576,7 +574,6 @@
     <string name="error_sync">Your settings could not be synced with the Planner server (%1$s). Planner tries again shortly.</string>
     <string name="error_sync_offline">Offline: your settings are synced as soon as there is a connection.</string>
     <string name="drop_to_cancel">Drop here to cancel</string>
-    <string name="task_add">New task</string>
     <string name="filter_tasks">Filter tasks</string>
     <string name="filter_time">Filter time</string>
     <string name="filter_invoiced">Invoicing</string>
@@ -587,22 +584,17 @@
     <string name="view_label">View</string>
     <string name="reset_zoom">Reset zoom</string>
     <string name="filter_active">filter on</string>
-    <string name="slot_merge_hint">Combine in a time slot</string>
-    <string name="notice_merged">Put in a time slot</string>
-    <string name="menu_convert">Convert to time slot</string>
-    <string name="menu_clone">Copy as time slot</string>
+    <string name="slot_merge_hint">Combine in a block</string>
+    <string name="notice_merged">Put in a block</string>
+    <string name="menu_clone">Copy as block</string>
     <string name="menu_split">Split into tasks</string>
     <string name="menu_fit">Fit length to the tasks</string>
-    <string name="menu_convert_hint">The event moves to your time slot calendar at the same time. It takes the project\'s name, and the tasks linked to it go into the time slot.</string>
-    <string name="menu_clone_hint">A new time slot is made at the same time. The event itself stays as it is.</string>
-    <string name="menu_convert_do">Convert</string>
-    <string name="menu_clone_do">Make time slot</string>
-    <string name="notice_converted">Converted to a time slot</string>
-    <string name="notice_cloned">Time slot made</string>
-    <string name="notice_split">Time slot split</string>
-    <string name="notice_fitted">Time slot length changed</string>
+    <string name="menu_clone_hint">A new block is made at the same time. The event itself stays as it is.</string>
+    <string name="menu_clone_do">Make block</string>
+    <string name="notice_cloned">Block made</string>
+    <string name="notice_split">Block split</string>
+    <string name="notice_fitted">Block length changed</string>
     <!-- Main tabs and the Tijd tab's period (as the PC) -->
-    <string name="main_calendar">Calendar</string>
     <string name="period_week">This week</string>
     <string name="period_month">This month</string>
     <string name="period_all">All</string>
@@ -809,8 +801,6 @@
     <string name="routine_per_day">Per day</string>
     <string name="routine_this_week">This week</string>
     <string name="routine_this_month">This month</string>
-    <string name="routine_not_today">Not today</string>
-    <string name="routine_all_planned">All routines are planned.</string>
     <string name="routine_paused">Paused</string>
     <string name="routine_none_today">Nothing to do today.</string>
     <string name="routine_new">New routine</string>
@@ -915,7 +905,6 @@
     <string name="routine_planned_toast">%1$s planned</string>
     <string name="routine_unplanned_toast">%1$s taken off the calendar</string>
     <string name="plan_for">Plan %1$s</string>
-    <string name="routine_side_all_paused">All your routines are paused.</string>
     <string name="routine_unplan_at">Remove %1$s from the calendar</string>
     <string name="routine_planned_list">Planned</string>
     <string name="routine_unplan">Remove from calendar</string>
@@ -1054,16 +1043,10 @@
     <string name="hc_type_scuba_diving">Diving</string>
     <string name="hc_type_paragliding">Paragliding</string>
     <string name="hc_type_other_workout">Other workout</string>
-    <string name="routine_category">Category</string>
-    <string name="routine_no_category">No category</string>
-    <string name="routine_new_category">New category</string>
-    <string name="routine_categories">Categories</string>
     <string name="routine_show_paused">Show paused routines</string>
     <string name="routine_filtered">No routines with these filters.</string>
     <string name="filter_routines">Filter routines</string>
     <string name="filter_group_period">Period</string>
-    <string name="filter_group_category">Category</string>
-    <string name="routine_no_categories">No categories yet</string>
     <string name="routine_edit_title">Edit routine</string>
     <string name="routine_supply">Stock</string>
     <string name="routine_supply_on">Track stock</string>
@@ -1090,10 +1073,7 @@
     <string name="routine_restock_add">Add</string>
     <string name="routine_restocked_toast">%1$s restocked</string>
     <string name="notify_routine_supply">Running low: %1$s left</string>
-    <string name="routine_no_calendar">This category has no calendar yet. Choose one in Settings › Routines.</string>
     <string name="routine_toast_open">%1$s to do again</string>
-    <string name="routine_cat_cal">Calendar</string>
-    <string name="routine_cat_cal_default">Default</string>
     <string name="routine_duration">Duration (minutes)</string>
     <!-- Reminders of the same moment, combined per project or routine category. -->
     <plurals name="notify_group_tasks">
@@ -1149,19 +1129,13 @@
     <string name="stats_missed">%1$d missed</string>
     <string name="stats_of">%1$d of %2$d</string>
     <string name="stats_low_stock">%1$s · running low</string>
-    <string name="settings_show_stats">Overview at the top</string>
     <string name="state_expanded">Expanded</string>
     <string name="state_collapsed">Collapsed</string>
     <string name="time_filtered">No time entries with these filters.</string>
     <string name="all_day_more" translatable="false">+%1$d</string>
     <!-- The lists under or beside the calendar (Taken, Tijd, Routines) and a project's weekly goal. -->
-    <string name="side_label">Tasks, time or routines</string>
-    <string name="side_open">Open list</string>
-    <string name="side_wide">Show full list</string>
-    <string name="side_narrow">Back to calendar</string>
     <string name="goal_label">Weekly goal</string>
     <string name="goal_hours">hours per week</string>
-    <string name="goal_value">%1$s h per week</string>
     <string name="goal_of">%1$s / %2$s</string>
     <string name="goal_left">%1$s to do</string>
     <string name="goal_to_plan">%1$s to plan</string>
@@ -1170,5 +1144,51 @@
     <string name="goal_after_slot_all">Weekly goal: all planned with this</string>
     <string name="goal_done">Goal reached</string>
     <string name="goal_extra">%1$s extra</string>
-    <string name="time_plan_none">No projects with time tracking or time slots yet.</string>
+    <!-- The three places (redesign step 4) -->
+    <string name="place_overview">Overview</string>
+    <string name="to_today">Go to today</string>
+    <string name="all_tasks">All tasks</string>
+    <string name="all_routines">All routines</string>
+    <string name="all_time">All time entries</string>
+    <string name="today_next">Up next</string>
+    <string name="today_later">Later today</string>
+    <string name="today_todo">Still to do</string>
+    <string name="today_left">%1$s left</string>
+    <string name="today_until">until %1$s</string>
+    <string name="today_nothing_next">Nothing else planned today.</string>
+    <string name="today_empty">Nothing left to do today.</string>
+    <plurals name="today_timers_running">
+        <item quantity="one">%1$d timer running</item>
+        <item quantity="other">%1$d timers running</item>
+    </plurals>
+    <plurals name="today_block_tasks">
+        <item quantity="one">%1$d task</item>
+        <item quantity="other">%1$d tasks</item>
+    </plurals>
+    <string name="plan_title">To plan</string>
+    <string name="plan_filter">Filter To plan</string>
+    <string name="plan_show_planned">Also show planned ones</string>
+    <string name="plan_nothing">Everything is planned.</string>
+    <string name="plan_sheet_toggle">Show more or less</string>
+    <string name="plan_routine_left">%1$d left to plan</string>
+    <plurals name="plan_routines_left">
+        <item quantity="one">%1$d routine still to plan</item>
+        <item quantity="other">%1$d routines still to plan</item>
+    </plurals>
+    <string name="block_plan_for">Plan a block of %1$s</string>
+    <string name="overview_worked">Worked</string>
+    <string name="overview_open">%1$d open</string>
+    <string name="overview_routines">%1$d routines</string>
+    <string name="overview_paused">%1$d paused</string>
+    <string name="overview_routines_done">%1$d of %2$d done</string>
+    <string name="overview_low">%1$d running low</string>
+    <string name="project_plan_block">Plan a block</string>
+    <string name="project_settings_open">Edit project</string>
+    <string name="project_start_timer">Start a timer</string>
+    <string name="onboarding_routines_later">Routines from Notion are set up later under Connections › Notion.</string>
+    <string name="onboarding_home_body">Planner opens here, also when you come back after 10 minutes. You can change this later under Settings › Appearance.</string>
+    <string name="project_page_empty">No tasks, routines or time in this project yet.</string>
+    <string name="project_notes_tab">Notes</string>
+    <string name="project_notes_none">No notes yet.</string>
+    <string name="project_notes_open">Open the database in Notion</string>
 </resources>

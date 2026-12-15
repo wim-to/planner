@@ -7,14 +7,14 @@
 import { isIcon } from './icons.js';
 import { ymd } from './dates.js';
 import { formatIds, formatLink, normalizeLink, parseIds, parseLink } from './health.js';
-import { VOCABS, dayNumber, detectVocab, optionKey } from './routineNames.js';
+import { VOCABS, dayNumber, detectVocab, legacyCategoryColumn, optionKey } from './routineNames.js';
 
 /** The names in Dutch (the language of the first databases); every function takes the names a database uses ([v], lib/routineNames.js). */
 const NL = VOCABS.nl;
 export const PROPS = NL.props;
 export const LOG_PROPS = NL.log;
 /** The columns a database may lack: added when first needed, never asked for when picking one. */
-const OPTIONAL = ['hc', 'category', 'stock', 'unit', 'per', 'pack', 'warnLeft', 'warnDays', 'minutes'];
+const OPTIONAL = ['hc', 'project', 'stock', 'unit', 'per', 'pack', 'warnLeft', 'warnDays', 'minutes'];
 
 /** The supply columns (Voorraad), added together the first time a routine gets a supply. */
 export const SUPPLY_KEYS = ['stock', 'unit', 'per', 'pack', 'warnLeft', 'warnDays'];
@@ -78,8 +78,9 @@ export function normalizeRoutine(r = {}) {
     keep: !!r.keep,
     paused: !!r.paused,
     hc: normalizeLink(r.hc),
-    category: String(r.category || '').replace(/,/g, ' ').trim().slice(0, 100),
-    // How long a planned moment lasts in the calendar (minutes); null: its category's (lib/routineEvents.js).
+    // Its project's name (the Notion column Project, redesign 2026-12-15; routineProject below).
+    project: String(r.project || '').replace(/,/g, ' ').trim().slice(0, 100),
+    // How long a planned moment lasts in the calendar (minutes); null: its project's (momentMinutes below).
     minutes: r.minutes ? clampInt(r.minutes, 1, 1440, null) : null,
     supply: normalizeSupply(r.supply),
   };
@@ -187,7 +188,8 @@ export function routineFromPage(page, v = vocabOfPage('routines', page)) {
     keep: !!p[P.keep]?.checkbox,
     paused: !!p[P.paused]?.checkbox,
     hc: parseLink(text(P.hc)),
-    category: p[P.category]?.select?.name || '',
+    // The column Project; before the one-time move the old Categorie column in any language (routineNames.js).
+    project: p[P.project]?.select?.name || p[legacyCategoryColumn(Object.keys(p))]?.select?.name || '',
     minutes: p[P.minutes]?.number ?? null,
     supply: P.stock in p
       ? { stock: p[P.stock]?.number, unit: text(P.unit), per: p[P.per]?.number, pack: p[P.pack]?.number, warnLeft: p[P.warnLeft]?.number, warnDays: p[P.warnDays]?.number }
@@ -204,15 +206,15 @@ export const hasSupplyColumns = (page, v = NL) => !!page?.properties && SUPPLY_K
 /** Whether a routine page's database has the column Duur. */
 export const hasMinutesColumn = (page, v = NL) => !!page?.properties && v.props.minutes in page.properties;
 
-/** Whether a routine page's database has the column Categorie. */
-export const hasCategoryColumn = (page, v = NL) => !!page?.properties && v.props.category in page.properties;
+/** Whether a routine page's database has the column Project. */
+export const hasProjectColumn = (page, v = NL) => !!page?.properties && v.props.project in page.properties;
 
 const rt = (s) => ({ rich_text: s ? [{ type: 'text', text: { content: s } }] : [] });
 
 /**
  * A routine's Notion properties (for a new page or an update). [columns]: which optional columns the
- * database has, {hc, category} (true: only "Health Connect"); one it lacks is left out, so a
- * database without them still works.
+ * database has, {hc, project, supply, minutes} (true: only "Health Connect"); one it lacks is left
+ * out, so a database without them still works.
  */
 export function routineProps(routine, columns = false, v = NL) {
   const r = normalizeRoutine(routine);
@@ -220,7 +222,7 @@ export function routineProps(routine, columns = false, v = NL) {
   const has = typeof columns === 'object' && columns ? columns : { hc: !!columns };
   return {
     ...(has.hc ? { [P.hc]: rt(formatLink(r.hc)) } : {}),
-    ...(has.category ? { [P.category]: { select: r.category ? { name: r.category } : null } } : {}),
+    ...(has.project ? { [P.project]: { select: r.project ? { name: r.project } : null } } : {}),
     ...(has.supply ? supplyProps(r.supply, v) : {}),
     ...(has.minutes ? { [P.minutes]: { number: r.minutes } } : {}),
     [P.name]: { title: [{ type: 'text', text: { content: r.name } }] },
@@ -279,7 +281,7 @@ export function routinesDbProps(v = NL) {
     [P.keep]: { checkbox: {} },
     [P.paused]: { checkbox: {} },
     [P.hc]: { rich_text: {} },
-    [P.category]: { select: { options: [] } },
+    [P.project]: { select: { options: [] } },
     [P.minutes]: { number: {} },
     ...supplyDbProps(v),
   };
@@ -318,7 +320,14 @@ export function missingProps(kind, schema, fallback = NL) {
     .map(([name]) => name);
 }
 
-/** A log entry from its Notion page: {id, routine, day, time, state, count}; null when it names no routine or day. */
+/** Whole minutes from a timed date [start] to [end] (Notion date strings); null when either has no time. */
+function minutesBetween(start, end) {
+  if (!end || !/T\d{2}:\d{2}/.test(start) || !/T\d{2}:\d{2}/.test(end)) return null;
+  const n = Math.round((new Date(end) - new Date(start)) / 60000);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+/** A log entry from its Notion page: {id, routine, day, time, state, count, minutes}; null when it names no routine or day. */
 export function logFromPage(page, v = vocabOfPage('log', page)) {
   const p = page.properties || {};
   const L = v.log;
@@ -333,6 +342,8 @@ export function logFromPage(page, v = vocabOfPage('log', page)) {
     time: time ? time[1] : null,
     state: optionKey('state', p[L.status]?.select?.name, 'done'),
     count: clampInt(p[L.count]?.number ?? 1, 0, 999, 1),
+    // A planned moment's length: its date's end (step3.md section 1), null without one.
+    minutes: minutesBetween(start, p[L.moment]?.date?.end),
   };
   // A tick from Health Connect: its ids and what counted (the page's name).
   const hc = parseIds(plain(p[L.hc]?.rich_text));
@@ -340,19 +351,25 @@ export function logFromPage(page, v = vocabOfPage('log', page)) {
 }
 
 /**
- * A log page's properties: [entry] {day, time, state, count}; [offset] the time zone offset of the
- * moment ("+01:00"), so Notion shows it at the person's own time; [v] the names of the log database.
+ * A log page's properties: [entry] {day, time, state, count, minutes}; [offset] the time zone offset
+ * of the moment ("+01:00"), so Notion shows it at the person's own time; [v] the names of the log
+ * database. A planned moment with a time and a length gets its end in the date too (step3.md 1).
  */
 export function logProps(routine, entry, offset = '+00:00', v = NL) {
   const L = v.log;
   const start = entry.time ? `${entry.day}T${entry.time}:00${offset}` : entry.day;
+  let end = null;
+  if (entry.time && entry.minutes && entry.state === 'planned') {
+    const e = new Date(new Date(start).getTime() + entry.minutes * 60000);
+    end = `${ymd(e)}T${String(e.getHours()).padStart(2, '0')}:${String(e.getMinutes()).padStart(2, '0')}:00${zoneOffset(e)}`;
+  }
   const hc = entry.hc || [];
   return {
     // A tick from Health Connect is named after what counted ("Hardlopen, 32 min").
     [L.name]: { title: [{ type: 'text', text: { content: (hc.length && entry.label) || routine.name || '' } }] },
     ...(hc.length ? { [L.hc]: rt(formatIds(hc)) } : {}),
     [L.routine]: { relation: [{ id: routine.id }] },
-    [L.moment]: { date: { start } },
+    [L.moment]: { date: end ? { start, end } : { start } },
     [L.status]: { select: { name: v.state[entry.state] || v.state.done } },
     [L.count]: { number: entry.count ?? 1 },
   };
@@ -536,11 +553,58 @@ export function grid(routine, logs, now = new Date()) {
 /** A routine's key in the user's order (`routineOrder`): its Notion page id without dashes. */
 const orderKey = (r) => String(r.id).replace(/-/g, '');
 
+const lower = (s) => String(s || '').trim().toLowerCase();
+
 /**
- * The user's own order (Instellingen › Routines › Volgorde, Wim 2026-12-14): [order] holds the
- * synced settings `routineOrder` (routine ids without dashes) and `routineCatOrder` (category
- * names). A comparator of routines: the ordered ones first in that order, then the rest by name.
- * Android: Routines.rank.
+ * The project a routine belongs to (redesign 2026-12-15, docs/redesign/step3.md section 1): the
+ * project whose name matches its `project` value, trimmed and in any case; null when none does.
+ */
+export function routineProject(r, projects) {
+  const want = lower(r && r.project);
+  return (want && (projects || []).find((p) => p && lower(p.name) === want)) || null;
+}
+
+/** The id of [r]'s project, or '' when it has none that exists (the filter's and grouping's key). */
+export const routineProjectId = (r, projects) => (routineProject(r, projects) || {}).id || '';
+
+/** How long a routine moment lasts when neither the routine nor its project says (minutes). */
+export const DEFAULT_ROUTINE_MIN = 15;
+/** A project's Duur van een routinemoment (`routineMinutes`): 5 to 240 minutes. */
+export const ROUTINE_MIN = 5;
+export const ROUTINE_MAX = 240;
+
+/** A project's `routineMinutes` as stored: whole minutes from 5 to 240, or null (empty: 15). */
+export function normalizeRoutineMinutes(v) {
+  const n = typeof v === 'string' ? Number(v.trim()) : v;
+  if (typeof n !== 'number' || !Number.isFinite(n) || n <= 0) return null;
+  return Math.min(ROUTINE_MAX, Math.max(ROUTINE_MIN, Math.round(n)));
+}
+
+/** How long a moment of [r] lasts (step3.md section 3): the routine's own Duur, else its project's `routineMinutes`, else 15. */
+export const momentMinutes = (r, project) => (r && r.minutes) || (project && normalizeRoutineMinutes(project.routineMinutes)) || DEFAULT_ROUTINE_MIN;
+
+/**
+ * Ticking off uses up the period's plan (docs/redesign/step3.md section 1): the Ingepland page of
+ * [routine] that a Gedaan or +1 at [now] turns into Gedaan, or null when there is none (then a new
+ * Gedaan page is made). Today's earliest open one first, else the earliest open one of the current
+ * period: the count routine's day, week or month ([weekStart]); a fixed-moment routine's period is
+ * the day. Open: state Ingepland (a page still being written, `tmp-`, too). A whole-day page counts
+ * as the start of its day. Android: Routines.planToUseUp.
+ */
+export function planToUseUp(routine, logs, now = new Date(), weekStart = 1) {
+  const [from, to] = periodRange(routine.repeat === 'count' ? routine.period : 'day', now, weekStart);
+  const today = ymd(now);
+  const planned = (logs || [])
+    .filter((l) => sameId(l.routine, routine.id) && l.state === 'planned' && l.day >= from && l.day < to)
+    .sort((a, b) => a.day.localeCompare(b.day) || (a.time || '').localeCompare(b.time || ''));
+  return planned.find((l) => l.day === today) || planned[0] || null;
+}
+
+/**
+ * The user's order (step3.md section 3, "Colour and order"): routines sort by their project's place
+ * in the project order, then by `routineOrder` (routine ids without dashes) within the project,
+ * then by name; a routine whose project is unknown comes last. [order]: {routineOrder, projects}
+ * (the synced settings). A comparator of routines. Android: Routines.rank.
  */
 export function routineRank(order) {
   const at = new Map();
@@ -548,8 +612,14 @@ export function routineRank(order) {
     const k = String(id).replace(/-/g, '');
     if (!at.has(k)) at.set(k, i);
   });
+  const projects = Array.isArray(order?.projects) ? order.projects : [];
+  const place = new Map(projects.map((p, i) => [lower(p.name), i]));
+  const projectAt = (r) => place.get(lower(r.project)) ?? Infinity;
   const rank = (r) => at.get(orderKey(r)) ?? Infinity;
   return (a, b) => {
+    const pa = projectAt(a);
+    const pb = projectAt(b);
+    if (pa !== pb) return pa < pb ? -1 : 1;
     const x = rank(a);
     const y = rank(b);
     return x !== y ? (x < y ? -1 : 1) : a.name.localeCompare(b.name);
@@ -559,55 +629,26 @@ export function routineRank(order) {
 /** [routines] in the user's order (routineRank). */
 export const sortRoutines = (routines, order) => [...routines].sort(routineRank(order));
 
-/** A comparator of category names in the user's order (`routineCatOrder`): ordered ones first, then the rest by name, '' (Geen categorie) always last. */
-export function categoryRank(order) {
-  const at = new Map();
-  (Array.isArray(order?.routineCatOrder) ? order.routineCatOrder : []).forEach((c, i) => {
-    if (!at.has(c)) at.set(c, i);
-  });
-  return (a, b) => {
-    if ((a === '') !== (b === '')) return a === '' ? 1 : -1;
-    const x = at.get(a) ?? Infinity;
-    const y = at.get(b) ?? Infinity;
-    return x !== y ? (x < y ? -1 : 1) : a.toLowerCase().localeCompare(b.toLowerCase()) || a.localeCompare(b);
-  };
-}
-
-/** [routines] with `routineOrder` set to their ids in the given order. */
+/** [settings] with `routineOrder` set to the ids of [routines] in the given order. */
 export const withRoutineOrder = (settings, routines) => ({ ...settings, routineOrder: routines.map(orderKey) });
 
-/** [settings] with `routineCatOrder` set to [cats] (Geen categorie left out). */
-export const withCategoryOrder = (settings, cats) => ({ ...settings, routineCatOrder: cats.filter(Boolean) });
+/** The routines of project [project] (a settings project) in the user's order, paused ones included: its Volgorde. */
+export const projectRoutines = (routines, order, project) => sortRoutines(routines.filter((r) => lower(r.project) === lower(project && project.name)), order);
 
 /**
- * The routines of the Volgorde page as groups, following the Routines grouping
- * ([group], device.routinesGroup): per category ({category, routines}, in category order, '' last)
- * or one group ({category: null}) with every routine. Paused ones are in it too. Android: Routines.orderGroups.
+ * Volgorde in a project's settings (step3.md section 3): every routine in the new order once the
+ * routine at [from] of [project]'s routines moved to [to]; the other projects' routines keep theirs.
  */
-export function orderGroups(routines, order, group = 'period') {
+export function moveInProject(routines, order, project, from, to) {
   const all = sortRoutines(routines, order);
-  if (group !== 'category') return all.length ? [{ category: null, routines: all }] : [];
-  const by = new Map();
-  for (const r of all) {
-    const c = r.category || '';
-    if (!by.has(c)) by.set(c, []);
-    by.get(c).push(r);
-  }
-  return [...by.keys()].sort(categoryRank(order)).map((category) => ({ category, routines: by.get(category) }));
-}
-
-/**
- * [groups] (orderGroups) with the routine at [from] of group [g] moved to [to] in that group:
- * every routine in the new order, group after group.
- */
-export function moveInGroups(groups, g, from, to) {
-  return groups.flatMap((x, i) => {
-    if (i !== g || from === to || from < 0 || to < 0 || from >= x.routines.length || to >= x.routines.length) return x.routines;
-    const list = [...x.routines];
-    const [r] = list.splice(from, 1);
-    list.splice(to, 0, r);
-    return list;
-  });
+  const own = projectRoutines(routines, order, project);
+  if (from === to || from < 0 || to < 0 || from >= own.length || to >= own.length) return all;
+  const moved = [...own];
+  const [r] = moved.splice(from, 1);
+  moved.splice(to, 0, r);
+  const ids = new Set(own.map((x) => x.id));
+  let i = 0;
+  return all.map((x) => (ids.has(x.id) ? moved[i++] : x));
 }
 
 /**
@@ -633,46 +674,48 @@ export function overview(routines, logs, now = new Date(), weekStart = 1, order 
   return { today, day: counts.day.sort(byRank), week: counts.week.sort(byRank), month: counts.month.sort(byRank), paused: paused.sort(rank) };
 }
 
-/** The categories of [routines] in the user's order ([order], categoryRank; routines without one are left out). */
-export function routineCategories(routines, order = null) {
-  return [...new Set(routines.map((r) => r.category).filter(Boolean))].sort(categoryRank(order));
+/** The projects that have routines, in project order, as their ids; '' last when a routine has no known project. */
+export function routineProjectIds(routines, projects) {
+  const used = new Set(routines.map((r) => routineProjectId(r, projects)));
+  return [...(projects || []).filter((p) => used.has(p.id)).map((p) => p.id), ...(used.has('') ? [''] : [])];
 }
 
 /**
- * The Routines filter (docs/planner-spec.md, "Routines", "Filter"), kept on the device:
- * {hidden: the categories left out ("" = without one), paused: false hides paused routines}.
+ * The Routines filter (step3.md section 3, "Filters": the project filter), kept on the device:
+ * {hiddenProjects: the project ids left out ("" = a routine without a known project), paused:
+ * false hides paused routines}. The category filter of before is not read.
  */
 export function normalizeRoutinesFilter(f) {
-  const hidden = Array.isArray(f?.hidden) ? [...new Set(f.hidden.filter((x) => typeof x === 'string'))] : [];
-  return { hidden, paused: f?.paused !== false };
+  const hiddenProjects = Array.isArray(f?.hiddenProjects) ? [...new Set(f.hiddenProjects.filter((x) => typeof x === 'string'))] : [];
+  return { hiddenProjects, paused: f?.paused !== false };
 }
 
 /** Whether the filter leaves anything out (the filter button's mark; Wissen is enabled). */
-export const routinesFilterOn = (f) => !!f && ((f.hidden || []).length > 0 || f.paused === false);
+export const routinesFilterOn = (f) => !!f && ((f.hiddenProjects || []).length > 0 || f.paused === false);
 
-/** [routines] that the filter [f] shows. */
-export function filterRoutines(routines, f) {
-  const hidden = new Set(f?.hidden || []);
-  return routines.filter((r) => !hidden.has(r.category || '') && (f?.paused !== false || !r.paused));
+/** [routines] that the filter [f] shows ([projects]: the settings' projects). */
+export function filterRoutines(routines, f, projects = []) {
+  const hidden = new Set(f?.hiddenProjects || []);
+  return routines.filter((r) => !hidden.has(routineProjectId(r, projects)) && (f?.paused !== false || !r.paused));
 }
 
 /**
- * The Routines tab grouped by category ([ov] from overview): one section per category in the user's
- * order ([order], categoryRank), then routines without one, then Gepauzeerd. Each {category (null
- * for Gepauzeerd), items: [{kind: today, count or paused, item}]}; within a section today's
- * routines by time, then counted ones, each in the order of [ov].
+ * The Routines tab grouped by project ([ov] from overview): one section per project in project order,
+ * then routines without a known project (''), then Gepauzeerd. Each {project (an id, '' or null for
+ * Gepauzeerd), items: [{kind: today, count or paused, item}]}; within a section today's routines by
+ * time, then counted ones, each in the order of [ov].
  */
-export function categorySections(ov, order = null) {
+export function projectSections(ov, projects = []) {
   const by = new Map();
-  const put = (cat, entry) => {
-    if (!by.has(cat)) by.set(cat, []);
-    by.get(cat).push(entry);
+  const put = (id, entry) => {
+    if (!by.has(id)) by.set(id, []);
+    by.get(id).push(entry);
   };
-  for (const x of ov.today) put(x.routine.category || '', { kind: 'today', item: x });
-  for (const x of [...ov.day, ...ov.week, ...ov.month]) put(x.routine.category || '', { kind: 'count', item: x });
-  const cats = [...by.keys()].sort(categoryRank(order));
-  const out = cats.map((category) => ({ category, items: by.get(category) }));
-  if (ov.paused.length) out.push({ category: null, items: ov.paused.map((r) => ({ kind: 'paused', item: r })) });
+  for (const x of ov.today) put(routineProjectId(x.routine, projects), { kind: 'today', item: x });
+  for (const x of [...ov.day, ...ov.week, ...ov.month]) put(routineProjectId(x.routine, projects), { kind: 'count', item: x });
+  const ids = [...projects.map((p) => p.id).filter((id) => by.has(id)), ...(by.has('') ? [''] : [])];
+  const out = ids.map((project) => ({ project, items: by.get(project) }));
+  if (ov.paused.length) out.push({ project: null, items: ov.paused.map((r) => ({ kind: 'paused', item: r })) });
   return out;
 }
 
@@ -700,8 +743,8 @@ export const unplannedOnly = (routines, logs, scope, now = new Date(), weekStart
 
 /**
  * The routines beside the calendar (side panel / bottom sheet) as sections, following the Routines
- * grouping (device.routinesGroup): per category ({kind: 'category', category}, in the user's order,
- * "" last), or per period: Vandaag (due today, by first time), Per dag, Deze week, Deze maand, then
+ * grouping (device.routinesGroup): per project ({kind: 'project', project: id}, in project order,
+ * '' last), or per period: Vandaag (due today, by first time), Per dag, Deze week, Deze maand, then
  * the rest (kind 'other', "Niet vandaag"). Paused routines are left out; empty sections too. Each
  * section's routines follow the user's order ([order], routineRank) unless said otherwise.
  * Android: Routines.planSections.
@@ -709,16 +752,9 @@ export const unplannedOnly = (routines, logs, scope, now = new Date(), weekStart
 export function planSections(routines, logs, group = 'period', now = new Date(), weekStart = 1, order = null) {
   const active = routines.filter((r) => !r.paused);
   const rank = routineRank(order);
-  if (group === 'category') {
-    const by = new Map();
-    for (const r of active) {
-      const c = r.category || '';
-      if (!by.has(c)) by.set(c, []);
-      by.get(c).push(r);
-    }
-    return [...by.keys()]
-      .sort(categoryRank(order))
-      .map((category) => ({ kind: 'category', category, routines: by.get(category).sort(rank) }));
+  if (group === 'project') {
+    const projects = (order && order.projects) || [];
+    return routineProjectIds(active, projects).map((project) => ({ kind: 'project', project, routines: active.filter((r) => routineProjectId(r, projects) === project).sort(rank) }));
   }
   const ov = overview(active, logs, now, weekStart, order);
   const today = new Set(ov.today.map((x) => x.routine.id));
@@ -745,12 +781,13 @@ export function zoneOffset(date = new Date()) {
 
 /**
  * What the calendar shows of routines on [day] (docs/planner-spec.md, "Routines"): only planned
- * moments. That is every moment of an "Altijd inplannen" routine, a log page in state Ingepland, and
- * one that was planned at its own time and then done or skipped (its time is none of the routine's
- * fixed times). Each {id, day ("YYYY-MM-DD"), routine, time ("HH:MM" or null for the whole day), state, log}; the state
- * is done, skipped, planned, missed or open as in momentStates.
+ * moments. That is every moment of an "Altijd inplannen" routine (computed on every due day, never
+ * stored: step3.md section 3), a log page Ingepland (a planned moment, step3.md section 1),
+ * and one that was planned at its own time and then done or skipped (its time is none of the
+ * routine's fixed times). Each {id, day ("YYYY-MM-DD"), routine, time ("HH:MM" or null for the
+ * whole day), state, log}; the state is done, skipped, planned, missed or open as in momentStates.
  */
-export function calendarMoments(routines, logs, day, now = new Date(), series = null) {
+export function calendarMoments(routines, logs, day, now = new Date()) {
   const key = ymd(day);
   const out = [];
   const today = ymd(now);
@@ -758,21 +795,19 @@ export function calendarMoments(routines, logs, day, now = new Date(), series = 
     if (r.paused) continue;
     const id = String(r.id).replace(/-/g, '');
     const used = new Set();
-    // "Altijd inplannen" in Google (lib/routineEvents.js): its repeating events are the moments.
-    const always = r.always && !(series && series.has(id));
     if (r.repeat !== 'count') {
       momentStates(r, day, logs, now).forEach((m, i) => {
         if (m.log) used.add(m.log.id);
         const own = m.log && m.log.time && !r.times.includes(m.log.time);
-        if (!(always || (m.log && (m.log.state === 'planned' || m.log.event)) || own)) return;
-        out.push({ id: m.log && m.log.event ? `rt:${m.log.id}` : `rt:${id}:${key}:${i}`, day: key, routine: r, time: (m.log && m.log.time) || m.time, state: m.state, log: m.log || null });
+        if (!(r.always || (m.log && m.log.state === 'planned') || own)) return;
+        out.push({ id: m.log && m.log.state === 'planned' ? `rt:${m.log.id}` : `rt:${id}:${key}:${i}`, day: key, routine: r, time: (m.log && m.log.time) || m.time, state: m.state, log: m.log || null });
       });
     }
     // Planned on a day the routine is not due, or a counted routine planned at a time.
     for (const l of logs) {
       if (l.routine !== id || l.day !== key || used.has(l.id)) continue;
-      if (l.state !== 'planned' && !l.time && !l.event) continue;
-      if (r.repeat === 'count' && r.period === 'day' && l.state !== 'planned' && !l.event) continue;
+      if (l.state !== 'planned' && !l.time) continue;
+      if (r.repeat === 'count' && r.period === 'day' && l.state !== 'planned') continue;
       const state = l.state === 'planned' && key < today ? 'missed' : l.state;
       out.push({ id: `rt:${l.id}`, day: key, routine: r, time: l.time, state, log: l });
     }
@@ -781,8 +816,8 @@ export function calendarMoments(routines, logs, day, now = new Date(), series = 
 }
 
 /**
- * The moments of `routine` planned from today on (log pages in state Ingepland), soonest first and at
- * most `max`: the list in a routine's Planning card, each with Uit de kalender.
+ * The moments of `routine` planned from today on (log pages Ingepland, step3.md section 1),
+ * soonest first and at most `max`: the list in a routine's Planning card.
  */
 export function plannedAhead(routine, logs, now = new Date(), max = 5) {
   const id = String(routine.id).replace(/-/g, '');
@@ -797,22 +832,21 @@ export function plannedAhead(routine, logs, now = new Date(), max = 5) {
 /**
  * What Opslaan does with a routine's Planning card, which holds every moment planned from today
  * (Wim, 2026-12-14: an "X keer per …" routine is planned more than once). `start`: the planned
- * moments the card showed; `entries`: its rows now, each `{ m, when: { day, start, end }, free }`
- * with `m` null for a row added with Moment toevoegen. A moment whose row is gone or has no day
- * leaves the calendar, a changed one moves, an added row with a day is planned; busy or free only
- * counts for a moment with a time. Android: Routines.planChanges.
+ * moments the card showed; `entries`: its rows now, each `{ m, when: { day, start, end } }` with
+ * `m` null for a row added with Moment toevoegen. A moment whose row is gone or has no day leaves
+ * the calendar, a changed one moves, an added row with a day is planned (no busy/free per moment
+ * since routines live in Planner: step3.md section 3). Android: Routines.planChanges.
  */
 export function planChanges(start, entries) {
   const when = (e) => `${e.when.day || ''}|${e.when.start || ''}|${e.when.end || ''}`;
-  const same = (a, b) => when(a) === when(b) && (!b.when.start || !!a.free === !!b.free);
   const ops = [];
   for (const s of start) {
     if (!s.m) continue;
     const e = entries.find((x) => x.m && x.m.id === s.m.id);
     if (!e || !e.when.day) ops.push({ op: 'unplan', m: s.m });
-    else if (!same(s, e)) ops.push({ op: 'move', m: s.m, when: e.when, free: !!e.free });
+    else if (when(s) !== when(e)) ops.push({ op: 'move', m: s.m, when: e.when });
   }
-  for (const e of entries) if (!e.m && e.when.day) ops.push({ op: 'plan', when: e.when, free: !!e.free });
+  for (const e of entries) if (!e.m && e.when.day) ops.push({ op: 'plan', when: e.when });
   return ops;
 }
 

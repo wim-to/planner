@@ -36,6 +36,7 @@
     <string name="pick_duration">Duración</string>
     <string name="pick_calendar">Calendario</string>
     <string name="pick_project">Proyecto</string>
+    <string name="pick_no_project">Sin proyecto</string>
     <string name="pick_no_date">Sin fecha</string>
     <string name="create">Crear</string>
     <string name="done_event_created">Evento creado</string>
@@ -53,7 +54,7 @@
     <string name="complication_day_and_date">Día y fecha</string>
     <string name="complication_day_and_month">Día y mes</string>
     <string name="complication_time_and_date">Hora y fecha</string>
-    <string name="tile_tasks">Vencen hoy</string>
+    <string name="tile_tasks">Por hacer hoy</string>
     <string name="channel_timer">Temporizador</string>
     <string name="channel_events">Eventos</string>
     <string name="channel_tasks">Tareas</string>
@@ -74,25 +75,19 @@
     <string name="now">Ahora</string>
     <string name="time_now">ahora</string>
     <string name="hour_short">h</string>
-    <string name="next">Siguiente</string>
     <string name="video_call">Videollamada</string>
-    <string name="slot_tasks">Tareas de esta franja</string>
+    <string name="slot_tasks">Tareas de este bloque</string>
     <string name="meeting_tasks">Tareas de este evento</string>
     <string name="field_deadline">Fecha límite</string>
     <string name="task_planned">Planificada</string>
     <string name="field_status">Estado</string>
     <string name="no_title">(sin título)</string>
-    <string name="kind_slot">Franja horaria</string>
+    <string name="kind_block">Bloque</string>
     <string name="field_calendar">Calendario</string>
     <string name="invitation">Invitación</string>
     <string name="availability_free">Disponible</string>
     <string name="field_description">Descripción</string>
     <string name="guests">Invitados</string>
-    <plurals name="tasks_today">
-        <item quantity="one">%d tarea hoy</item>
-        <item quantity="many">%d tareas hoy</item>
-        <item quantity="other">%d tareas hoy</item>
-    </plurals>
     <plurals name="tasks_count">
         <item quantity="one">%d tarea</item>
         <item quantity="many">%d tareas</item>
@@ -107,9 +102,21 @@
     <string name="filter">Filtro</string>
     <string name="filter_calendars">Calendarios</string>
     <string name="filter_projects">Proyectos</string>
-    <string name="filter_categories">Categorías de rutinas</string>
     <string name="filter_count">%1$d de %2$d visibles</string>
-    <string name="routines_off">Configura las rutinas en Planner en tu teléfono</string>
     <string name="routines_none_today">Nada que hacer hoy.</string>
     <string name="done_routine">Hecho</string>
+    <!-- The three pages (redesign step 5): Vandaag, Agenda, Overzicht. -->
+    <string name="overview">Resumen</string>
+    <string name="all_tasks">Todas las tareas</string>
+    <string name="today_later">Más tarde</string>
+    <string name="today_todo">Por hacer</string>
+    <string name="today_next">A continuación</string>
+    <string name="routines_done">Rutinas hechas: %1$d de %2$d</string>
+    <string name="goal_of">%1$s de %2$s</string>
+    <string name="tile_now_next">Ahora y después</string>
+    <plurals name="todo_today">
+        <item quantity="one">%d por hacer hoy</item>
+        <item quantity="many">%d por hacer hoy</item>
+        <item quantity="other">%d por hacer hoy</item>
+    </plurals>
 </resources>

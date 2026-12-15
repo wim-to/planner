@@ -200,7 +200,6 @@ object Format {
         is Notice.Merged -> res.getString(R.string.notice_merged)
         is Notice.SlotAction -> res.getString(
             when (n.action) {
-                "convert" -> R.string.notice_converted
                 "clone" -> R.string.notice_cloned
                 "split" -> R.string.notice_split
                 else -> R.string.notice_fitted
@@ -268,7 +267,7 @@ object Format {
         }
         is Notice.RoutineAutoTicked -> res.getString(if (n.count) R.string.routine_toast_auto_count else R.string.routine_toast_auto_done, n.name, n.label)
         is Notice.RoutinePlanned -> res.getString(if (n.unplanned) R.string.routine_unplanned_toast else R.string.routine_planned_toast, n.name)
-        Notice.NoRoutineCalendar -> res.getString(R.string.routine_no_calendar)
+        Notice.RoutinesMoved -> res.getString(R.string.notice_routines_moved)
         is Notice.RoutineReopened -> res.getString(R.string.routine_toast_open, n.name)
         is Notice.RoutinePaused -> res.getString(if (n.paused) R.string.routine_paused_toast else R.string.routine_resumed_toast, n.name)
         is Notice.RoutineDeleted -> res.getString(R.string.routine_deleted, n.name)

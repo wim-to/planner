@@ -56,6 +56,8 @@ class Draft {
     var time by mutableStateOf(LocalTime.of(9, 0))
     var minutes by mutableIntStateOf(NewItem.DEFAULT_MINUTES)
     var calendar by mutableStateOf<String?>(null)
+    /** A new appointment's project ([to.wim.planner.watch.WatchOption.id]): it is then a block. */
+    var project by mutableStateOf<String?>(null)
     var target by mutableStateOf<String?>(null)
     /** The title was asked for once when the form opened; cancelling it doesn't ask again. */
     var asked = false
@@ -78,6 +80,7 @@ class Draft {
         day = null
         minutes = NewItem.DEFAULT_MINUTES
         calendar = null
+        project = null
         target = null
         asked = false
     }
@@ -158,9 +161,10 @@ private fun lengthLabel(minutes: Int): String =
     if (minutes == NewItem.ALL_DAY) stringResource(R.string.all_day) else WatchView.duration(minutes.toLong(), stringResource(R.string.hour_short))
 
 /**
- * Nieuwe afspraak: the title (asked at once, spoken or typed), the day, the start, how long and
- * the calendar. Each starts as the phone's own form does: the next whole hour, an hour long, the
- * calendar chosen last on this watch or else the phone's first. Maken sends it to the phone.
+ * Nieuwe afspraak: the title (asked at once, spoken or typed), the project (optional: with one it
+ * is a block, which the phone saves in the project's calendar), the day, the start, how long and
+ * the calendar. Each starts as the phone's own form does: no project, the next whole hour, an hour
+ * long, the calendar chosen last on this watch or else the phone's first. Maken sends it to the phone.
  */
 @Composable
 fun NewEventScreen(snapshot: WatchSnapshot?, draft: Draft, phone: Phone, open: (String) -> Unit, done: () -> Unit) {
@@ -172,13 +176,14 @@ fun NewEventScreen(snapshot: WatchSnapshot?, draft: Draft, phone: Phone, open: (
         }
     }
     val calendar = snapshot?.calendars.orEmpty().firstOrNull { it.id == draft.calendar }
+    val project = snapshot?.projects.orEmpty().firstOrNull { it.id == draft.project }
     val day = draft.day
     val canCreate = draft.title.isNotBlank() && calendar != null && day != null && !phone.busy
     val context = LocalContext.current
     ListScreen(edge = {
         CreateButton(canCreate) {
             if (day == null || calendar == null) return@CreateButton
-            val action = NewItem.event(WatchStore.newId(), draft.title, calendar.id, day, draft.time, draft.minutes, ZoneId.systemDefault())
+            val action = NewItem.event(WatchStore.newId(), draft.title, calendar.id, day, draft.time, draft.minutes, ZoneId.systemDefault(), project?.id)
             phone.create(action, R.string.done_event_created) {
                 draft.remember(context)
                 done()
@@ -187,12 +192,18 @@ fun NewEventScreen(snapshot: WatchSnapshot?, draft: Draft, phone: Phone, open: (
     }) {
         header { stringResource(R.string.new_event) }
         item { FieldRow({ RowIcon(Icons.Outlined.Edit) }, stringResource(R.string.pick_title), draft.title.ifBlank { null }, ask) }
+        if (snapshot?.projects.orEmpty().isNotEmpty()) {
+            item { FieldRow({ DotIcon(project?.color) }, stringResource(R.string.pick_project), project?.name ?: stringResource(R.string.pick_no_project)) { open(Routes.PICK_EVENT_PROJECT) } }
+        }
         item { FieldRow({ RowIcon(Icons.Outlined.CalendarToday) }, stringResource(R.string.pick_date), day?.let { dayHeader(it.toString()) }) { open(Routes.PICK_DAY) } }
         if (draft.minutes != NewItem.ALL_DAY) {
             item { FieldRow({ RowIcon(Icons.Outlined.Schedule) }, stringResource(R.string.pick_start), timeLabel(draft.time)) { open(Routes.PICK_TIME) } }
         }
         item { FieldRow({ RowIcon(Icons.Outlined.Timelapse) }, stringResource(R.string.pick_duration), lengthLabel(draft.minutes)) { open(Routes.PICK_LENGTH) } }
-        item { FieldRow({ DotIcon(calendar?.color) }, stringResource(R.string.pick_calendar), calendar?.name) { open(Routes.PICK_CALENDAR) } }
+        // A block goes into its project's calendar on the phone.
+        if (!NewItem.isBlock(project?.id, draft.minutes)) {
+            item { FieldRow({ DotIcon(calendar?.color) }, stringResource(R.string.pick_calendar), calendar?.name) { open(Routes.PICK_CALENDAR) } }
+        }
     }
 }
 
@@ -297,6 +308,18 @@ fun PickCalendarScreen(snapshot: WatchSnapshot?, draft: Draft, back: () -> Unit)
         header { stringResource(R.string.pick_calendar) }
         snapshot?.calendars.orEmpty().forEach { cal ->
             item { Choice(cal.name, draft.calendar == cal.id, icon = { DotIcon(cal.color) }) { draft.calendar = cal.id; back() } }
+        }
+    }
+}
+
+/** A new appointment's project: none, or one of the phone's projects (it is then a block). */
+@Composable
+fun PickEventProjectScreen(snapshot: WatchSnapshot?, draft: Draft, back: () -> Unit) {
+    ListScreen {
+        header { stringResource(R.string.pick_project) }
+        item { Choice(stringResource(R.string.pick_no_project), draft.project == null) { draft.project = null; back() } }
+        snapshot?.projects.orEmpty().forEach { p ->
+            item { Choice(p.name, draft.project == p.id, icon = { DotIcon(p.color) }) { draft.project = p.id; back() } }
         }
     }
 }

@@ -33,7 +33,8 @@ data class WeekGoals(val rows: Map<String, GoalRow> = emptyMap(), val total: Goa
  * A project's weekly goal (Wim, 2026-12-15; spec section 6, "Weekdoel"): hours per week set on the
  * project. Tijd then shows per project what is still to do ("te presteren": the goal minus the time
  * tracked that week, a running timer included) and what is still to plan ("in te plannen": that,
- * minus the project's time slots from now to the end of the week). Windows/web: weekGoal.js.
+ * minus the project's blocks, every timed event with that project, from now to the end of the
+ * week). Windows/web: weekGoal.js.
  */
 object WeekGoal {
     /** The most hours a week holds. */
@@ -65,22 +66,29 @@ object WeekGoal {
     /** A project whose goal counts: it tracks time (Notion or Toggl) and has a goal. */
     fun has(p: Project): Boolean = TimePeriods.tracks(p) && normalize(p.weekGoal) != null
 
-    /** The project a time slot belongs to ([Slots.parse], by id first); null for anything that is no slot. */
-    fun slotProjectId(e: CalEvent, settings: PlannerSettings): String? {
-        if (!Slots.isSlot(e, settings)) return null
-        return Slots.parse(e, settings).projectId
+    /**
+     * The project whose planned time a block is ([EventKinds.projectId]: a former time slot's, else
+     * the one kept on the event, so also a meeting with guests that has a project). Null for a
+     * whole-day event, a status event, an invitation you declined and an event
+     * without a (known) project (redesign: Afspraak = Tijdslot, Wim, 2026-12-15).
+     */
+    fun blockProjectId(e: CalEvent, settings: PlannerSettings): String? {
+        if (e.allDay || StatusEvents.isStatus(e)) return null
+        if (e.declined) return null
+        return EventKinds.projectId(e, settings)?.takeIf { settings.project(it) != null }
     }
 
     /**
-     * Minutes of time slots per project inside [from, to): only the part of a slot inside it counts,
-     * so of a slot that is going on now only what is still to come (what is over counts when it was
-     * tracked). Whole-day items are no slots.
+     * Minutes of blocks per project inside [from, to): only the part of a block inside it counts,
+     * so of a block that is going on now only what is still to come (what is over counts when it was
+     * tracked). [skip]: the key of an event left out (the one being edited).
      */
-    fun plannedSlotMinutes(events: List<CalEvent>, settings: PlannerSettings, from: Long, to: Long): Map<String, Long> {
+    fun plannedBlockMinutes(events: List<CalEvent>, settings: PlannerSettings, from: Long, to: Long, skip: String? = null): Map<String, Long> {
         val out = HashMap<String, Long>()
         val seen = HashSet<String>()
         for (e in events) {
-            val id = slotProjectId(e, settings) ?: continue
+            if (skip != null && e.key == skip) continue
+            val id = blockProjectId(e, settings) ?: continue
             if (!seen.add(e.calendarId + "/" + e.id)) continue
             val start = maxOf(from, e.start)
             val end = minOf(to, e.end)
@@ -131,7 +139,7 @@ object WeekGoal {
         val start = maxOf(from, now)
         val past = start >= to
         val known = past || (loadedTo > loadedFrom && loadedFrom <= start && loadedTo >= to)
-        val slots = if (known && !past) plannedSlotMinutes(events, settings, start, to) else emptyMap()
+        val slots = if (known && !past) plannedBlockMinutes(events, settings, start, to) else emptyMap()
         val rows = LinkedHashMap<String, GoalRow>()
         var left = 0L
         var toPlan = 0L
@@ -145,12 +153,13 @@ object WeekGoal {
     }
 
     /**
-     * For the time slot form: what is still to plan of [project]'s weekly goal once the new slot
-     * [start] up to [end] is saved. [tracked]: the project's minutes tracked in the slot's week
-     * [from] up to [to]. Null without a goal, for a slot that is over or outside that week, and
-     * while the week is not all loaded (Windows/web: goalAfterSlot).
+     * For the appointment form with a project: what is still to plan of [project]'s weekly goal once
+     * the block [start] up to [end] is saved. [tracked]: the project's minutes tracked in the block's
+     * week [from] up to [to]; [skip]: the key of the event being edited (it counts as this block).
+     * Null without a goal, for a block that is over or outside that week, and while the week is not
+     * all loaded (Windows/web: goalAfterSlot).
      */
-    fun afterSlot(
+    fun afterBlock(
         project: Project?,
         settings: PlannerSettings,
         tracked: Long,
@@ -162,12 +171,13 @@ object WeekGoal {
         now: Long,
         loadedFrom: Long,
         loadedTo: Long,
+        skip: String? = null,
     ): GoalRow? {
         if (project == null || !has(project)) return null
         if (end <= start || end <= now || start < from || start >= to) return null
         if (loadedTo <= loadedFrom || loadedFrom > from || loadedTo < to) return null
         val since = maxOf(from, now)
-        val planned = plannedSlotMinutes(events, settings, since, to)[project.id] ?: 0
+        val planned = plannedBlockMinutes(events, settings, since, to, skip)[project.id] ?: 0
         val own = ((minOf(end, to) - maxOf(start, since)) / Dates.MINUTE).coerceAtLeast(0)
         return row((normalize(project.weekGoal)!! * 60).roundToLong(), tracked, planned + own)
     }

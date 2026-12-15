@@ -487,6 +487,18 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                     },
                 )
             }
+            // Tijd blokkeren (redesign step 3): a block of its project at exactly its planned times,
+            // with the task inside; for the planning as saved, not in a block or meeting yet.
+            val hostKey = model.state.membership.hostOf[task.id]
+            if (planChange == PlanChange.None && to.wim.planner.data.model.TimeBlock.offerTask(task, hostKey, model.settings.projects, zone)) {
+                Spacer(Modifier.size(8.dp))
+                TileGroup {
+                    to.wim.planner.ui.components.AddRow(stringResource(R.string.block_time)) {
+                        vm.blockTask(task)
+                        onDismiss()
+                    }
+                }
+            }
         }
         when {
             !loaded -> Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
@@ -782,7 +794,7 @@ private fun WhenSection(
     if (slots.isNotEmpty() && !dayOnly) {
         MenuRow(
             icon = Icons.AutoMirrored.Outlined.ListAlt,
-            label = stringResource(R.string.kind_slot),
+            label = stringResource(R.string.kind_block),
             options = listOf<CalEvent?>(null) + slots,
             optionLabel = { it?.let { e -> slotLabel(e, zone) } ?: stringResource(R.string.none) },
             onChoose = { picked ->

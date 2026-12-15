@@ -272,7 +272,9 @@ private fun ScheduleDay(
         Column(Modifier.weight(1f).padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             DayLine(labels, iconsOnly = false, rank = model.labelRank, past = past, onOpenEvent = onOpenEvent, onOpenDay = { onOpenDay(day) }, modifier = Modifier.fillMaxWidth().padding(top = 2.dp))
             // Routine moments planned on the day: the whole-day ones first, the others at their time.
-            val moments = if (model.eventsLoaded(day)) model.routineMoments(day) else emptyList()
+            // A moment inside a block is listed under that block instead (redesign step 3).
+            val hosted = if (model.eventsLoaded(day)) model.routineHosts(day) else emptyMap()
+            val moments = if (model.eventsLoaded(day)) model.routineMoments(day).filter { it.id !in hosted } else emptyList()
             if (items.isEmpty() && moments.isEmpty()) {
                 Text(
                     stringResource(R.string.schedule_nothing),
@@ -338,7 +340,7 @@ private fun ScheduleItem(a: AgendaItem, day: LocalDate, model: CalendarModel, on
         else -> Modifier
     }
     Column(
-        Modifier.fillMaxWidth().heightIn(min = maxOf(48, ScheduleItemSize.height(if (a.allDay) null else (a.end - a.start) / Dates.MINUTE)).dp).clip(shape).background(blockFill(color, if (a.slot) 0.45f else 1f))
+        Modifier.fillMaxWidth().heightIn(min = maxOf(48, ScheduleItemSize.height(if (a.allDay) null else (a.end - a.start) / Dates.MINUTE)).dp).clip(shape).background(blockFill(color))
             .then(outline)
             .then(if (takes) Modifier.onGloballyPositioned { reg.hosts[e!!.key] = e to it } else Modifier)
             .clickable { a.event?.let(onOpenEvent) ?: a.task?.let(onOpenTask) }
@@ -393,6 +395,19 @@ private fun ScheduleItem(a: AgendaItem, day: LocalDate, model: CalendarModel, on
                 contentAlignment = Alignment.CenterStart,
             ) {
                 Text("· " + t.title, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        // Its routine moments after its tasks (redesign step 3, "Routines in a block").
+        if (e != null && !e.allDay) {
+            val openMoment = LocalRoutineMoment.current
+            model.shownRoutines(e).forEach { m ->
+                Box(
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) { openMoment(m) }
+                        .then(if (drag != null) Modifier.dragSource(drag) { DragItem.RoutineItem(m.routine, m) } else Modifier).padding(start = 24.dp),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    Text("· " + m.routine.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
         }
     }

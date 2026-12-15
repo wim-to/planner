@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createUndo, joinLink, rsvpAttendees, search, shortcutFor } from './commands.js';
+import { SHORTCUTS, createUndo, joinLink, rsvpAttendees, search, shortcutFor, shortcutGroups } from './commands.js';
 import { endSeriesBefore, shiftSeriesTimes, untilBefore } from './recurring.js';
 
 test('search: every word, accents ignored, title starts first', () => {
@@ -22,6 +22,24 @@ test('shortcuts like Google Calendar, never while typing', () => {
   assert.equal(shortcutFor(key('w', { target: { tagName: 'INPUT' } })), null);
   assert.equal(shortcutFor(key('Escape', { target: { tagName: 'INPUT' } })), 'escape');
   assert.equal(shortcutFor(key('w', { ctrlKey: true })), null);
+  // 1, 2, 3: the places (step4-6.md section 2).
+  assert.deepEqual(['1', '2', '3'].map((k) => shortcutFor(key(k))), ['place:today', 'place:plan', 'place:overview']);
+});
+
+test('the ? list: one group per place, every shortcut in exactly one', () => {
+  const groups = shortcutGroups([['Enter', 'shortcuts.open']]);
+  assert.deepEqual(groups.map((g) => g.place), ['all', 'plan', 'overview']);
+  const used = groups.flatMap((g) => g.rows.map(([, k]) => k));
+  for (const [, a] of SHORTCUTS) assert.equal(used.filter((k) => k === `shortcuts.${a}`).length, 1, a);
+  assert.deepEqual(groups[1].rows.at(-1), ['Enter', 'shortcuts.open']);
+});
+
+test('search also finds projects and routines, after dated matches of the same kind of match', () => {
+  const tasks = [{ key: 't1', title: 'Gezondheid check', ps: '2026-12-20' }];
+  const projects = [{ id: 'p1', name: 'Gezondheid' }, { id: 'p2', name: 'Werk' }];
+  const routines = [{ id: 'r1', name: 'Pillen', project: 'Gezondheid' }];
+  assert.deepEqual(search('gezond', { tasks, projects, routines }, 30, new Date(2026, 11, 15).getTime()).map((r) => `${r.type}:${r.key}`), ['task:t1', 'project:p1', 'routine:r1']);
+  assert.deepEqual(search('pil', { projects, routines }).map((r) => r.type), ['routine']);
 });
 
 test('undo: one entry for six seconds', async () => {

@@ -1,5 +1,31 @@
 # Technical decisions
 
+## 2026-12-15: UX redesign
+
+Wim found the app hard to follow: eight ideas overlapped (project, routine category, afspraak,
+tijdslot, taak, routine, time, weekly goal), each with its own list, filter, order and settings
+page. The redesign (plan, mockup and steps in `docs/redesign/`, mainly `mobile-proposal.md`)
+simplifies the model:
+
+- **Projects hold everything**: tasks, routines, blocks and time belong to a project, and a project
+  only shows what it has. All of a project's settings sit on one project page.
+- **Three places**: Vandaag (do it), Plannen (plan it) and Overzicht (look back), with the start
+  screen a setting (Weergave › Startscherm, `home`).
+- **A block is an event with a project.** "Tijdslot" is no longer a kind of its own: an Afspraak
+  with a project is a block (in the project's calendar and colour, it holds tasks and counts as
+  planned time for the weekly goal), and a meeting with a project counts too. Existing time slots
+  are recognised as blocks with the old rules, so no calendar event is converted.
+- **Routine categories become projects**, and routines are planned like tasks (kept by Planner,
+  not written to Google Calendar); a block holds them when time has to be blocked.
+- **Only Google's eleven colours** for projects and calendars.
+- **One order everywhere: Taken → Routines → Tijd** (it was Taken | Tijd | Routines).
+- **No backward compatibility**: there is one user, so old settings keys (`showStats`,
+  `routines.cats`, `routineCatOrder`, `notify.routinesMuted`) are removed rather than kept beside
+  the new ones (`home`, a project's `routineMinutes`).
+- **One pull request** for the whole redesign on every platform (phone, PC, website, watch,
+  widgets, MCP), built in the steps of `mobile-proposal.md` section 9, at Wim's request. This
+  overrides the usual "one focused change per pull request" for this redesign only.
+
 ## 2026-12-15: Material 3 tooltips and press shapes on Android
 
 - The Android app's icon-only buttons show their label in a tooltip on long press (`IconTooltip`

@@ -31,10 +31,10 @@ class NewKindsTest {
     }
 
     @Test
-    fun `plus offers event, slot, task, with time tracking timer, and routine`() {
-        // The lists' order: Taken, Tijd, Routines (Wim, 2026-12-15).
-        assertEquals(listOf(NewKind.EVENT, NewKind.SLOT, NewKind.TASK, NewKind.TIMER, NewKind.ROUTINE), NewKinds.offered(canTime = true))
-        assertEquals(listOf(NewKind.EVENT, NewKind.SLOT, NewKind.TASK, NewKind.ROUTINE), NewKinds.offered(canTime = false))
+    fun `plus offers event, task, routine and, with time tracking, timer`() {
+        // Four kinds, in the app's order (redesign, Wim, 2026-12-15): a time slot is an event with a project.
+        assertEquals(listOf(NewKind.EVENT, NewKind.TASK, NewKind.ROUTINE, NewKind.TIMER), NewKinds.offered(canTime = true))
+        assertEquals(listOf(NewKind.EVENT, NewKind.TASK, NewKind.ROUTINE), NewKinds.offered(canTime = false))
     }
 
     @Test
@@ -46,10 +46,20 @@ class NewKindsTest {
     fun `a widget's plus asks first, other targets open their form at once`() {
         assertEquals(null, NewKinds.ofTarget(NewKinds.CHOOSE))
         assertEquals(NewKind.EVENT, NewKinds.ofTarget("event"))
-        assertEquals(NewKind.SLOT, NewKinds.ofTarget("slot"))
+        // The old time slot target opens Afspraak.
+        assertEquals(NewKind.EVENT, NewKinds.ofTarget("slot"))
         assertEquals(NewKind.TASK, NewKinds.ofTarget("task"))
         assertEquals(NewKind.TIMER, NewKinds.ofTarget("timer"))
         assertEquals(null, NewKinds.ofTarget("other"))
+    }
+
+    @Test
+    fun `the project widget's Blok plannen and play fill in its project`() {
+        assertEquals(NewKind.EVENT, NewKinds.ofTarget("event:p1"))
+        assertEquals(NewKind.TIMER, NewKinds.ofTarget("timer:p1"))
+        assertEquals("p1", NewKinds.targetProject("event:p1"))
+        assertEquals(null, NewKinds.targetProject("event"))
+        assertEquals(null, NewKinds.targetProject("timer: "))
     }
 
     @Test

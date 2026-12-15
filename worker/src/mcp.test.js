@@ -35,10 +35,11 @@ const SETTINGS = {
     {
       id: 'p1',
       name: 'Klant A',
+      color: '#D50000',
       sources: [{ type: 'notion', db: 'db-tasks', title: 'Taken', manual: true, planning: 'Gepland', deadline: 'Deadline' }],
       time: { db: 'db-time', title: 'Naam', date: 'Datum', status: 'Status', running: 'Loopt', done: 'Klaar', taskRelation: 'Taak', roundingMinutes: 15, descriptionRequired: false, extraProps: [{ propName: 'Soort', type: 'select', defaultValue: 'Werk' }] },
     },
-    { id: 'p2', name: 'Thuis', sources: [{ type: 'gtasks', id: 'list1', title: 'Mijn taken' }], time: null, slotCal: 'work@group', slotFree: true },
+    { id: 'p2', name: 'Thuis', sources: [{ type: 'gtasks', id: 'list1', title: 'Mijn taken' }], time: null, slotCal: 'work@group', slotFree: true, color: '#33B679', routineMinutes: 30 },
     { id: 'p3', name: 'Oud', hidden: true, slotCal: null, sources: [] },
   ],
 };
@@ -201,10 +202,100 @@ test('create_event, update_event and delete_event write to Google', async () => 
   const deleted = await callTool(env, token, fake.fetchImpl, 'delete_event', { calendar_id: 'work@group', event_id: 'ev1' });
   assert.deepEqual(deleted.data.deleted, { calendar_id: 'work@group', event_id: 'ev1' });
 
+  assert.equal(sent.extendedProperties, undefined, 'without a project no block');
+  assert.equal(sent.transparency, undefined);
+  const untitled = await callTool(env, token, fake.fetchImpl, 'create_event', { start: '2026-12-09T14:00' });
+  assert.match(untitled.text, /title is missing/);
+
   const readOnly = await callTool(env, token, fake.fetchImpl, 'create_event', { title: 'x', start: '2026-12-09', calendar_id: 'holidays' });
   assert.equal(readOnly.isError, true);
   const unknown = await callTool(env, token, fake.fetchImpl, 'delete_event', { calendar_id: 'nope', event_id: 'ev1' });
   assert.match(unknown.text, /no calendar/);
+});
+
+test('an event with a project is a block: create_event and update_event write it as the apps do', async () => {
+  const { env, token } = await setup();
+  const fake = fakeServices({
+    ...GOOGLE,
+    [`POST ${CAL}calendars/`]: (body) => [200, { id: 'new', ...body }],
+    [`GET ${CAL}calendars/me%40gmail.com/events/plain`]: () => [200, { id: 'plain', summary: 'Overleg', start: { dateTime: '2026-12-08T10:00:00+01:00' }, end: { dateTime: '2026-12-08T11:00:00+01:00' } }],
+    [`GET ${CAL}calendars/me%40gmail.com/events/block`]: () => [200, { id: 'block', summary: 'Werk', colorId: '11', extendedProperties: { private: { plannerProject: 'p1', plannerAutoColor: '11' } }, start: { dateTime: '2026-12-08T10:00:00+01:00' }, end: { dateTime: '2026-12-08T11:00:00+01:00' } }],
+    [`GET ${CAL}calendars/me%40gmail.com/events/own`]: () => [200, { id: 'own', summary: 'Eigen', colorId: '3', start: { dateTime: '2026-12-08T10:00:00+01:00' }, end: { dateTime: '2026-12-08T11:00:00+01:00' } }],
+    [`PATCH ${CAL}calendars/me%40gmail.com/events/`]: (body, url) => [200, { id: url.split('/').pop(), summary: 'x', start: { dateTime: '2026-12-08T10:00:00+01:00' }, end: { dateTime: '2026-12-08T11:00:00+01:00' }, ...body }],
+  });
+
+  // No calendar given: the project's calendar, its busy/free, its colour and the slot description.
+  const home = await callTool(env, token, fake.fetchImpl, 'create_event', { project: 'thuis', start: '2026-12-09T14:00' });
+  assert.equal(home.isError, false, home.text);
+  const first = fake.calls.find((c) => c.method === 'POST');
+  assert.ok(first.url.startsWith(`${CAL}calendars/work%40group/events`));
+  assert.equal(first.body.summary, 'Thuis', 'the project name without a title');
+  assert.equal(first.body.transparency, 'transparent');
+  assert.equal(first.body.description, 'Tijdslot van de Planner\nProject: Thuis\n');
+  assert.equal(first.body.colorId, '2');
+  assert.deepEqual(first.body.extendedProperties, { private: { plannerProject: 'p2', plannerAutoColor: '2' } });
+  assert.deepEqual([home.data.created.project, home.data.created.project_id, home.data.created.block], ['Thuis', 'p2', true]);
+
+  // A calendar and a description given: both stay; busy as the project says.
+  await callTool(env, token, fake.fetchImpl, 'create_event', { title: 'Offerte', project: 'p1', calendar_id: 'me@gmail.com', description: 'Bellen', start: '2026-12-09T09:00' });
+  const second = fake.calls.filter((c) => c.method === 'POST')[1];
+  assert.ok(second.url.startsWith(`${CAL}calendars/me%40gmail.com/events`));
+  assert.deepEqual([second.body.summary, second.body.description, second.body.transparency, second.body.colorId], ['Offerte', 'Bellen', 'opaque', '11']);
+  assert.equal(second.body.extendedProperties.private.plannerProject, 'p1');
+
+  const unknown = await callTool(env, token, fake.fetchImpl, 'create_event', { project: 'Nergens', start: '2026-12-09T09:00' });
+  assert.match(unknown.text, /no project "Nergens"/);
+
+  // update_event: the project and its colour; busy/free and the calendar stay.
+  const made = await callTool(env, token, fake.fetchImpl, 'update_event', { calendar_id: 'me@gmail.com', event_id: 'plain', project: 'Klant A' });
+  assert.equal(made.isError, false, made.text);
+  const patches = () => fake.calls.filter((c) => c.method === 'PATCH');
+  assert.deepEqual(patches()[0].body, { colorId: '11', extendedProperties: { private: { plannerProject: 'p1', plannerAutoColor: '11' } } });
+  assert.equal(made.data.updated.block, true);
+
+  const off = await callTool(env, token, fake.fetchImpl, 'update_event', { calendar_id: 'me@gmail.com', event_id: 'block', project: '' });
+  assert.deepEqual(patches()[1].body, { colorId: null, extendedProperties: { private: { plannerProject: '', plannerAutoColor: '' } } });
+  assert.equal(off.data.updated.project, undefined);
+  assert.equal(off.data.updated.block, undefined);
+
+  await callTool(env, token, fake.fetchImpl, 'update_event', { calendar_id: 'me@gmail.com', event_id: 'own', project: 'Klant A' });
+  assert.deepEqual(patches()[2].body, { extendedProperties: { private: { plannerProject: 'p1' } } }, 'a colour of its own stays');
+
+  const same = await callTool(env, token, fake.fetchImpl, 'update_event', { calendar_id: 'me@gmail.com', event_id: 'block', project: 'Klant A' });
+  assert.equal(same.isError, false, 'already a block of that project: nothing to write');
+  assert.equal(patches().length, 3);
+});
+
+test('list_events gives each event its project and whether it is a block', async () => {
+  const { env, token } = await setup();
+  const at = (h) => ({ start: { dateTime: `2026-12-08T${h}:00:00+01:00` }, end: { dateTime: `2026-12-08T${h}:30:00+01:00` } });
+  const fake = fakeServices({
+    ...GOOGLE,
+    [`GET ${CAL}calendars/me%40gmail.com/events?`]: () => [
+      200,
+      {
+        items: [
+          { id: 'a', summary: 'Offerte', ...at('09'), extendedProperties: { private: { plannerProject: 'p1' } } },
+          { id: 'b', summary: 'Lunch', ...at('12') },
+          { id: 'c', summary: 'Focus', eventType: 'focusTime', ...at('14'), extendedProperties: { private: { plannerProject: 'p1' } } },
+          { id: 'd', summary: 'Pil', ...at('15'), extendedProperties: { private: { plannerRoutine: 'r1' } } },
+          { id: 'e', summary: 'Weg', ...at('16'), extendedProperties: { private: { plannerProject: 'gone' } } },
+        ],
+      },
+    ],
+    // An older time slot without the property: recognised by its description.
+    [`GET ${CAL}calendars/work%40group/events?`]: () => [200, { items: [{ id: 's', summary: 'Iets', description: 'Tijdslot van de Planner\nProject: Thuis\n', ...at('10') }] }],
+  });
+  const events = await callTool(env, token, fake.fetchImpl, 'list_events', { start: '2026-12-08', calendar_ids: ['me@gmail.com', 'work@group'] });
+  assert.equal(events.isError, false, events.text);
+  assert.deepEqual(events.data.events.map((e) => [e.title, e.project ?? null, e.block ?? false]), [
+    ['Offerte', 'Klant A', true],
+    ['Iets', 'Thuis', true],
+    ['Lunch', null, false],
+    ['Focus', 'Klant A', false],
+    ['Pil', null, false],
+    ['Weg', null, false],
+  ]);
 });
 
 test('list_projects and list_tasks read the synced settings and the sources', async () => {
@@ -235,10 +326,11 @@ test('list_projects and list_tasks read the synced settings and the sources', as
   });
   const projects = await callTool(env, token, fake.fetchImpl, 'list_projects');
   // Each project's own time slot calendar; one from before takes the top-level calendar of then.
-  assert.deepEqual(projects.data.projects.map((p) => [p.name, p.time_tracking, p.time_slot_calendar_id, p.time_slots]), [
-    ['Klant A', 'notion', 'planner@group', 'busy'],
-    ['Thuis', null, 'work@group', 'free'],
-    ['Oud', null, null, 'busy'],
+  // Every project, also one without task sources or time tracking ("Oud").
+  assert.deepEqual(projects.data.projects.map((p) => [p.name, p.time_tracking, p.time_slot_calendar_id, p.time_slots, p.routine_minutes, p.sources.length]), [
+    ['Klant A', 'notion', 'planner@group', 'busy', 15, 1],
+    ['Thuis', null, 'work@group', 'free', 30, 1],
+    ['Oud', null, null, 'busy', 15, 0],
   ]);
 
   const tasks = await callTool(env, token, fake.fetchImpl, 'list_tasks');

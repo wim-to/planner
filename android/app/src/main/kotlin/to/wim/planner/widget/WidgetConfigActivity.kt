@@ -9,8 +9,15 @@ import android.os.LocaleList
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material3.RadioButton
+import androidx.compose.ui.semantics.Role
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -77,8 +84,10 @@ class WidgetConfigActivity : ComponentActivity() {
         // Placed either way: backing out keeps the widget, showing everything.
         setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId))
         val projectsOnly = info.provider.className in PROJECTS_ONLY
-        // The Routines widget: only its categories.
+        // The Routines widget: only its projects.
         val routinesOnly = info.provider.className == RoutinesWidgetReceiver::class.java.name
+        // The Project widget: one project.
+        val oneProject = info.provider.className == ProjectWidgetReceiver::class.java.name
         val title = info.loadLabel(packageManager)
         val app = application as PlannerApp
         enableEdgeToEdge()
@@ -108,8 +117,10 @@ class WidgetConfigActivity : ComponentActivity() {
                         }
                     },
                 ) {
-                    if (routinesOnly) {
-                        RoutinesChoice(routines.list, to.wim.planner.data.model.RoutineOrder.of(settings), choice) { choice = it }
+                    if (oneProject) {
+                        ProjectChoice(settings, choice.project) { choice = choice.copy(project = it) }
+                    } else if (routinesOnly) {
+                        RoutinesChoice(routines.list, settings, choice) { choice = it }
                     } else {
                         WidgetChoice(
                             calendars = if (projectsOnly) emptyList() else shownCalendars(state.data.calendars, settings),
@@ -124,7 +135,7 @@ class WidgetConfigActivity : ComponentActivity() {
     }
 
     private companion object {
-        /** Widgets without calendars: Taken and Tijd. */
+        /** Widgets without calendars: Taken and Overzicht (Tijd's receiver). */
         val PROJECTS_ONLY = setOf(TasksWidgetReceiver::class.java.name, TimerWidgetReceiver::class.java.name)
     }
 }
@@ -162,27 +173,49 @@ private fun WidgetChoice(calendars: List<CalendarInfo>, settings: PlannerSetting
     }
 }
 
-/** The Routines widget's categories, "Geen categorie" last (paused routines never show there). */
+/** The Routines widget's own projects: the ones with routines, in the project order (redesign step 3). */
 @Composable
-private fun RoutinesChoice(list: List<to.wim.planner.data.model.Routine>, order: to.wim.planner.data.model.RoutineOrder, choice: WidgetScope, onChange: (WidgetScope) -> Unit) {
-    val cats = to.wim.planner.data.model.Routines.categories(list, order) + if (list.any { it.category.isEmpty() }) listOf("") else emptyList()
-    if (cats.size < 2 && choice.hiddenCategories.isEmpty()) {
+private fun RoutinesChoice(list: List<to.wim.planner.data.model.Routine>, settings: PlannerSettings, choice: WidgetScope, onChange: (WidgetScope) -> Unit) {
+    val projects = to.wim.planner.data.model.Routines.projectsWithRoutines(list.filter { !it.paused }, settings.projects)
+    if (projects.size < 2 && choice.hiddenProjects.isEmpty()) {
         Text(
-            stringResource(R.string.routine_no_categories),
+            stringResource(R.string.routine_no_projects),
             Modifier.padding(horizontal = 32.dp, vertical = 16.dp),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         return
     }
-    SectionTitle(stringResource(R.string.routine_categories))
+    SectionTitle(stringResource(R.string.settings_projects))
     TileGroup {
-        (cats + choice.hiddenCategories.filter { it !in cats }).forEach { c ->
+        projects.forEach { p ->
             SwitchRow(
-                title = c.ifEmpty { stringResource(R.string.routine_no_category) },
-                checked = choice.categoryShown(c),
-                onChange = { onChange(choice.withCategory(c, it)) },
+                title = p.name,
+                checked = choice.projectShown(p.id),
+                onChange = { onChange(choice.withProject(p.id, it)) },
+                leading = { Dot(p.color) },
             )
+        }
+    }
+}
+
+/** The Project widget's one project (redesign step 5), in the project order. */
+@Composable
+private fun ProjectChoice(settings: PlannerSettings, chosen: String?, onChoose: (String) -> Unit) {
+    SectionTitle(stringResource(R.string.settings_projects))
+    TileGroup {
+        settings.projects.forEach { p ->
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 56.dp)
+                    .selectable(selected = p.id == chosen, role = Role.RadioButton, onClick = { onChoose(p.id) })
+                    .padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                RadioButton(selected = p.id == chosen, onClick = null)
+                Dot(p.color)
+                Text(p.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, maxLines = 2)
+            }
         }
     }
 }

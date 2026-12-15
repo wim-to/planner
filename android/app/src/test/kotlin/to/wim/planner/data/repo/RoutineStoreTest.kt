@@ -7,47 +7,34 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import to.wim.planner.data.api.GoogleCalendarClient
-import to.wim.planner.data.model.CalEvent
 import to.wim.planner.data.model.HcLink
 import to.wim.planner.data.model.HcUnit
 import to.wim.planner.data.model.PlannerSettings
+import to.wim.planner.data.model.Project
 import to.wim.planner.data.model.Routine
 import to.wim.planner.data.model.Routines
-import to.wim.planner.data.model.RoutineCat
 import to.wim.planner.data.model.RoutinesConf
+import to.wim.planner.data.model.jsonOf
+import to.wim.planner.data.model.o
+import to.wim.planner.data.model.s
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
 
-/** Planning routines in the calendar: Google events in the category's calendar (Windows: store/routinesSlice.js). */
+/**
+ * Routines on the phone (Windows: store/routinesSlice.js). A planned moment is a log page Ingepland
+ * (docs/redesign/step3.md): nothing goes to Google Calendar or the planning document.
+ */
 class RoutineStoreTest {
     private val zone = ZoneId.of("Europe/Brussels")
     private val nowAt = LocalDateTime.of(2026, 12, 14, 9, 0)
+    private val PROJECT = to.wim.planner.data.model.RoutineNames.NL.props.project
 
-    /** Google Calendar in memory: events by calendar and id, the way the app reads them. */
-    private class FakeCalendar(val zone: ZoneId) : RoutineCalendar {
-        val events = linkedMapOf<String, JsonObject>()
-        var reloads = 0
-        private var next = 0
-        private fun parse(cal: String, o: JsonObject) = GoogleCalendarClient.parseEvent(cal, o, zone)
-        override suspend fun insert(cal: String, body: JsonObject, series: Boolean): CalEvent? {
-            val id = (body["id"] as? JsonPrimitive)?.content ?: "e${++next}"
-            val o = JsonObject(body + ("id" to JsonPrimitive(id)) + ("status" to JsonPrimitive("confirmed")))
-            events["$cal|$id"] = o
-            return parse(cal, o)
-        }
-        override suspend fun patch(cal: String, id: String, body: JsonObject): CalEvent? {
-            val o = JsonObject((events["$cal|$id"] ?: JsonObject(mapOf("id" to JsonPrimitive(id)))) + body)
-            events["$cal|$id"] = o
-            return parse(cal, o)
-        }
-        override suspend fun delete(cal: String, id: String) { events.remove("$cal|$id") }
-        override suspend fun reload() { reloads++ }
-    }
-
-    private fun store(backend: RoutineBackend = MemoryRoutines(), calendar: RoutineCalendar? = FakeCalendar(zone), cats: Map<String, RoutineCat> = mapOf("" to RoutineCat(cal = "def@x", minutes = 20))): RoutineStore {
-        var settings = PlannerSettings(routines = RoutinesConf("0", "db", "log", cats = cats))
+    private fun store(
+        backend: RoutineBackend = MemoryRoutines(),
+        projects: List<Project> = listOf(Project("p1", "Gezondheid", "#e67c73", routineMinutes = 20)),
+    ): RoutineStore {
+        var settings = PlannerSettings(routines = RoutinesConf("0", "db", "log"), projects = projects)
         return RoutineStore(
             backend,
             { settings },
@@ -55,7 +42,6 @@ class RoutineStoreTest {
             { true },
             { zone },
             { nowAt.atZone(zone).toInstant().toEpochMilli() },
-            calendar,
         )
     }
 
@@ -104,24 +90,6 @@ class RoutineStoreTest {
         assertEquals(false, back.state.value.cached)
     }
 
-    @Test fun `the offline copy never writes an Altijd inplannen series`() = runBlocking {
-        val notion = MemoryRoutines()
-        val first = store(notion)
-        withRoutine(first, Routine(name = "Pillen", times = listOf("08:00"), always = true))
-        val text = first.snapshot()!!
-        // Another phone starts from its offline copy, with nothing of the series in its calendar yet.
-        val cal = FakeCalendar(zone)
-        val next = store(notion, cal)
-        next.restore(text)
-        assertTrue(next.state.value.cached)
-        next.ensureSeries()
-        assertTrue(cal.events.isEmpty())
-        // Loaded from Notion, the series that is still on is written.
-        next.load()
-        next.ensureSeries()
-        assertTrue(cal.events.isNotEmpty())
-    }
-
     @Test fun `the offline copy of other databases is not shown`() = runBlocking {
         val first = store()
         withRoutine(first, Routine(name = "Pillen", times = listOf("08:00")))
@@ -136,36 +104,34 @@ class RoutineStoreTest {
         assertNull(store().snapshot())
     }
 
-    private fun moments(s: RoutineStore, day: LocalDate) = Routines.calendarMoments(s.state.value.list, s.state.value.all, day, nowAt, s.state.value.series)
+    private fun moments(s: RoutineStore, day: LocalDate) = Routines.calendarMoments(s.state.value.list, s.state.value.all, day, nowAt)
 
-    @Test fun `plan makes an event in the category calendar and undo takes it away`() = runBlocking {
-        val cal = FakeCalendar(zone)
-        val s = store(calendar = cal)
-        val r = withRoutine(s, Routine(name = "Sporten", repeat = "count", count = 3, period = "week"))
+    /** The pages of the log database, as Notion holds them. */
+    private fun logPages(backend: MemoryRoutines) = backend.pages.values.filter { it.first == "log" }.mapNotNull { Routines.logFromPage(it.second) }
+
+    @Test fun `plan makes a page Ingepland, as long as the project says, and undo archives it`() = runBlocking {
+        val backend = MemoryRoutines()
+        val s = store(backend)
+        val r = withRoutine(s, Routine(name = "Sporten", repeat = "count", count = 3, period = "week", project = "gezondheid"))
         val day = LocalDate.of(2026, 12, 15)
         val undo = s.plan(r, day, "07:00")!!
         assertEquals(listOf("07:00" to "planned"), moments(s, day).map { it.time to it.state })
-        val ev = cal.events.values.single()
-        val start = GoogleCalendarClient.parseEvent("def@x", ev, zone)!!
-        assertEquals(20L, (start.end - start.start) / 60000)
-        assertEquals(r.key, start.routineId)
-        // Planning never writes a Notion page.
-        assertTrue(s.state.value.logs.isEmpty())
+        // In Notion: Ingepland from 07:00 to 07:20 (its project's length; without one 15).
+        val page = logPages(backend).single()
+        assertEquals(listOf("planned", "2026-12-15", "07:00"), listOf(page.state, page.day, page.time))
+        assertEquals(20, page.minutes)
         undo()
         assertTrue(moments(s, day).isEmpty())
-        assertTrue(cal.events.isEmpty())
+        assertTrue(logPages(backend).isEmpty())
+        val other = withRoutine(s, Routine(name = "Lezen", repeat = "count", count = 3, period = "week", project = "Weg"))
+        s.plan(other, day, "08:00")
+        assertEquals(Routines.DEFAULT_MIN, logPages(backend).single().minutes)
     }
 
-    @Test fun `without a calendar nothing is planned`() = runBlocking {
-        val s = store(calendar = FakeCalendar(zone), cats = emptyMap())
-        val r = withRoutine(s, Routine(name = "Sporten", repeat = "count", count = 3, period = "week"))
-        assertNull(s.plan(r, LocalDate.of(2026, 12, 15), "07:00"))
-    }
-
-    @Test fun `move, tick and unplan a planned moment`() = runBlocking {
-        val cal = FakeCalendar(zone)
-        val s = store(calendar = cal)
-        val r = withRoutine(s, Routine(name = "Sporten", repeat = "count", count = 3, period = "week"))
+    @Test fun `move changes the page's date, unplan archives it, a tick uses it up`() = runBlocking {
+        val backend = MemoryRoutines()
+        val s = store(backend)
+        val r = withRoutine(s, Routine(name = "Wandelen", times = emptyList()))
         val day = LocalDate.of(2026, 12, 15)
         s.plan(r, day, "07:00")
         val m = moments(s, day).single()
@@ -174,40 +140,152 @@ class RoutineStoreTest {
         assertTrue(moments(s, day).isEmpty())
         val moved = moments(s, day.plusDays(1)).single()
         assertNull(moved.time)
-        assertEquals(1, cal.events.size)
+        assertEquals(listOf("2026-12-16" to null), logPages(backend).map { it.day to it.time })
         val undo = s.unplan(moved)!!
         assertTrue(moments(s, day.plusDays(1)).isEmpty())
-        assertTrue(cal.events.isEmpty())
+        assertTrue(logPages(backend).isEmpty())
         undo()
         val back = moments(s, day.plusDays(1)).single()
-        s.tickMoment(back, "done")
-        assertEquals("done", s.state.value.logs.single().state)
+        s.tickMoment(back, "skipped")
+        // Overslaan turns that page into Overgeslagen, on its own day.
+        assertEquals(listOf("skipped" to "2026-12-16"), logPages(backend).map { it.state to it.day })
     }
 
-    @Test fun `Altijd inplannen writes one series per time and pausing removes it`() = runBlocking {
-        val cal = FakeCalendar(zone)
-        val s = store(calendar = cal)
-        val pills = withRoutine(s, Routine(name = "Pillen", times = listOf("08:00", "20:00"), always = true))
-        assertEquals(setOf("def@x|rt${pills.key}0800", "def@x|rt${pills.key}2000"), cal.events.keys)
-        s.save(pills.copy(paused = true))
-        assertTrue(cal.events.isEmpty())
+    @Test fun `use up - Gedaan turns today's earliest page Ingepland into Gedaan at the tick's time, undo puts it back`() = runBlocking {
+        val backend = MemoryRoutines()
+        val s = store(backend)
+        val r = withRoutine(s, Routine(name = "Sporten", repeat = "count", count = 3, period = "week"))
+        val today = nowAt.toLocalDate()
+        s.plan(r, today.plusDays(2), "18:00")
+        s.plan(r, today, "17:00")
+        val undo = s.tick(r)!!
+        val pages = logPages(backend).sortedBy { it.day }
+        // Today's plan is used up: Gedaan at 09:00 (now), no end; Wednesday's stays Ingepland.
+        assertEquals(listOf(Triple("done", "2026-12-14", "09:00"), Triple("planned", "2026-12-16", "18:00")), pages.map { Triple(it.state, it.day, it.time) })
+        assertNull(pages[0].minutes)
+        assertEquals(2, pages.size)
+        undo()
+        val back = logPages(backend).sortedBy { it.day }
+        assertEquals(listOf(Triple("planned", "2026-12-14", "17:00"), Triple("planned", "2026-12-16", "18:00")), back.map { Triple(it.state, it.day, it.time) })
+        assertEquals(Routines.DEFAULT_MIN, back[0].minutes)
     }
 
-    @Test fun `status back to open removes the page, the event stays`() = runBlocking {
-        val cal = FakeCalendar(zone)
-        val s = store(calendar = cal)
+    @Test fun `use up - without a plan today the period's earliest is used, without any a new page Gedaan`() = runBlocking {
+        val backend = MemoryRoutines()
+        val s = store(backend)
+        val r = withRoutine(s, Routine(name = "Sporten", repeat = "count", count = 3, period = "week"))
+        val today = nowAt.toLocalDate()
+        s.plan(r, today.plusDays(3), "18:00")
+        s.plan(r, today.plusDays(1), null)
+        s.tick(r)
+        assertEquals(setOf(Triple("done", "2026-12-14", "09:00"), Triple("planned", "2026-12-17", "18:00")), logPages(backend).map { Triple(it.state, it.day, it.time) }.toSet())
+        // Next week's plan is not this period's: a +1 makes a new page.
+        s.plan(r, today.plusDays(7), "18:00")
+        s.tick(r)
+        s.tick(r)
+        assertEquals(listOf("planned"), logPages(backend).filter { it.day == "2026-12-21" }.map { it.state })
+        assertEquals(3, logPages(backend).filter { it.state == "done" }.sumOf { it.count })
+    }
+
+    @Test fun `use up - a fixed-moment routine's Gedaan uses today's plan, not another day's`() = runBlocking {
+        val backend = MemoryRoutines()
+        val s = store(backend)
+        val r = withRoutine(s, Routine(name = "Wandelen", times = listOf("08:30")))
+        val today = nowAt.toLocalDate()
+        s.plan(r, today.plusDays(1), "10:00")
+        s.tick(r)
+        assertEquals(setOf("planned" to "2026-12-15", "done" to "2026-12-14"), logPages(backend).map { it.state to it.day }.toSet())
+        // A plan today at another time is used up by the next Gedaan.
+        val other = withRoutine(s, Routine(name = "Lezen", times = listOf("20:00")))
+        s.plan(other, today, "12:00")
+        s.tick(other)
+        assertEquals(listOf("done" to "09:00"), logPages(backend).filter { Routines.pageKey(it.routine) == Routines.pageKey(other.id) }.map { it.state to it.time })
+    }
+
+    @Test fun `use up - Health Connect uses up the period's plan like a manual Gedaan`() = runBlocking {
+        val backend = MemoryRoutines()
+        val s = store(backend)
+        val r = withRoutine(s, Routine(name = "Sporten", repeat = "count", count = 3, period = "week", hc = HcLink("exercise", min = 20)))
+        val today = nowAt.toLocalDate()
+        s.plan(r, today.plusDays(2), "18:00")
+        val ticks = s.autoTick(r, listOf(run(today, "a", 30), run(today, "b", 30))) { "Hardlopen" }
+        // The first run uses up Wednesday's plan (Gedaan now), the second adds one today.
+        val pages = logPages(backend).sortedBy { it.hc.firstOrNull() }
+        assertEquals(listOf(Triple("done", "2026-12-14", "09:00"), Triple("done", "2026-12-14", null)), pages.map { Triple(it.state, it.day, it.time) })
+        assertEquals(listOf(listOf("a"), listOf("b")), pages.map { it.hc })
+        // Undo puts the plan back.
+        ticks.first().undo()
+        assertEquals(listOf("2026-12-16" to "18:00"), logPages(backend).filter { it.state == "planned" }.map { it.day to it.time })
+    }
+
+    @Test fun `Altijd inplannen is computed, never stored`() = runBlocking {
+        val backend = MemoryRoutines()
+        val s = store(backend)
+        withRoutine(s, Routine(name = "Pillen", times = listOf("08:00", "20:00"), always = true))
+        assertEquals(listOf("08:00", "20:00"), moments(s, nowAt.toLocalDate()).map { it.time })
+        assertTrue(logPages(backend).isEmpty())
+    }
+
+    @Test fun `status back to open puts a used-up plan back, the moment stays planned`() = runBlocking {
+        val s = store()
         val r = withRoutine(s, Routine(name = "Wandelen", times = emptyList()))
         val today = nowAt.toLocalDate()
         s.plan(r, today, "10:00")
-        s.setState(r, moments(s, today).single(), "done")
-        assertEquals("done", moments(s, today).single().state)
-        s.setState(r, moments(s, today).single(), "open")
+        val undo = s.setState(r, moments(s, today).single(), "done")!!
+        assertEquals("done", s.state.value.logs.single().state)
+        undo()
         assertEquals("planned", moments(s, today).single().state)
-        assertEquals(1, cal.events.size)
+    }
+
+    @Test fun `a block's routine moments follow it`() = runBlocking {
+        val backend = MemoryRoutines()
+        val s = store(backend)
+        val r = withRoutine(s, Routine(name = "Wandelen", times = emptyList()))
+        val today = nowAt.toLocalDate()
+        s.plan(r, today, "10:00", 30)
+        fun at(h: Int) = to.wim.planner.data.model.Dates.at(today, h * 60, zone)
+        s.followBlock(listOf(r.id!!), at(10), at(14), at(15))
+        val page = logPages(backend).single()
+        assertEquals(listOf("2026-12-14", "14:00"), listOf(page.day, page.time))
+        assertEquals(60, page.minutes)
+        // A moment at another time stays.
+        s.followBlock(listOf(r.id!!), at(10), at(16), at(17))
+        assertEquals("14:00", logPages(backend).single().time)
+    }
+
+    @Test fun `a project renamed or deleted writes its routines' Project value`() = runBlocking {
+        val backend = MemoryRoutines()
+        val s = store(backend)
+        val a = withRoutine(s, Routine(name = "Pil", times = listOf("08:00"), project = "Gezondheid"))
+        val b = s.save(Routine(name = "Water", repeat = "count", count = 8, period = "day", project = "gezondheid "))
+        val c = s.save(Routine(name = "Planten", times = listOf("18:00"), project = "Huis"))
+        s.renameProject("Gezondheid", "Zorg")
+        assertEquals(listOf("Zorg", "Zorg", "Huis"), s.state.value.list.map { it.project })
+        assertEquals("Zorg", backend.pages[a.id]!!.second.o("properties").o(PROJECT).o("select").s("name"))
+        assertEquals("Zorg", backend.pages[b.id]!!.second.o("properties").o(PROJECT).o("select").s("name"))
+        // Deleting Zorg moves its routines to the project chosen.
+        assertEquals(2, s.setProject(s.state.value.list.filter { it.project == "Zorg" }, "Huis"))
+        assertEquals(listOf("Huis", "Huis", "Huis"), s.state.value.list.map { it.project })
+        assertEquals("Huis", backend.pages[c.id]!!.second.o("properties").o(PROJECT).o("select").s("name"))
+    }
+
+    @Test fun `the old Categorie column is renamed to Project in the database's language`() = runBlocking {
+        val backend = MemoryRoutines()
+        backend.databases["db"] = "Routines" to JsonObject(Routines.routinesDbProps().filterKeys { it != PROJECT } + ("Categorie" to jsonOf("select" to emptyMap<String, Any>())))
+        val page = backend.add("db", JsonObject(mapOf(Routines.Props.NAME to jsonOf("title" to emptyList<Any>()), "Categorie" to jsonOf("select" to mapOf("name" to "Medicatie")))))
+        val s = store(backend)
+        s.renameCategoryColumn()
+        val cols = backend.databases["db"]!!.second.keys
+        assertTrue(PROJECT in cols)
+        assertTrue("Categorie" !in cols)
+        assertEquals("Medicatie", backend.pages[page.s("id")]!!.second.o("properties").o(PROJECT).o("select").s("name"))
+        // Once renamed: nothing more to do.
+        s.renameCategoryColumn()
+        assertEquals(cols, backend.databases["db"]!!.second.keys)
     }
 
     @Test fun `ticking an Altijd moment writes its page and a per-day count adds one`() = runBlocking {
-        val s = store(calendar = null, cats = emptyMap())
+        val s = store()
         val pills = withRoutine(s, Routine(name = "Pillen", times = listOf("20:00"), always = true))
         val today = nowAt.toLocalDate()
         val m = moments(s, today).single()

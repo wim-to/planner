@@ -68,7 +68,7 @@
     <string name="status_decline">Nieuwe uitnodigingen weigeren</string>
     <string name="status_message">Bericht bij weigeren</string>
     <string name="status_place_label">Naam van de plek</string>
-    <string name="kind_slot">Tijdslot</string>
+    <string name="kind_block">Blok</string>
     <string name="kind_meeting">Afspraak met gasten</string>
     <string name="kind_task">Taak</string>
     <string name="time">Tijd</string>
@@ -77,7 +77,7 @@
     <string name="search">Zoeken</string>
     <string name="search_hint">Zoek taken en afspraken</string>
     <string name="search_none">Niets gevonden voor \"%1$s\".</string>
-    <string name="search_start">Typ om in je taken en afspraken te zoeken.</string>
+    <string name="search_start">Typ om in je taken, afspraken, projecten en routines te zoeken.</string>
     <string name="search_no_results">Geen resultaten</string>
 
     <!-- Event dialog -->
@@ -102,9 +102,9 @@
     <string name="rsvp_send_body">Google mailt de organisator dat je “%1$s” antwoordde.</string>
     <string name="rsvp_send">Versturen</string>
     <string name="join_call">Deelnemen</string>
-    <string name="slot_tasks">Taken in dit tijdslot</string>
+    <string name="slot_tasks">Taken in dit blok</string>
     <string name="slot_add_task">Taak toevoegen</string>
-    <string name="remove_from_slot">Uit tijdslot halen</string>
+    <string name="remove_from_slot">Uit blok halen</string>
     <string name="slot_task_completed">Voltooid</string>
     <string name="slot_unknown_task">Onbekende taak</string>
     <string name="meeting_tasks">Taken voor deze afspraak</string>
@@ -188,13 +188,13 @@
     <string name="notice_event_deleted">Afspraak verwijderd</string>
     <string name="notice_event_saved">Afspraak opgeslagen</string>
     <string name="notice_event_created">Afspraak gemaakt</string>
-    <string name="notice_slot_created">Tijdslot gemaakt</string>
+    <string name="notice_slot_created">Blok gemaakt</string>
     <string name="notice_timer_created">Tijdregistratie gemaakt</string>
     <string name="notice_import_failed">Dit bestand kon niet gelezen worden.</string>
     <string name="notice_imported">Instellingen geïmporteerd</string>
     <string name="notice_moved">Afspraak verplaatst</string>
     <string name="notice_no_planning">Dit project heeft geen planningsveld ingesteld.</string>
-    <string name="notice_no_slot_calendar">Dit project heeft nog geen agenda voor tijdsloten. Kies er een in Instellingen › Projecten.</string>
+    <string name="notice_no_slot_calendar">Dit project heeft nog geen agenda voor blokken. Kies er een in Instellingen › Projecten.</string>
     <string name="notice_organizer_only">Alleen de organisator kan deze afspraak wijzigen.</string>
     <string name="notice_planned">%1$s ingepland op %2$s</string>
     <string name="notice_read_only">Deze agenda is alleen-lezen.</string>
@@ -248,19 +248,28 @@
 
     <!-- Settings -->
     <string name="settings">Instellingen</string>
-    <string name="settings_accounts">Accounts</string>
+    <string name="settings_accounts">Koppelingen</string>
     <string name="settings_calendars">Agenda’s</string>
     <string name="settings_projects">Projecten</string>
-    <string name="settings_general">Algemeen</string>
     <string name="settings_time_none">Geen tijdregistratie</string>
-    <string name="settings_no_projects">Nog geen projecten</string>
-    <plurals name="settings_source_count">
-        <item quantity="one">%d bron</item>
-        <item quantity="other">%d bronnen</item>
-    </plurals>
     <string name="settings_notifications">Meldingen</string>
-    <string name="calendar_view">Kalenderweergave</string>
     <string name="settings_display">Weergave</string>
+    <string name="notice_routines_moved">Routinecategorieën zijn nu projecten</string>
+    <string name="routine_set_up">Routines instellen</string>
+    <string name="block_time">Tijd blokkeren</string>
+    <string name="routine_choose_project">Kies een project</string>
+    <string name="project_routine_minutes">Duur van een routinemoment (minuten)</string>
+    <string name="project_delete_routines_none">De routines hebben een ander project nodig. Maak een nieuw project om ze naartoe te verplaatsen.</string>
+    <string name="routine_no_projects">Je routines zitten allemaal in één project.</string>
+    <string name="routine_move_title">Bij welk project horen je routines zonder categorie?</string>
+    <string name="action_later">Later</string>
+    <string name="project_delete_routines">De routines gaan naar:</string>
+    <string name="home_screen">Startscherm</string>
+    <string name="place_today">Vandaag</string>
+    <string name="place_plan">Plannen</string>
+    <string name="time_entries_section">Tijdregistraties</string>
+    <string name="project_notify">Taken, timers en routines</string>
+    <string name="project_delete">Project verwijderen</string>
     <string name="settings_backup">Back-up</string>
     <string name="settings_calendars_summary">%1$d van %2$d zichtbaar</string>
     <string name="settings_language_time">Taal en tijd</string>
@@ -275,14 +284,10 @@
     <string name="calendar_busy_only">Alleen vrij/bezet</string>
     <string name="device_calendars">Agenda’s op dit toestel</string>
     <string name="device_calendar_label">Op dit toestel</string>
-    <string name="slot_calendar">Agenda voor tijdsloten</string>
-    <string name="slots_section">Tijdsloten</string>
+    <string name="slot_calendar">Agenda voor blokken</string>
     <string name="slot_show_as">Tonen als</string>
-    <string name="project_add">Project toevoegen</string>
     <string name="project_new">Nieuw project</string>
-    <string name="project_edit">Project bewerken</string>
     <string name="project_delete_title">Dit project verwijderen?</string>
-    <string name="sources">Takenbronnen</string>
     <string name="sources_none">Nog geen bronnen.</string>
     <string name="sources_connect_first">Verbind eerst Notion of ClickUp.</string>
     <string name="source_add_notion">Notion-database toevoegen</string>
@@ -300,7 +305,6 @@
     <string name="level_space">Space</string>
     <string name="level_folder">Map</string>
     <string name="level_list">Lijst</string>
-    <string name="time_tracking">Tijdregistratie</string>
     <string name="time_tracking_remove">Tijdregistratie uitzetten</string>
     <string name="time_database">Database met tijdregistraties</string>
     <string name="time_date_prop">Datum</string>
@@ -355,7 +359,7 @@
     <string name="notifications_off_help">Tik om ze toe te laten in de instellingen van je toestel.</string>
     <string name="exact_alarms_off">Herinneringen kunnen enkele minuten te laat komen</string>
     <string name="exact_alarms_help">Tik om wekkers en herinneringen toe te laten.</string>
-    <string name="notify_events">Afspraken en tijdsloten</string>
+    <string name="notify_events">Afspraken en blokken</string>
     <string name="notify_events_help">Volgt de herinneringen van elke afspraak in Google Agenda.</string>
     <string name="notify_google_link">Herinneringen aanpassen in Google Agenda</string>
     <string name="notify_planning">Melding bij planning</string>
@@ -405,23 +409,20 @@
     <string name="widget_week_description">De komende zeven dagen in één oogopslag</string>
     <string name="widget_planning_name">Planning</string>
     <string name="widget_planning_description">Alles wat eraan komt, per dag</string>
-    <string name="widget_overview_name">Agenda en taken</string>
-    <string name="widget_overview_description">De agenda van vandaag en de taken die vandaag af moeten</string>
+    <string name="widget_today_description">Wat nu loopt, de rest van vandaag en wat nog te doen is</string>
     <string name="widget_day_name">Dag</string>
     <string name="widget_day_description">Vandaag als tijdlijn, met je gewerkte tijd</string>
     <string name="widget_now_name">Nu</string>
-    <string name="widget_now_description">De lopende timer en wat volgt</string>
-    <string name="widget_time_name">Tijd</string>
-    <string name="widget_time_description">Gewerkte tijd vandaag en deze week</string>
+    <string name="widget_now_description">De lopende timer, of wat volgt</string>
+    <string name="widget_overview_description">Deze week per project: taken, routines en weekdoel</string>
+    <string name="widget_project_name">Project</string>
+    <string name="widget_project_description">Eén project: weekdoel, taken en routines van vandaag</string>
+    <string name="widget_project_choose">Houd de widget ingedrukt om een project te kiezen.</string>
     <string name="widget_month_name">Maand</string>
     <string name="widget_month_description">De maand met wat er per dag is</string>
     <string name="widget_week_number">week %1$d</string>
     <string name="widget_video_call">Videogesprek</string>
-    <string name="widget_next">Volgende</string>
     <string name="widget_planning_empty">Niets gepland de komende twee weken</string>
-    <string name="widget_due_tasks">Taken voor vandaag</string>
-    <string name="widget_no_due">Geen taken voor vandaag</string>
-    <string name="widget_nothing_next">Niets meer vandaag</string>
     <string name="widget_no_timer">Geen timer actief</string>
 
     <!-- Plurals -->
@@ -449,9 +450,6 @@
     <string name="color_amethyst">Amethist</string>
     <string name="color_birch">Berk</string>
     <string name="color_cocoa">Cacao</string>
-    <string name="color_custom">Andere kleur</string>
-    <string name="color_hex">Hexcode</string>
-    <string name="color_hue">Tint</string>
     <string name="event_title_hint">Titel toevoegen</string>
     <string name="location_hint">Locatie toevoegen</string>
     <string name="description_hint">Beschrijving toevoegen</string>
@@ -576,7 +574,6 @@
     <string name="error_sync">Je instellingen konden niet gesynchroniseerd worden met de Planner-server (%1$s). Planner probeert het zo opnieuw.</string>
     <string name="error_sync_offline">Offline: je instellingen worden gesynchroniseerd zodra er verbinding is.</string>
     <string name="drop_to_cancel">Laat hier los om te annuleren</string>
-    <string name="task_add">Nieuwe taak</string>
     <string name="filter_tasks">Taken filteren</string>
     <string name="filter_time">Tijd filteren</string>
     <string name="filter_invoiced">Facturatie</string>
@@ -587,22 +584,17 @@
     <string name="view_label">Weergave</string>
     <string name="reset_zoom">Zoom herstellen</string>
     <string name="filter_active">filter aan</string>
-    <string name="slot_merge_hint">Samen in een tijdslot</string>
-    <string name="notice_merged">In een tijdslot gezet</string>
-    <string name="menu_convert">Omzetten naar tijdslot</string>
-    <string name="menu_clone">Kopiëren als tijdslot</string>
+    <string name="slot_merge_hint">Samen in een blok</string>
+    <string name="notice_merged">In een blok gezet</string>
+    <string name="menu_clone">Kopiëren als blok</string>
     <string name="menu_split">Opsplitsen in taken</string>
     <string name="menu_fit">Lengte aanpassen aan de taken</string>
-    <string name="menu_convert_hint">De afspraak verhuist naar je agenda voor tijdsloten, op hetzelfde uur. Ze krijgt de naam van het project en de taken die eraan hangen komen in het tijdslot.</string>
-    <string name="menu_clone_hint">Er komt een nieuw tijdslot op hetzelfde uur. De afspraak zelf blijft zoals ze is.</string>
-    <string name="menu_convert_do">Omzetten</string>
-    <string name="menu_clone_do">Tijdslot maken</string>
-    <string name="notice_converted">Omgezet naar tijdslot</string>
-    <string name="notice_cloned">Tijdslot gemaakt</string>
-    <string name="notice_split">Tijdslot opgesplitst</string>
-    <string name="notice_fitted">Lengte van het tijdslot aangepast</string>
+    <string name="menu_clone_hint">Er komt een nieuw blok op hetzelfde uur. De afspraak zelf blijft zoals ze is.</string>
+    <string name="menu_clone_do">Blok maken</string>
+    <string name="notice_cloned">Blok gemaakt</string>
+    <string name="notice_split">Blok opgesplitst</string>
+    <string name="notice_fitted">Lengte van het blok aangepast</string>
     <!-- Main tabs and the Tijd tab's period (as the PC) -->
-    <string name="main_calendar">Kalender</string>
     <string name="period_week">Deze week</string>
     <string name="period_month">Deze maand</string>
     <string name="period_all">Alle</string>
@@ -808,8 +800,6 @@
     <string name="routine_per_day">Per dag</string>
     <string name="routine_this_week">Deze week</string>
     <string name="routine_this_month">Deze maand</string>
-    <string name="routine_not_today">Niet vandaag</string>
-    <string name="routine_all_planned">Alle routines zijn ingepland.</string>
     <string name="routine_paused">Gepauzeerd</string>
     <string name="routine_none_today">Vandaag niets te doen.</string>
     <string name="routine_new">Nieuwe routine</string>
@@ -913,7 +903,6 @@
     <string name="routine_planned_toast">%1$s ingepland</string>
     <string name="routine_unplanned_toast">%1$s uit de kalender gehaald</string>
     <string name="plan_for">%1$s inplannen</string>
-    <string name="routine_side_all_paused">Al je routines staan op pauze.</string>
     <string name="routine_unplan_at">%1$s uit de kalender halen</string>
     <string name="routine_planned_list">Ingepland</string>
     <string name="routine_unplan">Uit de kalender</string>
@@ -1052,16 +1041,10 @@
     <string name="hc_type_scuba_diving">Duiken</string>
     <string name="hc_type_paragliding">Paragliden</string>
     <string name="hc_type_other_workout">Andere training</string>
-    <string name="routine_category">Categorie</string>
-    <string name="routine_no_category">Geen categorie</string>
-    <string name="routine_new_category">Nieuwe categorie</string>
-    <string name="routine_categories">Categorieën</string>
     <string name="routine_show_paused">Gepauzeerde routines tonen</string>
     <string name="routine_filtered">Geen routines met deze filters.</string>
     <string name="filter_routines">Routines filteren</string>
     <string name="filter_group_period">Periode</string>
-    <string name="filter_group_category">Categorie</string>
-    <string name="routine_no_categories">Nog geen categorieën</string>
     <string name="routine_edit_title">Routine bewerken</string>
     <string name="routine_supply">Voorraad</string>
     <string name="routine_supply_on">Voorraad bijhouden</string>
@@ -1088,10 +1071,7 @@
     <string name="routine_restock_add">Toevoegen</string>
     <string name="routine_restocked_toast">%1$s aangevuld</string>
     <string name="notify_routine_supply">Bijna op: nog %1$s</string>
-    <string name="routine_no_calendar">Deze categorie heeft nog geen agenda. Kies er een in Instellingen › Routines.</string>
     <string name="routine_toast_open">%1$s weer te doen</string>
-    <string name="routine_cat_cal">Agenda</string>
-    <string name="routine_cat_cal_default">Standaard</string>
     <string name="routine_duration">Duur (minuten)</string>
     <!-- Reminders of the same moment, combined per project or routine category. -->
     <plurals name="notify_group_tasks">
@@ -1147,18 +1127,12 @@
     <string name="stats_missed">%1$d gemist</string>
     <string name="stats_of">%1$d van %2$d</string>
     <string name="stats_low_stock">%1$s · bijna op</string>
-    <string name="settings_show_stats">Overzicht bovenaan</string>
     <string name="state_expanded">Uitgeklapt</string>
     <string name="state_collapsed">Ingeklapt</string>
     <string name="time_filtered">Geen tijdregistraties met deze filters.</string>
     <!-- The lists under or beside the calendar (Taken, Tijd, Routines) and a project's weekly goal. -->
-    <string name="side_label">Taken, tijd of routines</string>
-    <string name="side_open">Lijst openen</string>
-    <string name="side_wide">Volledige lijst tonen</string>
-    <string name="side_narrow">Terug naar kalender</string>
     <string name="goal_label">Weekdoel</string>
     <string name="goal_hours">uur per week</string>
-    <string name="goal_value">%1$s u per week</string>
     <string name="goal_of">%1$s / %2$s</string>
     <string name="goal_left">%1$s te presteren</string>
     <string name="goal_to_plan">%1$s in te plannen</string>
@@ -1167,5 +1141,51 @@
     <string name="goal_after_slot_all">Weekdoel: daarmee alles ingepland</string>
     <string name="goal_done">Doel gehaald</string>
     <string name="goal_extra">%1$s extra</string>
-    <string name="time_plan_none">Nog geen projecten met tijdregistratie of tijdsloten.</string>
+    <!-- The three places (redesign step 4) -->
+    <string name="place_overview">Overzicht</string>
+    <string name="to_today">Naar vandaag</string>
+    <string name="all_tasks">Alle taken</string>
+    <string name="all_routines">Alle routines</string>
+    <string name="all_time">Alle registraties</string>
+    <string name="today_next">Hierna</string>
+    <string name="today_later">Straks</string>
+    <string name="today_todo">Nog te doen</string>
+    <string name="today_left">nog %1$s</string>
+    <string name="today_until">tot %1$s</string>
+    <string name="today_nothing_next">Niets meer gepland vandaag.</string>
+    <string name="today_empty">Niets meer te doen vandaag.</string>
+    <plurals name="today_timers_running">
+        <item quantity="one">%1$d timer loopt</item>
+        <item quantity="other">%1$d timers lopen</item>
+    </plurals>
+    <plurals name="today_block_tasks">
+        <item quantity="one">%1$d taak</item>
+        <item quantity="other">%1$d taken</item>
+    </plurals>
+    <string name="plan_title">Te plannen</string>
+    <string name="plan_filter">Te plannen filteren</string>
+    <string name="plan_show_planned">Ook ingeplande tonen</string>
+    <string name="plan_nothing">Alles is ingepland.</string>
+    <string name="plan_sheet_toggle">Meer of minder tonen</string>
+    <string name="plan_routine_left">nog %1$d in te plannen</string>
+    <plurals name="plan_routines_left">
+        <item quantity="one">%1$d routine nog in te plannen</item>
+        <item quantity="other">%1$d routines nog in te plannen</item>
+    </plurals>
+    <string name="block_plan_for">Blok plannen voor %1$s</string>
+    <string name="overview_worked">Gewerkt</string>
+    <string name="overview_open">%1$d open</string>
+    <string name="overview_routines">%1$d routines</string>
+    <string name="overview_paused">%1$d gepauzeerd</string>
+    <string name="overview_routines_done">%1$d van %2$d gedaan</string>
+    <string name="overview_low">%1$d bijna op</string>
+    <string name="project_plan_block">Blok plannen</string>
+    <string name="project_settings_open">Project bewerken</string>
+    <string name="project_start_timer">Timer starten</string>
+    <string name="onboarding_routines_later">Routines uit Notion stel je later in onder Koppelingen › Notion.</string>
+    <string name="onboarding_home_body">Hier opent Planner, ook als je na 10 minuten terugkomt. Je kunt dit later wijzigen onder Instellingen › Weergave.</string>
+    <string name="project_page_empty">Nog geen taken, routines of tijd in dit project.</string>
+    <string name="project_notes_tab">Verslagen</string>
+    <string name="project_notes_none">Nog geen verslagen.</string>
+    <string name="project_notes_open">Database openen in Notion</string>
 </resources>
