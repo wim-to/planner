@@ -77,7 +77,7 @@ class MainActivity : ComponentActivity() {
                 if (settings.lang != language && vm.view.first { it.ready }.ready) recreate()
             }
             PlannerTheme(settings.theme, view.dynamicColor) {
-                CompositionLocalProvider(LocalWeekStart provides settings.weekStart, to.wim.planner.ui.calendar.LocalRoutineCats provides settings.routines?.cats.orEmpty()) {
+                CompositionLocalProvider(LocalWeekStart provides settings.weekStart, to.wim.planner.ui.calendar.LocalRoutineCats provides settings.routines?.cats.orEmpty(), to.wim.planner.ui.calendar.LocalRoutineProjects provides settings.projects) {
                     PlannerRoot(vm)
                 }
             }
