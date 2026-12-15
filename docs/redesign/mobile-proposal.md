@@ -204,8 +204,9 @@ next to the new one. The category simply *becomes* the project, in Notion and in
   own language: Project, Projet, Proyecto, Progetto; the names table in `lib/routineNames.js` /
   `RoutineNames.kt` changes with it). Its value is the project's name. Notion's API can rename a
   column; the options keep their names, which are already the project names after the move.
-- Settings: `routines.cats` and `routineCatOrder` are **removed**. A routine's calendar, busy/free
-  and colour come from its project (`slotCal`, `slotFree`, `color`); the order is the project order.
+- Settings: `routines.cats` and `routineCatOrder` are **removed**. A routine's colour comes from
+  its project; the order is the project order. (Calendar and busy/free no longer apply to routines:
+  see "Planning a routine works like planning a task" below.)
 - A project gets one new field, `routineMinutes`: the default length of a routine moment (15 when
   empty).
 - A project may have no task sources and no time tracking.
@@ -222,6 +223,25 @@ deleted. It checks first whether there's anything left to move, so running it tw
 devices at once, does nothing the second time. A short message says it's done; no dialog.
 
 **Weekly goal**: routine moments don't count as planned time. The goal is about working time.
+
+**Planning a routine works like planning a task** (Wim, 2026-12-15, reversing 2026-12-14's
+"Planning is a Google Calendar event"). Today a planned task only gets a time (in its source or
+Planner's `planning` document) while a planned routine moment becomes a Google event; that
+difference goes:
+
+- A planned routine moment is kept by Planner in the `planning` document (`routinePlans`:
+  routine id → list of `{ps, pe}`), shown in Planner's calendar, Vandaag, widgets and watch like a
+  planned task, and **not** written to Google Calendar. Its length: the routine's own Duur, else
+  the project's `routineMinutes`, else 15 minutes.
+- To block time for it, put it in a **block**, as for a task.
+- **Altijd inplannen** no longer writes a recurring Google series: the routine's fixed times simply
+  show in Planner's calendar every due day.
+- Per-moment Bezet/Vrij goes. The project's Agenda settings (calendar, Bezet/Vrij) are only for its
+  blocks.
+- The one-time move turns every Google event with `plannerRoutine` (single moments and the
+  `plannerRoutineAt` series) into `routinePlans` entries (series: nothing, the times show anyway)
+  and deletes those events.
+- MCP `plan_routine` writes `routinePlans` instead of an event.
 
 ## 6. Afspraak = Tijdslot: how
 
@@ -306,7 +326,7 @@ Routines tab show "Routines instellen", which opens Koppelingen › Notion.
 | Section | Holds | Shown |
 | --- | --- | --- |
 | (top) | Naam, Kleur | always |
-| Agenda | The calendar for its blocks and routine moments; Tonen als (Bezet / Vrij) | always |
+| Agenda | The calendar for its blocks; Tonen als (Bezet / Vrij) | always |
 | Taken | Taakbronnen (Notion, ClickUp, Google Tasks) | always ("Taakbron toevoegen") |
 | Routines | Duur van een routinemoment; Volgorde of its routines | with routines (Volgorde from two) |
 | Tijd | Tijdregistratie (Notion or Toggl, fields, rounding, invoicing); Weekdoel | always ("Tijdregistratie instellen") |
