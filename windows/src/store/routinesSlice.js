@@ -494,9 +494,10 @@ export function routinesSlice(set, get, { N, toast, t, errText, google }) {
       const ev = evOf(m);
       if (ev) {
         if (!(await get().removeEventQuietly(ev))) return false;
-        // A single moment comes back as a new event; a moment of "Altijd inplannen" stays out.
+        // A single moment comes back as a new event; a moment of "Altijd inplannen" as it was in its
+        // series (Android: RoutineStore.unplan).
         if (!ev.recurringEventId) get().pushUndo(t('routines.unplannedToast', { name: m.routine.name }), () => get().createEvent({ calId: ev.calId, title: ev.title, start: ev.start, end: ev.end, allDay: ev.allDay, transparency: ev.transparency, colorId: ev.colorId || undefined, extendedProperties: { private: { plannerRoutine: ev.routineId } } }));
-        else toast(t('routines.unplannedToast', { name: m.routine.name }));
+        else get().pushUndo(t('routines.unplannedToast', { name: m.routine.name }), () => get().restoreOccurrence(ev));
         return true;
       }
       if (!m.log || m.log.state !== 'planned') return false;

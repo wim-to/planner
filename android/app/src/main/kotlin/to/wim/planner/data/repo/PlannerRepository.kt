@@ -1604,10 +1604,17 @@ class PlannerRepository(
         writeSlotTasks(slot, taskIds.mapNotNull { byId[it] })
     }
 
-    /** Removes a task from its meeting: drops the link, the planning stays. */
-    fun leaveMeeting(task: Task) {
+    /** Removes a task from its meeting: drops the link, the planning stays; Ongedaan maken links it again (spec 4.4). */
+    suspend fun leaveMeeting(task: Task) {
+        val link = _planning.value.meetings[task.meetingKey] ?: return
         dropLink(task.meetingKey)
         recompute()
+        _notices.emit(
+            Notice.Unplanned(task, Planning.planOf(task, zone())) {
+                updatePlanning { it.copy(meetings = it.meetings + (task.meetingKey to link)) }
+                recompute()
+            },
+        )
     }
 
     // ---------------------------------------------------------------- events
@@ -1745,8 +1752,11 @@ class PlannerRepository(
         val cal = slotCalFor(project) ?: return null.also { _notices.emit(Notice.NoSlotCalendar) }
         project ?: return null
         val desc = Slots.format(project.name, tasks.map { it.title to it.url }, minutes)
-        val ev = createEvent(cal, EventDraft(project.name, start, end, false, desc, free = free ?: project.slotFree, colorId = GoogleCalendarClient.nearestColor(project.color)), quiet = quiet, created = Notice.SlotCreated, extra = Slots.projectProp(project.id)) ?: return null
+        val snap = capture(tasks)
+        val ev = createEvent(cal, EventDraft(project.name, start, end, false, desc, free = free ?: project.slotFree, colorId = GoogleCalendarClient.nearestColor(project.color)), quiet = true, extra = Slots.projectProp(project.id)) ?: return null
         for (t in tasks) planTask(t, Plan(start, end, false), keepHosts = true, quiet = true)
+        // Ongedaan maken takes the slot away and gives its tasks their planning back (spec 4.4, as the PC).
+        if (!quiet) _notices.emit(Notice.SlotCreated { restore(snap, listOf(ev)) })
         return ev
     }
 
@@ -2248,7 +2258,9 @@ class PlannerRepository(
                     st.copy(data = d, membership = membershipOf(d))
                 }
             }
-            _notices.emit(Notice.TaskCreated(task))
+            // Ongedaan maken takes the new task away again (spec 4.4, as the PC); one still waiting to
+            // be sent (offline) has nothing to take away yet.
+            _notices.emit(Notice.TaskCreated(task, if (task != null && !Outbox.isTempId(task.rawId) && canDelete(task)) ({ deleteTask(currentTask(task)); Unit }) else null))
             task
         } catch (e: Exception) {
             report(e, when (src) {

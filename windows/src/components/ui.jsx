@@ -735,8 +735,10 @@ export function DateInput({
                 value={value || ""}
                 min={min}
                 max={max}
+                // "Clear" in the browser's calendar empties the field, as emptying the text does: a value
+                // is cleared in its own picker, never with a ✕ beside it (Wim, 2026-12-16).
                 onChange={(e) =>
-                    isDay(e.target.value) &&
+                    (isDay(e.target.value) || e.target.value === "") &&
                     e.target.value !== (value || "") &&
                     onChange(e.target.value)
                 }

@@ -65,9 +65,9 @@ export function createdToastKey(kind) {
 }
 
 /**
- * Whether the toast for a new item made with "+" offers Ongedaan maken (spec 4.4): a new event can be
- * taken away again, as on Android. A slot's tasks and a timer's time entry have their own undo elsewhere.
+ * Whether the toast for a new item made with "+" offers Ongedaan maken (spec 4.4): a new event or
+ * slot can be taken away again, as on Android. A timer's time entry has its own undo at Stop.
  */
 export function createdHasUndo(kind) {
-  return kind === 'event';
+  return kind === 'event' || kind === 'slot';
 }
