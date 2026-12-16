@@ -91,7 +91,7 @@ The mini timer is the same window in a compact mode, not a second window: one re
 
 ### Timer notifications on the phone (Firebase Cloud Messaging)
 
-Each device sees the others' timers by loading Notion (every 60 seconds while open, every 15
+Each device sees the others' timers by loading Notion (every 60 seconds while open, 5 minutes on Android, every 15
 minutes in the background on Android). So that a timer started on the PC shows on the phone at once,
 the timer actions go through the Planner server to the phone as a push message:
 

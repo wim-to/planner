@@ -4,6 +4,7 @@ import to.wim.planner.data.model.ClickUpDetails
 import to.wim.planner.data.model.NotionBlocks
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -19,6 +20,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -191,6 +193,28 @@ data class PlannerData(
 
     /** The timer this device shows (notification, timer bar, widgets): the chosen one, else the newest running. */
     val running: TimeEntry? get() = TimeTracking.current(entries, activeTimerId)
+
+    /**
+     * This data with every list and map that equals [old]'s replaced by [old]'s own instance, so
+     * whatever was worked out from it can see in one step that nothing changed.
+     */
+    fun reusing(old: PlannerData): PlannerData {
+        fun <T> same(a: T, b: T): T = if (a == b) b else a
+        return copy(
+            calendars = same(calendars, old.calendars),
+            events = same(events, old.events),
+            tasks = same(tasks, old.tasks),
+            entries = same(entries, old.entries),
+            schemas = same(schemas, old.schemas),
+            clickupUsers = same(clickupUsers, old.clickupUsers),
+            ahead = same(ahead, old.ahead),
+            recent = same(recent, old.recent),
+            togglRaw = same(togglRaw, old.togglRaw),
+            togglStamps = same(togglStamps, old.togglStamps),
+            togglProjects = same(togglProjects, old.togglProjects),
+            options = same(options, old.options),
+        )
+    }
 }
 
 /** When a Toggl account was last asked for its entries ([at], 0 = never) and for which range. */
@@ -477,7 +501,7 @@ class PlannerRepository(
         recentlyStarted.remove(temp)?.let { recentlyStarted[id] = it }
         recentlyStopped.remove(temp)?.let { (at, e) -> recentlyStopped[id] = at to e.copy(id = id) }
         recompute()
-        scope.launch { cache?.write(PlannerJson.encodeToString(PlannerData.serializer(), _state.value.data)) }
+        scope.launch { saveCache(_state.value.data) }
     }
 
     /** Events, tasks and time entries just loaded, with the ones that have a queued write as this phone has them. */
@@ -500,7 +524,7 @@ class PlannerRepository(
         _settings.value = SettingsCodec.decode(settingsSync.current())
         _planning.value = PlanningDoc.decode(planningSync.current())
         cache?.read()?.let { text ->
-            runCatching { PlannerJson.decodeFromString(PlannerData.serializer(), text) }.getOrNull()?.let { d ->
+            withContext(Dispatchers.Default) { runCatching { PlannerJson.decodeFromString(PlannerData.serializer(), text) }.getOrNull() }?.let { d ->
                 // A copy saved in another time zone: all-day events back on their own dates.
                 setData(placedIn(d, zone()), initial = false)
                 // Google's times as read last: the first frames show Google tasks with their time;
@@ -657,9 +681,9 @@ class PlannerRepository(
             )
             if (session == sessions) {
                 val shown = withEdits(data, editSeq, startedAt)
-                if (writes == 0) setData(shown, initial = false)
+                if (writes == 0) setLoaded(shown)
                 _state.update { it.copy(errors = errors, loading = false, recentError = recentFailed) }
-                cache?.write(PlannerJson.encodeToString(PlannerData.serializer(), shown))
+                saveCache(shown)
                 // Plannings Planner keeps for tasks that are done or gone and long past, only after every source loaded.
                 if (errors.keys.none { it.startsWith("src:") }) {
                     val plans = _planning.value.plans
@@ -710,7 +734,7 @@ class PlannerRepository(
         val shown = withEdits(data, editSeq, startedAt)
         if (writes == 0) setData(shown, initial = false)
         _state.update { it.copy(errors = emptyMap(), loading = false, recentError = false) }
-        cache?.write(PlannerJson.encodeToString(PlannerData.serializer(), shown))
+        saveCache(shown)
     }
 
     /** The Google calendars the app shows (and the projects' slot calendars), each with its account: what [CalendarWatcher] keeps a push channel on. */
@@ -759,7 +783,7 @@ class PlannerRepository(
         if (session != sessions) return@withLock
         val edits = eventEdits.since(editSeq)
         _state.update { st -> st.copy(data = st.data.copy(ahead = EventEdits.apply(events, edits), aheadAt = clock())) }
-        cache?.write(PlannerJson.encodeToString(PlannerData.serializer(), _state.value.data))
+        saveCache(_state.value.data)
     }
 
     /**
@@ -807,7 +831,7 @@ class PlannerRepository(
             if (_settings.value.cal[calendarId]?.color != null) {
                 updateSettings { s -> s.cal[calendarId]?.let { p -> s.copy(cal = s.cal + (calendarId to p.copy(color = null))) } ?: s }
             }
-            cache?.write(PlannerJson.encodeToString(PlannerData.serializer(), _state.value.data))
+            saveCache(_state.value.data)
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
             put(old)
@@ -957,8 +981,12 @@ class PlannerRepository(
                                 schemas[sc.id] = sc
                                 val meId = if (src.mine) notionMe(src.acct) else null
                                 val model = TaskDates.model(src, sc.fields(src))
-                                client.query(src.db, NotionClient.taskFilter(src, sc, meId)).mapNotNull { page ->
-                                    NotionClient.parseTask(page, sc, src, p.id)?.takeIf { !it.done || !src.openOnly }?.let { TaskDates.withModel(it, model, plans) }
+                                val pages = client.query(src.db, NotionClient.taskFilter(src, sc, meId))
+                                // Hundreds of pages: read off the thread that draws the screen.
+                                withContext(Dispatchers.Default) {
+                                    pages.mapNotNull { page ->
+                                        NotionClient.parseTask(page, sc, src, p.id)?.takeIf { !it.done || !src.openOnly }?.let { TaskDates.withModel(it, model, plans) }
+                                    }
                                 }
                             }
                             is ClickUpSource -> {
@@ -966,8 +994,11 @@ class PlannerRepository(
                                 val team = src.team ?: src.id
                                 val user = cuUsers[src.acct ?: Accounts.FIRST]
                                 val cuZone = zoneOf(user)
-                                clickup.account(src.acct).tasks(src, team, user?.id).mapNotNull { o ->
-                                    ClickUpClient.parseTask(o, src, p.id, plans[o.s("id")], cuZone)?.let { TaskDates.withModel(it, TaskDates.model(src), plans) }
+                                val raw = clickup.account(src.acct).tasks(src, team, user?.id)
+                                withContext(Dispatchers.Default) {
+                                    raw.mapNotNull { o ->
+                                        ClickUpClient.parseTask(o, src, p.id, plans[o.s("id")], cuZone)?.let { TaskDates.withModel(it, TaskDates.model(src), plans) }
+                                    }
                                 }
                             }
                             is GoogleTasksSource -> {
@@ -1223,6 +1254,37 @@ class PlannerRepository(
         _state.update { st ->
             val data = placedIn(st.data, zone())
             if (data === st.data) st else st.copy(data = data, membership = membershipOf(data))
+        }
+    }
+
+    /**
+     * Saves [data] as the offline copy. Turning months of events, tasks and time into JSON takes a
+     * while: it is done off the thread that draws the screen.
+     */
+    private suspend fun saveCache(data: PlannerData) {
+        val c = cache ?: return
+        c.write(withContext(Dispatchers.Default) { PlannerJson.encodeToString(PlannerData.serializer(), data) })
+    }
+
+    /**
+     * A load's [data] shown: the lists that came back the same keep the instances shown before
+     * ([PlannerData.reusing]), and the membership is worked out again only when it changed, both
+     * off the drawing thread. The calendar then sees nothing new and is not worked out again: a
+     * load every minute that changed nothing no longer makes the screen stutter.
+     */
+    private suspend fun setLoaded(data: PlannerData) {
+        if (data.zone == null) return setLoaded(data.copy(zone = zone().id))
+        val before = _state.value
+        val (d, membership, toggl) = withContext(Dispatchers.Default) {
+            val d = data.reusing(before.data)
+            val m = membershipOf(d).let { if (it == before.membership) before.membership else it }
+            val t = togglOf(d).let { if (it == before.toggl) before.toggl else it }
+            Triple(d, m, t)
+        }
+        _state.update {
+            // A change made here meanwhile: as before, worked out again with it.
+            if (it.data !== before.data) it.copy(data = data, initial = false, membership = membershipOf(data), toggl = togglOf(data))
+            else it.copy(data = d, initial = false, membership = membership, toggl = toggl)
         }
     }
 
@@ -2636,7 +2698,7 @@ class PlannerRepository(
         val list = optionsOrKept(kept, load)
         if (list !== kept && kept != list) {
             _state.update { it.copy(data = it.data.copy(options = it.data.options + (key to list))) }
-            cache?.write(PlannerJson.encodeToString(PlannerData.serializer(), _state.value.data))
+            saveCache(_state.value.data)
         }
         return list
     }

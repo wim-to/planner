@@ -385,7 +385,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
 
-    /** Poll every 60 s while the app is in front (spec section 3 and 5). */
+    /** Poll every [POLL_MS] while the app is in front (spec section 3 and 5); push brings changes at once. */
     fun setForeground(foreground: Boolean) {
         container.foreground = foreground
         inFront.value = foreground
@@ -409,12 +409,14 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             while (isActive) {
-                // On resume and then every minute; the first load after start is done by init.
+                // On resume and then every few minutes; the first load after start is done by init.
+                // Changes made elsewhere come in at once through the Planner server's push (above):
+                // reading everything every minute only made the screen stutter (Wim, 2026-12-16).
                 if (_view.value.ready && accounts.isConnected(Service.GOOGLE)) {
                     repo.syncDocs()
                     reloadNow()
                 }
-                delay(60_000)
+                delay(POLL_MS)
             }
         }
     }
@@ -450,6 +452,8 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     /** Loads only when the shown days are outside what is loaded (or being loaded). */
     private fun reloadIfNeeded() {
         val days = visibleDays()
+        // Routine moments on days before the recent log need the whole log, else they show as missed.
+        if (routineStore.beforeLog(days.first())) needRoutineHistory()
         val from = Dates.startOfDay(days.first(), zone)
         val to = Dates.startOfDay(days.last().plusDays(1), zone)
         val data = state.value.data
@@ -484,7 +488,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
                 // Vernieuwen also asks Toggl at once (not twice within a minute).
                 reloadNow(manual = true)
                 // Also on Kalender: planned routine moments are in the calendar.
-                if (routineStore.ready()) routineStore.load()
+                if (routineStore.ready()) routineStore.load(full = true)
             }
         }
     }
@@ -747,6 +751,11 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
      * every tab switch used to ask Notion again and spin the refresh sign (Wim, 2026-12-16: slow).
      * Pull to refresh still always reloads.
      */
+    /** A routine's stats (streak, 30 days, 4 weeks) or days far back are shown: the whole routine log loads. */
+    fun needRoutineHistory() {
+        viewModelScope.launch { routineStore.needHistory() }
+    }
+
     fun refreshRoutines() {
         if (RoutineReload.due(lastRoutinesLoad, System.currentTimeMillis())) loadRoutines()
     }
@@ -1809,6 +1818,9 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         private const val KEY_LAST_PROJECT = DeviceKeys.LAST_PROJECT
         private const val KEY_NOTIFY_ASKED = "notify_asked"
         private const val AHEAD_MAX_AGE_MS = 10 * 60_000L
+
+        /** How often the app reads everything again while it is in front (push brings the rest). */
+        const val POLL_MS = 5 * 60_000L
 
         /** Weeks loaded beyond what is shown when a swipe comes close to the edge of what is loaded. */
         private const val AHEAD_WEEKS = 2L

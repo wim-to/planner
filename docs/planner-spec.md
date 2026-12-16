@@ -621,7 +621,8 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   for the whole month(s) around the shown days, from the week before to the week after. A view or
   date change inside that window shows at once without loading, also a day tapped to open it in Dag
   or Planning (Android reloaded on every tapped day up to 1.49.8); outside it the new window loads.
-  The 60 s poll and Vernieuwen reload the current window. What was loaded before stays next to
+  The 60 s poll and Vernieuwen reload the current window (Android: every 5 minutes while open,
+  since push messages from the Planner server bring changes made elsewhere at once; Wim, 2026-12-16). What was loaded before stays next to
   the new window (Wim, 2026-12-03, every platform): up to 120 days in all, cut on the side away
   from the new window, so going back to a week seen before shows it at once. When the shown days
   come within a week of the edge of what is loaded, the window two weeks further either way is

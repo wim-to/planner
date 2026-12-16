@@ -87,6 +87,9 @@ class ServiceCaller(
     private val acct: String? = null,
     private val outbox: Outbox? = null,
 ) {
+    /** The account these calls go to (null: the default one). */
+    val account: String? get() = acct
+
     /** The same calls with another account of the service. */
     fun forAccount(acct: String?): ServiceCaller =
         if (acct == this.acct) this else ServiceCaller(http, accounts, service, authHeader, extraHeaders, refusedCodes, acct, outbox)
@@ -136,8 +139,16 @@ class ServiceCaller(
         return r
     }
 
-    private fun parse(text: String): JsonElement? =
-        if (text.isBlank()) null else runCatching { PlannerJson.parseToJsonElement(text) }.getOrNull()
+    /** A long answer (a page of events or tasks) is read off the thread that draws the screen. */
+    private suspend fun parse(text: String): JsonElement? = when {
+        text.isBlank() -> null
+        text.length < OFF_MAIN_CHARS -> runCatching { PlannerJson.parseToJsonElement(text) }.getOrNull()
+        else -> withContext(Dispatchers.Default) { runCatching { PlannerJson.parseToJsonElement(text) }.getOrNull() }
+    }
+
+    private companion object {
+        const val OFF_MAIN_CHARS = 4096
+    }
 
     private suspend fun send(method: String, url: String, body: JsonElement?, token: String): HttpResponse =
         http.send(method, url, extraHeaders + authHeader(token) + ("Accept" to "application/json"), body?.toString())
