@@ -1,6 +1,5 @@
 package to.wim.planner.ui.components
 
-import androidx.compose.animation.core.animate
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -14,15 +13,13 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.Velocity
 import kotlin.math.roundToInt
 
 /**
- * The one top of Taken, Routines and Tijd (Wim, 2026-12-14): [header] (the period, the summary and
- * the list's row of scope and filter) over [content] (the list). Scrolling the list down slides the header away with it;
- * the first scroll up brings it back, wherever the list is (Material 3's "enter always"). A header let
- * go half way settles shown or hidden. Pull to refresh keeps working: at the top of the list a pull
- * first brings the header back, then the list's own overscroll reaches the refresh around it.
+ * The one top of Taken, Routines and Tijd: [header] (the period, the summary card and the filter)
+ * over [content] (the list). They scroll as one page (Wim, 2026-12-16): scrolling down slides the
+ * header away first, and it comes back only once the list is at its top again. Pull to refresh
+ * keeps working: at the top a pull first brings the header back, then reaches the refresh around it.
  */
 @Composable
 fun ScrollAwayHeader(header: @Composable () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
@@ -31,17 +28,18 @@ fun ScrollAwayHeader(header: @Composable () -> Unit, modifier: Modifier = Modifi
     var offset by remember { mutableFloatStateOf(0f) }
     val connection = remember {
         object : NestedScrollConnection {
-            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                val used = HeaderScroll.used(offset, height[0], available.y)
+            // Down: the header goes first. Up: the list first, the header with what is left at its top.
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset =
+                if (available.y < 0f) take(available.y) else Offset.Zero
+
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset =
+                if (available.y > 0f) take(available.y) else Offset.Zero
+
+            private fun take(dy: Float): Offset {
+                val used = HeaderScroll.used(offset, height[0], dy)
                 if (used == 0f) return Offset.Zero
                 offset += used
                 return Offset(0f, used)
-            }
-
-            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-                val target = HeaderScroll.settle(offset, height[0])
-                if (target != offset) animate(offset, target) { v, _ -> offset = v }
-                return Velocity.Zero
             }
         }
     }

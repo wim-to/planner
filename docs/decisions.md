@@ -2984,3 +2984,13 @@ hidden calendars off in `cal`. The avatar opens Projects with Calendars, Account
 Settings keeps Appearance (with week start), Notifications and Backup. The time entries always show
 Open and Delete. Built on Android only so Wim can try it in Planner Dev; PC and web follow once
 he approves the phone.
+
+Wim's first round of feedback (same day): every calendar of every account now loads, and the
+calendar's filter is the one place to show or hide them: it lists all calendars, the projects, the
+task sources and the routine categories, keeps its choice on the device until Clear, and Save as
+default writes `cal.<id>.on` (which the rest of the app follows) plus `listDefaults.calendar` for the
+other keys. Settings › Calendars lost its switches: it is the cross-account order (with the Compact
+order) and a tap opens a calendar's page. Private mode is removed. The stat cards scroll with the
+page; a project's weekly goal shows on its row in Time's card, not on its heading. Every tab has the
+same plain "+". A project's Routines page holds the routines' Notion databases (still one pair for
+all projects, split by category) and the order; Accounts no longer lists Routines.

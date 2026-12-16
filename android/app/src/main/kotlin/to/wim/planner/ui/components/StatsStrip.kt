@@ -168,7 +168,7 @@ fun StatsSide(text: String, icon: androidx.compose.ui.graphics.vector.ImageVecto
  * it shows alone.
  */
 @Composable
-fun StatsParts(parts: List<StatsPart>, fmt: @Composable (StatsPart) -> String, nameOf: @Composable (String) -> String, colorOf: (String) -> Color?, picked: String?, onPick: (String) -> Unit) {
+fun StatsParts(parts: List<StatsPart>, fmt: @Composable (StatsPart) -> String, nameOf: @Composable (String) -> String, colorOf: (String) -> Color?, picked: String?, below: @Composable (StatsPart) -> Unit = {}, onPick: (String) -> Unit) {
     val total = parts.sumOf { it.value }
     if (parts.isEmpty()) return
     val other = stringResource(R.string.stats_other)
@@ -217,6 +217,7 @@ fun StatsParts(parts: List<StatsPart>, fmt: @Composable (StatsPart) -> String, n
                     if (on) Icon(Icons.Rounded.Check, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
                     Text(fmt(p), style = MaterialTheme.typography.bodyLarge, color = if (on) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+                below(p)
             }
         }
     }

@@ -157,36 +157,17 @@ data class CalendarModel(
     val routineLogs: List<RoutineLog> = emptyList(),
     /** The routines whose "Altijd inplannen" moments are repeating events in Google ([RoutineEvents.seriesRoutines]). */
     val routineSeries: Set<String> = emptySet(),
-    /** Private mode on this device ([PrivateMode], 2026-12-15): private items show as [privateLabel]. */
-    val hidePrivate: Boolean = false,
-    val privateLabel: String = "",
 ) {
     /** What the calendar draws; a planned routine's event is drawn as the routine ([routineMoments]), not as an event. */
     val data: PlannerData by lazy {
-        val d = if (routines.isEmpty()) state.data else state.data.copy(events = state.data.events.filter { it.routineId == null }, ahead = state.data.ahead.filter { it.routineId == null })
-        if (hidePrivate) to.wim.planner.data.model.PrivateMode.mask(d, settings, privateLabel) else d
+        if (routines.isEmpty()) state.data else state.data.copy(events = state.data.events.filter { it.routineId == null }, ahead = state.data.ahead.filter { it.routineId == null })
     }
-
-    private val privateProjects: Set<String> by lazy { if (hidePrivate) to.wim.planner.data.model.PrivateMode.projects(settings) else emptySet() }
-
-    /** Whether private mode hides [e]: shown without details and not opened. */
-    fun masked(e: CalEvent): Boolean = hidePrivate && to.wim.planner.data.model.PrivateMode.event(e, settings, privateProjects)
-
-    /** Whether private mode hides task [t]: out of the lists, titled [privateLabel] in the calendar, not opened. */
-    fun masked(t: Task): Boolean = hidePrivate && t.projectId in privateProjects
-
-    /** Whether private mode hides time entry [e]: out of search and Tijd. */
-    fun masked(e: TimeEntry): Boolean = hidePrivate && e.projectId in privateProjects
-
-    /** Whether private mode hides routine [r]. */
-    fun masked(r: Routine): Boolean = hidePrivate && to.wim.planner.data.model.PrivateMode.routine(r, settings)
 
     /** The routine moments shown on [day] ([Routines.calendarMoments]); Windows: dayBlocks routineMoments. */
     fun routineMoments(day: LocalDate): List<CalMoment> =
         if (routines.isEmpty()) emptyList()
         else Routines.calendarMoments(routines, routineLogs, day, java.time.LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(now), zone), routineSeries)
             .filter { to.wim.planner.viewmodel.PanelFilter.routineShown(calHidden, it.routine.category) }
-            .map { if (masked(it.routine)) it.copy(routine = it.routine.copy(name = privateLabel, icon = "")) else it }
 
     /** Where timed moment [m] starts, in ms. */
     fun momentStart(m: CalMoment): Long? = m.time?.let { Dates.at(LocalDate.parse(m.day), Routines.minutes(it), zone) }
@@ -254,6 +235,9 @@ data class CalendarModel(
     fun taskColor(t: Task): Color = hexColor(to.wim.planner.data.model.SourceColors.taskColor(settings.project(t.projectId), t.sourceKey))
 
     fun taskVisible(t: Task) = !t.done
+
+    /** Whether the calendar draws open task [t]: its project and task database not left out by the filter. */
+    fun taskDrawn(t: Task) = taskVisible(t) && PanelFilter.itemShown(calHidden, t.projectId, t.sourceKey)
 
     /** Whether [day]'s events are loaded; planned tasks wait for them (no loose block flashing up first). */
     fun eventsLoaded(day: LocalDate) = Agenda.eventsLoaded(data.rangeFrom, data.rangeTo, Dates.startOfDay(day, zone), Dates.startOfDay(day.plusDays(1), zone))
@@ -988,7 +972,7 @@ private fun blocks(day: LocalDate, model: CalendarModel): List<Block> {
         .map { Block(it.key, maxOf(it.start, from), minOf(it.end, to), event = it) }
     val loaded = model.eventsLoaded(day)
     // An open task stays on its own day (Wim, 2026-12-12); without a deadline it also shows on today's all-day row (allDayItems).
-    val tasks = model.data.tasks.filter { loaded && model.taskVisible(it) && m.hostOf[it.id] == null }.mapNotNull { t ->
+    val tasks = model.data.tasks.filter { loaded && model.taskDrawn(it) && m.hostOf[it.id] == null }.mapNotNull { t ->
         val p = Planning.planOf(t, zone) ?: return@mapNotNull null
         val end = Planning.shownEnd(t, p)
         if (p.allDay || p.start >= to || end <= from) null else Block("task:${t.id}", maxOf(p.start, from), minOf(end, to), task = t, noEnd = Planning.noEnd(t))
@@ -1011,7 +995,7 @@ private fun allDayItems(day: LocalDate, model: CalendarModel): List<Pair<CalEven
     val events = model.data.events.filter { it.allDay && model.visible(it) && it.start < to && it.end > from && model.labelKind(it, day) == null }.map { it to null }
     val loaded = model.eventsLoaded(day)
     val today = Dates.dayOf(model.now, zone)
-    val tasks = model.data.tasks.filter { loaded && model.taskVisible(it) }.mapNotNull { t ->
+    val tasks = model.data.tasks.filter { loaded && model.taskDrawn(it) }.mapNotNull { t ->
         val p = Planning.planOf(t, zone) ?: return@mapNotNull null
         if (p.allDay && p.start < to && p.end > from) null to t else null
     }
@@ -1021,7 +1005,7 @@ private fun allDayItems(day: LocalDate, model: CalendarModel): List<Pair<CalEven
     val overdue = if (day != today || !loaded) emptyList() else {
         val input = ScheduleInput(model.data.calendars, model.data.events, model.data.tasks, model.data.entries)
         Agenda.overdue(today, input, zone)
-            .filter { t -> model.taskVisible(t) && model.state.membership.hostOf[t.id] !in here }.map { t -> null to t }
+            .filter { t -> model.taskDrawn(t) && model.state.membership.hostOf[t.id] !in here }.map { t -> null to t }
     }
     return overdue + events + tasks
 }

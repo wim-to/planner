@@ -160,7 +160,7 @@ fun TasksPanel(
     val zone = model.zone
     val today = Dates.dayOf(model.now, zone)
     val coords = remember { arrayOfNulls<LayoutCoordinates>(1) }
-    val tasks = if (!showTasks) emptyList() else model.data.tasks.filter { !model.masked(it) && TaskGrouping.inPanel(it, filter, today, model.settings.weekStart, zone) }
+    val tasks = if (!showTasks) emptyList() else model.data.tasks.filter { TaskGrouping.inPanel(it, filter, today, model.settings.weekStart, zone) }
     val groups = TaskGrouping.group(tasks, today, model.settings.weekStart, model.settings.projects.map { it.id }) { false }
     // The routines in the same list: by their period, or under the project that holds their category.
     val routineList = routines?.list?.filter { !it.paused }.orEmpty()

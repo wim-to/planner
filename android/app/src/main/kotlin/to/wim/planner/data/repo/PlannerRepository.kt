@@ -717,7 +717,7 @@ class PlannerRepository(
     fun watchTargets(): List<WatchTarget> {
         val s = _settings.value
         return _state.value.data.calendars
-            .filter { !DeviceCalendars.isDevice(it.id) && !it.birthdays && (s.cal[it.id]?.on != false || it.id in s.plannerCalendars) }
+            .filter { !DeviceCalendars.isDevice(it.id) && !it.birthdays }
             .map { WatchTarget(it.id, it.acct.takeIf { a -> a != Accounts.MAIN }) }
     }
 
@@ -820,7 +820,7 @@ class PlannerRepository(
         google.account(calendars.firstOrNull { it.id == calendarId }?.acct)
 
     /**
-     * Events of [from, to) of every calendar that is on. A Google calendar that cannot be loaded
+     * Events of [from, to) of every calendar. A Google calendar that cannot be loaded
      * keeps what was loaded before, or else the phone's copy of it. Phone calendars come last,
      * without the events Google already gave.
      */
@@ -834,8 +834,8 @@ class PlannerRepository(
         errors: MutableMap<String, LoadError>,
     ): List<CalEvent> = coroutineScope {
         val z = zone()
-        val slotCals = s.plannerCalendars
-        val on = calendars.map { it.id }.filter { s.cal[it]?.on != false || it in slotCals }
+        // Every calendar of every account loads; the calendar's filter decides what shows (Wim, 2026-12-16).
+        val on = calendars.map { it.id }
         val googleEvents = on.filterNot { DeviceCalendars.isDevice(it) }.map { id ->
             async {
                 try {

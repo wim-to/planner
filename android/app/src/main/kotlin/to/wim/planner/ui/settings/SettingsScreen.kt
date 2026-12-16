@@ -258,6 +258,8 @@ fun SettingsScreen(
     // page a part was opened from: the project's page or the Kalender, Taken or Tijd page.
     var projectId by rememberSaveable { mutableStateOf<String?>(null) }
     var partFrom by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
+    // Routines' databases and order are opened from a project's Routines page (Wim, 2026-12-16): Back returns there.
+    var routinesFromProject by rememberSaveable { mutableStateOf(false) }
     val project = settings.projects.firstOrNull { it.id == projectId }
     val projectPages = setOf(SettingsPage.PROJECT, SettingsPage.PROJECT_SLOTS, SettingsPage.PROJECT_SOURCES, SettingsPage.PROJECT_TIME, SettingsPage.PROJECT_NOTES, SettingsPage.PROJECT_ROUTINES)
     val openPart = { p: Project, part: SettingsPage, from: SettingsPage -> projectId = p.id; partFrom = from; page = part }
@@ -282,7 +284,7 @@ fun SettingsScreen(
                 SettingsPage.DISPLAY -> R.string.settings_display
                 SettingsPage.CLAUDE -> R.string.claude_title
                 SettingsPage.CALENDAR -> R.string.settings_calendars
-                SettingsPage.ORDER, SettingsPage.PROJECT_ORDER, SettingsPage.ROUTINE_ORDER -> R.string.settings_order
+                SettingsPage.PROJECT_ORDER, SettingsPage.ROUTINE_ORDER -> R.string.settings_order
                 SettingsPage.PROJECT -> R.string.settings_projects
                 SettingsPage.PROJECT_SLOTS -> R.string.slots_section
                 SettingsPage.PROJECT_SOURCES -> R.string.sources
@@ -305,10 +307,10 @@ fun SettingsScreen(
         onDismiss = {
             when {
                 openAccount != null -> googleAcct = null
-                page == SettingsPage.CALENDAR || page == SettingsPage.ORDER -> page = SettingsPage.CALENDARS
+                page == SettingsPage.CALENDAR -> page = SettingsPage.CALENDARS
                 page == SettingsPage.PROJECT_ORDER -> page = null
-                page == SettingsPage.ROUTINE_ORDER -> page = SettingsPage.ROUTINES
-                page == SettingsPage.HEALTH || page == SettingsPage.ROUTINES || page == SettingsPage.CLAUDE -> page = SettingsPage.ACCOUNTS
+                page == SettingsPage.ROUTINE_ORDER || page == SettingsPage.ROUTINES -> page = if (routinesFromProject) SettingsPage.PROJECT_ROUTINES else if (page == SettingsPage.ROUTINE_ORDER) SettingsPage.ROUTINES else null
+                page == SettingsPage.HEALTH || page == SettingsPage.CLAUDE -> page = SettingsPage.ACCOUNTS
                 page == SettingsPage.DISPLAY || page == SettingsPage.NOTIFICATIONS -> page = SettingsPage.GENERAL
                 page == SettingsPage.PROJECT -> page = null
                 page in projectPages -> page = partFrom
@@ -318,9 +320,8 @@ fun SettingsScreen(
         },
         onConfirm = {
             page = when (page) {
-                SettingsPage.ORDER -> SettingsPage.CALENDARS
                 SettingsPage.PROJECT_ORDER -> null
-                SettingsPage.ROUTINE_ORDER -> SettingsPage.ROUTINES
+                SettingsPage.ROUTINE_ORDER -> if (routinesFromProject) SettingsPage.PROJECT_ROUTINES else SettingsPage.ROUTINES
                 else -> page
             }
         },
@@ -328,13 +329,12 @@ fun SettingsScreen(
             // Volgorde opens the order of every account's calendars (Wim, 2026-12-12), of the projects
             // or of the routines and their categories (Wim, 2026-12-14): one page for all three.
             val orderPage = when {
-                page == SettingsPage.CALENDARS && openAccount == null && calendars.isNotEmpty() -> SettingsPage.ORDER
                 page == null && settings.projects.size > 1 -> SettingsPage.PROJECT_ORDER
-                page == SettingsPage.ROUTINES && settings.routines?.ready == true && routineCount > 1 -> SettingsPage.ROUTINE_ORDER
+                (page == SettingsPage.ROUTINES || page == SettingsPage.PROJECT_ROUTINES) && settings.routines?.ready == true && routineCount > 1 -> SettingsPage.ROUTINE_ORDER
                 else -> null
             }
             if (orderPage != null) {
-                TextButton(onClick = { page = orderPage }, shapes = ButtonDefaults.shapes()) {
+                TextButton(onClick = { if (orderPage == SettingsPage.ROUTINE_ORDER) routinesFromProject = page == SettingsPage.PROJECT_ROUTINES; page = orderPage }, shapes = ButtonDefaults.shapes()) {
                     Icon(Icons.Outlined.SwapVert, null, Modifier.size(ButtonDefaults.IconSize))
                     Spacer(Modifier.width(ButtonDefaults.IconSpacing))
                     Text(stringResource(R.string.settings_order))
@@ -393,7 +393,10 @@ fun SettingsScreen(
                         AccountsSection(vm, accounts, accountLists, onSignIn, onOpenGoogle = { googleAcct = it })
                         AccountsExtras(vm, settings, onOpen = { page = it })
                     }
-                    SettingsPage.CALENDARS -> CalendarsPage(vm, settings, calendars, accountLists[Service.GOOGLE].orEmpty(), statusCals, onOpen = { calPage = it; page = SettingsPage.CALENDAR })
+                    SettingsPage.CALENDARS -> {
+                        if (calendars.isEmpty()) Text(stringResource(R.string.calendars_none), Modifier.padding(horizontal = 32.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        OrderPage(vm, settings, calendars, accountLists[Service.GOOGLE].orEmpty(), statusCals, onOpen = { calPage = it; page = SettingsPage.CALENDAR })
+                    }
                     SettingsPage.CALENDAR_VIEW -> CalendarViewPage(vm, settings)
                     SettingsPage.SLOTS -> ProjectList(settings, SettingsPage.PROJECT_SLOTS, calendars) { openPart(it, SettingsPage.PROJECT_SLOTS, SettingsPage.SLOTS) }
                     SettingsPage.NOTES -> ProjectList(settings, SettingsPage.PROJECT_NOTES, calendars) { openPart(it, SettingsPage.PROJECT_NOTES, SettingsPage.NOTES) }
@@ -416,7 +419,7 @@ fun SettingsScreen(
                     }
                     SettingsPage.PROJECT_ROUTINES -> project?.let { p ->
                         ProjectHeading(p)
-                        ProjectRoutines(vm, settings, p)
+                        ProjectRoutines(vm, settings, p, onSetup = { routinesFromProject = true; page = SettingsPage.ROUTINES })
                     }
                     SettingsPage.PROJECT_NOTES -> project?.let { p ->
                         ProjectHeading(p)
@@ -424,7 +427,6 @@ fun SettingsScreen(
                         NotesEditor(p.notes, vm, connected(Service.NOTION)) { n -> vm.updateProject(p.id) { it.copy(notes = n) } }
                     }
                     SettingsPage.CALENDAR -> Unit
-                    SettingsPage.ORDER -> OrderPage(vm, settings, calendars, accountLists[Service.GOOGLE].orEmpty(), statusCals)
                     SettingsPage.PROJECT_ORDER -> ProjectsOrderPage(vm, settings)
                     SettingsPage.ROUTINE_ORDER -> RoutinesOrderPage(vm, settings)
                     SettingsPage.PROJECTS -> ProjectsPage(vm, settings, onOpen = { projectId = it.id; page = SettingsPage.PROJECT }, onAdd = { editing = it })
@@ -524,12 +526,6 @@ private fun ProjectsHub(
 @Composable
 private fun AccountsExtras(vm: PlannerViewModel, settings: PlannerSettings, onOpen: (SettingsPage) -> Unit) {
     TileGroup {
-        SettingRow(
-            title = stringResource(R.string.main_routines),
-            subtitle = stringResource(if (settings.routines?.ready == true) R.string.routine_connected else R.string.off),
-            icon = Icons.Outlined.Repeat,
-            onClick = { onOpen(SettingsPage.ROUTINES) },
-        )
         to.wim.planner.ui.routines.HealthSettingsRow { onOpen(SettingsPage.HEALTH) }
         DeviceCalendarsSwitch(vm)
         SettingRow(title = stringResource(R.string.claude_title), icon = Icons.Outlined.AutoAwesome, onClick = { onOpen(SettingsPage.CLAUDE) })
@@ -609,91 +605,6 @@ private fun ClaudePage() {
     }
 }
 
-/**
- * Calendars: which ones show, each opening its own page ([CalendarPage]), under its own Google
- * account (Wim, 2026-12-12), the compact ones too: in the user's order ([CalendarOrder]), the
- * ordinary calendars first, then the compact ones in the Compact order. The phone's own calendars
- * follow. The order of both is set on [OrderPage] (Volgorde in the top bar).
- */
-@Composable
-private fun CalendarsPage(
-    vm: PlannerViewModel,
-    settings: PlannerSettings,
-    calendars: List<CalendarInfo>,
-    googleAccounts: List<AccountInfo>,
-    statusCals: Set<String>,
-    onOpen: (String) -> Unit,
-) {
-    val setOn = { id: String, on: Boolean -> vm.updateSettings { s -> s.copy(cal = s.cal + (id to (s.cal[id] ?: CalendarPref()).copy(on = on))) } }
-    val colorOf = { c: CalendarInfo -> hexColor(settings.cal[c.id]?.color ?: c.color) }
-    val rank = DayLabels.rank(settings)
-    val compactLabel = stringResource(R.string.compact_section)
-
-    @Composable
-    fun role(c: CalendarInfo): String? = when {
-        DeviceCalendars.isDevice(c.id) -> stringResource(R.string.device_calendar_label)
-        SharedCalendars.busyOnly(c) -> stringResource(R.string.calendar_busy_only)
-        !c.writable -> stringResource(R.string.calendar_read_only)
-        else -> null
-    }
-
-    @Composable
-    fun group(label: String?, list: List<CalendarInfo>) {
-        if (list.isEmpty()) return
-        val (compact, plain) = list.partition { DayLabels.compactOn(settings, it.id) }
-        if (label != null) SectionTitle(label)
-        TileGroup {
-            (plain + compact.sortedBy { rank(it.id) }).forEach { c ->
-                val isCompact = DayLabels.compactOn(settings, c.id)
-                // A person's calendar shows the icons of its compact out of office and working location.
-                val types = if (DayLabels.hasTypes(c, c.id in statusCals)) {
-                    listOf(DayLabels.Kind.AWAY, DayLabels.Kind.LOCATION).filter { DayLabels.typeOn(settings, c.id, it) }
-                } else {
-                    emptyList()
-                }
-                CalendarRow(
-                    title = c.name,
-                    subtitle = listOfNotNull(compactLabel.takeIf { isCompact }, role(c)).joinToString(" · ").ifEmpty { null },
-                    checked = settings.cal[c.id]?.on != false,
-                    onCheck = { setOn(c.id, it) },
-                    onOpen = { onOpen(c.id) },
-                    leading = {
-                        if (isCompact) {
-                            Icon(CompactIcons.of(DayLabels.calIcon(settings, c.id)), null, Modifier.size(24.dp), tint = colorOf(c))
-                        } else {
-                            Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { ColorDot(colorOf(c), size = 20) }
-                        }
-                    },
-                ) {
-                    types.forEach { k ->
-                        Icon(
-                            entryIcon(settings, DayLabels.Entry(DayLabels.entryKey(c.id, k), c.id, k, c)),
-                            stringResource(if (k == DayLabels.Kind.AWAY) R.string.kind_away else R.string.kind_location),
-                            Modifier.padding(horizontal = 2.dp).size(18.dp),
-                            tint = colorOf(c),
-                        )
-                    }
-                }
-            }
-        }
-    }
-    if (calendars.isEmpty()) {
-        Text(stringResource(R.string.calendars_none), Modifier.padding(horizontal = 32.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-    // A group per Google account, headed by its e-mail when there are several (the main account first).
-    val ordered = CalendarOrder.sort(calendars, settings)
-    val (phoneCals, googleCals) = ordered.partition { DeviceCalendars.isDevice(it.id) }
-    if (googleAccounts.size <= 1) {
-        group(null, googleCals)
-    } else {
-        AccountGroups.group(googleCals, googleAccounts.map { it.acct }) { it.acct }.forEach { (acct, list) ->
-            group(googleAccounts.firstOrNull { it.acct == acct }?.label ?: Format.service(LocalResources.current, Service.GOOGLE), list)
-        }
-    }
-    group(stringResource(R.string.device_calendar_label).takeIf { googleCals.isNotEmpty() }, phoneCals)
-    Spacer(Modifier.size(16.dp))
-}
-
 /** Changes one project in the synced settings, right away (the pages that hold a part of each project). */
 private fun PlannerViewModel.updateProject(id: String, change: (Project) -> Project) =
     updateSettings { s -> s.copy(projects = s.projects.map { if (it.id == id) change(it) else it }) }
@@ -738,11 +649,20 @@ private fun partSummary(p: Project, part: SettingsPage, calendars: List<Calendar
  * project at most: ticking it here takes it out of the other. Windows: Settings.jsx ProjectRoutines.
  */
 @Composable
-private fun ProjectRoutines(vm: PlannerViewModel, settings: PlannerSettings, p: Project) {
-    if (settings.routines?.ready != true) {
-        TileGroup { SettingRow(title = stringResource(R.string.off)) }
-        return
+private fun ProjectRoutines(vm: PlannerViewModel, settings: PlannerSettings, p: Project, onSetup: () -> Unit) {
+    val conf = settings.routines
+    // The routines' Notion databases (one pair for every project; the categories split them over the projects).
+    TileGroup {
+        SettingRow(
+            title = stringResource(R.string.routine_db_label),
+            subtitle = conf?.takeIf { it.ready }?.dbTitle?.ifBlank { null } ?: stringResource(if (conf?.ready == true) R.string.routine_connected else R.string.off),
+            leading = { to.wim.planner.ui.components.PlaceIcon(to.wim.planner.ui.components.Place.NOTION, glyph = 20.dp) },
+            onClick = onSetup,
+        )
     }
+    if (conf?.ready != true) return
+    Spacer(Modifier.size(16.dp))
+    SectionTitle(stringResource(R.string.routine_categories))
     val state by vm.routines.collectAsState()
     val owners = remember(settings.projects) { to.wim.planner.data.model.RoutineEvents.categoryProjects(settings.projects) }
     val names = remember(state.list, settings.routineCatOrder, p.routineCats) {
@@ -857,14 +777,12 @@ private fun ProjectPage(vm: PlannerViewModel, p: Project, calendars: List<Calend
     // The same switch as on Meldingen (#176): this project's tasks and running timers.
     TileGroup {
         SwitchRow(title = stringResource(R.string.settings_notifications), checked = p.notify, onChange = { on -> vm.updateProject(p.id) { it.copy(notify = on) } })
-        // Private mode (Wim, 2026-12-15): hidden while presenting, with the eye icon above the calendar.
-        SwitchRow(title = stringResource(R.string.private_label), subtitle = stringResource(R.string.private_summary), checked = p.private, onChange = { on -> vm.updateProject(p.id) { it.copy(private = on) } })
     }
     if (pickColor) ColorPicker(p.color, onPick = { c -> c?.let { color -> vm.updateProject(p.id) { it.copy(color = color) } }; pickColor = false }, onDismiss = { pickColor = false }, allowDefault = false)
 }
 
 /** One row of [OrderPage]. */
-private class OrderItem(val key: String, val title: String, val subtitle: String?, val leading: @Composable () -> Unit)
+private class OrderItem(val key: String, val title: String, val subtitle: String?, val onClick: (() -> Unit)? = null, val leading: @Composable () -> Unit)
 
 /**
  * Volgorde (Wim, 2026-12-12): one list over every account in two parts. Agenda's: the ordinary
@@ -874,7 +792,7 @@ private class OrderItem(val key: String, val title: String, val subtitle: String
  * up and down; Klaar in the top bar goes back. Windows: OrderEditor in Settings.jsx.
  */
 @Composable
-private fun OrderPage(vm: PlannerViewModel, settings: PlannerSettings, calendars: List<CalendarInfo>, googleAccounts: List<AccountInfo>, statusCals: Set<String>) {
+private fun OrderPage(vm: PlannerViewModel, settings: PlannerSettings, calendars: List<CalendarInfo>, googleAccounts: List<AccountInfo>, statusCals: Set<String>, onOpen: (String) -> Unit) {
     val colorOf = { c: CalendarInfo -> hexColor(settings.cal[c.id]?.color ?: c.color) }
     val several = googleAccounts.size > 1
     val phoneLabel = stringResource(R.string.device_calendar_label)
@@ -886,13 +804,13 @@ private fun OrderPage(vm: PlannerViewModel, settings: PlannerSettings, calendars
         }
     }
     val plain = CalendarOrder.sort(calendars, settings).filter { !DayLabels.compactOn(settings, it.id) }
-    val entries = DayLabels.entries(settings, calendars, { settings.cal[it]?.on != false }, statusCals)
+    val entries = DayLabels.entries(settings, calendars, { true }, statusCals)
     val away = stringResource(R.string.kind_away)
     val location = stringResource(R.string.kind_location)
     if (plain.isNotEmpty()) {
         SectionTitle(stringResource(R.string.settings_calendars))
         OrderList(
-            plain.map { c -> OrderItem(c.id, c.name, accountOf(c)) { Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { ColorDot(colorOf(c), size = 20) } } },
+            plain.map { c -> OrderItem(c.id, c.name, accountOf(c), onClick = { onOpen(c.id) }) { Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { ColorDot(colorOf(c), size = 20) } } },
         ) { from, to -> vm.updateSettings { s -> s.copy(calOrder = ListReorder.move(plain.map { it.id }, from, to)) } }
     }
     if (entries.isNotEmpty()) {
@@ -906,15 +824,9 @@ private fun OrderPage(vm: PlannerViewModel, settings: PlannerSettings, calendars
                 }
                 // A type's row names its calendar; with several accounts every row names its account.
                 val sub = listOfNotNull(e.cal.name.takeIf { e.kind != DayLabels.Kind.CALENDAR }, accountOf(e.cal)).joinToString(" · ").ifEmpty { null }
-                OrderItem(e.key, name, sub) { Icon(entryIcon(settings, e), null, Modifier.size(24.dp), tint = colorOf(e.cal)) }
+                OrderItem(e.key, name, sub, onClick = { onOpen(e.cal.id) }) { Icon(entryIcon(settings, e), null, Modifier.size(24.dp), tint = colorOf(e.cal)) }
             },
         ) { from, to -> vm.updateSettings { s -> s.copy(compactOrder = ListReorder.move(entries.map { it.key }, from, to)) } }
-        Text(
-            stringResource(R.string.compact_order),
-            Modifier.padding(start = 32.dp, end = 32.dp, top = 8.dp),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 }
 
@@ -969,7 +881,7 @@ private fun RoutinesOrderPage(vm: PlannerViewModel, settings: PlannerSettings) {
 }
 
 /** The pages that set an order; each ends with Klaar. */
-private val ORDER_PAGES = setOf(SettingsPage.ORDER, SettingsPage.PROJECT_ORDER, SettingsPage.ROUTINE_ORDER)
+private val ORDER_PAGES = setOf(SettingsPage.PROJECT_ORDER, SettingsPage.ROUTINE_ORDER)
 
 /** Rows that move by dragging their handle (as a slot's tasks), or with TalkBack's up and down. */
 @Composable
@@ -1053,6 +965,7 @@ private fun OrderList(items: List<OrderItem>, onMove: (Int, Int) -> Unit) {
                     modifier = Modifier
                         .zIndex(if (lifted) 1f else 0f)
                         .graphicsLayer { translationY = if (lifted) offset else aside }
+                        .then(item.onClick?.let { Modifier.clickable(onClick = it) } ?: Modifier)
                         .fillMaxWidth()
                         .height(OrderRowHeight)
                         .semantics {
@@ -1075,35 +988,6 @@ private fun entryIcon(settings: PlannerSettings, e: DayLabels.Entry): ImageVecto
     DayLabels.Kind.CALENDAR -> CompactIcons.of(DayLabels.calIcon(settings, e.calId))
     DayLabels.Kind.AWAY -> Icons.Outlined.FlightTakeoff
     DayLabels.Kind.LOCATION -> Icons.Outlined.Home
-}
-
-/**
- * A calendar's row: a tap opens its page, the switch after the divider shows or hides it (Material's
- * split list item). [checked] null: no switch. [extra] sits before the divider (the move buttons).
- */
-@Composable
-private fun CalendarRow(
-    title: String,
-    subtitle: String?,
-    checked: Boolean?,
-    onCheck: (Boolean) -> Unit,
-    onOpen: () -> Unit,
-    leading: @Composable () -> Unit,
-    extra: @Composable () -> Unit = {},
-) {
-    val showLabel = stringResource(R.string.calendar_show, title)
-    SettingRow(title = title, subtitle = subtitle, onClick = onOpen, leading = leading) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            extra()
-            if (checked != null) {
-                VerticalDivider(Modifier.height(32.dp).padding(horizontal = 8.dp))
-                Box(
-                    Modifier.toggleable(checked, role = Role.Switch, onValueChange = onCheck).semantics { contentDescription = showLabel },
-                    contentAlignment = Alignment.Center,
-                ) { CheckSwitch(checked, true) }
-            }
-        }
-    }
 }
 
 /**
@@ -1162,11 +1046,6 @@ private fun CalendarPage(vm: PlannerViewModel, settings: PlannerSettings, calend
                 leading = { Icon(Icons.Outlined.Home, null, tint = color) },
             )
         }
-    }
-    Spacer(Modifier.size(16.dp))
-    // Private mode (Wim, 2026-12-15): this calendar's events show without details while presenting.
-    TileGroup {
-        SwitchRow(title = stringResource(R.string.private_label), subtitle = stringResource(R.string.private_summary), checked = pref.private, onChange = { on -> update { it.copy(private = on) } })
     }
     Spacer(Modifier.size(16.dp))
 }

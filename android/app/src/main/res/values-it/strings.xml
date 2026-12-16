@@ -731,10 +731,8 @@
     <string name="compact_sample_all_day">Giornata di team</string>
     <string name="compact_sample_meeting">Riunione</string>
     <string name="compact_sample_location">Casa</string>
-    <string name="compact_order">L’ordine decide quali icone vengono prima. Se non c’è abbastanza spazio, le ultime restano fuori.</string>
     <string name="compact_icon">Icona</string>
     <string name="compact_types">Mostra i tipi di evento in modo compatto</string>
-    <string name="calendar_show">Mostra %1$s</string>
     <!-- Meeting notes (2026-12-10). -->
     <string name="notes_title">Verbali delle riunioni</string>
     <string name="notes_choose">Scegli database per i verbali</string>
@@ -1196,10 +1194,6 @@
     <string name="goal_done">Obiettivo raggiunto</string>
     <string name="goal_extra">%1$s in più</string>
     <string name="time_plan_none">Ancora nessun progetto con registrazione del tempo o tempo di progetto.</string>
-    <string name="private_label">Privato</string>
-    <string name="private_hide">Nascondi elementi privati</string>
-    <string name="private_show">Mostra elementi privati</string>
-    <string name="private_summary">Nascosto finché gli elementi privati sono nascosti</string>
     <string name="source_color_project">Come il progetto</string>
     <string name="period_custom_more">Personalizzato…</string>
     <string name="group_by_date">Per data</string>

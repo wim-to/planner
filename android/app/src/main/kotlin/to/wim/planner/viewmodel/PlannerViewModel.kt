@@ -93,10 +93,8 @@ data class ViewState(
     /** Projects left out of Taken and of Tijd by their own filters (this device only; the menu filters the calendar). */
     val tasksHidden: Set<String> = emptySet(),
     val timeHidden: Set<String> = emptySet(),
-    /** Calendars the calendar's own filter leaves out (this device only, #171); Settings › Agenda's decides what is in Planner at all. */
-    val calHidden: Set<String> = emptySet(),
-    /** Private mode (this device, Wim 2026-12-15): items of private projects and calendars are hidden while presenting. */
-    val hidePrivate: Boolean = false,
+    /** What the calendar's filter leaves out on this device until Clear ([PanelFilter.calendarHidden]); null: the synced default. */
+    val calFilter: Set<String>? = null,
     /** What the drawer's one list shows (Wim, 2026-12-15): tasks, routines or both; never neither. */
     val listTasks: Boolean = true,
     val listRoutines: Boolean = true,
@@ -311,8 +309,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
                 v, anchor, device.get(KEY_ONBOARDED) == "1", ready = true, dynamicColor = device.get(DeviceKeys.DYNAMIC_COLOR) == "1",
                 tasksHidden = PanelFilter.decode(device.get(KEY_TASKS_HIDDEN)),
                 timeHidden = PanelFilter.decode(device.get(KEY_TIME_HIDDEN)),
-                calHidden = PanelFilter.decode(device.get(DeviceKeys.CAL_HIDDEN)),
-                hidePrivate = device.get(DeviceKeys.HIDE_PRIVATE) == "1",
+                calFilter = PanelFilter.decodeChoice(device.get(DeviceKeys.CAL_HIDDEN)),
                 listTasks = device.get(KEY_LIST_TASKS) != "0",
                 listRoutines = device.get(KEY_LIST_ROUTINES) != "0" || device.get(KEY_LIST_TASKS) == "0",
                 main = MainTab.CALENDAR,
@@ -646,9 +643,9 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         setTimeInvoiced(true)
     }
 
-    /** The calendar filter's Wissen: every calendar shown again. */
+    /** The calendar filter's Clear: back to the default. */
     fun resetCalendarFilter() {
-        setCalHidden(emptySet())
+        setCalHidden(null)
     }
 
     /** Save as default on Tasks, Routines or Time: what [tab] shows now becomes every device's default ([ListDefaults]). */
@@ -678,10 +675,9 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** The calendar filter's choice saved as the default for every device ([PanelFilter.saveCalendarDefault]). */
-    fun saveCalendarDefault(calendarIds: List<String>) {
-        val hidden = _view.value.calHidden
+    fun saveCalendarDefault(calendarIds: List<String>, hidden: Set<String>) {
         updateSettings { PanelFilter.saveCalendarDefault(it, calendarIds, hidden) }
-        setCalHidden(emptySet())
+        setCalHidden(null)
     }
 
     /** What the drawer's one list shows: tasks, routines or both (one stays on). */
@@ -695,16 +691,11 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Private mode on this device ([to.wim.planner.data.model.PrivateMode]). */
-    fun setHidePrivate(on: Boolean) {
-        _view.value = _view.value.copy(hidePrivate = on)
-        viewModelScope.launch { device.set(DeviceKeys.HIDE_PRIVATE, if (on) "1" else "0") }
-    }
 
     /** The calendar's own filter of calendars (this device, #171). */
-    fun setCalHidden(ids: Set<String>) {
-        _view.value = _view.value.copy(calHidden = ids)
-        viewModelScope.launch { device.set(DeviceKeys.CAL_HIDDEN, PanelFilter.encode(ids)) }
+    fun setCalHidden(ids: Set<String>?) {
+        _view.value = _view.value.copy(calFilter = ids)
+        viewModelScope.launch { device.set(DeviceKeys.CAL_HIDDEN, PanelFilter.encodeChoice(ids)) }
     }
 
     /**
@@ -1234,7 +1225,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
             if (main) {
                 container.signOutMain()
                 // The filters named projects of the account that left.
-                _view.value = _view.value.copy(tasksHidden = emptySet(), timeHidden = emptySet(), calHidden = emptySet(), tasksFilter = emptyMap(), timeFilter = emptyMap())
+                _view.value = _view.value.copy(tasksHidden = emptySet(), timeHidden = emptySet(), calFilter = null, tasksFilter = emptyMap(), timeFilter = emptyMap())
             } else {
                 accounts.disconnect(service, acct ?: Accounts.defaultAcct(service))
                 reload(fresh = true)

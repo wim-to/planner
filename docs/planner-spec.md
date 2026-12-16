@@ -98,7 +98,7 @@ height, panel widths, the Google sign-in) is NOT in the synced document. Setting
   calOrder?: ["<calendarId>", …],      // the user's order of the ordinary calendars (2026-12-12)
   routineOrder?: ["<routineId>", …],   // the user's order of the routines: Notion page ids without dashes (2026-12-14)
   routineCatOrder?: ["<category>", …], // the user's order of the routine categories (2026-12-14)
-  listDefaults?: {tasks?|routines?|time?: {<key>: "<text>"}}, // "Save as default" of a list: period, grouping, filter (2026-12-16, Android first)
+  listDefaults?: {tasks?|routines?|time?|calendar?: {<key>: "<text>"}}, // "Save as default" of a list: period, grouping, filter; calendar.hidden = the calendar filter's default projects ("p:<id>"), task sources ("s:<key>") and routine categories ("rc:<name>"), one per line (2026-12-16, Android first)
   routines?: {acct, db, log, dbTitle, logTitle, cats?: {<category>: {cal, free, color, minutes}}}|null,  // Routines (2026-12-14)
   projects: [ { id, name, color: "#hex", notify?: false,
      slotCal: <calendarId>|null,         // where this project's time slots are saved (2026-12-08)
@@ -167,16 +167,8 @@ source, set on the project's Takenbronnen page, "Kleur", default "Zoals het proj
 that source show in it everywhere a task shows its colour (calendar, Taken, search); a source
 without one uses the project's colour. Events keep their calendar's colour. Logic:
 `windows/src/lib/sourceColor.js`, Android `SourceColors`.
-**Private mode** (Wim, 2026-12-15, "a temporary toggle for when presenting"): a project or a calendar
-can be marked private (`private`, synced, a switch on the project's page and on the calendar's own
-page). An eye button in the top bar (shown once something is private, or while it is on) turns
-private mode on or off on this device only (Android `planner_device` key `hide_private`, Windows
-`device.hidePrivate`). While it is on, the calendar shows the events of private calendars, events
-and time slots of private projects, planned tasks of private projects and moments of routines whose
-category is in a private project with the title "Privé" (en Private) and no details, and they don't
-open; Taken, the routines list, search and Tijd (entries and weekly goals) leave them out. Widgets,
-the watch and notifications don't change. Logic: `windows/src/lib/privateMode.js`, Android
-`data/model/PrivateMode.kt`.
+**Private mode** (2026-12-15) was removed from the phone on 2026-12-16 (Wim); PC and web follow.
+The `private` keys stay in the synced settings as they are (unknown keys are kept).
 `weekStart` is the first day of the week: 0 = Sunday, 1 = Monday (the default) … 6 = Saturday. Every
 app writes these numbers; a reader takes 7 as Sunday (Android wrote Sunday that way before
 2026-12-03) and anything else as Monday. Settings offers every weekday on Windows, the website and

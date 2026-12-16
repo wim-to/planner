@@ -731,10 +731,8 @@
     <string name="compact_sample_all_day">Journée d’équipe</string>
     <string name="compact_sample_meeting">Réunion</string>
     <string name="compact_sample_location">Domicile</string>
-    <string name="compact_order">L’ordre décide quelles icônes viennent en premier. S’il n’y a pas assez de place, les dernières sont omises.</string>
     <string name="compact_icon">Icône</string>
     <string name="compact_types">Afficher les types d’événement en compact</string>
-    <string name="calendar_show">Afficher %1$s</string>
     <!-- Meeting notes (2026-12-10). -->
     <string name="notes_title">Comptes rendus</string>
     <string name="notes_choose">Choisir une base pour les comptes rendus</string>
@@ -1196,10 +1194,6 @@
     <string name="goal_done">Objectif atteint</string>
     <string name="goal_extra">%1$s en plus</string>
     <string name="time_plan_none">Pas encore de projets avec suivi du temps ou temps de projet.</string>
-    <string name="private_label">Privé</string>
-    <string name="private_hide">Masquer les éléments privés</string>
-    <string name="private_show">Afficher les éléments privés</string>
-    <string name="private_summary">Masqué tant que les éléments privés sont masqués</string>
     <string name="source_color_project">Comme le projet</string>
     <string name="period_custom_more">Personnalisée…</string>
     <string name="group_by_date">Par date</string>

@@ -25,14 +25,5 @@ class HeaderScrollTest {
     @Test
     fun `a header without height never moves`() {
         assertEquals(0f, HeaderScroll.offset(0f, 0f, -50f))
-        assertEquals(0f, HeaderScroll.settle(0f, 0f))
-    }
-
-    @Test
-    fun `a header let go half way settles at the nearer end`() {
-        assertEquals(0f, HeaderScroll.settle(-60f, 200f))
-        assertEquals(-200f, HeaderScroll.settle(-140f, 200f))
-        assertEquals(0f, HeaderScroll.settle(0f, 200f))
-        assertEquals(-200f, HeaderScroll.settle(-200f, 200f))
     }
 }

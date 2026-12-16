@@ -12,7 +12,4 @@ object HeaderScroll {
 
     /** The part of [deltaY] the header used: the list scrolls only the rest. */
     fun used(offset: Float, height: Float, deltaY: Float): Float = offset(offset, height, deltaY) - offset
-
-    /** Where a header that was let go half way settles: all shown or all hidden, whichever is nearer. */
-    fun settle(offset: Float, height: Float): Float = if (height <= 0f || offset > -height / 2f) 0f else -height
 }

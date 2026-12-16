@@ -716,10 +716,8 @@
     <string name="compact_sample_all_day">Teamtag</string>
     <string name="compact_sample_meeting">Besprechung</string>
     <string name="compact_sample_location">Zuhause</string>
-    <string name="compact_order">Die Reihenfolge bestimmt, welche Symbole zuerst kommen. Ist nicht genug Platz, fallen die letzten weg.</string>
     <string name="compact_icon">Symbol</string>
     <string name="compact_types">Terminarten kompakt anzeigen</string>
-    <string name="calendar_show">%1$s anzeigen</string>
     <!-- Meeting notes (2026-12-10). -->
     <string name="notes_title">Besprechungsnotizen</string>
     <string name="notes_choose">Datenbank für Notizen auswählen</string>
@@ -1168,10 +1166,6 @@
     <string name="goal_done">Ziel erreicht</string>
     <string name="goal_extra">%1$s zusätzlich</string>
     <string name="time_plan_none">Noch keine Projekte mit Zeiterfassung oder Projektzeit.</string>
-    <string name="private_label">Privat</string>
-    <string name="private_hide">Private Einträge ausblenden</string>
-    <string name="private_show">Private Einträge anzeigen</string>
-    <string name="private_summary">Ausgeblendet, solange Privates ausgeblendet ist</string>
     <string name="source_color_project">Wie das Projekt</string>
     <string name="period_custom_more">Benutzerdefiniert…</string>
     <string name="group_by_date">Nach Datum</string>
