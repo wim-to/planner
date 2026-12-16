@@ -1005,12 +1005,15 @@ private fun DayHeader(
 @Composable
 private fun LoggedCell(total: Long, colW: Dp, modifier: Modifier, onClick: () -> Unit) {
     // A timer icon with the length, so it doesn't read as a clock time; narrow, the icon goes so it isn't cut off.
+    // The icon stays in Week and 3 dagen on a phone too (Wim, 2026-12-16: "4u11" alone read as a time);
+    // only a column too narrow for icon and "4u11" together drops it (LoggedLook).
     val hours = Format.duration(total, stringResource(R.string.hour_short))
-    val tight = colW < 64.dp
+    val look = LoggedLook.of(colW.value)
+    val tight = look.closedUp
     Row(modifier.clickable(onClick = onClick), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-        if (!tight) {
-            Icon(Icons.Outlined.Timer, null, Modifier.size(12.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.width(2.dp))
+        if (look.icon) {
+            Icon(Icons.Outlined.Timer, null, Modifier.size(if (tight) 10.dp else 12.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.width(if (tight) 1.dp else 2.dp))
         }
         Text(if (tight) hours.replace(" ", "") else hours, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
     }

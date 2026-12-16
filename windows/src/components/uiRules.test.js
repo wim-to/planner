@@ -118,3 +118,57 @@ test("a panel's parts never shrink: the kind tabs of Nieuw stay visible above a 
     assert.match(css, /\.panel-body > \*,\s*\.panel-contents > \* \{\s*flex-shrink: 0;/);
     assert.doesNotMatch(read("Panels.jsx"), /display: "contents"/, "wrap with className=\"panel-contents\" so the rule above reaches the parts");
 });
+
+/** The source of one top-level function, from its declaration to the next one. */
+function fnSource(src, name) {
+    const at = src.search(new RegExp(`function ${name}\\(`));
+    assert.ok(at >= 0, `${name} not found`);
+    const next = src.slice(at + 10).search(/\n(export )?function [A-Z]/);
+    return next < 0 ? src.slice(at) : src.slice(at, at + 10 + next);
+}
+
+test("a new item's form uses the same cards as the open item (visual audit 2026-12-16)", () => {
+    // Nieuw › Afspraak/Projecttijd, Taak and Timer: the date and time in a card, as EventPanel,
+    // TaskPanel and TimePanel show them, so a form doesn't change shape once the item is made.
+    const time = fnSource(read("Panels.jsx"), "TimeForm");
+    assert.match(time, /<FormCard>\s*<TimeFields/);
+    assert.match(time, /<FormCard title=\{t\("event\.details"\)\}>/);
+    const task = fnSource(read("Tasks.jsx"), "TaskForm");
+    assert.match(task, /<FormCard title=\{t\("task\.deadline"\)\}>/);
+    assert.match(task, /<FormCard title=\{t\("task\.planning"\)\}>/);
+    const timer = fnSource(read("Time.jsx"), "TimerForm");
+    assert.match(timer, /<FormCard>\s*<TimeFields/);
+});
+
+test("a project's colour is a dot everywhere, never a square (visual audit 2026-12-16)", () => {
+    const css = read("../index.css");
+    const sq = css.match(/\n\.sq \{[^}]*\}/);
+    assert.ok(sq, ".sq rule missing");
+    assert.match(sq[0], /border-radius: 50%/);
+});
+
+test("a calendar block's time is one line, never half a line (visual audit 2026-12-16)", () => {
+    const css = read("../index.css");
+    const bm = css.match(/\n\.block \.bm \{[^}]*\}/);
+    assert.ok(bm, ".block .bm rule missing");
+    assert.match(bm[0], /height: 1\.3em/);
+    assert.match(bm[0], /overflow: hidden/);
+});
+
+test("a routine is its own card, like a task and a time entry (Wim, 2026-12-16)", () => {
+    const css = read("../index.css");
+    const row = css.match(/\n\.routine-row \{[^}]*\}/);
+    const list = css.match(/\n\.routine-list \{[^}]*\}/);
+    assert.ok(row && list, "routine rules missing");
+    assert.match(row[0], /border: 1px solid var\(--border\)/);
+    assert.match(row[0], /border-radius: var\(--r-m\)/);
+    assert.doesNotMatch(list[0], /border/);
+    assert.doesNotMatch(css, /\.routine-row \+ \.routine-row/);
+});
+
+test("back never switches between calendar views; the view buttons do (Wim, 2026-12-16)", () => {
+    const app = read("../App.jsx");
+    const store = read("../store/useStore.js");
+    assert.doesNotMatch(app, /ArrowLeft[\s\S]{0,80}back\(\)/);
+    assert.doesNotMatch(store, /\bbackTo\b/);
+});

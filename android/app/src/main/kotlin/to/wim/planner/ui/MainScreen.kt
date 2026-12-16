@@ -967,8 +967,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             }
             // Back on a list opened over the whole screen brings the calendar back, the list half open under it.
             BackHandler(main != MainTab.CALENDAR) { vm.setMain(MainTab.CALENDAR) }
-            // A day opened from the week or month: Back returns there (as Google Calendar).
-            BackHandler(main == MainTab.CALENDAR && view.backTo != null) { vm.back() }
+            // A day opened from the week or month: Back no longer returns there; the view buttons on top do (Wim, 2026-12-16).
             // The month folded out under the title: Back folds it first, before anything else.
             BackHandler(main == MainTab.CALENDAR && monthOpen) { monthOpen = false }
             // Back with the list half open folds it shut first.

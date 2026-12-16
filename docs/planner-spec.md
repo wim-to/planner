@@ -225,7 +225,8 @@ weekly goal shows the goal as a bar in its form: tracked (solid), planned in oth
 this slot (outlined) and still to go, with "5 u 31 gepresteerd · 2 u gepland · +1 u nu · 5 u 29 nog"
 under it (what goes past the goal as "… extra").
 The week grid's last hours scroll clear of the timer bar and +. In a narrow week column the logged
-time drops its icon ("4u11") and a routine moment shows only its icon and name. Every period list
+time is closed up ("4u11") but keeps its timer icon, also on PC, the website and the widgets (Wim,
+2026-12-16; only a column under 40 dp drops the icon), and a routine moment shows only its icon and name. Every period list
 reads Vandaag, Vorige week, Deze week, Volgende week, Vorige maand, Deze maand (Taken adds
 Achterstallig and Zonder datum), then Aangepast and Alle; a filter's Groeperen uses the same words as
 the grouping chip. A project whose routine categories came from the shared routines databases, and
@@ -682,8 +683,8 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   the week, 3-day or month view (its date, or anywhere on the day in the month that is not an
   item: Windows/web too since 2026-12-10, Wim) opens in Dag or Planning,
   whichever was chosen last (device-only, Android `day_view`, Windows/web `dayView`); a date in
-  Planning opens Dag. Back (Android) or the mouse's back button or Alt+Left (Windows/web) returns to
-  the view and day it came from; choosing a view in the menu ends that.
+  Planning opens Dag. Back (Android) or the mouse's back button or Alt+Left (Windows/web) no longer
+  returns to the view it came from: the view buttons on top do that (Wim, 2026-12-16).
 - **Vandaag only when today is out of view** (Wim, 2026-12-15, phone, PC and website): Dag on another
   day, 3 dagen and Week without today, Maand on another month, Planning with today's row scrolled off
   screen. Only the day counts: Week scrolled to the evening of this week keeps it hidden.

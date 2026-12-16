@@ -3032,26 +3032,9 @@ function TimeForm({
     };
     return (
         <PanelForm id="time-form" onSubmit={submit}>
-            {statusOk && (
-                <Field icon={FIELD_ICON.status} label={t("event.type")}>
-                    <Select
-                        value={type}
-                        onChange={(v) => {
-                            setType(v);
-                            setStatusValue((x) => ({
-                                ...x,
-                                autoDecline: v === AWAY,
-                            }));
-                        }}
-                        options={[
-                            ["default", t("kind.standard")],
-                            [AWAY, t("kind.away")],
-                            [FOCUS, t("kind.focus")],
-                            [WORK_LOCATION, t("kind.location")],
-                        ]}
-                    />
-                </Field>
-            )}
+            {/* The same order and cards as an open event or project time (EventPanel): the title (or a
+                project time's project), the date and time in a card without a heading, the calendar
+                and how it shows in a second card, then the details. */}
             {kind !== "slot" && status !== WORK_LOCATION && (
                 <TitleInput
                     label={t("event.name")}
@@ -3078,88 +3061,125 @@ function TimeForm({
                     </Field>
                 </>
             )}
-            <TimeFields
-                value={when}
-                onChange={setWhen}
-                allowAllDay={kind === "event"}
-            />
-            {kind === "slot" && !when.allDay && (
-                <SlotGoalBar projectName={projectName} when={when} />
-            )}
-            {recurrence.length > 0 && (
-                <p className="muted small">{t("event.repeats")}</p>
-            )}
+            <FormCard>
+                <TimeFields
+                    value={when}
+                    onChange={setWhen}
+                    allowAllDay={kind === "event"}
+                />
+                {kind === "slot" && !when.allDay && (
+                    <SlotGoalBar projectName={projectName} when={when} />
+                )}
+                {recurrence.length > 0 && (
+                    <p className="muted small">{t("event.repeats")}</p>
+                )}
+            </FormCard>
+            <FormCard>
+                {statusOk && (
+                    <Field icon={FIELD_ICON.status} label={t("event.type")}>
+                        <Select
+                            value={type}
+                            onChange={(v) => {
+                                setType(v);
+                                setStatusValue((x) => ({
+                                    ...x,
+                                    autoDecline: v === AWAY,
+                                }));
+                            }}
+                            options={[
+                                ["default", t("kind.standard")],
+                                [AWAY, t("kind.away")],
+                                [FOCUS, t("kind.focus")],
+                                [WORK_LOCATION, t("kind.location")],
+                            ]}
+                        />
+                    </Field>
+                )}
+                {!status && (
+                    <div className="grid2">
+                        {kind === "event" && (
+                            <Field icon={FIELD_ICON.calendar} label={t("event.calendar")}>
+                                <Select
+                                    value={calId}
+                                    onChange={setCalId}
+                                    options={calendarChoices}
+                                />
+                            </Field>
+                        )}
+                        <div className="field">
+                            <span className="field-label row">
+                                <span className="field-icon" aria-hidden="true">
+                                    {FIELD_ICON.availability}
+                                </span>
+                                {t("event.showAs")}
+                            </span>
+                            <Segmented
+                                label={t("event.showAs")}
+                                value={transparency}
+                                options={[
+                                    ["opaque", t("event.busy")],
+                                    ["transparent", t("event.free")],
+                                ]}
+                                onChange={setTransparency}
+                            />
+                        </div>
+                    </div>
+                )}
+                {status && kind === "event" && (
+                    <Field icon={FIELD_ICON.calendar} label={t("event.calendar")}>
+                        <Select
+                            value={calId}
+                            onChange={setCalId}
+                            options={calendarChoices}
+                        />
+                    </Field>
+                )}
+                {status && (
+                    <StatusFields
+                        type={status}
+                        value={statusValue}
+                        onChange={(patch) =>
+                            setStatusValue((x) => ({ ...x, ...patch }))
+                        }
+                    />
+                )}
+                {kind === "event" && status !== WORK_LOCATION && (
+                    <EventStyleFields
+                        value={style}
+                        onChange={(patch) => setStyle((x) => ({ ...x, ...patch }))}
+                        calendarColor={useStore.getState().calColor(calId)}
+                    />
+                )}
+            </FormCard>
             {kind === "event" && (
-                <Field icon={FIELD_ICON.calendar} label={t("event.calendar")}>
-                    <Select
-                        value={calId}
-                        onChange={setCalId}
-                        options={calendarChoices}
-                    />
-                </Field>
-            )}
-            {(kind === "event" || kind === "slot") && !status && (
-                <div className="field">
-                    <span className="field-label row">
-                        <span className="field-icon" aria-hidden="true">
-                            {FIELD_ICON.availability}
-                        </span>
-                        {t("event.showAs")}
-                    </span>
-                    <Segmented
-                        label={t("event.showAs")}
-                        value={transparency}
-                        options={[
-                            ["opaque", t("event.busy")],
-                            ["transparent", t("event.free")],
-                        ]}
-                        onChange={setTransparency}
-                    />
-                </div>
-            )}
-            {status && (
-                <StatusFields
-                    type={status}
-                    value={statusValue}
-                    onChange={(patch) =>
-                        setStatusValue((x) => ({ ...x, ...patch }))
-                    }
-                />
-            )}
-            {kind === "event" && status !== WORK_LOCATION && (
-                <EventStyleFields
-                    value={style}
-                    onChange={(patch) => setStyle((x) => ({ ...x, ...patch }))}
-                    calendarColor={useStore.getState().calColor(calId)}
-                />
-            )}
-            {kind === "event" && !status && (
-                <GuestEditor
-                    guests={guests}
-                    onChange={setGuests}
-                    own={ownAddresses(calId)}
-                />
-            )}
-            {kind === "event" && !status && (
-                <LocationInput value={location} onChange={setLocation} />
-            )}
-            {kind === "event" && !status && (
-                <ReminderField
-                    value={reminders}
-                    defaults={defaultMinutes(calendars.find((c) => c.id === calId))}
-                    allDay={when.allDay}
-                    max={room(null)}
-                    onChange={setReminders}
-                />
-            )}
-            {kind === "event" && (
-                <Field icon={FIELD_ICON.description} label={t("event.description")}>
-                    <LinkTextArea
-                        rows={4}
-                        value={description}
-                        onChange={setDescription}
-                    />
-                </Field>
+                <FormCard title={t("event.details")}>
+                    {!status && (
+                        <GuestEditor
+                            guests={guests}
+                            onChange={setGuests}
+                            own={ownAddresses(calId)}
+                        />
+                    )}
+                    {!status && (
+                        <LocationInput value={location} onChange={setLocation} />
+                    )}
+                    {!status && (
+                        <ReminderField
+                            value={reminders}
+                            defaults={defaultMinutes(calendars.find((c) => c.id === calId))}
+                            allDay={when.allDay}
+                            max={room(null)}
+                            onChange={setReminders}
+                        />
+                    )}
+                    <Field icon={FIELD_ICON.description} label={t("event.description")}>
+                        <LinkTextArea
+                            rows={4}
+                            value={description}
+                            onChange={setDescription}
+                        />
+                    </Field>
+                </FormCard>
             )}
             {kind === "slot" && (
                 <LinkedSection
