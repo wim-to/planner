@@ -208,6 +208,12 @@ class RoutinesTest {
         val med = Routines.widgetRows(Routines.overview(listOf(pills.copy(category = "Medicatie"), water), logs, at(14, 9)))
         val tinted = WatchData.routines(med, "vandaag", mapOf("Medicatie" to RoutineCat(color = "#e67c73"))) { d, t -> "$d van $t" }
         assertEquals(listOf("#e67c73", null), tinted.map { it.color })
+        // A routine of a project's routine databases takes that project's colour, as on the phone.
+        val mine = Routines.widgetRows(Routines.overview(listOf(pills.copy(category = "Medicatie", projectId = "p1"), water), logs, at(14, 9)))
+        val own = WatchData.routines(mine, "vandaag", mapOf("Medicatie" to RoutineCat(color = "#e67c73")), listOf(Project("p1", "Thuis", "#33b679"))) { d, t -> "$d van $t" }
+        assertEquals(listOf("#33b679", null), own.map { it.color })
+        // How far each tick circle is filled: one of two moments, 3 of 8.
+        assertEquals(listOf(0.5f, 3f / 8f), own.map { it.progress })
     }
 
     @Test fun `settings - the routines databases are read and written, a missing one stays missing`() {
