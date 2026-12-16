@@ -1081,7 +1081,7 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   new reminder takes the place of the earlier notification of the same moment (phone, watch,
   Windows and website), so only the newest shows; a combined one goes only when the new one covers
   all its routines (Wim, 2026-12-14). On the phone
-  the notification (own channel "Routines" with the Repeat icon, in the tasks bundle) has **Gedaan**, **Later** (15 minutes, like every snooze)
+  the notification (own channel "Routines" with the Repeat icon, in the tasks bundle) has **Gedaan**, **Later** (30 minutes, as a task's snooze)
   and **Overslaan**, without a question first; a tap opens the routine, as a task's reminder opens
   the task. The watch shows the
   same reminder from the phone's list (no buttons, like the watch's other reminders). Windows and
@@ -1733,7 +1733,7 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
     buttons. Afspraak: Deelnemen (video link), Timer starten (a project with a Notion time
     database, see "Timer from an event"), Route (location), 15 min later (the first three that
     apply); Verjaardag: Snooze
-    15 min; Taak at its planning: Timer starten (project with time tracking), Voltooien, Morgen;
+    15 min; a task's or routine's snooze is 30 min (Wim, 2026-12-16); Taak at its planning: Timer starten (project with time tracking), Voltooien, Morgen;
     deadline or overdue: Voltooien, Morgen, Inplannen (opens the task); Timer loopt al n uur:
     Stoppen. Voltooien first turns the notification into "Taak voltooien?" (Annuleren /
     Voltooien). Morgen plans the task tomorrow: a timed planning keeps its time and length, else
@@ -1742,6 +1742,9 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
     running timer first, as ▶ does; one that needs a description or field says to open the task
     (an event's: to open the appointment).
     Windows and the website have no buttons (see `docs/decisions.md`).
+    A snooze, and a reminder that shows and was not swiped away, tapped or answered, survive a
+    restart of the phone, Planner being stopped and a crash: they come back when Planner starts
+    again (`docs/architecture.md`, "After a restart").
     When the project requires a linked task ("Verplicht" next to Koppeling met de taak), a timer
     only starts with one: Starten on the new-timer form waits for a task, and a start without one
     (▶ on an entry without a task) says "Dit project vraagt een gekoppelde taak." Saving time with an end on

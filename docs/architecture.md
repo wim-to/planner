@@ -184,7 +184,15 @@ Only Windows and the website send; the phone sends no pushes (the PC sees a phon
   (a Google task given a time elsewhere, loaded by the 15-minute refresh) is shown at once, as long
   as the item has not started yet and no later reminder for it is still to come. The phone keeps
   the ids of the reminders it showed in the last 3 days (`fired` in `planner_alarms`, device-only),
-  so none is shown twice.
+  so none is shown twice. A routine's reminder that never showed (the phone was off) comes the same
+  way while its moment is still open (looked for up to 6 hours back).
+- **After a restart, a stopped app or a crash** (Android, `NotifyRestore`, `notify/Restore.kt`):
+  Android forgets alarms and shown notifications. The phone keeps, in `planner_alarms`
+  (device-only, not backed up), the snoozed reminders (`snoozed`, set again with every reschedule,
+  at once when their time passed) and the reminder notifications that show (`showing`, forgotten
+  when swiped away, tapped or answered with a button). When Planner's process starts, each one that
+  no longer shows comes back quietly: a task's or routine's for a day unless it was ticked off, an
+  event's until it starts, a birthday's or whole-day event's until its day ends.
 - **Windows and the website:** everything on focus and when the window comes back in sight, and every
   60 s while in sight (calendars, time entries and tasks; the tasks quietly, without a loading
   state). Minimized, closed to the tray or in a background tab only the calendars and time entries,

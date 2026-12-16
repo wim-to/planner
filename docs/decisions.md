@@ -3129,3 +3129,24 @@ accident; list rows keep their ✕ (`docs/ui-rules.md`, Fields). The audit of sp
 Ongedaan maken where it was missing: a task linked to or taken out of a meeting, a task added to a
 slot from its panel (PC/web), a new task, a new slot, a routine saved or made, and a removed moment
 of an "Altijd inplannen" series (PC/web). A new time entry still has only its toast.
+
+## 2026-12-16 Snooze 30 minutes for tasks and routines; notifications survive a restart
+
+Wim: "Can you make snoozing for tasks & routines in the notification 30 minutes instead of 15? For
+events keep 15. Make sure notifications are restored after app closure, crash or reboot."
+
+- Snooze on a task's or routine's reminder (also a combined one) shows it again after 30 minutes
+  ("Snooze 30 min"); events and birthdays keep 15 minutes ("Snooze 15 min"). Android only: Windows
+  and the website have no notification buttons.
+- Snoozes are kept in the phone's device-only `planner_alarms` file and set again with every
+  reschedule, so a restart or a stopped Planner no longer loses them; one whose time passed while
+  the phone was off comes at once.
+- The reminder notifications that show are kept there too and forgotten when swiped away (delete
+  intent), tapped or answered. When Planner's process starts, the ones Android took away come back
+  quietly (a task's or routine's for a day unless it was done, an event's until it starts).
+- A routine's reminder whose time passed while the phone was off comes once, while its moment is
+  still open, as tasks and events already did.
+
+Rejected: telling a reboot from a swipe by comparing with what shows (a stopped Planner also clears
+its notifications, so the app can't tell them apart without the delete intent). No new synced keys,
+no new permission (`RECEIVE_BOOT_COMPLETED` was there), no new dependency, no network change.

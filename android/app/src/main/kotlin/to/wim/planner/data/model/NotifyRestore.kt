@@ -1,0 +1,89 @@
+package to.wim.planner.data.model
+
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
+
+/**
+ * What comes back after Android took Planner's notifications and alarms away: a restart of the
+ * phone, Planner stopped by the user or the system, or a crash (Wim, 2026-12-16). Plain, so it runs
+ * on the JVM; the phone keeps the lists in a device-only file ([to.wim.planner.notify.Alarms]).
+ *
+ * - A reminder that was showing and was not swiped away, tapped or answered with a button shows
+ *   again, quietly, while it still matters ([keep]).
+ * - A snoozed reminder still comes, at its time or at once when that passed ([snoozeAt]).
+ * - A routine's reminder whose moment passed while the phone was off comes once, while the moment
+ *   is still open ([lateRoutines]); tasks and events already do this ([Reminders.build]).
+ */
+object NotifyRestore {
+    /** A notification shown longer ago than this does not come back. */
+    const val SHOWN_KEEP_MS = Dates.DAY
+
+    /** How far back a routine's missed reminder is looked for (the moment itself turns missed after an hour). */
+    const val LATE_ROUTINE_MS = 6 * Dates.HOUR
+
+    /**
+     * Whether [r], shown at [shownAt], is still worth showing again at [now]: not after a day, and an
+     * event's or birthday's not once it has started (a whole-day one: once its day is over).
+     */
+    fun keep(r: Reminder, shownAt: Long, now: Long, zone: ZoneId): Boolean {
+        if (now - shownAt >= SHOWN_KEEP_MS) return false
+        return when (r.kind) {
+            ReminderKind.EVENT, ReminderKind.BIRTHDAY ->
+                if (r.allDay || r.kind == ReminderKind.BIRTHDAY) now < Dates.startOfDay(Dates.dayOf(r.whenMs, zone).plusDays(1), zone) else now < r.whenMs
+            else -> true
+        }
+    }
+
+    /** When a snooze that was due at [at] shows: then, or a moment after [now] when that passed while the phone was off. */
+    fun snoozeAt(at: Long, now: Long): Long = maxOf(at, now + Reminders.LATE_DELAY_MS)
+
+    /** The moment a routine reminder's id is about ("rt:<key>:<day>:<HH>:<MM>"), without its repeat number. */
+    private fun momentOf(id: String): String? {
+        val p = id.split(':')
+        if (p.size != 6 || p[0] != "rt" || p[5].toIntOrNull() == null) return null
+        return p.subList(0, 5).joinToString(":")
+    }
+
+    /**
+     * Routine reminders ([past], computed from [LATE_ROUTINE_MS] ago) whose time passed before [now]
+     * without showing: the phone was off or Planner was stopped. One per moment (the latest), only
+     * where nothing of that moment showed ([fired]; null the very first time: nothing) or is still
+     * to come ([coming]), and only while the moment is still open ([open]). They come a moment
+     * after [now]. Low-supply and count reminders don't come late.
+     */
+    fun lateRoutines(past: List<Reminder>, coming: List<Reminder>, fired: Set<String>?, now: Long, open: (Reminder) -> Boolean): List<Reminder> {
+        if (fired == null) return emptyList()
+        val shown = fired.mapNotNullTo(HashSet()) { momentOf(it) }
+        val ahead = coming.flatMap { Reminders.partIds(it) }.mapNotNullTo(HashSet()) { momentOf(it) }
+        return past
+            .filter { it.kind == ReminderKind.ROUTINE && it.at < now }
+            .mapNotNull { r -> momentOf(r.id)?.let { it to r } }
+            .filter { (m, _) -> m !in shown && m !in ahead }
+            .groupBy({ it.first }, { it.second })
+            .mapNotNull { (_, list) -> list.maxByOrNull { it.at } }
+            .filter(open)
+            .map { it.copy(at = now + Reminders.LATE_DELAY_MS) }
+            .sortedBy { it.id }
+    }
+
+    /**
+     * The state of [r]'s routine moment at [now] ("open", "planned", "missed", "done", "skipped"):
+     * [GONE] when its routine is gone or paused, null when [r] is no routine moment or the moment
+     * isn't one of the routine's own times.
+     */
+    fun momentState(r: Reminder, routines: List<Routine>, logs: List<RoutineLog>, now: LocalDateTime): String? {
+        val (key, day, time) = Reminders.routineMoment(r.id) ?: return null
+        val routine = routines.firstOrNull { it.key == key }?.takeIf { !it.paused } ?: return GONE
+        return Routines.momentStates(routine, LocalDate.parse(day), logs, now).firstOrNull { it.time == time }?.state
+    }
+
+    /** [momentState] of a routine that is gone or paused. */
+    const val GONE = "gone"
+
+    /** A routine's late reminder comes only while its moment is still to do. */
+    fun stillOpen(state: String?): Boolean = state == "open" || state == "planned"
+
+    /** A shown routine reminder comes back unless its moment was ticked off or skipped, or its routine is gone. */
+    fun notTicked(state: String?): Boolean = state != "done" && state != "skipped" && state != GONE
+}

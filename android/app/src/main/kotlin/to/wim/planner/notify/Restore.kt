@@ -1,0 +1,47 @@
+package to.wim.planner.notify
+
+import to.wim.planner.PlannerApp
+import to.wim.planner.data.model.NotifyRestore
+import to.wim.planner.data.model.Reminder
+import to.wim.planner.data.model.Reminders
+import java.time.ZoneId
+
+/**
+ * Brings back the reminder notifications that Android took away with a restart of the phone, a
+ * stopped Planner or a crash (Wim, 2026-12-16; rules in [NotifyRestore]). Runs when Planner's
+ * process starts: one that still shows is left as it is, one the user swiped away, tapped or
+ * answered was already forgotten ([Alarms.gone]).
+ */
+object Restore {
+    suspend fun shown(app: PlannerApp) {
+        app.ensureStarted()
+        if (!Notifications.canShow(app)) return
+        val now = System.currentTimeMillis()
+        val zone = ZoneId.systemDefault()
+        Alarms.keepShown(app) { NotifyRestore.keep(it.reminder, it.time, now, zone) && stillDue(app, it.reminder) }
+        val showing = runCatching {
+            app.getSystemService(android.app.NotificationManager::class.java)?.activeNotifications.orEmpty().filter { it.tag == null }.map { it.id }.toSet()
+        }.getOrDefault(emptySet())
+        for (k in Alarms.shown(app)) {
+            if (k.reminder.id.hashCode() in showing) continue
+            QuickActionReceiver.show(app, k.reminder)
+        }
+    }
+
+    /** Whether what [r] is about is still there and not done: a task in the loaded list, a routine moment not ticked off. */
+    private fun stillDue(app: PlannerApp, r: Reminder): Boolean {
+        val parts = if (r.combined) r.parts else listOf(r)
+        return parts.any { p -> partDue(app, p) }
+    }
+
+    private fun partDue(app: PlannerApp, r: Reminder): Boolean {
+        if (r.target.startsWith("task:")) {
+            val tasks = app.repository.state.value.data.tasks
+            return tasks.isEmpty() || tasks.any { "task:${it.id}" == r.target && !it.done }
+        }
+        if (Reminders.routineMoment(r.id) == null) return true
+        val st = app.routines.state.value
+        if (!st.loaded) return true
+        return NotifyRestore.notTicked(NotifyRestore.momentState(r, st.list, st.all, app.routines.now()))
+    }
+}

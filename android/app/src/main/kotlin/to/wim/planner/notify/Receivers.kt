@@ -17,6 +17,7 @@ import to.wim.planner.widget.Widgets
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val r = Alarms.decode(intent.getStringExtra(EXTRA_REMINDER)) ?: return
+        if (intent.action?.startsWith(Alarms.SNOOZE_PREFIX) == true) Alarms.unsnooze(context, r.id)
         // A combined reminder stands for its parts too, so none of them comes late on its own.
         Reminders.shownIds(r).forEach { Alarms.markFired(context, it) }
         if (!Notifications.canShow(context)) return
@@ -67,7 +68,10 @@ class TimerReceiver : BroadcastReceiver() {
     }
 }
 
-/** After a restart or an update: schedule the refresh and the alarms again. */
+/**
+ * After a restart or an update: schedule the refresh, the alarms and the snoozes again. Starting
+ * Planner's process for it brings back the reminders that were showing ([Restore], from [Background.watch]).
+ */
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED && intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return

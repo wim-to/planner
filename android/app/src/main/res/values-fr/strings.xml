@@ -348,6 +348,7 @@
     <string name="field_notes">Notes</string>
     <string name="action_complete">Terminer</string>
     <string name="action_snooze">Rappel dans 15 min</string>
+    <string name="action_snooze_long">Rappel dans 30 min</string>
     <string name="action_route">Itinéraire</string>
     <string name="action_plan">Planifier</string>
     <string name="notify_action_failed">Cela n’a pas abouti. Veuillez réessayer.</string>

@@ -16,6 +16,7 @@ import to.wim.planner.PlannerApp
 import to.wim.planner.R
 import to.wim.planner.data.auth.Service
 import to.wim.planner.data.model.NewKinds
+import to.wim.planner.data.model.NotifyRestore
 import to.wim.planner.data.model.RefreshGate
 import to.wim.planner.data.model.Reminder
 import to.wim.planner.data.model.Reminders
@@ -47,6 +48,8 @@ object Background {
             // Never on the empty state of a process that has not read its saved copy yet: that
             // would clear the reminders and draw the widgets from nothing.
             app.ensureStarted()
+            // What Android took away with a restart, a stop or a crash shows again (Wim, 2026-12-16).
+            runCatching { Restore.shown(app) }
             combine(app.repository.state, app.repository.settings) { s, set -> s.data to set }
                 // The loading and error flags change the state too, twice or more per refresh,
                 // with nothing new to show: only a change of the data or the settings redraws
@@ -83,8 +86,10 @@ object Background {
         val settings = repo.settings.value
         val zone = ZoneId.systemDefault()
         val now = System.currentTimeMillis()
+        // The ids shown lately (null the very first time): what didn't show while the phone was off comes late.
+        val fired = Alarms.fired(app)
         val reminders = if (app.accounts.isConnected(Service.GOOGLE)) {
-            Reminders.build(ScheduleInput(d.calendars, d.events, d.tasks, d.entries), settings, now, zone, fired = Alarms.fired(app))
+            Reminders.build(ScheduleInput(d.calendars, d.events, d.tasks, d.entries), settings, now, zone, fired = fired)
         } else {
             emptyList()
         }
@@ -95,7 +100,14 @@ object Background {
         }.orEmpty()
         // Tasks of the same project and routines of the same category at the same moment: one notification.
         fun oneEach(list: List<Reminder>) = Reminders.combine(list.sortedBy { it.at }) { id -> settings.project(id)?.name }
-        Alarms.schedule(app, oneEach(reminders + routineReminders(2 * Dates.DAY)))
+        // A routine's reminder that never showed (the phone was off) comes now, while its moment is still open.
+        val coming = routineReminders(2 * Dates.DAY)
+        val late = routines?.let {
+            val local = java.time.LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(now), zone)
+            val past = Reminders.routines(Routines.reminders(it.list, it.all, local.minusNanos(NotifyRestore.LATE_ROUTINE_MS * 1_000_000), zone, NotifyRestore.LATE_ROUTINE_MS, settings.weekStart), zone, settings.notify)
+            NotifyRestore.lateRoutines(past, coming, fired, now) { r -> NotifyRestore.stillOpen(NotifyRestore.momentState(r, it.list, it.all, local)) }
+        }.orEmpty()
+        Alarms.schedule(app, oneEach(reminders + coming + late))
         // The watch gets the coming days' reminders for its own alarms, so they also come while the
         // phone is out of reach (Wim, 2026-12-12).
         val ahead = if (app.accounts.isConnected(Service.GOOGLE) && Notifications.canShow(app)) {

@@ -1,0 +1,79 @@
+package to.wim.planner.data.model
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
+
+class NotifyRestoreTest {
+    private val zone = ZoneId.of("Europe/Brussels")
+    private val day = LocalDate.parse("2026-12-16")
+    private fun at(h: Int, m: Int = 0) = Dates.at(day, h * 60 + m, zone)
+
+    private fun reminder(id: String, kind: ReminderKind, whenMs: Long, allDay: Boolean = false, at: Long = whenMs) =
+        Reminder(id, at, kind, "x", whenMs, allDay, "task:1")
+
+    @Test fun `a task or routine that showed comes back for a day`() {
+        val task = reminder("plan:1:a", ReminderKind.PLANNING, at(9))
+        assertTrue(NotifyRestore.keep(task, at(9), at(20), zone))
+        assertFalse(NotifyRestore.keep(task, at(9), at(9) + Dates.DAY, zone))
+        assertTrue(NotifyRestore.keep(reminder("rt:a:2026-12-16:08:00:0", ReminderKind.ROUTINE, at(8)), at(8), at(12), zone))
+    }
+
+    @Test fun `an event comes back only until it starts, a whole-day one or a birthday until its day ends`() {
+        val event = reminder("ev:k:15", ReminderKind.EVENT, at(10), at = at(9, 45))
+        assertTrue(NotifyRestore.keep(event, at(9, 45), at(9, 55), zone))
+        assertFalse(NotifyRestore.keep(event, at(9, 45), at(10, 5), zone))
+        val allDay = reminder("ev:k:d", ReminderKind.EVENT, at(0), allDay = true, at = at(8))
+        assertTrue(NotifyRestore.keep(allDay, at(8), at(23, 59), zone))
+        assertFalse(NotifyRestore.keep(allDay, at(8), at(0) + Dates.DAY, zone))
+        val birthday = reminder("ev:b:b0@540", ReminderKind.BIRTHDAY, at(0), allDay = true, at = at(9))
+        assertTrue(NotifyRestore.keep(birthday, at(9), at(18), zone))
+    }
+
+    @Test fun `a snooze due while the phone was off comes right away`() {
+        assertEquals(at(10), NotifyRestore.snoozeAt(at(10), at(9)))
+        assertEquals(at(11) + Reminders.LATE_DELAY_MS, NotifyRestore.snoozeAt(at(10), at(11)))
+    }
+
+    private val pills = Routines.normalize(Routine(id = "r1", name = "Pillen", times = listOf("08:00", "20:00")))
+    private val pill8 = Reminder("rt:r1:2026-12-16:08:00:0", at(8), ReminderKind.ROUTINE, "Pillen", at(8), false, "routine:r1")
+    private val pill8again = pill8.copy(id = "rt:r1:2026-12-16:08:00:1", at = at(8, 30))
+
+    @Test fun `a routine reminder that never showed comes late, once, the latest of its moment`() {
+        val late = NotifyRestore.lateRoutines(listOf(pill8, pill8again), emptyList(), emptySet(), at(8, 40)) { true }
+        assertEquals(listOf(pill8again.id), late.map { it.id })
+        assertEquals(at(8, 40) + Reminders.LATE_DELAY_MS, late.single().at)
+    }
+
+    @Test fun `no late routine reminder when one of its moment showed, is still to come, or the moment is done`() {
+        val now = at(8, 40)
+        assertTrue(NotifyRestore.lateRoutines(listOf(pill8), emptyList(), setOf(pill8.id), now) { true }.isEmpty())
+        assertTrue(NotifyRestore.lateRoutines(listOf(pill8), listOf(pill8again.copy(at = at(9))), emptySet(), now) { true }.isEmpty())
+        assertTrue(NotifyRestore.lateRoutines(listOf(pill8), emptyList(), emptySet(), now) { false }.isEmpty())
+        // The very first time nothing is known about what showed: nothing late.
+        assertTrue(NotifyRestore.lateRoutines(listOf(pill8), emptyList(), null, now) { true }.isEmpty())
+        // Low supply and count reminders never come late.
+        val supply = pill8.copy(id = "rt:r1:2026-12-16:08:00:s")
+        assertTrue(NotifyRestore.lateRoutines(listOf(supply), emptyList(), emptySet(), now) { true }.isEmpty())
+    }
+
+    @Test fun `a routine moment's state decides whether its reminder comes back`() {
+        val now = LocalDateTime.of(2026, 12, 16, 8, 30)
+        assertEquals("open", NotifyRestore.momentState(pill8, listOf(pills), emptyList(), now))
+        assertTrue(NotifyRestore.stillOpen(NotifyRestore.momentState(pill8, listOf(pills), emptyList(), now)))
+        val done = RoutineLog("l1", "r1", "2026-12-16", "08:00", "done", 1)
+        val state = NotifyRestore.momentState(pill8, listOf(pills), listOf(done), now)
+        assertEquals("done", state)
+        assertFalse(NotifyRestore.notTicked(state))
+        assertFalse(NotifyRestore.notTicked(NotifyRestore.momentState(pill8, emptyList(), emptyList(), now)))
+        assertFalse(NotifyRestore.notTicked(NotifyRestore.momentState(pill8, listOf(pills.copy(paused = true)), emptyList(), now)))
+        // Missed (more than an hour late) still comes back after a restart, but never comes late.
+        val later = LocalDateTime.of(2026, 12, 16, 9, 30)
+        assertTrue(NotifyRestore.notTicked(NotifyRestore.momentState(pill8, listOf(pills), emptyList(), later)))
+        assertFalse(NotifyRestore.stillOpen(NotifyRestore.momentState(pill8, listOf(pills), emptyList(), later)))
+    }
+}
