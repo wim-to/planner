@@ -535,10 +535,12 @@ function RoutineFields({ value: r, onChange, name, onName }) {
     <>
       <TitleInput value={name} onChange={onName} label={t('routines.name')} placeholder={t('routines.name')} required autoFocus />
       <CategoryField value={r.category || ''} onChange={(category) => set({ category })} />
-      {/* How long a planned moment lasts in the calendar; empty: its category's (lib/routineEvents.js). */}
-      <Field label={t('routines.duration')}>
-        <input className="input" type="number" min="1" max="1440" inputMode="numeric" placeholder={String(useStore.getState().routinePlace({ ...r, minutes: null }).minutes)} value={r.minutes || ''} onChange={(e) => set({ minutes: Number(e.target.value) > 0 ? Math.min(1440, Math.round(Number(e.target.value))) : null })} />
-      </Field>
+      {/* How long a moment lasts when it is planned; empty: its category's (lib/routineEvents.js). Its own Planning card (Wim, 2026-12-16). */}
+      <FormCard title={t('task.planning')}>
+        <Field label={t('routines.defaultDuration')}>
+          <input className="input" type="number" min="1" max="1440" inputMode="numeric" placeholder={String(useStore.getState().routinePlace({ ...r, minutes: null }).minutes)} value={r.minutes || ''} onChange={(e) => set({ minutes: Number(e.target.value) > 0 ? Math.min(1440, Math.round(Number(e.target.value))) : null })} />
+        </Field>
+      </FormCard>
       <FormCard title={t('routines.repeatTitle')}>
         <Field label={t('routines.repeatLabel')}>
           <Select value={r.repeat} onChange={(v) => set({ repeat: v, days: v === 'days' && !r.days.length ? [1, 2, 3, 4, 5] : r.days })} options={REPEATS.map((k) => [k, t(`routines.repeat.${k}`)])} />

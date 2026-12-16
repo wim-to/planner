@@ -159,10 +159,11 @@ ignore it.
 categories it holds. A category is in one project at most (the first project in the projects' order
 wins when a document says otherwise; picking it for a project takes it out of the others). A
 routine of a project is planned in the project's Projecttijd calendar (`slotCal`, busy or free as
-`slotFree`; without a `slotCal` the category's calendar as before) and has the project's colour;
-its length still comes from the routine, else its category's `minutes`. A category in no project
-keeps its own `routines.cats` settings. Set in Instellingen › Routines › Categorieën (a Project
-choice per category) or on the project's own page › Routines.
+`slotFree`; without a `slotCal` the category's calendar as before) and has its category's own
+`color` when one is set, else the project's colour (Wim, 2026-12-16); its length still comes from the
+routine, else its category's `minutes`. A category in no project keeps its own `routines.cats`
+settings. A category's colour and default length (Standaardduur) are set on the Routines page of its
+project, in a card per category (2026-12-16).
 **Routine databases per project** (Wim, 2026-12-16; phone, PC, website and the server's assistant tools): a project's `routineSources`
 lists its own pairs of routines and log databases, several allowed, as its task sources. `cats`
 limits a pair to those categories (`""` = Geen categorie); without it the pair gives the project
@@ -1511,7 +1512,10 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   A project's page holds its colour and name and a row per part, each its own page: Projecttijd
   (the calendar for its project time, busy/free), Takenbronnen (one "Toevoegen" menu: a Notion
   database, a new Notion database from Planner's template, a ClickUp list, a Google Tasks list),
-  Routines (its routine databases, categories per pair, the order of categories and routines),
+  Routines (built like Takenbronnen, Wim 2026-12-16: one "Toevoegen" menu with Databases aanmaken in
+  Notion and Bestaande database koppelen; a card per pair of databases with its arrows, delete and
+  the categories it takes; a card per category with its arrows, Kleur (default: the project's) and
+  Standaardduur; then the order of its routines, where a tap opens the routine),
   Tijdregistratie (with the weekly goal) and Vergaderverslagen; then its Meldingen switch (the same
   synced `notify` as the project's switch on Meldingen) and delete. Changes are saved at once.
   A new project on the phone is still

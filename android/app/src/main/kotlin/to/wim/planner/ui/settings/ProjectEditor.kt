@@ -558,13 +558,16 @@ private fun scopeLabel(scope: String) = when (scope) {
     else -> R.string.toggl_workspace
 }
 
-/** A task source or the time database: a card with its place, name and actions on top, its fields below. */
+/**
+ * A task source, a routine database, a routine category or the time database: a card with its place
+ * (or [leading]), name and actions on top, its fields below.
+ */
 @Composable
-private fun SourceCard(place: Place, title: String, subtitle: String?, actions: @Composable () -> Unit, content: @Composable () -> Unit) {
+internal fun SourceCard(place: Place?, title: String, subtitle: String?, actions: @Composable () -> Unit, leading: (@Composable () -> Unit)? = null, content: @Composable () -> Unit) {
     Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = AppShapes.Tiles, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
         Column(Modifier.padding(bottom = 8.dp)) {
             Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                PlaceIcon(place)
+                if (leading != null) leading() else if (place != null) PlaceIcon(place)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -586,7 +589,7 @@ private val LocalSourceMove = compositionLocalOf<SourceMove?> { null }
 
 /** One Add button with a menu of the kinds of task source; a kind whose service isn't connected is greyed out. */
 @Composable
-private fun SourcesAddMenu(entries: List<Triple<Int, Boolean, () -> Unit>>) {
+internal fun SourcesAddMenu(entries: List<Triple<Int, Boolean, () -> Unit>>) {
     var open by remember { mutableStateOf(false) }
     Box {
         AddButton(stringResource(R.string.action_add), enabled = true) { open = true }
@@ -599,7 +602,7 @@ private fun SourcesAddMenu(entries: List<Triple<Int, Boolean, () -> Unit>>) {
     }
 }
 
-private val CardField = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+internal val CardField = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
 
 @Composable
 private fun AddButton(label: String, enabled: Boolean, onClick: () -> Unit) {

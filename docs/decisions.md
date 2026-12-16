@@ -3079,3 +3079,24 @@ asked again with its etag (`If-None-Match`): Google answers 304 when nothing cha
 read last time are used (`EventLists`, memory only); any change gives a new etag, so nothing can be
 out of date. Notion and ClickUp tasks keep a whole read (filters and deletions make partial reads
 risky), now every 5 minutes. No new dependency. PC and website unchanged.
+
+## 2026-12-16: A project's Routines page looks like its task sources
+
+Wim: on the phone a project's routine databases looked different from its task databases, a
+category's colour could not be changed anywhere, a routine in the order could not be opened, and the
+routine's length is really the default length when it is planned. Now, on phone, PC and website:
+
+- **Project › Routines** is built like Takenbronnen: the heading carries one "Toevoegen" menu
+  (Databases aanmaken in Notion, Bestaande database koppelen), each pair of databases is the same
+  card as a task source (arrows, delete, the categories it takes).
+- **A card per category** of the project: arrows for the order, **Kleur** and **Standaardduur**.
+  A category's own colour (`routines.cats.<name>.color`, an existing synced key) now wins over the
+  project's; without one the routine keeps the project's colour. The category cards on the hidden
+  Instellingen › Routines page (calendar, busy or free, length) are gone: since every project has a
+  Projecttijd calendar those calendars were no longer used; stored values stay and still apply where
+  a project has no calendar.
+- **A tap on a routine** in the project's order opens the routine.
+- **In the routine's form** the length sits in its own **Planning** section and is called
+  Standaardduur (minuten).
+
+No new synced keys, no data migration, no new dependency, no network change.

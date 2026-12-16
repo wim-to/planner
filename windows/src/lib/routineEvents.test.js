@@ -132,7 +132,8 @@ test('a routine of a project is planned in the project time calendar, in the pro
   ];
   const r = (x) => ({ id: 'r1', category: '', minutes: null, ...x });
   assert.equal(routineProject(r({ category: 'Medicatie' }), projects).id, 'p1');
-  assert.deepEqual(routinePlace(r({ category: 'Medicatie' }), conf, projects), { cal: 'health@x', free: false, color: '#00aa00', minutes: 5 });
+  // The category's own colour wins over the project's (Wim, 2026-12-16).
+  assert.deepEqual(routinePlace(r({ category: 'Medicatie' }), conf, projects), { cal: 'health@x', free: false, color: '#ff0000', minutes: 5 });
   // A project without a Projecttijd calendar keeps the category's calendar, but gives its colour.
   assert.deepEqual(routinePlace(r({ category: 'Planten' }), conf, projects), { cal: 'def@x', free: false, color: '#0000aa', minutes: 20 });
   assert.equal(routineProject(r({ category: 'Huishouden' }), projects), null);

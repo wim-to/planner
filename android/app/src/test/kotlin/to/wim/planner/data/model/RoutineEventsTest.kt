@@ -135,7 +135,9 @@ class RoutineEventsTest {
             Project("p2", "Thuis", "#0000aa", routineCats = listOf("Medicatie", "Planten")),
         )
         assertEquals("p1", RoutineEvents.routineProject(r { copy(category = "Medicatie") }, projects)?.id)
-        assertEquals(RoutinePlace("health@x", false, "#00aa00", 5), RoutineEvents.place(r { copy(category = "Medicatie") }, cats, projects))
+        // The category's own colour wins over the project's (Wim, 2026-12-16); without one, the project's.
+        assertEquals(RoutinePlace("health@x", false, "#ff0000", 5), RoutineEvents.place(r { copy(category = "Medicatie") }, cats, projects))
+        assertEquals("#00aa00", RoutineEvents.place(r { copy(category = "Medicatie") }, cats - "Medicatie", projects).color)
         // A project without a Projecttijd calendar keeps the category's calendar, but gives its colour.
         assertEquals(RoutinePlace("def@x", false, "#0000aa", 20), RoutineEvents.place(r { copy(category = "Planten") }, cats, projects))
         assertNull(RoutineEvents.routineProject(r { copy(category = "Huishouden") }, projects))

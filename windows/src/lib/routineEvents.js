@@ -64,8 +64,8 @@ export function categoryProjects(projects) {
 
 /**
  * Where and how [r] is planned. A routine of a project ([projects], routineProject) goes in the
- * project's Projecttijd calendar, busy or free as that says, in the project's colour (Wim,
- * 2026-12-15). Otherwise: its category's calendar, else the one of Zonder categorie (the default),
+ * project's Projecttijd calendar, busy or free as that says, in its category's own colour when one
+ * is set (Wim, 2026-12-16), else the project's (2026-12-15). Otherwise: its category's calendar, else the one of Zonder categorie (the default),
  * busy or free as the category that gave the calendar says, the category's colour. The length: the
  * routine's own, else its category's, else the default's, else DEFAULT_ROUTINE_MIN.
  */
@@ -74,7 +74,7 @@ export function routinePlace(r, conf, projects = (conf && conf.projects) || null
   const def = catSettings(conf, '');
   const minutes = (r && r.minutes) || cat.minutes || def.minutes || DEFAULT_ROUTINE_MIN;
   const p = routineProject(r, projects);
-  if (p) return { cal: p.slotCal || cat.cal || def.cal || null, free: p.slotCal ? p.slotFree === true : cat.cal ? cat.free : def.free, color: p.color || null, minutes };
+  if (p) return { cal: p.slotCal || cat.cal || def.cal || null, free: p.slotCal ? p.slotFree === true : cat.cal ? cat.free : def.free, color: cat.color || p.color || null, minutes };
   const own = !!cat.cal;
   return {
     cal: cat.cal || def.cal || null,

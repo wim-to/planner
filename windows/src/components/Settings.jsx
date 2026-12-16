@@ -278,8 +278,8 @@ function PartPage({ id, part }) {
   );
   return (
     <Section id={`s-part-${part}`} title={t(PART_TITLES[part])}>
-      {part !== 'sources' && head}
-      {part === 'slots' ? <SlotFields project={p} /> : part === 'sources' ? <ProjectSources project={p} head={head} /> : part === 'notes' ? <MeetingNotes project={p} /> : part === 'routines' ? <ProjectRoutines project={p} NotionPicker={NotionPicker} /> : <TimeTracking project={p} onChanged={loadTime} />}
+      {part !== 'sources' && part !== 'routines' && head}
+      {part === 'slots' ? <SlotFields project={p} /> : part === 'sources' ? <ProjectSources project={p} head={head} /> : part === 'notes' ? <MeetingNotes project={p} /> : part === 'routines' ? <ProjectRoutines project={p} head={head} NotionPicker={NotionPicker} /> : <TimeTracking project={p} onChanged={loadTime} />}
       {/* The weekly goal belongs to the hours a project records: only with time tracking set up. */}
       {part === 'time' && (p.time || p.toggl) && <WeekGoalField project={p} />}
     </Section>
@@ -1403,12 +1403,12 @@ function ClickUpPicker({ onClose, onPick }) {
  * the same card (Wim, 2026-12-06: "De taken staan in een kader maar de tijdsregistraties niet").
  * Without a title it is just the card, as for the time slot settings (Wim, 2026-12-08).
  */
-function SourceCard({ place, title, details, actions, children }) {
+export function SourceCard({ place, title, details, actions, lead = null, children }) {
   return (
     <div className="card-s" style={{ padding: 10, gap: 8 }}>
       {title && (
         <div className="row">
-          <PlaceIcon place={place} />
+          {lead || <PlaceIcon place={place} />}
           <strong className="grow ellipsis">{title}</strong>
           {details}
           {actions}

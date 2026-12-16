@@ -174,4 +174,20 @@ class UiRulesTest {
         }
         assertNone("Put these in SourceCard", loose)
     }
+
+    @Test
+    fun `a project's routine databases and categories look like its task sources`() {
+        // Wim, 2026-12-16: "Op mobiel ziet het beheer van routines er anders uit dan takendatabases".
+        // The heading carries the Add menu and every database and category is a SourceCard.
+        val src = File(ui, "routines/RoutinesSettings.kt").readText()
+        fun body(name: String): String {
+            val start = src.indexOf("fun $name(")
+            if (start < 0) return ""
+            val end = src.indexOf("\n@Composable", start + 1).let { if (it < 0) src.length else it }
+            return src.substring(start, end)
+        }
+        val loose = listOf("ProjectRoutinesPage", "ProjectRoutineCategories").filter { !body(it).contains("SourceCard(") }
+        assertNone("Put these in SourceCard", loose)
+        assertTrue("Project › Routines adds through SourcesAddMenu", body("ProjectRoutinesPage").contains("SourcesAddMenu("))
+    }
 }
