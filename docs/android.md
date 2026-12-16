@@ -148,6 +148,7 @@ Every widget shows the coming days whatever the app has open (see "The coming da
 | Last loaded data (offline copy, with Recent, the option lists of opdrachten, people and related pages, and the timer chosen with "Hier verdergaan") | One JSON file in the no-backup folder | No |
 | Last loaded routines and their log, with the names of their Notion columns (offline copy) | `planner_routines.json` in the no-backup folder | No |
 | Changes made offline that wait to be sent (outbox) | `planner_outbox.json` in the no-backup folder | No |
+| The main Google account's name and photo for the account button | `planner_profile.json` and `planner_profile_photo` in the no-backup folder | No |
 | "Calendars on this phone" switch | DataStore `planner_device` | No |
 | Scheduled reminder ids | SharedPreferences `planner_alarms` | No |
 

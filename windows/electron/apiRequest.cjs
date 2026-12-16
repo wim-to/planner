@@ -59,8 +59,9 @@ const SERVER_SERVICES = ['sync', 'calsync', 'push', 'gtasktimes', 'places'];
 // Services that use the Google sign-in.
 const GOOGLE_ACCOUNT = ['gtasks', 'contacts', ...SERVER_SERVICES];
 // The Google Contacts reads: your contacts, your organisation's directory, "other contacts" and
-// the birthdays of the contacts behind Google's birthday events (their year, for the age).
-const CONTACTS_PATHS = ['people/me/connections', 'people:listDirectoryPeople', 'otherContacts', 'people:batchGet'];
+// the birthdays of the contacts behind Google's birthday events (their year, for the age), and your
+// own name and photo for the account button (people/me, lib/profile.js).
+const CONTACTS_PATHS = ['people/me', 'people/me/connections', 'people:listDirectoryPeople', 'otherContacts', 'people:batchGet'];
 // The calendar sync calls: [method, path].
 const CALSYNC = ['PUT token', 'DELETE token', 'GET status', 'POST run', 'POST clear'];
 // Google Tasks times: connect (the pasted sign-in), read the times, write one task's time, forget.

@@ -4678,3 +4678,22 @@ fieldset > legend.section-title {
     gap: 4px;
     padding: 0 12px 8px;
 }
+
+/* The account button's photo or initial (App.jsx AccountAvatar): the size of the 20px icons around it, a little bigger. */
+.avatar {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    flex: none;
+    object-fit: cover;
+}
+.avatar-letter {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--accent-strong);
+    color: var(--on-accent);
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1;
+}

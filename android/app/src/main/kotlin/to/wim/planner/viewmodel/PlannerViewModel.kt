@@ -67,6 +67,7 @@ import to.wim.planner.data.repo.Notice
 import to.wim.planner.data.repo.PeriodLoad
 import to.wim.planner.data.repo.PlannerState
 import to.wim.planner.data.repo.RoutineWriteException
+import to.wim.planner.data.repo.ProfileStore
 import to.wim.planner.data.repo.RoutinesState
 import to.wim.planner.data.model.Routine
 import to.wim.planner.data.model.CalMoment
@@ -226,6 +227,9 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     val state: StateFlow<PlannerState> = repo.state
     val accountStates: StateFlow<Map<Service, AccountState>> = accounts.states
 
+    /** The main Google account's name and photo for the account button (data/repo/ProfileStore.kt). */
+    val avatar: StateFlow<ProfileStore.Avatar> = container.profile.state
+
     /** Every account per service (Settings › Accounts, the pickers); Google's main account first. */
     val accountLists: StateFlow<Map<Service, List<AccountInfo>>> = accounts.lists
 
@@ -333,6 +337,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
                 dayView = CalView.of(device.get(KEY_DAY_VIEW)).takeIf(DayOpen::isDetail) ?: CalView.DAY,
             )
             if (accounts.isConnected(Service.GOOGLE)) {
+                viewModelScope.launch { container.profile.refresh() }
                 repo.syncDocs()
                 if (repo.settings.value.projects.isNotEmpty()) markOnboarded()
                 // The first load when the app opens shows the refresh indicator (#174).
@@ -353,6 +358,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
                     is AccountEvent.SignedIn -> {
                         _notices.emit(Notice.SignedIn(e.service))
                         if (e.service == Service.GOOGLE) {
+                            if (e.acct == Accounts.MAIN) viewModelScope.launch { container.profile.refresh() }
                             repo.syncDocs()
                             if (repo.settings.value.projects.isNotEmpty()) markOnboarded()
                         }
@@ -476,6 +482,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     fun pullToRefresh() {
         viewModelScope.launch {
             shown {
+                if (accounts.isConnected(Service.GOOGLE)) viewModelScope.launch { container.profile.refresh() }
                 repo.syncDocs()
                 // Vernieuwen also asks Toggl at once (not twice within a minute).
                 reloadNow(manual = true)
