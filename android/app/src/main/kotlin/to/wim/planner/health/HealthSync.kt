@@ -86,6 +86,9 @@ object HealthSync {
         val done = (app.device.get(DeviceKeys.HC_BACKFILLED) ?: "").split(',').filter { it.isNotEmpty() }.toSet()
         val linked = state.list.filter { it.hc != null && !it.paused && it.id != null && (force || it.key !in done) }
         if (linked.isEmpty()) return@withLock 0
+        // Going back up to 120 days: the whole log must be there, else what was counted before is ticked again.
+        store.needHistory()
+        if (store.state.value.error != null) return@withLock null
         val granted = HealthConnect.granted(app)
         val from = HealthLinks.backfillFrom(today, HealthConnect.HISTORY in granted)
         val data = try {

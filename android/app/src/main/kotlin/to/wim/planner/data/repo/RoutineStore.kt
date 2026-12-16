@@ -1,5 +1,7 @@
 package to.wim.planner.data.repo
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -23,6 +25,7 @@ import to.wim.planner.data.model.PlannerSettings
 import to.wim.planner.data.model.Project
 import to.wim.planner.data.model.Routine
 import to.wim.planner.data.model.RoutineLog
+import to.wim.planner.data.model.RoutineLogList
 import to.wim.planner.data.model.Routines
 import to.wim.planner.data.model.RoutineNames
 import to.wim.planner.data.model.RoutinesConf
@@ -62,6 +65,12 @@ interface RoutineBackend {
     /** Adds columns to a database (those already there stay). */
     suspend fun addProps(acct: String, db: String, props: JsonObject)
 }
+
+/** How long the log is merged from changed pages before it is read whole again (a page removed in Notion itself then leaves). */
+const val LOG_FULL_MS = 6 * 60 * 60_000L
+
+/** Read again from a little before the last load: Notion's edit times are per minute. */
+private const val LOG_MARGIN_MS = 2 * 60_000L
 
 /** Routines in Notion. */
 class NotionRoutines(private val notion: NotionClient) : RoutineBackend {
@@ -103,7 +112,8 @@ class MemoryRoutines(private val parents: List<DatabaseHit> = listOf(DatabaseHit
     }
 
     override suspend fun query(acct: String, db: String, filter: JsonElement?, sorts: JsonElement?): List<JsonObject> {
-        val f = filter as? JsonObject
+        // A changed-since filter ([Routines.logChangedFilter]): its first part; every page counts as changed.
+        val f = (filter as? JsonObject)?.let { it.a("and").firstOrNull() as? JsonObject ?: it }
         val prop = f.s("property").orEmpty()
         val after = f.o("date").s("on_or_after")
         val contains = f.o("relation").s("contains")?.replace("-", "")
@@ -183,7 +193,7 @@ data class RoutinesState(
     val cached: Boolean = false,
 ) {
     /** The log with the planned moments of Google Calendar in it: what every rule reads. */
-    val all: List<RoutineLog> by lazy { RoutineEvents.withEventLogs(logs, events) }
+    val all: List<RoutineLog> by lazy { RoutineLogList.of(RoutineEvents.withEventLogs(logs, events)) }
 
     /** The routines whose "Altijd inplannen" moments come from Google as repeating events. */
     val series: Set<String> by lazy { RoutineEvents.seriesRoutines(list, cats, projects) }
@@ -352,6 +362,9 @@ class RoutineStore(
             list = s.list.filter { real(it.id) },
             logs = s.logs.filter { real(it.id) },
             dbs = pairs().mapNotNull { c -> dbs["${c.db}|${c.log}"]?.let { d -> "${c.db}|${c.log}" to to.wim.planner.data.model.RoutinesCacheDb(lang(d.db), lang(d.log), d.hc, d.hcLog, d.category, d.supply, d.minutes) } }.toMap(),
+            logFullAt = logFullAt,
+            logReadAt = logReadAt,
+            logFrom = logFrom,
         )
         return PlannerJson.encodeToString(RoutinesCache.serializer(), cache)
     }
@@ -375,9 +388,39 @@ class RoutineStore(
             dbs[k] = Db(conf, db, log, d.hc, d.hcLog, d.category, d.supply, d.minutes)
         }
         _state.update { it.copy(list = c.list, logs = c.logs, loading = false, error = null, loaded = true, cats = cats(), projects = settings().projects, cached = true) }
+        // The copy was up to date then: the first load reads only what changed since.
+        logFullAt = c.logFullAt
+        logReadAt = c.logReadAt
+        logFrom = c.logFrom
     }
 
-    suspend fun load() {
+    /** When the log was last read whole, and when the last load started: the next loads read only what changed since ([Routines.logChangedFilter]). */
+    private var logFullAt = 0L
+    private var logReadAt = 0L
+
+    /** The first day of the log that is loaded ("yyyy-MM-dd"), null before the first load. */
+    private var logFrom: String? = null
+
+    /** Whether the whole [Routines.LOG_DAYS] are wanted (a routine's stats, the calendar far back), else only [Routines.recentFrom]. */
+    private var history = false
+
+    /** The routine stats or days far back are shown: loads the log of all [Routines.LOG_DAYS] days once. */
+    suspend fun needHistory() {
+        if (history) return
+        history = true
+        if (_state.value.loaded && ready()) load()
+    }
+
+    /** Whether [day] lies before the log that is loaded (or will be): its moments need [needHistory]. */
+    fun beforeLog(day: java.time.LocalDate): Boolean = !history && day < Routines.recentFrom(now().toLocalDate())
+
+    /**
+     * Loads the routines and their log. The routines are read whole (a short list); the log of
+     * [Routines.LOG_DAYS] days (thousands of pages) only on the first load, with [full] (pull to
+     * refresh) and once every [LOG_FULL_MS]; in between only the log pages changed since the last
+     * load are read and merged in.
+     */
+    suspend fun load(full: Boolean = false) {
         val pairs = pairs()
         if (pairs.isEmpty()) {
             _state.value = RoutinesState(loaded = true)
@@ -385,10 +428,20 @@ class RoutineStore(
         }
         val key = dbKey()
         // Other databases than the ones shown: what is shown goes.
+        val was = _state.value
         if (key != shownKey) _state.update { RoutinesState(loading = true, events = it.events) } else _state.update { it.copy(loading = true, error = null) }
+        val today = now().toLocalDate()
+        // The calendar, the drawer and the tabs' periods need a few weeks; the 120 days only the stats (Wim, 2026-12-16).
+        val from = (if (history) today.minusDays(Routines.LOG_DAYS) else Routines.recentFrom(today)).toString()
+        val covered = logFrom?.let { it <= from } == true
+        val partial = !full && key == shownKey && was.loaded && was.error == null &&
+            logReadAt > 0 && clock() - logFullAt < LOG_FULL_MS && covered
         shownKey = key
+        val startedAt = clock()
         try {
-            val from = now().toLocalDate().minusDays(Routines.LOG_DAYS).toString()
+            // Notion keeps the edit time per minute: a margin so a change made while the last load ran is read again.
+            val since = java.time.Instant.ofEpochMilli(logReadAt - LOG_MARGIN_MS).toString()
+            val gone = HashSet<String>()
             val sources = RoutineSources.of(settings())
             val list = ArrayList<Routine>()
             val loaded = ArrayList<RoutineLog>()
@@ -397,16 +450,38 @@ class RoutineStore(
                 val d = names(c)
                 val pair = "${c.db}|${c.log}"
                 val pages = backend.query(c.acct, c.db!!, null, null)
-                val logPages = backend.query(c.acct, c.log!!, Routines.logFilter(from, d.log), Routines.logSorts(d.log))
+                val logPages = backend.query(c.acct, c.log!!, if (partial) Routines.logChangedFilter(from, since, d.log) else Routines.logFilter(from, d.log), Routines.logSorts(d.log))
+                logPages.filter { it.b("archived") == true }.mapNotNullTo(gone) { it.s("id") }
                 d.hc = pages.any(Routines::hasHcColumn)
-                d.hcLog = logPages.any(Routines::hasHcColumn)
-                list += pages.filter { it.b("archived") != true }.map { Routines.fromPage(it, d.db) }.filter { it.name.isNotEmpty() }
-                    .mapNotNull { r -> RoutineSources.projectOf(sources, pair, r.category)?.let { p -> r.copy(source = pair, projectId = p.id) } }
-                loaded += logPages.filter { it.b("archived") != true }.mapNotNull { Routines.logFromPage(it, d.log) }
+                // Only the changed pages: none says nothing about the column.
+                if (!partial || logPages.isNotEmpty()) d.hcLog = logPages.any(Routines::hasHcColumn)
+                // Reading thousands of pages takes a while: not on the thread that draws the screen.
+                withContext(Dispatchers.Default) {
+                    list += pages.filter { it.b("archived") != true }.map { Routines.fromPage(it, d.db) }.filter { it.name.isNotEmpty() }
+                        .mapNotNull { r -> RoutineSources.projectOf(sources, pair, r.category)?.let { p -> r.copy(source = pair, projectId = p.id) } }
+                    loaded += logPages.filter { it.b("archived") != true }.mapNotNull { Routines.logFromPage(it, d.log) }
+                }
             }
             if (dbKey() != key) return
+            logReadAt = startedAt
+            if (!partial) logFullAt = startedAt
+            logFrom = from
             // A tick-off that waits in the offline queue stays until it is sent.
-            _state.update { RoutinesState(list, Routines.keepWaitingLogs(loaded, it.logs) { id -> Outbox.isTempId(id) }, loading = false, error = null, loaded = true, events = it.events, cats = cats(), projects = settings().projects) }
+            // The merge and the comparison off the drawing thread too; done again here only when a tick came in meanwhile.
+            fun next(st: RoutinesState): List<RoutineLog> {
+                val log = if (partial) Routines.mergeLog(st.logs.filter { l -> !Outbox.isTempId(l.id) }, loaded, gone, from) else loaded
+                val logs = Routines.keepWaitingLogs(log, st.logs) { id -> Outbox.isTempId(id) }
+                return if (logs == st.logs) st.logs else logs
+            }
+            val before = _state.value
+            val ready = withContext(Dispatchers.Default) { next(before) }
+            _state.update {
+                RoutinesState(
+                    if (list == it.list) it.list else list,
+                    if (it.logs === before.logs) ready else next(it),
+                    loading = false, error = null, loaded = true, events = it.events, cats = cats(), projects = settings().projects,
+                )
+            }
         } catch (e: Exception) {
             val api = e as? ApiException
             _state.update { it.copy(loading = false, loaded = true, error = LoadError(null, "Notion", api?.offline == true, e.message)) }
@@ -567,7 +642,10 @@ class RoutineStore(
     /** The planned moments Google Calendar holds now (the app's loaded events with a routine). */
     fun setEvents(events: List<CalEvent>) {
         val entries = RoutineEvents.eventLogs(events, zone())
-        _state.update { it.copy(events = entries, cats = cats(), projects = settings().projects) }
+        val cats = cats()
+        val projects = settings().projects
+        // Nothing new: the same state, so the calendar and the lists are not worked out again.
+        _state.update { if (it.events == entries && it.cats == cats && it.projects == projects) it else it.copy(events = entries, cats = cats, projects = projects) }
     }
 
     private fun putEvent(ev: CalEvent?) {
