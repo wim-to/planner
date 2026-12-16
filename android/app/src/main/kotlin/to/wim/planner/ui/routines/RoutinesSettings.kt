@@ -49,7 +49,6 @@ import to.wim.planner.ui.components.ColorDot
 import to.wim.planner.ui.components.ConfirmDialog
 import to.wim.planner.ui.components.IconTooltip
 import to.wim.planner.ui.components.MoveArrows
-import to.wim.planner.ui.components.MultiChoiceField
 import to.wim.planner.ui.components.Place
 import to.wim.planner.ui.components.PlaceIcon
 import to.wim.planner.ui.components.SectionTitle
@@ -105,8 +104,8 @@ fun RoutinesSettingsPage(vm: PlannerViewModel, settings: PlannerSettings, onSign
 /**
  * Project › Routines (Wim, 2026-12-16): the project's routine databases built like its task
  * databases on Takenbronnen: the heading with Toevoegen (make new databases in Notion, or link an
- * existing pair), then one card per database with its arrows, Bron verwijderen and the categories it
- * takes (all by default). Under them a card per category with its arrows, colour and default length.
+ * existing pair), then one card per database with its arrows and Bron verwijderen (a database takes
+ * every category: no filter per database, Wim, 2026-12-16). Under them a card per category with its arrows, colour and default length.
  */
 @Composable
 fun ProjectRoutinesPage(vm: PlannerViewModel, settings: PlannerSettings, project: Project, onSignIn: (Service) -> Unit, heading: @Composable () -> Unit) {
@@ -115,7 +114,6 @@ fun ProjectRoutinesPage(vm: PlannerViewModel, settings: PlannerSettings, project
         NeedNotion(onSignIn)
         return
     }
-    val state by vm.routines.collectAsState()
     val scope = rememberCoroutineScope()
     val own = RoutineSources.of(settings).filter { it.project.id == project.id }.map { it.source }
     // Which picker is open: "page" (where to make the databases), "routines" or "log" (to link).
@@ -125,8 +123,6 @@ fun ProjectRoutinesPage(vm: PlannerViewModel, settings: PlannerSettings, project
     var target by remember { mutableStateOf<Pair<DatabaseHit, String>?>(null) }
     // The routines database picked to link, waiting for its log.
     var linking by remember { mutableStateOf<Pair<DatabaseHit, String>?>(null) }
-    val noCategory = stringResource(R.string.routine_no_category)
-    val allCats = stringResource(R.string.routine_source_all)
     Row(Modifier.fillMaxWidth().padding(end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f)) { heading() }
         SourcesAddMenu(
@@ -147,24 +143,7 @@ fun ProjectRoutinesPage(vm: PlannerViewModel, settings: PlannerSettings, project
                 MoveArrows(i, own.size) { from, to -> vm.moveRoutineSource(project.id, from, to) }
                 IconTooltip(remove) { IconButton(onClick = { vm.removeRoutineSource(project.id, i) }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Outlined.Delete, contentDescription = remove) } }
             },
-        ) {
-            if (src.ready) {
-                val found = state.list.filter { it.source == src.key }.map { it.category }
-                val options = (found + src.cats.orEmpty()).distinct().sortedWith(compareBy({ it.isEmpty() }, { it.lowercase() }))
-                if (options.size > 1 || src.cats != null) {
-                    val label = { c: String -> c.ifEmpty { noCategory } }
-                    val chosen = src.cats.orEmpty()
-                    MultiChoiceField(
-                        label = stringResource(R.string.routine_categories),
-                        value = if (chosen.isEmpty()) allCats else chosen.joinToString(", ") { label(it) },
-                        options = options.map(label),
-                        chosen = chosen.map(label),
-                        onChange = { picked -> vm.setRoutineSourceCats(project.id, i, options.filter { label(it) in picked }) },
-                        contentPadding = CardField,
-                    )
-                }
-            }
-        }
+        ) {}
     }
     ProjectRoutineCategories(vm, settings, project)
     val title = stringResource(R.string.routine_created_title)

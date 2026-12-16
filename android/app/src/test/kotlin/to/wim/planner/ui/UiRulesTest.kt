@@ -198,4 +198,28 @@ class UiRulesTest {
         assertNone("Put these in SourceCard", loose)
         assertTrue("Project › Routines adds through SourcesAddMenu", body("ProjectRoutinesPage").contains("SourcesAddMenu("))
     }
+
+    @Test
+    fun `every task source starts with its own colour and a routine database has no category filter`() {
+        // Wim, 2026-12-16: a task source gets a colour over its project's, as a routine category;
+        // the Categories choice per routine database was not needed.
+        val src = File(ui, "settings/ProjectEditor.kt").readText()
+        val missing = listOf("NotionSourceRow", "ClickUpSourceRow", "GoogleTasksSourceRow").filter { name ->
+            val start = src.indexOf("private fun $name(")
+            val end = src.indexOf("\n@Composable", start + 1).let { if (it < 0) src.length else it }
+            start < 0 || !src.substring(start, end).contains("SourceColorRow(")
+        }
+        assertNone("Give these a SourceColorRow", missing)
+        val routines = File(ui, "routines/RoutinesSettings.kt").readText()
+        assertTrue("No category filter on a routine database", !routines.contains("MultiChoiceField("))
+    }
+
+    @Test
+    fun `the summary folds without gaps between children that vanish`() {
+        // Wim, 2026-12-16: the card jumped after folding. A spacedBy gap next to an AnimatedVisibility
+        // disappears at once when the fold ends; the gaps belong inside what folds.
+        val src = File(ui, "components/StatsStrip.kt").readText()
+        assertTrue("StatsStrip has no spacedBy around its folding parts", !src.contains("Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy("))
+        assertTrue("The fold's size does not bounce", src.contains("Spring.DampingRatioNoBouncy"))
+    }
 }

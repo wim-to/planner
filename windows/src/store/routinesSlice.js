@@ -2,7 +2,7 @@
 // Notion databases chosen under each project's Routines (lib/routineSources.js). The rules (what is due, done, missed) are
 // in lib/routines.js; here are only the reads and writes, each shown at once and undone on failure.
 import { accountConnected } from '../lib/settings.js';
-import { addRoutineSource, moveRoutineSource, projectOf, removeRoutineSource, routinePairs, routineSourcesOf, setSourceCats, sourceKey, sourceReady } from '../lib/routineSources.js';
+import { addRoutineSource, moveRoutineSource, projectOf, removeRoutineSource, routinePairs, routineSourcesOf, sourceKey, sourceReady } from '../lib/routineSources.js';
 import { resolveLang } from '../lib/language.js';
 import { detectVocab, vocabFor } from '../lib/routineNames.js';
 import { addDays, ymd } from '../lib/dates.js';
@@ -608,12 +608,6 @@ export function routinesSlice(set, get, { N, toast, t, errText, google }) {
     /** Koppelt bestaande databases: [db] and [log] ({id, title}) of Notion account [acct] become a source of project [projectId]. */
     linkRoutineDbs(projectId, acct, db, log) {
       get().updateSettings((s) => addRoutineSource(s, projectId, { acct, db: db.id, log: log.id, dbTitle: db.title || '', logTitle: log.title || '' }));
-      return changedSources();
-    },
-
-    /** The categories project [projectId]'s source [index] takes (empty: all of them). */
-    setRoutineSourceCats(projectId, index, cats) {
-      get().updateSettings((s) => setSourceCats(s, projectId, index, cats));
       return changedSources();
     },
 

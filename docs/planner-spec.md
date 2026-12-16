@@ -173,8 +173,9 @@ every routine that no source of the same pair claims by category. Once any proje
 then the shared `routines` pair splits over the projects by `routineCats` (the first project takes
 the rest). `routines` keeps the first pair (and `routines.cats`) so apps that only read it keep
 working. On the project's page › Routines: "Make databases in Notion" (Planner's template, the
-default) and "Link existing database" (the routines database, then its log); each pair has a
-Categories choice (All by default) and Disconnect. A new routine picks the project (and pair) when
+default) and "Link existing database" (the routines database, then its log); each pair has its
+arrows and Disconnect. No app offers the Categories choice per pair any more (Wim, 2026-12-16: not
+needed); a stored `cats` keeps applying, so no routine changes project. A new routine picks the project (and pair) when
 there is more than one. A routine of a project uses its project as above.
 **Task database from a template** (Wim, 2026-12-16; phone, PC and website): next to "Add Notion database"
 (linking, the default), a project's task sources offer "New Notion database": Planner makes a
@@ -182,7 +183,9 @@ database in a chosen page with the columns Name (title), Status (Notion's Not st
 / Done), Planning and Deadline (dates), in the app's language, and adds it as a source with those
 dates chosen. Made with Notion-Version 2026-03-11, the only version that can make a Status column.
 **Colour per source** (Wim, 2026-12-15): a task source can have its own colour (`color` on the
-source; no app shows the "Kleur" row since 2026-12-16, Wim, but the key is kept). The tasks of
+source). Since 2026-12-16 (Wim) every app shows it again as "Kleur", first on the source's card,
+as a routine category's: "Project color" until one is picked, and picking that again drops the
+key. Time tracking has no colour of its own. The tasks of
 that source show in it everywhere a task shows its colour (calendar, Taken, search); a source
 without one uses the project's colour. Events keep their calendar's colour. Logic:
 `windows/src/lib/sourceColor.js`, Android `SourceColors`.
@@ -1533,10 +1536,11 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   anywhere: a list with an order has up/down arrows on its rows.
   A project's page holds its colour and name and a row per part, each its own page: Projecttijd
   (the calendar for its project time, busy/free), Takenbronnen (one "Toevoegen" menu: a Notion
-  database, a new Notion database from Planner's template, a ClickUp list, a Google Tasks list),
+  database, a new Notion database from Planner's template, a ClickUp list, a Google Tasks list;
+  each card starts with its Kleur, default the project's),
   Routines (built like Takenbronnen, Wim 2026-12-16: one "Toevoegen" menu with Databases aanmaken in
-  Notion and Bestaande database koppelen; a card per pair of databases with its arrows, delete and
-  the categories it takes; a card per category with its arrows, Kleur (default: the project's) and
+  Notion and Bestaande database koppelen; a card per pair of databases with its arrows and delete;
+  a card per category with its arrows, Kleur (default: the project's) and
   Standaardduur; then the order of its routines, where a tap opens the routine),
   Tijdregistratie (with the weekly goal) and Vergaderverslagen; then its Meldingen switch (the same
   synced `notify` as the project's switch on Meldingen) and delete. Changes are saved at once.

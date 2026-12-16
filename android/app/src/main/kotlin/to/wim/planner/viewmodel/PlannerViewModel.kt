@@ -997,11 +997,6 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { routineWrite { routineStore.link(projectId, acct, db, log) } }
     }
 
-    /** Project [projectId]'s routine source [index] only takes categories [cats] (null or empty: all). */
-    fun setRoutineSourceCats(projectId: String, index: Int, cats: List<String>?) {
-        viewModelScope.launch { routineCalWrite { routineStore.setSourceCats(projectId, index, cats) } }
-    }
-
     /** Project [projectId]'s routine source [from] moved to place [to]. */
     fun moveRoutineSource(projectId: String, from: Int, to: Int) {
         viewModelScope.launch { routineCalWrite { routineStore.move(projectId, from, to) } }

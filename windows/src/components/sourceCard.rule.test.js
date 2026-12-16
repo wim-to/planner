@@ -46,3 +46,13 @@ test('a project\'s routine databases and categories use SourceCard and the Add m
   assert.match(body(routines, 'ProjectRoutines'), /<BlockMenu/);
   assert.equal(routines.includes('className="card-s'), false, 'use <SourceCard>');
 });
+
+test('a task source has its own Kleur with the project colour as default, as a routine category (Wim, 2026-12-16)', () => {
+  const row = body(settings, 'SourceRow');
+  assert.match(row, /<ColorPicker[\s\S]*fallback=\{\{ color: project\.color, label: t\('color\.project'\) \}\}/);
+  assert.match(row, /withSourceColor\(/);
+  // First on the card, above the service's own fields.
+  assert.ok(row.indexOf('<ColorPicker') < row.indexOf('<NotionFields'));
+  const routines = readFileSync(fileURLToPath(new URL('./RoutineSettings.jsx', import.meta.url)), 'utf8');
+  assert.equal(body(routines, 'ProjectRoutines').includes('<MultiSelect'), false, 'a routine database has no category filter (Wim, 2026-12-16)');
+});

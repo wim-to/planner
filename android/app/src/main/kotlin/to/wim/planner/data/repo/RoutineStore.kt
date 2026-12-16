@@ -912,12 +912,6 @@ class RoutineStore(
         load()
     }
 
-    /** Project [projectId]'s routine source [index] only takes categories [cats] (null: all). */
-    suspend fun setSourceCats(projectId: String, index: Int, cats: List<String>?) {
-        updateSettings { RoutineSources.update(it, projectId, index) { s -> s.copy(cats = cats?.takeIf { c -> c.isNotEmpty() }) } }
-        load()
-    }
-
     /** Project [projectId]'s routine source [from] moves to place [to]. */
     suspend fun move(projectId: String, from: Int, to: Int) {
         updateSettings { RoutineSources.move(it, projectId, from, to) }
