@@ -50,7 +50,7 @@ export function periodDaysText(days, locale) {
 export const STATS_MAX = 5;
 
 /** Taken's date filter range -> the strip's period name (overdue and none are Taken's own). */
-const TASK_RANGE_KIND = { today: 'day', lastWeek: 'lastWeek', thisWeek: 'week', nextWeek: 'nextWeek', thisMonth: 'month', custom: 'custom', any: 'all', overdue: 'overdue', none: 'none' };
+const TASK_RANGE_KIND = { today: 'day', lastWeek: 'lastWeek', thisWeek: 'week', nextWeek: 'nextWeek', lastMonth: 'lastMonth', thisMonth: 'month', custom: 'custom', any: 'all', overdue: 'overdue', none: 'none' };
 export function taskPeriod(dates) {
   const d = dates && typeof dates === 'object' ? dates : {};
   const kind = TASK_RANGE_KIND[d.range] || 'all';
@@ -74,7 +74,7 @@ export function statsWindow(period, now = new Date(), weekStart = 1) {
   if (kind === 'all' || kind === 'nextWeek') return { from, to, prevFrom: null, prevTo: null };
   const prevFrom =
     kind === 'day' ? addDays(from, -1)
-    : kind === 'month' ? new Date(from.getFullYear(), from.getMonth() - 1, 1)
+    : kind === 'month' || kind === 'lastMonth' ? new Date(from.getFullYear(), from.getMonth() - 1, 1)
     : kind === 'custom' ? addDays(from, -Math.round((to - from) / 86400000))
     : addDays(from, -7);
   const going = now >= from && now < to;
@@ -172,8 +172,7 @@ export function taskDoneSince(dates, now = new Date(), weekStart = 1) {
 
 /**
  * Done and due moments of one routine between two days (inclusive `fromDay`, exclusive `toDay`),
- * up to now: count routines count each whole period that ended inside, plus the one going on when
- * its target is already met.
+ * up to now: a count routine counts its times per period ("1 of 2"), the one going on too.
  */
 function routineShare(r, logs, fromDay, toDay, now, weekStart) {
   let done = 0;
@@ -182,13 +181,13 @@ function routineShare(r, logs, fromDay, toDay, now, weekStart) {
   if (r.repeat === 'count') {
     const seen = new Set();
     for (let d = new Date(fromDay); d < last; d = addDays(d, 1)) {
+      // Counted in times, as the list shows it ("1 of 2"), the period still running too (as the
+      // phone, Wim 2026-12-16: Sport read "0 of 0" while its routines said "0 of 2").
       const p = countProgress(r, d, logs, weekStart);
       if (seen.has(p.from)) continue;
       seen.add(p.from);
-      const over = parseYMD(p.to) <= dayStart(now);
-      if (!over && p.done < p.target) continue;
-      total += 1;
-      if (p.done >= p.target) done += 1;
+      total += p.target;
+      done += Math.min(p.done, p.target);
     }
     return { done, total };
   }
@@ -230,7 +229,7 @@ export function routineStats(routines, logs, win, now = new Date(), weekStart = 
   // legend shows "done of total". More than five fold the smallest into Overig.
   const parts = [...cats]
     .map(([key, list]) => ({ key, ...sum(win.from, win.to, list) }))
-    .filter((p) => p.total > 0)
+    // A category with nothing due in the period still shows, at 0, so it can be picked (as the phone).
     .sort((a, b) => b.done - a.done || b.total - a.total || String(a.key).localeCompare(String(b.key)));
   const rest = parts.length > STATS_MAX ? parts.slice(STATS_MAX - 1) : [];
   const shown = (rest.length ? parts.slice(0, STATS_MAX - 1) : parts).map((p) => ({ key: p.key, value: p.done, done: p.done, total: p.total }));
