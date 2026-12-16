@@ -632,6 +632,7 @@
     <string name="time_bucket_earlier">Eerder</string>
     <string name="action_collapse">Inklappen</string>
     <string name="action_expand">Uitklappen</string>
+    <string name="drawer_handle">Sleepgreep</string>
     <string name="filter_clear">Filters wissen</string>
     <string name="filter_dates">Datum</string>
     <string name="filter_date_deadline">Deadline</string>

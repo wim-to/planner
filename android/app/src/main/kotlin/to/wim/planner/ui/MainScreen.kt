@@ -13,6 +13,10 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.material3.ripple
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.indication
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.shape.CircleShape
@@ -301,10 +305,14 @@ private val VIEWS = CalView.MENU.map { v ->
 private val FAB_SPACE = 88.dp
 
 /**
- * How much of the list under the calendar shows on a phone while it is folded shut: its handle (48dp)
- * and the row with Taken | Tijd | Routines (64dp), nothing of the list itself.
+ * How much of the drawer under the calendar shows on a phone while it is folded shut: its handle
+ * ([DRAWER_HANDLE]) and the row with the project chips and the filter (48dp and 8dp under it),
+ * nothing of the list itself.
  */
-private val SHEET_PEEK = 112.dp
+private val SHEET_PEEK = 96.dp
+
+/** The drawer's handle area: the 4dp line with 18dp above and under it. */
+private val DRAWER_HANDLE = 40.dp
 
 /** The height of Material's bottom navigation bar (without the system's navigation area). */
 private val NAV_BAR = 80.dp
@@ -871,7 +879,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             val lists: @Composable (Modifier) -> Unit = { mod ->
                 val head: @Composable () -> Unit = {
                     // The drawer's own filter at the end of the chips' row (Wim, 2026-12-16).
-                    Row(Modifier.padding(top = 4.dp, bottom = 8.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.padding(bottom = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         to.wim.planner.ui.tasks.ProjectChips(
                             drawerProjects, weekGoals, drag,
                             onTap = { p -> eventTarget = EventTarget.New(Dates.at(today, (Dates.minuteOfDay(now, zone) / 60 + 1) * 60 % (24 * 60), zone), true, project = p.id) },
@@ -1028,7 +1036,12 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                                 snackbarHost = { BaseSnackbarHost(Modifier.padding(bottom = FabPlacement.overSheet(snackLift, SHEET_PEEK.value.toInt()).dp)) },
                                 sheetPeekHeight = SHEET_PEEK,
                                 sheetContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                                sheetContent = { lists(Modifier.fillMaxWidth().heightIn(min = 300.dp).fillMaxHeight(SHEET_HALF)) },
+                                // Our own handle: the scaffold's one drew a square ripple behind the line when tapped (Wim, 2026-12-16).
+                                sheetDragHandle = null,
+                                sheetContent = {
+                                    DrawerHandle(sheet.bottomSheetState)
+                                    lists(Modifier.fillMaxWidth().heightIn(min = 300.dp).fillMaxHeight(SHEET_HALF))
+                                },
                                 modifier = Modifier.fillMaxSize().onSizeChanged { sheetAreaHeight = it.height },
                             ) { pad ->
                                 // The calendar ends on the shut drawer: the scaffold's padding already holds the drawer's
@@ -1362,6 +1375,34 @@ private fun SettingsButton(vm: PlannerViewModel, onClick: () -> Unit) {
     }
 }
 
+/**
+ * The drawer's handle: dragging it moves the drawer (the whole drawer drags), a tap opens it half or
+ * folds it shut. Pressed, a pill-shaped state layer shows around the line only.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DrawerHandle(state: SheetState) {
+    val scope = rememberCoroutineScope()
+    val open = state.currentValue == SheetValue.Expanded
+    val press = remember { MutableInteractionSource() }
+    val name = stringResource(R.string.drawer_handle)
+    val stateText = stringResource(if (open) R.string.state_expanded else R.string.state_collapsed)
+    Box(Modifier.fillMaxWidth().height(DRAWER_HANDLE), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.size(width = 96.dp, height = DRAWER_HANDLE)
+                .clickable(press, indication = null, onClickLabel = stringResource(if (open) R.string.action_collapse else R.string.action_expand), role = Role.Button) {
+                    scope.launch { if (open) state.partialExpand() else state.expand() }
+                }
+                .semantics { contentDescription = name; stateDescription = stateText },
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(Modifier.size(width = 64.dp, height = 28.dp).clip(CircleShape).indication(press, ripple()), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(width = 32.dp, height = 4.dp).background(MaterialTheme.colorScheme.onSurfaceVariant, CircleShape))
+            }
+        }
+    }
+}
+
 /** The drawer's filter: projects, task databases and routine categories, with a dot while it differs from its default. */
 @Composable
 private fun DrawerFilterButton(active: Boolean, onClick: () -> Unit) {
@@ -1623,6 +1664,8 @@ private fun TimerBar(model: CalendarModel, vm: PlannerViewModel, onOpen: (TimeEn
         color = MaterialTheme.colorScheme.primaryContainer,
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
         shape = AppShapes.Group,
+        // The same shadow as "+" beside it (a FAB's 6dp), so the two read as one line (Wim, 2026-12-16).
+        shadowElevation = 6.dp,
         // Room at the right end for "+" (56dp and 16dp on either side) on the same line.
         // As high as "+" and level with it beside it, so their tops and bottoms line up (Wim, 2026-12-16).
         modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = if (besideFab) FAB_SPACE else 16.dp, top = 8.dp, bottom = FabPlacement.barBottom(besideFab).dp),
