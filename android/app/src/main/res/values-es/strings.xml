@@ -556,7 +556,6 @@
     <string name="dynamic_color_help">Usar los colores del fondo de pantalla</string>
     <string name="action_choose_pages">Elegir páginas</string>
     <string name="opdracht_later">Elegir al detener</string>
-    <string name="drag_to_reorder">Reordenar</string>
     <string name="place_toggl">Toggl Track</string>
     <string name="error_toggl_rate_limited">Toggl no acepta más solicitudes por ahora. Inténtalo de nuevo en unos minutos.</string>
     <string name="time_tracking_notion">Base de datos de Notion</string>
@@ -733,7 +732,6 @@
     <!-- The day line: "Compact tonen" in Settings › Calendars (Wim, 2026-12-09). -->
     <string name="settings_compact">Mostrar compacto</string>
     <string name="compact_section">Compacto</string>
-    <string name="settings_order">Orden</string>
     <string name="compact_hint">Los eventos de todo el día se muestran como icono junto a la fecha</string>
     <string name="compact_preview">Vista previa</string>
     <string name="compact_sample_all_day">Día de equipo</string>

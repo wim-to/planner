@@ -93,6 +93,12 @@ object RoutineSources {
         return s.copy(projects = s.projects.map { p -> if (p.id == projectId) p.copy(routineSources = p.routineSources.orEmpty().mapIndexed { i, r -> if (i == index) fn(r) else r }) else p })
     }
 
+    /** Project [projectId]'s source [from] moved to place [to] (up/down arrows, Wim 2026-12-16). */
+    fun move(settings: PlannerSettings, projectId: String, from: Int, to: Int): PlannerSettings {
+        val s = materialize(settings)
+        return s.copy(projects = s.projects.map { p -> if (p.id == projectId) p.copy(routineSources = ListReorder.move(p.routineSources.orEmpty(), from, to)) else p })
+    }
+
     /** Project [projectId] without its source [index]; the shared pair moves to a source still there, else goes. */
     fun remove(settings: PlannerSettings, projectId: String, index: Int): PlannerSettings {
         val s = materialize(settings)

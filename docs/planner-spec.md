@@ -191,7 +191,13 @@ drawer and its project chips, not the calendar grid. Period menus and filters of
 (the whole previous month, compared with the month before). The summary card is the first row of the
 Taken, Routines and Tijd lists and scrolls away with it; routine categories with nothing done show at
 0. A project's task sources: one "Add" button beside the heading (menu: Notion database, new Notion
-database, ClickUp, Google Tasks) and up/down arrows on each card to order them. Accounts shows "On this
+database, ClickUp, Google Tasks). **One way to sort** (Wim, 2026-12-16): up/down arrows at the end of
+each row, right where the list is, no order page, no drag handle: calendars and the Compact list
+(Settings › Calendars), projects (the avatar's page), a project's task databases, routine databases,
+routine categories and routines (Project › Routines, under the databases; they keep their places
+among other projects' in `routineCatOrder`/`routineOrder`), extra time fields, and the tasks of a
+time slot or meeting (dragging a task onto the calendar still reorders there). Tasks themselves
+follow their deadline and planning; PC and web keep their Volgorde pages until they follow. Accounts shows "On this
 device" (Health Connect, phone calendars) and the AI assistants inline. The timer bar floats above the
 drawer next to the + button.
 **Private mode** (2026-12-15) was removed from the phone on 2026-12-16 (Wim); PC and web follow.

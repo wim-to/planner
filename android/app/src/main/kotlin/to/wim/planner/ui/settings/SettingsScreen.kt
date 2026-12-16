@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -167,6 +168,7 @@ import to.wim.planner.data.repo.Notice
 import to.wim.planner.data.repo.TogglConnect
 import to.wim.planner.ui.Format
 import to.wim.planner.ui.components.CheckSwitch
+import to.wim.planner.ui.components.MoveArrows
 import to.wim.planner.ui.components.ChoiceRow
 import to.wim.planner.ui.components.CheckRow
 import to.wim.planner.ui.components.ColorDot
@@ -220,7 +222,6 @@ fun SettingsScreen(
     val accountLists by vm.accountLists.collectAsState()
     val context = LocalContext.current
     val view by vm.view.collectAsState()
-    val routineCount = vm.routines.collectAsState().value.list.size
     var editing by rememberKept { mutableStateOf<Project?>(null) }
     var colorFor by rememberSaveable { mutableStateOf<String?>(null) }
     val connected = { svc: Service -> accounts[svc]?.status == AccountStatus.CONNECTED }
@@ -259,7 +260,6 @@ fun SettingsScreen(
     var projectId by rememberSaveable { mutableStateOf<String?>(null) }
     var partFrom by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
     // The routines' order opened from a project's Routines page (Wim, 2026-12-16): Back returns there.
-    var routinesFromProject by rememberSaveable { mutableStateOf(false) }
     val project = settings.projects.firstOrNull { it.id == projectId }
     val projectPages = setOf(SettingsPage.PROJECT, SettingsPage.PROJECT_SLOTS, SettingsPage.PROJECT_SOURCES, SettingsPage.PROJECT_TIME, SettingsPage.PROJECT_NOTES, SettingsPage.PROJECT_ROUTINES)
     val openPart = { p: Project, part: SettingsPage, from: SettingsPage -> projectId = p.id; partFrom = from; page = part }
@@ -284,7 +284,6 @@ fun SettingsScreen(
                 SettingsPage.DISPLAY -> R.string.settings_display
                 SettingsPage.CLAUDE -> R.string.claude_title
                 SettingsPage.CALENDAR -> R.string.settings_calendars
-                SettingsPage.PROJECT_ORDER, SettingsPage.ROUTINE_ORDER -> R.string.settings_order
                 SettingsPage.PROJECT -> R.string.settings_projects
                 SettingsPage.PROJECT_SLOTS -> R.string.slots_section
                 SettingsPage.PROJECT_SOURCES -> R.string.sources
@@ -301,15 +300,11 @@ fun SettingsScreen(
                 else -> title
             }
         },
-        // Volgorde ends with Klaar, back on its page (Agenda's, Projecten or Routines; Wim, 2026-12-12 and 2026-12-14).
-        confirm = if (page in ORDER_PAGES) stringResource(R.string.action_done) else null,
         // Back on an account's page returns to Accounts, on a page to the list of pages; on the list it closes Settings.
         onDismiss = {
             when {
                 openAccount != null -> googleAcct = null
                 page == SettingsPage.CALENDAR -> page = SettingsPage.CALENDARS
-                page == SettingsPage.PROJECT_ORDER -> page = null
-                page == SettingsPage.ROUTINE_ORDER -> page = if (routinesFromProject) SettingsPage.PROJECT_ROUTINES else SettingsPage.ROUTINES
                 page == SettingsPage.HEALTH || page == SettingsPage.CLAUDE -> page = SettingsPage.ACCOUNTS
                 page == SettingsPage.DISPLAY || page == SettingsPage.NOTIFICATIONS -> page = SettingsPage.GENERAL
                 page == SettingsPage.PROJECT -> page = null
@@ -318,29 +313,8 @@ fun SettingsScreen(
                 else -> onDismiss()
             }
         },
-        onConfirm = {
-            page = when (page) {
-                SettingsPage.PROJECT_ORDER -> null
-                SettingsPage.ROUTINE_ORDER -> if (routinesFromProject) SettingsPage.PROJECT_ROUTINES else SettingsPage.ROUTINES
-                else -> page
-            }
-        },
-        actions = {
-            // Volgorde opens the order of every account's calendars (Wim, 2026-12-12), of the projects
-            // or of the routines and their categories (Wim, 2026-12-14): one page for all three.
-            val orderPage = when {
-                page == null && settings.projects.size > 1 -> SettingsPage.PROJECT_ORDER
-                (page == SettingsPage.ROUTINES || page == SettingsPage.PROJECT_ROUTINES) && to.wim.planner.data.model.RoutineSources.any(settings) && routineCount > 1 -> SettingsPage.ROUTINE_ORDER
-                else -> null
-            }
-            if (orderPage != null) {
-                TextButton(onClick = { if (orderPage == SettingsPage.ROUTINE_ORDER) routinesFromProject = page == SettingsPage.PROJECT_ROUTINES; page = orderPage }, shapes = ButtonDefaults.shapes()) {
-                    Icon(Icons.Outlined.SwapVert, null, Modifier.size(ButtonDefaults.IconSize))
-                    Spacer(Modifier.width(ButtonDefaults.IconSpacing))
-                    Text(stringResource(R.string.settings_order))
-                }
-            }
-        },
+        confirm = null,
+        onConfirm = {},
         large = true,
         back = true,
         pageKey = page to (openAccount?.acct ?: calPage.takeIf { page == SettingsPage.CALENDAR } ?: projectId.takeIf { page in projectPages }),
@@ -351,7 +325,7 @@ fun SettingsScreen(
             when {
                 k.first == null -> 0
                 k.first in projectPages && k.first != SettingsPage.PROJECT -> if (partFrom == SettingsPage.PROJECT) 3 else 2
-                k.second == null && k.first != SettingsPage.CALENDAR && k.first !in ORDER_PAGES && k.first != SettingsPage.HEALTH -> 1
+                k.second == null && k.first != SettingsPage.CALENDAR && k.first != SettingsPage.HEALTH -> 1
                 else -> 2
             }
         }
@@ -382,6 +356,7 @@ fun SettingsScreen(
                         onProject = { projectId = it.id; partFrom = null; page = SettingsPage.PROJECT },
                         onAdd = { editing = it },
                         onOpen = { googleAcct = null; page = it },
+                        onMove = { from, to -> vm.updateSettings { s -> s.copy(projects = ListReorder.move(s.projects, from, to)) } },
                     )
                     SettingsPage.GENERAL -> SettingsHub(
                         settings = settings,
@@ -419,6 +394,7 @@ fun SettingsScreen(
                     SettingsPage.PROJECT_ROUTINES -> project?.let { p ->
                         ProjectHeading(p)
                         to.wim.planner.ui.routines.ProjectRoutinesPage(vm, settings, p, onSignIn)
+                        RoutinesOrder(vm, settings, p)
                     }
                     SettingsPage.PROJECT_NOTES -> project?.let { p ->
                         ProjectHeading(p)
@@ -426,8 +402,6 @@ fun SettingsScreen(
                         NotesEditor(p.notes, vm, connected(Service.NOTION)) { n -> vm.updateProject(p.id) { it.copy(notes = n) } }
                     }
                     SettingsPage.CALENDAR -> Unit
-                    SettingsPage.PROJECT_ORDER -> ProjectsOrderPage(vm, settings)
-                    SettingsPage.ROUTINE_ORDER -> RoutinesOrderPage(vm, settings)
                     SettingsPage.PROJECTS -> ProjectsPage(vm, settings, onOpen = { projectId = it.id; page = SettingsPage.PROJECT }, onAdd = { editing = it })
                     SettingsPage.ROUTINES -> to.wim.planner.ui.routines.RoutinesSettingsPage(vm, settings, onSignIn, onOpenProject = { openPart(it, SettingsPage.PROJECT_ROUTINES, SettingsPage.ROUTINES) })
                     SettingsPage.HEALTH -> to.wim.planner.ui.routines.HealthSettingsPage(vm)
@@ -478,7 +452,7 @@ fun SettingsScreen(
 }
 
 /**
- * The page behind the avatar (Wim, 2026-12-16): the projects in the user's order (Order sorts them),
+ * The page behind the avatar (Wim, 2026-12-16): the projects in the user's order (arrows on each row),
  * New project, then Calendars, Accounts and Settings.
  */
 @Composable
@@ -490,16 +464,18 @@ private fun ProjectsHub(
     onProject: (Project) -> Unit,
     onAdd: (Project) -> Unit,
     onOpen: (SettingsPage) -> Unit,
+    onMove: (Int, Int) -> Unit,
 ) {
     val res = LocalResources.current
     val connected = SettingsOverview.connected(accounts, accountLists)
     val (shown, all) = SettingsOverview.calendarsShown(calendars, settings.cal)
     TileGroup {
-        settings.projects.forEach { p ->
+        settings.projects.forEachIndexed { i, p ->
             SettingRow(
                 title = p.name.ifBlank { stringResource(R.string.no_title) },
                 onClick = { onProject(p) },
                 leading = { Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { ColorDot(hexColor(p.color), size = 20) } },
+                trailing = { MoveArrows(i, settings.projects.size, onMove) },
             )
         }
         SettingRow(title = stringResource(R.string.project_add), icon = Icons.Outlined.Add, onClick = { onAdd(newProject(settings)) })
@@ -696,7 +672,7 @@ private fun ProjectList(settings: PlannerSettings, part: SettingsPage, calendars
         return
     }
     TileGroup {
-        settings.projects.forEach { p ->
+        settings.projects.forEachIndexed { i, p ->
             SettingRow(
                 title = p.name.ifBlank { stringResource(R.string.no_title) },
                 subtitle = partSummary(p, part, calendars, settings),
@@ -798,158 +774,68 @@ private fun OrderPage(vm: PlannerViewModel, settings: PlannerSettings, calendars
     }
 }
 
-/** Projecten › Volgorde (Wim, 2026-12-14): the order of the task list and every project choice, as the calendars' [OrderPage]. */
-@Composable
-private fun ProjectsOrderPage(vm: PlannerViewModel, settings: PlannerSettings) {
-    OrderList(
-        settings.projects.map { p ->
-            OrderItem(p.id, p.name.ifBlank { stringResource(R.string.no_title) }, p.sources.joinToString(", ") { it.title }.ifEmpty { null }) {
-                Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { ColorDot(hexColor(p.color), size = 20) }
-            }
-        },
-    ) { from, to -> vm.updateSettings { s -> s.copy(projects = ListReorder.move(s.projects, from, to)) } }
-}
-
 /**
- * Routines › Volgorde (Wim, 2026-12-14), as the calendars' [OrderPage]: the categories (with two or
- * more), then the routines; grouped per category when the Routines tab is (Groeperen › Per
- * categorie), so a routine moves within its category. Paused routines are in it too. Windows:
- * Routines.jsx RoutinesOrder.
+ * The order of a project's routine categories and routines, under its routine databases on Project ›
+ * Routines (Wim, 2026-12-16): arrows on each row, no order page. Grouped per category when the
+ * Routines tab is, so a routine moves within its category. The project's rows keep their places
+ * among every project's in the synced `routineCatOrder` / `routineOrder`.
  */
 @Composable
-private fun RoutinesOrderPage(vm: PlannerViewModel, settings: PlannerSettings) {
+private fun RoutinesOrder(vm: PlannerViewModel, settings: PlannerSettings, project: Project) {
     val state by vm.routines.collectAsState()
     val view by vm.view.collectAsState()
     val order = to.wim.planner.data.model.RoutineOrder.of(settings)
-    val cats = to.wim.planner.data.model.Routines.categories(state.list, order)
-    val groups = to.wim.planner.data.model.Routines.orderGroups(state.list, order, view.routinesByCategory)
+    val rs = to.wim.planner.data.model.Routines
+    val own = state.list.filter { it.projectId == project.id }
+    if (own.size < 2) return
+    val allCats = rs.categories(state.list, order)
+    val cats = rs.categories(own, order)
+    val allIds = rs.orderIds(rs.orderGroups(state.list, order, false).flatMap { it.routines })
+    val groups = rs.orderGroups(own, order, view.routinesByCategory)
     val noCategory = stringResource(R.string.routine_no_category)
     if (cats.size > 1) {
         SectionTitle(stringResource(R.string.routine_categories))
         OrderList(cats.map { OrderItem(it, it, null) { Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { ColorDot(hexColor(settings.routines?.cats?.get(it)?.color), size = 20) } } }) { from, to ->
-            vm.updateSettings { s -> s.copy(routineCatOrder = ListReorder.move(cats, from, to)) }
+            vm.updateSettings { s -> s.copy(routineCatOrder = ListReorder.within(allCats, ListReorder.move(cats, from, to))) }
         }
-        Spacer(Modifier.size(16.dp))
     }
     groups.forEachIndexed { g, group ->
-        // One list without the categories above it needs no heading.
-        when {
-            group.category != null -> SectionTitle(group.category.ifEmpty { noCategory })
-            cats.size > 1 -> SectionTitle(stringResource(R.string.main_routines))
-        }
+        SectionTitle(group.category?.ifEmpty { noCategory } ?: stringResource(R.string.main_routines))
         OrderList(
             group.routines.map { r ->
                 OrderItem(r.id ?: r.name, r.name, r.category.takeIf { group.category == null && it.isNotEmpty() }) {
                     Icon(to.wim.planner.watch.RoutineIcons.of(r.icon), null, Modifier.size(24.dp), tint = to.wim.planner.ui.calendar.routineTint(r))
                 }
             },
-        ) { from, target -> vm.updateSettings { s -> s.copy(routineOrder = to.wim.planner.data.model.Routines.orderIds(to.wim.planner.data.model.Routines.moveInGroups(groups, g, from, target))) } }
-        Spacer(Modifier.size(16.dp))
+        ) { from, target -> vm.updateSettings { s -> s.copy(routineOrder = ListReorder.within(allIds, rs.orderIds(rs.moveInGroups(groups, g, from, target)))) } }
     }
 }
 
-/** The pages that set an order; each ends with Klaar. */
-private val ORDER_PAGES = setOf(SettingsPage.PROJECT_ORDER, SettingsPage.ROUTINE_ORDER)
-
-/** Rows that move by dragging their handle (as a slot's tasks), or with TalkBack's up and down. */
+/** Rows in an order the user sets with the up and down arrows at their end ([MoveArrows]). */
 @Composable
 private fun OrderList(items: List<OrderItem>, onMove: (Int, Int) -> Unit) {
-    var dragging by remember { mutableIntStateOf(-1) }
-    var offset by remember { mutableFloatStateOf(0f) }
-    // A row and the 2dp gap to the next one.
-    val rowPx = with(LocalDensity.current) { (OrderRowHeight + 2.dp).toPx() }
-    val up = stringResource(R.string.move_up)
-    val down = stringResource(R.string.move_down)
-    val handleLabel = stringResource(R.string.drag_to_reorder)
-    // The page this list is on: held near its top or bottom edge, a row scrolls it on, as Planning does
-    // (audit A-6). The lifted row follows the finger in the window, plus what the page scrolled since.
-    val page = LocalPageScrollArea.current
-    val edge = with(LocalDensity.current) { 56.dp.toPx() }
-    val step = with(LocalDensity.current) { 12.dp.toPx() }
-    // The finger in the window, where it started, and the page's scroll when the drag started.
-    val finger = remember { FloatArray(3) }
-    LaunchedEffect(dragging, page) {
-        val area = page ?: return@LaunchedEffect
-        while (dragging >= 0) {
-            withFrameNanos { }
-            val view = area.viewport?.takeIf { it.isAttached }?.boundsInWindow() ?: continue
-            val by = ListReorder.edgeScroll(finger[0], view.top, view.bottom, edge, step)
-            if (by != 0f) {
-                area.state.scrollBy(by)
-                offset = finger[0] - finger[1] + (area.state.value - finger[2])
-            }
-        }
-    }
-    val target = if (dragging >= 0) ListReorder.target(dragging, offset, rowPx, items.size) else -1
     TileGroup {
         val tile = LocalTileColor.current
         items.forEachIndexed { i, item ->
             key(item.key) {
-                val lifted = dragging == i
-                // The other rows step aside to show where the held row will land.
-                val aside by animateFloatAsState(ListReorder.shift(i, dragging, target) * rowPx, label = "order-aside")
-                val handle = remember { arrayOfNulls<LayoutCoordinates>(1) }
                 ListItem(
                     headlineContent = { Text(item.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     supportingContent = item.subtitle?.let { { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis) } },
                     leadingContent = item.leading,
-                    trailingContent = {
-                        // The handle: a 48dp target at the row's end, as Material's reorderable lists.
-                        Box(
-                            Modifier.size(48.dp).onGloballyPositioned { handle[0] = it }.pointerInput(item.key, i, items.size) {
-                                detectDragGestures(
-                                    onDragStart = { at ->
-                                        val y = handle[0]?.takeIf { it.isAttached }?.localToWindow(at)?.y ?: 0f
-                                        finger[0] = y
-                                        finger[1] = y
-                                        finger[2] = page?.state?.value?.toFloat() ?: 0f
-                                        dragging = i
-                                        offset = 0f
-                                    },
-                                    onDragEnd = {
-                                        val to = ListReorder.target(i, offset, rowPx, items.size)
-                                        dragging = -1
-                                        offset = 0f
-                                        if (to != i) onMove(i, to)
-                                    },
-                                    onDragCancel = { dragging = -1; offset = 0f },
-                                ) { change, amount ->
-                                    change.consume()
-                                    val at = handle[0]?.takeIf { it.isAttached }?.localToWindow(change.position)?.y
-                                    if (at != null && page != null) {
-                                        finger[0] = at
-                                        offset = finger[0] - finger[1] + (page.state.value - finger[2])
-                                    } else {
-                                        offset += amount.y
-                                    }
-                                }
-                            },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(Icons.Rounded.DragIndicator, handleLabel, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    },
-                    colors = ListItemDefaults.colors(containerColor = if (lifted) MaterialTheme.colorScheme.surfaceContainerHighest else tile),
+                    trailingContent = { MoveArrows(i, items.size, onMove) },
+                    colors = ListItemDefaults.colors(containerColor = tile),
                     modifier = Modifier
-                        .zIndex(if (lifted) 1f else 0f)
-                        .graphicsLayer { translationY = if (lifted) offset else aside }
                         .then(item.onClick?.let { Modifier.clickable(onClick = it) } ?: Modifier)
                         .fillMaxWidth()
-                        .height(OrderRowHeight)
-                        .semantics {
-                            customActions = listOfNotNull(
-                                CustomAccessibilityAction(up) { onMove(i, i - 1); true }.takeIf { i > 0 },
-                                CustomAccessibilityAction(down) { onMove(i, i + 1); true }.takeIf { i < items.size - 1 },
-                            )
-                        },
+                        .heightIn(min = OrderRowHeight),
                 )
             }
         }
     }
 }
 
-/** The height of a row of [OrderList] (two lines). */
-private val OrderRowHeight = 72.dp
+/** The least height of a row of [OrderList]. */
+private val OrderRowHeight = 56.dp
 
 /** The icon of an entry of the Compact list: its calendar's own, a plane, or a house for the working location. */
 private fun entryIcon(settings: PlannerSettings, e: DayLabels.Entry): ImageVector = when (e.kind) {
@@ -1112,7 +998,7 @@ private fun CompactPreview(preview: DayLabels.Preview, iconKey: String, color: C
 @Composable
 private fun ProjectsPage(vm: PlannerViewModel, settings: PlannerSettings, onOpen: (Project) -> Unit, onAdd: (Project) -> Unit) {
     TileGroup {
-        settings.projects.forEach { p ->
+        settings.projects.forEachIndexed { i, p ->
             SettingRow(
                 title = p.name.ifBlank { stringResource(R.string.no_title) },
                 subtitle = p.sources.joinToString(", ") { it.title }.ifEmpty { null },

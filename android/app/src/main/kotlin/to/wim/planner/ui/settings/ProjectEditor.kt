@@ -6,8 +6,7 @@ import androidx.compose.material3.DropdownMenuItem
 import to.wim.planner.data.model.ListReorder
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.material.icons.rounded.KeyboardArrowUp
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import to.wim.planner.ui.components.MoveArrows
 import to.wim.planner.ui.components.OptionsMenu
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -571,10 +570,7 @@ private fun SourceCard(place: Place, title: String, subtitle: String?, actions: 
                     Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                LocalSourceMove.current?.let { m ->
-                    IconButton(onClick = { m.up?.invoke() }, enabled = m.up != null) { Icon(Icons.Rounded.KeyboardArrowUp, stringResource(R.string.move_up)) }
-                    IconButton(onClick = { m.down?.invoke() }, enabled = m.down != null) { Icon(Icons.Rounded.KeyboardArrowDown, stringResource(R.string.move_down)) }
-                }
+                LocalSourceMove.current?.let { m -> MoveArrows(m.up, m.down) }
                 actions()
             }
             content()
@@ -893,6 +889,7 @@ private fun ExtraPropsEditor(t: TimeConfig, props: List<TimeFields.Prop>, vm: Pl
                 contentPadding = CardField,
             )
             RequiredSwitch(ep.required) { v -> update(list.mapIndexed { j, x -> if (j == i) x.copy(required = v) else x }) }
+            MoveArrows(i, list.size) { from, to -> update(ListReorder.move(list, from, to)) }
             IconButton(onClick = { update(list.filterIndexed { j, _ -> j != i }) }) { Icon(Icons.Outlined.Delete, stringResource(R.string.extra_remove, ep.propName)) }
         }
         defs.firstOrNull { it.name == ep.propName }?.let { d ->

@@ -110,4 +110,13 @@ class RoutineSourcesTest {
         assertEquals(setOf("status"), props["Status"]!!.jsonObject.keys)
         assertEquals(NotionSource("db1", "Taken", planning = "Planning", deadline = "Deadline", acct = null, manual = true), TaskTemplate.source("db1", "Taken", n, null))
     }
+
+    @Test
+    fun `a project's sources move with the arrows`() {
+        val s = RoutineSources.add(PlannerSettings(projects = listOf(a, b), routines = shared), "b", RoutineSource("0", "d2", "l2"))
+        val before = s.projects[1].routineSources!!.map { it.key }
+        val moved = RoutineSources.move(s, "b", 1, 0)
+        assertEquals(before.reversed(), moved.projects[1].routineSources!!.map { it.key })
+        assertEquals(s.projects[0].routineSources, moved.projects[0].routineSources)
+    }
 }

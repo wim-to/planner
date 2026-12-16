@@ -546,7 +546,6 @@
     <string name="dynamic_color_help">Farben deines Hintergrundbilds verwenden</string>
     <string name="action_choose_pages">Seiten wählen</string>
     <string name="opdracht_later">Beim Stoppen wählen</string>
-    <string name="drag_to_reorder">Neu anordnen</string>
     <string name="place_toggl">Toggl Track</string>
     <string name="error_toggl_rate_limited">Toggl nimmt gerade keine neuen Anfragen an. Versuche es in ein paar Minuten erneut.</string>
     <string name="time_tracking_notion">Notion-Datenbank</string>
@@ -718,7 +717,6 @@
     <!-- The day line: "Compact tonen" in Settings › Calendars (Wim, 2026-12-09). -->
     <string name="settings_compact">Kompakt anzeigen</string>
     <string name="compact_section">Kompakt</string>
-    <string name="settings_order">Reihenfolge</string>
     <string name="compact_hint">Ganztägige Termine stehen als Symbol beim Datum</string>
     <string name="compact_preview">Vorschau</string>
     <string name="compact_sample_all_day">Teamtag</string>

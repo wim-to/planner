@@ -2979,6 +2979,11 @@ planned items in the grid. Task-source order uses up/down arrows on the cards (n
 the per-source colour row is gone from the phone (the synced `color` stays). Older `listDefaults.calendar`
 values are ignored.
 
+Sorting (Wim: "arrows up and down are fine, ideally no separate page", consistent across objects):
+every ordered list on the phone uses `MoveArrows` on its rows; the Volgorde pages for projects and
+routines and the drag handles in Settings and in a slot's or meeting's tasks are gone. Routine order
+moved under Project › Routines.
+
 ## 2026-12-16: Four places in a bottom bar, defaults for lists (Android first)
 
 Wim, after exploring Upcoming / Plan / Review tabs: the version with separate places was better.

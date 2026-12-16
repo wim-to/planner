@@ -840,6 +840,12 @@ class RoutineStore(
         load()
     }
 
+    /** Project [projectId]'s routine source [from] moves to place [to]. */
+    suspend fun move(projectId: String, from: Int, to: Int) {
+        updateSettings { RoutineSources.move(it, projectId, from, to) }
+        load()
+    }
+
     /** Loskoppelen: project [projectId]'s routine source [index] goes (the Notion pages stay). */
     suspend fun remove(projectId: String, index: Int) {
         updateSettings { RoutineSources.remove(it, projectId, index) }

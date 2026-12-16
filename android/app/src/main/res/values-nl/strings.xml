@@ -546,7 +546,6 @@
     <string name="dynamic_color_help">Kleuren van je achtergrond gebruiken</string>
     <string name="action_choose_pages">Pagina’s kiezen</string>
     <string name="opdracht_later">Kiezen bij het stoppen</string>
-    <string name="drag_to_reorder">Volgorde wijzigen</string>
     <string name="place_toggl">Toggl Track</string>
     <string name="error_toggl_rate_limited">Toggl laat even geen nieuwe aanvragen toe. Probeer het over een paar minuten opnieuw.</string>
     <string name="time_tracking_notion">Notion-database</string>
@@ -718,7 +717,6 @@
     <!-- The day line: "Compact tonen" in Settings › Calendars (Wim, 2026-12-09). -->
     <string name="settings_compact">Compact tonen</string>
     <string name="compact_section">Compact</string>
-    <string name="settings_order">Volgorde</string>
     <string name="compact_hint">Hele-dag-items staan als icoontje bij de datum</string>
     <string name="compact_preview">Voorbeeld</string>
     <string name="compact_sample_all_day">Teamdag</string>

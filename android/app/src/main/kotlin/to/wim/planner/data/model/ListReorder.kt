@@ -40,4 +40,15 @@ object ListReorder {
         if (from !in list.indices || to !in list.indices || from == to) return list
         return list.toMutableList().apply { add(to, removeAt(from)) }
     }
+
+    /**
+     * [all] with the items of [part] put in [part]'s order, in the places they already held (a
+     * project's own routines or categories within the order of all of them). Items of [part] that
+     * [all] lacks go at the end.
+     */
+    fun <T> within(all: List<T>, part: List<T>): List<T> {
+        val set = part.toSet()
+        val queue = ArrayDeque(part.filter { it in all })
+        return all.map { if (it in set) queue.removeFirst() else it } + part.filter { it !in all }
+    }
 }

@@ -943,6 +943,11 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { routineCalWrite { routineStore.setSourceCats(projectId, index, cats) } }
     }
 
+    /** Project [projectId]'s routine source [from] moved to place [to]. */
+    fun moveRoutineSource(projectId: String, from: Int, to: Int) {
+        viewModelScope.launch { routineCalWrite { routineStore.move(projectId, from, to) } }
+    }
+
     /** Project [projectId] without its routine source [index]. */
     fun removeRoutineSource(projectId: String, index: Int) {
         viewModelScope.launch { routineCalWrite { routineStore.remove(projectId, index) } }

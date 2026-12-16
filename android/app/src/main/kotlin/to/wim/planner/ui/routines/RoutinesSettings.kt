@@ -123,6 +123,7 @@ fun ProjectRoutinesPage(vm: PlannerViewModel, settings: PlannerSettings, project
                 title = src.dbTitle.ifBlank { stringResource(R.string.routine_db_label) },
                 subtitle = src.logTitle.ifBlank { null },
                 leading = { PlaceIcon(Place.NOTION, glyph = 20.dp) },
+                trailing = { to.wim.planner.ui.components.MoveArrows(i, own.size) { from, to -> vm.moveRoutineSource(project.id, from, to) } },
             )
             if (src.ready) {
                 val found = state.list.filter { it.source == src.key }.map { it.category }
