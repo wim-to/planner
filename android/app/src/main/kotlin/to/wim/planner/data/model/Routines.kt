@@ -134,6 +134,13 @@ data class CalMoment(val id: String, val day: String, val routine: Routine, val 
 /** A count routine's progress in a period from [from] up to (not including) [to]. */
 data class CountProgress(val done: Int, val target: Int, val from: String, val to: String)
 
+/**
+ * How a routine's tick circle looks and acts today (Wim, 2026-12-16: one way to tick off tasks and
+ * routines): [progress] 0..1 fills the ring, [done] fills it with a check, [canTick] whether a tap ticks
+ * (a moment or +1), [canSkip] whether the next moment can be skipped, [count] for a count routine (+1).
+ */
+data class TickState(val progress: Float, val done: Boolean, val canTick: Boolean, val canSkip: Boolean, val count: Boolean)
+
 /** A fixed-moment routine of today with its moments. */
 data class TodayRoutine(val routine: Routine, val states: List<MomentState>)
 
@@ -649,6 +656,20 @@ object Routines {
                 else -> MomentState(time, "open", null)
             }
         }
+    }
+
+    /** [r]'s tick circle today ([TickState]): a count routine fills per +1, a fixed one per moment done or skipped. */
+    fun tickState(r: Routine, logs: List<RoutineLog>, now: LocalDateTime, weekStart: Int = 1): TickState {
+        if (r.paused) return TickState(0f, false, canTick = false, canSkip = false, count = r.isCount)
+        if (r.isCount) {
+            val p = countProgress(r, now.toLocalDate(), logs, weekStart)
+            return TickState((p.done.toFloat() / p.target.coerceAtLeast(1)).coerceIn(0f, 1f), p.done >= p.target, canTick = true, canSkip = false, count = true)
+        }
+        val states = momentStates(r, now.toLocalDate(), logs, now)
+        if (states.isEmpty()) return TickState(0f, false, canTick = false, canSkip = false, count = false)
+        val closed = states.count { it.state == "done" || it.state == "skipped" }
+        val left = closed < states.size
+        return TickState(closed.toFloat() / states.size, !left, canTick = left, canSkip = left, count = false)
     }
 
     /** A count routine's progress in the period that holds [day]. */

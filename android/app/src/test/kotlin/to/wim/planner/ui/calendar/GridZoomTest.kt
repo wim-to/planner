@@ -50,4 +50,13 @@ class GridZoomTest {
         // Beyond the limits both read the same level: nothing new to keep.
         assertFalse(GridZoom.unsaved(9f, 4f))
     }
+
+    @Test
+    fun `a pinch lays the grid out again only every step and at the limits`() {
+        assertFalse(GridZoom.relayout(1f, 1.1f))
+        assertTrue(GridZoom.relayout(1f, 1.2f))
+        assertTrue(GridZoom.relayout(1f, 0.8f))
+        assertTrue(GridZoom.relayout(3.8f, GridZoom.MAX))
+        assertFalse(GridZoom.relayout(GridZoom.MAX, GridZoom.MAX))
+    }
 }

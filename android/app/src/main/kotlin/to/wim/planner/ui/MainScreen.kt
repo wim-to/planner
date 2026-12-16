@@ -108,6 +108,7 @@ import androidx.compose.material3.BottomSheetScaffold
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.SheetState
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FloatingActionButton
@@ -155,6 +156,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -840,7 +842,6 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             // The list under the calendar (a phone's sheet) or beside it (a tablet): Taken, Tijd or Routines,
             // to drag into the calendar. Its first row chooses the list, holds that list's filter and opens
             // it one step further. A planned task or routine dragged back onto its list leaves the calendar.
-            val sheetOpen = !wide && sheet.bottomSheetState.targetValue == SheetValue.Expanded
             // The routines in the one list with the tasks (when its Routines chip is on and they are set up).
             val todoRoutines = if (routinesReady) {
                 val shown = routinesNow.list
@@ -952,7 +953,8 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             // The month folded out under the title: Back folds it first, before anything else.
             BackHandler(main == MainTab.CALENDAR && monthOpen) { monthOpen = false }
             // Back with the list half open folds it shut first.
-            BackHandler(!wide && main == MainTab.CALENDAR && sheetOpen) { scope.launch { sheet.bottomSheetState.partialExpand() } }
+            // Read in its own small scope: the sheet's state changes mid-drag and must not rebuild the whole screen.
+            if (!wide && main == MainTab.CALENDAR) SheetBack(sheet.bottomSheetState) { scope.launch { sheet.bottomSheetState.partialExpand() } }
             var sheetAreaHeight by remember { mutableIntStateOf(0) }
             val full: @Composable (Modifier) -> Unit = { mod ->
                 when (lastList[0]) {
@@ -998,18 +1000,19 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                                 try { sheet.bottomSheetState.expand() } finally { foldedForDrag = false }
                             }
                         }
-                        // Shut or half open is kept for the next time, once the sheet has settled.
-                        val settled = sheet.bottomSheetState.currentValue
-                        LaunchedEffect(settled, drag.dragging, foldedForDrag) {
-                            if (!drag.dragging && !foldedForDrag) vm.setSheetOpen(settled == SheetValue.Expanded)
+                        // Shut or half open is kept for the next time, once the sheet has settled. Watched in
+                        // effects (snapshotFlow), not read while composing: a drag doesn't rebuild the calendar.
+                        val dragging = drag.dragging
+                        LaunchedEffect(dragging, foldedForDrag) {
+                            if (!dragging && !foldedForDrag) snapshotFlow { sheet.bottomSheetState.currentValue }.collect { vm.setSheetOpen(it == SheetValue.Expanded) }
                         }
                         // The month folded out under the title and the half open list don't fit together:
                         // opening the month folds the list shut, opening the list folds the month back.
                         LaunchedEffect(monthOpen) {
                             if (monthOpen && sheet.bottomSheetState.currentValue == SheetValue.Expanded) sheet.bottomSheetState.partialExpand()
                         }
-                        LaunchedEffect(sheet.bottomSheetState.targetValue) {
-                            if (sheet.bottomSheetState.targetValue == SheetValue.Expanded) monthOpen = false
+                        LaunchedEffect(Unit) {
+                            snapshotFlow { sheet.bottomSheetState.targetValue }.collect { if (it == SheetValue.Expanded) monthOpen = false }
                         }
                             BottomSheetScaffold(
                                 scaffoldState = sheet,
@@ -1827,4 +1830,11 @@ private fun KeepTabs(showFirst: Boolean, modifier: Modifier, first: @Composable 
         val shown = (if (showFirst) a else b).map { it.measure(constraints) }
         layout(constraints.maxWidth, constraints.maxHeight) { shown.forEach { it.place(0, 0) } }
     }
+}
+
+/** Back folds the half open drawer shut first; reads the sheet's state here only, not in the whole screen. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SheetBack(state: SheetState, onBack: () -> Unit) {
+    BackHandler(state.targetValue == SheetValue.Expanded, onBack)
 }

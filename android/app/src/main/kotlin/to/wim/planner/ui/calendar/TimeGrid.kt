@@ -678,30 +678,61 @@ fun TimeGrid(
             val currentHourPx by rememberUpdatedState(hourPx)
             val saveZoom by rememberUpdatedState(onZoom)
             val savedZoom by rememberUpdatedState(zoom)
+            // While pinching the grid is stretched on the GPU (pinchTarget / liveZoom) around the fingers and only
+            // laid out again every GridZoom.STEP, and once more when the fingers lift: smooth instead of a full
+            // layout of every day per frame.
+            var pinchTarget by remember { mutableFloatStateOf(Float.NaN) }
+            var pinchFocus by remember { mutableFloatStateOf(0f) }
+            val commit = { next: Float, focus: Float ->
+                if (next != liveZoom) {
+                    pinchAt[0] = scroll.value.toFloat()
+                    pinchAt[1] = focus
+                    pinchAt[2] = currentHourPx
+                    liveZoom = next
+                }
+            }
             val pinchInput = Modifier.pointerInput(drag.dragging) {
                 if (drag.dragging) return@pointerInput
                 // A drag starting mid-pinch restarts this input before the pinch ends: keep its level anyway (audit B7).
                 try {
                     detectVerticalPinch(
                         onPinch = { factor, focus ->
-                            val next = GridZoom.clamp(liveZoom * factor)
-                            if (next != liveZoom) {
-                                pinchAt[0] = scroll.value.toFloat()
-                                pinchAt[1] = focus
-                                pinchAt[2] = currentHourPx
-                                liveZoom = next
+                            val base = if (pinchTarget.isNaN()) liveZoom else pinchTarget
+                            val next = GridZoom.clamp(base * factor)
+                            pinchFocus = focus
+                            if (GridZoom.relayout(liveZoom, next)) {
+                                commit(next, focus)
+                                pinchTarget = Float.NaN
+                            } else {
+                                pinchTarget = next
                             }
                         },
-                        onEnd = { saveZoom(liveZoom) },
+                        onEnd = {
+                            if (!pinchTarget.isNaN()) commit(pinchTarget, pinchFocus)
+                            pinchTarget = Float.NaN
+                            saveZoom(liveZoom)
+                        },
                     )
                 } finally {
+                    if (!pinchTarget.isNaN()) commit(pinchTarget, pinchFocus)
+                    pinchTarget = Float.NaN
                     if (GridZoom.unsaved(liveZoom, savedZoom)) saveZoom(liveZoom)
                 }
             }
             // The last hours scroll clear of the timer bar and "+" that float over the grid's bottom.
             Box(Modifier.fillMaxSize().then(pinchInput).verticalScroll(scroll).padding(bottom = 88.dp)) {
                 Row(
-                    Modifier.fillMaxWidth().height(hour * (to - from)).onGloballyPositioned { grid[0] = it }
+                    Modifier.fillMaxWidth().height(hour * (to - from))
+                        .graphicsLayer {
+                            val t = pinchTarget
+                            if (!t.isNaN() && size.height > 0f) {
+                                scaleY = t / liveZoom
+                                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, ((scroll.value + pinchFocus) / size.height).coerceIn(0f, 1f))
+                            } else {
+                                scaleY = 1f
+                            }
+                        }
+                        .onGloballyPositioned { grid[0] = it }
                         .onPlaced {
                             if (!pinchAt[0].isNaN()) {
                                 val target = GridZoom.anchorScroll(pinchAt[0], pinchAt[1], pinchAt[2], hourPx)

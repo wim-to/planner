@@ -1180,4 +1180,6 @@
     <string name="period_last_month">Vorige maand</string>
     <string name="on_this_device">Op dit toestel</string>
     <string name="action_add">Toevoegen</string>
+    <string name="routine_done_for">Gedaan: %1$s</string>
+    <string name="routine_skip_for">%1$s overslaan</string>
 </resources>

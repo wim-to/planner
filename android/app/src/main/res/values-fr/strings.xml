@@ -1208,4 +1208,6 @@
     <string name="period_last_month">Mois dernier</string>
     <string name="on_this_device">Sur cet appareil</string>
     <string name="action_add">Ajouter</string>
+    <string name="routine_done_for">Fait : %1$s</string>
+    <string name="routine_skip_for">Passer %1$s</string>
 </resources>

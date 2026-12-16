@@ -1183,4 +1183,6 @@
     <string name="period_last_month">Last month</string>
     <string name="on_this_device">On this device</string>
     <string name="action_add">Add</string>
+    <string name="routine_done_for">Done: %1$s</string>
+    <string name="routine_skip_for">Skip %1$s</string>
 </resources>

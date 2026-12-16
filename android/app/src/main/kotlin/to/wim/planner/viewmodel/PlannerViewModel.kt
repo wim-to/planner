@@ -719,9 +719,13 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** The phone's list under the calendar half open or folded down (this device, remembered). */
+    // Only kept for the next start: the sheet itself holds whether it is open, so settling it doesn't
+    // rebuild every screen that reads the view (a stutter at the end of each drawer drag).
+    private var sheetOpenKept: Boolean? = null
+
     fun setSheetOpen(open: Boolean) {
-        if (_view.value.sheetOpen == open) return
-        _view.value = _view.value.copy(sheetOpen = open)
+        if ((sheetOpenKept ?: _view.value.sheetOpen) == open) return
+        sheetOpenKept = open
         viewModelScope.launch { device.set(KEY_SHEET_OPEN, if (open) "1" else null) }
     }
 
