@@ -3659,6 +3659,14 @@ h3.project-head {
 .setting-row + .setting-row {
     margin-top: -8px;
 }
+/* A task source, routine category or time database card: its own rows 4px apart, as on a page. */
+.source-card {
+    padding: 10px;
+    gap: 8px;
+}
+.source-card > .setting-row + .setting-row {
+    margin-top: -4px;
+}
 .setting-row-text {
     display: flex;
     flex-direction: column;

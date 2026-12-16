@@ -1436,7 +1436,7 @@ function ClickUpPicker({ onClose, onPick }) {
  */
 export function SourceCard({ place, title, details, actions, lead = null, children }) {
   return (
-    <div className="card-s" style={{ padding: 10, gap: 8 }}>
+    <div className="card-s source-card">
       {title && (
         <div className="row">
           {lead || <PlaceIcon place={place} />}
