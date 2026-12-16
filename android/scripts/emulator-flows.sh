@@ -495,6 +495,41 @@ back
 check_text settings-overview Meldingen
 back
 
+# ------------------------------------------------------------------ settings tour
+# Every settings page, top to bottom, for the visual review of Instellingen (docs/testing.md):
+# a screenshot per screenful, light and dark. Each page also has to open.
+# tour_page STEP: the page as it is and two screens further down.
+tour_page() {
+  shot "$FLOW-$1"
+  for i in 1 2; do
+    adb shell input swipe 540 1700 540 700 400
+    sleep 1.2
+    shot "$FLOW-$1-$i"
+  done
+}
+for theme in light dark; do
+  FLOW=settings-$theme
+  demo_start "anchor=$ANCHOR\nview=week\ntheme=$theme\nlang=nl\n"
+  check_tap open Instellingen
+  for page in "Agenda’s" Accounts AI-assistenten Meldingen Weergave; do
+    if tap "$page" --last; then tour_page "$page"; result OK "$page" "opened $page" "$FLOW-$page.png"
+    else shot "$FLOW-$page-missing"; result FAIL "$page" "not on screen: $page" "$FLOW-$page-missing.png"; fi
+    [ "$page" = "Agenda’s" ] && tap Wim && tour_page calendar-page && back
+    back
+  done
+  if tap "Klant Delta"; then
+    shot "$FLOW-project"
+    for part in Projecttijd Takenbronnen Routines Tijdregistratie Vergaderverslagen; do
+      if tap "$part"; then tour_page "project-$part"; result OK "project-$part" "opened $part" "$FLOW-project-$part.png"; back
+      else result FAIL "project-$part" "not on screen: $part" "$FLOW-project.png"; fi
+    done
+    back
+  else
+    result FAIL project "not on screen: Klant Delta" "$FLOW-open.png"
+  fi
+  back
+done
+
 # ------------------------------------------------------------------ forms: rotation, discard, sign-out
 # A form keeps what was typed when the phone is turned, asks before it throws changes away, and
 # signing out of the main account asks first.

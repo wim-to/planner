@@ -490,7 +490,7 @@ select.input {
     align-items: flex-end;
 }
 .extra-row > :first-child {
-    flex: 1 1 160px;
+    flex: 1 1 100px;
     min-width: 0;
 }
 /* A time beside a choice ("Op de dag zelf om 09:00") keeps its own width on the same line instead

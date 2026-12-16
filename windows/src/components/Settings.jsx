@@ -690,7 +690,7 @@ function CalendarPage({ calId }) {
     <div className="stack">
       <h3 className="section-title">{t('settings.projectColor')}</h3>
       <ColorPicker inline calendar value={color} label={t('settings.calColor', { name: cal.name })} onChange={(c) => useStore.getState().setCalendarColor(calId, c)} />
-      <div className="stack" style={{ gap: 0 }}>
+      <div className="stack">
         <Toggle label={t('settings.compact')} hint={t('settings.compactHint')} checked={compact} onChange={(v) => setPref((p) => withCompact(p, calId, v))} />
         {/* The same switch as on Meldingen, per calendar (#176). */}
         <Toggle
@@ -711,7 +711,7 @@ function CalendarPage({ calId }) {
       {types && (
         <>
           <h3 className="section-title">{t('settings.compactTypes')}</h3>
-          <div className="stack" style={{ gap: 0 }}>
+          <div className="stack">
             <Toggle label={t('kind.away')} checked={typeOn(settings, calId, 'away')} onChange={(v) => setPref((p) => withType(p, 'away', v))} />
             <Toggle label={t('kind.location')} checked={typeOn(settings, calId, 'location')} onChange={(v) => setPref((p) => withType(p, 'location', v))} />
           </div>
@@ -1171,7 +1171,7 @@ function NotionFields({ project, index, src }) {
         </Field>
       </div>
       {hint && <p className="muted small" style={{ margin: 0 }}>{t(hint)}</p>}
-      {people.length > 0 && <Check label={t('settings.mine')} checked={src.mine} onChange={(v) => updateSource(project.id, index, { mine: v })} />}
+      {people.length > 0 && <Toggle label={t('settings.mine')} checked={src.mine} onChange={(v) => updateSource(project.id, index, { mine: v })} />}
       {src.mine && people.length > 1 && (
         <Nested>
           <Field label={t('settings.assigneeProp')}>
@@ -1196,7 +1196,7 @@ function NotionFields({ project, index, src }) {
 /** "Alleen onvoltooide taken": off, complete tasks load too; Taken shows them only when its filter asks. */
 function OpenOnlyCheck({ project, index, src }) {
   const t = useT();
-  return <Check label={t('settings.openOnly')} checked={src.openOnly !== false} onChange={(v) => updateSource(project.id, index, { openOnly: v })} />;
+  return <Toggle label={t('settings.openOnly')} checked={src.openOnly !== false} onChange={(v) => updateSource(project.id, index, { openOnly: v })} />;
 }
 
 /** ClickUp and Google Tasks have one date: the user says whether it is the deadline or the planning. */
@@ -1217,7 +1217,7 @@ function ClickUpFields({ project, index, src }) {
   return (
     <>
       <DateIsField project={project} index={index} src={src} />
-      <Check label={t('settings.mine')} checked={src.mine} onChange={(v) => updateSource(project.id, index, { mine: v })} />
+      <Toggle label={t('settings.mine')} checked={src.mine} onChange={(v) => updateSource(project.id, index, { mine: v })} />
       <OpenOnlyCheck project={project} index={index} src={src} />
     </>
   );
@@ -1524,7 +1524,7 @@ function TimeTracking({ project: p, onChanged }) {
       }
     >
       {/* "Titel verplicht" first (Wim, 2026-12-06). */}
-      <Check label={t('settings.descriptionRequired')} checked={c.descriptionRequired} onChange={(v) => set({ descriptionRequired: v })} />
+      <Toggle label={t('settings.descriptionRequired')} checked={c.descriptionRequired} onChange={(v) => set({ descriptionRequired: v })} />
       <TimeFieldsEditor cfg={c} set={set} />
       <div className="grid2">
         <Field label={t('settings.rounding')}>
@@ -1874,7 +1874,7 @@ function ExtraPropsEditor({ cfg, schema, set }) {
   }, [key]);
   return (
     <div className="stack" style={{ gridColumn: '1 / -1', gap: 6 }}>
-      <span>{t('extra.title')}</span>
+      <span className="field-label">{t('extra.title')}</span>
       {list.map((ep, i) => (
         <div key={ep.propName} className="row wrap extra-row">
           <Select
@@ -2453,7 +2453,7 @@ function SyncSource({ s, onChange }) {
         </div>
         {priv && <span className="muted small">{t('calsync.privateNote')}</span>}
       </div>
-      <Check label={t('calsync.skipFree')} checked={s.skipFreeEvents} onChange={(v) => onChange({ skipFreeEvents: v })} />
+      <Toggle label={t('calsync.skipFree')} checked={s.skipFreeEvents} onChange={(v) => onChange({ skipFreeEvents: v })} />
       <div className="grid2">
         {!priv && (
           <Field label={t('calsync.color')}>
@@ -2481,9 +2481,9 @@ function SyncSource({ s, onChange }) {
               </Field>
             )}
           </div>
-          <Check label={t('calsync.stripDescription')} checked={s.stripDescription} onChange={(v) => onChange({ stripDescription: v })} />
-          <Check label={t('calsync.stripLocation')} checked={s.stripLocation} onChange={(v) => onChange({ stripLocation: v })} />
-          <Check label={t('calsync.stripAttachments')} checked={s.stripAttachments} onChange={(v) => onChange({ stripAttachments: v })} />
+          <Toggle label={t('calsync.stripDescription')} checked={s.stripDescription} onChange={(v) => onChange({ stripDescription: v })} />
+          <Toggle label={t('calsync.stripLocation')} checked={s.stripLocation} onChange={(v) => onChange({ stripLocation: v })} />
+          <Toggle label={t('calsync.stripAttachments')} checked={s.stripAttachments} onChange={(v) => onChange({ stripAttachments: v })} />
         </>
       )}
       <div className="grid2">
