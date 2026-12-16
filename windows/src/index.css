@@ -4356,6 +4356,19 @@ fieldset > legend.section-title {
     font-size: 13px;
     color: var(--text-2);
 }
+/* The summary's own period (Wim, 2026-12-16): a quiet Fluent menu button in the period line. */
+.stats-period .chip-drop {
+    height: 24px;
+    padding: 0 4px 0 6px;
+    margin-left: -2px;
+    border-color: transparent;
+    color: var(--text-2);
+    font-weight: 600;
+}
+.stats-period .chip-drop:hover,
+.stats-period .chip-drop[aria-expanded="true"] {
+    color: var(--text);
+}
 .stats-big {
     display: flex;
     align-items: baseline;

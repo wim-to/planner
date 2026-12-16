@@ -876,7 +876,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             // The calendar's drawer (Wim, 2026-12-16): the projects as chips to drag into the calendar, then
             // the tasks and routines in one list by Late / Today / This week. No switches or filters: the
             // tabs Tasks and Routines are where lists are sorted and filtered.
-            val weekGoals = to.wim.planner.ui.time.rememberTimeData(model, vm, view.copy(timePeriod = to.wim.planner.data.model.TimePeriod())).goals.rows
+            val weekGoals = to.wim.planner.ui.time.rememberTimeData(model, vm, view.copy(timeStatsPeriod = to.wim.planner.data.model.TimePeriod())).goals.rows
             val drawerProjects = settings.projects.filter { PanelFilter.projectKey(it.id) !in calHidden }
             val lists: @Composable (Modifier) -> Unit = { mod ->
                 val head: @Composable () -> Unit = {
@@ -899,19 +899,21 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             val tasksTab: @Composable (Modifier) -> Unit = { mod ->
                 Column(mod) {
                     RefreshBox(isRefreshing = refreshShown && !state.initial, onRefresh = vm::pullToRefresh, modifier = Modifier.weight(1f)) {
-                        // The tab's top (the period, the summary and the list's row) slides away with the list
+                        // The tab's top (the list's row and the summary) slides away with the list
                         // and comes back on the first scroll up, the same on Taken, Routines and Tijd.
                         // The period row stays; the summary is the list's first row and scrolls with it (Wim, 2026-12-16).
                         Column(Modifier.fillMaxHeight().readableWidth()) {
                             run {
-                                // The same top on every list (Wim, 2026-12-15): the period with the filter at its end, then the summary.
+                                // The same top on every list: the grouping, the list's period per project, the filter at its end.
                                 to.wim.planner.ui.tasks.TabTop(
-                                    view.tasksDates.range.kind,
-                                    { k -> vm.setTasksDates(view.tasksDates.copy(range = to.wim.planner.data.model.TaskDateRange.of(k), from = null, to = null)) },
-                                    onCustom = { panelFilter = 0 },
                                     groups = listOf(to.wim.planner.ui.tasks.TabGroup(TasksGroup.DEADLINE, R.string.group_by_date), to.wim.planner.ui.tasks.TabGroup(TasksGroup.PROJECT, R.string.group_by_project)),
                                     group = view.tasksGroup,
                                     onGroup = vm::setTasksGroup,
+                                    period = view.tasksDates.range.kind,
+                                    onPeriod = { k -> vm.setTasksDates(view.tasksDates.copy(range = to.wim.planner.data.model.TaskDateRange.of(k), from = null, to = null)) },
+                                    onCustom = { panelFilter = 0 },
+                                    // The list's period only per project (Wim, 2026-12-16): by date the groups are the time.
+                                    showPeriod = view.tasksGroup == TasksGroup.PROJECT,
                                     filter = { FilterButton(false, view, settings) { panelFilter = 0 } },
                                 )
                             }

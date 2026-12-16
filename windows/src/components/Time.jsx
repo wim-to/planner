@@ -10,7 +10,7 @@ import { clock, sameDay, ymd } from '../lib/dates.js';
 import { Field, FoldHeading, IconButton, PanelActions, PanelForm, PlaceIcon, SidePanel, TitleInput, fmtDate, fmtTime, useBusy, useDuration, useFolded, useLocale, useT } from './ui.jsx';
 import { projectFoldKey } from '../lib/fold.js';
 import { currentRunning, recentList, runningTimers, taskMissing } from '../lib/timeTracking.js';
-import { timeScopeSplit } from '../lib/stats.js';
+import { normalizeStatsPeriod, timeScopeSplit } from '../lib/stats.js';
 import { Select } from './Select.jsx';
 import { groupByProject } from '../lib/timeGroups.js';
 import { canTrackTime, timerLinkable } from '../lib/newKinds.js';
@@ -388,12 +388,15 @@ function useTimeData() {
   }, [board.entries, live, togglLive, from, to]);
   // The summary leaves out only Niet gefactureerd / Alle; the list follows it too (owner, 2026-12-15).
   const { strip, list } = useMemo(() => timeScopeSplit(all.filter((e) => passes(e, facetFilter, (x) => entryFacets(x, linked))), showInvoiced), [all, facetFilter, linked, showInvoiced]);
+  // The weekly goals sit on the summary's rows: counted over the summary's period (Wim, 2026-12-16).
+  const statsKind = useStore((s) => normalizeStatsPeriod(s.device.timeStatsPeriod).kind);
   const goals = useMemo(() => {
     const at = new Date(now);
-    const args = { from: new Date(from), to: new Date(to), now: at };
+    const statsRange = periodRange({ kind: statsKind }, at, weekStart);
+    const args = { from: statsRange.from, to: statsRange.to, now: at };
     const minutes = Object.fromEntries(timeColumns({ entries: all, projects, ...args }).columns.filter((c) => c.projectId).map((c) => [c.projectId, c.minutes]));
-    return { minutes, ...weekGoals({ projects: shownProjects, minutes, events, period, loaded, ...args }) };
-  }, [all, projects, shownProjects, events, period, loaded, from, to, now]);
+    return { minutes, ...weekGoals({ projects: shownProjects, minutes, events, period: { kind: statsKind }, loaded, ...args }) };
+  }, [all, projects, shownProjects, events, statsKind, weekStart, loaded, now]);
   return { board, strip, list, goals, from: range.from, to: range.to, period, projects, weekStart, now, loadTimeBoard };
 }
 

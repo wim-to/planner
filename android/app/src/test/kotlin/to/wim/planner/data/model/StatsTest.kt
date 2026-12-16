@@ -219,4 +219,33 @@ class StatsTest {
         assertEquals(180L, s.value)
         assertEquals(120L, s.invoiced)
     }
+
+    @Test
+    fun `a device from before keeps its period for the summary and shows everything in the list`() {
+        val old = Stats.periodsOf("month", null, TaskRange.encode(TaskDateFilter(range = TaskDateRange.THIS_WEEK)), null)
+        assertEquals(TimePeriod(TimePeriod.Kind.MONTH), old.timeStats)
+        assertEquals(TimePeriod(TimePeriod.Kind.ALL), old.time)
+        assertEquals(TimePeriod(TimePeriod.Kind.WEEK), old.tasksStats)
+        assertEquals(TaskDateRange.ANY, old.tasksDates.range)
+        // A filter choice (Achterstallig) stays in the list; the summary starts at this week.
+        val late = Stats.periodsOf(null, null, TaskRange.encode(TaskDateFilter(range = TaskDateRange.OVERDUE)), null)
+        assertEquals(TaskDateRange.OVERDUE, late.tasksDates.range)
+        assertEquals(TimePeriod(TimePeriod.Kind.WEEK), late.tasksStats)
+        // A fresh device: Alle in the list, this week in the summary.
+        assertEquals(StatsPeriods(TaskDateFilter(), TimePeriod(), TimePeriod(), TimePeriod(TimePeriod.Kind.ALL)), Stats.periodsOf(null, null, null, null))
+        // Once split, each keeps its own.
+        val split = Stats.periodsOf("lastWeek", "day", TaskRange.encode(TaskDateFilter(range = TaskDateRange.THIS_WEEK)), "month")
+        assertEquals(StatsPeriods(TaskDateFilter(range = TaskDateRange.THIS_WEEK), TimePeriod(TimePeriod.Kind.MONTH), TimePeriod(TimePeriod.Kind.DAY), TimePeriod(TimePeriod.Kind.LAST_WEEK)), split)
+    }
+
+    @Test
+    fun `the summary's period is one of the shared periods without Aangepast`() {
+        assertEquals(TimePeriod(), TimePeriods.decodeStats(null))
+        assertEquals(TimePeriod(), TimePeriods.decodeStats("custom:2026-12-01:2026-12-09"))
+        assertEquals(TimePeriod(TimePeriod.Kind.ALL), TimePeriods.decodeStats("all"))
+        assertEquals(TimePeriod(TimePeriod.Kind.ALL), TimePeriods.decodeList(null))
+        assertEquals(TimePeriod(TimePeriod.Kind.LAST_WEEK), TimePeriods.decodeList("lastWeek"))
+        val df = Stats.taskDates(TimePeriod(TimePeriod.Kind.WEEK), TaskDateFilter(TaskDateField.PLANNING, TaskDateRange.OVERDUE))
+        assertEquals(TaskDateFilter(TaskDateField.PLANNING, TaskDateRange.THIS_WEEK), df)
+    }
 }

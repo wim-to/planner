@@ -47,4 +47,11 @@ class ListDefaultsTest {
         // Not written until a default was saved.
         assertFalse(SettingsCodec.encode(PlannerSettings()).containsKey("listDefaults"))
     }
+
+    @Test
+    fun `Tijd's list shows everything and Routines' period is not part of its default`() {
+        assertEquals(mapOf("period" to "all", "group" to "project"), ListDefaults.default(MainTab.TIME, PlannerSettings()))
+        assertEquals(emptyMap<String, String>(), ListDefaults.default(MainTab.ROUTINES, PlannerSettings()))
+        assertFalse(ListDefaults.differs(MainTab.ROUTINES, fresh.copy(routinesPeriod = TimePeriod(TimePeriod.Kind.MONTH)), PlannerSettings()))
+    }
 }

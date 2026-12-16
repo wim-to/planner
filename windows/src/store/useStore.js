@@ -14,7 +14,7 @@ import { asDates, createGoogle, isBirthdays, isNetworkError, isScopeError, toGoo
 import { isStatus, statusFixed, statusProps, statusTimes } from '../lib/statusEvents.js';
 import { accountKnown, createOutbox, isTempId, overlay, packDates, replaceId, unpackDates } from '../lib/outbox.js';
 import { createGoogleTasks, dueToGoogle, taskFromGoogleTasks } from '../lib/gtasks.js';
-import { doneSince, normalizeRoutinesPeriod, statsWindow } from '../lib/stats.js';
+import { doneSince, normalizeRoutinesPeriod, normalizeStatsPeriod, statsPeriodsOf, statsWindow } from '../lib/stats.js';
 import { createNotion, dateProps, dateValue, pageTitle, statusInfo, taskFromPage, withMeAssigned } from '../lib/notion.js';
 import { sourceDateModel, withDateModel } from '../lib/taskDates.js';
 import { linkedMap, missingLinked, normalizeFilter, notionFacets, pageKey } from '../lib/facets.js';
@@ -54,7 +54,7 @@ import { parseIcs, parseLink } from '../lib/calendarImport.js';
 import { newStyleFields, onlyStyle, styleFields } from '../lib/eventStyle.js';
 import { noteBody, noteFields, noteGuests, noteProperties, notesOfProject, notesQuery, peopleForGuests, rankNotes } from '../lib/meetingNotes.js';
 import { POLL_MS, pollTick } from '../lib/poll.js';
-import { normalizePeriod, normalizeTimeGroup, periodQuery, togglFrom } from '../lib/timePeriod.js';
+import { normalizePeriod, normalizeTimeGroup, periodQuery, periodRange, togglFrom } from '../lib/timePeriod.js';
 import { dayOpenTarget, isDetail } from '../lib/dayOpen.js';
 import { clampZoom } from '../lib/gridZoom.js';
 import { routinesSlice } from './routinesSlice.js';
@@ -179,6 +179,9 @@ let reconnecting = false;
 let flushRun = null;
 let zoomSave = null;
 
+/** Where each tab's summary period is kept on this device. */
+export const STATS_PERIOD_FIELD = { tasks: 'tasksStatsPeriod', routines: 'routinesPeriod', time: 'timeStatsPeriod' };
+
 function readDevice(storage) {
   const d = storage.get(DEVICE_KEY) || {};
   // tasksHidden / timeHidden: the projects Taken and Tijd leave out (their own filters, this device only).
@@ -187,7 +190,8 @@ function readDevice(storage) {
   // main: the tab of the top bar (Kalender, Taken, Tijd); timePeriod: the period the Tijd tab shows.
   // Planner opens on today, in the place (Kalender, Taken, Routines, Tijd) chosen last on this device (pc-shell, 2026-12-16).
   // calFilter: the keys the calendar's and the side panel's filters leave out on this device; null: the defaults (lib/drawerFilter.js).
-  return { main: MAIN_TABS.includes(d.main) ? d.main : 'calendar', calFilter: Array.isArray(d.calFilter) ? ids(d.calFilter) : null, side: SIDE_TABS.includes(d.side) ? d.side : 'tasks', sideClosed: d.sideClosed === true, view: d.view || null, dayView: d.dayView === 'schedule' ? 'schedule' : 'day', anchor: ymd(new Date()), dockOpen: d.dockOpen !== false, tasksHidden: ids(d.tasksHidden), timeHidden: ids(d.timeHidden), calHidden: ids(d.calHidden), listTasks: true, listRoutines: true, timeGroup: normalizeTimeGroup(d.timeGroup), timeCollapsed: ids(d.timeCollapsed), tasksCollapsed: ids(d.tasksCollapsed), routinesCollapsed: ids(d.routinesCollapsed), timePeriod: normalizePeriod(d.timePeriod), tasksFilter: normalizeFilter(d.tasksFilter), timeFilter: normalizeFilter(d.timeFilter), tasksGroup: d.tasksGroup === 'project' ? 'project' : 'deadline', tasksDates: normalizeDates(d.tasksDates), tasksScope: normalizeScope(d.tasksScope), timeInvoiced: d.timeInvoiced !== false, routinesFilter: normalizeRoutinesFilter(d.routinesFilter), routinesGroup: d.routinesGroup === 'category' ? 'category' : 'period', routinesScope: normalizeScope(d.routinesScope), routinesPeriod: normalizeRoutinesPeriod(d.routinesPeriod), gridZoom: clampZoom(d.gridZoom) };
+  const { tasksDates, tasksStatsPeriod, timeStatsPeriod, timePeriod } = statsPeriodsOf(d);
+  return { main: MAIN_TABS.includes(d.main) ? d.main : 'calendar', calFilter: Array.isArray(d.calFilter) ? ids(d.calFilter) : null, side: SIDE_TABS.includes(d.side) ? d.side : 'tasks', sideClosed: d.sideClosed === true, view: d.view || null, dayView: d.dayView === 'schedule' ? 'schedule' : 'day', anchor: ymd(new Date()), dockOpen: d.dockOpen !== false, tasksHidden: ids(d.tasksHidden), timeHidden: ids(d.timeHidden), calHidden: ids(d.calHidden), listTasks: true, listRoutines: true, timeGroup: normalizeTimeGroup(d.timeGroup), timeCollapsed: ids(d.timeCollapsed), tasksCollapsed: ids(d.tasksCollapsed), routinesCollapsed: ids(d.routinesCollapsed), timePeriod, timeStatsPeriod, tasksStatsPeriod, tasksFilter: normalizeFilter(d.tasksFilter), timeFilter: normalizeFilter(d.timeFilter), tasksGroup: d.tasksGroup === 'project' ? 'project' : 'deadline', tasksDates, tasksScope: normalizeScope(d.tasksScope), timeInvoiced: d.timeInvoiced !== false, routinesFilter: normalizeRoutinesFilter(d.routinesFilter), routinesGroup: d.routinesGroup === 'category' ? 'category' : 'period', routinesScope: normalizeScope(d.routinesScope), routinesPeriod: normalizeRoutinesPeriod(d.routinesPeriod), gridZoom: clampZoom(d.gridZoom) };
 }
 
 export const useStore = create((set, get) => {
@@ -245,7 +249,7 @@ export const useStore = create((set, get) => {
   };
   const saveDevice = () => {
     const s = get();
-    s.platform?.storage.set(DEVICE_KEY, { main: s.device.main, side: s.device.side, sideClosed: s.device.sideClosed, calFilter: s.device.calFilter, view: s.viewBefore ? s.viewBefore.view : s.device.view, dayView: s.device.dayView, anchor: s.device.anchor, dockOpen: s.device.dockOpen, tasksHidden: s.device.tasksHidden, timeHidden: s.device.timeHidden, calHidden: s.device.calHidden, listTasks: s.device.listTasks, listRoutines: s.device.listRoutines, timeGroup: s.device.timeGroup, timeCollapsed: s.device.timeCollapsed, tasksCollapsed: s.device.tasksCollapsed, routinesCollapsed: s.device.routinesCollapsed, timePeriod: s.device.timePeriod, tasksFilter: s.device.tasksFilter, timeFilter: s.device.timeFilter, tasksGroup: s.device.tasksGroup, tasksDates: s.device.tasksDates, tasksScope: s.device.tasksScope, timeInvoiced: s.device.timeInvoiced, routinesFilter: s.device.routinesFilter, routinesGroup: s.device.routinesGroup, routinesScope: s.device.routinesScope, routinesPeriod: s.device.routinesPeriod, gridZoom: s.device.gridZoom });
+    s.platform?.storage.set(DEVICE_KEY, { main: s.device.main, side: s.device.side, sideClosed: s.device.sideClosed, calFilter: s.device.calFilter, view: s.viewBefore ? s.viewBefore.view : s.device.view, dayView: s.device.dayView, anchor: s.device.anchor, dockOpen: s.device.dockOpen, tasksHidden: s.device.tasksHidden, timeHidden: s.device.timeHidden, calHidden: s.device.calHidden, listTasks: s.device.listTasks, listRoutines: s.device.listRoutines, timeGroup: s.device.timeGroup, timeCollapsed: s.device.timeCollapsed, tasksCollapsed: s.device.tasksCollapsed, routinesCollapsed: s.device.routinesCollapsed, timePeriod: s.device.timePeriod, timeStatsPeriod: s.device.timeStatsPeriod, tasksStatsPeriod: s.device.tasksStatsPeriod, tasksFilter: s.device.tasksFilter, timeFilter: s.device.timeFilter, tasksGroup: s.device.tasksGroup, tasksDates: s.device.tasksDates, tasksScope: s.device.tasksScope, timeInvoiced: s.device.timeInvoiced, routinesFilter: s.device.routinesFilter, routinesGroup: s.device.routinesGroup, routinesScope: s.device.routinesScope, routinesPeriod: s.device.routinesPeriod, gridZoom: s.device.gridZoom });
   };
   // The offline copy: everything needed to open and work without a connection.
   const saveCache = () => {
@@ -393,7 +397,7 @@ export const useStore = create((set, get) => {
     planning: emptyPlanning(),
     syncStatus: 'saved',
     viewBefore: null,
-    device: { main: 'calendar', calFilter: null, side: 'tasks', sideClosed: false, view: null, anchor: ymd(new Date()), dockOpen: true, tasksHidden: [], timeHidden: [], calHidden: [], listTasks: true, listRoutines: true, timeGroup: 'project', timeCollapsed: [], tasksCollapsed: [], routinesCollapsed: [], timePeriod: { kind: 'week' }, tasksFilter: {}, timeFilter: {}, tasksGroup: 'deadline', tasksDates: normalizeDates(null), tasksScope: 'all', timeInvoiced: true, routinesFilter: normalizeRoutinesFilter(null), routinesGroup: 'period', routinesScope: 'all', routinesPeriod: { kind: 'week' }, gridZoom: 1 },
+    device: { main: 'calendar', calFilter: null, side: 'tasks', sideClosed: false, view: null, anchor: ymd(new Date()), dockOpen: true, tasksHidden: [], timeHidden: [], calHidden: [], listTasks: true, listRoutines: true, timeGroup: 'project', timeCollapsed: [], tasksCollapsed: [], routinesCollapsed: [], timePeriod: { kind: 'all' }, timeStatsPeriod: { kind: 'week' }, tasksStatsPeriod: { kind: 'week' }, tasksFilter: {}, timeFilter: {}, tasksGroup: 'deadline', tasksDates: normalizeDates(null), tasksScope: 'all', timeInvoiced: true, routinesFilter: normalizeRoutinesFilter(null), routinesGroup: 'period', routinesScope: 'all', routinesPeriod: { kind: 'week' }, gridZoom: 1 },
     /** The main Google account's name and photo (lib/profile.js), for the account button; this device only. */
     me: null,
     accounts: { google: { connected: false }, notion: { connected: false }, clickup: { connected: false }, toggl: { connected: false }, list: { google: [], notion: [], clickup: [], toggl: [] } },
@@ -2648,10 +2652,11 @@ export const useStore = create((set, get) => {
      */
     async loadTimeBoard({ force = false } = {}) {
       const s = get();
-      // From the stretch before the period on: the summary strip compares with it (lib/stats.js).
-      const win = statsWindow(s.device.timePeriod, new Date(), s.settings.weekStart);
-      const { to } = win;
-      const from = doneSince(win);
+      // The list's period and the summary's, from the stretch before it on: the summary compares with it (lib/stats.js).
+      const win = statsWindow(s.device.timeStatsPeriod, new Date(), s.settings.weekStart);
+      const shown = periodRange(s.device.timePeriod, new Date(), s.settings.weekStart);
+      const to = new Date(Math.max(win.to.getTime(), shown.to.getTime()));
+      const from = new Date(Math.min(doneSince(win).getTime(), shown.from.getTime()));
       const key = `${from.getTime()}-${to.getTime()}`;
       const sameKey = s.timeBoard.key === key;
       set((x) => ({ timeBoard: { ...x.timeBoard, key, loading: true, entries: sameKey ? x.timeBoard.entries : [], errors: sameKey ? x.timeBoard.errors : {} } }));
@@ -2791,10 +2796,19 @@ export const useStore = create((set, get) => {
       get().setDevice(applyDefault(tab, defaultOf(tab, get().settings)));
       if (tab === 'time') get().loadTimeBoard();
     },
-    /** The Tijd tab's period (this week, this month, or two chosen days), then its entries. */
+    /** The Tijd tab's list period (Tijd's filter; Alle unless chosen), then its entries. */
     setTimePeriod(period) {
       get().setDevice({ timePeriod: normalizePeriod(period) });
       get().loadTimeBoard();
+    },
+    /**
+     * The summary's period of `tab` ('tasks', 'routines', 'time'; Wim, 2026-12-16): only what the
+     * summary counts. Tijd loads the entries it needs.
+     */
+    setStatsPeriod(tab, period) {
+      const p = normalizeStatsPeriod(period);
+      get().setDevice({ [STATS_PERIOD_FIELD[tab]]: p });
+      if (tab === 'time') get().loadTimeBoard();
     },
     /**
      * The calendar ('calendar') or one of its lists opened wide as a board ('tasks', 'time',

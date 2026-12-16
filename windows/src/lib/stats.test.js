@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { STATS_MAX, doneSince, foldParts, normalizeRoutinesPeriod, periodDays, periodDaysText, routineScopeSplit, routineStats, statsWindow, taskDoneSince, taskOverview, taskPeriod, taskScopeSplit, timeScopeSplit, timeStats } from './stats.js';
+import { STATS_MAX, STATS_PERIODS, doneSince, normalizeStatsPeriod, statsDates, statsPeriodsOf, statsTasks, showsListPeriod, foldParts, normalizeRoutinesPeriod, periodDays, periodDaysText, routineScopeSplit, routineStats, statsWindow, taskDoneSince, taskOverview, taskPeriod, taskScopeSplit, timeScopeSplit, timeStats } from './stats.js';
 import { normalizeRoutine } from './routines.js';
 import { ymd } from './dates.js';
 
@@ -24,11 +24,42 @@ test("Taken's strip names exactly the period of its date filter", () => {
   assert.deepEqual(taskPeriod(null), { kind: 'all' });
 });
 
-test('a stored Routines period is one of the shared periods', () => {
+test('a stored summary period is one of the shared periods without Aangepast', () => {
   assert.deepEqual(normalizeRoutinesPeriod(null), { kind: 'week' });
   assert.deepEqual(normalizeRoutinesPeriod({ kind: 'all' }), { kind: 'all' });
   assert.deepEqual(normalizeRoutinesPeriod({ kind: 'nextWeek' }), { kind: 'nextWeek' });
-  assert.deepEqual(normalizeRoutinesPeriod({ kind: 'custom', from: '2026-12-09', to: '2026-12-01' }), { kind: 'custom', from: '2026-12-01', to: '2026-12-09' });
+  assert.deepEqual(normalizeRoutinesPeriod({ kind: 'custom', from: '2026-12-01', to: '2026-12-09' }), { kind: 'week' });
+  assert.deepEqual(normalizeStatsPeriod('month'), { kind: 'month' });
+  assert.deepEqual(STATS_PERIODS, ['day', 'lastWeek', 'week', 'nextWeek', 'lastMonth', 'month', 'all']);
+});
+
+test("Taken's summary period counts on the list's date field and keeps late tasks", () => {
+  const df = statsDates({ kind: 'week' }, { field: 'planning', range: 'overdue' });
+  assert.deepEqual(df, { field: 'planning', range: 'thisWeek', from: '', to: '' });
+  assert.equal(statsDates({ kind: 'all' }, null).range, 'any');
+  const tasks = [
+    { key: 'a', ps: '2026-12-15' },
+    { key: 'b', ps: '2026-12-22' },
+    { key: 'c', deadline: '2026-12-01' },
+  ];
+  assert.deepEqual(statsTasks(tasks, df, NOW, 1).map((x) => x.key), ['a', 'c']);
+});
+
+test('a device from before keeps its period for the summary and shows everything in the list', () => {
+  const old = statsPeriodsOf({ timePeriod: { kind: 'month' }, tasksDates: { field: 'deadline', range: 'thisWeek' } });
+  assert.deepEqual(old.timeStatsPeriod, { kind: 'month' });
+  assert.deepEqual(old.timePeriod, { kind: 'all' });
+  assert.deepEqual(old.tasksStatsPeriod, { kind: 'week' });
+  assert.equal(old.tasksDates.range, 'any');
+  // A filter choice (Achterstallig) stays in the list; the summary starts at this week.
+  const late = statsPeriodsOf({ tasksDates: { range: 'overdue' } });
+  assert.equal(late.tasksDates.range, 'overdue');
+  assert.deepEqual(late.tasksStatsPeriod, { kind: 'week' });
+  // A fresh device: Alle in the list, this week in the summary.
+  assert.deepEqual(statsPeriodsOf({}), { tasksDates: { field: 'deadline', range: 'any', from: '', to: '' }, tasksStatsPeriod: { kind: 'week' }, timeStatsPeriod: { kind: 'week' }, timePeriod: { kind: 'all' } });
+  // Once split, each keeps its own.
+  const now = statsPeriodsOf({ timeStatsPeriod: { kind: 'day' }, timePeriod: { kind: 'lastWeek' }, tasksStatsPeriod: { kind: 'month' }, tasksDates: { range: 'thisWeek' } });
+  assert.deepEqual(now, { tasksDates: { field: 'deadline', range: 'thisWeek', from: '', to: '' }, tasksStatsPeriod: { kind: 'month' }, timeStatsPeriod: { kind: 'day' }, timePeriod: { kind: 'lastWeek' } });
 });
 
 test('this week is compared with last week up to the same moment', () => {
@@ -212,4 +243,12 @@ test('Routines: a count routine counts in times, the week still running too; a c
   // Three times done of two: the share stops at the target.
   assert.equal(one.done, 2);
   assert.equal(one.total, 2);
+});
+
+test("the list's period is on the row only while grouped per project", () => {
+  assert.equal(showsListPeriod('tasks', 'project'), true);
+  assert.equal(showsListPeriod('time', 'project'), true);
+  assert.equal(showsListPeriod('tasks', 'deadline'), false);
+  assert.equal(showsListPeriod('time', 'date'), false);
+  assert.equal(showsListPeriod('routines', 'category'), false);
 });

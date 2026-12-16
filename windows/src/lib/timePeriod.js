@@ -1,5 +1,5 @@
-// The Tijd tab (spec section 6, "Tijd"): the period it shows (this week, this month, always or two
-// chosen days, a device-only choice: toggles on Tijd's bar, the two days in Tijd's filter), the Notion query for that period and the project columns with their
+// The Tijd tab (spec section 6, "Tijd"): the period it shows (always unless Tijd's filter picks
+// another, a device-only choice), the Notion query for that period and the project columns with their
 // totals. The calendar's loaded entries are not used: a month is often wider than the calendar's view.
 
 import { addDays, dayStart, parseYMD, weekday, ymd } from './dates.js';
@@ -13,6 +13,15 @@ export function normalizePeriod(p) {
     return x.from <= x.to ? { kind: 'custom', from: x.from, to: x.to } : { kind: 'custom', from: x.to, to: x.from };
   }
   return { kind: ['day', 'lastWeek', 'nextWeek', 'lastMonth', 'month', 'all'].includes(x.kind) ? x.kind : 'week' };
+}
+
+/**
+ * Tijd's list period (Wim, 2026-12-16): only in Tijd's filter, everything (Alle) unless chosen; the
+ * summary has its own period (lib/stats.js STATS_PERIODS).
+ */
+export function normalizeListPeriod(p) {
+  const x = p && typeof p === 'object' ? p : {};
+  return x.kind ? normalizePeriod(x) : { kind: 'all' };
 }
 
 /**
@@ -36,6 +45,9 @@ export function decodePeriod(text) {
   const [kind, from, to] = String(text || '').split(':');
   return normalizePeriod({ kind, from, to });
 }
+
+/** Tijd's list period of a text written by encodePeriod; none is Alle. */
+export const decodeListPeriod = (text) => (text ? decodePeriod(text) : { kind: 'all' });
 
 /** "Altijd": every entry, from long before Planner up to far ahead. */
 const ALL_FROM = new Date(2000, 0, 1);

@@ -13,7 +13,7 @@ export const RANGE_OF_KIND = { day: 'today', lastWeek: 'lastWeek', week: 'thisWe
 export const kindOfRange = (range) => Object.keys(RANGE_OF_KIND).find((k) => RANGE_OF_KIND[k] === range) || range;
 /** The periods Taken's filter offers, in order: the shared list plus Achterstallig and Zonder datum. */
 export const TASK_PERIODS = DATE_RANGES.map(kindOfRange);
-/** The date ranges Taken's bar shows as buttons (Deze week, Deze maand, Alle): no filter mark. */
+/** The date ranges that light no filter mark (from when Taken's bar had them as buttons). */
 export const QUICK_RANGES = ['thisWeek', 'thisMonth', 'any'];
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -83,9 +83,20 @@ export function rangeDays(range, today, weekStart = 1) {
   }
 }
 
-/** True when a task passes the date filter: its deadline or planning (`ps`) day in the range. */
+/** An open task whose deadline day is before today: Te laat. */
+export function lateOpen(task, today = new Date()) {
+  if (task.done) return false;
+  const day = dayOf(task.deadline);
+  return !!day && day < dayStart(today);
+}
+
+/**
+ * True when a task passes the date filter: its deadline or planning (`ps`) day in the range. A late
+ * open task always passes (Wim, 2026-12-16: Te laat is never hidden).
+ */
 export function passesDates(task, df, today = new Date(), weekStart = 1) {
   if (!datesOn(df)) return true;
+  if (lateOpen(task, today)) return true;
   const day = dayOf(df.field === 'planning' ? task.ps : task.deadline);
   if (df.range === 'none') return !day;
   if (!day) return false;

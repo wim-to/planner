@@ -877,10 +877,19 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   Date navigation (the arrows, the period title), the view row (Planning, Maand, Week, 3 dagen,
   Dag, then Vandaag) and the calendar's filter belong to the calendar's own toolbar; search stays in
   the top bar.
-  **Taken, Routines and Tijd** each fill the window with one list. One row on top: the period chip
-  ("Deze week ▾"), the grouping chip (Taken Op datum | Op project, Routines Op moment | Op
-  categorie, Tijd Per dag | Per project) and the filter button at the end (a dot while the list
-  differs from its default). The summary is the list's first row, scrolls away with it and folds.
+  **Taken, Routines and Tijd** each fill the window with one list. One row on top: the grouping
+  chip (Taken Op datum | Op project, Routines Op moment | Op categorie, Tijd Per dag | Per project),
+  the list's period chip ("Deze week ▾", Alle by default) **only on Taken and Tijd grouped per
+  project** (grouped by date the groups are the time), and the filter button at the end (a dot while
+  the list differs from its default). The summary is the list's first row, scrolls away with it and
+  folds. **The summary has its own period** (Wim, 2026-12-16): a menu on the summary ("Deze week ▾":
+  Vandaag, Vorige week, Deze week, Volgende week, Vorige maand, Deze maand, Alle; this week by
+  default, kept per place on the device, not part of the list's default) that sets only what the
+  summary counts and what Tijd's weekly goals measure. The list shows everything unless its own
+  period (the chip above, or the filter, with Aangepast and Taken's Achterstallig and Zonder datum)
+  limits it; Routines' list has no period. **Te laat is never hidden**: an open task with a deadline
+  before today passes every date filter. A device from before keeps the period it had for the
+  summary, and its lists show everything again.
   **One card** for tasks and routines: the tick circle first; a tap opens the item, dragging onto an
   hour plans there. While something is dragged from the phone's sheet the sheet folds shut and **the
   cancel area is the folded sheet itself** (Wim, 2026-12-15), not the top bar; drags that start in

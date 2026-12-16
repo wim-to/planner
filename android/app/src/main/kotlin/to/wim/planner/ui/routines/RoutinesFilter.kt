@@ -70,9 +70,8 @@ fun RoutinesFilterSheet(vm: PlannerViewModel, onDismiss: () -> Unit) {
                 onChoose = vm::setRoutinesByCategory,
             )
         }
-        // Niet ingepland / Alle and the period, as Taken's and Tijd's.
+        // Niet ingepland / Alle, as Taken's. No period: only the summary has one (Wim, 2026-12-16).
         to.wim.planner.ui.tasks.TaskScopeChoice(view.routinesUnplanned, vm::setRoutinesUnplanned)
-        TimePeriodChoice(view.routinesPeriod, settings.weekStart, vm.routineNow().toLocalDate(), onChange = vm::setRoutinesPeriod)
         CheckRow(
             title = stringResource(R.string.routine_show_paused),
             checked = f.paused,

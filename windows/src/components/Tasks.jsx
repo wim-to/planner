@@ -102,8 +102,7 @@ import {
     toggleValue,
 } from "../lib/facets.js";
 
-/** The tasks Taken lists, every one of its filters applied (also what the summary on top counts). */
-/** Taken's tasks: `list` with every filter, `strip` (the summary) without the scope row. */
+/** Taken's tasks: `list` with every filter, `strip` (the summary) without the date filter and the scope. */
 export function useTakenTasks() {
     const tasksMap = useStore((s) => s.tasks);
     // Taken's own filter (this device), not "Tonen": that one only filters the calendar.
@@ -124,10 +123,11 @@ export function useTakenTasks() {
         )
             .filter((x) => !seen.has(x.key) && seen.add(x.key))
             .filter((x) => !x.done || doneChosen(x, filter))
-            .filter((x) => passes(x, filter, taskFacets))
-            .filter((x) => passesDates(x, dates, now, weekStart));
-        // The summary leaves out only the scope row; the list follows it too (owner, 2026-12-15).
-        return taskScopeSplit(base, scope, now);
+            .filter((x) => passes(x, filter, taskFacets));
+        // The summary has its own period (Wim, 2026-12-16) and leaves out the scope (owner,
+        // 2026-12-15): it gets the tasks before the date filter; the list follows both.
+        const { list } = taskScopeSplit(base.filter((x) => passesDates(x, dates, now, weekStart)), scope, now);
+        return { strip: base, list };
     }, [tasksMap, hidden, filter, dates, scope, weekStart, hour]);
 }
 

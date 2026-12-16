@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PERIOD_KINDS, QUICK_PERIODS, decodePeriod, encodePeriod, normalizePeriod, periodChanged, periodQuery, periodRange, timeColumns, timeBucket, timeDateColumns, normalizeTimeGroup, columnKey, togglFrom } from './timePeriod.js';
+import { PERIOD_KINDS, decodeListPeriod, normalizeListPeriod, QUICK_PERIODS, decodePeriod, encodePeriod, normalizePeriod, periodChanged, periodQuery, periodRange, timeColumns, timeBucket, timeDateColumns, normalizeTimeGroup, columnKey, togglFrom } from './timePeriod.js';
 import { ymd } from './dates.js';
 
 process.env.TZ = 'Europe/Brussels';
@@ -184,4 +184,11 @@ test('last month is the whole month before this one', () => {
   const r = periodRange({ kind: 'lastMonth' }, new Date(2026, 11, 16));
   assert.equal(r.from.getTime(), new Date(2026, 10, 1).getTime());
   assert.equal(r.to.getTime(), new Date(2026, 11, 1).getTime());
+});
+
+test("Tijd's list shows everything unless its filter picks a period (Wim, 2026-12-16)", () => {
+  assert.deepEqual(normalizeListPeriod(null), { kind: 'all' });
+  assert.deepEqual(normalizeListPeriod({ kind: 'month' }), { kind: 'month' });
+  assert.deepEqual(decodeListPeriod(''), { kind: 'all' });
+  assert.deepEqual(decodeListPeriod('lastWeek'), { kind: 'lastWeek' });
 });

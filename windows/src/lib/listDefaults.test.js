@@ -10,8 +10,9 @@ test('a fresh device shows every list at its factory default', () => {
 
 test('the factory defaults are the texts a fresh phone keeps', () => {
   assert.deepEqual(defaultOf('tasks', {}), { dates: '{"field":"deadline","range":"any","from":"","to":""}', group: 'deadline' });
-  assert.deepEqual(defaultOf('routines', {}), { period: 'week' });
-  assert.deepEqual(defaultOf('time', {}), { period: 'week', group: 'project' });
+  // Routines' period is only the summary's; Tijd's list shows everything (Wim, 2026-12-16).
+  assert.deepEqual(defaultOf('routines', {}), {});
+  assert.deepEqual(defaultOf('time', {}), { period: 'all', group: 'project' });
 });
 
 test('changing the period or grouping differs from the default; saving makes it the default', () => {
@@ -36,7 +37,7 @@ test('a snapshot reads back the same choices', () => {
     group: 'project',
     unplanned: '1',
   });
-  assert.deepEqual(snapshot('routines', v), { filter: '0\nHuis', period: 'week', group: 'category', unplanned: '1' });
+  assert.deepEqual(snapshot('routines', v), { filter: '0\nHuis', group: 'category', unplanned: '1' });
   assert.deepEqual(snapshot('time', v), { period: 'custom:2026-12-01:2026-12-10', group: 'project', invoiced: '0' });
 });
 

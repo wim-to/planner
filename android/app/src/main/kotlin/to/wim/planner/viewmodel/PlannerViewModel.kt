@@ -107,8 +107,12 @@ data class ViewState(
     val side: MainTab = MainTab.TASKS,
     /** On a phone the list under the calendar is half open (else folded down to its buttons; this device, remembered). */
     val sheetOpen: Boolean = false,
-    /** The period the Tijd tab shows (this device only). */
-    val timePeriod: TimePeriod = TimePeriod(),
+    /** The period Tijd's list shows (this device only; only in Tijd's filter, Alle unless chosen; Wim, 2026-12-16). */
+    val timePeriod: TimePeriod = TimePeriod(TimePeriod.Kind.ALL),
+    /** The period of the summary on top of Tijd ([TimePeriods.STATS], this device only): only what it counts. */
+    val timeStatsPeriod: TimePeriod = TimePeriod(),
+    /** The period of the summary on top of Taken ([TimePeriods.STATS], this device only): only what it counts. */
+    val tasksStatsPeriod: TimePeriod = TimePeriod(),
     /** Taken's and Tijd's property filters ([to.wim.planner.data.model.Facets], this device only). */
     val tasksFilter: Map<String, List<String>> = emptyMap(),
     val timeFilter: Map<String, List<String>> = emptyMap(),
@@ -305,6 +309,16 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
             // Always Kalender on today (Wim, 2026-12-03), whatever was shown when the app closed.
             val anchor = StartView.anchor(device.get(KEY_OPEN_ON), LocalDate.now())
             device.set(KEY_ANCHOR, anchor.toString())
+            // The summary's period left the list (Wim, 2026-12-16): a device from before keeps it for the summary.
+            val periods = Stats.periodsOf(
+                device.get(KEY_TIME_PERIOD), device.get(KEY_TIME_STATS_PERIOD), device.get(KEY_TASKS_DATES), device.get(KEY_TASKS_STATS_PERIOD),
+            )
+            if (device.get(KEY_TIME_STATS_PERIOD) == null) {
+                device.set(KEY_TIME_STATS_PERIOD, TimePeriods.encode(periods.timeStats))
+                device.set(KEY_TASKS_STATS_PERIOD, TimePeriods.encode(periods.tasksStats))
+                device.set(KEY_TIME_PERIOD, TimePeriods.encode(periods.time))
+                device.set(KEY_TASKS_DATES, TaskRange.encode(periods.tasksDates))
+            }
             _view.value = ViewState(
                 v, anchor, device.get(KEY_ONBOARDED) == "1", ready = true, dynamicColor = device.get(DeviceKeys.DYNAMIC_COLOR) == "1",
                 tasksHidden = PanelFilter.decode(device.get(KEY_TASKS_HIDDEN)),
@@ -315,7 +329,6 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
                 main = MainTab.CALENDAR,
                 side = MainTab.list(device.get(KEY_SIDE)),
                 sheetOpen = device.get(KEY_SHEET_OPEN) == "1",
-                timePeriod = TimePeriods.decode(device.get(KEY_TIME_PERIOD)),
                 tasksFilter = Facets.decode(device.get(KEY_TASKS_FILTER)),
                 timeFilter = Facets.decode(device.get(KEY_TIME_FILTER)),
                 timeInvoiced = device.get(DeviceKeys.TIME_INVOICED) != "0",
@@ -324,11 +337,14 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
                 timeCollapsed = PanelFilter.decode(device.get(KEY_TIME_COLLAPSED)),
                 tasksCollapsed = PanelFilter.decode(device.get(KEY_TASKS_COLLAPSED)),
                 routinesCollapsed = PanelFilter.decode(device.get(KEY_ROUTINES_COLLAPSED)),
-                tasksDates = TaskRange.decode(device.get(KEY_TASKS_DATES)),
+                tasksDates = periods.tasksDates,
+                tasksStatsPeriod = periods.tasksStats,
+                timePeriod = periods.time,
+                timeStatsPeriod = periods.timeStats,
                 tasksUnplanned = PanelFilter.scopeUnplanned(device.get(DeviceKeys.TASKS_SCOPE)),
                 routinesFilter = to.wim.planner.data.model.RoutinesFilter.decode(device.get(KEY_ROUTINES_FILTER)),
                 routinesByCategory = device.get(KEY_ROUTINES_GROUP) == "category",
-                routinesPeriod = TimePeriods.decode(device.get(KEY_ROUTINES_PERIOD)),
+                routinesPeriod = TimePeriods.decodeStats(device.get(KEY_ROUTINES_PERIOD)),
                 routinesUnplanned = device.get(KEY_ROUTINES_SCOPE) == "unplanned",
                 gridZoom = to.wim.planner.ui.calendar.GridZoom.decode(device.get(KEY_GRID_ZOOM)),
                 dayView = CalView.of(device.get(KEY_DAY_VIEW)).takeIf(DayOpen::isDetail) ?: CalView.DAY,
@@ -574,9 +590,9 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { device.set(KEY_ROUTINES_GROUP, if (on) "category" else null) }
     }
 
-    /** The period of the summary on top of Routines (this device). */
+    /** The period of the summary on top of Routines (this device; [TimePeriods.STATS]). */
     fun setRoutinesPeriod(p: TimePeriod) {
-        val n = TimePeriods.normalize(p)
+        val n = TimePeriods.decodeStats(p.kind.id)
         _view.value = _view.value.copy(routinesPeriod = n)
         viewModelScope.launch { device.set(KEY_ROUTINES_PERIOD, TimePeriods.encode(n)) }
     }
@@ -667,7 +683,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
                 setTasksGroup(n.tasksGroup); setTasksUnplanned(n.tasksUnplanned)
             }
             MainTab.ROUTINES -> {
-                setRoutinesFilter(n.routinesFilter); setRoutinesPeriod(n.routinesPeriod)
+                setRoutinesFilter(n.routinesFilter)
                 setRoutinesByCategory(n.routinesByCategory); setRoutinesUnplanned(n.routinesUnplanned)
             }
             MainTab.TIME -> {
@@ -992,11 +1008,26 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { done(routineWrite { routineStore.createDatabases(projectId, acct, parent, title, logTitle) } != null) }
     }
 
-    /** The Tijd tab's period (this week, this month, or two chosen days); the tab loads it. */
+    /** The period Tijd's list shows (Tijd's filter; Alle unless chosen); the tab loads it. */
     fun setTimePeriod(period: TimePeriod) {
         val p = TimePeriods.normalize(period)
         _view.value = _view.value.copy(timePeriod = p)
         viewModelScope.launch { device.set(KEY_TIME_PERIOD, TimePeriods.encode(p)) }
+    }
+
+    /** The period of the summary on top of Taken (this device; [TimePeriods.STATS]): only what the summary counts. */
+    fun setTasksStatsPeriod(kind: TimePeriod.Kind) {
+        val p = TimePeriods.decodeStats(kind.id)
+        _view.value = _view.value.copy(tasksStatsPeriod = p)
+        viewModelScope.launch { device.set(KEY_TASKS_STATS_PERIOD, TimePeriods.encode(p)) }
+    }
+
+    /** The period of the summary on top of Tijd (this device; [TimePeriods.STATS]); Tijd loads the entries it needs. */
+    fun setTimeStatsPeriod(kind: TimePeriod.Kind) {
+        val p = TimePeriods.decodeStats(kind.id)
+        _view.value = _view.value.copy(timeStatsPeriod = p)
+        viewModelScope.launch { device.set(KEY_TIME_STATS_PERIOD, TimePeriods.encode(p)) }
+        loadTimeBoard()
     }
 
     private val _timeBoard = MutableStateFlow(TimeBoard())
@@ -1021,10 +1052,11 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         _timeBoard.value = if (same) old.copy(loading = true, linked = fetched) else TimeBoard(from, to, loading = true, linked = fetched)
         timeBoardJob?.cancel()
         timeBoardJob = viewModelScope.launch {
-            // From the stretch before the period on: the summary on top compares with it ([Stats]); Tijd's blocks show only the period.
-            val win = Stats.window(_view.value.timePeriod, java.time.LocalDateTime.now(zone), settings.value.weekStart)
+            // The list's period and the summary's, from the stretch before it on: the summary compares with it ([Stats]); Tijd's blocks show only the list's period.
+            val win = Stats.window(_view.value.timeStatsPeriod, java.time.LocalDateTime.now(zone), settings.value.weekStart)
             val loadFrom = minOf(from, Dates.startOfDay(Stats.since(win).toLocalDate(), zone))
-            val load: suspend () -> PeriodLoad = { repo.loadPeriod(loadFrom, to, if (same) old.entries else emptyList(), force) }
+            val loadTo = maxOf(to, Dates.startOfDay(win.to.toLocalDate(), zone))
+            val load: suspend () -> PeriodLoad = { repo.loadPeriod(loadFrom, loadTo, if (same) old.entries else emptyList(), force) }
             val r = if (pulled) shown(load) else load()
             _timeBoard.value = TimeBoard(from, to, r.entries, false, r.errors, fetched)
             // The tasks these entries are logged on that Taken has not loaded, for Tijd's filter.
@@ -1792,6 +1824,8 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         private const val KEY_TASKS_HIDDEN = DeviceKeys.TASKS_HIDDEN
         private const val KEY_TIME_HIDDEN = DeviceKeys.TIME_HIDDEN
         private const val KEY_TIME_PERIOD = "time_period"
+        private const val KEY_TIME_STATS_PERIOD = "time_stats_period"
+        private const val KEY_TASKS_STATS_PERIOD = "tasks_stats_period"
         private const val KEY_TASKS_FILTER = DeviceKeys.TASKS_FILTER
         private const val KEY_TIME_FILTER = DeviceKeys.TIME_FILTER
         private const val KEY_TASKS_GROUP = "tasks_group"

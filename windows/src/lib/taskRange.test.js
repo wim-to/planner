@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { QUICK_RANGES, RANGE_OF_KIND, TASK_PERIODS, datesOn, decodeDates, encodeDates, kindOfRange, normalizeDates, normalizeScope, passesDates, passesScope, rangeDays, stillToPlan } from './taskRange.js';
+import { QUICK_RANGES, RANGE_OF_KIND, TASK_PERIODS, datesOn, decodeDates, encodeDates, kindOfRange, normalizeDates, normalizeScope, lateOpen, passesDates, passesScope, rangeDays, stillToPlan } from './taskRange.js';
 
 const today = new Date(2026, 11, 3, 15, 0); // Thursday 3 December 2026
 const t = (deadline, ps = null) => ({ deadline, ps });
@@ -33,6 +33,15 @@ test('ranges relative to today, by deadline', () => {
   assert.equal(passesDates(t(null), f('none'), today), true);
   assert.equal(passesDates(t('2026-12-03'), f('none'), today), false);
   assert.equal(passesDates(t(null), f('today'), today), false);
+});
+
+test('a late open task is never hidden by the date filter (Wim, 2026-12-16)', () => {
+  const late = t('2026-12-01');
+  for (const range of ['today', 'nextWeek', 'thisMonth', 'none']) assert.equal(passesDates(late, normalizeDates({ range }), today), true, range);
+  assert.equal(passesDates(late, normalizeDates({ field: 'planning', range: 'nextWeek' }), today), true);
+  assert.equal(passesDates({ ...late, done: true }, normalizeDates({ range: 'nextWeek' }), today), false);
+  assert.equal(lateOpen(late, today), true);
+  assert.equal(lateOpen(t('2026-12-03'), today), false);
 });
 
 test('by planning, and between two chosen days', () => {

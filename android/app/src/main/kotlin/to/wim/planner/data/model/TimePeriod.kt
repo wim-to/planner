@@ -93,6 +93,21 @@ object TimePeriods {
         return normalize(parts.getOrNull(0), parts.getOrNull(1), parts.getOrNull(2))
     }
 
+    /** Tijd's list period (Wim, 2026-12-16): only in Tijd's filter, everything (Alle) when none is stored. Windows: decodeListPeriod. */
+    fun decodeList(s: String?): TimePeriod = if (s.isNullOrEmpty()) TimePeriod(TimePeriod.Kind.ALL) else decode(s)
+
+    /**
+     * The summary's own period (Wim, 2026-12-16): a menu on the summary that sets only what the
+     * summary counts; the list shows everything. The shared periods without Aangepast. Windows: STATS_PERIODS.
+     */
+    val STATS: List<TimePeriod.Kind> = listOf(
+        TimePeriod.Kind.DAY, TimePeriod.Kind.LAST_WEEK, TimePeriod.Kind.WEEK, TimePeriod.Kind.NEXT_WEEK,
+        TimePeriod.Kind.LAST_MONTH, TimePeriod.Kind.MONTH, TimePeriod.Kind.ALL,
+    )
+
+    /** A stored summary period to a valid one; anything else (Aangepast too) is this week. Windows: normalizeStatsPeriod. */
+    fun decodeStats(s: String?): TimePeriod = TimePeriod(STATS.firstOrNull { it.id == s?.substringBefore(':') && it != TimePeriod.Kind.CUSTOM } ?: TimePeriod.Kind.WEEK)
+
     /** The first day and the day after the last of [period] around [today]; [weekStart] 1 = Monday … 7 = Sunday. */
     fun range(period: TimePeriod, today: LocalDate, weekStart: Int): Pair<LocalDate, LocalDate> {
         val p = normalize(period)
