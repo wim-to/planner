@@ -103,7 +103,7 @@ test('adds the token per service (ClickUp without Bearer, Notion with its versio
 });
 
 test('Google Contacts: only the three reads, never a change', () => {
-  for (const path of ['people/me/connections', 'people:listDirectoryPeople', 'otherContacts', 'people:batchGet']) assert.equal(validate('contacts', { path }).path, path);
+  for (const path of ['people/me', 'people/me/connections', 'people:listDirectoryPeople', 'otherContacts', 'people:batchGet']) assert.equal(validate('contacts', { path }).path, path);
   assert.equal(validate('contacts', { path: 'otherContacts', acct: 'a1234567890' }).acct, 'a1234567890');
   assert.equal(validate('contacts', { path: 'otherContacts', acct: 'main' }).acct, 'main');
   assert.throws(() => validate('contacts', { path: 'people/c123' }), /Invalid path/);

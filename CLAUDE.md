@@ -59,7 +59,8 @@ time.
   Content Security Policy (`windows/vite.config.js`), navigation/permission blocking and the
   `isTrustedSender` IPC check in `windows/electron/main.cjs`, or the Electron fuses in
   `windows/package.json`.
-- Add network access beyond Google Calendar (`www.googleapis.com`), the Notion API
+- Add network access beyond Google Calendar (`www.googleapis.com`), the main Google account's
+  profile photo on the account button (`*.googleusercontent.com`, see `docs/decisions.md`), the Notion API
   (`api.notion.com`), the ClickUp API (`api.clickup.com`), the Toggl Track API
   (`api.track.toggl.com`, see `docs/decisions.md`), the Planner server (`planner.wim.to`,
   `worker/`) and, from the worker only, Google's Android sign-in and Tasks sync service for the

@@ -18,7 +18,8 @@ Planner on Windows and at https://planner.wim.to. The screens are in Dutch by de
 - Under the list's buttons a quick switch groups it: Taken by **Deadline** or **Project**, Routines by **Periode** or **Categorie**. Each list remembers its choice.
 - Half open, **Taken** and **Routines** are two toggles of one list: with both on you see your tasks and routines together, a routine in the group of its period (or, by **Project**, under its project). Turn one off to see only the other.
 - **Tijd** is a page of its own: the chart icon in the top bar opens it, the arrow back (or Back on a phone) returns to the calendar. It shows the time you registered per project, for a quick look; invoicing stays in Notion.
-- **Instellingen** open from the account icon at the end of the top bar.
+- **Instellingen** open from the account icon at the end of the top bar. It shows your Google
+  profile photo (or your first letter when you have none).
 - **Kleur per takenbron**: in **Instellingen** › a project › **Takenbronnen**, each source has a **Kleur** row. Pick a colour and that source's tasks show in it; choose **Zoals het project** to use the project's colour again.
 - **Privé** (for presenting): switch **Privé** on in a project's page or a calendar's page in **Instellingen**. An eye button then shows in the top bar: press it and, on this device only, the calendar shows those items as **Privé** without details (they don't open), and Taken, Routines, search and Tijd leave them out. Press it again to show everything. Widgets, the watch and notifications stay as they are.
 - The calendar's filter also lists your routine categories: untick one (for example Medicatie) and its routines leave the calendar; they stay in the Routines list and their reminders still come.

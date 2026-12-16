@@ -7,12 +7,14 @@ import tailwindcss from '@tailwindcss/vite';
 // A strict CSP goes into both production builds; in dev mode Vite's HMR needs inline scripts
 // and websockets, which this policy would block. The Windows UI makes no network calls itself
 // (everything goes through the main process); the web UI calls its own origin and Google
-// Calendar, which allows calls from web pages.
+// Calendar, which allows calls from web pages. Both show the main Google account's photo from
+// Google's image server.
 const policy = (web) =>
   [
     "default-src 'self'",
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data:",
+    // The main Google account's photo on the account button (lib/profile.js, docs/decisions.md 2026-12-16).
+    "img-src 'self' data: https://*.googleusercontent.com",
     web ? "connect-src 'self' https://www.googleapis.com https://people.googleapis.com" : "connect-src 'self'",
     "object-src 'none'",
     "base-uri 'self'",

@@ -51,6 +51,10 @@ object DataFiles {
     /** Writes made offline, waiting to be sent (data/model/Outbox.kt). Never backed up. */
     const val OUTBOX = "planner_outbox.json"
 
+    /** The main Google account's name and photo for the account button ([ProfileStore]). Never backed up. */
+    const val PROFILE = "planner_profile.json"
+    const val PROFILE_PHOTO = "planner_profile_photo"
+
     fun dataStorePath(name: String) = "datastore/$name.preferences_pb"
 }
 
@@ -239,4 +243,20 @@ class EncryptedTokenStore(context: Context) : TokenStore {
 
     override fun saveUnlinks(service: Service, accts: Set<String>) =
         write("${service.id}_unlink", accts.joinToString(",").ifEmpty { null })
+}
+
+/** [ProfileFiles] in the no-backup folder: the name and address as JSON, the photo as it came. */
+class ProfileFileStore(context: Context) : ProfileFiles {
+    private val text = File(context.noBackupFilesDir, DataFiles.PROFILE)
+    private val image = File(context.noBackupFilesDir, DataFiles.PROFILE_PHOTO)
+
+    override suspend fun read(): Pair<String?, ByteArray?> = withContext(Dispatchers.IO) {
+        runCatching { text.readText() }.getOrNull() to runCatching { image.readBytes() }.getOrNull()
+    }
+
+    override suspend fun write(me: String?, image: ByteArray?) = withContext(Dispatchers.IO) {
+        runCatching { if (me == null) text.delete() else text.writeText(me) }
+        runCatching { if (image == null) this@ProfileFileStore.image.delete() else this@ProfileFileStore.image.writeBytes(image) }
+        Unit
+    }
 }

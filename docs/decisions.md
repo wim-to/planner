@@ -2951,6 +2951,25 @@ calendar events don't get their own colour, so a project still reads as one colo
 events keep their calendar's colour. Stored as an optional `color` on the source, only written once
 set, so older apps keep the source as it is.
 
+## 2026-12-16: The main Google account's photo on the account button
+
+Wim: "Can we fetch the user's Google avatar (main account only)?" The account button at the end of
+the top bar (phone, PC, website) shows the main Google account's profile photo instead of a
+generic icon; without a photo (Google's own placeholder counts as none) or when it can't load, the
+first letter of the name or e-mail address; signed out, the account icon. The name and photo
+address come from the People API (`people/me?personFields=names,photos`, people.googleapis.com,
+already used for guest suggestions) with the `profile` scope the main sign-in already has, so no
+new permission. Extra Google accounts are never read for it.
+
+The photo itself is served by Google's image server, `*.googleusercontent.com` (usually
+`lh3.googleusercontent.com`): a new network host, allowed for this photo only. The Windows app and
+website load it as an image (CSP `img-src https://*.googleusercontent.com`, no referrer); the
+Android app fetches it without any sign-in (`data/api/PhotoClient.kt`, https on that host only,
+512 KB at most). Only the address Google gave is ever loaded. The name and photo address (and on
+Android the photo) are kept on the device only (`planner.me`, `planner_profile.json` and
+`planner_profile_photo` in the no-backup folder), so the button shows them at the next start and
+offline, and are forgotten when signing out of the main account. No new dependency.
+
 ## 2026-12-16: Four places in a bottom bar, defaults for lists (Android first)
 
 Wim, after exploring Upcoming / Plan / Review tabs: the version with separate places was better.

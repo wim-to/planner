@@ -13,6 +13,13 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import to.wim.planner.data.model.Profile
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -708,7 +715,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                     actions = {
                         if (offlineShown) OfflineIndicator(offline, waiting, state.data.onlineAt ?: state.data.updatedAt, vm::pullToRefresh)
                         IconTooltip(stringResource(R.string.search)) { IconButton(onClick = { search = true }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.Search, contentDescription = stringResource(R.string.search)) } }
-                        SettingsButton { showSettings = true }
+                        SettingsButton(vm) { showSettings = true }
                     },
                 )
             }
@@ -765,7 +772,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                             }
                         }
                         IconTooltip(stringResource(R.string.search)) { IconButton(onClick = { search = true }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.Search, contentDescription = stringResource(R.string.search)) } }
-                        SettingsButton { showSettings = true }
+                        SettingsButton(vm) { showSettings = true }
                     },
                 )
             }
@@ -1317,10 +1324,34 @@ private fun CancelZone(drag: DragController, modifier: Modifier = Modifier, onSh
     }
 }
 
-/** Instellingen behind the account icon at the end of the top bar (the PC has it in the same place). */
+/**
+ * Instellingen behind the account button at the end of the top bar (the PC has it in the same
+ * place): the main Google account's photo (Wim, 2026-12-16); without one, the first letter of the
+ * name; signed out, the account icon.
+ */
 @Composable
-private fun SettingsButton(onClick: () -> Unit) {
-    IconTooltip(stringResource(R.string.settings)) { IconButton(onClick = onClick, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.AccountCircle, contentDescription = stringResource(R.string.settings)) } }
+private fun SettingsButton(vm: PlannerViewModel, onClick: () -> Unit) {
+    val accounts by vm.accountStates.collectAsState()
+    val avatar by vm.avatar.collectAsState()
+    val google = accounts[Service.GOOGLE]
+    val connected = google?.status == AccountStatus.CONNECTED
+    val photo = remember(avatar.image) {
+        avatar.image?.let { bytes -> runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() }.getOrNull() }
+    }
+    val letter = if (connected) Profile.initialOf(avatar.name, google?.label) else ""
+    val label = stringResource(R.string.settings)
+    IconTooltip(label) {
+        IconButton(onClick = onClick, shapes = IconButtonDefaults.shapes()) {
+            when {
+                connected && photo != null -> Image(photo, contentDescription = label, contentScale = ContentScale.Crop, modifier = Modifier.size(28.dp).clip(CircleShape))
+                letter.isNotEmpty() -> Box(
+                    Modifier.size(28.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary).semantics { contentDescription = label },
+                    contentAlignment = Alignment.Center,
+                ) { Text(letter, color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.labelLarge) }
+                else -> Icon(Icons.Rounded.AccountCircle, contentDescription = label)
+            }
+        }
+    }
 }
 
 /** The views with an hour grid, which a pinch zooms. */

@@ -4,6 +4,7 @@
 // no main tabs). Panels, keyboard shortcuts, settings and the first-run setup. Forms open in the
 // side panel (Panels.jsx).
 import { anyPrivate } from "./lib/privateMode.js";
+import { initialOf, sizedPhoto } from "./lib/profile.js";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
     Add20Regular,
@@ -737,16 +738,36 @@ function TopBar() {
             >
                 <DataBarVertical20Regular />
             </IconButton>
-            {/* Instellingen behind the account icon (Wim, 2026-12-15). */}
+            {/* Instellingen behind the account icon (Wim, 2026-12-15): the main Google account's photo (Wim, 2026-12-16). */}
             <IconButton
                 label={t("settings.title")}
                 className="icon-btn"
                 onClick={() => openPanel({ type: "settings" })}
             >
-                <PersonCircle20Regular />
+                <AccountAvatar />
             </IconButton>
         </header>
     );
+}
+
+/**
+ * The main Google account's photo (lib/profile.js); without one, or when it can't load (offline),
+ * the first letter of the name; signed out, the account icon.
+ */
+function AccountAvatar() {
+    const me = useStore((s) => (s.accounts.google.connected ? s.me : null));
+    const email = useStore((s) => {
+        const main = ((s.accounts.list || {}).google || []).find((a) => a.main);
+        return s.accounts.google.connected && main ? main.name : "";
+    });
+    const photo = sizedPhoto(me && me.photo, 64);
+    const [failed, setFailed] = useState(null);
+    const letter = initialOf(me && me.name, email);
+    if (photo && failed !== photo) {
+        return <img className="avatar" src={photo} alt="" referrerPolicy="no-referrer" draggable={false} onError={() => setFailed(photo)} />;
+    }
+    if (letter) return <span className="avatar avatar-letter" aria-hidden="true">{letter}</span>;
+    return <PersonCircle20Regular />;
 }
 
 /**

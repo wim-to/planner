@@ -7,6 +7,7 @@ import kotlinx.serialization.json.JsonObject
 import to.wim.planner.data.model.Birthdays
 import to.wim.planner.data.model.Contacts
 import to.wim.planner.data.model.Guest
+import to.wim.planner.data.model.Profile
 import to.wim.planner.data.model.a
 import to.wim.planner.data.model.o
 import to.wim.planner.data.model.s
@@ -49,6 +50,9 @@ class GoogleContactsClient(private val caller: ServiceCaller, private val base: 
         }
         return out
     }
+
+    /** The account's own name and photo, for the account button ([Profile]); throws when the call fails. */
+    suspend fun me(): Profile.Me = Profile.meOf(caller.obj("GET", "$base/${Profile.ME_PATH}"))
 
     private suspend fun loadKind(path: String, field: String): List<Guest> {
         val out = mutableListOf<Guest>()

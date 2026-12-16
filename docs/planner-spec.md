@@ -777,7 +777,11 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   Routines**. **Tijd** is a page of its own, opened with its icon in the top bar (Android: the
   calendar's bar; PC/website: the top bar) and left with Back; it is for a quick look at the time
   registered, Notion stays the place to invoice. "+" offers **Afspraak, Projecttijd, Taak, Routine,
-  Timer**, in this order. Settings open from the account icon at the end of the top bar.
+  Timer**, in this order. Settings open from the account icon at the end of the top bar. The icon shows the main Google
+  account's profile photo; without a photo, or when it can't load, the first letter of the name
+  (or e-mail address); signed out, the plain account icon. Only the main account, never an extra
+  one. The name and photo are read from Google (`people/me`) at every start and refresh and kept on
+  the device only, so they also show offline.
   **Projecttijd** (formerly "Tijdslot"; Wim, 2026-12-15) is an appointment with a project, made
   only with "+" › Projecttijd (which shows what of the week's goal is still to plan); it is not
   dragged from a list. A task can still be planned into a block of projecttijd.
