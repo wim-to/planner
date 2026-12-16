@@ -683,8 +683,8 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   the week, 3-day or month view (its date, or anywhere on the day in the month that is not an
   item: Windows/web too since 2026-12-10, Wim) opens in Dag or Planning,
   whichever was chosen last (device-only, Android `day_view`, Windows/web `dayView`); a date in
-  Planning opens Dag. Back (Android) or the mouse's back button or Alt+Left (Windows/web) returns to
-  the view and day it came from; choosing a view in the menu ends that.
+  Planning opens Dag. Back (Android) or the mouse's back button or Alt+Left (Windows/web) no longer
+  returns to the view it came from: the view buttons on top do that (Wim, 2026-12-16).
 - **Vandaag only when today is out of view** (Wim, 2026-12-15, phone, PC and website): Dag on another
   day, 3 dagen and Week without today, Maand on another month, Planning with today's row scrolled off
   screen. Only the day counts: Week scrolled to the evening of this week keeps it hidden.

@@ -165,3 +165,10 @@ test("a routine is its own card, like a task and a time entry (Wim, 2026-12-16)"
     assert.doesNotMatch(list[0], /border/);
     assert.doesNotMatch(css, /\.routine-row \+ \.routine-row/);
 });
+
+test("back never switches between calendar views; the view buttons do (Wim, 2026-12-16)", () => {
+    const app = read("../App.jsx");
+    const store = read("../store/useStore.js");
+    assert.doesNotMatch(app, /ArrowLeft[\s\S]{0,80}back\(\)/);
+    assert.doesNotMatch(store, /\bbackTo\b/);
+});
