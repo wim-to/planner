@@ -1,5 +1,10 @@
 package to.wim.planner.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -17,11 +22,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -31,6 +40,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import to.wim.planner.R
@@ -119,36 +129,91 @@ fun StatsDetail(main: String?, red: String?) {
 }
 
 /**
+ * Whether the summary around it is folded shut ([StatsStrip]): [StatsParts] then keeps its bar and
+ * hides the list under it.
+ */
+private val LocalStatsFolded = compositionLocalOf { false }
+
+/** The key of the summary in a tab's folded groups ([to.wim.planner.data.model.Fold]): kept on this device per tab. */
+const val STATS_FOLD_KEY = "summary"
+
+/**
  * The summary on top of Taken, Routines and Tijd ("Overzicht bovenaan", [Stats]), one design for all
  * three (Wim, 2026-12-14): the period it sums up with its days, a calendar icon in front (a read-out
  * of the period buttons above it, not a control: Wim, 2026-12-15), the big number with [unit], a
  * line of detail and the comparison, then the bar with its legend ([body]) and the [side] line under it.
+ * With [onFold] it folds (Wim, 2026-12-16): a tap on its top or the chevron in its corner hides all
+ * under the bar ([folded]: the list of parts and the side line), kept per tab on this device.
  */
 @Composable
-fun StatsStrip(period: String, value: String, unit: String?, compare: @Composable () -> Unit, side: (@Composable () -> Unit)? = null, modifier: Modifier = Modifier, small: String? = null, body: @Composable () -> Unit) {
+fun StatsStrip(
+    period: String,
+    value: String,
+    unit: String?,
+    compare: @Composable () -> Unit,
+    side: (@Composable () -> Unit)? = null,
+    modifier: Modifier = Modifier,
+    small: String? = null,
+    folded: Boolean = false,
+    onFold: ((Boolean) -> Unit)? = null,
+    body: @Composable () -> Unit,
+) {
     val label = stringResource(R.string.stats_label)
+    val shut = onFold != null && folded
+    val state = stringResource(if (shut) R.string.state_collapsed else R.string.state_expanded)
+    val action = stringResource(if (shut) R.string.action_expand else R.string.action_collapse)
     Column(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(horizontal = 20.dp, vertical = 16.dp).semantics { contentDescription = label },
+        modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainer).semantics { contentDescription = label }
+            .padding(bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Column {
-            Row(
-                Modifier.heightIn(min = 32.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Icon(Icons.Outlined.CalendarToday, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(period, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Box(
+            Modifier.fillMaxWidth()
+                .then(
+                    if (onFold != null) {
+                        Modifier.clickable(onClickLabel = action) { onFold(!folded) }
+                            // TalkBack hears whether the list under the bar shows, as a group heading that folds.
+                            .semantics(mergeDescendants = true) { stateDescription = state }
+                    } else {
+                        Modifier
+                    },
+                )
+                .padding(start = 20.dp, end = 20.dp, top = 16.dp),
+        ) {
+            Column {
+                Row(
+                    Modifier.heightIn(min = 32.dp).padding(end = if (onFold != null) 32.dp else 0.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(Icons.Outlined.CalendarToday, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(period, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(value, style = MaterialTheme.typography.displaySmall)
+                    if (small != null) Text(small, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 4.dp))
+                    if (unit != null) Text(unit, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 4.dp, bottom = 4.dp))
+                }
+                compare()
             }
-            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(value, style = MaterialTheme.typography.displaySmall)
-                if (small != null) Text(small, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 4.dp))
-                if (unit != null) Text(unit, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 4.dp, bottom = 4.dp))
+            // The chevron in the card's corner, as on a folding group's heading; the whole top is its target.
+            if (onFold != null) {
+                Icon(
+                    if (shut) Icons.Rounded.ExpandMore else Icons.Rounded.ExpandLess,
+                    null,
+                    Modifier.align(Alignment.TopEnd).size(32.dp).padding(4.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
-            compare()
         }
-        body()
-        side?.invoke()
+        Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            CompositionLocalProvider(LocalStatsFolded provides shut) { body() }
+            if (side != null) {
+                AnimatedVisibility(!shut, enter = expandVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) + fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()), exit = shrinkVertically(MaterialTheme.motionScheme.fastSpatialSpec()) + fadeOut(MaterialTheme.motionScheme.fastEffectsSpec())) {
+                    side()
+                }
+            }
+        }
     }
 }
 
@@ -187,7 +252,11 @@ fun StatsParts(parts: List<StatsPart>, fmt: @Composable (StatsPart) -> String, n
                 Box(Modifier.weight(p.value.toFloat() / total).height(10.dp).widthIn(min = 3.dp).clip(shape).background(color(p.key)))
             }
         }
-        Column {
+        AnimatedVisibility(
+            !LocalStatsFolded.current,
+            enter = expandVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) + fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
+            exit = shrinkVertically(MaterialTheme.motionScheme.fastSpatialSpec()) + fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
+        ) { Column {
             parts.forEach { p ->
                 val name = if (p.key == Stats.OTHER) other else nameOf(p.key)
                 val can = p.key != Stats.OTHER
@@ -222,6 +291,6 @@ fun StatsParts(parts: List<StatsPart>, fmt: @Composable (StatsPart) -> String, n
                     below(p)
                 }
             }
-        }
+        } }
     }
 }

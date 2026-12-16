@@ -1168,8 +1168,10 @@
     <string name="goal_left">%1$s to do</string>
     <string name="goal_to_plan">%1$s to plan</string>
     <string name="goal_all_planned">all planned</string>
-    <string name="goal_after_slot">Weekly goal: %1$s left to plan after this</string>
-    <string name="goal_after_slot_all">Weekly goal: all planned with this</string>
+    <string name="goal_part_tracked">%1$s tracked</string>
+    <string name="goal_part_planned">%1$s planned</string>
+    <string name="goal_part_now">+%1$s now</string>
+    <string name="goal_part_rest">%1$s to go</string>
     <string name="goal_done">Goal reached</string>
     <string name="goal_extra">%1$s extra</string>
     <string name="time_plan_none">No projects with time tracking or project time yet.</string>

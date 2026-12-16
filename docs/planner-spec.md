@@ -211,6 +211,12 @@ in the period; with none, one line says so. A count routine counts in times in t
 its running period too ("1 of 2", as its own row). The phone keeps the calendar and the last list tab
 built when switching tabs (only the chosen one is laid out), and reopening Routines asks Notion again
 only after 5 minutes (pull to refresh always does). No "Reset zoom" button on the phone.
+The summary on top of Taken, Routines and Tijd folds: a tap on its top or the chevron in its corner
+hides everything under the bar (the list per project or category and the line under it), kept per tab
+on this device (the key `summary` in that tab's folded groups). A new time slot of a project with a
+weekly goal shows the goal as a bar in its form: tracked (solid), planned in other slots (striped),
+this slot (outlined) and still to go, with "5 u 31 gepresteerd · 2 u gepland · +1 u nu · 5 u 29 nog"
+under it (what goes past the goal as "… extra").
 The week grid's last hours scroll clear of the timer bar and +. In a narrow week column the logged
 time drops its icon ("4u11") and a routine moment shows only its icon and name. Every period list
 reads Vandaag, Vorige week, Deze week, Volgende week, Vorige maand, Deze maand (Taken adds

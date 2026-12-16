@@ -458,6 +458,8 @@ private fun TimeOverview(model: CalendarModel, vm: PlannerViewModel, view: ViewS
         },
         // The same margins as the summary on Taken and Routines (audit A-9).
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        folded = to.wim.planner.ui.components.STATS_FOLD_KEY in view.timeCollapsed,
+        onFold = { vm.setFolded(to.wim.planner.data.model.FoldList.TIME, to.wim.planner.ui.components.STATS_FOLD_KEY, it) },
     ) {
         // A project's weekly goal sits on its row here, not on its heading in the list (Wim, 2026-12-16).
         StatsParts(

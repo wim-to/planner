@@ -336,6 +336,8 @@ private fun RoutinesOverview(vm: PlannerViewModel, settings: PlannerSettings, sh
             null
         },
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        folded = to.wim.planner.ui.components.STATS_FOLD_KEY in view.routinesCollapsed,
+        onFold = { vm.setFolded(to.wim.planner.data.model.FoldList.ROUTINES, to.wim.planner.ui.components.STATS_FOLD_KEY, it) },
     ) {
         StatsParts(
             s.parts,
