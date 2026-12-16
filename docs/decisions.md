@@ -2950,3 +2950,18 @@ database, ClickUp list or Google Tasks list) and defaults to the project's colou
 calendar events don't get their own colour, so a project still reads as one colour family and
 events keep their calendar's colour. Stored as an optional `color` on the source, only written once
 set, so older apps keep the source as it is.
+
+## 2026-12-16: Four places in a bottom bar, defaults for lists (Android first)
+
+Wim, after exploring Upcoming / Plan / Review tabs: the version with separate places was better.
+The phone gets a Material bottom navigation (a rail on a tablet) with Calendar, Tasks, Routines and
+Time. The calendar's drawer only serves dragging: project chips on top (dropping one makes project
+time of the usual event length, 60 minutes) and tasks and routines in one list, without switches or
+filters. Tasks, Routines and Time share one top row: a period dropdown chip, a grouping dropdown
+chip and the filter. A list's current choice stays on the device until Clear; "Save as default"
+keeps it in the synced settings as the new top-level key `listDefaults` (only written once saved,
+so older apps keep it as an unknown key), and the calendar filter's Save as default switches the
+hidden calendars off in `cal`. The avatar opens Projects with Calendars, Accounts and Settings;
+Settings keeps Appearance (with week start), Notifications and Backup. The time entries always show
+Open and Delete. Built on Android only so Wim can try it in Planner Dev; PC and web follow once
+he approves the phone.

@@ -44,6 +44,12 @@ data class PlannerSettings(
     val routineOrder: List<String> = emptyList(),
     /** The user's order of the routine categories (top-level `routineCatOrder`, [RoutineOrder]): names. */
     val routineCatOrder: List<String> = emptyList(),
+    /**
+     * "Save as default" of Tasks, Routines and Time (top-level `listDefaults`, Wim, 2026-12-16): per
+     * tab ("tasks", "routines", "time") the texts of its period, grouping and filter
+     * ([to.wim.planner.viewmodel.ListDefaults]). Only written once a default was saved.
+     */
+    val listDefaults: Map<String, Map<String, String>> = emptyMap(),
     /** The Notion databases of Routines (top-level `routines`, spec section 3); null: not set up. */
     val routines: RoutinesConf? = null,
     val raw: JsonObject = JsonObject(emptyMap()),
@@ -339,6 +345,9 @@ object SettingsCodec {
             compactOrder = d.a("compactOrder").mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content },
             calOrder = d.a("calOrder").mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content },
             routineOrder = d.a("routineOrder").mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content },
+            listDefaults = (d["listDefaults"] as? JsonObject).orEmpty().mapNotNull { (tab, o) ->
+                (o as? JsonObject)?.let { m -> tab to m.mapNotNull { (k, v) -> (v as? JsonPrimitive)?.takeIf { it.isString }?.let { k to it.content } }.toMap() }
+            }.toMap(),
             routineCatOrder = d.a("routineCatOrder").mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content?.ifEmpty { null } },
             routines = Routines.decodeConf(d.o("routines")),
             raw = d,
@@ -530,6 +539,7 @@ object SettingsCodec {
             "calOrder" to if (s.calOrder.isEmpty() && "calOrder" !in s.raw) null else JsonArray(s.calOrder.map(::JsonPrimitive)),
             "routineOrder" to if (s.routineOrder.isEmpty() && "routineOrder" !in s.raw) null else JsonArray(s.routineOrder.map(::JsonPrimitive)),
             "routineCatOrder" to if (s.routineCatOrder.isEmpty() && "routineCatOrder" !in s.raw) null else JsonArray(s.routineCatOrder.map(::JsonPrimitive)),
+            "listDefaults" to if (s.listDefaults.isEmpty() && "listDefaults" !in s.raw) null else JsonObject(s.listDefaults.mapValues { (_, m) -> JsonObject(m.mapValues { JsonPrimitive(it.value) }) }),
             "routines" to if (s.routines == null && "routines" !in s.raw) null else Routines.encodeConf(s.routines),
         ),
     )

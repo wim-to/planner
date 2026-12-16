@@ -16,12 +16,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.ArrowDropDown
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -72,6 +66,7 @@ fun PanelFilterSheet(
     onReset: () -> Unit,
     extra: @Composable ColumnScope.() -> Unit = {},
     after: @Composable ColumnScope.() -> Unit = {},
+    onSaveDefault: (() -> Unit)? = null,
 ) {
     InputSheet(
         title = title,
@@ -97,7 +92,22 @@ fun PanelFilterSheet(
             }
         }
         after()
+        if (onSaveDefault != null) SaveDefaultButton(changed, onSaveDefault)
     }
+}
+
+/**
+ * Save as default at the end of a list's filter (Wim, 2026-12-16): what the list shows now becomes
+ * what every device opens it with and what Clear returns to. Only while it differs from that.
+ */
+@Composable
+fun SaveDefaultButton(enabled: Boolean, onClick: () -> Unit) {
+    androidx.compose.material3.OutlinedButton(
+        onClick = onClick,
+        enabled = enabled,
+        shapes = androidx.compose.material3.ButtonDefaults.shapes(),
+        modifier = Modifier.padding(top = 16.dp),
+    ) { Text(stringResource(R.string.filter_save_default)) }
 }
 
 /** Niet ingepland / Alle in Taken's and Routines' filter (Wim, 2026-12-15: only there, no row of its own on the list). */
@@ -136,81 +146,6 @@ fun InvoiceScopeToggle(all: Boolean, onChoose: (Boolean) -> Unit, modifier: Modi
 @Composable
 fun InvoiceScopeChoice(all: Boolean, onChoose: (Boolean) -> Unit) {
     FilterSection(stringResource(R.string.filter_invoiced)) { InvoiceScopeToggle(all, onChoose) }
-}
-
-/** The periods the period chip's menu offers on Taken, Routines and Tijd (Wim, 2026-12-16); the rest is in the filter. */
-val TAB_PERIODS: List<TimePeriod.Kind> = listOf(TimePeriod.Kind.LAST_WEEK, TimePeriod.Kind.WEEK, TimePeriod.Kind.NEXT_WEEK, TimePeriod.Kind.MONTH, TimePeriod.Kind.CUSTOM)
-
-/** One grouping of a list tab: its value and the chip's label ("By date"). */
-data class TabGroup<G>(val value: G, val label: Int)
-
-/**
- * The top of Taken, Routines and Tijd, the same on all three (Wim, 2026-12-16, Material's dropdown
- * chips): the period chip ("This week ▾", its menu [TAB_PERIODS], Custom… opens [onCustom]), the
- * grouping chip ("By date ▾") and at the row's end the list's [filter] button, then the summary ([strip]).
- */
-@Composable
-fun <G> TabTop(
-    period: TimePeriod.Kind?,
-    onPeriod: (TimePeriod.Kind) -> Unit,
-    onCustom: () -> Unit,
-    groups: List<TabGroup<G>>,
-    group: G,
-    onGroup: (G) -> Unit,
-    strip: @Composable () -> Unit,
-    filter: @Composable () -> Unit,
-) {
-    Column {
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                DropdownChip(
-                    label = stringResource(period?.let { periodLabel(it) } ?: R.string.period_label),
-                    options = TAB_PERIODS,
-                    selected = period,
-                    optionLabel = { stringResource(if (it == TimePeriod.Kind.CUSTOM) R.string.period_custom_more else periodLabel(it)) },
-                    onChoose = { if (it == TimePeriod.Kind.CUSTOM) onCustom() else onPeriod(it) },
-                )
-                val current = groups.firstOrNull { it.value == group } ?: groups.first()
-                DropdownChip(
-                    label = stringResource(current.label),
-                    options = groups,
-                    selected = current,
-                    optionLabel = { stringResource(it.label) },
-                    onChoose = { onGroup(it.value) },
-                )
-            }
-            filter()
-        }
-        strip()
-    }
-}
-
-/** Material's dropdown chip: a filter chip with ▾ that opens a menu of [options], the [selected] one ticked. */
-@Composable
-fun <T> DropdownChip(label: String, options: List<T>, selected: T?, optionLabel: @Composable (T) -> String, onChoose: (T) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    val labels = options.map { optionLabel(it) }
-    Box {
-        FilterChip(
-            selected = false,
-            onClick = { open = true },
-            label = { Text(label, maxLines = 1) },
-            trailingIcon = { Icon(Icons.Rounded.ArrowDropDown, null, Modifier.size(FilterChipDefaults.IconSize)) },
-        )
-        to.wim.planner.ui.components.OptionsMenu(open, onDismissRequest = { open = false }, options = options, labels = labels) { shown ->
-            shown.forEach { o ->
-                DropdownMenuItem(
-                    text = { Text(optionLabel(o)) },
-                    onClick = { open = false; onChoose(o) },
-                    trailingIcon = if (o == selected) { { Icon(Icons.Rounded.Check, null) } } else null,
-                )
-            }
-        }
-    }
 }
 
 /** One choice of a period list: a radio row (and a note such as "alleen Taken"). */

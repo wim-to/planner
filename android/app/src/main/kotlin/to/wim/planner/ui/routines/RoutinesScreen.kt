@@ -204,7 +204,7 @@ fun RoutinesBoard(
                     group = view.routinesByCategory,
                     onGroup = vm::setRoutinesByCategory,
                     strip = { RoutinesOverview(vm, settings, stripList, state.all, now) },
-                    filter = { RoutinesFilterButton(view.routinesFilter, onFilter, view.routinesUnplanned) },
+                    filter = { RoutinesFilterButton(to.wim.planner.viewmodel.ListDefaults.differs(to.wim.planner.viewmodel.MainTab.ROUTINES, view, settings), onFilter) },
                 )
             },
             modifier = modifier,

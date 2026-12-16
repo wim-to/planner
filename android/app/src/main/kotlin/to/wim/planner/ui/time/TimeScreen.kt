@@ -182,7 +182,7 @@ fun TimeBoard(
                 view.timePeriod.kind,
                 { vm.setTimePeriod(TimePeriod(it)) },
                 onCustom = onFilter,
-                groups = listOf(TabGroup(to.wim.planner.data.model.TimeGrouping.DATE, R.string.group_by_day), TabGroup(to.wim.planner.data.model.TimeGrouping.PROJECT, R.string.group_by_project)),
+                groups = listOf(TabGroup(TimeGrouping.DATE, R.string.group_by_day), TabGroup(TimeGrouping.PROJECT, R.string.group_by_project)),
                 group = view.timeGroup,
                 onGroup = vm::setTimeGroup,
                 strip = {

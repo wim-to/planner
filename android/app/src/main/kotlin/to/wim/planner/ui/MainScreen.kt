@@ -1192,7 +1192,8 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             val linked = remember(state.data.tasks, board.linked) { Facets.linkedMap(state.data.tasks, board.linked) }
             PanelFilterSheet(
                 stringResource(R.string.filter_time), settings.projects.filter(TimePeriods::tracks), view.timeHidden, vm::setTimeHidden, onDismiss = { panelFilter = null },
-                changed = PanelFilter.timeChanged(view.timeHidden, view.timeFilter, view.timePeriod) || PanelFilter.invoiceScopeOn(view.timeInvoiced, settings.projects), onReset = vm::resetTimeFilters,
+                changed = to.wim.planner.viewmodel.ListDefaults.differs(MainTab.TIME, view, settings), onReset = { vm.resetList(MainTab.TIME) },
+                onSaveDefault = { vm.saveListDefault(MainTab.TIME); panelFilter = null },
                 extra = {
                     to.wim.planner.ui.tasks.TimeGroupChoice(view.timeGroup, vm::setTimeGroup)
                     TimePeriodChoice(view.timePeriod, settings.weekStart, Dates.dayOf(model.now, model.zone), onChange = vm::setTimePeriod)
@@ -1218,8 +1219,10 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
         } else {
             PanelFilterSheet(
                 stringResource(R.string.filter_tasks), settings.projects, view.tasksHidden, vm::setTasksHidden, onDismiss = { panelFilter = null },
-                changed = PanelFilter.tasksChanged(view.tasksHidden, view.tasksFilter, view.tasksDates) || view.tasksUnplanned, onReset = vm::resetTasksFilters,
+                changed = to.wim.planner.viewmodel.ListDefaults.differs(MainTab.TASKS, view, settings), onReset = { vm.resetList(MainTab.TASKS) },
+                onSaveDefault = { vm.saveListDefault(MainTab.TASKS); panelFilter = null },
                 extra = {
+                    to.wim.planner.ui.tasks.TasksGroupChoice(view.tasksGroup, vm::setTasksGroup)
                     TaskScopeChoice(view.tasksUnplanned, vm::setTasksUnplanned)
                     TaskDatesChoice(view.tasksDates, vm::setTasksDates)
                 },
@@ -1268,13 +1271,8 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
 /** Taken's or Tijd's own filter ([time]), with a dot while it leaves anything out (or Taken shows complete tasks). */
 @Composable
 internal fun FilterButton(time: Boolean, view: ViewState, settings: to.wim.planner.data.model.PlannerSettings, onClick: () -> Unit) {
-    val ids = settings.projects.map { it.id }
-    // Niet gefactureerd and Niet ingepland are filters too (Wim, 2026-12-15: they left the list's top).
-    val active = if (time) {
-        PanelFilter.timeChanged(view.timeHidden.filter { it in ids }.toSet(), view.timeFilter, view.timePeriod) || PanelFilter.invoiceScopeOn(view.timeInvoiced, settings.projects)
-    } else {
-        view.tasksHidden.any { it in ids } || Facets.on(view.tasksFilter) || PanelFilter.datesChanged(view.tasksDates) || view.tasksUnplanned
-    }
+    // The dot: the list shows something else than its default (Wim, 2026-12-16).
+    val active = to.wim.planner.viewmodel.ListDefaults.differs(if (time) MainTab.TIME else MainTab.TASKS, view, settings)
     val label = stringResource(if (time) R.string.filter_time else R.string.filter_tasks)
     val activeLabel = stringResource(R.string.filter_active)
     IconButton(onClick = onClick) {

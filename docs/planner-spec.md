@@ -98,6 +98,7 @@ height, panel widths, the Google sign-in) is NOT in the synced document. Setting
   calOrder?: ["<calendarId>", …],      // the user's order of the ordinary calendars (2026-12-12)
   routineOrder?: ["<routineId>", …],   // the user's order of the routines: Notion page ids without dashes (2026-12-14)
   routineCatOrder?: ["<category>", …], // the user's order of the routine categories (2026-12-14)
+  listDefaults?: {tasks?|routines?|time?: {<key>: "<text>"}}, // "Save as default" of a list: period, grouping, filter (2026-12-16, Android first)
   routines?: {acct, db, log, dbTitle, logTitle, cats?: {<category>: {cal, free, color, minutes}}}|null,  // Routines (2026-12-14)
   projects: [ { id, name, color: "#hex", notify?: false,
      slotCal: <calendarId>|null,         // where this project's time slots are saved (2026-12-08)

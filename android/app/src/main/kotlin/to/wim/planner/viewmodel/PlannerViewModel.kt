@@ -644,6 +644,32 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         setCalHidden(emptySet())
     }
 
+    /** Save as default on Tasks, Routines or Time: what [tab] shows now becomes every device's default ([ListDefaults]). */
+    fun saveListDefault(tab: MainTab) {
+        val snap = ListDefaults.snapshot(tab, _view.value)
+        updateSettings { it.copy(listDefaults = it.listDefaults + (tab.id to snap)) }
+    }
+
+    /** Reset on Tasks, Routines or Time: back to the tab's default (saved, else the factory choice). */
+    fun resetList(tab: MainTab) {
+        val n = ListDefaults.apply(tab, _view.value, ListDefaults.default(tab, repo.settings.value))
+        when (tab) {
+            MainTab.TASKS -> {
+                setTasksHidden(n.tasksHidden); setTasksFilter(n.tasksFilter); setTasksDates(n.tasksDates)
+                setTasksGroup(n.tasksGroup); setTasksUnplanned(n.tasksUnplanned)
+            }
+            MainTab.ROUTINES -> {
+                setRoutinesFilter(n.routinesFilter); setRoutinesPeriod(n.routinesPeriod)
+                setRoutinesByCategory(n.routinesByCategory); setRoutinesUnplanned(n.routinesUnplanned)
+            }
+            MainTab.TIME -> {
+                setTimeHidden(n.timeHidden); setTimeFilter(n.timeFilter); setTimePeriod(n.timePeriod)
+                setTimeGroup(n.timeGroup); setTimeInvoiced(n.timeInvoiced)
+            }
+            MainTab.CALENDAR -> Unit
+        }
+    }
+
     /** The calendar filter's choice saved as the default for every device ([PanelFilter.saveCalendarDefault]). */
     fun saveCalendarDefault(calendarIds: List<String>) {
         val hidden = _view.value.calHidden
