@@ -912,7 +912,13 @@ export function ProjectEditor({ project: p, onDeleted, compact = false, focusNam
   const nameRef = useRef(null);
   // A new project opens with its name selected, to type over (Wim, 2026-12-16, as on the phone).
   useEffect(() => {
-    if (focusName) nameRef.current?.select();
+    if (!focusName) return undefined;
+    // After the side panel has put its own focus on the new page (its back arrow).
+    const id = setTimeout(() => {
+      nameRef.current?.focus();
+      nameRef.current?.select();
+    }, 50);
+    return () => clearTimeout(id);
   }, [focusName]);
   const openSub = useContext(OpenSub);
   const { ask, updateSettings, loadTasks } = useStore.getState();
