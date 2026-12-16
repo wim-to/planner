@@ -704,6 +704,7 @@ export default {
   'notifySet.allDay': 'Journée entière : rappel à',
   'notifySet.time': 'Suivi du temps',
   'notifySet.longRunning': 'Minuteur long après',
+  'notifySet.offFor': 'Désactivées pour',
   'notifySet.off': 'Désactivé',
   'notifySet.hours': '{n} heures',
   'notifySet.webOnly': 'Sur le site web, les notifications n’apparaissent que lorsque Planner est ouvert dans votre navigateur.',

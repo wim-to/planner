@@ -376,6 +376,7 @@
     <string name="notify_lead">Avant</string>
     <string name="notify_all_day_at">Journée entière : rappel à</string>
     <string name="notify_long_running">Minuteur long après</string>
+    <string name="notify_off_for">Désactivées pour</string>
     <string name="calendar_birthdays">Anniversaires</string>
     <string name="notify_birthdays">Notification pour les anniversaires</string>
     <string name="birthday_on_the_day">Le jour même</string>

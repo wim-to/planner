@@ -704,6 +704,7 @@ export default {
   'notifySet.allDay': 'Hele dag: melding om',
   'notifySet.time': 'Tijdregistratie',
   'notifySet.longRunning': 'Lang lopende timer na',
+  'notifySet.offFor': 'Uit voor',
   'notifySet.off': 'Uit',
   'notifySet.hours': '{n} uur',
   'notifySet.webOnly': 'Op de website komen meldingen alleen zolang Planner open staat in je browser.',

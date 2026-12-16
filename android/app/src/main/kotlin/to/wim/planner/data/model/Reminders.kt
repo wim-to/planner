@@ -107,7 +107,7 @@ object Reminders {
             }
         }
         for (t in data.tasks) {
-            if (t.done || !projectNotify(settings, t.projectId)) continue
+            if (t.done || !NotifySources.taskOn(settings, t.projectId, t.sourceKey)) continue
             if (n.taskPlanning && t.ps != null) {
                 val plan = Planning.planOf(t, zone)
                 if (plan != null) {

@@ -372,6 +372,7 @@
     <string name="notify_lead">Vorher</string>
     <string name="notify_all_day_at">Ganztägig: Meldung um</string>
     <string name="notify_long_running">Lang laufender Timer nach</string>
+    <string name="notify_off_for">Aus für</string>
     <string name="calendar_birthdays">Geburtstage</string>
     <string name="notify_birthdays">Benachrichtigung bei Geburtstagen</string>
     <string name="birthday_on_the_day">Am Tag selbst</string>
