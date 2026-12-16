@@ -1,8 +1,9 @@
 // The one way to tick something off (Wim, 2026-12-16; Android ui/components/TickCircle.kt), for tasks
-// and routines alike: a ring in the item's colour. `progress` (0..1) fills it as a pie (a task in
+// and routines alike, drawn as Fluent's circular checkbox (as Microsoft To Do): a thin ring in the
+// item's colour that shows a faint check on hover. `progress` (0..1) fills it as a pie (a task in
 // progress, a routine's moments, a count routine's +1s), `done` fills it with a check. `inner` (a
 // routine's icon) sits in the ring while it isn't done. Without `onClick` it only shows the state.
-import { Checkmark16Filled } from '@fluentui/react-icons';
+import { Checkmark12Filled } from '@fluentui/react-icons';
 import { readableOn } from '../lib/uiHelpers.js';
 
 /** The pie of `p` (0..1) in a circle of radius `r` around (r, r), as an SVG path. */
@@ -15,7 +16,7 @@ function pie(p, r) {
 }
 
 export function TickCircle({ color, progress = 0, done = false, label, state, onClick, inner = null, disabled = false }) {
-  const R = 13;
+  const R = 10;
   const p = Math.max(0, Math.min(1, progress || 0));
   const ring = (
     <span className="tick-ring" style={{ '--c': color }} aria-hidden="true">
@@ -29,7 +30,13 @@ export function TickCircle({ color, progress = 0, done = false, label, state, on
           </>
         )}
       </svg>
-      {done ? <Checkmark16Filled className="tick-check" style={{ color: readableOn(color) }} /> : inner && <span className="tick-inner">{inner}</span>}
+      {done ? (
+        <Checkmark12Filled className="tick-check" style={{ color: readableOn(color) }} />
+      ) : inner ? (
+        <span className="tick-inner">{inner}</span>
+      ) : (
+        onClick && <Checkmark12Filled className="tick-check tick-hover" />
+      )}
     </span>
   );
   if (!onClick) {

@@ -93,3 +93,12 @@ test('the date filter is written as the phone writes it (TaskRangeTest)', () => 
   assert.equal(decodeDates('{"range":"nope"}').range, 'any');
   assert.deepEqual(decodeDates('not json'), decodeDates(null));
 });
+
+test('Te laat is never hidden by the period (Wim, 2026-12-16)', () => {
+  const f = (range) => normalizeDates({ range });
+  assert.equal(passesDates(t('2026-11-20'), f('thisWeek'), today), true);
+  assert.equal(passesDates(t('2026-12-02'), f('nextWeek'), today), true);
+  assert.equal(passesDates(t('2026-12-02'), f('none'), today), true);
+  assert.equal(passesDates({ ...t('2026-11-20'), done: true }, f('thisWeek'), today), false);
+  assert.equal(passesDates(t('2026-12-03'), f('nextWeek'), today), false);
+});

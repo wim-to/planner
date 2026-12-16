@@ -80,19 +80,22 @@ Windows app and website (one React UI, `windows/src/`) follow Fluent 2:
 - Google's status events look as in Google Calendar (Wim, 2026-12-07): out of office striped
   with a plane, focus time with headphones, a working location an outlined label above the day
   with a house, building or pin. The phone draws the same (`ui/calendar/StatusLook.kt`).
-- Layout (Wim, 2026-12-16, as the phone): four places in a rail on the left, Kalender, Taken,
-  Routines and Tijd (icon above its name; a bar at the bottom under 600 px). The top bar keeps
-  search, refresh, the mini timer and the avatar, which opens Instellingen and shows the main
-  Google account's photo in a 24 px circle (28 dp on the phone), else the first letter on the
-  strong accent colour. A round "+" sits at the bottom right of every place, with the running timer
-  floating beside it on the same line. Kalender has the side panel on the right (the phone's
-  drawer): project chips on top, its own filter button with a dot when it differs from its default,
-  a button to fold it to a narrow strip, then tasks and routines in one list. Under 900 px it is a
-  sheet under the calendar that folds to its head. The view row runs Planning, Maand, Week,
-  3 dagen, Dag, then Vandaag; under 600 px the period and the view list get shorter (ending in …)
-  rather than wrapping.
-- Taken, Routines and Tijd fill the window with their list: one row with the period chip ("Deze
-  week ▾"), the grouping chip and the filter button at the end (a dot when the list differs from
+- Layout (Wim, 2026-12-16): the Fluent look of 1.53.3 with the phone's structure. The top bar
+  holds the name, the four places as Fluent tabs (Kalender, Taken, Routines, Tijd: icon and text,
+  accent underline; icons only under 900 px), then the running timer, search, +, refresh, the mini
+  timer and the avatar, which opens Instellingen and shows the main Google account's photo in a
+  24 px circle, else the first letter on the strong accent colour. No FAB and no floating timer on
+  the desktop or the website. Under 600 px the places move to a bar at the bottom (icon above its
+  name, a short accent bar over the current one). The calendar's toolbar runs Vandaag, the arrows,
+  the period, then the view list (a drop-down) and the filter. Kalender has the side panel on the
+  right, 420 px wide like an item's panel so the calendar keeps its width when one opens: its head
+  "Taken" with its own filter (a dot when it differs from its default) and a button to fold it to a
+  narrow strip; then the projects as small cards that wrap (the project's colour on the left, the
+  hours still to plan under the name; drag one onto the calendar or click it for new project time),
+  then tasks and routines in one list. Under 900 px it is a sheet under the calendar that folds to
+  its head. On the desktop the summary and the groups never fold; only a phone-width window folds them.
+- Taken, Routines and Tijd fill the window with their list: one row with the period ("Deze
+  week ⌄") and the grouping as Fluent menu buttons, and the filter button at the end (a dot when the list differs from
   its default); the summary is the list's first row, scrolls away with it and folds.
 - A block takes its calendar's colour, or its project's colour for tasks and time slots. Kinds of
   appointment are told apart by an icon (plain, meeting with guests, time slot with its tasks), not
@@ -172,7 +175,8 @@ Windows app and website (one React UI, `windows/src/`) follow Fluent 2:
 - Instellingen opens in that side panel from the avatar (Wim, 2026-12-16, as the phone): Projecten
   first (each project a row with up/down arrows, then "Project toevoegen", which opens the new
   project's page with its name selected), then a card per page: Agenda's (after Google sign-in),
-  Accounts (with "Op dit toestel" and Back-up at the end), AI-assistenten, Meldingen and Weergave,
+  Accounts, AI-assistenten, Meldingen, Weergave, Windows (start at sign-in, mini timer on top; PC
+  only) and Back-up, as in 1.53.3 (Wim, 2026-12-16: these don't belong under Accounts),
   each with an icon, its name, what is set there now (`lib/settingsOverview.js`, the same lines as
   on the phone) and a chevron. A project's page holds its name and colour, then a row per part
   (Projecttijd, Takenbronnen, Routines, Tijdregistratie, Vergaderverslagen), each its own page. A
@@ -193,6 +197,12 @@ Windows app and website (one React UI, `windows/src/`) follow Fluent 2:
 - Next to the calendar (Wim, 2026-12-16): one list of tasks and routines under the project chips
   (Te laat, Vandaag, Deze week …), no switch between them. A row opens its item on a click or tap;
   dragging plans it. No right-click or long-press menu on a task or routine.
+- A task's and a routine's card in the list beside the calendar are built the same (Wim,
+  2026-12-16): the 4px side line in the project's or category's colour, the handle, the tick
+  circle, the name, then ONE meta line (a task: project, deadline label, planning label; a
+  routine: how often and its category) and the buttons. PC/web keep the meta line on one line
+  (the project name and the planning label are cut off first); the phone's tiles have no side line
+  and wrap the labels only when the line is too narrow.
 - A new item's form has the shape of the open item (visual audit, 2026-12-16): the title, then the
   date and time in a card without a heading, the calendar and how it shows in a second card, then
   Details (Afspraak); Deadline and Planning cards and Eigenschappen (Taak); the times in a card
@@ -207,6 +217,9 @@ Windows app and website (one React UI, `windows/src/`) follow Fluent 2:
   (done green with a tick, missed red, skipped struck through) or a progress bar with "1 van 3",
   and Overslaan as an icon button (Hervatten for a paused routine). The whole row except the action opens the routine's panel.
   Weekdays of "Bepaalde dagen" are toggle buttons in a row; the icon is picked from a grid.
+- The tick circle is Fluent's circular checkbox (as Microsoft To Do): a 20 px ring in the item's
+  colour, a faint check on hover, filled with a check when done. Phone-width views are buttons
+  with Fluent's small radius, no Material pills.
 - The desktop stays Fluent. What it shares with the phone is the structure (Settings as pages
   with the same summaries, switches for on and off, the same order of fields), not Material's
   shapes or colours.

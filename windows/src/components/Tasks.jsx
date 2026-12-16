@@ -287,15 +287,12 @@ export function TaskCard({ task, plan = false }) {
                 aria-label={`${task.title}${deadline ? `, ${t("task.deadline")} ${fmtDate(deadline, locale)}` : ""}${task.ps ? `, ${t("task.planned")}` : ""}`}
             >
                 <div className="ttl">{task.title || t("task.untitled")}</div>
+                {/* One meta line, as a routine's card: the project, then the deadline and planning labels. */}
                 <div className="meta">
                     {project && <span>{project.name}</span>}
+                    <DeadlineChip value={task.deadline} done={task.done} />
+                    <PlanChip task={task} />
                 </div>
-                {(deadline || task.ps) && (
-                    <div className="chips">
-                        <DeadlineChip value={task.deadline} done={task.done} />
-                        <PlanChip task={task} />
-                    </div>
-                )}
             </button>
             {(canPlan || (project && project.time)) && (
                 <div className="acts">

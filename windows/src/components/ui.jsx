@@ -74,12 +74,25 @@ export function IconButton({ label, children, ...rest }) {
  * folds it shut or open, kept on this device per list (lib/fold.js). [list] is tasks, routines or
  * time; [children] is what the heading shows (colour square, name, total), the chevron comes last.
  */
+/** Folding is for the phone-width window only: on the desktop every group and summary stays open (Wim, 2026-12-16). */
+export const FOLD_MEDIA = "(max-width: 599px)";
+
 export function useFolded(list, key) {
-    return useStore((s) => (s.device[FOLD_LISTS[list]] || []).includes(key));
+    const narrow = useMedia(FOLD_MEDIA);
+    const stored = useStore((s) => (s.device[FOLD_LISTS[list]] || []).includes(key));
+    return narrow && stored;
 }
 
 export function FoldHeading({ list, foldKey, shut, className = "", children }) {
     const t = useT();
+    const narrow = useMedia(FOLD_MEDIA);
+    if (!narrow) {
+        return (
+            <h3 className={className}>
+                <span className="fold static">{children}</span>
+            </h3>
+        );
+    }
     return (
         <h3 className={className}>
             <button

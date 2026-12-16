@@ -321,6 +321,7 @@ export function RoutinePlanRow({ routine: r, sub }) {
   const drag = (e) => startDrag(e, { type: 'routine', routine: r, moment: null, offset: 0 }, { label: r.name, onClick: open, source: e.currentTarget.closest('.card') });
   return (
     <li className="card routine-card" style={{ '--c': ROUTINE_COLOR }}>
+      <span className="bar" aria-hidden="true" />
       <span className="grip" aria-hidden="true" onPointerDown={drag}>
         <ReOrderDotsVertical16Regular />
       </span>
