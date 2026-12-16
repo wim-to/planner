@@ -43,4 +43,13 @@ class BlockTextTest {
         assertEquals(" ", BlockText.iconAlt("  "))
         assertEquals("Afgewezen: ", BlockText.iconAlt("Afgewezen"))
     }
+
+    @Test
+    fun `a title cut inside a word is noticed, a break between words is not`() {
+        assertEquals(true, BlockText.cutsWord("Run", listOf(2, 3)))
+        assertEquals(true, BlockText.cutsWord("Google meet", listOf(2, 11)))
+        assertEquals(false, BlockText.cutsWord("Google meet", listOf(7, 11)))
+        assertEquals(false, BlockText.cutsWord("Food-bag", listOf(5, 8)))
+        assertEquals(false, BlockText.cutsWord("Gym", listOf(3)))
+    }
 }

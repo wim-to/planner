@@ -16,10 +16,10 @@ class FabPlacementTest {
         assertEquals(true, FabPlacement.besideTimerBar(wide = false, onCalendar = true))
         assertEquals(true, FabPlacement.besideTimerBar(wide = true, onCalendar = false))
         assertEquals(false, FabPlacement.besideTimerBar(wide = true, onCalendar = true))
-        // No timer: 16dp above the bottom; beside the bar: centred on its 64dp line (8dp margin); else above it.
+        // No timer or beside the bar: 16dp above the bottom, level with the bar (as high as "+"); else above it.
         assertEquals(96, FabPlacement.bottom(80, timerShown = false, besideBar = true))
-        assertEquals(92, FabPlacement.bottom(80, timerShown = true, besideBar = true))
-        assertEquals(16 + 80, FabPlacement.bottom(0, timerShown = true, besideBar = false))
+        assertEquals(96, FabPlacement.bottom(80, timerShown = true, besideBar = true))
+        assertEquals(16 + 56 + 16, FabPlacement.bottom(0, timerShown = true, besideBar = false))
     }
 
     @Test
@@ -30,9 +30,9 @@ class FabPlacementTest {
         // 16dp margin + 56dp "+" + 12dp gap from the edge beside "+"; else the usual 16dp.
         assertEquals(84, FabPlacement.todayEnd(beside = true))
         assertEquals(16, FabPlacement.todayEnd(beside = false))
-        // Beside: the same bottom as "+". Above the bar: past its 64dp line and margins, 16dp more.
+        // Beside: the same bottom as "+". Above the bar: past its 16dp margin and 56dp height, 16dp more.
         assertEquals(96, FabPlacement.todayBottom(80, fabBottom = 96, beside = true))
-        assertEquals(80 + 8 + 8 + 64 + 16, FabPlacement.todayBottom(80, fabBottom = 92, beside = false))
+        assertEquals(80 + 16 + 56 + 16, FabPlacement.todayBottom(80, fabBottom = 96, beside = false))
     }
 
     @Test
@@ -48,5 +48,19 @@ class FabPlacementTest {
         val lift = FabPlacement.snackbarLift(fabVisible = true, fabAbove = 128 + 16)
         assertEquals(16 + 56 + 8, FabPlacement.overSheet(lift, peek = 128))
         assertEquals(0, FabPlacement.overSheet(0, peek = 128))
+    }
+
+    @Test
+    fun `the timer bar stands level with plus beside it`() {
+        assertEquals(FabPlacement.bottom(0, timerShown = true, besideBar = true), FabPlacement.barBottom(besideFab = true))
+        assertEquals(FabPlacement.FAB, FabPlacement.BAR_HEIGHT)
+        assertEquals(8, FabPlacement.barBottom(besideFab = false))
+    }
+
+    @Test
+    fun `plus and the timer bar step aside before the drawer pushes them into the status bar`() {
+        assertEquals(true, FabPlacement.fitsAboveSheet(sheetTop = 1000f, need = 200, topLimit = 300))
+        assertEquals(true, FabPlacement.fitsAboveSheet(sheetTop = 500f, need = 200, topLimit = 300))
+        assertEquals(false, FabPlacement.fitsAboveSheet(sheetTop = 499f, need = 200, topLimit = 300))
     }
 }

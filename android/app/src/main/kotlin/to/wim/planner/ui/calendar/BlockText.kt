@@ -25,4 +25,13 @@ object BlockText {
      * crashed every Week view with such a block (1.58.0, Wim 2026-12-15).
      */
     fun iconAlt(label: String): String = if (label.isBlank()) " " else "$label: "
+
+    /**
+     * Whether a title laid out over several lines ending at [lineEnds] (character offsets) was cut
+     * inside a word, as "Ru / n" in a narrow week column: then one clipped line reads better
+     * (Wim, 2026-12-16). Breaks after a space or a hyphen the title itself has are fine.
+     */
+    fun cutsWord(text: String, lineEnds: List<Int>): Boolean = lineEnds.dropLast(1).any { end ->
+        end in 1 until text.length && !text[end - 1].isWhitespace() && text[end - 1] != '-' && !text[end].isWhitespace()
+    }
 }

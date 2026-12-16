@@ -592,7 +592,6 @@
     <string name="more_actions">Weitere Aktionen</string>
     <string name="filter_calendar">Kalender</string>
     <string name="view_label">Ansicht</string>
-    <string name="reset_zoom">Zoom zurücksetzen</string>
     <string name="filter_active">Filter an</string>
     <string name="slot_merge_hint">Zusammen in Projektzeit</string>
     <string name="notice_merged">In Projektzeit gelegt</string>

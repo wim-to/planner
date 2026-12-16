@@ -1760,11 +1760,10 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   - Vertical zoom (Wim, 2026-12-14): a two-finger pinch on the hour grid (phone, a touch screen on
     the website) and Ctrl + scroll or a trackpad pinch (PC, website) make the hours taller or
     shorter, from 0.4 to 4 times the normal height; the time under the fingers or the pointer stays
-    in place. One level for Dag, 3 dagen and Week, kept on this device only (not synced). While
-    zoomed, a small "Reset zoom" (Zoom herstellen) button beside the views goes back to the normal
-    height: at the end of the phone's view row, beside the view switch on the PC, website and a wide
-    Android screen. No zoom button
-    otherwise; Maand, Planning and the widgets don't zoom. Planned tasks of a day show once that day's events
+    in place. One level for Dag, 3 dagen and Week, kept on this device only (not synced). On the
+    phone no button resets it (Wim, 2026-12-16: pinching back is enough); the PC and website still
+    show "Reset zoom" (Zoom herstellen) beside the view switch while zoomed until they get the new
+    layout; Maand, Planning and the widgets don't zoom. Planned tasks of a day show once that day's events
     are loaded, so a task inside a slot or meeting never flashes up as a loose block first. There is no side
     menu (Wim, 2026-12-03): the Kalender top bar holds a gear for
     Instellingen, which every tab's top bar has. On a phone (and the website under 600 px) the views

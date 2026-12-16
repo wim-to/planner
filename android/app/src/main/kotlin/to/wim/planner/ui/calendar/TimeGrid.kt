@@ -140,7 +140,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.unit.sp
 
@@ -396,7 +395,8 @@ fun TimeGrid(
     // another day than its first (Wim, 2026-12-10).
     val swipe = rememberGridSwipe(days.first(), n, byDay)
     val shown = (-n until 2 * n).map { swipe.base.plusDays(it.toLong()) }
-    val blocksByDay = (shown + days).distinct().associateWith { day -> blocks(day, model) }
+    // Worked out once per change of the data or the days, not on every frame of a scroll or drag.
+    val blocksByDay = remember(model, shown, days) { (shown + days).distinct().associateWith { day -> blocks(day, model) } }
     // The block a long press let go on: it shows its menu and a handle on its bottom edge to drag
     // its end. A tap elsewhere, Back or a finished resize lets it go.
     var selectedKey by remember { mutableStateOf<String?>(null) }
@@ -551,10 +551,14 @@ fun TimeGrid(
             // Weekday, date (today in a filled circle) and logged time on one line per day.
             Row(Modifier.fillMaxWidth()) {
                 Spacer(Modifier.width(GUTTER))
+                val totals = remember(model.data.entries, model.state.toggl, model.now, shown) {
+                    val all = model.data.entries + model.state.toggl
+                    shown.map { day -> TimeTracking.dayTotal(all, day, model.now, zone) }
+                }
+                val lineEvents = remember(model, shown) { shown.map { day -> lineEvents(day, model) } }
                 SlidingDays(shift, colW * shown.size) {
-                    shown.forEach { day ->
-                        val total = TimeTracking.dayTotal(model.data.entries + model.state.toggl, day, model.now, zone)
-                        DayHeader(day, day == today, day < today, total, lineLabels(day, model), model.labelRank, onOpenEvent, Modifier.width(colW).padding(horizontal = 1.dp)) { onOpenDay(day) }
+                    shown.forEachIndexed { i, day ->
+                        DayHeader(day, day == today, day < today, totals[i], lineEvents[i].map { (e, k) -> model.lineLabel(e, k) }, model.labelRank, onOpenEvent, Modifier.width(colW).padding(horizontal = 1.dp)) { onOpenDay(day) }
                     }
                 }
             }
@@ -564,12 +568,12 @@ fun TimeGrid(
             // task is dragged.
             // An item on several of the days is one bar across them, as in the month view and
             // Google Calendar (Wim, 2026-12-05); each takes the lowest free line.
-            val allDay = shown.map { day -> allDayItems(day, model) }
+            val allDay = remember(model, shown) { shown.map { day -> allDayItems(day, model) } }
             // Each page (the one shown and the ones a swipe slides in) on its own, and the row only as
             // high as the shown page needs: no empty line for an item on a page that isn't shown.
-            val bars = MonthLayout.pages(allDay, n) { (e, t) -> e?.key ?: "task:${t?.id}" }
+            val bars = remember(allDay, n) { MonthLayout.pages(allDay, n) { (e, t) -> e?.key ?: "task:${t?.id}" } }
             // Routine moments planned for the whole day go under the bars, one line each.
-            val dayRoutines = shown.map { day -> if (model.eventsLoaded(day)) model.routineMoments(day).filter { it.time == null } else emptyList() }
+            val dayRoutines = remember(model, shown) { shown.map { day -> if (model.eventsLoaded(day)) model.routineMoments(day).filter { it.time == null } else emptyList() } }
             val barLines = MonthLayout.linesOn(bars, n, 1)
             val lines = barLines + (dayRoutines.subList(n, 2 * n).maxOfOrNull { it.size } ?: 0)
             // Everything in the row as bars on their lines, the routine moments as one-day bars under the others.
@@ -824,14 +828,13 @@ private fun rememberGridSwipe(first: LocalDate, columns: Int, byDay: Boolean): G
     return s
 }
 
-/** The day line's labels of [day] ([DayLine]). */
-@Composable
-private fun lineLabels(day: LocalDate, model: CalendarModel): List<LineLabel> {
+/** The events on [day]'s day line ([DayLine]) with their kind; [CalendarModel.lineLabel] makes them labels. */
+private fun lineEvents(day: LocalDate, model: CalendarModel): List<Pair<CalEvent, DayLabels.Kind>> {
     val zone = model.zone
     val from = Dates.startOfDay(day, zone)
     val to = Dates.startOfDay(day.plusDays(1), zone)
     return model.data.events.filter { model.visible(it) && it.start < to && it.end > from }.mapNotNull { e ->
-        model.labelKind(e, day)?.let { model.lineLabel(e, it) }
+        model.labelKind(e, day)?.let { e to it }
     }
 }
 
@@ -1435,7 +1438,7 @@ private val NARROW_PAD = 1.dp
 @Composable
 private fun NarrowTitle(icon: ImageVector?, tint: Color, title: String, color: Color, height: Dp?, iconLabel: String = "") {
     // Tighter lines than labelSmall's 16 sp, so more of the title fits.
-    val style = MaterialTheme.typography.labelSmall.copy(lineHeight = 14.sp, hyphens = Hyphens.Auto, lineBreak = LineBreak.Paragraph)
+    val style = MaterialTheme.typography.labelSmall.copy(lineHeight = 14.sp, lineBreak = LineBreak.Paragraph)
     val density = LocalDensity.current
     // [height] includes the block's 1 dp margin above and below.
     val lines = if (height == null) 1 else BlockText.lines(height.value - 2f, with(density) { style.lineHeight.toDp() }.value, NARROW_PAD.value)
@@ -1448,15 +1451,20 @@ private fun NarrowTitle(icon: ImageVector?, tint: Color, title: String, color: C
             Icon(icon, null, tint = tint, modifier = Modifier.fillMaxSize().padding(end = 1.dp))
         },
     )
-    val one = height == null || lines == 1
+    // A word too wide for the column is not broken letter by letter ("Ru / n"): one clipped line instead.
+    var cut by remember(title, height) { mutableStateOf(false) }
+    val one = height == null || lines == 1 || cut
     Text(
         text,
         color = color,
         style = style,
-        maxLines = lines,
+        maxLines = if (one) 1 else lines,
         overflow = if (one) TextOverflow.Clip else TextOverflow.Ellipsis,
         softWrap = !one,
         inlineContent = inline,
+        onTextLayout = { r ->
+            if (!one && r.lineCount > 1 && BlockText.cutsWord(text.text, (0 until r.lineCount).map { r.getLineEnd(it) })) cut = true
+        },
     )
 }
 

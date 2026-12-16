@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
@@ -74,7 +75,6 @@ import androidx.compose.material.icons.outlined.CalendarViewMonth
 import androidx.compose.material.icons.outlined.CalendarViewWeek
 import androidx.compose.material.icons.outlined.Event
 import androidx.compose.material.icons.outlined.FilterList
-import androidx.compose.material.icons.outlined.FitScreen
 import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material.icons.outlined.Timer
@@ -144,6 +144,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -213,7 +214,6 @@ import to.wim.planner.data.repo.Notice
 import to.wim.planner.data.repo.PlannerRepository
 import to.wim.planner.ui.calendar.CalendarModel
 import to.wim.planner.ui.calendar.DayDots
-import to.wim.planner.ui.calendar.GridZoom
 import to.wim.planner.ui.calendar.LocalRoutineMoment
 import to.wim.planner.ui.calendar.MiniMonth
 import to.wim.planner.ui.calendar.MiniMonthLayout
@@ -711,8 +711,6 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             val barIcons = if (offline || waiting > 0) 5 else 4
             val shortTitle = narrow || (!wide && Format.titleNeedsShort(Format.monthTitle(view.anchor, today), maxWidth.value, barIcons))
             // Reset zoom shows only while Dag, 3 dagen or Week is pinched away from the normal height.
-            val zoomed = view.view in TIMED_VIEWS && GridZoom.isZoomed(view.gridZoom)
-            val resetZoom = { vm.setGridZoom(1f) }
             val calendarBar: @Composable () -> Unit = {
                 TopAppBar(
                     title = {
@@ -738,7 +736,6 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                         // beside the views (as on the PC).
                         if (wide) {
                             ViewSwitch(view.view, vm::setView, Modifier.padding(end = 8.dp))
-                            if (zoomed) IconTooltip(stringResource(R.string.reset_zoom)) { IconButton(onClick = resetZoom, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Outlined.FitScreen, contentDescription = stringResource(R.string.reset_zoom)) } }
                         }
                         CalendarFilterButton(calIds, settings, calHidden) { panelFilter = 2 }
                         if (offline || waiting > 0) OfflineIndicator(offline, waiting, state.data.onlineAt ?: state.data.updatedAt, vm::pullToRefresh)
@@ -761,7 +758,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                     calendarBar()
                     if (!wide) {
                         run {
-                            Row(Modifier.padding(start = 16.dp, end = if (zoomed) 4.dp else 16.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Row(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                                 LabelOrIconChoice(
                                     options = VIEWS,
                                     selected = VIEWS.firstOrNull { it.view == view.view } ?: VIEWS[2],
@@ -771,8 +768,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                                     groupLabel = stringResource(R.string.view_label),
                                     modifier = Modifier.weight(1f),
                                 )
-                                if (zoomed) IconTooltip(stringResource(R.string.reset_zoom)) { IconButton(onClick = resetZoom, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Outlined.FitScreen, contentDescription = stringResource(R.string.reset_zoom)) } }
-                            }
+                                }
                         }
                     }
                 }
@@ -1050,10 +1046,20 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 val top = if (wide || !onCalendar) null else runCatching { sheet.bottomSheetState.requireOffset() }.getOrNull()
                 IntOffset(0, if (top == null) 0 else FabPlacement.rise(sheetAreaHeight, peekPx, top))
             }
+            // Pulled up far, the drawer would push "+" and the timer bar into the top bar: they step aside.
+            val statusTop = WindowInsets.statusBars.getTop(LocalDensity.current)
+            val overlayNeed = with(LocalDensity.current) { (fabBottom - fabBase + FabPlacement.FAB.dp + if (timerShown && !fabBesideBar) (FabPlacement.BAR_HEIGHT + FabPlacement.MARGIN).dp else 0.dp).roundToPx() }
+            val topLimit = statusTop + with(LocalDensity.current) { 64.dp.roundToPx() }
+            val overSheetFits by remember(onCalendar, wide, overlayNeed, topLimit) {
+                derivedStateOf {
+                    val top = if (wide || !onCalendar) null else runCatching { sheet.bottomSheetState.requireOffset() }.getOrNull()
+                    top == null || FabPlacement.fitsAboveSheet(top, overlayNeed, topLimit)
+                }
+            }
             // On a phone the timer bar floats over the screen's bottom on "+"'s line, without a band of its
             // own behind it (Wim, 2026-12-16), and rides on the drawer's top edge with "+".
-            if (!wide) {
-                Box(Modifier.align(Alignment.BottomStart).offset(sheetRise).navigationBarsPadding().padding(bottom = fabBase)) {
+            if (!wide) AnimatedVisibility(overSheetFits, enter = fadeIn(Motion.enter()), exit = fadeOut(Motion.exit()), modifier = Modifier.align(Alignment.BottomStart)) {
+                Box(Modifier.offset(sheetRise).navigationBarsPadding().padding(bottom = fabBase)) {
                     TimerBar(model, vm, onOpen = openEntry, besideFab = fabBesideBar)
                 }
             }
@@ -1062,7 +1068,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             // only while today is out of view and "+"'s menu is closed. A wide screen keeps it in the top bar.
             val todayBeside = FabPlacement.todayBeside(timerShown, fabBesideBar)
             AnimatedVisibility(
-                fabVisible && onCalendar && !wide && !todayShown && !fabOpen,
+                fabVisible && overSheetFits && onCalendar && !wide && !todayShown && !fabOpen,
                 enter = fadeIn(Motion.enter()) + scaleIn(Motion.enter(), initialScale = 0.8f),
                 exit = fadeOut(Motion.exit()) + scaleOut(Motion.exit(), targetScale = 0.8f),
                 modifier = Modifier
@@ -1075,7 +1081,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                     ),
             ) { TodayFab(vm::today) }
             AnimatedVisibility(
-                fabVisible,
+                fabVisible && overSheetFits,
                 enter = fadeIn(Motion.enter()) + scaleIn(Motion.enter(), initialScale = 0.8f),
                 exit = fadeOut(Motion.exit()) + scaleOut(Motion.exit(), targetScale = 0.8f),
                 modifier = Modifier
@@ -1573,6 +1579,8 @@ private fun FabMenu(open: Boolean, setOpen: (Boolean) -> Unit, kinds: List<NewKi
     BackHandler(open) { setOpen(false) }
     FloatingActionButtonMenu(
         expanded = open,
+        // The menu keeps room around its button: "+" moves back to where a plain FAB stands.
+        modifier = Modifier.offset(FabPlacement.MENU_INSET.dp, FabPlacement.MENU_INSET.dp),
         button = {
             ToggleFloatingActionButton(checked = open, onCheckedChange = { setOpen(!open) }) {
                 Icon(
@@ -1625,10 +1633,11 @@ private fun TimerBar(model: CalendarModel, vm: PlannerViewModel, onOpen: (TimeEn
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
         shape = AppShapes.Group,
         // Room at the right end for "+" (56dp and 16dp on either side) on the same line.
-        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = if (besideFab) FAB_SPACE else 16.dp, top = 8.dp, bottom = 8.dp),
+        // As high as "+" and level with it beside it, so their tops and bottoms line up (Wim, 2026-12-16).
+        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = if (besideFab) FAB_SPACE else 16.dp, top = 8.dp, bottom = FabPlacement.barBottom(besideFab).dp),
     ) {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable(onClickLabel = stringResource(R.string.action_edit)) { onOpen(run) }.padding(start = 20.dp, end = 12.dp),
+            Modifier.fillMaxWidth().heightIn(min = FabPlacement.BAR_HEIGHT.dp).clickable(onClickLabel = stringResource(R.string.action_edit)) { onOpen(run) }.padding(start = 20.dp, end = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ColorDot(hexColor(project?.color), size = 12)

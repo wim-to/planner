@@ -152,15 +152,15 @@ object Stats {
         val last = minOf(toDay, today.plusDays(1))
         var d = fromDay
         if (r.isCount) {
+            // Counted in times, as the list shows it ("1 of 2"), the period still running too
+            // (Wim, 2026-12-16: Sport read "0 of 0" while its routines said "0 of 2").
             val seen = HashSet<String>()
             while (d.isBefore(last)) {
                 val p = Routines.countProgress(r, d, logs, weekStart)
                 d = d.plusDays(1)
                 if (!seen.add(p.from)) continue
-                val over = !LocalDate.parse(p.to).isAfter(today)
-                if (!over && p.done < p.target) continue
-                total++
-                if (p.done >= p.target) done++
+                total += p.target
+                done += minOf(p.done, p.target)
             }
             return done to total
         }
