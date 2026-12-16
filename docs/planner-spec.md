@@ -214,6 +214,13 @@ reads Vandaag, Vorige week, Deze week, Volgende week, Vorige maand, Deze maand (
 Achterstallig and Zonder datum), then Aangepast and Alle; a filter's Groeperen uses the same words as
 the grouping chip. A project whose routine categories came from the shared routines databases, and
 that is also the first project, gets those databases once (all categories), not twice.
+Under the weekday and date of Dag, 3 dagen and Week the phone keeps only the lines the days on screen
+need, the same on every day (Wim, 2026-12-16): the logged time on its own line, the day line with
+holidays and the like, and the all-day row, each only when one of the shown days has something for
+it. With no all-day row, a task dragged over the dates plans it for that whole day (the dates are
+outlined while dragging). The view row reads Planning, Maand, Week, 3 dagen, Dag, then a Vandaag
+icon at its end (dimmed while today is in view); the floating Vandaag button beside + is gone. The
+default view in settings lists the views in the same order.
 **Private mode** (2026-12-15) was removed from the phone on 2026-12-16 (Wim); PC and web follow.
 The `private` keys stay in the synced settings as they are (unknown keys are kept).
 `weekStart` is the first day of the week: 0 = Sunday, 1 = Monday (the default) … 6 = Saturday. Every
@@ -682,8 +689,8 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   browser). A quick look at another app keeps the place, and on Windows and the website an open
   side panel keeps it too. Windows/web: `lib/startView.js`; Android: `StartView`.
 - **Calendar**: Day / 3 days / Week / Month, today button, prev/next, 15-min snap, now line,
-  overlapping events side by side, an all-day row that is always there (low when empty) and is
-  the one place to drop a task for a whole day (Wim, 2026-12-03: the date heading is no drop target), day headers on one line (weekday, date, logged time with a timer icon as "1 u 42"), past items
+  overlapping events side by side, an all-day row that is the one place to drop a task for a whole
+  day (Wim, 2026-12-03); day headers with the weekday and date on one line and the logged time with a timer icon ("1 u 42") under it, past items
   with strongly faded fill, border and icon, and their title and time lighter too (Wim, issue #229: a
   muted text colour that still keeps 4.5:1 contrast; an open task never
   fades, it keeps its colour until it is ticked off: Wim, 2026-12-08; the month's chips and the Planning list fade the same way on every platform, Wim 2026-12-09 and 2026-12-10), kind icon per event

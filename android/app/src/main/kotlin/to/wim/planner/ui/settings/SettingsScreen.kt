@@ -1107,7 +1107,8 @@ private fun CalendarViewPage(vm: PlannerViewModel, settings: PlannerSettings) {
         ChoiceRow(
             title = stringResource(R.string.default_view),
             value = viewLabel(settings.view),
-            options = SettingsCodec.VIEWS,
+            // In the calendar's order (CalView.MENU): Planning, Maand, Week, 3 dagen, Dag.
+            options = CalView.MENU.map { it.id },
             optionLabel = viewLabel,
             onChoose = { v ->
                 vm.updateSettings { it.copy(view = v) }

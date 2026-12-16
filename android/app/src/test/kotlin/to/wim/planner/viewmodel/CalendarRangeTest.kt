@@ -7,6 +7,12 @@ import java.time.LocalDate
 
 class CalendarRangeTest {
     @Test
+    fun `the view menus run from Planning to Dag, each view once`() {
+        assertEquals(listOf(CalView.SCHEDULE, CalView.MONTH, CalView.WEEK, CalView.THREE_DAYS, CalView.DAY), CalView.MENU)
+        assertEquals(CalView.entries.toSet(), CalView.MENU.toSet())
+    }
+
+    @Test
     fun stepStillMovesAWholePeriod() {
         val d = LocalDate.of(2026, 12, 3)
         assertEquals(d.plusDays(3), CalendarRange.step(CalView.THREE_DAYS, d, true))

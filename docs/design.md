@@ -205,12 +205,12 @@ switch on Android 12+ (device-only, off by default).
   Wim, 2026-12-04: as Assistant's widget, not the near-white app surface), with 28dp corners
   and a bold 16sp title, like the app's heavier titles.
 - Top app bar: menu, the month as the title (the year only when it isn't this year) as a button
-  that opens a date picker, the filter, search, settings. On a phone Vandaag is a small FAB with its
-  label (40dp, secondary container) left of "+", bottoms level, 12dp apart; above the timer bar's line
-  while "+" sits on it. It shows only while today is out of view (Wim, 2026-12-15) and hides with "+"
-  (Taken pulled up, dragging, a panel open) and while "+"'s menu is open. On wide windows it is an
-  icon in the bar beside the arrows, with the same rule. On wide windows (840dp and up) the
-  view switch (Dag / 3 dagen / Week / Maand) is a connected button group in the bar; on a phone it is
+  that opens a date picker, the filter, search, settings. On a phone Vandaag is an icon button at the
+  end of the views' row under the bar (Wim, 2026-12-16, instead of a small FAB beside "+"); it keeps
+  its place and is disabled (dimmed) while today is in view. On wide windows it is an icon in the bar
+  beside the arrows, only while today is out of view. Every view menu on Android runs Planning, Maand,
+  Week, 3 dagen, Dag (Wim, 2026-12-16; `CalView.MENU`). On wide windows (840dp and up) the
+  view switch is a connected button group in the bar; on a phone it is
   a full-width connected button group under the bar, each button as wide as its label; when the
   labels don't all fit (German, Italian on a narrow phone) only the chosen view keeps its label and
   the others show their icon. It slides away while the Taken sheet is pulled up.

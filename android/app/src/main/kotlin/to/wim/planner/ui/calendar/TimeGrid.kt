@@ -88,6 +88,11 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -296,10 +301,6 @@ private val FLING = 400.dp
 private val SLOT_ROW = 22.dp
 /** The title line of an event block (with its top padding): [ChipLayout] counts the lines under it. */
 private val SLOT_TITLE = 20.dp
-// The all-day row when a day has nothing on it: a thin line (Wim, 2026-12-16: no wasted space on top).
-// A drop still finds it: the date line above it counts as the all-day row too (ALL_DAY_REACH).
-private val ALL_DAY_EMPTY = 8.dp
-
 /** How far above the all-day row a drop still lands on it: the date line over it. */
 private val ALL_DAY_REACH = 32.dp
 
@@ -385,6 +386,9 @@ fun TimeGrid(
     val minBlockPx = with(density) { 18.dp.toPx() }
     val grid = remember { arrayOfNulls<LayoutCoordinates>(1) }
     val allDayRow = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    // True while the dates themselves are the all-day drop target (no all-day row, HeaderLines.AllDay.DROP):
+    // then a drop above the dates no longer counts.
+    val allDayOnDates = remember { BooleanArray(1) }
     val m = model.state.membership
     // The days before and after are drawn too, just outside the screen, so a sideways swipe shows
     // them while the finger moves (as Google Calendar) and the hour column stays where it is.
@@ -482,7 +486,8 @@ fun TimeGrid(
         drag.register("allday") { p ->
             val c = allDayRow[0]?.takeIf { it.isAttached } ?: return@register null
             val local = c.windowToLocal(p)
-            if (local.x < gutterPx || local.x > c.size.width || local.y < -reachPx || local.y > c.size.height) return@register null
+            val reach = if (allDayOnDates[0]) 0f else reachPx
+            if (local.x < gutterPx || local.x > c.size.width || local.y < -reach || local.y > c.size.height) return@register null
             val col = ((local.x - gutterPx) / ((c.size.width - gutterPx) / days.size)).toInt().coerceIn(0, days.size - 1)
             val allDayEvent = (drag.item as? DragItem.EventItem)?.event?.allDay == true
             DropHit.AllDay(if (allDayEvent) EventMove.startDay(days[col], drag.grabMinutes) else days[col])
@@ -550,26 +555,29 @@ fun TimeGrid(
             // Only a change of the all-day day recomposes the grid, not every step of a drag over the hours.
             val hitAllDay by remember(drag) { androidx.compose.runtime.derivedStateOf { (drag.hit as? DropHit.AllDay)?.day } }
             val draggingTask = drag.item is DragItem.TaskItem || drag.item is DragItem.RoutineItem || drag.item is DragItem.ProjectItem
-            // Weekday, date (today in a filled circle) and logged time on one line per day.
-            Row(Modifier.fillMaxWidth()) {
+            // Weekday and date (today in a filled circle), under them the logged time and the day line, each
+            // only when a day on screen has one (Wim, 2026-12-16): no empty lines, and every column alike.
+            val headerPx = remember { mutableIntStateOf(0) }
+            Row(Modifier.fillMaxWidth().onSizeChanged { headerPx.intValue = it.height }) {
                 Spacer(Modifier.width(GUTTER))
                 val totals = remember(model.data.entries, model.state.toggl, model.now, shown) {
                     val all = model.data.entries + model.state.toggl
                     shown.map { day -> TimeTracking.dayTotal(all, day, model.now, zone) }
                 }
                 val lineEvents = remember(model, shown) { shown.map { day -> lineEvents(day, model) } }
+                val headerLines = HeaderLines.of(totals, lineEvents.map { it.size }, n, n)
                 SlidingDays(shift, colW * shown.size) {
                     shown.forEachIndexed { i, day ->
                         key(day) {
-                        DayHeader(day, day == today, day < today, totals[i], lineEvents[i].map { (e, k) -> model.lineLabel(e, k) }, model.labelRank, onOpenEvent, Modifier.width(colW).padding(horizontal = 1.dp)) { onOpenDay(day) }
+                        DayHeader(day, day == today, day < today, totals[i], headerLines, lineEvents[i].map { (e, k) -> model.lineLabel(e, k) }, model.labelRank, onOpenEvent, Modifier.width(colW).padding(horizontal = 1.dp)) { onOpenDay(day) }
                         }
                     }
                 }
             }
-            // All-day events and tasks planned for a whole day. The row is always there (low when
-            // empty), so a drag never moves the hours under the finger, and it is the only place
-            // that plans a dropped task for the whole day (as on Windows); it is outlined while a
-            // task is dragged.
+            // All-day events and tasks planned for a whole day, only when the days on screen have one
+            // (Wim, 2026-12-16). It is the only place that plans a dropped task for the whole day (as on
+            // Windows) and is outlined while a task is dragged; without a row the dates take that drop
+            // (HeaderLines.AllDay.DROP), so the hours never move under the finger.
             // An item on several of the days is one bar across them, as in the month view and
             // Google Calendar (Wim, 2026-12-05); each takes the lowest free line.
             val allDay = remember(model, shown) { shown.map { day -> allDayItems(day, model) } }
@@ -590,12 +598,38 @@ fun TimeGrid(
             val folded = canFold && !allDayOpen
             val fit = if (folded) MonthLayout.cap(cells.filter { it.first / n == 1 }.map { it.copy(first = it.first - n, last = it.last - n) }, n, ALL_DAY_MAX) else null
             val drawn = if (fit == null) cells else cells.filter { it.first / n != 1 } + fit.bars.map { it.copy(first = it.first + n, last = it.last + n) }
-            val rowH = if (lines == 0) ALL_DAY_EMPTY else ALL_DAY_LINE * (if (folded) ALL_DAY_MAX else lines) - 2.dp
+            val rowH = ALL_DAY_LINE * (if (folded) ALL_DAY_MAX else lines) - 2.dp
+            val allDayDrag = draggingTask || (drag.item as? DragItem.EventItem)?.event?.allDay == true
+            val allDayMode = HeaderLines.allDay(lines, allDayDrag)
+            SideEffect { allDayOnDates[0] = allDayMode == HeaderLines.AllDay.DROP }
             val foldLabel = stringResource(if (folded) R.string.action_expand else R.string.action_collapse)
             val foldState = stringResource(if (folded) R.string.state_collapsed else R.string.state_expanded)
             // A tap on a free part of a day there makes something for that whole day; beside it, in
             // the hour column, for the first day shown (Wim, 2026-12-09).
-            Row(Modifier.fillMaxWidth().padding(bottom = 2.dp).onGloballyPositioned { allDayRow[0] = it }) {
+            if (allDayMode == HeaderLines.AllDay.DROP) {
+                // Behind the dates (drawn first) and taking no room: the hours stay where they are.
+                val headerH = with(density) { headerPx.intValue.toDp() }
+                Row(
+                    Modifier.fillMaxWidth().zIndex(-1f)
+                        .layout { m, c ->
+                            val p = m.measure(c)
+                            layout(p.width, 0) { p.place(0, -p.height) }
+                        }
+                        .onGloballyPositioned { allDayRow[0] = it },
+                ) {
+                    Spacer(Modifier.width(GUTTER))
+                    SlidingDays(shift, colW * shown.size) {
+                        shown.forEach { day ->
+                            Box(
+                                Modifier.width(colW).height(headerH).padding(1.dp)
+                                    .dashedBorder(MaterialTheme.colorScheme.outline, 6.dp)
+                                    .background(if (hitAllDay == day) MaterialTheme.colorScheme.primaryContainer else Color.Transparent, RoundedCornerShape(6.dp)),
+                            )
+                        }
+                    }
+                }
+            }
+            if (allDayMode == HeaderLines.AllDay.ITEMS) Row(Modifier.fillMaxWidth().padding(bottom = 2.dp).onGloballyPositioned { allDayRow[0] = it }) {
                 Box(Modifier.width(GUTTER).height(rowH)) {
                     Spacer(Modifier.fillMaxSize().pointerInput(swipe) { detectTapGestures { onCreateAllDay(swipe.base) } })
                     if (canFold) {
@@ -877,8 +911,8 @@ private fun lineEvents(day: LocalDate, model: CalendarModel): List<Pair<CalEvent
 }
 
 /**
- * "za 28" on one line, today's date in a filled circle; the logged time beside it, or below on a
- * narrow column. Below that the day line ([DayLine]): names in a wide column, icons in a narrow one.
+ * "za 28" on one line, today's date in a filled circle. Under it, as [lines] says for all shown days
+ * alike, the logged time and the day line ([DayLine]: names in a wide column, icons in a narrow one).
  */
 @Composable
 private fun DayHeader(
@@ -886,6 +920,7 @@ private fun DayHeader(
     isToday: Boolean,
     past: Boolean,
     total: Long,
+    lines: HeaderLines.Lines,
     labels: List<LineLabel>,
     rank: (String) -> Int,
     onOpenEvent: (CalEvent) -> Unit,
@@ -895,41 +930,30 @@ private fun DayHeader(
     val primary = MaterialTheme.colorScheme.primary
     val hours = Format.duration(total, stringResource(R.string.hour_short))
     val loggedLabel = stringResource(R.string.time_logged, hours)
+    val small = MaterialTheme.typography.labelSmall
+    // Each line as high on every day, also where it is empty, so the columns stay level.
+    val loggedH = with(LocalDensity.current) { small.lineHeight.toDp() }
+    val labelH = maxOf(20.dp, loggedH)
     BoxWithConstraints(
         modifier.heightIn(min = 40.dp).clickable(onClick = onClick).semantics(mergeDescendants = true) {
             contentDescription = Format.dayLong(day) + if (total > 0) ", $loggedLabel" else ""
         }.padding(top = 8.dp, bottom = 4.dp),
-        // Top-aligned, so the dates line up when only some days show their logged time below.
         contentAlignment = Alignment.TopCenter,
     ) {
-        val roomy = maxWidth >= 108.dp
         val narrow = maxWidth < 124.dp
-        val weekday = @Composable {
-            Text(
-                Format.dayShort(day),
-                style = if (maxWidth < 52.dp) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
-                color = if (isToday) primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                softWrap = false,
-            )
-        }
         // A timer icon with the length ("1 u 42"), so the logged time doesn't read as a clock time.
         // In a narrow column (a week with large text) the icon goes and the length closes up ("4u11"), so it isn't cut off.
         val tight = maxWidth < 64.dp
-        val logged = @Composable {
-            if (total > 0) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (!tight) {
-                        Icon(Icons.Outlined.Timer, null, Modifier.size(12.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Spacer(Modifier.width(2.dp))
-                    }
-                    Text(if (tight) hours.replace(" ", "") else hours, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
-                }
-            }
-        }
+        val weekdayStyle = if (maxWidth < 52.dp) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                weekday()
+                Text(
+                    Format.dayShort(day),
+                    style = weekdayStyle,
+                    color = if (isToday) primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    softWrap = false,
+                )
                 Box(Modifier.size(24.dp).background(if (isToday) primary else Color.Transparent, CircleShape), contentAlignment = Alignment.Center) {
                     Text(
                         day.dayOfMonth.toString(),
@@ -939,13 +963,24 @@ private fun DayHeader(
                         softWrap = false,
                     )
                 }
-                if (roomy && total > 0) {
-                    Spacer(Modifier.width(4.dp))
-                    logged()
+            }
+            // The logged time always on a line of its own under the date (Wim, 2026-12-16: beside it read badly).
+            if (lines.logged) {
+                Row(Modifier.height(loggedH), verticalAlignment = Alignment.CenterVertically) {
+                    if (total > 0) {
+                        if (!tight) {
+                            Icon(Icons.Outlined.Timer, null, Modifier.size(12.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Spacer(Modifier.width(2.dp))
+                        }
+                        Text(if (tight) hours.replace(" ", "") else hours, style = small, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
+                    }
                 }
             }
-            if (!roomy) logged()
-            DayLine(labels, iconsOnly = narrow, rank = rank, max = 3, past = past, onOpenEvent = onOpenEvent, onOpenDay = onClick, modifier = Modifier.padding(horizontal = 4.dp))
+            if (lines.labels) {
+                Box(Modifier.fillMaxWidth().height(labelH), contentAlignment = Alignment.Center) {
+                    DayLine(labels, iconsOnly = narrow, rank = rank, max = 3, past = past, onOpenEvent = onOpenEvent, onOpenDay = onClick, modifier = Modifier.padding(horizontal = 4.dp))
+                }
+            }
         }
     }
 }

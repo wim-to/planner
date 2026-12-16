@@ -124,7 +124,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SheetValue
-import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -285,16 +284,18 @@ import java.time.ZoneId
 import kotlin.math.abs
 import kotlin.math.sign
 
-/** The four peer views, in order, with their outlined and selected (Rounded, filled) icons. */
+/** The peer views, in the menus' order ([CalView.MENU]), with their outlined and selected (Rounded, filled) icons. */
 private data class ViewOption(val view: CalView, val label: Int, val icon: ImageVector, val selectedIcon: ImageVector)
 
-private val VIEWS = listOf(
-    ViewOption(CalView.DAY, R.string.view_day, Icons.Outlined.CalendarViewDay, Icons.Rounded.CalendarViewDay),
-    ViewOption(CalView.THREE_DAYS, R.string.view_3day, Icons.Outlined.ViewWeek, Icons.Rounded.ViewWeek),
-    ViewOption(CalView.WEEK, R.string.view_week, Icons.Outlined.CalendarViewWeek, Icons.Rounded.CalendarViewWeek),
-    ViewOption(CalView.MONTH, R.string.view_month, Icons.Outlined.CalendarViewMonth, Icons.Rounded.CalendarViewMonth),
-    ViewOption(CalView.SCHEDULE, R.string.view_schedule, Icons.Outlined.ViewAgenda, Icons.Rounded.ViewAgenda),
-)
+private val VIEWS = CalView.MENU.map { v ->
+    when (v) {
+        CalView.DAY -> ViewOption(v, R.string.view_day, Icons.Outlined.CalendarViewDay, Icons.Rounded.CalendarViewDay)
+        CalView.THREE_DAYS -> ViewOption(v, R.string.view_3day, Icons.Outlined.ViewWeek, Icons.Rounded.ViewWeek)
+        CalView.WEEK -> ViewOption(v, R.string.view_week, Icons.Outlined.CalendarViewWeek, Icons.Rounded.CalendarViewWeek)
+        CalView.MONTH -> ViewOption(v, R.string.view_month, Icons.Outlined.CalendarViewMonth, Icons.Rounded.CalendarViewMonth)
+        CalView.SCHEDULE -> ViewOption(v, R.string.view_schedule, Icons.Outlined.ViewAgenda, Icons.Rounded.ViewAgenda)
+    }
+}
 
 /** Room under a list's last row for "+" (56dp and its 16dp margins). */
 private val FAB_SPACE = 88.dp
@@ -747,7 +748,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                         }
                         CalendarFilterButton(calIds, settings, calHidden) { panelFilter = 2 }
                         if (offline || waiting > 0) OfflineIndicator(offline, waiting, state.data.onlineAt ?: state.data.updatedAt, vm::pullToRefresh)
-                        // On a phone Vandaag is a small button beside "+" (below); here an icon, only while today is out of view.
+                        // On a phone Vandaag is at the end of the views' row (calendarTop); here an icon, only while today is out of view.
                         if (wide && !todayShown) IconTooltip(stringResource(R.string.today)) { IconButton(onClick = vm::today, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.Today, contentDescription = stringResource(R.string.today)) } }
                         // On a phone a sideways swipe on the calendar goes to the previous or next period.
                         if (wide) {
@@ -765,18 +766,25 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 Column {
                     calendarBar()
                     if (!wide) {
-                        run {
-                            Row(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                LabelOrIconChoice(
-                                    options = VIEWS,
-                                    selected = VIEWS.firstOrNull { it.view == view.view } ?: VIEWS[2],
-                                    optionLabel = { stringResource(it.label) },
-                                    optionIcon = { o, on -> if (on) o.selectedIcon else o.icon },
-                                    onChoose = { vm.setView(it.view) },
-                                    groupLabel = stringResource(R.string.view_label),
-                                    modifier = Modifier.weight(1f),
-                                )
+                        // Planning - Maand - Week - 3 dagen - Dag, then Vandaag at the end of the row (Wim,
+                        // 2026-12-16), instead of a floating button over the calendar. It stays in its place
+                        // and is only dimmed (disabled) while today is already in view.
+                        Row(Modifier.padding(start = 16.dp, end = 4.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            LabelOrIconChoice(
+                                options = VIEWS,
+                                selected = VIEWS.firstOrNull { it.view == view.view } ?: VIEWS.first { it.view == CalView.WEEK },
+                                optionLabel = { stringResource(it.label) },
+                                optionIcon = { o, on -> if (on) o.selectedIcon else o.icon },
+                                onChoose = { vm.setView(it.view) },
+                                groupLabel = stringResource(R.string.view_label),
+                                modifier = Modifier.weight(1f),
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            IconTooltip(stringResource(R.string.today)) {
+                                IconButton(onClick = vm::today, enabled = !todayShown, shapes = IconButtonDefaults.shapes()) {
+                                    Icon(Icons.Rounded.Today, contentDescription = stringResource(R.string.today))
                                 }
+                            }
                         }
                     }
                 }
@@ -1079,22 +1087,6 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 }
             }
             FabScrim(fabOpen && fabVisible) { fabOpen = false }
-            // Vandaag on a phone (Wim, 2026-12-15): a small FAB with its label left of "+", bottoms level,
-            // only while today is out of view and "+"'s menu is closed. A wide screen keeps it in the top bar.
-            val todayBeside = FabPlacement.todayBeside(timerShown, fabBesideBar)
-            AnimatedVisibility(
-                fabVisible && overSheetFits && onCalendar && !wide && !todayShown && !fabOpen,
-                enter = fadeIn(Motion.enter()) + scaleIn(Motion.enter(), initialScale = 0.8f),
-                exit = fadeOut(Motion.exit()) + scaleOut(Motion.exit(), targetScale = 0.8f),
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .offset(sheetRise)
-                    .navigationBarsPadding()
-                    .padding(
-                        end = FabPlacement.todayEnd(todayBeside).dp,
-                        bottom = FabPlacement.todayBottom(fabBase.value.toInt(), fabBottom.value.toInt(), todayBeside).dp,
-                    ),
-            ) { TodayFab(vm::today) }
             AnimatedVisibility(
                 fabVisible && overSheetFits,
                 enter = fadeIn(Motion.enter()) + scaleIn(Motion.enter(), initialScale = 0.8f),
@@ -1485,7 +1477,7 @@ private fun DrawerFilterSheet(
     }
 }
 
-/** Dag / 3 dagen / Week / Maand as a connected button group, in the app bar of a wide window. */
+/** The views (Planning, Maand, Week, 3 dagen, Dag) as a connected button group, in the app bar of a wide window. */
 @Composable
 private fun ViewSwitch(current: CalView, onChoose: (CalView) -> Unit, modifier: Modifier = Modifier) {
     ConnectedChoice(
@@ -1614,22 +1606,6 @@ private fun FabMenu(open: Boolean, setOpen: (Boolean) -> Unit, kinds: List<NewKi
                 icon = { Icon(icon, stringResource(label)) },
                 text = { Text(stringResource(label)) },
             )
-        }
-    }
-}
-
-/** Vandaag beside "+" on a phone: a small FAB (40dp) in the secondary container colour, with its label, so "+" stays the main action. */
-@Composable
-private fun TodayFab(onClick: () -> Unit) {
-    SmallFloatingActionButton(
-        onClick = onClick,
-        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-    ) {
-        Row(Modifier.padding(start = 12.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Rounded.Today, null, Modifier.size(20.dp))
-            Spacer(Modifier.width(8.dp))
-            Text(stringResource(R.string.today), style = MaterialTheme.typography.labelLarge)
         }
     }
 }
