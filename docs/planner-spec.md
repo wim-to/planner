@@ -211,6 +211,12 @@ in the period; with none, one line says so. A count routine counts in times in t
 its running period too ("1 of 2", as its own row). The phone keeps the calendar and the last list tab
 built when switching tabs (only the chosen one is laid out), and reopening Routines asks Notion again
 only after 5 minutes (pull to refresh always does). No "Reset zoom" button on the phone.
+One tick circle for tasks and routines on the phone (drawer, Taken, Routines): a ring in the item's
+colour, a routine's icon inside it, filled with a check when done. A task's circle is half filled while in
+progress and asks before completing. A routine's circle fills per moment of its period, or per +1 for a
+count routine, and a tap marks the next moment (or +1) with an Undo toast; a routine that can be skipped
+has a skip button next to it. Routines can be ticked in the drawer too. Pinch zoom on the calendar stretches
+the drawn grid and lays it out again only every 15% and when the fingers lift, so it doesn't stutter.
 The summary on top of Taken, Routines and Tijd folds: a tap on its top or the chevron in its corner
 hides everything under the bar (the list per project or category and the line under it), kept per tab
 on this device (the key `summary` in that tab's folded groups). A new time slot of a project with a

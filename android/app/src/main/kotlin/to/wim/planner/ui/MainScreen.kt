@@ -867,6 +867,8 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                     remember(settings.routineOrder, settings.routineCatOrder) { to.wim.planner.data.model.RoutineOrder.of(settings) },
                     onOpen = { r -> routineMoment = null; routinePlan = false; routineOpen = r.id },
                     onPlan = { r -> routineMoment = null; routinePlan = true; routineOpen = r.id },
+                    onTick = { r, st -> vm.tickRoutine(r, st) },
+                    weekStart = settings.weekStart,
                 )
             } else null
             // Taken per project shows each project's weekly goal under its heading.

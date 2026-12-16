@@ -70,6 +70,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import to.wim.planner.ui.components.TickCircle
 import to.wim.planner.R
 import to.wim.planner.data.model.Dates
 import to.wim.planner.data.model.DeadlineGroup
@@ -113,6 +114,9 @@ class TodoRoutines(
     val order: to.wim.planner.data.model.RoutineOrder,
     val onOpen: (Routine) -> Unit,
     val onPlan: (Routine) -> Unit,
+    /** Ticks [Routine] off ("done", or +1 for a count routine) or skips its next moment ("skipped"). */
+    val onTick: (Routine, String) -> Unit = { _, _ -> },
+    val weekStart: Int = 1,
 )
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -188,7 +192,7 @@ fun TasksPanel(
         onDispose { drag.unregister("taken") }
     }
     val routineRow: @Composable (Routine, Int, Int) -> Unit = { r, i, n ->
-        routines?.let { RoutineRow(r, drag, tileShape(i, n), it.onOpen, it.onPlan, draggable = draggable, tileColor = tileColor) }
+        routines?.let { RoutineRow(r, drag, tileShape(i, n), it.onOpen, it.onPlan, draggable = draggable, tileColor = tileColor, tick = to.wim.planner.data.model.Routines.tickState(r, it.logs, it.now, it.weekStart), onTick = it.onTick) }
     }
 
     Box(modifier.onGloballyPositioned { coords[0] = it }) {
@@ -310,11 +314,6 @@ internal fun LoadingRows() {
 }
 
 /** The status icon by status group: open, busy or done. */
-private fun statusIcon(group: String) = when (group) {
-    "in_progress", "custom" -> Icons.Outlined.Contrast
-    "complete", "done", "closed" -> Icons.Outlined.TaskAlt
-    else -> Icons.Outlined.RadioButtonUnchecked
-}
 
 /**
  * One task: status icon in the project colour, title, then project, deadline (error colour when
@@ -356,16 +355,17 @@ fun TaskRow(
         } else {
             Spacer(Modifier.width(2.dp))
         }
-        // The status circle; on an open task that can be ticked off, a 48dp tap target that asks first.
+        // The tick circle, the same for tasks and routines (Wim, 2026-12-16): empty to do, half in progress,
+        // filled with a check when done; on an open task a tap asks first ("Taak voltooien?").
         val tick = onComplete?.takeIf { !t.done }
-        val label = stringResource(R.string.task_complete_for, t.title)
-        Box(
-            Modifier.size(48.dp).clip(CircleShape)
-                .then(if (tick != null) Modifier.clickable(role = Role.Button, onClickLabel = label) { askComplete = true }.semantics { contentDescription = label } else Modifier),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(statusIcon(t.statusGroup), if (tick != null) null else t.status, Modifier.size(20.dp), tint = color)
-        }
+        TickCircle(
+            color = color,
+            progress = if (t.statusGroup == "in_progress" || t.statusGroup == "custom") 0.5f else 0f,
+            done = t.done,
+            label = stringResource(R.string.task_complete_for, t.title),
+            state = t.status.orEmpty(),
+            onClick = if (tick != null) ({ askComplete = true }) else null,
+        )
         Spacer(Modifier.width(2.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(t.title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
