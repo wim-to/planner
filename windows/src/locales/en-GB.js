@@ -1194,4 +1194,16 @@ export default {
   'time.planNone': 'No projects with time tracking or project time yet.',
   'settings.sourceColorOf': 'Color of {name}',
   'settings.sourceColorProject': 'Same as project',
+  // pc-settings
+  'settings.addSource': 'Add',
+  'settings.newNotionDb': 'New Notion database',
+  'settings.taskDbTitle': 'Tasks',
+  'settings.taskDbCreateQ': 'Make “{name}” in “{page}”?',
+  'settings.taskColName': 'Name',
+  'settings.taskColStatus': 'Status',
+  'settings.taskColPlanning': 'Planning',
+  'settings.taskColDeadline': 'Deadline',
+  'settings.languageTime': 'Language and time',
+  'settings.onThisDevice': 'On this device',
+  'routines.sourceAll': 'All',
 };

@@ -7,7 +7,6 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   Add16Regular,
   Add20Regular,
-  ArrowSwap16Regular,
   ArrowRepeatAll20Regular,
   ArrowRepeatAll24Regular,
   Checkmark16Regular,
@@ -24,7 +23,7 @@ import {
   Open16Regular,
 } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
-import { ColorPicker, Field, FoldHeading, IconButton, ProjectLine, Segmented, PanelActions, PanelForm, PlaceIcon, SidePanel, TimeInput, DateInput, TitleInput, fmtDate, useBusy, useFocusPlan, useFolded, useLeaveGuard, useLocale, useT } from './ui.jsx';
+import { Field, FoldHeading, IconButton, ProjectLine, Segmented, PanelActions, PanelForm, SidePanel, TimeInput, DateInput, TitleInput, fmtDate, useBusy, useFocusPlan, useFolded, useLeaveGuard, useLocale, useT } from './ui.jsx';
 import { categoryFoldKey, sectionFoldKey } from '../lib/fold.js';
 import { Select } from './Select.jsx';
 import { FormCard, StateButton } from './FormParts.jsx';
@@ -33,15 +32,11 @@ import { FIELD_ICON } from './fieldIcons.jsx';
 import { planOf, withDay } from '../lib/planFields.js';
 import { HealthFields, LogSource } from './HealthFields.jsx';
 import { IconPicker, SetIcon, useUsedIcons } from './IconPicker.jsx';
-import { vocabFor } from '../lib/routineNames.js';
-import { resolveLang } from '../lib/language.js';
-import { COUNT_REMIND_AT, DAY_NAMES, PERIODS, REPEATS, categorySections, daysLeft, formatStock, restocked, supplyLow, filterRoutines, grid, missingProps, momentStates, normalizeRoutine, normalizeRoutinesFilter, moveInGroups, orderGroups, overview, planChanges, plannedAhead, rate, routineCategories, routinesFilterOn, streak, withCategoryOrder, withRoutineOrder } from '../lib/routines.js';
+import { COUNT_REMIND_AT, DAY_NAMES, PERIODS, REPEATS, categorySections, daysLeft, formatStock, restocked, supplyLow, filterRoutines, grid, momentStates, normalizeRoutine, normalizeRoutinesFilter, overview, planChanges, plannedAhead, rate, routineCategories, routinesFilterOn, streak } from '../lib/routines.js';
 import { routineScopeSplit } from '../lib/stats.js';
 import { parseYMD, ymd } from '../lib/dates.js';
 import { periodChanged } from '../lib/timePeriod.js';
-import { calendarsByAccount, moveItem } from '../lib/calendars.js';
-import { OrderLists, WithOrder } from './OrderLists.jsx';
-import { DEFAULT_ROUTINE_MIN, catSettings, categoryProjects, routinePlace } from '../lib/routineEvents.js';
+import { catSettings, routinePlace } from '../lib/routineEvents.js';
 
 /** The user's order of the routines and their categories (synced settings, Settings › Routines › Volgorde), for routineRank and categoryRank. */
 export function useRoutineOrder() {
@@ -1054,252 +1049,5 @@ export function RoutinePanel({ id, moment = null, plan: focusPlan = false, onClo
         <SupplyCard routine={routine} />
       </PanelForm>
     </SidePanel>
-  );
-}
-
-/**
- * Instellingen › Routines › Categorieën (Wim, 2026-12-14): a category works like a light project:
- * the calendar its planned routines go in, busy or free, its colour and how long a moment lasts.
- * "Geen categorie" holds the default for routines without a category (and categories without a calendar).
- */
-function RoutineCats() {
-  const t = useT();
-  const list = useStore((s) => s.routines.list);
-  const order = useRoutineOrder();
-  const cats = useStore((s) => (s.settings.routines && s.settings.routines.cats) || {});
-  const calendars = useStore((s) => s.calendars);
-  const googleAccounts = useStore((s) => s.accounts.list?.google);
-  const calOrder = useStore((s) => s.settings.calOrder);
-  const writable = calendars.filter((c) => c.writable && !c.birthdays);
-  const groups = calendarsByAccount(writable, googleAccounts || [], calOrder || []);
-  const options = (l) => l.map((c) => [c.id, c.name]);
-  const choices = groups.length < 2 ? options(groups[0]?.calendars || []) : groups.map((g) => ({ group: g.name || g.acct, options: options(g.calendars) }));
-  const names = [...routineCategories(list, order), ''];
-  const projects = useStore((s) => s.settings.projects);
-  const owner = categoryProjects(projects);
-  const set = (name, patch) => {
-    useStore.getState().setRoutineCat(name, patch);
-    if ('cal' in patch) useStore.getState().loadEvents({ quiet: true, fresh: true });
-  };
-  return (
-    <FormCard title={t('routines.categories')}>
-      {names.map((name) => {
-        const c = cats[name] || {};
-        const p = owner[name] || null;
-        return (
-          <div key={name || '-'} className="card-s stack" style={{ padding: 10, gap: 8 }}>
-            <div className="row">
-              {/* A category without a colour of its own is grey in the calendar (ROUTINE_COLOR): shown so. */}
-              {p ? (
-                <span className="sq" style={{ '--c': p.color }} aria-hidden="true" />
-              ) : name ? (
-                <ColorPicker value={c.color || null} label={t('settings.projectColorOf', { name })} fallback={{ label: t('common.none'), color: 'var(--text-2)' }} onChange={(color) => set(name, { color: color || null })} />
-              ) : null}
-              <strong className="grow ellipsis">{name || t('routines.noCategory')}</strong>
-            </div>
-            {/* A category in a project takes the project's Projecttijd calendar, busy or free and colour (Wim, 2026-12-15). */}
-            <div className="grid2">
-              <Field label={t('task.project')}>
-                <Select value={p ? p.id : ''} onChange={(v) => useStore.getState().setCategoryProject(name, v || null)} options={[['', t('common.none')], ...projects.map((x) => [x.id, x.name])]} />
-              </Field>
-              {!p && <Field label={t('routines.catCal')}>
-                <Select value={c.cal || ''} onChange={(v) => set(name, { cal: v || null })} options={[['', name ? t('routines.catCalDefault') : t('settings.slotCalNone')], ...choices]} />
-              </Field>}
-              {!p && <Field label={t('settings.slotShowAs')}>
-                <Segmented
-                  label={t('settings.slotShowAs')}
-                  value={c.free ? 'free' : 'busy'}
-                  onChange={(v) => set(name, { free: v === 'free' })}
-                  options={[
-                    ['busy', t('event.busy')],
-                    ['free', t('event.free')],
-                  ]}
-                />
-              </Field>}
-              <Field label={t('routines.duration')}>
-                <input className="input" type="number" min="1" max="1440" inputMode="numeric" placeholder={String(name ? (cats[''] && cats[''].minutes) || DEFAULT_ROUTINE_MIN : DEFAULT_ROUTINE_MIN)} defaultValue={c.minutes || ''} onBlur={(e) => set(name, { minutes: Number(e.target.value) > 0 ? Math.min(1440, Math.round(Number(e.target.value))) : null })} />
-              </Field>
-            </div>
-          </div>
-        );
-      })}
-    </FormCard>
-  );
-}
-
-/** Pages of a Notion account to make the two databases in. */
-function PagePicker({ onClose, onPick }) {
-  const t = useT();
-  const accounts = useStore((s) => s.accounts);
-  const accts = ((accounts.list && accounts.list.notion) || []).filter((a) => !a.expired);
-  const key = accts.map((a) => a.acct).join(',');
-  const [q, setQ] = useState('');
-  const [groups, setGroups] = useState(null);
-  useEffect(() => {
-    let live = true;
-    const list = key ? key.split(',') : [];
-    const timer = setTimeout(() => {
-      Promise.all(list.map((acct) => useStore.getState().notionPages(q, acct).then((items) => ({ acct, items }), (e) => ({ acct, items: [], error: e.message || String(e) })))).then((r) => live && setGroups(r));
-    }, 250);
-    return () => {
-      live = false;
-      clearTimeout(timer);
-    };
-  }, [q, key]);
-  const all = (groups || []).flatMap((g) => g.items.map((p) => ({ ...p, acct: g.acct, account: (accts.find((a) => a.acct === g.acct) || {}).name })));
-  const error = (groups || []).find((g) => g.error);
-  return (
-    <SidePanel title={t('routines.createIn')} onClose={onClose} className="over" autoFocus>
-      <Field label={t('routines.searchPages')}>
-        <input className="input" type="search" value={q} onChange={(e) => setQ(e.target.value)} />
-      </Field>
-      {error && !all.length && <p className="error-line">{error.error}</p>}
-      <div className="list">
-        {all.map((p) => (
-          <button key={`${p.acct}:${p.id}`} type="button" className="result" onClick={() => onPick(p)}>
-            <PlaceIcon place="notion" />
-            <span className="grow ellipsis">{p.title}</span>
-            {accts.length > 1 && <span className="muted small">{p.account}</span>}
-          </button>
-        ))}
-      </div>
-      {groups && !all.length && !error && <p className="empty">{t('routines.pagesNone')}</p>}
-      {!groups && <p className="empty">{t('common.loading')}</p>}
-    </SidePanel>
-  );
-}
-
-/** Instellingen › Routines: the two Notion databases (chosen, or made here). */
-export function RoutinesSettings({ NotionPicker }) {
-  const t = useT();
-  const conf = useStore((s) => s.settings.routines);
-  const list = useStore((s) => s.routines.list);
-  const notion = useStore((s) => s.accounts.notion.connected);
-  const [picker, setPicker] = useState(null);
-  const [busy, run] = useBusy();
-  // The categories and Volgorde need the routines, also when the Routines tab was not opened yet.
-  const loaded = useStore((s) => s.routines.loaded || s.routines.loading);
-  const ready = useStore((s) => s.routinesReady());
-  useEffect(() => {
-    if (notion && ready && !loaded) useStore.getState().loadRoutines();
-  }, [notion, ready, loaded]);
-  if (!notion) {
-    return (
-      <div className="stack">
-        <p className="muted" style={{ margin: 0 }}>
-          {t('routines.needNotion')}
-        </p>
-        <div className="row">
-          <button type="button" className="btn" onClick={() => useStore.getState().signIn('notion')}>
-            <PlaceIcon place="notion" />
-            {t('routines.connectNotion')}
-          </button>
-        </div>
-      </div>
-    );
-  }
-  const linked = !!(conf && conf.db && conf.log);
-  const partial = !!(conf && (conf.db || conf.log));
-  // Planner makes its own databases (Wim, 2026-12-14). Linking an existing one stays for recovery
-  // (re-point after something broke), and only when its columns are recognised in any language.
-  const pick = async (kind, db) => {
-    setPicker(null);
-    const { notionSchema, toast, setRoutinesDb } = useStore.getState();
-    try {
-      const schema = await notionSchema(db.id, db.acct);
-      const missing = missingProps(kind, schema, vocabFor(resolveLang(useStore.getState().settings.lang)));
-      if (missing.length) {
-        toast(t('routines.missing', { name: db.title, props: missing.join(', ') }), 'error');
-        return;
-      }
-      setRoutinesDb(kind, db);
-    } catch (e) {
-      toast(t('toast.saveFailed', { error: e.message || String(e) }), 'error');
-    }
-  };
-  const create = async (p) => {
-    setPicker(null);
-    const { ask, createRoutineDbs, toast } = useStore.getState();
-    const ok = await ask({ title: t('routines.createQ', { page: p.title }), options: [{ value: true, label: t('routines.createOk'), primary: true }], cancel: true });
-    if (!ok) return;
-    run(async () => {
-      if (await createRoutineDbs(p.acct, p.id)) toast(t('routines.createdDbs'));
-    });
-  };
-  const row = (kind, title, label) => (
-    <div className="card-s" style={{ padding: 10, gap: 8 }}>
-      <div className="row">
-        <PlaceIcon place="notion" />
-        <span className="grow stack" style={{ gap: 0 }}>
-          <span className="muted small">{label}</span>
-          <strong className="ellipsis">{title || t('routines.notChosen')}</strong>
-        </span>
-        <IconButton label={t(kind === 'log' ? 'routines.chooseLog' : 'routines.chooseDb')} onClick={() => setPicker(kind)}>
-          <ArrowSwap16Regular />
-        </IconButton>
-      </div>
-    </div>
-  );
-  const rows = linked || partial || picker === 'rows' || picker === 'routines' || picker === 'log';
-  return (
-    <WithOrder editor={(done) => <RoutinesOrder onDone={done} />} enabled={linked && list.length > 1}>
-    <div className="stack">
-      {rows && row('routines', conf && conf.db ? conf.dbTitle : '', t('routines.dbLabel'))}
-      {rows && row('log', conf && conf.log ? conf.logTitle : '', t('routines.logLabel'))}
-      <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-        {!linked && (
-          <button type="button" className="btn primary small" disabled={busy} aria-busy={busy || undefined} onClick={() => setPicker('page')}>
-            <Add16Regular />
-            {t('routines.create')}
-          </button>
-        )}
-        {!rows && (
-          <button type="button" className="btn small" onClick={() => setPicker('rows')}>
-            {t('routines.linkExisting')}
-          </button>
-        )}
-        {partial && (
-          <button type="button" className="btn small" onClick={() => useStore.getState().updateSettings((s) => ({ ...s, routines: null }))}>
-            {t('account.disconnect')}
-          </button>
-        )}
-      </div>
-      {picker === 'routines' && <NotionPicker title={t('routines.chooseDb')} onClose={() => setPicker('rows')} onPick={(db) => pick('routines', db)} />}
-      {picker === 'log' && <NotionPicker title={t('routines.chooseLog')} onClose={() => setPicker('rows')} onPick={(db) => pick('log', db)} />}
-      {picker === 'page' && <PagePicker onClose={() => setPicker(null)} onPick={create} />}
-      {linked && <RoutineCats />}
-    </div>
-    </WithOrder>
-  );
-}
-
-/**
- * Instellingen › Routines › Volgorde (Wim, 2026-12-14), as Agenda's and Projecten: the categories,
- * then the routines; grouped per category when the Routines tab is (Groeperen › Per categorie), so
- * a routine moves within its category. Paused routines are in it too. Android: RoutinesOrderPage.
- */
-function RoutinesOrder({ onDone }) {
-  const t = useT();
-  const list = useStore((s) => s.routines.list);
-  const group = useStore((s) => s.device.routinesGroup);
-  const order = useRoutineOrder();
-  const { updateSettings } = useStore.getState();
-  const cats = routineCategories(list, order);
-  const groups = orderGroups(list, order, group);
-  const item = (r) => ({ key: r.id, name: r.name, hint: group === 'category' ? '' : r.category, lead: <span className="routine-icon"><RoutineIcon name={r.icon} routine={r} /></span> });
-  return (
-    <OrderLists
-      onDone={onDone}
-      sections={[
-        { key: '\u0000cats', title: t('routines.categories'), items: cats.length > 1 ? cats.map((c) => ({ key: c, name: c })) : [], onMove: (i, to) => updateSettings((s) => withCategoryOrder(s, moveItem(cats, i, to))) },
-        ...groups.map((g, gi) => ({
-          key: g.category ?? '\u0000all',
-          // One list without the categories above it needs no heading.
-          title: g.category === null ? (cats.length > 1 ? t('main.routines') : null) : g.category || t('routines.noCategory'),
-          items: g.routines.map(item),
-          onMove: (i, to) => updateSettings((s) => withRoutineOrder(s, moveInGroups(groups, gi, i, to))),
-        })),
-      ]}
-    />
   );
 }

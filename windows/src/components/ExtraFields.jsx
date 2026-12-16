@@ -29,9 +29,10 @@ export function usePeopleNames() {
 /**
  * Multi-select as one dropdown (Wim, 2026-12-05): a button that shows the chosen values joined with
  * ", " (or "Geen") and opens a list of checkboxes. Escape or a click elsewhere closes it, and the
- * focus goes back to the button. `labelId`: the id of the field's visible name.
+ * focus goes back to the button. `labelId`: the id of the field's visible name; `empty`: the text
+ * when nothing is chosen (default "Geen").
  */
-export function MultiSelect({ id, labelId, options, value, onChange, onCommit, invalid, describedBy }) {
+export function MultiSelect({ id, labelId, options, value, onChange, onCommit, invalid, describedBy, empty = null }) {
   const t = useT();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -82,7 +83,7 @@ export function MultiSelect({ id, labelId, options, value, onChange, onCommit, i
         onClick={() => setOpen(!open)}
       >
         <span id={valueId} className={`ellipsis grow${list.length ? '' : ' muted'}`}>
-          {list.length ? list.join(', ') : t('settings.none')}
+          {list.length ? list.join(', ') : empty || t('settings.none')}
         </span>
         <ChevronDown16Regular aria-hidden="true" style={{ flex: 'none' }} />
       </button>

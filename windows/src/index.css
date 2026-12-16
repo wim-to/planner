@@ -4697,3 +4697,20 @@ fieldset > legend.section-title {
     font-weight: 600;
     line-height: 1;
 }
+
+/* pc-settings */
+/* The up and down arrows at the end of a row (MoveArrows.jsx): side by side, never squeezed. */
+.move-arrows {
+    display: inline-flex;
+    flex: none;
+    gap: 2px;
+    align-items: center;
+}
+/* Task sources: the project's name and the Add menu on one line. */
+.source-head > h3 {
+    margin: 0;
+}
+/* A menu near the window's edge keeps each item on one line; BlockMenu moves it inside the window. */
+.block-menu-item {
+    white-space: nowrap;
+}

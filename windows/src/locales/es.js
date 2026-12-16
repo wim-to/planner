@@ -1194,4 +1194,16 @@ export default {
   'time.planNone': 'Aún no hay proyectos con registro de tiempo o tiempo de proyecto.',
   'settings.sourceColorOf': 'Color de {name}',
   'settings.sourceColorProject': 'Como el proyecto',
+  // pc-settings
+  'settings.addSource': 'Añadir',
+  'settings.newNotionDb': 'Nueva base de datos de Notion',
+  'settings.taskDbTitle': 'Tareas',
+  'settings.taskDbCreateQ': '¿Crear «{name}» en «{page}»?',
+  'settings.taskColName': 'Nombre',
+  'settings.taskColStatus': 'Estado',
+  'settings.taskColPlanning': 'Planificación',
+  'settings.taskColDeadline': 'Fecha límite',
+  'settings.languageTime': 'Idioma y hora',
+  'settings.onThisDevice': 'En este dispositivo',
+  'routines.sourceAll': 'Todas',
 };
