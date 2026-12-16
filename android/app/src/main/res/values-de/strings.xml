@@ -564,6 +564,7 @@
     <string name="toggl_entry_running">Läuft</string>
     <string name="toggl_entry_duration">Dauer</string>
     <string name="account_main">Hauptkonto</string>
+    <string name="account_main_sign_in">Damit meldest du dich bei Planner an</string>
     <string name="action_sign_out">Abmelden</string>
     <string name="sign_out_title">Von Planner abmelden?</string>
     <string name="sign_out_body">Du kommst zurück zum Startbildschirm. Deine Aufgaben und Termine bleiben in ihrem eigenen Dienst.</string>
@@ -979,6 +980,7 @@
     <string name="hc_not_yet">Noch nicht verbunden</string>
     <string name="hc_connect_text">Verknüpfte Routinen haken sich selbst ab, sobald Planner Health Connect lesen darf.</string>
     <string name="hc_connect">Mit Health Connect verbinden</string>
+    <string name="hc_allow_all">Alle erlauben</string>
     <string name="hc_history">Frühere Daten</string>
     <string name="hc_history_fetch">Verlauf abrufen</string>
     <string name="hc_history_none">Keine frühere Aktivität zum Abhaken</string>

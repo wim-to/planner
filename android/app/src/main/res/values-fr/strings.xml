@@ -574,6 +574,7 @@
     <string name="toggl_entry_running">En cours</string>
     <string name="toggl_entry_duration">Durée</string>
     <string name="account_main">Compte principal</string>
+    <string name="account_main_sign_in">Vous vous connectez à Planner avec ce compte</string>
     <string name="action_sign_out">Se déconnecter</string>
     <string name="sign_out_title">Se déconnecter de Planner ?</string>
     <string name="sign_out_body">Vous revenez à l’écran de démarrage. Vos tâches et événements restent dans leur propre service.</string>
@@ -1001,6 +1002,7 @@
     <string name="hc_not_yet">Pas encore connecté</string>
     <string name="hc_connect_text">Les routines liées se cochent d’elles-mêmes dès que Planner peut lire Health Connect.</string>
     <string name="hc_connect">Connexion à Health Connect</string>
+    <string name="hc_allow_all">Tout autoriser</string>
     <string name="hc_history">Données antérieures</string>
     <string name="hc_history_fetch">Récupérer l’historique</string>
     <string name="hc_history_none">Aucune activité antérieure à cocher</string>

@@ -499,4 +499,10 @@ class TimeTrackingTest {
         assertEquals(null, TimeTracking.openAfterStart(TimeEntry("2", "p", "", at("09:00"), at("10:00"))))
         assertEquals(null, TimeTracking.openAfterStart(null))
     }
+
+    @Test
+    fun `a timer from the new-timer form does not open its screen`() {
+        val running = TimeEntry("1", "p", "Mail", at("09:00"), null)
+        assertEquals(null, TimeTracking.openAfterStart(running, open = false))
+    }
 }

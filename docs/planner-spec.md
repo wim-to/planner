@@ -198,7 +198,7 @@ routine categories and routines (Project › Routines, under the databases; they
 among other projects' in `routineCatOrder`/`routineOrder`), extra time fields, and the tasks of a
 time slot or meeting (dragging a task onto the calendar still reorders there). Tasks themselves
 follow their deadline and planning; PC and web keep their Volgorde pages until they follow. Accounts shows "On this
-device" (Health Connect, phone calendars) and the AI assistants inline. The timer bar floats above the
+device" (Health Connect, phone calendars) and, since the next round, the Backup (export, import). The timer bar floats above the
 drawer next to the + button. **Phone polish round** (Wim, 2026-12-16, after looking at it on his phone):
 the timer bar is as high as + (56dp) with the same bottom, so their edges line up on every tab; with
 the drawer pulled up so far that they would reach the top bar, + and the timer bar fade away until it
@@ -230,6 +230,19 @@ it. With no all-day row, a task dragged over the dates plans it for that whole d
 outlined while dragging). The view row reads Planning, Maand, Week, 3 dagen, Dag, then a Vandaag
 icon at its end (dimmed while today is in view); the floating Vandaag button beside + is gone. The
 default view in settings lists the views in the same order.
+The avatar's page is called Settings (Instellingen; Wim, 2026-12-16): the Projects block first (its
+own heading, arrows, New project), then Calendars, Accounts, AI assistants (a page of its own),
+Notifications and Appearance, each row with its current state (AI assistants none), and the app's
+version at the bottom; the separate Settings page is gone and Backup moved to Accounts. Back from a
+page returns to Settings, from Health Connect to Accounts. The main Google account on Accounts shows
+its profile photo (the top bar's) and "You sign in to Planner with this account" instead of
+Hoofdaccount. A calendar's page has the usual gap between the preview and Color, and a page's first
+heading sits at its top. Health Connect asks for every kind Planner reads (workouts, steps, water,
+mindfulness, sleep, with background and history) in one request: from the Connect button, from
+"Allow all" while one is still missing, and when a routine is linked. The new-timer form shows a
+spinner while the project's fields load (as the new-task form) and "Loading…" for Toggl's projects;
+a timer it starts doesn't open its screen, since the timer bar shows it (▶ on a task or entry still
+does).
 **Private mode** (2026-12-15) was removed from the phone on 2026-12-16 (Wim); PC and web follow.
 The `private` keys stay in the synced settings as they are (unknown keys are kept).
 `weekStart` is the first day of the week: 0 = Sunday, 1 = Monday (the default) … 6 = Saturday. Every
@@ -465,7 +478,8 @@ The apps (web, Windows, Android, the same behaviour):
   "Je verbindingen konden niet opgehaald worden van de Planner-server (<reason>)" and a source whose
   account is missing shows the same reason in the error bar. "Meld je opnieuw aan bij …" is only for
   an account marked expired; one the phone doesn't have says "niet verbonden met … op deze telefoon".
-- **Settings › Accounts** lists the main Google account first with the label **Hoofdaccount** and
+- **Settings › Accounts** lists the main Google account first with the label **Hoofdaccount** (Android since
+  2026-12-16: its photo and "Hiermee meld je aan bij Planner") and
   only **Uitloggen** (signing out of the main account removes this device's copies of every
   account; they come back with the next sign-in. It also clears, on that device only, the local
   copy of the two synced documents with their unsent changes, the offline copy of what was loaded
@@ -2036,7 +2050,7 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
        "Timer gestopt" first); ▶ on the task whose timer already runs asks nothing and says "Deze
        timer loopt al" (2026-12-11, both apps). Every timer that starts opens its own panel
        (Windows/web) or screen (Android), whatever started it: ▶ on a task or an entry, the
-       new-timer form, "Timer wisselen", a Toggl timer (Wim, 2026-12-11: "Bij het starten van een
+       new-timer form (not on Android since 2026-12-16: the timer bar shows it), "Timer wisselen", a Toggl timer (Wim, 2026-12-11: "Bij het starten van een
        timer altijd het paneel daarvoor openen"), so its description and fields can be filled in
        while it runs. A required extra field in the stop form turns red
        only after a try to stop. A new project gets a colour no project has yet. A tap on Ongedaan

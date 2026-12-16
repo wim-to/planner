@@ -122,4 +122,11 @@ class HealthLinksTest {
         val days = HealthLinks.backfillDays(java.time.LocalDate.of(2026, 12, 11), today)
         assertEquals(setOf(11, 12, 13), days.map { it.dayOfMonth }.toSet())
     }
+
+    @Test
+    fun `one request asks for every permission still missing`() {
+        val all = setOf("read_exercise", "read_steps", "read_water", "background")
+        assertEquals(setOf("read_steps", "read_water", "background"), HealthLinks.toAsk(all, setOf("read_exercise")))
+        assertTrue(HealthLinks.toAsk(all, all + "other").isEmpty())
+    }
 }

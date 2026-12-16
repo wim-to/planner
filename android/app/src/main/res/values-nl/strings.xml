@@ -564,6 +564,7 @@
     <string name="toggl_entry_running">Loopt</string>
     <string name="toggl_entry_duration">Duur</string>
     <string name="account_main">Hoofdaccount</string>
+    <string name="account_main_sign_in">Hiermee meld je aan bij Planner</string>
     <string name="action_sign_out">Uitloggen</string>
     <string name="sign_out_title">Uitloggen bij Planner?</string>
     <string name="sign_out_body">Je komt terug op het startscherm. Je taken en afspraken blijven in hun eigen dienst staan.</string>
@@ -979,6 +980,7 @@
     <string name="hc_not_yet">Nog niet verbonden</string>
     <string name="hc_connect_text">Gekoppelde routines vinken zichzelf af zodra Planner Health Connect mag lezen.</string>
     <string name="hc_connect">Verbinden met Health Connect</string>
+    <string name="hc_allow_all">Alles toestaan</string>
     <string name="hc_history">Eerdere gegevens</string>
     <string name="hc_history_fetch">Geschiedenis ophalen</string>
     <string name="hc_history_none">Geen eerdere activiteit om af te vinken</string>

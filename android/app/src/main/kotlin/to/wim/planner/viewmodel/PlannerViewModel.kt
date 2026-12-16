@@ -190,7 +190,7 @@ data class TimeBoard(
 
 /** A timer that waits for the user: switch from the running one, or a description or opdracht at Stop. */
 sealed interface TimerPrompt {
-    data class Switch(val running: TimeEntry, val projectId: String, val description: String, val task: Task?, val start: Long? = null, val extraValues: Map<String, String> = emptyMap(), val restart: TimeTracking.Restart? = null, val opdrachtId: String? = null) : TimerPrompt
+    data class Switch(val running: TimeEntry, val projectId: String, val description: String, val task: Task?, val start: Long? = null, val extraValues: Map<String, String> = emptyMap(), val restart: TimeTracking.Restart? = null, val opdrachtId: String? = null, val open: Boolean = true) : TimerPrompt
 
     /** Stop needs an opdracht; [description] is one typed at Stop, still to be written; [end] a chosen "Stoppen om". */
     data class PickOpdracht(val entry: TimeEntry, val options: List<Pair<String, String>>, val then: (() -> Unit)?, val description: String? = null, val end: Long? = null) : TimerPrompt
@@ -1505,8 +1505,11 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun running(): TimeEntry? = state.value.data.running
 
-    /** Starts a timer, now or at [start] ("Starttijd"); asks "Timer wisselen?" when another one runs. */
-    fun startTimer(projectId: String, description: String, task: Task?, start: Long? = null, extraValues: Map<String, String> = emptyMap(), opdrachtId: String? = null) {
+    /**
+     * Starts a timer, now or at [start] ("Starttijd"); asks "Timer wisselen?" when another one runs.
+     * [open]: its screen opens once it runs (not from the new-timer form, TimeTracking.openAfterStart).
+     */
+    fun startTimer(projectId: String, description: String, task: Task?, start: Long? = null, extraValues: Map<String, String> = emptyMap(), opdrachtId: String? = null, open: Boolean = true) {
         val run = running()
         if (run != null && TimeTracking.sameTimer(run, projectId, task?.id, start)) {
             // ▶ on the task whose timer runs: no "Timer wisselen?" that swaps it for itself.
@@ -1514,10 +1517,10 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         if (run != null) {
-            _prompt.value = TimerPrompt.Switch(run, projectId, description, task, start, extraValues, opdrachtId = opdrachtId)
+            _prompt.value = TimerPrompt.Switch(run, projectId, description, task, start, extraValues, opdrachtId = opdrachtId, open = open)
             return
         }
-        viewModelScope.launch { startNow(projectId, description, task, start, extraValues, opdrachtId) }
+        viewModelScope.launch { startNow(projectId, description, task, start, extraValues, opdrachtId, open) }
     }
 
     /** The opdracht choices of a project for the new-timer form (empty without an opdracht relation). */
@@ -1564,7 +1567,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     fun continueHere(entry: TimeEntry) = repo.continueHere(entry)
 
     /** True when the timer started. */
-    private suspend fun startNow(projectId: String, description: String, task: Task?, start: Long? = null, extraValues: Map<String, String> = emptyMap(), opdrachtId: String? = null): Boolean {
+    private suspend fun startNow(projectId: String, description: String, task: Task?, start: Long? = null, extraValues: Map<String, String> = emptyMap(), opdrachtId: String? = null, open: Boolean = true): Boolean {
         val cfg = settings.value.project(projectId)?.time
         if (cfg?.descriptionRequired == true && description.isBlank()) {
             _notices.emit(Notice.DescriptionRequired)
@@ -1582,7 +1585,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         val values = extraValues.ifEmpty { if (cfg?.extraProps?.any { it.defaultValue != null } == true) ExtraFields.initialValues(repo.extraDefs(projectId)) else emptyMap() }
         val entry = repo.startTimer(projectId, description, task, opdracht, start, values) ?: return false
         device.set(KEY_LAST_PROJECT, projectId)
-        TimeTracking.openAfterStart(entry)?.let { _started.emit(it) }
+        TimeTracking.openAfterStart(entry, open)?.let { _started.emit(it) }
         return true
     }
 
@@ -1603,7 +1606,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         // The stop is quiet; one "Timer gewisseld" says both (or "Timer gestopt" when the new one did not start).
         stopTimer(p.running) {
             viewModelScope.launch {
-                val started = if (p.restart != null) restartNow(p.restart) else startNow(p.projectId, p.description, p.task, p.start, p.extraValues, p.opdrachtId)
+                val started = if (p.restart != null) restartNow(p.restart) else startNow(p.projectId, p.description, p.task, p.start, p.extraValues, p.opdrachtId, p.open)
                 _notices.emit(if (started) Notice.TimerSwitched else Notice.TimerStopped)
             }
         }
@@ -1738,13 +1741,13 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
      * Starts a Toggl timer for [projectId] (a project with Toggl Track), now or at [start]; [from]
      * is the entry restarted (its Toggl project). The Tijd tab shows it at once.
      */
-    fun startTogglTimer(projectId: String, description: String, start: Long? = null, from: TimeEntry? = null, choice: TogglChoice? = null, stop: Long? = null, onDone: (Boolean) -> Unit = {}) {
+    fun startTogglTimer(projectId: String, description: String, start: Long? = null, from: TimeEntry? = null, choice: TogglChoice? = null, stop: Long? = null, open: Boolean = true, onDone: (Boolean) -> Unit = {}) {
         viewModelScope.launch {
             val started = repo.startTogglTimer(projectId, description, start, from, choice, stop)
             if (started != null) {
                 _timeBoard.value = _timeBoard.value.let { b -> b.copy(entries = Toggl.shownAfterStart(b.entries, started)) }
                 device.set(KEY_LAST_PROJECT, projectId)
-                TimeTracking.openAfterStart(started)?.let { _started.emit(it) }
+                TimeTracking.openAfterStart(started, open)?.let { _started.emit(it) }
             }
             onDone(started != null)
         }

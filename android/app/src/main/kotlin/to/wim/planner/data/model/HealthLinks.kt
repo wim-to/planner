@@ -47,6 +47,13 @@ data class HcUnit(val key: String, val day: LocalDate, val kind: String, val typ
 object HealthLinks {
     val KINDS = listOf("exercise", "steps", "water", "mindfulness", "sleep")
 
+    /**
+     * The permissions still to ask for, out of every one Planner reads ([wanted]: each kind it can
+     * link, the background and the history): one request for all of them instead of one per kind
+     * (Wim, 2026-12-16). Empty: nothing to ask.
+     */
+    fun toAsk(wanted: Set<String>, granted: Set<String>): Set<String> = wanted - granted
+
     /** The training types in groups (Health Connect's own exercise types, lower case). */
     val EXERCISE_GROUPS: Map<String, List<String>> = linkedMapOf(
         "cardio" to listOf("running", "running_treadmill", "walking", "hiking", "biking", "biking_stationary", "swimming_pool", "swimming_open_water", "rowing", "rowing_machine", "elliptical", "stair_climbing", "stair_climbing_machine", "skating", "ice_skating", "paddling", "wheelchair"),

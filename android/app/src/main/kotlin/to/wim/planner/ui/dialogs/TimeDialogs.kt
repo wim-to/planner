@@ -513,8 +513,9 @@ fun NewTimerSheet(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> U
                         else vm.createEntry(p, description.trim(), from, end, linkedTask?.takeIf { t -> t.projectId == p }, chosen, extras, onDone = done)
                         return@PanelAction
                     }
-                    if (toggl) vm.startTogglTimer(p, description.trim(), start, choice = choice)
-                    else vm.startTimer(p, description.trim(), linkedTask?.takeIf { t -> t.projectId == p }, start, extras, chosen)
+                    // The timer bar shows it: no screen of its own after the form (Wim, 2026-12-16).
+                    if (toggl) vm.startTogglTimer(p, description.trim(), start, choice = choice, open = false)
+                    else vm.startTimer(p, description.trim(), linkedTask?.takeIf { t -> t.projectId == p }, start, extras, chosen, open = false)
                     onDismiss()
         },
     ) {
@@ -626,6 +627,8 @@ fun NewTimerSheet(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> U
                 )
             }
         }
+        // The project's fields while they load, as on the new-task form.
+        if (!toggl && project != null && info == null) SheetRow(null) { CircularProgressIndicator(Modifier.size(24.dp)) }
         info?.takeIf { !toggl }?.let { i ->
             // One row per field with its type's icon, as on the new-task form.
             i.defs.forEach { d ->
