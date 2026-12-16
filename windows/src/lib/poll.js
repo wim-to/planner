@@ -11,3 +11,12 @@ export function pollTick({ away, lastAt, now }) {
   if (!away) return { run: true, tasks: true };
   return { run: !lastAt || now - lastAt >= AWAY_POLL_MS - 1000, tasks: false };
 }
+
+/**
+ * Coming back to the window loads everything again, unless that happened less than a minute
+ * ago: on Windows every Alt+Tab is a focus, and a full reload each time was the PC's main
+ * needless load (audit 2026-12-16).
+ */
+export function focusRefresh({ lastAt, now }) {
+  return !lastAt || now - lastAt >= POLL_MS;
+}

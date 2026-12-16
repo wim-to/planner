@@ -512,11 +512,18 @@ internal fun rememberTimeData(model: CalendarModel, vm: PlannerViewModel, view: 
     val (firstDay, endDay) = TimePeriods.range(view.timePeriod, Dates.dayOf(model.now, model.zone), settings.weekStart)
     val from = Dates.startOfDay(firstDay, model.zone)
     val to = Dates.startOfDay(endDay, model.zone)
+    // The weekly goals sit on the summary's rows: counted over the summary's period (Wim, 2026-12-16).
+    val statsPeriod = view.timeStatsPeriod
+    val (statsFirst, statsEnd) = TimePeriods.range(statsPeriod, Dates.dayOf(model.now, model.zone), settings.weekStart)
+    val goalFrom = Dates.startOfDay(statsFirst, model.zone)
+    val goalTo = Dates.startOfDay(statsEnd, model.zone)
     // What this device just changed (the calendar's entries, Toggl's list) wins over the period's copy.
-    val all = remember(board.entries, model.data.entries, model.state.toggl, from, to) {
+    // Entries of the summary's period count too: the drawer's goals of this week stay right while
+    // Tijd's list shows another period (audit 2026-12-16; Windows: ProjectChips reads the calendar's entries).
+    val all = remember(board.entries, model.data.entries, model.state.toggl, from, to, goalFrom, goalTo) {
         val byId = LinkedHashMap<String, TimeEntry>()
         board.entries.forEach { byId[it.id] = it }
-        (model.data.entries + model.state.toggl).forEach { e -> if (e.id in byId || e.running || e.start in from until to) byId[e.id] = e }
+        (model.data.entries + model.state.toggl).forEach { e -> if (e.id in byId || e.running || e.start in from until to || e.start in goalFrom until goalTo) byId[e.id] = e }
         byId.values.toList()
     }
     val linked = remember(model.data.tasks, board.linked) { Facets.linkedMap(model.data.tasks, board.linked) }
@@ -524,11 +531,6 @@ internal fun rememberTimeData(model: CalendarModel, vm: PlannerViewModel, view: 
     val pool = remember(all, view.timeFilter, settings, linked) {
         all.filter { e -> Facets.passes(e, view.timeFilter) { Facets.entryFacets(it, settings::extraType, linked) } }
     }
-    // The weekly goals sit on the summary's rows: counted over the summary's period (Wim, 2026-12-16).
-    val statsPeriod = view.timeStatsPeriod
-    val (statsFirst, statsEnd) = TimePeriods.range(statsPeriod, Dates.dayOf(model.now, model.zone), settings.weekStart)
-    val goalFrom = Dates.startOfDay(statsFirst, model.zone)
-    val goalTo = Dates.startOfDay(statsEnd, model.zone)
     val minutes = remember(all, settings.projects, goalFrom, goalTo, model.now) {
         TimePeriods.columns(all, settings.projects, emptySet(), goalFrom, goalTo, model.now).columns.mapNotNull { c -> c.project?.let { it.id to c.minutes } }.toMap()
     }

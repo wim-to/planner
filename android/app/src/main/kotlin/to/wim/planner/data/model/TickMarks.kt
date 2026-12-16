@@ -16,21 +16,23 @@ object TickMarks {
     )
 
     /**
-     * A row of the Routines widget or the watch ([Routines.widgetRows]) as the phone's tick: a count
-     * routine fills per +1 and never shows a check (it can always go up once more); a routine of
-     * today fills per moment done or skipped and shows the check when none is left.
+     * A row of the Routines widget or the watch ([Routines.widgetRows]) as the phone's tick
+     * ([Routines.tickState]): a paused routine shows an empty ring; a count routine fills per +1
+     * and shows the check once its target is reached (it can still go up); a routine of today fills
+     * per moment done or skipped and shows the check when none is left.
      */
     fun routine(row: WidgetRoutine): TickState {
         val c = row.count
+        if (row.routine.paused) return TickState(0f, done = false, canTick = false, canSkip = false, count = c != null)
         if (c != null) {
             val progress = (c.done.toFloat() / c.target.coerceAtLeast(1)).coerceIn(0f, 1f)
-            return TickState(progress, done = false, canTick = !row.routine.paused, canSkip = false, count = true)
+            return TickState(progress, done = c.done >= c.target, canTick = true, canSkip = false, count = true)
         }
         val states = row.states
         if (states.isEmpty()) return TickState(0f, done = false, canTick = false, canSkip = false, count = false)
         val closed = states.count { it.state == "done" || it.state == "skipped" }
         val left = closed < states.size
-        return TickState(closed.toFloat() / states.size, done = !left, canTick = left && !row.routine.paused, canSkip = left, count = false)
+        return TickState(closed.toFloat() / states.size, done = !left, canTick = left, canSkip = left, count = false)
     }
 
     /** A planned routine moment in a widget's agenda ([CalMoment.state]): a check once done, else an empty ring. */

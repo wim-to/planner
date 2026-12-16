@@ -172,3 +172,17 @@ test("back never switches between calendar views; the view buttons do (Wim, 2026
     assert.doesNotMatch(app, /ArrowLeft[\s\S]{0,80}back\(\)/);
     assert.doesNotMatch(store, /\bbackTo\b/);
 });
+
+test("a store read never returns a new {} or [] as its fallback (it loops React until the screen goes blank)", async () => {
+    const { readdirSync } = await import("node:fs");
+    const bad = [];
+    for (const dir of ["./", "../"]) {
+        for (const f of readdirSync(new URL(dir, import.meta.url))) {
+            if (!/\.jsx?$/.test(f) || f.includes(".test.")) continue;
+            read(dir + f).split("\n").forEach((line, i) => {
+                if (/useStore\(\(s\) =>.*\|\| (\{\}|\[\])\);/.test(line)) bad.push(`${f}:${i + 1}`);
+            });
+        }
+    }
+    assert.deepEqual(bad, []);
+});
