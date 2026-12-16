@@ -108,6 +108,17 @@ object TimePeriods {
     /** A stored summary period to a valid one; anything else (Aangepast too) is this week. Windows: normalizeStatsPeriod. */
     fun decodeStats(s: String?): TimePeriod = TimePeriod(STATS.firstOrNull { it.id == s?.substringBefore(':') && it != TimePeriod.Kind.CUSTOM } ?: TimePeriod.Kind.WEEK)
 
+    /** Months before this one that Tijd loads for Alle at first; "Oudere laden" adds as many again. Windows: TIME_BACK_STEP. */
+    const val BACK_STEP = 3
+
+    /**
+     * The stretch Tijd fetches for the list's [period]: the period itself, but for Alle only this
+     * month and the [back] months before it (Wim, 2026-12-16: load only the data that is needed).
+     */
+    fun loadRange(period: TimePeriod, today: LocalDate, weekStart: Int, back: Int = BACK_STEP): Pair<LocalDate, LocalDate> =
+        if (normalize(period).kind == TimePeriod.Kind.ALL) today.withDayOfMonth(1).minusMonths(back.toLong()) to ALL_TO
+        else range(period, today, weekStart)
+
     /** The first day and the day after the last of [period] around [today]; [weekStart] 1 = Monday … 7 = Sunday. */
     fun range(period: TimePeriod, today: LocalDate, weekStart: Int): Pair<LocalDate, LocalDate> {
         val p = normalize(period)

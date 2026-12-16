@@ -618,6 +618,7 @@
     <string name="period_from">Begin</string>
     <string name="period_to">Einde</string>
     <string name="period_none">Geen registraties in deze periode</string>
+    <string name="time_load_older">Oudere registraties laden</string>
     <string name="time_now">nu</string>
     <string name="time_not_set_up">Kies bij een project een Notion-database of Toggl Track om je tijd bij te houden.</string>
     <string name="time_not_set_up_title">Nog geen tijdregistratie</string>

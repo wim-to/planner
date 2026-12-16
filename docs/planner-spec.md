@@ -889,7 +889,10 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   period (the chip above, or the filter, with Aangepast and Taken's Achterstallig and Zonder datum)
   limits it; Routines' list has no period. **Te laat is never hidden**: an open task with a deadline
   before today passes every date filter. A device from before keeps the period it had for the
-  summary, and its lists show everything again.
+  summary, and its lists show everything again. **Tijd on Alle loads only what it needs** (Wim,
+  2026-12-16): this month and the three before it (plus the summary's period and the one before
+  it), with **Oudere registraties laden** at the end of the list for three months more each time;
+  Toggl Track answers no more than three months back anyway, so only Notion is asked again.
   **One card** for tasks and routines: the tick circle first; a tap opens the item, dragging onto an
   hour plans there. While something is dragged from the phone's sheet the sheet folds shut and **the
   cancel area is the folded sheet itself** (Wim, 2026-12-15), not the top bar; drags that start in

@@ -16,7 +16,7 @@ import { groupByProject } from '../lib/timeGroups.js';
 import { canTrackTime, timerLinkable } from '../lib/newKinds.js';
 import { filterActive } from '../lib/projectFilter.js';
 import { entryFacets, filterOn, passes } from '../lib/facets.js';
-import { columnKey, periodRange, timeColumns, timeDateColumns } from '../lib/timePeriod.js';
+import { columnKey, normalizeListPeriod, periodRange, timeColumns, timeDateColumns } from '../lib/timePeriod.js';
 import { weekGoals } from '../lib/weekGoal.js';
 import { TOGGL_EDIT_URL, scopeProjects, startProjectId } from '../lib/toggl.js';
 import { initialExtraValues, missingRequired } from '../lib/extraFields.js';
@@ -433,6 +433,8 @@ export function TimeBoard() {
   const notionErrors = useStore((s) => s.timeErrors);
   const group = useStore((s) => s.device.timeGroup);
   const collapsed = useStore((s) => s.device.timeCollapsed) || [];
+  const listAll = useStore((s) => normalizeListPeriod(s.device.timePeriod).kind === 'all');
+  const loadOlderTime = useStore((s) => s.loadOlderTime);
   // Per project or by date (this device, Wim 2026-12-07, #170).
   const args = { entries: merged, projects, hidden, from, to, now: new Date(now), weekStart };
   const { columns } = group === 'date' ? timeDateColumns(args) : timeColumns(args);
@@ -508,6 +510,12 @@ export function TimeBoard() {
               );
             })}
           </div>
+        )}
+        {/* Alle loads the last months; older ones on request (Wim, 2026-12-16). */}
+        {listAll && state !== 'setup' && state !== 'filtered' && (
+          <button type="button" className="btn subtle load-older" disabled={board.loading} aria-busy={board.loading || undefined} onClick={() => loadOlderTime()}>
+            {t('time.loadOlder')}
+          </button>
         )}
       </div>
     </div>

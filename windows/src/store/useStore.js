@@ -54,7 +54,7 @@ import { parseIcs, parseLink } from '../lib/calendarImport.js';
 import { newStyleFields, onlyStyle, styleFields } from '../lib/eventStyle.js';
 import { noteBody, noteFields, noteGuests, noteProperties, notesOfProject, notesQuery, peopleForGuests, rankNotes } from '../lib/meetingNotes.js';
 import { POLL_MS, pollTick } from '../lib/poll.js';
-import { normalizePeriod, normalizeTimeGroup, periodQuery, periodRange, togglFrom } from '../lib/timePeriod.js';
+import { TIME_BACK_STEP, loadRange, normalizePeriod, normalizeTimeGroup, periodQuery, togglFrom } from '../lib/timePeriod.js';
 import { dayOpenTarget, isDetail } from '../lib/dayOpen.js';
 import { clampZoom } from '../lib/gridZoom.js';
 import { routinesSlice } from './routinesSlice.js';
@@ -428,7 +428,8 @@ export const useStore = create((set, get) => {
     // "Recent": the last 15 stopped entries over all time projects.
     recent: { list: [], loading: false, error: null },
     // The Tijd tab: the Notion and Toggl Track entries of its period (lib/timePeriod.js).
-    timeBoard: { key: null, entries: [], loading: false, errors: {} },
+    timeBoard: { key: null, from: null, to: null, entries: [], loading: false, errors: {} },
+    timeBack: TIME_BACK_STEP,
     /** Notion task pages Tijd's filter loaded itself (tasks not in Taken, e.g. complete ones): page key -> facets. */
     linkedTasks: {},
     /** Titles of related Notion pages (the relation filters and the task panel): page key -> title. */
@@ -880,7 +881,8 @@ export const useStore = create((set, get) => {
         timeErrors: {},
         timeStatusType: {},
         recent: { list: [], loading: false, error: null },
-        timeBoard: { key: null, entries: [], loading: false, errors: {} },
+        timeBoard: { key: null, from: null, to: null, entries: [], loading: false, errors: {} },
+        timeBack: TIME_BACK_STEP,
         linkedTasks: {},
         pageTitles: {},
         notionPeople: {},
@@ -2654,12 +2656,17 @@ export const useStore = create((set, get) => {
       const s = get();
       // The list's period and the summary's, from the stretch before it on: the summary compares with it (lib/stats.js).
       const win = statsWindow(s.device.timeStatsPeriod, new Date(), s.settings.weekStart);
-      const shown = periodRange(s.device.timePeriod, new Date(), s.settings.weekStart);
+      // Alle loads only the last months; older ones come with "Oudere laden" (loadOlderTime).
+      const shown = loadRange(s.device.timePeriod, new Date(), s.settings.weekStart, s.timeBack);
       const to = new Date(Math.max(win.to.getTime(), shown.to.getTime()));
       const from = new Date(Math.min(doneSince(win).getTime(), shown.from.getTime()));
       const key = `${from.getTime()}-${to.getTime()}`;
       const sameKey = s.timeBoard.key === key;
-      set((x) => ({ timeBoard: { ...x.timeBoard, key, loading: true, entries: sameKey ? x.timeBoard.entries : [], errors: sameKey ? x.timeBoard.errors : {} } }));
+      // A wider stretch keeps what it showed while it loads; any other starts empty (no stale entries).
+      const wider = s.timeBoard.from != null && from.getTime() <= s.timeBoard.from && to.getTime() >= s.timeBoard.to;
+      const keep = sameKey || wider;
+      const before = s.timeBoard.entries;
+      set((x) => ({ timeBoard: { ...x.timeBoard, key, from: from.getTime(), to: to.getTime(), loading: true, entries: keep ? x.timeBoard.entries : [], errors: keep ? x.timeBoard.errors : {} } }));
       const errors = {};
       const lists = await Promise.all(
         get().timeProjects().map(async (p) => {
@@ -2677,13 +2684,14 @@ export const useStore = create((set, get) => {
       for (const p of toggl) byAcct.set(acctOf(p.toggl), [...(byAcct.get(acctOf(p.toggl)) || []), p]);
       const togglLists = await Promise.all(
         [...byAcct].map(async ([acct, list]) => {
-          const tkey = `board|${key}|${list.map((p) => p.id).join(',')}`;
-          const kept = () => get().timeBoard.entries.filter((x) => x.source === 'toggl' && list.some((p) => p.id === x.projectId));
+          // Toggl answers no more than three months back (Altijd, a long Aangepast): loading older
+          // months for Notion asks Toggl nothing new.
+          const start = togglFrom(from);
+          const tkey = `board|${start.getTime()}-${to.getTime()}|${list.map((p) => p.id).join(',')}`;
+          const kept = () => (keep ? get().timeBoard.entries : before).filter((x) => x.source === 'toggl' && list.some((p) => p.id === x.projectId) && x.start >= start && x.start < to);
           if (!shouldLoad(togglBoardLast.get(acct), tkey, Date.now(), force)) return kept();
           togglBoardLast.set(acct, { key: tkey, at: Date.now() });
           try {
-            // Toggl answers no more than three months back (Altijd, a long Aangepast).
-            const start = togglFrom(from);
             if (start >= to) return [];
             const raws = await TG(acct).timeEntries(start, to);
             const byWs = {};
@@ -2698,8 +2706,13 @@ export const useStore = create((set, get) => {
         }),
       );
       if (get().timeBoard.key !== key) return;
-      set({ timeBoard: { key, entries: [...withQueued('notion', lists.flat(), get().entries), ...togglLists.flat()], loading: false, errors } });
+      set({ timeBoard: { key, from: from.getTime(), to: to.getTime(), entries: [...withQueued('notion', lists.flat(), get().entries), ...togglLists.flat()], loading: false, errors } });
       await get().loadLinkedTasks({ fresh: force });
+    },
+    /** Tijd on Alle: load the next months further back. */
+    loadOlderTime() {
+      set((s) => ({ timeBack: s.timeBack + TIME_BACK_STEP }));
+      return get().loadTimeBoard();
     },
     /**
      * The titles of related Notion pages (`keys`: page key -> the Notion account to read it with)

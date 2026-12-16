@@ -776,6 +776,7 @@ export default {
   'time.runningList': 'Temporizadores en marcha',
   'time.recent': 'Recientes',
   'time.recentNone': 'Aún no hay registros de tiempo detenidos.',
+  'time.loadOlder': 'Cargar registros anteriores',
   'time.recentError': 'No se pudieron cargar los registros de tiempo recientes.',
   'timer.restart': 'Volver a iniciar con los mismos datos',
   'timer.continueHere': 'Continuar aquí',

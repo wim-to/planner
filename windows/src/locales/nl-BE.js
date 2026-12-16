@@ -776,6 +776,7 @@ export default {
   'time.runningList': 'Lopende timers',
   'time.recent': 'Recent',
   'time.recentNone': 'Nog geen gestopte tijdregistraties.',
+  'time.loadOlder': 'Oudere registraties laden',
   'time.recentError': 'Recente tijdregistraties konden niet geladen worden.',
   'timer.restart': 'Opnieuw starten met dezelfde gegevens',
   'timer.continueHere': 'Hier verdergaan',

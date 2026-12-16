@@ -1183,19 +1183,20 @@ class PlannerRepository(
                 val mine = configs.filter { (it.second.acct ?: Accounts.FIRST) == acct }.map { it.first }
                 val kept = { previous.filter { e -> e.readOnly && mine.any { it.id == e.projectId } } }
                 val stamp = togglPeriodStamps[acct] ?: TogglStamp()
-                if (!TogglThrottle.shouldLoad(stamp.at, stamp.from, stamp.to, from, to, now, force)) return@async kept()
+                // Toggl answers no more than three months back (Altijd, a long Aangepast): loading
+                // older months for Notion asks Toggl nothing new.
+                val start = TimePeriods.togglFrom(from, Dates.startOfDay(Dates.dayOf(now, z), z))
+                if (!TogglThrottle.shouldLoad(stamp.at, stamp.from, stamp.to, start, to, now, force)) return@async kept()
                 try {
                     if (!accounts.isConnected(Service.TOGGL, acct)) throw NotSignedInException(Service.TOGGL, acct)
-                    // Toggl answers no more than three months back (Altijd, a long Aangepast).
-                    val start = TimePeriods.togglFrom(from, now)
                     val raw = if (start >= to) emptyList() else toggl.account(acct).timeEntries(start, to, acct)
-                    togglPeriodStamps[acct] = TogglStamp(now, from, to)
+                    togglPeriodStamps[acct] = TogglStamp(now, start, to)
                     Toggl.entries(raw, s.projects, catalog).filter { e -> mine.any { it.id == e.projectId } }
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (e: Exception) {
                     // The attempt counts, so a refused call is not repeated at once.
-                    togglPeriodStamps[acct] = TogglStamp(now, from, to)
+                    togglPeriodStamps[acct] = TogglStamp(now, start, to)
                     for (p in mine) errors["toggl:${p.id}"] = errorOf(e, Service.TOGGL, p.name)
                     kept()
                 }

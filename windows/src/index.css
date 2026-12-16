@@ -770,6 +770,10 @@ select.input {
 .bucket-empty {
     margin: 4px 2px;
 }
+.load-older {
+    align-self: flex-start;
+    margin-top: 8px;
+}
 .col-total {
     font-variant-numeric: tabular-nums;
     color: var(--text-2);

@@ -66,6 +66,20 @@ export function periodRange(period, now = new Date(), weekStart = 1) {
   return { from, to: addDays(from, 7) };
 }
 
+/** Months before this one that Tijd loads for Alle at first; "Oudere laden" adds as many again. */
+export const TIME_BACK_STEP = 3;
+
+/**
+ * The stretch Tijd fetches for the list's period: the period itself, but for Alle only this month
+ * and the `back` months before it (Wim, 2026-12-16: load only the data that is needed).
+ */
+export function loadRange(period, now = new Date(), weekStart = 1, back = TIME_BACK_STEP) {
+  const p = normalizePeriod(period);
+  if (p.kind !== 'all') return periodRange(p, now, weekStart);
+  const today = dayStart(now);
+  return { from: new Date(today.getFullYear(), today.getMonth() - back, 1), to: ALL_TO };
+}
+
 /**
  * The Notion query for a time database: entries around [from, to), newest first. Notion compares
  * days in its own time zone, so a day is asked on each side; the Tijd tab shows only [from, to).

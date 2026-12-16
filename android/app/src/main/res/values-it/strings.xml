@@ -628,6 +628,7 @@
     <string name="period_from">Inizio</string>
     <string name="period_to">Fine</string>
     <string name="period_none">Nessuna registrazione in questo periodo</string>
+    <string name="time_load_older">Carica voci precedenti</string>
     <string name="time_now">ora</string>
     <string name="time_not_set_up">Scegli per un progetto un database Notion o Toggl Track per registrare il tuo tempo.</string>
     <string name="time_not_set_up_title">Nessun monitoraggio del tempo</string>

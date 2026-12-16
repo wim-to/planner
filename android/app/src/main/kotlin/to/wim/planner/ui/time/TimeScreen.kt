@@ -236,6 +236,16 @@ fun TimeBoard(
                 }
                 shown.forEach { c -> timeBlock(c, model, vm, board.loading, hour, collapsed = c.key in view.timeCollapsed, listColor, onOpenEntry, onDelete = { confirmDelete = it }) }
             }
+            // Alle loads the last months; older ones on request (Wim, 2026-12-16).
+            if (!filteredAway && TimePeriods.normalize(view.timePeriod).kind == TimePeriod.Kind.ALL) {
+                item(key = "older") {
+                    androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                        androidx.compose.material3.TextButton(onClick = vm::loadOlderTime, enabled = !board.loading, shapes = ButtonDefaults.shapes()) {
+                            Text(stringResource(R.string.time_load_older))
+                        }
+                    }
+                }
+            }
         }
     }
     confirmDelete?.let { e ->

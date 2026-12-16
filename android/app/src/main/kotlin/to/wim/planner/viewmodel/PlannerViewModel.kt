@@ -1054,7 +1054,9 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         timeBoardJob = viewModelScope.launch {
             // The list's period and the summary's, from the stretch before it on: the summary compares with it ([Stats]); Tijd's blocks show only the list's period.
             val win = Stats.window(_view.value.timeStatsPeriod, java.time.LocalDateTime.now(zone), settings.value.weekStart)
-            val loadFrom = minOf(from, Dates.startOfDay(Stats.since(win).toLocalDate(), zone))
+            // Alle loads only the last months; older ones come with "Oudere laden" ([loadOlderTime]).
+            val shownFrom = Dates.startOfDay(TimePeriods.loadRange(_view.value.timePeriod, Dates.dayOf(System.currentTimeMillis(), zone), settings.value.weekStart, timeBack.value).first, zone)
+            val loadFrom = minOf(maxOf(from, shownFrom), Dates.startOfDay(Stats.since(win).toLocalDate(), zone))
             val loadTo = maxOf(to, Dates.startOfDay(win.to.toLocalDate(), zone))
             val load: suspend () -> PeriodLoad = { repo.loadPeriod(loadFrom, loadTo, if (same) old.entries else emptyList(), force) }
             val r = if (pulled) shown(load) else load()
@@ -1063,6 +1065,15 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
             val more = repo.linkedTaskFacets(r.entries + state.value.data.entries, Facets.linkedMap(state.value.data.tasks, fetched))
             if (more.isNotEmpty()) _timeBoard.value = _timeBoard.value.let { b -> b.copy(linked = b.linked + more) }
         }
+    }
+
+    /** Months before this one that Tijd has loaded for Alle ([TimePeriods.loadRange]). */
+    val timeBack = MutableStateFlow(TimePeriods.BACK_STEP)
+
+    /** Tijd on Alle: load the next months further back. */
+    fun loadOlderTime() {
+        timeBack.value += TimePeriods.BACK_STEP
+        loadTimeBoard()
     }
 
     private val _pageTitles = MutableStateFlow<Map<String, String>>(emptyMap())

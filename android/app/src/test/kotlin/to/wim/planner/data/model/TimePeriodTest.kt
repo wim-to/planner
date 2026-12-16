@@ -182,4 +182,17 @@ class TimePeriodTest {
         assertEquals(TimeGrouping.PROJECT, TimeGrouping.of("x"))
         assertEquals(TimeGrouping.DATE, TimeGrouping.of("date"))
     }
+
+    @Test
+    fun allLoadsOnlyRecentMonthsAndOlderStepByStep() {
+        val today = LocalDate.of(2026, 12, 16)
+        val all = TimePeriod(TimePeriod.Kind.ALL)
+        assertEquals(3, TimePeriods.BACK_STEP)
+        assertEquals(LocalDate.of(2026, 9, 1), TimePeriods.loadRange(all, today, 1).first)
+        assertEquals(LocalDate.of(2100, 1, 1), TimePeriods.loadRange(all, today, 1).second)
+        assertEquals(LocalDate.of(2026, 6, 1), TimePeriods.loadRange(all, today, 1, 6).first)
+        // Any other period loads exactly itself.
+        val week = TimePeriod(TimePeriod.Kind.WEEK)
+        assertEquals(TimePeriods.range(week, today, 1), TimePeriods.loadRange(week, today, 1))
+    }
 }
