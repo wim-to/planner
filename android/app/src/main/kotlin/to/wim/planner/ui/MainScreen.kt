@@ -307,7 +307,7 @@ private val SHEET_PEEK = 112.dp
 private val NAV_BAR = 80.dp
 
 /** How much of the screen's height the half open list under the calendar takes. */
-private const val SHEET_HALF = 0.9f
+private const val SHEET_HALF = 0.55f
 
 /** The four places in the bottom navigation (Wim, 2026-12-16): their name, icon and the filled icon when selected. */
 private data class NavPlace(val tab: MainTab, val label: Int, val icon: ImageVector, val selectedIcon: ImageVector)
@@ -949,6 +949,8 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             BackHandler(main != MainTab.CALENDAR) { vm.setMain(MainTab.CALENDAR) }
             // A day opened from the week or month: Back returns there (as Google Calendar).
             BackHandler(main == MainTab.CALENDAR && view.backTo != null) { vm.back() }
+            // The month folded out under the title: Back folds it first, before anything else.
+            BackHandler(main == MainTab.CALENDAR && monthOpen) { monthOpen = false }
             // Back with the list half open folds it shut first.
             BackHandler(!wide && main == MainTab.CALENDAR && sheetOpen) { scope.launch { sheet.bottomSheetState.partialExpand() } }
             var sheetAreaHeight by remember { mutableIntStateOf(0) }
