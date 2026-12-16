@@ -182,6 +182,13 @@ data class CalendarModel(
         if (routines.isEmpty()) emptyList()
         else Routines.calendarMoments(routines, routineLogs, day, java.time.LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(now), zone), routineSeries)
 
+    /**
+     * How long a dragged routine lands, in ms: a planned moment keeps the length of its event, one from
+     * the list gets its planning length ([RoutineEvents.place]); Windows: Calendar.jsx landing.
+     */
+    fun routineDragLength(item: DragItem.RoutineItem): Long =
+        (item.moment?.log?.event?.minutes ?: to.wim.planner.data.model.RoutineEvents.place(item.routine, settings.routines?.cats.orEmpty(), settings.projects).minutes).toLong() * Dates.MINUTE
+
     /** Where timed moment [m] starts, in ms. */
     fun momentStart(m: CalMoment): Long? = m.time?.let { Dates.at(LocalDate.parse(m.day), Routines.minutes(it), zone) }
 
@@ -333,7 +340,7 @@ private sealed interface AllDayCell {
 /** One block in a day column. */
 private data class Block(val key: String, val start: Long, val end: Long, val event: CalEvent? = null, val task: Task? = null, val noEnd: Boolean = false, val moment: CalMoment? = null)
 
-/** How long a routine moment lands when dropped (it has no length of its own; Windows: ROUTINE_MINUTES). */
+/** How high a routine moment without a length of its own is drawn (one row, as a task without an end; Windows: ROUTINE_MINUTES). */
 private const val ROUTINE_MINUTES = 30L
 
 /**
@@ -371,6 +378,8 @@ fun TimeGrid(
     onOpenDay: (LocalDate) -> Unit,
     onBlockAction: (CalEvent, BlockMenu.Action) -> Unit,
     onResizeEvent: (CalEvent, Long) -> Unit,
+    /** A planned routine moment's bottom edge was dragged: its new length in minutes. */
+    onResizeMoment: (CalMoment, Int) -> Unit,
     onStep: (Boolean) -> Unit,
     onShift: (Int) -> Unit,
     byDay: Boolean,
@@ -448,7 +457,7 @@ fun TimeGrid(
             val lengthMs = when (val d = drag.item) {
                 is DragItem.TaskItem -> dragLength(d.task, model)
                 is DragItem.EventItem -> if (d.event.allDay) Dates.HOUR else d.event.end - d.event.start
-                is DragItem.RoutineItem -> ROUTINE_MINUTES * Dates.MINUTE
+                is DragItem.RoutineItem -> model.routineDragLength(d)
                 is DragItem.ProjectItem -> d.minutes * Dates.MINUTE
                 null -> Dates.HOUR
             }
@@ -852,6 +861,7 @@ fun TimeGrid(
                                 selectedKey = selectedKey,
                                 onSelect = { selectedKey = it },
                                 onResizeEvent = onResizeEvent,
+                                onResizeMoment = onResizeMoment,
                                 lane = lane,
                                 modifier = Modifier.width(colW).fillMaxHeight().drawBehind { drawLine(outline, Offset(0f, 0f), Offset(0f, size.height), 1.dp.toPx()) },
                             )
@@ -1131,6 +1141,7 @@ private fun DayColumn(
     selectedKey: String?,
     onSelect: (String?) -> Unit,
     onResizeEvent: (CalEvent, Long) -> Unit,
+    onResizeMoment: (CalMoment, Int) -> Unit,
     lane: Dp,
     modifier: Modifier,
 ) {
@@ -1255,29 +1266,37 @@ private fun DayColumn(
                     previewEnd = if (selected) resizeEnd else null,
                 )
                 b.task != null -> TaskBlock(b.task, pastColor(model.taskColor(b.task), past), drag, box, grab, startAt = if (b.noEnd) b.start else null, narrow = narrow, height = h) { onOpenTask(b.task) }
-                b.moment != null -> RoutineChip(b.moment, drag, box, grab = grab, showTime = true, narrow = narrow)
+                // As long as its Google event; a long press lets go of it selected, with a handle on its end.
+                b.moment != null -> RoutineChip(
+                    b.moment, drag, box, grab = grab, showTime = true, narrow = narrow,
+                    tall = !b.noEnd && h >= 36.dp,
+                    onHold = if (b.noEnd) null else ({ onSelect(b.key) }),
+                )
             }
             }
         }
         // The selected block's handle: drag it up or down to change where the block ends, in
         // quarter hours (Google Calendar's handle). Only a block Planner may change has one.
-        blocks.firstOrNull { it.key == selectedKey && it.event != null && canResize(it.event, model) }?.let { b ->
-            val e = b.event!!
+        // A planned routine's moment in Google Calendar has one too (as long as its event).
+        blocks.firstOrNull { it.key == selectedKey && ((it.event != null && canResize(it.event, model)) || (it.moment != null && !it.noEnd)) }?.let { b ->
+            val (bStart, bEnd) = b.event?.let { it.start to it.end } ?: (b.start to b.end)
+            val itemKey = b.event?.key ?: b.key
+            val save: (Long) -> Unit = { end -> b.event?.let { onResizeEvent(it, end) } ?: b.moment?.let { onResizeMoment(it, ((end - bStart) / Dates.MINUTE).toInt()) } }
             val p = placement[b.key]
             val cols = p?.columns ?: 1
             val left = width * (p?.column ?: 0) / cols
-            val bottom = yOf(resizeEnd ?: e.end, day, from, to, zone, hourPx)
-            val startMinute = if (Dates.dayOf(e.start, zone) == day) ((e.start - dayStart) / Dates.MINUTE).toInt() else 0
+            val bottom = yOf(resizeEnd ?: bEnd, day, from, to, zone, hourPx)
+            val startMinute = if (Dates.dayOf(bStart, zone) == day) ((bStart - dayStart) / Dates.MINUTE).toInt() else 0
             val label = stringResource(R.string.resize_handle)
             Box(
                 Modifier.offset(x = left + width / cols / 2 - HANDLE / 2, y = dp(bottom) - HANDLE / 2).size(HANDLE)
                     .semantics { contentDescription = label }
-                    .pointerInput(e.key, day) {
+                    .pointerInput(itemKey, day) {
                         var y = 0f
                         detectVerticalDragGestures(
                             onDragStart = {
-                                y = yOf(e.end, day, from, to, zone, hourPx)
-                                resizeEnd = e.end
+                                y = yOf(bEnd, day, from, to, zone, hourPx)
+                                resizeEnd = bEnd
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             },
                             onVerticalDrag = { change, dy ->
@@ -1286,7 +1305,7 @@ private fun DayColumn(
                                 resizeEnd = Dates.at(day, Planning.resizeMinute(startMinute, from * 60 + y / hourPx * 60.0), zone)
                             },
                             onDragEnd = {
-                                resizeEnd?.takeIf { it != e.end }?.let { onResizeEvent(e, it) }
+                                resizeEnd?.takeIf { it != bEnd }?.let(save)
                                 resizeEnd = null
                                 onSelect(null)
                             },
@@ -1340,7 +1359,7 @@ private fun DayColumn(
             val len = when (dragged) {
                 is DragItem.EventItem -> dragged.event.end - dragged.event.start
                 is DragItem.TaskItem -> dragLength(dragged.task, model)
-                is DragItem.RoutineItem -> ROUTINE_MINUTES * Dates.MINUTE
+                is DragItem.RoutineItem -> model.routineDragLength(dragged)
                 is DragItem.ProjectItem -> dragged.minutes * Dates.MINUTE
                 null -> Dates.HOUR
             }

@@ -682,6 +682,12 @@ object Routines {
 
     fun minutes(hhmm: String) = hhmm.take(2).toInt() * 60 + hhmm.substring(3, 5).toInt()
 
+    /** "HH:MM" [length] minutes after [hhmm], past midnight from 00:00 again: where a planned moment ends. */
+    fun endTime(hhmm: String, length: Int): String {
+        val m = Math.floorMod(minutes(hhmm) + length, 1440)
+        return "%02d:%02d".format(m / 60, m % 60)
+    }
+
     /**
      * Each moment of [r] on [day] with its state. A log entry goes to the moment with its own time,
      * else to the first moment left. [logs] are any routines' entries of any day.

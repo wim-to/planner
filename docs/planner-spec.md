@@ -1007,8 +1007,13 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   in state Ingepland (from before 2026-12-14), a Google Calendar event of a routine, and every
   moment of an "Altijd inplannen" routine. They look exactly like planned tasks (Wim, 2026-12-14:
   "just make it look like scheduled tasks"): a task's block with the category's colour (as a task
-  takes its project's; neutral without one) and the routine's icon in place of the task icon, one
-  line with name and time, without a time in the all-day row (and in the month and the Planning
+  takes its project's; neutral without one) and the routine's icon in place of the task icon. A
+  moment planned in Google Calendar is as long as its event in Dag, 3 dagen and Week (Wim,
+  2026-12-16: "Fitness" 10:00–11:30 showed as a thin bar), with the time range when it fits; its end
+  is dragged as an event's (PC/web: the bottom edge; phone: hold, then the handle), and a dragged
+  moment keeps its length (one from the list lands as long as it plans). A moment without an event
+  (an old page Ingepland, "Altijd inplannen" without a calendar) is one line with name and time,
+  as a task without an end; without a time it is in the all-day row (and in the month and the Planning
   list as a planned task is). A routine's **icon takes its category's colour** everywhere
   (Routines, the drawer, calendar, widgets, watch; Wim, 2026-12-14; since 2026-12-16 inside the tick circle, in its project's colour when its routine databases belong to a project); a symbol beside the name says done (check) or skipped (cross);
   a missed one has its name in the overdue colour, as an overdue task's date, without a symbol

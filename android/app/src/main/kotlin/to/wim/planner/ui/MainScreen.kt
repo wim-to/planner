@@ -842,6 +842,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                                 onOpenDay = vm::openDay,
                                 onBlockAction = blockAction,
                                 onResizeEvent = { e, end -> if (e.guests.isNotEmpty()) moveAsk = Triple(e, e.start, end) else vm.resizeEvent(e, end, false) },
+                                onResizeMoment = { m, minutes -> vm.dropRoutine(m.routine, m, java.time.LocalDate.parse(m.day), m.time, minutes) },
                                 onStep = vm::step,
                                 onShift = vm::shiftDays,
                                 byDay = view.view == CalView.THREE_DAYS,
