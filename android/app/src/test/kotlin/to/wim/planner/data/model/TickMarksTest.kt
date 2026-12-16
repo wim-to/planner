@@ -49,12 +49,14 @@ class TickMarksTest {
         assertFalse(TickMarks.moment(null).done)
     }
 
-    @Test fun `a routine takes its project's colour, else its category's`() {
+    @Test fun `a routine takes its category's own colour, else its project's`() {
         val settings = PlannerSettings(
             projects = listOf(Project("p1", "Werk", "#112233"), Project("p2", "Thuis", "#445566")),
             routines = RoutinesConf(cats = mapOf("Medicatie" to RoutineCat(color = "#e67c73"))),
         )
-        assertEquals("#445566", TickMarks.routineColor(pills.copy(projectId = "p2"), settings))
+        // The category's own colour wins over the project's (Wim, 2026-12-16).
+        assertEquals("#e67c73", TickMarks.routineColor(pills.copy(projectId = "p2"), settings))
+        assertEquals("#445566", TickMarks.routineColor(pills.copy(projectId = "p2", category = "Planten"), settings))
         assertEquals("#e67c73", TickMarks.routineColor(pills, settings))
         assertNull(TickMarks.routineColor(water, settings))
     }

@@ -39,3 +39,10 @@ test('the rule sees a function without the card', () => {
   assert.equal(body(src, 'A').includes('<SourceCard'), true);
   assert.equal(body(src, 'B').includes('<SourceCard'), false);
 });
+
+test('a project\'s routine databases and categories use SourceCard and the Add menu, as its task sources (Wim, 2026-12-16)', () => {
+  const routines = readFileSync(fileURLToPath(new URL('./RoutineSettings.jsx', import.meta.url)), 'utf8');
+  for (const name of ['ProjectRoutines', 'ProjectRoutineCats']) assert.ok(body(routines, name).includes('<SourceCard'), `${name} puts its cards in <SourceCard>`);
+  assert.match(body(routines, 'ProjectRoutines'), /<BlockMenu/);
+  assert.equal(routines.includes('className="card-s'), false, 'use <SourceCard>');
+});

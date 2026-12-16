@@ -165,13 +165,14 @@ fun RoutineDialog(
                 // A new routine goes into one of the projects' routine databases (Wim, 2026-12-16).
                 if (stored == null) SourceRow(vm, r) { r = it }
                 CategoryRow(vm, r.category) { r = r.copy(category = it) }
-                // How long a planned moment lasts; empty: its category's.
+                // How long a moment lasts when it is planned; empty: its category's (Wim, 2026-12-16: its own Planning section).
+                SectionTitle(stringResource(R.string.task_planning))
                 TileGroup {
                     Tile {
                         OutlinedTextField(
                             r.minutes?.toString().orEmpty(),
                             { v -> r = r.copy(minutes = v.filter(Char::isDigit).take(4).toIntOrNull()?.takeIf { it > 0 }?.coerceAtMost(1440)) },
-                            label = { Text(stringResource(R.string.routine_duration)) },
+                            label = { Text(stringResource(R.string.routine_default_duration)) },
                             placeholder = { Text(vm.routinePlace(r.copy(minutes = null)).minutes.toString()) },
                             singleLine = true,
                             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),

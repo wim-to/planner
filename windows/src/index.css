@@ -3561,6 +3561,19 @@ body:has(.panel:not(.in-sidebar)) .sidebar:not(.wide) {
     flex: none;
     color: var(--text-2);
 }
+/* A routine's name in a project's routine order: a click opens the routine (Wim, 2026-12-16). */
+.list-row .link-plain {
+    text-align: left;
+    color: inherit;
+    font: inherit;
+    background: none;
+    border: 0;
+    padding: 4px 0;
+    cursor: pointer;
+}
+.list-row .link-plain:hover .ellipsis:first-child {
+    text-decoration: underline;
+}
 /* The project whose part is open: its colour and name over that part's settings. */
 .project-block {
     display: flex;
