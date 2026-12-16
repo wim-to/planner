@@ -1192,10 +1192,6 @@ export default {
   'goal.done': 'Goal reached',
   'goal.extra': '{d} extra',
   'time.planNone': 'No projects with time tracking or project time yet.',
-  'private.label': 'Private',
-  'private.hide': 'Hide private items',
-  'private.show': 'Show private items',
-  'private.summary': 'Hidden while private items are hidden',
   'settings.sourceColorOf': 'Color of {name}',
   'settings.sourceColorProject': 'Same as project',
 };

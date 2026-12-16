@@ -1192,10 +1192,6 @@ export default {
   'goal.done': 'Ziel erreicht',
   'goal.extra': '{d} zusätzlich',
   'time.planNone': 'Noch keine Projekte mit Zeiterfassung oder Projektzeit.',
-  'private.label': 'Privat',
-  'private.hide': 'Private Einträge ausblenden',
-  'private.show': 'Private Einträge anzeigen',
-  'private.summary': 'Ausgeblendet, solange Privates ausgeblendet ist',
   'settings.sourceColorOf': 'Farbe von {name}',
   'settings.sourceColorProject': 'Wie das Projekt',
 };

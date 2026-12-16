@@ -1192,10 +1192,6 @@ export default {
   'goal.done': 'Obiettivo raggiunto',
   'goal.extra': '{d} in più',
   'time.planNone': 'Ancora nessun progetto con registrazione del tempo o tempo di progetto.',
-  'private.label': 'Privato',
-  'private.hide': 'Nascondi elementi privati',
-  'private.show': 'Mostra elementi privati',
-  'private.summary': 'Nascosto finché gli elementi privati sono nascosti',
   'settings.sourceColorOf': 'Colore di {name}',
   'settings.sourceColorProject': 'Come il progetto',
 };

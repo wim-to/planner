@@ -23,8 +23,7 @@ import { TOGGL_EDIT_URL, scopeProjects, startProjectId } from '../lib/toggl.js';
 import { initialExtraValues, missingRequired } from '../lib/extraFields.js';
 import { ExtraFields, useExtraDefs } from './ExtraFields.jsx';
 import { mergeLoadErrors, timeBoardState } from '../lib/emptyStates.js';
-import { useLinkedTasks, usePrivateProjects } from './Tasks.jsx';
-import { entryPrivate } from '../lib/privateMode.js';
+import { useLinkedTasks } from './Tasks.jsx';
 import { FIELD_ICON } from './fieldIcons.jsx';
 import { TimeFields } from './TimeFields.jsx';
 import { rangeProblem } from '../lib/formState.js';
@@ -380,9 +379,7 @@ function useTimeData() {
   const loaded = useStore((s) => s.loadedRange);
   const loadTimeBoard = useStore((s) => s.loadTimeBoard);
   const linked = useLinkedTasks();
-  // Private mode leaves the private projects' time out of Tijd (lib/privateMode.js).
-  const priv = usePrivateProjects();
-  const shownProjects = useMemo(() => (priv.size ? projects.filter((p) => !priv.has(p.id)) : projects), [projects, priv]);
+  const shownProjects = projects;
   // A start, stop, edit or delete reloads "Recent": the period follows.
   useEffect(() => {
     loadTimeBoard();
@@ -394,8 +391,8 @@ function useTimeData() {
   const all = useMemo(() => {
     const byId = new Map(board.entries.map((e) => [e.id, e]));
     for (const e of [...live, ...togglLive]) if (byId.has(e.id) || e.running || (e.start >= from && e.start < to)) byId.set(e.id, e);
-    return [...byId.values()].filter((e) => !entryPrivate(e, priv));
-  }, [board.entries, live, togglLive, from, to, priv]);
+    return [...byId.values()];
+  }, [board.entries, live, togglLive, from, to]);
   // The summary leaves out only Niet gefactureerd / Alle; the list follows it too (owner, 2026-12-15).
   const { strip, list } = useMemo(() => timeScopeSplit(all.filter((e) => passes(e, facetFilter, (x) => entryFacets(x, linked))), showInvoiced), [all, facetFilter, linked, showInvoiced]);
   const goals = useMemo(() => {

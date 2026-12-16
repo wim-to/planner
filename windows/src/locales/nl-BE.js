@@ -1192,10 +1192,6 @@ export default {
   'goal.done': 'Doel gehaald',
   'goal.extra': '{d} extra',
   'time.planNone': 'Nog geen projecten met tijdregistratie of projecttijd.',
-  'private.label': 'Privé',
-  'private.hide': 'Privé verbergen',
-  'private.show': 'Privé tonen',
-  'private.summary': 'Verborgen zolang privé verborgen is',
   'settings.sourceColorOf': 'Kleur van {name}',
   'settings.sourceColorProject': 'Zoals het project',
 };

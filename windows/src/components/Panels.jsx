@@ -1,7 +1,6 @@
 // The side panel (a full-screen sheet on a phone): Afspraak, Tijdslot, Taak, Tijd, "+" (the one
 // place to make something new), Tonen, Zoeken and the stop of a timer. Every form is here: pop-ups
 // are only for yes / no / OK. Every drag in the calendar has a keyboard way here too (the Planning fields).
-import { eventPrivate, taskPrivate } from "../lib/privateMode.js";
 import { NewRoutineForm, RoutinePanel, RoutinesFilterPanel } from "./Routines.jsx";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
@@ -114,7 +113,6 @@ import {
     PlanInputs,
     TabFilterPanel,
     TaskForm,
-    usePrivateProjects,
 } from "./Tasks.jsx";
 import { Settings } from "./Settings.jsx";
 import {
@@ -3371,22 +3369,17 @@ function SearchPanel({ onClose }) {
     const tasksMap = useStore((s) => s.tasks);
     const events = useStore((s) => s.events);
     const projects = useStore((s) => s.settings.projects);
-    const settings = useStore((s) => s.settings);
-    // Private mode leaves private items out of search (lib/privateMode.js).
-    const priv = usePrivateProjects();
-    const hide = useStore((s) => s.device.hidePrivate);
     const results = useMemo(() => {
         const seen = new Set();
         const tasks = Object.values(tasksMap)
             .flatMap((v) => v.list)
-            .filter((x) => !seen.has(x.key) && seen.add(x.key))
-            .filter((x) => !taskPrivate(x, priv));
+            .filter((x) => !seen.has(x.key) && seen.add(x.key));
         return search(
             q,
-            { tasks, events: events.filter((e) => eventShown(e) && !(hide && eventPrivate(e, settings, priv))) },
+            { tasks, events: events.filter((e) => eventShown(e)) },
             20,
         );
-    }, [q, tasksMap, events, priv, hide, settings]);
+    }, [q, tasksMap, events]);
     const open = (r) => {
         const s = useStore.getState();
         if (r.type === "task") s.openPanel({ type: "task", key: r.item.key });

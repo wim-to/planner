@@ -845,10 +845,6 @@ function CalendarPage({ calId }) {
           </div>
         </>
       )}
-      {/* Private mode (Wim, 2026-12-15): this calendar's events show without details while presenting. */}
-      <div className="stack" style={{ gap: 0 }}>
-        <Toggle label={t('private.label')} hint={t('private.summary')} checked={settings.cal?.[calId]?.private === true} onChange={(v) => setPref((p) => ({ ...(p || {}), private: v }))} />
-      </div>
     </div>
     </div>
   );
@@ -1086,8 +1082,6 @@ export function ProjectEditor({ project: p, onDeleted, compact = false }) {
           </div>
           {/* The same switch as on Meldingen (#176): this project's tasks and running timers. */}
           <Toggle label={t('notifySet.title')} checked={p.notify !== false} onChange={(v) => updateProject(p.id, (x) => ({ ...x, notify: v }))} />
-          {/* Private mode (Wim, 2026-12-15, lib/privateMode.js): hidden while presenting, with the eye in the top bar. */}
-          <Toggle label={t('private.label')} hint={t('private.summary')} checked={p.private === true} onChange={(v) => updateProject(p.id, (x) => ({ ...x, private: v }))} />
           <div>
             <button type="button" className="btn small danger" onClick={remove}>
               <Delete16Regular /> {t('settings.deleteProject')}

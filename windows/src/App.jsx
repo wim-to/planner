@@ -3,7 +3,6 @@
 // drag from, or wide as the full board with the calendar folded to Planning (owner, 2026-12-15:
 // no main tabs). Panels, keyboard shortcuts, settings and the first-run setup. Forms open in the
 // side panel (Panels.jsx).
-import { anyPrivate } from "./lib/privateMode.js";
 import { initialOf, sizedPhoto } from "./lib/profile.js";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
@@ -32,8 +31,6 @@ import {
     Filter20Regular,
     PictureInPicture20Regular,
     Search20Regular,
-    Eye20Regular,
-    EyeOff20Regular,
     ZoomFit20Regular,
 } from "@fluentui/react-icons";
 import { isZoomed } from "./lib/gridZoom.js";
@@ -702,7 +699,6 @@ function TopBar() {
             </div>
             <span className="grow top-grow" />
             <TimerChip />
-            <PrivateToggle />
             <IconButton
                 label={t("search.open")}
                 className="icon-btn"
@@ -768,28 +764,6 @@ function AccountAvatar() {
     }
     if (letter) return <span className="avatar avatar-letter" aria-hidden="true">{letter}</span>;
     return <PersonCircle20Regular />;
-}
-
-/**
- * Private mode (Wim, 2026-12-15, lib/privateMode.js): only once a project or calendar is private, or
- * while it is on. Pressed: private items are hidden on this device.
- */
-function PrivateToggle() {
-    const t = useT();
-    const on = useStore((s) => s.device.hidePrivate);
-    const any = useStore((s) => anyPrivate(s.settings));
-    if (!on && !any) return null;
-    const label = t(on ? "private.show" : "private.hide");
-    return (
-        <IconButton
-            label={label}
-            className="icon-btn"
-            aria-pressed={on}
-            onClick={() => useStore.getState().setDevice({ hidePrivate: !on })}
-        >
-            {on ? <EyeOff20Regular /> : <Eye20Regular />}
-        </IconButton>
-    );
 }
 
 /**

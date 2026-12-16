@@ -1,12 +1,10 @@
 // Taken: deadline buckets in time order (planned tasks inline, with a calendar icon) in the
 // calendar's sidebar and as columns on the Taken tab, the Tonen filter (calendar only), Taken's own
 // project filter and the task form of "+". The list is also the drop target to unplan a task.
-import { routinePrivate } from "../lib/privateMode.js";
 import { withRoutinesByProject, withRoutinesByWhen } from "../lib/todoList.js";
 import { filterRoutines, planSections } from "../lib/routines.js";
 import { RoutinePlanRow } from "./RoutineCalendar.jsx";
 import { useRoutineOrder } from "./Routines.jsx";
-import { privateProjects, taskPrivate } from "../lib/privateMode.js";
 import { TaskStats } from "./StatsStrip.jsx";
 import { PeriodField, ScopeField, TabBar } from "./TabTop.jsx";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -118,8 +116,6 @@ export function useTakenTasks() {
     const dates = useStore((s) => s.device.tasksDates);
     const scope = useStore((s) => s.device.tasksScope);
     const weekStart = useStore((s) => s.settings.weekStart);
-    // Private mode leaves the private projects' tasks out (lib/privateMode.js).
-    const priv = usePrivateProjects();
     // Re-filter once an hour (today moves on), not on every clock tick.
     const hour = useStore((s) => Math.floor(s.now / 3600000));
     return useMemo(() => {
@@ -131,13 +127,12 @@ export function useTakenTasks() {
             hidden,
         )
             .filter((x) => !seen.has(x.key) && seen.add(x.key))
-            .filter((x) => !taskPrivate(x, priv))
             .filter((x) => !x.done || doneChosen(x, filter))
             .filter((x) => passes(x, filter, taskFacets))
             .filter((x) => passesDates(x, dates, now, weekStart));
         // The summary leaves out only the scope row; the list follows it too (owner, 2026-12-15).
         return taskScopeSplit(base, scope, now);
-    }, [tasksMap, hidden, filter, dates, scope, weekStart, hour, priv]);
+    }, [tasksMap, hidden, filter, dates, scope, weekStart, hour]);
 }
 
 /** The routines the one list shows with the tasks (its Routines chip on, Routines set up), else none. */
@@ -145,11 +140,9 @@ function useListRoutines() {
     const on = useStore((s) => s.device.listRoutines !== false && s.routinesReady());
     const list = useStore((s) => s.routines.list);
     const filter = useStore((s) => s.device.routinesFilter);
-    const hidePrivate = useStore((s) => s.device.hidePrivate);
-    const settings = useStore((s) => s.settings);
     return useMemo(
-        () => (on ? filterRoutines(list, filter).filter((r) => !r.paused && !(hidePrivate && routinePrivate(r, settings))) : []),
-        [on, list, filter, hidePrivate, settings],
+        () => (on ? filterRoutines(list, filter).filter((r) => !r.paused) : []),
+        [on, list, filter],
     );
 }
 
@@ -186,13 +179,6 @@ function useBuckets() {
 }
 
 const NONE = [];
-
-/** The private projects while private mode is on (lib/privateMode.js), else none. */
-export function usePrivateProjects() {
-    const hide = useStore((s) => s.device.hidePrivate);
-    const settings = useStore((s) => s.settings);
-    return useMemo(() => (hide ? privateProjects(settings) : new Set()), [hide, settings]);
-}
 
 /** The loaded tasks Taken can filter on (before its own filters). */
 export function useAllTasks() {

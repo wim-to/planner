@@ -92,7 +92,6 @@ import { routineShown } from "../lib/filterReset.js";
 import { hourLabel } from "../lib/format.js";
 import { defaultView } from "../lib/settings.js";
 import { taskColorOf, taskSourceColors } from "../lib/sourceColor.js";
-import { eventPrivate, maskEvent, maskTask, privateProjects, routinePrivate, taskPrivate } from "../lib/privateMode.js";
 import { allDayRow, linesThatFit, weekLayout } from "../lib/monthCells.js";
 import { createLongPress, weekColumn } from "../lib/longPress.js";
 import { anchorScroll, clampZoom, wheelFactor, zoomedHour } from "../lib/gridZoom.js";
@@ -160,8 +159,6 @@ export function useVisibleData() {
     const settings = useStore((s) => s.settings);
     const calOn = useStore((s) => s.calOn);
     const calHidden = useStore((s) => s.device.calHidden);
-    const hidePrivate = useStore((s) => s.device.hidePrivate);
-    const privateLabel = useT()("private.label");
     const planning = useStore((s) => s.planning);
     const loadedRange = useStore((s) =>
         s.accounts.google.connected ? s.loadedRange : undefined,
@@ -179,8 +176,6 @@ export function useVisibleData() {
         const tasks = Object.values(tasksMap).flatMap((v) => v.list);
         const seen = new Set();
         const unique = tasks.filter((t) => !seen.has(t.key) && seen.add(t.key));
-        // Private mode (Wim, 2026-12-15, lib/privateMode.js): private items show as "Privé" without details.
-        const priv = hidePrivate ? privateProjects(settings) : null;
         const shown = events.filter(
             (e) =>
                 // A calendar off in Settings still shows its time slots when a project keeps them there.
@@ -189,8 +184,8 @@ export function useVisibleData() {
                 eventShown(e),
         );
         return {
-            events: priv ? shown.map((e) => (eventPrivate(e, settings, priv) ? maskEvent(e, privateLabel) : e)) : shown,
-            tasks: priv ? unique.map((t) => (taskPrivate(t, priv) ? maskTask(t, privateLabel) : t)) : unique,
+            events: shown,
+            tasks: unique,
             meetings: planning.meetings,
             loadedRange,
             projects: settings.projects,
@@ -203,11 +198,10 @@ export function useVisibleData() {
             // Only planned routines (and "Altijd inplannen" ones) are in the calendar (lib/routines.js).
             // Planned ones are Google events (lib/routineEvents.js), drawn as the routine.
             routineMoments: (day) =>
-                calendarMoments(routines.list, useStore.getState().routineLogs(), day, new Date(), useStore.getState().routineSeries()).filter((m) => routineShown(calHidden, m.routine.category))
-                    .map((m) => (priv && routinePrivate(m.routine, settings) ? { ...m, routine: { ...m.routine, name: privateLabel, icon: "" } } : m)),
+                calendarMoments(routines.list, useStore.getState().routineLogs(), day, new Date(), useStore.getState().routineSeries()).filter((m) => routineShown(calHidden, m.routine.category)),
         };
         // calOn reads settings.cal; calHidden is the filter of this device (#171).
-    }, [events, tasksMap, settings, calOn, calHidden, hidePrivate, privateLabel, planning, loadedRange, todayKey, routines]);
+    }, [events, tasksMap, settings, calOn, calHidden, planning, loadedRange, todayKey, routines]);
 }
 
 export function useColors() {
