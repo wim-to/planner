@@ -239,9 +239,23 @@ export function normalizeSettings(input) {
   // The user's order of the routines and their categories (Settings › Routines › Volgorde, lib/routines.js): ids and names.
   if ('routineOrder' in x) out.routineOrder = Array.isArray(x.routineOrder) ? x.routineOrder.filter((k) => typeof k === 'string') : [];
   if ('routineCatOrder' in x) out.routineCatOrder = Array.isArray(x.routineCatOrder) ? x.routineCatOrder.filter((k) => typeof k === 'string' && k) : [];
+  // Save as default of Taken, Routines and Tijd (lib/listDefaults.js): per list its texts, as the
+  // phone writes them; only once one was saved.
+  if ('listDefaults' in x) out.listDefaults = normalizeListDefaults(x.listDefaults);
   // Routines (lib/routines.js): the Notion account and the two databases; nothing else about them is
   // kept here, the routines and their log live in Notion.
   if ('routines' in x) out.routines = normalizeRoutinesConf(x.routines);
+  return out;
+}
+
+/** Settings' `listDefaults`: {list: {key: text}}, text values only (any list, so a newer app's stay). */
+export function normalizeListDefaults(x) {
+  const out = {};
+  if (!x || typeof x !== 'object' || Array.isArray(x)) return out;
+  for (const [tab, m] of Object.entries(x)) {
+    if (!m || typeof m !== 'object' || Array.isArray(m)) continue;
+    out[tab] = Object.fromEntries(Object.entries(m).filter(([, v]) => typeof v === 'string'));
+  }
   return out;
 }
 

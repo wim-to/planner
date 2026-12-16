@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { QUICK_RANGES, RANGE_OF_KIND, TASK_PERIODS, datesOn, kindOfRange, normalizeDates, normalizeScope, passesDates, passesScope, rangeDays, stillToPlan } from './taskRange.js';
+import { QUICK_RANGES, RANGE_OF_KIND, TASK_PERIODS, datesOn, decodeDates, encodeDates, kindOfRange, normalizeDates, normalizeScope, passesDates, passesScope, rangeDays, stillToPlan } from './taskRange.js';
 
 const today = new Date(2026, 11, 3, 15, 0); // Thursday 3 December 2026
 const t = (deadline, ps = null) => ({ deadline, ps });
@@ -67,7 +67,7 @@ test('Taken ranges map onto the shared periods and back', () => {
   assert.equal(kindOfRange('thisWeek'), 'week');
   assert.equal(kindOfRange('any'), 'all');
   assert.equal(kindOfRange('overdue'), 'overdue');
-  assert.deepEqual(TASK_PERIODS, ['day', 'lastWeek', 'week', 'nextWeek', 'month', 'overdue', 'none', 'custom', 'all']);
+  assert.deepEqual(TASK_PERIODS, ['day', 'lastWeek', 'week', 'nextWeek', 'lastMonth', 'month', 'overdue', 'none', 'custom', 'all']);
   for (const k of Object.keys(RANGE_OF_KIND)) assert.equal(kindOfRange(RANGE_OF_KIND[k]), k);
   assert.deepEqual(QUICK_RANGES.map(kindOfRange), ['week', 'month', 'all']);
 });
@@ -76,4 +76,20 @@ test('last week runs from the week start before this one', () => {
   const [a, b] = rangeDays('lastWeek', new Date(2026, 11, 16), 1);
   assert.equal(a.getDate(), 7);
   assert.equal(b.getDate(), 14);
+});
+
+test('last month runs from the first of the month before to the first of this one', () => {
+  const [a, b] = rangeDays('lastMonth', new Date(2026, 0, 16), 1);
+  assert.deepEqual([a.getFullYear(), a.getMonth(), a.getDate()], [2025, 11, 1]);
+  assert.deepEqual([b.getFullYear(), b.getMonth(), b.getDate()], [2026, 0, 1]);
+});
+
+test('the date filter is written as the phone writes it (TaskRangeTest)', () => {
+  const df = { field: 'planning', range: 'custom', from: '2026-12-10', to: '' };
+  assert.equal(encodeDates(df), '{"field":"planning","range":"custom","from":"2026-12-10","to":""}');
+  assert.deepEqual(decodeDates(encodeDates(df)), df);
+  assert.equal(encodeDates(null), '{"field":"deadline","range":"any","from":"","to":""}');
+  assert.deepEqual(decodeDates('{"field":"planning","range":"custom","from":"2026-12-01","to":"x"}'), { field: 'planning', range: 'custom', from: '2026-12-01', to: '' });
+  assert.equal(decodeDates('{"range":"nope"}').range, 'any');
+  assert.deepEqual(decodeDates('not json'), decodeDates(null));
 });

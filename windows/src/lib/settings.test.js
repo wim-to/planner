@@ -277,3 +277,10 @@ test('a project keeps its routine categories, trimmed and each once, only once s
   assert.deepEqual(s.projects[0].routineCats, ['Medicatie', '']);
   assert.equal('routineCats' in s.projects[1], false);
 });
+
+test('listDefaults: kept as the phone writes it, only once one was saved', () => {
+  assert.equal('listDefaults' in normalizeSettings({}), false);
+  const s = normalizeSettings({ listDefaults: { tasks: { group: 'project', unplanned: '1', bad: 3 }, drawer: { hidden: 'p:a' }, x: 'no' } });
+  assert.deepEqual(s.listDefaults, { tasks: { group: 'project', unplanned: '1' }, drawer: { hidden: 'p:a' } });
+  assert.deepEqual(normalizeSettings(JSON.parse(JSON.stringify(s))).listDefaults, s.listDefaults);
+});

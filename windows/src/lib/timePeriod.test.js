@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PERIOD_KINDS, QUICK_PERIODS, normalizePeriod, periodChanged, periodQuery, periodRange, timeColumns, timeBucket, timeDateColumns, normalizeTimeGroup, columnKey, togglFrom } from './timePeriod.js';
+import { PERIOD_KINDS, QUICK_PERIODS, decodePeriod, encodePeriod, normalizePeriod, periodChanged, periodQuery, periodRange, timeColumns, timeBucket, timeDateColumns, normalizeTimeGroup, columnKey, togglFrom } from './timePeriod.js';
 import { ymd } from './dates.js';
 
 process.env.TZ = 'Europe/Brussels';
@@ -91,7 +91,7 @@ test('entries of a removed project share a last column', () => {
 });
 
 test('Alle covers every entry; only periods the bar has no button for count as a filter', () => {
-  assert.deepEqual(PERIOD_KINDS, ['day', 'lastWeek', 'week', 'nextWeek', 'month', 'custom', 'all']);
+  assert.deepEqual(PERIOD_KINDS, ['day', 'lastWeek', 'week', 'nextWeek', 'lastMonth', 'month', 'custom', 'all']);
   assert.deepEqual(normalizePeriod({ kind: 'all' }), { kind: 'all' });
   const r = periodRange({ kind: 'all' }, new Date(2026, 11, 5));
   assert.ok(r.from <= new Date(2001, 0, 1) && r.to >= new Date(2099, 0, 1));
@@ -165,4 +165,23 @@ test('the grouping falls back to per project', () => {
   assert.equal(normalizeTimeGroup(undefined), 'project');
   assert.equal(normalizeTimeGroup('x'), 'project');
   assert.equal(normalizeTimeGroup('date'), 'date');
+});
+
+test('a period is written as the phone writes it (TimePeriodTest)', () => {
+  assert.deepEqual(decodePeriod(null), { kind: 'week' });
+  assert.deepEqual(decodePeriod('month'), { kind: 'month' });
+  assert.deepEqual(decodePeriod('lastMonth'), { kind: 'lastMonth' });
+  assert.deepEqual(decodePeriod('custom'), { kind: 'week' });
+  assert.deepEqual(decodePeriod('custom:2026-12-xx:2026-12-01'), { kind: 'week' });
+  const c = decodePeriod('custom:2026-12-10:2026-12-01');
+  assert.equal(encodePeriod(c), 'custom:2026-12-01:2026-12-10');
+  assert.deepEqual(decodePeriod(encodePeriod(c)), c);
+  assert.equal(encodePeriod({ kind: 'all' }), 'all');
+  assert.equal(encodePeriod({ kind: 'nextWeek' }), 'nextWeek');
+});
+
+test('last month is the whole month before this one', () => {
+  const r = periodRange({ kind: 'lastMonth' }, new Date(2026, 11, 16));
+  assert.equal(r.from.getTime(), new Date(2026, 10, 1).getTime());
+  assert.equal(r.to.getTime(), new Date(2026, 11, 1).getTime());
 });

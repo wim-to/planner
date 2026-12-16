@@ -59,6 +59,7 @@ import { dayOpenTarget, isDetail } from '../lib/dayOpen.js';
 import { clampZoom } from '../lib/gridZoom.js';
 import { routinesSlice } from './routinesSlice.js';
 import { clearFilter, filterHidden, saveCalendarDefault, saveDrawerDefault } from '../lib/drawerFilter.js';
+import { applyDefault, defaultOf, withDefault } from '../lib/listDefaults.js';
 
 let docs = { settings: null, planning: null };
 let api = null;
@@ -2778,6 +2779,15 @@ export const useStore = create((set, get) => {
         );
       }
       set({ linkedTasks: { ...fetched, ...found } });
+    },
+    /** Save as default on Taken, Routines or Tijd: what the list shows now becomes every device's default (lib/listDefaults.js). */
+    saveListDefault(tab) {
+      get().updateSettings((s) => withDefault(s, tab, get().device));
+    },
+    /** Wissen on Taken, Routines or Tijd: back to the list's default (the saved one, else the factory choice). */
+    resetList(tab) {
+      get().setDevice(applyDefault(tab, defaultOf(tab, get().settings)));
+      if (tab === 'time') get().loadTimeBoard();
     },
     /** The Tijd tab's period (this week, this month, or two chosen days), then its entries. */
     setTimePeriod(period) {

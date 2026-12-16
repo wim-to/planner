@@ -1206,4 +1206,15 @@ export default {
   'shell.goalPlanned': '{d} planifié',
   'shell.goalNow': '+{d} maintenant',
   'shell.goalRest': '{d} restant',
+  // pc-lists
+  'period.lastMonth': 'Mois dernier',
+  'period.customMore': 'Personnalisée…',
+  'group.byDate': 'Par date',
+  'group.byProject': 'Par projet',
+  'group.byMoment': 'Par moment',
+  'group.byCategory': 'Par catégorie',
+  'group.byDay': 'Par jour',
+  'filter.saveDefault': 'Enregistrer par défaut',
+  'routines.doneFor': 'Fait : {name}',
+  'routines.skipFor': 'Passer {name}',
 };

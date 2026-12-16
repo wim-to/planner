@@ -12,7 +12,7 @@ export function normalizePeriod(p) {
   if (x.kind === 'custom' && day(x.from) && day(x.to)) {
     return x.from <= x.to ? { kind: 'custom', from: x.from, to: x.to } : { kind: 'custom', from: x.to, to: x.from };
   }
-  return { kind: ['day', 'lastWeek', 'nextWeek', 'month', 'all'].includes(x.kind) ? x.kind : 'week' };
+  return { kind: ['day', 'lastWeek', 'nextWeek', 'lastMonth', 'month', 'all'].includes(x.kind) ? x.kind : 'week' };
 }
 
 /**
@@ -20,7 +20,22 @@ export function normalizePeriod(p) {
  * and Tijd; Taken adds Achterstallig and Zonder datum). Deze week, Deze maand and Alle are also the
  * quick buttons on the tab.
  */
-export const PERIOD_KINDS = ['day', 'lastWeek', 'week', 'nextWeek', 'month', 'custom', 'all'];
+export const PERIOD_KINDS = ['day', 'lastWeek', 'week', 'nextWeek', 'lastMonth', 'month', 'custom', 'all'];
+
+/**
+ * A period as the phone keeps it (TimePeriods.encode), so the synced list defaults read the same on
+ * every device: "week", "lastMonth", … or "custom:2026-12-01:2026-12-10".
+ */
+export function encodePeriod(p) {
+  const n = normalizePeriod(p);
+  return n.kind === 'custom' ? `custom:${n.from}:${n.to}` : n.kind;
+}
+
+/** The period of a text written by encodePeriod (any device); anything unknown is this week. */
+export function decodePeriod(text) {
+  const [kind, from, to] = String(text || '').split(':');
+  return normalizePeriod({ kind, from, to });
+}
 
 /** "Altijd": every entry, from long before Planner up to far ahead. */
 const ALL_FROM = new Date(2000, 0, 1);
@@ -34,6 +49,7 @@ export function periodRange(period, now = new Date(), weekStart = 1) {
   const today = dayStart(now);
   if (p.kind === 'day') return { from: today, to: addDays(today, 1) };
   if (p.kind === 'month') return { from: new Date(today.getFullYear(), today.getMonth(), 1), to: new Date(today.getFullYear(), today.getMonth() + 1, 1) };
+  if (p.kind === 'lastMonth') return { from: new Date(today.getFullYear(), today.getMonth() - 1, 1), to: new Date(today.getFullYear(), today.getMonth(), 1) };
   const from = addDays(today, -weekday(today, weekStart) + (p.kind === 'lastWeek' ? -7 : p.kind === 'nextWeek' ? 7 : 0));
   return { from, to: addDays(from, 7) };
 }

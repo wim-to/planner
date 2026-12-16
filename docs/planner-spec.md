@@ -272,7 +272,7 @@ the same as Taken, Wim 2026-12-05) and every clock time (24h `14:05`,
 follow the language; the two switches show or hide "Openen in Notion" and delete/discard on time
 entries (the panel, Recent and Lopende timers). `showStats` (Wim, 2026-12-14, default true; older
 apps ignore it): Weergave › **Overzicht bovenaan**, the summary on top of Routines, Taken and Tijd
-(section 6); the phone dropped the switch on 2026-12-16 (Wim) and always shows the summary. Device-only, not synced: Android's "Dynamische
+(section 6); the phone dropped the switch on 2026-12-16 (Wim) and always shows the summary; PC and web too (the summary folds with its chevron or a click on its top, remembered per device). Device-only, not synced: Android's "Dynamische
 kleuren" and Windows' "Mini-timer altijd bovenop".
 **Task sources, one model** (Wim, 2026-12-03). There is no "Automatisch" any more: a Notion source
 uses exactly the `planning` and `deadline` properties chosen in Settings (`manual: true`; either
