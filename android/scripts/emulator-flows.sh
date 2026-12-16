@@ -322,11 +322,12 @@ check_pref month-view view month
 # and the first meeting of an ordinary working day.
 check_text month-items "Tweede kerstdag"
 check_text month-meeting "Overleg 1/12"
-# A tapped day opens in Dag (last used of Dag and Planning); Back returns to the month (as Google Calendar).
+# A tapped day opens in Dag (last used of Dag and Planning); the view buttons on top lead back to the
+# month, not Back (Wim, 2026-12-16).
 check_tap month-day "15 december" --contains
 check_pref month-day-view view day
-back
-check_pref month-back view month
+check_tap month-again Maand
+check_pref month-again-view view month
 # Holding a day starts a new item for that whole day (Wim, 2026-12-11): the choice shows "Hele dag".
 # Holding an item does the same; it no longer lifts the item to drag it.
 month_hold() {

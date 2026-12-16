@@ -76,13 +76,13 @@
     <string name="hour_short">h</string>
     <string name="next">Successivo</string>
     <string name="video_call">Videochiamata</string>
-    <string name="slot_tasks">Attività in questa fascia</string>
+    <string name="slot_tasks">Attività in questo tempo di progetto</string>
     <string name="meeting_tasks">Attività per questo evento</string>
     <string name="field_deadline">Scadenza</string>
     <string name="task_planned">Pianificata</string>
     <string name="field_status">Stato</string>
     <string name="no_title">(senza titolo)</string>
-    <string name="kind_slot">Fascia oraria</string>
+    <string name="kind_slot">Tempo di progetto</string>
     <string name="field_calendar">Calendario</string>
     <string name="invitation">Invito</string>
     <string name="availability_free">Disponibile</string>

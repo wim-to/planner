@@ -260,17 +260,16 @@ private fun Header(
 
 /**
  * Logged time as the phone's calendar head writes it (TimeGrid.LoggedCell): a timer icon and the
- * length ("1 u 42"), closed up without the icon ("4u11") where room is short. A tap opens Time.
+ * length ("1 u 42"), closed up with a smaller icon ("4u11") where room is short. A tap opens Time.
  */
 @Composable
 private fun Logged(minutes: Long, tight: Boolean, fontSize: androidx.compose.ui.unit.TextUnit = 12.sp) {
     val ctx = LocalContext.current
     val hours = Format.duration(minutes, ctx.getString(R.string.hour_short))
     Row(GlanceModifier.clickable(Widgets.open(ctx, PlaceTargets.TIME)), verticalAlignment = Alignment.CenterVertically) {
-        if (!tight) {
-            Image(ImageProvider(R.drawable.ic_w_timer), null, GlanceModifier.size(12.dp), colorFilter = ColorFilter.tint(GlanceTheme.colors.onSurfaceVariant))
-            Spacer(GlanceModifier.width(2.dp))
-        }
+        // The icon always stays, smaller where room is short (Wim, 2026-12-16: "4u11" alone read as a time).
+        Image(ImageProvider(R.drawable.ic_w_timer), null, GlanceModifier.size(if (tight) 9.dp else 12.dp), colorFilter = ColorFilter.tint(GlanceTheme.colors.onSurfaceVariant))
+        Spacer(GlanceModifier.width(if (tight) 1.dp else 2.dp))
         Text(
             if (tight) hours.replace(" ", "") else hours,
             style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = fontSize),

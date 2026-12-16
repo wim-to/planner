@@ -195,12 +195,17 @@ Windows app and website (one React UI, `windows/src/`) follow Fluent 2:
 - Next to the calendar (Wim, 2026-12-16): one list of tasks and routines under the project chips
   (Te laat, Vandaag, Deze week …), no switch between them. A row opens its item on a click or tap;
   dragging plans it. No right-click or long-press menu on a task or routine.
+- A new item's form has the shape of the open item (visual audit, 2026-12-16): the title, then the
+  date and time in a card without a heading, the calendar and how it shows in a second card, then
+  Details (Afspraak); Deadline and Planning cards and Eigenschappen (Taak); the times in a card
+  (Timer). A project's or calendar's colour is a dot on every screen, never a square. A calendar
+  block's time is one line: the end time goes when it doesn't fit beside the start.
 - One tick circle for tasks and routines everywhere (`TickCircle.jsx`, Android
   `ui/components/TickCircle.kt`, widgets and watch): a ring in the item's colour, a routine's icon
   inside, filling per moment or per +1, a check when done. A task still asks first; a routine
   ticks at once with Ongedaan maken in the toast, and has a skip button.
-- Routines (2026-12-14, UX review; tick circle 2026-12-16): list rows in one framed list per
-  section, never a card per routine. A row: the tick circle, name, today's moments as small labels
+- Routines (2026-12-14, UX review; tick circle 2026-12-16): a card per routine, like a task in
+  Taken and an entry in Tijd (Wim, 2026-12-16: consistent; on the phone the same tiles as Taken and Tijd). A row: the tick circle, name, today's moments as small labels
   (done green with a tick, missed red, skipped struck through) or a progress bar with "1 van 3",
   and Overslaan as an icon button (Hervatten for a paused routine). The whole row except the action opens the routine's panel.
   Weekdays of "Bepaalde dagen" are toggle buttons in a row; the icon is picked from a grid.
