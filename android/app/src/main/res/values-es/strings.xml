@@ -574,6 +574,7 @@
     <string name="toggl_entry_running">En curso</string>
     <string name="toggl_entry_duration">Duración</string>
     <string name="account_main">Cuenta principal</string>
+    <string name="account_main_sign_in">Con esta cuenta inicias sesión en Planner</string>
     <string name="action_sign_out">Cerrar sesión</string>
     <string name="sign_out_title">¿Cerrar sesión en Planner?</string>
     <string name="sign_out_body">Vuelves a la pantalla de inicio. Tus tareas y eventos siguen en su propio servicio.</string>
@@ -1000,6 +1001,7 @@
     <string name="hc_not_yet">Aún no conectado</string>
     <string name="hc_connect_text">Las rutinas vinculadas se marcan solas en cuanto Planner pueda leer Health Connect.</string>
     <string name="hc_connect">Conectar con Health Connect</string>
+    <string name="hc_allow_all">Permitir todo</string>
     <string name="hc_history">Datos anteriores</string>
     <string name="hc_history_fetch">Obtener historial</string>
     <string name="hc_history_none">No hay actividad anterior que marcar</string>

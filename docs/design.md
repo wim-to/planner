@@ -302,7 +302,10 @@ switch on Android 12+ (device-only, off by default).
 - Titles are heavier than Material's default (`PlannerTypography`: Display Small to Title Large
   in SemiBold), and a screen's main number (the total on Tijd) is Display Small in tabular figures.
 - Settings is a list of its pages (Accounts, Agenda's, Projecten, Meldingen, Weergave), each row
-  with an icon and what is set there now (`SettingsOverview`), then Back-up and the version. A
+  with an icon and what is set there now (`SettingsOverview`), then Back-up and the version. On the
+  phone (2026-12-16) it opens behind the avatar with the Projecten block first, then Agenda's,
+  Accounts, AI-assistenten, Meldingen and Weergave, and the version; Back-up is on Accounts. Groups
+  without a heading between them are 16dp apart; a page's first heading has no top padding. A
   page comes in with Material 3's "forward and backward" motion for Android (shared axis X,
   `Motion.sharedAxisX`): both pages move 30dp sideways in 300 ms with emphasized easing, the list
   fades out in the first 90 ms and only then the page fades in; back does the reverse. Before

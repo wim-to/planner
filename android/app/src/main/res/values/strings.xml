@@ -564,6 +564,7 @@
     <string name="toggl_entry_running">Running</string>
     <string name="toggl_entry_duration">Duration</string>
     <string name="account_main">Main account</string>
+    <string name="account_main_sign_in">You sign in to Planner with this account</string>
     <string name="action_sign_out">Sign out</string>
     <string name="sign_out_title">Sign out of Planner?</string>
     <string name="sign_out_body">You go back to the start screen. Your tasks and events stay in their own service.</string>
@@ -980,6 +981,7 @@
     <string name="hc_not_yet">Not connected yet</string>
     <string name="hc_connect_text">Linked routines tick themselves off once Planner may read Health Connect.</string>
     <string name="hc_connect">Connect to Health Connect</string>
+    <string name="hc_allow_all">Allow all</string>
     <string name="hc_history">Earlier data</string>
     <string name="hc_history_fetch">Get history</string>
     <string name="hc_history_none">No earlier activity to tick off</string>

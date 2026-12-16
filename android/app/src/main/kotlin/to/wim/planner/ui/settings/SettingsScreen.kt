@@ -5,12 +5,14 @@ import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
+import android.graphics.BitmapFactory
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -42,7 +44,6 @@ import androidx.compose.material.icons.automirrored.outlined.ListAlt
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CalendarMonth
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.CalendarViewWeek
 import androidx.compose.material.icons.outlined.ContentCopy
@@ -108,9 +109,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -269,7 +272,6 @@ fun SettingsScreen(
     FullScreenDialog(
         title = openAccount?.let { it.label ?: accounts[Service.GOOGLE]?.label ?: Format.service(LocalResources.current, Service.GOOGLE) } ?: stringResource(
             when (page) {
-                SettingsPage.GENERAL -> R.string.settings
                 SettingsPage.ACCOUNTS -> R.string.settings_accounts
                 SettingsPage.CALENDARS -> R.string.settings_calendars
                 SettingsPage.CALENDAR_VIEW -> R.string.calendar_view
@@ -290,8 +292,8 @@ fun SettingsScreen(
                 SettingsPage.PROJECT_TIME -> R.string.time_tracking
                 SettingsPage.PROJECT_NOTES -> R.string.notes_title
                 SettingsPage.PROJECT_ROUTINES -> R.string.main_routines
-                // Behind the avatar: the projects first, then Calendars, Accounts and Settings (Wim, 2026-12-16).
-                null -> R.string.settings_projects
+                // Behind the avatar: Instellingen, the projects first (Wim, 2026-12-16).
+                null -> R.string.settings
             },
         ).let { title ->
             when {
@@ -305,8 +307,7 @@ fun SettingsScreen(
             when {
                 openAccount != null -> googleAcct = null
                 page == SettingsPage.CALENDAR -> page = SettingsPage.CALENDARS
-                page == SettingsPage.HEALTH || page == SettingsPage.CLAUDE -> page = SettingsPage.ACCOUNTS
-                page == SettingsPage.DISPLAY || page == SettingsPage.NOTIFICATIONS -> page = SettingsPage.GENERAL
+                page == SettingsPage.HEALTH -> page = SettingsPage.ACCOUNTS
                 page == SettingsPage.PROJECT -> page = null
                 page in projectPages -> page = partFrom
                 page != null -> page = null
@@ -358,15 +359,14 @@ fun SettingsScreen(
                         onOpen = { googleAcct = null; page = it },
                         onMove = { from, to -> vm.updateSettings { s -> s.copy(projects = ListReorder.move(s.projects, from, to)) } },
                     )
-                    SettingsPage.GENERAL -> SettingsHub(
-                        settings = settings,
-                        onOpen = { page = it },
-                        onExport = { export.launch("planner-settings.json") },
-                        onImport = { import.launch(arrayOf("application/json", "text/plain")) },
-                    )
                     SettingsPage.ACCOUNTS -> {
                         AccountsSection(vm, accounts, accountLists, onSignIn, onOpenGoogle = { googleAcct = it })
-                        AccountsExtras(vm, onOpen = { page = it })
+                        AccountsExtras(
+                            vm,
+                            onOpen = { page = it },
+                            onExport = { export.launch("planner-settings.json") },
+                            onImport = { import.launch(arrayOf("application/json", "text/plain")) },
+                        )
                     }
                     SettingsPage.CALENDARS -> {
                         if (calendars.isEmpty()) Text(stringResource(R.string.calendars_none), Modifier.padding(horizontal = 32.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -452,8 +452,10 @@ fun SettingsScreen(
 }
 
 /**
- * The page behind the avatar (Wim, 2026-12-16): the projects in the user's order (arrows on each row),
- * New project, then Calendars, Accounts and Settings.
+ * Instellingen, behind the avatar (Wim, 2026-12-16: "de projectenpagina toch maar Instellingen
+ * noemen, met dan als eerste grote blok de Projecten"): the projects in the user's order (arrows on
+ * each row) and New project, then Calendars, Accounts, AI assistants, Notifications and Appearance,
+ * each with its current state, and the app's version at the bottom.
  */
 @Composable
 private fun ProjectsHub(
@@ -469,6 +471,20 @@ private fun ProjectsHub(
     val res = LocalResources.current
     val connected = SettingsOverview.connected(accounts, accountLists)
     val (shown, all) = SettingsOverview.calendarsShown(calendars, settings.cal)
+    val notify = SettingsOverview.notifyParts(settings.notify, routines = to.wim.planner.data.model.RoutineSources.any(settings)).map {
+        stringResource(
+            when (it) {
+                SettingsOverview.NotifyPart.EVENTS -> R.string.events
+                SettingsOverview.NotifyPart.PLANNING -> R.string.planning
+                SettingsOverview.NotifyPart.DEADLINE -> R.string.field_deadline
+                SettingsOverview.NotifyPart.ROUTINES -> R.string.main_routines
+            },
+        )
+    }
+    val theme = stringResource(themeLabel(settings.theme.takeIf { it == "light" || it == "dark" } ?: "system"))
+    val language = AppLanguage.NAMES[AppLanguage.normalize(settings.lang)]
+    // The first heading of a page sits at its top, as Thema on Weergave.
+    SectionTitle(stringResource(R.string.settings_projects), padding = PaddingValues(start = 32.dp, end = 32.dp, bottom = 8.dp))
     TileGroup {
         settings.projects.forEachIndexed { i, p ->
             SettingRow(
@@ -480,6 +496,7 @@ private fun ProjectsHub(
         }
         SettingRow(title = stringResource(R.string.project_add), icon = Icons.Outlined.Add, onClick = { onAdd(newProject(settings)) })
     }
+    Spacer(Modifier.size(16.dp))
     TileGroup {
         SettingRow(
             title = stringResource(R.string.settings_calendars),
@@ -493,68 +510,44 @@ private fun ProjectsHub(
             icon = Icons.Outlined.Person,
             onClick = { onOpen(SettingsPage.ACCOUNTS) },
         )
-        SettingRow(title = stringResource(R.string.settings), icon = Icons.Outlined.Settings, onClick = { onOpen(SettingsPage.GENERAL) })
-    }
-}
-
-/**
- * Under the accounts (Wim, 2026-12-16): what lives on this phone (Health Connect, its own calendars)
- * under a heading of its own, then the AI assistants' address and steps right on this page.
- */
-@Composable
-private fun AccountsExtras(vm: PlannerViewModel, onOpen: (SettingsPage) -> Unit) {
-    SectionTitle(stringResource(R.string.on_this_device))
-    TileGroup {
-        to.wim.planner.ui.routines.HealthSettingsRow { onOpen(SettingsPage.HEALTH) }
-        DeviceCalendarsSwitch(vm)
-    }
-    SectionTitle(stringResource(R.string.claude_title))
-    ClaudePage()
-}
-
-/** Settings (Wim, 2026-12-16): Appearance, Notifications, then the backup and the app's version. */
-@Composable
-private fun SettingsHub(
-    settings: PlannerSettings,
-    onOpen: (SettingsPage) -> Unit,
-    onExport: () -> Unit,
-    onImport: () -> Unit,
-) {
-    val notify = SettingsOverview.notifyParts(settings.notify, routines = to.wim.planner.data.model.RoutineSources.any(settings)).map {
-        stringResource(
-            when (it) {
-                SettingsOverview.NotifyPart.EVENTS -> R.string.events
-                SettingsOverview.NotifyPart.PLANNING -> R.string.planning
-                SettingsOverview.NotifyPart.DEADLINE -> R.string.field_deadline
-                SettingsOverview.NotifyPart.ROUTINES -> R.string.main_routines
-            },
-        )
-    }
-    val theme = stringResource(themeLabel(settings.theme.takeIf { it == "light" || it == "dark" } ?: "system"))
-    val language = AppLanguage.NAMES[AppLanguage.normalize(settings.lang)]
-    TileGroup {
-        SettingRow(
-            title = stringResource(R.string.settings_display),
-            subtitle = if (language != null) "$theme \u00b7 $language" else theme,
-            icon = Icons.Outlined.Palette,
-            onClick = { onOpen(SettingsPage.DISPLAY) },
-        )
+        // No single state (the address and steps only): no subtext (CLAUDE.md, settings subtext).
+        SettingRow(title = stringResource(R.string.claude_title), icon = Icons.Outlined.AutoAwesome, onClick = { onOpen(SettingsPage.CLAUDE) })
         SettingRow(
             title = stringResource(R.string.settings_notifications),
             subtitle = if (notify.isEmpty()) stringResource(R.string.off) else notify.joinToString(", "),
             icon = Icons.Outlined.Notifications,
             onClick = { onOpen(SettingsPage.NOTIFICATIONS) },
         )
+        SettingRow(
+            title = stringResource(R.string.settings_display),
+            subtitle = if (language != null) "$theme \u00b7 $language" else theme,
+            icon = Icons.Outlined.Palette,
+            onClick = { onOpen(SettingsPage.DISPLAY) },
+        )
+    }
+    Column(Modifier.fillMaxWidth().padding(top = 32.dp, bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleSmall)
+        Text(BuildConfig.VERSION_NAME, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/**
+ * Under the accounts (Wim, 2026-12-16): what lives on this phone (Health Connect, its own calendars)
+ * and the backup of the settings (Exporteren, Importeren), each under a heading of its own.
+ */
+@Composable
+private fun AccountsExtras(vm: PlannerViewModel, onOpen: (SettingsPage) -> Unit, onExport: () -> Unit, onImport: () -> Unit) {
+    SectionTitle(stringResource(R.string.on_this_device))
+    TileGroup {
+        to.wim.planner.ui.routines.HealthSettingsRow { onOpen(SettingsPage.HEALTH) }
+        DeviceCalendarsSwitch(vm)
     }
     SectionTitle(stringResource(R.string.settings_backup))
     TileGroup {
         SettingRow(title = stringResource(R.string.action_export), icon = Icons.Outlined.FileUpload, onClick = onExport)
         SettingRow(title = stringResource(R.string.action_import), icon = Icons.Outlined.FileDownload, onClick = onImport)
     }
-    Column(Modifier.fillMaxWidth().padding(top = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleSmall)
-        Text(BuildConfig.VERSION_NAME, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
+    Spacer(Modifier.size(16.dp))
 }
 
 /** Planner in Claude: the MCP server's address and how to add it to Claude (docs/mcp.md). */
@@ -862,6 +855,8 @@ private fun CalendarPage(vm: PlannerViewModel, settings: PlannerSettings, calend
         DayLabels.calIcon(settings, calId),
         color,
     )
+    // The standard gap between two groups (Wim, 2026-12-16: the preview and Kleur stuck together).
+    Spacer(Modifier.size(16.dp))
     TileGroup {
         SettingRow(
             title = stringResource(R.string.color),
@@ -922,7 +917,8 @@ private fun CompactPreview(preview: DayLabels.Preview, iconKey: String, color: C
     val line = MaterialTheme.colorScheme.outlineVariant
     val hours = listOf(9, 10, 11, 12)
     val hourHeight = 32.dp
-    SectionTitle(title)
+    // The page's first heading, at its top as Thema on Weergave.
+    SectionTitle(title, padding = PaddingValues(start = 32.dp, end = 32.dp, bottom = 8.dp))
     TileGroup {
         Tile(padding = PaddingValues(12.dp)) {
             Column(
@@ -1436,13 +1432,20 @@ private fun AccountsSection(
         !email.isNullOrEmpty() && GtaskTimes.accountView(gtt, email, if (a == null || a.acct == Accounts.MAIN) googleAccounts.mapNotNull { it.label } else null).connected
     }
 
+    // The main account's photo, as on the account button in the top bar (Wim, 2026-12-16).
+    val avatar by vm.avatar.collectAsState()
+    val photo = remember(avatar.image) {
+        avatar.image?.let { bytes -> runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() }.getOrNull() }
+    }
     TileGroup {
         AccountTile(
             place = Place.GOOGLE,
             name = main.label ?: Format.service(res, Service.GOOGLE),
             onClick = if (signedIn) ({ onOpenGoogle(Accounts.MAIN) }) else null,
+            leading = photo?.takeIf { signedIn }?.let { p -> { Image(p, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(24.dp).clip(CircleShape)) } },
             status = when (main.status) {
-                AccountStatus.CONNECTED -> stringResource(R.string.account_main) + if (gttOn(null, main.label)) " · " + stringResource(R.string.gtt_row_on) else ""
+                // What this account is for (Wim, 2026-12-16: "Hiermee meld je aan bij Planner").
+                AccountStatus.CONNECTED -> stringResource(R.string.account_main_sign_in) + if (gttOn(null, main.label)) " · " + stringResource(R.string.gtt_row_on) else ""
                 AccountStatus.EXPIRED -> stringResource(R.string.account_expired)
                 AccountStatus.DISCONNECTED -> stringResource(R.string.account_disconnected)
             },
@@ -1743,8 +1746,8 @@ private fun servicePlace(service: Service): Place = when (service) {
  * the [actions] under them on the right.
  */
 @Composable
-private fun AccountTile(place: Place, name: String, status: String, error: Boolean, onClick: (() -> Unit)? = null, actions: @Composable RowScope.() -> Unit) {
-    // [onClick]: the account opens a page of its own (a Google account's).
+private fun AccountTile(place: Place, name: String, status: String, error: Boolean, onClick: (() -> Unit)? = null, leading: (@Composable () -> Unit)? = null, actions: @Composable RowScope.() -> Unit) {
+    // [onClick]: the account opens a page of its own (a Google account's). [leading]: the account's photo instead of the service's icon.
     Column(
         Modifier
             .fillMaxWidth()
@@ -1754,7 +1757,7 @@ private fun AccountTile(place: Place, name: String, status: String, error: Boole
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             // Full size here: it leads the tile as the icons of the other settings tiles do.
-            PlaceIcon(place, glyph = 24.dp)
+            if (leading != null) leading() else PlaceIcon(place, glyph = 24.dp)
             Column(Modifier.weight(1f)) {
                 Text(name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(status, style = MaterialTheme.typography.bodyMedium, color = if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)

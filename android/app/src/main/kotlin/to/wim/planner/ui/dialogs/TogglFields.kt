@@ -73,7 +73,12 @@ internal fun TogglFields(
     IconSlot(Icons.Outlined.FolderOpen, withIcons) { m ->
         ChoiceField(
             label = stringResource(R.string.toggl_entry_project),
-            value = if (projectId == 0L) none else choices.firstOrNull { it.id == projectId }?.name ?: "…",
+            // While Toggl's projects load: "Laden…", as the opdracht on the new-timer form.
+            value = when {
+                all == null && own == null -> stringResource(R.string.loading)
+                projectId == 0L -> none
+                else -> choices.firstOrNull { it.id == projectId }?.name ?: "…"
+            },
             options = (if (canBeNone) listOf(0L) else emptyList()) + choices.map { it.id },
             optionLabel = { id -> if (id == 0L) none else choices.firstOrNull { it.id == id }?.name.orEmpty() },
             onChoose = { id -> onChange(id, 0L, choices.firstOrNull { it.id == id }?.billable ?: billable) },
