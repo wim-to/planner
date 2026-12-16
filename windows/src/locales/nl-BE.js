@@ -1217,4 +1217,16 @@ export default {
   'filter.saveDefault': 'Opslaan als standaard',
   'routines.doneFor': 'Gedaan: {name}',
   'routines.skipFor': '{name} overslaan',
+  // pc-settings
+  'settings.addSource': 'Toevoegen',
+  'settings.newNotionDb': 'Nieuwe Notion-database',
+  'settings.taskDbTitle': 'Taken',
+  'settings.taskDbCreateQ': '“{name}” aanmaken in “{page}”?',
+  'settings.taskColName': 'Naam',
+  'settings.taskColStatus': 'Status',
+  'settings.taskColPlanning': 'Planning',
+  'settings.taskColDeadline': 'Deadline',
+  'settings.languageTime': 'Taal en tijd',
+  'settings.onThisDevice': 'Op dit toestel',
+  'routines.sourceAll': 'Alle',
 };

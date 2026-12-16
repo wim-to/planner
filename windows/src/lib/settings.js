@@ -9,6 +9,7 @@ import { normalizeToggl } from './toggl.js';
 import { normalizeNotes } from './meetingNotes.js';
 import { normalizeWeekGoal } from './weekGoal.js';
 import { normalizeRoutineCats } from './routineEvents.js';
+import { normalizeRoutineSources } from './routineSources.js';
 
 export const VIEWS = ['day', '3day', 'week', 'month', 'schedule'];
 export const ROUNDING = [0, 5, 10, 15, 30];
@@ -184,6 +185,8 @@ function normalizeProject(p, i, legacySlotCal = null) {
   if ('weekGoal' in p) out.weekGoal = normalizeWeekGoal(p.weekGoal);
   // The routine categories this project holds (2026-12-15, lib/routineEvents.js routineProject), only once set.
   if ('routineCats' in p) out.routineCats = normalizeCatNames(p.routineCats);
+  // The project's own routine databases (2026-12-16, lib/routineSources.js), only once set.
+  if ('routineSources' in p) out.routineSources = normalizeRoutineSources(p.routineSources);
   return out;
 }
 
@@ -224,12 +227,12 @@ export function normalizeSettings(input) {
     .map((p, i) => normalizeProject(p, i, legacySlotCal))
     .filter((p) => p && !seen.has(p.id) && seen.add(p.id));
   out.groupByProject = x.groupByProject === true;
-  // Time Tracker's display settings: date and time format, and whether time
-  // entries show "Openen in Notion" and delete.
+  // Time Tracker's display settings: date and time format. "Openen in Notion" and delete are always
+  // on time entries (Wim, 2026-12-16: the two switches are gone); the keys stay for older apps.
   out.dateFormat = DATE_FORMATS.includes(x.dateFormat) ? x.dateFormat : d.dateFormat;
   out.timeFormat = TIME_FORMATS.includes(x.timeFormat) ? x.timeFormat : d.timeFormat;
-  out.showNotionLink = x.showNotionLink !== false;
-  out.showArchiveAction = x.showArchiveAction !== false;
+  out.showNotionLink = true;
+  out.showArchiveAction = true;
   // The summary strip on top of Routines, Taken and Tijd (Weergave › Overzicht bovenaan, lib/stats.js).
   out.showStats = x.showStats !== false;
   // The order of the Compact list (the day line's icons, lib/dayLabels.js): entry keys.
@@ -267,7 +270,8 @@ export function normalizeRoutinesConf(r) {
   if (!r || typeof r !== 'object') return null;
   const str = (v) => (typeof v === 'string' && v ? v : null);
   const out = { acct: str(r.acct) || '0', db: str(r.db), log: str(r.log), dbTitle: str(r.dbTitle) || '', logTitle: str(r.logTitle) || '', cats: normalizeRoutineCats(r.cats) };
-  return out.db || out.log ? out : null;
+  // Without databases the category settings stay (the last routine source went, lib/routineSources.js).
+  return out.db || out.log || Object.keys(out.cats).length ? out : null;
 }
 
 const PLAN_RE = /plan|gepland|inplan|schedul|werkdatum|do date/i;

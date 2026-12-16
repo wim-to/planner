@@ -1217,4 +1217,16 @@ export default {
   'filter.saveDefault': 'Salva come predefinito',
   'routines.doneFor': 'Fatto: {name}',
   'routines.skipFor': 'Salta {name}',
+  // pc-settings
+  'settings.addSource': 'Aggiungi',
+  'settings.newNotionDb': 'Nuovo database Notion',
+  'settings.taskDbTitle': 'Attività',
+  'settings.taskDbCreateQ': 'Creare «{name}» in «{page}»?',
+  'settings.taskColName': 'Nome',
+  'settings.taskColStatus': 'Stato',
+  'settings.taskColPlanning': 'Pianificazione',
+  'settings.taskColDeadline': 'Scadenza',
+  'settings.languageTime': 'Lingua e ora',
+  'settings.onThisDevice': 'Su questo dispositivo',
+  'routines.sourceAll': 'Tutte',
 };

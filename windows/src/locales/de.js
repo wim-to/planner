@@ -1217,4 +1217,16 @@ export default {
   'filter.saveDefault': 'Als Standard speichern',
   'routines.doneFor': 'Erledigt: {name}',
   'routines.skipFor': '{name} überspringen',
+  // pc-settings
+  'settings.addSource': 'Hinzufügen',
+  'settings.newNotionDb': 'Neue Notion-Datenbank',
+  'settings.taskDbTitle': 'Aufgaben',
+  'settings.taskDbCreateQ': '„{name}“ in „{page}“ erstellen?',
+  'settings.taskColName': 'Name',
+  'settings.taskColStatus': 'Status',
+  'settings.taskColPlanning': 'Planung',
+  'settings.taskColDeadline': 'Frist',
+  'settings.languageTime': 'Sprache und Zeit',
+  'settings.onThisDevice': 'Auf diesem Gerät',
+  'routines.sourceAll': 'Alle',
 };

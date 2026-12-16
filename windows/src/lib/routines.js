@@ -82,6 +82,9 @@ export function normalizeRoutine(r = {}) {
     // How long a planned moment lasts in the calendar (minutes); null: its category's (lib/routineEvents.js).
     minutes: r.minutes ? clampInt(r.minutes, 1, 1440, null) : null,
     supply: normalizeSupply(r.supply),
+    // The databases it lives in ("<db>|<log>") and its project (lib/routineSources.js), once known.
+    ...(typeof r.source === 'string' && r.source ? { source: r.source } : {}),
+    ...(typeof r.projectId === 'string' ? { projectId: r.projectId } : {}),
   };
 }
 

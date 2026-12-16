@@ -1217,4 +1217,16 @@ export default {
   'filter.saveDefault': 'Enregistrer par défaut',
   'routines.doneFor': 'Fait : {name}',
   'routines.skipFor': 'Passer {name}',
+  // pc-settings
+  'settings.addSource': 'Ajouter',
+  'settings.newNotionDb': 'Nouvelle base Notion',
+  'settings.taskDbTitle': 'Tâches',
+  'settings.taskDbCreateQ': 'Créer « {name} » dans « {page} » ?',
+  'settings.taskColName': 'Nom',
+  'settings.taskColStatus': 'Statut',
+  'settings.taskColPlanning': 'Planification',
+  'settings.taskColDeadline': 'Échéance',
+  'settings.languageTime': 'Langue et heure',
+  'settings.onThisDevice': 'Sur cet appareil',
+  'routines.sourceAll': 'Toutes',
 };
