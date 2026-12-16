@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import to.wim.planner.data.model.Facets
 import to.wim.planner.data.model.PanelTaskFilter
 import to.wim.planner.data.model.PlannerSettings
+import to.wim.planner.data.model.CalendarPref
 import to.wim.planner.data.model.TaskDateField
 import to.wim.planner.data.model.TaskDateFilter
 import to.wim.planner.data.model.TaskDateRange
@@ -146,5 +147,17 @@ class PanelFilterTest {
         assertEquals(listOf(MainTab.TASKS, MainTab.ROUTINES), MainTab.LISTS)
         assertEquals(MainTab.TASKS, MainTab.list("time"))
         assertEquals(MainTab.ROUTINES, MainTab.list("routines"))
+    }
+
+    @Test
+    fun savingTheCalendarFilterSwitchesHiddenCalendarsOffForEveryDevice() {
+        val s = PlannerSettings(cal = mapOf("a" to CalendarPref(color = "#123456"), "off" to CalendarPref(on = false)))
+        val saved = PanelFilter.saveCalendarDefault(s, listOf("a", "b", "off"), setOf("a", "rc:Medicatie"))
+        assertEquals(false, saved.cal["a"]?.on)
+        assertEquals("#123456", saved.cal["a"]?.color)
+        assertEquals(null, saved.cal["b"])
+        assertEquals(false, saved.cal["off"]?.on)
+        // Nothing hidden: nothing changes.
+        assertEquals(s, PanelFilter.saveCalendarDefault(s, listOf("a", "b"), emptySet()))
     }
 }

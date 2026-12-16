@@ -98,6 +98,17 @@ object PanelFilter {
         calendarIds.any { it in hidden && inPlanner(settings, it) } || hidden.any { it.startsWith(ROUTINE_CATEGORY) }
 
     /**
+     * "Save as default" in the calendar filter (Wim, 2026-12-16): the calendars this device hides now
+     * become switched off in the synced settings, so every device and the rest of the app (event
+     * forms, widgets) follow; the ones shown stay on. Routine categories are no longer filtered here.
+     */
+    fun saveCalendarDefault(settings: PlannerSettings, calendarIds: List<String>, hidden: Set<String>): PlannerSettings {
+        val off = calendarIds.filter { it in hidden && inPlanner(settings, it) }
+        if (off.isEmpty()) return settings
+        return settings.copy(cal = settings.cal + off.associateWith { id -> (settings.cal[id] ?: to.wim.planner.data.model.CalendarPref()).copy(on = false) })
+    }
+
+    /**
      * A routine category left out of the calendar is kept in the same set as the calendars, as
      * "rc:<category>" ("rc:" for routines without a category). Its routines stay in the drawer and
      * in reminders (Wim, 2026-12-15: e.g. Medicatie out of the calendar).

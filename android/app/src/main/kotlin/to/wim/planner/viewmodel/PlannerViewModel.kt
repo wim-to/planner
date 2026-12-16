@@ -644,6 +644,13 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         setCalHidden(emptySet())
     }
 
+    /** The calendar filter's choice saved as the default for every device ([PanelFilter.saveCalendarDefault]). */
+    fun saveCalendarDefault(calendarIds: List<String>) {
+        val hidden = _view.value.calHidden
+        updateSettings { PanelFilter.saveCalendarDefault(it, calendarIds, hidden) }
+        setCalHidden(emptySet())
+    }
+
     /** What the drawer's one list shows: tasks, routines or both (one stays on). */
     fun setListKinds(tasks: Boolean, routines: Boolean) {
         val t = tasks || !routines

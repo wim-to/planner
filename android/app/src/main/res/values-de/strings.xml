@@ -1179,4 +1179,5 @@
     <string name="group_by_moment">Nach Zeitpunkt</string>
     <string name="group_by_category">Nach Kategorie</string>
     <string name="group_by_day">Nach Tag</string>
+    <string name="filter_save_default">Als Standard speichern</string>
 </resources>

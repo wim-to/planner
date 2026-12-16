@@ -1207,4 +1207,5 @@
     <string name="group_by_moment">Per momento</string>
     <string name="group_by_category">Per categoria</string>
     <string name="group_by_day">Per giorno</string>
+    <string name="filter_save_default">Salva come predefinito</string>
 </resources>

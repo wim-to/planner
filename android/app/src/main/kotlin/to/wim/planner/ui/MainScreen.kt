@@ -99,6 +99,7 @@ import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.BottomSheetScaffold
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -1367,20 +1368,14 @@ private fun CalendarFilterSheet(all: List<to.wim.planner.data.model.CalendarInfo
                 )
             }
         }
-        // Routine categories: one left out leaves the calendar, its routines stay in the list and in reminders.
-        val routines by vm.routines.collectAsState()
-        val categories = remember(routines.list) { routines.list.filter { !it.paused }.map { it.category.trim() }.distinct().sortedWith(compareBy({ it.isEmpty() }, { it.lowercase() })) }
-        if (categories.size > 1 || categories.any { it.isNotEmpty() }) FilterSection(stringResource(R.string.main_routines), list = true) {
-            val none = stringResource(R.string.routine_no_category)
-            categories.forEach { cat ->
-                val key = PanelFilter.routineCategoryKey(cat)
-                CheckRow(
-                    title = cat.ifEmpty { none },
-                    checked = key !in hidden,
-                    onChange = { on -> vm.setCalHidden(PanelFilter.toggle(hidden, key, on)) },
-                    padding = PaddingValues(),
-                )
-            }
+        // Kept on this device until Clear; Save as default makes it every device's (Wim, 2026-12-16).
+        if (calendars.isNotEmpty()) {
+            OutlinedButton(
+                onClick = { vm.saveCalendarDefault(calendars.map { it.id }); onDismiss() },
+                enabled = PanelFilter.calendarChanged(settings, calendars.map { it.id }, hidden),
+                shapes = ButtonDefaults.shapes(),
+                modifier = Modifier.padding(top = 16.dp),
+            ) { Text(stringResource(R.string.filter_save_default)) }
         }
     }
 }

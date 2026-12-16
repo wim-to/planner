@@ -1207,4 +1207,5 @@
     <string name="group_by_moment">Par moment</string>
     <string name="group_by_category">Par catégorie</string>
     <string name="group_by_day">Par jour</string>
+    <string name="filter_save_default">Enregistrer par défaut</string>
 </resources>
