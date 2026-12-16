@@ -154,3 +154,14 @@ test("a calendar block's time is one line, never half a line (visual audit 2026-
     assert.match(bm[0], /height: 1\.3em/);
     assert.match(bm[0], /overflow: hidden/);
 });
+
+test("a routine is its own card, like a task and a time entry (Wim, 2026-12-16)", () => {
+    const css = read("../index.css");
+    const row = css.match(/\n\.routine-row \{[^}]*\}/);
+    const list = css.match(/\n\.routine-list \{[^}]*\}/);
+    assert.ok(row && list, "routine rules missing");
+    assert.match(row[0], /border: 1px solid var\(--border\)/);
+    assert.match(row[0], /border-radius: var\(--r-m\)/);
+    assert.doesNotMatch(list[0], /border/);
+    assert.doesNotMatch(css, /\.routine-row \+ \.routine-row/);
+});

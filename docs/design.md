@@ -202,8 +202,8 @@ Windows app and website (one React UI, `windows/src/`) follow Fluent 2:
   `ui/components/TickCircle.kt`, widgets and watch): a ring in the item's colour, a routine's icon
   inside, filling per moment or per +1, a check when done. A task still asks first; a routine
   ticks at once with Ongedaan maken in the toast, and has a skip button.
-- Routines (2026-12-14, UX review; tick circle 2026-12-16): list rows in one framed list per
-  section, never a card per routine. A row: the tick circle, name, today's moments as small labels
+- Routines (2026-12-14, UX review; tick circle 2026-12-16): a card per routine, like a task in
+  Taken and an entry in Tijd (Wim, 2026-12-16: consistent; on the phone the same tiles as Taken and Tijd). A row: the tick circle, name, today's moments as small labels
   (done green with a tick, missed red, skipped struck through) or a progress bar with "1 van 3",
   and Overslaan as an icon button (Hervatten for a paused routine). The whole row except the action opens the routine's panel.
   Weekdays of "Bepaalde dagen" are toggle buttons in a row; the icon is picked from a grid.

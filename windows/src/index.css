@@ -3918,7 +3918,7 @@ fieldset > legend.section-title {
     padding-bottom: 7px;
 }
 
-/* Routines (components/Routines.jsx): list rows, not cards (docs/design.md, "Routines"). */
+/* Routines (components/Routines.jsx): a card per routine, like Taken and Tijd (docs/design.md, "Routines"; Wim, 2026-12-16). */
 .routine-section {
     display: flex;
     flex-direction: column;
@@ -3927,10 +3927,7 @@ fieldset > legend.section-title {
 .routine-list {
     display: flex;
     flex-direction: column;
-    border: 1px solid var(--border);
-    border-radius: var(--r-l);
-    background: var(--surface);
-    overflow: hidden;
+    gap: 6px;
 }
 .routine-empty {
     margin: 0;
@@ -3942,9 +3939,13 @@ fieldset > legend.section-title {
     gap: 8px;
     min-height: 56px;
     padding-right: 8px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--r-m);
+    overflow: hidden;
 }
-.routine-row + .routine-row {
-    border-top: 1px solid var(--border);
+.routine-row:hover {
+    border-color: var(--border-strong);
 }
 .routine-open {
     flex: 1;
