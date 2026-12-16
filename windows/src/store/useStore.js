@@ -2,6 +2,7 @@
 // a local cache so the app opens and works offline, and writes go to the service of record
 // (Notion, Google Calendar, Google Tasks, ClickUp) or to the synced Planner documents. A write that
 // gets no answer waits in the outbox (lib/outbox.js) and is sent once the connection is back.
+import { ME_KEY, loadMe as loadMeFrom, readMe } from '../lib/profile.js';
 import { panelPrivate } from '../lib/privateMode.js';
 import { pageBody } from '../lib/notionBlocks.js';
 import { remindersBody } from '../lib/eventReminders.js';
@@ -391,6 +392,8 @@ export const useStore = create((set, get) => {
     syncStatus: 'saved',
     viewBefore: null,
     device: { main: 'calendar', side: 'tasks', sideClosed: false, view: null, anchor: ymd(new Date()), dockOpen: true, tasksHidden: [], timeHidden: [], calHidden: [], hidePrivate: false, listTasks: true, listRoutines: true, timeGroup: 'project', timeCollapsed: [], tasksCollapsed: [], routinesCollapsed: [], timePeriod: { kind: 'week' }, tasksFilter: {}, timeFilter: {}, tasksGroup: 'deadline', tasksDates: normalizeDates(null), tasksScope: 'all', timeInvoiced: true, routinesFilter: normalizeRoutinesFilter(null), routinesGroup: 'period', routinesScope: 'all', routinesPeriod: { kind: 'week' }, gridZoom: 1 },
+    /** The main Google account's name and photo (lib/profile.js), for the account button; this device only. */
+    me: null,
     accounts: { google: { connected: false }, notion: { connected: false }, clickup: { connected: false }, toggl: { connected: false }, list: { google: [], notion: [], clickup: [], toggl: [] } },
     signingIn: null,
     calendars: [],
@@ -540,6 +543,7 @@ export const useStore = create((set, get) => {
         schemas: cache.schemas || {},
         timeStatusType: cache.timeStatusType || {},
         lastOnline: platform.storage.get(LAST_ONLINE_KEY) || null,
+        me: readMe(platform.storage.get(ME_KEY)),
       });
       // Every request goes through here: answers tell whether this device is online, and writes
       // that get no answer wait in the outbox (the request keeps its account, req.acct).
@@ -696,6 +700,7 @@ export const useStore = create((set, get) => {
     },
 
     async afterGoogle() {
+      get().loadMe();
       await Promise.all([docs.settings.pull(), docs.planning.pull(), get().syncAccounts()]);
       await get().loadCalendars();
       await get().refreshAll();
@@ -713,6 +718,7 @@ export const useStore = create((set, get) => {
     /** The refresh button: the sign-ins from the server again, then calendars, events, tasks, time entries and Recent. */
     async refreshNow() {
       if (!get().accounts.google.connected) return;
+      get().loadMe();
       await get().syncAccounts();
       await get().loadCalendars();
       await Promise.all([get().poll({ fresh: true }), get().loadTasks({ fresh: true }), get().loadToggl({ force: true }), get().loadRoutines()]);
@@ -820,7 +826,8 @@ export const useStore = create((set, get) => {
       set({ settings, planning, syncStatus: 'saved' });
       platform.setTheme(settings.theme);
       get().forgetLoaded();
-      for (const key of [LAST_TIME_PROJECT_KEY, OPDRACHT_KEY]) platform.storage.set(key, null);
+      for (const key of [LAST_TIME_PROJECT_KEY, OPDRACHT_KEY, ME_KEY]) platform.storage.set(key, null);
+      set({ me: null });
       set((s) => ({ device: { ...s.device, tasksHidden: [], timeHidden: [], calHidden: [], tasksFilter: normalizeFilter(null), timeFilter: normalizeFilter(null), timeInvoiced: true } }));
       saveDevice();
     },
@@ -1953,6 +1960,22 @@ export const useStore = create((set, get) => {
     notionOptions: (db, acct) => lastKnown(`active:${acct || dbAcct(db)}:${db}`, () => N(acct).activeOptions(db)),
     clickupApi: (acct) => CU(acct),
     gtasksLists: (acct) => GT(acct).lists(),
+    /**
+     * The main Google account's name and photo for the account button (lib/profile.js). Offline or
+     * refused, the copy on this device stays.
+     */
+    async loadMe() {
+      if (!api || !get().accounts.google.connected) return;
+      try {
+        const me = await loadMeFrom(api.request);
+        if (!get().accounts.google.connected) return;
+        const kept = me.name || me.photo ? me : null;
+        set({ me: kept });
+        get().platform.storage.set(ME_KEY, kept);
+      } catch {
+        // Keep what this device has.
+      }
+    },
     /**
      * Loads the Google Contacts of every Google account for the guest field, at most every half
      * hour, sooner after the Google accounts changed or while the main sign-in lacks the scopes.

@@ -40,8 +40,8 @@ class BackupRulesTest {
     }
 
     @Test
-    fun `sign-ins, device state, the cache and the offline queue are never backed up`() {
+    fun `sign-ins, device state, the cache, the offline queue and the account photo are never backed up`() {
         val all = rules("data_extraction_rules.xml", "cloud-backup") + rules("data_extraction_rules.xml", "device-transfer") + rules("backup_rules.xml")
-        assertTrue(all.none { DataFiles.TOKENS in it || DataFiles.DEVICE in it || DataFiles.CACHE in it || DataFiles.OUTBOX in it })
+        assertTrue(all.none { DataFiles.TOKENS in it || DataFiles.DEVICE in it || DataFiles.CACHE in it || DataFiles.OUTBOX in it || DataFiles.PROFILE in it || DataFiles.PROFILE_PHOTO in it })
     }
 }

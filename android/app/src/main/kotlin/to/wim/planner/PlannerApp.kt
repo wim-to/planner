@@ -20,6 +20,10 @@ import to.wim.planner.data.api.GoogleContactsClient
 import to.wim.planner.data.api.GoogleTasksClient
 import to.wim.planner.data.api.GtaskTimesClient
 import to.wim.planner.data.api.PlacesClient
+import to.wim.planner.data.api.PhotoClient
+import to.wim.planner.data.model.Profile
+import to.wim.planner.data.repo.ProfileFileStore
+import to.wim.planner.data.repo.ProfileStore
 import to.wim.planner.data.api.NotionClient
 import to.wim.planner.data.api.OkHttpTransport
 import to.wim.planner.data.api.CalendarWatchApi
@@ -80,6 +84,9 @@ class PlannerApp : Application() {
 
     private val routinesCache by lazy { CacheFile(this, to.wim.planner.data.repo.DataFiles.ROUTINES) }
     lateinit var device: DevicePrefs
+
+    /** The main Google account's name and photo for the account button. */
+    lateinit var profile: ProfileStore
         private set
     lateinit var deviceCalendars: DeviceCalendarStore
         private set
@@ -113,6 +120,7 @@ class PlannerApp : Application() {
     suspend fun ensureStarted() = startLock.withLock {
         if (!started) {
             repository.start()
+            profile.start()
             // The routines as loaded last, for the databases chosen in the settings just read.
             routines.restore(routinesCache.read())
             started = true
@@ -141,6 +149,7 @@ class PlannerApp : Application() {
         routines.clear()
         routinesCache.write("")
         device.clearAccountKeys()
+        profile.clear()
         device.set(DeviceKeys.SIGNING_OUT, null)
     }
 
@@ -182,6 +191,13 @@ class PlannerApp : Application() {
             override suspend fun put(data: JsonObject, baseUpdatedAt: Long): PutResult = sync.put(doc, data, baseUpdatedAt)
         }
         device = DevicePrefs(this)
+        val contactsClient = GoogleContactsClient(googleCaller)
+        val photos = PhotoClient()
+        profile = ProfileStore(
+            ProfileFileStore(this),
+            me = { if (demo == null) contactsClient.me() else Profile.Me() },
+            photo = { url -> if (demo == null) photos.get(url) else null },
+        )
         deviceCalendars = DeviceCalendarStore(this, device)
         repository = PlannerRepository(
             accounts = accounts,
@@ -211,7 +227,7 @@ class PlannerApp : Application() {
             birthdaysName = { getString(R.string.calendar_birthdays) },
             outbox = outbox,
             demo = demo?.server,
-            contactsClient = GoogleContactsClient(googleCaller),
+            contactsClient = contactsClient,
             gtaskTimesClient = if (demo == null) GtaskTimesClient(googleCaller) else null,
             placesClient = if (demo == null) PlacesClient(googleCaller) else null,
         )
@@ -262,6 +278,7 @@ class PlannerApp : Application() {
             ensureStarted()
             if (kind == MainSignIn.UNKNOWN) repository.clear() else repository.forgetLoaded()
             if (kind == MainSignIn.UNKNOWN) device.clearAccountKeys()
+            if (kind == MainSignIn.UNKNOWN) profile.clear()
         }
         // Registered while signed in with Google (settings sync); again after every Google sign-in.
         // Demo mode has no real account to register with the Planner server.
