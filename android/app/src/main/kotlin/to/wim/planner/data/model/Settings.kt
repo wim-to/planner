@@ -44,6 +44,12 @@ data class PlannerSettings(
     val routineOrder: List<String> = emptyList(),
     /** The user's order of the routine categories (top-level `routineCatOrder`, [RoutineOrder]): names. */
     val routineCatOrder: List<String> = emptyList(),
+    /**
+     * "Save as default" of Tasks, Routines and Time (top-level `listDefaults`, Wim, 2026-12-16): per
+     * tab ("tasks", "routines", "time") the texts of its period, grouping and filter
+     * ([to.wim.planner.viewmodel.ListDefaults]). Only written once a default was saved.
+     */
+    val listDefaults: Map<String, Map<String, String>> = emptyMap(),
     /** The Notion databases of Routines (top-level `routines`, spec section 3); null: not set up. */
     val routines: RoutinesConf? = null,
     val raw: JsonObject = JsonObject(emptyMap()),
@@ -54,7 +60,7 @@ data class PlannerSettings(
     val slotCalendars: Set<String> get() = projects.mapNotNull { it.slotCal }.toSet()
 
     /** The calendars Planner writes in on its own: every time slot calendar and every routine category's calendar (always loaded). */
-    val plannerCalendars: Set<String> get() = slotCalendars + RoutineEvents.calendars(routines?.cats.orEmpty(), projects)
+    val plannerCalendars: Set<String> get() = slotCalendars + RoutineEvents.calendars(routines?.cats.orEmpty(), projects) + RoutineSources.of(this).mapNotNull { it.project.slotCal }
 
     /** The type an extra field of a project's time database was chosen with (for the filters), or null. */
     fun extraType(projectId: String, name: String): String? = project(projectId)?.time?.extraProps?.firstOrNull { it.propName == name }?.type
@@ -133,8 +139,6 @@ data class CalendarPref(
     val away: Boolean = true,
     /** Working location of this calendar on the day line (`location`); stored only when off. */
     val location: Boolean = true,
-    /** Private (`private`, 2026-12-15): hidden while presenting ([PrivateMode]); stored only when on. */
-    val private: Boolean = false,
     val raw: JsonObject = JsonObject(emptyMap()),
 )
 
@@ -158,8 +162,8 @@ data class Project(
     val weekGoal: Double? = null,
     /** The routine categories this project holds (2026-12-15, [RoutineEvents.routineProject]; "" = Geen categorie); null: never set. */
     val routineCats: List<String>? = null,
-    /** Private (`private`, 2026-12-15): its items are hidden while presenting ([PrivateMode]); stored only once set. */
-    val private: Boolean = false,
+    /** The Notion databases this project's routines come from (2026-12-16, [RoutineSources]); null: never set. */
+    val routineSources: List<RoutineSource>? = null,
     val raw: JsonObject = JsonObject(emptyMap()),
 ) {
     /** Time tracking in a Notion database: choosing it turns Toggl off. */
@@ -316,7 +320,7 @@ object SettingsCodec {
         val hours = d.o("hours")
         val cal = d.o("cal")?.mapNotNull { (id, v) ->
             val o = v as? JsonObject ?: return@mapNotNull null
-            id to CalendarPref(on = o.b("on") ?: true, color = o.s("color")?.takeIf(::isHex), notify = o.b("notify") ?: true, compact = o.b("compact"), icon = o.s("icon")?.takeIf(IconSearch::isIcon), away = o.b("away") ?: true, location = o.b("location") ?: true, private = o.b("private") == true, raw = o)
+            id to CalendarPref(on = o.b("on") ?: true, color = o.s("color")?.takeIf(::isHex), notify = o.b("notify") ?: true, compact = o.b("compact"), icon = o.s("icon")?.takeIf(IconSearch::isIcon), away = o.b("away") ?: true, location = o.b("location") ?: true, raw = o)
         }?.toMap().orEmpty()
         val from = (hours.i("from") ?: 7).coerceIn(0, 23)
         val to = (hours.i("to") ?: 20).coerceIn(from + 1, 24)
@@ -339,6 +343,9 @@ object SettingsCodec {
             compactOrder = d.a("compactOrder").mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content },
             calOrder = d.a("calOrder").mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content },
             routineOrder = d.a("routineOrder").mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content },
+            listDefaults = (d["listDefaults"] as? JsonObject).orEmpty().mapNotNull { (tab, o) ->
+                (o as? JsonObject)?.let { m -> tab to m.mapNotNull { (k, v) -> (v as? JsonPrimitive)?.takeIf { it.isString }?.let { k to it.content } }.toMap() }
+            }.toMap(),
             routineCatOrder = d.a("routineCatOrder").mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content?.ifEmpty { null } },
             routines = Routines.decodeConf(d.o("routines")),
             raw = d,
@@ -404,7 +411,7 @@ object SettingsCodec {
             notes = decodeNotes(o.o("notes")),
             weekGoal = WeekGoal.parse(o.s("weekGoal")),
             routineCats = if ("routineCats" in o) o.a("routineCats").mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content?.trim() }.distinct() else null,
-            private = o.b("private") == true,
+            routineSources = if ("routineSources" in o) o.a("routineSources").mapNotNull { RoutineSources.decode(it as? JsonObject) } else null,
             raw = o,
         )
     }
@@ -514,7 +521,7 @@ object SettingsCodec {
             "weekStart" to JsonPrimitive(if (s.weekStart == 7) 0 else s.weekStart),
             "hours" to overlay(s.raw.o("hours") ?: JsonObject(emptyMap()), mapOf("from" to JsonPrimitive(s.hoursFrom), "to" to JsonPrimitive(s.hoursTo))),
             "view" to JsonPrimitive(s.view),
-            "cal" to JsonObject(s.cal.mapValues { (_, c) -> overlay(c.raw, mapOf("on" to JsonPrimitive(c.on), "color" to (c.color?.let(::JsonPrimitive) ?: JsonNull), "notify" to notifyKey(c.notify), "compact" to c.compact?.let(::JsonPrimitive), "icon" to c.icon?.let(::JsonPrimitive), "away" to notifyKey(c.away), "location" to notifyKey(c.location), "private" to privateKey(c.private, c.raw))) }),
+            "cal" to JsonObject(s.cal.mapValues { (_, c) -> overlay(c.raw, mapOf("on" to JsonPrimitive(c.on), "color" to (c.color?.let(::JsonPrimitive) ?: JsonNull), "notify" to notifyKey(c.notify), "compact" to c.compact?.let(::JsonPrimitive), "icon" to c.icon?.let(::JsonPrimitive), "away" to notifyKey(c.away), "location" to notifyKey(c.location))) }),
             // The one time slot calendar of before 2026-12-08 is folded into the projects when read (decodeProject) and no longer written.
             "slotCal" to null,
             "projects" to JsonArray(s.projects.map(::encodeProject)),
@@ -530,6 +537,7 @@ object SettingsCodec {
             "calOrder" to if (s.calOrder.isEmpty() && "calOrder" !in s.raw) null else JsonArray(s.calOrder.map(::JsonPrimitive)),
             "routineOrder" to if (s.routineOrder.isEmpty() && "routineOrder" !in s.raw) null else JsonArray(s.routineOrder.map(::JsonPrimitive)),
             "routineCatOrder" to if (s.routineCatOrder.isEmpty() && "routineCatOrder" !in s.raw) null else JsonArray(s.routineCatOrder.map(::JsonPrimitive)),
+            "listDefaults" to if (s.listDefaults.isEmpty() && "listDefaults" !in s.raw) null else JsonObject(s.listDefaults.mapValues { (_, m) -> JsonObject(m.mapValues { JsonPrimitive(it.value) }) }),
             "routines" to if (s.routines == null && "routines" !in s.raw) null else Routines.encodeConf(s.routines),
         ),
     )
@@ -538,7 +546,6 @@ object SettingsCodec {
     private fun notifyKey(on: Boolean): JsonElement? = if (on) null else JsonPrimitive(false)
 
     /** `private`: written while on, or as false once it was there, so an older document stays as it was. */
-    private fun privateKey(on: Boolean, raw: JsonObject): JsonElement? = if (on || "private" in raw) JsonPrimitive(on) else null
 
     private fun encodeProject(p: Project): JsonObject = overlay(
         p.raw,
@@ -557,7 +564,7 @@ object SettingsCodec {
             "notes" to if (p.notes == null && "notes" !in p.raw) null else (p.notes?.let(::encodeNotes) ?: JsonNull),
             "weekGoal" to if (p.weekGoal == null && "weekGoal" !in p.raw) null else (WeekGoal.normalize(p.weekGoal)?.let { JsonPrimitive(it) } ?: JsonNull),
             "routineCats" to p.routineCats?.let { l -> JsonArray(l.map { JsonPrimitive(it) }) },
-            "private" to privateKey(p.private, p.raw),
+            "routineSources" to p.routineSources?.let { l -> JsonArray(l.map(RoutineSources::encode)) },
         ),
     )
 

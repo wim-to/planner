@@ -156,6 +156,17 @@ class StatsTest {
     }
 
     @Test
+    fun aCategoryWithNothingDueStillShowsAtZero() {
+        val pills = Routines.normalize(Routine(id = "r1", name = "Pillen", times = listOf("08:00"), category = "Medicatie"))
+        // A weekly routine due later: nothing in this period yet, still a part to pick (Wim, 2026-12-16).
+        val gym = Routines.normalize(Routine(id = "r2", name = "Gym", times = listOf("18:00"), category = "Sport", days = listOf(6)))
+        val logs = listOf(RoutineLog("x", "r1", "2026-12-14", "08:00", "done"))
+        val s = Stats.routines(listOf(pills, gym), logs, week, now, 1)
+        assertEquals(listOf("Medicatie", "Sport"), s.parts.map { it.key })
+        assertEquals(0L, s.parts[1].value)
+    }
+
+    @Test
     fun moreThanFiveCategoriesFoldIntoOther() {
         fun r(id: String, cat: String) = Routines.normalize(Routine(id = id, name = id, times = listOf("08:00"), category = cat))
         val routines = listOf(r("a", "A"), r("a2", "A"), r("b", "B"), r("c", "C"), r("d", "D"), r("e", "E"), r("f", "F"))

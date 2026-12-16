@@ -2969,3 +2969,50 @@ Android app fetches it without any sign-in (`data/api/PhotoClient.kt`, https on 
 Android the photo) are kept on the device only (`planner.me`, `planner_profile.json` and
 `planner_profile_photo` in the no-backup folder), so the button shows them at the next start and
 offline, and are forgotten when signing out of the main account. No new dependency.
+
+## 2026-12-16: Drawer filter apart from the calendar filter (Android first)
+
+Wim's feedback on PR 343: projects, task sources and routine categories belong to the drawer's list,
+not to the calendar. The calendar filter keeps calendars only and saves its default in `cal.on`; the
+drawer gets its own filter and default (`listDefaults.drawer`). The drawer filter no longer hides
+planned items in the grid. Task-source order uses up/down arrows on the cards (no own order page) and
+the per-source colour row is gone from the phone (the synced `color` stays). Older `listDefaults.calendar`
+values are ignored.
+
+Sorting (Wim: "arrows up and down are fine, ideally no separate page", consistent across objects):
+every ordered list on the phone uses `MoveArrows` on its rows; the Volgorde pages for projects and
+routines and the drag handles in Settings and in a slot's or meeting's tasks are gone. Routine order
+moved under Project › Routines.
+
+## 2026-12-16: Four places in a bottom bar, defaults for lists (Android first)
+
+Wim, after exploring Upcoming / Plan / Review tabs: the version with separate places was better.
+The phone gets a Material bottom navigation (a rail on a tablet) with Calendar, Tasks, Routines and
+Time. The calendar's drawer only serves dragging: project chips on top (dropping one makes project
+time of the usual event length, 60 minutes) and tasks and routines in one list, without switches or
+filters. Tasks, Routines and Time share one top row: a period dropdown chip, a grouping dropdown
+chip and the filter. A list's current choice stays on the device until Clear; "Save as default"
+keeps it in the synced settings as the new top-level key `listDefaults` (only written once saved,
+so older apps keep it as an unknown key), and the calendar filter's Save as default switches the
+hidden calendars off in `cal`. The avatar opens Projects with Calendars, Accounts and Settings;
+Settings keeps Appearance (with week start), Notifications and Backup. The time entries always show
+Open and Delete. Built on Android only so Wim can try it in Planner Dev; PC and web follow once
+he approves the phone.
+
+Wim's first round of feedback (same day): every calendar of every account now loads, and the
+calendar's filter is the one place to show or hide them: it lists all calendars, the projects, the
+task sources and the routine categories, keeps its choice on the device until Clear, and Save as
+default writes `cal.<id>.on` (which the rest of the app follows) plus `listDefaults.calendar` for the
+other keys. Settings › Calendars lost its switches: it is the cross-account order (with the Compact
+order) and a tap opens a calendar's page. Private mode is removed. The stat cards scroll with the
+page; a project's weekly goal shows on its row in Time's card, not on its heading. Every tab has the
+same plain "+". A project's Routines page holds the routines' Notion databases (still one pair for
+all projects, split by category) and the order; Accounts no longer lists Routines.
+
+Round 2 (Wim, same day): routines get their own Notion databases per project, several per project
+like task sources ("Separate. And just like task databases, option to add multiple per project").
+Stored as `projects[].routineSources` (additive; `routines` keeps the first pair so the PC, the
+website and the server keep reading it until they follow). Planner's template stays the default
+for routines and linking is second; task sources keep linking as the default and gain an optional
+"New Notion database" from Planner's template. That database is made with Notion-Version
+2026-03-11 (as the views calls), because the version the rest uses can't make a Status column.

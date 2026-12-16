@@ -43,6 +43,10 @@ data class Routine(
     val supply: Supply? = null,
     /** How long a planned moment lasts in the calendar (minutes); null: its category's ([RoutineEvents.place]). */
     val minutes: Int? = null,
+    /** The databases it lives in ([RoutineSource.key]); "" until loaded. */
+    val source: String = "",
+    /** The project whose routine source holds it ([RoutineSources.projectOf]). */
+    val projectId: String? = null,
 ) {
     val isCount: Boolean get() = repeat == "count"
 
@@ -95,6 +99,20 @@ data class RoutinesCache(
     val key: String,
     val list: List<Routine> = emptyList(),
     val logs: List<RoutineLog> = emptyList(),
+    val dbLang: String? = null,
+    val logLang: String? = null,
+    val hc: Boolean = false,
+    val hcLog: Boolean = false,
+    val category: Boolean = false,
+    val supply: Boolean = false,
+    val minutes: Boolean = false,
+    /** Per pair of databases ("<db>|<log>", several since 2026-12-16) the same as the fields above. */
+    val dbs: Map<String, RoutinesCacheDb> = emptyMap(),
+)
+
+/** One pair of databases in [RoutinesCache]: its column languages and optional columns. */
+@Serializable
+data class RoutinesCacheDb(
     val dbLang: String? = null,
     val logLang: String? = null,
     val hc: Boolean = false,

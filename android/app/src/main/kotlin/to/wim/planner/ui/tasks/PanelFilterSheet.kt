@@ -66,6 +66,7 @@ fun PanelFilterSheet(
     onReset: () -> Unit,
     extra: @Composable ColumnScope.() -> Unit = {},
     after: @Composable ColumnScope.() -> Unit = {},
+    onSaveDefault: (() -> Unit)? = null,
 ) {
     InputSheet(
         title = title,
@@ -91,7 +92,22 @@ fun PanelFilterSheet(
             }
         }
         after()
+        if (onSaveDefault != null) SaveDefaultButton(changed, onSaveDefault)
     }
+}
+
+/**
+ * Save as default at the end of a list's filter (Wim, 2026-12-16): what the list shows now becomes
+ * what every device opens it with and what Clear returns to. Only while it differs from that.
+ */
+@Composable
+fun SaveDefaultButton(enabled: Boolean, onClick: () -> Unit) {
+    androidx.compose.material3.OutlinedButton(
+        onClick = onClick,
+        enabled = enabled,
+        shapes = androidx.compose.material3.ButtonDefaults.shapes(),
+        modifier = Modifier.padding(top = 16.dp),
+    ) { Text(stringResource(R.string.filter_save_default)) }
 }
 
 /** Niet ingepland / Alle in Taken's and Routines' filter (Wim, 2026-12-15: only there, no row of its own on the list). */
@@ -130,35 +146,6 @@ fun InvoiceScopeToggle(all: Boolean, onChoose: (Boolean) -> Unit, modifier: Modi
 @Composable
 fun InvoiceScopeChoice(all: Boolean, onChoose: (Boolean) -> Unit) {
     FilterSection(stringResource(R.string.filter_invoiced)) { InvoiceScopeToggle(all, onChoose) }
-}
-
-/**
- * The top of Taken, Routines and Tijd, the same on all three (Wim, 2026-12-15): one row with the
- * period (Deze week / Deze maand / Alle; another period, set in the filter, lights none) and at
- * its end the list's [filter] button, then the summary ([strip]). Niet ingepland and Niet
- * gefactureerd are choices in the filter, not buttons here.
- */
-@Composable
-fun TabTop(period: TimePeriod.Kind?, onPeriod: (TimePeriod.Kind) -> Unit, strip: @Composable () -> Unit, filter: @Composable () -> Unit) {
-    Column {
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Box(Modifier.weight(1f)) {
-                ConnectedChoice(
-                    options = TimePeriods.QUICK,
-                    selected = period?.takeIf { it in TimePeriods.QUICK },
-                    optionLabel = { stringResource(periodLabel(it!!)) },
-                    onChoose = { it?.let(onPeriod) },
-                    fill = false,
-                )
-            }
-            filter()
-        }
-        strip()
-    }
 }
 
 /** One choice of a period list: a radio row (and a note such as "alleen Taken"). */
@@ -273,6 +260,7 @@ fun TimePeriodChoice(period: TimePeriod, weekStart: Int, today: java.time.LocalD
 /** The name of a period kind, as the Tijd tab shows it. */
 fun periodLabel(k: TimePeriod.Kind): Int = when (k) {
     TimePeriod.Kind.DAY -> R.string.period_day
+    TimePeriod.Kind.LAST_MONTH -> R.string.period_last_month
     TimePeriod.Kind.LAST_WEEK -> R.string.period_last_week
     TimePeriod.Kind.WEEK -> R.string.period_week
     TimePeriod.Kind.NEXT_WEEK -> R.string.period_next_week

@@ -13,6 +13,7 @@ enum class TaskDateField(val id: String) { DEADLINE("deadline"), PLANNING("plann
 enum class TaskDateRange(val id: String) {
     // The same periods and order as Tijd and Routines (Wim, 2026-12-14), plus Taken's own Achterstallig and Zonder datum.
     TODAY("today"),
+    LAST_MONTH("lastMonth"),
     LAST_WEEK("lastWeek"),
     THIS_WEEK("thisWeek"),
     NEXT_WEEK("nextWeek"),
@@ -27,6 +28,7 @@ enum class TaskDateRange(val id: String) {
     val kind: TimePeriod.Kind?
         get() = when (this) {
             TODAY -> TimePeriod.Kind.DAY
+            LAST_MONTH -> TimePeriod.Kind.LAST_MONTH
             LAST_WEEK -> TimePeriod.Kind.LAST_WEEK
             THIS_WEEK -> TimePeriod.Kind.WEEK
             NEXT_WEEK -> TimePeriod.Kind.NEXT_WEEK
@@ -93,6 +95,7 @@ object TaskRange {
         return when (range) {
             TaskDateRange.OVERDUE -> LocalDate.MIN to today
             TaskDateRange.TODAY -> today to today.plusDays(1)
+            TaskDateRange.LAST_MONTH -> today.withDayOfMonth(1).minusMonths(1) to today.withDayOfMonth(1)
             TaskDateRange.LAST_WEEK -> week.minusDays(7) to week
             TaskDateRange.THIS_WEEK -> week to week.plusDays(7)
             TaskDateRange.NEXT_WEEK -> week.plusDays(7) to week.plusDays(14)

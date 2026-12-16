@@ -106,6 +106,20 @@ class NotionClient(
         return DatabaseHit(o.s("id") ?: error("no database id"), title)
     }
 
+    /**
+     * Makes a database whose columns include a Status: the API version the rest uses can't make one,
+     * so this call uses the newer one ([VIEWS_VERSION]), where the columns sit on its first data source.
+     */
+    suspend fun createStatusDatabase(parentId: String, title: String, properties: JsonObject): DatabaseHit {
+        val body = jsonOf(
+            "parent" to mapOf("type" to "page_id", "page_id" to dashless(parentId)),
+            "title" to listOf(mapOf("type" to "text", "text" to mapOf("content" to title))),
+            "initial_data_source" to mapOf("properties" to properties),
+        )
+        val o = caller.withHeaders(mapOf("Notion-Version" to VIEWS_VERSION)).obj("POST", "$base/databases", body)
+        return DatabaseHit(o.s("id") ?: error("no database id"), title)
+    }
+
     /** Adds [properties] (name → definition) to database [databaseId]; columns already there stay as they are. */
     suspend fun addProps(databaseId: String, properties: JsonObject) {
         caller.obj("PATCH", "$base/databases/${dashless(databaseId)}", jsonOf("properties" to properties))

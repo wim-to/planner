@@ -290,6 +290,14 @@
     <string name="sources_none">Aún no hay fuentes.</string>
     <string name="sources_connect_first">Primero conecta Notion o ClickUp.</string>
     <string name="source_add_notion">Añadir base de datos de Notion</string>
+    <string name="source_new_notion">Nueva base de datos de Notion</string>
+    <string name="task_db_create_in">Página para la base de datos</string>
+    <string name="task_db_create_q">¿Crear «%1$s» en «%2$s»?</string>
+    <string name="task_db_title">Tareas</string>
+    <string name="task_col_name">Nombre</string>
+    <string name="task_col_status">Estado</string>
+    <string name="task_col_planning">Planificación</string>
+    <string name="task_col_deadline">Fecha límite</string>
     <string name="source_add_clickup">Añadir ClickUp</string>
     <string name="source_remove">Quitar fuente</string>
     <string name="source_mine">Solo las tareas asignadas a mí</string>
@@ -548,7 +556,6 @@
     <string name="dynamic_color_help">Usar los colores del fondo de pantalla</string>
     <string name="action_choose_pages">Elegir páginas</string>
     <string name="opdracht_later">Elegir al detener</string>
-    <string name="drag_to_reorder">Reordenar</string>
     <string name="place_toggl">Toggl Track</string>
     <string name="error_toggl_rate_limited">Toggl no acepta más solicitudes por ahora. Inténtalo de nuevo en unos minutos.</string>
     <string name="time_tracking_notion">Base de datos de Notion</string>
@@ -725,16 +732,13 @@
     <!-- The day line: "Compact tonen" in Settings › Calendars (Wim, 2026-12-09). -->
     <string name="settings_compact">Mostrar compacto</string>
     <string name="compact_section">Compacto</string>
-    <string name="settings_order">Orden</string>
     <string name="compact_hint">Los eventos de todo el día se muestran como icono junto a la fecha</string>
     <string name="compact_preview">Vista previa</string>
     <string name="compact_sample_all_day">Día de equipo</string>
     <string name="compact_sample_meeting">Reunión</string>
     <string name="compact_sample_location">Casa</string>
-    <string name="compact_order">El orden decide qué iconos van primero. Si no hay espacio suficiente, se omiten los últimos.</string>
     <string name="compact_icon">Icono</string>
     <string name="compact_types">Mostrar tipos de evento en compacto</string>
-    <string name="calendar_show">Mostrar %1$s</string>
     <!-- Meeting notes (2026-12-10). -->
     <string name="notes_title">Actas de reuniones</string>
     <string name="notes_choose">Elegir base de datos para actas</string>
@@ -1077,6 +1081,7 @@
     <string name="routine_category">Categoría</string>
     <string name="routine_no_category">Sin categoría</string>
     <string name="routine_new_category">Nueva categoría</string>
+    <string name="routine_source_all">Todas</string>
     <string name="routine_categories">Categorías</string>
     <string name="routine_show_paused">Mostrar rutinas en pausa</string>
     <string name="routine_filtered">No hay rutinas con estos filtros.</string>
@@ -1196,9 +1201,15 @@
     <string name="goal_done">Objetivo alcanzado</string>
     <string name="goal_extra">%1$s de más</string>
     <string name="time_plan_none">Aún no hay proyectos con registro de tiempo o tiempo de proyecto.</string>
-    <string name="private_label">Privado</string>
-    <string name="private_hide">Ocultar lo privado</string>
-    <string name="private_show">Mostrar lo privado</string>
-    <string name="private_summary">Oculto mientras lo privado esté oculto</string>
-    <string name="source_color_project">Como el proyecto</string>
+    <string name="period_custom_more">Personalizado…</string>
+    <string name="group_by_date">Por fecha</string>
+    <string name="group_by_project">Por proyecto</string>
+    <string name="group_by_moment">Por momento</string>
+    <string name="group_by_category">Por categoría</string>
+    <string name="group_by_day">Por día</string>
+    <string name="filter_save_default">Guardar como predeterminado</string>
+    <string name="filter_drawer">Filtrar lista</string>
+    <string name="period_last_month">Mes pasado</string>
+    <string name="on_this_device">En este dispositivo</string>
+    <string name="action_add">Añadir</string>
 </resources>

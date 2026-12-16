@@ -37,7 +37,6 @@ import to.wim.planner.viewmodel.PlannerViewModel
 @Composable
 fun TaskOverview(model: CalendarModel, vm: PlannerViewModel) {
     val settings = model.settings
-    if (!settings.showStats) return
     val view by vm.view.collectAsState()
     val done by vm.doneTasks.collectAsState()
     val dates = view.tasksDates
@@ -54,7 +53,7 @@ fun TaskOverview(model: CalendarModel, vm: PlannerViewModel) {
     LaunchedEffect(bounded, since) { if (bounded) vm.loadDoneTasks(since) }
     val filter = Stats.taskStripFilter(view.tasksPanelFilter)
     val s = remember(done.list, model.data.tasks, filter, settings.projects, today, settings.weekStart) {
-        val open = model.data.tasks.filter { !it.done && !model.masked(it) && TaskGrouping.inPanel(it, filter, today, settings.weekStart, zone) }
+        val open = model.data.tasks.filter { !it.done && TaskGrouping.inPanel(it, filter, today, settings.weekStart, zone) }
         // What Taken itself has now wins: a task ticked off and back again here is open.
         val loaded = model.data.tasks.associateBy { it.id }
         val finished = done.list.filter { d -> loaded[d.id]?.done != false && d.projectId !in filter.hidden }

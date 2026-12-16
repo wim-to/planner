@@ -101,7 +101,6 @@ import to.wim.planner.ui.components.IconTooltip
 import to.wim.planner.ui.components.LoadFailed
 import to.wim.planner.ui.components.Place
 import to.wim.planner.ui.components.PlaceIcon
-import to.wim.planner.ui.components.ScrollAwayHeader
 import to.wim.planner.ui.components.StatsCompare
 import to.wim.planner.ui.components.StatsParts
 import to.wim.planner.ui.components.StatsSide
@@ -118,6 +117,7 @@ import to.wim.planner.ui.drag.DragController
 import to.wim.planner.ui.drag.DragItem
 import to.wim.planner.ui.drag.dragSource
 import to.wim.planner.ui.tasks.TabTop
+import to.wim.planner.ui.tasks.TabGroup
 import to.wim.planner.ui.tasks.periodLabel
 import to.wim.planner.ui.theme.AppShapes
 import to.wim.planner.ui.theme.EmptyState
@@ -174,14 +174,24 @@ fun TimeBoard(
         result.columns.any { it.entries.isNotEmpty() }, board.loading, view.timeHidden, view.timeFilter, view.timeInvoiced, settings.projects.map { it.id },
     )
     // The period, the summary and the list's row on top, sliding away with the list as on Taken and Routines.
-    ScrollAwayHeader(
-        header = {
+    Column(modifier) {
+        run {
             // The same top on every list (Wim, 2026-12-15): the period with the filter at its end, then the summary.
             TabTop(
                 view.timePeriod.kind,
                 { vm.setTimePeriod(TimePeriod(it)) },
-                strip = {
-                    if (settings.showStats) TimeOverview(model, vm, view, pool, hour)
+                onCustom = onFilter,
+                groups = listOf(TabGroup(TimeGrouping.DATE, R.string.group_by_day), TabGroup(TimeGrouping.PROJECT, R.string.group_by_project)),
+                group = view.timeGroup,
+                onGroup = vm::setTimeGroup,
+                filter = { FilterButton(true, view, settings, onFilter) },
+            )
+        }
+        LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 88.dp)) {
+            // The summary is the list's first row, scrolling with it (Wim, 2026-12-16).
+            item(key = "strip") {
+                Column {
+                    TimeOverview(model, vm, view, pool, hour, time.goals.rows)
                     // Only with several goals: one project's own line already says it.
                     val total = time.goals.total
                     if (total != null && time.goals.rows.size > 1 && total.left > 0) {
@@ -192,13 +202,8 @@ fun TimeBoard(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                },
-                filter = { FilterButton(true, view, settings, onFilter) },
-            )
-        },
-        modifier = modifier,
-    ) {
-        LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 88.dp)) {
+                }
+            }
             val errors = board.errors.values.toList()
             if (errors.isNotEmpty()) {
                 item(key = "errors") {
@@ -216,7 +221,7 @@ fun TimeBoard(
                     }
                 }
             } else {
-                result.columns.forEach { c -> timeBlock(c, model, vm, board.loading, hour, collapsed = c.key in view.timeCollapsed, listColor, onOpenEntry, onDelete = { confirmDelete = it }, goal = c.project?.takeIf { c.bucket == null }?.let { time.goals.rows[it.id] }) }
+                result.columns.forEach { c -> timeBlock(c, model, vm, board.loading, hour, collapsed = c.key in view.timeCollapsed, listColor, onOpenEntry, onDelete = { confirmDelete = it }) }
             }
         }
     }
@@ -258,8 +263,6 @@ private fun LazyListScope.timeBlock(
     color: androidx.compose.ui.graphics.Color,
     onOpenEntry: (TimeEntry) -> Unit,
     onDelete: (TimeEntry) -> Unit,
-    /** The project's weekly goal in a week period: its total reads "6 u 30 / 20 u 00", with the bar and what is left under it. */
-    goal: GoalRow? = null,
 ) {
     stickyHeader(key = "h:" + c.key, contentType = "heading") {
         val name = c.bucket?.let { stringResource(bucketLabel(it)) } ?: c.project?.name ?: stringResource(R.string.time_no_project)
@@ -273,16 +276,11 @@ private fun LazyListScope.timeBlock(
                 onFold = { vm.setTimeCollapsed(c.key, it) },
                 end = {
                     Text(
-                        if (goal != null) stringResource(R.string.goal_of, total, Format.duration(goal.goal, hour)) else total,
+                        total,
                         style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
                     )
                 },
             )
-            if (goal != null) {
-                Surface(color = color, modifier = Modifier.fillMaxWidth()) {
-                    GoalLine(goal, hexColor(c.project?.color), hour, Modifier.padding(start = 32.dp, end = 32.dp, bottom = 8.dp))
-                }
-            }
         }
     }
     if (collapsed) return
@@ -345,18 +343,15 @@ private fun EntryCard(e: TimeEntry, model: CalendarModel, vm: PlannerViewModel, 
                 Text(length, style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"))
             }
         }
-        if (model.settings.showNotionLink) {
-            val url = if (e.readOnly) Toggl.TIMER_URL else e.url
-            if (url != null) {
-                IconButton(onClick = { context.openWeb(url) }) {
-                    Icon(Icons.AutoMirrored.Outlined.OpenInNew, stringResource(if (e.readOnly) R.string.toggl_edit else R.string.open_in_notion))
-                }
+        // Open and delete are always there (Wim, 2026-12-16); delete asks first.
+        val url = if (e.readOnly) Toggl.TIMER_URL else e.url
+        if (url != null) {
+            IconButton(onClick = { context.openWeb(url) }) {
+                Icon(Icons.AutoMirrored.Outlined.OpenInNew, stringResource(if (e.readOnly) R.string.toggl_edit else R.string.open_in_notion))
             }
         }
-        if (model.settings.showArchiveAction) {
-            IconButton(onClick = { onDelete(e) }) {
-                Icon(Icons.Outlined.Delete, stringResource(if (e.running && !e.readOnly) R.string.timer_discard else R.string.action_delete))
-            }
+        IconButton(onClick = { onDelete(e) }) {
+            Icon(Icons.Outlined.Delete, stringResource(if (e.running && !e.readOnly) R.string.timer_discard else R.string.action_delete))
         }
         if (e.running) {
             IconTooltip(stringResource(R.string.timer_stop_this, title)) { IconButton(onClick = { if (e.readOnly) vm.stopTogglTimer(e) else vm.stopTimer(e) }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.Stop, contentDescription = stringResource(R.string.timer_stop_this, title)) } }
@@ -410,9 +405,7 @@ private fun RunningTimers(model: CalendarModel, vm: PlannerViewModel, running: L
                             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                     }
-                    if (model.settings.showArchiveAction) {
-                        IconTooltip(stringResource(R.string.timer_discard)) { IconButton(onClick = { onDelete(e) }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Outlined.Delete, contentDescription = stringResource(R.string.timer_discard)) } }
-                    }
+                    IconTooltip(stringResource(R.string.timer_discard)) { IconButton(onClick = { onDelete(e) }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Outlined.Delete, contentDescription = stringResource(R.string.timer_discard)) } }
                     IconTooltip(stringResource(R.string.timer_stop_this, title)) { IconButton(onClick = { vm.stopTimer(e) }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.Stop, contentDescription = stringResource(R.string.timer_stop_this, title)) } }
                 }
             }
@@ -428,7 +421,7 @@ private fun RunningTimers(model: CalendarModel, vm: PlannerViewModel, running: L
  * Windows: TimeStats.
  */
 @Composable
-private fun TimeOverview(model: CalendarModel, vm: PlannerViewModel, view: ViewState, entries: List<TimeEntry>, hour: String) {
+private fun TimeOverview(model: CalendarModel, vm: PlannerViewModel, view: ViewState, entries: List<TimeEntry>, hour: String, goals: Map<String, GoalRow>) {
     val settings = model.settings
     val period = view.timePeriod
     val now = model.now
@@ -454,12 +447,16 @@ private fun TimeOverview(model: CalendarModel, vm: PlannerViewModel, view: ViewS
         // The same margins as the summary on Taken and Routines (audit A-9).
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
+        // A project's weekly goal sits on its row here, not on its heading in the list (Wim, 2026-12-16).
         StatsParts(
             s.parts,
-            { dur(it.value) },
+            { p -> goals[p.key]?.let { g -> stringResource(R.string.goal_of, dur(p.value), dur(g.goal)) } ?: dur(p.value) },
             nameOf = { k -> settings.projects.firstOrNull { it.id == k }?.name ?: noProject },
             colorOf = { k -> settings.projects.firstOrNull { it.id == k }?.color?.let { hexColor(it) } },
             picked = shown.singleOrNull(),
+            below = { p ->
+                goals[p.key]?.let { g -> GoalLine(g, hexColor(settings.project(p.key)?.color), hour, Modifier.padding(start = 22.dp, end = 4.dp, bottom = 8.dp)) }
+            },
         ) { k -> if (k.isNotEmpty()) vm.setTimeHidden(Stats.pickOne(ids, view.timeHidden, k).toSet()) }
     }
 }
@@ -493,8 +490,7 @@ internal fun rememberTimeData(model: CalendarModel, vm: PlannerViewModel, view: 
         val byId = LinkedHashMap<String, TimeEntry>()
         board.entries.forEach { byId[it.id] = it }
         (model.data.entries + model.state.toggl).forEach { e -> if (e.id in byId || e.running || e.start in from until to) byId[e.id] = e }
-        // Private mode leaves the private projects' time out of Tijd.
-        byId.values.filterNot(model::masked)
+        byId.values.toList()
     }
     val linked = remember(model.data.tasks, board.linked) { Facets.linkedMap(model.data.tasks, board.linked) }
     // Tijd's property filter (this device): the summary follows it, not Niet gefactureerd (Wim, 2026-12-15).
@@ -504,9 +500,8 @@ internal fun rememberTimeData(model: CalendarModel, vm: PlannerViewModel, view: 
     val minutes = remember(all, settings.projects, from, to, model.now) {
         TimePeriods.columns(all, settings.projects, emptySet(), from, to, model.now).columns.mapNotNull { c -> c.project?.let { it.id to c.minutes } }.toMap()
     }
-    val goals = remember(minutes, settings, model.data.events, model.hidePrivate, view.timePeriod, from, to, model.now, model.data.rangeFrom, model.data.rangeTo) {
-        val shown = if (model.hidePrivate) settings.copy(projects = settings.projects.filterNot { it.private }) else settings
-        WeekGoal.week(shown, minutes, model.data.events, view.timePeriod, from, to, model.now, model.data.rangeFrom, model.data.rangeTo)
+    val goals = remember(minutes, settings, model.data.events, view.timePeriod, from, to, model.now, model.data.rangeFrom, model.data.rangeTo) {
+        WeekGoal.week(settings, minutes, model.data.events, view.timePeriod, from, to, model.now, model.data.rangeFrom, model.data.rangeTo)
     }
     return TimeData(from, to, pool, minutes, goals)
 }

@@ -40,4 +40,12 @@ class ListReorderTest {
         // A viewport too low for two edges never scrolls.
         assertEquals(0f, ListReorder.edgeScroll(120f, 100f, 200f, 56f, 12f), 0f)
     }
+
+    @Test
+    fun withinKeepsOtherItemsInPlace() {
+        // b and d (one project's) swap; a, c and e (others') stay where they were.
+        assertEquals(listOf("a", "d", "c", "b", "e"), ListReorder.within(listOf("a", "b", "c", "d", "e"), listOf("d", "b")))
+        // An item the full list lacks goes at the end.
+        assertEquals(listOf("a", "b", "x"), ListReorder.within(listOf("a", "b"), listOf("x", "b")))
+    }
 }

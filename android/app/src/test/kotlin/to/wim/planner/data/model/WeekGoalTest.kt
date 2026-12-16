@@ -179,4 +179,14 @@ class WeekGoalTest {
         assertNull(after(web, at(22, 9), at(22, 12)))
         assertNull(after(web, at(16, 9), at(16, 12), loadedFrom = at(15, 0)))
     }
+
+    @Test
+    fun drawerChipShowsOnlyWhatIsStillToPlan() {
+        fun row(toPlan: Long?, past: Boolean = false) = GoalRow(600, 120, 480, 0, toPlan, GoalRow.State.OPEN, 0, 0.2f, 0f, past)
+        assertEquals(360L, WeekGoal.chipToPlan(row(360)))
+        assertNull(WeekGoal.chipToPlan(null))
+        assertNull(WeekGoal.chipToPlan(row(0)))
+        assertNull(WeekGoal.chipToPlan(row(null)))
+        assertNull(WeekGoal.chipToPlan(row(360, past = true)))
+    }
 }

@@ -374,7 +374,7 @@ switch on Android 12+ (device-only, off by default).
 
 ## Audit of 2026-12-15 (phone, PC, website)
 
-- **Tops of Taken, Routines and Tijd:** period row, summary (calendar icon + period and days), the list's row (scope + filter button), list. On the phone the three sit in one shared header (`ScrollAwayHeader`) that slides away while the list scrolls down and comes back on the first scroll up; on a website under 600 px the top bar and the tab's bar do the same (`lib/scrollAway.js`), the summary scrolls with the list. Reduced motion is respected.
+- **Tops of Taken, Routines and Tijd:** period row, summary (calendar icon + period and days), the list's row (scope + filter button), list. On the phone the tab row (period and grouping chips, filter) stays put and the summary is the list's first row, scrolling away with it (2026-12-16); on a website under 600 px the top bar and the tab's bar do the same (`lib/scrollAway.js`), the summary scrolls with the list. Reduced motion is respected.
 - **Extended FAB** on Taken, Routines and Tijd (phone): an icon with a short label that shrinks to the icon while the list is scrolled, icon-only next to the timer bar. Kalender keeps its menu FAB.
 - **All-day row** in Dag, 3 dagen and Week: at most 3 lines, more fold into "+N"; "+N" opens all, a chevron in the hour column folds them again (phone and narrow website).
 - **Sticky group headings** with a count (Tijd: total) on every grouped list.

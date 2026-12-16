@@ -290,6 +290,14 @@
     <string name="sources_none">Ancora nessuna fonte.</string>
     <string name="sources_connect_first">Prima collega Notion o ClickUp.</string>
     <string name="source_add_notion">Aggiungi database Notion</string>
+    <string name="source_new_notion">Nuovo database Notion</string>
+    <string name="task_db_create_in">Pagina per il database</string>
+    <string name="task_db_create_q">Creare «%1$s» in «%2$s»?</string>
+    <string name="task_db_title">Attività</string>
+    <string name="task_col_name">Nome</string>
+    <string name="task_col_status">Stato</string>
+    <string name="task_col_planning">Pianificazione</string>
+    <string name="task_col_deadline">Scadenza</string>
     <string name="source_add_clickup">Aggiungi ClickUp</string>
     <string name="source_remove">Rimuovi fonte</string>
     <string name="source_mine">Solo le attività assegnate a me</string>
@@ -548,7 +556,6 @@
     <string name="dynamic_color_help">Usa i colori dello sfondo</string>
     <string name="action_choose_pages">Scegli pagine</string>
     <string name="opdracht_later">Scegli quando fermi</string>
-    <string name="drag_to_reorder">Riordina</string>
     <string name="place_toggl">Toggl Track</string>
     <string name="error_toggl_rate_limited">Toggl non accetta altre richieste per il momento. Riprova tra qualche minuto.</string>
     <string name="time_tracking_notion">Database Notion</string>
@@ -725,16 +732,13 @@
     <!-- The day line: "Compact tonen" in Settings › Calendars (Wim, 2026-12-09). -->
     <string name="settings_compact">Mostra compatto</string>
     <string name="compact_section">Compatto</string>
-    <string name="settings_order">Ordine</string>
     <string name="compact_hint">Gli eventi di tutto il giorno compaiono come icona alla data</string>
     <string name="compact_preview">Anteprima</string>
     <string name="compact_sample_all_day">Giornata di team</string>
     <string name="compact_sample_meeting">Riunione</string>
     <string name="compact_sample_location">Casa</string>
-    <string name="compact_order">L’ordine decide quali icone vengono prima. Se non c’è abbastanza spazio, le ultime restano fuori.</string>
     <string name="compact_icon">Icona</string>
     <string name="compact_types">Mostra i tipi di evento in modo compatto</string>
-    <string name="calendar_show">Mostra %1$s</string>
     <!-- Meeting notes (2026-12-10). -->
     <string name="notes_title">Verbali delle riunioni</string>
     <string name="notes_choose">Scegli database per i verbali</string>
@@ -1077,6 +1081,7 @@
     <string name="routine_category">Categoria</string>
     <string name="routine_no_category">Nessuna categoria</string>
     <string name="routine_new_category">Nuova categoria</string>
+    <string name="routine_source_all">Tutte</string>
     <string name="routine_categories">Categorie</string>
     <string name="routine_show_paused">Mostra routine in pausa</string>
     <string name="routine_filtered">Nessuna routine con questi filtri.</string>
@@ -1196,9 +1201,15 @@
     <string name="goal_done">Obiettivo raggiunto</string>
     <string name="goal_extra">%1$s in più</string>
     <string name="time_plan_none">Ancora nessun progetto con registrazione del tempo o tempo di progetto.</string>
-    <string name="private_label">Privato</string>
-    <string name="private_hide">Nascondi elementi privati</string>
-    <string name="private_show">Mostra elementi privati</string>
-    <string name="private_summary">Nascosto finché gli elementi privati sono nascosti</string>
-    <string name="source_color_project">Come il progetto</string>
+    <string name="period_custom_more">Personalizzato…</string>
+    <string name="group_by_date">Per data</string>
+    <string name="group_by_project">Per progetto</string>
+    <string name="group_by_moment">Per momento</string>
+    <string name="group_by_category">Per categoria</string>
+    <string name="group_by_day">Per giorno</string>
+    <string name="filter_save_default">Salva come predefinito</string>
+    <string name="filter_drawer">Filtra elenco</string>
+    <string name="period_last_month">Mese scorso</string>
+    <string name="on_this_device">Su questo dispositivo</string>
+    <string name="action_add">Aggiungi</string>
 </resources>

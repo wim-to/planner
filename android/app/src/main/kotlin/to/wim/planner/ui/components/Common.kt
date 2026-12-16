@@ -51,6 +51,8 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Search
@@ -1576,4 +1578,29 @@ fun IconTooltip(
             content = content,
         )
     }
+}
+
+
+/**
+ * Up and down arrows at the end of a row: the one way to set an order in the app (Wim, 2026-12-16),
+ * right where the list is, no order page and no drag handle. [up] or [down] null: the row is
+ * already at that end, the arrow shows greyed out.
+ */
+@Composable
+fun MoveArrows(up: (() -> Unit)?, down: (() -> Unit)?) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = { up?.invoke() }, enabled = up != null, modifier = Modifier.size(40.dp)) {
+            Icon(Icons.Rounded.KeyboardArrowUp, stringResource(R.string.move_up))
+        }
+        IconButton(onClick = { down?.invoke() }, enabled = down != null, modifier = Modifier.size(40.dp)) {
+            Icon(Icons.Rounded.KeyboardArrowDown, stringResource(R.string.move_down))
+        }
+    }
+}
+
+/** [MoveArrows] for row [i] of [count], moving it with [onMove](from, to); nothing with one row. */
+@Composable
+fun MoveArrows(i: Int, count: Int, onMove: (Int, Int) -> Unit) {
+    if (count < 2) return
+    MoveArrows(up = if (i > 0) ({ onMove(i, i - 1) }) else null, down = if (i < count - 1) ({ onMove(i, i + 1) }) else null)
 }

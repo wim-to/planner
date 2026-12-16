@@ -93,10 +93,8 @@ data class ViewState(
     /** Projects left out of Taken and of Tijd by their own filters (this device only; the menu filters the calendar). */
     val tasksHidden: Set<String> = emptySet(),
     val timeHidden: Set<String> = emptySet(),
-    /** Calendars the calendar's own filter leaves out (this device only, #171); Settings › Agenda's decides what is in Planner at all. */
-    val calHidden: Set<String> = emptySet(),
-    /** Private mode (this device, Wim 2026-12-15): items of private projects and calendars are hidden while presenting. */
-    val hidePrivate: Boolean = false,
+    /** What the calendar's filter leaves out on this device until Clear ([PanelFilter.calendarHidden]); null: the synced default. */
+    val calFilter: Set<String>? = null,
     /** What the drawer's one list shows (Wim, 2026-12-15): tasks, routines or both; never neither. */
     val listTasks: Boolean = true,
     val listRoutines: Boolean = true,
@@ -311,8 +309,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
                 v, anchor, device.get(KEY_ONBOARDED) == "1", ready = true, dynamicColor = device.get(DeviceKeys.DYNAMIC_COLOR) == "1",
                 tasksHidden = PanelFilter.decode(device.get(KEY_TASKS_HIDDEN)),
                 timeHidden = PanelFilter.decode(device.get(KEY_TIME_HIDDEN)),
-                calHidden = PanelFilter.decode(device.get(DeviceKeys.CAL_HIDDEN)),
-                hidePrivate = device.get(DeviceKeys.HIDE_PRIVATE) == "1",
+                calFilter = PanelFilter.decodeChoice(device.get(DeviceKeys.CAL_HIDDEN)),
                 listTasks = device.get(KEY_LIST_TASKS) != "0",
                 listRoutines = device.get(KEY_LIST_ROUTINES) != "0" || device.get(KEY_LIST_TASKS) == "0",
                 main = MainTab.CALENDAR,
@@ -646,9 +643,43 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         setTimeInvoiced(true)
     }
 
-    /** The calendar filter's Wissen: every calendar shown again. */
-    fun resetCalendarFilter() {
-        setCalHidden(emptySet())
+    /** Clear on the calendar's filter ([drawer] false) or the drawer's: that one back to its default ([PanelFilter.clear]). */
+    fun resetCalendarFilter(calendarIds: List<String>, hidden: Set<String>, drawer: Boolean = false) {
+        setCalHidden(PanelFilter.clear(repo.settings.value, calendarIds, hidden, drawer))
+    }
+
+    /** Save as default on Tasks, Routines or Time: what [tab] shows now becomes every device's default ([ListDefaults]). */
+    fun saveListDefault(tab: MainTab) {
+        val snap = ListDefaults.snapshot(tab, _view.value)
+        updateSettings { it.copy(listDefaults = it.listDefaults + (tab.id to snap)) }
+    }
+
+    /** Reset on Tasks, Routines or Time: back to the tab's default (saved, else the factory choice). */
+    fun resetList(tab: MainTab) {
+        val n = ListDefaults.apply(tab, _view.value, ListDefaults.default(tab, repo.settings.value))
+        when (tab) {
+            MainTab.TASKS -> {
+                setTasksHidden(n.tasksHidden); setTasksFilter(n.tasksFilter); setTasksDates(n.tasksDates)
+                setTasksGroup(n.tasksGroup); setTasksUnplanned(n.tasksUnplanned)
+            }
+            MainTab.ROUTINES -> {
+                setRoutinesFilter(n.routinesFilter); setRoutinesPeriod(n.routinesPeriod)
+                setRoutinesByCategory(n.routinesByCategory); setRoutinesUnplanned(n.routinesUnplanned)
+            }
+            MainTab.TIME -> {
+                setTimeHidden(n.timeHidden); setTimeFilter(n.timeFilter); setTimePeriod(n.timePeriod)
+                setTimeGroup(n.timeGroup); setTimeInvoiced(n.timeInvoiced)
+            }
+            MainTab.CALENDAR -> Unit
+        }
+    }
+
+    /** The calendar filter's choice saved as the default for every device ([PanelFilter.saveCalendarDefault]). */
+    fun saveCalendarDefault(calendarIds: List<String>, hidden: Set<String>, drawer: Boolean = false) {
+        val next = if (drawer) PanelFilter.saveDrawerDefault(repo.settings.value, hidden) else PanelFilter.saveCalendarDefault(repo.settings.value, calendarIds, hidden)
+        updateSettings { if (drawer) PanelFilter.saveDrawerDefault(it, hidden) else PanelFilter.saveCalendarDefault(it, calendarIds, hidden) }
+        // The other filter's own choice on this device stays.
+        setCalHidden(hidden.takeUnless { it == PanelFilter.calendarDefault(next, calendarIds) })
     }
 
     /** What the drawer's one list shows: tasks, routines or both (one stays on). */
@@ -662,16 +693,11 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Private mode on this device ([to.wim.planner.data.model.PrivateMode]). */
-    fun setHidePrivate(on: Boolean) {
-        _view.value = _view.value.copy(hidePrivate = on)
-        viewModelScope.launch { device.set(DeviceKeys.HIDE_PRIVATE, if (on) "1" else "0") }
-    }
 
     /** The calendar's own filter of calendars (this device, #171). */
-    fun setCalHidden(ids: Set<String>) {
-        _view.value = _view.value.copy(calHidden = ids)
-        viewModelScope.launch { device.set(DeviceKeys.CAL_HIDDEN, PanelFilter.encode(ids)) }
+    fun setCalHidden(ids: Set<String>?) {
+        _view.value = _view.value.copy(calFilter = ids)
+        viewModelScope.launch { device.set(DeviceKeys.CAL_HIDDEN, PanelFilter.encodeChoice(ids)) }
     }
 
     /**
@@ -907,17 +933,38 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     /** What database [db] lacks to be the log ([log]) or routines database; null when it could not be read. */
     suspend fun routineMissing(acct: String, db: String, log: Boolean) = runCatching { routineStore.missing(acct, db, log) }.getOrNull()
 
-    fun chooseRoutineDb(log: Boolean, hit: to.wim.planner.data.api.DatabaseHit?, acct: String) {
-        viewModelScope.launch { routineStore.choose(log, hit, acct) }
+    /** Links routines database [db] and log [log] of account [acct] to project [projectId]. */
+    fun linkRoutineDbs(projectId: String, acct: String, db: to.wim.planner.data.api.DatabaseHit, log: to.wim.planner.data.api.DatabaseHit) {
+        viewModelScope.launch { routineWrite { routineStore.link(projectId, acct, db, log) } }
     }
 
-    fun disconnectRoutines() {
-        viewModelScope.launch { routineStore.disconnect() }
+    /** Project [projectId]'s routine source [index] only takes categories [cats] (null or empty: all). */
+    fun setRoutineSourceCats(projectId: String, index: Int, cats: List<String>?) {
+        viewModelScope.launch { routineCalWrite { routineStore.setSourceCats(projectId, index, cats) } }
     }
 
-    /** Databases aanmaken in Notion; [done] gets whether it worked. */
-    fun createRoutineDbs(acct: String, parent: String, title: String, logTitle: String, done: (Boolean) -> Unit = {}) {
-        viewModelScope.launch { done(routineWrite { routineStore.createDatabases(acct, parent, title, logTitle) } != null) }
+    /** Project [projectId]'s routine source [from] moved to place [to]. */
+    fun moveRoutineSource(projectId: String, from: Int, to: Int) {
+        viewModelScope.launch { routineCalWrite { routineStore.move(projectId, from, to) } }
+    }
+
+    /** Project [projectId] without its routine source [index]. */
+    fun removeRoutineSource(projectId: String, index: Int) {
+        viewModelScope.launch { routineCalWrite { routineStore.remove(projectId, index) } }
+    }
+
+    /** A new task database in Notion from Planner's template under page [parent]; [done] gets its source, or null when it failed. */
+    fun createTaskDb(acct: String, parent: String, title: String, names: to.wim.planner.data.model.TaskTemplate.Names, done: (to.wim.planner.data.model.NotionSource?) -> Unit) {
+        viewModelScope.launch {
+            val src = runCatching { repo.createTaskDatabase(acct.takeIf { it != to.wim.planner.data.auth.Accounts.FIRST }, parent, title, names) }.getOrNull()
+            if (src == null) _notices.emit(Notice.WriteFailed(Service.NOTION, false, null))
+            done(src)
+        }
+    }
+
+    /** New routines databases in Notion for project [projectId]; [done] gets whether it worked. */
+    fun createRoutineDbs(projectId: String, acct: String, parent: String, title: String, logTitle: String, done: (Boolean) -> Unit = {}) {
+        viewModelScope.launch { done(routineWrite { routineStore.createDatabases(projectId, acct, parent, title, logTitle) } != null) }
     }
 
     /** The Tijd tab's period (this week, this month, or two chosen days); the tab loads it. */
@@ -1201,7 +1248,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
             if (main) {
                 container.signOutMain()
                 // The filters named projects of the account that left.
-                _view.value = _view.value.copy(tasksHidden = emptySet(), timeHidden = emptySet(), calHidden = emptySet(), tasksFilter = emptyMap(), timeFilter = emptyMap())
+                _view.value = _view.value.copy(tasksHidden = emptySet(), timeHidden = emptySet(), calFilter = null, tasksFilter = emptyMap(), timeFilter = emptyMap())
             } else {
                 accounts.disconnect(service, acct ?: Accounts.defaultAcct(service))
                 reload(fresh = true)

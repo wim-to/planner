@@ -286,6 +286,14 @@
     <string name="sources_none">Nog geen bronnen.</string>
     <string name="sources_connect_first">Verbind eerst Notion of ClickUp.</string>
     <string name="source_add_notion">Notion-database toevoegen</string>
+    <string name="source_new_notion">Nieuwe Notion-database</string>
+    <string name="task_db_create_in">Pagina voor de database</string>
+    <string name="task_db_create_q">“%1$s” aanmaken in “%2$s”?</string>
+    <string name="task_db_title">Taken</string>
+    <string name="task_col_name">Naam</string>
+    <string name="task_col_status">Status</string>
+    <string name="task_col_planning">Planning</string>
+    <string name="task_col_deadline">Deadline</string>
     <string name="source_add_clickup">ClickUp toevoegen</string>
     <string name="source_remove">Bron verwijderen</string>
     <string name="source_mine">Alleen taken die aan mij toegewezen zijn</string>
@@ -538,7 +546,6 @@
     <string name="dynamic_color_help">Kleuren van je achtergrond gebruiken</string>
     <string name="action_choose_pages">Pagina’s kiezen</string>
     <string name="opdracht_later">Kiezen bij het stoppen</string>
-    <string name="drag_to_reorder">Volgorde wijzigen</string>
     <string name="place_toggl">Toggl Track</string>
     <string name="error_toggl_rate_limited">Toggl laat even geen nieuwe aanvragen toe. Probeer het over een paar minuten opnieuw.</string>
     <string name="time_tracking_notion">Notion-database</string>
@@ -710,16 +717,13 @@
     <!-- The day line: "Compact tonen" in Settings › Calendars (Wim, 2026-12-09). -->
     <string name="settings_compact">Compact tonen</string>
     <string name="compact_section">Compact</string>
-    <string name="settings_order">Volgorde</string>
     <string name="compact_hint">Hele-dag-items staan als icoontje bij de datum</string>
     <string name="compact_preview">Voorbeeld</string>
     <string name="compact_sample_all_day">Teamdag</string>
     <string name="compact_sample_meeting">Overleg</string>
     <string name="compact_sample_location">Thuis</string>
-    <string name="compact_order">De volgorde bepaalt welke icoontjes eerst komen. Is er niet genoeg plaats, dan vallen de onderste weg.</string>
     <string name="compact_icon">Icoon</string>
     <string name="compact_types">Afspraaktypes compact tonen</string>
-    <string name="calendar_show">%1$s tonen</string>
     <!-- Meeting notes (2026-12-10). -->
     <string name="notes_title">Vergaderverslagen</string>
     <string name="notes_choose">Database voor verslagen kiezen</string>
@@ -1055,6 +1059,7 @@
     <string name="routine_category">Categorie</string>
     <string name="routine_no_category">Geen categorie</string>
     <string name="routine_new_category">Nieuwe categorie</string>
+    <string name="routine_source_all">Alle</string>
     <string name="routine_categories">Categorieën</string>
     <string name="routine_show_paused">Gepauzeerde routines tonen</string>
     <string name="routine_filtered">Geen routines met deze filters.</string>
@@ -1168,9 +1173,15 @@
     <string name="goal_done">Doel gehaald</string>
     <string name="goal_extra">%1$s extra</string>
     <string name="time_plan_none">Nog geen projecten met tijdregistratie of projecttijd.</string>
-    <string name="private_label">Privé</string>
-    <string name="private_hide">Privé verbergen</string>
-    <string name="private_show">Privé tonen</string>
-    <string name="private_summary">Verborgen zolang privé verborgen is</string>
-    <string name="source_color_project">Zoals het project</string>
+    <string name="period_custom_more">Aangepast…</string>
+    <string name="group_by_date">Op datum</string>
+    <string name="group_by_project">Op project</string>
+    <string name="group_by_moment">Op moment</string>
+    <string name="group_by_category">Op categorie</string>
+    <string name="group_by_day">Per dag</string>
+    <string name="filter_save_default">Opslaan als standaard</string>
+    <string name="filter_drawer">Lijst filteren</string>
+    <string name="period_last_month">Vorige maand</string>
+    <string name="on_this_device">Op dit toestel</string>
+    <string name="action_add">Toevoegen</string>
 </resources>

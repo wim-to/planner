@@ -42,6 +42,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DragIndicator
+import to.wim.planner.ui.components.MoveArrows
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
@@ -637,45 +638,20 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
             if (existing != null && !existing.allDay && !model.isSlot(existing) && !StatusEvents.takesNoTasks(existing)) {
                 // The tasks linked to this event live in Planner's own synced storage (any timed event, as a meeting).
                 val kids = model.state.membership.members[existing.key].orEmpty()
-                val up = stringResource(R.string.move_up)
-                val down = stringResource(R.string.move_down)
-                var dragging by remember { mutableIntStateOf(-1) }
-                var offset by remember { mutableFloatStateOf(0f) }
-                // A row and the 2dp gap to the next one.
-                val rowPx = with(LocalDensity.current) { (TaskRowHeight + 2.dp).toPx() }
                 // Linking here does what dropping a task on the meeting does.
                 LinkedSection(stringResource(R.string.meeting_tasks), stringResource(R.string.meeting_link_task), onAdd = { pickingMeeting = true }) {
                 val tile = LocalTileColor.current
                 kids.forEachIndexed { i, t ->
                     key(t.id) {
-                        // Dragging the handle or TalkBack's up and down, as a slot's tasks: they write
-                        // the links' order numbers once the row is let go.
+                        // The arrows, as a slot's tasks: they write the links' order numbers.
                         fun moveTo(to: Int) { if (to != i) vm.dropTask(t, existing.start, existing.key, Slots.moveIndex(i, to)) }
                         TaskOrderRow(
                             task = t,
                             model = model,
-                            lifted = dragging == i,
-                            offset = { offset },
                             tile = tile,
-                            actions = listOfNotNull(
-                                CustomAccessibilityAction(up) { moveTo(i - 1); true }.takeIf { i > 0 },
-                                CustomAccessibilityAction(down) { moveTo(i + 1); true }.takeIf { i < kids.size - 1 },
-                            ),
-                            handle = Modifier.pointerInput(t.id, i, kids.size) {
-                                detectDragGestures(
-                                    onDragStart = { dragging = i; offset = 0f },
-                                    onDragEnd = {
-                                        val to = ListReorder.target(i, offset, rowPx, kids.size)
-                                        dragging = -1
-                                        offset = 0f
-                                        moveTo(to)
-                                    },
-                                    onDragCancel = { dragging = -1; offset = 0f },
-                                ) { change, amount ->
-                                    change.consume()
-                                    offset += amount.y
-                                }
-                            },
+                            index = i,
+                            count = kids.size,
+                            onMove = { _, to -> moveTo(to) },
                             removeLabel = stringResource(R.string.remove_from_meeting),
                             onRemove = { vm.leaveMeeting(t) },
                             onOpen = { onOpenTask(t) },
@@ -990,12 +966,6 @@ internal fun <T> MultiMenuRow(
  */
 @Composable
 private fun SlotTasks(slotTasks: MutableList<Task>, slotDone: MutableList<SlotDone>, model: CalendarModel, onOpenTask: (Task) -> Unit, onAdd: () -> Unit) {
-    var dragging by remember { mutableIntStateOf(-1) }
-    var offset by remember { mutableFloatStateOf(0f) }
-    // A row and the 2dp gap to the next one.
-    val rowPx = with(LocalDensity.current) { (TaskRowHeight + 2.dp).toPx() }
-    val up = stringResource(R.string.move_up)
-    val down = stringResource(R.string.move_down)
     LinkedSection(stringResource(R.string.slot_tasks), stringResource(R.string.slot_add_task), onAdd = onAdd) {
     val tile = LocalTileColor.current
     slotTasks.forEachIndexed { i, t ->
@@ -1003,31 +973,10 @@ private fun SlotTasks(slotTasks: MutableList<Task>, slotDone: MutableList<SlotDo
             TaskOrderRow(
                 task = t,
                 model = model,
-                lifted = dragging == i,
-                offset = { offset },
                 tile = tile,
-                actions = listOfNotNull(
-                    CustomAccessibilityAction(up) { slotTasks.add(i - 1, slotTasks.removeAt(i)); true }.takeIf { i > 0 },
-                    CustomAccessibilityAction(down) { slotTasks.add(i + 1, slotTasks.removeAt(i)); true }.takeIf { i < slotTasks.size - 1 },
-                ),
-                handle = Modifier.pointerInput(t.id) {
-                    detectDragGestures(
-                        onDragStart = { dragging = slotTasks.indexOf(t); offset = 0f },
-                        onDragEnd = { dragging = -1; offset = 0f },
-                        onDragCancel = { dragging = -1; offset = 0f },
-                    ) { change, amount ->
-                        change.consume()
-                        val from = dragging
-                        if (from < 0) return@detectDragGestures
-                        offset += amount.y
-                        val to = ListReorder.target(from, offset, rowPx, slotTasks.size)
-                        if (to != from) {
-                            slotTasks.add(to, slotTasks.removeAt(from))
-                            offset -= (to - from) * rowPx
-                            dragging = to
-                        }
-                    }
-                },
+                index = i,
+                count = slotTasks.size,
+                onMove = { from, to -> slotTasks.add(to, slotTasks.removeAt(from)) },
                 removeLabel = stringResource(R.string.remove_from_slot),
                 onRemove = { slotTasks.removeAt(i) },
                 onOpen = { onOpenTask(t) },
@@ -1085,18 +1034,16 @@ private val TaskRowHeight = 72.dp
 /**
  * One task of a time slot or an event, in the same row for both and in the look of the time
  * entries on a task's screen (Wim, 2026-12-05): a list row with the title over the project's dot
- * and name, then remove and the drag handle ([handle] takes the drag). Move up and down are
- * TalkBack [actions]; [lifted] draws the row being dragged above the others.
+ * and name, then remove and the up/down arrows ([MoveArrows]).
  */
 @Composable
 private fun TaskOrderRow(
     task: Task,
     model: CalendarModel,
-    lifted: Boolean,
-    offset: () -> Float,
     tile: Color,
-    actions: List<CustomAccessibilityAction>,
-    handle: Modifier,
+    index: Int,
+    count: Int,
+    onMove: (Int, Int) -> Unit,
     removeLabel: String,
     onRemove: () -> Unit,
     onOpen: () -> Unit,
@@ -1124,20 +1071,14 @@ private fun TaskOrderRow(
         trailingContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onRemove) { Icon(Icons.Rounded.Close, removeLabel) }
-                // The handle: a 48dp target at the row's end, as Material's reorderable lists.
-                Box(Modifier.size(48.dp).then(handle), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.DragIndicator, stringResource(R.string.drag_to_reorder), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+                MoveArrows(index, count, onMove)
             }
         },
-        colors = androidx.compose.material3.ListItemDefaults.colors(containerColor = if (lifted) MaterialTheme.colorScheme.surfaceContainerHighest else tile),
+        colors = androidx.compose.material3.ListItemDefaults.colors(containerColor = tile),
         modifier = Modifier
-            .zIndex(if (lifted) 1f else 0f)
-            .graphicsLayer { translationY = if (lifted) offset() else 0f }
             .fillMaxWidth()
             .height(TaskRowHeight)
-            .clickable(onClickLabel = stringResource(R.string.action_edit), onClick = onOpen)
-            .semantics { customActions = actions },
+            .clickable(onClickLabel = stringResource(R.string.action_edit), onClick = onOpen),
     )
 }
 

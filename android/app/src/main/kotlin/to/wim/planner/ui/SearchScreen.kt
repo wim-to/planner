@@ -81,7 +81,7 @@ fun SearchScreen(model: CalendarModel, onOpenTask: (Task) -> Unit, onOpenEvent: 
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
     // Private mode leaves private items out of search.
-    val input = ScheduleInput(model.data.calendars, model.data.events.filterNot(model::masked), model.data.tasks.filterNot(model::masked), model.data.entries.filterNot(model::masked))
+    val input = ScheduleInput(model.data.calendars, model.data.events, model.data.tasks, model.data.entries)
     val (tasks, events) = Agenda.search(query, input, model.settings)
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         DialogBarsFollowTheme()

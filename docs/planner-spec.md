@@ -98,6 +98,7 @@ height, panel widths, the Google sign-in) is NOT in the synced document. Setting
   calOrder?: ["<calendarId>", …],      // the user's order of the ordinary calendars (2026-12-12)
   routineOrder?: ["<routineId>", …],   // the user's order of the routines: Notion page ids without dashes (2026-12-14)
   routineCatOrder?: ["<category>", …], // the user's order of the routine categories (2026-12-14)
+  listDefaults?: {tasks?|routines?|time?|drawer?: {<key>: "<text>"}}, // "Save as default" of a list: period, grouping, filter; drawer.hidden = the calendar drawer filter's default projects ("p:<id>"), task sources ("s:<key>") and routine categories ("rc:<name>"), one per line (2026-12-16, Android first; the calendar filter's default is cal.on)
   routines?: {acct, db, log, dbTitle, logTitle, cats?: {<category>: {cal, free, color, minutes}}}|null,  // Routines (2026-12-14)
   projects: [ { id, name, color: "#hex", notify?: false,
      slotCal: <calendarId>|null,         // where this project's time slots are saved (2026-12-08)
@@ -127,6 +128,7 @@ height, panel widths, the Google sign-in) is NOT in the synced document. Setting
      notes?: null | { db: <meeting notes databaseId>, dbTitle, title: <title prop>,   // only written once set (2026-12-10)
                       date: <date prop>|null, people: <people prop>|null, acct? },
      routineCats?: [ <routine category> ],   // only written once set (2026-12-15); "" = Geen categorie
+     routineSources?: [ { acct, db, log, dbTitle, logTitle, cats?: [ <routine category> ] } ],  // only written once set (2026-12-16, Android first)
      private?: bool } ],                     // only written once set (2026-12-15), see "Private mode"
   groupByProject: false }
 ```
@@ -161,21 +163,45 @@ routine of a project is planned in the project's Projecttijd calendar (`slotCal`
 its length still comes from the routine, else its category's `minutes`. A category in no project
 keeps its own `routines.cats` settings. Set in Instellingen › Routines › Categorieën (a Project
 choice per category) or on the project's own page › Routines.
+**Routine databases per project** (Wim, 2026-12-16, Android first): a project's `routineSources`
+lists its own pairs of routines and log databases, several allowed, as its task sources. `cats`
+limits a pair to those categories (`""` = Geen categorie); without it the pair gives the project
+every routine that no source of the same pair claims by category. Once any project has
+`routineSources`, they replace `routines` and `routineCats` for which routines a project holds; until
+then the shared `routines` pair splits over the projects by `routineCats` (the first project takes
+the rest). `routines` keeps the first pair (and `routines.cats`) so apps that only read it keep
+working. On the project's page › Routines: "Make databases in Notion" (Planner's template, the
+default) and "Link existing database" (the routines database, then its log); each pair has a
+Categories choice (All by default) and Disconnect. A new routine picks the project (and pair) when
+there is more than one. A routine of a project uses its project as above.
+**Task database from a template** (Wim, 2026-12-16, Android first): next to "Add Notion database"
+(linking, the default), a project's task sources offer "New Notion database": Planner makes a
+database in a chosen page with the columns Name (title), Status (Notion's Not started / In progress
+/ Done), Planning and Deadline (dates), in the app's language, and adds it as a source with those
+dates chosen. Made with Notion-Version 2026-03-11, the only version that can make a Status column.
 **Colour per source** (Wim, 2026-12-15): a task source can have its own colour (`color` on the
-source, set on the project's Takenbronnen page, "Kleur", default "Zoals het project"). The tasks of
+source; the phone no longer shows the "Kleur" row since 2026-12-16, Wim). The tasks of
 that source show in it everywhere a task shows its colour (calendar, Taken, search); a source
 without one uses the project's colour. Events keep their calendar's colour. Logic:
 `windows/src/lib/sourceColor.js`, Android `SourceColors`.
-**Private mode** (Wim, 2026-12-15, "a temporary toggle for when presenting"): a project or a calendar
-can be marked private (`private`, synced, a switch on the project's page and on the calendar's own
-page). An eye button in the top bar (shown once something is private, or while it is on) turns
-private mode on or off on this device only (Android `planner_device` key `hide_private`, Windows
-`device.hidePrivate`). While it is on, the calendar shows the events of private calendars, events
-and time slots of private projects, planned tasks of private projects and moments of routines whose
-category is in a private project with the title "Privé" (en Private) and no details, and they don't
-open; Taken, the routines list, search and Tijd (entries and weekly goals) leave them out. Widgets,
-the watch and notifications don't change. Logic: `windows/src/lib/privateMode.js`, Android
-`data/model/PrivateMode.kt`.
+**Phone round 3** (Wim, 2026-12-16, Android first): the calendar filter holds calendars only
+(Save as default = `cal.on`); the drawer under the calendar has its own filter button (projects, task
+sources, routine categories; Clear and Save as default = `listDefaults.drawer`), which filters the
+drawer and its project chips, not the calendar grid. Period menus and filters offer "Last month"
+(the whole previous month, compared with the month before). The summary card is the first row of the
+Taken, Routines and Tijd lists and scrolls away with it; routine categories with nothing done show at
+0. A project's task sources: one "Add" button beside the heading (menu: Notion database, new Notion
+database, ClickUp, Google Tasks). **One way to sort** (Wim, 2026-12-16): up/down arrows at the end of
+each row, right where the list is, no order page, no drag handle: calendars and the Compact list
+(Settings › Calendars), projects (the avatar's page), a project's task databases, routine databases,
+routine categories and routines (Project › Routines, under the databases; they keep their places
+among other projects' in `routineCatOrder`/`routineOrder`), extra time fields, and the tasks of a
+time slot or meeting (dragging a task onto the calendar still reorders there). Tasks themselves
+follow their deadline and planning; PC and web keep their Volgorde pages until they follow. Accounts shows "On this
+device" (Health Connect, phone calendars) and the AI assistants inline. The timer bar floats above the
+drawer next to the + button.
+**Private mode** (2026-12-15) was removed from the phone on 2026-12-16 (Wim); PC and web follow.
+The `private` keys stay in the synced settings as they are (unknown keys are kept).
 `weekStart` is the first day of the week: 0 = Sunday, 1 = Monday (the default) … 6 = Saturday. Every
 app writes these numbers; a reader takes 7 as Sunday (Android wrote Sunday that way before
 2026-12-03) and anything else as Monday. Settings offers every weekday on Windows, the website and
@@ -196,7 +222,7 @@ the same as Taken, Wim 2026-12-05) and every clock time (24h `14:05`,
 follow the language; the two switches show or hide "Openen in Notion" and delete/discard on time
 entries (the panel, Recent and Lopende timers). `showStats` (Wim, 2026-12-14, default true; older
 apps ignore it): Weergave › **Overzicht bovenaan**, the summary on top of Routines, Taken and Tijd
-(section 6). Device-only, not synced: Android's "Dynamische
+(section 6); the phone dropped the switch on 2026-12-16 (Wim) and always shows the summary. Device-only, not synced: Android's "Dynamische
 kleuren" and Windows' "Mini-timer altijd bovenop".
 **Task sources, one model** (Wim, 2026-12-03). There is no "Automatisch" any more: a Notion source
 uses exactly the `planning` and `deadline` properties chosen in Settings (`manual: true`; either

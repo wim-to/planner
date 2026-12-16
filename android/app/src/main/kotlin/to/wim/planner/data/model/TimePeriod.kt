@@ -7,7 +7,7 @@ import java.time.LocalDate
 /** The period a tab shows (Taken, Routines, Tijd): a stretch around today, always, or two chosen days ([from] up to and including [to]). */
 data class TimePeriod(val kind: Kind = Kind.WEEK, val from: LocalDate? = null, val to: LocalDate? = null) {
     /** In the order every tab's filter offers them (Wim, 2026-12-14: the same list on Taken, Routines and Tijd). */
-    enum class Kind(val id: String) { DAY("day"), LAST_WEEK("lastWeek"), WEEK("week"), NEXT_WEEK("nextWeek"), MONTH("month"), CUSTOM("custom"), ALL("all") }
+    enum class Kind(val id: String) { DAY("day"), LAST_MONTH("lastMonth"), LAST_WEEK("lastWeek"), WEEK("week"), NEXT_WEEK("nextWeek"), MONTH("month"), CUSTOM("custom"), ALL("all") }
 }
 
 /**
@@ -92,6 +92,7 @@ object TimePeriods {
         return when (p.kind) {
             TimePeriod.Kind.CUSTOM -> p.from!! to p.to!!.plusDays(1)
             TimePeriod.Kind.MONTH -> today.withDayOfMonth(1) to today.withDayOfMonth(1).plusMonths(1)
+            TimePeriod.Kind.LAST_MONTH -> today.withDayOfMonth(1).minusMonths(1) to today.withDayOfMonth(1)
             // "Altijd": every entry, from long before Planner up to far ahead.
             TimePeriod.Kind.ALL -> ALL_FROM to ALL_TO
             TimePeriod.Kind.DAY -> today to today.plusDays(1)

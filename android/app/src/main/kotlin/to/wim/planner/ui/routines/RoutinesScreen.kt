@@ -81,7 +81,6 @@ import to.wim.planner.ui.components.GroupHeading
 import to.wim.planner.ui.components.IconTooltip
 import to.wim.planner.ui.components.LoadFailed
 import to.wim.planner.ui.components.LocalTileColor
-import to.wim.planner.ui.components.ScrollAwayHeader
 import to.wim.planner.ui.components.StatsCompare
 import to.wim.planner.ui.components.StatsDetail
 import to.wim.planner.ui.components.StatsParts
@@ -137,7 +136,7 @@ fun RoutinesBoard(
     listState: LazyListState = rememberLazyListState(),
 ) {
     val state by vm.routines.collectAsState()
-    val ready = settings.routines?.ready == true && vm.routinesReady()
+    val ready = to.wim.planner.data.model.RoutineSources.any(settings) && vm.routinesReady()
     LaunchedEffect(ready, state.loaded) { if (ready && !state.loaded && !state.loading) vm.loadRoutines() }
     // Missed and open follow the clock: the list looks again every minute.
     var now by remember { mutableStateOf(vm.routineNow()) }
@@ -172,7 +171,13 @@ fun RoutinesBoard(
     val error = state.error
     val listColor = MaterialTheme.colorScheme.surface
     // A load error over a list that is still shown (the offline copy).
+    // The summary card is the list's first row, scrolling with it (Wim, 2026-12-16: the header that slid
+    // away by itself scrolled oddly); the period row above the list stays.
+    val stripItem: LazyListScope.() -> Unit = {
+        item(key = "strip") { RoutinesOverview(vm, settings, stripList, state.all, now) }
+    }
     val errorItem: LazyListScope.() -> Unit = {
+        stripItem()
         if (error != null) {
             item(key = "error") {
                 LoadFailed(stringResource(R.string.routine_load_failed, error.detail ?: error.label), onRetry = vm::loadRoutines, modifier = Modifier.padding(16.dp))
@@ -193,22 +198,24 @@ fun RoutinesBoard(
             }
         }
         // The period, the summary and the list's row on top, sliding away with the list as on Taken and Tijd.
-        else -> ScrollAwayHeader(
-            header = {
+        else -> Column(modifier) {
+            run {
                 // The same top on every list (Wim, 2026-12-15): the period with the filter at its end, then the summary.
                 to.wim.planner.ui.tasks.TabTop(
                     view.routinesPeriod.kind,
                     { vm.setRoutinesPeriod(to.wim.planner.data.model.TimePeriod(it)) },
-                    strip = { RoutinesOverview(vm, settings, stripList, state.all, now) },
-                    filter = { RoutinesFilterButton(view.routinesFilter, onFilter, view.routinesUnplanned) },
+                    onCustom = onFilter,
+                    groups = listOf(to.wim.planner.ui.tasks.TabGroup(false, R.string.group_by_moment), to.wim.planner.ui.tasks.TabGroup(true, R.string.group_by_category)),
+                    group = view.routinesByCategory,
+                    onGroup = vm::setRoutinesByCategory,
+                    filter = { RoutinesFilterButton(to.wim.planner.viewmodel.ListDefaults.differs(to.wim.planner.viewmodel.MainTab.ROUTINES, view, settings), onFilter) },
                 )
-            },
-            modifier = modifier,
-        ) {
+            }
             when {
                 // The first load: still rows, as Taken (audit A-5).
                 state.list.isEmpty() -> to.wim.planner.ui.tasks.LoadingRows()
                 shown.isEmpty() -> LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 88.dp)) {
+                    stripItem()
                     item(key = "filtered") {
                         EmptyState(Icons.Outlined.FilterList, stringResource(R.string.routine_filtered)) {
                             OutlinedButton(onClick = { vm.setRoutinesFilter(RoutinesFilter()); vm.setRoutinesUnplanned(false) }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.filter_clear)) }
@@ -301,7 +308,6 @@ private fun rowKey(x: Any): String = when (x) {
  */
 @Composable
 private fun RoutinesOverview(vm: PlannerViewModel, settings: PlannerSettings, shown: List<Routine>, logs: List<RoutineLog>, now: java.time.LocalDateTime) {
-    if (!settings.showStats) return
     val view by vm.view.collectAsState()
     val all by vm.routines.collectAsState()
     val period = view.routinesPeriod

@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import to.wim.planner.data.model.Facets
 import to.wim.planner.data.model.PanelTaskFilter
 import to.wim.planner.data.model.PlannerSettings
+import to.wim.planner.data.model.CalendarPref
 import to.wim.planner.data.model.TaskDateField
 import to.wim.planner.data.model.TaskDateFilter
 import to.wim.planner.data.model.TaskDateRange
@@ -75,39 +76,72 @@ class PanelFilterTest {
     private fun ev(cal: String, description: String = "") = to.wim.planner.data.model.CalEvent(cal, "e", "Iets", description = description, start = 0, end = 3_600_000)
 
     @Test
-    fun `the calendar filter has no projects, only calendars`() {
-        assertEquals(false, PanelFilter.calendarChanged(cs, listOf("off", "b"), emptySet()))
-        assertEquals(true, PanelFilter.calendarChanged(cs, listOf("off", "b"), setOf("b")))
+    fun `the calendar filter starts from the synced default and differs only when changed`() {
+        val ids = listOf("off", "b")
+        // A calendar switched off is left out by default; the other keys come from listDefaults.
+        assertEquals(setOf("off"), PanelFilter.calendarDefault(cs, ids))
+        val withRest = cs.copy(listDefaults = mapOf("drawer" to mapOf("hidden" to "p:p\nrc:Medicatie")))
+        assertEquals(setOf("off", "p:p", "rc:Medicatie"), PanelFilter.calendarDefault(withRest, ids))
+        // The drawer's keys don't change the calendar's filter, and the other way round.
+        assertEquals(false, PanelFilter.calendarChanged(withRest, ids, setOf("off")))
+        assertEquals(true, PanelFilter.drawerChanged(withRest, ids, setOf("off")))
+        assertEquals(false, PanelFilter.drawerChanged(withRest, ids, setOf("p:p", "rc:Medicatie")))
+        // No choice on this device: the default; a choice of its own (even an empty one) wins.
+        assertEquals(setOf("off"), PanelFilter.calendarHidden(null, cs, ids))
+        assertEquals(emptySet<String>(), PanelFilter.calendarHidden(emptySet(), cs, ids))
+        assertEquals(false, PanelFilter.calendarChanged(cs, ids, setOf("off")))
+        assertEquals(true, PanelFilter.calendarChanged(cs, ids, emptySet()))
+        assertEquals(true, PanelFilter.calendarChanged(cs, ids, setOf("off", "b")))
     }
 
     @Test
-    fun `a calendar off in Settings is no filter row and lights no filter mark`() {
-        val noProjects = cs.copy(projects = emptyList())
-        assertEquals(listOf("b", "new"), PanelFilter.filterCalendars(listOf("off", "b", "new"), noProjects) { it })
-        assertEquals(false, PanelFilter.calendarChanged(noProjects, listOf("off", "b"), emptySet()))
-        // Left out by the filter of an earlier time it was on: still no mark.
-        assertEquals(false, PanelFilter.calendarChanged(noProjects, listOf("off", "b"), setOf("off")))
-        assertEquals(true, PanelFilter.calendarChanged(noProjects, listOf("off", "b"), setOf("b")))
-        // A project's time slot calendar is a filter row, also when it is off in Settings.
-        val slotOff = cs.copy(projects = listOf(to.wim.planner.data.model.Project("p", "P", "#000", slotCal = "off")))
-        assertEquals(listOf("off", "b"), PanelFilter.filterCalendars(listOf("off", "b"), slotOff) { it })
-        assertEquals(true, PanelFilter.calendarChanged(slotOff, listOf("off", "b"), setOf("off")))
+    fun `Clear and Save as default touch only their own filter`() {
+        val ids = listOf("off", "b")
+        val withRest = cs.copy(listDefaults = mapOf("drawer" to mapOf("hidden" to "p:p")))
+        // Clear on the calendar keeps the drawer's choice; Clear on the drawer keeps the calendars.
+        assertEquals(setOf("off", "s:x"), PanelFilter.clear(withRest, ids, setOf("b", "s:x"), drawer = false))
+        assertEquals(setOf("b", "p:p"), PanelFilter.clear(withRest, ids, setOf("b", "s:x"), drawer = true))
+        // Both back on their default: follow the default again.
+        assertEquals(null, PanelFilter.clear(withRest, ids, setOf("off", "s:x"), drawer = true))
+        // Saving the calendars leaves the drawer's default; saving the drawer leaves the calendars.
+        val cal = PanelFilter.saveCalendarDefault(withRest, ids, setOf("b", "s:x"))
+        assertEquals(true, cal.cal["off"]?.on)
+        assertEquals(false, cal.cal["b"]?.on)
+        assertEquals("p:p", cal.listDefaults["drawer"]?.get("hidden"))
+        val drawer = PanelFilter.saveDrawerDefault(withRest, setOf("b", "s:x"))
+        assertEquals("s:x", drawer.listDefaults["drawer"]?.get("hidden"))
+        assertEquals(withRest.cal, drawer.cal)
+        assertEquals(null, PanelFilter.saveDrawerDefault(withRest, setOf("b")).listDefaults["drawer"])
     }
 
     @Test
-    fun `the filter hides a calendar on this device without touching Settings`() {
-        assertEquals(true, PanelFilter.calendarShown(cs, emptySet(), ev("b")))
-        assertEquals(false, PanelFilter.calendarShown(cs, setOf("b"), ev("b")))
-        assertEquals(false, PanelFilter.calendarShown(cs, emptySet(), ev("off")))
-        // The slots of a project's slot calendar show unless the filter leaves that calendar out.
+    fun `this device's choice is stored apart from following the default`() {
+        assertEquals(null, PanelFilter.decodeChoice(PanelFilter.encodeChoice(null)))
+        assertEquals(emptySet<String>(), PanelFilter.decodeChoice(PanelFilter.encodeChoice(emptySet())))
+        assertEquals(setOf("b", "p:x"), PanelFilter.decodeChoice(PanelFilter.encodeChoice(setOf("b", "p:x"))))
+        // An old value without the mark: follow the default.
+        assertEquals(null, PanelFilter.decodeChoice("b"))
+    }
+
+    @Test
+    fun `the calendar's filter hides calendars, the drawer's projects and task databases`() {
+        assertEquals(true, PanelFilter.calendarShown(emptySet(), ev("b")))
+        assertEquals(false, PanelFilter.calendarShown(setOf("b"), ev("b")))
+        // Every calendar loads: one off by default shows once the filter shows it.
+        assertEquals(true, PanelFilter.calendarShown(emptySet(), ev("off")))
         val slot = ev("slot", to.wim.planner.data.model.Slots.HEADER)
-        assertEquals(true, PanelFilter.calendarShown(cs.copy(cal = cs.cal + ("slot" to to.wim.planner.data.model.CalendarPref(on = false))), emptySet(), slot))
-        assertEquals(false, PanelFilter.calendarShown(cs, setOf("slot"), slot))
-        val view = PanelFilter.calendarView(cs, setOf("b", "slot"))
+        assertEquals(false, PanelFilter.calendarShown(setOf("slot"), slot))
+        // A project left out of the drawer stays in the calendar.
+        assertEquals(true, PanelFilter.calendarShown(setOf("p:p"), ev("b").copy(projectId = "p")))
+        assertEquals(true, PanelFilter.itemShown(setOf("p:p"), "q", "src"))
+        assertEquals(false, PanelFilter.itemShown(setOf("s:src"), "q", "src"))
+        assertEquals(false, PanelFilter.itemShown(setOf("p:q"), "q", null))
+        val view = PanelFilter.calendarView(cs, setOf("b", "slot", "p:p"))
         assertEquals(false, view.cal["b"]?.on)
         assertEquals(false, view.cal["slot"]?.on)
+        assertEquals(true, view.cal["off"]?.on)
+        assertEquals(null, view.cal["p:p"])
         assertEquals(null, view.projects.single().slotCal)
-        assertEquals(cs, PanelFilter.calendarView(cs, emptySet()))
     }
 
     @Test
@@ -130,15 +164,16 @@ class PanelFilterTest {
     }
 
     @Test
-    fun `a routine category left out of the calendar`() {
+    fun `a routine category left out of the drawer`() {
         val hidden = PanelFilter.toggle(emptySet(), PanelFilter.routineCategoryKey(" Medicatie "), false)
         assertEquals(setOf("rc:Medicatie"), hidden)
         assertEquals(false, PanelFilter.routineShown(hidden, "Medicatie"))
         assertEquals(true, PanelFilter.routineShown(hidden, "Sport"))
         assertEquals(true, PanelFilter.routineShown(hidden, ""))
         assertEquals(false, PanelFilter.routineShown(setOf("rc:"), ""))
-        // It marks the calendar's filter as changed, without any calendar left out.
-        assertEquals(true, PanelFilter.calendarChanged(PlannerSettings(), emptyList(), hidden))
+        // It marks the drawer's filter as changed, not the calendar's.
+        assertEquals(true, PanelFilter.drawerChanged(PlannerSettings(), emptyList(), hidden))
+        assertEquals(false, PanelFilter.calendarChanged(PlannerSettings(), emptyList(), hidden))
     }
 
     @Test
@@ -146,5 +181,21 @@ class PanelFilterTest {
         assertEquals(listOf(MainTab.TASKS, MainTab.ROUTINES), MainTab.LISTS)
         assertEquals(MainTab.TASKS, MainTab.list("time"))
         assertEquals(MainTab.ROUTINES, MainTab.list("routines"))
+    }
+
+    @Test
+    fun savingTheCalendarFilterMakesItEveryDevicesDefault() {
+        val s = PlannerSettings(cal = mapOf("a" to CalendarPref(color = "#123456"), "off" to CalendarPref(on = false)))
+        val saved = PanelFilter.saveCalendarDefault(s, listOf("a", "b", "off"), setOf("a", "rc:Medicatie"))
+        assertEquals(false, saved.cal["a"]?.on)
+        assertEquals("#123456", saved.cal["a"]?.color)
+        assertEquals(null, saved.cal["b"])
+        // Shown now, so on by default.
+        assertEquals(true, saved.cal["off"]?.on)
+        // The drawer's items have their own Save as default: this one leaves them alone.
+        assertEquals(null, saved.listDefaults["drawer"])
+        assertEquals(setOf("a"), PanelFilter.calendarDefault(saved, listOf("a", "b", "off")))
+        // The default as it is: nothing changes.
+        assertEquals(s, PanelFilter.saveCalendarDefault(s, listOf("a", "b", "off"), setOf("off")))
     }
 }
