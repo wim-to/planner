@@ -49,6 +49,78 @@ object Alarms {
         }
         prefs.edit { putStringSet(KEY_FIRED, (kept + "$id\t$now").toSet()) }
     }
+    /** Snoozed reminders as "<id>\t<due>\t<reminder>", so a restart or a stop doesn't lose them ([to.wim.planner.data.model.NotifyRestore]). */
+    private const val KEY_SNOOZED = "snoozed"
+    /** Reminder notifications that show as "<id>\t<shown at>\t<reminder>", to bring back after a restart, a stop or a crash. */
+    private const val KEY_SHOWING = "showing"
+    private val lock = Any()
+
+    /** A reminder kept in [key] with its time (due for a snooze, shown for one that shows). */
+    data class Kept(val reminder: Reminder, val time: Long)
+
+    private fun read(ctx: Context, key: String): List<Kept> =
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getStringSet(key, emptySet()).orEmpty().mapNotNull { line ->
+            val p = line.split('\t', limit = 3)
+            if (p.size != 3) return@mapNotNull null
+            val time = p[1].toLongOrNull() ?: return@mapNotNull null
+            decode(p[2])?.let { Kept(it, time) }
+        }
+
+    private fun write(ctx: Context, key: String, list: List<Kept>) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit {
+            putStringSet(key, list.mapTo(HashSet()) { "${it.reminder.id}\t${it.time}\t${encode(it.reminder)}" })
+        }
+    }
+
+    private fun change(ctx: Context, key: String, block: (List<Kept>) -> List<Kept>) = synchronized(lock) {
+        val old = read(ctx, key)
+        val new = block(old)
+        if (new != old) write(ctx, key, new)
+    }
+
+    /** The snoozed reminders, each with when it is due. */
+    fun snoozed(ctx: Context): List<Kept> = synchronized(lock) { read(ctx, KEY_SNOOZED) }
+
+    /** Snoozes [r] until [at]: kept, and its alarm set ([setSnooze]). */
+    fun snooze(ctx: Context, r: Reminder, at: Long) {
+        change(ctx, KEY_SNOOZED) { list -> list.filter { it.reminder.id != r.id } + Kept(r, at) }
+        setSnooze(ctx, r, at)
+    }
+
+    /** The snooze of [id] went off (or is no longer needed). */
+    fun unsnooze(ctx: Context, id: String) = change(ctx, KEY_SNOOZED) { list -> list.filter { it.reminder.id != id } }
+
+    /** The alarm that shows [r] again at [at], through [ReminderReceiver]; its own action, so rescheduling the regular alarms never cancels it. */
+    private fun setSnooze(ctx: Context, r: Reminder, at: Long) {
+        val am = ctx.getSystemService(AlarmManager::class.java) ?: return
+        val i = Intent(ctx, ReminderReceiver::class.java)
+            .setAction(SNOOZE_PREFIX + r.id)
+            .putExtra(ReminderReceiver.EXTRA_REMINDER, encode(r))
+        val pi = PendingIntent.getBroadcast(ctx, (SNOOZE_PREFIX + r.id).hashCode(), i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val exact = (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || am.canScheduleExactAlarms()) &&
+            runCatching { am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi) }.isSuccess
+        if (!exact) am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+    }
+
+    /** The action of a snooze's alarm: this and the reminder's id. */
+    const val SNOOZE_PREFIX = "snooze:"
+
+    /** [r]'s notification shows (since [now], or since it first showed when it comes back). */
+    fun showing(ctx: Context, r: Reminder, now: Long = System.currentTimeMillis()) =
+        change(ctx, KEY_SHOWING) { list ->
+            val since = list.firstOrNull { it.reminder.id == r.id }?.time ?: now
+            list.filter { it.reminder.id != r.id } + Kept(r, since)
+        }
+
+    /** The reminder notification [id] ([Reminder.id]'s hash) is gone: swiped away, tapped, answered or replaced. */
+    fun gone(ctx: Context, id: Int) = change(ctx, KEY_SHOWING) { list -> list.filter { it.reminder.id.hashCode() != id } }
+
+    /** The reminder notifications that showed and were not taken away, each with when it first showed. */
+    fun shown(ctx: Context): List<Kept> = synchronized(lock) { read(ctx, KEY_SHOWING) }
+
+    /** Keeps only [keep] of the shown ones. */
+    fun keepShown(ctx: Context, keep: (Kept) -> Boolean) = change(ctx, KEY_SHOWING) { list -> list.filter(keep) }
+
     /** Far above the ids WorkManager (used by Glance) hands out, which count up from 0. */
     const val REFRESH_JOB = 0x504C4E52
     /** A one-off refresh soon after a calendar changed elsewhere (push from the Planner server). */
@@ -90,6 +162,9 @@ object Alarms {
             }
         }
         prefs.edit { putStringSet(KEY_IDS, now) }
+        // Snoozes again: Android forgets every alarm on a restart and when Planner is stopped.
+        val time = System.currentTimeMillis()
+        snoozed(ctx).forEach { setSnooze(ctx, it.reminder, to.wim.planner.data.model.NotifyRestore.snoozeAt(it.time, time)) }
     }
 
     /**

@@ -1,12 +1,10 @@
 package to.wim.planner.notify
 
-import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import androidx.core.app.NotificationCompat
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
@@ -44,7 +42,10 @@ class QuickActionReceiver : BroadcastReceiver() {
         val r = Alarms.decode(intent.getStringExtra(EXTRA_REMINDER)) ?: return
         val app = context.applicationContext as PlannerApp
         val id = r.id.hashCode()
+        // A button answers the reminder: it doesn't come back after a restart (unless it shows again).
+        if (intent.action != ACTION_ASK_COMPLETE && intent.action != ACTION_CANCEL) Alarms.gone(app, id)
         when (intent.action) {
+            ACTION_DISMISSED -> return
             ACTION_SNOOZE -> {
                 Notifications.cancelReminder(app, id)
                 snooze(app, r)
@@ -291,6 +292,8 @@ class QuickActionReceiver : BroadcastReceiver() {
         const val ACTION_UNDO = "to.wim.planner.notify.UNDO"
         const val ACTION_ROUTINE_DONE = "to.wim.planner.notify.ROUTINE_DONE"
         const val ACTION_ROUTINE_SKIP = "to.wim.planner.notify.ROUTINE_SKIP"
+        /** The reminder was swiped away (its delete intent): it stays away after a restart. */
+        const val ACTION_DISMISSED = "to.wim.planner.notify.DISMISSED"
         const val EXTRA_REMINDER = "reminder"
         const val EXTRA_TOKEN = "token"
 
@@ -331,18 +334,13 @@ class QuickActionReceiver : BroadcastReceiver() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
 
-        /** Shows [r] again in [QuickActions.SNOOZE_MS], through the same receiver as its first time. */
+        /**
+         * Shows [r] again later ([QuickActions.snoozeMs]: 15 minutes for an event or birthday, 30 for a
+         * task or routine), through the same receiver as its first time. Kept, so a restart of the
+         * phone or a stopped Planner doesn't lose it ([Alarms.snooze]).
+         */
         fun snooze(ctx: Context, r: Reminder, now: Long = System.currentTimeMillis()) {
-            val am = ctx.getSystemService(AlarmManager::class.java) ?: return
-            // Its own action, so rescheduling the regular alarms never cancels it.
-            val i = Intent(ctx, ReminderReceiver::class.java)
-                .setAction("snooze:${r.id}")
-                .putExtra(ReminderReceiver.EXTRA_REMINDER, Alarms.encode(r))
-            val pi = PendingIntent.getBroadcast(ctx, ("snooze:" + r.id).hashCode(), i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-            val at = now + QuickActions.SNOOZE_MS
-            val exact = (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || am.canScheduleExactAlarms()) &&
-                runCatching { am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi) }.isSuccess
-            if (!exact) am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+            Alarms.snooze(ctx, r, now + QuickActions.snoozeMs(r.kind))
         }
 
         /** Shows [r] again as it first came (after Annuleren, or a button that did not go through, then with [problem]). */

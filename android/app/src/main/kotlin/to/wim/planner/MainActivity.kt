@@ -113,6 +113,8 @@ class MainActivity : ComponentActivity() {
         }
         // Inplannen on a reminder: the reminder goes once the task is open.
         intent.getIntExtra(Notifications.EXTRA_CANCEL, 0).takeIf { it != 0 }?.let { Notifications.cancelReminder(this, it) }
+        // A tapped reminder is read: it doesn't come back after a restart.
+        intent.getIntExtra(Notifications.EXTRA_TAPPED, 0).takeIf { it != 0 }?.let { to.wim.planner.notify.Alarms.gone(this, it) }
         vm.open(intent.getStringExtra(Notifications.EXTRA_OPEN))
     }
 

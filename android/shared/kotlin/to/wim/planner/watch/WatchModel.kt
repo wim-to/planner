@@ -452,7 +452,7 @@ object ReminderRules {
 
     /**
      * The phone sent a reminder at [now]: show it, unless the watch's own alarm already showed it
-     * just now ([shownAt]). A snooze from the phone (15 minutes later) shows again.
+     * just now ([shownAt]). A snooze from the phone (15 or 30 minutes later) shows again.
      */
     fun showFromPhone(now: Long, shownAt: Long?): Boolean = shownAt == null || now - shownAt > SAME_MS
 

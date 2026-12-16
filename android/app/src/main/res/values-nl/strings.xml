@@ -344,6 +344,7 @@
     <string name="field_notes">Notities</string>
     <string name="action_complete">Voltooien</string>
     <string name="action_snooze">15 min later</string>
+    <string name="action_snooze_long">30 min later</string>
     <string name="action_route">Route</string>
     <string name="action_plan">Inplannen</string>
     <string name="notify_action_failed">Dat lukte niet. Probeer het opnieuw.</string>
