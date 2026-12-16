@@ -6,3 +6,6 @@
 - **PC and web** (#349): the Fluent look of 1.53.3 is back; "Te laat" is always shown.
 - **Summary strip** (#351): its period is its own, the lists show everything; Tijd loads recent months first, older ones on request.
 - **Full audit** (#352): no more blank PC/web screen, one timer per click on ▶, one count per +1 tap, no full reload on every Alt+Tab, correct week goals in the phone's drawer, routine ticks on widgets and watch like in the app.
+- **Clearing a field** (#355): a date, time or linked task is cleared in its own picker (Wissen, Geen), never with a ✕ beside it. Ongedaan maken also for linking a task to a meeting or slot and taking it out, a new task, a new time slot, a saved or new routine, and a moment of an "Altijd inplannen" routine.
+- **Routine planning** (#353): no Bezet/Beschikbaar per moment and no bin; Wissen in the picker removes a moment.
+- **Snooze** (#354): snooze 30 minutes for tasks and routines; snoozes and shown reminders survive a restart.
