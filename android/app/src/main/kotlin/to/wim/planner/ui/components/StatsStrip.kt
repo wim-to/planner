@@ -38,6 +38,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.spring
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -215,11 +219,13 @@ fun StatsStrip(
                 )
             }
         }
-        Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        // The gaps above the parts' list and the side line sit inside what folds, never in a spacedBy:
+        // a gap between children would vanish at once when the fold ends and make the card jump (Wim, 2026-12-16).
+        Column(Modifier.padding(horizontal = 20.dp)) {
             CompositionLocalProvider(LocalStatsFolded provides shut) { body() }
             if (side != null) {
-                AnimatedVisibility(!shut, enter = expandVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) + fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()), exit = shrinkVertically(MaterialTheme.motionScheme.fastSpatialSpec()) + fadeOut(MaterialTheme.motionScheme.fastEffectsSpec())) {
-                    side()
+                AnimatedVisibility(!shut, enter = statsFoldEnter(), exit = statsFoldExit()) {
+                    Box(Modifier.padding(top = 16.dp)) { side() }
                 }
             }
         }
@@ -280,7 +286,7 @@ fun StatsParts(parts: List<StatsPart>, fmt: @Composable (StatsPart) -> String, n
     val other = stringResource(R.string.stats_other)
     val grey = STATS_GREY
     val color = { k: String -> if (k == Stats.OTHER) grey else colorOf(k) ?: grey }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column {
         val bar = parts.filter { it.value > 0 }
         if (total > 0) Row(Modifier.fillMaxWidth().height(10.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             bar.forEachIndexed { i, p ->
@@ -293,11 +299,7 @@ fun StatsParts(parts: List<StatsPart>, fmt: @Composable (StatsPart) -> String, n
                 Box(Modifier.weight(p.value.toFloat() / total).height(10.dp).widthIn(min = 3.dp).clip(shape).background(color(p.key)))
             }
         }
-        AnimatedVisibility(
-            !LocalStatsFolded.current,
-            enter = expandVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) + fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
-            exit = shrinkVertically(MaterialTheme.motionScheme.fastSpatialSpec()) + fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
-        ) { Column {
+        AnimatedVisibility(!LocalStatsFolded.current, enter = statsFoldEnter(), exit = statsFoldExit()) { Column(Modifier.padding(top = if (total > 0) 8.dp else 0.dp)) {
             parts.forEach { p ->
                 val name = if (p.key == Stats.OTHER) other else nameOf(p.key)
                 val can = p.key != Stats.OTHER
@@ -335,3 +337,16 @@ fun StatsParts(parts: List<StatsPart>, fmt: @Composable (StatsPart) -> String, n
         } }
     }
 }
+
+/**
+ * How the summary's list and side line fold. The size follows a spring without bounce: the app's
+ * expressive spatial spring overshoots, so the card grew past its height and settled back, or hit
+ * zero and snapped, which read as a jump after folding (Wim, 2026-12-16).
+ */
+private val statsFoldSize = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow, visibilityThreshold = IntSize.VisibilityThreshold)
+
+@Composable
+private fun statsFoldEnter() = expandVertically(statsFoldSize, expandFrom = Alignment.Top) + fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec())
+
+@Composable
+private fun statsFoldExit() = shrinkVertically(statsFoldSize, shrinkTowards = Alignment.Top) + fadeOut(MaterialTheme.motionScheme.fastEffectsSpec())

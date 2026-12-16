@@ -42,6 +42,7 @@ import { move } from '../lib/listReorder.js';
 import { anyRoutines, routineSourcesOf, sourceReady } from '../lib/routineSources.js';
 import { taskDbProps, templateSource } from '../lib/taskTemplate.js';
 import { weekGoalFromField } from '../lib/weekGoal.js';
+import { sourceColor, withSourceColor } from '../lib/sourceColor.js';
 import { slotCalOf } from '../lib/slotCal.js';
 import { ROUNDING, VIEWS, acctOf, exportSettings, googleAcctOf, importSettings, sourceFields } from '../lib/settings.js';
 import { DATE_FORMATS } from '../lib/format.js';
@@ -1100,6 +1101,15 @@ function SourceRow({ project, index, src, count, onMove }) {
         </>
       }
     >
+      {/* Its own colour over the project's, as a routine category's (Wim, 2026-12-16): only the settings change, no reload. */}
+      <Field label={t('settings.projectColor')}>
+        <ColorPicker
+          value={sourceColor(src) || ''}
+          fallback={{ color: project.color, label: t('color.project') }}
+          label={t('settings.sourceColorOf', { name: src.title || t(`service.${src.type}`) })}
+          onChange={(v) => updateProject(project.id, (x) => ({ ...x, sources: x.sources.map((s, i) => (i === index ? withSourceColor(s, v || null) : s)) }))}
+        />
+      </Field>
       {src.type === 'notion' ? <NotionFields project={project} index={index} src={src} /> : src.type === 'gtasks' ? <GoogleTasksFields project={project} index={index} src={src} /> : <ClickUpFields project={project} index={index} src={src} />}
     </SourceCard>
   );

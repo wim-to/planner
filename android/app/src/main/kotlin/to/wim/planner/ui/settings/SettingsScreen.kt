@@ -384,7 +384,7 @@ fun SettingsScreen(
                         SlotFields(p.slotCal, p.slotFree, vm, onCal = { c -> vm.updateProject(p.id) { it.copy(slotCal = c) } }, onFree = { f -> vm.updateProject(p.id) { it.copy(slotFree = f) } })
                     }
                     SettingsPage.PROJECT_SOURCES -> project?.let { p ->
-                        SourcesEditor(p.sources, vm, connected(Service.NOTION), connected(Service.CLICKUP), connected(Service.GOOGLE), heading = { ProjectHeading(p) }) { list -> vm.updateProject(p.id) { it.copy(sources = list) } }
+                        SourcesEditor(p.sources, vm, connected(Service.NOTION), connected(Service.CLICKUP), connected(Service.GOOGLE), projectColor = p.color, heading = { ProjectHeading(p) }) { list -> vm.updateProject(p.id) { it.copy(sources = list) } }
                     }
                     SettingsPage.PROJECT_TIME -> project?.let { p ->
                         ProjectHeading(p)

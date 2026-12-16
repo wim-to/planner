@@ -1083,7 +1083,6 @@
     <string name="routine_category">Catégorie</string>
     <string name="routine_no_category">Aucune catégorie</string>
     <string name="routine_new_category">Nouvelle catégorie</string>
-    <string name="routine_source_all">Toutes</string>
     <string name="routine_categories">Catégories</string>
     <string name="routine_show_paused">Afficher les routines en pause</string>
     <string name="routine_filtered">Aucune routine avec ces filtres.</string>

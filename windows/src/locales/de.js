@@ -1192,7 +1192,6 @@ export default {
   'goal.extra': '{d} zusätzlich',
   'time.planNone': 'Noch keine Projekte mit Zeiterfassung oder Projektzeit.',
   'settings.sourceColorOf': 'Farbe von {name}',
-  'settings.sourceColorProject': 'Wie das Projekt',
   // pc-shell
   'shell.places': 'Bereiche',
   'shell.filterOn': 'Filter an',
@@ -1226,5 +1225,4 @@ export default {
   'settings.taskColPlanning': 'Planung',
   'settings.taskColDeadline': 'Frist',
   'settings.languageTime': 'Sprache und Zeit',
-  'routines.sourceAll': 'Alle',
 };
