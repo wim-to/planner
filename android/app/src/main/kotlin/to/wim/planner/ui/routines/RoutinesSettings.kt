@@ -78,7 +78,7 @@ fun RoutinesSettingsPage(vm: PlannerViewModel, settings: PlannerSettings, onSign
     }
     val all = RoutineSources.of(settings)
     val off = stringResource(R.string.off)
-    TileGroup(Modifier.padding(top = 8.dp)) {
+    TileGroup {
         settings.projects.forEach { p ->
             SettingRow(
                 title = p.name,
@@ -118,7 +118,7 @@ fun ProjectRoutinesPage(vm: PlannerViewModel, settings: PlannerSettings, project
     val noCategory = stringResource(R.string.routine_no_category)
     val allCats = stringResource(R.string.routine_source_all)
     own.forEachIndexed { i, src ->
-        TileGroup(Modifier.padding(top = 8.dp)) {
+        TileGroup {
             SettingRow(
                 title = src.dbTitle.ifBlank { stringResource(R.string.routine_db_label) },
                 subtitle = src.logTitle.ifBlank { null },

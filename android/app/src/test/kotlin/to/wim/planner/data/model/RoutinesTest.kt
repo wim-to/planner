@@ -557,4 +557,18 @@ class RoutinesTest {
         assertEquals(listOf("local-1", "p1"), Routines.keepWaitingLogs(loaded, shown) { it.startsWith("local-") }.map { it.id })
         assertEquals(loaded, Routines.keepWaitingLogs(loaded, emptyList()) { true })
     }
+
+    @Test
+    fun `the tick circle fills per moment or per +1`() {
+        val noon = java.time.LocalDateTime.of(2026, 12, 14, 12, 0)
+        val half = Routines.tickState(pills, listOf(done("r1", 14, "08:00")), noon)
+        assertEquals(0.5f, half.progress)
+        assertTrue(half.canTick && half.canSkip && !half.done && !half.count)
+        val all = Routines.tickState(pills, listOf(done("r1", 14, "08:00"), done("r1", 14, "20:00", state = "skipped")), noon)
+        assertTrue(all.done && !all.canTick)
+        val water2 = Routines.tickState(water, listOf(done("r2", 14, null, count = 2)), noon)
+        assertEquals(0.25f, water2.progress)
+        assertTrue(water2.count && water2.canTick && !water2.canSkip)
+        assertFalse(Routines.tickState(pills.copy(paused = true), emptyList(), noon).canTick)
+    }
 }

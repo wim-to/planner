@@ -53,9 +53,14 @@ data class EventDraft(
 )
 
 /** Google Calendar v3 (spec section 2). */
-class GoogleCalendarClient(private val caller: ServiceCaller, private val base: String = BASE) {
+class GoogleCalendarClient(
+    private val caller: ServiceCaller,
+    private val base: String = BASE,
+    /** The last answer per events list, shared by every account's client ([events]). */
+    private val lists: EventLists = EventLists(),
+) {
     /** The same client for another account of the service (null = the default account). */
-    fun account(acct: String?): GoogleCalendarClient = GoogleCalendarClient(caller.forAccount(acct), base)
+    fun account(acct: String?): GoogleCalendarClient = GoogleCalendarClient(caller.forAccount(acct), base, lists)
 
     suspend fun calendars(): List<CalendarInfo> {
         val out = mutableListOf<CalendarInfo>()
@@ -78,13 +83,42 @@ class GoogleCalendarClient(private val caller: ServiceCaller, private val base: 
         val out = mutableListOf<CalEvent>()
         var page: String? = null
         var n = 0
+        // The same list asked again: Google answers 304 when nothing in it changed (its etag), and
+        // the events read last time are used as they are. Nothing is downloaded or read again, and
+        // nothing can be out of date: any change gives the list a new etag.
+        val key = "${caller.account}|$calendarId|${zone.id}|$from|$to"
+        val kept = lists.get(key)
         do {
             val url = "${eventsUrl(calendarId)}?singleEvents=true&orderBy=startTime&maxResults=250" +
                 "&timeMin=${enc(Dates.offsetIso(from, zone))}&timeMax=${enc(Dates.offsetIso(to, zone))}" +
                 (if (isBirthdays(calendarId)) listOf(BIRTHDAY) else EVENT_TYPES).joinToString("") { "&eventTypes=$it" } +
                 (page?.let { "&pageToken=${enc(it)}" } ?: "")
-            val r = caller.obj("GET", url)
-            r.a("items").forEach { item -> (item as? JsonObject)?.let { parseEvent(calendarId, it, zone) }?.let(out::add) }
+            val r = if (page == null && kept != null) {
+                try {
+                    caller.withHeaders(mapOf("If-None-Match" to kept.etag)).obj("GET", url)
+                } catch (e: ApiException) {
+                    if (e.code == 304) return kept.events
+                    throw e
+                }
+            } else {
+                caller.obj("GET", url)
+            }
+            // A list on one page is kept with its etag (a longer one is read whole every time).
+            if (page == null) {
+                val etag = r.s("etag")
+                if (etag != null && r.s("nextPageToken") == null) {
+                    val events = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                        r.a("items").mapNotNull { item -> (item as? JsonObject)?.let { parseEvent(calendarId, it, zone) } }
+                    }
+                    lists.put(key, EventLists.Entry(etag, events))
+                    return events
+                }
+                lists.remove(key)
+            }
+            // Up to 250 events per page: read off the thread that draws the screen.
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                r.a("items").forEach { item -> (item as? JsonObject)?.let { parseEvent(calendarId, it, zone) }?.let(out::add) }
+            }
             page = r.s("nextPageToken")
         } while (page != null && ++n < 8)
         return out
@@ -499,5 +533,34 @@ class GoogleCalendarClient(private val caller: ServiceCaller, private val base: 
         }
 
         private fun sq(x: Int) = (x * x).toDouble()
+    }
+}
+
+/**
+ * The last answer of each events list ([GoogleCalendarClient.events]): its etag and the events read
+ * from it, for the last [MAX] lists asked. Kept in memory only.
+ */
+class EventLists {
+    class Entry(val etag: String, val events: List<CalEvent>)
+
+    private val map = object : LinkedHashMap<String, Entry>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Entry>?): Boolean = size > MAX
+    }
+
+    @Synchronized fun get(key: String): Entry? = map[key]
+
+    @Synchronized fun put(key: String, entry: Entry) {
+        map[key] = entry
+    }
+
+    @Synchronized fun remove(key: String) {
+        map.remove(key)
+    }
+
+    /** Everything forgotten (a sign-out). */
+    @Synchronized fun clear() = map.clear()
+
+    private companion object {
+        const val MAX = 128
     }
 }

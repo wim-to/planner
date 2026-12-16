@@ -564,6 +564,7 @@
     <string name="toggl_entry_running">Läuft</string>
     <string name="toggl_entry_duration">Dauer</string>
     <string name="account_main">Hauptkonto</string>
+    <string name="account_main_sign_in">Damit meldest du dich bei Planner an</string>
     <string name="action_sign_out">Abmelden</string>
     <string name="sign_out_title">Von Planner abmelden?</string>
     <string name="sign_out_body">Du kommst zurück zum Startbildschirm. Deine Aufgaben und Termine bleiben in ihrem eigenen Dienst.</string>
@@ -592,7 +593,6 @@
     <string name="more_actions">Weitere Aktionen</string>
     <string name="filter_calendar">Kalender</string>
     <string name="view_label">Ansicht</string>
-    <string name="reset_zoom">Zoom zurücksetzen</string>
     <string name="filter_active">Filter an</string>
     <string name="slot_merge_hint">Zusammen in Projektzeit</string>
     <string name="notice_merged">In Projektzeit gelegt</string>
@@ -624,9 +624,6 @@
     <string name="time_open_settings">Zu den Einstellungen</string>
     <string name="filter_projects">Projekte</string>
     <string name="filter_group">Gruppieren</string>
-    <string name="filter_group_deadline">Frist</string>
-    <string name="filter_group_project">Projekt</string>
-    <string name="filter_group_date">Datum</string>
     <string name="time_bucket_today">Heute</string>
     <string name="time_bucket_yesterday">Gestern</string>
     <string name="time_bucket_earlier_this_week">Früher diese Woche</string>
@@ -636,6 +633,7 @@
     <string name="time_bucket_earlier">Früher</string>
     <string name="action_collapse">Einklappen</string>
     <string name="action_expand">Ausklappen</string>
+    <string name="drawer_handle">Ziehpunkt</string>
     <string name="filter_clear">Filter löschen</string>
     <string name="filter_dates">Datum</string>
     <string name="filter_date_deadline">Fälligkeit</string>
@@ -982,6 +980,7 @@
     <string name="hc_not_yet">Noch nicht verbunden</string>
     <string name="hc_connect_text">Verknüpfte Routinen haken sich selbst ab, sobald Planner Health Connect lesen darf.</string>
     <string name="hc_connect">Mit Health Connect verbinden</string>
+    <string name="hc_allow_all">Alle erlauben</string>
     <string name="hc_history">Frühere Daten</string>
     <string name="hc_history_fetch">Verlauf abrufen</string>
     <string name="hc_history_none">Keine frühere Aktivität zum Abhaken</string>
@@ -1168,8 +1167,10 @@
     <string name="goal_left">%1$s zu leisten</string>
     <string name="goal_to_plan">%1$s einzuplanen</string>
     <string name="goal_all_planned">alles eingeplant</string>
-    <string name="goal_after_slot">Wochenziel: danach noch %1$s einzuplanen</string>
-    <string name="goal_after_slot_all">Wochenziel: damit alles eingeplant</string>
+    <string name="goal_part_tracked">%1$s erfasst</string>
+    <string name="goal_part_planned">%1$s geplant</string>
+    <string name="goal_part_now">+%1$s jetzt</string>
+    <string name="goal_part_rest">%1$s offen</string>
     <string name="goal_done">Ziel erreicht</string>
     <string name="goal_extra">%1$s zusätzlich</string>
     <string name="time_plan_none">Noch keine Projekte mit Zeiterfassung oder Projektzeit.</string>
@@ -1184,4 +1185,6 @@
     <string name="period_last_month">Letzter Monat</string>
     <string name="on_this_device">Auf diesem Gerät</string>
     <string name="action_add">Hinzufügen</string>
+    <string name="routine_done_for">Erledigt: %1$s</string>
+    <string name="routine_skip_for">%1$s überspringen</string>
 </resources>

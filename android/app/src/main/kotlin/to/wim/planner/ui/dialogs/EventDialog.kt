@@ -124,7 +124,6 @@ import to.wim.planner.data.model.EventForm
 import to.wim.planner.data.model.EventReminders
 import to.wim.planner.data.model.EventStyle
 import to.wim.planner.data.model.EventTimer
-import to.wim.planner.data.model.GoalRow
 import to.wim.planner.data.model.GtaskTimes
 import to.wim.planner.data.model.Guest
 import to.wim.planner.data.model.Guests
@@ -551,7 +550,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
             DateText(stringResource(R.string.field_end_date), ed, Format.dayMedium(ed), { endDay = it.toString() }, enabled = canEdit, modifier = Modifier.weight(1f))
             if (!allDay) TimeText(stringResource(R.string.field_end), endMin, { endMin = it }, enabled = canEdit)
         }
-        // A new slot of a project with a weekly goal: what is left to plan once it is saved. Toggl's
+        // A new slot of a project with a weekly goal: the goal split in tracked, planned, this slot and the rest. Toggl's
         // time counts too, as in Tijd and on the PC.
         if (isSlot && existing == null && !allDay) {
             val p = model.settings.project(project)
@@ -559,15 +558,11 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
             val from = Dates.startOfDay(first, zone)
             val to = Dates.startOfDay(first.plusDays(7), zone)
             val tracked = TimePeriods.columns((model.data.entries + model.state.toggl).distinctBy { it.id }, model.settings.projects, emptySet(), from, to, model.now).columns.firstOrNull { it.project?.id == p?.id }?.minutes ?: 0
-            val row = WeekGoal.afterSlot(p, model.settings, tracked, model.data.events, startMs, endMs, from, to, model.now, model.data.rangeFrom, model.data.rangeTo)
-            if (row != null && row.state != GoalRow.State.DONE) {
-                val left = row.toPlan ?: 0
-                Tile(padding = PaddingValues(start = FormIndent, end = 16.dp, top = 4.dp, bottom = 12.dp)) {
-                    Text(
-                        if (left > 0) stringResource(R.string.goal_after_slot, Format.duration(left, stringResource(R.string.hour_short))) else stringResource(R.string.goal_after_slot_all),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+            val bar = WeekGoal.slotBar(p, model.settings, tracked, model.data.events, startMs, endMs, from, to, model.now, model.data.rangeFrom, model.data.rangeTo)
+            // A bar of the goal with what this slot adds, padded clear of the tile's edges (Wim, 2026-12-16).
+            if (bar != null) {
+                Tile(padding = PaddingValues(start = FormIndent, end = 16.dp, top = 12.dp, bottom = 16.dp)) {
+                    SlotGoalBar(bar, hexColor(p?.color))
                 }
             }
         }

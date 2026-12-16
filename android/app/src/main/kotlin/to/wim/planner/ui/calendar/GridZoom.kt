@@ -33,4 +33,14 @@ object GridZoom {
      */
     fun anchorScroll(scroll: Float, focus: Float, oldHour: Float, newHour: Float): Float =
         if (oldHour <= 0f || newHour <= 0f) maxOf(0f, scroll) else maxOf(0f, (scroll + focus) * newHour / oldHour - focus)
+
+    /**
+     * Whether a pinch has moved far enough from the laid-out level [live] to lay the grid out again at
+     * [target]. In between the grid is only stretched (no new layout per frame, which stuttered: Wim, 2026-12-16).
+     */
+    fun relayout(live: Float, target: Float, step: Float = STEP): Boolean =
+        live > 0f && (abs(target / live - 1f) >= step || target == MIN || target == MAX) && abs(target - live) > 0.001f
+
+    /** How far a pinch stretches the grid before it is laid out again. */
+    const val STEP = 0.15f
 }

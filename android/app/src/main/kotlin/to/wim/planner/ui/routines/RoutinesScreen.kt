@@ -31,20 +31,16 @@ import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.Repeat
-import androidx.compose.material.icons.outlined.SkipNext
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -336,6 +332,8 @@ private fun RoutinesOverview(vm: PlannerViewModel, settings: PlannerSettings, sh
             null
         },
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        folded = to.wim.planner.ui.components.STATS_FOLD_KEY in view.routinesCollapsed,
+        onFold = { vm.setFolded(to.wim.planner.data.model.FoldList.ROUTINES, to.wim.planner.ui.components.STATS_FOLD_KEY, it) },
     ) {
         StatsParts(
             s.parts,
@@ -370,17 +368,20 @@ fun RoutineBadge(routine: Routine, done: Boolean = false) {
 
 /** One list row of the tab: the icon, the name with a line under it, the actions at the end. */
 @Composable
-private fun RoutineRow(routine: Routine, done: Boolean, onOpen: (Routine) -> Unit, under: @Composable () -> Unit, actions: @Composable () -> Unit) {
+private fun RoutineRow(routine: Routine, done: Boolean, onOpen: (Routine) -> Unit, under: @Composable () -> Unit, lead: (@Composable () -> Unit)? = null, actions: @Composable () -> Unit) {
     Row(
         Modifier.fillMaxWidth().tile(LocalTileColor.current).heightIn(min = 72.dp).padding(end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        // The tick circle stands outside the row's own tap area (that opens the routine), as on a task's row.
+        if (lead != null) Box(Modifier.padding(start = 4.dp)) { lead() }
         Row(
-            Modifier.weight(1f).heightIn(min = 72.dp).clickable(onClickLabel = routine.name, onClick = { onOpen(routine) }).padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+            Modifier.weight(1f).heightIn(min = 72.dp).clickable(onClickLabel = routine.name, onClick = { onOpen(routine) })
+                .padding(start = if (lead != null) 4.dp else 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            RoutineBadge(routine, done)
+            if (lead == null) RoutineBadge(routine, done)
             Column(Modifier.weight(1f)) {
                 Text(
                     routine.name,
@@ -420,19 +421,13 @@ private fun TodayRow(item: TodayRoutine, onOpen: (Routine) -> Unit, vm: PlannerV
     val r = item.routine
     val next = item.states.firstOrNull { it.state == "open" || it.state == "planned" } ?: item.states.firstOrNull { it.state == "missed" }
     val allDone = item.states.all { it.state == "done" || it.state == "skipped" }
+    // One tick circle for every routine and task (Wim, 2026-12-16): a tap ticks the next moment off (Undo follows).
+    val closed = item.states.count { it.state == "done" || it.state == "skipped" }
+    val tick = to.wim.planner.data.model.TickState(closed.toFloat() / item.states.size.coerceAtLeast(1), allDone, canTick = next != null, canSkip = next != null, count = false)
     RoutineRow(r, allDone, onOpen, under = {
         FlowRowMoments(item.states)
-    }) {
-        if (next != null) {
-            IconTooltip(stringResource(R.string.routine_skip)) { IconButton(onClick = { vm.tickRoutine(r, "skipped") }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Outlined.SkipNext, contentDescription = stringResource(R.string.routine_skip)) } }
-            FilledTonalButton(onClick = { vm.tickRoutine(r) }, shapes = ButtonDefaults.shapes()) {
-                Icon(Icons.Rounded.Check, null, Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.routine_done))
-            }
-        } else {
-            Icon(Icons.Rounded.CheckCircle, stringResource(R.string.routine_all_done), Modifier.padding(12.dp), tint = MaterialTheme.colorScheme.primary)
-        }
+    }, lead = { to.wim.planner.ui.calendar.RoutineTick(r, tick) { vm.tickRoutine(r) } }) {
+        if (next != null) to.wim.planner.ui.calendar.RoutineSkip(r) { vm.tickRoutine(r, "skipped") }
     }
 }
 
@@ -488,27 +483,19 @@ private fun CountRow(item: CountRoutine, onOpen: (Routine) -> Unit, vm: PlannerV
     // What Health Connect counted last in this period ("♥ Hardlopen, 32 min").
     val auto = state.all.firstOrNull { it.routine == r.key && it.hc.isNotEmpty() && it.label.isNotBlank() && it.day >= p.from && it.day <= p.to }
     RoutineRow(r, full, onOpen, under = {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            LinearProgressIndicator(
-                progress = { (p.done.toFloat() / p.target.coerceAtLeast(1)).coerceIn(0f, 1f) },
-                modifier = Modifier.weight(1f),
-            )
-            Text(stringResource(R.string.routine_progress, p.done, p.target), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+        // The ring shows the progress; the words say it.
+        Text(stringResource(R.string.routine_progress, p.done, p.target), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (auto != null) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Icon(Icons.Rounded.Favorite, stringResource(R.string.hc_from_hc), Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
                 Text(auto.label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-    }) {
-        if (full) Icon(Icons.Rounded.CheckCircle, null, Modifier.padding(start = 4.dp), tint = MaterialTheme.colorScheme.primary)
-        val label = stringResource(R.string.routine_plus_one_label, r.name)
-        OutlinedButton(onClick = { vm.tickRoutine(r) }, shapes = ButtonDefaults.shapes(), modifier = Modifier.padding(start = 8.dp).semantics { contentDescription = label }) {
-            Icon(Icons.Rounded.Add, null, Modifier.size(18.dp))
-            Text("1")
-        }
-    }
+    }, lead = {
+        // A tap adds one (Undo follows); the ring fills towards the target.
+        val tick = to.wim.planner.data.model.TickState((p.done.toFloat() / p.target.coerceAtLeast(1)).coerceIn(0f, 1f), full, canTick = true, canSkip = false, count = true)
+        to.wim.planner.ui.calendar.RoutineTick(r, tick) { vm.tickRoutine(r) }
+    }) {}
 }
 
 /** A paused routine: how often it would come back, and Hervatten. */

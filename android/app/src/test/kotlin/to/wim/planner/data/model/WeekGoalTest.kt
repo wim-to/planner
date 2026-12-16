@@ -181,6 +181,33 @@ class WeekGoalTest {
     }
 
     @Test
+    fun `the slot form's bar splits the goal in tracked, planned, this slot and the rest`() {
+        // 20 h goal, 6 h 30 tracked, 2 h planned elsewhere, this slot 3 h: 8 h 30 still to go.
+        assertEquals(SlotGoal(1200, 390, 120, 180, 510, 0), WeekGoal.slotParts(1200, 390, 120, 180))
+        // The slot fills the goal past its end: only what fits shows, the rest is extra.
+        assertEquals(SlotGoal(600, 300, 200, 100, 0, 60), WeekGoal.slotParts(600, 300, 200, 160))
+        // Tracked over the goal already: the whole bar is tracked, all else counts as extra.
+        assertEquals(SlotGoal(600, 600, 0, 0, 0, 220), WeekGoal.slotParts(600, 700, 60, 60))
+        // Exactly reached with this slot.
+        assertEquals(SlotGoal(600, 300, 120, 180, 0, 0), WeekGoal.slotParts(600, 300, 120, 180))
+        // Negative input counts as none.
+        assertEquals(SlotGoal(600, 0, 0, 60, 540, 0), WeekGoal.slotParts(600, -5, -1, 60))
+    }
+
+    @Test
+    fun `the slot bar comes from the same week as what is left to plan`() {
+        val web = settings.projects[0]
+        val other = slot("Website", "c1", at(17, 9), at(17, 11))
+        fun bar(p: Project?, start: Long, end: Long, loadedFrom: Long = at(7, 0)) =
+            WeekGoal.slotBar(p, settings, 390, listOf(other), start, end, at(14, 0), at(21, 0), at(15, 9), loadedFrom, at(28, 0))
+        assertEquals(SlotGoal(1200, 390, 120, 180, 510, 0), bar(web, at(16, 9), at(16, 12)))
+        assertEquals(510L, WeekGoal.afterSlot(web, settings, 390, listOf(other), at(16, 9), at(16, 12), at(14, 0), at(21, 0), at(15, 9), at(7, 0), at(28, 0))?.toPlan)
+        assertNull(bar(settings.projects[2], at(16, 9), at(16, 12)))
+        assertNull(bar(web, at(14, 9), at(14, 12)))
+        assertNull(bar(web, at(16, 9), at(16, 12), loadedFrom = at(15, 0)))
+    }
+
+    @Test
     fun drawerChipShowsOnlyWhatIsStillToPlan() {
         fun row(toPlan: Long?, past: Boolean = false) = GoalRow(600, 120, 480, 0, toPlan, GoalRow.State.OPEN, 0, 0.2f, 0f, past)
         assertEquals(360L, WeekGoal.chipToPlan(row(360)))

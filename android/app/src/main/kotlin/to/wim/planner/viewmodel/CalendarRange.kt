@@ -17,6 +17,12 @@ enum class CalView(val id: String, val days: Int) {
 
     companion object {
         fun of(id: String?): CalView = entries.firstOrNull { it.id == id } ?: WEEK
+
+        /**
+         * The order of every view menu (Wim, 2026-12-16): Planning, Maand, Week, 3 dagen, Dag, from the
+         * longest stretch to the shortest; on a phone Vandaag follows at the end of the row.
+         */
+        val MENU: List<CalView> = listOf(SCHEDULE, MONTH, WEEK, THREE_DAYS, DAY)
     }
 }
 

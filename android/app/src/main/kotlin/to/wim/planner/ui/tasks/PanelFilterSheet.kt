@@ -164,7 +164,8 @@ private fun PeriodRow(label: String, selected: Boolean, onClick: () -> Unit) {
 /** Taken: by deadline or per project (this device). */
 @Composable
 fun TasksGroupChoice(group: TasksGroup, onChoose: (TasksGroup) -> Unit) {
-    val options = listOf(TasksGroup.DEADLINE to R.string.filter_group_deadline, TasksGroup.PROJECT to R.string.filter_group_project)
+    // The same words and order as the grouping chip above the list.
+    val options = listOf(TasksGroup.DEADLINE to R.string.group_by_date, TasksGroup.PROJECT to R.string.group_by_project)
     FilterSection(stringResource(R.string.filter_group)) {
         ConnectedChoice(
             options = options,
@@ -178,7 +179,8 @@ fun TasksGroupChoice(group: TasksGroup, onChoose: (TasksGroup) -> Unit) {
 /** Tijd's grouping (this device, #170): per project or by date. */
 @Composable
 fun TimeGroupChoice(group: to.wim.planner.data.model.TimeGrouping, onChoose: (to.wim.planner.data.model.TimeGrouping) -> Unit) {
-    val options = listOf(to.wim.planner.data.model.TimeGrouping.PROJECT to R.string.filter_group_project, to.wim.planner.data.model.TimeGrouping.DATE to R.string.filter_group_date)
+    // The same words and order as the grouping chip above the list.
+    val options = listOf(to.wim.planner.data.model.TimeGrouping.DATE to R.string.group_by_day, to.wim.planner.data.model.TimeGrouping.PROJECT to R.string.group_by_project)
     FilterSection(stringResource(R.string.filter_group)) {
         ConnectedChoice(
             options = options,
@@ -208,7 +210,7 @@ fun TaskDatesChoice(dates: TaskDateFilter, onChange: (TaskDateFilter) -> Unit) {
     // The same period list as Routines and Tijd (Wim, 2026-12-14), plus Achterstallig and Zonder datum.
     FilterSection(stringResource(R.string.period_label)) {
         Column {
-            TaskDateRange.entries.forEach { r -> PeriodRow(stringResource(rangeLabel(r)), dates.range == r) { onChange(dates.copy(range = r)) } }
+            TaskDateRange.shownOrder.forEach { r -> PeriodRow(stringResource(rangeLabel(r)), dates.range == r) { onChange(dates.copy(range = r)) } }
         }
         if (dates.range == TaskDateRange.CUSTOM) {
             val fromLabel = stringResource(R.string.period_from)
@@ -236,7 +238,7 @@ fun TimePeriodChoice(period: TimePeriod, weekStart: Int, today: java.time.LocalD
     }
     FilterSection(stringResource(R.string.period_label)) {
         Column {
-            TimePeriod.Kind.entries.forEach { k ->
+            TimePeriod.Kind.shownOrder.forEach { k ->
                 PeriodRow(stringResource(periodLabel(k)), period.kind == k) {
                     onChange(if (k == TimePeriod.Kind.CUSTOM) days(period).let { (a, b) -> TimePeriod(k, a, b) } else TimePeriod(k))
                 }

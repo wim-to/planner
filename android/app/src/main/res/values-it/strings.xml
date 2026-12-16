@@ -574,6 +574,7 @@
     <string name="toggl_entry_running">In corso</string>
     <string name="toggl_entry_duration">Durata</string>
     <string name="account_main">Account principale</string>
+    <string name="account_main_sign_in">Con questo account accedi a Planner</string>
     <string name="action_sign_out">Esci</string>
     <string name="sign_out_title">Uscire da Planner?</string>
     <string name="sign_out_body">Torni alla schermata iniziale. Le tue attività e i tuoi eventi restano nel loro servizio.</string>
@@ -602,7 +603,6 @@
     <string name="more_actions">Altre azioni</string>
     <string name="filter_calendar">Calendario</string>
     <string name="view_label">Vista</string>
-    <string name="reset_zoom">Reimposta zoom</string>
     <string name="filter_active">filtro attivo</string>
     <string name="slot_merge_hint">Unisci in tempo di progetto</string>
     <string name="notice_merged">Messo in tempo di progetto</string>
@@ -634,9 +634,6 @@
     <string name="time_open_settings">Apri impostazioni</string>
     <string name="filter_projects">Progetti</string>
     <string name="filter_group">Raggruppa</string>
-    <string name="filter_group_deadline">Scadenza</string>
-    <string name="filter_group_project">Progetto</string>
-    <string name="filter_group_date">Data</string>
     <string name="time_bucket_today">Oggi</string>
     <string name="time_bucket_yesterday">Ieri</string>
     <string name="time_bucket_earlier_this_week">Prima questa settimana</string>
@@ -646,6 +643,7 @@
     <string name="time_bucket_earlier">Prima</string>
     <string name="action_collapse">Comprimi</string>
     <string name="action_expand">Espandi</string>
+    <string name="drawer_handle">Maniglia di trascinamento</string>
     <string name="filter_clear">Cancella filtri</string>
     <string name="filter_dates">Data</string>
     <string name="filter_date_deadline">Scadenza</string>
@@ -1004,6 +1002,7 @@
     <string name="hc_not_yet">Non ancora connesso</string>
     <string name="hc_connect_text">Le routine collegate si spuntano da sole appena Planner può leggere Health Connect.</string>
     <string name="hc_connect">Collegati a Health Connect</string>
+    <string name="hc_allow_all">Consenti tutto</string>
     <string name="hc_history">Dati precedenti</string>
     <string name="hc_history_fetch">Recupera cronologia</string>
     <string name="hc_history_none">Nessuna attività precedente da spuntare</string>
@@ -1196,8 +1195,10 @@
     <string name="goal_left">%1$s da fare</string>
     <string name="goal_to_plan">%1$s da pianificare</string>
     <string name="goal_all_planned">tutto pianificato</string>
-    <string name="goal_after_slot">Obiettivo settimanale: poi restano %1$s da pianificare</string>
-    <string name="goal_after_slot_all">Obiettivo settimanale: con questo tutto pianificato</string>
+    <string name="goal_part_tracked">%1$s fatto</string>
+    <string name="goal_part_planned">%1$s pianificato</string>
+    <string name="goal_part_now">+%1$s ora</string>
+    <string name="goal_part_rest">mancano %1$s</string>
     <string name="goal_done">Obiettivo raggiunto</string>
     <string name="goal_extra">%1$s in più</string>
     <string name="time_plan_none">Ancora nessun progetto con registrazione del tempo o tempo di progetto.</string>
@@ -1212,4 +1213,6 @@
     <string name="period_last_month">Mese scorso</string>
     <string name="on_this_device">Su questo dispositivo</string>
     <string name="action_add">Aggiungi</string>
+    <string name="routine_done_for">Fatto: %1$s</string>
+    <string name="routine_skip_for">Salta %1$s</string>
 </resources>

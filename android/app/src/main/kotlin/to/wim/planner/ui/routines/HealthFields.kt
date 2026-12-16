@@ -52,7 +52,8 @@ import java.text.NumberFormat
 /**
  * "Automatisch afvinken" in a routine's form (docs/planner-spec.md, "Routines"): a link to what
  * Health Connect logged. Turning it on, or choosing another kind, asks Health Connect's permission
- * for that kind only (and to read in the background, where the phone has it).
+ * for every kind Planner reads at once (and to read in the background, where the phone has it), so
+ * the next routine's kind needs no second question (Wim, 2026-12-16).
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -60,8 +61,8 @@ internal fun HealthFields(r: Routine, onChange: (Routine) -> Unit) {
     val ctx = LocalContext.current
     val status = remember { HealthConnect.status(ctx) }
     val ask = rememberLauncherForActivityResult(PermissionController.createRequestPermissionResultContract()) { }
-    fun askFor(kind: String) {
-        if (status == HealthConnect.Status.AVAILABLE) runCatching { ask.launch(HealthConnect.permissionsFor(ctx, listOf(kind))) }
+    fun askAll() {
+        if (status == HealthConnect.Status.AVAILABLE) runCatching { ask.launch(HealthConnect.allPermissions(ctx)) }
     }
     val link = r.hc
     var picking by rememberSaveable { mutableStateOf(false) }
@@ -73,7 +74,7 @@ internal fun HealthFields(r: Routine, onChange: (Routine) -> Unit) {
             { on ->
                 val next = if (on) HealthLinks.default() else null
                 onChange(r.copy(hc = next))
-                if (next != null) askFor(next.kind)
+                if (next != null) askAll()
             },
             subtitle = when (status) {
                 HealthConnect.Status.UNAVAILABLE -> stringResource(R.string.hc_unavailable)
@@ -94,7 +95,7 @@ internal fun HealthFields(r: Routine, onChange: (Routine) -> Unit) {
             onChoose = { k ->
                 if (k != link.kind) {
                     onChange(r.copy(hc = HealthLinks.default(k)))
-                    askFor(k)
+                    askAll()
                 }
             },
             selected = link.kind,

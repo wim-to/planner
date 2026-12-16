@@ -167,6 +167,16 @@ class StatsTest {
     }
 
     @Test
+    fun countRoutinesCountInTimesTheRunningPeriodToo() {
+        // Twice a week, once done so far: the category reads "1 of 2", as the routine's own row.
+        val sport = Routines.normalize(Routine(id = "r1", name = "Sport", repeat = "count", count = 2, period = "week", category = "Sport"))
+        val logs = listOf(RoutineLog("x", "r1", "2026-12-15", "", "done"))
+        val s = Stats.routines(listOf(sport), logs, week, now, 1)
+        assertEquals(listOf(StatsPart("Sport", 1, 2)), s.parts)
+        assertEquals(50, s.value)
+    }
+
+    @Test
     fun moreThanFiveCategoriesFoldIntoOther() {
         fun r(id: String, cat: String) = Routines.normalize(Routine(id = id, name = id, times = listOf("08:00"), category = cat))
         val routines = listOf(r("a", "A"), r("a2", "A"), r("b", "B"), r("c", "C"), r("d", "D"), r("e", "E"), r("f", "F"))

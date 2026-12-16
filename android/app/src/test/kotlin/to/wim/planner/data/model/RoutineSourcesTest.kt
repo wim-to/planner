@@ -27,6 +27,14 @@ class RoutineSourcesTest {
     }
 
     @Test
+    fun `the first project holding categories gets the shared pair once`() {
+        val first = b.copy(id = "f")
+        val all = RoutineSources.of(PlannerSettings(projects = listOf(first, a), routines = shared))
+        assertEquals(listOf("f" to null), all.map { it.project.id to it.source.cats })
+        assertEquals("f", RoutineSources.projectOf(all, "db|log", "Medicatie")?.id)
+    }
+
+    @Test
     fun `without projects the shared pair still loads, under no project`() {
         val all = RoutineSources.of(PlannerSettings(routines = shared))
         assertEquals(listOf(""), all.map { it.project.id })

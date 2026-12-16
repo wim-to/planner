@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.EditCalendar
+import androidx.compose.material.icons.outlined.SkipNext
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.EventAvailable
 import androidx.compose.material.icons.outlined.FilterList
@@ -113,7 +114,7 @@ fun routineTint(r: Routine, fallback: Color = MaterialTheme.colorScheme.onSurfac
  * place of the task icon; one line with the time after the name.
  */
 @Composable
-fun RoutineChip(m: CalMoment, drag: DragController, modifier: Modifier = Modifier, grab: ((Offset) -> Double)? = null, showTime: Boolean = false) {
+fun RoutineChip(m: CalMoment, drag: DragController, modifier: Modifier = Modifier, grab: ((Offset) -> Double)? = null, showTime: Boolean = false, narrow: Boolean = false) {
     val open = LocalRoutineMoment.current
     val shape = RoundedCornerShape(BLOCK_RADIUS)
     val faded = m.state == "done" || m.state == "skipped"
@@ -130,13 +131,14 @@ fun RoutineChip(m: CalMoment, drag: DragController, modifier: Modifier = Modifie
             .clickable(role = Role.Button) { open(m) }
             .dragSource(drag, grab) { DragItem.RoutineItem(m.routine, m) }
             .semantics { contentDescription = listOfNotNull(m.routine.name, m.time, state).joinToString(", ") }
-            .padding(horizontal = 4.dp),
+            .padding(horizontal = if (narrow) 2.dp else 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(RoutineIcons.of(m.routine.icon), null, tint = blockAccent(color), modifier = Modifier.size(12.dp))
-        Spacer(Modifier.width(4.dp))
-        Text(m.routine.name, style = MaterialTheme.typography.labelMedium, color = text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-        if (showTime && m.time != null) {
+        Spacer(Modifier.width(if (narrow) 2.dp else 4.dp))
+        // In a narrow column (every day of Week on a phone) the name gets all the room: no time after it.
+        Text(m.routine.name, style = if (narrow) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium, color = text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        if (showTime && !narrow && m.time != null) {
             Spacer(Modifier.width(4.dp))
             Text(m.time, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
         }
@@ -313,7 +315,19 @@ fun RoutinePlanList(
 
 /** One routine in the sheet, as a task's row: drag handle, icon, name and how often, the calendar button. */
 @Composable
-internal fun RoutineRow(r: Routine, drag: DragController, shape: Shape, onOpen: (Routine) -> Unit, onPlan: (Routine) -> Unit, showCategory: Boolean = true, draggable: Boolean = true, tileColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+internal fun RoutineRow(
+    r: Routine,
+    drag: DragController,
+    shape: Shape,
+    onOpen: (Routine) -> Unit,
+    onPlan: (Routine) -> Unit,
+    showCategory: Boolean = true,
+    draggable: Boolean = true,
+    tileColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    /** With a tick state the icon becomes the tick circle (done, or +1), with Overslaan beside the calendar button. */
+    tick: to.wim.planner.data.model.TickState? = null,
+    onTick: (Routine, String) -> Unit = { _, _ -> },
+) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 1.dp).clip(shape).background(tileColor).heightIn(min = 64.dp)
             .clickable { onOpen(r) }
@@ -322,14 +336,46 @@ internal fun RoutineRow(r: Routine, drag: DragController, shape: Shape, onOpen: 
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (draggable) Icon(Icons.Rounded.DragIndicator, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.outline)
-        Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
-            Icon(RoutineIcons.of(r.icon), null, Modifier.size(20.dp), tint = routineTint(r))
+        if (tick != null) {
+            RoutineTick(r, tick) { onTick(r, "done") }
+            Spacer(Modifier.width(2.dp))
+        } else {
+            Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+                Icon(RoutineIcons.of(r.icon), null, Modifier.size(20.dp), tint = routineTint(r))
+            }
+            Spacer(Modifier.width(6.dp))
         }
-        Spacer(Modifier.width(6.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(r.name, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(if (r.category.isEmpty() || !showCategory) repeatText(r) else repeatText(r) + " · " + r.category, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+        if (tick?.canSkip == true) RoutineSkip(r) { onTick(r, "skipped") }
         IconTooltip(stringResource(R.string.plan_for, r.name)) { IconButton(onClick = { onPlan(r) }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Outlined.EditCalendar, contentDescription = stringResource(R.string.plan_for, r.name)) } }
     }
+}
+
+/**
+ * A routine's tick circle (as a task's, [to.wim.planner.ui.components.TickCircle]) in its category's colour
+ * with its icon inside: a tap ticks the next moment off, or adds one to a count routine; Undo follows.
+ */
+@Composable
+fun RoutineTick(r: Routine, tick: to.wim.planner.data.model.TickState, onTick: () -> Unit) {
+    val color = routineTint(r, MaterialTheme.colorScheme.primary)
+    to.wim.planner.ui.components.TickCircle(
+        color = color,
+        progress = tick.progress,
+        done = tick.done && !tick.count,
+        label = if (tick.count) stringResource(R.string.routine_plus_one_label, r.name) else stringResource(R.string.routine_done_for, r.name),
+        state = if (tick.done) stringResource(R.string.routine_state_done) else stringResource(R.string.routine_state_open),
+        onClick = if (tick.canTick) onTick else null,
+    ) {
+        Icon(RoutineIcons.of(r.icon), null, Modifier.size(14.dp), tint = color)
+    }
+}
+
+/** Overslaan for a routine's next moment, the same icon button everywhere. */
+@Composable
+fun RoutineSkip(r: Routine, onSkip: () -> Unit) {
+    val label = stringResource(R.string.routine_skip_for, r.name)
+    IconTooltip(label) { IconButton(onClick = onSkip, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Outlined.SkipNext, contentDescription = label) } }
 }

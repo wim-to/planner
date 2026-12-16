@@ -564,6 +564,7 @@
     <string name="toggl_entry_running">Loopt</string>
     <string name="toggl_entry_duration">Duur</string>
     <string name="account_main">Hoofdaccount</string>
+    <string name="account_main_sign_in">Hiermee meld je aan bij Planner</string>
     <string name="action_sign_out">Uitloggen</string>
     <string name="sign_out_title">Uitloggen bij Planner?</string>
     <string name="sign_out_body">Je komt terug op het startscherm. Je taken en afspraken blijven in hun eigen dienst staan.</string>
@@ -592,7 +593,6 @@
     <string name="more_actions">Meer acties</string>
     <string name="filter_calendar">Agenda</string>
     <string name="view_label">Weergave</string>
-    <string name="reset_zoom">Zoom herstellen</string>
     <string name="filter_active">filter aan</string>
     <string name="slot_merge_hint">Samen in projecttijd</string>
     <string name="notice_merged">In projecttijd gezet</string>
@@ -624,9 +624,6 @@
     <string name="time_open_settings">Naar instellingen</string>
     <string name="filter_projects">Projecten</string>
     <string name="filter_group">Groeperen</string>
-    <string name="filter_group_deadline">Deadline</string>
-    <string name="filter_group_project">Project</string>
-    <string name="filter_group_date">Datum</string>
     <string name="time_bucket_today">Vandaag</string>
     <string name="time_bucket_yesterday">Gisteren</string>
     <string name="time_bucket_earlier_this_week">Eerder deze week</string>
@@ -636,6 +633,7 @@
     <string name="time_bucket_earlier">Eerder</string>
     <string name="action_collapse">Inklappen</string>
     <string name="action_expand">Uitklappen</string>
+    <string name="drawer_handle">Sleepgreep</string>
     <string name="filter_clear">Filters wissen</string>
     <string name="filter_dates">Datum</string>
     <string name="filter_date_deadline">Deadline</string>
@@ -982,6 +980,7 @@
     <string name="hc_not_yet">Nog niet verbonden</string>
     <string name="hc_connect_text">Gekoppelde routines vinken zichzelf af zodra Planner Health Connect mag lezen.</string>
     <string name="hc_connect">Verbinden met Health Connect</string>
+    <string name="hc_allow_all">Alles toestaan</string>
     <string name="hc_history">Eerdere gegevens</string>
     <string name="hc_history_fetch">Geschiedenis ophalen</string>
     <string name="hc_history_none">Geen eerdere activiteit om af te vinken</string>
@@ -1168,8 +1167,10 @@
     <string name="goal_left">%1$s te presteren</string>
     <string name="goal_to_plan">%1$s in te plannen</string>
     <string name="goal_all_planned">alles ingepland</string>
-    <string name="goal_after_slot">Weekdoel: daarna nog %1$s in te plannen</string>
-    <string name="goal_after_slot_all">Weekdoel: daarmee alles ingepland</string>
+    <string name="goal_part_tracked">%1$s gepresteerd</string>
+    <string name="goal_part_planned">%1$s gepland</string>
+    <string name="goal_part_now">+%1$s nu</string>
+    <string name="goal_part_rest">%1$s nog</string>
     <string name="goal_done">Doel gehaald</string>
     <string name="goal_extra">%1$s extra</string>
     <string name="time_plan_none">Nog geen projecten met tijdregistratie of projecttijd.</string>
@@ -1184,4 +1185,6 @@
     <string name="period_last_month">Vorige maand</string>
     <string name="on_this_device">Op dit toestel</string>
     <string name="action_add">Toevoegen</string>
+    <string name="routine_done_for">Gedaan: %1$s</string>
+    <string name="routine_skip_for">%1$s overslaan</string>
 </resources>

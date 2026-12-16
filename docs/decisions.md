@@ -3016,3 +3016,34 @@ website and the server keep reading it until they follow). Planner's template st
 for routines and linking is second; task sources keep linking as the default and gain an optional
 "New Notion database" from Planner's template. That database is made with Notion-Version
 2026-03-11 (as the views calls), because the version the rest uses can't make a Status column.
+
+## 2026-12-16: Keep the phone's tabs built instead of rebuilding them
+
+Measured on Wim's Pixel 9a (debug build): every switch back to Kalender cost one frame of about
+1.25 s, because the calendar (week grid, drawer) was built from scratch each time, and a week swipe
+recomputed every day's blocks on each step. The phone now keeps the calendar and the last list tab
+composed and only lays out the chosen one (`KeepTabs` in `MainScreen.kt`); the week grid keeps each
+day's blocks per data version and keys its columns by day, so after a swipe only the new days are
+built. Costs a little memory; no new dependency. A baseline profile (androidx.profileinstaller) would
+help the release build further but is a new dependency, so not added without asking.
+
+## 2026-12-16: Phone loads off the drawing thread, less often, and routine logs by what changed
+
+Wim: the phone stutters (calendar, drawer, zoom) because of how data loads. Found in the code, not
+measured: every 60 s everything was read again (all calendars, task sources, time), the answers
+were read, merged and saved as JSON on the thread that draws the screen, and each load (even one that
+found nothing new) made the calendar work out every day's blocks again and rebuilt reminders,
+widgets and the watch snapshot on that thread. Routines went through the whole log (thousands of
+rows) per routine, row and day. Now on Android: long answers, task and event pages, the offline
+copy, the reminders and widgets are worked out off the drawing thread (`Dispatchers.Default`); a
+load keeps the lists that came back the same (`PlannerData.reusing`), so nothing downstream redraws;
+the poll while open is every 5 minutes (push brings changes made elsewhere at once); the routine log
+is indexed per routine and per day (`RoutineLogList`) and after the first load only log pages
+changed since the last load are read (`Routines.logChangedFilter`), with a whole read on
+Vernieuwen and every 6 hours. The log is read from the week before last month (what the calendar,
+drawer, stat cards and Routines tab show); the full 120 days only once a routine's stats open or the
+calendar goes further back, or Health Connect fills in ticks. A Google events list on one page is
+asked again with its etag (`If-None-Match`): Google answers 304 when nothing changed and the events
+read last time are used (`EventLists`, memory only); any change gives a new etag, so nothing can be
+out of date. Notion and ClickUp tasks keep a whole read (filters and deletions make partial reads
+risky), now every 5 minutes. No new dependency. PC and website unchanged.

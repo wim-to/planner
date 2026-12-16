@@ -27,6 +27,13 @@ data class GoalRow(
 /** What is left over all projects with a goal; [toPlan] null when the week's slots are not all loaded. */
 data class GoalTotal(val left: Long, val toPlan: Long?, val past: Boolean)
 
+/**
+ * A new time slot against its project's weekly goal, in minutes, for the bar in the slot form (Wim,
+ * 2026-12-16): the parts of the goal [tracked] already, [planned] in other slots, filled by this slot
+ * ([now]) and still [rest]; together they are the [goal]. [over]: what the three add up to beyond it.
+ */
+data class SlotGoal(val goal: Long, val tracked: Long, val planned: Long, val now: Long, val rest: Long, val over: Long)
+
 data class WeekGoals(val rows: Map<String, GoalRow> = emptyMap(), val total: GoalTotal? = null)
 
 /**
@@ -166,13 +173,66 @@ object WeekGoal {
         loadedFrom: Long,
         loadedTo: Long,
     ): GoalRow? {
+        val s = slotGoal(project, settings, tracked, events, start, end, from, to, now, loadedFrom, loadedTo) ?: return null
+        return row(s.goal, tracked, s.inputPlanned + s.inputOwn)
+    }
+
+    /** The goal, the other slots and this slot's minutes, before they are capped at the goal. */
+    private class SlotInput(val goal: Long, val inputPlanned: Long, val inputOwn: Long)
+
+    private fun slotGoal(
+        project: Project?,
+        settings: PlannerSettings,
+        tracked: Long,
+        events: List<CalEvent>,
+        start: Long,
+        end: Long,
+        from: Long,
+        to: Long,
+        now: Long,
+        loadedFrom: Long,
+        loadedTo: Long,
+    ): SlotInput? {
         if (project == null || !has(project)) return null
         if (end <= start || end <= now || start < from || start >= to) return null
         if (loadedTo <= loadedFrom || loadedFrom > from || loadedTo < to) return null
         val since = maxOf(from, now)
         val planned = plannedSlotMinutes(events, settings, since, to)[project.id] ?: 0
         val own = ((minOf(end, to) - maxOf(start, since)) / Dates.MINUTE).coerceAtLeast(0)
-        return row((normalize(project.weekGoal)!! * 60).roundToLong(), tracked, planned + own)
+        return SlotInput((normalize(project.weekGoal)!! * 60).roundToLong(), planned, own)
+    }
+
+    /**
+     * The bar of the slot form: [project]'s weekly goal split in what is tracked, planned in other
+     * slots, added by this slot and still left ([SlotGoal]). Null when [afterSlot] is.
+     */
+    fun slotBar(
+        project: Project?,
+        settings: PlannerSettings,
+        tracked: Long,
+        events: List<CalEvent>,
+        start: Long,
+        end: Long,
+        from: Long,
+        to: Long,
+        now: Long,
+        loadedFrom: Long,
+        loadedTo: Long,
+    ): SlotGoal? {
+        val s = slotGoal(project, settings, tracked, events, start, end, from, to, now, loadedFrom, loadedTo) ?: return null
+        return slotParts(s.goal, tracked, s.inputPlanned, s.inputOwn)
+    }
+
+    /** The goal split in its parts, in this order, each capped at what the goal still holds. */
+    fun slotParts(goal: Long, tracked: Long, planned: Long, own: Long): SlotGoal {
+        val g = goal.coerceAtLeast(0)
+        val t = tracked.coerceAtLeast(0)
+        val p = planned.coerceAtLeast(0)
+        val o = own.coerceAtLeast(0)
+        val done = minOf(t, g)
+        val plan = minOf(p, g - done)
+        val now = minOf(o, g - done - plan)
+        return SlotGoal(g, done, plan, now, g - done - plan - now, (t + p + o - g).coerceAtLeast(0))
     }
 
     /**

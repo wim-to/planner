@@ -66,6 +66,9 @@ object HealthConnect {
             (if (backgroundSupported(ctx)) setOf(BACKGROUND) else emptySet()) +
             (if (historySupported(ctx)) setOf(HISTORY) else emptySet())
 
+    /** Every permission Planner reads with: all its kinds at once, the background and the history (Wim, 2026-12-16). */
+    fun allPermissions(ctx: Context): Set<String> = permissionsFor(ctx, HealthLinks.KINDS)
+
     /** The permissions Planner has; empty when Health Connect is not there. */
     suspend fun granted(ctx: Context): Set<String> =
         if (status(ctx) != Status.AVAILABLE) emptySet() else runCatching { client(ctx).permissionController.getGrantedPermissions() }.getOrDefault(emptySet())

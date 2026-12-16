@@ -198,8 +198,58 @@ routine categories and routines (Project › Routines, under the databases; they
 among other projects' in `routineCatOrder`/`routineOrder`), extra time fields, and the tasks of a
 time slot or meeting (dragging a task onto the calendar still reorders there). Tasks themselves
 follow their deadline and planning; PC and web keep their Volgorde pages until they follow. Accounts shows "On this
-device" (Health Connect, phone calendars) and the AI assistants inline. The timer bar floats above the
-drawer next to the + button.
+device" (Health Connect, phone calendars) and, since the next round, the Backup (export, import). The timer bar floats above the
+drawer next to the + button. **Phone polish round** (Wim, 2026-12-16, after looking at it on his phone):
+the timer bar is as high as + (56dp) with the same bottom, so their edges line up on every tab; with
+the drawer pulled up so far that they would reach the top bar, + and the timer bar fade away until it
+comes down again. The timer bar casts the same shadow as + beside it. The drawer's project chips fade
+out at an edge where more chips are hidden (toward the filter, and at the start once scrolled). A tap on
+the drawer's handle opens it half or folds it shut, with a pill-shaped highlight around the line only;
+shut, the drawer shows its handle and the chips' row (96dp). A week column's event title wraps only between words; a word that doesn't fit gives
+one clipped line instead of letters broken over lines. Tijd lists only projects (or days) with time
+in the period; with none, one line says so. A count routine counts in times in the Routines summary,
+its running period too ("1 of 2", as its own row). The phone keeps the calendar and the last list tab
+built when switching tabs (only the chosen one is laid out), and reopening Routines asks Notion again
+only after 5 minutes (pull to refresh always does). No "Reset zoom" button on the phone.
+One tick circle for tasks and routines on the phone (drawer, Taken, Routines): a ring in the item's
+colour, a routine's icon inside it, filled with a check when done. A task's circle is half filled while in
+progress and asks before completing. A routine's circle fills per moment of its period, or per +1 for a
+count routine, and a tap marks the next moment (or +1) with an Undo toast; a routine that can be skipped
+has a skip button next to it. Routines can be ticked in the drawer too. Pinch zoom on the calendar stretches
+the drawn grid and lays it out again only every 15% and when the fingers lift, so it doesn't stutter.
+The summary on top of Taken, Routines and Tijd folds: a tap on its top or the chevron in its corner
+hides everything under the bar (the list per project or category and the line under it), kept per tab
+on this device (the key `summary` in that tab's folded groups). A new time slot of a project with a
+weekly goal shows the goal as a bar in its form: tracked (solid), planned in other slots (striped),
+this slot (outlined) and still to go, with "5 u 31 gepresteerd · 2 u gepland · +1 u nu · 5 u 29 nog"
+under it (what goes past the goal as "… extra").
+The week grid's last hours scroll clear of the timer bar and +. In a narrow week column the logged
+time drops its icon ("4u11") and a routine moment shows only its icon and name. Every period list
+reads Vandaag, Vorige week, Deze week, Volgende week, Vorige maand, Deze maand (Taken adds
+Achterstallig and Zonder datum), then Aangepast and Alle; a filter's Groeperen uses the same words as
+the grouping chip. A project whose routine categories came from the shared routines databases, and
+that is also the first project, gets those databases once (all categories), not twice.
+Under the weekday and date of Dag, 3 dagen and Week the phone stacks everything per day, with no line
+per kind (Wim, 2026-12-16): the logged time, the day line with holidays and the like, all-day items and
+routine moments each take the first free line of their day (a bar over several days the first line free
+on all of them), so an event on one day sits level with a birthday icon on the next. The row is only as
+high as the busiest shown day needs, and absent when nothing is on it. With no all-day row, a task dragged over the dates plans it for that whole day (the dates are
+outlined while dragging). The view row reads Planning, Maand, Week, 3 dagen, Dag, then a Vandaag
+icon at its end (dimmed while today is in view); the floating Vandaag button beside + is gone. The
+default view in settings lists the views in the same order.
+The avatar's page is called Settings (Instellingen; Wim, 2026-12-16): the Projects block first (its
+own heading, arrows, New project), then Calendars, Accounts, AI assistants (a page of its own),
+Notifications and Appearance, each row with its current state (AI assistants none), and the app's
+version at the bottom; the separate Settings page is gone and Backup moved to Accounts. Back from a
+page returns to Settings, from Health Connect to Accounts. The main Google account on Accounts shows
+its profile photo (the top bar's) and "You sign in to Planner with this account" instead of
+Hoofdaccount. A calendar's page has the usual gap between the preview and Color, and a page's first
+heading sits at its top. Health Connect asks for every kind Planner reads (workouts, steps, water,
+mindfulness, sleep, with background and history) in one request: from the Connect button, from
+"Allow all" while one is still missing, and when a routine is linked. The new-timer form shows a
+spinner while the project's fields load (as the new-task form) and "Loading…" for Toggl's projects;
+a timer it starts doesn't open its screen, since the timer bar shows it (▶ on a task or entry still
+does).
 **Private mode** (2026-12-15) was removed from the phone on 2026-12-16 (Wim); PC and web follow.
 The `private` keys stay in the synced settings as they are (unknown keys are kept).
 `weekStart` is the first day of the week: 0 = Sunday, 1 = Monday (the default) … 6 = Saturday. Every
@@ -435,7 +485,8 @@ The apps (web, Windows, Android, the same behaviour):
   "Je verbindingen konden niet opgehaald worden van de Planner-server (<reason>)" and a source whose
   account is missing shows the same reason in the error bar. "Meld je opnieuw aan bij …" is only for
   an account marked expired; one the phone doesn't have says "niet verbonden met … op deze telefoon".
-- **Settings › Accounts** lists the main Google account first with the label **Hoofdaccount** and
+- **Settings › Accounts** lists the main Google account first with the label **Hoofdaccount** (Android since
+  2026-12-16: its photo and "Hiermee meld je aan bij Planner") and
   only **Uitloggen** (signing out of the main account removes this device's copies of every
   account; they come back with the next sign-in. It also clears, on that device only, the local
   copy of the two synced documents with their unsent changes, the offline copy of what was loaded
@@ -570,7 +621,8 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   for the whole month(s) around the shown days, from the week before to the week after. A view or
   date change inside that window shows at once without loading, also a day tapped to open it in Dag
   or Planning (Android reloaded on every tapped day up to 1.49.8); outside it the new window loads.
-  The 60 s poll and Vernieuwen reload the current window. What was loaded before stays next to
+  The 60 s poll and Vernieuwen reload the current window (Android: every 5 minutes while open,
+  since push messages from the Planner server bring changes made elsewhere at once; Wim, 2026-12-16). What was loaded before stays next to
   the new window (Wim, 2026-12-03, every platform): up to 120 days in all, cut on the side away
   from the new window, so going back to a week seen before shows it at once. When the shown days
   come within a week of the edge of what is loaded, the window two weeks further either way is
@@ -668,8 +720,8 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   browser). A quick look at another app keeps the place, and on Windows and the website an open
   side panel keeps it too. Windows/web: `lib/startView.js`; Android: `StartView`.
 - **Calendar**: Day / 3 days / Week / Month, today button, prev/next, 15-min snap, now line,
-  overlapping events side by side, an all-day row that is always there (low when empty) and is
-  the one place to drop a task for a whole day (Wim, 2026-12-03: the date heading is no drop target), day headers on one line (weekday, date, logged time with a timer icon as "1 u 42"), past items
+  overlapping events side by side, an all-day row that is the one place to drop a task for a whole
+  day (Wim, 2026-12-03); day headers with the weekday and date on one line and the logged time with a timer icon ("1 u 42") under it, past items
   with strongly faded fill, border and icon, and their title and time lighter too (Wim, issue #229: a
   muted text colour that still keeps 4.5:1 contrast; an open task never
   fades, it keeps its colour until it is ticked off: Wim, 2026-12-08; the month's chips and the Planning list fade the same way on every platform, Wim 2026-12-09 and 2026-12-10), kind icon per event
@@ -1760,11 +1812,10 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   - Vertical zoom (Wim, 2026-12-14): a two-finger pinch on the hour grid (phone, a touch screen on
     the website) and Ctrl + scroll or a trackpad pinch (PC, website) make the hours taller or
     shorter, from 0.4 to 4 times the normal height; the time under the fingers or the pointer stays
-    in place. One level for Dag, 3 dagen and Week, kept on this device only (not synced). While
-    zoomed, a small "Reset zoom" (Zoom herstellen) button beside the views goes back to the normal
-    height: at the end of the phone's view row, beside the view switch on the PC, website and a wide
-    Android screen. No zoom button
-    otherwise; Maand, Planning and the widgets don't zoom. Planned tasks of a day show once that day's events
+    in place. One level for Dag, 3 dagen and Week, kept on this device only (not synced). On the
+    phone no button resets it (Wim, 2026-12-16: pinching back is enough); the PC and website still
+    show "Reset zoom" (Zoom herstellen) beside the view switch while zoomed until they get the new
+    layout; Maand, Planning and the widgets don't zoom. Planned tasks of a day show once that day's events
     are loaded, so a task inside a slot or meeting never flashes up as a loose block first. There is no side
     menu (Wim, 2026-12-03): the Kalender top bar holds a gear for
     Instellingen, which every tab's top bar has. On a phone (and the website under 600 px) the views
@@ -2007,7 +2058,7 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
        "Timer gestopt" first); ▶ on the task whose timer already runs asks nothing and says "Deze
        timer loopt al" (2026-12-11, both apps). Every timer that starts opens its own panel
        (Windows/web) or screen (Android), whatever started it: ▶ on a task or an entry, the
-       new-timer form, "Timer wisselen", a Toggl timer (Wim, 2026-12-11: "Bij het starten van een
+       new-timer form (not on Android since 2026-12-16: the timer bar shows it), "Timer wisselen", a Toggl timer (Wim, 2026-12-11: "Bij het starten van een
        timer altijd het paneel daarvoor openen"), so its description and fields can be filled in
        while it runs. A required extra field in the stop form turns red
        only after a try to stop. A new project gets a colour no project has yet. A tap on Ongedaan

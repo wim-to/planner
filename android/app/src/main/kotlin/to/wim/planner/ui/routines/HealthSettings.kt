@@ -7,6 +7,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.DoneAll
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.LinkOff
 import androidx.compose.material.icons.outlined.MonitorHeart
@@ -14,7 +15,6 @@ import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -70,7 +70,6 @@ fun HealthSettingsPage(vm: PlannerViewModel) {
     var fetching by remember { mutableStateOf(false) }
     val status = remember(refresh) { HealthConnect.status(ctx) }
     val granted by produceState(emptySet<String>(), refresh) { value = runCatching { HealthConnect.granted(ctx) }.getOrDefault(emptySet()) }
-    val routines by vm.routines.collectAsState()
     val ask = rememberLauncherForActivityResult(PermissionController.createRequestPermissionResultContract()) {
         refresh++
         vm.syncHealth()
@@ -93,16 +92,19 @@ fun HealthSettingsPage(vm: PlannerViewModel) {
     }
     val kinds = HealthLinks.KINDS.filter { HealthConnect.supports(ctx, it) }
     val reads = kinds.filter { HealthConnect.permission(it) in granted }
+    // Every kind Planner reads, in one request rather than one per kind (Wim, 2026-12-16).
+    val missing = HealthLinks.toAsk(HealthConnect.allPermissions(ctx), granted)
     if (reads.isEmpty()) {
-        // Ask for what linked routines need, or every kind when none is linked yet.
-        val linked = routines.list.mapNotNull { it.hc?.kind }.distinct().ifEmpty { kinds }
         EmptyState(Icons.Outlined.MonitorHeart, stringResource(R.string.hc_not_yet), body = stringResource(R.string.hc_connect_text), actions = {
-            Button(onClick = { runCatching { ask.launch(HealthConnect.permissionsFor(ctx, linked)) } }) { Text(stringResource(R.string.hc_connect)) }
+            Button(onClick = { runCatching { ask.launch(missing) } }) { Text(stringResource(R.string.hc_connect)) }
         })
         return
     }
-    TileGroup(Modifier.padding(top = 8.dp)) {
+    TileGroup {
         SettingRow(title = stringResource(R.string.hc_source), subtitle = stringResource(R.string.hc_connected), icon = Icons.Outlined.MonitorHeart)
+        if (missing.isNotEmpty()) {
+            SettingRow(title = stringResource(R.string.hc_allow_all), icon = Icons.Outlined.DoneAll, onClick = { runCatching { ask.launch(missing) } })
+        }
     }
     SectionTitle(stringResource(R.string.hc_what_read))
     TileGroup {

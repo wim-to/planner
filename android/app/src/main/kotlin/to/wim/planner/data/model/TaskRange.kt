@@ -44,6 +44,10 @@ enum class TaskDateRange(val id: String) {
 
         /** The ranges Taken's bar shows as buttons (Deze week, Deze maand, Alle): they light no filter mark. */
         val QUICK = listOf(THIS_WEEK, THIS_MONTH, ANY)
+
+        /** As the filter lists them: the shared periods in their order, Achterstallig and Zonder datum before Aangepast and Alle. */
+        val shownOrder: List<TaskDateRange> =
+            TimePeriod.Kind.shownOrder.filter { it != TimePeriod.Kind.CUSTOM && it != TimePeriod.Kind.ALL }.map { of(it) } + listOf(OVERDUE, NONE, CUSTOM, ANY)
     }
 }
 

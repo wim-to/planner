@@ -18,13 +18,26 @@ object FabPlacement {
 
     /**
      * "+"'s distance in dp above [base], the bottom of the area it shares with the timer bar: 16dp,
-     * centred on the timer bar's line while that shows beside it, else 16dp above the bar.
+     * also while the bar shows beside it (the bar is as high as "+", so their tops and bottoms line up,
+     * Wim 2026-12-16), else 16dp above the bar.
      */
     fun bottom(base: Int, timerShown: Boolean, besideBar: Boolean): Int = when {
-        !timerShown -> base + MARGIN
-        besideBar -> base + BAR_MARGIN + (BAR_HEIGHT - FAB) / 2
-        else -> base + BAR_MARGIN * 2 + BAR_HEIGHT + MARGIN
+        !timerShown || besideBar -> base + MARGIN
+        else -> above(base)
     }
+
+    /** Just above a timer bar that stands [MARGIN] above [base]. */
+    private fun above(base: Int): Int = base + MARGIN + BAR_HEIGHT + MARGIN
+
+    /** The timer bar's distance in dp below its own place's bottom: level with "+" beside it, else the usual small gap. */
+    fun barBottom(besideFab: Boolean): Int = if (besideFab) MARGIN else BAR_MARGIN
+
+    /**
+     * Whether "+" and the timer bar riding on the drawer's top edge still fit below the top bar:
+     * the drawer's top at [sheetTop] (pixels from the screen's top) leaves [need] pixels above it
+     * under [topLimit]. Pulled up further they step aside, instead of sliding into the status bar.
+     */
+    fun fitsAboveSheet(sheetTop: Float, need: Int, topLimit: Int): Boolean = sheetTop - need >= topLimit
 
     /**
      * How far (dp) a snackbar keeps above the bottom of the tab's screen: above "+" while it shows
@@ -40,25 +53,14 @@ object FabPlacement {
     fun overSheet(lift: Int, peek: Int): Int = maxOf(0, lift - peek)
 
     /**
-     * Vandaag, a small FAB with its label (Wim, 2026-12-15), sits left of "+" with their bottoms
-     * level ([GAP] between them), except while "+" sits on the timer bar's line: then above the
-     * bar at the right end, so it never covers the bar.
+     * Material's FAB menu keeps 16dp around its button inside its own box; "+" moves back by this
+     * much so it stands where a plain FAB stands, on every tab.
      */
-    fun todayBeside(timerShown: Boolean, besideBar: Boolean): Boolean = !(timerShown && besideBar)
+    const val MENU_INSET = 16
 
-    /** Vandaag's distance in dp from the right edge: past "+" beside it, else the usual margin. */
-    fun todayEnd(beside: Boolean): Int = if (beside) MARGIN + FAB + GAP else MARGIN
-
-    /** Vandaag's distance in dp above [base]: level with "+" ([fabBottom]) beside it, else above the timer bar. */
-    fun todayBottom(base: Int, fabBottom: Int, beside: Boolean): Int =
-        if (beside) fabBottom else base + BAR_MARGIN * 2 + BAR_HEIGHT + MARGIN
-
-    /** Space between Vandaag and "+". */
-    const val GAP = 12
-
-    /** "+"'s size and margin, and the timer bar's height and its margin above and below. */
+    /** "+"'s size and margin, and the timer bar's height (as "+") and its usual small margin. */
     const val FAB = 56
     const val MARGIN = 16
-    const val BAR_HEIGHT = 64
+    const val BAR_HEIGHT = FAB
     const val BAR_MARGIN = 8
 }

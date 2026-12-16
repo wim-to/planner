@@ -221,7 +221,19 @@ fun TimeBoard(
                     }
                 }
             } else {
-                result.columns.forEach { c -> timeBlock(c, model, vm, board.loading, hour, collapsed = c.key in view.timeCollapsed, listColor, onOpenEntry, onDelete = { confirmDelete = it }) }
+                // Only blocks with time in the period (Wim, 2026-12-16: no row of empty projects); nothing at all: one line.
+                val shown = result.columns.filter { it.entries.isNotEmpty() }
+                if (shown.isEmpty()) {
+                    item(key = "none", contentType = "none") {
+                        Text(
+                            stringResource(if (board.loading) R.string.loading else R.string.period_none),
+                            Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 16.dp),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                shown.forEach { c -> timeBlock(c, model, vm, board.loading, hour, collapsed = c.key in view.timeCollapsed, listColor, onOpenEntry, onDelete = { confirmDelete = it }) }
             }
         }
     }
@@ -446,6 +458,8 @@ private fun TimeOverview(model: CalendarModel, vm: PlannerViewModel, view: ViewS
         },
         // The same margins as the summary on Taken and Routines (audit A-9).
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        folded = to.wim.planner.ui.components.STATS_FOLD_KEY in view.timeCollapsed,
+        onFold = { vm.setFolded(to.wim.planner.data.model.FoldList.TIME, to.wim.planner.ui.components.STATS_FOLD_KEY, it) },
     ) {
         // A project's weekly goal sits on its row here, not on its heading in the list (Wim, 2026-12-16).
         StatsParts(
