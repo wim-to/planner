@@ -774,6 +774,7 @@ export default {
   'time.runningList': 'Running timers',
   'time.recent': 'Recent',
   'time.recentNone': 'No stopped time entries yet.',
+  'time.loadOlder': 'Load older entries',
   'time.recentError': 'Recent time entries could not be loaded.',
   'timer.restart': 'Start again with the same details',
   'timer.continueHere': 'Continue here',

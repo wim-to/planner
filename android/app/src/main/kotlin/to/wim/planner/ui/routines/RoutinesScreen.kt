@@ -85,7 +85,6 @@ import to.wim.planner.ui.components.StatsStrip
 import to.wim.planner.ui.components.TileItem
 import to.wim.planner.ui.components.hexColor
 import to.wim.planner.ui.components.statsPeriodDays
-import to.wim.planner.ui.components.statsPeriodText
 import to.wim.planner.ui.components.tile
 import to.wim.planner.ui.theme.EmptyState
 import to.wim.planner.viewmodel.PlannerViewModel
@@ -197,10 +196,8 @@ fun RoutinesBoard(
         else -> Column(modifier) {
             run {
                 // The same top on every list (Wim, 2026-12-15): the period with the filter at its end, then the summary.
+                // Routines' list has no period: only its summary has one (Wim, 2026-12-16).
                 to.wim.planner.ui.tasks.TabTop(
-                    view.routinesPeriod.kind,
-                    { vm.setRoutinesPeriod(to.wim.planner.data.model.TimePeriod(it)) },
-                    onCustom = onFilter,
                     groups = listOf(to.wim.planner.ui.tasks.TabGroup(false, R.string.group_by_moment), to.wim.planner.ui.tasks.TabGroup(true, R.string.group_by_category)),
                     group = view.routinesByCategory,
                     onGroup = vm::setRoutinesByCategory,
@@ -315,7 +312,9 @@ private fun RoutinesOverview(vm: PlannerViewModel, settings: PlannerSettings, sh
     val primary = MaterialTheme.colorScheme.primary
     val noCategory = stringResource(R.string.routine_no_category)
     StatsStrip(
-        statsPeriodText(stringResource(to.wim.planner.ui.tasks.periodLabel(period.kind)), statsPeriodDays(period, now.toLocalDate(), settings.weekStart)),
+        period.kind,
+        { vm.setRoutinesPeriod(to.wim.planner.data.model.TimePeriod(it)) },
+        statsPeriodDays(period, now.toLocalDate(), settings.weekStart),
         s.value?.toString() ?: "–",
         stringResource(R.string.stats_done),
         small = if (s.value != null) "%" else null,

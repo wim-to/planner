@@ -1,7 +1,7 @@
 // The summary strip on top of Taken, Routines and Tijd (lib/stats.js; spec section 6, "Overzicht
-// bovenaan"). One design for all three (Wim, 2026-12-14): the period with its days, one big number,
+// bovenaan"). One design for all three (Wim, 2026-12-14): its own period menu with the days, one big number,
 // a line of detail, one bar with its legend per project or category, and a line at the bottom. It
-// follows the period and the project or category filters, not the list's scope row (owner,
+// follows its own period and the project or category filters, not the list's period or scope (owner,
 // 2026-12-15; lib/stats.js *ScopeSplit). A tap on a part filters the tab to it; a second tap shows
 // everything again. Always on (the phone dropped its switch); it is the list's first row, scrolls
 // with it and folds (the chevron or a click on its top: the bar stays, the parts under it go), kept
@@ -10,11 +10,11 @@ import { useEffect, useMemo } from 'react';
 import { ArrowDown12Regular, ArrowUp12Regular, CalendarLtr12Regular, CalendarLtr16Regular, ChevronDown16Regular, ChevronUp16Regular, ReceiptMoney16Regular, Warning16Regular } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
 import { FOLD_MEDIA, useDuration, useFolded, useLocale, useMedia, useT } from './ui.jsx';
-import { periodLabel, useTabPeriod } from './TabTop.jsx';
+import { StatsPeriodMenu, useStatsPeriod } from './TabTop.jsx';
 import { invoicingUsed } from '../lib/timeTracking.js';
 import { supplyLow } from '../lib/routines.js';
 import { rangeDays } from '../lib/taskRange.js';
-import { periodDays, periodDaysText, routineStats, statsWindow, taskDoneSince, taskOverview, timeStats } from '../lib/stats.js';
+import { normalizeStatsPeriod, periodDays, periodDaysText, routineStats, statsDates, statsTasks, statsWindow, taskDoneSince, taskOverview, timeStats } from '../lib/stats.js';
 
 const GREY = '#8e8e93';
 /** The summary's key among a list's folded groups (as the phone's STATS_FOLD_KEY). */
@@ -23,20 +23,20 @@ export const STATS_FOLD_KEY = 'summary';
 const PREV = { day: 'day', week: 'week', month: 'month', lastMonth: 'month' };
 
 /**
- * The period the strip sums up, with its days ("Deze week · 14–20 dec"; Alle has none). A read-out
- * of the period row above it, not a control of its own (owner, 2026-12-15).
+ * The period the strip sums up, with its days ("Deze week ⌄ · 14–20 dec"; Alle has none). The period
+ * is a menu of its own (Wim, 2026-12-16): it sets only what the summary counts, not the list.
  */
 function PeriodLine({ tab }) {
-  const t = useT();
   const locale = useLocale();
   const weekStart = useStore((s) => s.settings.weekStart);
-  const { period } = useTabPeriod(tab);
+  const { period } = useStatsPeriod(tab);
   const when = periodDaysText(periodDays(period, new Date(), weekStart), locale);
   return (
-    <span className="stats-period">
+    // Its clicks open the menu, they don't fold the summary.
+    <span className="stats-period" onClick={(e) => e.stopPropagation()}>
       <CalendarLtr12Regular aria-hidden="true" />
-      {periodLabel(t, period.kind)}
-      {when && ` · ${when}`}
+      <StatsPeriodMenu tab={tab} />
+      {when && <span>{`· ${when}`}</span>}
     </span>
   );
 }
@@ -157,7 +157,8 @@ export function TimeStats({ entries, goals = null, below = null }) {
   const t = useT();
   const dur = useDuration();
   const projects = useStore((s) => s.settings.projects);
-  const period = useStore((s) => s.device.timePeriod);
+  const kind = useStore((s) => normalizeStatsPeriod(s.device.timeStatsPeriod).kind);
+  const period = useMemo(() => ({ kind }), [kind]);
   const weekStart = useStore((s) => s.settings.weekStart);
   const hidden = useStore((s) => s.device.timeHidden);
   const now = useStore((s) => s.now);
@@ -200,10 +201,13 @@ export function TimeStats({ entries, goals = null, below = null }) {
   );
 }
 
+/** Taken's summary: `listed` = Taken's tasks with every filter but its date filter, counted in the summary's period. */
 export function TaskStats({ listed }) {
   const t = useT();
   const projects = useStore((s) => s.settings.projects);
-  const dates = useStore((s) => s.device.tasksDates);
+  const listDates = useStore((s) => s.device.tasksDates);
+  const statsPeriod = useStore((s) => s.device.tasksStatsPeriod);
+  const dates = useMemo(() => statsDates(statsPeriod, listDates), [statsPeriod, listDates]);
   const weekStart = useStore((s) => s.settings.weekStart);
   const hidden = useStore((s) => s.device.tasksHidden);
   const hour = useStore((s) => Math.floor(s.now / 3600000));
@@ -220,7 +224,7 @@ export function TaskStats({ listed }) {
     // What Taken itself has now wins: a task ticked off and back again here is open.
     const loaded = new Map(Object.values(tasks).flatMap((x) => x.list).map((x) => [x.key, x]));
     const finished = done.filter((x) => !(loaded.has(x.key) && !loaded.get(x.key).done) && !hidden.includes(x.projectId));
-    return taskOverview(listed.filter((x) => !x.done), finished, projects, dates, now, weekStart);
+    return taskOverview(statsTasks(listed, dates, now, weekStart).filter((x) => !x.done), finished, projects, dates, now, weekStart);
   }, [done, tasks, hidden, listed, projects, dates, weekStart, hour]);
   // Nothing open and nothing done in the period: the list's empty state says it, not "0 open".
   if (!s.value && !s.done) return null;
@@ -261,7 +265,8 @@ export function RoutinesOverview({ routines }) {
   const t = useT();
   const logs = useStore((s) => s.routineLogs());
   const cats = useStore((s) => (s.settings.routines && s.settings.routines.cats) || {});
-  const period = useStore((s) => s.device.routinesPeriod);
+  const kind = useStore((s) => normalizeStatsPeriod(s.device.routinesPeriod).kind);
+  const period = useMemo(() => ({ kind }), [kind]);
   const filter = useStore((s) => s.device.routinesFilter);
   const weekStart = useStore((s) => s.settings.weekStart);
   const now = useStore((s) => s.now);

@@ -12,6 +12,9 @@ import java.time.ZoneId
  */
 data class StatsWindow(val from: LocalDateTime, val to: LocalDateTime, val prevFrom: LocalDateTime?, val prevTo: LocalDateTime?)
 
+/** The summaries' periods and the lists' periods of a device ([Stats.periodsOf]). */
+data class StatsPeriods(val tasksDates: TaskDateFilter, val tasksStats: TimePeriod, val timeStats: TimePeriod, val time: TimePeriod)
+
 /** One part of a breakdown: a project id or category ("" = none, [Stats.OTHER] = the rest), its value and (routines) its moments. */
 data class StatsPart(val key: String, val value: Long, val total: Int = 0, val keys: List<String> = emptyList())
 
@@ -71,6 +74,32 @@ object Stats {
 
     /** Tijd: the entries of the shown projects, invoiced or not ([entries]: before Niet gefactureerd). */
     fun timeStripEntries(entries: List<TimeEntry>, hidden: Collection<String>): List<TimeEntry> = entries.filter { it.projectId !in hidden }
+
+    /**
+     * The summaries' periods and the lists' periods from what this device stored (Wim, 2026-12-16:
+     * the summary has its own period, the list shows everything). A device from before (no
+     * [timeStats] stored) keeps the period it had as the summary's, and its lists show everything
+     * again: Tijd's always, Taken's when the period came from its bar (a shared period; Achterstallig,
+     * Zonder datum and Aangepast were filter choices and stay). Windows: statsPeriodsOf.
+     */
+    fun periodsOf(time: String?, timeStats: String?, tasksDates: String?, tasksStats: String?): StatsPeriods {
+        val dates = TaskRange.decode(tasksDates)
+        if (timeStats != null) {
+            return StatsPeriods(dates, TimePeriods.decodeStats(tasksStats), TimePeriods.decodeStats(timeStats), TimePeriods.decodeList(time))
+        }
+        val kind = dates.range.kind
+        val fromBar = dates.range != TaskDateRange.ANY && kind != null && kind in TimePeriods.STATS
+        return StatsPeriods(
+            tasksDates = if (fromBar) dates.copy(range = TaskDateRange.ANY, from = null, to = null) else dates,
+            tasksStats = TimePeriods.decodeStats(if (fromBar) kind?.id else null),
+            timeStats = TimePeriods.decodeStats(time),
+            time = TimePeriod(TimePeriod.Kind.ALL),
+        )
+    }
+
+    /** Taken's summary period as a date filter: on the list's date field (deadline or planning). Windows: statsDates. */
+    fun taskDates(period: TimePeriod, list: TaskDateFilter): TaskDateFilter =
+        TaskDateFilter(field = list.field, range = TaskDateRange.of(TimePeriods.decodeStats(period.kind.id).kind))
 
     /** Where the done-task queries start: the stretch before, else the period. */
     fun since(w: StatsWindow): LocalDateTime = w.prevFrom ?: w.from

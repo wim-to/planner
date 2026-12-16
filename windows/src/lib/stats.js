@@ -3,10 +3,10 @@
 // period before, and a breakdown per category (Routines) or project (Taken, Tijd). Android: Stats.kt.
 
 import { addDays, dayStart, parseAny, parseYMD, ymd } from './dates.js';
-import { normalizePeriod, periodRange } from './timePeriod.js';
+import { normalizeListPeriod, normalizePeriod, periodRange } from './timePeriod.js';
 import { entryMinutes } from './timeGroups.js';
 import { momentStates, countProgress, isDue, unplannedOnly } from './routines.js';
-import { datesOn, normalizeDates, passesDates, passesScope, rangeDays, stillToPlan } from './taskRange.js';
+import { RANGE_OF_KIND, datesOn, kindOfRange, normalizeDates, passesDates, passesScope, rangeDays, stillToPlan } from './taskRange.js';
 import { withoutInvoiced } from './timeTracking.js';
 
 /*
@@ -58,8 +58,54 @@ export function taskPeriod(dates) {
   return { kind };
 }
 
-/** A Routines period as stored on this device: the same periods as Tijd and Taken (Wim, 2026-12-14). */
-export const normalizeRoutinesPeriod = normalizePeriod;
+/**
+ * The summary's own period (Wim, 2026-12-16): a menu on the summary ("Deze week ⌄") that sets only
+ * what the summary counts; the list shows everything, whatever it is. Kept on this device per tab
+ * (device.tasksStatsPeriod, routinesPeriod, timeStatsPeriod). The shared periods without Aangepast.
+ */
+export const STATS_PERIODS = ['day', 'lastWeek', 'week', 'nextWeek', 'lastMonth', 'month', 'all'];
+
+/**
+ * Whether a tab's row shows the list's period (Wim, 2026-12-16): Taken and Tijd grouped per project;
+ * grouped by date the groups are the time already. Routines' list has no period.
+ */
+export const showsListPeriod = (tab, group) => (tab === 'tasks' || tab === 'time') && group === 'project';
+
+/** A stored summary period -> a valid one; anything else is this week. */
+export function normalizeStatsPeriod(p) {
+  const kind = p && typeof p === 'object' ? p.kind : p;
+  return { kind: STATS_PERIODS.includes(kind) ? kind : 'week' };
+}
+
+/**
+ * The summary's periods and the lists' periods of a stored device (`d`). A device from before the
+ * summary had its own period (no timeStatsPeriod) keeps the period it had as the summary's, and its
+ * lists show everything again: Tijd's always, Taken's when the period came from its bar (a shared
+ * period; Achterstallig, Zonder datum and Aangepast were filter choices and stay).
+ */
+export function statsPeriodsOf(d = {}) {
+  const before = !('timeStatsPeriod' in d);
+  const dates = normalizeDates(d.tasksDates);
+  const fromBar = before && dates.range !== 'any' && STATS_PERIODS.includes(kindOfRange(dates.range));
+  return {
+    tasksDates: fromBar ? { ...dates, range: 'any', from: '', to: '' } : dates,
+    tasksStatsPeriod: normalizeStatsPeriod(before ? (fromBar ? kindOfRange(dates.range) : 'week') : d.tasksStatsPeriod),
+    timeStatsPeriod: normalizeStatsPeriod(before ? d.timePeriod : d.timeStatsPeriod),
+    timePeriod: before ? { kind: 'all' } : normalizeListPeriod(d.timePeriod),
+  };
+}
+
+/** A Routines period as stored on this device: only the summary's (Routines' list has no period). */
+export const normalizeRoutinesPeriod = normalizeStatsPeriod;
+
+/** Taken's summary period as a date filter: on the list's date field (deadline or planning). */
+export function statsDates(period, dates) {
+  const kind = normalizeStatsPeriod(period).kind;
+  return normalizeDates({ field: normalizeDates(dates).field, range: RANGE_OF_KIND[kind] });
+}
+
+/** The tasks Taken's summary counts: `tasks` (every filter but the date filter) in the summary's period. */
+export const statsTasks = (tasks, df, now = new Date(), weekStart = 1) => tasks.filter((x) => passesDates(x, df, now, weekStart));
 
 /**
  * The strip's window: the period [from, to) and the stretch of the period before that it is compared

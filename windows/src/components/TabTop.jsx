@@ -1,15 +1,17 @@
-// The top of Taken, Routines and Tijd, the same on all three (Wim, 2026-12-16, as the phone's
-// ui/tasks/TabTop.kt): the period chip ("Deze week ▾"), the grouping chip ("Op datum ▾") and at the
-// row's end the list's filter button. The summary (StatsStrip.jsx) is the list's first row and
-// scrolls with it. The list's filter panel holds the same choices (grouping and period first), the
-// other filters, Wissen (back to the list's default) and Opslaan als standaard (lib/listDefaults.js).
+// The top of Taken, Routines and Tijd, the same on all three (as the phone's ui/tasks/TabTop.kt):
+// the grouping ("Op datum ⌄") and at the row's end the list's filter button. The summary
+// (StatsStrip.jsx) is the list's first row, scrolls with it and carries its own period ("Deze week ⌄",
+// Wim, 2026-12-16: the period only sets what the summary counts; the list shows everything). The
+// list's filter panel holds the grouping, the list's period (Taken, Tijd), the other filters, Wissen
+// (back to the list's default) and Opslaan als standaard (lib/listDefaults.js).
 import { useRef, useState } from 'react';
 import { Checkmark16Regular, ChevronDown16Regular } from '@fluentui/react-icons';
-import { useStore } from '../store/useStore.js';
+import { STATS_PERIOD_FIELD, useStore } from '../store/useStore.js';
 import { DateInput, Segmented, useMedia, useT } from './ui.jsx';
 import { Select } from './Select.jsx';
 import { BlockMenu } from './BlockMenu.jsx';
-import { PERIOD_KINDS, normalizePeriod, periodRange } from '../lib/timePeriod.js';
+import { PERIOD_KINDS, normalizeListPeriod, normalizePeriod, periodRange } from '../lib/timePeriod.js';
+import { STATS_PERIODS, normalizeStatsPeriod, showsListPeriod } from '../lib/stats.js';
 import { RANGE_OF_KIND, TASK_PERIODS, kindOfRange, normalizeDates } from '../lib/taskRange.js';
 import { invoicingUsed } from '../lib/timeTracking.js';
 import { differs } from '../lib/listDefaults.js';
@@ -18,11 +20,10 @@ import { addDays, ymd } from '../lib/dates.js';
 /** A period's name: the shared period names, Taken's own Achterstallig and Zonder datum. */
 export const periodLabel = (t, kind) => (kind === 'overdue' ? t('filter.rangeOverdue') : kind === 'none' ? t('filter.rangeNone') : t(`period.${kind}`));
 
-/** The tab's period as {kind, from, to} and how to change it ('tasks', 'routines' or 'time'). */
+/** The list's period as {kind, from, to} and how to change it ('tasks' or 'time'; Routines' list has none). */
 export function useTabPeriod(tab) {
   const dates = useStore((s) => s.device.tasksDates);
   const timePeriod = useStore((s) => s.device.timePeriod);
-  const routinesPeriod = useStore((s) => s.device.routinesPeriod);
   const setDevice = useStore((s) => s.setDevice);
   const setTimePeriod = useStore((s) => s.setTimePeriod);
   if (tab === 'tasks') {
@@ -32,8 +33,7 @@ export function useTabPeriod(tab) {
       set: (p) => setDevice({ tasksDates: { ...d, range: RANGE_OF_KIND[p.kind] || p.kind, from: p.from || '', to: p.to || '' } }),
     };
   }
-  if (tab === 'time') return { period: timePeriod, set: (p) => setTimePeriod(normalizePeriod(p)) };
-  return { period: routinesPeriod, set: (p) => setDevice({ routinesPeriod: normalizePeriod(p) }) };
+  return { period: normalizeListPeriod(timePeriod), set: (p) => setTimePeriod(normalizePeriod(p)) };
 }
 
 /** The periods a tab offers, in the phone's order: Taken adds Achterstallig and Zonder datum before Aangepast and Alle. */
@@ -109,10 +109,30 @@ export function DropdownChip({ label, options, selected, onChoose, menuLabel }) 
   );
 }
 
-const FILTER_PANEL = { tasks: 'tasksFilter', routines: 'routinesFilter', time: 'timeFilter' };
+/** The summary's period of a tab ('tasks', 'routines', 'time'; Wim, 2026-12-16) and how to change it. */
+export function useStatsPeriod(tab) {
+  const kind = useStore((s) => normalizeStatsPeriod(s.device[STATS_PERIOD_FIELD[tab]]).kind);
+  return { period: { kind }, set: (kind) => useStore.getState().setStatsPeriod(tab, { kind }) };
+}
 
-/** The period chip: every period of the tab; Aangepast… picks the days in the tab's filter. */
-function PeriodChip({ tab }) {
+/**
+ * The summary's period as a menu button on the summary itself ("Deze week ⌄", Wim, 2026-12-16): it
+ * sets only what the summary counts; the list shows everything (its own period is in the filter).
+ */
+export function StatsPeriodMenu({ tab }) {
+  const t = useT();
+  const { period, set } = useStatsPeriod(tab);
+  return <DropdownChip label={periodLabel(t, period.kind)} menuLabel={t('period.label')} options={STATS_PERIODS.map((k) => [k, periodLabel(t, k)])} selected={period.kind} onChoose={set} />;
+}
+
+const FILTER_PANEL = { tasks: 'tasksFilter', time: 'timeFilter' };
+
+/**
+ * The list's period on the tab's row, only while the list is grouped per project (Wim, 2026-12-16:
+ * grouped by date the groups are the time already). The same choice as the period in the filter;
+ * Aangepast… picks the days there.
+ */
+function ListPeriodChip({ tab }) {
   const t = useT();
   const weekStart = useStore((s) => s.settings.weekStart);
   const { period, set } = useTabPeriod(tab);
@@ -133,15 +153,18 @@ function GroupChip({ tab }) {
 }
 
 /**
- * The tab's row (Wim, 2026-12-16): the period chip, the grouping chip and, at its end, the tab's
- * filter button (`children`). `chips` false (nothing set up yet) leaves only the button.
+ * The tab's row (Wim, 2026-12-16): the grouping, the list's period while grouped per project
+ * ("Per project · Deze week ⌄"; grouped by date the groups are the time) and, at its end, the tab's
+ * filter button (`children`). The summary has its own period. `chips` false (nothing set up yet)
+ * leaves only the button.
  */
 export function TabBar({ tab, chips = true, children }) {
+  const { value: group } = useTabGroup(tab);
   return (
     <BoardHead>
       <div className={`board-bar tab-row ${tab}-head`}>
-        {chips && <PeriodChip tab={tab} />}
         {chips && <GroupChip tab={tab} />}
+        {chips && showsListPeriod(tab, group) && <ListPeriodChip tab={tab} />}
         <span className="grow" />
         {children}
       </div>
@@ -210,8 +233,8 @@ export function ScopeField({ tab }) {
 }
 
 /**
- * The period in the tab's filter: the same list as the chip and, for Aangepast, two days that
- * start at the period chosen before.
+ * The list's period in the tab's filter (Taken, Tijd): Alle unless chosen and, for Aangepast, two
+ * days that start at the period chosen before.
  */
 export function PeriodField({ tab }) {
   const t = useT();

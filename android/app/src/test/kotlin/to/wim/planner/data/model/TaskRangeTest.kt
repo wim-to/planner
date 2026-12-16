@@ -58,6 +58,7 @@ class TaskRangeTest {
         assertFalse(passes(t("2026-12-07"), f(TaskDateRange.THIS_WEEK)))
         assertTrue(passes(t("2026-12-07"), f(TaskDateRange.NEXT_WEEK)))
         assertTrue(passes(t("2026-11-23"), f(TaskDateRange.LAST_WEEK)))
+        // A done task: an open one is late and always passes.
         assertFalse(passes(t("2026-11-30").copy(statusGroup = "complete"), f(TaskDateRange.LAST_WEEK)))
         // The same periods as Tijd and Routines (2026-12-14); Achterstallig and Zonder datum are Taken's own.
         assertEquals(TaskDateRange.THIS_WEEK, TaskDateRange.of(TimePeriod.Kind.WEEK))
@@ -98,5 +99,15 @@ class TaskRangeTest {
         assertTrue(passes(t("2026-12-12"), custom))
         assertFalse(passes(t("2026-12-13"), custom))
         assertTrue(passes(t("2026-12-01"), TaskDateFilter(range = TaskDateRange.CUSTOM, to = LocalDate.of(2026, 12, 2))))
+    }
+
+    @Test
+    fun `a late open task is never hidden by the date filter`() {
+        val late = t("2026-12-01")
+        listOf(TaskDateRange.TODAY, TaskDateRange.NEXT_WEEK, TaskDateRange.THIS_MONTH, TaskDateRange.NONE).forEach { assertTrue(it.id, passes(late, f(it))) }
+        assertTrue(passes(late, TaskDateFilter(TaskDateField.PLANNING, TaskDateRange.NEXT_WEEK)))
+        assertFalse(passes(late.copy(statusGroup = "complete"), f(TaskDateRange.NEXT_WEEK)))
+        assertTrue(TaskRange.isLate(late, today, zone))
+        assertFalse(TaskRange.isLate(t("2026-12-03"), today, zone))
     }
 }

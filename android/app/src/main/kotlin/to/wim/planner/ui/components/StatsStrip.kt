@@ -20,17 +20,23 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.outlined.CalendarToday
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -139,15 +145,17 @@ const val STATS_FOLD_KEY = "summary"
 
 /**
  * The summary on top of Taken, Routines and Tijd ("Overzicht bovenaan", [Stats]), one design for all
- * three (Wim, 2026-12-14): the period it sums up with its days, a calendar icon in front (a read-out
- * of the period buttons above it, not a control: Wim, 2026-12-15), the big number with [unit], a
+ * three (Wim, 2026-12-14): the period it sums up with its days, a calendar icon in front; the period
+ * is a menu of its own ([onPeriod], Wim, 2026-12-16: it sets only what the summary counts), the big number with [unit], a
  * line of detail and the comparison, then the bar with its legend ([body]) and the [side] line under it.
  * With [onFold] it folds (Wim, 2026-12-16): a tap on its top or the chevron in its corner hides all
  * under the bar ([folded]: the list of parts and the side line), kept per tab on this device.
  */
 @Composable
 fun StatsStrip(
-    period: String,
+    period: TimePeriod.Kind,
+    onPeriod: (TimePeriod.Kind) -> Unit,
+    days: Pair<LocalDate, LocalDate>?,
     value: String,
     unit: String?,
     compare: @Composable () -> Unit,
@@ -187,7 +195,8 @@ fun StatsStrip(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Icon(Icons.Outlined.CalendarToday, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(period, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    StatsPeriodMenu(period, onPeriod)
+                    if (days != null) Text("· " + statsDaysText(days.first, days.second), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(value, style = MaterialTheme.typography.displaySmall)
@@ -212,6 +221,38 @@ fun StatsStrip(
                 AnimatedVisibility(!shut, enter = expandVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) + fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()), exit = shrinkVertically(MaterialTheme.motionScheme.fastSpatialSpec()) + fadeOut(MaterialTheme.motionScheme.fastEffectsSpec())) {
                     side()
                 }
+            }
+        }
+    }
+}
+
+/**
+ * The summary's own period ("Deze week ▾", Wim, 2026-12-16): a menu of [TimePeriods.STATS] that sets
+ * only what the summary counts; the list shows everything (its own period is in the filter).
+ */
+@Composable
+private fun StatsPeriodMenu(period: TimePeriod.Kind, onPeriod: (TimePeriod.Kind) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val options = TimePeriods.STATS
+    val labels = options.map { stringResource(to.wim.planner.ui.tasks.periodLabel(it)) }
+    val name = stringResource(R.string.period_label)
+    Box {
+        Row(
+            Modifier.clip(RoundedCornerShape(8.dp)).heightIn(min = 32.dp)
+                .clickable(role = Role.DropdownList, onClickLabel = name) { open = true }
+                .padding(start = 4.dp, end = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(stringResource(to.wim.planner.ui.tasks.periodLabel(period)), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
+            Icon(Icons.Rounded.ArrowDropDown, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        OptionsMenu(open, onDismissRequest = { open = false }, options = options, labels = labels) { shown ->
+            shown.forEach { k ->
+                DropdownMenuItem(
+                    text = { Text(stringResource(to.wim.planner.ui.tasks.periodLabel(k))) },
+                    onClick = { open = false; onPeriod(k) },
+                    trailingIcon = if (k == period) { { Icon(Icons.Rounded.Check, null) } } else null,
+                )
             }
         }
     }

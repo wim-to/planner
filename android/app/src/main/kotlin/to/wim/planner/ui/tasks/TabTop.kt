@@ -28,25 +28,28 @@ import androidx.compose.ui.unit.dp
 import to.wim.planner.R
 import to.wim.planner.data.model.TimePeriod
 
-/** The periods the period chip's menu offers on Taken, Routines and Tijd (Wim, 2026-12-16); the rest is in the filter. */
-val TAB_PERIODS: List<TimePeriod.Kind> = listOf(TimePeriod.Kind.LAST_WEEK, TimePeriod.Kind.WEEK, TimePeriod.Kind.NEXT_WEEK, TimePeriod.Kind.LAST_MONTH, TimePeriod.Kind.MONTH, TimePeriod.Kind.CUSTOM)
+/** The periods the list's period chip offers on Taken and Tijd: the shared list, Alle first (the list's default). */
+val TAB_PERIODS: List<TimePeriod.Kind> = listOf(TimePeriod.Kind.ALL) + TimePeriod.Kind.shownOrder.filter { it != TimePeriod.Kind.ALL }
 
 /** One grouping of a list tab: its value and the chip's label ("By date"). */
 data class TabGroup<G>(val value: G, val label: Int)
 
 /**
- * The top of Taken, Routines and Tijd, the same on all three (Wim, 2026-12-16, Material's dropdown
- * chips): the period chip ("This week ▾", its menu [TAB_PERIODS], Custom… opens [onCustom]), the
- * grouping chip ("By date ▾") and at the row's end the list's [filter] button, then the summary ([strip]).
+ * The top of Taken, Routines and Tijd, the same on all three (Material's dropdown chips): the
+ * grouping chip ("Per project ▾"), the list's period chip ("Deze week ▾", its menu [TAB_PERIODS],
+ * Custom… opens [onCustom]) only while [showPeriod] (Wim, 2026-12-16: grouped per project; grouped
+ * by date the groups are the time) and at the row's end the list's [filter] button, then the summary
+ * ([strip]), which has a period of its own.
  */
 @Composable
 fun <G> TabTop(
-    period: TimePeriod.Kind?,
-    onPeriod: (TimePeriod.Kind) -> Unit,
-    onCustom: () -> Unit,
     groups: List<TabGroup<G>>,
     group: G,
     onGroup: (G) -> Unit,
+    period: TimePeriod.Kind? = null,
+    onPeriod: (TimePeriod.Kind) -> Unit = {},
+    onCustom: () -> Unit = {},
+    showPeriod: Boolean = false,
     filter: @Composable () -> Unit,
     /** The summary under the row; null where the list shows it as its first row (it scrolls with the list). */
     strip: (@Composable () -> Unit)? = null,
@@ -58,13 +61,6 @@ fun <G> TabTop(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                DropdownChip(
-                    label = stringResource(period?.let { periodLabel(it) } ?: R.string.period_label),
-                    options = TAB_PERIODS,
-                    selected = period,
-                    optionLabel = { stringResource(if (it == TimePeriod.Kind.CUSTOM) R.string.period_custom_more else periodLabel(it)) },
-                    onChoose = { if (it == TimePeriod.Kind.CUSTOM) onCustom() else onPeriod(it) },
-                )
                 val current = groups.firstOrNull { it.value == group } ?: groups.first()
                 DropdownChip(
                     label = stringResource(current.label),
@@ -73,6 +69,15 @@ fun <G> TabTop(
                     optionLabel = { stringResource(it.label) },
                     onChoose = { onGroup(it.value) },
                 )
+                if (showPeriod) {
+                    DropdownChip(
+                        label = stringResource(period?.let { periodLabel(it) } ?: R.string.period_label),
+                        options = TAB_PERIODS,
+                        selected = period,
+                        optionLabel = { stringResource(if (it == TimePeriod.Kind.CUSTOM) R.string.period_custom_more else periodLabel(it)) },
+                        onChoose = { if (it == TimePeriod.Kind.CUSTOM) onCustom() else onPeriod(it) },
+                    )
+                }
             }
             filter()
         }

@@ -3100,3 +3100,23 @@ routine's length is really the default length when it is planned. Now, on phone,
   Standaardduur (minuten).
 
 No new synced keys, no data migration, no new dependency, no network change.
+
+## 2026-12-16 The summary's period is its own; the list shows everything
+
+Wim: with Taken or Tijd grouped by date, the period buttons were of little use, and on the desktop
+he wants every group in the list with the summary counting only this week. Decided (Wim, "Oké",
+then "Per project – Deze week / Deze maand – Geavanceerd filter; Per datum – Geavanceerd filter"):
+
+- The summary on Taken, Routines and Tijd has its own period, a menu on the summary itself (the
+  shared periods without Aangepast; this week by default), device-only and not part of the list's
+  default. It also sets the period Tijd's weekly goals measure.
+- The lists show everything by default. Taken's and Tijd's own period sits in the filter and, only
+  while grouped per project, as a chip on the row. Routines' list has no period any more.
+- An open task with a deadline before today passes every date filter (Te laat is never hidden).
+- A device from before keeps its period for the summary; its lists go back to Alle. Tijd loads the
+  entries both periods need.
+
+Device keys only (phone `time_stats_period`, `tasks_stats_period`; PC `timeStatsPeriod`,
+`tasksStatsPeriod`). The synced list defaults keep their keys: Tijd's `period` now defaults to
+`all`, Routines' `period` is no longer written or read. No new dependency, no network change.
+

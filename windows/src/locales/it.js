@@ -774,6 +774,7 @@ export default {
   'time.runningList': 'Timer in corso',
   'time.recent': 'Recenti',
   'time.recentNone': 'Ancora nessuna voce di tempo fermata.',
+  'time.loadOlder': 'Carica voci precedenti',
   'time.recentError': 'Impossibile caricare le voci di tempo recenti.',
   'timer.restart': 'Riavvia con gli stessi dati',
   'timer.continueHere': 'Continua qui',

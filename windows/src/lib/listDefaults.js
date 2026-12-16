@@ -1,11 +1,11 @@
 // "Save as default" on Taken, Routines and Tijd (Wim, 2026-12-16; Android viewmodel/ListDefaults.kt).
-// What a list shows now (period, grouping and filter) stays on this device until Wissen. Save as
+// What a list shows now (grouping and filter, the list's period in it; not the summary's period) stays on this device until Wissen. Save as
 // default keeps it in the synced settings (`listDefaults` {tasks|routines|time: {key: text}}), so
 // every device has it and Wissen returns to it. The texts are the ones the phone writes (the same
 // keys and encodings), so a default saved on one device reads the same on the other.
 
 import { decodeDates, encodeDates } from './taskRange.js';
-import { decodePeriod, encodePeriod, normalizeTimeGroup } from './timePeriod.js';
+import { decodeListPeriod, encodePeriod, normalizeListPeriod, normalizeTimeGroup } from './timePeriod.js';
 import { normalizeFilter } from './facets.js';
 import { normalizeRoutinesFilter } from './routines.js';
 
@@ -64,14 +64,14 @@ export function snapshot(tab, device) {
     add('group', d.tasksGroup === 'project' ? 'project' : 'deadline');
     if (d.tasksScope === 'unplanned') add('unplanned', '1');
   } else if (tab === 'routines') {
+    // Routines' period is only the summary's (Wim, 2026-12-16): not part of the list's default.
     add('filter', encodeRoutinesFilter(d.routinesFilter));
-    add('period', encodePeriod(d.routinesPeriod));
     if (d.routinesGroup === 'category') add('group', 'category');
     if (d.routinesScope === 'unplanned') add('unplanned', '1');
   } else if (tab === 'time') {
     add('hidden', encodeIds(d.timeHidden));
     add('filter', encodeFacets(d.timeFilter));
-    add('period', encodePeriod(d.timePeriod));
+    add('period', encodePeriod(normalizeListPeriod(d.timePeriod)));
     add('group', normalizeTimeGroup(d.timeGroup));
     if (d.timeInvoiced === false) add('invoiced', '0');
   }
@@ -93,7 +93,6 @@ export function applyDefault(tab, m = {}) {
   if (tab === 'routines') {
     return {
       routinesFilter: decodeRoutinesFilter(x.filter),
-      routinesPeriod: decodePeriod(x.period),
       routinesGroup: x.group === 'category' ? 'category' : 'period',
       routinesScope: x.unplanned === '1' ? 'unplanned' : 'all',
     };
@@ -102,7 +101,7 @@ export function applyDefault(tab, m = {}) {
     return {
       timeHidden: decodeIds(x.hidden),
       timeFilter: decodeFacets(x.filter),
-      timePeriod: decodePeriod(x.period),
+      timePeriod: decodeListPeriod(x.period),
       timeGroup: normalizeTimeGroup(x.group),
       timeInvoiced: x.invoiced !== '0',
     };

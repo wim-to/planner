@@ -13,7 +13,7 @@ export const RANGE_OF_KIND = { day: 'today', lastWeek: 'lastWeek', week: 'thisWe
 export const kindOfRange = (range) => Object.keys(RANGE_OF_KIND).find((k) => RANGE_OF_KIND[k] === range) || range;
 /** The periods Taken's filter offers, in order: the shared list plus Achterstallig and Zonder datum. */
 export const TASK_PERIODS = DATE_RANGES.map(kindOfRange);
-/** The date ranges Taken's bar shows as buttons (Deze week, Deze maand, Alle): no filter mark. */
+/** The date ranges that light no filter mark (from when Taken's bar had them as buttons). */
 export const QUICK_RANGES = ['thisWeek', 'thisMonth', 'any'];
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 

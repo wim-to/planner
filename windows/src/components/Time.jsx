@@ -11,13 +11,13 @@ import { clock, sameDay, ymd } from '../lib/dates.js';
 import { Field, FoldHeading, IconButton, PanelActions, PanelForm, PlaceIcon, SidePanel, TitleInput, fmtDate, fmtTime, useBusy, useDuration, useFolded, useLocale, useT } from './ui.jsx';
 import { projectFoldKey } from '../lib/fold.js';
 import { currentRunning, recentList, runningTimers, taskMissing } from '../lib/timeTracking.js';
-import { timeScopeSplit } from '../lib/stats.js';
+import { normalizeStatsPeriod, timeScopeSplit } from '../lib/stats.js';
 import { Select } from './Select.jsx';
 import { groupByProject } from '../lib/timeGroups.js';
 import { canTrackTime, timerLinkable } from '../lib/newKinds.js';
 import { filterActive } from '../lib/projectFilter.js';
 import { entryFacets, filterOn, passes } from '../lib/facets.js';
-import { columnKey, periodRange, timeColumns, timeDateColumns } from '../lib/timePeriod.js';
+import { columnKey, normalizeListPeriod, periodRange, timeColumns, timeDateColumns } from '../lib/timePeriod.js';
 import { weekGoals } from '../lib/weekGoal.js';
 import { TOGGL_EDIT_URL, scopeProjects, startProjectId } from '../lib/toggl.js';
 import { initialExtraValues, missingRequired } from '../lib/extraFields.js';
@@ -389,12 +389,15 @@ function useTimeData() {
   }, [board.entries, live, togglLive, from, to]);
   // The summary leaves out only Niet gefactureerd / Alle; the list follows it too (owner, 2026-12-15).
   const { strip, list } = useMemo(() => timeScopeSplit(all.filter((e) => passes(e, facetFilter, (x) => entryFacets(x, linked))), showInvoiced), [all, facetFilter, linked, showInvoiced]);
+  // The weekly goals sit on the summary's rows: counted over the summary's period (Wim, 2026-12-16).
+  const statsKind = useStore((s) => normalizeStatsPeriod(s.device.timeStatsPeriod).kind);
   const goals = useMemo(() => {
     const at = new Date(now);
-    const args = { from: new Date(from), to: new Date(to), now: at };
+    const statsRange = periodRange({ kind: statsKind }, at, weekStart);
+    const args = { from: statsRange.from, to: statsRange.to, now: at };
     const minutes = Object.fromEntries(timeColumns({ entries: all, projects, ...args }).columns.filter((c) => c.projectId).map((c) => [c.projectId, c.minutes]));
-    return { minutes, ...weekGoals({ projects: shownProjects, minutes, events, period, loaded, ...args }) };
-  }, [all, projects, shownProjects, events, period, loaded, from, to, now]);
+    return { minutes, ...weekGoals({ projects: shownProjects, minutes, events, period: { kind: statsKind }, loaded, ...args }) };
+  }, [all, projects, shownProjects, events, statsKind, weekStart, loaded, now]);
   return { board, strip, list, goals, from: range.from, to: range.to, period, projects, weekStart, now, loadTimeBoard };
 }
 
@@ -431,6 +434,8 @@ export function TimeBoard() {
   const notionErrors = useStore((s) => s.timeErrors);
   const group = useStore((s) => s.device.timeGroup);
   const collapsed = useStore((s) => s.device.timeCollapsed) || [];
+  const listAll = useStore((s) => normalizeListPeriod(s.device.timePeriod).kind === 'all');
+  const loadOlderTime = useStore((s) => s.loadOlderTime);
   // Per project or by date (this device, Wim 2026-12-07, #170).
   const args = { entries: merged, projects, hidden, from, to, now: new Date(now), weekStart };
   const { columns } = group === 'date' ? timeDateColumns(args) : timeColumns(args);
@@ -506,6 +511,12 @@ export function TimeBoard() {
               );
             })}
           </div>
+        )}
+        {/* Alle loads the last months; older ones on request (Wim, 2026-12-16). */}
+        {listAll && state !== 'setup' && state !== 'filtered' && (
+          <button type="button" className="btn subtle load-older" disabled={board.loading} aria-busy={board.loading || undefined} onClick={() => loadOlderTime()}>
+            {t('time.loadOlder')}
+          </button>
         )}
       </div>
     </div>

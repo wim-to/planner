@@ -110,7 +110,6 @@ import to.wim.planner.ui.components.hexColor
 import to.wim.planner.ui.components.openWeb
 import to.wim.planner.ui.components.rememberKept
 import to.wim.planner.ui.components.statsPeriodDays
-import to.wim.planner.ui.components.statsPeriodText
 import to.wim.planner.ui.components.tile
 import to.wim.planner.ui.dialogs.DeleteEntryConfirm
 import to.wim.planner.ui.drag.DragController
@@ -176,14 +175,16 @@ fun TimeBoard(
     // The period, the summary and the list's row on top, sliding away with the list as on Taken and Routines.
     Column(modifier) {
         run {
-            // The same top on every list (Wim, 2026-12-15): the period with the filter at its end, then the summary.
+            // The same top on every list: the grouping, the list's period per project, the filter at its end.
             TabTop(
-                view.timePeriod.kind,
-                { vm.setTimePeriod(TimePeriod(it)) },
-                onCustom = onFilter,
                 groups = listOf(TabGroup(TimeGrouping.DATE, R.string.group_by_day), TabGroup(TimeGrouping.PROJECT, R.string.group_by_project)),
                 group = view.timeGroup,
                 onGroup = vm::setTimeGroup,
+                period = view.timePeriod.kind,
+                onPeriod = { vm.setTimePeriod(TimePeriod(it)) },
+                onCustom = onFilter,
+                // The list's period only per project (Wim, 2026-12-16): by date the groups are the time.
+                showPeriod = view.timeGroup == TimeGrouping.PROJECT,
                 filter = { FilterButton(true, view, settings, onFilter) },
             )
         }
@@ -234,6 +235,16 @@ fun TimeBoard(
                     }
                 }
                 shown.forEach { c -> timeBlock(c, model, vm, board.loading, hour, collapsed = c.key in view.timeCollapsed, listColor, onOpenEntry, onDelete = { confirmDelete = it }) }
+            }
+            // Alle loads the last months; older ones on request (Wim, 2026-12-16).
+            if (!filteredAway && TimePeriods.normalize(view.timePeriod).kind == TimePeriod.Kind.ALL) {
+                item(key = "older") {
+                    androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                        androidx.compose.material3.TextButton(onClick = vm::loadOlderTime, enabled = !board.loading, shapes = ButtonDefaults.shapes()) {
+                            Text(stringResource(R.string.time_load_older))
+                        }
+                    }
+                }
             }
         }
     }
@@ -427,7 +438,7 @@ private fun RunningTimers(model: CalendarModel, vm: PlannerViewModel, running: L
 
 /**
  * The summary on top of Tijd (docs/planner-spec.md, "Overzicht bovenaan"; Wim, 2026-12-14): the time
- * of the list under it in the filter's period, invoiced or not (Wim, 2026-12-15: Niet gefactureerd
+ * of the list under it in its own period (a menu on the summary, Wim 2026-12-16), invoiced or not (Wim, 2026-12-15: Niet gefactureerd
  * only narrows the list, [Stats.timeStripEntries]), compared with the same stretch before, invoiced
  * against not yet (with invoicing) and a bar per project; a project's tap shows only that project.
  * Windows: TimeStats.
@@ -435,7 +446,7 @@ private fun RunningTimers(model: CalendarModel, vm: PlannerViewModel, running: L
 @Composable
 private fun TimeOverview(model: CalendarModel, vm: PlannerViewModel, view: ViewState, entries: List<TimeEntry>, hour: String, goals: Map<String, GoalRow>) {
     val settings = model.settings
-    val period = view.timePeriod
+    val period = view.timeStatsPeriod
     val now = model.now
     val s = remember(entries, view.timeHidden, settings.projects, period, now, settings.weekStart) {
         val at = java.time.LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(now), model.zone)
@@ -447,7 +458,9 @@ private fun TimeOverview(model: CalendarModel, vm: PlannerViewModel, view: ViewS
     val noProject = stringResource(R.string.time_no_project)
     val today = Dates.dayOf(now, model.zone)
     StatsStrip(
-        statsPeriodText(stringResource(periodLabel(period.kind)), statsPeriodDays(period, today, settings.weekStart)),
+        period.kind,
+        vm::setTimeStatsPeriod,
+        statsPeriodDays(period, today, settings.weekStart),
         dur(s.value),
         null,
         compare = { StatsCompare(s.value, s.prev, period.kind, dur) },
@@ -511,11 +524,16 @@ internal fun rememberTimeData(model: CalendarModel, vm: PlannerViewModel, view: 
     val pool = remember(all, view.timeFilter, settings, linked) {
         all.filter { e -> Facets.passes(e, view.timeFilter) { Facets.entryFacets(it, settings::extraType, linked) } }
     }
-    val minutes = remember(all, settings.projects, from, to, model.now) {
-        TimePeriods.columns(all, settings.projects, emptySet(), from, to, model.now).columns.mapNotNull { c -> c.project?.let { it.id to c.minutes } }.toMap()
+    // The weekly goals sit on the summary's rows: counted over the summary's period (Wim, 2026-12-16).
+    val statsPeriod = view.timeStatsPeriod
+    val (statsFirst, statsEnd) = TimePeriods.range(statsPeriod, Dates.dayOf(model.now, model.zone), settings.weekStart)
+    val goalFrom = Dates.startOfDay(statsFirst, model.zone)
+    val goalTo = Dates.startOfDay(statsEnd, model.zone)
+    val minutes = remember(all, settings.projects, goalFrom, goalTo, model.now) {
+        TimePeriods.columns(all, settings.projects, emptySet(), goalFrom, goalTo, model.now).columns.mapNotNull { c -> c.project?.let { it.id to c.minutes } }.toMap()
     }
-    val goals = remember(minutes, settings, model.data.events, view.timePeriod, from, to, model.now, model.data.rangeFrom, model.data.rangeTo) {
-        WeekGoal.week(settings, minutes, model.data.events, view.timePeriod, from, to, model.now, model.data.rangeFrom, model.data.rangeTo)
+    val goals = remember(minutes, settings, model.data.events, statsPeriod, goalFrom, goalTo, model.now, model.data.rangeFrom, model.data.rangeTo) {
+        WeekGoal.week(settings, minutes, model.data.events, statsPeriod, goalFrom, goalTo, model.now, model.data.rangeFrom, model.data.rangeTo)
     }
     return TimeData(from, to, pool, minutes, goals)
 }

@@ -2,7 +2,7 @@
 // in its own panel) and Instellingen › Routines. The rules are in lib/routines.js, the reads and
 // writes in store/routinesSlice.js.
 import { RoutinesOverview } from './StatsStrip.jsx';
-import { GroupField, PeriodField, SaveDefaultButton, ScopeField, TabBar, useListDiffers } from './TabTop.jsx';
+import { GroupField, SaveDefaultButton, ScopeField, TabBar, useListDiffers } from './TabTop.jsx';
 import { useEffect, useMemo, useState } from 'react';
 import {
   Add16Regular,
@@ -463,7 +463,6 @@ export function RoutinesFilterPanel({ onClose }) {
     <SidePanel title={t('filter.routines')} onClose={onClose}>
       <GroupField tab="routines" />
       <ScopeField tab="routines" />
-      <PeriodField tab="routines" />
       <label className="check">
         <input type="checkbox" checked={filter.paused} onChange={(e) => setDevice({ routinesFilter: { ...filter, paused: e.target.checked } })} />
         {t('routines.showPaused')}

@@ -774,6 +774,7 @@ export default {
   'time.runningList': 'Minuteurs en cours',
   'time.recent': 'Récents',
   'time.recentNone': 'Aucune saisie de temps arrêtée pour l’instant.',
+  'time.loadOlder': 'Charger les saisies plus anciennes',
   'time.recentError': 'Impossible de charger les saisies de temps récentes.',
   'timer.restart': 'Redémarrer avec les mêmes informations',
   'timer.continueHere': 'Continuer ici',

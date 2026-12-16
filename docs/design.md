@@ -94,9 +94,12 @@ Windows app and website (one React UI, `windows/src/`) follow Fluent 2:
   hours still to plan under the name; drag one onto the calendar or click it for new project time),
   then tasks and routines in one list. Under 900 px it is a sheet under the calendar that folds to
   its head. On the desktop the summary and the groups never fold; only a phone-width window folds them.
-- Taken, Routines and Tijd fill the window with their list: one row with the period ("Deze
-  week ⌄") and the grouping as Fluent menu buttons, and the filter button at the end (a dot when the list differs from
-  its default); the summary is the list's first row, scrolls away with it and folds.
+- Taken, Routines and Tijd fill the window with their list: one row with the grouping as a Fluent
+  menu button, the list's period menu button only while grouped per project ("Per project · Deze
+  week ⌄"), and the filter button at the end (a dot when the list differs from its default); the
+  summary is the list's first row, scrolls away with it and folds. The summary's own period is a
+  quiet menu button in its period line ("Deze week ⌄ · 14–20 dec"; on the phone a text with ▾
+  opening a menu).
 - A block takes its calendar's colour, or its project's colour for tasks and time slots. Kinds of
   appointment are told apart by an icon (plain, meeting with guests, time slot with its tasks), not
   by colour alone. Past blocks are faded; the current time is a red line; tracked time shows as a
@@ -403,7 +406,7 @@ switch on Android 12+ (device-only, off by default).
 
 ## Audit of 2026-12-15 (phone, PC, website)
 
-- **Tops of Taken, Routines and Tijd** (2026-12-16, phone, PC and web): one row with the period chip, the grouping chip and the filter, then the list with the summary as its first row. On the phone the tab row (period and grouping chips, filter) stays put and the summary is the list's first row, scrolling away with it (2026-12-16); on a website under 600 px the top bar and the tab's bar do the same (`lib/scrollAway.js`), the summary scrolls with the list. Reduced motion is respected.
+- **Tops of Taken, Routines and Tijd** (2026-12-16, phone, PC and web): one row with the grouping chip, the list's period chip (only grouped per project) and the filter, then the list with the summary (its own period menu) as its first row. On the phone the tab row (period and grouping chips, filter) stays put and the summary is the list's first row, scrolling away with it (2026-12-16); on a website under 600 px the top bar and the tab's bar do the same (`lib/scrollAway.js`), the summary scrolls with the list. Reduced motion is respected.
 - **Extended FAB** on Taken, Routines and Tijd (phone): an icon with a short label that shrinks to the icon while the list is scrolled, icon-only next to the timer bar. Kalender keeps its menu FAB.
 - **All-day row** in Dag, 3 dagen and Week: at most 3 lines, more fold into "+N"; "+N" opens all, a chevron in the hour column folds them again (phone and narrow website).
 - **Sticky group headings** with a count (Tijd: total) on every grouped list.

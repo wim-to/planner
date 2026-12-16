@@ -774,6 +774,7 @@ export default {
   'time.runningList': 'Laufende Timer',
   'time.recent': 'Zuletzt',
   'time.recentNone': 'Noch keine gestoppten Zeiteinträge.',
+  'time.loadOlder': 'Ältere Einträge laden',
   'time.recentError': 'Die letzten Zeiteinträge konnten nicht geladen werden.',
   'timer.restart': 'Mit denselben Angaben neu starten',
   'timer.continueHere': 'Hier fortsetzen',

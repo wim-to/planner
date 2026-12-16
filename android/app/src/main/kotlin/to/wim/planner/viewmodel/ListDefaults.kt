@@ -8,8 +8,8 @@ import to.wim.planner.data.model.TimeGrouping
 import to.wim.planner.data.model.TimePeriods
 
 /**
- * "Save as default" on Tasks, Routines and Time (Wim, 2026-12-16). What a tab shows now (period,
- * grouping and filter) stays on this device, also after a restart, until Reset. Save as default
+ * "Save as default" on Tasks, Routines and Time (Wim, 2026-12-16). What a tab shows now (grouping
+ * and filter, the list's period in it; not the summary's period) stays on this device, also after a restart, until Reset. Save as default
  * keeps it in the synced settings (`listDefaults`), so every device opens with it and Reset returns
  * to it. A default is written as the same texts the device keeps, per tab.
  */
@@ -28,8 +28,8 @@ object ListDefaults {
                 if (v.tasksUnplanned) add("unplanned", "1")
             }
             MainTab.ROUTINES -> {
+                // Routines' period is only the summary's (Wim, 2026-12-16): not part of the list's default.
                 add("filter", v.routinesFilter.encode())
-                add("period", TimePeriods.encode(v.routinesPeriod))
                 if (v.routinesByCategory) add("group", "category")
                 if (v.routinesUnplanned) add("unplanned", "1")
             }
@@ -55,14 +55,13 @@ object ListDefaults {
         )
         MainTab.ROUTINES -> v.copy(
             routinesFilter = RoutinesFilter.decode(m["filter"]),
-            routinesPeriod = TimePeriods.decode(m["period"]),
             routinesByCategory = m["group"] == "category",
             routinesUnplanned = m["unplanned"] == "1",
         )
         MainTab.TIME -> v.copy(
             timeHidden = PanelFilter.decode(m["hidden"]),
             timeFilter = Facets.decode(m["filter"]),
-            timePeriod = TimePeriods.decode(m["period"]),
+            timePeriod = TimePeriods.decodeList(m["period"]),
             timeGroup = TimeGrouping.of(m["group"]),
             timeInvoiced = m["invoiced"] != "0",
         )
