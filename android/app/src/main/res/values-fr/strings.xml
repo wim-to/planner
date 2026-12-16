@@ -642,6 +642,7 @@
     <string name="time_bucket_earlier">Plus tôt</string>
     <string name="action_collapse">Réduire</string>
     <string name="action_expand">Développer</string>
+    <string name="drawer_handle">Poignée de déplacement</string>
     <string name="filter_clear">Effacer les filtres</string>
     <string name="filter_dates">Date</string>
     <string name="filter_date_deadline">Échéance</string>

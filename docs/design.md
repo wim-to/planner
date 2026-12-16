@@ -236,7 +236,7 @@ switch on Android 12+ (device-only, off by default).
 - No navigation bar (Wim, 2026-12-15). The calendar's bottom sheet is the navigation: its head
   holds Taken | Routines (connected buttons), the chosen list's filter button and an arrow, with
   the quick switch (Deadline | Project, Periode | Categorie) on a row under it. Shut it shows only
-  that head (112 dp peek); pulled up it takes about half the screen; full it covers the calendar
+  that head (96 dp peek: a 40 dp handle area and the chips' row); pulled up it takes about half the screen; full it covers the calendar
   under a bar with the same buttons, search and an arrow down, and the quick switch under it. The
   sheet never slides under the system's gesture area. Tijd is a page of its own: the bar-chart
   icon in the calendar's top bar opens it, a top app bar with Back and "Tijd" leads it. Settings

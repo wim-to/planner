@@ -632,6 +632,7 @@
     <string name="time_bucket_earlier">Earlier</string>
     <string name="action_collapse">Collapse</string>
     <string name="action_expand">Expand</string>
+    <string name="drawer_handle">Drag handle</string>
     <string name="filter_clear">Clear filters</string>
     <string name="filter_dates">Date</string>
     <string name="filter_date_deadline">Deadline</string>

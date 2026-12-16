@@ -642,6 +642,7 @@
     <string name="time_bucket_earlier">Antes</string>
     <string name="action_collapse">Contraer</string>
     <string name="action_expand">Expandir</string>
+    <string name="drawer_handle">Controlador de arrastre</string>
     <string name="filter_clear">Borrar filtros</string>
     <string name="filter_dates">Fecha</string>
     <string name="filter_date_deadline">Fecha límite</string>
