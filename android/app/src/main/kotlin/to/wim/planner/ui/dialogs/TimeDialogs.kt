@@ -250,12 +250,12 @@ fun TimeEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewModel
             // ▶ starts a stopped entry again (as Time Tracker's Recent).
             if (!running) IconTooltip(stringResource(R.string.timer_restart)) { IconButton(onClick = { vm.restartEntry(entry); onDismiss() }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.PlayArrow, contentDescription = stringResource(R.string.timer_restart)) } }
             val url = entry.url
-            if (model.settings.showNotionLink && url != null) {
+            if (url != null) {
                 IconTooltip(stringResource(R.string.open_in_notion)) { IconButton(onClick = { context.openWeb(url) }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = stringResource(R.string.open_in_notion)) } }
             }
         },
         // A running timer is discarded, never blocked by what a stop would require.
-        onDelete = if (model.settings.showArchiveAction) ({ confirmDelete = true }) else null,
+        onDelete = { confirmDelete = true },
         deleteLabel = stringResource(if (TimeTracking.deleteConfirm(entry) == TimeTracking.DeleteConfirm.DISCARD_TIMER) R.string.timer_discard else R.string.action_delete),
     ) {
         PlainField(

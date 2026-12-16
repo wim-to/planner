@@ -350,18 +350,15 @@ private fun EntryCard(e: TimeEntry, model: CalendarModel, vm: PlannerViewModel, 
                 Text(length, style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"))
             }
         }
-        if (model.settings.showNotionLink) {
-            val url = if (e.readOnly) Toggl.TIMER_URL else e.url
-            if (url != null) {
-                IconButton(onClick = { context.openWeb(url) }) {
-                    Icon(Icons.AutoMirrored.Outlined.OpenInNew, stringResource(if (e.readOnly) R.string.toggl_edit else R.string.open_in_notion))
-                }
+        // Open and delete are always there (Wim, 2026-12-16); delete asks first.
+        val url = if (e.readOnly) Toggl.TIMER_URL else e.url
+        if (url != null) {
+            IconButton(onClick = { context.openWeb(url) }) {
+                Icon(Icons.AutoMirrored.Outlined.OpenInNew, stringResource(if (e.readOnly) R.string.toggl_edit else R.string.open_in_notion))
             }
         }
-        if (model.settings.showArchiveAction) {
-            IconButton(onClick = { onDelete(e) }) {
-                Icon(Icons.Outlined.Delete, stringResource(if (e.running && !e.readOnly) R.string.timer_discard else R.string.action_delete))
-            }
+        IconButton(onClick = { onDelete(e) }) {
+            Icon(Icons.Outlined.Delete, stringResource(if (e.running && !e.readOnly) R.string.timer_discard else R.string.action_delete))
         }
         if (e.running) {
             IconTooltip(stringResource(R.string.timer_stop_this, title)) { IconButton(onClick = { if (e.readOnly) vm.stopTogglTimer(e) else vm.stopTimer(e) }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.Stop, contentDescription = stringResource(R.string.timer_stop_this, title)) } }
@@ -415,9 +412,7 @@ private fun RunningTimers(model: CalendarModel, vm: PlannerViewModel, running: L
                             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                     }
-                    if (model.settings.showArchiveAction) {
-                        IconTooltip(stringResource(R.string.timer_discard)) { IconButton(onClick = { onDelete(e) }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Outlined.Delete, contentDescription = stringResource(R.string.timer_discard)) } }
-                    }
+                    IconTooltip(stringResource(R.string.timer_discard)) { IconButton(onClick = { onDelete(e) }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Outlined.Delete, contentDescription = stringResource(R.string.timer_discard)) } }
                     IconTooltip(stringResource(R.string.timer_stop_this, title)) { IconButton(onClick = { vm.stopTimer(e) }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.Stop, contentDescription = stringResource(R.string.timer_stop_this, title)) } }
                 }
             }
