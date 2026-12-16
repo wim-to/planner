@@ -1,7 +1,8 @@
-// Routines in the store (docs/planner-spec.md, "Routines"): loaded from and written to the two
-// Notion databases chosen under Instellingen › Routines. The rules (what is due, done, missed) are
+// Routines in the store (docs/planner-spec.md, "Routines"): loaded from and written to the pairs of
+// Notion databases chosen under each project's Routines (lib/routineSources.js). The rules (what is due, done, missed) are
 // in lib/routines.js; here are only the reads and writes, each shown at once and undone on failure.
 import { accountConnected } from '../lib/settings.js';
+import { addRoutineSource, moveRoutineSource, projectOf, removeRoutineSource, routinePairs, routineSourcesOf, setSourceCats, sourceKey, sourceReady } from '../lib/routineSources.js';
 import { resolveLang } from '../lib/language.js';
 import { detectVocab, vocabFor } from '../lib/routineNames.js';
 import { addDays, ymd } from '../lib/dates.js';
@@ -15,10 +16,19 @@ const tempId = () => `tmp-${Math.random().toString(36).slice(2)}`;
 
 /** The routines state and actions; [ctx] gives the store's own helpers. */
 export function routinesSlice(set, get, { N, toast, t, errText, google }) {
-  const conf = () => get().settings.routines || null;
-  const ready = () => {
-    const c = conf();
-    return !!(c && c.db && c.log && accountConnected(get().accounts, 'notion', c.acct));
+  // The pairs of databases whose Notion account is connected ({acct, db, log, key, …}), first first.
+  const pairs = () => routinePairs(get().settings).filter((p) => accountConnected(get().accounts, 'notion', p.acct));
+  const ready = () => pairs().length > 0;
+  // The databases [r] lives in: its own pair, else its project's first, else the first one.
+  const confOf = (r) => {
+    const all = pairs();
+    const own = r && r.source && all.find((p) => p.key === r.source);
+    if (own) return own;
+    if (r && r.projectId != null) {
+      const mine = routineSourcesOf(get().settings).find((x) => x.project.id === r.projectId && sourceReady(x.source) && all.some((p) => p.key === sourceKey(x.source)));
+      if (mine) return all.find((p) => p.key === sourceKey(mine.source));
+    }
+    return all[0] || null;
   };
   // Every change of the log reschedules the reminders (a ticked moment no longer reminds).
   const setLogs = (fn) => {
@@ -26,52 +36,45 @@ export function routinesSlice(set, get, { N, toast, t, errText, google }) {
     get().scheduleNotifications?.();
   };
   const setList = (fn) => set((s) => ({ routines: { ...s.routines, list: fn(s.routines.list) } }));
-  // Whether each database has the optional column "Health Connect" (seen on its pages, or added).
-  let hcColumn = { db: false, log: false };
-  // The names each database uses (lib/routineNames.js), read from its columns once per database.
-  let vocab = { key: '', db: null, log: null };
+  // Per pair of databases ("<db>|<log>"): the names they use (lib/routineNames.js), read from their
+  // columns once, and which optional columns they have (Health Connect, Categorie, Voorraad, Duur).
+  const meta = new Map();
+  const metaOf = (c) => {
+    const key = `${c.db}|${c.log}`;
+    if (!meta.has(key)) meta.set(key, { vocab: null, hc: { db: false, log: false }, category: false, supply: false, minutes: false });
+    return meta.get(key);
+  };
   const appVocab = () => vocabFor(resolveLang(get().settings.lang));
   const names = async (n, c) => {
-    const key = `${c.db}|${c.log}`;
-    if (vocab.key !== key) {
+    const m = metaOf(c);
+    if (!m.vocab) {
       const [db, log] = await Promise.all([n.columns(c.db), n.columns(c.log)]);
-      const fallback = appVocab();
-      const dbV = detectVocab('routines', db, fallback);
-      vocab = { key, db: dbV, log: detectVocab('log', log, dbV) };
-      catColumn = db.includes(dbV.props.category);
-      supplyColumns = SUPPLY_KEYS.every((k) => db.includes(dbV.props[k]));
-      minutesColumn = db.includes(dbV.props.minutes);
+      const dbV = detectVocab('routines', db, appVocab());
+      m.vocab = { db: dbV, log: detectVocab('log', log, dbV) };
+      m.category = db.includes(dbV.props.category);
+      m.supply = SUPPLY_KEYS.every((k) => db.includes(dbV.props[k]));
+      m.minutes = db.includes(dbV.props.minutes);
     }
-    return vocab;
+    return m.vocab;
   };
-  // Whether the routines database has the optional column Categorie (added with the first category).
-  let catColumn = false;
-  const ensureCatColumn = async (n, c) => {
+  // Adds an optional column to the routines database the first time it is needed.
+  const ensureColumn = async (n, c, flag, props) => {
     const v = await names(n, c);
-    if (catColumn) return;
-    await n.addProps(c.db, { [v.db.props.category]: { select: { options: [] } } });
-    catColumn = true;
+    const m = metaOf(c);
+    if (m[flag]) return;
+    await n.addProps(c.db, props(v.db));
+    m[flag] = true;
   };
-  // Whether it has the supply columns (Voorraad), added together with the first supply.
-  let supplyColumns = false;
-  const ensureSupplyColumns = async (n, c) => {
-    const v = await names(n, c);
-    if (supplyColumns) return;
-    await n.addProps(c.db, supplyDbProps(v.db));
-    supplyColumns = true;
+  const ensureCatColumn = (n, c) => ensureColumn(n, c, 'category', (v) => ({ [v.props.category]: { select: { options: [] } } }));
+  const ensureSupplyColumns = (n, c) => ensureColumn(n, c, 'supply', (v) => supplyDbProps(v));
+  const ensureMinutesColumn = (n, c) => ensureColumn(n, c, 'minutes', (v) => ({ [v.props.minutes]: { number: {} } }));
+  const columnsOf = (c) => {
+    const m = metaOf(c);
+    return { hc: m.hc.db, category: m.category, supply: m.supply, minutes: m.minutes };
   };
-  // Whether it has the column Duur (a routine's own length in the calendar), added when first set.
-  let minutesColumn = false;
-  const ensureMinutesColumn = async (n, c) => {
-    const v = await names(n, c);
-    if (minutesColumn) return;
-    await n.addProps(c.db, { [v.db.props.minutes]: { number: {} } });
-    minutesColumn = true;
-  };
-  const columns = () => ({ hc: hcColumn.db, category: catColumn, supply: supplyColumns, minutes: minutesColumn });
   /** Sets [routine]'s stock to [stock] (shown at once, back on failure); true when it was written. */
   const writeStock = async (routine, stock) => {
-    const c = conf();
+    const c = confOf(routine);
     const n = N(c.acct);
     const now = get().routines.list.find((x) => x.id === routine.id);
     if (!now || !now.supply) return false;
@@ -96,10 +99,11 @@ export function routinesSlice(set, get, { N, toast, t, errText, google }) {
     if (delta) await writeStock(now, Math.round((now.supply.stock + delta) * 100) / 100);
   };
   const ensureHcColumn = async (n, c) => {
-    if (hcColumn.db) return;
+    const m = metaOf(c);
+    if (m.hc.db) return;
     const v = await names(n, c);
     await n.addProps(c.db, { [v.db.props.hc]: { rich_text: {} } });
-    hcColumn = { ...hcColumn, db: true };
+    m.hc = { ...m.hc, db: true };
   };
   const swapLog = (id, next) => setLogs((logs) => (next ? logs.map((l) => (l.id === id ? next : l)) : logs.filter((l) => l.id !== id)));
 
@@ -115,7 +119,7 @@ export function routinesSlice(set, get, { N, toast, t, errText, google }) {
     const before = strip(before0);
     const after = strip(after0);
     if (!before && !after) return before0 ? before0.id : null;
-    const c = conf();
+    const c = confOf(routine);
     const n = N(c.acct);
     const id = before ? before.id : tempId();
     if (before && after) swapLog(id, { ...after, id });
@@ -150,11 +154,8 @@ export function routinesSlice(set, get, { N, toast, t, errText, google }) {
 
   // Google Calendar (lib/routineEvents.js): planned moments are events in the category's calendar.
   const tz = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
-  // The routines' setup with the projects, as routinePlace reads which project holds a category (2026-12-15).
-  const confP = () => {
-    const c = conf();
-    return c && { ...c, projects: get().settings.projects };
-  };
+  // The category settings with the projects, as routinePlace reads which project holds a routine (2026-12-15).
+  const confP = () => ({ ...(get().settings.routines || { cats: {} }), projects: get().settings.projects });
   const placeOf = (r) => routinePlace(r, confP());
   const evOf = (m) => {
     const e = m && m.log && m.log.event;
@@ -186,8 +187,7 @@ export function routinesSlice(set, get, { N, toast, t, errText, google }) {
   // may still say "Altijd inplannen" after it was turned off on another device.
   let fresh = false;
   const ensureSeries = () => {
-    const c = conf();
-    if (!fresh || !c || !get().accounts.google.connected) return;
+    if (!fresh || !ready() || !get().accounts.google.connected) return;
     const seen = new Set(get().events.filter((e) => e.routineAt).map((e) => e.routineId));
     for (const r of get().routines.list) {
       const id = r.id.replace(/-/g, '');
@@ -214,12 +214,14 @@ export function routinesSlice(set, get, { N, toast, t, errText, google }) {
     return merged.out;
   };
 
-  // The databases the routines shown come from ("<db>|<log>"); "" while none are chosen.
-  const dbKey = () => {
-    const c = conf();
-    return c && c.db && c.log ? `${c.db}|${c.log}` : '';
-  };
+  // The databases the routines shown come from ("<db>|<log>", joined by ","); "" while none are chosen.
+  const dbKey = () => pairs().map((p) => p.key).join(',');
   let shownKey = '';
+  // After the sources changed: the routines and the calendars they are planned in are read again.
+  const changedSources = async () => {
+    await get().loadRoutines();
+    get().loadEvents?.({ quiet: true });
+  };
 
   return {
     routines: EMPTY,
@@ -229,8 +231,9 @@ export function routinesSlice(set, get, { N, toast, t, errText, google }) {
     routinesCache() {
       const key = dbKey();
       if (!key || key !== shownKey) return null;
-      const columns = { hc: hcColumn.db, hcLog: hcColumn.log, category: catColumn, supply: supplyColumns, minutes: minutesColumn };
-      return packRoutinesCache(key, get().routines, vocab.key === key ? { db: vocab.db, log: vocab.log } : null, columns);
+      const known = {};
+      for (const p of pairs()) if (meta.has(p.key) && meta.get(p.key).vocab) known[p.key] = meta.get(p.key);
+      return packRoutinesCache(key, get().routines, null, { pairs: known });
     },
 
     /** Opens with the routines of the offline copy, when they are of the databases chosen now. */
@@ -238,38 +241,57 @@ export function routinesSlice(set, get, { N, toast, t, errText, google }) {
       const key = dbKey();
       const c = unpackRoutinesCache(cache, key);
       if (!c) return;
-      if (c.vocab) {
-        vocab = { key, db: c.vocab.db, log: c.vocab.log };
-        hcColumn = { db: !!c.columns.hc, log: !!c.columns.hcLog };
-        catColumn = !!c.columns.category;
-        supplyColumns = !!c.columns.supply;
-        minutesColumn = !!c.columns.minutes;
+      const known = c.columns.pairs && typeof c.columns.pairs === 'object' ? c.columns.pairs : {};
+      for (const [k, m] of Object.entries(known)) {
+        if (m && m.vocab && m.vocab.db && m.vocab.log) meta.set(k, { vocab: m.vocab, hc: { db: !!(m.hc && m.hc.db), log: !!(m.hc && m.hc.log) }, category: !!m.category, supply: !!m.supply, minutes: !!m.minutes });
       }
+      // An offline copy of one pair from before several pairs could be chosen.
+      if (c.vocab && !key.includes(',')) meta.set(key, { vocab: c.vocab, hc: { db: !!c.columns.hc, log: !!c.columns.hcLog }, category: !!c.columns.category, supply: !!c.columns.supply, minutes: !!c.columns.minutes });
       shownKey = key;
       fresh = false;
       set({ routines: { list: c.list, logs: c.logs, loading: false, error: null, loaded: true } });
     },
 
+    /**
+     * Loads the routines and log of every pair of databases; each routine knows its pair (`source`)
+     * and the project that holds it (`projectId`, lib/routineSources.js projectOf). A routine that no
+     * project's source takes (its category is chosen in none) is left out.
+     */
     async loadRoutines() {
       fresh = false;
       if (!ready()) {
         set({ routines: { ...EMPTY, loaded: true } });
         return;
       }
-      const c = conf();
       const key = dbKey();
       // Other databases than the ones shown: what is shown goes.
       if (key !== shownKey) set({ routines: { ...EMPTY, loading: true } });
       else set((s) => ({ routines: { ...s.routines, loading: true, error: null } }));
       shownKey = key;
       try {
-        const n = N(c.acct);
-        const v = await names(n, c);
-        const [pages, logPages] = await Promise.all([n.queryAll(c.db, {}), n.queryAll(c.log, logQuery(ymd(addDays(new Date(), -LOG_DAYS)), v.log))]);
-        hcColumn = { db: pages.some((p) => hasHcColumn(p, v.db)), log: logPages.some((p) => hasHcColumn(p, v.log)) };
-        const list = pages.filter((p) => !p.archived).map((p) => routineFromPage(p, v.db)).filter((r) => r.name);
-        const loaded = logPages.filter((p) => !p.archived).map((p) => logFromPage(p, v.log)).filter(Boolean);
+        const sources = routineSourcesOf(get().settings);
+        const since = ymd(addDays(new Date(), -LOG_DAYS));
+        const parts = await Promise.all(
+          pairs().map(async (c) => {
+            const n = N(c.acct);
+            const v = await names(n, c);
+            const [pages, logPages] = await Promise.all([n.queryAll(c.db, {}), n.queryAll(c.log, logQuery(since, v.log))]);
+            metaOf(c).hc = { db: pages.some((p) => hasHcColumn(p, v.db)), log: logPages.some((p) => hasHcColumn(p, v.log)) };
+            const list = [];
+            for (const page of pages) {
+              if (page.archived) continue;
+              const r = routineFromPage(page, v.db);
+              if (!r.name) continue;
+              const project = projectOf(sources, c.key, r.category);
+              if (project) list.push({ ...r, source: c.key, projectId: project.id });
+            }
+            const logs = logPages.filter((p) => !p.archived).map((p) => logFromPage(p, v.log)).filter(Boolean);
+            return { list, logs };
+          }),
+        );
         if (dbKey() !== key) return;
+        const list = parts.flatMap((x) => x.list);
+        const loaded = parts.flatMap((x) => x.logs);
         // A tick-off that waits in the offline queue stays until it is sent.
         const logs = keepWaitingLogs(loaded, get().routines.logs, isTempId);
         fresh = true;
@@ -280,10 +302,24 @@ export function routinesSlice(set, get, { N, toast, t, errText, google }) {
       }
     },
 
+    /**
+     * Where a new routine can go: every ready source ([{project, source, key}]), in project order.
+     * The new routine form asks for one when there is more than one; its `source` and `projectId` go
+     * to saveRoutine.
+     */
+    routineSourceChoices() {
+      const keys = new Set(pairs().map((p) => p.key));
+      return routineSourcesOf(get().settings)
+        .filter((x) => sourceReady(x.source) && keys.has(sourceKey(x.source)))
+        .map((x) => ({ project: x.project, source: x.source, key: sourceKey(x.source) }));
+    },
+
     /** Saves a new or changed routine; returns it as saved, or null. */
     async saveRoutine(input) {
-      const c = conf();
-      const r = normalizeRoutine(input);
+      const old = input && input.id ? get().routines.list.find((x) => x.id === input.id) : null;
+      const c = confOf(old || input);
+      if (!c) return null;
+      const r = { ...normalizeRoutine(input), source: c.key, projectId: (input && input.projectId) ?? (old && old.projectId) ?? projectOf(routineSourcesOf(get().settings), c.key, input && input.category)?.id ?? '' };
       const n = N(c.acct);
       try {
         const v = (await names(n, c)).db;
@@ -295,7 +331,7 @@ export function routinesSlice(set, get, { N, toast, t, errText, google }) {
           const before = get().routines.list.find((x) => x.id === r.id);
           setList((list) => list.map((x) => (x.id === r.id ? r : x)));
           try {
-            await n.update(r.id, routineProps(r, columns(), v));
+            await n.update(r.id, routineProps(r, columnsOf(c), v));
           } catch (e) {
             if (before) setList((list) => list.map((x) => (x.id === r.id ? before : x)));
             throw e;
@@ -303,7 +339,7 @@ export function routinesSlice(set, get, { N, toast, t, errText, google }) {
           await syncSeries(before || null, r);
           return r;
         }
-        const page = await n.create(c.db, routineProps(r, columns(), v));
+        const page = await n.create(c.db, routineProps(r, columnsOf(c), v));
         const saved = { ...r, id: page.id, url: page.url || '' };
         setList((list) => [...list, saved]);
         await syncSeries(null, saved);
@@ -335,7 +371,7 @@ export function routinesSlice(set, get, { N, toast, t, errText, google }) {
 
     /** Deletes a routine and its whole history (the form asks first). */
     async deleteRoutine(routine) {
-      const c = conf();
+      const c = confOf(routine);
       const n = N(c.acct);
       const list = get().routines.list;
       const logs = get().routines.logs;
@@ -396,7 +432,7 @@ export function routinesSlice(set, get, { N, toast, t, errText, google }) {
      * whose category has no calendar keeps its page until it gets one.
      */
     async migratePlannedRoutines() {
-      if (!fresh || !conf() || !get().accounts.google.connected) return;
+      if (!fresh || !ready() || !get().accounts.google.connected) return;
       for (const { routine, log, covered } of legacyPlanned(get().routines.logs, get().routines.list, get().events, isTempId)) {
         if (migrated.has(log.id) || !placeOf(routine).cal) continue;
         migrated.add(log.id);
@@ -471,34 +507,8 @@ export function routinesSlice(set, get, { N, toast, t, errText, google }) {
       return true;
     },
 
-    /**
-     * A category's settings ([name], "" = Zonder categorie): {cal, free, color, minutes}. The repeating
-     * events of its routines move along when its calendar, busy/free, colour or length changes.
-     */
-    /**
-     * Puts category [name] ("" = Geen categorie) in project [projectId], out of every other project;
-     * null: in none (Wim, 2026-12-15). Its routines' repeating events move along.
-     */
-    async setCategoryProject(name, projectId) {
-      const before = confP();
-      get().updateSettings((s) => ({
-        ...s,
-        projects: s.projects.map((p) => {
-          const had = Array.isArray(p.routineCats) ? p.routineCats : [];
-          const rest = had.filter((c) => c !== name);
-          const next = p.id === projectId ? [...rest, name] : rest;
-          return next.length === had.length && next.every((c, i) => c === had[i]) && (p.id !== projectId || had.includes(name)) ? p : { ...p, routineCats: next };
-        }),
-      }));
-      if (!before) return;
-      const touched = get().routines.list.filter((r) => r.always && (r.category || '') === name);
-      for (const r of touched) await syncSeries(r, r, before);
-      get().loadEvents({ quiet: true, fresh: true });
-    },
-
     async setRoutineCat(name, patch) {
       const before = confP();
-      if (!before) return;
       const cats = { ...(before.cats || {}), [name]: { ...(before.cats && before.cats[name]), ...patch } };
       get().updateSettings((s) => ({ ...s, routines: { ...s.routines, cats } }));
       const touched = get().routines.list.filter((r) => r.always && (name === '' || (r.category || '') === name));
@@ -575,17 +585,18 @@ export function routinesSlice(set, get, { N, toast, t, errText, google }) {
 
     /**
      * Databases aanmaken in Notion: the routines database and its log under the page [parentId] of
-     * Notion account [acct], then both are chosen in the settings.
+     * Notion account [acct], then both become a routine source of project [projectId].
      */
-    async createRoutineDbs(acct, parentId) {
+    async createRoutineDbs(acct, parentId, projectId) {
       const n = N(acct);
       try {
         // Made in the app's language (lib/routineNames.js).
         const v = appVocab();
         const db = await n.createDatabase(parentId, t('routines.createdTitle'), routinesDbProps(v));
         const log = await n.createDatabase(parentId, t('routines.createdLogTitle'), logDbProps(db.id, v));
-        get().updateSettings((s) => ({ ...s, routines: { acct, db: db.id, log: log.id, dbTitle: db.title, logTitle: log.title } }));
+        get().updateSettings((s) => addRoutineSource(s, projectId, { acct, db: db.id, log: log.id, dbTitle: db.title, logTitle: log.title }));
         await get().loadRoutines();
+        get().loadEvents?.({ quiet: true });
         return true;
       } catch (e) {
         toast(t('toast.saveFailed', { error: errText(e) }), 'error');
@@ -593,19 +604,27 @@ export function routinesSlice(set, get, { N, toast, t, errText, google }) {
       }
     },
 
-    /** Chooses (or with null clears) the routines or log database in the settings. */
-    setRoutinesDb(kind, db) {
-      get().updateSettings((s) => {
-        const cur = s.routines || { acct: '0' };
-        const acct = db ? db.acct || cur.acct || '0' : cur.acct || '0';
-        // A database of another Notion account clears the other one: both must be in one workspace.
-        const keepOther = acct === (cur.acct || '0');
-        const next = { acct, db: keepOther ? cur.db : null, log: keepOther ? cur.log : null, dbTitle: keepOther ? cur.dbTitle : '', logTitle: keepOther ? cur.logTitle : '' };
-        if (kind === 'log') Object.assign(next, { log: db ? db.id : null, logTitle: db ? db.title : '' });
-        else Object.assign(next, { db: db ? db.id : null, dbTitle: db ? db.title : '' });
-        return { ...s, routines: next };
-      });
-      get().loadRoutines();
+    /** Koppelt bestaande databases: [db] and [log] ({id, title}) of Notion account [acct] become a source of project [projectId]. */
+    linkRoutineDbs(projectId, acct, db, log) {
+      get().updateSettings((s) => addRoutineSource(s, projectId, { acct, db: db.id, log: log.id, dbTitle: db.title || '', logTitle: log.title || '' }));
+      return changedSources();
+    },
+
+    /** The categories project [projectId]'s source [index] takes (empty: all of them). */
+    setRoutineSourceCats(projectId, index, cats) {
+      get().updateSettings((s) => setSourceCats(s, projectId, index, cats));
+      return changedSources();
+    },
+
+    /** Moves project [projectId]'s source [from] to place [to] (the arrows). */
+    moveRoutineSourceAt(projectId, from, to) {
+      get().updateSettings((s) => moveRoutineSource(s, projectId, from, to));
+    },
+
+    /** Loskoppelen: project [projectId] no longer takes routines from its source [index] (Notion keeps them). */
+    removeRoutineSourceAt(projectId, index) {
+      get().updateSettings((s) => removeRoutineSource(s, projectId, index));
+      return changedSources();
     },
   };
 }
