@@ -42,10 +42,15 @@ export function normalizeRoutineCats(x) {
 export const catSettings = (conf, category) => normalizeRoutineCats(conf && conf.cats)[category || ''] || { cal: null, free: false, color: null, minutes: null };
 
 /**
- * The project a routine belongs to (Wim, 2026-12-15): the first project, in the projects' order,
+ * The project a routine belongs to: the project of the routine databases it comes from (`projectId`,
+ * routineSources, 2026-12-16); else (older settings) the first project, in the projects' order,
  * whose `routineCats` holds the routine's category ("" = Geen categorie); null: none.
  */
 export function routineProject(r, projects) {
+  if (r && r.projectId) {
+    const own = (projects || []).find((p) => p.id === r.projectId);
+    if (own) return own;
+  }
   const cat = (r && r.category) || '';
   return (projects || []).find((p) => Array.isArray(p.routineCats) && p.routineCats.includes(cat)) || null;
 }
@@ -84,7 +89,7 @@ export const routineCalendars = (conf, projects = null) =>
   new Set([
     ...Object.values(normalizeRoutineCats(conf && conf.cats)).map((c) => c.cal),
     // The Projecttijd calendars of the projects that hold routines (2026-12-15).
-    ...(projects || []).filter((p) => Array.isArray(p.routineCats) && p.routineCats.length).map((p) => p.slotCal),
+    ...(projects || []).filter((p) => (Array.isArray(p.routineCats) && p.routineCats.length) || (Array.isArray(p.routineSources) && p.routineSources.length)).map((p) => p.slotCal),
   ].filter(Boolean));
 
 /** The routine an event (lib/google.js fromGoogle) is a planned moment of, or null. */

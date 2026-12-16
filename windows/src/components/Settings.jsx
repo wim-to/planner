@@ -1961,7 +1961,6 @@ function Display() {
           <Select value={String(s.hours.to)} onChange={(v) => set({ hours: { ...s.hours, to: Number(v) } })} options={hours.slice(s.hours.from + 1)} />
         </Field>
       </div>
-      <Toggle label={t('settings.showStats')} checked={s.showStats} onChange={(v) => set({ showStats: v })} />
     </Section>
   );
 }

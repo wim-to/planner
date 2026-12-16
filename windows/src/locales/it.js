@@ -895,7 +895,6 @@ export default {
   'stats.of': '{a} di {b}',
   'stats.lowStock': '{names} · quasi finito',
   'time.scope.uninvoiced': 'Non fatturato',
-  'settings.showStats': 'Riepilogo in alto',
   'time.now': 'ora',
 
   // Meeting notes (2026-12-10).

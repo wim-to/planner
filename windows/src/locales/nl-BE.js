@@ -895,7 +895,6 @@ export default {
   'stats.of': '{a} van {b}',
   'stats.lowStock': '{names} · bijna op',
   'time.scope.uninvoiced': 'Niet gefactureerd',
-  'settings.showStats': 'Overzicht bovenaan',
   'time.now': 'nu',
 
   // Meeting notes (2026-12-10).

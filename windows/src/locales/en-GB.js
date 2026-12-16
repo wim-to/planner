@@ -895,7 +895,6 @@ export default {
   'stats.of': '{a} of {b}',
   'stats.lowStock': '{names} · running low',
   'time.scope.uninvoiced': 'Not invoiced',
-  'settings.showStats': 'Overview at the top',
   'time.now': 'now',
 
   // Meeting notes (2026-12-10).

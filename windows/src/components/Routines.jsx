@@ -755,7 +755,13 @@ export function NewRoutineForm({ title, onTitle, onDone, dirtyRef, start = null,
   const ready = useStore((s) => s.routinesReady());
   const [r, setR] = useState(() => normalizeRoutine({ times: ['08:00'] }));
   const [busy, run] = useBusy();
+  // A new routine goes into one of the projects' routine databases; a choice only when there are several.
+  useStore((s) => s.settings);
+  const choices = useStore.getState().routineSourceChoices();
+  const [place, setPlace] = useState(0);
   if (!ready) return <RoutinesSetup />;
+  const several = new Set(choices.map((c) => c.project.id).filter((id, i, all) => all.indexOf(id) !== i));
+  const chosen = choices[place] || choices[0] || null;
   const change = (next) => {
     if (dirtyRef) dirtyRef.current = true;
     setR(next);
@@ -764,7 +770,7 @@ export function NewRoutineForm({ title, onTitle, onDone, dirtyRef, start = null,
     e.preventDefault();
     if (!valid(r, title)) return;
     run(async () => {
-      const saved = await useStore.getState().saveRoutine({ ...r, name: title });
+      const saved = await useStore.getState().saveRoutine({ ...r, name: title, ...(chosen ? { source: chosen.key, projectId: chosen.project.id } : {}) });
       if (saved) {
         useStore.getState().toast(t('routines.created', { name: saved.name }));
         if (start) {
@@ -777,6 +783,15 @@ export function NewRoutineForm({ title, onTitle, onDone, dirtyRef, start = null,
   };
   return (
     <PanelForm id="routine-new" onSubmit={submit}>
+      {choices.length > 1 && (
+        <Field label={t('task.project')}>
+          <Select
+            value={String(place)}
+            onChange={(v) => setPlace(Number(v))}
+            options={choices.map((c, i) => [String(i), several.has(c.project.id) ? `${c.project.name} · ${c.source.dbTitle}` : c.project.name])}
+          />
+        </Field>
+      )}
       <RoutineFields value={r} onChange={change} name={title} onName={onTitle} />
       <PanelActions>
         <button type="submit" form="routine-new" className="btn primary" disabled={busy || !valid(r, title)} aria-busy={busy || undefined}>

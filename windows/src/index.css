@@ -1509,17 +1509,9 @@ select.view-sel {
     width: auto;
     flex: none;
 }
-@media (max-width: 1499px) {
-    .view-seg {
-        display: none;
-    }
-    .view-sel {
-        display: block;
-    }
-}
 /* The calendar is narrower than the window while a panel or the task list is open: the view list
    then takes the buttons' place too, so the toolbar never runs off its right edge (Wim, 2026-12-10). */
-@container calwrap (max-width: 1099px) {
+@container calwrap (max-width: 859px) {
     .view-seg {
         display: none;
     }
@@ -5244,6 +5236,7 @@ button.tick-circle:hover:not(:disabled) {
     flex-direction: column;
     gap: 4px;
     min-width: 200px;
+}
 /* pc-settings */
 /* The up and down arrows at the end of a row (MoveArrows.jsx): side by side, never squeezed. */
 .move-arrows {

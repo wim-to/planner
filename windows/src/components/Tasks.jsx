@@ -142,18 +142,37 @@ function useListRoutines() {
     );
 }
 
-function useBuckets(withRoutines = true) {
+/**
+ * The buckets of the list. `drawer` (the calendar's side panel, Wim 2026-12-16): every open task and
+ * active routine that the side panel's own filter keeps ({task(t), routine(r)}, lib/drawerFilter.js),
+ * by date; Taken's filters, period and grouping don't apply there.
+ */
+function useBuckets(withRoutines = true, drawer = null) {
     const all = useTakenTasks().list;
+    const tasksMap = useStore((s) => s.tasks);
+    const routineList = useStore((s) => s.routines.list);
+    const ready = useStore((s) => s.routinesReady());
     const showTasks = useStore((s) => !withRoutines || s.device.listTasks !== false);
-    const tasks = showTasks ? all : NONE;
     const listed = useListRoutines();
-    const routines = withRoutines ? listed : NONE;
     const logs = useStore((s) => s.routineLogs());
     const order = useRoutineOrder();
-    const group = useStore((s) => s.device.tasksGroup);
+    const chosenGroup = useStore((s) => s.device.tasksGroup);
+    const group = drawer ? "deadline" : chosenGroup;
     const projects = useStore((s) => s.settings.projects);
     const weekStart = useStore((s) => s.settings.weekStart);
     const hour = useStore((s) => Math.floor(s.now / 3600000));
+    const tasks = useMemo(() => {
+        if (!drawer) return showTasks ? all : NONE;
+        const seen = new Set();
+        return bucketTasks(Object.values(tasksMap).flatMap((v) => v.list))
+            .filter((x) => !seen.has(x.key) && seen.add(x.key))
+            .filter((x) => !x.done && drawer.task(x));
+    }, [drawer, showTasks, all, tasksMap]);
+    const routines = useMemo(() => {
+        if (!withRoutines) return NONE;
+        if (!drawer) return listed;
+        return ready ? routineList.filter((r) => !r.paused && drawer.routine(r)) : NONE;
+    }, [withRoutines, drawer, listed, ready, routineList]);
     return useMemo(() => {
         // Per project: a column per project, its tasks in time order, then its routines (lib/todoList.js).
         if (group === "project")
@@ -551,8 +570,8 @@ function TasksEmpty({ state }) {
  * The tasks as buckets: on the Taken board (`board`) its columns, tasks only; beside the calendar
  * the one list of tasks and routines together (`routines`, Wim 2026-12-15).
  */
-export function TaskList({ board = false, routines = !board }) {
-    const buckets = useBuckets(routines);
+export function TaskList({ board = false, routines = !board, drawer = null }) {
+    const buckets = useBuckets(routines, drawer);
     const unplan = useStore((s) => s.unplan);
     const projects = useStore((s) => s.settings.projects);
     const loading = useStore((s) =>
