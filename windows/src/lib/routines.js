@@ -820,6 +820,18 @@ export function planChanges(start, entries) {
 }
 
 /**
+ * Wissen on row `i` of a routine's Planning card (Wim, 2026-12-16: fields are cleared in their
+ * picker, no cross or bin beside them): with several rows the row goes, the only row is
+ * emptied (Niet ingepland). Either way Opslaan takes its moment out of the calendar. Android:
+ * Routines.clearPlanRow.
+ */
+export function clearPlanRow(rows, i) {
+  if (rows.length > 1) return rows.filter((_, j) => j !== i);
+  return rows.map((r, j) => (j === i ? { ...r, when: { day: '', start: '', end: '' } } : r));
+}
+
+
+/**
  * "Blijven herinneren": again every KEEP_EVERY_MIN minutes for the rest of the day, until the
  * routine's next open or planned moment that day takes over (Wim, 2026-12-14).
  */

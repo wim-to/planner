@@ -1011,7 +1011,6 @@ export default {
   'routines.addTime': 'Uhrzeit hinzufügen',
   'routines.removeTime': 'Uhrzeit entfernen',
   'routines.addMoment': 'Zeitpunkt hinzufügen',
-  'routines.removeMoment': 'Zeitpunkt entfernen',
   'routines.noTimes': 'Ohne Uhrzeit: einmal am Tag.',
   'routines.always': 'Immer einplanen',
   'routines.alwaysHint': 'Steht jedes Mal zu seiner Zeit in deinem Kalender.',

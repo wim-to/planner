@@ -1011,7 +1011,6 @@ export default {
   'routines.addTime': 'Aggiungi orario',
   'routines.removeTime': 'Rimuovi orario',
   'routines.addMoment': 'Aggiungi momento',
-  'routines.removeMoment': 'Rimuovi momento',
   'routines.noTimes': 'Senza orario: una volta durante il giorno.',
   'routines.always': 'Pianifica sempre',
   'routines.alwaysHint': 'Compare nel calendario al suo orario ogni volta.',

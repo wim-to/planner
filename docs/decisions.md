@@ -3120,3 +3120,13 @@ Device keys only (phone `time_stats_period`, `tasks_stats_period`; PC `timeStats
 `tasksStatsPeriod`). The synced list defaults keep their keys: Tijd's `period` now defaults to
 `all`, Routines' `period` is no longer written or read. No new dependency, no network change.
 
+
+## 2026-12-16: A routine's Planning card has no Bezet/Vrij and no bin per moment
+
+Wim: busy or free is already set in Settings (the project or routine category), so the routine's
+form no longer asks it per moment (phone, PC, web). A new moment takes the setting; a moment that
+already has a Google event keeps its own. Fields are cleared in their picker, never with a cross or
+bin beside them (Wim's choice in the audit, 2026-12-16), so the bin per moment is gone: Wissen in a
+moment's picker (PC/web: clearing its day) takes it away, with several rows its row goes, the only
+row becomes Niet ingepland (`clearPlanRow` / Android `Routines.clearPlanRow`). Opslaan then shows
+the toast with Ongedaan maken.

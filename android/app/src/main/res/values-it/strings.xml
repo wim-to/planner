@@ -879,7 +879,6 @@
     <string name="routine_add_time">Aggiungi orario</string>
     <string name="routine_remove_time">Rimuovi orario</string>
     <string name="routine_add_moment">Aggiungi momento</string>
-    <string name="routine_remove_moment">Rimuovi momento</string>
     <string name="routine_no_times">Senza orario: una volta durante il giorno.</string>
     <string name="routine_always">Pianifica sempre</string>
     <string name="routine_always_hint">Compare nel calendario al suo orario ogni volta.</string>

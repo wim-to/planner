@@ -565,6 +565,18 @@ class RoutinesTest {
         assertEquals(listOf(RoutinePlanChange("move", m1, start[0].plan, true)), Routines.planChanges(listOf(start[0]), listOf(start[0].copy(free = true))))
     }
 
+    @Test fun `Wissen on a Planning row - several rows lose that row, the only row is emptied and leaves the calendar on Opslaan`() {
+        val d = { n: Int -> LocalDate.of(2026, 12, n) }
+        val m1 = CalMoment("rt:a", "2026-12-16", pills, "11:00", "planned", null)
+        val m2 = CalMoment("rt:b", "2026-12-18", pills, null, "planned", null)
+        val a = RoutinePlanRow("a", m1, PlanFields(d(16), 660, 750), false)
+        val b = RoutinePlanRow("b", m2, PlanFields(d(18), null, null), true)
+        assertEquals(listOf(b), Routines.clearPlanRow(listOf(a, b), 0))
+        val only = Routines.clearPlanRow(listOf(a), 0)
+        assertEquals(listOf(a.copy(plan = PlanFields(null, null, null))), only)
+        assertEquals(listOf(RoutinePlanChange("unplan", m1)), Routines.planChanges(listOf(a), only))
+    }
+
     @Test fun `a load keeps the tick-offs that wait in the offline queue`() {
         val loaded = listOf(RoutineLog("p1", "r1", "2026-12-14", "08:00"))
         val shown = listOf(RoutineLog("local-1", "r1", "2026-12-14", "20:00"), RoutineLog("p0", "r1", "2026-12-13", "08:00"))
