@@ -100,6 +100,8 @@ class NewKindsTest {
     @Test
     fun `a picked time stands for one hour`() {
         assertEquals(1_000L to 1_000L + Dates.HOUR, NewKinds.pickedRange(1_000L))
+        // A project chip dropped on the calendar gets the same usual length.
+        assertEquals(60, NewKinds.DEFAULT_MINUTES)
     }
 
     @Test

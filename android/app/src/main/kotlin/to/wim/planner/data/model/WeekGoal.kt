@@ -39,6 +39,9 @@ object WeekGoal {
     /** The most hours a week holds. */
     const val MAX = 168.0
 
+    /** A project chip in the calendar's drawer (Wim, 2026-12-16): the minutes still to plan this week, or null without a goal, when nothing is left or the week is over. */
+    fun chipToPlan(row: GoalRow?): Long? = row?.toPlan?.takeIf { it > 0 && !row.past }
+
     /** A new slot dragged from a project's card: its usual length in minutes. */
     const val USUAL_SLOT = 120
 

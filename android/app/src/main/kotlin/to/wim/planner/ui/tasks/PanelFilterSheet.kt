@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ArrowDropDown
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -194,6 +193,7 @@ fun <G> TabTop(
 @Composable
 fun <T> DropdownChip(label: String, options: List<T>, selected: T?, optionLabel: @Composable (T) -> String, onChoose: (T) -> Unit) {
     var open by remember { mutableStateOf(false) }
+    val labels = options.map { optionLabel(it) }
     Box {
         FilterChip(
             selected = false,
@@ -201,8 +201,8 @@ fun <T> DropdownChip(label: String, options: List<T>, selected: T?, optionLabel:
             label = { Text(label, maxLines = 1) },
             trailingIcon = { Icon(Icons.Rounded.ArrowDropDown, null, Modifier.size(FilterChipDefaults.IconSize)) },
         )
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            options.forEach { o ->
+        to.wim.planner.ui.components.OptionsMenu(open, onDismissRequest = { open = false }, options = options, labels = labels) { shown ->
+            shown.forEach { o ->
                 DropdownMenuItem(
                     text = { Text(optionLabel(o)) },
                     onClick = { open = false; onChoose(o) },
