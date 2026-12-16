@@ -81,6 +81,8 @@ fun TaskOverview(model: CalendarModel, vm: PlannerViewModel) {
             null
         },
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        folded = to.wim.planner.ui.components.STATS_FOLD_KEY in view.tasksCollapsed,
+        onFold = { vm.setFolded(to.wim.planner.data.model.FoldList.TASKS, to.wim.planner.ui.components.STATS_FOLD_KEY, it) },
     ) {
         StatsParts(
             s.parts,

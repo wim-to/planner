@@ -1192,8 +1192,10 @@
     <string name="goal_left">%1$s da fare</string>
     <string name="goal_to_plan">%1$s da pianificare</string>
     <string name="goal_all_planned">tutto pianificato</string>
-    <string name="goal_after_slot">Obiettivo settimanale: poi restano %1$s da pianificare</string>
-    <string name="goal_after_slot_all">Obiettivo settimanale: con questo tutto pianificato</string>
+    <string name="goal_part_tracked">%1$s fatto</string>
+    <string name="goal_part_planned">%1$s pianificato</string>
+    <string name="goal_part_now">+%1$s ora</string>
+    <string name="goal_part_rest">mancano %1$s</string>
     <string name="goal_done">Obiettivo raggiunto</string>
     <string name="goal_extra">%1$s in più</string>
     <string name="time_plan_none">Ancora nessun progetto con registrazione del tempo o tempo di progetto.</string>
