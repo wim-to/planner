@@ -79,6 +79,7 @@ export default {
   'cal.loading': 'Loading calendar…',
   'cal.loadError': 'Calendar could not be loaded: {error}',
   'error.offline': 'No connection. Check your internet.',
+  'error.crashed': 'Something went wrong on this screen. Your data is saved.',
   'offline.label': 'Offline',
   'offline.title': 'Offline. Last updated {when}.',
   'offline.titleNever': 'Offline.',

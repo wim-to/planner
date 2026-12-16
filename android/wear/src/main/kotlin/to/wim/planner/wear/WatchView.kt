@@ -88,12 +88,13 @@ object WatchView {
     }
 
     /**
-     * A routine's tick circle, as the phone's RoutineTick: a counted one fills per +1 and never shows a
-     * check; one of today fills per moment and is checked when none is left. A phone that sends no
+     * A routine's tick circle, as the phone's RoutineTick: a counted one fills per +1 and shows the
+     * check at its target; one of today fills per moment and is checked when none is left. A phone that sends no
      * progress yet: empty, or checked once finished.
      */
     fun routineTick(r: to.wim.planner.watch.WatchRoutine): Tick = when {
-        r.count -> Tick((r.progress ?: if (r.finished) 1f else 0f).coerceIn(0f, 1f), false)
+        // As the phone (Routines.tickState): a counted routine shows the check once its target is reached.
+        r.count -> Tick((r.progress ?: if (r.finished) 1f else 0f).coerceIn(0f, 1f), r.finished)
         r.finished -> Tick(1f, true)
         else -> Tick((r.progress ?: 0f).coerceIn(0f, 1f), false)
     }

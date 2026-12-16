@@ -79,6 +79,7 @@ export default {
   'cal.loading': 'Chargement de l’agenda…',
   'cal.loadError': 'Impossible de charger l’agenda : {error}',
   'error.offline': 'Pas de connexion. Vérifiez votre accès à Internet.',
+  'error.crashed': 'Un problème est survenu sur cet écran. Vos données sont enregistrées.',
   'offline.label': 'Hors ligne',
   'offline.title': 'Hors ligne. Dernière mise à jour {when}.',
   'offline.titleNever': 'Hors ligne.',

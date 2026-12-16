@@ -63,6 +63,9 @@ import { EMBEDDED_SETUP, accountTimes, errorKey } from '../lib/gtasktimes.js';
 import { Select } from './Select.jsx';
 import { ColorPicker, TimeInput, Field, IconButton, Nested, PanelActions, PanelForm, PlaceIcon, Segmented, SidePanel, fmtDate, fmtTime, useLocale, useMedia, useT } from './ui.jsx';
 
+/** One fallback array for store reads: a new `[]` per read loops React until the screen goes blank. */
+const NO_ACCOUNTS = [];
+
 const GOOGLE_REMINDERS = 'https://calendar.google.com/calendar/r/settings';
 
 /** Inside a settings page the page's name is in the panel's header, so its section has no heading or card of its own. */
@@ -565,7 +568,7 @@ export function CalendarList() {
   const all = useStore((s) => s.calendars);
   const settings = useStore((s) => s.settings);
   const calError = useStore((s) => s.calError);
-  const googleAccounts = useStore((s) => s.accounts.list?.google || []);
+  const googleAccounts = useStore((s) => s.accounts.list?.google || NO_ACCOUNTS);
   if (calError) return <p className="error-line">{t('settings.calError', { error: calError })}</p>;
   if (!all.length) return <p className="muted">{t('common.loading')}</p>;
   // Every calendar under its own account (Wim, 2026-12-12), the compact ones too, in the user's
@@ -840,7 +843,7 @@ function Calendars() {
   const calColor = useStore((s) => s.calColor);
   const calError = useStore((s) => s.calError);
   const events = useStore((s) => s.events);
-  const googleAccounts = useStore((s) => s.accounts.list?.google || []);
+  const googleAccounts = useStore((s) => s.accounts.list?.google || NO_ACCOUNTS);
   const loadCalendars = useStore((s) => s.loadCalendars);
   const phone = useMedia('(max-width: 599px)');
   const openSub = useContext(OpenSub);

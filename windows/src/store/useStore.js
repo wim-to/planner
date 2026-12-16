@@ -7,6 +7,7 @@ import { pageBody } from '../lib/notionBlocks.js';
 import { remindersBody } from '../lib/eventReminders.js';
 import { stopPanelThen } from '../lib/timerSwitch.js';
 import { backToToday } from '../lib/startView.js';
+import { oneAtATime } from '../lib/oneAtATime.js';
 import { askFor, canComplete, clickUpDone, notionDone } from '../lib/taskCompletion.js';
 import { create } from 'zustand';
 import { FOLD_LISTS, setFolded } from '../lib/fold.js';
@@ -53,7 +54,7 @@ import { intlLocale, resolveLang, translate } from '../i18n.js';
 import { parseIcs, parseLink } from '../lib/calendarImport.js';
 import { newStyleFields, onlyStyle, styleFields } from '../lib/eventStyle.js';
 import { noteBody, noteFields, noteGuests, noteProperties, notesOfProject, notesQuery, peopleForGuests, rankNotes } from '../lib/meetingNotes.js';
-import { POLL_MS, pollTick } from '../lib/poll.js';
+import { POLL_MS, focusRefresh, pollTick } from '../lib/poll.js';
 import { TIME_BACK_STEP, loadRange, normalizePeriod, normalizeTimeGroup, periodQuery, togglFrom } from '../lib/timePeriod.js';
 import { dayOpenTarget, isDetail } from '../lib/dayOpen.js';
 import { clampZoom } from '../lib/gridZoom.js';
@@ -66,6 +67,8 @@ let api = null;
 let pollTimer = null;
 // Minimized, closed to the tray or a background tab (platform onAway until onFocus).
 let away = false;
+// When poll or refreshAll last loaded everything (lib/poll.js focusRefresh).
+let lastFullLoadAt = null;
 const undo = createUndo();
 const leaveGuard = createLeaveGuard();
 let notifier = null;
@@ -636,7 +639,7 @@ export const useStore = create((set, get) => {
         }
         awayAt = null;
         away = false;
-        get().refreshAll({ quiet: true });
+        if (focusRefresh({ lastAt: lastFullLoadAt, now: Date.now() })) get().refreshAll({ quiet: true });
       });
       if (typeof window !== 'undefined') {
         window.addEventListener('online', () => get().refreshAll({ quiet: true }));
@@ -679,7 +682,10 @@ export const useStore = create((set, get) => {
         if (!tick.run) return;
         lastPollAt = Date.now();
         get().poll();
-        if (tick.tasks && get().accounts.google.connected) get().loadTasks({ quiet: true });
+        if (tick.tasks && get().accounts.google.connected) {
+          lastFullLoadAt = lastPollAt;
+          get().loadTasks({ quiet: true });
+        }
       }, POLL_MS);
       setInterval(() => {
         // Travelling: all-day events back on their own dates, the notifications planned again and
@@ -732,6 +738,7 @@ export const useStore = create((set, get) => {
 
     async refreshAll({ quiet = false } = {}) {
       if (!get().accounts.google.connected) return;
+      lastFullLoadAt = Date.now();
       await get().flushOutbox();
       if (quiet) await Promise.all([docs.settings.pull(), docs.planning.pull(), get().syncAccounts()]);
       // The calendar list too: a colour or name changed in Google shows without a restart.
@@ -2897,7 +2904,8 @@ export const useStore = create((set, get) => {
     },
 
     /** Starts a timer; another running timer is stopped first after "Timer wisselen?". */
-    async startTimer({ projectId, description, task = null, taskPageId: taskPage = null, opdrachtId = null, start = null, extraValues = null }) {
+    // One start at a time: a double click on ▶ makes one time entry, not two (audit 2026-12-16).
+    startTimer: oneAtATime(async ({ projectId, description, task = null, taskPageId: taskPage = null, opdrachtId = null, start = null, extraValues = null }) => {
       const project = get().settings.projects.find((p) => p.id === projectId);
       if (!project || !project.time) {
         toast(t('timer.noConfig'), 'error');
@@ -2949,7 +2957,7 @@ export const useStore = create((set, get) => {
         toast(t('toast.saveFailed', { error: errText(e) }), 'error');
         return false;
       }
-    },
+    }),
     /**
      * Stops a timer. Returns false when the stop needs input (the stop dialog opens: a required
      * description, an opdracht or a required extra field). `extraValues` are written with the stop.

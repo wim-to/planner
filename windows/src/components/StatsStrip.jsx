@@ -16,6 +16,9 @@ import { supplyLow } from '../lib/routines.js';
 import { rangeDays } from '../lib/taskRange.js';
 import { normalizeStatsPeriod, periodDays, periodDaysText, routineStats, statsDates, statsTasks, statsWindow, taskDoneSince, taskOverview, timeStats } from '../lib/stats.js';
 
+/** One fallback object for store reads: a new `{}` per read loops React until the screen goes blank. */
+const NO_CATS = {};
+
 const GREY = '#8e8e93';
 /** The summary's key among a list's folded groups (as the phone's STATS_FOLD_KEY). */
 export const STATS_FOLD_KEY = 'summary';
@@ -264,7 +267,7 @@ export function TaskStats({ listed }) {
 export function RoutinesOverview({ routines }) {
   const t = useT();
   const logs = useStore((s) => s.routineLogs());
-  const cats = useStore((s) => (s.settings.routines && s.settings.routines.cats) || {});
+  const cats = useStore((s) => (s.settings.routines && s.settings.routines.cats) || NO_CATS);
   const kind = useStore((s) => normalizeStatsPeriod(s.device.routinesPeriod).kind);
   const period = useMemo(() => ({ kind }), [kind]);
   const filter = useStore((s) => s.device.routinesFilter);

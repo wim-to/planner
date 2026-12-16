@@ -12,3 +12,10 @@ test('out of sight it loads the calendars every few minutes and leaves the tasks
   assert.deepEqual(pollTick({ away: true, lastAt, now: lastAt + AWAY_POLL_MS }), { run: true, tasks: false });
   assert.deepEqual(pollTick({ away: true, lastAt: null, now: lastAt }), { run: true, tasks: false });
 });
+
+test('focus reloads only when the last full load is a minute old', async () => {
+  const { focusRefresh, POLL_MS } = await import('./poll.js');
+  assert.equal(focusRefresh({ lastAt: null, now: 1000 }), true);
+  assert.equal(focusRefresh({ lastAt: 1000, now: 1000 + 5000 }), false);
+  assert.equal(focusRefresh({ lastAt: 1000, now: 1000 + POLL_MS }), true);
+});

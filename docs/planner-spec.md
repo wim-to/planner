@@ -71,7 +71,8 @@ server the saves of one Google account go through one writer (a Durable Object t
 itself), one after the other, so two devices saving at the same moment can't both pass the
 `baseUpdatedAt` check: the second gets the 409.
 Each device keeps a local copy (works offline), saves debounced (~1 s) after a change, pulls on
-start, on window focus/app resume and every 60 s. Merge on 409 (and when a pull finds a newer copy while
+start, on window focus/app resume (Windows/web: not again within 60 s of the last full load, since
+every Alt+Tab is a focus; audit 2026-12-16) and every 60 s. Merge on 409 (and when a pull finds a newer copy while
 local changes wait): a three-way merge against the version this device last synced. Only what this
 device changed since then is put on the remote document, as deep as it goes: objects per key (a
 calendar in `cal`, a task in `plans`, a link in `meetings`, a field of a project) and lists whose
