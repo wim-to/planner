@@ -290,6 +290,14 @@
     <string name="sources_none">Aún no hay fuentes.</string>
     <string name="sources_connect_first">Primero conecta Notion o ClickUp.</string>
     <string name="source_add_notion">Añadir base de datos de Notion</string>
+    <string name="source_new_notion">Nueva base de datos de Notion</string>
+    <string name="task_db_create_in">Página para la base de datos</string>
+    <string name="task_db_create_q">¿Crear «%1$s» en «%2$s»?</string>
+    <string name="task_db_title">Tareas</string>
+    <string name="task_col_name">Nombre</string>
+    <string name="task_col_status">Estado</string>
+    <string name="task_col_planning">Planificación</string>
+    <string name="task_col_deadline">Fecha límite</string>
     <string name="source_add_clickup">Añadir ClickUp</string>
     <string name="source_remove">Quitar fuente</string>
     <string name="source_mine">Solo las tareas asignadas a mí</string>
@@ -1075,6 +1083,7 @@
     <string name="routine_category">Categoría</string>
     <string name="routine_no_category">Sin categoría</string>
     <string name="routine_new_category">Nueva categoría</string>
+    <string name="routine_source_all">Todas</string>
     <string name="routine_categories">Categorías</string>
     <string name="routine_show_paused">Mostrar rutinas en pausa</string>
     <string name="routine_filtered">No hay rutinas con estos filtros.</string>

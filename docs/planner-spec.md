@@ -128,6 +128,7 @@ height, panel widths, the Google sign-in) is NOT in the synced document. Setting
      notes?: null | { db: <meeting notes databaseId>, dbTitle, title: <title prop>,   // only written once set (2026-12-10)
                       date: <date prop>|null, people: <people prop>|null, acct? },
      routineCats?: [ <routine category> ],   // only written once set (2026-12-15); "" = Geen categorie
+     routineSources?: [ { acct, db, log, dbTitle, logTitle, cats?: [ <routine category> ] } ],  // only written once set (2026-12-16, Android first)
      private?: bool } ],                     // only written once set (2026-12-15), see "Private mode"
   groupByProject: false }
 ```
@@ -162,6 +163,22 @@ routine of a project is planned in the project's Projecttijd calendar (`slotCal`
 its length still comes from the routine, else its category's `minutes`. A category in no project
 keeps its own `routines.cats` settings. Set in Instellingen › Routines › Categorieën (a Project
 choice per category) or on the project's own page › Routines.
+**Routine databases per project** (Wim, 2026-12-16, Android first): a project's `routineSources`
+lists its own pairs of routines and log databases, several allowed, as its task sources. `cats`
+limits a pair to those categories (`""` = Geen categorie); without it the pair gives the project
+every routine that no source of the same pair claims by category. Once any project has
+`routineSources`, they replace `routines` and `routineCats` for which routines a project holds; until
+then the shared `routines` pair splits over the projects by `routineCats` (the first project takes
+the rest). `routines` keeps the first pair (and `routines.cats`) so apps that only read it keep
+working. On the project's page › Routines: "Make databases in Notion" (Planner's template, the
+default) and "Link existing database" (the routines database, then its log); each pair has a
+Categories choice (All by default) and Disconnect. A new routine picks the project (and pair) when
+there is more than one. A routine of a project uses its project as above.
+**Task database from a template** (Wim, 2026-12-16, Android first): next to "Add Notion database"
+(linking, the default), a project's task sources offer "New Notion database": Planner makes a
+database in a chosen page with the columns Name (title), Status (Notion's Not started / In progress
+/ Done), Planning and Deadline (dates), in the app's language, and adds it as a source with those
+dates chosen. Made with Notion-Version 2026-03-11, the only version that can make a Status column.
 **Colour per source** (Wim, 2026-12-15): a task source can have its own colour (`color` on the
 source, set on the project's Takenbronnen page, "Kleur", default "Zoals het project"). The tasks of
 that source show in it everywhere a task shows its colour (calendar, Taken, search); a source

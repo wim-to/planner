@@ -2994,3 +2994,11 @@ order) and a tap opens a calendar's page. Private mode is removed. The stat card
 page; a project's weekly goal shows on its row in Time's card, not on its heading. Every tab has the
 same plain "+". A project's Routines page holds the routines' Notion databases (still one pair for
 all projects, split by category) and the order; Accounts no longer lists Routines.
+
+Round 2 (Wim, same day): routines get their own Notion databases per project, several per project
+like task sources ("Separate. And just like task databases, option to add multiple per project").
+Stored as `projects[].routineSources` (additive; `routines` keeps the first pair so the PC, the
+website and the server keep reading it until they follow). Planner's template stays the default
+for routines and linking is second; task sources keep linking as the default and gain an optional
+"New Notion database" from Planner's template. That database is made with Notion-Version
+2026-03-11 (as the views calls), because the version the rest uses can't make a Status column.

@@ -162,6 +162,8 @@ fun RoutineDialog(
                     Modifier.fillMaxWidth().padding(horizontal = 32.dp),
                     style = MaterialTheme.typography.headlineSmall,
                 )
+                // A new routine goes into one of the projects' routine databases (Wim, 2026-12-16).
+                if (stored == null) SourceRow(vm, r) { r = it }
                 CategoryRow(vm, r.category) { r = r.copy(category = it) }
                 // How long a planned moment lasts; empty: its category's.
                 TileGroup {
@@ -712,6 +714,26 @@ private fun LogSource(l: to.wim.planner.data.model.RoutineLog) {
 
 /** Marks "Nieuwe categorie" among the category choices. */
 private const val NEW_CATEGORY = "\u0000new"
+
+/** Project: which project's routine database a new routine goes into; only when there is more than one. */
+@Composable
+private fun SourceRow(vm: PlannerViewModel, r: Routine, onChange: (Routine) -> Unit) {
+    val settings by vm.settings.collectAsState()
+    val sources = remember(settings) { to.wim.planner.data.model.RoutineSources.of(settings).filter { it.source.ready } }
+    if (sources.size < 2) return
+    val chosen = sources.firstOrNull { it.source.key == r.source && it.project.id == r.projectId } ?: sources.first()
+    val several = sources.groupBy { it.project.id }.filterValues { it.size > 1 }.keys
+    TileGroup {
+        ChoiceRow(
+            title = stringResource(R.string.field_project),
+            value = chosen.project.name,
+            options = sources,
+            optionLabel = { if (it.project.id in several) "${it.project.name} \u00b7 ${it.source.dbTitle}" else it.project.name },
+            onChoose = { onChange(r.copy(source = it.source.key, projectId = it.project.id)) },
+            selected = chosen,
+        )
+    }
+}
 
 /**
  * Categorie (optional), as the PC's CategoryField: none, one of the categories in use, or a new

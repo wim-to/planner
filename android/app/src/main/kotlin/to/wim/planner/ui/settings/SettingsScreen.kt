@@ -258,7 +258,7 @@ fun SettingsScreen(
     // page a part was opened from: the project's page or the Kalender, Taken or Tijd page.
     var projectId by rememberSaveable { mutableStateOf<String?>(null) }
     var partFrom by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
-    // Routines' databases and order are opened from a project's Routines page (Wim, 2026-12-16): Back returns there.
+    // The routines' order opened from a project's Routines page (Wim, 2026-12-16): Back returns there.
     var routinesFromProject by rememberSaveable { mutableStateOf(false) }
     val project = settings.projects.firstOrNull { it.id == projectId }
     val projectPages = setOf(SettingsPage.PROJECT, SettingsPage.PROJECT_SLOTS, SettingsPage.PROJECT_SOURCES, SettingsPage.PROJECT_TIME, SettingsPage.PROJECT_NOTES, SettingsPage.PROJECT_ROUTINES)
@@ -309,7 +309,7 @@ fun SettingsScreen(
                 openAccount != null -> googleAcct = null
                 page == SettingsPage.CALENDAR -> page = SettingsPage.CALENDARS
                 page == SettingsPage.PROJECT_ORDER -> page = null
-                page == SettingsPage.ROUTINE_ORDER || page == SettingsPage.ROUTINES -> page = if (routinesFromProject) SettingsPage.PROJECT_ROUTINES else if (page == SettingsPage.ROUTINE_ORDER) SettingsPage.ROUTINES else null
+                page == SettingsPage.ROUTINE_ORDER -> page = if (routinesFromProject) SettingsPage.PROJECT_ROUTINES else SettingsPage.ROUTINES
                 page == SettingsPage.HEALTH || page == SettingsPage.CLAUDE -> page = SettingsPage.ACCOUNTS
                 page == SettingsPage.DISPLAY || page == SettingsPage.NOTIFICATIONS -> page = SettingsPage.GENERAL
                 page == SettingsPage.PROJECT -> page = null
@@ -330,7 +330,7 @@ fun SettingsScreen(
             // or of the routines and their categories (Wim, 2026-12-14): one page for all three.
             val orderPage = when {
                 page == null && settings.projects.size > 1 -> SettingsPage.PROJECT_ORDER
-                (page == SettingsPage.ROUTINES || page == SettingsPage.PROJECT_ROUTINES) && settings.routines?.ready == true && routineCount > 1 -> SettingsPage.ROUTINE_ORDER
+                (page == SettingsPage.ROUTINES || page == SettingsPage.PROJECT_ROUTINES) && to.wim.planner.data.model.RoutineSources.any(settings) && routineCount > 1 -> SettingsPage.ROUTINE_ORDER
                 else -> null
             }
             if (orderPage != null) {
@@ -419,7 +419,7 @@ fun SettingsScreen(
                     }
                     SettingsPage.PROJECT_ROUTINES -> project?.let { p ->
                         ProjectHeading(p)
-                        ProjectRoutines(vm, settings, p, onSetup = { routinesFromProject = true; page = SettingsPage.ROUTINES })
+                        to.wim.planner.ui.routines.ProjectRoutinesPage(vm, settings, p, onSignIn)
                     }
                     SettingsPage.PROJECT_NOTES -> project?.let { p ->
                         ProjectHeading(p)
@@ -430,7 +430,7 @@ fun SettingsScreen(
                     SettingsPage.PROJECT_ORDER -> ProjectsOrderPage(vm, settings)
                     SettingsPage.ROUTINE_ORDER -> RoutinesOrderPage(vm, settings)
                     SettingsPage.PROJECTS -> ProjectsPage(vm, settings, onOpen = { projectId = it.id; page = SettingsPage.PROJECT }, onAdd = { editing = it })
-                    SettingsPage.ROUTINES -> to.wim.planner.ui.routines.RoutinesSettingsPage(vm, settings, onSignIn, onOpenHealth = { page = SettingsPage.HEALTH })
+                    SettingsPage.ROUTINES -> to.wim.planner.ui.routines.RoutinesSettingsPage(vm, settings, onSignIn, onOpenProject = { openPart(it, SettingsPage.PROJECT_ROUTINES, SettingsPage.ROUTINES) })
                     SettingsPage.HEALTH -> to.wim.planner.ui.routines.HealthSettingsPage(vm)
                     SettingsPage.NOTIFICATIONS -> NotifySection(settings, calendars, vm)
                     SettingsPage.DISPLAY -> DisplayPage(vm, settings, view.dynamicColor)
@@ -540,7 +540,7 @@ private fun SettingsHub(
     onExport: () -> Unit,
     onImport: () -> Unit,
 ) {
-    val notify = SettingsOverview.notifyParts(settings.notify, routines = settings.routines?.ready == true).map {
+    val notify = SettingsOverview.notifyParts(settings.notify, routines = to.wim.planner.data.model.RoutineSources.any(settings)).map {
         stringResource(
             when (it) {
                 SettingsOverview.NotifyPart.EVENTS -> R.string.events
@@ -624,14 +624,14 @@ private fun ProjectHeading(p: Project) {
 
 /** What a project has set in one part: the line under its row on the project's page and on Tijdsloten, Takenbronnen and Tijdregistratie. */
 @Composable
-private fun partSummary(p: Project, part: SettingsPage, calendars: List<CalendarInfo>): String {
+private fun partSummary(p: Project, part: SettingsPage, calendars: List<CalendarInfo>, settings: PlannerSettings): String {
     val res = LocalResources.current
     return when (part) {
         SettingsPage.PROJECT_SLOTS -> to.wim.planner.data.model.SlotCalendar.of(p, calendars)?.let { id ->
             (calendars.firstOrNull { it.id == id }?.name ?: id) + " \u00b7 " + stringResource(if (p.slotFree) R.string.availability_free else R.string.availability_busy)
         } ?: stringResource(R.string.none)
         SettingsPage.PROJECT_SOURCES -> p.sources.joinToString(", ") { it.title }.ifEmpty { stringResource(R.string.none) }
-        SettingsPage.PROJECT_ROUTINES -> p.routineCats.orEmpty().joinToString(", ") { it.ifEmpty { res.getString(R.string.routine_no_category) } }.ifEmpty { stringResource(R.string.none) }
+        SettingsPage.PROJECT_ROUTINES -> to.wim.planner.data.model.RoutineSources.of(settings).filter { it.project.id == p.id && it.source.ready }.joinToString(", ") { it.source.dbTitle.ifBlank { "Notion" } }.ifEmpty { stringResource(R.string.off) }
         SettingsPage.PROJECT_NOTES -> p.notes?.let { n -> n.dbTitle.ifBlank { null } ?: n.db } ?: stringResource(R.string.none)
         else -> {
             val place = p.time?.let { t -> listOf(Format.service(res, Service.NOTION), t.dbTitle.orEmpty()).filter { it.isNotBlank() }.joinToString(" \u00b7 ") }
@@ -643,43 +643,6 @@ private fun partSummary(p: Project, part: SettingsPage, calendars: List<Calendar
     }
 }
 
-/**
- * The routine categories project [p] holds (Wim, 2026-12-15): its routines take the project's
- * Projecttijd calendar, busy or free and colour, and show under the project. A category is in one
- * project at most: ticking it here takes it out of the other. Windows: Settings.jsx ProjectRoutines.
- */
-@Composable
-private fun ProjectRoutines(vm: PlannerViewModel, settings: PlannerSettings, p: Project, onSetup: () -> Unit) {
-    val conf = settings.routines
-    // The routines' Notion databases (one pair for every project; the categories split them over the projects).
-    TileGroup {
-        SettingRow(
-            title = stringResource(R.string.routine_db_label),
-            subtitle = conf?.takeIf { it.ready }?.dbTitle?.ifBlank { null } ?: stringResource(if (conf?.ready == true) R.string.routine_connected else R.string.off),
-            leading = { to.wim.planner.ui.components.PlaceIcon(to.wim.planner.ui.components.Place.NOTION, glyph = 20.dp) },
-            onClick = onSetup,
-        )
-    }
-    if (conf?.ready != true) return
-    Spacer(Modifier.size(16.dp))
-    SectionTitle(stringResource(R.string.routine_categories))
-    val state by vm.routines.collectAsState()
-    val owners = remember(settings.projects) { to.wim.planner.data.model.RoutineEvents.categoryProjects(settings.projects) }
-    val names = remember(state.list, settings.routineCatOrder, p.routineCats) {
-        (to.wim.planner.data.model.Routines.categories(state.list, to.wim.planner.data.model.RoutineOrder.of(settings)) + (if (state.list.any { it.category.isEmpty() }) listOf("") else emptyList()) + p.routineCats.orEmpty()).distinct()
-    }
-    TileGroup {
-        names.forEach { c ->
-            val other = owners[c]?.takeIf { it.id != p.id }
-            // A category of another project says which: ticking it moves it here.
-            CheckRow(
-                title = c.ifEmpty { stringResource(R.string.routine_no_category) } + (other?.let { " \u00b7 ${it.name}" } ?: ""),
-                checked = c in p.routineCats.orEmpty(),
-                onChange = { on -> vm.setCategoryProject(c, if (on) p.id else null) },
-            )
-        }
-    }
-}
 
 /**
  * A project's weekly goal in hours ([to.wim.planner.data.model.WeekGoal]): Tijd shows what is left
@@ -732,7 +695,7 @@ private fun ProjectList(settings: PlannerSettings, part: SettingsPage, calendars
         settings.projects.forEach { p ->
             SettingRow(
                 title = p.name.ifBlank { stringResource(R.string.no_title) },
-                subtitle = partSummary(p, part, calendars),
+                subtitle = partSummary(p, part, calendars, settings),
                 onClick = { onOpen(p) },
                 leading = { Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { ColorDot(hexColor(p.color), size = 20) } },
             )
@@ -753,6 +716,7 @@ private fun TimePage(settings: PlannerSettings, calendars: List<CalendarInfo>, o
  */
 @Composable
 private fun ProjectPage(vm: PlannerViewModel, p: Project, calendars: List<CalendarInfo>, onPart: (SettingsPage) -> Unit) {
+    val settings by vm.settings.collectAsState()
     var name by rememberSaveable(p.id) { mutableStateOf(p.name) }
     var pickColor by rememberSaveable { mutableStateOf(false) }
     // The name is saved once typing pauses, not at every letter (each save reloads the projects).
@@ -767,11 +731,11 @@ private fun ProjectPage(vm: PlannerViewModel, p: Project, calendars: List<Calend
     }
     Spacer(Modifier.size(16.dp))
     TileGroup {
-        SettingRow(title = stringResource(R.string.slots_section), subtitle = partSummary(p, SettingsPage.PROJECT_SLOTS, calendars), icon = Icons.Outlined.EventAvailable, onClick = { onPart(SettingsPage.PROJECT_SLOTS) })
-        SettingRow(title = stringResource(R.string.sources), subtitle = partSummary(p, SettingsPage.PROJECT_SOURCES, calendars), icon = Icons.AutoMirrored.Outlined.ListAlt, onClick = { onPart(SettingsPage.PROJECT_SOURCES) })
-        SettingRow(title = stringResource(R.string.main_routines), subtitle = partSummary(p, SettingsPage.PROJECT_ROUTINES, calendars), icon = Icons.Outlined.Repeat, onClick = { onPart(SettingsPage.PROJECT_ROUTINES) })
-        SettingRow(title = stringResource(R.string.time_tracking), subtitle = partSummary(p, SettingsPage.PROJECT_TIME, calendars), icon = Icons.Outlined.Timer, onClick = { onPart(SettingsPage.PROJECT_TIME) })
-        SettingRow(title = stringResource(R.string.notes_title), subtitle = partSummary(p, SettingsPage.PROJECT_NOTES, calendars), icon = Icons.Outlined.Description, onClick = { onPart(SettingsPage.PROJECT_NOTES) })
+        SettingRow(title = stringResource(R.string.slots_section), subtitle = partSummary(p, SettingsPage.PROJECT_SLOTS, calendars, settings), icon = Icons.Outlined.EventAvailable, onClick = { onPart(SettingsPage.PROJECT_SLOTS) })
+        SettingRow(title = stringResource(R.string.sources), subtitle = partSummary(p, SettingsPage.PROJECT_SOURCES, calendars, settings), icon = Icons.AutoMirrored.Outlined.ListAlt, onClick = { onPart(SettingsPage.PROJECT_SOURCES) })
+        SettingRow(title = stringResource(R.string.main_routines), subtitle = partSummary(p, SettingsPage.PROJECT_ROUTINES, calendars, settings), icon = Icons.Outlined.Repeat, onClick = { onPart(SettingsPage.PROJECT_ROUTINES) })
+        SettingRow(title = stringResource(R.string.time_tracking), subtitle = partSummary(p, SettingsPage.PROJECT_TIME, calendars, settings), icon = Icons.Outlined.Timer, onClick = { onPart(SettingsPage.PROJECT_TIME) })
+        SettingRow(title = stringResource(R.string.notes_title), subtitle = partSummary(p, SettingsPage.PROJECT_NOTES, calendars, settings), icon = Icons.Outlined.Description, onClick = { onPart(SettingsPage.PROJECT_NOTES) })
     }
     Spacer(Modifier.size(16.dp))
     // The same switch as on Meldingen (#176): this project's tasks and running timers.
@@ -1436,7 +1400,7 @@ private fun NotifySection(settings: PlannerSettings, calendars: List<CalendarInf
         }
     }
     // Routines (Wim, 2026-12-14): all of them, the low supply, and a switch per category.
-    if (settings.routines?.ready == true) {
+    if (to.wim.planner.data.model.RoutineSources.any(settings)) {
         val routines by vm.routines.collectAsState()
         val categories = SettingsOverview.routineCategories(routines.list, to.wim.planner.data.model.RoutineOrder.of(settings))
         SectionTitle(stringResource(R.string.main_routines))

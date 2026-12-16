@@ -255,6 +255,10 @@ fun SourcesEditor(
     onChange: (List<TaskSource>) -> Unit,
 ) {
     var addNotion by rememberSaveable { mutableStateOf(false) }
+    // A new database from Planner's template (Wim, 2026-12-16): the page to make it in, then a confirmation.
+    var newNotion by rememberSaveable { mutableStateOf(false) }
+    var newIn by remember { mutableStateOf<Pair<DatabaseHit, String>?>(null) }
+    var making by remember { mutableStateOf(false) }
     var addClickUp by rememberSaveable { mutableStateOf(false) }
     var addGoogleTasks by rememberSaveable { mutableStateOf(false) }
     val lists by vm.accountLists.collectAsState()
@@ -279,6 +283,7 @@ fun SourcesEditor(
     }
     FlowRow(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         AddButton(stringResource(R.string.source_add_notion), enabled = notionConnected) { addNotion = true }
+        AddButton(stringResource(R.string.source_new_notion), enabled = notionConnected && !making) { newNotion = true }
         AddButton(stringResource(R.string.source_add_clickup), enabled = clickUpConnected) { addClickUp = true }
         AddButton(stringResource(R.string.source_add_gtasks), enabled = googleConnected) { addGoogleTasks = true }
     }
@@ -286,6 +291,39 @@ fun SourcesEditor(
         Text(stringResource(R.string.sources_connect_first), Modifier.padding(horizontal = 32.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     if (addNotion) DatabasePicker(vm, onPick = { db, acct -> onChange(sources + NotionSource(db.id, db.title, acct = stored(acct))); addNotion = false }, onDismiss = { addNotion = false })
+    if (newNotion) {
+        DatabasePicker(
+            vm,
+            title = stringResource(R.string.task_db_create_in),
+            empty = stringResource(R.string.routine_pages_none),
+            search = { q, acct -> vm.repo.notionPages(acct, q) },
+            onPick = { page, acct -> newNotion = false; newIn = page to acct },
+            onDismiss = { newNotion = false },
+        )
+    }
+    val dbTitle = stringResource(R.string.task_db_title)
+    val names = to.wim.planner.data.model.TaskTemplate.Names(
+        stringResource(R.string.task_col_name), stringResource(R.string.task_col_status),
+        stringResource(R.string.task_col_planning), stringResource(R.string.task_col_deadline),
+    )
+    val latest by rememberUpdatedState(sources)
+    val change by rememberUpdatedState(onChange)
+    newIn?.let { (page, acct) ->
+        ConfirmDialog(
+            title = stringResource(R.string.task_db_create_q, dbTitle, page.title),
+            text = null,
+            confirm = stringResource(R.string.routine_create_ok),
+            onConfirm = {
+                newIn = null
+                making = true
+                vm.createTaskDb(acct, page.id, dbTitle, names) { src ->
+                    making = false
+                    if (src != null) change(latest + src)
+                }
+            },
+            onDismiss = { newIn = null },
+        )
+    }
     if (addClickUp) ClickUpPicker(vm, onPick = { node, acct -> onChange(sources + ClickUpSource(node.level, node.id, node.name, mine = false, team = node.team, acct = stored(acct))); addClickUp = false }, onDismiss = { addClickUp = false })
     if (addGoogleTasks) {
         GoogleTasksPicker(vm, onPick = { l, acct ->

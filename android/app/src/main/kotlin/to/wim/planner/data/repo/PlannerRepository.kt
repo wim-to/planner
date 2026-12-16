@@ -2892,6 +2892,15 @@ class PlannerRepository(
 
     suspend fun schema(db: String, acct: String?) = notion.account(acct).schema(db)
 
+    /** Notion pages of account [acct] that can hold a new database. */
+    suspend fun notionPages(acct: String?, query: String) = notion.account(acct).searchPages(query)
+
+    /** A new task database from Planner's template ([TaskTemplate]) under page [parent]; its task source. */
+    suspend fun createTaskDatabase(acct: String?, parent: String, title: String, names: to.wim.planner.data.model.TaskTemplate.Names): to.wim.planner.data.model.NotionSource {
+        val hit = notion.account(acct).createStatusDatabase(parent, title, to.wim.planner.data.model.TaskTemplate.props(names))
+        return to.wim.planner.data.model.TaskTemplate.source(hit.id, hit.title, names, acct)
+    }
+
     suspend fun clickUpTeams(acct: String?) = clickup.account(acct).teams()
 
     suspend fun clickUpSpaces(team: String, acct: String?) = clickup.account(acct).spaces(team)

@@ -78,10 +78,12 @@ object RoutineEvents {
     fun cat(cats: Map<String, RoutineCat>, category: String?): RoutineCat = cats[category.orEmpty()] ?: RoutineCat()
 
     /**
-     * The project a routine belongs to (Wim, 2026-12-15): the first project, in the projects' order,
+     * The project a routine belongs to: the one whose routine source holds it ([Routine.projectId]), else
+     * (2026-12-15) the first project, in the projects' order,
      * whose [Project.routineCats] holds the routine's category ("" = Geen categorie); null: none.
      */
     fun routineProject(r: Routine?, projects: List<Project>): Project? {
+        r?.projectId?.let { id -> projects.firstOrNull { it.id == id }?.let { return it } }
         val cat = r?.category.orEmpty()
         return projects.firstOrNull { cat in it.routineCats.orEmpty() }
     }

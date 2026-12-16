@@ -286,6 +286,14 @@
     <string name="sources_none">No sources yet.</string>
     <string name="sources_connect_first">Connect Notion or ClickUp first.</string>
     <string name="source_add_notion">Add Notion database</string>
+    <string name="source_new_notion">New Notion database</string>
+    <string name="task_db_create_in">Page for the database</string>
+    <string name="task_db_create_q">Make “%1$s” in “%2$s”?</string>
+    <string name="task_db_title">Tasks</string>
+    <string name="task_col_name">Name</string>
+    <string name="task_col_status">Status</string>
+    <string name="task_col_planning">Planning</string>
+    <string name="task_col_deadline">Deadline</string>
     <string name="source_add_clickup">Add ClickUp</string>
     <string name="source_remove">Remove source</string>
     <string name="source_mine">Only tasks assigned to me</string>
@@ -1055,6 +1063,7 @@
     <string name="routine_category">Category</string>
     <string name="routine_no_category">No category</string>
     <string name="routine_new_category">New category</string>
+    <string name="routine_source_all">All</string>
     <string name="routine_categories">Categories</string>
     <string name="routine_show_paused">Show paused routines</string>
     <string name="routine_filtered">No routines with these filters.</string>

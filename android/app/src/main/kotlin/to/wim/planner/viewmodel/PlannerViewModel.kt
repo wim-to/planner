@@ -931,17 +931,33 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     /** What database [db] lacks to be the log ([log]) or routines database; null when it could not be read. */
     suspend fun routineMissing(acct: String, db: String, log: Boolean) = runCatching { routineStore.missing(acct, db, log) }.getOrNull()
 
-    fun chooseRoutineDb(log: Boolean, hit: to.wim.planner.data.api.DatabaseHit?, acct: String) {
-        viewModelScope.launch { routineStore.choose(log, hit, acct) }
+    /** Links routines database [db] and log [log] of account [acct] to project [projectId]. */
+    fun linkRoutineDbs(projectId: String, acct: String, db: to.wim.planner.data.api.DatabaseHit, log: to.wim.planner.data.api.DatabaseHit) {
+        viewModelScope.launch { routineWrite { routineStore.link(projectId, acct, db, log) } }
     }
 
-    fun disconnectRoutines() {
-        viewModelScope.launch { routineStore.disconnect() }
+    /** Project [projectId]'s routine source [index] only takes categories [cats] (null or empty: all). */
+    fun setRoutineSourceCats(projectId: String, index: Int, cats: List<String>?) {
+        viewModelScope.launch { routineCalWrite { routineStore.setSourceCats(projectId, index, cats) } }
     }
 
-    /** Databases aanmaken in Notion; [done] gets whether it worked. */
-    fun createRoutineDbs(acct: String, parent: String, title: String, logTitle: String, done: (Boolean) -> Unit = {}) {
-        viewModelScope.launch { done(routineWrite { routineStore.createDatabases(acct, parent, title, logTitle) } != null) }
+    /** Project [projectId] without its routine source [index]. */
+    fun removeRoutineSource(projectId: String, index: Int) {
+        viewModelScope.launch { routineCalWrite { routineStore.remove(projectId, index) } }
+    }
+
+    /** A new task database in Notion from Planner's template under page [parent]; [done] gets its source, or null when it failed. */
+    fun createTaskDb(acct: String, parent: String, title: String, names: to.wim.planner.data.model.TaskTemplate.Names, done: (to.wim.planner.data.model.NotionSource?) -> Unit) {
+        viewModelScope.launch {
+            val src = runCatching { repo.createTaskDatabase(acct.takeIf { it != to.wim.planner.data.auth.Accounts.FIRST }, parent, title, names) }.getOrNull()
+            if (src == null) _notices.emit(Notice.WriteFailed(Service.NOTION, false, null))
+            done(src)
+        }
+    }
+
+    /** New routines databases in Notion for project [projectId]; [done] gets whether it worked. */
+    fun createRoutineDbs(projectId: String, acct: String, parent: String, title: String, logTitle: String, done: (Boolean) -> Unit = {}) {
+        viewModelScope.launch { done(routineWrite { routineStore.createDatabases(projectId, acct, parent, title, logTitle) } != null) }
     }
 
     /** The Tijd tab's period (this week, this month, or two chosen days); the tab loads it. */

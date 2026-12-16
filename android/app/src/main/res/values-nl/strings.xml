@@ -286,6 +286,14 @@
     <string name="sources_none">Nog geen bronnen.</string>
     <string name="sources_connect_first">Verbind eerst Notion of ClickUp.</string>
     <string name="source_add_notion">Notion-database toevoegen</string>
+    <string name="source_new_notion">Nieuwe Notion-database</string>
+    <string name="task_db_create_in">Pagina voor de database</string>
+    <string name="task_db_create_q">“%1$s” aanmaken in “%2$s”?</string>
+    <string name="task_db_title">Taken</string>
+    <string name="task_col_name">Naam</string>
+    <string name="task_col_status">Status</string>
+    <string name="task_col_planning">Planning</string>
+    <string name="task_col_deadline">Deadline</string>
     <string name="source_add_clickup">ClickUp toevoegen</string>
     <string name="source_remove">Bron verwijderen</string>
     <string name="source_mine">Alleen taken die aan mij toegewezen zijn</string>
@@ -1053,6 +1061,7 @@
     <string name="routine_category">Categorie</string>
     <string name="routine_no_category">Geen categorie</string>
     <string name="routine_new_category">Nieuwe categorie</string>
+    <string name="routine_source_all">Alle</string>
     <string name="routine_categories">Categorieën</string>
     <string name="routine_show_paused">Gepauzeerde routines tonen</string>
     <string name="routine_filtered">Geen routines met deze filters.</string>

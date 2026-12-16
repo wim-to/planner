@@ -137,7 +137,7 @@ fun RoutinesBoard(
     listState: LazyListState = rememberLazyListState(),
 ) {
     val state by vm.routines.collectAsState()
-    val ready = settings.routines?.ready == true && vm.routinesReady()
+    val ready = to.wim.planner.data.model.RoutineSources.any(settings) && vm.routinesReady()
     LaunchedEffect(ready, state.loaded) { if (ready && !state.loaded && !state.loading) vm.loadRoutines() }
     // Missed and open follow the clock: the list looks again every minute.
     var now by remember { mutableStateOf(vm.routineNow()) }
