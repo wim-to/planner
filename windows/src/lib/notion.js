@@ -36,6 +36,9 @@ export function orderByView(schema, names) {
   return { ...schema, props: [...schema.props].sort((a, b) => (at(a) === at(b) ? 0 : at(a) < at(b) ? -1 : 1)) };
 }
 
+/** The Notion-Version that can make a database with a Status column (electron/apiRequest.cjs allows it for that call only). */
+export const NOTION_STATUS_VERSION = '2026-03-11';
+
 /** How long a database's view order is used before it is read again. */
 export const VIEW_TTL_MS = 30 * 60 * 1000;
 // Per database: {at, names}; shared by every account's client, as on Android.
@@ -233,6 +236,15 @@ export function createNotion(request, { now = Date.now, cache = viewCache } = {}
     /** A new database under the page [parentId]: {id, title}. */
     async createDatabase(parentId, title, properties) {
       const db = await n({ method: 'POST', path: 'databases', body: { parent: { type: 'page_id', page_id: parentId }, title: [{ type: 'text', text: { content: title } }], properties } });
+      return { id: db.id, title: plain(db.title) || title };
+    },
+    /**
+     * A new database under the page [parentId] whose columns include a Status: Notion's usual
+     * version can't make one, so this call uses the newer one, where the columns sit on the
+     * database's first data source (Android: NotionClient.createStatusDatabase). {id, title}.
+     */
+    async createStatusDatabase(parentId, title, properties) {
+      const db = await n({ method: 'POST', path: 'databases', notionVersion: NOTION_STATUS_VERSION, body: { parent: { type: 'page_id', page_id: parentId }, title: [{ type: 'text', text: { content: title } }], initial_data_source: { properties } } });
       return { id: db.id, title: plain(db.title) || title };
     },
     /** The column names of database [dbId] (one read, without the view order). */

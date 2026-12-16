@@ -85,7 +85,8 @@ test('date and time format and the Notion link / delete switches: Time Tracker o
   assert.equal(d.showNotionLink, true);
   assert.equal(d.showArchiveAction, true);
   const s = normalizeSettings({ dateFormat: 'YYYY-MM-DD', timeFormat: '12h', showNotionLink: false, showArchiveAction: false });
-  assert.deepEqual([s.dateFormat, s.timeFormat, s.showNotionLink, s.showArchiveAction], ['YYYY-MM-DD', '12h', false, false]);
+  // "Openen in Notion" and delete are always on (2026-12-16): an old false reads as on.
+  assert.deepEqual([s.dateFormat, s.timeFormat, s.showNotionLink, s.showArchiveAction], ['YYYY-MM-DD', '12h', true, true]);
   const bad = normalizeSettings({ dateFormat: 'D-M-Y', timeFormat: 12, showNotionLink: 'no' });
   assert.deepEqual([bad.dateFormat, bad.timeFormat, bad.showNotionLink], ['DD/MM/YYYY', '24h', true]);
 });
@@ -276,4 +277,13 @@ test('a project keeps its routine categories, trimmed and each once, only once s
   const s = normalizeSettings({ projects: [{ id: 'p1', name: 'Gezondheid', routineCats: [' Medicatie', '', 'Medicatie', 3] }, { id: 'p2', name: 'Werk' }] });
   assert.deepEqual(s.projects[0].routineCats, ['Medicatie', '']);
   assert.equal('routineCats' in s.projects[1], false);
+});
+
+test('a project keeps its routine sources once set; the routines keep their category settings without databases', () => {
+  const s = normalizeSettings({ projects: [{ id: 'a', routineSources: [{ db: 'D', log: 'L', cats: ['x'], extra: 1 }, 'bad'] }, { id: 'b' }], routines: { cats: { x: { minutes: 20 } } } });
+  assert.deepEqual(s.projects[0].routineSources, [{ db: 'D', log: 'L', acct: '0', dbTitle: '', logTitle: '', cats: ['x'], extra: 1 }]);
+  assert.equal('routineSources' in s.projects[1], false);
+  assert.equal(s.routines.db, null);
+  assert.equal(s.routines.cats.x.minutes, 20);
+  assert.equal(normalizeSettings({ routines: { acct: '1' } }).routines, null);
 });

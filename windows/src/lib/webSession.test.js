@@ -275,10 +275,15 @@ test('Notion views go with the newer Notion-Version, other Notion calls with the
   await s.request('notion', { path: 'views', query: { database_id: 'abc' } });
   await s.request('notion', { path: 'views/v1' });
   await s.request('notion', { path: 'databases/abc' });
+  // A database with a Status column is made with the newer version; asked for elsewhere, it isn't used.
+  await s.request('notion', { method: 'POST', path: 'databases', body: {}, notionVersion: '2026-03-11' });
+  await s.request('notion', { method: 'POST', path: 'pages', body: {}, notionVersion: '2026-03-11' });
   assert.deepEqual(versions, [
     ['/api/notion/views?database_id=abc', '2026-03-11'],
     ['/api/notion/views/v1', '2026-03-11'],
     ['/api/notion/databases/abc', '2022-06-28'],
+    ['/api/notion/databases', '2026-03-11'],
+    ['/api/notion/pages', '2022-06-28'],
   ]);
 });
 

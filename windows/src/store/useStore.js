@@ -1948,6 +1948,8 @@ export const useStore = create((set, get) => {
     // For the pickers and panels: each takes the account (missing: account "0", Google Tasks the main account).
     clickupStatuses: (listId, acct) => CU(acct).statuses(listId),
     notionSearch: (q, acct) => N(acct).searchDatabases(q),
+    /** A task database from Planner's template (lib/taskTemplate.js) under page [parentId]: {id, title}; throws on failure. */
+    createTaskDb: (acct, parentId, title, props) => N(acct).createStatusDatabase(parentId, title, props),
     notionSchema: (db, acct) => get().schemaFor(db, true, acct || dbAcct(db)),
     notionOptions: (db, acct) => lastKnown(`active:${acct || dbAcct(db)}:${db}`, () => N(acct).activeOptions(db)),
     clickupApi: (acct) => CU(acct),

@@ -494,7 +494,9 @@ export function createWebSessions({ storage, fetchImpl, origin, now = () => Date
     const headers = { Accept: 'application/json' };
     if (req.body !== undefined) headers['Content-Type'] = 'application/json';
     headers.Authorization = service === 'clickup' ? tok : service === 'toggl' ? togglAuthorization(tok) : `Bearer ${tok}`;
-    if (service === 'notion') headers['Notion-Version'] = req.path === 'views' || String(req.path).startsWith('views/') ? NOTION_VIEWS_VERSION : NOTION_VERSION;
+    // The newer version for views, and for making a database with a Status column (only that call).
+    const newer = req.notionVersion === NOTION_VIEWS_VERSION && method === 'POST' && req.path === 'databases';
+    if (service === 'notion') headers['Notion-Version'] = newer || req.path === 'views' || String(req.path).startsWith('views/') ? NOTION_VIEWS_VERSION : NOTION_VERSION;
     const response = await fetchImpl(buildWebUrl(service, origin, req.path, req.query), {
       method,
       headers,
