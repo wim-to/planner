@@ -47,6 +47,9 @@ workflow on a branch, or a Claude Code session starts it when a change needs a d
   turned and turned back; Sluiten then asks "Wijzigingen weggooien?" ("Verder bewerken" keeps the
   form, "Weggooien" closes it); Uitloggen of the main account in Instellingen asks "Uitloggen bij
   Planner?" and Annuleren stays signed in;
+- a settings tour (flows `settings-light` and `settings-dark`): every page of Instellingen (Agenda's
+  and a calendar's page, Accounts, AI-assistenten, Meldingen, Weergave, a project and each of its
+  parts) opens, with a screenshot per screenful, for the visual review of the settings;
 - the block menu: a long press let go on a meeting offers only "Kopiëren als tijdslot", on a
   plain event "Omzetten naar tijdslot" and "Kopiëren als tijdslot" (held with a wobbling finger), and
   its end handle dragged an hour down shows the new end;
