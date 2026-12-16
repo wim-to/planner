@@ -66,8 +66,13 @@ data class WatchRoutine(
     val count: Boolean = false,
     /** A moment of today was missed: [detail] in the error colour, as an overdue task's date. */
     val late: Boolean = false,
-    /** The colour of the routine's category ("#rrggbb"), for its icon; null: none. */
+    /** The routine's colour ("#rrggbb"): its project's, else its category's; null: none. */
     val color: String? = null,
+    /**
+     * How far its tick circle is filled (0..1): per moment done or skipped, per +1 of a counted one.
+     * Null from a phone app before the tick circle: the watch then fills it only when [finished].
+     */
+    val progress: Float? = null,
 )
 
 /** A calendar or a project in the watch's Filter. */

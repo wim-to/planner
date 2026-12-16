@@ -77,6 +77,33 @@ object WatchView {
         else -> Mark.OPEN
     }
 
+    /** A tick circle (the phone's TickCircle): [progress] 0..1 fills it as a pie, [done] fills it with a check. */
+    data class Tick(val progress: Float, val done: Boolean)
+
+    /** A task's tick circle by its status group, as the phone's task rows: half while in progress, checked when done. */
+    fun taskTick(statusGroup: String?): Tick = when (mark(statusGroup)) {
+        Mark.BUSY -> Tick(0.5f, false)
+        Mark.DONE -> Tick(0f, true)
+        Mark.OPEN -> Tick(0f, false)
+    }
+
+    /**
+     * A routine's tick circle, as the phone's RoutineTick: a counted one fills per +1 and never shows a
+     * check; one of today fills per moment and is checked when none is left. A phone that sends no
+     * progress yet: empty, or checked once finished.
+     */
+    fun routineTick(r: to.wim.planner.watch.WatchRoutine): Tick = when {
+        r.count -> Tick((r.progress ?: if (r.finished) 1f else 0f).coerceIn(0f, 1f), false)
+        r.finished -> Tick(1f, true)
+        else -> Tick((r.progress ?: 0f).coerceIn(0f, 1f), false)
+    }
+
+    /** The watch's pages, in the order of the phone's four places: Calendar, Tasks, Routines, Time. */
+    val PAGES = listOf(MainActivity.SCREEN_CALENDAR, MainActivity.SCREEN_TASKS, MainActivity.SCREEN_ROUTINES, MainActivity.SCREEN_TIME)
+
+    /** The page a screen opens on ([PAGES]); null for a screen that is not a page (the timer, a task). */
+    fun pageOf(screen: String): Int? = PAGES.indexOf(screen).takeIf { it >= 0 }
+
     /** The running timer's notification title as the phone's (TimerText.title): "Project – description". */
     fun timerTitle(project: String?, title: String, fallback: String): String {
         val p = project?.takeIf { it.isNotBlank() }

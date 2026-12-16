@@ -60,7 +60,9 @@ object WatchSync {
         val words = app.inAppLanguage()
         // The watch's Filter leaves out its hidden categories (as a Routines widget's own choice).
         val rows = to.wim.planner.data.model.Routines.widgetRows(to.wim.planner.data.model.Routines.overview(scope.routines(st.list), st.all, store.now(), app.repository.settings.value.weekStart, to.wim.planner.data.model.RoutineOrder.of(app.repository.settings.value)))
-        return WatchData.routines(rows, words.getString(R.string.routine_today), app.repository.settings.value.routines?.cats.orEmpty()) { done, target -> words.getString(R.string.routine_progress, done, target) }
+        val settings = app.repository.settings.value
+        // Each routine in its own project's colour (routines come from every project's routine databases).
+        return WatchData.routines(rows, words.getString(R.string.routine_today), settings.routines?.cats.orEmpty(), settings.projects) { done, target -> words.getString(R.string.routine_progress, done, target) }
     }
 
     /** The routine categories the watch's Filter offers, "Geen categorie" last; none with fewer than two. */

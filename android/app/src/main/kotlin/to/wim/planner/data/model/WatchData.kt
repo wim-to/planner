@@ -68,7 +68,8 @@ object WatchData {
                 id = t.id,
                 title = t.title,
                 project = p?.name?.takeIf { it.isNotBlank() },
-                color = p?.color,
+                // The colour of its tick circle, as on the phone: its task database's own, else its project's.
+                color = SourceColors.taskColor(p, t.sourceKey),
                 deadline = t.deadline,
                 late = Planning.isLate(t, now, zone),
                 planStart = plan?.start,
@@ -128,7 +129,7 @@ object WatchData {
         val starts = (
             startTasks.filter(canTime).filter { t -> run == null || t.id !in run.taskIds }.distinctBy { it.id }.map { t ->
                 val p = settings.project(t.projectId)
-                WatchStart(WatchStart.TASK, t.id, t.title, p?.name?.takeIf { it.isNotBlank() }, p?.color)
+                WatchStart(WatchStart.TASK, t.id, t.title, p?.name?.takeIf { it.isNotBlank() }, SourceColors.taskColor(p, t.sourceKey))
             } +
                 WidgetData.recent((d.recent + d.entries).distinctBy { it.id }, MAX_STARTS)
                     .filter { settings.project(it.projectId)?.time?.ready == true && !it.readOnly }
@@ -206,10 +207,13 @@ object WatchData {
     }
 
     /** The watch's Routines page from the widget's rows ([Routines.widgetRows]), each with [Routines.rowDetail]. */
-    fun routines(rows: List<WidgetRoutine>, today: String, cats: Map<String, RoutineCat> = emptyMap(), progress: (Int, Int) -> String): List<WatchRoutine> = rows.map { row ->
+    fun routines(rows: List<WidgetRoutine>, today: String, cats: Map<String, RoutineCat> = emptyMap(), projects: List<Project> = emptyList(), progress: (Int, Int) -> String): List<WatchRoutine> = rows.map { row ->
         WatchRoutine(
             row.routine.key, row.routine.name, row.routine.icon, Routines.rowDetail(row, today, progress), row.finished, row.count != null,
-            late = Routines.rowLate(row), color = RoutineEvents.cat(cats, row.routine.category).color,
+            // The colour of its project, else of its category, as on the phone (TickMarks.routineColor).
+            late = Routines.rowLate(row), color = RoutineEvents.place(row.routine, cats, projects).color,
+            // How far its tick circle is filled (TickMarks.routine).
+            progress = TickMarks.routine(row).progress,
         )
     }
 

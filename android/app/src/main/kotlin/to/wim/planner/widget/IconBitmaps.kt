@@ -25,11 +25,18 @@ object IconBitmaps {
 
     private fun draw(icon: ImageVector, sizePx: Int): Bitmap {
         val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
-        canvas.scale(sizePx / icon.viewportWidth, sizePx / icon.viewportHeight)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.BLACK; style = Paint.Style.FILL }
-        drawGroup(canvas, icon.root, paint)
+        drawInto(Canvas(bitmap), icon, paint, 0f, 0f, sizePx.toFloat())
         return bitmap
+    }
+
+    /** Draws [icon] with [paint] into the square at [left], [top] of [size] px on [canvas]. */
+    fun drawInto(canvas: Canvas, icon: ImageVector, paint: Paint, left: Float, top: Float, size: Float) {
+        canvas.save()
+        canvas.translate(left, top)
+        canvas.scale(size / icon.viewportWidth, size / icon.viewportHeight)
+        drawGroup(canvas, icon.root, paint)
+        canvas.restore()
     }
 
     private fun drawGroup(canvas: Canvas, group: VectorGroup, paint: Paint) {
