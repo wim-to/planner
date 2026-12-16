@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { QUICK_RANGES, RANGE_OF_KIND, TASK_PERIODS, datesOn, decodeDates, encodeDates, kindOfRange, normalizeDates, normalizeScope, lateOpen, passesDates, passesScope, rangeDays, stillToPlan } from './taskRange.js';
+import { QUICK_RANGES, RANGE_OF_KIND, TASK_PERIODS, datesOn, decodeDates, encodeDates, kindOfRange, normalizeDates, normalizeScope, isLate, passesDates, passesScope, rangeDays, stillToPlan } from './taskRange.js';
 
 const today = new Date(2026, 11, 3, 15, 0); // Thursday 3 December 2026
 const t = (deadline, ps = null) => ({ deadline, ps });
@@ -40,8 +40,8 @@ test('a late open task is never hidden by the date filter (Wim, 2026-12-16)', ()
   for (const range of ['today', 'nextWeek', 'thisMonth', 'none']) assert.equal(passesDates(late, normalizeDates({ range }), today), true, range);
   assert.equal(passesDates(late, normalizeDates({ field: 'planning', range: 'nextWeek' }), today), true);
   assert.equal(passesDates({ ...late, done: true }, normalizeDates({ range: 'nextWeek' }), today), false);
-  assert.equal(lateOpen(late, today), true);
-  assert.equal(lateOpen(t('2026-12-03'), today), false);
+  assert.equal(isLate(late, today), true);
+  assert.equal(isLate(t('2026-12-03'), today), false);
 });
 
 test('by planning, and between two chosen days', () => {
@@ -101,4 +101,13 @@ test('the date filter is written as the phone writes it (TaskRangeTest)', () => 
   assert.deepEqual(decodeDates('{"field":"planning","range":"custom","from":"2026-12-01","to":"x"}'), { field: 'planning', range: 'custom', from: '2026-12-01', to: '' });
   assert.equal(decodeDates('{"range":"nope"}').range, 'any');
   assert.deepEqual(decodeDates('not json'), decodeDates(null));
+});
+
+test('Te laat is never hidden by the period (Wim, 2026-12-16)', () => {
+  const f = (range) => normalizeDates({ range });
+  assert.equal(passesDates(t('2026-11-20'), f('thisWeek'), today), true);
+  assert.equal(passesDates(t('2026-12-02'), f('nextWeek'), today), true);
+  assert.equal(passesDates(t('2026-12-02'), f('none'), today), true);
+  assert.equal(passesDates({ ...t('2026-11-20'), done: true }, f('thisWeek'), today), false);
+  assert.equal(passesDates(t('2026-12-03'), f('nextWeek'), today), false);
 });

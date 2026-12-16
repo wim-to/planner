@@ -73,6 +73,15 @@ class TaskRangeTest {
     }
 
     @Test
+    fun `Te laat is never hidden by the period`() {
+        assertTrue(passes(t("2026-11-20"), f(TaskDateRange.THIS_WEEK)))
+        assertTrue(passes(t("2026-12-02"), f(TaskDateRange.NEXT_WEEK)))
+        assertTrue(passes(t("2026-12-02"), f(TaskDateRange.NONE)))
+        assertFalse(passes(t("2026-11-20").copy(statusGroup = "complete"), f(TaskDateRange.THIS_WEEK)))
+        assertFalse(passes(t("2026-12-03"), f(TaskDateRange.NEXT_WEEK)))
+    }
+
+    @Test
     fun `the week follows the week start of the settings`() {
         // Week from Sunday 29 November: Sunday 6 December is next week.
         assertFalse(TaskRange.passes(t("2026-12-06"), f(TaskDateRange.THIS_WEEK), today, 7, zone))
@@ -98,7 +107,7 @@ class TaskRangeTest {
         listOf(TaskDateRange.TODAY, TaskDateRange.NEXT_WEEK, TaskDateRange.THIS_MONTH, TaskDateRange.NONE).forEach { assertTrue(it.id, passes(late, f(it))) }
         assertTrue(passes(late, TaskDateFilter(TaskDateField.PLANNING, TaskDateRange.NEXT_WEEK)))
         assertFalse(passes(late.copy(statusGroup = "complete"), f(TaskDateRange.NEXT_WEEK)))
-        assertTrue(TaskRange.lateOpen(late, today, zone))
-        assertFalse(TaskRange.lateOpen(t("2026-12-03"), today, zone))
+        assertTrue(TaskRange.isLate(late, today, zone))
+        assertFalse(TaskRange.isLate(t("2026-12-03"), today, zone))
     }
 }

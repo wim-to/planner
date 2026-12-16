@@ -662,7 +662,6 @@ export default {
   'settings.hoursTo': 'Day ends at',
   'settings.windows': 'Windows',
   'settings.autostart': 'Start when I sign in',
-  'settings.trayHelp': 'When you close the window, Planner stays in the notification area next to the clock, with the timer.',
 
   'theme.system': 'System',
   'theme.light': 'Light',
@@ -712,7 +711,6 @@ export default {
   'notifySet.unsupported': 'This browser cannot show notifications.',
 
   'backup.title': 'Backup',
-  'backup.body': 'A file is useful as an extra copy.',
   'backup.export': 'Export',
   'backup.import': 'Import',
   'backup.bad': 'This is not a Planner settings file.',
@@ -1228,6 +1226,5 @@ export default {
   'settings.taskColPlanning': 'Planning',
   'settings.taskColDeadline': 'Deadline',
   'settings.languageTime': 'Language and time',
-  'settings.onThisDevice': 'On this device',
   'routines.sourceAll': 'All',
 };

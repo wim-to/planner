@@ -220,7 +220,9 @@ has a skip button next to it. Routines can be ticked in the drawer too. Pinch zo
 the drawn grid and lays it out again only every 15% and when the fingers lift, so it doesn't stutter.
 The summary on top of Taken, Routines and Tijd folds: a tap on its top or the chevron in its corner
 hides everything under the bar (the list per project or category and the line under it), kept per tab
-on this device (the key `summary` in that tab's folded groups). A new time slot of a project with a
+on this device (the key `summary` in that tab's folded groups). On the PC and website only a
+phone-width window (under 600 px) folds the summary and the groups; wider, they always stay open
+(Wim, 2026-12-16). A new time slot of a project with a
 weekly goal shows the goal as a bar in its form: tracked (solid), planned in other slots (striped),
 this slot (outlined) and still to go, with "5 u 31 gepresteerd · 2 u gepland · +1 u nu · 5 u 29 nog"
 under it (what goes past the goal as "… extra").
@@ -752,7 +754,8 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   `createLoadGuard`: it is dropped, or loaded once more).
 - **Taken** (tasks): grouped by deadline into periods relative to today, in time order: Te laat,
   Vandaag, Morgen, Rest van deze week, Volgende week, Over twee weken, Rest van deze maand, Volgende
-  maand, Later, Zonder deadline. Each period starts where the one before ends (so at the end of a week
+  maand, Later, Zonder deadline. Te laat is never hidden by the period filter (Wim, 2026-12-16,
+  every platform): an open task with a deadline before today always shows. Each period starts where the one before ends (so at the end of a week
   or month some are empty), the groups don't depend on the calendar view, and empty groups are hidden;
   every open task shows in its group, planned or not (Wim, 2026-12-02: one list, no "N ingepland");
   a planned task has a small calendar mark before its planned day and time. A deadline with a

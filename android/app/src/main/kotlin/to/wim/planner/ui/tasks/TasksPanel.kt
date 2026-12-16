@@ -369,17 +369,17 @@ fun TaskRow(
         Spacer(Modifier.width(2.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(t.title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (project != null) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    ColorDot(color, size = 8)
-                    Spacer(Modifier.width(6.dp))
-                    Text(project.name, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-            // The deadline and the planning as labels (Wim, 2026-12-12): the deadline coloured by the time
-            // left, the planning neutral with its day and time; they wrap onto another line when they don't fit.
-            if (t.deadline != null || plan != null) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(top = 2.dp)) {
+            // One meta line, as a routine's row (Wim, 2026-12-16): the project, then the deadline (coloured by
+            // the time left) and the planning labels; they only wrap when the line is too narrow.
+            if (project != null || t.deadline != null || plan != null) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                    if (project != null) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            ColorDot(color, size = 8)
+                            Spacer(Modifier.width(6.dp))
+                            Text(project.name, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
                     DeadlineChip(t.deadlineFull ?: t.deadline, model.now, model.zone, done = t.done)
                     plan?.let {
                         PlanChip(Format.planned(t, it), Planning.plannedPast(t, Dates.dayOf(model.now, model.zone), model.zone))

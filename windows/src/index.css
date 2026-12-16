@@ -771,6 +771,9 @@ select.input {
     cursor: pointer;
     border-radius: var(--r-s, 4px);
 }
+.bucket h3 .fold.static {
+    cursor: default;
+}
 .bucket h3 .fold:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
@@ -1523,23 +1526,10 @@ body.dragging-task .allday .cell {
         display: none;
     }
 }
-/* The view switch is a segmented control where the calendar has room for it, else a list. */
-.view-sel {
-    display: none;
-}
+/* The view switch is a drop-down list, as up to 1.53.3. */
 select.view-sel {
     width: auto;
     flex: none;
-}
-/* The calendar is narrower than the window while a panel or the task list is open: the view list
-   then takes the buttons' place too, so the toolbar never runs off its right edge (Wim, 2026-12-10). */
-@container calwrap (max-width: 859px) {
-    .view-seg {
-        display: none;
-    }
-    .view-sel {
-        display: block;
-    }
 }
 @media (max-width: 1299px) {
     .brand span,
@@ -2068,10 +2058,39 @@ body.dragging-task .sched-item.takes-tasks.drop-target {
 }
 .card .meta {
     display: flex;
-    gap: 8px;
+    gap: 4px 8px;
     font-size: 12px;
     color: var(--text-2);
     flex-wrap: wrap;
+    align-items: center;
+    /* As tall as a deadline label, so a task's and a routine's card are equally high. */
+    min-height: 20px;
+}
+/* One line: a long project or repeat text is cut off, the labels after it stay whole. */
+.card .body .meta {
+    flex-wrap: nowrap;
+    overflow: hidden;
+}
+.card .body .meta > span:not(.chip-label) {
+    min-width: 64px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.card .body .meta > .chip-label {
+    flex: none;
+}
+/* The planning label gives way last but one: its time is cut off before the deadline is. */
+.card .body .meta > .chip-label.plan {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: block;
+}
+.card .body .meta > .chip-label.plan svg {
+    vertical-align: -3px;
+    margin-right: 3px;
 }
 .card .meta .late {
     color: var(--danger);
@@ -3440,7 +3459,7 @@ kbd {
  * top of the tasks sidebar. Covering panels (narrow window, mini timer, onboarding) stay full size.
  */
 .panel.in-sidebar {
-    width: 340px;
+    width: 420px;
     box-shadow: none;
 }
 /* A wider panel (an event, a task) takes the sidebar's place and widens it to its own width, so the
@@ -4526,14 +4545,14 @@ fieldset > legend.section-title {
 .view-row button {
     flex: 1 1 auto;
     min-width: 44px;
-    min-height: 40px;
+    min-height: 32px;
     margin: 4px 0 8px;
     padding: 0 8px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     border: 0;
-    border-radius: 8px;
+    border-radius: var(--r-s);
     background: var(--surface-2);
     color: var(--text);
     font-weight: 600;
@@ -4551,16 +4570,10 @@ fieldset > legend.section-title {
     width: auto;
     padding: 0 8px;
 }
-.view-row button:first-child {
-    border-radius: 20px 8px 8px 20px;
-}
-.view-row button:last-child {
-    border-radius: 8px 20px 20px 8px;
-}
+/* Fluent: square-ish buttons with the same small radius; the chosen one in the accent colour. */
 .view-row button[aria-checked="true"] {
-    background: var(--accent);
+    background: var(--accent-strong);
     color: var(--on-accent);
-    border-radius: 20px;
 }
 @media (max-width: 599px) {
     .cal-wrap > .cal-head .view-seg,
@@ -4730,7 +4743,7 @@ fieldset > legend.section-title {
    wide screen (Wim, 2026-12-16); on a phone-width window a bar at the bottom. */
 .shell {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
     min-height: 0;
 }
 .shell > .main,
@@ -4739,58 +4752,67 @@ fieldset > legend.section-title {
     min-height: 0;
     min-width: 0;
 }
+/* Fluent's app bar (as Teams and Outlook): icon above its name, the current place with a filled
+   icon in the accent colour and a short accent bar at its start; hover tints the whole item. */
 .nav-rail {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 12px;
-    width: 80px;
-    padding: 12px 0;
+    gap: 4px;
+    width: 68px;
+    padding: 6px 0;
     background: var(--surface);
     border-right: 1px solid var(--border);
 }
 .nav-item {
+    position: relative;
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 4px;
-    width: 72px;
+    justify-content: center;
+    gap: 2px;
+    width: 60px;
+    height: 56px;
     padding: 0;
     border: 0;
+    border-radius: var(--r-s);
     background: transparent;
     color: var(--text-2);
-    font-size: 12px;
-    font-weight: 600;
+    font-size: 11px;
+    font-weight: 400;
     cursor: pointer;
 }
 .nav-icon {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 56px;
-    height: 32px;
-    border-radius: 16px;
-    transition: background-color 0.15s ease;
+    width: 24px;
+    height: 24px;
 }
-.nav-item:hover .nav-icon {
+.nav-item:hover {
     background: var(--surface-2);
-}
-.nav-item.on {
     color: var(--text);
 }
-.nav-item.on .nav-icon {
-    background: color-mix(in srgb, var(--accent) 22%, var(--surface));
+.nav-item.on {
     color: var(--accent-text);
+    font-weight: 600;
+}
+.nav-item.on::before {
+    content: "";
+    position: absolute;
+    left: -4px;
+    top: 18px;
+    bottom: 18px;
+    width: 3px;
+    border-radius: 2px;
+    background: var(--accent);
 }
 .nav-item:focus-visible {
-    outline: none;
-}
-.nav-item:focus-visible .nav-icon {
     outline: 2px solid var(--accent);
-    outline-offset: 2px;
+    outline-offset: -2px;
 }
 .nav-label {
-    max-width: 72px;
+    max-width: 60px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -4806,9 +4828,17 @@ fieldset > legend.section-title {
         justify-content: space-around;
         width: auto;
         gap: 0;
-        padding: 8px 0 10px;
+        padding: 4px 0 6px;
         border-right: 0;
         border-top: 1px solid var(--border);
+    }
+    .nav-item.on::before {
+        left: 18px;
+        right: 18px;
+        top: -4px;
+        bottom: auto;
+        width: auto;
+        height: 3px;
     }
 }
 
@@ -4821,73 +4851,63 @@ fieldset > legend.section-title {
     min-height: 0;
 }
 
-/* "+" and the running timer on one line at the bottom right of every place (as the phone). */
-.fab-row {
-    position: fixed;
-    right: 20px;
-    bottom: 20px;
-    z-index: 20;
+/* Kalender, Taken, Routines, Tijd: the places as tabs next to the app's name (Fluent's top
+   navigation: text, accent underline), as up to 1.53.3 (Wim, 2026-12-16). */
+.main-tabs {
     display: flex;
-    align-items: center;
-    gap: 12px;
-    pointer-events: none;
+    align-items: stretch;
+    gap: 2px;
+    align-self: stretch;
+    margin: -8px 8px -8px 0;
 }
-.fab-row > * {
-    pointer-events: auto;
-}
-.fab {
-    width: 56px;
-    height: 56px;
-    border: 0;
-    border-radius: 16px;
+.main-tabs [role="tab"] {
+    position: relative;
     display: inline-flex;
     align-items: center;
-    justify-content: center;
-    background: var(--accent-strong);
-    color: var(--on-accent);
-    box-shadow: var(--shadow);
-    cursor: pointer;
+    gap: 6px;
+    border: 0;
+    background: transparent;
+    padding: 0 12px;
+    font-weight: 600;
+    color: var(--text-2);
+    border-radius: var(--r-s);
 }
-.fab:hover {
-    background: color-mix(in srgb, var(--accent-strong) 88%, var(--text));
+.main-tabs [role="tab"]:hover {
+    color: var(--text);
+    background: var(--surface-2);
 }
-.fab:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 3px;
+.main-tabs [role="tab"][aria-selected="true"] {
+    color: var(--text);
 }
-.fab-timer:empty {
-    display: none;
+.main-tabs [role="tab"][aria-selected="true"]::after {
+    content: "";
+    position: absolute;
+    left: 12px;
+    right: 12px;
+    bottom: 0;
+    height: 3px;
+    border-radius: 2px 2px 0 0;
+    background: var(--accent);
 }
-.fab-timer .timer-chip {
-    height: 56px;
-    border-radius: 16px;
-    padding: 0 8px 0 18px;
-    max-width: min(360px, calc(100vw - 120px));
-    background: var(--surface);
-    box-shadow: var(--shadow);
-    font-size: 15px;
+.main-tabs [role="tab"][aria-selected="true"] svg {
+    color: var(--accent-text);
 }
-/* Toasts sit just above "+". */
-.toasts {
-    bottom: 88px;
-}
-/* The calendar's last hours and a list's last row scroll out from under "+". */
-.cal-wrap .scroller,
-.place-board .board-body,
-.main .sidebar .pane {
-    scroll-padding-bottom: 88px;
-}
-.cal-wrap .scroller .grid-body,
-.place-board .board-body > :last-child {
-    margin-bottom: 88px;
+@media (max-width: 899px) {
+    .main-tab-label {
+        display: none;
+    }
+    .main-tabs [role="tab"] {
+        padding: 0 10px;
+    }
+    .main-tabs [role="tab"][aria-selected="true"]::after {
+        left: 8px;
+        right: 8px;
+    }
 }
 @media (max-width: 599px) {
-    .fab-row {
-        right: 16px;
-        bottom: 84px;
-    }
+    /* Toasts above the bottom navigation bar. */
     .toasts {
-        bottom: 156px;
+        bottom: 80px;
     }
 }
 
@@ -4931,8 +4951,10 @@ fieldset > legend.section-title {
 
 /* The calendar's side panel (the phone's drawer): the project chips and its filter on top, then the
    one list of tasks and routines. */
+/* As wide as a side panel (420 px), so opening an item to edit or make one doesn't change the
+   calendar's width (Wim, 2026-12-16). */
 .sidebar.drawer {
-    width: clamp(280px, 28vw, 360px);
+    width: 420px;
 }
 .drawer-head {
     display: flex;
@@ -4948,63 +4970,56 @@ fieldset > legend.section-title {
 .dock:not(.closed) .drawer-head {
     border-bottom: 1px solid var(--border);
 }
-.project-chips {
+.drawer-title {
+    font-size: 14px;
+    padding-left: 8px;
+}
+/* The projects as small cards on top of the list (Wim, 2026-12-16), two per line, wrapping:
+   drag one onto the calendar for project time, click it for a new one. */
+.project-cards .project-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    gap: 6px;
+}
+.project-grid > [role="listitem"] {
+    display: flex;
+    min-width: 0;
+}
+.project-card {
     flex: 1;
     min-width: 0;
     display: flex;
-    gap: 6px;
-    overflow-x: auto;
-    scrollbar-width: none;
-    padding: 2px 4px;
-    --fade-start: 0px;
-    --fade-end: 0px;
-    mask-image: linear-gradient(to right, transparent 0, #000 var(--fade-start), #000 calc(100% - var(--fade-end)), transparent 100%);
-}
-.project-chips::-webkit-scrollbar {
-    display: none;
-}
-.project-chips.fade-start {
-    --fade-start: 24px;
-}
-.project-chips.fade-end {
-    --fade-end: 24px;
-}
-.project-chips > [role="listitem"] {
-    display: flex;
-    flex: none;
-}
-.project-chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    height: 32px;
-    max-width: 220px;
-    padding: 0 12px 0 10px;
-    border: 0;
-    border-radius: 8px;
-    background: var(--surface-2);
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1px;
+    padding: 7px 10px 7px 12px;
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--c, var(--accent));
+    border-radius: var(--r-m);
+    background: var(--surface);
     color: var(--text);
+    font: inherit;
     font-size: 13px;
-    font-weight: 600;
-    white-space: nowrap;
+    text-align: left;
     cursor: grab;
     touch-action: none;
 }
-.project-chip:hover {
-    background: color-mix(in srgb, var(--c, var(--accent)) 14%, var(--surface-2));
+.project-card .ttl {
+    max-width: 100%;
+    font-weight: 600;
 }
-.project-chip:focus-visible {
+.project-card .small {
+    max-width: 100%;
+}
+.project-card:hover {
+    border-color: var(--border-strong);
+    border-left-color: var(--c, var(--accent));
+}
+.project-card:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 1px;
 }
-.project-chip .dot {
-    width: 10px;
-    height: 10px;
-    border-radius: 50%;
-    flex: none;
-    background: var(--c, var(--accent));
-}
-.project-chip.dragging {
+.project-card.dragging {
     opacity: 0.4;
 }
 
@@ -5173,11 +5188,11 @@ body.dragging-project .grid-head .day-head {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 40px;
-    height: 40px;
+    width: 32px;
+    height: 32px;
     padding: 0;
     border: 0;
-    border-radius: 50%;
+    border-radius: var(--r-s);
     background: transparent;
     color: inherit;
     align-self: center;
@@ -5185,14 +5200,11 @@ body.dragging-project .grid-head .day-head {
 button.tick-circle {
     cursor: pointer;
 }
-button.tick-circle:hover:not(:disabled) {
-    background: var(--surface-2);
-}
 .tick-ring {
     position: relative;
     display: inline-flex;
-    width: 26px;
-    height: 26px;
+    width: 20px;
+    height: 20px;
     align-items: center;
     justify-content: center;
 }
@@ -5204,6 +5216,9 @@ button.tick-circle:hover:not(:disabled) {
 .tick-line {
     fill: none;
     stroke: var(--c, var(--accent));
+    stroke-width: 1.5;
+}
+button.tick-circle:hover:not(:disabled) .tick-line {
     stroke-width: 2;
 }
 .tick-part {
@@ -5218,9 +5233,18 @@ button.tick-circle:hover:not(:disabled) {
     position: relative;
     display: inline-flex;
 }
+/* Fluent's circular checkbox: a faint check shows on hover. */
+.tick-hover {
+    color: var(--c, var(--accent));
+    opacity: 0;
+}
+button.tick-circle:hover:not(:disabled) .tick-hover,
+button.tick-circle:focus-visible .tick-hover {
+    opacity: 0.6;
+}
 .tick-inner svg {
-    width: 14px;
-    height: 14px;
+    width: 12px;
+    height: 12px;
 }
 .card > .tick-circle {
     margin-left: -2px;
@@ -5251,6 +5275,9 @@ button.tick-circle:hover:not(:disabled) {
 }
 .stats-head {
     cursor: pointer;
+}
+.stats-strip.fixed .stats-head {
+    cursor: default;
 }
 .stats-strip.folded {
     padding-top: 14px;

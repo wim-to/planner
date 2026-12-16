@@ -9,7 +9,7 @@
 import { useEffect, useMemo } from 'react';
 import { ArrowDown12Regular, ArrowUp12Regular, CalendarLtr12Regular, CalendarLtr16Regular, ChevronDown16Regular, ChevronUp16Regular, ReceiptMoney16Regular, Warning16Regular } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
-import { useDuration, useFolded, useLocale, useT } from './ui.jsx';
+import { FOLD_MEDIA, useDuration, useFolded, useLocale, useMedia, useT } from './ui.jsx';
 import { StatsPeriodMenu, useStatsPeriod } from './TabTop.jsx';
 import { invoicingUsed } from '../lib/timeTracking.js';
 import { supplyLow } from '../lib/routines.js';
@@ -103,15 +103,19 @@ function Parts({ parts, fmt, nameOf, colorOf, onPick, picked, folded = false, be
  */
 function Strip({ tab, value, unit, detail, compare, foot, children }) {
   const t = useT();
+  // Folds only in a phone-width window (useFolded); on the desktop it has room and stays open.
+  const narrow = useMedia(FOLD_MEDIA);
   const folded = useFolded(tab, STATS_FOLD_KEY);
   const fold = () => useStore.getState().setFolded(tab, STATS_FOLD_KEY, !folded);
   return (
-    <section className={`stats-strip${folded ? ' folded' : ''}`} aria-label={t('stats.label')}>
-      <button type="button" className="icon-btn stats-fold" aria-expanded={!folded} aria-label={t(folded ? 'common.expand' : 'common.collapse')} title={t(folded ? 'common.expand' : 'common.collapse')} onClick={fold}>
-        {folded ? <ChevronDown16Regular /> : <ChevronUp16Regular />}
-      </button>
+    <section className={`stats-strip${folded ? ' folded' : ''}${narrow ? '' : ' fixed'}`} aria-label={t('stats.label')}>
+      {narrow && (
+        <button type="button" className="icon-btn stats-fold" aria-expanded={!folded} aria-label={t(folded ? 'common.expand' : 'common.collapse')} title={t(folded ? 'common.expand' : 'common.collapse')} onClick={fold}>
+          {folded ? <ChevronDown16Regular /> : <ChevronUp16Regular />}
+        </button>
+      )}
       {/* The top folds it too, as a group's heading; the chevron is the control for the keyboard. */}
-      <div className="stats-head" onClick={fold}>
+      <div className="stats-head" onClick={narrow ? fold : undefined}>
         <PeriodLine tab={tab} />
         <div className="stats-big">
           <strong>{value}</strong>

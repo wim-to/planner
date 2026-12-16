@@ -6,7 +6,7 @@
 import { initialOf, sizedPhoto } from "./lib/profile.js";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
-    Add24Regular,
+    Add20Regular,
     ArrowClockwise20Regular,
     ArrowRepeatAll20Filled,
     ArrowRepeatAll20Regular,
@@ -48,7 +48,6 @@ import {
     Confirm,
     Dialog,
     IconButton,
-    Segmented,
     Spinner,
     Toasts,
     useLocale,
@@ -110,6 +109,8 @@ function useTheme() {
 }
 
 export function App() {
+    // The places: tabs in the top bar (Fluent, as up to 1.53.3); a bar at the bottom on a phone-width window.
+    const phoneWide = useMedia("(max-width: 599px)");
     useTheme();
     const t = useT();
     const ready = useStore((s) => s.ready);
@@ -164,10 +165,9 @@ export function App() {
         <div className="app">
             <TopBar />
             <div className="shell">
-                <NavRail />
+                {phoneWide && <NavRail />}
                 <Main />
             </div>
-            <FabRow />
             <Panel />
             {help && <HelpDialog onClose={() => setHelp(false)} />}
             <Confirm />
@@ -376,8 +376,15 @@ function CalendarNav() {
     );
     const monthOpen = useStore((s) => s.monthOpen);
     const toggleMonth = useStore((s) => s.toggleMonth);
+    const phone = useMedia("(max-width: 599px)");
     return (
         <>
+            {/* Vandaag first, as up to 1.53.3 (a phone-width window has it in the view row). */}
+            {!phone && (
+                <button type="button" className="btn" onClick={() => setAnchor(new Date())}>
+                    {t("view.today")}
+                </button>
+            )}
             <IconButton
                 label={t("view.prev")}
                 onClick={() => setAnchor(shiftAnchor(view, a, -1))}
@@ -457,7 +464,7 @@ const VIEWS = [
     ["day", "view.day"],
 ];
 
-/** The view switch, then Vandaag: in the calendar's toolbar where it has room. */
+/** The view switch in the calendar's toolbar. */
 function ViewSwitch() {
     const t = useT();
     const view = useStore(
@@ -465,25 +472,15 @@ function ViewSwitch() {
     );
     const setView = useStore((s) => s.setView);
     const views = VIEWS.map(([v, l]) => [v, t(l)]);
+    // The views as a drop-down list, as up to 1.53.3.
     return (
-        <>
-            <span className="view-seg">
-                <Segmented
-                    label={t("view.label")}
-                    value={view}
-                    options={views}
-                    onChange={setView}
-                />
-            </span>
-            <Select
-                className="input view-sel"
-                label={t("view.label")}
-                value={view}
-                onChange={setView}
-                options={views}
-            />
-            <TodayButton />
-        </>
+        <Select
+            className="input view-sel"
+            label={t("view.label")}
+            value={view}
+            onChange={setView}
+            options={views}
+        />
     );
 }
 
@@ -626,8 +623,8 @@ function TopBar() {
     };
     // Narrow window: it scrolls away with the list and comes back on the first scroll up (useScrollAway).
     const away = useStore((s) => s.scrolledAway) && phone;
-    // As the phone's bar: the name, then search and the account (pc-shell, 2026-12-16). "+" and the
-    // running timer float at the bottom right (FabRow); refresh and the mini timer are the PC's own.
+    // Fluent's top bar as up to 1.53.3 (Wim, 2026-12-16: no FAB on the desktop): the name, the places
+    // as tabs, the running timer, search, +, refresh, the mini timer and the account.
     return (
         <header
             className={`topbar${away ? " away" : ""}`}
@@ -638,7 +635,9 @@ function TopBar() {
                 <BrandMark />
                 <span>Planner</span>
             </div>
+            {google && !phone && <MainTabs />}
             <span className="grow top-grow" />
+            <TimerChip />
             <IconButton
                 label={t("search.open")}
                 className="icon-btn"
@@ -646,6 +645,15 @@ function TopBar() {
             >
                 <Search20Regular />
             </IconButton>
+            {google && (
+                <IconButton
+                    label={t("new.title")}
+                    className="icon-btn"
+                    onClick={() => openNew(useStore.getState())}
+                >
+                    <Add20Regular />
+                </IconButton>
+            )}
             {google && (
                 <RefreshButton refresh={refresh} refreshing={refreshing} />
             )}
@@ -770,7 +778,45 @@ const PLACES = [
     ["time", "main.time", Timer20Regular, Timer20Filled],
 ];
 
-/** The places as a rail on the left (a bar at the bottom on a phone-width window): icon and name. */
+/** The places as Fluent tabs next to the app's name (text, accent underline), as up to 1.53.3. */
+function MainTabs() {
+    const t = useT();
+    const main = useStore((s) => s.device.main);
+    const setMain = useStore((s) => s.setMain);
+    const onKey = (e) => {
+        if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+        e.preventDefault();
+        const i = PLACES.findIndex(([id]) => id === main);
+        const next = PLACES[(i + (e.key === "ArrowRight" ? 1 : PLACES.length - 1)) % PLACES.length][0];
+        setMain(next);
+        document.getElementById(`main-${next}`)?.focus();
+    };
+    return (
+        <nav className="main-tabs" role="tablist" aria-label={t("shell.places")} onKeyDown={onKey}>
+            {PLACES.map(([id, label, Icon, IconOn]) => {
+                const on = id === main;
+                const I = on ? IconOn : Icon;
+                return (
+                    <button
+                        key={id}
+                        id={`main-${id}`}
+                        type="button"
+                        role="tab"
+                        aria-selected={on}
+                        tabIndex={on ? 0 : -1}
+                        title={t(label)}
+                        onClick={() => setMain(id)}
+                    >
+                        <I />
+                        <span className="main-tab-label">{t(label)}</span>
+                    </button>
+                );
+            })}
+        </nav>
+    );
+}
+
+/** The places as a bar at the bottom of a phone-width window: icon and name. */
 function NavRail() {
     const t = useT();
     const main = useStore((s) => s.device.main);
@@ -797,32 +843,6 @@ function NavRail() {
                 );
             })}
         </nav>
-    );
-}
-
-/**
- * "+" and the running timer at the bottom right of every place, on one line (Wim, 2026-12-16, as
- * the phone): the timer bar floats beside the round "+".
- */
-function FabRow() {
-    const t = useT();
-    const google = useStore((s) => s.accounts.google.connected);
-    if (!google) return null;
-    return (
-        <div className="fab-row">
-            <span className="fab-timer">
-                <TimerChip />
-            </span>
-            <button
-                type="button"
-                className="fab"
-                aria-label={t("new.title")}
-                title={t("new.title")}
-                onClick={() => openNew(useStore.getState())}
-            >
-                <Add24Regular />
-            </button>
-        </div>
     );
 }
 
@@ -901,7 +921,8 @@ function DrawerHead({ open, sheet = false }) {
     const label = t("shell.filterDrawer");
     return (
         <div className="drawer-head">
-            <ProjectChips />
+            <h2 className="drawer-title">{t("main.tasks")}</h2>
+            <span className="grow" />
             <IconButton
                 label={changed ? `${label}, ${t("shell.filterOn")}` : label}
                 className={`icon-btn${changed ? " has-dot" : ""}`}
@@ -932,6 +953,7 @@ function DrawerList() {
     }, [calFilter, settings, calendars, tasksMap]);
     return (
         <div className="pane" aria-label={t("side.label")}>
+            <ProjectChips />
             <TaskList drawer={drawer} />
         </div>
     );
