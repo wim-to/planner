@@ -1194,4 +1194,16 @@ export default {
   'time.planNone': 'Ancora nessun progetto con registrazione del tempo o tempo di progetto.',
   'settings.sourceColorOf': 'Colore di {name}',
   'settings.sourceColorProject': 'Come il progetto',
+  // pc-shell
+  'shell.places': 'Sezioni',
+  'shell.filterOn': 'filtro attivo',
+  'shell.filterDrawer': 'Filtra elenco',
+  'shell.saveDefault': 'Salva come predefinito',
+  'shell.projects': 'Progetti',
+  'shell.sources': 'Fonti delle attività',
+  'shell.categories': 'Categorie',
+  'shell.goalTracked': '{d} fatto',
+  'shell.goalPlanned': '{d} pianificato',
+  'shell.goalNow': '+{d} ora',
+  'shell.goalRest': 'mancano {d}',
 };

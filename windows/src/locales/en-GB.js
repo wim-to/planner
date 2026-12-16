@@ -1194,4 +1194,16 @@ export default {
   'time.planNone': 'No projects with time tracking or project time yet.',
   'settings.sourceColorOf': 'Color of {name}',
   'settings.sourceColorProject': 'Same as project',
+  // pc-shell
+  'shell.places': 'Places',
+  'shell.filterOn': 'filter on',
+  'shell.filterDrawer': 'Filter list',
+  'shell.saveDefault': 'Save as default',
+  'shell.projects': 'Projects',
+  'shell.sources': 'Task sources',
+  'shell.categories': 'Categories',
+  'shell.goalTracked': '{d} tracked',
+  'shell.goalPlanned': '{d} planned',
+  'shell.goalNow': '+{d} now',
+  'shell.goalRest': '{d} to go',
 };

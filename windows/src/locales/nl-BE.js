@@ -1194,4 +1194,16 @@ export default {
   'time.planNone': 'Nog geen projecten met tijdregistratie of projecttijd.',
   'settings.sourceColorOf': 'Kleur van {name}',
   'settings.sourceColorProject': 'Zoals het project',
+  // pc-shell
+  'shell.places': 'Plaatsen',
+  'shell.filterOn': 'filter aan',
+  'shell.filterDrawer': 'Lijst filteren',
+  'shell.saveDefault': 'Opslaan als standaard',
+  'shell.projects': 'Projecten',
+  'shell.sources': 'Takenbronnen',
+  'shell.categories': 'Categorieën',
+  'shell.goalTracked': '{d} gepresteerd',
+  'shell.goalPlanned': '{d} gepland',
+  'shell.goalNow': '+{d} nu',
+  'shell.goalRest': '{d} nog',
 };
